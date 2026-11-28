@@ -386,13 +386,16 @@ class Store:
         with self.lock:
             return [dict(self.jobs[k]) for k in sorted(self.jobs, reverse=True)]
 
-    def find(self, kind: str = "", q: str = "") -> list[dict]:
-        """Jobs of one kind ("" for both) whose prompt or negative prompt holds
-        every word of q, in any order and any case. Newest first."""
+    def find(self, kind: str = "", q: str = "", preset: str = "") -> list[dict]:
+        """Jobs of one kind ("" for both), made with one preset ("" for any),
+        whose prompt or negative prompt holds every word of q, in any order and
+        any case. Newest first."""
         words = q.lower().split()
         out = []
         for job in self.all():
             if kind and job_kind(job) != kind:
+                continue
+            if preset and job.get("preset") != preset:
                 continue
             if words:
                 p = job.get("params") or {}
@@ -467,7 +470,7 @@ def public(job: dict) -> dict:
     """What the page sees of a job."""
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
-                                    "has_last", "bytes")}
+                                    "has_last", "bytes", "preset")}
     out["kind"] = job_kind(job)
     if job.get("status") == "done":
         if out["kind"] == "image":
@@ -810,18 +813,25 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         job = {"id": jid, "kind": kind, "status": "queued", "params": clean,
                "created": time.time(),
                "has_first": has_first, "has_last": has_last, "progress": 0.0}
+        # The preset the form was filled from, so the catalog can show what it made.
+        made_with = raw.get("preset")
+        if isinstance(made_with, str) and PRESET_ID_RE.match(made_with) and presets.load(made_with):
+            job["preset"] = made_with
         store.save(job)
         worker.wake.set()
         return JSONResponse(public(job), status_code=201)
 
     @app.get("/api/jobs")
-    def jobs(kind: str = "", q: str = "", offset: int = 0, limit: int = 0):
-        """One feed: kind is "video", "image" or empty for both, q searches the
-        prompt and the negative prompt, limit (0 for all) and offset page it."""
+    def jobs(kind: str = "", q: str = "", preset: str = "", offset: int = 0, limit: int = 0):
+        """One feed: kind is "video", "image" or empty for both, preset keeps
+        the jobs made with that preset, q searches the prompt and the negative
+        prompt, limit (0 for all) and offset page it."""
         if kind not in ("", "video", "image"):
             raise HTTPException(400, "kind must be video or image")
         every = store.all()
-        found = store.find(kind, q[:200]) if kind or q.strip() else every
+        if preset and not PRESET_ID_RE.match(preset):
+            raise HTTPException(400, "no such preset")
+        found = store.find(kind, q[:200], preset) if kind or preset or q.strip() else every
         total = len(found)
         limit = max(0, min(limit, 200))
         offset = max(0, offset)
@@ -863,7 +873,18 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/presets")
     def preset_list():
-        return {"presets": presets.all()}
+        """The catalog, by name. Each preset says how many jobs it has made
+        and carries its newest finished one, for a thumbnail."""
+        made: dict[str, int] = {}
+        newest: dict[str, dict] = {}
+        for j in store.all():                                  # newest first
+            pid = j.get("preset")
+            if pid:
+                made[pid] = made.get(pid, 0) + 1
+                if pid not in newest and j.get("status") == "done":
+                    newest[pid] = public(j)
+        return {"presets": [dict(p, made=made.get(p["id"], 0), newest=newest.get(p["id"]))
+                            for p in presets.all()]}
 
     @app.post("/api/presets")
     def preset_add(body: dict = Body(...)):

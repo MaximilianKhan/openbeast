@@ -84,6 +84,43 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 .bar { height: 7px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .6s linear; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
+/* A card's buttons: one quiet row of pills under a rule, Download filled, Delete apart at the end. */
+.job .actions { gap: 6px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.job .actions button.small, .job .actions a.btn { padding: 5px 12px; font-size: 12.5px; font-weight: 600; line-height: 1.4; border-radius: 99px; border: 1px solid var(--line); }
+.job .actions a.btn { border-color: var(--accent); }
+.job .actions button.small { background: transparent; color: var(--fg); transition: background .12s, border-color .12s, color .12s; }
+.job .actions button.small:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.job .actions button[data-act="delete"] { margin-left: auto; border-color: transparent; color: var(--muted); font-weight: 500; }
+.job .actions button[data-act="delete"]:hover:not(:disabled), .job .actions button[data-act="cancel"]:hover:not(:disabled), button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+.nav { display: inline-flex; gap: 4px; }
+.nav a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 6px 12px; border-radius: 7px; }
+.nav a[aria-current="page"] { color: var(--fg); background: var(--sunk); }
+.newhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.newhead h2 { margin: 0; }
+.newhead .tabs button { padding: 5px 14px; font-size: 13.5px; }
+main.catalog { display: block; }
+.composer { max-width: 980px; display: flex; flex-direction: column; gap: 10px; }
+.composer label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: 13.5px; }
+.cgrid { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; }
+.cgrid textarea { min-height: 96px; }
+@media (max-width: 700px) { .cgrid { grid-template-columns: 1fr; } }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.pcard { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: border-color .12s; }
+.pcard:hover { border-color: var(--accent); }
+.pcard .thumb { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.pcard .thumb img, .pcard .thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.pcard .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.pcard .name { font-weight: 700; font-size: 15px; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.pcard .clamp { font-size: 13.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.pcard .clamp.neg { -webkit-line-clamp: 2; color: var(--muted); }
+.pcard .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
+.pcard .foot button { margin-left: auto; border-radius: 99px; }
+.back { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 12px; }
+.back:hover, .plink:hover { color: var(--accent); }
+.plink { font-size: 12.5px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; }
+#preset-panel { display: flex; flex-direction: column; gap: 12px; align-self: start; }
+#preset-panel label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: 13.5px; }
+#preset-panel label > *, .composer label > textarea { font-weight: 400; }
 .tabs { display: inline-flex; gap: 4px; background: var(--sunk); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
 .tabs button { border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
@@ -105,17 +142,42 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 <body>
 <header class="top">
   <h1 id="title">beast-video</h1>
-  <span class="tabs" role="tablist" aria-label="What to make">
-    <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
-    <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
-  </span>
+  <nav class="nav" aria-label="Pages">
+    <a href="#/" data-nav="create">Create</a>
+    <a href="#/catalog" data-nav="catalog">Catalog</a>
+  </nav>
   <span class="hint" id="tagline">Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.</span>
   <span class="state"><span class="dot" id="dot"></span><span id="state">checking the rig…</span></span>
 </header>
 
-<main>
-  <section class="panel">
-    <h2 id="new-title">New clip</h2>
+<main id="work">
+  <section class="panel" id="preset-panel" hidden>
+    <div><a class="back" href="#/catalog">&larr; Catalog</a>
+      <h2 style="margin:0">Preset <span class="pill" id="pd-kind"></span></h2></div>
+    <div class="msg bad" id="pd-gone" hidden>This preset is no longer in the catalog.</div>
+    <div id="pd-body" style="display:flex;flex-direction:column;gap:12px">
+      <label>Name <input type="text" id="pd-name" maxlength="80"></label>
+      <label>Prompt <textarea id="pd-prompt"></textarea></label>
+      <label>Negative prompt <textarea id="pd-negative" class="short"></textarea></label>
+      <div class="facts" id="pd-facts"></div>
+      <div class="hint" id="pd-when"></div>
+      <div class="hint">Size, steps and the other settings change from the Create page: use the preset, adjust the form, press Update.</div>
+      <div class="msg info" id="pd-msg" hidden></div>
+      <button type="button" class="primary" id="pd-use">Use this preset</button>
+      <div class="actions">
+        <button type="button" class="small" id="pd-save">Save changes</button>
+        <button type="button" class="small danger" id="pd-del" style="margin-left:auto">Delete</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="create-panel">
+    <div class="newhead">
+      <h2 id="new-title">New clip</h2>
+      <span class="tabs" role="tablist" aria-label="What to make">
+        <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
+        <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
+      </span>
+    </div>
     <form id="form" novalidate>
       <div class="presets">
         <label>Preset <small>a saved prompt with all its settings: pick one, drop in a picture, generate</small>
@@ -202,9 +264,9 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
     <div class="panel" style="margin-bottom:14px" id="offline" hidden>
       <div class="msg bad">The engine is not running on the rig. Start it there with <code>scripts/video.sh up</code>. What you already made still plays and downloads.</div>
     </div>
-    <h2 style="padding-left:4px">Made on the rig</h2>
+    <h2 style="padding-left:4px" id="feed-title">Made on the rig</h2>
     <div class="feedbar">
-      <span class="tabs" role="tablist" aria-label="Which results to show">
+      <span class="tabs" id="feed-tabs" role="tablist" aria-label="Which results to show">
         <button type="button" role="tab" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
         <button type="button" role="tab" data-feed="video" aria-selected="false">Videos<i id="n-video"></i></button>
         <button type="button" role="tab" data-feed="image" aria-selected="false">Images<i id="n-image"></i></button>
@@ -218,6 +280,37 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
       <button type="button" class="small" id="older">Older</button>
     </div>
   </section>
+</main>
+
+<main id="catalog" class="catalog" hidden>
+  <section class="panel composer">
+    <div class="newhead">
+      <h2>New preset</h2>
+      <span class="tabs" role="tablist" aria-label="What the preset makes">
+        <button type="button" role="tab" data-new="video" aria-selected="true">Video</button>
+        <button type="button" role="tab" data-new="image" aria-selected="false">Image</button>
+      </span>
+    </div>
+    <div class="cgrid">
+      <label>Prompt <textarea id="np-prompt" placeholder="Paste or type a prompt"></textarea></label>
+      <label>Negative prompt <small>optional</small><textarea id="np-negative"></textarea></label>
+    </div>
+    <div class="prow">
+      <input type="text" id="np-name" maxlength="80" placeholder="Name (left empty, it is taken from the prompt)" aria-label="Preset name" style="flex:1 1 220px">
+      <button type="button" class="primary" id="np-add" style="padding:7px 16px;font-size:14px">Add to catalog</button>
+    </div>
+    <div class="hint" id="np-msg">It gets the standard settings. Change them later from the Create page: use the preset, adjust, press Update.</div>
+  </section>
+  <h2 style="padding-left:4px;margin-top:22px">Prompt catalog</h2>
+  <div class="feedbar">
+    <span class="tabs" role="tablist" aria-label="Which presets to show">
+      <button type="button" role="tab" data-cat="" aria-selected="true">All<i id="c-all"></i></button>
+      <button type="button" role="tab" data-cat="video" aria-selected="false">Video<i id="c-video"></i></button>
+      <button type="button" role="tab" data-cat="image" aria-selected="false">Image<i id="c-image"></i></button>
+    </span>
+    <input type="search" id="cq" placeholder="Search names, prompts and negative prompts" aria-label="Search the catalog">
+  </div>
+  <div class="grid" id="cat-grid"></div>
 </main>
 
 <script>
@@ -398,7 +491,7 @@ function applyParams(p, image, keepPictureSize) {
 }
 
 // -- the prompt catalog: named prompts with every setting, one list per mode --
-let presets = [];
+let presets = [], presetsLoaded = false, view = "create", openPreset = "", routed = false;
 const chosen = { video: "", image: "" };
 function presetMsg(text) { const el = $("preset-msg"); el.textContent = text || ""; el.hidden = !text; }
 function showPresets() {
@@ -412,7 +505,7 @@ function showPresets() {
   $("preset-del").dataset.sure = ""; $("preset-del").textContent = "Delete";
 }
 async function loadPresets() {
-  try { presets = (await (await fetch("api/presets")).json()).presets || []; } catch (_) { return; }
+  try { presets = (await (await fetch("api/presets")).json()).presets || []; presetsLoaded = true; } catch (_) { return; }
   if (cfg) showPresets();
 }
 async function presetCall(method, path, body) {
@@ -457,6 +550,7 @@ $("form").onsubmit = async (e) => {
     if (!params.prompt.trim()) return showError("Give it a prompt: what to draw, or what to change in the reference picture."); }
   else {
     if (!picked.first && !picked.last && !params.prompt.trim()) return showError("Give it a first frame, a prompt, or both."); }
+  if (chosen[mode]) params.preset = chosen[mode];              // so the catalog can show what the preset made
   const body = new FormData();
   body.append("params", JSON.stringify(params));
   if (picked.first) body.append("first", picked.first.file);
@@ -470,6 +564,10 @@ $("form").onsubmit = async (e) => {
   $("go").disabled = false; $("go").textContent = "Generate";
 };
 
+function presetLink(j) {
+  const one = j.preset && view !== "preset" && presets.find((x) => x.id === j.preset);
+  return one ? '<a class="plink" href="#/catalog/' + one.id + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
+}
 function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", out = image ? j.image : j.video;
   let left;
@@ -479,7 +577,7 @@ function jobHtml(j) {
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || j.status;
   let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + "</span>" +
-    '<span class="when">' + ago(j.created) + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span></div>";
+    '<span class="when">' + ago(j.created) + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
@@ -492,8 +590,8 @@ function jobHtml(j) {
   h += '<div class="actions">';
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>';
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
-  if (j.status === "done" && image) h += '<button class="small" data-act="edit">Edit this</button><button class="small" data-act="animate">Animate this</button>';
-  h += '<button class="small" data-act="reuse">Use these settings</button><button class="small" data-act="preset">Save as preset</button>';
+  if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
+  h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>';
   if (!live || j.status === "queued") h += '<button class="small" data-act="delete">Delete</button>';
   return h + "</div></div></div>";
 }
@@ -516,11 +614,11 @@ $("older").onclick = () => { offset += PAGE; known = ""; refresh().then(() => $(
 async function refresh() {
   const mine = ++asked;
   let data;
-  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + feed + "&q=" + encodeURIComponent(query))).json(); } catch (e) { return; }
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + "&q=" + encodeURIComponent(query))).json(); } catch (e) { return; }
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
-  const sig = JSON.stringify([feed, query, offset, jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
+  const sig = JSON.stringify([view, openPreset, feed, query, offset, presets.length, jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
   const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
@@ -538,7 +636,7 @@ async function refresh() {
       have.delete(j.id); prev = node;
     }
     for (const gone of have.values()) gone.remove();
-    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
+    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
@@ -555,6 +653,7 @@ async function refresh() {
 $("jobs").onclick = async (e) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return;
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
+  if (act !== "delete" && act !== "cancel") go("#/");
   if (act === "edit" || act === "animate") {
     // A finished picture becomes the next job's starting picture: the reference of an
     // edit (same model and Turbo choice), or the first frame of a clip.
@@ -575,6 +674,7 @@ $("jobs").onclick = async (e) => {
   if (act === "reuse") {
     const job = card._job, p = card._job.params, image = card._job.kind === "image";
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
+    if (job.preset && presets.some((x) => x.id === job.preset && x.kind === mode)) { chosen[mode] = job.preset; showPresets(); }
     applyParams(p, image, false);
     // The pictures the job started from come back too, at the job's size.
     for (const which of ["first", "last"]) {
@@ -606,8 +706,108 @@ $("jobs").onclick = async (e) => {
   known = ""; refresh();
 };
 
+// -- pages: Create (#/), the catalog (#/catalog) and one preset with what it made (#/catalog/<id>) --
+function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
+function route() {
+  const m = location.hash.replace(/^#\/?/, "").match(/^catalog(?:\/([0-9a-f]{12}))?$/);
+  const next = m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  if (next === view && id === openPreset && routed) return;
+  routed = true; view = next; openPreset = id;
+  $("work").hidden = view === "catalog"; $("catalog").hidden = view !== "catalog";
+  $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
+  document.querySelectorAll(".nav a").forEach((a) => { if ((a.dataset.nav === "create") === (view === "create")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  $("feed-tabs").hidden = view === "preset"; $("feed-title").textContent = view === "preset" ? "Made with this preset" : "Made on the rig";
+  offset = 0; query = ""; $("q").value = ""; known = ""; window.scrollTo(0, 0);
+  if (view === "preset") { showPreset(); loadPresets().then(showPreset); }
+  if (view === "catalog") { showCatalog(); loadPresets().then(showCatalog); }
+  if (view !== "catalog") { $("jobs").innerHTML = ""; refresh(); }
+}
+let cat = "";
+document.querySelectorAll(".tabs button[data-cat]").forEach((b) => { b.onclick = () => { cat = b.dataset.cat; showCatalog(); }; });
+$("cq").oninput = showCatalog;
+function facts(x) {
+  const p = x.params, image = x.kind === "image";
+  return p.width + "×" + p.height + (image ? "" : " · " + p.seconds + " s") + " · " + p.steps + " steps" + (p.turbo ? " (Turbo)" : "") + (p.cfg > 1 ? " · guidance " + p.cfg : "") + (p.seed >= 0 ? " · seed " + p.seed : "");
+}
+function showCatalog() {
+  const words = $("cq").value.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll(".tabs button[data-cat]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === cat)));
+  $("c-video").textContent = presets.filter((x) => x.kind === "video").length; $("c-image").textContent = presets.filter((x) => x.kind === "image").length; $("c-all").textContent = presets.length;
+  const shown = presets.filter((x) => (!cat || x.kind === cat) && words.every((w) => (x.name + "\n" + x.params.prompt + "\n" + (x.params.negative || "")).toLowerCase().includes(w)));
+  if (!shown.length) { $("cat-grid").innerHTML = '<div class="empty" style="grid-column:1/-1">' + (presets.length ? "No preset matches." : "No presets yet. On the Create page, set up a prompt and its settings, type a name and press Save as new, or press Save as preset on anything you have made.") + "</div>"; return; }
+  $("cat-grid").innerHTML = shown.map((x) => {
+    const n = x.newest, neg = (x.params.negative || "").trim();
+    const thumb = !n ? "Nothing made yet" : n.image ? '<img alt="" loading="lazy" src="' + esc(n.image) + '">' : '<video muted playsinline preload="metadata" src="' + esc(n.video) + '#t=0.1"></video>';
+    return '<div class="pcard" data-id="' + x.id + '"><div class="thumb">' + thumb + '</div><div class="body">' +
+      '<a class="name" href="#/catalog/' + x.id + '">' + esc(x.name) + "</a>" +
+      '<div class="plabel">Prompt</div><div class="clamp">' + (x.params.prompt ? esc(x.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
+      (neg ? '<div class="plabel">Negative prompt</div><div class="clamp neg">' + esc(neg) + "</div>" : "") +
+      '<div class="facts">' + facts(x) + "</div>" +
+      '<div class="foot"><span class="pill">' + (x.kind === "image" ? "Image" : "Video") + '</span><span class="when">' + (x.made || 0) + " made</span>" +
+      '<button type="button" class="small" data-use="1">Use</button></div></div></div>';
+  }).join("");
+}
+function usePreset(one) {
+  if (one.kind !== mode) showMode(one.kind);
+  chosen[one.kind] = one.id; showPresets(); applyParams(one.params, one.kind === "image", true); showError("");
+  go("#/");
+}
+$("cat-grid").onclick = (e) => {
+  const card = e.target.closest(".pcard"); if (!card) return;
+  const one = presets.find((x) => x.id === card.dataset.id); if (!one) return;
+  if (e.target.closest("button[data-use]")) return usePreset(one);
+  if (!e.target.closest("a")) go("#/catalog/" + one.id);
+};
+// A preset straight from a pasted prompt, with the mode's standard settings.
+let newKind = "video";
+document.querySelectorAll(".tabs button[data-new]").forEach((b) => { b.onclick = () => { newKind = b.dataset.new;
+  document.querySelectorAll(".tabs button[data-new]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.new === newKind))); }; });
+$("np-add").onclick = async () => {
+  const prompt = $("np-prompt").value.trim(), say = (t) => { $("np-msg").textContent = t; };
+  if (!prompt) { say("Paste or type a prompt first."); $("np-prompt").focus(); return; }
+  const name = $("np-name").value.trim() || prompt.replace(/\s+/g, " ").slice(0, 48);
+  const params = { prompt, negative: $("np-negative").value };
+  if (cfg) params.steps = (newKind === "image" ? cfg.image : cfg).defaults.steps;
+  $("np-add").disabled = true;
+  let r = null, d = "Could not reach the rig.";
+  try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, params }) });
+    if (!r.ok) { d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} } } catch (_) {}
+  $("np-add").disabled = false;
+  if (!r || !r.ok) return say(d);
+  $("np-prompt").value = ""; $("np-negative").value = ""; $("np-name").value = "";
+  await loadPresets(); showCatalog(); say("Added “" + name + "”. Paste the next one."); $("np-prompt").focus();
+};
+function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
+function showPreset() {
+  const one = presets.find((x) => x.id === openPreset);
+  $("pd-gone").hidden = !!one || !presetsLoaded; $("pd-body").hidden = !one; $("pd-kind").textContent = one ? (one.kind === "image" ? "Image" : "Video") : "";
+  if (!one) return;
+  $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt; $("pd-negative").value = one.params.negative || "";
+  $("pd-facts").textContent = facts(one) + (one.params.model ? " · " + one.params.model : "");
+  $("pd-when").textContent = (one.made || 0) + " made · saved " + new Date(one.created * 1000).toLocaleDateString() + (one.updated - one.created > 60 ? " · changed " + ago(one.updated) : "");
+  $("pd-del").dataset.sure = ""; $("pd-del").textContent = "Delete";
+}
+$("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPreset); if (one) usePreset(one); };
+$("pd-save").onclick = async () => {
+  const one = presets.find((x) => x.id === openPreset); if (!one) return;
+  const name = $("pd-name").value.trim(); if (!name) return pdMsg("The preset needs a name.");
+  try {
+    const r = await fetch("api/presets/" + one.id, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value }) }) });
+    if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return pdMsg(d); }
+  } catch (_) { return pdMsg("Could not reach the rig."); }
+  await loadPresets(); showPreset(); pdMsg("Saved.");
+};
+$("pd-del").onclick = async () => {
+  const btn = $("pd-del");
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
+  try { await fetch("api/presets/" + openPreset, { method: "DELETE" }); } catch (_) { return pdMsg("Could not reach the rig."); }
+  await loadPresets(); go("#/catalog");
+};
+window.addEventListener("hashchange", route);
+
 setFeed(feed);
-loadConfig().then(() => { loadPresets(); refresh(); });
+loadConfig().then(() => loadPresets()).then(route);
 setInterval(loadConfig, 15000);
 </script>
 </body>

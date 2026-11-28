@@ -669,3 +669,43 @@ def test_the_page_has_feeds_search_paging_and_the_catalog():
                  'data-feed="video"', 'data-feed="image"', 'id="q"', 'id="older"',
                  'data-act="preset"', "api/presets", "&kind=", "&q="):
         assert part in page, part
+
+
+def test_a_job_remembers_the_preset_it_was_made_with(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "Rain", "kind": "video", "params": {
+        "prompt": "rain on glass"}}).json()
+    other = client.post("/api/presets", json={"name": "Dry", "kind": "video", "params": {
+        "prompt": "dust"}}).json()
+    with_it = _post(client, dict(one["params"], preset=one["id"])).json()
+    _wait(client, with_it["id"], {"done"})
+    plain = _post(client, {"prompt": "no preset", "seconds": 1, "preset": "0123456789ab"}).json()
+    _wait(client, plain["id"], {"done"})
+    assert with_it["preset"] == one["id"] and plain["preset"] is None      # an unknown id is dropped
+    made = client.get(f"/api/jobs?preset={one['id']}").json()
+    assert [j["id"] for j in made["jobs"]] == [with_it["id"]] and made["total"] == 1
+    assert client.get(f"/api/jobs?preset={other['id']}").json()["total"] == 0
+    assert client.get("/api/jobs?preset=../x").status_code == 400
+    listed = {p["name"]: p for p in client.get("/api/presets").json()["presets"]}
+    assert listed["Rain"]["made"] == 1 and listed["Rain"]["newest"]["id"] == with_it["id"]
+    assert listed["Dry"]["made"] == 0 and listed["Dry"]["newest"] is None
+
+
+def test_a_preset_needs_only_a_prompt(svc):
+    """The catalog page adds one from a pasted prompt; the settings are the mode's own."""
+    client, _ = svc()
+    v = client.post("/api/presets", json={"name": "v", "kind": "video", "params": {"prompt": "p"}}).json()
+    i = client.post("/api/presets", json={"name": "i", "kind": "image", "params": {"prompt": "p"}}).json()
+    assert (v["params"]["width"], v["params"]["steps"]) == (672, 40)
+    assert (i["params"]["width"], i["params"]["steps"], i["params"]["turbo"]) == (1024, 35, False)
+
+
+def test_the_page_has_a_catalog_page_a_preset_page_and_the_mode_switch_in_the_form():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('href="#/catalog"', 'id="catalog"', 'id="preset-panel"', 'id="np-add"',
+                 'id="pd-use"', "&preset=", "params.preset = chosen[mode]"):
+        assert part in page, part
+    head = page[page.index('<header class="top">'):page.index("</header>")]
+    assert "data-mode" not in head                           # the switch lives in the New panel
+    panel = page[page.index('id="create-panel"'):page.index('<form id="form"')]
+    assert 'data-mode="video"' in panel and 'data-mode="image"' in panel

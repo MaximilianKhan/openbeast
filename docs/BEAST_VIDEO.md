@@ -92,7 +92,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
 Clips render one at a time, oldest first. Each card has a player, the
-prompt (and the negative prompt, when one was given), the settings, **Download**, **Use these settings**, **Stop** while it renders and
+prompt (and the negative prompt, when one was given), the settings, **Download**, **Reuse**, **Save preset**, **Stop** while it renders and
 **Delete**.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
@@ -121,20 +121,43 @@ searches the feed you are on.
 **Presets.** A preset is a named prompt with all of one mode's settings:
 prompt, negative prompt, size, steps, guidance, sampler, scheduler, model,
 and Turbo or length and shift. Each is one small file,
-`data/presets/<id>.json`. At the top of the form:
+`data/presets/<id>.json`. A job made while a preset is chosen in the form
+records that preset's id in its `job.json` (`preset`), which is how the
+catalog knows what each preset has made. Jobs from before 2026-11-28 carry
+none.
+
+The page has three views, each with its own address:
+
+| View | Address | What is there |
+|---|---|---|
+| Create | `#/` | The form and the feeds. **Video** or **Image** is chosen at the top of the form |
+| Catalog | `#/catalog` | Every preset as a card: its newest result, name, prompt, negative prompt, settings and how many jobs it has made. Tabs for video and image presets, and a search over names and prompts. **Use** fills the Create form; a click anywhere else opens the preset |
+| One preset | `#/catalog/<id>` | Name, prompt and negative prompt, editable in place (**Save changes**), **Use this preset**, **Delete**, and beside them everything made with it, paged and searchable |
+
+**New preset**, at the top of the catalog, makes one from a pasted prompt:
+choose Video or Image, paste the prompt and (if wanted) a negative prompt,
+press **Add to catalog**. The name is taken from the start of the prompt
+when left empty, the settings are the mode's standard ones, and the box
+empties for the next paste.
+
+On the Create form:
 
 | Control | What it does |
 |---|---|
-| Preset list | Shows the presets of the tab you are on. Picking one fills the form. A picture already dropped in stays, and keeps the size it set |
+| Preset list | Shows the presets of the mode you are in. Picking one fills the form. A picture already dropped in stays, and keeps the size it set |
 | Name box, **Save as new** | Saves what is in the form under that name |
-| **Update** | Overwrites the chosen preset with what is in the form, and renames it to what is in the name box |
+| **Update** | Overwrites the chosen preset with what is in the form, and renames it to what is in the name box. This is how a preset's size, steps and other settings are changed |
 | **Delete** | Removes the chosen preset (asks twice). Jobs made with it are untouched |
-| **Save as preset** on a job card | Saves that job's prompt and settings, named after the start of its prompt, and selects it for renaming |
+| **Save preset** on a job card | Saves that job's prompt and settings, named after the start of its prompt, and selects it for renaming |
+
+A job card made with a preset carries the preset's name; it links to the
+preset's page.
 
 A preset's seed is saved as given: empty in the form means a new random seed
-for every job, and a preset saved from a job card always gets a random one.
-So the loop is: pick a preset, drop in a picture, **Generate**. The form is
-not cleared after a job, so the next picture is a drop and a click.
+for every job, and a preset saved from a job card or pasted into the catalog
+always gets a random one. So the loop is: pick a preset, drop in a picture,
+**Generate**. The form is not cleared after a job, so the next picture is a
+drop and a click.
 
 ## beast-image
 
@@ -177,10 +200,10 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 
-To iterate, each finished picture has **Edit this** (it becomes the reference
+To iterate, each finished picture has **Edit** (it becomes the reference
 of a new image job, with the same model and Turbo choice, and the prompt box
-waits for what to change) and **Animate this** (it becomes the first frame of
-a clip). **Use these settings** brings back a job's prompt, seed, size and the
+waits for what to change) and **Animate** (it becomes the first frame of
+a clip). **Reuse** brings back a job's prompt, seed, size and the
 pictures it started from.
 
 One mode at a time: the card holds one model, and the queue runs one job at a
@@ -211,11 +234,11 @@ All paths are relative to the service root.
 |---|---|
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
-| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset, `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
-| `GET api/presets` | the catalog, by name |
-| `POST api/presets` | JSON `{name, kind, params}`; the settings are checked like a job's. 201 with the preset |
+| `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
+| `POST api/presets` | JSON `{name, kind, params}`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
 | `PUT api/presets/<id>` | JSON with `name`, `params` or both |
 | `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
