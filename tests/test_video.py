@@ -652,7 +652,9 @@ def test_bad_presets_are_refused_and_not_stored(svc, tmp_path, body, code, word)
     r = client.post("/api/presets", json=body)
     assert r.status_code == code and word in r.json()["detail"]
     assert not list((tmp_path / "presets").glob("*"))
-    assert client.put("/api/presets/../../etc", json={"name": "a"}).status_code == 404
+    for bad in ("ABCDEF012345", "0123456789abc", "..%2f..%2fetc", "0123456789a."):   # reach the id check
+        assert client.put(f"/api/presets/{bad}", json={"name": "a"}).status_code == 404, bad
+        assert client.delete(f"/api/presets/{bad}").status_code == 404, bad
     assert client.put("/api/presets/0123456789ab", json={"name": "a"}).status_code == 404
 
 
@@ -721,3 +723,38 @@ def test_a_preset_carries_a_description(svc):
     r = client.post("/api/presets", json={"name": "n", "kind": "image", "description": "x" * 501,
                                           "params": {"prompt": "p"}})
     assert r.status_code == 400 and "description" in r.json()["detail"]
+
+
+def test_numbers_too_large_to_be_numbers_are_refused_not_crashed(svc):
+    client, _ = svc()
+    for field in ("steps", "seed", "width"):
+        body = '{"name": "a", "kind": "image", "params": {"prompt": "p", "%s": 1e999}}' % field
+        r = client.post("/api/presets", content=body, headers={"Content-Type": "application/json"})
+        assert r.status_code == 400 and field in r.json()["detail"], field
+        r = client.post("/api/jobs", data={"params": '{"prompt": "p", "%s": 1e999}' % field})
+        assert r.status_code == 400, field
+
+
+def test_a_job_file_of_the_wrong_shape_is_left_out(svc, tmp_path):
+    _seed(tmp_path, "20260101-000001-aaaaaa", "video", "a good one")
+    for jid, body in (("20260101-000002-aaaaaa", {"id": "20260101-000002-aaaaaa", "status": "done", "params": "text"}),
+                      ("20260101-000003-aaaaaa", {"status": "queued", "params": {}}),
+                      ("20260101-000004-aaaaaa", {"id": "20260101-000004-aaaaaa", "status": "done"}),
+                      ("20260101-000005-aaaaaa", ["not", "a", "job"])):
+        (tmp_path / "jobs" / jid).mkdir(parents=True)
+        (tmp_path / "jobs" / jid / "job.json").write_text(json.dumps(body))
+    client, _ = svc()
+    assert [j["params"]["prompt"] for j in client.get("/api/jobs").json()["jobs"]] == ["a good one"]
+    assert client.get("/api/jobs?q=good").json()["total"] == 1
+    assert client.get("/api/presets").status_code == 200
+
+
+def test_a_job_deleted_or_stopped_while_it_waits_is_never_rendered(tmp_path):
+    store = vs.Store(tmp_path / "jobs")                      # no worker: nothing else takes the job
+    jid = "20260101-000009-aaaaaa"
+    store.save({"id": jid, "status": "cancelled", "params": {"prompt": "p"}, "created": 1})
+    assert store.claim(jid, status="running") is None
+    assert store.load(jid)["status"] == "cancelled"                        # not overwritten
+    assert store.claim("20260101-000010-aaaaaa", status="running") is None  # deleted: nothing to take
+    store.save({"id": jid, "status": "queued", "params": {"prompt": "p"}, "created": 1})
+    assert store.claim(jid, status="running")["status"] == "running"

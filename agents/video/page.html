@@ -630,7 +630,7 @@ $("form").onsubmit = async (e) => {
   try {
     const r = await fetch("api/jobs", { method: "POST", body });
     if (!r.ok) { let d = "The rig refused the job (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} showError(d); }
-    else { offset = 0; if (feed && feed !== mode) setFeed(mode); known = ""; await refresh(); }
+    else { offset = 0; query = ""; $("q").value = ""; if (feed && feed !== mode) setFeed(mode); known = ""; await refresh(); }
   } catch (err) { showError("Could not reach the rig. Is this Mac on the tailnet?"); }
   $("go").disabled = false; $("go").textContent = TEXT[mode].go;
 };
@@ -704,11 +704,12 @@ function showPager(total, shown) {
 async function refresh() {
   const mine = ++asked;
   let data;
-  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + "&q=" + encodeURIComponent(query))).json(); } catch (e) { return; }
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + "&q=" + encodeURIComponent(query))).json(); }
+  catch (e) { if (mine === asked) { clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
-  const sig = JSON.stringify([view, openPreset, feed, query, offset, presets.length, jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
+  const sig = JSON.stringify([view, openPreset, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
   const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
@@ -716,7 +717,7 @@ async function refresh() {
     box.querySelectorAll(".empty").forEach((n) => n.remove());
     let prev = null;
     for (const j of jobs) {
-      const old = have.get(j.id), state = j.status + "|" + (j.error || "");
+      const old = have.get(j.id), state = j.status + "|" + (j.error || "") + "|" + presetLink(j);
       let node = old;
       if (!old || old.dataset.state !== state || j.status === "running") {
         const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
@@ -752,6 +753,7 @@ $("jobs").onclick = async (e) => {
     catch (_) { btn.disabled = false; showError("Could not read that picture from the rig."); return; }
     btn.disabled = false;
     if (to !== mode) showMode(to);
+    chosen[to] = ""; showPresets();                            // a new prompt, so no preset's work
     setPicture("last", null); setPicture("first", file);       // sets the custom size from the picture
     if (to === "image") { $("model").value = p.model; $("turbo").checked = !!p.turbo; $("steps").value = p.steps; $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; }
     $("prompt").value = ""; $("seed").value = ""; showError("");
@@ -762,7 +764,8 @@ $("jobs").onclick = async (e) => {
   if (act === "reuse") {
     const job = card._job, p = card._job.params, image = card._job.kind === "image";
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
-    if (job.preset && presets.some((x) => x.id === job.preset && x.kind === mode)) { chosen[mode] = job.preset; showPresets(); }
+    // The job's own preset comes back with it, or none: never the one that happened to be chosen.
+    chosen[mode] = job.preset && presets.some((x) => x.id === job.preset && x.kind === mode) ? job.preset : ""; showPresets();
     applyParams(p, image, false);
     // The pictures the job started from come back too, at the job's size.
     for (const which of ["first", "last"]) {
@@ -777,10 +780,10 @@ $("jobs").onclick = async (e) => {
     // The job's prompt and settings join the catalog under a first name taken from the prompt; the seed stays random.
     const job = card._job, kind = job.kind === "image" ? "image" : "video";
     const name = (job.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 48) || "Untitled";
+    if (kind !== mode) showMode(kind);                         // first: it clears the message a failure needs
     btn.disabled = true;
     const made = await presetCall("POST", "api/presets", { name, kind, params: Object.assign({}, job.params, { seed: -1 }) });
     btn.disabled = false;
-    if (kind !== mode) showMode(kind);
     if (!made) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     chosen[kind] = made.id; await loadPresets(); applyParams(made.params, kind === "image", true);
     presetMsg("Saved as a preset. Give it a better name here and press Update.");
@@ -806,7 +809,7 @@ function route() {
   document.querySelectorAll(".nav a").forEach((a) => { if ((a.dataset.nav === "create") === (view === "create")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("feed-tabs").hidden = view === "preset"; $("feed-title").textContent = view === "preset" ? "Made with this preset" : "Made on the rig";
   offset = 0; query = ""; $("q").value = ""; known = ""; window.scrollTo(0, 0);
-  if (view === "preset") { showPreset(); loadPresets().then(showPreset); }
+  if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
   if (view !== "catalog") { $("jobs").innerHTML = ""; refresh(); }
 }
@@ -878,14 +881,17 @@ $("np-add").onclick = async () => {
   await loadPresets(); showCatalog(); say("Added “" + name + "” as " + (newKind === "image" ? "an image" : "a video") + " preset. Ready for the next one."); $("np-name").focus();
 };
 function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
+let pdDirty = false;                                           // typed into since it was filled: a late reload must not undo it
+$("pd-body").addEventListener("input", () => { pdDirty = true; });
 function showPreset() {
   const one = presets.find((x) => x.id === openPreset);
   $("pd-gone").hidden = !!one || !presetsLoaded; $("pd-body").hidden = !one; $("pd-kind").textContent = one ? (one.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (one ? one.kind : "");
   if (!one) return;
-  $("pd-desc").value = one.description || ""; $("pd-steps").value = one.params.steps; $("pd-seed").value = one.params.seed >= 0 ? one.params.seed : "";
-  $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt; $("pd-negative").value = one.params.negative || "";
   $("pd-facts").textContent = facts(one) + (one.params.model ? " · " + one.params.model : "");
   $("pd-when").textContent = (one.made || 0) + " made · saved " + new Date(one.created * 1000).toLocaleDateString() + (one.updated - one.created > 60 ? " · changed " + ago(one.updated) : "");
+  if (pdDirty) return;
+  $("pd-desc").value = one.description || ""; $("pd-steps").value = one.params.steps; $("pd-seed").value = one.params.seed >= 0 ? one.params.seed : "";
+  $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt; $("pd-negative").value = one.params.negative || "";
   $("pd-del").dataset.sure = ""; $("pd-del").textContent = "Delete";
 }
 $("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPreset); if (one) usePreset(one); };
@@ -899,7 +905,7 @@ $("pd-save").onclick = async () => {
       body: JSON.stringify({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }) }) });
     if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return pdMsg(d); }
   } catch (_) { return pdMsg("Could not reach the rig."); }
-  await loadPresets(); showPreset(); pdMsg("Saved.");
+  pdDirty = false; await loadPresets(); showPreset(); pdMsg("Saved.");
 };
 $("pd-del").onclick = async () => {
   const btn = $("pd-del");

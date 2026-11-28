@@ -356,7 +356,10 @@ class Store:
             job = json.loads((self.root / job_id / "job.json").read_text())
         except (OSError, ValueError):
             return None
-        if not isinstance(job, dict):
+        # A file of the wrong shape (edited by hand, or from elsewhere) is left
+        # out: one bad job must not break the list, a search or the queue.
+        if not (isinstance(job, dict) and job.get("id") == job_id
+                and isinstance(job.get("params"), dict) and isinstance(job.get("status"), str)):
             return None
         self.jobs[job_id] = job
         return job
@@ -409,6 +412,17 @@ class Store:
         with self.lock:
             job = self.load(job_id)
             if job is None:
+                return None
+            job.update(changes)
+            self.save(job)
+            return job
+
+    def claim(self, job_id: str, **changes) -> dict | None:
+        """Take a waiting job for rendering. None when it was deleted or
+        stopped since the queue was read: the caller must then leave it."""
+        with self.lock:
+            job = self.load(job_id)
+            if job is None or job.get("status") != "queued":
                 return None
             job.update(changes)
             self.save(job)
@@ -551,11 +565,12 @@ class Worker(threading.Thread):
         if jid in self.cancel:
             self.store.update(jid, status="cancelled", finished=time.time())
             return
+        started = time.time()
+        if self.store.claim(jid, status="running", started=started, phase="loading the model",
+                            progress=0.0) is None:
+            return                                  # deleted or stopped while it waited
         if self.engine.alive() is None:
             raise EngineError("the video engine is not running on the rig (scripts/video.sh up)")
-        started = time.time()
-        self.store.update(jid, status="running", started=started, phase="loading the model",
-                          progress=0.0)
         params = dict(job["params"])
         first = last = None
         for key, attr in (("first", "has_first"), ("last", "has_last")):
@@ -894,40 +909,43 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.post("/api/presets")
     def preset_add(body: dict = Body(...)):
-        kind = body.get("kind", "video")
-        if kind not in ("video", "image"):
-            raise HTTPException(400, "kind must be video or image")
-        name, clean = _preset_name(body), _preset_fields(body, kind)
-        if len(presets.all()) >= MAX_PRESETS:
-            raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
-        now = time.time()
-        one = {"id": secrets.token_hex(6), "name": name, "kind": kind,
-               "description": _preset_note(body), "params": clean,
-               "created": now, "updated": now}
-        presets.save(one)
-        return JSONResponse(one, status_code=201)
+        with presets.lock:
+            kind = body.get("kind", "video")
+            if kind not in ("video", "image"):
+                raise HTTPException(400, "kind must be video or image")
+            name, clean = _preset_name(body), _preset_fields(body, kind)
+            if len(presets.all()) >= MAX_PRESETS:
+                raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
+            now = time.time()
+            one = {"id": secrets.token_hex(6), "name": name, "kind": kind,
+                   "description": _preset_note(body), "params": clean,
+                   "created": now, "updated": now}
+            presets.save(one)
+            return JSONResponse(one, status_code=201)
 
     @app.put("/api/presets/{preset_id}")
     def preset_change(preset_id: str, body: dict = Body(...)):
         """Rename it, describe it, replace its settings. Its mode does not change."""
-        one = presets.load(preset_id)
-        if one is None:
-            raise HTTPException(404, "no such preset")
-        if "name" in body:
-            one["name"] = _preset_name(body)
-        if "description" in body:
-            one["description"] = _preset_note(body)
-        if "params" in body:
-            one["params"] = _preset_fields(body, one["kind"])
-        one["updated"] = time.time()
-        presets.save(one)
-        return one
+        with presets.lock:
+            one = presets.load(preset_id)
+            if one is None:
+                raise HTTPException(404, "no such preset")
+            if "name" in body:
+                one["name"] = _preset_name(body)
+            if "description" in body:
+                one["description"] = _preset_note(body)
+            if "params" in body:
+                one["params"] = _preset_fields(body, one["kind"])
+            one["updated"] = time.time()
+            presets.save(one)
+            return one
 
     @app.delete("/api/presets/{preset_id}")
     def preset_delete(preset_id: str):
-        if presets.load(preset_id) is None:
-            raise HTTPException(404, "no such preset")
-        presets.delete(preset_id)
+        with presets.lock:
+            if presets.load(preset_id) is None:
+                raise HTTPException(404, "no such preset")
+            presets.delete(preset_id)
         return {"deleted": preset_id}
 
     @app.get("/api/jobs/{job_id}")
