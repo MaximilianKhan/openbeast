@@ -565,3 +565,107 @@ def test_a_finished_picture_can_start_the_next_job(svc):
     # the clip: the same picture as a first frame
     c = _wait(client, _post(client, {"prompt": "it starts to steam"}, first=PNG).json()["id"], {"done"})
     assert c["kind"] == "video" and "first" in engine.graphs[-1]
+
+
+# -- feeds, search and the prompt catalog -------------------------------------
+
+def _seed(tmp_path, jid, kind, prompt, negative="", status="done"):
+    d = tmp_path / "jobs" / jid
+    d.mkdir(parents=True)
+    job = {"id": jid, "status": status, "created": 1.0,
+           "params": {"prompt": prompt, "negative": negative, "width": 672, "height": 384,
+                      "steps": 8, "seed": 1, "model": "m", "cfg": 1.0, "frames": 73}}
+    if kind == "image":
+        job["kind"] = "image"
+    (d / "job.json").write_text(json.dumps(job))
+
+
+def test_feeds_are_paged_split_by_kind_and_searched(svc, tmp_path):
+    for i in range(7):
+        _seed(tmp_path, f"20260101-00000{i}-aaaaaa", "image" if i % 2 else "video",
+              f"a red fox number {i}", "blurry, Watermark" if i == 3 else "")
+    client, _ = svc()
+    everything = client.get("/api/jobs").json()
+    assert len(everything["jobs"]) == everything["total"] == 7
+    assert everything["counts"] == {"video": 4, "image": 3}
+    page = client.get("/api/jobs?limit=3&offset=3").json()
+    assert [j["id"][14] for j in page["jobs"]] == ["3", "2", "1"]         # newest first
+    assert (page["total"], page["offset"], page["limit"]) == (7, 3, 3)
+    assert {j["kind"] for j in client.get("/api/jobs?kind=image").json()["jobs"]} == {"image"}
+    assert client.get("/api/jobs?kind=video&limit=2").json()["total"] == 4
+    # every word, any order, any case, in the prompt or the negative prompt
+    assert client.get("/api/jobs?q=FOX%20red").json()["total"] == 7
+    hit = client.get("/api/jobs?q=watermark").json()
+    assert [j["id"][14] for j in hit["jobs"]] == ["3"]
+    assert client.get("/api/jobs?q=watermark&kind=video").json()["total"] == 0
+    assert client.get("/api/jobs?q=number%205%20fox").json()["total"] == 1
+    # a page past the end falls back to the last one
+    assert client.get("/api/jobs?limit=3&offset=30").json()["offset"] == 6
+    assert client.get("/api/jobs?kind=sound").status_code == 400
+
+
+def test_the_job_list_follows_new_changed_and_deleted_jobs(svc):
+    client, _ = svc()
+    jid = _post(client, {"prompt": "a kettle", "seconds": 1}).json()["id"]
+    _wait(client, jid, {"done"})
+    listed = client.get("/api/jobs?q=kettle").json()
+    assert [j["status"] for j in listed["jobs"]] == ["done"] and listed["active"] == 0
+    assert client.delete(f"/api/jobs/{jid}").status_code == 200
+    assert client.get("/api/jobs").json()["total"] == 0
+
+
+def test_presets_are_added_listed_changed_and_deleted(svc, tmp_path):
+    client, _ = svc()
+    made = client.post("/api/presets", json={"name": "  Slow   push-in ", "kind": "video", "params": {
+        "prompt": "a slow push-in", "negative": "blurry", "width": 672, "height": 384,
+        "seconds": 5, "steps": 40}})
+    assert made.status_code == 201
+    one = made.json()
+    assert one["name"] == "Slow push-in" and one["kind"] == "video"
+    assert one["params"]["negative"] == "blurry" and one["params"]["seed"] == -1
+    assert json.loads((tmp_path / "presets" / f"{one['id']}.json").read_text())["name"] == "Slow push-in"
+    pic = client.post("/api/presets", json={"name": "Green mug", "kind": "image", "params": {
+        "prompt": "make the mug green", "turbo": True}}).json()
+    assert pic["params"]["turbo"] is True and pic["params"]["steps"] == 8
+    assert [p["name"] for p in client.get("/api/presets").json()["presets"]] == ["Green mug", "Slow push-in"]
+
+    changed = client.put(f"/api/presets/{one['id']}", json={"name": "Push-in", "params": {
+        "prompt": "a faster push-in", "width": 672, "height": 384, "steps": 20}}).json()
+    assert (changed["name"], changed["params"]["steps"], changed["kind"]) == ("Push-in", 20, "video")
+    renamed = client.put(f"/api/presets/{pic['id']}", json={"name": "Mug"}).json()
+    assert renamed["params"]["prompt"] == "make the mug green"
+
+    assert client.delete(f"/api/presets/{one['id']}").status_code == 200
+    assert [p["name"] for p in client.get("/api/presets").json()["presets"]] == ["Mug"]
+    assert client.delete(f"/api/presets/{one['id']}").status_code == 404
+
+
+@pytest.mark.parametrize("body,code,word", [
+    ({"name": "", "kind": "video", "params": {}}, 400, "name"),
+    ({"name": "x" * 81, "kind": "video", "params": {}}, 400, "too long"),
+    ({"name": "a", "kind": "sound", "params": {}}, 400, "kind"),
+    ({"name": "a", "kind": "video", "params": {"steps": 9000}}, 400, "steps"),
+    ({"name": "a", "kind": "image", "params": "no"}, 400, "params"),
+])
+def test_bad_presets_are_refused_and_not_stored(svc, tmp_path, body, code, word):
+    client, _ = svc()
+    r = client.post("/api/presets", json=body)
+    assert r.status_code == code and word in r.json()["detail"]
+    assert not list((tmp_path / "presets").glob("*"))
+    assert client.put("/api/presets/../../etc", json={"name": "a"}).status_code == 404
+    assert client.put("/api/presets/0123456789ab", json={"name": "a"}).status_code == 404
+
+
+def test_a_job_made_from_a_presets_settings_is_accepted(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {
+        "prompt": "rain", "width": 672, "height": 384, "seconds": 3}}).json()
+    assert _post(client, one["params"]).status_code == 201
+
+
+def test_the_page_has_feeds_search_paging_and_the_catalog():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('id="preset"', 'id="preset-new"', 'id="preset-save"', 'id="preset-del"',
+                 'data-feed="video"', 'data-feed="image"', 'id="q"', 'id="older"',
+                 'data-act="preset"', "api/presets", "&kind=", "&q="):
+        assert part in page, part

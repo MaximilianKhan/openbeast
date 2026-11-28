@@ -18,7 +18,8 @@ accounts: whoever can reach its port can use it. Keep it on a tailnet you own.
 ```
 browser ── tailnet ──▶ beast-video :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
                            │
-                           └── <clips>/data/jobs/<id>/{job.json, first.png, clip.mp4}
+                           ├── <clips>/data/jobs/<id>/{job.json, first.png, clip.mp4}
+                           └── <clips>/data/presets/<id>.json
 ```
 
 | Piece | What it is | Where |
@@ -101,6 +102,40 @@ Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
 | 3 s (73 frames) | 8 | 30 s |
 | 5 s (124 frames) | 20 | 98 s, 118 s for the first clip after `up` (model load) |
 
+## Feeds, search and the prompt catalog
+
+There is no database. A job is its folder, and `job.json` in it holds the
+prompt, the negative prompt and every setting. The service reads the folders
+once when it starts and keeps the jobs in memory, so a page of a feed or a
+search never walks the drive; every change is written to the folder first. A
+job folder copied in by hand shows up after a restart of the service.
+
+**Feeds.** Above the results: **All**, **Videos** and **Images**, each with
+its count, 24 results to a page, newest first, with **Newer** and **Older**
+under the list. The page remembers which feed you were on.
+
+**Search.** The box beside the feeds matches the prompt and the negative
+prompt: every word you type must appear, in any order and any case. It
+searches the feed you are on.
+
+**Presets.** A preset is a named prompt with all of one mode's settings:
+prompt, negative prompt, size, steps, guidance, sampler, scheduler, model,
+and Turbo or length and shift. Each is one small file,
+`data/presets/<id>.json`. At the top of the form:
+
+| Control | What it does |
+|---|---|
+| Preset list | Shows the presets of the tab you are on. Picking one fills the form. A picture already dropped in stays, and keeps the size it set |
+| Name box, **Save as new** | Saves what is in the form under that name |
+| **Update** | Overwrites the chosen preset with what is in the form, and renames it to what is in the name box |
+| **Delete** | Removes the chosen preset (asks twice). Jobs made with it are untouched |
+| **Save as preset** on a job card | Saves that job's prompt and settings, named after the start of its prompt, and selects it for renaming |
+
+A preset's seed is saved as given: empty in the form means a new random seed
+for every job, and a preset saved from a job card always gets a random one.
+So the loop is: pick a preset, drop in a picture, **Generate**. The form is
+not cleared after a job, so the next picture is a drop and a click.
+
 ## beast-image
 
 The **Image** tab of the same page. The model is Qwen-Image 2.1 as ChatR Labs'
@@ -176,9 +211,13 @@ All paths are relative to the service root.
 |---|---|
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
-| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first; `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
+| `GET api/presets` | the catalog, by name |
+| `POST api/presets` | JSON `{name, kind, params}`; the settings are checked like a job's. 201 with the preset |
+| `PUT api/presets/<id>` | JSON with `name`, `params` or both |
+| `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
 
 ```bash

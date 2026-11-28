@@ -48,7 +48,7 @@ import urllib.parse
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -338,12 +338,28 @@ class ProgressSocket:
 # --------------------------------------------------------------------------
 
 class Store:
-    """jobs/<id>/job.json plus the job's files. The disk is the only state."""
+    """jobs/<id>/job.json plus the job's files. The disk is the truth; the jobs
+    are also held in memory, read once at start, so a list, a page of a feed or
+    a search never walks the drive. Every write goes through here."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
         self.lock = threading.RLock()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.jobs: dict[str, dict] = {}
+        for d in self.root.iterdir():
+            if d.is_dir() and JOB_ID_RE.match(d.name):
+                self._read(d.name)
+
+    def _read(self, job_id: str) -> dict | None:
+        try:
+            job = json.loads((self.root / job_id / "job.json").read_text())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(job, dict):
+            return None
+        self.jobs[job_id] = job
+        return job
 
     def dir(self, job_id: str) -> Path:
         if not JOB_ID_RE.match(job_id):
@@ -357,21 +373,33 @@ class Store:
             tmp = d / "job.json.tmp"
             tmp.write_text(json.dumps(job, indent=2) + "\n")
             os.replace(tmp, d / "job.json")
+            self.jobs[job["id"]] = dict(job)
 
     def load(self, job_id: str) -> dict | None:
-        try:
-            return json.loads((self.dir(job_id) / "job.json").read_text())
-        except (OSError, ValueError):
-            return None
+        self.dir(job_id)
+        with self.lock:
+            job = self.jobs.get(job_id) or self._read(job_id)
+            return dict(job) if job else None
 
     def all(self) -> list[dict]:
+        """Every job, newest first (ids start with the time they were made)."""
+        with self.lock:
+            return [dict(self.jobs[k]) for k in sorted(self.jobs, reverse=True)]
+
+    def find(self, kind: str = "", q: str = "") -> list[dict]:
+        """Jobs of one kind ("" for both) whose prompt or negative prompt holds
+        every word of q, in any order and any case. Newest first."""
+        words = q.lower().split()
         out = []
-        for d in sorted(self.root.iterdir(), reverse=True) if self.root.is_dir() else []:
-            if d.is_dir() and JOB_ID_RE.match(d.name):
-                try:
-                    out.append(json.loads((d / "job.json").read_text()))
-                except (OSError, ValueError):
+        for job in self.all():
+            if kind and job_kind(job) != kind:
+                continue
+            if words:
+                p = job.get("params") or {}
+                text = (str(p.get("prompt") or "") + "\n" + str(p.get("negative") or "")).lower()
+                if not all(w in text for w in words):
                     continue
+            out.append(job)
         return out
 
     def update(self, job_id: str, **changes) -> dict | None:
@@ -386,6 +414,53 @@ class Store:
     def delete(self, job_id: str) -> None:
         with self.lock:
             shutil.rmtree(self.dir(job_id), ignore_errors=True)
+            self.jobs.pop(job_id, None)
+
+
+PRESET_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+MAX_PRESETS = 500
+
+
+class Presets:
+    """presets/<id>.json: a named prompt with every setting of one mode, ready
+    for a picture to be dropped on. Few and small, so they are read as asked."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.lock = threading.RLock()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def path(self, preset_id: str) -> Path:
+        if not PRESET_ID_RE.match(preset_id):
+            raise HTTPException(404, "no such preset")
+        return self.root / f"{preset_id}.json"
+
+    def load(self, preset_id: str) -> dict | None:
+        try:
+            out = json.loads(self.path(preset_id).read_text())
+        except (OSError, ValueError):
+            return None
+        return out if isinstance(out, dict) else None
+
+    def all(self) -> list[dict]:
+        out = []
+        for f in self.root.glob("*.json"):
+            if PRESET_ID_RE.match(f.stem):
+                one = self.load(f.stem)
+                if one:
+                    out.append(one)
+        return sorted(out, key=lambda x: (str(x.get("name", "")).lower(), x.get("id", "")))
+
+    def save(self, preset: dict) -> None:
+        with self.lock:
+            f = self.path(preset["id"])
+            tmp = f.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(preset, indent=2) + "\n")
+            os.replace(tmp, f)
+
+    def delete(self, preset_id: str) -> None:
+        with self.lock:
+            self.path(preset_id).unlink(missing_ok=True)
 
 
 def public(job: dict) -> dict:
@@ -593,6 +668,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
     cfg = cfg or Settings()
     store = Store(cfg.jobs)
     engine = engine or Engine(cfg.comfy)
+    presets = Presets(cfg.data / "presets")
     worker = Worker(cfg, store, engine)
     worker.recover()
     if start_worker:
@@ -739,8 +815,90 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return JSONResponse(public(job), status_code=201)
 
     @app.get("/api/jobs")
-    def jobs():
-        return {"jobs": [public(j) for j in store.all()]}
+    def jobs(kind: str = "", q: str = "", offset: int = 0, limit: int = 0):
+        """One feed: kind is "video", "image" or empty for both, q searches the
+        prompt and the negative prompt, limit (0 for all) and offset page it."""
+        if kind not in ("", "video", "image"):
+            raise HTTPException(400, "kind must be video or image")
+        every = store.all()
+        found = store.find(kind, q[:200]) if kind or q.strip() else every
+        total = len(found)
+        limit = max(0, min(limit, 200))
+        offset = max(0, offset)
+        if limit:
+            if offset >= total:                    # the last page emptied: show the new last one
+                offset = max(0, (total - 1) // limit * limit)
+            found = found[offset:offset + limit]
+        else:
+            offset = 0
+        counts = {"video": 0, "image": 0}
+        for j in every:
+            counts[job_kind(j)] += 1
+        return {"jobs": [public(j) for j in found], "total": total, "offset": offset,
+                "limit": limit, "counts": counts,
+                "waiting": sum(1 for j in every if j.get("status") == "queued"),
+                "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
+
+    # -- the prompt catalog ---------------------------------------------------
+    def _preset_fields(body, kind: str) -> dict:
+        """A preset's settings, checked like a job's. The model is not checked
+        against the rig: a preset outlives the files that are installed today."""
+        raw = body.get("params") if isinstance(body, dict) else None
+        if not isinstance(raw, dict):
+            raise HTTPException(400, "params must be a JSON object")
+        try:
+            clean = (im if kind == "image" else wf).clean_params(raw)
+        except wf.ParamError as e:
+            raise HTTPException(400, str(e)) from None
+        clean.pop("frames", None)
+        return clean
+
+    def _preset_name(body) -> str:
+        name = " ".join(str(body.get("name") or "").split()) if isinstance(body, dict) else ""
+        if not name:
+            raise HTTPException(400, "give the preset a name")
+        if len(name) > 80:
+            raise HTTPException(400, "the name is too long (80 characters at most)")
+        return name
+
+    @app.get("/api/presets")
+    def preset_list():
+        return {"presets": presets.all()}
+
+    @app.post("/api/presets")
+    def preset_add(body: dict = Body(...)):
+        kind = body.get("kind", "video")
+        if kind not in ("video", "image"):
+            raise HTTPException(400, "kind must be video or image")
+        name, clean = _preset_name(body), _preset_fields(body, kind)
+        if len(presets.all()) >= MAX_PRESETS:
+            raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
+        now = time.time()
+        one = {"id": secrets.token_hex(6), "name": name, "kind": kind, "params": clean,
+               "created": now, "updated": now}
+        presets.save(one)
+        return JSONResponse(one, status_code=201)
+
+    @app.put("/api/presets/{preset_id}")
+    def preset_change(preset_id: str, body: dict = Body(...)):
+        """Rename it, replace its settings, or both. Its mode does not change."""
+        one = presets.load(preset_id)
+        if one is None:
+            raise HTTPException(404, "no such preset")
+        if "name" in body:
+            one["name"] = _preset_name(body)
+        if "params" in body:
+            one["params"] = _preset_fields(body, one["kind"])
+        one["updated"] = time.time()
+        presets.save(one)
+        return one
+
+    @app.delete("/api/presets/{preset_id}")
+    def preset_delete(preset_id: str):
+        if presets.load(preset_id) is None:
+            raise HTTPException(404, "no such preset")
+        presets.delete(preset_id)
+        return {"deleted": preset_id}
 
     @app.get("/api/jobs/{job_id}")
     def job(job_id: str):

@@ -31,7 +31,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: v
 form { display: flex; flex-direction: column; gap: 14px; }
 label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
 label small, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
-input[type=text], input[type=number], select, textarea { font: inherit; color: var(--fg); background: var(--sunk);
+input[type=text], input[type=search], input[type=number], select, textarea { font: inherit; color: var(--fg); background: var(--sunk);
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
 textarea { min-height: 110px; resize: vertical; }
 textarea.short { min-height: 60px; }
@@ -90,6 +90,14 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 .job img.out { width: 100%; max-height: 520px; object-fit: contain; border-radius: 8px; background: #000; display: block; }
 .check { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .check input { width: auto; }
+.presets { border-bottom: 1px solid var(--line); padding-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.prow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.prow input { flex: 1 1 100%; min-width: 0; }
+.feedbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.feedbar input { flex: 1 1 220px; min-width: 0; }
+.feedbar .tabs button { padding: 5px 12px; font-size: 13.5px; }
+.feedbar .tabs button i { font-style: normal; font-weight: 400; opacity: .75; margin-left: 4px; }
+.pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 14px; }
 .empty { color: var(--muted); font-size: 14px; padding: 26px 8px; text-align: center; }
 [hidden] { display: none !important; }
 </style>
@@ -109,6 +117,18 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
   <section class="panel">
     <h2 id="new-title">New clip</h2>
     <form id="form" novalidate>
+      <div class="presets">
+        <label>Preset <small>a saved prompt with all its settings: pick one, drop in a picture, generate</small>
+          <select id="preset"><option value="">None</option></select>
+        </label>
+        <div class="prow">
+          <input type="text" id="preset-name" maxlength="80" placeholder="Name for a new preset" aria-label="Preset name">
+          <button type="button" class="small" id="preset-new">Save as new</button>
+          <button type="button" class="small" id="preset-save" disabled>Update</button>
+          <button type="button" class="small" id="preset-del" disabled>Delete</button>
+        </div>
+        <div class="hint" id="preset-msg" hidden></div>
+      </div>
       <div class="frames">
         <label><span id="first-label">First frame <small>the picture to animate</small></span>
           <div class="drop" id="drop-first" tabindex="0" role="button" aria-label="Choose the first frame">
@@ -183,7 +203,20 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
       <div class="msg bad">The engine is not running on the rig. Start it there with <code>scripts/video.sh up</code>. What you already made still plays and downloads.</div>
     </div>
     <h2 style="padding-left:4px">Made on the rig</h2>
+    <div class="feedbar">
+      <span class="tabs" role="tablist" aria-label="Which results to show">
+        <button type="button" role="tab" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
+        <button type="button" role="tab" data-feed="video" aria-selected="false">Videos<i id="n-video"></i></button>
+        <button type="button" role="tab" data-feed="image" aria-selected="false">Images<i id="n-image"></i></button>
+      </span>
+      <input type="search" id="q" placeholder="Search prompts and negative prompts" aria-label="Search prompts and negative prompts">
+    </div>
     <div id="jobs"><div class="empty">Nothing yet. Your clips and pictures appear here, newest first.</div></div>
+    <div class="pager" id="pager" hidden>
+      <button type="button" class="small" id="newer">Newer</button>
+      <span class="when" id="range"></span>
+      <button type="button" class="small" id="older">Older</button>
+    </div>
   </section>
 </main>
 
@@ -227,7 +260,7 @@ function showMode(next) {
   $("first-label").innerHTML = t.first; $("last-label").innerHTML = t.last; $("prompt-label").innerHTML = t.prompt;
   $("cfg-hint").textContent = t.cfg; $("prompt").placeholder = t.ph;
   $("length-field").hidden = image; $("shift-row").hidden = image; $("turbo-field").hidden = !image;
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
+  document.querySelectorAll(".tabs button[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
   if (!cfg) return;
   fillChoices();
   const k = kept[mode], d = M().defaults;
@@ -239,9 +272,9 @@ function showMode(next) {
   const miss = image ? cfg.image.missing : [];
   $("image-missing").hidden = !miss.length;
   $("image-missing").textContent = miss.length ? "Image mode is not set up on the rig yet: missing " + miss.join(", ") + "." : "";
-  showError(""); sizeHint();
+  showError(""); sizeHint(); presetMsg(""); showPresets();
 }
-document.querySelectorAll(".tabs button").forEach((b) => { b.onclick = () => showMode(b.dataset.mode); });
+document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => showMode(b.dataset.mode); });
 // Turbo swaps in its own steps and guidance, and gives the model's back when cleared.
 $("turbo").onchange = () => { const v = $("turbo").checked ? cfg.image.turbo_settings : cfg.image.standard; $("steps").value = v.steps; $("cfg").value = v.cfg; };
 
@@ -334,21 +367,95 @@ async function loadConfig() {
   $("offline").hidden = cfg.engine;
 }
 
-$("form").onsubmit = async (e) => {
-  e.preventDefault();
-  showError("");
+// The form as a job's (or a preset's) settings, or null with the reason shown.
+function formParams() {
   const seed = $("seed").value.trim();
-  if (seed && !/^\d+$/.test(seed)) return showError("The seed must be a whole number, or empty for a random one.");
+  if (seed && !/^\d+$/.test(seed)) { showError("The seed must be a whole number, or empty for a random one."); return null; }
   let width, height;
   if ($("width").value || $("height").value) { width = +$("width").value; height = +$("height").value;
-    if (!width || !height) return showError("Give both a custom width and a custom height, or neither."); }
+    if (!width || !height) { showError("Give both a custom width and a custom height, or neither."); return null; } }
   else { const s = M().sizes[$("size").selectedIndex]; width = s.width; height = s.height; }
   const params = { kind: mode, prompt: $("prompt").value, negative: $("negative").value, width, height,
     steps: +$("steps").value, cfg: +$("cfg").value,
     sampler: $("sampler").value, scheduler: $("scheduler").value, seed: seed ? +seed : -1, model: $("model").value };
-  if (mode === "image") { params.turbo = $("turbo").checked;
+  if (mode === "image") params.turbo = $("turbo").checked;
+  else { params.seconds = +$("seconds").value; params.shift_video = +$("shift_video").value; params.shift_audio = +$("shift_audio").value; }
+  return params;
+}
+// Fill the form from a job's or a preset's settings. A picture already dropped in keeps the size it set.
+function applyParams(p, image, keepPictureSize) {
+  $("prompt").value = p.prompt; $("negative").value = p.negative || ""; $("steps").value = p.steps; $("seed").value = p.seed >= 0 ? p.seed : "";
+  $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; if (p.model) $("model").value = p.model;
+  if (!$("model").value) $("model").value = M().default_model;
+  if (image) $("turbo").checked = !!p.turbo; else { $("shift_video").value = p.shift_video; $("shift_audio").value = p.shift_audio; }
+  if (!(keepPictureSize && picked.first)) {
+    const i = M().sizes.findIndex((s) => s.width === p.width && s.height === p.height);
+    if (i >= 0) { $("size").selectedIndex = i; $("width").value = ""; $("height").value = ""; } else { $("width").value = p.width; $("height").value = p.height; $("adv").open = true; }
+    sizeHint();
+  }
+  const sec = image ? null : [...$("seconds").options].find((o) => (p.frames ? framesFor(+o.value) === p.frames : +o.value === p.seconds));
+  if (sec) { $("seconds").value = sec.value; $("seconds").onchange(); }
+}
+
+// -- the prompt catalog: named prompts with every setting, one list per mode --
+let presets = [];
+const chosen = { video: "", image: "" };
+function presetMsg(text) { const el = $("preset-msg"); el.textContent = text || ""; el.hidden = !text; }
+function showPresets() {
+  const mine = presets.filter((x) => x.kind === mode);
+  if (!mine.some((x) => x.id === chosen[mode])) chosen[mode] = "";
+  $("preset").innerHTML = '<option value="">' + (mine.length ? "None" : "None saved yet") + "</option>" +
+    mine.map((x) => '<option value="' + x.id + '"' + (x.id === chosen[mode] ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
+  const one = mine.find((x) => x.id === chosen[mode]);
+  $("preset-name").value = one ? one.name : "";
+  $("preset-save").disabled = !one; $("preset-del").disabled = !one;
+  $("preset-del").dataset.sure = ""; $("preset-del").textContent = "Delete";
+}
+async function loadPresets() {
+  try { presets = (await (await fetch("api/presets")).json()).presets || []; } catch (_) { return; }
+  if (cfg) showPresets();
+}
+async function presetCall(method, path, body) {
+  try {
+    const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} presetMsg(d); return null; }
+    return await r.json();
+  } catch (_) { presetMsg("Could not reach the rig."); return null; }
+}
+$("preset").onchange = () => {
+  chosen[mode] = $("preset").value; presetMsg(""); showPresets();
+  const one = presets.find((x) => x.id === chosen[mode]);
+  if (one) { applyParams(one.params, mode === "image", true); showError(""); }
+};
+$("preset-new").onclick = async () => {
+  const name = $("preset-name").value.trim();
+  if (!name) { presetMsg("Type a name for the preset first."); $("preset-name").focus(); return; }
+  const params = formParams(); if (!params) return;
+  const made = await presetCall("POST", "api/presets", { name, kind: mode, params }); if (!made) return;
+  chosen[mode] = made.id; await loadPresets(); presetMsg("Saved “" + made.name + "”.");
+};
+$("preset-save").onclick = async () => {
+  const id = chosen[mode], name = $("preset-name").value.trim(); if (!id) return;
+  if (!name) { presetMsg("The preset needs a name."); return; }
+  const params = formParams(); if (!params) return;
+  const made = await presetCall("PUT", "api/presets/" + id, { name, params }); if (!made) return;
+  await loadPresets(); presetMsg("Updated “" + made.name + "” with what is in the form.");
+};
+$("preset-del").onclick = async () => {
+  const btn = $("preset-del"), id = chosen[mode]; if (!id) return;
+  if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
+  if (!(await presetCall("DELETE", "api/presets/" + id))) return;
+  chosen[mode] = ""; await loadPresets(); presetMsg("Preset deleted. The form keeps its settings.");
+};
+$("preset-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); (chosen[mode] ? $("preset-save") : $("preset-new")).click(); } };
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  showError("");
+  const params = formParams(); if (!params) return;
+  if (mode === "image") {
     if (!params.prompt.trim()) return showError("Give it a prompt: what to draw, or what to change in the reference picture."); }
-  else { params.seconds = +$("seconds").value; params.shift_video = +$("shift_video").value; params.shift_audio = +$("shift_audio").value;
+  else {
     if (!picked.first && !picked.last && !params.prompt.trim()) return showError("Give it a first frame, a prompt, or both."); }
   const body = new FormData();
   body.append("params", JSON.stringify(params));
@@ -358,7 +465,7 @@ $("form").onsubmit = async (e) => {
   try {
     const r = await fetch("api/jobs", { method: "POST", body });
     if (!r.ok) { let d = "The rig refused the job (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} showError(d); }
-    else { known = ""; await refresh(); }
+    else { offset = 0; if (feed && feed !== mode) setFeed(mode); known = ""; await refresh(); }
   } catch (err) { showError("Could not reach the rig. Is this Mac on the tailnet?"); }
   $("go").disabled = false; $("go").textContent = "Generate";
 };
@@ -386,37 +493,60 @@ function jobHtml(j) {
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>';
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
   if (j.status === "done" && image) h += '<button class="small" data-act="edit">Edit this</button><button class="small" data-act="animate">Animate this</button>';
-  h += '<button class="small" data-act="reuse">Use these settings</button>';
+  h += '<button class="small" data-act="reuse">Use these settings</button><button class="small" data-act="preset">Save as preset</button>';
   if (!live || j.status === "queued") h += '<button class="small" data-act="delete">Delete</button>';
   return h + "</div></div></div>";
 }
 
+// The feed: everything, or videos or pictures alone, searched by prompt, a page at a time.
+const PAGE = 24;
+let feed = "", query = "", offset = 0, asked = 0;
+try { const f = localStorage.getItem("beast-feed"); if (f === "video" || f === "image") feed = f; } catch (_) {}
+function setFeed(next) {
+  feed = next; offset = 0;
+  try { localStorage.setItem("beast-feed", feed); } catch (_) {}
+  document.querySelectorAll(".tabs button[data-feed]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.feed === feed)));
+}
+document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => { setFeed(b.dataset.feed); known = ""; refresh(); }; });
+let typing = null;
+$("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
+$("newer").onclick = () => { offset = Math.max(0, offset - PAGE); known = ""; refresh().then(() => $("jobs").scrollIntoView({ behavior: "smooth" })); };
+$("older").onclick = () => { offset += PAGE; known = ""; refresh().then(() => $("jobs").scrollIntoView({ behavior: "smooth" })); };
+
 async function refresh() {
+  const mine = ++asked;
   let data;
-  try { data = await (await fetch("api/jobs")).json(); } catch (e) { return; }
-  const jobs = data.jobs || [], sig = JSON.stringify(jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error]));
-  const live = jobs.some((j) => j.status === "running" || j.status === "queued");
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + feed + "&q=" + encodeURIComponent(query))).json(); } catch (e) { return; }
+  if (mine !== asked) return;                                  // a newer question is already out
+  const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
+  if (data.offset != null) offset = data.offset;
+  const sig = JSON.stringify([feed, query, offset, jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
+  const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
     const box = $("jobs"), have = new Map([...box.querySelectorAll(".job")].map((n) => [n.dataset.id, n]));
-    if (!jobs.length) box.innerHTML = '<div class="empty">Nothing yet. Your clips and pictures appear here, newest first.</div>';
-    else {
-      box.querySelectorAll(".empty").forEach((n) => n.remove());
-      let prev = null;
-      for (const j of jobs) {
-        const old = have.get(j.id), state = j.status + "|" + (j.error || "");
-        let node = old;
-        if (!old || old.dataset.state !== state || j.status === "running") {
-          const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
-          if (old) old.replaceWith(node); else if (prev) prev.after(node); else box.prepend(node);
-        }
-        have.delete(j.id); prev = node;
+    box.querySelectorAll(".empty").forEach((n) => n.remove());
+    let prev = null;
+    for (const j of jobs) {
+      const old = have.get(j.id), state = j.status + "|" + (j.error || "");
+      let node = old;
+      if (!old || old.dataset.state !== state || j.status === "running") {
+        const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
+        if (old) old.replaceWith(node);
       }
-      for (const gone of have.values()) gone.remove();
+      if (prev) { if (prev.nextSibling !== node) prev.after(node); } else if (box.firstChild !== node) box.prepend(node);
+      have.delete(j.id); prev = node;
     }
+    for (const gone of have.values()) gone.remove();
+    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
+      : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
-  const waiting = jobs.filter((j) => j.status === "queued").length;
+  if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
+  $("pager").hidden = total <= PAGE;
+  $("range").textContent = total ? (offset + 1) + " to " + (offset + jobs.length) + " of " + total : "";
+  $("newer").disabled = offset <= 0; $("older").disabled = offset + jobs.length >= total;
+  const waiting = data.waiting == null ? jobs.filter((j) => j.status === "queued").length : data.waiting;
   $("eta").textContent = live ? (waiting ? waiting + " waiting behind the one that is rendering. " : "") + "Clips and pictures render one at a time." : "";
   clearTimeout(timer);
   timer = setTimeout(refresh, live ? 1500 : 8000);
@@ -445,20 +575,28 @@ $("jobs").onclick = async (e) => {
   if (act === "reuse") {
     const job = card._job, p = card._job.params, image = card._job.kind === "image";
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
-    $("prompt").value = p.prompt; $("negative").value = p.negative || ""; $("steps").value = p.steps; $("seed").value = p.seed;
-    $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; $("model").value = p.model;
-    if (image) $("turbo").checked = !!p.turbo; else { $("shift_video").value = p.shift_video; $("shift_audio").value = p.shift_audio; }
-    const i = M().sizes.findIndex((s) => s.width === p.width && s.height === p.height);
-    if (i >= 0) { $("size").selectedIndex = i; $("width").value = ""; $("height").value = ""; } else { $("width").value = p.width; $("height").value = p.height; $("adv").open = true; }
-    sizeHint();
+    applyParams(p, image, false);
     // The pictures the job started from come back too, at the job's size.
     for (const which of ["first", "last"]) {
       setPicture(which, null);
       if (job["has_" + which]) pictureFrom("files/" + id + "/" + which, which).then((f) => setPicture(which, f, true), () => {});
     }
     sizeHint();
-    const sec = image ? null : [...$("seconds").options].find((o) => framesFor(+o.value) === p.frames); if (sec) { $("seconds").value = sec.value; $("seconds").onchange(); }
     window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  if (act === "preset") {
+    // The job's prompt and settings join the catalog under a first name taken from the prompt; the seed stays random.
+    const job = card._job, kind = job.kind === "image" ? "image" : "video";
+    const name = (job.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 48) || "Untitled";
+    btn.disabled = true;
+    const made = await presetCall("POST", "api/presets", { name, kind, params: Object.assign({}, job.params, { seed: -1 }) });
+    btn.disabled = false;
+    if (kind !== mode) showMode(kind);
+    if (!made) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    chosen[kind] = made.id; await loadPresets(); applyParams(made.params, kind === "image", true);
+    presetMsg("Saved as a preset. Give it a better name here and press Update.");
+    window.scrollTo({ top: 0, behavior: "smooth" }); $("preset-name").focus({ preventScroll: true }); $("preset-name").select();
     return;
   }
   if (act === "delete") {
@@ -468,7 +606,8 @@ $("jobs").onclick = async (e) => {
   known = ""; refresh();
 };
 
-loadConfig().then(refresh);
+setFeed(feed);
+loadConfig().then(() => { loadPresets(); refresh(); });
 setInterval(loadConfig, 15000);
 </script>
 </body>
