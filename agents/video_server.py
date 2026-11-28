@@ -389,7 +389,7 @@ class Store:
         with self.lock:
             return [dict(self.jobs[k]) for k in sorted(self.jobs, reverse=True)]
 
-    def find(self, kind: str = "", q: str = "", preset: str = "") -> list[dict]:
+    def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0) -> list[dict]:
         """Jobs of one kind ("" for both), made with one preset ("" for any),
         whose prompt or negative prompt holds every word of q, in any order and
         any case. Newest first."""
@@ -399,6 +399,8 @@ class Store:
             if kind and job_kind(job) != kind:
                 continue
             if preset and job.get("preset") != preset:
+                continue
+            if version and job.get("preset_version") != version:
                 continue
             if words:
                 p = job.get("params") or {}
@@ -436,11 +438,16 @@ class Store:
 
 PRESET_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 MAX_PRESETS = 500
+MAX_PRESET_VERSIONS = 200          # past versions kept per preset; the oldest go first
 
 
 class Presets:
     """presets/<id>.json: a named prompt with every setting of one mode, ready
-    for a picture to be dropped on. Few and small, so they are read as asked."""
+    for a picture to be dropped on. Few and small, so they are read as asked.
+
+    A preset is its latest version: `version` counts from 1, and each change
+    moves what it replaced into `history` (oldest first), so every earlier
+    wording can still be read and brought back."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -457,7 +464,12 @@ class Presets:
             out = json.loads(self.path(preset_id).read_text())
         except (OSError, ValueError):
             return None
-        return out if isinstance(out, dict) else None
+        if not isinstance(out, dict):
+            return None
+        out.setdefault("version", 1)                     # presets from before versions
+        if not isinstance(out.get("history"), list):
+            out["history"] = []
+        return out
 
     def all(self) -> list[dict]:
         out = []
@@ -484,7 +496,7 @@ def public(job: dict) -> dict:
     """What the page sees of a job."""
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
-                                    "has_last", "bytes", "preset")}
+                                    "has_last", "bytes", "preset", "preset_version")}
     out["kind"] = job_kind(job)
     if job.get("status") == "done":
         if out["kind"] == "image":
@@ -830,23 +842,27 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                "has_first": has_first, "has_last": has_last, "progress": 0.0}
         # The preset the form was filled from, so the catalog can show what it made.
         made_with = raw.get("preset")
-        if isinstance(made_with, str) and PRESET_ID_RE.match(made_with) and presets.load(made_with):
-            job["preset"] = made_with
+        if isinstance(made_with, str) and PRESET_ID_RE.match(made_with):
+            used = presets.load(made_with)
+            if used:
+                job["preset"], job["preset_version"] = made_with, used["version"]
         store.save(job)
         worker.wake.set()
         return JSONResponse(public(job), status_code=201)
 
     @app.get("/api/jobs")
-    def jobs(kind: str = "", q: str = "", preset: str = "", offset: int = 0, limit: int = 0):
+    def jobs(kind: str = "", q: str = "", preset: str = "", version: int = 0,
+             offset: int = 0, limit: int = 0):
         """One feed: kind is "video", "image" or empty for both, preset keeps
-        the jobs made with that preset, q searches the prompt and the negative
+        the jobs made with that preset (version narrows it to one version of it), q searches the prompt and the negative
         prompt, limit (0 for all) and offset page it."""
         if kind not in ("", "video", "image"):
             raise HTTPException(400, "kind must be video or image")
         every = store.all()
         if preset and not PRESET_ID_RE.match(preset):
             raise HTTPException(400, "no such preset")
-        found = store.find(kind, q[:200], preset) if kind or preset or q.strip() else every
+        found = (store.find(kind, q[:200], preset, version if preset else 0)
+                 if kind or preset or q.strip() else every)
         total = len(found)
         limit = max(0, min(limit, 200))
         offset = max(0, offset)
@@ -904,8 +920,22 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 made[pid] = made.get(pid, 0) + 1
                 if pid not in newest and j.get("status") == "done":
                     newest[pid] = public(j)
-        return {"presets": [dict(p, made=made.get(p["id"], 0), newest=newest.get(p["id"]))
+        return {"presets": [dict({k: v for k, v in p.items() if k != "history"},
+                                 made=made.get(p["id"], 0), newest=newest.get(p["id"]))
                             for p in presets.all()]}
+
+    @app.get("/api/presets/{preset_id}")
+    def preset_one(preset_id: str):
+        """One preset with its past versions, and how many jobs each version made."""
+        one = presets.load(preset_id)
+        if one is None:
+            raise HTTPException(404, "no such preset")
+        made: dict[str, int] = {}
+        for j in store.all():
+            if j.get("preset") == preset_id and j.get("preset_version"):
+                key = str(j["preset_version"])
+                made[key] = made.get(key, 0) + 1
+        return dict(one, made_by_version=made)
 
     @app.post("/api/presets")
     def preset_add(body: dict = Body(...)):
@@ -919,23 +949,33 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             now = time.time()
             one = {"id": secrets.token_hex(6), "name": name, "kind": kind,
                    "description": _preset_note(body), "params": clean,
-                   "created": now, "updated": now}
+                   "version": 1, "history": [], "created": now, "updated": now}
             presets.save(one)
             return JSONResponse(one, status_code=201)
 
     @app.put("/api/presets/{preset_id}")
     def preset_change(preset_id: str, body: dict = Body(...)):
-        """Rename it, describe it, replace its settings. Its mode does not change."""
+        """Rename it, describe it, replace its settings. Its mode does not
+        change. A change makes a new version and keeps the one it replaced;
+        a save that changes nothing does not."""
         with presets.lock:
             one = presets.load(preset_id)
             if one is None:
                 raise HTTPException(404, "no such preset")
+            was = {"version": one["version"], "name": one.get("name", ""),
+                   "description": one.get("description", ""), "params": one.get("params"),
+                   "saved": one.get("updated")}
             if "name" in body:
                 one["name"] = _preset_name(body)
             if "description" in body:
                 one["description"] = _preset_note(body)
             if "params" in body:
                 one["params"] = _preset_fields(body, one["kind"])
+            if (one["name"], one.get("description", ""), one["params"]) == (
+                    was["name"], was["description"], was["params"]):
+                return one
+            one["history"] = (one["history"] + [was])[-MAX_PRESET_VERSIONS:]
+            one["version"] += 1
             one["updated"] = time.time()
             presets.save(one)
             return one

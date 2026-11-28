@@ -48,6 +48,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .75; }
 select { cursor: pointer; }
 textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
 textarea.short { min-height: 60px; }
+input[readonly], textarea[readonly] { background: transparent; border-style: dashed; color: var(--muted); cursor: default; }
 @keyframes filled { from { background: var(--accent-soft); border-color: var(--accent); } }
 .filled { animation: filled 1.1s ease-out; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -206,6 +207,9 @@ body { padding-bottom: 72px; }
       <h2 style="margin:0;display:flex;align-items:center;gap:8px">Preset <span class="kind" id="pd-kind"></span></h2></div>
     <div class="msg bad" id="pd-gone" hidden>This preset is no longer in the catalog.</div>
     <div id="pd-body">
+      <label><span>Version <small id="pd-vcount"></small></span>
+        <select id="pd-version"></select></label>
+      <div class="msg info" id="pd-old" hidden></div>
       <label>Name <input type="text" id="pd-name" maxlength="80"></label>
       <label><span>Description <small>optional</small></span><input type="text" id="pd-desc" maxlength="500"></label>
       <label>Prompt <textarea id="pd-prompt"></textarea></label>
@@ -219,6 +223,7 @@ body { padding-bottom: 72px; }
       <div class="hint">Size and the other settings change from the Create page: use the preset, adjust the form, press Update.</div>
       <div class="msg info" id="pd-msg" hidden></div>
       <button type="button" class="primary" id="pd-use">Use this preset</button>
+      <button type="button" class="primary" id="pd-restore" hidden>Make this the latest version</button>
       <div class="actions">
         <button type="button" class="small" id="pd-save">Save changes</button>
         <button type="button" class="small danger" id="pd-del" style="margin-left:auto">Delete</button>
@@ -636,7 +641,8 @@ $("form").onsubmit = async (e) => {
 };
 
 function presetLink(j) {
-  const one = j.preset && view !== "preset" && presets.find((x) => x.id === j.preset);
+  if (view === "preset") return j.preset_version ? '<span class="plink" title="Made with version ' + (+j.preset_version) + ' of this preset">v' + (+j.preset_version) + "</span>" : "";
+  const one = j.preset && presets.find((x) => x.id === j.preset);
   return one ? '<a class="plink" href="#/catalog/' + one.id + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
 }
 function jobHtml(j) {
@@ -704,12 +710,12 @@ function showPager(total, shown) {
 async function refresh() {
   const mine = ++asked;
   let data;
-  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + "&q=" + encodeURIComponent(query))).json(); }
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query))).json(); }
   catch (e) { if (mine === asked) { clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
-  const sig = JSON.stringify([view, openPreset, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
+  const sig = JSON.stringify([view, openPreset, pdVer, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
   const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
@@ -807,9 +813,9 @@ function route() {
   $("work").hidden = view === "catalog"; $("catalog").hidden = view !== "catalog";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
   document.querySelectorAll(".nav a").forEach((a) => { if ((a.dataset.nav === "create") === (view === "create")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  $("feed-tabs").hidden = view === "preset"; $("feed-title").textContent = view === "preset" ? "Made with this preset" : "Made on the rig";
+  $("feed-tabs").hidden = view === "preset"; pdVer = 0; pdFull = null; feedTitle();
   offset = 0; query = ""; $("q").value = ""; known = ""; window.scrollTo(0, 0);
-  if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); }
+  if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
   if (view !== "catalog") { $("jobs").innerHTML = ""; refresh(); }
 }
@@ -882,30 +888,68 @@ $("np-add").onclick = async () => {
 };
 function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
 let pdDirty = false;                                           // typed into since it was filled: a late reload must not undo it
-$("pd-body").addEventListener("input", () => { pdDirty = true; });
+$("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version") pdDirty = true; });
+// A preset is its latest version everywhere. Only here, on its own page, can the earlier
+// ones be read, their results listed, and one of them made the latest again.
+let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
+const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed"];
+function feedTitle() { $("feed-title").textContent = view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
+function stamp(t) { return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "date unknown"; }
+async function loadVersions() {
+  const id = openPreset;
+  try { const r = await fetch("api/presets/" + id); if (!r.ok) return; const full = await r.json(); if (id !== openPreset || view !== "preset") return; pdFull = full; }
+  catch (_) { return; }
+  showVersions();
+}
+function showVersions() {
+  if (!pdFull) { $("pd-version").innerHTML = "<option>Latest</option>"; $("pd-vcount").textContent = ""; return; }
+  const made = pdFull.made_by_version || {}, n = (v) => (made[v] ? " · " + made[v] + " made" : "");
+  const past = (pdFull.history || []).slice().reverse();
+  if (pdVer && !past.some((h) => h.version === pdVer)) pdVer = 0;
+  $("pd-version").innerHTML = '<option value="0">Version ' + pdFull.version + " (latest) · " + esc(stamp(pdFull.updated)) + n(pdFull.version) + "</option>" +
+    past.map((h) => '<option value="' + (+h.version) + '"' + (h.version === pdVer ? " selected" : "") + ">Version " + (+h.version) + " · " + esc(stamp(h.saved)) + n(h.version) + "</option>").join("");
+  $("pd-vcount").textContent = past.length ? past.length + 1 + " versions" : "the only version so far";
+}
+$("pd-version").onchange = () => { pdVer = +$("pd-version").value || 0; pdDirty = false; pdMsg(""); showPreset(); feedTitle(); offset = 0; known = ""; refresh(); };
 function showPreset() {
-  const one = presets.find((x) => x.id === openPreset);
-  $("pd-gone").hidden = !!one || !presetsLoaded; $("pd-body").hidden = !one; $("pd-kind").textContent = one ? (one.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (one ? one.kind : "");
-  if (!one) return;
+  const latest = presets.find((x) => x.id === openPreset);
+  $("pd-gone").hidden = !!latest || !presetsLoaded; $("pd-body").hidden = !latest; $("pd-kind").textContent = latest ? (latest.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (latest ? latest.kind : "");
+  if (!latest) return;
+  const old = pdVer && pdFull ? (pdFull.history || []).find((h) => h.version === pdVer) : null;
+  const one = old ? { kind: latest.kind, name: old.name, description: old.description, params: old.params || {} } : latest;
   $("pd-facts").textContent = facts(one) + (one.params.model ? " · " + one.params.model : "");
-  $("pd-when").textContent = (one.made || 0) + " made · saved " + new Date(one.created * 1000).toLocaleDateString() + (one.updated - one.created > 60 ? " · changed " + ago(one.updated) : "");
+  $("pd-when").textContent = (latest.made || 0) + " made in all · first saved " + new Date(latest.created * 1000).toLocaleDateString() + (latest.updated - latest.created > 60 ? " · last changed " + ago(latest.updated) : "");
+  // An earlier version is for reading: it cannot be edited, only made the latest again.
+  for (const f of PD_FIELDS) $(f).readOnly = !!old;
+  $("pd-old").hidden = !old; $("pd-use").hidden = !!old; $("pd-restore").hidden = !old; $("pd-save").hidden = !!old;
+  if (old) $("pd-old").textContent = "This is version " + pdVer + " of " + pdFull.version + ", kept for reference. The catalog and the Create page always use the latest.";
   if (pdDirty) return;
   $("pd-desc").value = one.description || ""; $("pd-steps").value = one.params.steps; $("pd-seed").value = one.params.seed >= 0 ? one.params.seed : "";
-  $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt; $("pd-negative").value = one.params.negative || "";
+  $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt || ""; $("pd-negative").value = one.params.negative || "";
   $("pd-del").dataset.sure = ""; $("pd-del").textContent = "Delete";
 }
+async function putPreset(body, done) {
+  try {
+    const r = await fetch("api/presets/" + openPreset, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return pdMsg(d); }
+    const now = await r.json(), was = pdFull ? pdFull.version : now.version;
+    pdDirty = false; pdVer = 0; await loadPresets(); await loadVersions(); showPreset(); feedTitle(); offset = 0; known = ""; refresh();
+    pdMsg(done(now.version, now.version !== was));
+  } catch (_) { return pdMsg("Could not reach the rig."); }
+}
+$("pd-restore").onclick = () => {
+  const old = pdFull && (pdFull.history || []).find((h) => h.version === pdVer); if (!old) return;
+  const from = pdVer;
+  putPreset({ name: old.name, description: old.description || "", params: old.params }, (v, changed) => changed ? "Version " + from + " is the latest again, as version " + v + "." : "Version " + from + " is the same as the latest; nothing changed.");
+};
 $("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPreset); if (one) usePreset(one); };
-$("pd-save").onclick = async () => {
-  const one = presets.find((x) => x.id === openPreset); if (!one) return;
+$("pd-save").onclick = () => {
+  const one = presets.find((x) => x.id === openPreset); if (!one || pdVer) return;
   const name = $("pd-name").value.trim(); if (!name) return pdMsg("The preset needs a name.");
   const seed = $("pd-seed").value.trim(); if (seed && !/^\d+$/.test(seed)) return pdMsg("The seed must be a whole number, or empty for a random one.");
   const steps = +$("pd-steps").value || one.params.steps;
-  try {
-    const r = await fetch("api/presets/" + one.id, { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }) }) });
-    if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return pdMsg(d); }
-  } catch (_) { return pdMsg("Could not reach the rig."); }
-  pdDirty = false; await loadPresets(); showPreset(); pdMsg("Saved.");
+  putPreset({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }) },
+    (v, changed) => changed ? "Saved as version " + v + ". The one it replaced is kept under Version." : "Nothing changed, so no new version.");
 };
 $("pd-del").onclick = async () => {
   const btn = $("pd-del");

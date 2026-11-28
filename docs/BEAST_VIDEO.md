@@ -154,6 +154,30 @@ Size and the other settings start at the mode's standard ones. The panel
 empties after **Add** for the next one. A preset's own page edits the same
 six fields in the same order.
 
+**Versions.** A preset is always its latest version: the catalog, the
+preset list on the Create form and **Use** never offer anything else. Every
+change that alters its name, description or settings (from the preset's page
+or with **Update** on the Create form) makes a new version and keeps the one
+it replaced in the preset's file (`version`, and `history`, oldest first, the
+last 200). Saving without changing anything makes no version. A job records
+the version that made it (`preset_version` in `job.json`).
+
+The earlier versions are reachable in one place only, the **Version** list at
+the top of a preset's own page:
+
+- Each entry shows the version number, when it was saved and how many jobs it
+  made. The latest is chosen when the page opens, and the results beside it
+  are everything the preset has made, each card tagged `v1`, `v2`, …
+- Choosing an earlier version shows its name, description, prompts, steps and
+  seed, read-only, and narrows the results to what that version made.
+- **Make this the latest version** copies it forward as a new version.
+  Nothing is overwritten: version 2 brought back in a preset at version 3
+  becomes version 4, and 2 and 3 stay in the list.
+
+Presets saved before versions existed count as version 1, and jobs made
+before then carry no version: they show under the preset, but not under any
+one version.
+
 On the Create form:
 
 | Control | What it does |
@@ -248,12 +272,13 @@ All paths are relative to the service root.
 |---|---|
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
-| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset, `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
-| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params` |
+| `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
+| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history` |
 | `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
 

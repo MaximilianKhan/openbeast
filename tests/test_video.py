@@ -758,3 +758,58 @@ def test_a_job_deleted_or_stopped_while_it_waits_is_never_rendered(tmp_path):
     assert store.claim("20260101-000010-aaaaaa", status="running") is None  # deleted: nothing to take
     store.save({"id": jid, "status": "queued", "params": {"prompt": "p"}, "created": 1})
     assert store.claim(jid, status="running")["status"] == "running"
+
+
+def test_a_preset_keeps_every_version_it_has_had(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "Mug", "kind": "image", "description": "d",
+                                            "params": {"prompt": "a blue mug"}}).json()
+    assert one["version"] == 1 and one["history"] == []
+    pid = one["id"]
+    v2 = client.put(f"/api/presets/{pid}", json={"params": dict(one["params"], prompt="a green mug")}).json()
+    assert v2["version"] == 2 and v2["params"]["prompt"] == "a green mug"
+    assert [(h["version"], h["params"]["prompt"], h["name"]) for h in v2["history"]] == [(1, "a blue mug", "Mug")]
+    # saving the same thing again is not a version
+    same = client.put(f"/api/presets/{pid}", json={"name": "Mug", "params": v2["params"]}).json()
+    assert same["version"] == 2 and len(same["history"]) == 1 and same["updated"] == v2["updated"]
+    v3 = client.put(f"/api/presets/{pid}", json={"name": "Cup"}).json()
+    assert v3["version"] == 3 and [h["version"] for h in v3["history"]] == [1, 2]
+    # bringing version 1 back is a new latest, and nothing is lost
+    first = v3["history"][0]
+    v4 = client.put(f"/api/presets/{pid}", json={"name": first["name"], "description": first["description"],
+                                                 "params": first["params"]}).json()
+    assert (v4["version"], v4["name"], v4["params"]["prompt"]) == (4, "Mug", "a blue mug")
+    assert [h["version"] for h in v4["history"]] == [1, 2, 3]
+    # the list carries the latest only; the preset's own address carries the history
+    listed = client.get("/api/presets").json()["presets"][0]
+    assert listed["version"] == 4 and "history" not in listed and listed["params"]["prompt"] == "a blue mug"
+    assert len(client.get(f"/api/presets/{pid}").json()["history"]) == 3
+    assert client.get("/api/presets/0123456789ab").status_code == 404
+
+
+def test_a_job_records_the_version_of_the_preset_that_made_it(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "Rain", "kind": "video",
+                                            "params": {"prompt": "rain", "seconds": 1}}).json()
+    pid = one["id"]
+    a = _post(client, dict(one["params"], preset=pid)).json()
+    client.put(f"/api/presets/{pid}", json={"params": dict(one["params"], prompt="heavy rain")})
+    b = _post(client, {"prompt": "heavy rain", "seconds": 1, "preset": pid}).json()
+    assert (a["preset_version"], b["preset_version"]) == (1, 2)
+    for j in (a, b):
+        _wait(client, j["id"], {"done"})
+    assert client.get(f"/api/jobs?preset={pid}").json()["total"] == 2
+    assert [j["id"] for j in client.get(f"/api/jobs?preset={pid}&version=1").json()["jobs"]] == [a["id"]]
+    assert [j["id"] for j in client.get(f"/api/jobs?preset={pid}&version=2").json()["jobs"]] == [b["id"]]
+    assert client.get(f"/api/presets/{pid}").json()["made_by_version"] == {"1": 1, "2": 1}
+
+
+def test_a_preset_from_before_versions_is_version_one(svc, tmp_path):
+    (tmp_path / "presets").mkdir()
+    (tmp_path / "presets" / "0123456789ab.json").write_text(json.dumps({
+        "id": "0123456789ab", "name": "Old", "kind": "image", "created": 1, "updated": 1,
+        "params": {"prompt": "p", "width": 1024, "height": 1024, "steps": 35}}))
+    client, _ = svc()
+    assert client.get("/api/presets").json()["presets"][0]["version"] == 1
+    v2 = client.put("/api/presets/0123456789ab", json={"name": "New"}).json()
+    assert v2["version"] == 2 and v2["history"][0]["name"] == "Old"
