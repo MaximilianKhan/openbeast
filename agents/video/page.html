@@ -34,6 +34,7 @@ label small, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 input[type=text], input[type=number], select, textarea { font: inherit; color: var(--fg); background: var(--sunk);
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
 textarea { min-height: 110px; resize: vertical; }
+textarea.short { min-height: 60px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, .drop:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -123,6 +124,9 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
       <label><span id="prompt-label">Prompt <small>what happens, what the camera does, and what it sounds like</small></span>
         <textarea id="prompt" placeholder="A slow push-in as she turns toward the window. Rain on glass, a kettle starting to boil."></textarea>
       </label>
+      <label>Negative prompt <small>what to keep out; only used when guidance (under Advanced) is above 1</small>
+        <textarea id="negative" class="short"></textarea>
+      </label>
       <div class="row">
         <label>Size <small id="size-hint"></small>
           <select id="size"></select>
@@ -165,9 +169,6 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
           </div>
           <label>Guidance <small id="cfg-hint">1 is what Sulphur-3 is built for. Above 1 doubles the time and uses the negative prompt.</small>
             <input type="number" id="cfg" min="1" max="15" step="any" value="1">
-          </label>
-          <label>Negative prompt <small>only used when guidance is above 1</small>
-            <input type="text" id="negative">
           </label>
         </div>
       </details>

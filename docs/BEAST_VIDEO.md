@@ -83,6 +83,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | First frame | none | The picture to animate. Choosing one fills Custom width and height (under Advanced) with the largest size the model takes in the picture's shape, every time, so the picture is scaled and not squeezed. Picking a Size preset afterwards overrides that. Empty means text-to-video. Paste works too |
 | Last frame | none | Optional picture to end on |
 | Prompt | empty | What happens, what the camera does, what it sounds like |
+| Negative prompt | empty | What to keep out. Under the prompt box. Only used when guidance is above 1 |
 | Size | 672 × 384 | Up to 1344 × 768, the model's native canvas. Multiples of 32 |
 | Length | 5 s | 1 to 15 s. Frame counts are 17k + 5: 5 s is 124 frames |
 | Steps | 40 | 20 is Sulphur-3's own recommendation and takes half the time; 8 is a quick draft |
