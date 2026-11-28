@@ -35,6 +35,8 @@ input[type=text], input[type=search], input[type=number], select, textarea { fon
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
 textarea { min-height: 110px; resize: vertical; }
 textarea.short { min-height: 60px; }
+@keyframes filled { from { background: var(--accent-soft); border-color: var(--accent); } }
+.filled { animation: filled 1.1s ease-out; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, .drop:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -502,9 +504,16 @@ function formParams() {
   else { params.seconds = +$("seconds").value; params.shift_video = +$("shift_video").value; params.shift_audio = +$("shift_audio").value; }
   return params;
 }
+// A filled prompt box opens far enough to show most of a long prompt, from its first line,
+// and flashes, so a change is seen even when two prompts begin with the same words.
+function fitBox(el) {
+  el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight + 2, 460) + "px"; el.scrollTop = 0;
+  el.classList.remove("filled"); void el.offsetWidth; el.classList.add("filled");
+}
 // Fill the form from a job's or a preset's settings. A picture already dropped in keeps the size it set.
 function applyParams(p, image, keepPictureSize) {
   $("prompt").value = p.prompt; $("negative").value = p.negative || ""; $("steps").value = p.steps; $("seed").value = p.seed >= 0 ? p.seed : "";
+  fitBox($("prompt")); fitBox($("negative"));
   $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; if (p.model) $("model").value = p.model;
   if (!$("model").value) $("model").value = M().default_model;
   if (image) $("turbo").checked = !!p.turbo; else { $("shift_video").value = p.shift_video; $("shift_audio").value = p.shift_audio; }
@@ -545,7 +554,8 @@ async function presetCall(method, path, body) {
 $("preset").onchange = () => {
   chosen[mode] = $("preset").value; presetMsg(""); showPresets();
   const one = presets.find((x) => x.id === chosen[mode]);
-  if (one) { applyParams(one.params, mode === "image", true); showError(""); }
+  if (one) { applyParams(one.params, mode === "image", true); showError("");
+    presetMsg("Loaded “" + one.name + "”" + (one.description ? ": " + one.description : "") + "."); }
 };
 $("preset-new").onclick = async () => {
   const name = $("preset-name").value.trim();
