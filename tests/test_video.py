@@ -709,3 +709,15 @@ def test_the_page_has_a_catalog_page_a_preset_page_and_the_mode_switch_in_the_fo
     assert "data-mode" not in head                           # the switch lives in the New panel
     panel = page[page.index('id="create-panel"'):page.index('<form id="form"')]
     assert 'data-mode="video"' in panel and 'data-mode="image"' in panel
+
+
+def test_a_preset_carries_a_description(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "n", "kind": "image", "description": "  for mugs ",
+                                            "params": {"prompt": "p", "steps": 50, "seed": 7}}).json()
+    assert one["description"] == "for mugs" and (one["params"]["steps"], one["params"]["seed"]) == (50, 7)
+    assert client.put(f"/api/presets/{one['id']}", json={"description": "for cups"}).json()["description"] == "for cups"
+    assert client.put(f"/api/presets/{one['id']}", json={"name": "m"}).json()["description"] == "for cups"
+    r = client.post("/api/presets", json={"name": "n", "kind": "image", "description": "x" * 501,
+                                          "params": {"prompt": "p"}})
+    assert r.status_code == 400 and "description" in r.json()["detail"]

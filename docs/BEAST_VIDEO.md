@@ -130,15 +130,27 @@ The page has three views, each with its own address:
 
 | View | Address | What is there |
 |---|---|---|
-| Create | `#/` | The form and the feeds. **Video** or **Image** is chosen at the top of the form |
+| Create | `#/` | The form and the feeds. **Video** or **Image** is the switch across the top of the form; the heading and the **Generate clip** / **Generate picture** button say which |
 | Catalog | `#/catalog` | Every preset as a card: its newest result, name, prompt, negative prompt, settings and how many jobs it has made. Tabs for video and image presets, and a search over names and prompts. **Use** fills the Create form; a click anywhere else opens the preset |
-| One preset | `#/catalog/<id>` | Name, prompt and negative prompt, editable in place (**Save changes**), **Use this preset**, **Delete**, and beside them everything made with it, paged and searchable |
+| One preset | `#/catalog/<id>` | Name, description, prompt, negative prompt, steps and seed, editable in place (**Save changes**), **Use this preset**, **Delete**, and beside them everything made with it, paged and searchable |
 
-**New preset**, at the top of the catalog, makes one from a pasted prompt:
-choose Video or Image, paste the prompt and (if wanted) a negative prompt,
-press **Add to catalog**. The name is taken from the start of the prompt
-when left empty, the settings are the mode's standard ones, and the box
-empties for the next paste.
+**New preset**, the panel on the left of the catalog, makes one without
+touching the Create form. **Video** or **Image** is the switch at its top,
+repeated as a coloured tag in its heading and in the button (green for a
+clip, violet for a picture, the same tags the cards carry). Then, in order:
+
+| Field | |
+|---|---|
+| Name | optional; the start of the prompt when empty |
+| Description | optional; a note on what the preset is for. Shown on its card and searched |
+| Prompt | the one field it needs |
+| Negative prompt | optional |
+| Steps | optional; 50 when empty |
+| Seed | optional; random for every job when empty |
+
+Size and the other settings start at the mode's standard ones. The panel
+empties after **Add** for the next one. A preset's own page edits the same
+six fields in the same order.
 
 On the Create form:
 
@@ -238,8 +250,8 @@ All paths are relative to the service root.
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
-| `POST api/presets` | JSON `{name, kind, params}`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
-| `PUT api/presets/<id>` | JSON with `name`, `params` or both |
+| `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
+| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params` |
 | `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
 

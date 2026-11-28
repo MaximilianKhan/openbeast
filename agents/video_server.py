@@ -871,6 +871,12 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(400, "the name is too long (80 characters at most)")
         return name
 
+    def _preset_note(body) -> str:
+        note = str(body.get("description") or "").strip()
+        if len(note) > 500:
+            raise HTTPException(400, "the description is too long (500 characters at most)")
+        return note
+
     @app.get("/api/presets")
     def preset_list():
         """The catalog, by name. Each preset says how many jobs it has made
@@ -895,19 +901,22 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if len(presets.all()) >= MAX_PRESETS:
             raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
         now = time.time()
-        one = {"id": secrets.token_hex(6), "name": name, "kind": kind, "params": clean,
+        one = {"id": secrets.token_hex(6), "name": name, "kind": kind,
+               "description": _preset_note(body), "params": clean,
                "created": now, "updated": now}
         presets.save(one)
         return JSONResponse(one, status_code=201)
 
     @app.put("/api/presets/{preset_id}")
     def preset_change(preset_id: str, body: dict = Body(...)):
-        """Rename it, replace its settings, or both. Its mode does not change."""
+        """Rename it, describe it, replace its settings. Its mode does not change."""
         one = presets.load(preset_id)
         if one is None:
             raise HTTPException(404, "no such preset")
         if "name" in body:
             one["name"] = _preset_name(body)
+        if "description" in body:
+            one["description"] = _preset_note(body)
         if "params" in body:
             one["params"] = _preset_fields(body, one["kind"])
         one["updated"] = time.time()
