@@ -83,6 +83,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | First frame | none | The picture to animate. Choosing one fills Custom width and height (under Advanced) with the largest size the model takes in the picture's shape, every time, so the picture is scaled and not squeezed. Picking a Size preset afterwards overrides that. Empty means text-to-video. Paste works too |
 | Last frame | none | Optional picture to end on |
 | Prompt | empty | What happens, what the camera does, what it sounds like |
+| Negative prompt | empty | What to keep out. Under the prompt box. Only used when guidance is above 1 |
 | Size | 672 × 384 | Up to 1344 × 768, the model's native canvas. Multiples of 32 |
 | Length | 5 s | 1 to 15 s. Frame counts are 17k + 5: 5 s is 124 frames |
 | Steps | 40 | 20 is Sulphur-3's own recommendation and takes half the time; 8 is a quick draft |
@@ -90,7 +91,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
 Clips render one at a time, oldest first. Each card has a player, the
-settings, **Download**, **Use these settings**, **Stop** while it renders and
+prompt (and the negative prompt, when one was given), the settings, **Download**, **Use these settings**, **Stop** while it renders and
 **Delete**.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
@@ -137,9 +138,15 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 35 | 8 with Turbo |
+| Steps | 50 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
+
+To iterate, each finished picture has **Edit this** (it becomes the reference
+of a new image job, with the same model and Turbo choice, and the prompt box
+waits for what to change) and **Animate this** (it becomes the first frame of
+a clip). **Use these settings** brings back a job's prompt, seed, size and the
+pictures it started from.
 
 One mode at a time: the card holds one model, and the queue runs one job at a
 time, so a picture queued behind a clip waits for it. The engine swaps models

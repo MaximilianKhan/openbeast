@@ -34,6 +34,7 @@ label small, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 input[type=text], input[type=number], select, textarea { font: inherit; color: var(--fg); background: var(--sunk);
   border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
 textarea { min-height: 110px; resize: vertical; }
+textarea.short { min-height: 60px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, .drop:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -78,6 +79,7 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 .pill.failed { background: var(--bad-soft); color: var(--bad); }
 .when { font-size: 12.5px; color: var(--muted); }
 .prompt { font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 6.2em; overflow: auto; }
+.plabel { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: -4px; }
 .facts { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .bar { height: 7px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .6s linear; }
@@ -122,6 +124,9 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
       <label><span id="prompt-label">Prompt <small>what happens, what the camera does, and what it sounds like</small></span>
         <textarea id="prompt" placeholder="A slow push-in as she turns toward the window. Rain on glass, a kettle starting to boil."></textarea>
       </label>
+      <label>Negative prompt <small>what to keep out; only used when guidance (under Advanced) is above 1</small>
+        <textarea id="negative" class="short"></textarea>
+      </label>
       <div class="row">
         <label>Size <small id="size-hint"></small>
           <select id="size"></select>
@@ -164,9 +169,6 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
           </div>
           <label>Guidance <small id="cfg-hint">1 is what Sulphur-3 is built for. Above 1 doubles the time and uses the negative prompt.</small>
             <input type="number" id="cfg" min="1" max="15" step="any" value="1">
-          </label>
-          <label>Negative prompt <small>only used when guidance is above 1</small>
-            <input type="text" id="negative">
           </label>
         </div>
       </details>
@@ -250,7 +252,7 @@ function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); if (s < 90) retu
 function dur(s) { s = Math.round(s); return s < 90 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
 function mb(b) { return (b / 1048576).toFixed(1) + " MB"; }
 
-function setPicture(which, file) {
+function setPicture(which, file, keepSize) {
   const drop = $("drop-" + which);
   if (picked[which] && picked[which].url) URL.revokeObjectURL(picked[which].url);
   if (!file) { picked[which] = null; if (which === "first") clearFit(); drop.innerHTML = "<span>" + (which === "first" ? "Drop a picture here,<br>or click to choose" : "Optional") + "</span>"; $("file-" + which).value = ""; return; }
@@ -259,7 +261,7 @@ function setPicture(which, file) {
   drop.innerHTML = '<img alt="' + which + ' frame preview"><button type="button" class="small clear">Remove</button>';
   const img = drop.querySelector("img");
   img.src = url;
-  if (which === "first") img.onload = () => suggestSize(img.naturalWidth, img.naturalHeight);
+  if (which === "first" && !keepSize) img.onload = () => suggestSize(img.naturalWidth, img.naturalHeight);
   drop.querySelector(".clear").onclick = (e) => { e.stopPropagation(); e.preventDefault(); setPicture(which, null); };
 }
 // The largest size the model takes that keeps the picture's shape: sides in multiples of
@@ -309,11 +311,17 @@ $("size").onchange = () => { $("width").value = ""; $("height").value = ""; size
 $("width").oninput = $("height").oninput = sizeHint;
 $("seconds").onchange = () => { $("frames-hint").textContent = framesFor(+$("seconds").value) + " frames"; };
 
+async function pictureFrom(url, name) {
+  const r = await fetch(url); if (!r.ok) throw new Error(String(r.status));
+  const b = await r.blob(); return new File([b], name, { type: b.type || "image/png" });
+}
 function showError(text) { const el = $("error"); el.textContent = text || ""; el.hidden = !text; }
 
 async function loadConfig() {
   try {
     cfg = await (await fetch("api/config")).json();
+    // The page's own starting steps for a picture: 50, above the model's 35 (which the API keeps).
+    if (cfg.image) { cfg.image.defaults.steps = 50; cfg.image.standard.steps = 50; }
   } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
@@ -368,13 +376,16 @@ function jobHtml(j) {
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
-  h += '<div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
+  const neg = (p.negative || "").trim();
+  h += '<div class="plabel">Prompt</div><div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
+  if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt">' + esc(neg) + "</div>";
   h += '<div class="facts">' + p.width + "×" + p.height + (image ? "" : " · " + p.frames + " frames (" + (p.frames / 24).toFixed(1) + " s)") + " · " + p.steps + " steps" + (p.turbo ? " (Turbo)" : "") + " · seed " + p.seed +
     " · " + esc(p.model) + (p.cfg > 1 ? " · guidance " + p.cfg : "") +
     (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_last ? " · last frame given" : "")) + "</div>";
   h += '<div class="actions">';
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>';
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
+  if (j.status === "done" && image) h += '<button class="small" data-act="edit">Edit this</button><button class="small" data-act="animate">Animate this</button>';
   h += '<button class="small" data-act="reuse">Use these settings</button>';
   if (!live || j.status === "queued") h += '<button class="small" data-act="delete">Delete</button>';
   return h + "</div></div></div>";
@@ -414,14 +425,37 @@ async function refresh() {
 $("jobs").onclick = async (e) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return;
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
+  if (act === "edit" || act === "animate") {
+    // A finished picture becomes the next job's starting picture: the reference of an
+    // edit (same model and Turbo choice), or the first frame of a clip.
+    const job = card._job, p = job.params, to = act === "edit" ? "image" : "video";
+    btn.disabled = true;
+    let file;
+    try { file = await pictureFrom(job.image, "beast-image-" + id + ".png"); }
+    catch (_) { btn.disabled = false; showError("Could not read that picture from the rig."); return; }
+    btn.disabled = false;
+    if (to !== mode) showMode(to);
+    setPicture("last", null); setPicture("first", file);       // sets the custom size from the picture
+    if (to === "image") { $("model").value = p.model; $("turbo").checked = !!p.turbo; $("steps").value = p.steps; $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; }
+    $("prompt").value = ""; $("seed").value = ""; showError("");
+    $("prompt").placeholder = to === "image" ? "What to change. For example: make the mug green, keep everything else unchanged." : "What happens next, what the camera does, and what it sounds like.";
+    window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus({ preventScroll: true });
+    return;
+  }
   if (act === "reuse") {
-    const p = card._job.params, image = card._job.kind === "image";
+    const job = card._job, p = card._job.params, image = card._job.kind === "image";
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
     $("prompt").value = p.prompt; $("negative").value = p.negative || ""; $("steps").value = p.steps; $("seed").value = p.seed;
     $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; $("model").value = p.model;
     if (image) $("turbo").checked = !!p.turbo; else { $("shift_video").value = p.shift_video; $("shift_audio").value = p.shift_audio; }
     const i = M().sizes.findIndex((s) => s.width === p.width && s.height === p.height);
     if (i >= 0) { $("size").selectedIndex = i; $("width").value = ""; $("height").value = ""; } else { $("width").value = p.width; $("height").value = p.height; $("adv").open = true; }
+    sizeHint();
+    // The pictures the job started from come back too, at the job's size.
+    for (const which of ["first", "last"]) {
+      setPicture(which, null);
+      if (job["has_" + which]) pictureFrom("files/" + id + "/" + which, which).then((f) => setPicture(which, f, true), () => {});
+    }
     sizeHint();
     const sec = image ? null : [...$("seconds").options].find((o) => framesFor(+o.value) === p.frames); if (sec) { $("seconds").value = sec.value; $("seconds").onchange(); }
     window.scrollTo({ top: 0, behavior: "smooth" });
