@@ -111,8 +111,10 @@ search never walks the drive; every change is written to the folder first. A
 job folder copied in by hand shows up after a restart of the service.
 
 **Feeds.** Above the results: **All**, **Videos** and **Images**, each with
-its count, 24 results to a page, newest first, with **Newer** and **Older**
-under the list. The page remembers which feed you were on.
+its count, 50 results to a page, newest first. Under the list: **Newer**,
+page numbers (the first two, the last two and those around the current one)
+and **Older**, with a line saying which results are shown, which page of how
+many, and how many results and pages come after it. The page remembers which feed you were on.
 
 **Search.** The box beside the feeds matches the prompt and the negative
 prompt: every word you type must appear, in any order and any case. It

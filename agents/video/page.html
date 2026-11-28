@@ -149,7 +149,12 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 .feedbar input { flex: 1 1 220px; min-width: 0; }
 .feedbar .tabs button { padding: 5px 12px; font-size: 13.5px; }
 .feedbar .tabs button i { font-style: normal; font-weight: 400; opacity: .75; margin-left: 4px; }
-.pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 14px; }
+.pager { display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.pager .pages { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.pager button { min-width: 36px; padding: 6px 11px; font-size: 13.5px; font-weight: 600; border-radius: 8px; }
+.pager button[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.pager .gap { color: var(--muted); padding: 0 2px; }
+body { padding-bottom: 72px; }
 .empty { color: var(--muted); font-size: 14px; padding: 26px 8px; text-align: center; }
 [hidden] { display: none !important; }
 </style>
@@ -295,9 +300,8 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
     </div>
     <div id="jobs"><div class="empty">Nothing yet. Your clips and pictures appear here, newest first.</div></div>
     <div class="pager" id="pager" hidden>
-      <button type="button" class="small" id="newer">Newer</button>
+      <div class="pages" id="pages"></div>
       <span class="when" id="range"></span>
-      <button type="button" class="small" id="older">Older</button>
     </div>
   </section>
 </main>
@@ -634,7 +638,7 @@ function jobHtml(j) {
 }
 
 // The feed: everything, or videos or pictures alone, searched by prompt, a page at a time.
-const PAGE = 24;
+const PAGE = 50;
 let feed = "", query = "", offset = 0, asked = 0;
 try { const f = localStorage.getItem("beast-feed"); if (f === "video" || f === "image") feed = f; } catch (_) {}
 function setFeed(next) {
@@ -645,8 +649,27 @@ function setFeed(next) {
 document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => { setFeed(b.dataset.feed); known = ""; refresh(); }; });
 let typing = null;
 $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
-$("newer").onclick = () => { offset = Math.max(0, offset - PAGE); known = ""; refresh().then(() => $("jobs").scrollIntoView({ behavior: "smooth" })); };
-$("older").onclick = () => { offset += PAGE; known = ""; refresh().then(() => $("jobs").scrollIntoView({ behavior: "smooth" })); };
+// The pager: Newer, 1 … 4 [5] 6 … 12, Older. First, last and the pages around the current one.
+function turnTo(n) { offset = Math.max(0, (n - 1) * PAGE); known = ""; refresh().then(() => $("feed-title").scrollIntoView({ behavior: "smooth" })); }
+$("pages").onclick = (e) => { const b = e.target.closest("button[data-page]"); if (b && !b.disabled) turnTo(+b.dataset.page); };
+function showPager(total, shown) {
+  const pages = Math.ceil(total / PAGE), now = Math.floor(offset / PAGE) + 1;
+  $("pager").hidden = pages <= 1;
+  if (pages <= 1) { $("range").textContent = ""; return; }
+  const want = new Set([1, 2, pages - 1, pages, now - 1, now, now + 1]);
+  const nums = [...want].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  let h = '<button type="button" data-page="' + (now - 1) + '"' + (now <= 1 ? " disabled" : "") + ">&lsaquo; Newer</button>", last = 0;
+  for (const n of nums) {
+    if (n - last === 2) h += '<button type="button" data-page="' + (n - 1) + '">' + (n - 1) + "</button>";      // a gap of one is just that page
+    else if (n - last > 2) h += '<span class="gap">…</span>';
+    h += '<button type="button" data-page="' + n + '"' + (n === now ? ' aria-current="page"' : "") + ">" + n + "</button>"; last = n;
+  }
+  h += '<button type="button" data-page="' + (now + 1) + '"' + (now >= pages ? " disabled" : "") + ">Older &rsaquo;</button>";
+  if ($("pages").dataset.sig !== h) { $("pages").innerHTML = h; $("pages").dataset.sig = h; }
+  const left = total - (offset + shown), more = pages - now;
+  $("range").textContent = (offset + 1) + " to " + (offset + shown) + " of " + total + " · page " + now + " of " + pages + " · " +
+    (left > 0 ? left + " more on " + more + (more === 1 ? " page" : " pages") + " after this" : "this is the last page");
+}
 
 async function refresh() {
   const mine = ++asked;
@@ -678,9 +701,7 @@ async function refresh() {
     known = sig;
   }
   if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
-  $("pager").hidden = total <= PAGE;
-  $("range").textContent = total ? (offset + 1) + " to " + (offset + jobs.length) + " of " + total : "";
-  $("newer").disabled = offset <= 0; $("older").disabled = offset + jobs.length >= total;
+  showPager(total, jobs.length);
   const waiting = data.waiting == null ? jobs.filter((j) => j.status === "queued").length : data.waiting;
   $("eta").textContent = live ? (waiting ? waiting + " waiting behind the one that is rendering. " : "") + "Clips and pictures render one at a time." : "";
   clearTimeout(timer);

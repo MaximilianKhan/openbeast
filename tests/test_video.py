@@ -666,7 +666,7 @@ def test_a_job_made_from_a_presets_settings_is_accepted(svc):
 def test_the_page_has_feeds_search_paging_and_the_catalog():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('id="preset"', 'id="preset-new"', 'id="preset-save"', 'id="preset-del"',
-                 'data-feed="video"', 'data-feed="image"', 'id="q"', 'id="older"',
+                 'data-feed="video"', 'data-feed="image"', 'id="q"', 'id="pages"',
                  'data-act="preset"', "api/presets", "&kind=", "&q="):
         assert part in page, part
 
