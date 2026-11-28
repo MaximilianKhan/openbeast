@@ -69,7 +69,7 @@ def _num(params: dict, key: str, kind, lo, hi):
         raw = DEFAULTS[key]
     try:
         val = kind(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ParamError(f"{key} must be a number") from None
     if val != val or not (lo <= val <= hi):            # NaN, or out of range
         raise ParamError(f"{key} must be between {lo} and {hi}")
@@ -110,7 +110,7 @@ def clean_params(params: dict, models: list[str] | None = None,
     seed = params.get("seed", -1)
     try:
         seed = int(seed) if seed not in (None, "") else -1
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ParamError("seed must be a whole number") from None
     if seed < -1 or seed >= 2 ** 63:
         raise ParamError("seed must be between 0 and 2^63, or -1 for a random one")
