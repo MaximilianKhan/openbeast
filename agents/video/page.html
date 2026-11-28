@@ -78,6 +78,7 @@ details .inner { display: flex; flex-direction: column; gap: 12px; margin-top: 1
 .pill.failed { background: var(--bad-soft); color: var(--bad); }
 .when { font-size: 12.5px; color: var(--muted); }
 .prompt { font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 6.2em; overflow: auto; }
+.plabel { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: -4px; }
 .facts { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .bar { height: 7px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .6s linear; }
@@ -318,6 +319,8 @@ function showError(text) { const el = $("error"); el.textContent = text || ""; e
 async function loadConfig() {
   try {
     cfg = await (await fetch("api/config")).json();
+    // The page's own starting steps for a picture: 50, above the model's 35 (which the API keeps).
+    if (cfg.image) { cfg.image.defaults.steps = 50; cfg.image.standard.steps = 50; }
   } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
@@ -372,7 +375,9 @@ function jobHtml(j) {
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
-  h += '<div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
+  const neg = (p.negative || "").trim();
+  h += '<div class="plabel">Prompt</div><div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
+  if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt">' + esc(neg) + "</div>";
   h += '<div class="facts">' + p.width + "×" + p.height + (image ? "" : " · " + p.frames + " frames (" + (p.frames / 24).toFixed(1) + " s)") + " · " + p.steps + " steps" + (p.turbo ? " (Turbo)" : "") + " · seed " + p.seed +
     " · " + esc(p.model) + (p.cfg > 1 ? " · guidance " + p.cfg : "") +
     (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_last ? " · last frame given" : "")) + "</div>";

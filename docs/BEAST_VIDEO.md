@@ -90,7 +90,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
 Clips render one at a time, oldest first. Each card has a player, the
-settings, **Download**, **Use these settings**, **Stop** while it renders and
+prompt (and the negative prompt, when one was given), the settings, **Download**, **Use these settings**, **Stop** while it renders and
 **Delete**.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
@@ -137,7 +137,7 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 35 | 8 with Turbo |
+| Steps | 50 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 
