@@ -564,7 +564,7 @@ All paths are relative to the service root.
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many finished results) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults (a video preset without `seconds` gets 15), so a prompt alone is enough. 201 with the preset |
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
-| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history` |
+| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history`. `params` for a video preset that leave `seconds` out keep the length it had |
 | `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
 

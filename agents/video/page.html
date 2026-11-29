@@ -999,12 +999,12 @@ function showState() {
   if (!cfg) return;
   const free = g && g.vram_total != null && g.vram_used != null ? g.vram_total - g.vram_used : on && e && e.vram_total ? e.vram_free : null;
   const total = g && g.vram_total != null ? g.vram_total : e && e.vram_total;
-  const wide = [on ? (g ? "" : "engine ready") : "engine stopped"], narrow = [on ? "" : "stopped"];
+  const wide = [on ? "" : "engine stopped"], narrow = [on ? "" : "stopped"];
   if (g && g.temperature != null) { const t = '<b class="' + heat(g.temperature) + '">' + Math.round(g.temperature) + "\u00a0\u00b0C</b>"; wide.push(t); narrow.push(t); }
   if (g && g.load != null) wide.push("<b>" + Math.round(g.load) + "%</b> load");
   if (free != null) { wide.push("<b>" + gb(free) + "</b> of " + gb(total, 0) + " GB free"); narrow.push(gb(free) + " GB"); }
   const few = narrow.filter(Boolean);                           // the narrowest phones keep the first of these only
-  $("state").innerHTML = '<span class="wide">' + wide.filter(Boolean).join(sep) + '</span><span class="narrow">' + (few.length ? few[0] + few.slice(1).map((x) => '<span class="roomy">' + sep + x + "</span>").join("") : "ready") + "</span>";
+  $("state").innerHTML = '<span class="wide">' + (wide.filter(Boolean).join(sep) || "engine ready") + '</span><span class="narrow">' + (few.length ? few[0] + few.slice(1).map((x) => '<span class="roomy">' + sep + x + "</span>").join("") : "ready") + "</span>";
 }
 function meter(k, v, part, tone) {
   return '<div class="meter"><span class="k">' + k + '</span><span class="v ' + (tone || "") + '">' + v + "</span>" +
@@ -1036,10 +1036,15 @@ function showRig() {
   $("rig-body").innerHTML = h;
   $("rig-note").innerHTML = g ? 'Read from <code>nvidia-smi</code> every two seconds while this is open. How long jobs take is under <a href="#/metrics">Metrics</a>.' : "The rig does not report its card here (no <code>nvidia-smi</code>), so only what the engine knows is shown.";
 }
+let rigBusy = false;
 async function loadRig() {
+  if (rigBusy) return;                                         // one question at a time, and none left hanging
   clearTimeout(rigTimer);
   if (!document.hidden) {
-    try { const r = await fetch("api/rig"); rigNow = r.ok ? await r.json() : null; } catch (_) { rigNow = null; }
+    rigBusy = true;
+    const stop = new AbortController(), giveUp = setTimeout(() => stop.abort(), 6000);
+    try { const r = await fetch("api/rig", { signal: stop.signal }); rigNow = r.ok ? await r.json() : null; } catch (_) { rigNow = null; }
+    clearTimeout(giveUp); rigBusy = false;
     showState(); showRig();
   }
   clearTimeout(rigTimer); rigTimer = setTimeout(loadRig, $("rig").hidden ? 6000 : 2000);
@@ -1492,10 +1497,11 @@ async function loadItem() {
 
 async function refresh() {
   if (view === "item") return loadItem();
-  const mine = ++asked;
+  const mine = ++asked, page = here;
   let data;
   try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : ""))).json(); }
-  catch (e) { if (mine === asked) { clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
+  catch (e) { if (mine === asked) { dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
+  if (mine === asked && page !== here) { clearTimeout(timer); timer = setTimeout(refresh, 1500); return; }   // asked for a page since left: ask for this one
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
@@ -1687,7 +1693,8 @@ const boot = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 try { const was = JSON.parse(sessionStorage.getItem("beast-places") || "[]"); if (Array.isArray(was)) places = new Map(was.filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[1] && typeof x[1] === "object")); } catch (_) {}
 function notePlace(card) {
   if (!here) return;
-  places.set(here, { view, offset, query, pdVer, y: window.scrollY, tall: document.documentElement.scrollHeight, card: card || null });
+  places.delete(here);                                         // the newest stays longest
+  places.set(here, { view, offset, query, pdVer, feed, y: window.scrollY, tall: document.documentElement.scrollHeight, card: card || null });
   while (places.size > 40) places.delete(places.keys().next().value);
   try { sessionStorage.setItem("beast-places", JSON.stringify([...places])); } catch (_) {}
 }
@@ -1699,7 +1706,10 @@ try { history.scrollRestoration = "manual"; } catch (_) {}
 // The results are in: stand exactly where the page was left, by the card that was opened if it is still here.
 // Pictures above it may still be loading and push it down, so it is held in place for a moment, until you scroll.
 let holding = null;
-function letGo() { holding = null; }
+// A return that has not landed yet is given up the moment you do anything, or the results fail to come:
+// a place that arrives late must never pull the page out from under you.
+function dropReturn() { if (returning) { returning = null; document.body.style.minHeight = ""; } }
+function letGo() { holding = null; dropReturn(); }
 function hold() { if (!holding) return; const n = $("jobs").querySelector('.job[data-id="' + holding.id + '"]'); if (n) { const d = n.getBoundingClientRect().top - holding.top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
 function settle() {
   if (!returning) return;
@@ -1721,6 +1731,7 @@ function route() {
     const mark = it && $("jobs").querySelector('.job[data-id="' + it[1] + '"]');
     notePlace(mark ? { id: it[1], top: mark.getBoundingClientRect().top } : null);
   }
+  holding = null;
   const seen = history.state && typeof history.state.k === "string" && places.has(history.state.k) ? history.state.k : "";
   here = seen || boot + ":" + ++placeSeq;
   if (!seen) { try { history.replaceState({ k: here }, ""); } catch (_) {} }
@@ -1738,12 +1749,13 @@ function route() {
   $("lib-tabs").hidden = view !== "content" && view !== "archive";
   document.querySelectorAll("[data-lib]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.lib === view)));
   closeRig();
+  if (returning && view !== "preset" && (returning.feed === "" || returning.feed === "video" || returning.feed === "image") && returning.feed !== feed) setFeed(returning.feed);
   $("feed-tabs").hidden = view === "preset"; pdVer = returning ? Math.max(0, Math.floor(+returning.pdVer) || 0) : 0; pdFull = null; feedTitle();
   offset = returning ? Math.max(0, Math.floor(+returning.offset) || 0) : 0; query = returning && typeof returning.query === "string" ? returning.query : ""; $("q").value = query; known = "";
   // Hold the page as tall as it was, so it can stand where it was left while the results come.
   document.body.style.minHeight = returning && +returning.tall > 0 ? +returning.tall + "px" : ""; window.scrollTo(0, returning ? +returning.y || 0 : 0);
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
-  if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); if (presets.length) settle(); loadPresets().then(() => { showCatalog(); settle(); }); }
+  if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); const mine = here; if (presets.length) settle(); loadPresets().then(() => { if (here !== mine) return; showCatalog(); settle(); }); }
   if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "item") { $("item-card").innerHTML = ""; $("item-more").innerHTML = ""; loadItem(); loadPresets(); }
   else brand();
@@ -1839,7 +1851,7 @@ async function loadVersions() {
   const id = openPreset;
   try { const r = await fetch("api/presets/" + id); if (!r.ok) return; const full = await r.json(); if (id !== openPreset || view !== "preset") return; pdFull = full; }
   catch (_) { return; }
-  showVersions();
+  showVersions(); if (!pdDirty) showPreset(); feedTitle();     // a version returned to by Back is drawn once its words are here
 }
 function showVersions() {
   if (!pdFull) { $("pd-version").innerHTML = "<option>Latest</option>"; $("pd-vcount").textContent = ""; return; }

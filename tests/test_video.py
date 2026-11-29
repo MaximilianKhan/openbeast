@@ -4,6 +4,7 @@ The engine is a stand-in: nothing here needs a GPU, ComfyUI or the network.
 """
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -706,6 +707,9 @@ def test_a_preset_needs_only_a_prompt(svc):
     longer = client.put(f"/api/presets/{five['id']}", json={"params": dict(five["params"], seconds=10)}).json()
     assert (longer["params"]["seconds"], longer["version"]) == (10, 2)
     assert client.put(f"/api/presets/{five['id']}", json={"params": dict(five["params"], seconds=99)}).status_code == 400
+    bare = client.put(f"/api/presets/{five['id']}", json={"params": {"prompt": "other words"}}).json()
+    assert (bare["params"]["seconds"], bare["params"]["prompt"]) == (10, "other words")
+    assert client.put(f"/api/presets/{v['id']}", json={"params": {"prompt": "q"}}).json()["params"]["seconds"] == 15
     assert (i["params"]["width"], i["params"]["steps"], i["params"]["turbo"]) == (1024, 35, False)
 
 
@@ -1659,13 +1663,52 @@ def test_the_rig_readout_is_served_and_read_once_for_many_askers(svc, tmp_path, 
 def test_a_missing_or_failing_nvidia_smi_is_no_card_not_an_error(monkeypatch):
     def gone(*a, **k):
         raise FileNotFoundError("nvidia-smi")
-    monkeypatch.setattr(vs.subprocess, "run", gone)
+    monkeypatch.setattr(vs.subprocess, "Popen", gone)
     assert vs._read_gpu() is None
 
-    def slow(*a, **k):
-        raise vs.subprocess.TimeoutExpired("nvidia-smi", 4)
-    monkeypatch.setattr(vs.subprocess, "run", slow)
+    class Stuck:                                   # deaf even to a kill: given up on, not waited for
+        returncode, killed = None, 0
+
+        def __init__(self, *a, **k):
+            pass
+
+        def communicate(self, timeout=None):
+            raise vs.subprocess.TimeoutExpired("nvidia-smi", timeout)
+
+        def kill(self):
+            Stuck.killed += 1
+    monkeypatch.setattr(vs.subprocess, "Popen", Stuck)
+    assert vs._read_gpu() is None and Stuck.killed == 1
+
+    class Failed(Stuck):
+        returncode = 9
+
+        def communicate(self, timeout=None):
+            return "NVIDIA-SMI has failed", ""
+    monkeypatch.setattr(vs.subprocess, "Popen", Failed)
     assert vs._read_gpu() is None
+
+
+def test_the_rig_is_read_again_when_stale_and_a_hung_read_blocks_nobody():
+    n = []
+    rig = vs.Rig(fresh=0, gpu=lambda: n.append(1) or {"name": "x"}, system=dict)
+    rig.read(), rig.read()
+    assert len(n) == 2                                              # nothing is kept past `fresh`
+    gate, started = threading.Event(), threading.Event()
+
+    def hang():
+        started.set()
+        gate.wait(5)
+        return {"name": "late"}
+    slow = vs.Rig(fresh=0, gpu=hang, system=dict)
+    t = threading.Thread(target=slow.read)
+    t.start()
+    assert started.wait(2)
+    began = time.time()
+    assert slow.read()["gpu"] is None and time.time() - began < 1   # the others get an answer at once
+    gate.set()
+    t.join(5)
+    assert slow.last["gpu"] == {"name": "late"} and slow.busy is False
 
 
 def test_the_page_has_three_places_two_tools_and_the_rig_readout():
@@ -1679,6 +1722,6 @@ def test_the_page_has_three_places_two_tools_and_the_rig_readout():
 
 def test_the_page_returns_to_where_it_was_left_and_presets_carry_a_length():
     page = (REPO / "agents" / "video" / "page.html").read_text()
-    for part in ('history.scrollRestoration = "manual"', "places.set(here,", "history.replaceState({ k: here }", "function settle(",
+    for part in ('history.scrollRestoration = "manual"', "places.set(here,", "history.replaceState({ k: here }", "function settle(", "function dropReturn(",
                  'id="np-seconds"', 'id="pd-seconds"', "params.seconds = +$(\"np-seconds\").value"):
         assert part in page, part

@@ -821,15 +821,29 @@ def parse_smi(line: str) -> dict | None:
 
 
 def _read_gpu() -> dict | None:
+    """The first card, or None. An nvidia-smi that hangs (a card off the bus
+    can leave it stuck in the driver, deaf to a kill) is given up on after a
+    bounded wait rather than waited for."""
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=" + ",".join(SMI_FIELDS),
-                              "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=4, check=False)
+        proc = subprocess.Popen(["nvidia-smi", "--query-gpu=" + ",".join(SMI_FIELDS),
+                                 "--format=csv,noheader,nounits"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     except (OSError, subprocess.SubprocessError):
         return None
-    if out.returncode != 0:
+    try:
+        out, _ = proc.communicate(timeout=4)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.communicate(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
         return None
-    lines = out.stdout.strip().splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    lines = (out or "").strip().splitlines()
     return parse_smi(lines[0]) if lines else None
 
 
@@ -853,20 +867,29 @@ def _read_system() -> dict:
 class Rig:
     """The card and the machine, read at most once every `fresh` seconds
     however many pages ask: nvidia-smi takes a moment, and one answer serves
-    every open tab."""
+    every open tab. One asker reads at a time and the lock is not held while
+    it does: the others get the last answer, so a read that hangs costs one
+    thread and never the rest."""
 
     def __init__(self, fresh: float = 2.0, gpu=_read_gpu, system=_read_system):
         self.fresh, self._gpu, self._system = fresh, gpu, system
         self.lock = threading.Lock()
-        self.at, self.last = 0.0, None
+        self.at, self.last, self.busy = 0.0, None, False
 
     def read(self) -> dict:
         with self.lock:
-            now = time.monotonic()
-            if self.last is None or now - self.at >= self.fresh:
-                self.last = {"gpu": self._gpu(), "system": self._system(), "time": time.time()}
-                self.at = time.monotonic()
-            return self.last
+            if self.busy or (self.last is not None and time.monotonic() - self.at < self.fresh):
+                return self.last or {"gpu": None, "system": None, "time": time.time()}
+            self.busy = True
+        now = None
+        try:
+            now = {"gpu": self._gpu(), "system": self._system(), "time": time.time()}
+        finally:
+            with self.lock:
+                if now is not None:
+                    self.last, self.at = now, time.monotonic()
+                self.busy = False
+        return now
 
 
 def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dict:
@@ -1556,15 +1579,16 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return job_stats(store, presets)
 
     # -- the prompt catalog ---------------------------------------------------
-    def _preset_fields(body, kind: str, fresh: bool = False) -> dict:
+    def _preset_fields(body, kind: str, seconds: float | None = None) -> dict:
         """A preset's settings, checked like a job's. The model is not checked
         against the rig: a preset outlives the files that are installed today.
-        A new video preset that names no length gets PRESET_SECONDS."""
+        `seconds` is the length a video preset gets when the body names none:
+        PRESET_SECONDS for a new one, its own for one being changed."""
         raw = body.get("params") if isinstance(body, dict) else None
         if not isinstance(raw, dict):
             raise HTTPException(400, "params must be a JSON object")
-        if fresh and kind == "video" and raw.get("seconds") is None:
-            raw = dict(raw, seconds=PRESET_SECONDS)
+        if seconds is not None and kind == "video" and raw.get("seconds") is None:
+            raw = dict(raw, seconds=seconds)
         try:
             clean = (im if kind == "image" else wf).clean_params(raw)
         except wf.ParamError as e:
@@ -1626,7 +1650,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             kind = body.get("kind", "video")
             if kind not in ("video", "image"):
                 raise HTTPException(400, "kind must be video or image")
-            name, clean = _preset_name(body), _preset_fields(body, kind, fresh=True)
+            name, clean = _preset_name(body), _preset_fields(body, kind, seconds=PRESET_SECONDS)
             if len(presets.all()) >= MAX_PRESETS:
                 raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
             now = time.time()
@@ -1653,7 +1677,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if "description" in body:
                 one["description"] = _preset_note(body)
             if "params" in body:
-                one["params"] = _preset_fields(body, one["kind"])
+                kept = (one.get("params") or {}).get("seconds")
+                one["params"] = _preset_fields(body, one["kind"], seconds=_num(kept))
             if (one["name"], one.get("description", ""), one["params"]) == (
                     was["name"], was["description"], was["params"]):
                 return one
