@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="beast-video">
 <meta name="format-detection" content="telephone=no">
 <title>beast-video</title>
+<script>try { const t = localStorage.getItem("beast-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <style>
 :root {
   --bg: #f4f5f2; --surface: #ffffff; --sunk: #eceee9; --fg: #1a1f1c; --muted: #5e6962; --line: #d7dcd4;
@@ -17,11 +18,17 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --shadow: 0 1px 2px rgba(20, 30, 24, .05), 0 2px 8px rgba(20, 30, 24, .04); --hover: #f3f5f1; --line-strong: #b9c1b6;
 }
-@media (prefers-color-scheme: dark) { :root {
+/* Dark when the system is, unless the settings say light; and dark when the settings say so. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #101412; --surface: #181d1a; --sunk: #131715; --fg: #e5eae5; --muted: #98a49b; --line: #2a332e;
   --accent: #57c39d; --accent-fg: #06231a; --accent-soft: #1a3129; --bad: #f08a7c; --bad-soft: #3a1c18; --img: #c4a5f2; --img-soft: #2b2239;
   --shadow: none; --hover: #1f2622; --line-strong: #3d4a43;
   color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #101412; --surface: #181d1a; --sunk: #131715; --fg: #e5eae5; --muted: #98a49b; --line: #2a332e;
+  --accent: #57c39d; --accent-fg: #06231a; --accent-soft: #1a3129; --bad: #f08a7c; --bad-soft: #3a1c18; --img: #c4a5f2; --img-soft: #2b2239;
+  --shadow: none; --hover: #1f2622; --line-strong: #3d4a43;
+  color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -29,7 +36,9 @@ header.top { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap;
   border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 20; }
 header.top h1 { font-size: 17px; margin: 0; letter-spacing: -.015em; font-weight: 700; display: flex; align-items: center; gap: 9px; }
 header.top h1::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); transform: rotate(45deg); }
-header.top .hint { flex: 1 1 200px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header.top .hint { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 861px) { header.top { flex-wrap: nowrap; } header.top .state { flex: none; } }
+@media (min-width: 861px) and (max-width: 1180px) { .store .wide { display: none; } }
 @media (max-width: 860px) { header.top { padding: 8px 14px; } header.top .hint { display: none; } }
 .state { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px 4px 10px; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -206,6 +215,11 @@ body { padding-bottom: 72px; }
 .fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
+#settings { grid-template-columns: minmax(0, 720px); justify-content: center; gap: 18px; }
+#settings .panel { display: flex; flex-direction: column; gap: 16px; }
+#settings .panel h2 { margin: 0; }
+.setbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .14); }
+.setbar .primary { padding: 9px 22px; } .setbar .hint { flex: 1 1 160px; }
 /* The storage readout in the header, and the metrics page. */
 a.state { text-decoration: none; transition: border-color .12s, color .12s; } a.state:hover { border-color: var(--accent); color: var(--fg); }
 .store:not([hidden]) + .state { margin-left: 0; }
@@ -247,7 +261,8 @@ html { -webkit-text-size-adjust: 100%; }
   header.top .nav { display: none; }
   header.top h1 { white-space: nowrap; flex: none; }
   .store .wide { display: none; } .store { margin-left: auto; flex: none; }
-  .tabbar { grid-template-columns: repeat(4, 1fr) !important; }
+  .tabbar { grid-template-columns: repeat(5, 1fr) !important; }
+  .setbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
   .rng { width: 96px; }
   .job .line1 .when { flex: 1 1 0; min-width: 0; }
@@ -308,6 +323,7 @@ html { -webkit-text-size-adjust: 100%; }
     <a href="#/" data-nav="create">Create</a>
     <a href="#/catalog" data-nav="catalog">Catalog</a>
     <a href="#/metrics" data-nav="metrics">Metrics</a>
+    <a href="#/settings" data-nav="settings">Settings</a>
   </nav>
   <span class="hint" id="tagline">Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.</span>
   <a class="state store" id="store" href="#/metrics" title="What the results take on the rig's drive. Open the metrics" hidden></a>
@@ -515,12 +531,51 @@ html { -webkit-text-size-adjust: 100%; }
   </div>
 </main>
 
+<main id="settings" hidden>
+  <div class="cathead" style="margin:0"><h2>Settings</h2><span class="when">kept on the rig, so they hold on every device</span></div>
+  <section class="panel"><h2>Results</h2>
+    <label><span>Results per page <small>10 to 200</small></span>
+      <input type="number" id="set-page_size" min="10" max="200" step="1" inputmode="numeric"></label>
+    <label class="check"><input type="checkbox" id="set-confirm_delete">
+      <span>Ask twice before deleting a result <small>Delete turns into "Delete for good?" first. Presets always ask</small></span></label>
+    <label class="check"><input type="checkbox" id="set-loop_clips">
+      <span>Loop clips <small>a clip starts again when it ends</small></span></label>
+  </section>
+  <section class="panel"><h2>What a new job starts with</h2>
+    <div class="row">
+      <label><span>Image steps <small>1 to 100</small></span><input type="number" id="set-image_steps" min="1" max="100" step="1" inputmode="numeric"></label>
+      <label><span>Video steps <small>1 to 80</small></span><input type="number" id="set-video_steps" min="1" max="80" step="1" inputmode="numeric"></label>
+    </div>
+    <label><span>Video length</span>
+      <select id="set-video_seconds"><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="15">15 s</option></select></label>
+    <label><span>Image negative prompt <small>fills the box on an empty form; a preset's own replaces it</small></span>
+      <textarea id="set-image_negative" class="short" maxlength="4000"></textarea></label>
+    <label><span>Video negative prompt <small>the same, for clips</small></span>
+      <textarea id="set-video_negative" class="short" maxlength="4000"></textarea></label>
+    <div class="hint">These are where the Create form and a preset pasted into the catalog start. Whatever you type there still wins, and saved presets keep their own values.</div>
+  </section>
+  <section class="panel"><h2>Uploads</h2>
+    <label class="check"><input type="checkbox" id="set-shrink_photos">
+      <span>Scale large photos before sending <small>a JPEG or WebP over 3 MB and 3072 pixels is sent at 3072 on its long side. Off sends the original</small></span></label>
+  </section>
+  <section class="panel"><h2>Appearance</h2>
+    <label><span>Theme</span>
+      <select id="set-theme"><option value="system">Follow the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </section>
+  <div class="setbar">
+    <button type="button" class="primary" id="set-save">Save</button>
+    <button type="button" class="small" id="set-reset">Back to the defaults</button>
+    <span class="hint" id="set-msg"></span>
+  </div>
+</main>
+
 <button type="button" class="fab" id="totop" data-top aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 <nav class="tabbar" id="tabbar" aria-label="Pages">
   <a href="#/" data-tab="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
   <a href="#/" data-tab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>Results</a>
   <a href="#/catalog" data-tab="catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Catalog</a>
   <a href="#/metrics" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Metrics</a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</a>
 </nav>
 
 <script>
@@ -568,7 +623,7 @@ function showMode(next) {
   fillChoices();
   const k = kept[mode], d = M().defaults;
   if (k) { for (const f of FIELDS) $(f).value = k[f]; $("turbo").checked = k.turbo; }
-  else { $("prompt").value = ""; $("negative").value = ""; $("seed").value = ""; $("width").value = ""; $("height").value = "";
+  else { $("prompt").value = ""; $("negative").value = prefs[mode + "_negative"]; $("seed").value = ""; $("width").value = ""; $("height").value = "";
     $("steps").value = d.steps; $("cfg").value = d.cfg; $("sampler").value = d.sampler; $("scheduler").value = d.scheduler; $("turbo").checked = false; }
   $("turbo").disabled = image && !cfg.image.turbo;
   setPicture("first", null); setPicture("last", null);
@@ -595,7 +650,7 @@ function dropText(which) { return TOUCH ? (which === "first" ? "Tap to choose a 
 // long side instead, turned upright. Everything else goes as it is.
 async function shrink(file) {
   try {
-    if (!file || !/^image\/(jpeg|webp)$/.test(file.type) || file.size < 3e6) return file;
+    if (!prefs.shrink_photos || !file || !/^image\/(jpeg|webp)$/.test(file.type) || file.size < 3e6) return file;
     const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), side = Math.max(bmp.width, bmp.height);
     if (side <= 3072) { bmp.close(); return file; }
     const k = 3072 / side, c = document.createElement("canvas");
@@ -674,8 +729,9 @@ function showError(text) { const el = $("error"); el.textContent = text || ""; e
 async function loadConfig() {
   try {
     cfg = await (await fetch("api/config")).json();
-    // The page's own starting steps for a picture: 40, the same as a clip, above the model's 35 (which the API keeps).
-    if (cfg.image) { cfg.image.defaults.steps = 40; cfg.image.standard.steps = 40; }
+    // The page's own starting steps come from the settings (50 for a picture, 40 for a clip); the API keeps the model's 35.
+    if (cfg.image) { cfg.image.defaults = Object.assign({}, cfg.image.defaults, { steps: prefs.image_steps }); cfg.image.standard = Object.assign({}, cfg.image.standard, { steps: prefs.image_steps }); }
+    cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
   } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
@@ -831,7 +887,7 @@ function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", out = image ? j.image : j.video;
   let left;
   if (j.status === "done" && image) left = '<a href="' + esc(out) + '" target="_blank" rel="noopener"><img class="out" alt="the picture" src="' + esc(out) + '"></a>';
-  else if (j.status === "done") left = '<video controls preload="metadata" playsinline src="' + esc(out) + '#t=0.1"></video>';
+  else if (j.status === "done") left = '<video controls ' + (prefs.loop_clips ? "loop " : "") + 'preload="metadata" playsinline src="' + esc(out) + '#t=0.1"></video>';
   else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first">'
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || j.status;
@@ -857,7 +913,7 @@ function jobHtml(j) {
 }
 
 // The feed: everything, or videos or pictures alone, searched by prompt, a page at a time.
-const PAGE = 50;
+let PAGE = 30;                                                 // results on a page: the settings' page_size
 let feed = "", query = "", offset = 0, asked = 0;
 try { const f = localStorage.getItem("beast-feed"); if (f === "video" || f === "image") feed = f; } catch (_) {}
 function setFeed(next) {
@@ -1014,7 +1070,7 @@ $("jobs").onclick = async (e) => {
     return;
   }
   if (act === "delete") {
-    if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
+    if (prefs.confirm_delete && btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
     await fetch("api/jobs/" + id, { method: "DELETE" });
   } else if (act === "cancel") { btn.disabled = true; await fetch("api/jobs/" + id + "/cancel", { method: "POST" }); }
   known = ""; refresh();
@@ -1024,11 +1080,11 @@ $("jobs").onclick = async (e) => {
 function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
 function route() {
   const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
-  const next = where === "metrics" ? "metrics" : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  const next = where === "metrics" || where === "settings" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && routed) return;
   routed = true; view = next; openPreset = id;
   const feedView = view === "create" || view === "preset";
-  $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics";
+  $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
   document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.nav === (view === "preset" ? "catalog" : view)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("feed-tabs").hidden = view === "preset"; pdVer = 0; pdFull = null; feedTitle();
@@ -1037,6 +1093,7 @@ function route() {
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
   if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "metrics") { showStats(); loadStats(); }
+  if (view === "settings") { setMsg(""); showSettings(); loadSettings().then(showSettings); }
   showTabs();
 }
 let cat = "";
@@ -1089,7 +1146,7 @@ function setNewKind(k) {
   $("np-title").innerHTML = "New preset <span class=\"kind " + k + "\">" + (image ? "Image" : "Video") + "</span>";
   $("np-add").textContent = image ? "Add image preset" : "Add video preset";
   $("np-prompt").placeholder = image ? "Paste an image prompt: what to draw, or what to change in a reference picture." : "Paste a video prompt: what happens, what the camera does, what it sounds like.";
-  $("np-msg").textContent = NP_HINT;
+  $("np-msg").textContent = NP_HINT; $("np-steps").placeholder = prefs[k + "_steps"]; $("np-negative").placeholder = prefs[k + "_negative"] ? "empty uses the one in Settings" : "";
 }
 document.querySelectorAll(".tabs button[data-new]").forEach((b) => { b.onclick = () => setNewKind(b.dataset.new); });
 $("np-add").onclick = async () => {
@@ -1098,7 +1155,7 @@ $("np-add").onclick = async () => {
   const name = $("np-name").value.trim() || prompt.replace(/\s+/g, " ").slice(0, 48);
   const steps = $("np-steps").value.trim(), seed = $("np-seed").value.trim();
   if (seed && !/^\d+$/.test(seed)) { say("The seed must be a whole number, or empty for a random one."); $("np-seed").focus(); return; }
-  const params = { prompt, negative: $("np-negative").value, steps: steps ? +steps : 40, seed: seed ? +seed : -1 };
+  const params = { prompt, negative: $("np-negative").value || prefs[newKind + "_negative"], steps: steps ? +steps : prefs[newKind + "_steps"], seed: seed ? +seed : -1 };
   $("np-add").disabled = true;
   let r = null, d = "Could not reach the rig.";
   try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, description: $("np-desc").value, params }) });
@@ -1181,6 +1238,49 @@ $("pd-del").onclick = async () => {
 };
 window.addEventListener("hashchange", route);
 
+// -- settings: kept on the rig (settings.json), so a phone and a desk agree --
+const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme"];
+let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system" };
+let prefDefaults = Object.assign({}, prefs), prefsFresh = true;
+function setMsg(text) { $("set-msg").textContent = text || ""; }
+// Put the settings to work. `was` is what they were: a form still at an old starting value moves to the new one.
+function applyPrefs(was) {
+  PAGE = prefs.page_size;
+  if (prefs.theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
+  try { localStorage.setItem("beast-theme", prefs.theme); } catch (_) {}
+  if (cfg) {
+    if (cfg.image) { cfg.image.defaults.steps = prefs.image_steps; cfg.image.standard.steps = prefs.image_steps; }
+    cfg.defaults.steps = prefs.video_steps;
+    if (was) {
+      if (+$("steps").value === was[mode + "_steps"] && !$("turbo").checked) $("steps").value = prefs[mode + "_steps"];
+      if ($("negative").value === was[mode + "_negative"]) $("negative").value = prefs[mode + "_negative"];
+    }
+  }
+  if (prefsFresh || (was && +$("seconds").value === was.video_seconds)) { $("seconds").value = prefs.video_seconds; $("seconds").onchange(); }
+  prefsFresh = false;
+  if ($("np-steps")) $("np-steps").placeholder = prefs[newKind + "_steps"];
+}
+async function loadSettings() {
+  try { const r = await fetch("api/settings"); if (!r.ok) return; const d = await r.json(); const was = prefsFresh ? null : Object.assign({}, prefs); prefs = Object.assign({}, prefs, d.settings); prefDefaults = d.defaults || prefDefaults; applyPrefs(was); } catch (_) {}
+}
+function showSettings(from) {
+  const v = from || prefs;
+  for (const k of PREF_NAMES) { const el = $("set-" + k); if (el.type === "checkbox") el.checked = !!v[k]; else el.value = v[k]; }
+}
+$("set-reset").onclick = () => { showSettings(prefDefaults); setMsg("These are the defaults. Press Save to keep them."); };
+$("set-save").onclick = async () => {
+  const body = {};
+  for (const k of PREF_NAMES) { const el = $("set-" + k); body[k] = el.type === "checkbox" ? el.checked : el.type === "number" || k === "video_seconds" ? Number(el.value) : el.value; }
+  for (const k of ["page_size", "image_steps", "video_steps"]) if (!Number.isInteger(body[k])) { setMsg("Give " + k.replace("_", " ") + " a whole number."); $("set-" + k).focus(); return; }
+  $("set-save").disabled = true;
+  try {
+    const r = await fetch("api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} setMsg(d.replace(/_/g, " ")); }
+    else { const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, (await r.json()).settings); applyPrefs(was); showSettings(); offset = 0; known = ""; $("jobs").innerHTML = ""; setMsg("Saved."); }
+  } catch (_) { setMsg("Could not reach the rig."); }
+  $("set-save").disabled = false;
+};
+
 // -- metrics: what the results take on the drive, and how long jobs take --
 let stats = null, statsKey = "";
 function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + " MB" : Math.round(b / 1024) + " KB"; }
@@ -1250,13 +1350,15 @@ $("tabbar").onclick = (e) => {
   if (a.dataset.tab === "catalog") { if (view === "catalog") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/catalog"); }
   else if (a.dataset.tab === "create") { if (view === "create") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/"); }
   else if (a.dataset.tab === "metrics") { if (view === "metrics") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/metrics"); }
-  else { if (view === "catalog" || view === "metrics") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
+  else if (a.dataset.tab === "settings") { if (view === "settings") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/settings"); }
+  else { if (view !== "create" && view !== "preset") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
   setTimeout(showTabs, 60);
 };
 $("np-fold").onclick = () => { const open = $("composer").classList.toggle("open"); $("np-fold").setAttribute("aria-expanded", String(open)); if (open) $("np-prompt").focus(); };
 
 setFeed(feed);
-loadConfig().then(() => loadPresets()).then(route);
+loadSettings().then(loadConfig).then(() => loadPresets()).then(route);
+setInterval(() => { if (view !== "settings") loadSettings(); }, 60000);   // a change made on another device arrives within a minute
 loadStats(); setInterval(loadStats, 30000);
 setInterval(loadConfig, 15000);
 </script>

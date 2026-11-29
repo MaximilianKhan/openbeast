@@ -934,3 +934,32 @@ def test_the_page_has_storage_in_the_header_and_a_metrics_page():
     for part in ('id="store"', 'href="#/metrics"', 'id="metrics"', 'id="mx-tiles"', 'id="mx-images"',
                  'id="mx-videos"', "api/stats", "Variance", 'data-tab="metrics"'):
         assert part in page, part
+
+
+def test_settings_are_kept_on_the_rig_and_checked(svc, tmp_path):
+    client, _ = svc()
+    got = client.get("/api/settings").json()
+    assert got["settings"] == got["defaults"] and got["settings"]["page_size"] == 30
+    assert (got["settings"]["image_steps"], got["settings"]["video_steps"]) == (50, 40)
+    out = client.put("/api/settings", json={"page_size": 60, "theme": "dark", "image_negative": "blur"}).json()["settings"]
+    assert (out["page_size"], out["theme"], out["image_negative"], out["video_steps"]) == (60, "dark", "blur", 40)
+    assert json.loads((tmp_path / "settings.json").read_text())["page_size"] == 60
+    assert client.put("/api/settings", json={"loop_clips": True}).json()["settings"]["page_size"] == 60   # the rest stays
+    for bad in ({"page_size": 5}, {"page_size": 201}, {"page_size": "30"}, {"page_size": True}, {"theme": "pink"},
+                {"video_seconds": 7}, {"shrink_photos": 1}, {"image_negative": "x" * 4001}, {"nope": 1}):
+        assert client.put("/api/settings", json=bad).status_code == 400, bad
+    assert client.get("/api/settings").json()["settings"]["page_size"] == 60       # a refusal changed nothing
+    # a file edited by hand into nonsense falls back, name by name
+    (tmp_path / "settings.json").write_text(json.dumps({"page_size": 9999, "theme": "light", "junk": 1}))
+    back = client.get("/api/settings").json()["settings"]
+    assert (back["page_size"], back["theme"]) == (30, "light")
+    (tmp_path / "settings.json").write_text("{")
+    assert client.get("/api/settings").json()["settings"]["page_size"] == 30
+
+
+def test_the_page_has_a_settings_page_that_drives_the_page_size():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('href="#/settings"', 'id="settings"', 'id="set-page_size"', 'id="set-save"', "api/settings",
+                 "let PAGE = 30", 'data-tab="settings"', 'data-theme'):
+        assert part in page, part
+    assert "const PAGE = 50" not in page

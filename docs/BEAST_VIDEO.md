@@ -111,7 +111,7 @@ search never walks the drive; every change is written to the folder first. A
 job folder copied in by hand shows up after a restart of the service.
 
 **Feeds.** Above the results: **All**, **Videos** and **Images**, each with
-its count, 50 results to a page, newest first. Under the list: **Newer**,
+its count, 30 results to a page (the Settings page changes that), newest first. Under the list: **Newer**,
 page numbers (the first two, the last two and those around the current one)
 and **Older**, with a line saying which results are shown, which page of how
 many, and how many results and pages come after it. The page remembers which feed you were on.
@@ -149,7 +149,28 @@ mean of the same settings run without a switch. Variance is the sample
 variance (n − 1), so a group of one job shows none. Only finished jobs are
 timed; failed and stopped ones count toward the success rate alone.
 
-**Long lists.** The pager sits above the results as well as below them, so
+**Settings** (`#/settings`). Kept on the rig in `data/settings.json`, one
+small JSON file, so a phone and a desk see the same ones; a change made on
+another device arrives within a minute, or on a reload. **Save** writes
+them; **Back to the defaults** fills the defaults in for you to save.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Results per page | 30 | How many cards a page of any feed shows (10 to 200) |
+| Ask twice before deleting a result | on | Off deletes on the first press. Presets always ask twice |
+| Loop clips | off | A clip plays again when it ends |
+| Image steps, Video steps | 50, 40 | Where the Create form starts, and what a preset pasted into the catalog gets when its Steps box is empty. Turbo still sets 8 |
+| Video length | 5 s | Where the Length list starts |
+| Image negative prompt, Video negative prompt | empty | Fills the negative prompt box of an empty form, and a pasted preset whose box is empty. Choosing a preset or pressing Reuse replaces it |
+| Scale large photos before sending | on | Off sends the original file |
+| Theme | follow the device | Or always light, or always dark |
+
+The settings shape the page only. The API's own defaults are unchanged
+(35 steps for a picture left without `steps`), saved presets keep their
+values, and a file edited by hand into nonsense falls back to the defaults
+one name at a time.
+
+**Long lists.** A page holds 30 results unless the settings say otherwise. The pager sits above the results as well as below them, so
 a page turns without scrolling to the end. A round arrow appears at the
 bottom right once you are well down any page and takes you back to the top;
 a long list also ends in a **Back to top** button.
@@ -211,7 +232,7 @@ clip, violet for a picture, the same tags the cards carry). Then, in order:
 | Description | optional; a note on what the preset is for. Shown on its card and searched |
 | Prompt | the one field it needs |
 | Negative prompt | optional |
-| Steps | optional; 40 when empty |
+| Steps | optional; when empty, the Settings value for its kind (50 for an image, 40 for a video) |
 | Seed | optional; random for every job when empty |
 
 Size and the other settings start at the mode's standard ones. The panel
@@ -298,7 +319,7 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 40 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
+| Steps | 50 | The page's own starting value, from Settings; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 
@@ -340,6 +361,8 @@ All paths are relative to the service root.
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
+| `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
+| `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |
 | `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
