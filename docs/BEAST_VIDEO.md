@@ -97,7 +97,7 @@ Clips render one at a time, oldest first.
 
 | Part | What it shows |
 |---|---|
-| The picture or clip | with, under it, **Original** and one tab for each enhanced version when any exist |
+| The picture or clip | with, under it, **Original** and one tab for each enhanced version when any exist. A tab switches in place: the new picture or clip is fetched behind the one on show and takes its place when ready (the left and right keys move between tabs) |
 | Top line | what it is: Video or Image, the model that made it in words (Sulphur-3, Qwen-Image 2.1 Omni, the LTX-2.5 build; hover for the file), **Enhanced** when enhanced versions exist, and its state while it is not finished |
 | The corner | two icons: **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
 | Second line | when it was made, how long it took, its size, and its preset if it has one |
@@ -105,6 +105,14 @@ Clips render one at a time, oldest first.
 | Settings | size, length, steps, seed |
 | Buttons | **Download**, **Share** on a phone, **Enhance**, **Stop** while it renders |
 | Quiet links | **Edit** and **Animate** (a picture), **Reuse**, **Save preset**, and the list that moves it to a preset |
+
+**A result's own page** (`#/item/<id>`). **Details** on any card, or a click
+on a picture, opens the result at full size with everything known about it:
+the prompt and negative prompt in full with **Copy**, every setting, its
+starting pictures, when it was made and how long it waited and took, and a
+table of its enhanced versions with what each changed. The card's buttons
+all work there, and the address can be kept or sent. An enhanced version's
+own id leads to its original's page with that version on show.
 
 **The archive** (`#/archive`). The box at a card's corner puts a result away
 without deleting it. It leaves every feed, the counts and its preset's
@@ -324,17 +332,44 @@ side and either can be removed without the other.
 
 | On a card | What it does |
 |---|---|
-| **Enhance** | Queues the enhancement like any other job: one at a time on the card, after whatever is waiting. Shown when the result is finished and the enhancer's files are on the rig |
+| **Enhance** | Makes one the way Settings says. Queues the enhancement like any other job: one at a time on the card, after whatever is waiting. Shown when the result is finished and the enhancer's files are on the rig |
 | The box under the top line | The enhancement on its way: waiting, or its phase and a bar, with **Stop** |
 | **Original / Enhanced** under the picture | Appear when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
 | **Remove** (beside the switch, on Enhanced) | Deletes the enhanced version only |
 | **Enhance again** | Makes another with a new seed (and the base the settings name now). Each finished one is a tab of its own, **Enhanced 1**, **Enhanced 2**, oldest first, so tries can be compared and the ones not wanted removed. A try that failed or was stopped is cleared by the next |
+| The arrow beside **Enhance** | Opens **Enhance with other settings**: the same controls as Settings, filled with your defaults, for this one enhancement only. A panel beside the button on a desk, a sheet from the bottom on a phone |
 | **✦ Enhanced** on the top line | Says enhanced versions exist, and how many |
 
 Deleting a result deletes its enhanced versions with it. An enhancement is
 not a result of its own: it is not in the feeds, the counts or a preset's
 results. Its bytes count toward its kind in the storage figures, and Metrics
 has an **Enhanced** tile and a timing table for them.
+
+**Tuning.** Settings has an **Enhancing** group, and the arrow beside
+**Enhance** offers the same controls for one job. The defaults are the
+workflow author's values. Each enhanced version records what made it, and
+its tab and the line beside the tabs say what was changed.
+
+| Control | Default | What it changes |
+|---|---|---|
+| Model | uncensored v1.1 | which LTX-2.5 base runs (see **Which base** below) |
+| Enhancer strength | 1.00 (0.2 to 1.5) | the strength of the enhancer LoRA: lower is a gentler touch |
+| Faithfulness | 1.00 (0.3 to 1.0) | how firmly each frame is held to the original (the guide's strength): lower leaves the model freer to reinvent |
+| Steps | 8 (4 to 16) | the author's schedule read at that many points |
+| Sampler | lively | `euler_ancestral` adds a little chance each step; steady is `euler`, which drifts less |
+| Decoder | soft | the author's "conv" VAE; crisp is the standard LTX VAE, sharper, which the author calls over-sharpened |
+| Clip size | 720 | the clip's shorter side: 544, 720 or 1080 |
+| Picture size | 1920 | the picture's longer side: 1280, 1920 or 2560 |
+| Give it the original's prompt | off | the enhancer needs no words; with them it has something to go by when it invents detail |
+
+**A picture of your own** (`#/enhance`, the **Enhance** tab beside Video and
+Image). Drop, choose or paste a picture, set any of the controls above, and
+press **Enhance picture**. The page draws it as a PNG at the size it will be
+enhanced at, upright, and sends that. The picture becomes a result like any
+other, tagged **Uploaded** (`source: "upload"` in its record), with the
+enhancement queued on it: the same card, the same versions, the same
+archive. It has no prompt or settings of its own, so it has no Reuse or Save
+preset, and it is counted as brought in, not as something the rig made.
 
 **What runs.** [CQdesign's LTX 2.5 CQ Enhancer](https://huggingface.co/CQdesign/LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs):
 two IC-LoRAs for LTX-2.5, one for video and one for pictures. LTX-2.5 is a
@@ -484,7 +519,8 @@ All paths are relative to the service root.
 | `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
-| `POST api/jobs/<id>/enhance` | queue an enhanced version of a finished job. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
+| `POST api/enhance` | multipart: `picture` (a PNG, at most 2560 on a side) and optional `options` (a JSON object of `enhance_*` settings). 201 with the new result, its enhancement queued |
+| `POST api/jobs/<id>/enhance` | optional JSON body of `enhance_*` settings for this one. Queue an enhanced version of a finished job. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
 | `DELETE api/jobs/<id>` | delete a job and its files, and its enhanced versions (409 while it or one of them renders) |
 | `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
 | `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |

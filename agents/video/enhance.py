@@ -47,21 +47,48 @@ def _round(v: float) -> int:
     return max(SIZE_STEP, int(round(v / SIZE_STEP)) * SIZE_STEP)
 
 
-def target_size(kind: str, width: int, height: int) -> tuple[int, int]:
+#: the sizes the settings offer: a clip's shorter side, a picture's longer side
+VIDEO_SIDES = (544, 720, 1080)
+IMAGE_SIDES = (1280, 1920, 2560)
+SAMPLERS = ("euler_ancestral", "euler")
+MIN_STEPS, MAX_STEPS = 4, 16
+
+
+def sigmas_for(steps: int) -> str:
+    """The workflow's schedule, stretched or squeezed to `steps` steps: the
+    same curve read at evenly spaced points. Eight steps is the curve itself."""
+    base = [float(x) for x in SIGMAS.split(",")]
+    if steps == len(base) - 1:
+        return SIGMAS
+    out = []
+    for i in range(steps + 1):
+        at = i * (len(base) - 1) / steps
+        lo = min(int(at), len(base) - 2)
+        out.append(base[lo] + (base[lo + 1] - base[lo]) * (at - lo))
+    out[0], out[-1] = base[0], base[-1]
+    return ", ".join(f"{x:.6g}" for x in out)
+
+
+def target_size(kind: str, width: int, height: int, side: int | None = None) -> tuple[int, int]:
     """The size to enhance at: the source's shape with its shorter side near
-    720 (a clip) or its longer side near 1920 (a picture), both sides multiples
-    of 32, never smaller than the source. Of the sizes within two steps of the
-    aim, the one closest to the source's shape wins."""
+    `side` (a clip, 720 unless told) or its longer side near it (a picture,
+    1920), both sides multiples of 32, never smaller than the source. Of the
+    sizes within two steps of the aim, the one closest to the source's shape
+    wins. The pixel ceiling moves with the side asked for."""
     if width <= 0 or height <= 0:
         raise ValueError("the original has no size")
     shape = width / height
     landscape = width >= height
     if kind == "image":
         anchor_is_width = landscape              # the longer side
-        aim = max(IMAGE_LONG_SIDE, max(width, height))
+        want = side or IMAGE_LONG_SIDE
+        aim = max(want, max(width, height))
+        ceiling = IMAGE_MAX_PIXELS * (want / IMAGE_LONG_SIDE) ** 2
     else:
         anchor_is_width = not landscape          # the shorter side
-        aim = max(VIDEO_SHORT_SIDE, min(width, height))
+        want = side or VIDEO_SHORT_SIDE
+        aim = max(want, min(width, height))
+        ceiling = VIDEO_MAX_PIXELS * (want / VIDEO_SHORT_SIDE) ** 2
     best = None
     for k in range(-2, 3):
         a = _round(aim) + k * SIZE_STEP
@@ -74,7 +101,7 @@ def target_size(kind: str, width: int, height: int) -> tuple[int, int]:
             best = (rank, w, h)
     w, h = (best[1], best[2]) if best else (_round(width), _round(height))
     # Not past what the card holds, and never below the original either.
-    cap = max(IMAGE_MAX_PIXELS if kind == "image" else VIDEO_MAX_PIXELS, width * height)
+    cap = max(ceiling, width * height)
     while w * h > cap and min(w, h) > SIZE_STEP:
         if anchor_is_width:
             w -= SIZE_STEP
@@ -95,6 +122,9 @@ def model_frames(frames: int) -> int:
 def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str, vae: str,
           lora: str, distill_lora: str = "", fps: float = 24.0,
           prefix: str = "beast-video/enhanced") -> dict:
+    # What may be tuned, each with the workflow's own value when `params` does not say:
+    # `strength` of the enhancer LoRA, `fidelity` (how firmly each frame is held to the
+    # original), `steps`, `sampler`, and `guide_prompt` (words for the model to go by).
     """The ComfyUI prompt that enhances one file.
 
     `source` is the original's file name in ComfyUI's input folder. `params`
@@ -112,13 +142,14 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
                  "inputs": {"unet_name": model, "weight_dtype": "default"}},
         "lora": {"class_type": "LoraLoaderModelOnly",
                  "inputs": {"model": ["distill" if distill_lora else "unet", 0], "lora_name": lora,
-                            "strength_model": LORA_STRENGTH}},
+                            "strength_model": float(params.get("strength", LORA_STRENGTH))}},
         "icp": {"class_type": "GetICLoRAParameters", "inputs": {"iclora_model": ["lora", 0]}},
         "clip": {"class_type": "CLIPLoader",
                  "inputs": {"clip_name": text_encoder, "type": "ltxv", "device": "default"}},
         "vae": {"class_type": "VAELoader", "inputs": {"vae_name": vae}},
         # The enhancer takes no prompt: both sides are empty, as in the workflow.
-        "pos": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": ""}},
+        "pos": {"class_type": "CLIPTextEncode",
+                "inputs": {"clip": ["clip", 0], "text": str(params.get("guide_prompt") or "")}},
         "neg": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": ""}},
         "cond": {"class_type": "LTXVConditioning",
                  "inputs": {"positive": ["pos", 0], "negative": ["neg", 0],
@@ -132,12 +163,15 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
         "guide": {"class_type": "LTXVAddGuide",
                   "inputs": {"positive": ["cond", 0], "negative": ["cond", 1], "vae": ["vae", 0],
                              "latent": ["latent", 0], "image": ["fit", 0], "frame_idx": 0,
-                             "strength": 1.0, "iclora_parameters": ["icp", 0]}},
+                             "strength": float(params.get("fidelity", 1.0)),
+                             "iclora_parameters": ["icp", 0]}},
         "guider": {"class_type": "CFGGuider",
                    "inputs": {"model": ["lora", 0], "positive": ["guide", 0],
                               "negative": ["guide", 1], "cfg": 1.0}},
-        "sigmas": {"class_type": "ManualSigmas", "inputs": {"sigmas": SIGMAS}},
-        "sampler": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": SAMPLER}},
+        "sigmas": {"class_type": "ManualSigmas",
+                   "inputs": {"sigmas": sigmas_for(int(params.get("steps", STEPS)))}},
+        "sampler": {"class_type": "KSamplerSelect",
+                    "inputs": {"sampler_name": params.get("sampler") or SAMPLER}},
         "noise": {"class_type": "RandomNoise", "inputs": {"noise_seed": params["seed"]}},
         "sample": {"class_type": "SamplerCustomAdvanced",
                    "inputs": {"noise": ["noise", 0], "guider": ["guider", 0],
