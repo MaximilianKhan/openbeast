@@ -731,7 +731,8 @@ for (const which of ["first", "last"]) {
   drop.onkeydown = (e) => { if (e.target === drop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); input.click(); } };
   // The box is the control. Without this the label hands a tap on its caption to its first
   // button, which is Remove once a picture is in.
-  drop.parentElement.addEventListener("click", (e) => { if (!e.target.closest(".drop")) e.preventDefault(); });
+  // The picker's own click (input.click() above) passes through here too and must be let by.
+  drop.parentElement.addEventListener("click", (e) => { if (e.target !== input && !e.target.closest(".drop")) e.preventDefault(); });
   input.onchange = async () => { const f = input.files[0] || null; setPicture(which, await shrink(f)); };
   if (TOUCH) drop.innerHTML = "<span>" + dropText(which) + "</span>";
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };

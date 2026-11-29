@@ -1109,3 +1109,10 @@ def test_the_feed_is_ordered_by_when_a_job_was_made(tmp_path):
     store.save({"id": "20261025-023000-aaaaaa", "status": "done", "params": {}, "created": 1000.0})
     store.save({"id": "20261025-020000-aaaaaa", "status": "done", "params": {}, "created": 2800.0})
     assert [j["id"] for j in store.all()] == ["20261025-020000-aaaaaa", "20261025-023000-aaaaaa"]
+
+
+def test_the_picture_boxes_still_open_the_picker():
+    """The guard that stops a caption tap from pressing Remove also swallowed the
+    click that opens the file picker: no picture could be chosen (2026-11-29)."""
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    assert 'if (e.target !== input && !e.target.closest(".drop")) e.preventDefault();' in page
