@@ -5,6 +5,10 @@
 #                                 [--favicon 📊] [--id ID] [--label "L"]
 #                                 [--file published=source]... [--visibility private|tailnet]
 #   ./scripts/artifact.sh list [--json] [--limit N | --all] [--session ID] [--tag T]
+#   ./scripts/artifact.sh search <words>... [--json] [--limit N] [--tag T]
+#                                [--visibility private|tailnet] [--owner LOGIN]
+#                                [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--recent]
+#   ./scripts/artifact.sh reindex [--full]           # rebuild the search index
 #   ./scripts/artifact.sh show <id> [--json]
 #   ./scripts/artifact.sh versions <id>
 #   ./scripts/artifact.sh rollback <id> <n>
@@ -58,7 +62,7 @@ REPO_DIR="${REPO_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 RUN_DIR="$REPO_DIR/.run"
 TOKEN_FILE="$RUN_DIR/artifact-local.token"
 
-_usage() { sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; }
+_usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
 _die() { echo "ERROR: $*" >&2; exit 2; }
 
 # One KEY= value out of openbeast.conf; last assignment wins, quotes trimmed.
@@ -433,6 +437,54 @@ if mode == "versions-to-prune":
     print(" ".join(str(n) for n in ns if n not in newest and n != current))
     sys.exit(0)
 
+if mode == "search":
+    # Titles and snippets are text out of model-authored pages. The server
+    # strips control characters; this is the belt to that, because what is
+    # printed here goes to a terminal.
+    def tty(val):
+        return "".join(ch for ch in str(val or "") if ch.isprintable())
+
+    items = rows(doc)
+    total = doc.get("total") if isinstance(doc, dict) else None
+    engine = doc.get("search") if isinstance(doc, dict) else ""
+    if engine == "metadata":
+        sys.stderr.write(
+            "NOTE: the full-text index is not available (still building, or "
+            "this Python has no\n      sqlite3) — only titles, descriptions, "
+            "tags and ids were searched.\n      ./scripts/artifact.sh reindex "
+            "builds it now.\n")
+    if not items:
+        print("No artifact matches %r." % os.environ.get("OB_EXTRA", ""))
+        sys.exit(0)
+    for a in items:
+        mark = "* " if a.get("pinned") else ""
+        print("%s%s" % (mark, tty(a.get("title")) or "(untitled)"))
+        print("    %s" % (a.get("url") or ident(a)))
+        print("    %s  v%s  %s  %s%s" % (
+            ident(a), nver(a), a.get("visibility", "?"),
+            stamp(a.get("updated_at") or a.get("created_at")),
+            ("  " + a["owner"]) if a.get("owner") else ""))
+        if a.get("tags"):
+            print("    tags: %s" % ", ".join(a["tags"]))
+        if a.get("snippet"):
+            print("    %s" % tty(a["snippet"]))
+        print("")
+    if isinstance(total, int) and total > len(items):
+        print("  Showing %d of %d — see more with --limit N." % (
+            len(items), total))
+    else:
+        print("  %d match%s." % (len(items), "" if len(items) == 1 else "es"))
+    sys.exit(0)
+
+if mode == "reindexed":
+    print("Search index: %s artifacts, %s indexed, %s removed, engine %s, %s ms." % (
+        doc.get("artifacts"), doc.get("indexed"), doc.get("removed"),
+        doc.get("engine"), doc.get("ms")))
+    if doc.get("engine") == "scan":
+        print("  This Python's SQLite has no FTS5: search works by scanning the "
+              "indexed text (slower, no ranking).")
+    sys.exit(0)
+
 if mode == "page-total":
     print(doc.get("total") if isinstance(doc.get("total"), int) else 0)
     sys.exit(0)
@@ -716,6 +768,79 @@ json.dump({"artifacts": rows, "count": len(rows), "total": total},
       _check "$code" "list"
     fi
     if [[ $json -eq 1 ]]; then _render json; else _render list; fi
+    ;;
+
+  search)
+    # Full-text search over every page this box may see (the CLI is the rig,
+    # so that is every page): title, description, tags and the visible text
+    # of each page's current version. Words are ANDed and match as prefixes;
+    # "a quoted phrase" matches exactly.
+    json=0; limit=25; words=(); s_tag=""; s_vis=""; s_owner=""
+    s_since=""; s_until=""; s_sort="relevance"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --json)         json=1; shift ;;
+        --recent)       s_sort="recent"; shift ;;
+        --limit)        [[ $# -ge 2 ]] || _die "--limit needs a number"; limit="$2"; shift 2 ;;
+        --limit=*)      limit="${1#*=}"; shift ;;
+        --tag)          [[ $# -ge 2 ]] || _die "--tag needs a value"; s_tag="$2"; shift 2 ;;
+        --tag=*)        s_tag="${1#*=}"; shift ;;
+        --visibility)   [[ $# -ge 2 ]] || _die "--visibility needs private|tailnet"; s_vis="$2"; shift 2 ;;
+        --visibility=*) s_vis="${1#*=}"; shift ;;
+        --owner)        [[ $# -ge 2 ]] || _die "--owner needs a login"; s_owner="$2"; shift 2 ;;
+        --owner=*)      s_owner="${1#*=}"; shift ;;
+        --since)        [[ $# -ge 2 ]] || _die "--since needs a date"; s_since="$2"; shift 2 ;;
+        --since=*)      s_since="${1#*=}"; shift ;;
+        --until)        [[ $# -ge 2 ]] || _die "--until needs a date"; s_until="$2"; shift 2 ;;
+        --until=*)      s_until="${1#*=}"; shift ;;
+        --)             shift; while [[ $# -gt 0 ]]; do words+=("$1"); shift; done ;;
+        --*)            _die "unknown option for search: $1" ;;
+        *)              words+=("$1"); shift ;;
+      esac
+    done
+    [[ ${#words[@]} -gt 0 ]] || _die "usage: artifact.sh search <words>... [--tag T] [--visibility V] [--since D] [--until D] [--owner L] [--recent] [--limit N] [--json]"
+    case "$limit" in
+      ''|*[!0-9]*|0) _die "--limit takes a positive number (got: $limit)" ;;
+    esac
+    [[ ${#limit} -le 3 && $((10#$limit)) -le 200 ]] || limit=200
+    case "$s_vis" in
+      ''|private|tailnet) ;;
+      *) _die "--visibility takes private or tailnet (got: $s_vis)" ;;
+    esac
+    for _d in "$s_since" "$s_until"; do
+      [[ -z "$_d" ]] || printf '%s' "$_d" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' \
+        || _die "dates are YYYY-MM-DD (got: $_d)"
+    done
+    query="${words[*]}"
+    # The query string is built by python: bash's per-character printf
+    # mis-encodes anything outside ASCII, and people search for "café".
+    qs="$(OB_Q="$query" OB_LIMIT="$limit" OB_TAG="$s_tag" OB_VIS="$s_vis" \
+          OB_OWNER="$s_owner" OB_SINCE="$s_since" OB_UNTIL="$s_until" \
+          OB_SORT="$s_sort" python3 -c '
+import os, urllib.parse
+pairs = [("q", os.environ["OB_Q"]), ("limit", os.environ["OB_LIMIT"]),
+         ("sort", os.environ["OB_SORT"]), ("tag", os.environ["OB_TAG"]),
+         ("visibility", os.environ["OB_VIS"]), ("owner", os.environ["OB_OWNER"]),
+         ("since", os.environ["OB_SINCE"]), ("until", os.environ["OB_UNTIL"])]
+print(urllib.parse.urlencode([(k, v) for k, v in pairs if v]))')" \
+      || _die "could not encode the query"
+    code="$(_api GET "/api/artifacts?$qs")" || exit $?
+    _check "$code" "search"
+    if [[ $json -eq 1 ]]; then _render json; else _render search "$query"; fi
+    ;;
+
+  reindex)
+    full=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --full) full="?full=1"; shift ;;
+        *)      _die "unknown option for reindex: $1" ;;
+      esac
+    done
+    _need_token
+    code="$(_api POST "/api/index$full")" || exit $?
+    _check "$code" "reindex"
+    _render reindexed
     ;;
 
   show)
