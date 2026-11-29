@@ -74,6 +74,19 @@ Two ways to reach it from another device:
   mounts a Unix socket (beast-artifact's does), Tailscale wants root for any
   change: run `sudo tailscale serve --bg --https=8448 http://127.0.0.1:3010`.
 
+`scripts/video.sh unpublish` takes the `publish` mount away again; the port is
+`BEAST_VIDEO_TS_PORT` (default 8448). The other variables:
+
+| Variable | Default | What |
+|---|---|---|
+| `BEAST_VIDEO_HOME` | `~/beast-video` | the engine, both venvs, pid files and logs |
+| `BEAST_VIDEO_WEIGHTS` | `/mnt/9100s4tb/weights` | the folder holding the model repos |
+| `BEAST_VIDEO_DIR` | `/mnt/9100s4tb/beast-video` when that drive is mounted, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings |
+| `BEAST_VIDEO_PORT` | 3010 | the service's port |
+| `BEAST_VIDEO_ENGINE_PORT` | 8188 | ComfyUI's loopback port |
+| `BEAST_VIDEO_MODEL`, `BEAST_VIDEO_TEXT_ENCODER`, `BEAST_VIDEO_VAE`, `BEAST_VIDEO_AUDIO_VAE` | the Sulphur-3 files | other files for clips |
+| `BEAST_ENHANCE_LORA_VIDEO`, `BEAST_ENHANCE_LORA_IMAGE`, `BEAST_ENHANCE_VAE_CRISP` | the CQ enhancer LoRAs, the uncensored repo's decoder | other files for enhancing (the base's own are under [Enhancing a result](#enhancing-a-result)) |
+
 Offline: everything above except `install` and the one download works with no
 internet. `install` needs GitHub and the PyTorch index once.
 
@@ -86,7 +99,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Prompt | empty | What happens, what the camera does, what it sounds like |
 | Negative prompt | empty | What to keep out. Under the prompt box. Only used when guidance is above 1 |
 | Size | 672 × 384 | Up to 1344 × 768, the model's native canvas. Multiples of 32 |
-| Length | 5 s | 1 to 15 s. Frame counts are 17k + 5: 5 s is 124 frames |
+| Length | 5 s | 3, 5, 8, 10 or 15 s on the form (the API takes any length from 1 to 15 s). Frame counts are 17k + 5: 5 s is 124 frames |
 | Steps | 40 | 20 is Sulphur-3's own recommendation and takes half the time; 8 is a quick draft |
 | Seed | random | Shown on the result; give it again to repeat a clip |
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
@@ -128,7 +141,7 @@ starts at the top.
 without deleting it. It leaves every feed, the counts and its preset's
 results, and waits in the archive: the same cards, tabs, search and pager,
 with the box replaced by an arrow that brings it back. Its enhanced versions
-go with it. A link beside each feed's title says how many are there. Deleting
+go with it. The **Archive** tab at the top of Content says how many are there, and so does a link beside the title of the Create page's feed. Deleting
 is unchanged and for good, from a feed or from the archive.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
@@ -227,8 +240,8 @@ them; **Back to the defaults** fills the defaults in for you to save.
 | Results per page | 30 | How many cards a page of any feed shows (10 to 200) |
 | Ask twice before deleting a result | on | Off deletes on the first press. Presets always ask twice |
 | Loop clips | off | A clip plays again when it ends |
-| Image steps, Video steps | 50, 40 | Where the Create form starts, and what a preset pasted into the catalog gets when its Steps box is empty. Turbo still sets 8 |
-| Video length | 5 s | Where the Length list starts |
+| Image steps, Video steps | 50, 40 | 1 to 100 for an image, 1 to 80 for a video. Where the Create form starts, and what a preset pasted into the catalog gets when its Steps box is empty. Turbo still sets 8 |
+| Video length | 5 s | 3, 5, 8, 10 or 15 s. Where the Length list starts |
 | Image negative prompt, Video negative prompt | empty | Fills the negative prompt box of an empty form, and a pasted preset whose box is empty. Choosing a preset or pressing Reuse replaces it |
 | Scale large photos before sending | on | Off sends the original file |
 | Theme | follow the device | Or always light, or always dark |
@@ -282,7 +295,9 @@ kind, and **No preset** takes the result out of the one it is in. A moved
 result lands under the latest version of the preset it moves to. Nothing
 else about the job changes.
 
-The page has three views, each with its own address:
+The form and the catalog are three of the page's nine addresses (the rest:
+`#/enhance`, `#/content`, `#/archive`, `#/item/<id>`, `#/metrics` and
+`#/settings`, each described in its own section):
 
 | View | Address | What is there |
 |---|---|---|
@@ -367,7 +382,7 @@ side and either can be removed without the other.
 | **Enhance** | Makes one the way Settings says. Queues the enhancement like any other job: one at a time on the card, after whatever is waiting. Shown when the result is finished and the enhancer's files are on the rig |
 | The box under the top line | The enhancement on its way: waiting, or its phase and a bar, with **Stop** |
 | **Original / Enhanced** under the picture | Appear when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
-| **Remove** (beside the switch, on Enhanced) | Deletes the enhanced version only |
+| The bin beside the switch, on Enhanced | Deletes the enhanced version on show only, after asking once more (**Remove for good?**) |
 | **Enhance again** | Makes another with a new seed (and the settings as they are now). The card keeps two tabs however many there are: **Original**, and **Enhanced**, which stands for the newest version or the one you last picked. A try that failed or was stopped is cleared by the next |
 | **N versions** beside the tabs | With more than one enhanced version: a menu of them, newest first, each saying what made it. A click shows that one; the bin on its row deletes it (asking once more) without leaving the menu |
 | The arrow beside **Enhance** | Opens **Enhance with other settings**: the same controls as Settings, filled with your defaults, for this one enhancement only. A panel beside the button on a desk, a sheet from the bottom on a phone |
@@ -434,7 +449,7 @@ the account whose token is on the rig, once. The other two repositories are
 open. All three are fetched with `scripts/weights-download.sh`, and
 `scripts/video.sh` lists the folders for the engine.
 
-**Which base.** Settings, **Model an enhancement runs on**, chooses between
+**Which base.** Settings, **Model** under Enhancing, chooses between
 the two (`enhance_base`); a job records the one that made it and the card
 names it. They differ in how much they redraw. Seen on the rig's own test
 results (2026-11-28): the uncensored build sharpens everything, a
@@ -548,6 +563,8 @@ All paths are relative to the service root.
 
 | Call | What |
 |---|---|
+| `GET /` | the page |
+| `GET healthz` | `{ok, engine, running, worker}`: `ok` and `worker` say the worker thread is alive, `engine` that ComfyUI answers, `running` the id of the job being rendered or null |
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |

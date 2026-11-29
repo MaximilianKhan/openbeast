@@ -14,8 +14,8 @@ execute said full stack software piece offline."*
 
 **What it is.** `scripts/ark.sh` and `agents/ark/`. Three parts:
 
-1. A **catalog** (`agents/ark/catalog.toml`) of 114 pieces of software
-   (356 downloads). Each is pinned to an exact version, git tag **and
+1. A **catalog** (`agents/ark/catalog.toml`) of 115 pieces of software
+   (357 downloads). Each is pinned to an exact version, git tag **and
    commit**, with a sha256 (or upstream SHA-512 / SHA3) for every file and a
    digest for every image. The `lock` command derived every one of those
    values from upstream. None was typed by hand.
@@ -283,15 +283,15 @@ It fails on:
 | storage | 5 | 3 | 13 | minio, rclone, restic, seaweedfs, syncthing |
 | security | 8 | 6 | 26 | age, cosign, openbao, sops, step, step-ca, syft, trivy |
 | iac | 2 | 1 | 6 | ansible-core, opentofu |
-| ai | 7 | 4 | 13 | llama.cpp, open-webui, searxng, tensorfold, tensorfold-1.2.10, tensorfold-1.3.3, vllm |
+| ai | 8 | 5 | 14 | basalt, llama.cpp, open-webui, searxng, tensorfold, tensorfold-1.2.10, tensorfold-1.3.3, vllm |
 | docs | 4 | 2 | 44 | devdocs, devdocs-zim-core, devdocs-zim-extra, kiwix-tools |
 | os | 3 | 2 | 8 | alpine-minirootfs, base-images, ubuntu-server |
 | virtualization | 3 | 2 | 8 | colima, firecracker, lima |
-| **total** | **114** | **66** | **356** | |
+| **total** | **115** | **67** | **357** | |
 
 **Verification, as `lock` left it:**
 
-- **340 of 356 artifacts are hash- or digest-pinned from upstream** (`ark.sh lint`, 2026-11-23; the per-source lines below are as of 2026-11-16 and do not add up to it).
+- **341 of 357 artifacts are hash- or digest-pinned from upstream** (`ark.sh lint`, 2026-11-29; the per-source lines below are as of 2026-11-16 and do not add up to it).
   - 251 files from upstream checksum files;
   - 6 from upstream JSON indexes (Zig's `index.json`, Grafana's download API);
   - 43 GitHub release assets with no checksum file, from the per-asset
@@ -395,7 +395,7 @@ whole stack. It covers these groups:
 | os | the Alpine root fs and the base images |
 | virtualization | Lima, Colima |
 
-**Full** is all 112.
+**Full** is all 115.
 
 | profile | linux-x86_64 (rig) | linux-aarch64 (Sparks) | darwin-arm64 (Macs) | one drive, all three platforms |
 |---|---|---|---|---|
@@ -546,7 +546,7 @@ artifacts                        5.42 GiB
 git (source)               ≤14.50 GiB +3?
 
 $ ./scripts/ark.sh lint
-lint …/agents/ark/catalog.toml: 114 entries, 356 artifacts (340 hash/digest-pinned), 0 problem(s)
+lint …/agents/ark/catalog.toml: 115 entries, 357 artifacts (341 hash/digest-pinned), 0 problem(s)
 ```
 
 `--only a,b`, `--category c` and `--profile core|full|both` combine;

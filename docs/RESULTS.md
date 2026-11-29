@@ -55,7 +55,7 @@ How rows are built:
   + expert parallel), `--jobs 4`, from the Mac harness host. The Qwen3.8 27B
   Uncensored MTP row (the RTX 5090 fallback since 2026-11-24, llama.cpp)
   and the four Inkling 2 Mini runs (two ranked rows, INK-T2-STOCK on the
-  stock pack, the 5090 default, and INK-T2 on the Derisked pack; plus the
+  stock pack, the 5090 default 2026-11-24 to 2026-11-25 and now the rollback, and INK-T2 on the Derisked pack; plus the
   seed repeat INK-T2-S1 and INK-UP8K, listed, not ranked; Basalt) ran on one RTX 5090,
   `--jobs 1`, driven from
   the rig's eval-host container (Linux): a different harness host,
@@ -146,7 +146,7 @@ attributed to one switch; on DeepSeek the cap alone gave +4, +3 and +3 in
 three same-harness pairs (harness10), and on GLM the assists, switched on
 with a harness change, left it level (−1, unresolved). HY4-T2 stays Hy4's row; see
 [the Hy4 report](reports/V5_HY4_FLASH-2026-11-22.md) §5.
-The Qwen3.8 27B Uncensored MTP row is the RTX 5090 default under arm
+The Qwen3.8 27B Uncensored MTP row (the RTX 5090 default until 2026-11-24, now its fallback) is arm
 Q_T2 (row Q38U-T2, 2026-11-23): T2's switches at one stream on the
 harness9 tree, driven from the rig's eval-host container. 54/71 raw, 51
 scored after five integrity exclusions (three of them passes; the review-1124
