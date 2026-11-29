@@ -278,3 +278,17 @@ def test_the_transcript_export_carries_the_kit(tmp_path):
     assert brand.style() in page and MARK in page and ">OPENBEAST</span>" in page
     assert '<p class="eyebrow">Transcript</p>' in page and "<script" not in page.lower()
     assert not re.search(r"https?://", page)
+
+
+# ── beast-ark's index ────────────────────────────────────────────────────────
+
+def test_the_ark_index_carries_the_kit_and_survives_without_it(monkeypatch):
+    from ark import serve as SV
+    head = SV._index_head()
+    assert brand.style() in head and SV._INDEX_CSS in head
+    assert '<link rel="icon" href="data:image/svg+xml,' in head and f'content="{brand.THEME_COLOR}"' in head
+    assert "<svg" not in head and '"' not in brand.favicon_data_uri()        # the glyph cannot close the attribute
+    from urllib.parse import unquote
+    assert unquote(brand.favicon_data_uri().split(",", 1)[1]) == brand.favicon_svg().decode().strip()
+    monkeypatch.setattr(SV, "brand", None)                                   # ark copied without agents/brand/
+    assert SV._index_head() == ""
