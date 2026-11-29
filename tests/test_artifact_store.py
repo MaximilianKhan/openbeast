@@ -20,6 +20,7 @@ Run: pytest tests/test_artifact_store.py
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -1357,3 +1358,361 @@ def test_a_gallery_page_builds_urls_only_for_the_rows_it_returns(
     calls.clear()
     rows = store.list_artifacts(limit=0, admin=True)
     assert len(rows) == 30 and all(r["url"] for r in rows)
+
+
+# --- review 2026-11-29: the index, full-text search, and what they must not do -
+# docs/reviews/REVIEW-artifact-2026-11-29.md. The index (.index/, built by
+# agents/artifact_index.py) is a cache of the tree; these pin that it agrees
+# with the store walk, that it follows every mutation, and — the one that
+# matters — that it is never the authority on who may read a page.
+
+def _indexed(store, monkeypatch, **kw):
+    """search_page() answered BY THE INDEX: the store walk is made to fail
+    for the duration, so a silent fallback cannot pass for the index."""
+    def boom(**_):
+        raise AssertionError("the store walk ran; the index did not answer")
+    with monkeypatch.context() as m:
+        m.setattr(store, "_rows", boom)
+        return store.search_page(**kw)
+
+
+def _ids(found):
+    return [r["id"] for r in found["rows"]]
+
+
+def _same_as_the_walk(store, monkeypatch, **kw):
+    want = store._rows(**kw)
+    got = _indexed(store, monkeypatch, limit=0, **kw)
+    for row in got["rows"]:
+        row.pop("url", None)
+    assert got["rows"] == want, kw
+    assert got["total"] == len(want)
+
+
+@pytest.fixture(params=["fts5", "scan"])
+def engine(request, monkeypatch):
+    """Both search engines: FTS5, and the substring scan a Python whose
+    SQLite lacks FTS5 falls back to."""
+    if request.param == "scan":
+        monkeypatch.setenv("OPENBEAST_ARTIFACT_FTS", "off")
+    elif not artifact._index.fts5_available():
+        pytest.skip("this Python's SQLite has no FTS5")
+    return request.param
+
+
+def test_search_reads_the_page_text(store, monkeypatch, engine):
+    """The owner's ask: find any artifact ever generated. `q` used to match
+    the title, description, id and tags only — a word that appears in the
+    PAGE found nothing."""
+    a = store.publish("<title>Weekly</title><style>.zanzibar{}</style>"
+                      "<p>The <b>zan</b>zibar forecast for Q3.</p>"
+                      "<script>var hidden = 'mombasa';</script>")
+    store.publish("<title>Other</title><p>nothing to see</p>")
+    found = _indexed(store, monkeypatch, query="zanzibar", snippets=True)
+    assert found["engine"] == engine
+    assert _ids(found) == [a["id"]] and found["total"] == 1
+    assert "zanzibar forecast" in found["rows"][0]["snippet"]
+    # script and style are not text a reader sees
+    assert _ids(_indexed(store, monkeypatch, query="mombasa")) == []
+    # every word must match; a quoted phrase matches as a phrase
+    assert _ids(_indexed(store, monkeypatch, query="zanzibar forecast")) \
+        == [a["id"]]
+    assert _ids(_indexed(store, monkeypatch, query="zanzibar nothing")) == []
+    assert _ids(_indexed(store, monkeypatch, query='"zanzibar forecast"')) \
+        == [a["id"]]
+    assert _ids(_indexed(store, monkeypatch, query='"forecast zanzibar"')) \
+        == []
+    # what `q` always matched still does: a piece of the id, the title
+    assert _ids(_indexed(store, monkeypatch, query=a["id"][4:20])) == [a["id"]]
+    assert _ids(_indexed(store, monkeypatch, query="eekl")) == [a["id"]]
+
+
+def test_search_is_prefix_and_diacritic_tolerant_with_fts5(store, monkeypatch):
+    if not artifact._index.fts5_available():
+        pytest.skip("this Python's SQLite has no FTS5")
+    a = store.publish("<title>Notes</title><p>Benchmarks at the café</p>")
+    for q in ("bench", "BENCHMARKS", "cafe", "café"):
+        assert _ids(_indexed(store, monkeypatch, query=q)) == [a["id"]], q
+
+
+def test_a_search_hit_never_reveals_a_page_the_viewer_may_not_open(
+        store, monkeypatch, engine):
+    """Search respects visibility exactly as the listing does: no row, no
+    title, no snippet and no count for somebody else's private page."""
+    with as_user("max@example.com"):
+        secret = store.publish("<title>Max salary plan</title>"
+                               "<p>zanzibar budget</p>")["id"]
+        shared = store.publish("<title>Max shared</title><p>zanzibar trip</p>",
+                               visibility="tailnet")["id"]
+    with as_user("kid@example.com"):
+        mine = store.publish("<title>Kid page</title><p>zanzibar homework</p>"
+                             )["id"]
+    kid = _indexed(store, monkeypatch, viewer="kid@example.com",
+                   query="zanzibar", snippets=True)
+    assert sorted(_ids(kid)) == sorted([shared, mine]) and kid["total"] == 2
+    assert "salary" not in json.dumps(kid).lower()
+    assert "budget" not in json.dumps(kid).lower()
+    # a word only the private page has: nothing at all, not even a count
+    none = _indexed(store, monkeypatch, viewer="kid@example.com",
+                    query="budget", snippets=True)
+    assert none["rows"] == [] and none["total"] == 0
+    # ... however many such pages there are and however small the page asked
+    # for: the visibility rule is IN the query (an honest total), not only in
+    # the re-check of the rows that come back
+    with as_user("max@example.com"):
+        for i in range(4):
+            store.publish(f"<title>Max private {i}</title><p>budget</p>")
+    one = _indexed(store, monkeypatch, viewer="kid@example.com",
+                   query="budget", limit=1)
+    assert one["rows"] == [] and one["total"] == 0
+    # the owner and an admin do find it
+    assert secret in _ids(_indexed(store, monkeypatch,
+                                   viewer="max@example.com", query="budget"))
+    assert secret in _ids(_indexed(store, monkeypatch, viewer="rig",
+                                   admin=True, query="budget"))
+    # and anonymous housekeeping aside, a viewer with no name sees shared only
+    assert _ids(_indexed(store, monkeypatch, viewer="", query="zanzibar")) \
+        == [shared]
+
+
+def test_a_stale_index_row_cannot_show_a_page_that_went_private(
+        store, monkeypatch):
+    """The index is a cache, never the authority. A page made private by
+    something that did not update the index (a process started before the
+    upgrade, a failed index write, a hand edit) must vanish from results at
+    once — every row is re-checked against meta.json before it is returned."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "3600")
+    with as_user("max@example.com"):
+        aid = store.publish("<title>Quarterly</title><p>zanzibar numbers</p>",
+                            visibility="tailnet")["id"]
+    kid = dict(viewer="kid@example.com", query="zanzibar", snippets=True)
+    assert _ids(_indexed(store, monkeypatch, **kid)) == [aid]
+    # behind the index's back: straight to meta.json
+    path = os.path.join(store.store_root(), aid, "meta.json")
+    meta = json.load(open(path))
+    meta["visibility"] = "private"
+    tmp = path + ".new"
+    json.dump(meta, open(tmp, "w"))
+    os.replace(tmp, path)
+    # the index still believes it is shared...
+    conn = store._index.connect(store.store_root())
+    try:
+        cands, total, _ = store._index.search(
+            conn, viewer="kid@example.com", query="zanzibar")
+    finally:
+        conn.close()
+    assert [c[0] for c in cands] == [aid] and total == 1
+    # ...and the viewer gets nothing: no row, no snippet, no count
+    found = _indexed(store, monkeypatch, **kid)
+    assert found["rows"] == [] and found["total"] == 0
+    # the stale row was repaired in passing
+    conn = store._index.connect(store.store_root())
+    try:
+        assert store._index.search(conn, viewer="kid@example.com",
+                                   query="zanzibar")[1] == 0
+    finally:
+        conn.close()
+    # a page deleted behind the index's back is dropped the same way
+    shutil.rmtree(os.path.join(store.store_root(), aid))
+    assert _indexed(store, monkeypatch, viewer="max@example.com",
+                    query="zanzibar")["rows"] == []
+
+
+def test_the_index_follows_every_mutation(store, monkeypatch):
+    """Rule 1: each mutator updates the index before it releases the lock.
+    Reconciliation is switched off here, so only that can make these pass."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "3600")
+    with as_user("max@example.com"):
+        a = store.publish("<title>Alpha</title><p>first words</p>")["id"]
+    b = store.publish("<title>Beta</title><p>other</p>",
+                      source_session="sess-1")["id"]
+    views = [dict(), dict(viewer="kid@example.com"),
+             dict(viewer="max@example.com"), dict(viewer="rig", admin=True),
+             dict(pinned_first=True), dict(tag="keep"), dict(session="sess-1"),
+             dict(owner="max@example.com"), dict(query="alp"),
+             dict(visibility="tailnet")]
+
+    def check():
+        for kw in views:
+            _same_as_the_walk(store, monkeypatch, **kw)
+
+    check()
+    with as_user("max@example.com"):
+        store.publish("<title>Alpha two</title><p>second words</p>",
+                      artifact_id=a)
+    check()
+    assert _ids(_indexed(store, monkeypatch, query="second")) == [a]
+    assert _ids(_indexed(store, monkeypatch, query="first")) == []
+    store.set_current(a, 1, admin=True)          # rollback: v1's text again
+    check()
+    assert _ids(_indexed(store, monkeypatch, query="first")) == [a]
+    assert _ids(_indexed(store, monkeypatch, query="second")) == []
+    store.set_visibility(a, "tailnet", admin=True)
+    check()
+    store.set_tags(a, ["keep", "x"], admin=True)
+    store.set_pinned(b, True, admin=True)
+    store.set_description(b, "a described page", admin=True)
+    check()
+    assert _ids(_indexed(store, monkeypatch, query="described")) == [b]
+    store.set_owner(b, "kid@example.com", admin=True)
+    check()
+    store.remove_version(a, 2, admin=True)
+    check()
+    store.set_visibility(a, "private", admin=True)
+    check()
+    assert _ids(_indexed(store, monkeypatch, viewer="kid@example.com")) == [b]
+    assert store.remove(a, admin=True)
+    check()
+    assert _ids(_indexed(store, monkeypatch)) == [b]
+    assert store.count_artifacts() == 1
+
+
+def test_changes_made_without_this_code_are_reconciled(store, monkeypatch):
+    """Rule 2: a restore, a hand edit, an older process. Found by comparing
+    each meta.json's stamp with the one the index recorded."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "0")
+    a = store.publish("<title>Here</title><p>original</p>")["id"]
+    assert _ids(_indexed(store, monkeypatch)) == [a]
+    root = store.store_root()
+    # a page restored from a backup: a directory nobody published
+    shutil.copytree(os.path.join(root, a), os.path.join(root, "restored-1"))
+    meta = json.load(open(os.path.join(root, "restored-1", "meta.json")))
+    meta.update(id="restored-1", title="Restored page")
+    json.dump(meta, open(os.path.join(root, "restored-1", "meta.json"), "w"))
+    assert sorted(_ids(_indexed(store, monkeypatch))) == sorted(
+        [a, "restored-1"])
+    assert _ids(_indexed(store, monkeypatch, query="restored")) == [
+        "restored-1"]
+    # a record that stops parsing is skipped, exactly as the walk skips it
+    open(os.path.join(root, a, "meta.json"), "w").write("{not json")
+    _same_as_the_walk(store, monkeypatch)
+    assert _ids(_indexed(store, monkeypatch)) == ["restored-1"]
+    shutil.rmtree(os.path.join(root, "restored-1"))
+    assert _ids(_indexed(store, monkeypatch)) == []
+
+
+def test_the_index_is_disposable(store, monkeypatch):
+    """Deleting .index is always safe, and so is a file that is not a
+    database: the store is the truth and the index is rebuilt from it."""
+    ids = sorted(store.publish(f"<title>T{i}</title><p>word{i}</p>")["id"]
+                 for i in range(5))
+    assert sorted(_ids(_indexed(store, monkeypatch))) == ids
+    index_dir = os.path.join(store.store_root(), ".index")
+    assert oct(os.stat(index_dir).st_mode & 0o777) == "0o700"
+    for name in os.listdir(index_dir):
+        mode = os.stat(os.path.join(index_dir, name)).st_mode & 0o777
+        assert mode & 0o077 == 0, (name, oct(mode))
+    shutil.rmtree(index_dir)
+    assert sorted(_ids(store.search_page(limit=0))) == ids
+    t3 = [i for i in ids if store.get_meta(i)["title"] == "T3"]
+    assert _ids(_indexed(store, monkeypatch, query="word3")) == t3
+    # garbage where the database was
+    shutil.rmtree(index_dir)
+    os.makedirs(index_dir)
+    open(os.path.join(index_dir, "artifacts.sqlite3"), "wb").write(
+        b"this is not a database" * 100)
+    assert sorted(_ids(store.search_page(limit=0))) == ids     # the walk
+    assert sorted(_ids(store.search_page(limit=0))) == ids
+    stats = store.reindex(full=True)
+    assert stats["complete"] and stats["artifacts"] == 5
+    assert sorted(_ids(_indexed(store, monkeypatch))) == ids
+    assert store.index_status()["ready"] is True
+
+
+def test_without_sqlite_everything_still_lists(store, monkeypatch):
+    """A Python with no sqlite3 module: listings walk the store, a search
+    matches titles/descriptions/tags/ids and SAYS that is all it searched."""
+    a = store.publish("<title>Findable</title><p>zanzibar</p>")["id"]
+    monkeypatch.setattr(store._index, "sqlite3", None)
+    assert _ids(store.search_page()) == [a]
+    by_title = store.search_page(query="findable")
+    assert _ids(by_title) == [a] and by_title["engine"] == "metadata"
+    assert store.search_page(query="zanzibar")["rows"] == []
+    assert store.index_status()["ready"] is False
+    with pytest.raises(store.ArtifactError):
+        store.reindex()
+    # publishing is untouched by an index that cannot be written
+    b = store.publish("<title>Second</title>x")["id"]
+    assert sorted(_ids(store.search_page())) == sorted([a, b])
+
+
+def test_a_failed_index_write_never_fails_the_publish(store, monkeypatch):
+    def broken(*a, **kw):
+        raise store._index.IndexUnavailable("disk full")
+    a = store.publish("<title>One</title>x")["id"]
+    assert _ids(_indexed(store, monkeypatch)) == [a]
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "3600")
+    with monkeypatch.context() as m:
+        m.setattr(store._index, "connect", broken)
+        b = store.publish("<title>Two</title>x")["id"]       # must not raise
+    # the miss left a marker, so the next listing reconciles first — even
+    # with the periodic reconcile hours away
+    assert os.path.exists(os.path.join(store.store_root(), ".index", "dirty"))
+    assert sorted(_ids(_indexed(store, monkeypatch))) == sorted([a, b])
+    assert not os.path.exists(
+        os.path.join(store.store_root(), ".index", "dirty"))
+
+
+def test_search_filters_and_their_validation(store, monkeypatch):
+    old = store.publish("<title>Old</title>x")["id"]
+    path = os.path.join(store.store_root(), old, "meta.json")
+    meta = json.load(open(path))
+    meta["updated_at"] = "2025-03-04T10:00:00.000000+00:00"
+    json.dump(meta, open(path, "w"))
+    new = store.publish("<title>New</title>x", visibility="tailnet")["id"]
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "0")
+    for kw, want in ((dict(until="2025-03-04"), [old]),
+                     (dict(until="2025-03-03"), []),
+                     (dict(since="2025-03-05"), [new]),
+                     (dict(since="2025-03-04", until="2025-03-04"), [old]),
+                     (dict(visibility="tailnet"), [new]),
+                     (dict(visibility="private"), [old])):
+        assert _ids(_indexed(store, monkeypatch, **kw)) == want, kw
+        _same_as_the_walk(store, monkeypatch, **kw)
+    for bad in (dict(since="yesterday"), dict(until="2025-13"),
+                dict(visibility="public")):
+        with pytest.raises(store.ArtifactError):
+            store.search_page(**bad)
+    # a page number typed by hand must not overflow SQLite's integers
+    assert store.search_page(offset=10 ** 30)["rows"] == []
+    assert store.search_page(limit=10 ** 30)["total"] == 2
+
+
+@pytest.mark.parametrize("q", [
+    '") OR 1=1 --', "NEAR(a b)", "title:secret", "*", '"', "a AND", "-x",
+    "^start", "{col}: x", "x" * 5000, "\x00\x1b[31m", "' ; DROP TABLE docs;",
+    "(((", "a OR b NOT c", '""', "‮"])
+def test_a_query_is_words_never_syntax(store, monkeypatch, engine, q):
+    """What a person types is quoted term by term: no FTS5 operator, column
+    filter or SQL in it is ever parsed, and nothing raises."""
+    a = store.publish("<title>Plain</title><p>secret start col</p>")["id"]
+    found = _indexed(store, monkeypatch, query=q, snippets=True)
+    assert isinstance(found["rows"], list)
+    conn = store._index.connect(store.store_root())
+    try:
+        assert store._index.count(conn) == 1          # nothing was dropped
+    finally:
+        conn.close()
+    assert _ids(_indexed(store, monkeypatch, query="secret")) == [a]
+
+
+def test_extract_text_is_linear_on_hostile_markup():
+    """The text extractor runs inside a publish, on a page a model wrote. It
+    must not have a slow path: these are the shapes that make a real HTML
+    parser quadratic."""
+    ex = artifact._index.extract_text
+    assert ex(b"<title>T</title><style>.a{}</style><p>Hello <b>wor</b>ld"
+              b"&amp;co</p><script>var x='no'</script>"
+              b"<script type='application/json'>{\"city\":\"Oaxaca\"}</script>"
+              b"<!-- gone --><div>a\x1b[31m\xe2\x80\xaeb</div><unterminated"
+              ) == 'T Hello world&co {"city":"Oaxaca"} a[31mb'
+    for evil in ("<" * 2_000_000, "<a " * 700_000, "<!--" * 500_000,
+                 "<script>" * 300_000, "<p" + " x='>'" * 400_000,
+                 "&" * 2_000_000, "</script" * 300_000,
+                 "<style>" + "</styl" * 400_000):
+        t0 = time.monotonic()
+        out = ex(evil)
+        assert time.monotonic() - t0 < 5.0, evil[:12]
+        assert len(out) <= artifact._index.BODY_CHARS
+    # bounded output however big the page
+    assert len(ex("word " * 3_000_000)) <= artifact._index.BODY_CHARS

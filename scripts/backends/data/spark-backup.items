@@ -79,6 +79,7 @@ skip      all     .local/state/
 keep      all     .opencode/                          # opencode v2.3.2 binary
 keep      head    .venvs/                             # spark-tools venv (hf, bench tools)
 keep      all     .openbeast/                         # beast-docs mirror
+skip      head    openbeast-files/artifacts/.index/   # beast-artifact's search index: a cache, rebuilt from the store at the next start
 keep      head    openbeast-files/                    # beast-artifact files and per-user uploads
 keep      all     offline-stage/                      # staged .debs (libnccl2, tailscale) and TensorFold release, when present
 keep      all     openbeast-backups/                  # earlier ad-hoc copies (spark-2: kilobytes)

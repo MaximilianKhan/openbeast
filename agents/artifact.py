@@ -16,6 +16,9 @@ Layout, under $OPENBEAST_FILES_DIR/artifacts (0700 all the way down):
         v1/files/app.js    supporting files at their published paths
         v2/...
       index.jsonl          append-only publish log (ts, id, n, owner, bytes)
+      .index/              a DERIVED SQLite index (agents/artifact_index.py):
+                           what listings and search read. Never the source
+                           of truth; safe to delete, rebuilt from this tree.
       .locks/<id>.lock     one flock target PER ARTIFACT; every mutator of
                            that id holds it (three separate processes write
                            this store). Never store-wide: one exclusive lock
@@ -48,6 +51,13 @@ Env:
                                  DETECTED (see _detect_base_url): the tailnet
                                  name `tailscale serve` publishes :8446 under,
                                  else http://localhost:<ARTIFACT_PORT>.
+  OPENBEAST_ARTIFACT_INDEX       "off" turns the index off: listings walk the
+                                 store and search matches titles only.
+  OPENBEAST_ARTIFACT_INDEX_RECONCILE_S
+                                 seconds between checks of the tree for
+                                 changes made behind the index (default 5).
+  OPENBEAST_ARTIFACT_FTS         "off" searches by substring scan even when
+                                 this Python's SQLite has FTS5.
 """
 from __future__ import annotations
 
@@ -63,6 +73,7 @@ import re
 import shutil
 import stat as _stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -74,6 +85,13 @@ try:
 except ImportError:                   # pragma: no cover - not our platform
     fcntl = None
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import artifact_index as _index  # noqa: E402  (stdlib only; imports nothing of ours)
+from artifact_index import clean_text  # noqa: E402
+
 __all__ = [
     "ArtifactError", "CAPS", "store_root", "is_store_path", "publish",
     "get_meta", "list_artifacts", "read_file", "set_visibility",
@@ -83,7 +101,8 @@ __all__ = [
     "valid_email", "RIG_OWNER", "conf_value", "operators", "admins",
     "is_admin", "set_pinned", "set_tags", "set_owner", "remove_version",
     "list_page", "migrate_legacy_owners", "sweep_retention", "human_ts",
-    "publish_notice",
+    "publish_notice", "search_page", "reindex", "index_status",
+    "count_artifacts", "clean_text",
 ]
 
 
@@ -1076,6 +1095,7 @@ def publish(html, *, title=None, description=None, favicon=None,
             if isinstance(e, OSError):
                 raise _storage_error(f"cannot record v{n} of {aid}", e)
             raise
+        _index_sync(aid, page=page)
 
     log = {"ts": _now(), "id": aid, "n": n,
            "owner": meta.get("owner"), "bytes": total, "sha256": sha}
@@ -1161,17 +1181,114 @@ def _write_bytes(path: str, data: bytes) -> None:
 
 # --- read --------------------------------------------------------------------
 
+def _row_of(name: str, meta: dict) -> dict:
+    """The compact gallery row for one record. Shared by the store walk and
+    the index, so the two can never disagree about what a row is. May raise
+    on a shape surprise — both callers treat that as "skip this record"."""
+    versions = meta.get("versions")
+    versions = versions if isinstance(versions, list) else []
+    last = (versions[-1] if versions and isinstance(versions[-1], dict)
+            else {})
+    aid = meta.get("id") if isinstance(meta.get("id"), str) else name
+    if not _valid_id(aid):
+        aid = name
+    sess = meta.get("source_session")
+    return {
+        "id": aid,
+        "title": meta.get("title") or "Untitled",
+        "description": meta.get("description"),
+        "favicon": meta.get("favicon"),
+        "owner": _owner_of(meta) or None,
+        "visibility": (meta.get("visibility")
+                       if meta.get("visibility") in VISIBILITIES
+                       else "private"),
+        "current": _coerce_int(meta.get("current"), len(versions)),
+        "versions": len(versions),
+        "created_at": meta.get("created_at"),
+        "updated_at": meta.get("updated_at"),
+        "bytes": _coerce_int(last.get("bytes"), 0),
+        "pinned": meta.get("pinned") is True,
+        "tags": _tags_of(meta),
+        "source_session": (sess if isinstance(sess, str)
+                           and _SESSION_RE.match(sess) else None),
+        # "url" is added by search_page() to the rows it RETURNS: it costs a
+        # conf lookup, and building it for every row the filters admit (then
+        # slicing to 25) was O(store) per page.
+    }
+
+
+def _meta_haystack(name: str, meta: dict) -> str:
+    """What the metadata substring match (`q`) looks in: title, description,
+    id and tags, lowercased."""
+    return " ".join(str(x or "") for x in (
+        meta.get("title"), meta.get("description"), name,
+        " ".join(_tags_of(meta)))).lower()
+
+
+_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+
+def _check_date(value, what: str) -> str:
+    """A YYYY-MM-DD bound for the since/until filters, or ""."""
+    day = str(value or "").strip()
+    if not day:
+        return ""
+    if not _DATE_RE.match(day):
+        raise ArtifactError(f"{what} must be a date like 2026-11-29, "
+                            f"got {day[:40]!r}")
+    return day
+
+
+def _norm_filters(owner, viewer, tag, session, visibility, since, until):
+    """The filters, normalized ONCE for both the index and the walk."""
+    want_owner = None
+    if owner is not None:
+        # D29: owners are STORED lowercased, so a case-sensitive compare here
+        # dropped every row for a caller who spelled their own login the way
+        # their identity provider does (Max@Example.com). owner="" asks for
+        # the unowned records.
+        want_owner = _norm_login(owner)
+        if want_owner == LEGACY_LOCAL_OWNER:
+            want_owner = RIG_OWNER
+    want_viewer = None
+    if viewer is not None:
+        want_viewer = _norm_login(viewer)
+        if want_viewer == LEGACY_LOCAL_OWNER:
+            want_viewer = RIG_OWNER
+    vis = str(visibility or "").strip().lower()
+    if vis and vis not in VISIBILITIES:
+        raise ArtifactError(
+            f"visibility must be one of {VISIBILITIES}, got {vis[:40]!r}")
+    return {
+        "owner": want_owner, "viewer": want_viewer,
+        "tag": str(tag or "").strip().lower(),
+        "session": str(session or "").strip(),
+        "visibility": vis,
+        "since": _check_date(since, "since"),
+        "until": _check_date(until, "until"),
+    }
+
+
 def _rows(*, owner=None, viewer=None, admin=False, session=None,
-          tag=None, pinned_first=False, query=None) -> list[dict]:
-    """Every gallery row the filters admit, sorted. Never raises (D14)."""
+          tag=None, pinned_first=False, query=None, visibility=None,
+          since=None, until=None) -> list[dict]:
+    """Every gallery row the filters admit, sorted — by WALKING THE STORE.
+
+    The reference implementation, and the fallback whenever the index cannot
+    be used: listdir plus one json.load per artifact, so O(store) per call
+    (~375 ms at 10,000 artifacts). Listings go through search_page(), which
+    asks the index first. Never raises on a damaged record (D14).
+
+    `query` here is the METADATA substring match only (title, description,
+    id, tags): page text lives in the index.
+    """
     root = store_root()
     rows = []
     try:
         entries = os.listdir(root)
     except OSError:
         return []
-    want_session = str(session or "").strip()
-    want_tag = str(tag or "").strip().lower()
+    f = _norm_filters(owner, viewer, tag, session, visibility, since, until)
     want_q = str(query or "").strip().lower()
     for name in entries:
         if not _valid_id(name):
@@ -1183,62 +1300,25 @@ def _rows(*, owner=None, viewer=None, admin=False, session=None,
         if not isinstance(meta, dict) or not meta:
             continue
         try:
-            if owner is not None:
-                # D29: owners are STORED lowercased, so a case-sensitive
-                # compare here dropped every row for a caller who spelled
-                # their own login the way their identity provider does
-                # (Max@Example.com). meta["owner"] alone (R6).
-                want = _norm_login(owner)
-                if want == LEGACY_LOCAL_OWNER:
-                    want = RIG_OWNER
-                have = _owner_of(meta)
-                if want:
-                    if want != have:
-                        continue
-                elif have:
-                    continue        # owner="" asks for the unowned records
+            if f["owner"] is not None and f["owner"] != _owner_of(meta):
+                continue
             if viewer is not None and not can_view(meta, viewer, admin=admin):
                 continue
-            if want_session and not published_by_session(meta, want_session):
+            if f["session"] and not published_by_session(meta, f["session"]):
                 continue
-            tags = _tags_of(meta)
-            if want_tag and want_tag not in tags:
+            if f["tag"] and f["tag"] not in _tags_of(meta):
                 continue
-            if want_q and want_q not in " ".join(
-                    str(x or "") for x in (meta.get("title"),
-                                           meta.get("description"), name,
-                                           " ".join(tags))).lower():
+            if want_q and want_q not in _meta_haystack(name, meta):
                 continue
-            versions = meta.get("versions")
-            versions = versions if isinstance(versions, list) else []
-            last = (versions[-1] if versions and isinstance(versions[-1], dict)
-                    else {})
-            aid = meta.get("id") if isinstance(meta.get("id"), str) else name
-            if not _valid_id(aid):
-                aid = name
-            sess = meta.get("source_session")
-            rows.append({
-                "id": aid,
-                "title": meta.get("title") or "Untitled",
-                "description": meta.get("description"),
-                "favicon": meta.get("favicon"),
-                "owner": _owner_of(meta) or None,
-                "visibility": (meta.get("visibility")
-                               if meta.get("visibility") in VISIBILITIES
-                               else "private"),
-                "current": _coerce_int(meta.get("current"), len(versions)),
-                "versions": len(versions),
-                "created_at": meta.get("created_at"),
-                "updated_at": meta.get("updated_at"),
-                "bytes": _coerce_int(last.get("bytes"), 0),
-                "pinned": meta.get("pinned") is True,
-                "tags": tags,
-                "source_session": (sess if isinstance(sess, str)
-                                   and _SESSION_RE.match(sess) else None),
-                # "url" is added by list_page() to the rows it RETURNS: it
-                # costs a conf lookup, and building it for every row the
-                # filters admit (then slicing to 25) was O(store) per page.
-            })
+            row = _row_of(name, meta)
+            if f["visibility"] and row["visibility"] != f["visibility"]:
+                continue
+            stamp = str(row.get("updated_at") or "")
+            if f["since"] and stamp < f["since"]:
+                continue
+            if f["until"] and not stamp < f["until"] + "~":
+                continue
+            rows.append(row)
         except Exception:
             continue            # any shape surprise: drop the row, keep going
     rows.sort(key=lambda r: (str(r.get("updated_at") or ""), str(r["id"])),
@@ -1246,6 +1326,459 @@ def _rows(*, owner=None, viewer=None, admin=False, session=None,
     if pinned_first:
         rows.sort(key=lambda r: not r.get("pinned"))     # stable: keeps order
     return rows
+
+
+# --- the index (agents/artifact_index.py) -------------------------------------
+#
+# A derived cache of the tree above, never an authority. Three rules:
+#
+#   1. EVERY mutator calls _index_sync(id) before it releases the artifact's
+#      lock, so a write through this module is visible to the next listing in
+#      any process. It is best effort: an index that cannot be written never
+#      fails a publish — it leaves a `dirty` marker, and the next listing
+#      reconciles first.
+#   2. Anything that changed the tree WITHOUT this code (a restore, a hand
+#      edit, a long-running process started before the upgrade) is found by
+#      _reconcile(): a stat of every meta.json against the stamp the index
+#      recorded (~30 ms at 10,000 artifacts), at most once every
+#      OPENBEAST_ARTIFACT_INDEX_RECONCILE_S seconds (default 5) per process.
+#   3. NO ROW LEAVES search_page() ON THE INDEX'S WORD ALONE. Each candidate
+#      is re-read from meta.json and put through can_view() (_verify_rows).
+#      A stale row can therefore be late; it cannot show a viewer the title or
+#      a snippet of a page they may not open.
+
+_INDEX_STATE: dict = {}             # store root -> {"at": monotonic, "lock"}
+_INDEX_STATE_LOCK = threading.Lock()
+_INDEX_RECONCILE_DEFAULT = 5.0
+# How long ONE listing may spend bringing the index up to date before it
+# answers from the store walk instead. The work done is kept, so a big first
+# build finishes across calls (the server also runs it in a thread at start).
+_INDEX_BUDGET_S = 2.0
+_INDEX_BATCH = 200
+
+
+def _index_enabled() -> bool:
+    return (os.environ.get("OPENBEAST_ARTIFACT_INDEX") or "").strip().lower() \
+        not in ("off", "0", "false", "no")
+
+
+def _index_interval() -> float:
+    raw = (os.environ.get("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S") or "").strip()
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return _INDEX_RECONCILE_DEFAULT
+
+
+def _index_state(root: str) -> dict:
+    with _INDEX_STATE_LOCK:
+        st = _INDEX_STATE.get(root)
+        if st is None:
+            st = _INDEX_STATE[root] = {"at": None, "lock": threading.Lock()}
+        return st
+
+
+def _dirty_path(root: str) -> str:
+    return os.path.join(root, _index.INDEX_DIR, "dirty")
+
+
+def _mark_dirty(root: str) -> None:
+    """Tell every process the index missed a write: the next listing
+    reconciles before it trusts a row. A plain file, on purpose — it has to
+    work when SQLite is the thing that just failed."""
+    try:
+        os.makedirs(os.path.dirname(_dirty_path(root)), mode=0o700,
+                    exist_ok=True)
+        os.close(os.open(_dirty_path(root),
+                         os.O_WRONLY | os.O_CREAT, 0o600))
+    except OSError:
+        pass
+
+
+def _stamp_of(st) -> str:
+    return f"{st.st_mtime_ns}:{st.st_size}:{st.st_ino}"
+
+
+def _meta_snapshot(name: str):
+    """(stamp, meta) through ONE descriptor, so the stamp recorded in the
+    index is the stamp of exactly the bytes that were parsed. (None, None)
+    when there is no record; (stamp, None) when it does not parse."""
+    try:
+        with open(_meta_path(name), "rb") as fh:
+            stamp = _stamp_of(os.fstat(fh.fileno()))
+            raw = fh.read()
+    except (OSError, ArtifactError):
+        return None, None
+    try:
+        meta = json.loads(raw)
+    except ValueError:
+        return stamp, None
+    return stamp, (meta if isinstance(meta, dict) and meta else None)
+
+
+def _indexed_version(name: str, meta: dict):
+    """(n, key) for the version whose text is indexed: the one `current`
+    points at — what a bare /a/<id> serves — else the newest that exists."""
+    known = _resolvable_versions(name, meta)
+    if not known:
+        return 0, "0:"
+    cur = _coerce_int(meta.get("current"), 0)
+    n = cur if cur in known else max(known)
+    sha = ""
+    versions = meta.get("versions")
+    for v in versions if isinstance(versions, list) else []:
+        if isinstance(v, dict) and _coerce_int(v.get("n"), -1) == n:
+            sha = v.get("sha256") if isinstance(v.get("sha256"), str) else ""
+    return n, f"{n}:{sha}"
+
+
+def _page_head(name: str, n: int) -> bytes:
+    try:
+        with open(os.path.join(_artifact_dir(name), f"v{n}", "index.html"),
+                  "rb") as fh:
+            return fh.read(_index.SCAN_BYTES)
+    except (OSError, ArtifactError):
+        return b""
+
+
+def _index_put(conn, name: str, page=None) -> None:
+    """Bring ONE artifact's index row in line with the tree. Raises on an
+    index failure; the callers decide what that costs."""
+    stamp, meta = _meta_snapshot(name)
+    if stamp is None:
+        _index.delete(conn, name)
+        return
+    rec = {"name": name, "id": name, "stamp": stamp, "ok": False}
+    body = None
+    if meta is not None:
+        try:
+            row = _row_of(name, meta)
+            sessions = [meta.get("source_session")]
+            versions = meta.get("versions")
+            for v in versions if isinstance(versions, list) else []:
+                if isinstance(v, dict):
+                    sessions.append(v.get("source_session"))
+            n, key = _indexed_version(name, meta)
+            rec.update(
+                ok=True, id=str(row["id"]), owner=_owner_of(meta),
+                visibility=row["visibility"], pinned=row["pinned"],
+                updated_at=str(row.get("updated_at") or ""),
+                meta_lc=_meta_haystack(name, meta), tags=row["tags"],
+                sessions=[x for x in sessions if isinstance(x, str)],
+                row=json.dumps(row), title=row["title"],
+                description=row["description"] or "", text_key=key)
+            if _index.text_key(conn, name) != key:
+                # Only when the served version changed: a pin, a tag or a
+                # re-share does not re-read the page.
+                body = _index.extract_text(
+                    page if page is not None else _page_head(name, n))
+        except Exception:
+            rec = {"name": name, "id": name, "stamp": stamp, "ok": False}
+            body = None
+    _index.upsert(conn, rec, body)
+
+
+def _index_sync(aid: str, page=None) -> None:
+    """Rule 1: called by every mutator, under the artifact's lock. Never
+    raises — the store is the truth and it has already been written."""
+    if not _index_enabled():
+        return
+    try:
+        root = store_root()
+    except OSError:
+        return
+    try:
+        conn = _index.connect(root)
+        try:
+            _index_put(conn, aid, page)
+        finally:
+            conn.close()
+    except Exception:
+        _mark_dirty(root)
+
+
+@contextlib.contextmanager
+def _reconcile_lock(root: str):
+    """One reconciler at a time, across threads AND processes. Yields False
+    when somebody else holds it: that caller carries on with the index as it
+    stands rather than queueing behind a build."""
+    st = _index_state(root)
+    if not st["lock"].acquire(blocking=False):
+        yield False
+        return
+    fd = None
+    try:
+        if fcntl is not None:
+            try:
+                fd = os.open(os.path.join(root, _index.INDEX_DIR,
+                                          "reconcile.lock"),
+                             os.O_RDWR | os.O_CREAT, 0o600)
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as e:
+                if fd is not None and e.errno in (errno.EWOULDBLOCK,
+                                                  errno.EAGAIN, errno.EACCES):
+                    yield False
+                    return
+        yield True
+    finally:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+        st["lock"].release()
+
+
+def _reconcile(conn, root: str, *, budget_s=None, full=False) -> dict:
+    """Rule 2: make the index match the tree. Returns what it did, with
+    `complete` False when the budget ran out first (the work is kept)."""
+    t0 = time.monotonic()
+    stats = {"indexed": 0, "removed": 0, "complete": False}
+    if full:
+        _index.clear(conn)
+        _index.set_kv(conn, "built", "0")
+    dirty = os.path.exists(_dirty_path(root))
+    have = _index.stamps(conn)
+    todo, seen = [], set()
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return stats
+    for name in names:
+        if not _valid_id(name):
+            continue
+        try:
+            stamp = _stamp_of(os.stat(os.path.join(root, name, "meta.json")))
+        except OSError:
+            continue                # no record: debris, not an artifact
+        seen.add(name)
+        if have.get(name) != stamp:
+            todo.append(name)
+    gone = [name for name in have if name not in seen]
+    work = [("del", n) for n in gone] + [("put", n) for n in sorted(todo)]
+    for at in range(0, len(work), _INDEX_BATCH):
+        if budget_s is not None and time.monotonic() - t0 > budget_s:
+            return stats
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for kind, name in work[at:at + _INDEX_BATCH]:
+                if kind == "del":
+                    _index.delete(conn, name)
+                    stats["removed"] += 1
+                else:
+                    _index_put(conn, name)
+                    stats["indexed"] += 1
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    _index.set_kv(conn, "built", "1")
+    stats["complete"] = True
+    if dirty:
+        with contextlib.suppress(OSError):
+            os.unlink(_dirty_path(root))
+    _index_state(root)["at"] = time.monotonic()
+    return stats
+
+
+def _index_conn():
+    """An open connection to an index that is BUILT and fresh enough to
+    answer from, or None — in which case the caller walks the store."""
+    if not _index_enabled():
+        return None
+    try:
+        root = store_root()
+        conn = _index.connect(root)
+    except Exception:
+        return None
+    try:
+        st = _index_state(root)
+        built = _index.get_kv(conn, "built") == "1"
+        due = (not built or st["at"] is None
+               or time.monotonic() - st["at"] >= _index_interval()
+               or os.path.exists(_dirty_path(root)))
+        if due:
+            with _reconcile_lock(root) as mine:
+                if mine:
+                    built = _reconcile(conn, root,
+                                       budget_s=_INDEX_BUDGET_S)["complete"] \
+                        or built
+        if not built:
+            conn.close()
+            return None
+        return conn
+    except Exception:
+        with contextlib.suppress(Exception):
+            conn.close()
+        return None
+
+
+def reindex(*, full=False) -> dict:
+    """Bring the index up to date with the store, with no time budget.
+    full=True throws the index away first and re-reads every page (what
+    `artifact.sh reindex --full` does). Returns {indexed, removed, complete,
+    artifacts, engine, ms}. Raises ArtifactError when there is no index to
+    build (no sqlite3, a read-only store, OPENBEAST_ARTIFACT_INDEX=off)."""
+    if not _index_enabled():
+        raise ArtifactError("the artifact index is turned off "
+                            "(OPENBEAST_ARTIFACT_INDEX=off)")
+    root = store_root()
+    t0 = time.monotonic()
+    try:
+        conn = _index.connect(root, timeout=30.0)
+    except _index.IndexUnavailable as e:
+        raise ArtifactError(f"cannot open the artifact index: {e}")
+    try:
+        st = _index_state(root)
+        with st["lock"]:
+            stats = _reconcile(conn, root, full=full)
+        stats["artifacts"] = _index.count(conn)
+        stats["engine"] = "fts5" if _index.has_fts(conn) \
+            and _index.fts5_available() else "scan"
+    except Exception as e:
+        raise ArtifactError(f"reindex failed: {e}")
+    finally:
+        conn.close()
+    stats["ms"] = int((time.monotonic() - t0) * 1000)
+    return stats
+
+
+def index_status() -> dict:
+    """What an operator needs to know about the index, never raising:
+    {enabled, ready, engine, artifacts, path}."""
+    out = {"enabled": _index_enabled(), "ready": False, "engine": "none",
+           "artifacts": None, "path": None}
+    if not out["enabled"]:
+        return out
+    try:
+        root = store_root()
+        out["path"] = _index.db_path(root)
+        conn = _index.connect(root)
+    except Exception:
+        return out
+    try:
+        out["ready"] = _index.get_kv(conn, "built") == "1"
+        out["engine"] = "fts5" if _index.has_fts(conn) \
+            and _index.fts5_available() else "scan"
+        out["artifacts"] = _index.count(conn)
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    return out
+
+
+def _verify_rows(conn, candidates, viewer, admin) -> list:
+    """Rule 3: turn index candidates into rows, on the TREE's authority.
+
+    Every candidate's meta.json is read again. A record that is gone, does
+    not parse, or that this viewer may not open is dropped — whatever the
+    index said — and a record that changed since it was indexed is rebuilt
+    from disk. Either way the stale index row is repaired in passing."""
+    out = []
+    for name, row_json, stamp in candidates:
+        now_stamp, meta = _meta_snapshot(name)
+        row = None
+        if meta is not None and (
+                viewer is None or can_view(meta, viewer, admin=admin)):
+            try:
+                row = (json.loads(row_json) if now_stamp == stamp
+                       else _row_of(name, meta))
+                row["_name"] = name
+            except Exception:
+                row = None
+        if now_stamp != stamp:
+            try:
+                _index_put(conn, name)
+            except Exception:
+                _mark_dirty(store_root())
+        if row is not None:
+            out.append(row)
+    return out
+
+
+def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
+                session=None, tag=None, pinned_first=False, query=None,
+                visibility=None, since=None, until=None, sort="recent",
+                snippets=False) -> dict:
+    """One page of artifacts, and how it was found:
+
+        {"rows": [...], "total": N, "engine": "fts5"|"scan"|"metadata"|""}
+
+    Filters: owner, session, tag, visibility (private|tailnet), since/until
+    (YYYY-MM-DD, on the last update). `viewer` drops everything can_view()
+    refuses (`admin` is the explicit administrator path); None is the rig's
+    own housekeeping view.
+
+    query   words and "quoted phrases". With the index it is FULL TEXT: every
+            word must appear (as a prefix) in the title, description, tags or
+            the visible text of the page's current version — or the whole
+            string must be a substring of the title, description, id or tags,
+            which is what `q` always matched. engine says which ran;
+            "metadata" means the index was unavailable and only that
+            substring match was possible.
+    sort    "recent" (pinned first when asked, then newest) or "relevance"
+            (best match first; only meaningful with a query and FTS5).
+    snippets  add row["snippet"]: plain text from the page around the first
+            match. It is derived from a hostile page — escape it.
+
+    A search hit is subject to exactly the listing's visibility rule: the
+    SQL filter mirrors can_view(), and every row is re-checked against the
+    record on disk before it is returned (_verify_rows).
+    """
+    f = _norm_filters(owner, viewer, tag, session, visibility, since, until)
+    q = clean_text(query, _index.MAX_QUERY_CHARS)
+    sort = "relevance" if str(sort or "").strip().lower() == "relevance" \
+        else "recent"
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 25
+    try:
+        offset = max(0, min(int(offset), _index.MAX_OFFSET))
+    except (TypeError, ValueError):
+        offset = 0
+    page, total, engine = None, 0, ""
+    conn = _index_conn()
+    if conn is not None:
+        try:
+            cands, total, engine = _index.search(
+                conn, viewer=f["viewer"], admin=admin, owner=f["owner"],
+                session=f["session"], tag=f["tag"], query=q,
+                visibility=f["visibility"], since=f["since"],
+                until=f["until"], pinned_first=pinned_first, sort=sort,
+                limit=limit, offset=offset)
+            page = _verify_rows(conn, cands, viewer, admin)
+            total -= len(cands) - len(page)
+            if snippets and q and page:
+                words = _index.query_words(_index.parse_query(q))
+                texts = _index.bodies(conn, [r["_name"] for r in page])
+                for row in page:
+                    row["snippet"] = _index.make_snippet(
+                        texts.get(row["_name"]) or "", words)
+        except Exception:
+            page = None             # any index trouble: the walk is correct
+        finally:
+            conn.close()
+    if page is None:
+        rows = _rows(owner=owner, viewer=viewer, admin=admin, session=session,
+                     tag=tag, pinned_first=pinned_first, query=q,
+                     visibility=visibility, since=since, until=until)
+        total = len(rows)
+        rows = rows[offset:]
+        page = rows[:limit] if limit > 0 else rows
+        engine = "metadata" if q else ""
+    for row in page:
+        row.pop("_name", None)
+        try:
+            row["url"] = artifact_url(row["id"])
+        except Exception:
+            row["url"] = None
+    return {"rows": page, "total": max(0, total), "engine": engine}
+
+
+def count_artifacts() -> int:
+    """How many artifacts the store holds — one COUNT(*) with the index,
+    a walk without it. For health and /metrics."""
+    return search_page(limit=1)["total"]
 
 
 def list_artifacts(*, owner=None, viewer=None, limit=25, admin=False,
@@ -1271,26 +1804,12 @@ def list_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
               session=None, tag=None, pinned_first=False, query=None):
     """(rows, total): one page of list_artifacts() plus how many rows the
     same filters admit in all — so a caller can say "showing 25 of 1002"
-    instead of silently truncating (correctness-06)."""
-    rows = _rows(owner=owner, viewer=viewer, admin=admin, session=session,
-                 tag=tag, pinned_first=pinned_first, query=query)
-    try:
-        limit = int(limit)
-    except (TypeError, ValueError):
-        limit = 25
-    try:
-        offset = max(0, int(offset))
-    except (TypeError, ValueError):
-        offset = 0
-    total = len(rows)
-    rows = rows[offset:]
-    page = rows[:limit] if limit > 0 else rows
-    for row in page:
-        try:
-            row["url"] = artifact_url(row["id"])
-        except Exception:
-            row["url"] = None
-    return page, total
+    instead of silently truncating (correctness-06). search_page() is the
+    same thing with the newer filters, snippets and the engine named."""
+    found = search_page(owner=owner, viewer=viewer, limit=limit,
+                        offset=offset, admin=admin, session=session, tag=tag,
+                        pinned_first=pinned_first, query=query)
+    return found["rows"], found["total"]
 
 
 def read_file(artifact_id, version: int, path="index.html", *,
@@ -1388,6 +1907,7 @@ def set_visibility(artifact_id, visibility, *, owner=None,
         meta["visibility"] = visibility
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)
+        _index_sync(aid)
     if before != visibility:
         # The one WIDENING act on the store, and it used to leave no trace
         # outside the server's audit row (correctness-04).
@@ -1416,6 +1936,7 @@ def set_description(artifact_id, description, *, owner=None,
                                if description is not None else None) or None
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)
+        _index_sync(aid)
     return meta
 
 
@@ -1444,6 +1965,7 @@ def set_current(artifact_id, version, *, owner=None,
         meta["current"] = n
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)
+        _index_sync(aid)
     if before != n:
         _append_log({"ts": _now(), "id": aid, "n": n, "owner": who,
                      "event": "rollback", "from": before})
@@ -1500,6 +2022,7 @@ def remove(artifact_id, *, owner=None, admin=False,
         if not os.path.isdir(real):
             return False
         shutil.rmtree(real)
+        _index_sync(aid)
     entry = {"ts": _now(), "id": aid, "n": None,
              "owner": _norm_login(owner) or default_owner(),
              "bytes": 0, "event": "remove"}
@@ -1564,6 +2087,7 @@ def _set_field(artifact_id, owner, admin, event, apply) -> dict:
         if before != after:
             meta["updated_at"] = meta.get("updated_at") or _now()
             _write_meta_or_raise(aid, meta)
+            _index_sync(aid)
     if before != after:
         _append_log({"ts": _now(), "id": aid, "n": None, "owner": who,
                      "event": event, "from": before, "to": after})
@@ -1679,6 +2203,7 @@ def remove_version(artifact_id, version, *, owner=None, admin=False) -> dict:
         # unreferenced vN, which is exactly the debris D14 already tolerates.
         shutil.rmtree(os.path.join(_artifact_dir(aid), f"v{n}"),
                       ignore_errors=True)
+        _index_sync(aid)
     _append_log({"ts": _now(), "id": aid, "n": n, "owner": who,
                  "event": "remove-version"})
     return meta
@@ -1714,6 +2239,7 @@ def migrate_legacy_owners() -> list:
                     continue
                 meta["owner"] = RIG_OWNER
                 _write_meta(name, meta)
+                _index_sync(name)
         except Exception:
             continue
         _append_log({"ts": _now(), "id": name, "n": None, "owner": RIG_OWNER,
