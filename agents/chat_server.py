@@ -135,6 +135,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import brand  # noqa: E402  the shared tokens, icon and fonts — agents/brand/
 import loginsock  # noqa: E402
 import sessions  # noqa: E402  frozen contract — agents/sessions.py
 
@@ -219,9 +220,12 @@ STREAM_MAX_READ = 256 * 1024
 STREAM_MAX_LINE = 1024 * 1024
 
 # The console is entirely self-contained; say so in a header so a stray
-# <script src> or webfont can never start working by accident.
+# <script src> or third-party webfont can never start working by accident.
+# font-src 'self' is for the two brand faces this server hands out itself
+# (/fonts/, from agents/brand/).
 CSP = ("default-src 'none'; "
        "img-src 'self' data:; "
+       "font-src 'self'; "
        "style-src 'unsafe-inline'; "
        "script-src 'unsafe-inline'; "
        "connect-src 'self'; "
@@ -1502,29 +1506,46 @@ def start_escalation(session_id: str, term_after: float, kill_after: float,
 # screenshot tile (review chat-browser-13). The PNGs are rasterised here from
 # the same geometry as /icon.svg with nothing but zlib + struct: no Pillow, no
 # checked-in binaries, and nothing to fetch on an offline rig.
+#
+# /icon.svg is the brand glyph (agents/brand/favicon.svg, the openbeast.ai
+# favicon): a near-black tile, an outlined box, a `>_` prompt. It is rectangles
+# and straight strokes, so the rasteriser below stays a point test.
 
-_ICON_BG = (0x14, 0x13, 0x12)
-_ICON_FG = (0xf0, 0x91, 0x3f)
-_ICON_MUTED = (0x8a, 0x82, 0x79)
+_ICON_BG = (0x05, 0x08, 0x06)
+_ICON_FG = (0x72, 0xff, 0x8d)          # the box: phosphor
+_ICON_BRIGHT = (0xb7, 0xff, 0xc4)      # the prompt: phosphor-bright
 _ICON_SIZES = (180, 192, 512)
 _ICON_CACHE: dict[int, bytes] = {}
 _ICON_LOCK = threading.Lock()
+# A home-screen icon is masked to a circle or a squircle, and only the middle
+# 80% is safe. The glyph's box reaches past that, so the PNGs draw it at 86%
+# on a tile that fills the square. (The SVG keeps the favicon's own framing.)
+_ICON_PNG_SCALE = 0.86
+
+
+def _stroke(ax: float, ay: float, bx: float, by: float) -> tuple:
+    """A straight stroke from a to b as (ax, ay, unit x, unit y, length)."""
+    length = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+    return ax, ay, (bx - ax) / length, (by - ay) / length, length
+
+
+# The prompt, stroke 4 with square caps (each stroke runs 2 past both ends):
+# a chevron (22,24)-(30,32)-(22,40), whose caps meet as the mitre of its right
+# angle, and a cursor (34,40)-(43,40).
+_ICON_PROMPT = (_stroke(22, 24, 30, 32), _stroke(30, 32, 22, 40), _stroke(34, 40, 43, 40))
 
 
 def _icon_colour(x: float, y: float) -> tuple:
     """The /icon.svg drawing, evaluated at one point of its 64x64 viewBox."""
-    import math
-    # the grin: an upper half-ring centred (32,40), r 18, stroke 5, round caps
-    d = math.hypot(x - 32, y - 40)
-    if (abs(d - 18) <= 2.5 and y <= 40) or \
-            math.hypot(x - 14, y - 40) <= 2.5 or math.hypot(x - 50, y - 40) <= 2.5:
+    if 19 < x < 46 and 21 < y < 43:                 # the prompt's bounding box
+        for ax, ay, ux, uy, length in _ICON_PROMPT:
+            along = (x - ax) * ux + (y - ay) * uy
+            if -2.0 <= along <= length + 2.0 and abs((x - ax) * uy - (y - ay) * ux) <= 2.0:
+                return _ICON_BRIGHT
+    # the box: the outline of (14,13)-(50,51), stroke 3
+    if (12.5 <= x <= 51.5 and 11.5 <= y <= 52.5
+            and not (15.5 < x < 48.5 and 14.5 < y < 49.5)):
         return _ICON_FG
-    if math.hypot(x - 24, y - 38) <= 3.5 or math.hypot(x - 40, y - 38) <= 3.5:
-        return _ICON_FG
-    # the chin: a segment (22,48)-(42,48), stroke 4, round caps
-    cx = min(max(x, 22.0), 42.0)
-    if math.hypot(x - cx, y - 48) <= 2.0:
-        return _ICON_MUTED
     return _ICON_BG
 
 
@@ -1540,7 +1561,8 @@ def render_icon_png(size: int) -> bytes:
         for px in range(size):
             r = g = b = 0
             for ox, oy in offs:
-                c = _icon_colour((px + ox) * scale, (py + oy) * scale)
+                c = _icon_colour(32 + ((px + ox) * scale - 32) / _ICON_PNG_SCALE,
+                                 32 + ((py + oy) * scale - 32) / _ICON_PNG_SCALE)
                 r += c[0]
                 g += c[1]
                 b += c[2]
@@ -1568,8 +1590,8 @@ MANIFEST = {
     "start_url": "/#/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#141312",
-    "theme_color": "#141312",
+    "background_color": brand.THEME_COLOR,
+    "theme_color": brand.THEME_COLOR,
     "icons": [
         {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
          "purpose": "any"},
@@ -1584,7 +1606,8 @@ MANIFEST = {
 #: viewer. NEVER /api/*: a session list or a transcript at rest in a phone's
 #: cache outlives the read grant that fetched it.
 SHELL_PATHS = ("/", "/manifest.webmanifest", "/icon.svg", "/icon-180.png",
-               "/icon-192.png", "/icon-512.png")
+               "/icon-192.png", "/icon-512.png",
+               "/fonts/geist.woff2", "/fonts/geist-mono.woff2")
 
 SERVICE_WORKER_JS = """'use strict';
 // beast-chat service worker. Caches the SHELL only (markup + icons) so the
@@ -2333,7 +2356,11 @@ def render_transcript_html(record: dict, *, exported_at: str = "") -> str:
                     blob = str(ev)
                 parts.append(f'<pre class="raw">{e(blob, 2000)}</pre>')
     head = (
-        f"<h1>{e(title, 300)}</h1>"
+        '<header class="top"><span class="brand"><span class="brand-mark" '
+        'aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span>'
+        '<span class="brand-sub">beast-chat</span></span></header>'
+        '<div class="section-head"><p class="eyebrow">Transcript</p>'
+        f"<h1>{e(title, 300)}</h1></div>"
         f'<p class="meta">{e(kind, 20)} · {e(state, 20)} · session '
         f'<code>{e(sid, 100)}</code> · started {e(record.get("started_at"), 40)}'
         + (f" · model {e(record.get('model'), 120)}" if record.get("model") else "")
@@ -2344,24 +2371,30 @@ def render_transcript_html(record: dict, *, exported_at: str = "") -> str:
            if record.get("summary") else "")
         + f'<p class="meta">exported {e(exported_at, 40)} from beast-chat; '
           f'secret-shaped values are redacted.</p>')
-    css = (
-        ":root{color-scheme:light dark;--fg:#1b1917;--bg:#faf9f7;--mut:#79736b;"
-        "--card:#fff;--bd:#e3dfd8;--code:#f3f1ed;--acc:#b4530a}"
-        "@media (prefers-color-scheme:dark){:root{--fg:#ecebe8;--bg:#121110;"
-        "--mut:#938c83;--card:#1a1918;--bd:#332f2c;--code:#201e1d;--acc:#f0913f}}"
-        "body{margin:0 auto;max-width:860px;padding:16px;background:var(--bg);"
-        "color:var(--fg);font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}"
-        "h1{font-size:20px;margin:8px 0}h3{font-size:11px;text-transform:uppercase;"
-        "letter-spacing:.05em;color:var(--mut);margin:0 0 4px}"
-        ".meta{color:var(--mut);font-size:13px;margin:2px 0}"
-        ".ev{background:var(--card);border:1px solid var(--bd);border-radius:10px;"
-        "padding:10px 12px;margin:10px 0}.steer{border-color:var(--acc)}"
+    # The brand kit (agents/brand/, docs/BRAND.md) and then this page's few
+    # rules on its tokens. No script and no file of its own: the page follows
+    # the reader's system theme, and without the Geist files (the export is
+    # served from beast-artifact's origin) the kit's fallback stacks apply.
+    css = brand.style() + (
+        "body{margin:0 auto;max-width:860px;padding:16px;background:var(--void);"
+        "color:var(--text);font:15px/1.5 var(--sans)}"
+        "header.top{padding:4px 0 18px}"
+        ".section-head{margin-bottom:10px}"
+        ".section-head h1{font-size:22px;overflow-wrap:anywhere}"
+        "h3{font:600 11px/1.4 var(--mono);text-transform:uppercase;"
+        "letter-spacing:.08em;color:var(--phosphor-dim);margin:0 0 4px}"
+        ".meta{color:var(--muted);font-size:13px;margin:2px 0;overflow-wrap:anywhere}"
+        ".ev{background:var(--panel);border:1px solid var(--line-soft);"
+        "border-radius:var(--radius-sm);padding:10px 12px;margin:10px 0}"
+        ".steer{border-color:var(--phosphor)}.err{border-color:var(--red)}"
         ".body{white-space:pre-wrap;overflow-wrap:anywhere}"
-        "pre{background:var(--code);border-radius:8px;padding:8px;overflow-x:auto;"
-        "white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}"
-        ".div{color:var(--mut);font-size:11px;text-transform:uppercase;"
-        "text-align:center;margin:12px 0}.trunc{color:var(--acc);font-size:11px}"
-        ".note{color:var(--acc)}code{font-size:12px}")
+        "summary{cursor:pointer;font-family:var(--mono);font-size:13px;color:var(--aqua)}"
+        "pre{background:var(--panel-2);border-radius:8px;padding:8px;overflow-x:auto;"
+        "white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--mono)}"
+        ".div{color:var(--muted);font:600 11px/1.4 var(--mono);letter-spacing:.08em;"
+        "text-transform:uppercase;text-align:center;margin:12px 0}"
+        ".trunc{color:var(--amber);font-size:11px}"
+        ".note{color:var(--amber)}code{font:12px var(--mono);color:var(--phosphor-dim)}")
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<meta name=\"openbeast-source-session\" content=\"{e(sid, 100)}\">"
@@ -3056,18 +3089,29 @@ def create_app() -> FastAPI:
     # "Add to Home Screen" produce a real app rather than a screenshot.
     @app.get("/icon.svg")
     def icon():
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-            '<rect width="64" height="64" rx="14" fill="#141312"/>'
-            '<path d="M14 40c0-10 8-18 18-18s18 8 18 18" fill="none" '
-            'stroke="#f0913f" stroke-width="5" stroke-linecap="round"/>'
-            '<circle cx="24" cy="38" r="3.5" fill="#f0913f"/>'
-            '<circle cx="40" cy="38" r="3.5" fill="#f0913f"/>'
-            '<path d="M22 48h20" stroke="#8a8279" stroke-width="4" '
-            'stroke-linecap="round"/></svg>'
-        )
-        return PlainTextResponse(svg, media_type="image/svg+xml",
-                                 headers={"Cache-Control": "max-age=86400"})
+        # The brand glyph, the same file every OpenBeast page shows.
+        try:
+            svg = brand.favicon_svg()
+        except OSError:
+            raise HTTPException(status_code=404, detail="icon asset missing")
+        return Response(svg, media_type="image/svg+xml",
+                        headers={"Cache-Control": "max-age=86400",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    # The two brand faces the console names in its @font-face rules. Ungated
+    # like the icon: the same public bytes for every viewer, and the CSP's
+    # font-src 'self' lets nothing else in.
+    @app.get("/fonts/{name}")
+    def font(name: str):
+        path = brand.FONTS.get(name)
+        try:
+            with open(path or "", "rb") as f:
+                data = f.read()
+        except OSError:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return Response(data, media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=604800",
+                                 "X-Content-Type-Options": "nosniff"})
 
     # A real manifest ROUTE and PNG icons (F-C3 / review chat-browser-13).
     # Ungated like / and /icon.svg: identical markup for every viewer, no

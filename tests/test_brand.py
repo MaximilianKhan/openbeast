@@ -145,6 +145,7 @@ def test_a_page_embeds_both_blocks_verbatim_and_before_its_own_rules(page):
 # The document that shows each page, its icon and its theme colour.
 DOCUMENTS = {
     "agents/video/page.html": ("agents/video/page.html", '<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
+    "agents/chat_ui/console.html": ("agents/chat_ui/console.html", '<link rel="icon" href="/icon.svg" type="image/svg+xml">'),
 }
 
 
@@ -194,3 +195,62 @@ def test_beast_video_names_its_mode_beside_the_mark():
     assert '<span class="brand-sub" id="svc">beast-video</span></a></h1>' in page
     assert page.count('$("svc").textContent = t.title') == 2            # showMode and brand()
     assert '$("title").textContent' not in page                          # which would erase the mark
+
+
+# ── beast-chat: the console, its icon set, the fonts, the transcript ─────────
+
+@pytest.fixture()
+def chat(tmp_path, monkeypatch):
+    import chat_server
+    from test_chat_server import Rig
+    monkeypatch.setattr(chat_server, "_SCOPE_PREFIX", [])
+    return Rig(tmp_path, monkeypatch)
+
+
+def test_beast_chat_serves_the_glyph_and_the_fonts_and_its_csp_admits_them(chat):
+    import chat_server
+    r = chat.anon.get("/icon.svg")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert hashlib.sha256(r.content).hexdigest() == GLYPH_SHA256
+    for name, path in brand.FONTS.items():
+        r = chat.anon.get(f"/fonts/{name}")                     # ungated, like the icon: public bytes
+        assert r.status_code == 200 and r.headers["content-type"] == "font/woff2"
+        assert r.content == Path(path).read_bytes()
+        assert f"/fonts/{name}" in chat_server.SHELL_PATHS      # the console opens offline in its own face
+    assert chat.anon.get("/fonts/GEIST-OFL.txt").status_code == 404
+    csp = chat.anon.get("/").headers["content-security-policy"]
+    assert chat_server.CSP == csp and "font-src 'self';" in csp and "default-src 'none'" in csp
+    assert "style-src 'unsafe-inline';" in csp and "http" not in csp
+    m = chat.anon.get("/manifest.webmanifest").json()
+    assert m["theme_color"] == m["background_color"] == brand.THEME_COLOR
+
+
+def test_the_rasterised_icon_is_the_glyph():
+    import chat_server as cs
+    svg = brand.favicon_svg().decode()
+    # the shapes the point test hard-codes are the favicon's
+    assert 'd="M14 13h36v38H14z"' in svg and 'stroke-width="3"' in svg
+    assert 'd="m22 24 8 8-8 8M34 40h9"' in svg and 'stroke-width="4"' in svg and 'stroke-linecap="square"' in svg
+    rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))                     # noqa: E731
+    assert (cs._ICON_BG, cs._ICON_FG, cs._ICON_BRIGHT) == (rgb("#050806"), rgb("#72ff8d"), rgb("#b7ffc4"))
+    for x, y, want in ((32, 13, cs._ICON_FG), (14, 32, cs._ICON_FG), (50, 51, cs._ICON_FG), (51.4, 30, cs._ICON_FG),
+                       (26, 28, cs._ICON_BRIGHT), (30, 32, cs._ICON_BRIGHT), (26, 36, cs._ICON_BRIGHT),
+                       (38, 40, cs._ICON_BRIGHT), (44.5, 41.5, cs._ICON_BRIGHT), (32, 31.9, cs._ICON_BRIGHT),
+                       (3, 3, cs._ICON_BG), (32, 20, cs._ICON_BG), (40, 30, cs._ICON_BG), (33.5, 32, cs._ICON_BG),
+                       (46, 40, cs._ICON_BG), (20, 32, cs._ICON_BG), (53, 30, cs._ICON_BG)):
+        assert cs._icon_colour(x, y) == want, (x, y)
+    # a home-screen mask keeps only the middle 80%: the PNG's box stays inside it
+    import math
+    reach = math.hypot(51.5 - 32, 52.5 - 32) * cs._ICON_PNG_SCALE
+    assert reach <= 0.4 * 64 * 1.0 + 0.5, reach
+
+
+def test_the_transcript_export_carries_the_kit(tmp_path):
+    import chat_server
+    log = tmp_path / "t.jsonl"
+    log.write_text(json.dumps({"type": "assistant", "content": "hello"}) + "\n")
+    page = chat_server.render_transcript_html({"id": "s1", "kind": "agent", "state": "done", "title": "T",
+                                              "transcript": str(log)})
+    assert brand.style() in page and MARK in page and ">OPENBEAST</span>" in page
+    assert '<p class="eyebrow">Transcript</p>' in page and "<script" not in page.lower()
+    assert not re.search(r"https?://", page)
