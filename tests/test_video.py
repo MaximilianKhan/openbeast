@@ -870,7 +870,7 @@ def test_the_page_can_move_a_result_and_warns_when_the_prompt_leaves_the_preset(
 def test_the_page_is_built_for_a_phone_and_long_lists():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ("viewport-fit=cover", 'id="totop"', "data-top", 'id="pager-top"', 'id="pages-top"',
-                 'id="tabbar"', 'data-tab="results"', "safe-area-inset-bottom", "font-size: 16px",
+                 'id="tabbar"', 'data-tab="content"', "safe-area-inset-bottom", "font-size: 16px",
                  'data-act="share"', "navigator.share", "function shrink(", "function dropText("):
         assert part in page, part
     # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
@@ -963,3 +963,9 @@ def test_the_page_has_a_settings_page_that_drives_the_page_size():
                  "let PAGE = 30", 'data-tab="settings"', 'data-theme'):
         assert part in page, part
     assert "const PAGE = 50" not in page
+
+
+def test_the_page_has_a_content_page_and_its_name_leads_home():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('<a id="title" href="#/"', 'href="#/content" data-nav="content"', "#work.solo", 'view === "content"'):
+        assert part in page, part
