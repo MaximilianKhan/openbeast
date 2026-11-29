@@ -40,7 +40,7 @@ except ImportError:                     # pragma: no cover - not our builds
     sqlite3 = None
 
 __all__ = [
-    "IndexUnavailable", "SCHEMA_VERSION", "clean_text", "scrub",
+    "IndexUnavailable", "SCHEMA_VERSION", "clean_text", "scrub", "unescape",
     "extract_text",
     "parse_query", "make_snippet", "fts5_available", "connect", "db_path",
     "has_fts", "upsert", "delete", "stamps", "text_key", "get_kv", "set_kv",
@@ -119,6 +119,24 @@ def scrub(value: str) -> str:
     return _UNSAFE_CHARS.sub("", value) if isinstance(value, str) else value
 
 
+# A numeric character reference with more digits than any code point has.
+# html.unescape() calls int() on the digits, and CPython refuses to convert a
+# decimal string past 4300 digits (sys.set_int_max_str_digits): "&#" followed
+# by 5000 digits is a ValueError out of the standard library. Eight decimal
+# or seven hex digits are already past U+10FFFF, which unescape() answers with
+# U+FFFD; so does this, without the int().
+_LONG_CHARREF = re.compile(r"&#(?:[0-9]{8,}|[xX][0-9A-Fa-f]{7,});?")
+
+
+def unescape(text: str) -> str:
+    """html.unescape() that cannot raise, whatever the page holds."""
+    text = _LONG_CHARREF.sub("\ufffd", text)
+    try:
+        return _html.unescape(text)
+    except Exception:               # nothing known gets here; stay total
+        return text
+
+
 # Elements whose content is not text a reader sees.
 _RAW_ELEMENTS = ("script", "style", "template", "noscript", "textarea")
 _CLOSERS = {name: re.compile(r"</%s\b" % name, re.I) for name in _RAW_ELEMENTS}
@@ -146,6 +164,10 @@ def extract_text(data, *, limit: int = BODY_CHARS,
     One exception: a <script type="application/json"> (or ld+json) block is
     data the page renders from, and pages are told to bake their data in, so
     its text is kept.
+
+    TOTAL: no input makes it raise. A page that did (a character reference
+    5000 digits long) was published, served, and then missing from every
+    listing, search and count for good (second review, 2026-11-29).
     """
     if isinstance(data, (bytes, bytearray)):
         text = bytes(data[:scan]).decode("utf-8", "replace")
@@ -191,7 +213,7 @@ def extract_text(data, *, limit: int = BODY_CHARS,
             continue
         if name not in _INLINE:
             out.append(" ")
-    return clean_text(_html.unescape("".join(out)), limit)
+    return clean_text(unescape("".join(out)), limit)
 
 
 # --- queries ------------------------------------------------------------------

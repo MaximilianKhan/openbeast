@@ -245,3 +245,72 @@ def test_every_answer_built_from_a_record_is_cleaned(make_client):
     meta = store.get_meta(a["id"])
     assert meta["title"] == want and meta["description"] == want
     assert meta["favicon"] == "[5m"
+
+
+# --- 1. a page whose text cannot be extracted is still a page ----------------
+
+CHARREF = "&#" + "1" * 5000 + ";"       # past CPython's int-digit limit
+
+
+def test_extract_text_is_total():
+    """1. html.unescape() raises ValueError on a decimal character reference
+    longer than 4300 digits. The extractor must not have an input that makes
+    it raise: it runs inside a publish, on a page a model wrote."""
+    ex = store._index.extract_text
+    assert ex("<p>hello quokkamoth " + CHARREF + "</p>") == \
+        "hello quokkamoth " + chr(0xfffd)
+    assert ex(("<p>a " + CHARREF + " b</p>").encode()) == \
+        "a " + chr(0xfffd) + " b"
+    for evil in ("&#" + "9" * 100_000, "&#x" + "f" * 100_000 + ";",
+                 "&#" * 100_000, ("&#" + "1" * 4301 + ";") * 50,
+                 "&#" + "0" * 5000 + "65;", "&#x" + "0" * 5000 + "41;"):
+        assert isinstance(ex(evil), str)
+    # ordinary references are untouched
+    assert ex("<p>&amp; &#65;&#x42; &eacute; &#128512;</p>") == \
+        "& AB " + chr(0xe9) + " " + chr(0x1F600)
+    # the title scanner goes through the same door
+    assert store.extract_title("<title>T " + CHARREF + "</title>") == \
+        "T " + chr(0xfffd)
+
+
+def test_a_page_with_a_huge_character_reference_is_listed_and_found(
+        env, monkeypatch):
+    """1. Published, served by URL — and absent from every listing, search
+    and count, the admin's included, forever: the extractor raised, the row
+    was stored ok=0, and its stamp was recorded so it was never retried."""
+    with as_user("max@example.com"):
+        aid = store.publish(
+            "<title>Charref page</title><p>hello quokkamoth " + CHARREF
+            + "</p>", visibility="tailnet")["id"]
+        tid = store.publish("<title>Named " + CHARREF + "</title><p>x</p>")["id"]
+    for kw in (dict(), dict(viewer="kid@example.com"),
+               dict(viewer="adm@example.com", admin=True)):
+        assert aid in ids(indexed(monkeypatch, **kw)), kw
+    assert store.count_artifacts() == 2
+    for q in ("quokkamoth", "Charref"):
+        found = indexed(monkeypatch, viewer="kid@example.com", query=q)
+        assert ids(found) == [aid] and found["total"] == 1, q
+    assert store.get_meta(tid)["title"] == "Named " + chr(0xfffd)
+    stats = store.reindex(full=True)
+    assert stats["indexed"] == 2 and stats["artifacts"] == 2
+
+
+def test_a_failed_text_extraction_indexes_the_row_with_an_empty_body(
+        env, monkeypatch):
+    """1. Whatever makes the extractor fail next, it costs the page its
+    searchable TEXT, never its row. ok=0 is for a record the listing skips
+    (one _row_of cannot read), as the store walk does."""
+    def boom(*a, **kw):
+        raise ValueError("the extractor has a new way to fail")
+    with monkeypatch.context() as m:
+        m.setattr(store._index, "extract_text", boom)
+        aid = store.publish("<title>Findable</title><p>zebracorn</p>")["id"]
+    assert ids(indexed(monkeypatch)) == [aid]
+    assert ids(indexed(monkeypatch, query="findable")) == [aid]
+    assert indexed(monkeypatch, query="zebracorn", snippets=True)["rows"] == []
+    assert store.index_status()["artifacts"] == 1
+    # and a record that really is unreadable is still skipped, not raised
+    rewrite_meta(aid, versions="not a list", tags={"a": 1}, pinned="yes")
+    path = os.path.join(store.store_root(), aid, "meta.json")
+    open(path, "w").write("[1, 2, 3]")
+    assert indexed(monkeypatch)["rows"] == [] and store._rows() == []

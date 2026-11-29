@@ -1537,14 +1537,25 @@ def _index_put(conn, name: str, page=None) -> None:
                           if isinstance(x, str) and _SESSION_RE.match(x)],
                 row=json.dumps(row), title=row["title"],
                 description=row["description"] or "", text_key=key)
-            if _index.text_key(conn, name) != key:
-                # Only when the served version changed: a pin, a tag or a
-                # re-share does not re-read the page.
+        except Exception:
+            # ok=0 is for a record _row_of() cannot make a row of — the same
+            # records the store walk skips — and for nothing else.
+            rec = {"name": name, "id": name, "stamp": stamp, "ok": False}
+        if rec["ok"] and _index.text_key(conn, name) != rec["text_key"]:
+            # Only when the served version changed: a pin, a tag or a
+            # re-share does not re-read the page.
+            try:
                 body = _index.extract_text(
                     page if page is not None else _page_head(name, n))
-        except Exception:
-            rec = {"name": name, "id": name, "stamp": stamp, "ok": False}
-            body = None
+            except Exception:
+                # The page's TEXT could not be read; the page is still a
+                # page. It is listed and found by its title with an empty
+                # body. This used to share the handler above, so a page
+                # whose text made the extractor raise was stored ok=0 with
+                # its stamp recorded: published, served by URL, and absent
+                # from every listing, search and count — the admin's too —
+                # and never retried.
+                body = ""
     try:
         _index.upsert(conn, rec, body)
     except (UnicodeError, ValueError, TypeError, OverflowError):
@@ -2900,7 +2911,10 @@ def extract_title(html) -> str | None:
     m = _TITLE_RE.search(data[:8192])
     if not m:
         return None
-    text = _html.unescape(m.group(1).decode("utf-8", "replace"))
+    # _index.unescape, not html.unescape: that one raises ValueError on a
+    # character reference with more than 4300 digits, which made such a
+    # <title> a 500 on publish.
+    text = _index.unescape(m.group(1).decode("utf-8", "replace"))
     text = re.sub(r"\s+", " ", text).strip()
     return text or None
 
