@@ -204,6 +204,7 @@ something is the way it is, not for current state.
 | [HARNESS_PRIOR_ART-2026-11-16.md](reviews/HARNESS_PRIOR_ART-2026-11-16.md) | How Factory's Droid lifts many models through its harness |
 | [TTFT-rig-vs-spark-2026-11-16.md](reviews/TTFT-rig-vs-spark-2026-11-16.md) | Time to first token: the 5090 rig against the Spark pair |
 | [WEIGHT_STREAMING_0XSERO-2026-11-17.md](reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md) | 0xSero's weight streaming, revisited for the 5090: what to trial |
+| [REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md) | The adversarial review of beast-artifact: nine findings and their fixes, the search index, and timings at 10,000 pages |
 
 | Archived (`archive/`, index in [archive/README.md](archive/README.md)) | What it was |
 |---|---|

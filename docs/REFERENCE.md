@@ -205,9 +205,15 @@ and 400 to a POST body that is not valid JSON or that names a remote media
 URL.
 
 **beast-artifact's environment-only knobs:** `OPENBEAST_ARTIFACT_LOCK_TIMEOUT`
-(10 s; how long a publish waits for a page's lock) and
+(10 s; how long a publish waits for a page's lock),
 `OPENBEAST_ARTIFACT_ALLOWED_HOSTS` (extra `Host` values for the DNS-rebinding
-guard). Everything a spawned session inherits from beast-chat includes
+guard), and three for the search index
+([BEAST_ARTIFACT.md § Search](BEAST_ARTIFACT.md#search)):
+`OPENBEAST_ARTIFACT_INDEX=off` (no index: listings walk the store and search
+matches titles only), `OPENBEAST_ARTIFACT_INDEX_RECONCILE_S` (5; how often a
+process re-checks the store for changes made behind the index) and
+`OPENBEAST_ARTIFACT_FTS=off` (search by substring scan even when SQLite has
+FTS5). Everything a spawned session inherits from beast-chat includes
 `OPENBEAST_SESSION_ID`, which `artifact.sh publish` and `publish_artifact`
 stamp on the page as its source session.
 

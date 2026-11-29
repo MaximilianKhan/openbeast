@@ -471,6 +471,7 @@ agents/                      # Agent framework + servers
   chat_server.py             # beast-chat on :3003 — sessions API + the phone console (opt-in)
   sessions.py                # The session ledger (records, inbox, liveness by pid+start time)
   artifact.py                # beast-artifact store (versions, ownership, visibility)
+  artifact_index.py          # Its derived SQLite index: fast listings and full-text search (a cache, rebuildable)
   artifact_server.py         # beast-artifact on :3004 — gallery, viewer, sandboxed raw pages (opt-in)
   hostpolicy.py              # The Host-header allowlist both published servers share
   loginsock.py               # The 0600 login socket + "did this request arrive on it" (chat, artifact)

@@ -123,7 +123,11 @@ the artifact server; `:3004` exists to *serve* the pages, and
 locality token, on write verbs only). Two consequences: the tool path writes
 no `.run/artifact-audit.jsonl` row, and it checks `BEAST_ARTIFACT` itself
 rather than discovering the service is off by failing to connect. Opt-in via
-`BEAST_ARTIFACT=true`. `publish_artifact` only publishes a page from inside
+`BEAST_ARTIFACT=true`. `list_artifacts(query="words")` searches instead of
+listing: full text over each page's title, description, tags and visible
+text, limited to what the same caller's listing shows (never the admin
+view), with a line of the page under each hit. It is one more argument on an
+existing tool, so the surface stays at 19. `publish_artifact` only publishes a page from inside
 the caller's workspace, and refuses a file whose name starts with
 `openbeast.conf` wherever it is: the workspace can be a checkout (OpenCode
 launched from the repo), and that file holds the stack's keys. Neither tool is in `GUEST_TOOLS` (guest → 404) and

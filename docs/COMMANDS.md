@@ -331,6 +331,8 @@ cd ~/openbeast && ./scripts/clients.sh revoke <id>      # hot-reloaded by the ga
 cd ~/openbeast && ./scripts/clients.sh rotate <id>      # new key for the same device
 ~/openbeast/scripts/job.sh list                         # beast-chat tracked jobs
 ~/openbeast/scripts/artifact.sh --help                  # beast-artifact CLI
+~/openbeast/scripts/artifact.sh search <words>          # full-text search over every published page (title, tags, page text)
+~/openbeast/scripts/artifact.sh reindex                 # CHANGES STATE: reconcile the search index with the store (--full rebuilds it)
 ```
 
 **DeepSeek's best agent setup (v5 T2, 65/71) as the daily default**

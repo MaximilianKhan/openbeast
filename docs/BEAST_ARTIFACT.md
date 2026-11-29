@@ -1,10 +1,14 @@
 # beast-artifact — a URL for anything the model renders
 
 **Status: shipped in v1.3.0 (2026-09-14); this page describes `main` and is
-kept current with it (last reviewed 2026-11-19).** Since v1.6.0: one owner for everything the rig publishes, admins,
+kept current with it (last reviewed 2026-11-29).** Since v1.6.0: one owner for everything the rig publishes, admins,
 managing pages from a phone, per-version delete and opt-in retention, links
 back to the beast-chat session that made a page, and a paged, searchable
-gallery. Upgrading a rig that has operators configured? Read
+gallery. Since the 2026-11-29 review: **full-text search** over every page
+(gallery, `artifact.sh search`, `list_artifacts(query=…)`), an index that
+makes listings fast at 10,000 pages, and the fixes in
+[reviews/REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md).
+Upgrading a rig that has operators configured, or one with many pages? Read
 [UPDATING.md](UPDATING.md) first. Opt-in (`BEAST_ARTIFACT=true`), loopback
 server on `:3004`, published to the tailnet on `:8446`. Design, decisions and
 the phase list live in [BEAST_ARTIFACT_PLAN.md](BEAST_ARTIFACT_PLAN.md); this
@@ -91,13 +95,14 @@ publish it."* The model calls `publish_artifact` and answers with the link.
 
 | Path | What it serves |
 |---|---|
-| `/` | the gallery — pinned first, then newest; `?page=N`, `?q=`, `?tag=`, `?session=` (see *The gallery*) |
+| `/` | the gallery and its search — pinned first, then newest; `?page=N`, `?q=`, `?tag=`, `?session=`, `?visibility=`, `?since=`, `?until=`, `?sort=` (see *The gallery* and *Search*) |
 | `/a/<id>` | the **viewer shell** at the current version |
 | `/a/<id>/v/<n>` | the shell pinned to version `n` |
 | `/raw/<id>/v/<n>/` | the artifact document itself, sandboxed (this is what the shell frames) |
 | `/raw/<id>/v/<n>/<path>` | a supporting file of that version |
 | `/raw/<id>/v/<n>/~<token>/…` | the same document and files under a **capability path** — what the shell actually frames (see *Why supporting files need a token* below) |
-| `GET /api/artifacts` | JSON listing: `limit` (1–200, default 25), `offset`, `q`, `tag`, `session`, `owner`; the answer carries `total` |
+| `GET /api/artifacts` | JSON listing **and search**: `limit` (1–200, default 25), `offset`, `q` (full text), `tag`, `session`, `owner`, `visibility`, `since`, `until`, `sort`, `snippets`; the answer carries `total` and `search` (the engine that ran) |
+| `POST /api/index` | reconcile the search index with the store (`?full=1` rebuilds it) — the locality token only |
 | `GET /api/artifacts/<id>` | one artifact's meta and version list |
 | `PATCH /api/artifacts/<id>` | manage: `current` (rollback), `description`, `pinned`, `tags`, `visibility`, `owner` |
 | `DELETE /api/artifacts/<id>` | delete the page and every version |
@@ -129,12 +134,79 @@ shows the title, favicon, description, age, visibility, "v*current* of
 *count*", and the page's tags as chips. An admin also sees each page's owner
 when it is not them.
 
-The filter box narrows the rows on the current page as you type. **Enter**
-searches everything on the server (`?q=`, a case-insensitive substring of the
-title, description, id and tags, 100 characters max). `?tag=<tag>` and
-`?session=<id>` filter the same way; a tag chip in the viewer links to its
-filter, and an active filter shows above the list with a *clear* link. A
-filter that matches nothing says so instead of pretending the store is empty.
+The search box narrows the rows on the current page as you type. **Enter**
+(or the *Search* button) searches every page you may open on the server:
+its title, description, tags **and the text of the page itself**. A result
+shows a few lines of the page around the first match, with the matched words
+marked. *Filters* opens visibility, tag, a date range and the order (best
+match first, or newest first). `?tag=<tag>` and `?session=<id>` filter the
+same way; a tag chip in the viewer links to its filter, and the active
+filters show above the list with a *clear* link. A search that matches
+nothing says so, and keeps the search box. The rules are in *Search* below.
+
+## Search
+
+One search, three ways in, all on the origin and port the gallery already
+uses (there is no second service and no new `tailscale serve` mount):
+
+| Where | How |
+|---|---|
+| the gallery | the search box on `/` (`?q=…`), with *Filters* |
+| the rig's shell | `./scripts/artifact.sh search <words>…` |
+| the model | `list_artifacts(query="…")` |
+
+**What is searched.** For every page: the title, description, tags, and the
+*visible text of the version the page currently serves* (what a bare
+`/a/<id>` shows; after a rollback, that version's text). Scripts, styles and
+comments are not text; a `<script type="application/json">` data block is,
+because a page that follows the authoring rules bakes its data in. The first
+4 MB of a page are read and 200,000 characters of text are kept. Older
+versions and supporting files are not searched.
+
+**How a query reads.** Words are ANDed. A word matches as a prefix (`bench`
+finds `benchmarks`), ignoring case and accents (`cafe` finds `café`). A
+`"quoted phrase"` matches exactly those words in that order. A piece of an
+id, title, description or tag still matches as a plain substring, as `q`
+always did. Nothing you type is query syntax: every word is quoted before it
+reaches the index. 200 characters, 12 words.
+
+**Filters.** `visibility` (`private` or `tailnet`), `tag`, `session`,
+`since` and `until` (`YYYY-MM-DD`, on the last update), `owner` (an admin
+may name anyone; everyone else only themselves), and `sort`: `relevance`
+puts the best match first (a hit in the title outweighs a hit in the text
+ten to one), `recent` the newest. The gallery and the CLI default to
+relevance when there is a query; the JSON API defaults to `recent`, as
+before.
+
+**Who finds what.** Exactly what the gallery lists for that caller, and no
+more: your own pages, pages shared with the tailnet, and everything for an
+admin. A page you may not open contributes no row, no title, no snippet and
+no count. The model's tool never gets the admin view.
+
+**The index.** Listings and search read a SQLite index at
+`<store>/.index/artifacts.sqlite3` (mode 0600, in a 0700 directory). It is a
+cache of the store, never the authority:
+
+- every publish, rollback, share, tag, pin, chown and delete updates it
+  before the call returns, in whichever process made the change;
+- a change made some other way (a restore, a hand edit, a long-running
+  process started before the upgrade) is found by comparing each
+  `meta.json` with what the index recorded, at most every 5 seconds per
+  process (`OPENBEAST_ARTIFACT_INDEX_RECONCILE_S`);
+- **every row is re-read from `meta.json` and re-checked for visibility
+  before it is returned**, so an index that is behind can make a result
+  late, and cannot show you a page you may not open;
+- deleting `.index/` is always safe. The next start rebuilds it, and so does
+  `./scripts/artifact.sh reindex` (`--full` re-reads every page).
+
+When this Python's SQLite has FTS5 (every build this project ships on does;
+`artifact.sh reindex` prints the engine) search uses it. Without FTS5 the
+same text is searched by a substring scan: slower (about 75 ms a query at
+10,000 pages against 15 ms), no ranking, no prefix or accent folding, same
+visibility rules. With no `sqlite3` module at all, or with
+`OPENBEAST_ARTIFACT_INDEX=off`, listings walk the store as they did before
+and a search matches titles, descriptions, tags and ids only; the answer's
+`search` field is then `metadata`, and the gallery and the CLI say so.
 
 ## Visibility
 
@@ -236,6 +308,10 @@ write credential to every uid on the box.
 ```bash
 ./scripts/artifact.sh publish <file.html> [options]
 ./scripts/artifact.sh list [--json] [--limit N | --all] [--session ID] [--tag T]
+./scripts/artifact.sh search <words>... [--json] [--limit N] [--tag T]
+                             [--visibility private|tailnet] [--owner LOGIN]
+                             [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--recent]
+./scripts/artifact.sh reindex [--full]           # rebuild the search index
 ./scripts/artifact.sh show <id>
 ./scripts/artifact.sh versions <id>
 ./scripts/artifact.sh rollback <id> <n>
@@ -250,7 +326,10 @@ write credential to every uid on the box.
 The CLI acts as the rig, so it can manage every page (it is an admin). `list`
 shows 25 rows by default and says "Showing 25 of N" when there are more;
 `--all` lists everything, `--session` and `--tag` filter, `--json` gives the
-API's answer. `show <id> [--json]` prints one page's meta. `tag` replaces the
+API's answer. `search` prints, for each hit, the title, the URL, the id line
+and the text around the match (see *Search*); it searches every page, because
+the CLI is an admin. `reindex` reconciles the search index with the store and
+prints what it did. `show <id> [--json]` prints one page's meta. `tag` replaces the
 page's tags with the ones given (none clears them). `chown`, `prune` and
 `remove` are covered below. When `OPENBEAST_SESSION_ID` is set, `publish`
 stamps it as the version's source session (see *Where a page came from*).
@@ -266,6 +345,11 @@ stamps it as the version's source session (see *Where a page came from*).
 | `--label "…"` | a few words naming this version in the picker |
 | `--file published=source` | add a supporting file (repeatable) — `--file app.js=dist/app.js` publishes at `app.js` next to the page |
 | `--visibility tailnet` | publish straight to tailnet-visible (default `private`). **Creation only**: a republish keeps the page's visibility, and `publish` prints the effective one (and a warning if you asked for another) |
+
+Titles (200 characters), descriptions (1000) and version labels (120) are
+stored as one line of text: line breaks become spaces, and control
+characters and the Unicode direction overrides are removed, at publish and
+again wherever an older record is shown.
 
 Caps, enforced at publish and mirroring what Claude Code's artifacts accept:
 **16 MB** for the page or any text file, **15 MB** per binary file, **255**
@@ -316,9 +400,11 @@ publish_artifact(path, title="", description="", favicon="",
     → 'Published "Weekly numbers" → https://beast:8446/a/<id> (v3, id <id>, visibility private)'
     #   plus a NOTE: line when the page will not open where you expect
 
-list_artifacts(limit=25)
+list_artifacts(limit=25, query="")
     → one line per artifact: title, url, versions, visibility, updated
     #   never the admin view: other owners' private pages are not listed
+    #   query="words": full-text search instead (see Search), best match
+    #   first, with a `text:` line from the page under each hit
 ```
 
 - `path` is a file the model already wrote with `write_file`, and it must be
@@ -619,7 +705,23 @@ sandbox instead — stricter on storage (there is none), identical on network.
 - The artifact store is `0700` under `$OPENBEAST_FILES_DIR/artifacts/`,
   alongside the per-user file shards rather than inside them. `meta.json` is
   written atomically (mkstemp + rename) so a crash mid-publish cannot leave a
-  half-parsed artifact.
+  half-parsed artifact, and a version's files and directory entries are
+  synced before `meta.json` names it. A delete renames the page into
+  `<store>/.trash/` first and removes it from there, so a page is there or
+  gone, never half; a start finishes any delete a crash interrupted.
+- **Search results are our markup around their text.** A snippet is lifted
+  out of a model-authored page and shown on the gallery's origin, so it is
+  escaped character for character; the only tags in it are the `<mark>`s the
+  server writes. The API, the CLI and the tool hand it over as plain text.
+- **A write must declare its length.** A `POST`/`PATCH` with
+  `Transfer-Encoding: chunked` and no `Content-Length` is refused before
+  its body is read (411 for the rig, the flat 404 for anyone else): the size
+  gate compares `Content-Length`, and an unmeasured body was read to the end.
+- **Raw pages and files carry an `ETag`** and answer `304` to a matching
+  `If-None-Match`, after the same read gates as a `200` and with the same
+  policy headers; text is sent gzip-compressed to a client that accepts it.
+- **An owner's login is shown to admins and to that owner.** The JSON API
+  used to give every operator the login behind each shared page.
 - Content types on supporting files come from the **published** extension, and
   `nosniff` stops a browser from guessing otherwise.
 - `Tailscale-User-Login` is forgeable by a process already on the rig while
@@ -808,6 +910,10 @@ the first.
 |---|---|
 | `artifact.sh` says the server is unreachable | `BEAST_ARTIFACT` is not `true`, or the stack was not restarted after setting it. `./start.sh --status` |
 | **404 on everything** from a phone, while the rig works | Your tailnet login is not in `ARTIFACT_OPERATORS`. This is the intended answer for an unlisted login — it is not a bug, and it is not 403 |
+| A search says "titles, descriptions and tags only" | The index is not ready: it is still being built after an upgrade (seconds; about 7 s at 10,000 pages), or this Python has no `sqlite3`. `./scripts/artifact.sh reindex` builds it now and prints the engine |
+| A page published a moment ago is missing from a search | It was written by something other than this code (a restore, a process started before the upgrade). It appears within 5 seconds; `./scripts/artifact.sh reindex` does it at once |
+| A word that is on the page is not found | Only the version the page currently serves is searched, only its visible text, and only the first 200,000 characters of it. Text drawn by a script at run time is not in the file |
+| `artifact.sh publish` fails with **411** | The request had no `Content-Length`. The CLI always sends one; a hand-built client must too |
 | The gallery on your phone is empty, but `artifact.sh list` is not | No operator is configured, so the rig's private pages open for nobody. Set `ARTIFACT_OPERATORS=you@example.com` and restart; the rig's pages (old `local` ones included) then open for you |
 | 404 on someone else's link | That artifact is `private`. Its owner runs `artifact.sh visibility <id> tailnet` |
 | **502** from `https://beast:8446` | The port is published but nothing is listening — you ran `--publish-artifact` without turning `BEAST_ARTIFACT` on, or the server died. Same trap as `--publish-slot` and the dashboard extension ([BEAST_SLOT.md](BEAST_SLOT.md)) |
@@ -838,7 +944,8 @@ notifications, runtime capabilities inside pages (shared storage, viewer
 identity, asking the model), a general download route for arbitrary shard
 files, and `localStorage` inside artifacts.
 
-Not built yet: a Markdown publish lane, a `publish-a-page` skill (it
+Not built yet: search over older versions and over supporting files (only
+the served version's page text is indexed), a Markdown publish lane, a `publish-a-page` skill (it
 regenerates the WebUI skill menu in `system-prompt-tools.md`), remote *publish* (a device key can manage
 pages, not create them), a store-wide byte quota, and turning a comment on an
 artifact into a steer.
