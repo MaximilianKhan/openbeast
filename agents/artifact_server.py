@@ -135,6 +135,7 @@ from __future__ import annotations
 import base64
 import binascii
 import errno
+import gzip
 import hashlib
 import hmac
 import html as _html
@@ -231,6 +232,16 @@ def _max_body_bytes() -> int:
 
 MAX_LIST_LIMIT = 200          # D12: limit=0 must not mean "scan everything"
 MAX_QUERY_CHARS = 200         # a search box, not a document
+
+# Compression (review 2026-11-29). `tailscale serve` passes bytes through as
+# they are, and a phone on a relayed tailnet link was downloading every page
+# uncompressed. Text only, never a Range answer, and small bodies are left
+# alone. The big ones get the fast level: this runs in the request thread.
+GZIP_MIN_BYTES = 1024
+GZIP_FAST_OVER = 4 * 1024 * 1024
+_GZIP_TYPES = ("text/", "application/json", "application/javascript",
+               "application/xml", "application/xhtml+xml", "image/svg+xml",
+               "application/manifest+json")
 
 # The four reasons this server refuses a request, and the ONLY values that
 # ever reach a metric label or the audit budget's keys (R5). They are set from
@@ -1822,26 +1833,74 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     # --- raw ----------------------------------------------------------------
 
+    def _not_modified(request: Request, etag: str):
+        """A 304 when the browser already holds this exact body, else None.
+
+        Versions are immutable, so a validator is all a repeat view needs:
+        before this every view past the 60 s freshness window downloaded the
+        whole page again, up to 16 MB of it (review 2026-11-29). The 304
+        carries the same policy headers as the 200 — a browser refreshes the
+        stored response's headers from it — and it is reached only AFTER the
+        read gates above it, like every other answer."""
+        raw = request.headers.get("if-none-match") if request else None
+        if not raw or not etag:
+            return None
+        bare = etag.strip('"')
+        for cand in raw.split(","):
+            cand = cand.strip()
+            if cand.startswith("W/"):
+                cand = cand[2:]
+            cand = cand.strip('"')
+            if cand == "*" or cand in (bare, bare + "-gz"):
+                return Response(status_code=304,
+                                headers=dict(RAW_HEADERS, ETag=etag))
+        return None
+
+    def _accepts_gzip(request: Request) -> bool:
+        for part in (request.headers.get("accept-encoding") or "").split(","):
+            name, _, params = part.strip().partition(";")
+            if name.strip().lower() in ("gzip", "x-gzip", "*"):
+                return params.replace(" ", "").lower() not in ("q=0", "q=0.0")
+        return False
+
     def _raw_response(data: bytes, ctype: str, request: Request | None = None,
-                      ranged: bool = False) -> Response:
+                      etag: str = "", ranges: bool = False) -> Response:
+        """The whole body of a raw page or file: policy headers, the
+        validator, and gzip for text when the client takes it."""
         headers = dict(RAW_HEADERS)
-        if ranged:
+        if ranges:
             # browser-9: media (<video src="demo.mp4">) needs byte ranges —
             # WebKit on iOS will not play a source without 206, and no
-            # browser can seek without them. ONE range; anything fancier is
-            # answered with the whole body, which is always correct.
+            # browser can seek without them. raw_file answers the ranges.
             headers["Accept-Ranges"] = "bytes"
-            rng = _parse_range(request.headers.get("range") if request
-                               else None, len(data))
-            if rng == "unsatisfiable":
-                headers["Content-Range"] = f"bytes */{len(data)}"
-                return Response(status_code=416, headers=headers)
-            if rng is not None:
-                start, end = rng
-                headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
-                return Response(content=data[start:end + 1], status_code=206,
-                                media_type=ctype, headers=headers)
+        compressible = ctype.startswith(_GZIP_TYPES) \
+            and len(data) >= GZIP_MIN_BYTES
+        if compressible:
+            headers["Vary"] = "Accept-Encoding"
+            if request is not None and request.method != "HEAD" \
+                    and _accepts_gzip(request):
+                data = gzip.compress(
+                    data, compresslevel=1 if len(data) > GZIP_FAST_OVER else 5,
+                    mtime=0)
+                headers["Content-Encoding"] = "gzip"
+                # A different representation needs a different validator.
+                etag = etag[:-1] + '-gz"' if etag else etag
+        if etag:
+            headers["ETag"] = etag
         return Response(content=data, media_type=ctype, headers=headers)
+
+    def _page_etag(meta, version: int, theme: str) -> str:
+        """A validator for a served PAGE that needs no read of it: the
+        version's recorded sha256 (versions are immutable), the theme stamp,
+        and a fingerprint of the serve-time skeleton, so changing the
+        skeleton invalidates every cached page. "" when the record carries no
+        usable hash — that page is simply served whole."""
+        sha = _version_entries(meta).get(version, {}).get("sha256")
+        if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
+            return ""
+        digest = hashlib.sha256(
+            f"{sha}|{theme}|{_SKELETON_REV}".encode()).hexdigest()[:32]
+        return f'"{digest}"'
 
     # GET + HEAD: `curl -I` and any probe that only wants the headers must
     # see the policy, not a 405.
@@ -1850,16 +1909,20 @@ def create_app(local_token: str | None = None) -> FastAPI:
         viewer = viewer_of(request)
         meta = visible_meta(artifact_id, viewer, is_admin(request))
         version = _version_or_current(meta, n, artifact_id)
+        theme = theme if theme in ("dark", "light") else ""
+        etag = _page_etag(meta, version, theme)
+        fresh = _not_modified(request, etag)
+        if fresh is not None:
+            request.state.extra = {"bytes": 0}
+            return fresh
         try:
             data, _ = store.read_file(_meta_id(meta, artifact_id), version,
                                       "index.html")
         except store.ArtifactError:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
-        html = store.wrap_skeleton(
-            data, theme=theme if theme in ("dark", "light") else None,
-            link_guard=True)
-        return _raw_response(html, "text/html; charset=utf-8")
+        html = store.wrap_skeleton(data, theme=theme or None, link_guard=True)
+        return _raw_response(html, "text/html; charset=utf-8", request, etag)
 
     # --- raw, under the capability path --------------------------------------
     # Registered BEFORE the catch-all file route below, which would otherwise
@@ -1914,12 +1977,19 @@ def create_app(local_token: str | None = None) -> FastAPI:
         try:
             # A Range reads ONLY its bytes: slicing a whole-file read cost a
             # full 15 MB read per media range request (review, spark-scale).
-            size = store.file_size(mid, version, path)
+            size, mtime_ns = store.file_stat(mid, version, path)
+            # Immutable once published, so size + mtime identify the bytes
+            # and a revalidation costs one stat, not a read.
+            etag = f'"{size:x}-{mtime_ns:x}"'
+            fresh = _not_modified(request, etag)
+            if fresh is not None:
+                request.state.extra = {"bytes": 0}
+                return fresh
             rng = _parse_range(request.headers.get("range"), size)
             if isinstance(rng, tuple):
                 data, ctype = store.read_file(mid, version, path, span=rng)
                 headers = dict(RAW_HEADERS, **{
-                    "Accept-Ranges": "bytes",
+                    "Accept-Ranges": "bytes", "ETag": etag,
                     "Content-Range": f"bytes {rng[0]}-{rng[1]}/{size}"})
                 request.state.extra = {"bytes": len(data)}
                 return Response(content=data, status_code=206,
@@ -1933,7 +2003,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
         except store.ArtifactError:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
-        return _raw_response(data, ctype, request, ranged=True)
+        return _raw_response(data, ctype, request, etag, ranges=True)
 
     # --- api ----------------------------------------------------------------
 
@@ -2386,6 +2456,15 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     app.state.sweep = sweep
     return app
+
+
+# What wrap_skeleton() adds around a stored page, fingerprinted: part of every
+# page ETag, so an edit to the skeleton or the link guard invalidates what
+# browsers cached without anyone remembering to bump a number.
+_SKELETON_REV = hashlib.sha256(
+    store.wrap_skeleton(b"<p>x</p>", link_guard=True)
+    + store.wrap_skeleton(b"<html><body>x</body></html>", theme="dark",
+                          link_guard=True)).hexdigest()[:16]
 
 
 def _start_index_thread() -> threading.Thread:

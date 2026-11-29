@@ -1854,6 +1854,14 @@ def read_file(artifact_id, version: int, path="index.html", *,
 def file_size(artifact_id, version: int, path="index.html") -> int:
     """The byte size of one file of one version, resolved and validated
     exactly as read_file() does — what a Range answer is computed against."""
+    return file_stat(artifact_id, version, path)[0]
+
+
+def file_stat(artifact_id, version: int, path="index.html") -> tuple:
+    """(size, mtime_ns) of one file of one version, resolved and validated
+    as read_file() does. A version is immutable once published, so the pair
+    identifies its bytes: it is what the server's ETag is made of, and what
+    lets a revalidation answer 304 from one stat instead of a read."""
     target, _, rel, n = _file_target(artifact_id, version, path)
     try:
         st = os.stat(target)
@@ -1863,7 +1871,7 @@ def file_size(artifact_id, version: int, path="index.html") -> int:
         raise ArtifactError(f"unreadable file: {e}")
     if not _stat.S_ISREG(st.st_mode):
         raise ArtifactError(f"no such file in v{n}: {rel}")
-    return st.st_size
+    return st.st_size, st.st_mtime_ns
 
 
 def _file_target(artifact_id, version, path):

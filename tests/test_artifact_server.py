@@ -2833,3 +2833,100 @@ def test_owner_is_shown_to_admins_and_to_the_owner_only(make_client):
                  headers=MAX).json()["total"] == 1
     assert c.get("/api/artifacts?owner=Kid@Example.com",
                  headers=KID).json()["total"] == 1
+
+
+IDENT = {"Accept-Encoding": "identity"}
+
+
+def test_raw_pages_and_files_revalidate_instead_of_resending(make_client,
+                                                             monkeypatch):
+    """P2. No validator at all: every view past the 60 s freshness window
+    downloaded the whole page again. Versions are immutable, so a 304 is
+    always right — and it must carry the policy, and stay behind the gate."""
+    c = make_client("max@example.com,kid@example.com")
+    a = publish(c, headers=local(c, MAX), html="<title>T</title>" + "y" * 5000,
+                files={"app.js": "let x = 1;" * 300, "pic.bin": {"b64": "AAEC"}})
+    url = f"/raw/{a['id']}/v/1/"
+    r = c.get(url, headers=dict(MAX, **IDENT))
+    etag = r.headers["etag"]
+    assert r.status_code == 200 and etag.startswith('"') and len(r.content) > 5000
+    again = c.get(url, headers=dict(MAX, **IDENT, **{"If-None-Match": etag}))
+    assert again.status_code == 304 and again.content == b""
+    assert again.headers["content-security-policy"] == EXPECTED_RAW_CSP
+    assert again.headers["etag"] == etag
+    assert again.headers["cross-origin-resource-policy"] == "same-origin"
+    # a validator is not a credential: someone who may not read it gets the
+    # flat 404 whatever they send
+    r = c.get(url, headers=dict(KID, **{"If-None-Match": etag}))
+    assert r.status_code == 404 and r.json() == FLAT_404
+    r = c.get(url, headers={"If-None-Match": "*"})
+    assert r.status_code == 404
+    # the themed page is a different representation; so is the next version
+    themed = c.get(url + "?theme=dark", headers=dict(MAX, **IDENT))
+    assert themed.headers["etag"] != etag
+    assert c.get(url + "?theme=dark", headers=dict(
+        MAX, **{"If-None-Match": etag})).status_code == 200
+    publish(c, headers=local(c, MAX), artifact_id=a["id"],
+            html="<title>T</title>" + "z" * 5000)
+    assert c.get(f"/raw/{a['id']}/v/2/", headers=dict(
+        MAX, **{"If-None-Match": etag})).status_code == 200
+    # supporting files: one stat, no read
+    f = c.get(url + "app.js", headers=dict(MAX, **IDENT))
+    fetag = f.headers["etag"]
+    reads = []
+    real = store.read_file
+    with monkeypatch.context() as m:
+        m.setattr(store, "read_file",
+                  lambda *a, **kw: (reads.append(a), real(*a, **kw))[1])
+        r = c.get(url + "app.js", headers=dict(MAX, **{"If-None-Match": fetag}))
+        assert r.status_code == 304 and reads == []
+        r = c.get(url + "app.js", headers=dict(
+            MAX, **{"If-None-Match": f'W/{fetag}, "other"'}))
+        assert r.status_code == 304
+        # the page too: its validator comes from meta, not from the bytes
+        r = c.get(url, headers=dict(MAX, **{"If-None-Match": etag}))
+        assert r.status_code == 304 and reads == []
+    part = c.get(url + "app.js", headers=dict(MAX, **{"Range": "bytes=0-9"}))
+    assert part.status_code == 206 and part.headers["etag"] == fetag
+    assert part.content == b"let x = 1;"
+
+
+def test_text_is_compressed_when_the_client_takes_it(make_client):
+    """P2. `tailscale serve` does not compress, so a phone downloaded every
+    page at full size."""
+    import gzip as _gzip
+    c = make_client("max@example.com")
+    body = "<title>T</title>" + "<p>compressible words here</p>" * 400
+    a = publish(c, headers=local(c, MAX), html=body,
+                files={"data.json": "[" + "1," * 3000 + "1]",
+                       "small.js": "1", "pic.bin": {"b64": "AAEC" * 600}})
+    url = f"/raw/{a['id']}/v/1/"
+    plain = c.get(url, headers=dict(MAX, **IDENT))
+    assert "content-encoding" not in plain.headers
+    assert plain.headers["vary"] == "Accept-Encoding"
+    with c.stream("GET", url, headers=dict(MAX, **{"Accept-Encoding": "gzip"})) as r:
+        raw = b"".join(r.iter_raw())
+        assert r.headers["content-encoding"] == "gzip"
+        assert r.headers["content-security-policy"] == EXPECTED_RAW_CSP
+        gz_etag = r.headers["etag"]
+    assert len(raw) < len(plain.content) // 4
+    assert _gzip.decompress(raw) == plain.content
+    # a different representation has a different validator, and either one
+    # revalidates
+    assert gz_etag != plain.headers["etag"] and gz_etag.endswith('-gz"')
+    for tag in (gz_etag, plain.headers["etag"]):
+        assert c.get(url, headers=dict(MAX, **{"If-None-Match": tag})
+                     ).status_code == 304
+    with c.stream("GET", url + "data.json",
+                  headers=dict(MAX, **{"Accept-Encoding": "br, gzip;q=0.5"})) as r:
+        assert r.headers["content-encoding"] == "gzip"
+        assert _gzip.decompress(b"".join(r.iter_raw())).startswith(b"[1,1,")
+    # not for a refusal of gzip, a small body, a binary, or a byte range
+    for path, hdr in (("", {"Accept-Encoding": "gzip;q=0"}),
+                      ("small.js", {"Accept-Encoding": "gzip"}),
+                      ("pic.bin", {"Accept-Encoding": "gzip"}),
+                      ("data.json", {"Accept-Encoding": "gzip",
+                                     "Range": "bytes=0-4"})):
+        with c.stream("GET", url + path, headers=dict(MAX, **hdr)) as r:
+            assert "content-encoding" not in r.headers, path
+            r.read()
