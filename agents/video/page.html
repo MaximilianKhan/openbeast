@@ -132,7 +132,38 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .job .actions a.btn { border-color: var(--accent); }
 .job .actions button.small { background: transparent; color: var(--fg); transition: background .12s, border-color .12s, color .12s; }
 .job .actions button.small:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.job .line1 button[data-act="delete"] { margin-left: auto; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
+/* A card's own tools, at its corner: put away, or delete. Icons, quiet until wanted. */
+.meta { position: relative; }
+.meta .line1 { padding-right: 72px; min-height: 28px; }
+.tools { position: absolute; top: -5px; right: -6px; display: flex; gap: 2px; }
+.tool { width: 32px; height: 32px; padding: 0; border: 0; background: transparent; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
+.tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool:hover:not(:disabled) { background: var(--hover); color: var(--fg); border: 0; }
+.tool.danger:hover:not(:disabled), .tool.sure { background: var(--bad-soft); color: var(--bad); }
+.tool.sure { width: auto; padding: 0 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ebadge { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 9px; white-space: nowrap; background: var(--accent); color: var(--accent-fg); }
+/* The card, redrawn: one calm column of facts, two tiers of actions. */
+.job { border-radius: 14px; }
+.job .media { min-width: 0; }
+.job .sub { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; margin-top: -3px; }
+.job .words { display: flex; flex-direction: column; gap: 9px; }
+.job .prompt { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; cursor: pointer; }
+.job .prompt.neg { -webkit-line-clamp: 2; color: var(--muted); font-size: 13.5px; }
+.job .prompt.open { display: block; }
+.job .facts { font-size: 11.5px; line-height: 1.6; }
+.job .actions { flex-direction: column; align-items: stretch; gap: 8px; }
+.act-main, .act-more { display: flex; flex-wrap: wrap; align-items: center; }
+.act-main { gap: 8px; } .act-main:empty { display: none; }
+.act-main a.btn, .act-main button.small { padding: 6px 16px !important; font-size: 13px !important; }
+.act-more { gap: 0 2px; margin: 0 -8px; }
+.job .actions .act-more button.small { border: 0; background: transparent; color: var(--muted); padding: 5px 8px; font-weight: 600; border-radius: 6px; }
+.job .actions .act-more button.small:hover:not(:disabled) { background: var(--hover); color: var(--fg); border: 0; }
+.job .actions .act-more select.move { border: 0; margin-left: auto; margin-right: 8px; max-width: 170px; }
+.job .actions .act-more select.move:hover:not(:disabled) { color: var(--fg); }
+.feedhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-left: 2px; margin-bottom: 12px; }
+.feedhead h2 { margin: 0; }
+.archlink { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .12s; }
+.archlink:hover { color: var(--accent); }
 .job .actions button[data-act="cancel"]:hover:not(:disabled), button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
 .nav { display: inline-flex; gap: 2px; align-self: stretch; }
 .nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; padding: 0 12px; display: flex; align-items: center; min-height: 56px;
@@ -305,7 +336,14 @@ html { -webkit-text-size-adjust: 100%; }
   details summary { padding: 10px 0; font-size: 14px; }
   .prow button { flex: 1 1 auto; } .prow #preset-del { flex: 0 0 auto; }
   .job { padding: 12px; gap: 12px; border-radius: 14px; }
-  .job .line1 button[data-act="delete"] { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+  .tool { width: 40px; height: 40px; min-height: 40px; } .tool svg { width: 20px; height: 20px; } .tool.sure { min-height: 40px; font-size: 13px; }
+  .tools { top: -8px; right: -6px; } .meta .line1 { padding-right: 88px; min-height: 30px; }
+  .archlink { padding: 8px 0; font-size: 14px; }
+  .job .prompt { -webkit-line-clamp: 5; } .job .prompt.neg { font-size: 14px; }
+  .act-main a.btn, .act-main button.small { padding: 9px 18px !important; font-size: 14.5px !important; min-height: 42px; flex: 1 1 auto; justify-content: center; text-align: center; }
+  .act-more { margin: 0 -6px; gap: 0 2px; }
+  .job .actions .act-more button.small { min-height: 40px; padding: 8px 10px; font-size: 14px; }
+  .job .actions .act-more select.move { flex: 1 1 100%; width: auto; max-width: none; margin: 4px 6px 0; border: 1px solid var(--line); }
   .job .actions { gap: 8px; }
   .job .actions button.small, .job .actions a.btn { min-height: 40px; padding: 8px 15px; font-size: 14px; display: inline-flex; align-items: center; }
   .job .actions select.move { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; margin-left: 0; min-height: 42px; padding: 6px 30px 6px 14px; }
@@ -348,6 +386,7 @@ html { -webkit-text-size-adjust: 100%; }
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
     <a href="#/content" data-nav="content">Content</a>
+    <a href="#/archive" data-nav="archive">Archive</a>
     <a href="#/catalog" data-nav="catalog">Catalog</a>
     <a href="#/metrics" data-nav="metrics">Metrics</a>
     <a href="#/settings" data-nav="settings">Settings</a>
@@ -480,7 +519,7 @@ html { -webkit-text-size-adjust: 100%; }
     <div style="margin-bottom:18px" id="offline" hidden>
       <div class="msg bad">The engine is not running on the rig. Start it there with <code>scripts/video.sh up</code>. What you already made still plays and downloads.</div>
     </div>
-    <h2 style="padding-left:2px" id="feed-title">Made on the rig</h2>
+    <div class="feedhead"><h2 id="feed-title">Made on the rig</h2><a class="archlink" id="archlink" href="#/archive" hidden></a></div>
     <div class="feedbar">
       <span class="tabs" id="feed-tabs" role="tablist" aria-label="Which results to show">
         <button type="button" role="tab" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
@@ -925,6 +964,11 @@ function moveHtml(j) {
     others.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") +
     (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
+const ICON = {
+  archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
+  restore: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M12 15V4M8 8l4-4 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+};
 // Which model made a result, in words: the file name says it, but not at a glance.
 function modelName(file) {
   const f = String(file || "").split(/[\\/]/).pop().toLowerCase();
@@ -944,15 +988,17 @@ const showEnh = new Map();
 let lastPsig = "";
 function enh(j) {
   const kids = j.enhanced || [];
-  const done = kids.find((k) => k.status === "done"), live = kids.find((k) => k.status === "queued" || k.status === "running");
+  const all = kids.filter((k) => k.status === "done").reverse();            // oldest first: Enhanced 1, Enhanced 2, …
+  const live = kids.find((k) => k.status === "queued" || k.status === "running");
   const bad = kids[0] && (kids[0].status === "failed" || kids[0].status === "cancelled") ? kids[0] : null;   // only when it is the latest try
-  return { done, live, bad, on: !!(done && showEnh.get(j.id)) };
+  const cur = all.find((k) => k.id === showEnh.get(j.id)) || null;           // the enhanced version on show, if one is
+  return { all, done: cur || all[all.length - 1] || null, live, bad, on: !!cur };
 }
 function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind === "image" ? x.image : x.video; }
 function canEnhance(j) { const st = cfg && cfg.enhance && cfg.enhance[j.kind === "image" ? "image" : "video"]; return !!(st && st.ready); }
 function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
-    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) ? 1 : 0) + "|" + (canEnhance(j) ? 1 : 0);
+    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view;
 }
 // A card that is rebuilt (an enhancement arrived, a preset was renamed) shows the same clip
 // at the same moment, still playing if it was.
@@ -971,13 +1017,24 @@ function jobHtml(j) {
   else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first">'
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
-  if (e.done) left += '<div class="vers"><span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="0" aria-selected="' + !e.on + '">Original</button>' +
-    '<button type="button" role="tab" data-act="ver" data-v="1" aria-selected="' + e.on + '">Enhanced</button></span><span class="when">' +
+  if (e.done) left += '<div class="vers"><span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="" aria-selected="' + !e.on + '">Original</button>' +
+    e.all.map((k, i) => '<button type="button" role="tab" data-act="ver" data-v="' + k.id + '" aria-selected="' + (e.on && e.done.id === k.id) + '" title="Enhanced with ' + esc(modelName(k.params.model)) + ", " + ago(k.created) + '">Enhanced' + (e.all.length > 1 ? " " + (i + 1) : "") + "</button>").join("") + '</span><span class="when">' +
     (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" + (e.on ? modelTag(e.done.params.model, " · enhanced") : "") +
     (e.on ? '<button class="small danger" data-act="edel" title="Delete the enhanced version. The original stays">Remove</button>' : "") + "</div>";
-  let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + modelTag(p.model, p.turbo ? " · Turbo" : "") +
-    '<span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
-    (!live || j.status === "queued" ? '<button class="small danger" data-act="delete" title="Delete this result and its files">Delete</button>' : "") + "</div>";
+  // The card. Left: the picture or clip, and the switch between its versions. Right: what it is
+  // (kind, model, enhanced or not) with its tools at the corner; when and how big; the words; the
+  // settings; then what to do with it, the main things as buttons and the rest as quiet links.
+  let h = '<div class="job" data-id="' + j.id + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
+    (j.status !== "done" ? '<span class="pill ' + j.status + '">' + label + "</span>" : "") +
+    '<span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + modelTag(p.model, p.turbo ? " · Turbo" : "") +
+    (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
+    (j.archived ? '<span class="pill">Archived</span>' : "") + "</div>" +
+    '<div class="tools">' +
+    (!live ? (view === "archive"
+      ? '<button class="tool" data-act="archive" title="Bring it back to the results" aria-label="Bring back from the archive">' + ICON.restore + "</button>"
+      : '<button class="tool" data-act="archive" title="Archive: put it away. It leaves the feeds and waits in the Archive; nothing is deleted" aria-label="Archive">' + ICON.archive + "</button>") : "") +
+    (!live || j.status === "queued" ? '<button class="tool danger" data-act="delete" title="Delete this result and its files, for good" aria-label="Delete">' + ICON.trash + "</button>" : "") + "</div>" +
+    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
@@ -985,19 +1042,20 @@ function jobHtml(j) {
     (e.live.status === "running" ? '<div class="bar ebar"><i style="width:' + Math.round((e.live.progress || 0) * 100) + '%"></i></div>' : "") + "</div>";
   else if (e.bad) h += '<div class="msg bad eline"><span>' + (e.bad.status === "cancelled" ? "The enhancement was stopped." : "The enhancement failed: " + esc(e.bad.error || "no reason given")) + '</span><button class="small" data-act="edismiss">Dismiss</button></div>';
   const neg = (p.negative || "").trim();
-  h += '<div class="plabel">Prompt</div><div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
-  if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt">' + esc(neg) + "</div>";
-  h += '<div class="facts">' + p.width + "×" + p.height + (image ? "" : " · " + p.frames + " frames (" + (p.frames / 24).toFixed(1) + " s)") + " · " + p.steps + " steps" + (p.turbo ? " (Turbo)" : "") + " · seed " + p.seed +
-    " · " + esc(p.model) + (p.cfg > 1 ? " · guidance " + p.cfg : "") +
-    (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_last ? " · last frame given" : "")) + "</div>";
-  h += '<div class="actions">';
+  h += '<div class="words"><div class="plabel">Prompt</div><div class="prompt" title="Click to open or close">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
+  if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt neg" title="Click to open or close">' + esc(neg) + "</div>";
+  h += '</div><div class="facts" title="' + esc(p.model) + '">' + p.width + "×" + p.height + (image ? "" : " · " + (p.frames / 24).toFixed(1) + " s (" + p.frames + " frames)") + " · " + p.steps + " steps" + " · seed " + p.seed +
+    (p.cfg > 1 ? " · guidance " + p.cfg : "") +
+    (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_first ? " · from a first frame" : "") + (j.has_last ? " · last frame given" : "")) + "</div>";
+  h += '<div class="actions"><div class="act-main">';
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>' +
     (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
+  if (j.status === "done" && !e.live && canEnhance(j)) h += '<button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger). The original stays, and you can switch between the versions">' + (e.done ? "Enhance again" : "Enhance") + "</button>";
+  h += '</div><div class="act-more">';
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
-  if (j.status === "done" && !e.live && canEnhance(j)) h += '<button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger). The original stays, and you can switch between the two">' + (e.done ? "Enhance again" : "Enhance") + "</button>";
   h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
-  return h + "</div></div></div>";
+  return h + "</div></div></div></div>";
 }
 
 // The feed: everything, or videos or pictures alone, searched by prompt, a page at a time.
@@ -1041,7 +1099,7 @@ function showPager(total, shown) {
 async function refresh() {
   const mine = ++asked;
   let data;
-  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query))).json(); }
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : ""))).json(); }
   catch (e) { if (mine === asked) { clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
@@ -1079,10 +1137,15 @@ async function refresh() {
     for (const gone of have.values()) gone.remove();
     lastPsig = psig;
     box.querySelectorAll(".age").forEach((n) => { const t = ago(+n.dataset.t); if (n.textContent !== t) n.textContent = t; });
-    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
+    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "archive" ? "Nothing is archived. The box at the corner of a result puts it here: out of the way, and not deleted." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
+  // The way to the archive from a feed, with how much is in it; and the way back from it.
+  const al = $("archlink"), away = data.archived || 0;
+  al.hidden = view === "preset" || (view !== "archive" && !away);
+  al.href = view === "archive" ? "#/content" : "#/archive";
+  al.textContent = view === "archive" ? "\u2190 Back to the results" : "Archive \u00b7 " + away;
   const key = total + ":" + (data.counts ? data.counts.video + ":" + data.counts.image : "") + ":" + (data.active || 0);
   if (key !== statsKey) { statsKey = key; loadStats(); }       // something finished, started or went: count again
   if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
@@ -1094,8 +1157,8 @@ async function refresh() {
 }
 
 // A call that changes something: "" when it worked, or why it did not.
-async function ask(url, method) {
-  try { const r = await fetch(url, { method }); if (r.ok) return ""; let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return d; }
+async function ask(url, method, body) {
+  try { const r = await fetch(url, body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method }); if (r.ok) return ""; let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return d; }
   catch (_) { return "Could not reach the rig. Nothing was changed."; }
 }
 function cardNote(card, text) {
@@ -1124,12 +1187,19 @@ $("jobs").onclick = async (e) => {
   if (act === "ver") {
     // Original or enhanced, in place: a clip keeps its position and goes on playing.
     const v = card.querySelector("video"), at = v ? v.currentTime : 0, playing = v && !v.paused;
-    showEnh.set(id, btn.dataset.v === "1");
+    showEnh.set(id, btn.dataset.v);
     const t = document.createElement("div"); t.innerHTML = jobHtml(card._job);
     const node = t.firstChild; node._job = card._job; node.dataset.state = cardState(card._job, lastPsig); card.replaceWith(node);
     const nv = node.querySelector("video");
     if (nv && at > 0.15) nv.addEventListener("loadedmetadata", () => { nv.currentTime = Math.min(at, nv.duration || at); if (playing) nv.play().catch(() => {}); }, { once: true });
-    const again = node.querySelector('[data-act="ver"][data-v="' + btn.dataset.v + '"]'); if (again) again.focus({ preventScroll: true });
+    const again = [...node.querySelectorAll('[data-act="ver"]')].find((b) => b.dataset.v === btn.dataset.v); if (again) again.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "archive") {
+    btn.disabled = true;
+    const why = await ask("api/jobs/" + id + "/archive", "PUT", { archived: view !== "archive" });
+    if (why) { btn.disabled = false; return cardNote(card, why); }
+    known = ""; refresh(); loadPresets();
     return;
   }
   if (act === "enhance" || act === "estop" || act === "edel" || act === "edismiss") {
@@ -1210,10 +1280,11 @@ $("jobs").onclick = async (e) => {
     return;
   }
   if (act === "delete") {
-    if (prefs.confirm_delete && btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
+    const calm = () => { btn.dataset.sure = ""; btn.classList.remove("sure"); btn.innerHTML = ICON.trash; };
+    if (prefs.confirm_delete && btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.classList.add("sure"); btn.textContent = "Delete for good?"; setTimeout(() => { if (btn.dataset.sure === "1") calm(); }, 4000); return; }
     btn.disabled = true;
     const why = await ask("api/jobs/" + id, "DELETE");
-    if (why) { btn.disabled = false; btn.dataset.sure = ""; btn.textContent = "Delete"; return cardNote(card, why); }
+    if (why) { btn.disabled = false; calm(); return cardNote(card, why); }
   } else if (act === "cancel") {
     btn.disabled = true;
     const why = await ask("api/jobs/" + id + "/cancel", "POST");
@@ -1226,11 +1297,11 @@ $("jobs").onclick = async (e) => {
 function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
 function route() {
   const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
-  const next = where === "metrics" || where === "settings" || where === "content" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  const next = where === "metrics" || where === "settings" || where === "content" || where === "archive" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && routed) return;
   routed = true; view = next; openPreset = id;
-  const feedView = view === "create" || view === "preset" || view === "content";
-  $("work").classList.toggle("solo", view === "content");
+  const feedView = view === "create" || view === "preset" || view === "content" || view === "archive";
+  $("work").classList.toggle("solo", view === "content" || view === "archive");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
   document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.nav === (view === "preset" ? "catalog" : view)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
@@ -1319,7 +1390,7 @@ $("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version"
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
 const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed"];
-function feedTitle() { $("feed-title").textContent = view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
+function feedTitle() { $("feed-title").textContent = view === "archive" ? "Archive" : view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
 function stamp(t) { return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "date unknown"; }
 async function loadVersions() {
   const id = openPreset;
@@ -1501,7 +1572,7 @@ setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 
 document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
 function showTabs() {
   $("totop").classList.toggle("show", window.scrollY > 700 && view !== "settings");
-  const on = view === "preset" ? "catalog" : view;
+  const on = view === "preset" ? "catalog" : view === "archive" ? "content" : view;
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 window.addEventListener("scroll", showTabs, { passive: true });

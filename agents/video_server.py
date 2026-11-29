@@ -463,7 +463,7 @@ class Store:
                                             key=lambda j: (_num(j.get("created")) or 0.0, j["id"]))]
 
     def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0,
-             enhancements: bool = False) -> list[dict]:
+             enhancements: bool = False, archived: bool = False) -> list[dict]:
         """Jobs of one kind ("" for both), made with one preset ("" for any),
         whose prompt or negative prompt holds every word of q, in any order and
         any case. Newest first."""
@@ -472,6 +472,8 @@ class Store:
         for job in self.all():
             if job.get("enhances") and not enhancements:
                 continue                           # shown on the original's card, not as a result
+            if bool(job.get("archived")) != archived:
+                continue                           # the archive is its own list, and nothing else's
             if kind and job_kind(job) != kind:
                 continue
             if preset and job.get("preset") != preset:
@@ -661,7 +663,8 @@ def public(job: dict) -> dict:
     """What the page sees of a job."""
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
-                                    "has_last", "bytes", "preset", "preset_version", "enhances")}
+                                    "has_last", "bytes", "preset", "preset_version", "enhances",
+                                    "archived")}
     out["kind"] = job_kind(job)
     for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
@@ -787,6 +790,7 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     last = 0.0
     recent = 0
     enhanced = {k: {"n": 0, "bytes": 0, "times": {}} for k in kinds}
+    put_away = {"n": 0, "bytes": 0}                 # archived results: still counted, shown apart
     for j in jobs:
         k, p = job_kind(j), j["params"]
         size = store.size(j)
@@ -806,6 +810,9 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
             continue
         storage[k]["jobs"] += 1
         counts[k][j["status"]] = counts[k].get(j["status"], 0) + 1
+        if j.get("archived"):
+            put_away["n"] += 1
+            put_away["bytes"] += size["made"] + size["rest"]
         if j["status"] != "done" or t is None or t <= 0:
             continue
         steps, frames = _num(p.get("steps")), _num(p.get("frames")) if k == "video" else None
@@ -909,6 +916,7 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         "images": rows("image"),
         "videos": rows("video"),
         "switch": {k: switch_cost(k) for k in kinds},
+        "archived": put_away,
         "enhanced": {k: {"n": enhanced[k]["n"], "bytes": enhanced[k]["bytes"],
                          "rows": sorted((dict(_spread(times), frames=f,
                                               seconds=round(f / wf.FPS, 1) if f else None)
@@ -1373,7 +1381,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/jobs")
     def jobs(kind: str = "", q: str = "", preset: str = "", version: int = 0,
-             offset: int = 0, limit: int = 0):
+             offset: int = 0, limit: int = 0, archived: int = 0):
         """One feed: kind is "video", "image" or empty for both, preset keeps
         the jobs made with that preset (version narrows it to one version of it), q searches the prompt and the negative
         prompt, limit (0 for all) and offset page it."""
@@ -1382,7 +1390,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         every = store.all()
         if preset and not PRESET_ID_RE.match(preset):
             raise HTTPException(400, "no such preset")
-        found = store.find(kind, q[:200], preset, version if preset else 0)
+        found = store.find(kind, q[:200], preset, version if preset else 0, archived=bool(archived))
         total = len(found)
         limit = max(0, min(limit, 200))
         offset = max(0, offset)
@@ -1392,12 +1400,16 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             found = found[offset:offset + limit]
         else:
             offset = 0
-        counts = {"video": 0, "image": 0}
+        counts = {"video": 0, "image": 0}          # of the list asked for: the results, or the archive
+        put_away = 0
         for j in every:
-            if not j.get("enhances"):
+            if j.get("enhances"):
+                continue
+            put_away += bool(j.get("archived"))
+            if bool(j.get("archived")) == bool(archived):
                 counts[job_kind(j)] += 1
         return {"jobs": with_enhanced(found, every), "total": total, "offset": offset,
-                "limit": limit, "counts": counts,
+                "limit": limit, "counts": counts, "archived": put_away,
                 "waiting": sum(1 for j in every if j.get("status") == "queued"),
                 "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
 
@@ -1462,7 +1474,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         newest: dict[str, dict] = {}
         for j in store.all():                                  # newest first
             pid = j.get("preset")
-            if pid and j.get("status") == "done" and not j.get("enhances"):   # made means a finished result
+            if pid and j.get("status") == "done" and not j.get("enhances") and not j.get("archived"):   # made means a finished result on show
                 made[pid] = made.get(pid, 0) + 1
                 if pid not in newest:
                     newest[pid] = public(j)
@@ -1479,7 +1491,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         made: dict[str, int] = {}
         for j in store.all():
             if (j.get("preset") == preset_id and j.get("preset_version") and j.get("status") == "done"
-                    and not j.get("enhances")):
+                    and not j.get("enhances") and not j.get("archived")):
                 key = str(j["preset_version"])
                 made[key] = made.get(key, 0) + 1
         return dict(one, made_by_version=made)
@@ -1591,6 +1603,24 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             store.save(job)
         worker.wake.set()
         return JSONResponse(public(job), status_code=201)
+
+    @app.put("/api/jobs/{job_id}/archive")
+    def archive(job_id: str, body=Body(...)):
+        """Put a result away, or bring it back: {"archived": true} or false. An
+        archived result leaves the feeds, the counts and its preset's results,
+        and shows in the archive alone. Nothing of it is deleted."""
+        if not isinstance(body, dict) or not isinstance(body.get("archived"), bool):
+            raise HTTPException(400, 'say which: {"archived": true} or {"archived": false}')
+        with store.lock:
+            j = store.load(job_id)
+            if j is None:
+                raise HTTPException(404, "no such job")
+            if j.get("enhances"):
+                raise HTTPException(400, "an enhanced version goes where its original goes")
+            if j.get("status") in ("queued", "running") and body["archived"]:
+                raise HTTPException(409, "this is not finished yet; stop it or let it finish first")
+            out = store.update(job_id, archived=time.time() if body["archived"] else None)
+        return with_enhanced([out], store.all())[0]
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str):

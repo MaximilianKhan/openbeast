@@ -1401,3 +1401,47 @@ def test_a_card_names_the_model_that_made_it():
                                     capture_output=True, text=True, check=True).stdout)
     assert got == ["Sulphur-3", "Sulphur-3 raw", "Qwen-Image 2.1 Omni", "Qwen-Image 2.1 Omni", "LTX-2.5 uncensored v1.1", "LTX-2.5",
                    "something_else", ""]
+
+
+def test_a_result_is_archived_out_of_sight_and_brought_back(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {"prompt": "rain"}}).json()
+    a = _wait(client, _post(client, {"prompt": "rain", "seconds": 1, "preset": one["id"]}).json()["id"], {"done"})
+    b = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    put = client.put(f"/api/jobs/{a['id']}/archive", json={"archived": True})
+    assert put.status_code == 200 and put.json()["archived"] and put.json()["enhanced"][0]["id"] == kid["id"]
+    feed = client.get("/api/jobs?limit=10").json()
+    assert [j["id"] for j in feed["jobs"]] == [b["id"]] and feed["counts"] == {"video": 0, "image": 1} and feed["archived"] == 1
+    assert client.get("/api/jobs?q=rain").json()["total"] == 0 and client.get(f"/api/jobs?preset={one['id']}").json()["total"] == 0
+    assert client.get("/api/presets").json()["presets"][0]["made"] == 0
+    away = client.get("/api/jobs?archived=1&limit=10").json()
+    assert [j["id"] for j in away["jobs"]] == [a["id"]] and away["counts"] == {"video": 1, "image": 0}
+    assert away["jobs"][0]["enhanced"][0]["id"] == kid["id"]                    # its enhanced version goes with it
+    assert client.get("/api/jobs?archived=1&kind=image").json()["total"] == 0 and client.get("/api/jobs?archived=1&q=rain").json()["total"] == 1
+    for f in ("clip.mp4", "job.json"):
+        assert (tmp_path / "jobs" / a["id"] / f).is_file()                      # nothing was deleted
+    stats = client.get("/api/stats").json()
+    assert stats["archived"]["n"] == 1 and stats["archived"]["bytes"] > 0 and stats["counts"]["video"]["total"] == 1
+    assert json.loads((tmp_path / "jobs" / a["id"] / "job.json").read_text())["archived"]
+    back = client.put(f"/api/jobs/{a['id']}/archive", json={"archived": False}).json()
+    assert back["archived"] is None and client.get("/api/jobs").json()["total"] == 2
+    assert client.get("/api/presets").json()["presets"][0]["made"] == 1
+    # refusals
+    for body in ({}, {"archived": 1}, [], {"archived": "yes"}):
+        assert client.put(f"/api/jobs/{a['id']}/archive", json=body).status_code == 400, body
+    assert client.put(f"/api/jobs/{kid['id']}/archive", json={"archived": True}).status_code == 400
+    assert client.put("/api/jobs/20260101-000000-abcdef/archive", json={"archived": True}).status_code == 404
+    engine.hang = True
+    live = _post(client, {"prompt": "long", "seconds": 1}).json()
+    assert client.put(f"/api/jobs/{live['id']}/archive", json={"archived": True}).status_code == 409
+    # an archived result can still be deleted, with its enhanced version
+    client.put(f"/api/jobs/{a['id']}/archive", json={"archived": True})
+    assert client.delete(f"/api/jobs/{a['id']}").status_code == 200 and not (tmp_path / "jobs" / kid["id"]).exists()
+
+
+def test_the_page_has_an_archive_and_tools_on_each_card():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('href="#/archive"', 'data-act="archive"', '"/archive"', "&archived=1", 'class="tools"', "ebadge"):
+        assert part in page, part
