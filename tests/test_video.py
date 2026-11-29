@@ -865,3 +865,14 @@ def test_the_page_can_move_a_result_and_warns_when_the_prompt_leaves_the_preset(
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ("data-move", '"/preset"', "function strayed()", "will not be filed under it"):
         assert part in page, part
+
+
+def test_the_page_is_built_for_a_phone_and_long_lists():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ("viewport-fit=cover", 'id="totop"', "data-top", 'id="pager-top"', 'id="pages-top"',
+                 'id="tabbar"', 'data-tab="results"', "safe-area-inset-bottom", "font-size: 16px",
+                 'data-act="share"', "navigator.share", "function shrink(", "function dropText("):
+        assert part in page, part
+    # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
+    assert page.count('type="file"') == 2 and "capture=" not in page
+    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 2

@@ -120,6 +120,27 @@ many, and how many results and pages come after it. The page remembers which fee
 prompt: every word you type must appear, in any order and any case. It
 searches the feed you are on.
 
+**Long lists.** The pager sits above the results as well as below them, so
+a page turns without scrolling to the end. A round arrow appears at the
+bottom right once you are well down any page and takes you back to the top;
+a long list also ends in a **Back to top** button.
+
+**On a phone.** Under 860 pixels wide the page is one column and built for a
+thumb:
+
+| What | On a phone |
+|---|---|
+| Moving around | A tab bar at the bottom: **Create** (the form), **Results** (the feed under it, or a preset's own results on its page) and **Catalog** |
+| Choosing a picture | Tap a picture box: the phone opens its own sheet with the photo library, the camera and Files. An iPhone hands a HEIC photo over as JPEG |
+| Large photos | A JPEG or WebP over 3 MB and wider or taller than 3072 pixels is scaled to 3072 on its long side in the browser before it is sent, on any device. The models take far less, and the upload is quicker. PNG and GIF go as they are |
+| A result | **Share** opens the phone's share sheet (save to Photos, AirDrop, Messages). A long prompt is cut at five lines; tap it to open it |
+| The catalog | The presets come first; **New preset** opens on a tap |
+| Typing | Fields are 16 px, so Safari does not zoom the page when one is focused. Controls are at least 36 px tall, most 44 |
+
+Add it to the home screen (Share, **Add to Home Screen**) and it opens
+without the browser's bars. It is still a web page: the phone must be on the
+tailnet.
+
 **Presets.** A preset is a named prompt with all of one mode's settings:
 prompt, negative prompt, size, steps, guidance, sampler, scheduler, model,
 and Turbo or length and shift. Each is one small file,
