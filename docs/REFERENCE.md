@@ -760,7 +760,7 @@ Two surfaces expose the same 19 tools, in seven groups (the identity tool server
 - **Skills** (2): `skill`, `start_skill_agent`
 - **Artifacts** (2): `publish_artifact`, `list_artifacts` — opt-in (`BEAST_ARTIFACT=true`), and on these two surfaces only; see [`docs/BEAST_ARTIFACT.md`](BEAST_ARTIFACT.md)
 - **Language reference** (1): `language_reference` — beast-lang's pull surface: what the *installed* toolchain confirmed about a language (the pack, the cards for a compile error, or one topic); never improvises, and on these two surfaces only; see [`docs/BEAST_LANG_PLAN.md`](BEAST_LANG_PLAN.md)
-- **Platform docs** (1): `platform_docs` — beast-docs: Apple and Android developer docs mirrored offline, each answer stamped with its URL and fetch date; admin-only on the identity tool server; see [`docs/BEAST_DOCS.md`](BEAST_DOCS.md)
+- **Platform docs** (1): `platform_docs` — beast-docs: Apple and Android developer docs, and the docs of the stack's own tools (OpenCode, llama.cpp, vLLM, ComfyUI, MCP, Docker, …), mirrored offline, each answer stamped with its URL and fetch date; admin-only on the identity tool server; see [`docs/BEAST_DOCS.md`](BEAST_DOCS.md)
 
 All of them are custom OpenBeast code — full inventory, provenance, hardening
 notes, and RBAC visibility in [`docs/TOOLS.md`](TOOLS.md).

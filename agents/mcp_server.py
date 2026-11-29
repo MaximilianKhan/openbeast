@@ -2099,7 +2099,9 @@ def platform_docs(query: str = "", source: str = "", doc: str = "",
                   live: bool = False) -> str:
     """Search CURRENT platform developer documentation — Apple (SwiftUI,
     UIKit, Swift, Xcode, App Store Review Guidelines), Android (Jetpack
-    Compose, Kotlin, Gradle/AGP) and any other mirrored developer site — from
+    Compose, Kotlin, Gradle/AGP), the tools this stack runs on (OpenCode,
+    llama.cpp, vLLM, ComfyUI, FastAPI, Open WebUI, MCP, Docker, DGX Spark,
+    Hugging Face Hub, SearXNG) and any other mirrored developer site — from
     the local mirror, which works with no internet. Your training data is
     older than these pages: use this before writing code against a platform
     API you are not certain about, and cite the URL and date it returns.
@@ -2118,7 +2120,8 @@ def platform_docs(query: str = "", source: str = "", doc: str = "",
     Args:
         query: Words or a symbol name to search for.
         source: Optional source name to search in ("swiftui", "uikit",
-            "android-compose", ...); several may be comma-separated.
+            "android-compose", "opencode", "llama-cpp", ...); several may be
+            comma-separated. Call with no arguments to list what is mirrored.
         doc: A doc id from a search result ("swiftui:/documentation/...") or
             a page URL, to read the whole page.
         live: With `doc`: fetch the official page now instead of the mirror.

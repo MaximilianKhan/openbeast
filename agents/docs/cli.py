@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """beast-docs CLI — scripts/docs.sh is the entry point (docs/BEAST_DOCS.md).
 
-  sources                         the configured sources (agents/docs/sources.toml)
+  sources [--json]                the configured sources (agents/docs/sources.toml)
   sync <source> [--max-pages N] [--root URL ...] [--accept-terms] [--force]
   status [--json]                 every mirror: pages, age, STALE, partial/complete
   search <query> [--source S] [--limit N] [--json]
@@ -11,7 +11,8 @@
   unpack <tarball> [--sha256 H]
   reindex [--source S]
 
-Exit codes: 0 ok · 1 nothing found · 2 usage / config · 3 offline refusal ·
+Exit codes: 0 ok · 1 nothing found (also a sync that mirrored no page at
+all because every request failed) · 2 usage / config · 3 offline refusal ·
 4 sync refused (terms, scope) · 5 bundle verification failed ·
 6 sync stopped by an outage (robots.txt unreachable, repeated transport
 failures) — the queue was saved; re-run sync to resume.
@@ -40,7 +41,8 @@ def _err(msg: str) -> None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="docs.sh", description="beast-docs: offline platform docs")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("sources")
+    p = sub.add_parser("sources")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("sync")
     p.add_argument("source")
     p.add_argument("--max-pages", type=int)
@@ -82,6 +84,9 @@ def main(argv=None) -> int:
         except C.ConfigError as e:
             _err(str(e))
             return 2
+        if a.json:
+            print(json.dumps([api.source_row(s) for s in srcs.values()], indent=1))
+            return 0
         for s in srcs.values():
             ack = "  [needs --accept-terms]" if s.requires_ack else ""
             print(f"{s.name:<20} {s.adapter:<16} {s.title}{ack}\n{'':<20} {s.roots[0]}")
@@ -114,6 +119,13 @@ def main(argv=None) -> int:
               f"{st['skipped_fresh']} fresh skipped, {st['refused']} refused, {st['errors']} errors; "
               f"{st['requests']} HTTP requests; {st['pages_total']} pages mirrored; "
               f"{st['frontier_left']} queued for the next sync")
+        if not st["pages_total"] and st["errors"]:
+            # A root that 404s, or a host that answers 403, used to end as
+            # "0 pages mirrored" with exit 0 — which a cron job reads as fine.
+            _err(f"{src.name}: nothing was mirrored — every request failed "
+                 f"({st['errors']} error(s) above). The site may have moved its pages or "
+                 f"may refuse this client; check the source's roots in sources.toml.")
+            return 1
         return 0
 
     if a.cmd == "status":

@@ -13,16 +13,23 @@ publisher's documentation.
 **What it is.** `scripts/docs.sh` and `agents/docs/`. They keep a local
 mirror of the official pages: developer.apple.com DocC JSON,
 developer.android.com's own markdown, and any static-HTML developer site.
+Since 2026-11-29 that includes the programs OpenBeast itself is built from
+(OpenCode, llama.cpp, vLLM, ComfyUI, FastAPI, Open WebUI, the Model Context
+Protocol, Docker, the DGX Spark guide, the Hugging Face Hub, SearXNG): their
+flags and config keys move as fast as SwiftUI does, and the local model
+developing OpenBeast offline has no other way to check one (§2.5).
 Every page carries its URL and the date it was fetched. The mirror can be
 searched with no network. A single page can be fetched live when the network
 is up, and the live path knows about island mode. A mirror can be built on a
 connected box and carried to an air-gapped one as a hash-verified tarball.
 
 ```bash
-./scripts/docs.sh sources                                   # what can be mirrored
+./scripts/docs.sh sources                                   # what can be mirrored (--json for a program)
 ./scripts/docs.sh sync swiftui --max-pages 300 --accept-terms
 ./scripts/docs.sh sync android-compose --max-pages 300
+./scripts/docs.sh sync opencode                             # the stack's own tools: 72 pages, about 90 s
 ./scripts/docs.sh search NavigationStack
+./scripts/docs.sh search "mcp servers" --source opencode
 ./scripts/docs.sh read swiftui:/documentation/swiftui/navigationstack
 ./scripts/docs.sh live NavigationStack --source swiftui     # the official page, now
 ./scripts/docs.sh status                                    # pages, age, STALE flags
@@ -177,6 +184,66 @@ provenance-stamped mirror that answers with no network and can be carried
 to an air-gapped box. Wrapping any of them would also put a cloud dependency
 on the offline path, so beast-docs is built in-repo, stdlib only.
 
+### 2.5 The 2026-11-29 scan: rot in the first sources, and the stack's own tools
+
+Two weeks after the first sources were written, every non-Apple source was
+probed live (`sync --max-pages 3` into a scratch store, one page read back),
+and the repository was surveyed for what else a model here writes against.
+
+**What had rotted, and what was done.**
+
+| source | what the probe found | fix |
+|---|---|---|
+| `android-compose` | works: `llms.txt` now lists 628 pages, 388 in scope | none |
+| `android-compose-ref` | **mirrored nothing.** Its root, `…/androidx/compose/packages`, has no `.md.txt` (404), and a links crawl has nowhere else to start | discovery through `/reference/llms.txt` (9.3 MB, 47,989 pages, 2,375 in scope); a root that exists |
+| `android-kotlin`, `android-build` | synced, but **every page was titled "(untitled)"**: the `.md.txt` files carry no H1, and a links crawl has no index to take a title from. Some links were `http://`, so a page could be mirrored twice | discovery through `/kotlin/llms.txt` (38 pages) and `/build/llms.txt` (87); one key per page (§3.3) |
+| `kotlin` | **one page, then nothing.** kotlinlang.org builds its navigation in the browser, and its HTML renders code samples without `<pre>` | the site's own markdown: `/llms.txt` lists 505 pages at `/docs/_llms/<page>.txt` |
+| `gradle` | works (robots.txt has 2,660 rules; `/current/userguide/` is allowed). Licence read from the manual: CC BY-NC-SA 4.0 | licence line corrected |
+| `blender-python` | **HTTP 403 on every path**, although robots.txt allows `*` (`Content-Signal: search=yes, ai-train=no, use=reference`). The publisher's server refuses this client | none: beast-docs does not work around a refusal. The entry stays, marked not mirrorable; a sync of it now exits 1 |
+| `klipper` | works, but followed the language switcher into six translations (`/zh/` was the third page fetched); titles ended in `¶` | `deny_prefixes` for the translations; `a.headerlink` stripped |
+| `octoprint` | works; titles ended in `¶` | `a.headerlink` stripped |
+| `tailscale` | works: 716 pages in the sitemap | none |
+| Apple (5 sources) | **not probed**: they need the operator's `--accept-terms` | none |
+
+Two of those were bugs in the code, not in the data, and a third was found
+on the way:
+
+- **`llms.txt` entries with no description lost every second page.** The
+  entry pattern used `\s`, which matches a newline, so `- [A](a.md)` took
+  the next line as its description. Android writes descriptions; Kotlin,
+  Hugging Face and MCP do not (Kotlin: 253 of 505 entries seen).
+- **A sync that mirrored nothing exited 0.** The 404 and the 403 above
+  both ended as "0 pages mirrored" and success. It is exit code 1 now.
+- **Hints were kept for the whole index.** With the Android reference
+  index that is 48,000 titles in a manifest that every reader parses; only
+  in-scope pages keep one now.
+
+**Candidates, and the verdict on each.** A source earns its place when the
+repository drives the program or asks a model to write against it, the
+publisher's robots.txt and terms allow a polite mirror, and one of the three
+adapters can read what the site serves.
+
+| candidate | verdict | why |
+|---|---|---|
+| OpenCode (`opencode.ai/docs`) | **added** `opencode` | the front end; went to v2 since the models' training. Serves `<page>.md`; MIT |
+| llama.cpp | **added** `llama-cpp` | the rig's engine. No docs site: the repository's markdown (the server README is the flag and endpoint reference), read from GitHub's raw host with ETags; MIT |
+| vLLM (`docs.vllm.ai`) | **added** `vllm` | an engine on the Sparks. HTML with a sitemap; the 2,458-page generated API reference is left out; Apache 2.0 |
+| ComfyUI (`docs.comfy.org`) | **added** `comfyui` | beast-video's engine; `agents/video/workflow.py` wires its built-in nodes. Serves `<page>.md`; GPLv3 |
+| FastAPI | **added** `fastapi` | the tool, artifact and video servers are written in it. HTML with a sitemap, English sections only; MIT |
+| Open WebUI (`docs.openwebui.com`) | **added** `open-webui` | a front end. HTML with a sitemap. The docs repository states no licence: private reference only |
+| Model Context Protocol | **added** `mcp` | the tool server speaks it. Serves `<page>.md`; superseded revisions and the draft are left out; Apache 2.0 / MIT |
+| Docker (`docs.docker.com`) | **added** `docker` (a subset) | Open WebUI, SearXNG and the engines run in containers. Compose, the Compose-file, Dockerfile and CLI references, the Engine manual: 740 of 2,353 pages; Apache 2.0 |
+| NVIDIA DGX Spark user guide | **added** `dgx-spark`, **behind `--accept-terms`** | `SPARK_HYDRA.md` is written against it. The site terms allow one personal copy and forbid robots, while robots.txt signals `ai-input=yes`: the operator decides (§2.3) |
+| Hugging Face Hub (`/docs/hub`) | **added** `hf-hub` | what `weights-download.sh` and `beast-recipe.sh` talk to. Serves `<page>.md`; Apache 2.0 |
+| SearXNG (`docs.searxng.org`) | **added** `searxng` | the service behind `web_search`; its `settings.yml` reference. HTML; AGPLv3 |
+| `huggingface_hub` Python library docs | rejected | not used here (the downloader calls the Hub's HTTP API); its index pins a version in every URL, so each release would leave a stale copy behind |
+| Cloudflare Tunnel | rejected | not used: the only Cloudflare in the repository is a CDN host in a CSP and the website's cache |
+| Next.js | rejected | the website lives in another repository |
+| Zig language reference and std docs | rejected | beast-lang's ground truth is the installed toolchain's own `lib/std` (§1); a second, unverified copy would compete with it |
+| Python docs | rejected | the same: `language_reference` answers from the installed interpreter |
+
+The Apple entries were left exactly as they were.
+
 ---
 
 ## 3. Design
@@ -194,19 +261,60 @@ Each `[[source]]` entry sets:
 - `max_pages`, `max_depth`, `delay`, `refresh_days`
 - `license`, `robots_note`, `requires_ack`
 
-The file ships with 15 sources:
+The file ships with 26 sources. `docs.sh sources` prints them, and
+`docs.sh sources --json` gives the same list as data (name, title, adapter,
+roots, hosts, discovery, index URL, `requires_ack`, page budget, refresh
+window, licence). "Pages" is what the site's own index listed in scope on
+2026-11-29, or the page budget where there is no index; "terms" marks the
+sources whose first sync needs `--accept-terms` (§2.3).
 
-- Apple: `swiftui`, `uikit`, `swift`, `xcode`, and `app-review` (HTML)
-- Android: `android-compose`, `android-compose-ref`, `android-kotlin`,
-  `android-build`
-- Others: `kotlin`, `gradle`, `blender-python`, `klipper`, `octoprint`
-- `tailscale` (added 2026-11-17): tailscale.com's own Markdown under `/docs`,
-  discovered through its sitemap. It backs the offline Tailscale reference
+| source | what | adapter · discovery | starts at | pages | refresh | terms |
+|---|---|---|---|---|---|---|
+| `swiftui` | Apple SwiftUI | apple-docc-json · links | `developer.apple.com/documentation/swiftui` | budget 3,000 | 30 d | **yes** |
+| `uikit` | Apple UIKit | apple-docc-json · links | `developer.apple.com/documentation/uikit` | budget 3,000 | 30 d | **yes** |
+| `swift` | Swift standard library | apple-docc-json · links | `developer.apple.com/documentation/swift` | budget 3,000 | 30 d | **yes** |
+| `xcode` | Apple Xcode | apple-docc-json · links | `developer.apple.com/documentation/xcode` | budget 2,000 | 30 d | **yes** |
+| `app-review` | App Store Review Guidelines | html · links | `developer.apple.com/app-store/review/guidelines/` | 1 | 14 d | **yes** |
+| `android-compose` | Jetpack Compose guides | markdown · llms-txt | `developer.android.com/develop/ui/compose/documentation` | 388 | 30 d | no |
+| `android-compose-ref` | Compose API reference (Kotlin) | markdown · llms-txt | `developer.android.com/reference/kotlin/androidx/compose/runtime/package-summary` | 2,375 | 30 d | no |
+| `android-kotlin` | Android's Kotlin guides | markdown · llms-txt | `developer.android.com/kotlin` | 38 | 30 d | no |
+| `android-build` | Gradle / Android Gradle Plugin guides | markdown · llms-txt | `developer.android.com/build` | 87 | 30 d | no |
+| `kotlin` | Kotlin language docs | markdown · llms-txt | `kotlinlang.org/docs/_llms/basic-syntax` | 505 | 30 d | no |
+| `gradle` | Gradle user manual | html · links | `docs.gradle.org/current/userguide/userguide.html` | budget 600 | 30 d | no |
+| `blender-python` | Blender Python API | html · links | `docs.blender.org/api/current/index.html` | **not mirrorable today** (HTTP 403, §2.5) | 60 d | no |
+| `klipper` | Klipper firmware docs | html · links | `www.klipper3d.org/Overview.html` | budget 200 | 60 d | no |
+| `octoprint` | OctoPrint docs | html · links | `docs.octoprint.org/en/main/` | budget 400 | 60 d | no |
+| `tailscale` | Tailscale documentation | markdown · sitemap | `tailscale.com/docs` | 716 | 30 d | no |
+| `opencode` | OpenCode documentation | markdown · sitemap | `opencode.ai/docs` | 72 | 14 d | no |
+| `llama-cpp` | llama.cpp: server, build, tools | markdown · links | `raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README` (and 8 more roots) | budget 150 | 14 d | no |
+| `vllm` | vLLM documentation | html · sitemap | `docs.vllm.ai/en/latest/` | 345 | 14 d | no |
+| `comfyui` | ComfyUI documentation | markdown · sitemap | `docs.comfy.org/development/comfyui-server/comms_routes` | 2,077 | 30 d | no |
+| `fastapi` | FastAPI documentation | html · sitemap | `fastapi.tiangolo.com/tutorial/` | 138 | 30 d | no |
+| `open-webui` | Open WebUI documentation | html · sitemap | `docs.openwebui.com/getting-started/` | 369 | 14 d | no |
+| `mcp` | Model Context Protocol: specification and docs | markdown · llms-txt | `modelcontextprotocol.io/specification/2026-07-28/index` | 117 | 30 d | no |
+| `docker` | Docker: Compose, CLI, Dockerfile, Engine | markdown · sitemap | `docs.docker.com/compose` | 740 | 30 d | no |
+| `dgx-spark` | NVIDIA DGX Spark user guide | html · links | `docs.nvidia.com/dgx/dgx-spark/index.html` | budget 150 (about 35 chapters) | 30 d | **yes** |
+| `hf-hub` | Hugging Face Hub documentation | markdown · llms-txt | `huggingface.co/docs/hub/index` | 283 | 30 d | no |
+| `searxng` | SearXNG documentation | html · links | `docs.searxng.org/` | budget 500 | 60 d | no |
+
+- `tailscale` (added 2026-11-17) backs the offline Tailscale reference
   ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md), the `tailscale` skill).
+- The last eleven (added 2026-11-29) are the stack OpenBeast runs on. A
+  full sync of all eleven is about 4,500 requests: 75 minutes at one
+  request a second, and an estimated 40–80 MB on disk (extrapolated from
+  the 3-page probes, not measured; a full mirror was not built).
+- `llama-cpp` mirrors the repository's `master` branch, which is ahead of
+  the build a rig has pinned. Check a flag against `llama-server --help`
+  before relying on it.
+- `kotlin` is keyed by the `/docs/_llms/<page>` address the markdown is
+  served from; the page a person opens is `kotlinlang.org/docs/<page>.html`.
+- `mcp` leaves out the superseded revisions and the draft by name, so a new
+  revision is picked up without an edit.
 
-`kotlin`, `gradle`, `blender-python`, `klipper` and `octoprint` have
-selectors that have **not** been live-checked. They are marked as such and
-should get `--max-pages 3` before a big crawl.
+Every non-Apple source was probed live on 2026-11-29, and the result is in
+its `robots_note`. `gradle`, `klipper`, `octoprint` and `searxng` have no
+index to count pages from: give them `--max-pages 3` and read one page
+before a big crawl.
 
 Adding a developer site is an entry in this file, not a code change. The
 parser is `tomllib` when present. On Python < 3.11 (a Mac's
@@ -245,8 +353,17 @@ results on the shipped file.
   - The markdown adapter takes the site's own `.md.txt`. It reduces links to
     their text (it handles nested parentheses and link text that wraps
     across lines), drops `<br />` and the index pointer, and uses the page's
-    own H1, falling back to the `llms.txt` title.
-  - Parsers for `llms.txt` and sitemaps.
+    own H1, falling back to the `llms.txt` title and then to a title made
+    from the URL's last segment (`/build/first-app` → "First app"), so a
+    page is never "(untitled)". The index pointer is Android's one line or
+    the three-line note Mintlify sites (ComfyUI, MCP) put *before* the H1.
+    `markdown_suffix` is whatever the site appends: `.md.txt` (Android),
+    `.md` (Tailscale, OpenCode, Docker, ComfyUI, MCP, Hugging Face, GitHub's
+    raw host), `.txt` (Kotlin).
+  - Parsers for `llms.txt` and sitemaps. An `llms.txt` entry is one line,
+    with or without a `: description`.
+  - A meta description that is leaked markup (it starts with `<`) is not
+    printed under the title.
 
 ### 3.3 Sync — incremental, resumable, polite
 
@@ -274,6 +391,22 @@ does a BFS over the source's scope.
     with exit code 6 and the whole queue intact, instead of draining it as
     "refused" and calling the mirror complete;
   - `complete` means the queue is empty, transient failures included.
+- **A sync that mirrors nothing is not a success.** When the mirror holds no
+  page at the end and at least one request failed (a root that moved, a
+  host that answers 403), `docs.sh sync` says so and exits 1. One failing
+  page in a mirror that has pages is still just an error line.
+- **One page, one key** (`sync.page_url`). Besides the normalizer below:
+  `http://` becomes `https://` when every root of the source is https, and
+  for the markdown adapter the suffix and a trailing slash are dropped,
+  because the request is `page.rstrip("/") + suffix` either way. `/docs/x`,
+  `/docs/x/`, `/docs/x.md` and `http://…/docs/x` are one page, fetched
+  once. `read` accepts any of those spellings.
+- **Links to files are not pages** (`sync.page_links`). A link whose path
+  ends in an image, archive, PDF or source-file extension is not queued: a
+  manual links its own PDF, a README links `chat.mjs`.
+- **An index may be large.** The `llms.txt` or sitemap is read with a 64 MB
+  cap (a page: 16 MB), and only in-scope pages keep a title hint in the
+  manifest.
 - **A deque, not a list.** The queue is a `collections.deque` with a
   `queued` set beside `seen`, so a URL linked from a hundred pages is queued
   once and a fresh re-walk of a large mirror is linear.
@@ -486,7 +619,7 @@ or Kotlin headroom before it can be shown to help.
 
 ## 6. Tests
 
-`tests/test_beast_docs.py` (65) and `tests/test_platform_docs_tool.py` (2)
+`tests/test_beast_docs.py` (73) and `tests/test_platform_docs_tool.py` (2)
 are hermetic. A stub HTTP server on 127.0.0.1 serves synthetic fixtures
 from `tests/fixtures/beast_docs/`. They pin:
 
@@ -544,8 +677,19 @@ from `tests/fixtures/beast_docs/`. They pin:
   retried by the next sync while a 404 is dropped; ^C keeps the page in
   flight; repeated transport failures stop the sync with the queue intact;
   a fresh re-walk of a 3,000-page, 100-links-per-page mirror is linear.
-- **Config**: the shipped `sources.toml` is valid and every source states a
-  licence; the TOML subset parser matches `tomllib` and refuses everything
+- **Sites shaped like the 2026-11-29 sources**: an `llms.txt` whose entries
+  have no description keeps every entry; one page has one key across
+  `http`/`https`, a trailing slash and the markdown suffix; links to
+  images, PDFs and source files are not queued; a sitemap-discovered
+  markdown site with mixed link spellings is mirrored with one request per
+  page and read back by any spelling; a page with no heading is titled from
+  its URL; the Mintlify index note before an H1 is dropped; a sync that
+  mirrors nothing exits 1; `sources --json`.
+- **Config**: the shipped `sources.toml` is valid, every source states a
+  licence and a dated robots note, exactly the six restricted sources are
+  behind `--accept-terms`, the scope fences hold (translations, the vLLM
+  API reference, the MCP draft), and this guide and the `platform-docs`
+  skill name every source and state the right count; the TOML subset parser matches `tomllib` and refuses everything
   else. The parity test needs `tomllib` (3.11+), so a second test pins the
   subset parser against a hand-written expected result and runs on every
   interpreter, 3.9 included (`tests/run_tests.sh` uses the system
@@ -578,6 +722,42 @@ BEAST_DOCS_UPDATE_GOLDEN=1 python3 -m pytest tests/test_beast_docs.py -q   # acc
 | `OPENBEAST_OFFLINE=true live NavigationStack` | `LIVE FETCH UNAVAILABLE (offline: OFFLINE=true …). Serving the MIRROR copy` |
 | `pack` → `unpack` into a second store with `OFFLINE=true` | 69 files verified, 67 pages indexed, search answers. A 63-page mirror is about 2 MB on disk and 190 KB packed |
 
+### 7.1 Proven live (2026-11-29, this Mac, a scratch store)
+
+Three pages per source, at the source's own delay, with the shipped
+User-Agent. "In scope" is what discovery reported.
+
+| `sync <source> --max-pages 3` | discovery | first pages mirrored | a search that finds one |
+|---|---|---|---|
+| `opencode` | 72 in scope (sitemap) | Intro, Agents, Attachments | `agents subagent` → `opencode:/docs/agents` |
+| `llama-cpp` | 9 roots, 17 queued | LLaMA.cpp HTTP Server (143 KB), llama-server Development Documentation, llama.cpp | `llama-server slots endpoint` → `llama-cpp:/ggml-org/llama.cpp/master/tools/server/README` |
+| `vllm` | 345 in scope (sitemap) | Welcome to vLLM, Benchmark Suites, Benchmark CLI | `benchmark` → `vllm:/en/latest/benchmarking/` |
+| `comfyui` | 2,077 in scope (sitemap) | ComfyUI Server Routes (HTTP and WebSocket API), two API-reference pages | `websocket routes` → `comfyui:/development/comfyui-server/comms_routes` |
+| `fastapi` | 138 in scope (sitemap) | Tutorial - User Guide, Features, Learn | `tutorial` → `fastapi:/tutorial/` |
+| `open-webui` | 369 in scope (sitemap) | Getting Started with Open WebUI, Deploying Open WebUI, Open WebUI on AWS ECS / Fargate | `ECS Fargate` → `open-webui:/deployment/aws-ecs` |
+| `mcp` | 117 in scope of 366 (`llms.txt`) | Specification, What is the Model Context Protocol (MCP)?, Architecture overview | `architecture` → `mcp:/docs/2026-07-28/learn/architecture` |
+| `docker` | 740 in scope (sitemap) | Docker Compose, Compose file reference, Completion | `compose file` → `docker:/reference/compose-file` |
+| `hf-hub` | 283 in scope of 283 (`llms.txt`) | Hugging Face Hub documentation, two more | `resource groups` → `hf-hub:/docs/hub/security-resource-groups` |
+| `searxng` | links, 154 queued | Welcome to SearXNG, Settings, User information | `settings` → `searxng:/admin/settings/index.html` |
+| `kotlin` | 370 in scope of 505 before the Multiplatform prefix was allowed | Basic syntax overview, two more | `basic syntax` → `kotlin:/docs/_llms/basic-syntax` |
+| `android-compose-ref` | 2,375 in scope of 47,989 (`llms.txt`) | androidx.compose.runtime (120 KB), two classes | `remember` → the `androidx.compose.runtime` package page |
+| `android-kotlin` | 38 of 38 | Kotlin and Android, Add Kotlin to an existing app, Adopt Kotlin for large teams | titles now come from the index |
+| `android-build` | 87 of 87 | Configure your build, two more | `version catalog` → `android-build:/build/tool-and-library-dependencies` |
+| `blender-python` | — | none: HTTP 403 | exit code 1, "nothing was mirrored" |
+
+Every run above ended with 0 errors and 4 or 5 HTTP requests (robots.txt,
+the index, three pages), `blender-python` excepted.
+
+- **`dgx-spark` was not synced**: it is behind `--accept-terms`, and that
+  decision is the operator's. One page was read with `live` (which saves
+  nothing): `live https://docs.nvidia.com/dgx/dgx-spark/spark-clustering.html
+  --source dgx-spark` returned "ConnectX-7 Networking", rendered through
+  the HTML adapter.
+- **Offline path, new sources included**: `pack` of the 14 sources above
+  (56 files, 296 KB) → `unpack` into a second store under `OFFLINE=true`:
+  56 files verified, 42 pages indexed, the llama.cpp search answers, `sync`
+  exits 3, and `live` serves the mirror copy and says so.
+
 ---
 
 ## 8. Open risks and next steps
@@ -600,8 +780,25 @@ BEAST_DOCS_UPDATE_GOLDEN=1 python3 -m pytest tests/test_beast_docs.py -q   # acc
   is several thousand pages, roughly 1–2 hours at 1 req/s. Apple's
   `tutorials/data/index/<framework>` endpoint would give a complete page list
   for full mirrors, and is not wired yet.
-- **The secondary sources are unchecked.** The `kotlin`, `gradle`,
-  `blender-python`, `klipper` and `octoprint` selectors were not live-checked.
+- **Probed at three pages, not mirrored in full.** Every non-Apple source
+  was live-checked on 2026-11-29 (§2.5, §7.1), three pages each. A full
+  crawl of an HTML source can still meet a page whose layout the selectors
+  do not fit; read a few pages after the first big sync.
+- **`blender-python` cannot be mirrored today.** docs.blender.org answers
+  403 to this client. Blender can build the same reference locally from an
+  installed Blender (its `doc/python_api` generator); an adapter that reads
+  that output would give beast-apps' Blender capability its docs without
+  asking the site.
+- **`dgx-spark` and NVIDIA's terms.** The site terms forbid robots and
+  robots.txt invites `ai-input`; the gate leaves the choice to the operator.
+- **`llama-cpp` tracks `master`.** The mirror can describe a flag the
+  pinned build does not have yet. Mirroring the tag `scripts/engine.sh` has
+  pinned would need a per-rig root, which a static `sources.toml` has not.
+- **HTML sites key a page with and without a trailing slash separately.**
+  The markdown adapter folds the two (§3.3); for HTML they can be different
+  resources, so a site that links both spellings is fetched twice.
+- **No scheduled refresh.** `refresh_days` only decides what a sync
+  re-checks and what `status` calls STALE; nothing runs `sync` on a timer.
 - **Pull, not push.** See §5. The measurable win would be a
   harness-injected doc card for Swift/Kotlin tasks, and it needs eval units
   with headroom in those languages first.
