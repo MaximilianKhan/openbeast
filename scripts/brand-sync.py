@@ -22,9 +22,15 @@ import brand  # noqa: E402
 PAGES = (
     "agents/video/page.html",
     "agents/chat_ui/console.html",
+    "extensions/dashboard/static/app.css",
 )
 #: Byte-for-byte copies of kit files, for a service that cannot read agents/brand/.
-COPIES = {}
+COPIES = {
+    "extensions/dashboard/static/favicon.svg": "agents/brand/favicon.svg",
+    "extensions/dashboard/static/Geist-Variable.woff2": "agents/brand/fonts/geist.woff2",
+    "extensions/dashboard/static/GeistMono-Variable.woff2": "agents/brand/fonts/geist-mono.woff2",
+    "extensions/dashboard/static/GEIST-OFL.txt": "agents/brand/fonts/GEIST-OFL.txt",
+}
 
 
 def _read(rel: str) -> bytes:

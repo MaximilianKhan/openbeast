@@ -142,10 +142,20 @@ def test_a_page_embeds_both_blocks_verbatim_and_before_its_own_rules(page):
     assert ":root" in rest and "--void:" not in rest and "--phosphor:" not in rest, page   # no second palette
 
 
+def test_the_dashboard_keeps_byte_identical_copies_of_the_icon_and_fonts():
+    static = REPO / "extensions" / "dashboard" / "static"
+    assert _sha(static / "favicon.svg") == GLYPH_SHA256, FIX
+    assert (static / "Geist-Variable.woff2").read_bytes() == Path(brand.FONTS["geist.woff2"]).read_bytes(), FIX
+    assert (static / "GeistMono-Variable.woff2").read_bytes() == Path(brand.FONTS["geist-mono.woff2"]).read_bytes(), FIX
+    assert (static / "GEIST-OFL.txt").read_bytes() == (KIT / "fonts" / "GEIST-OFL.txt").read_bytes(), FIX
+    assert "SIL OPEN FONT LICENSE" in (KIT / "fonts" / "GEIST-OFL.txt").read_text()
+
+
 # The document that shows each page, its icon and its theme colour.
 DOCUMENTS = {
     "agents/video/page.html": ("agents/video/page.html", '<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
     "agents/chat_ui/console.html": ("agents/chat_ui/console.html", '<link rel="icon" href="/icon.svg" type="image/svg+xml">'),
+    "extensions/dashboard/static/app.css": ("extensions/dashboard/static/index.html", '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">'),
 }
 
 
@@ -159,6 +169,20 @@ def test_a_page_declares_the_icon_and_shows_the_mark(page):
     assert re.search(r'<a class="brand"|<a id="title" href="#/" class="brand"', html), doc
     assert f'<meta name="theme-color" content="{brand.THEME_COLOR}"' in html, doc
     assert "Geist" in (REPO / page).read_text(encoding="utf-8") and "@font-face" in (REPO / page).read_text(encoding="utf-8")
+
+
+def test_every_served_page_is_branded_or_named_as_pending():
+    """A new page under agents/ or an extension must embed the kit (add it to PAGES in
+    scripts/brand-sync.py). The beast-artifact pages are the one known exception, for now."""
+    pending = {"agents/artifact_ui/gallery.html", "agents/artifact_ui/shell.html"}
+    branded = {DOCUMENTS[p][0] for p in _sync().PAGES}
+    found = {str(p.relative_to(REPO)) for root in ("agents", "extensions") for p in (REPO / root).rglob("*.html")}
+    assert found - branded - pending == set(), "an unbranded page: see docs/BRAND.md, 'A new page'"
+
+
+def test_the_dashboard_is_dark_only_through_the_kits_own_switch():
+    html = (REPO / "extensions/dashboard/static/index.html").read_text()
+    assert '<html lang="en" data-theme="dark">' in html and '<meta name="color-scheme" content="dark">' in html
 
 
 # ── beast-video serves the icon and the fonts from the kit ───────────────────

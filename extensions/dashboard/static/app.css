@@ -6,27 +6,74 @@
 @font-face { font-family: "Geist"; src: url("/static/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Geist Mono"; src: url("/static/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
+/* The OpenBeast brand kit (agents/brand/, docs/BRAND.md): its tokens and components, verbatim.
+   scripts/brand-sync.py rewrites the two marked blocks; do not edit them here. This page is
+   dark only: index.html sets <html data-theme="dark">, which selects the kit's dark tokens. */
+/* brand:tokens:start */
+/* OpenBeast brand tokens. Canonical copy: agents/brand/tokens.css. Every served page embeds this
+   block verbatim; change it there, then run scripts/brand-sync.py. Dark is the openbeast.ai screen
+   theme; light is the site's print palette, tuned so text and accent keep WCAG AA on the page.
+   A page follows the system unless <html data-theme="light|dark"> says otherwise. */
 :root {
-  --void: #050806;
-  --panel: #0a0f0b;
-  --phosphor: #72ff8d;
-  --phosphor-bright: #b7ffc4;
-  --phosphor-dim: #62a66e;
-  --text: #eff7f0;
-  --muted: #9ca99e;
-  --line: rgba(114, 255, 141, .22);
-  --line-soft: rgba(255, 255, 255, .09);
-  --aqua: #46d9ff;
-  --amber: #e6c86e;
-  --red: #ff7a7a;
+  --void: #f4f7f3; --panel: #ffffff; --panel-2: #e9eee8;
+  --phosphor: #155222; --phosphor-bright: #0c3a16; --phosphor-dim: #235c30;
+  --phosphor-soft: rgba(21, 82, 34, .1); --on-phosphor: #ffffff;
+  --text: #111111; --muted: #48524a;
+  --line: #a8b2a8; --line-soft: #d2d8d2;
+  --aqua: #0a5f7a; --amber: #7a5200; --red: #a3271b;
+  --glow: rgba(21, 82, 34, .12); --glow-soft: rgba(21, 82, 34, .05);
+  --radius: 14px; --radius-sm: 9px; --radius-btn: 11px; --radius-pill: 99px;
+  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+}
+/* brand:tokens:end */
+/* brand:brand:start */
+/* OpenBeast brand components. Canonical copy: agents/brand/brand.css. Every served page embeds this
+   block verbatim, before its own rules (so a page's rule of the same weight wins); change it there,
+   then run scripts/brand-sync.py. The header mark: a.brand > span.brand-mark "OB" + span.brand-name
+   "OPENBEAST" + span.brand-sub (the service's name). */
+.brand { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); font: 700 .875rem/1 var(--mono); letter-spacing: .16em; text-decoration: none; white-space: nowrap; border-radius: 10px; }
+.brand-mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid var(--phosphor); border-radius: 10px; color: var(--phosphor); font: 700 .6875rem/1 var(--mono); letter-spacing: -.02em; background: radial-gradient(circle at 30% 25%, var(--glow), transparent 62%); box-shadow: inset 0 0 18px var(--glow-soft), 0 0 22px var(--glow-soft); }
+.brand-sub { padding-left: 12px; border-left: 1px solid var(--line-soft); color: var(--muted); font: 500 .75rem/1 var(--mono); letter-spacing: .06em; }
+.eyebrow { margin: 0; color: var(--phosphor-dim); font: 600 .75rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.section-head { padding-top: 14px; border-top: 1px solid var(--line); }
+.section-head :is(h1, h2, h3) { margin: 4px 0 0; color: var(--text); font: 600 1.25rem/1.15 var(--sans); letter-spacing: -.02em; text-transform: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: transparent; color: var(--phosphor-bright); font: 700 .875rem/1.35 var(--mono); text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--phosphor); background: var(--phosphor-soft); }
+.btn.primary { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); }
+.btn.primary:hover { background: var(--phosphor-bright); border-color: var(--phosphor-bright); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill); color: var(--muted); font: 600 .75rem/1.5 var(--mono); letter-spacing: .04em; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+/* brand:brand:end */
+
+/* The dashboard's own tokens, beside the kit's. */
+:root {
   --glass: linear-gradient(160deg, rgba(114, 255, 141, .075), rgba(12, 22, 14, .72) 38%, rgba(6, 11, 7, .84));
   --glass-strong: linear-gradient(160deg, rgba(114, 255, 141, .11), rgba(12, 24, 15, .82) 45%, rgba(6, 11, 7, .9));
   --glass-edge: linear-gradient(140deg, rgba(183, 255, 196, .55), rgba(114, 255, 141, .12) 30%, rgba(70, 217, 255, .1) 70%, rgba(183, 255, 196, .35));
-  --radius: 14px;
-  --radius-sm: 9px;
   --shadow-deep: 0 30px 90px rgba(0, 0, 0, .55), 0 0 0 1px rgba(114, 255, 141, .05);
-  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
-  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --gutter: clamp(14px, 2.6vw, 32px);
   --shell: min(1680px, calc(100% - 2 * var(--gutter)));
   --gap: clamp(12px, 1.4vw, 20px);
@@ -73,16 +120,8 @@ main:focus { outline: none; }
   box-shadow: 0 18px 50px rgba(0, 0, 0, .35);
 }
 .topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding-bottom: 6px; }
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; border-radius: 10px; }
-.brand-mark {
-  display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto;
-  border: 1px solid var(--phosphor); border-radius: 10px; color: var(--phosphor);
-  font: 700 .6875rem/1 var(--mono); letter-spacing: -.02em;
-  background: radial-gradient(circle at 30% 25%, rgba(183, 255, 196, .25), rgba(114, 255, 141, .04) 60%);
-  box-shadow: inset 0 0 18px rgba(114, 255, 141, .12), 0 0 22px rgba(114, 255, 141, .12);
-}
-.brand-name { font: 700 .875rem/1 var(--mono); letter-spacing: .16em; }
-.brand-sub { color: var(--muted); font: 500 .75rem/1 var(--mono); letter-spacing: .06em; padding-left: 12px; border-left: 1px solid var(--line-soft); }
+/* .brand, .brand-mark and .brand-sub are the kit's; the mark is a touch smaller in this bar. */
+.brand-mark { width: 34px; height: 34px; }
 .topbar-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 #health-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-health { text-decoration: none; max-width: min(34rem, 100%); }
