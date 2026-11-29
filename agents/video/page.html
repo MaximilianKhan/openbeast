@@ -581,6 +581,11 @@ html { -webkit-text-size-adjust: 100%; }
       <textarea id="set-video_negative" class="short" maxlength="4000"></textarea></label>
     <div class="hint">These are where the Create form and a preset pasted into the catalog start. Whatever you type there still wins, and saved presets keep their own values.</div>
   </section>
+  <section class="panel"><h2>Enhancing</h2>
+    <label><span>Model an enhancement runs on <small>both are LTX-2.5 with the same enhancer</small></span>
+      <select id="set-enhance_base"><option value="uncensored">Uncensored v1.1: redraws more, sharpens everything</option><option value="official">Official LTX-2.5: stays closer to the original</option></select></label>
+    <div class="hint" id="set-enh-note">Applies to enhancements you queue from now on. Ones already made keep the model they were made with; Enhance again makes one with the other.</div>
+  </section>
   <section class="panel"><h2>Uploads</h2>
     <label class="check"><input type="checkbox" id="set-shrink_photos">
       <span>Scale large photos before sending <small>a JPEG or WebP over 3 MB and 3072 pixels is sent at 3072 on its long side. Off sends the original</small></span></label>
@@ -946,7 +951,7 @@ function jobHtml(j) {
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
   if (e.done) left += '<div class="vers"><span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="0" aria-selected="' + !e.on + '">Original</button>' +
     '<button type="button" role="tab" data-act="ver" data-v="1" aria-selected="' + e.on + '">Enhanced</button></span><span class="when">' +
-    (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" +
+    (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") + (e.done.params.base ? " · " + (e.done.params.base === "official" ? "official LTX-2.5" : "uncensored v1.1") : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" +
     (e.on ? '<button class="small danger" data-act="edel" title="Delete the enhanced version. The original stays">Remove</button>' : "") + "</div>";
   let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" +
     '<span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
@@ -1360,8 +1365,8 @@ window.addEventListener("hashchange", route);
 $("title").onclick = (e) => { e.preventDefault(); go("#/"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
 // -- settings: kept on the rig (settings.json), so a phone and a desk agree --
-const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme"];
-let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system" };
+const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme", "enhance_base"];
+let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system", enhance_base: "uncensored" };
 let prefDefaults = Object.assign({}, prefs), setDirty = false;
 function setMsg(text) { $("set-msg").textContent = text || ""; }
 // Put the settings to work. `was` is what they were: a form still at an old starting value moves to the new one.
@@ -1388,7 +1393,8 @@ async function loadSettings() {
   try { const r = await fetch("api/settings"); if (!r.ok) return; const d = await r.json(); const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, d.settings); prefDefaults = d.defaults || prefDefaults; applyPrefs(was); } catch (_) {}
 }
 function showSettings(from) {
-  const v = from || prefs;
+  const v = from || prefs, bases = cfg && cfg.enhance && cfg.enhance.bases;
+  if (bases) [...$("set-enhance_base").options].forEach((o) => { o.disabled = bases[o.value] === false; if (o.disabled && !/not on the rig/.test(o.textContent)) o.textContent += " (not on the rig)"; });
   for (const k of PREF_NAMES) { const el = $("set-" + k); if (el.type === "checkbox") el.checked = !!v[k]; else el.value = v[k]; }
 }
 $("settings").addEventListener("input", () => { setDirty = true; });
@@ -1401,7 +1407,7 @@ $("set-save").onclick = async () => {
   try {
     const r = await fetch("api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} setMsg(d.replace(/_/g, " ")); }
-    else { const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, (await r.json()).settings); applyPrefs(was); setDirty = false; showSettings(); offset = 0; known = ""; $("jobs").innerHTML = ""; setMsg("Saved."); }
+    else { const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, (await r.json()).settings); applyPrefs(was); setDirty = false; showSettings(); offset = 0; known = ""; $("jobs").innerHTML = ""; setMsg("Saved."); loadConfig(); }
   } catch (_) { setMsg("Could not reach the rig."); }
   $("set-save").disabled = false;
 };

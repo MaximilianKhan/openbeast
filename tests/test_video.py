@@ -1254,3 +1254,48 @@ def test_the_page_can_enhance_and_switch_between_versions():
     for part in ('data-act="enhance"', 'data-act="ver"', 'data-act="edel"', 'data-act="estop"', "/enhance", "showEnh",
                  "function shownFile(", 'id="mx-enh"'):
         assert part in page, part
+
+
+def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
+    client, engine = svc()
+    official = {"models": ["ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors"],
+                "text_encoders": ["gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"],
+                "loras": ["ltx-2.5-22b-distilled-lora-450-bf16.safetensors"]}
+    _with_enhancer(engine, {k: ENH[k] + official.get(k, []) for k in ENH})
+    state = client.get("/api/config").json()["enhance"]
+    assert state["base"] == "uncensored" and state["bases"] == {"uncensored": True, "official": True}
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    a = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert a["params"]["base"] == "uncensored" and "distill" not in engine.graphs[-1]
+    assert engine.graphs[-1]["unet"]["inputs"]["unet_name"] == ENH["models"][0]
+    assert client.put("/api/settings", json={"enhance_base": "official"}).status_code == 200
+    b = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    g = engine.graphs[-1]
+    assert b["params"]["base"] == "official" and g["unet"]["inputs"]["unet_name"] == official["models"][0]
+    assert g["distill"]["inputs"] == {"model": ["unet", 0], "lora_name": official["loras"][0], "strength_model": 0.5}
+    assert g["clip"]["inputs"]["clip_name"] == official["text_encoders"][0]
+    # a base whose files are not there is refused, and says what is missing
+    _with_enhancer(engine)
+    r = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert r.status_code == 503 and official["models"][0] in r.json()["detail"]
+    assert client.get("/api/config").json()["enhance"]["bases"] == {"uncensored": True, "official": False}
+    assert client.put("/api/settings", json={"enhance_base": "other"}).status_code == 400
+
+
+def test_the_engine_lets_go_of_one_family_of_models_before_the_next(svc):
+    """Four model families held in RAM at once froze the rig (2026-11-28)."""
+    client, engine = svc()
+    _with_enhancer(engine)
+    engine.released = 0
+    engine.release = lambda: setattr(engine, "released", engine.released + 1)
+    a = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    _wait(client, _post(client, {"prompt": "more rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1                                  # the first load; the same model again costs nothing
+    _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    assert engine.released == 2                                  # video to image
+    _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    assert engine.released == 3                                  # image to the enhancer
+    _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    assert engine.released == 3
+    _wait(client, _post(client, {"prompt": "rain again", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 4

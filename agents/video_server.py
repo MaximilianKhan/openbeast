@@ -101,6 +101,17 @@ class Settings:
         # The enhancer's author: this VAE, or pictures come out over-sharpened.
         self.enhance_vae = _env("BEAST_ENHANCE_VAE", "ltx-2.5-video-vae-conv-bf16.safetensors")
         self.enhance_distill = _env("BEAST_ENHANCE_DISTILL_LORA", "")
+        # The two bases the page's settings choose between (enhance_base). "uncensored"
+        # is the one above. "official" is Lightricks' own dev model, the base the
+        # enhancer was made on: it stays closer to the original (seen 2026-11-28: it
+        # keeps a blurred background blurred, where the merged build sharpens it).
+        self.enhance_bases = {
+            "uncensored": {"model": self.enhance_model, "text_encoder": self.enhance_text_encoder,
+                           "distill_lora": self.enhance_distill},
+            "official": {"model": "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
+                         "text_encoder": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+                         "distill_lora": "ltx-2.5-22b-distilled-lora-450-bf16.safetensors"},
+        }
         self.enhance_lora_video = _env("BEAST_ENHANCE_LORA_VIDEO",
                                        "ltx2.5-CQ-enhancer-lora-V2.safetensors")
         self.enhance_lora_image = _env("BEAST_ENHANCE_LORA_IMAGE",
@@ -239,6 +250,19 @@ class Engine:
     def interrupt(self) -> None:
         try:
             self.http.post(self.base + "/interrupt", json={})
+        except httpx.HTTPError:
+            pass
+
+    def release(self) -> None:
+        """Have the engine drop every model it holds, from the card and from RAM.
+
+        ComfyUI keeps a model it has used in RAM so the next job with it starts
+        fast. With one family that is a saving. With four (Sulphur-3, Qwen-Image
+        and two LTX-2.5 bases, each with a text encoder of 12 to 16 GB) it is
+        over a hundred GB, and the rig froze for want of memory the first time
+        all four had run (2026-11-28). The next family loads from the drive."""
+        try:
+            self.http.post(self.base + "/free", json={"unload_models": True, "free_memory": True})
         except httpx.HTTPError:
             pass
 
@@ -649,6 +673,7 @@ PAGE_SETTINGS = {
     "confirm_delete": (True, ("bool",)),             # ask twice before deleting a result
     "loop_clips": (False, ("bool",)),                # a clip plays again when it ends
     "theme": ("system", ("one", ("system", "light", "dark"))),
+    "enhance_base": ("uncensored", ("one", ("uncensored", "official"))),   # which LTX-2.5 an enhancement runs on
 }
 
 
@@ -884,6 +909,7 @@ class Worker(threading.Thread):
         self.cancel: set[str] = set()
         self.running: str | None = None
         self.stopping = False
+        self.family: str | None = None             # the models the engine last loaded for us
 
     def tidy(self, job_id: str | None = None) -> int:
         """Delete the engine's copies of one job's files, or of every job's.
@@ -950,9 +976,9 @@ class Worker(threading.Thread):
         if not src.is_file():
             raise EngineError("the original is gone, so there is nothing to enhance")
         name = self.engine.upload_image(src, f"beast-video-{jid}-source{src.suffix}")
+        base = self.cfg.enhance_bases.get(job["params"].get("base")) or self.cfg.enhance_bases["uncensored"]
         return en.build("image" if image else "video", name, job["params"],
-                        model=self.cfg.enhance_model, text_encoder=self.cfg.enhance_text_encoder,
-                        vae=self.cfg.enhance_vae, distill_lora=self.cfg.enhance_distill,
+                        vae=self.cfg.enhance_vae, **base,
                         lora=self.cfg.enhance_lora_image if image else self.cfg.enhance_lora_video,
                         fps=float(wf.FPS), prefix=f"beast-video/{jid}")
 
@@ -980,6 +1006,14 @@ class Worker(threading.Thread):
         if self.engine.alive() is None:
             raise EngineError("the video engine is not running on the rig (scripts/video.sh up)")
         image = job_kind(job) == "image"
+        # One family of models in the engine's memory at a time: see Engine.release.
+        family = (f"enhance:{job['params'].get('base')}" if job.get("enhances")
+                  else f"{'image' if image else 'video'}:{job['params'].get('model')}")
+        if family != self.family:
+            release = getattr(self.engine, "release", None)
+            if release:
+                release()
+            self.family = family
         if job.get("enhances"):
             graph = self._enhance_graph(job, image)
         else:
@@ -1181,13 +1215,21 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         parts = getattr(engine, "enhance_parts", None)
         have = parts() if parts else None
         if not have:
-            return {k: {"ready": False, "missing": ["the enhancer's files"]} for k in ("video", "image")}
-        need = [("models", cfg.enhance_model), ("text_encoders", cfg.enhance_text_encoder),
-                ("vaes", cfg.enhance_vae), ("loras", cfg.enhance_distill)]
-        out = {}
+            return dict({k: {"ready": False, "missing": ["the enhancer's files"]} for k in ("video", "image")},
+                        base=page_settings.load()["enhance_base"], bases={b: False for b in cfg.enhance_bases})
+        chosen = page_settings.load()["enhance_base"]
+
+        def lacking(base: str, lora: str) -> list[str]:
+            b = cfg.enhance_bases[base]
+            need = [("models", b["model"]), ("text_encoders", b["text_encoder"]),
+                    ("vaes", cfg.enhance_vae), ("loras", b["distill_lora"]), ("loras", lora)]
+            return [name for where, name in need if name and name not in have[where]]
+
+        out = {"base": chosen,
+               "bases": {b: not lacking(b, cfg.enhance_lora_video) and not lacking(b, cfg.enhance_lora_image)
+                         for b in cfg.enhance_bases}}
         for kind, lora in (("video", cfg.enhance_lora_video), ("image", cfg.enhance_lora_image)):
-            missing = [name for where, name in need + [("loras", lora)]
-                       if name and name not in have[where]]
+            missing = lacking(chosen, lora)
             out[kind] = {"ready": not missing, "missing": missing}
         return out
 
@@ -1476,7 +1518,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if src["status"] != "done":
             raise HTTPException(409, "only a finished result can be enhanced")
         kind = job_kind(src)
-        state = enhance_state()[kind]
+        whole = enhance_state()
+        state = whole[kind]
         if not state["ready"] and engine.alive() is not None:
             raise HTTPException(503, "enhancement is not set up on the rig: missing "
                                      + ", ".join(state["missing"]))
@@ -1493,7 +1536,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         params = {"enhance": True, "prompt": str(p.get("prompt") or ""), "negative": "",
                   "width": width, "height": height, "source_width": int(w), "source_height": int(h),
                   "steps": en.STEPS, "cfg": 1.0, "sampler": en.SAMPLER, "scheduler": "manual",
-                  "seed": random.SystemRandom().randrange(0, 2 ** 48), "model": cfg.enhance_model}
+                  "seed": random.SystemRandom().randrange(0, 2 ** 48), "base": whole["base"],
+                  "model": cfg.enhance_bases[whole["base"]]["model"]}
         if kind == "video":
             params["frames"] = int(frames)
         job = {"id": new_job_id(), "kind": kind, "status": "queued", "enhances": job_id,
