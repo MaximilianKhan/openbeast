@@ -1626,6 +1626,15 @@ def create_app(local_token: str | None = None) -> FastAPI:
         out.append(_esc(text[pos:]))
         return "".join(out)
 
+    def _owner_shown(owner, viewer, admin: bool):
+        """The owner field as THIS caller may see it: an admin sees every
+        owner, everyone else only their own. The gallery already hid the
+        owner chip from non-admins while the JSON beside it handed every
+        operator the login behind each shared page (review 2026-11-29)."""
+        if admin or not owner:
+            return owner or None
+        return owner if owner == store._norm_login(viewer) else None
+
     def _row_html(r: dict, admin: bool, viewer: str, words=()) -> str:
         search = " ".join(str(x) for x in (
             r.get("title"), r.get("description") or "", r.get("id"),
@@ -1978,18 +1987,26 @@ def create_app(local_token: str | None = None) -> FastAPI:
         limit = max(1, min(int(limit), MAX_LIST_LIMIT))
         offset = max(0, int(offset))
         query = store.clean_text(q, MAX_QUERY_CHARS)
-        try:
-            found = store.search_page(
-                owner=owner or None, viewer=viewer, admin=admin,
-                limit=limit, offset=offset, session=session or None,
-                tag=tag or None, query=query or None,
-                visibility=visibility or None, since=since or None,
-                until=until or None, sort=sort or "recent",
-                snippets=bool(query) and snippets.strip().lower()
-                not in ("0", "false", "no", "off"))
-        except store.ArtifactError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+        if owner and not admin and \
+                store._norm_login(owner) != store._norm_login(viewer):
+            # Whose pages are whose is the admin's view; anyone else may
+            # filter on their own login only.
+            found = {"rows": [], "total": 0, "engine": ""}
+        else:
+            try:
+                found = store.search_page(
+                    owner=owner or None, viewer=viewer, admin=admin,
+                    limit=limit, offset=offset, session=session or None,
+                    tag=tag or None, query=query or None,
+                    visibility=visibility or None, since=since or None,
+                    until=until or None, sort=sort or "recent",
+                    snippets=bool(query) and snippets.strip().lower()
+                    not in ("0", "false", "no", "off"))
+            except store.ArtifactError as e:
+                raise HTTPException(status_code=400, detail=str(e))
         rows = found["rows"]
+        for row in rows:
+            row["owner"] = _owner_shown(row.get("owner"), viewer, admin)
         return {"artifacts": rows, "count": len(rows),
                 "total": found["total"], "offset": offset, "viewer": viewer,
                 "admin": admin, "search": found["engine"]}
@@ -2016,7 +2033,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         entries = _version_entries(meta)
         out = {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS}
         out["id"] = aid
-        out["owner"] = store._owner_of(meta) or None
+        out["owner"] = _owner_shown(store._owner_of(meta), viewer,
+                                    is_admin(request))
         # Display strings leave clean whatever an older record holds: this
         # is what `artifact.sh show` prints to a terminal.
         out["title"] = store.clean_text(meta.get("title"),

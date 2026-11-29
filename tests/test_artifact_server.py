@@ -2808,3 +2808,28 @@ def test_old_dirty_titles_are_cleaned_wherever_they_are_shown(make_client):
     doc = c.get(f"/api/artifacts/{a['id']}", headers=MAX).json()
     assert doc["title"] == "Bill [2Jing gnp.exe"
     assert len(doc["versions"][0]["label"]) == store.MAX_LABEL
+
+
+def test_owner_is_shown_to_admins_and_to_the_owner_only(make_client):
+    """A2. The gallery hid the owner chip from non-admins while the JSON
+    beside it gave every operator the login behind each shared page."""
+    c = make_client(OPS3)
+    a = publish(c, headers=local(c, KID), visibility="tailnet")
+    def owners(h):
+        return [x["owner"] for x in
+                c.get("/api/artifacts", headers=h).json()["artifacts"]]
+    assert owners(EVE) == [None]
+    assert owners(KID) == ["kid@example.com"]
+    assert owners(MAX) == ["kid@example.com"]              # the admin
+    assert owners(local(c)) == ["kid@example.com"]         # the rig
+    one = f"/api/artifacts/{a['id']}"
+    assert c.get(one, headers=EVE).json()["owner"] is None
+    assert c.get(one, headers=KID).json()["owner"] == "kid@example.com"
+    assert c.get(one, headers=MAX).json()["owner"] == "kid@example.com"
+    # and the owner filter cannot be used to ask the same question
+    assert c.get("/api/artifacts?owner=kid@example.com",
+                 headers=EVE).json()["total"] == 0
+    assert c.get("/api/artifacts?owner=kid@example.com",
+                 headers=MAX).json()["total"] == 1
+    assert c.get("/api/artifacts?owner=Kid@Example.com",
+                 headers=KID).json()["total"] == 1
