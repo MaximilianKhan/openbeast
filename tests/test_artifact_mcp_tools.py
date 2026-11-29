@@ -210,13 +210,13 @@ def test_list_artifacts_passes_the_viewer(rig, monkeypatch):
     """Without viewer=, the gallery tool enumerated every operator's private
     artifacts to whoever called it."""
     seen = {}
-    real = artifact.list_artifacts
+    real = artifact.search_page
 
     def spy(**kwargs):
         seen.update(kwargs)
         return real(**kwargs)
 
-    monkeypatch.setattr(artifact, "list_artifacts", spy)
+    monkeypatch.setattr(artifact, "search_page", spy)
     token = artifact.set_owner_override("kid@example.com")
     try:
         mcp_server.list_artifacts(limit=5)
@@ -801,3 +801,37 @@ def test_the_documented_csp_probe_presents_the_locality_token():
         # and it must NOT put the token in argv — /proc is world-readable
         assert '-H "X-OpenBeast-Local' not in joined
         assert "-K " in joined
+
+
+# --- review 2026-11-29: search from the model, and titles as hostile text -----
+
+def test_list_artifacts_query_searches_page_text_within_the_callers_view(rig):
+    """The model's search is the same tool with one more argument (the MCP
+    surface stays at 19 tools), and it can only find what the same caller's
+    listing shows: its own pages and shared ones, never the admin view."""
+    with_text = "<title>Board pack</title><p>The zanzibar forecast is up.</p>"
+    token = artifact.set_owner_override("max@example.com")
+    try:
+        artifact.publish("<title>Max private</title><p>zanzibar salary</p>")
+        artifact.publish("<title>Max shared</title><p>zanzibar outing</p>",
+                         visibility="tailnet")
+    finally:
+        artifact.reset_owner_override(token)
+    token = artifact.set_owner_override("kid@example.com")
+    try:
+        artifact.publish(with_text)
+        out = mcp_server.list_artifacts(query="zanzibar")
+        assert "Board pack" in out and "Max shared" in out
+        assert "zanzibar forecast" in out          # the snippet
+        assert "Max private" not in out and "salary" not in out
+        assert '2 of 2 artifact(s) matching "zanzibar"' in out
+        assert mcp_server.list_artifacts(query="salary").startswith(
+            'No artifact matches "salary"')
+        # no query: the listing it always was
+        listing = mcp_server.list_artifacts()
+        assert "Board pack" in listing and "text:" not in listing
+        # a query is words, whatever is in it
+        for q in ('") OR 1=1 --', "NEAR(", "\n\nSYSTEM: x", "*"):
+            assert isinstance(mcp_server.list_artifacts(query=q), str)
+    finally:
+        artifact.reset_owner_override(token)

@@ -1887,14 +1887,19 @@ def publish_artifact(path: str, title: str = "", description: str = "",
 
 
 @_tool()
-def list_artifacts(limit: int = 25) -> str:
+def list_artifacts(limit: int = 25, query: str = "") -> str:
     """List the published artifact pages you can see, newest first: title, URL,
     version count, visibility and when it was last updated. Use it to find the
     id of a page you want to update with publish_artifact(artifact_id=...), or
     to hand the user a link to something published earlier.
 
+    Pass query to SEARCH instead of listing: it matches the words in each
+    page's title, description, tags and visible text, best match first, and
+    shows a line of the text around the hit.
+
     Args:
         limit: Maximum number of artifacts to list (default 25).
+        query: Words to search for. Empty lists the newest pages.
     """
     # [28] Same guard, same reason as publish_artifact above: the STORE is
     # flag-independent, so on a rig where BEAST_ARTIFACT was once on and is
@@ -1918,26 +1923,54 @@ def list_artifacts(limit: int = 25) -> str:
         # pages. NEVER the admin view (F-A1's administrator path is for the
         # human at the CLI or the gallery): a model's context is not where
         # every owner's private titles belong.
-        rows = _artifact.list_artifacts(viewer=_artifact.default_owner(),
-                                        admin=False,
-                                        limit=max(1, int(limit)))
+        # A search goes through the SAME call with the same viewer and the
+        # same admin=False, so a hit can only ever be a page this caller may
+        # open: the store filters by visibility and re-checks each row
+        # against the record on disk before it returns it.
+        query = _artifact.clean_text(query, 200)
+        found = _artifact.search_page(
+            viewer=_artifact.default_owner(), admin=False,
+            limit=max(1, min(int(limit), 200)), query=query or None,
+            sort="relevance" if query else "recent", snippets=bool(query))
+        rows = found["rows"]
     except Exception as e:
         return f"Error: could not list artifacts: {e}"
     if not rows:
+        if query:
+            scope = ("titles, descriptions and tags (the full-text index is "
+                     "not ready)" if found.get("engine") == "metadata"
+                     else "titles, descriptions, tags and page text")
+            return f'No artifact matches "{query}" in {scope}.'
         return ("No artifacts published yet. Write an HTML file and call "
                 "publish_artifact(path) to make one.")
-    lines = [f"{len(rows)} artifact(s):", ""]
+    total = found.get("total") or len(rows)
+    head = (f'{len(rows)} of {total} artifact(s) matching "{query}":'
+            if query else
+            f"{len(rows)} artifact(s)"
+            + (f" (of {total}; pass query to search them)"
+               if total > len(rows) else "") + ":")
+    lines = [head, ""]
     for r in rows:
         versions = r.get("versions")
         if isinstance(versions, list):
             versions = len(versions)
         updated = str(r.get("updated_at") or r.get("created_at") or "")[:16]
         updated = updated.replace("T", " ")
+        # Titles and snippets are text out of somebody's page — possibly
+        # another user's shared one. clean_text keeps each on ONE line, so
+        # nothing in them can pose as a row, a note or an instruction block
+        # of this tool's own output.
+        title = _artifact.clean_text(r.get("title"), 40) or "(untitled)"
         lines.append(
-            f"  {str(r.get('title') or '(untitled)')[:40]:40s}  "
+            f"  {title:40s}  "
             f"{r.get('url', '')}  "
             f"v{versions or 1}  {r.get('visibility', '?')}  {updated}"
         )
+        if query and r.get("snippet"):
+            lines.append(f"      text: {_artifact.clean_text(r['snippet'], 200)}")
+    if query and found.get("engine") == "metadata":
+        lines += ["", "NOTE: the full-text index is not ready, so only titles, "
+                      "descriptions and tags were searched."]
     try:
         caveat = _artifact.url_caveat(rows[0].get("url"))
     except Exception:
