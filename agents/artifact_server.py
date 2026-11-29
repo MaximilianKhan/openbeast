@@ -1133,12 +1133,29 @@ def create_app(local_token: str | None = None) -> FastAPI:
             except (TypeError, ValueError):
                 oversize = True        # unparseable length: not a request we serve
 
+        # A write with NO declared length is one the size gate cannot
+        # measure. With `Transfer-Encoding: chunked` and no Content-Length the
+        # check above saw nothing to compare, and the body was then read to
+        # the end into memory before the store's caps ever ran: 120 MB of
+        # chunks cost ~490 MB of RSS before the 400 (measured, review
+        # 2026-11-29). Only the locality-token holder gets that far, but
+        # "anything on this box" includes a model's bash tool. No length, no
+        # body: every client this repo ships sends one.
+        unsized = (request.method in WRITE_METHODS and not raw_len
+                   and bool(request.headers.get("transfer-encoding")))
+
         # (2) identity.
         principal = resolve_principal(request)
         request.state.principal = principal
 
         # (3) the gates.
-        if oversize:
+        if unsized and principal.local:
+            _record(request, 411, t0, {"denied": "oversize"})
+            return JSONResponse(
+                {"detail": "Content-Length is required: a chunked body "
+                           "cannot be checked against the size limit"},
+                status_code=411, headers=dict(UNIFORM_HEADERS))
+        if oversize or unsized:
             deny = "oversize"
         elif _ambiguous_identity(request):
             # D29: two `Tailscale-User-Login` headers is not a request with an

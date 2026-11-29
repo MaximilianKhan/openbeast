@@ -2664,3 +2664,37 @@ def test_a_child_cannot_read_the_artifact_server_environ(tmp_path, keep):
                        cwd=tmp_path)
     assert r.returncode == 0, r.stderr
     assert ("HITS 1" in r.stdout) == bool(keep), r.stdout + r.stderr
+
+
+# --- review 2026-11-29 (docs/reviews/REVIEW-artifact-2026-11-29.md) -----------
+
+OPS3 = "max@example.com,kid@example.com,eve@example.com"
+EVE = {"Tailscale-User-Login": "eve@example.com"}
+
+
+def test_a_write_with_no_declared_length_is_refused_unread(make_client):
+    """A1. `Transfer-Encoding: chunked` with no Content-Length sailed past
+    the size gate (it compares Content-Length) and the whole body was read
+    into memory before any cap ran: 120 MB of chunks cost ~490 MB of RSS."""
+    c = make_client()
+    before = len(store.list_artifacts(limit=0))
+
+    def chunks():
+        yield b'{"html": "<p>'
+        yield b"x" * 4096
+        yield b'</p>"}'
+    r = c.post("/api/artifacts", content=chunks(),
+               headers=local(c, {"Content-Type": "application/json"}))
+    assert r.status_code == 411, r.text
+    assert "Content-Length" in r.json()["detail"]
+    assert len(store.list_artifacts(limit=0)) == before
+    # from anyone else it is the same flat 404 as every other refusal
+    r = c.post("/api/artifacts", content=chunks(),
+               headers=dict(MAX, **{"Content-Type": "application/json"}))
+    assert r.status_code == 404 and r.json() == FLAT_404
+    r = c.patch("/api/artifacts/whatever", content=chunks(), headers=local(c))
+    assert r.status_code == 411
+    # an ordinary sized publish is untouched, and so is a bodiless DELETE
+    a = publish(c)
+    assert c.delete(f"/api/artifacts/{a['id']}",
+                    headers=local(c)).status_code == 200
