@@ -71,13 +71,22 @@ beast:
     SulphurAI-Sulphur-3
     SulphurAI-Sulphur-3/quantized
     chatrlabs-Qwen-Image-2.1-Uncensored-Omni-Quantized
+    ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models
+    Lightricks-LTX-2.5/diffusion_models
   text_encoders: |
     Comfy-Org-MiniMax-H3/text_encoders
     Comfy-Org-Qwen-Image-2.1/text_encoders
+    ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/text_encoders
+    Lightricks-LTX-2.5/text_encoders
   vae: |
     unsloth-MiniMax-H3-GGUF/vae
     Comfy-Org-Qwen-Image-2.1/vae
-  loras: chatrlabs-Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1
+    ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/vae
+    Lightricks-LTX-2.5/vae
+  loras: |
+    chatrlabs-Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1
+    Lightricks-LTX-2.5/loras
+    CQdesign-LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs
 EOF
 }
 

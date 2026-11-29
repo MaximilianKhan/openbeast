@@ -1116,3 +1116,332 @@ def test_the_picture_boxes_still_open_the_picker():
     click that opens the file picker: no picture could be chosen (2026-11-29)."""
     page = (REPO / "agents" / "video" / "page.html").read_text()
     assert 'if (e.target !== input && !e.target.closest(".drop")) e.preventDefault();' in page
+
+
+# -- enhancement: LTX-2.5 with the CQ enhancer LoRAs, over a finished result ----
+
+from video import enhance as en  # noqa: E402
+
+ENH = {"models": ["ltx25_uncensored_v1.1-fp8_scaled.safetensors"],
+       "text_encoders": ["gemma4_12b_ltx25_uncensored-int8.safetensors"],
+       "vaes": ["ltx-2.5-video-vae-conv-bf16.safetensors"],
+       "loras": ["some-other.safetensors", "ltx2.5-CQ-enhancer-lora-V2.safetensors",
+                 "ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors"]}
+
+
+def _with_enhancer(engine, parts=ENH):
+    engine.enhance_parts = lambda: parts
+    return engine
+
+
+@pytest.mark.parametrize("kind,size,want", [
+    ("video", (672, 384), (1344, 768)), ("video", (960, 544), (1184, 672)), ("video", (1344, 768), (1344, 768)),
+    ("video", (384, 672), (768, 1344)), ("video", (640, 640), (704, 704)), ("video", (544, 960), (672, 1184)),
+    ("image", (1328, 1328), (1920, 1920)), ("image", (1664, 928), (1952, 1088)), ("image", (832, 1088), (1472, 1920)),
+])
+def test_an_enhancement_keeps_the_shape_and_never_shrinks(kind, size, want):
+    w, h = en.target_size(kind, *size)
+    assert (w, h) == want
+    assert w % 32 == 0 and h % 32 == 0 and w >= size[0] and h >= size[1]
+    assert abs((w / h) / (size[0] / size[1]) - 1) < 0.03
+
+
+def test_the_enhancement_graph_feeds_the_original_in_frame_for_frame():
+    names = dict(model="m", text_encoder="t", vae="v", distill_lora="d", lora="l")
+    g = en.build("video", "src.mp4", {"width": 1344, "height": 768, "frames": 124, "seed": 7}, **names)
+    assert en.model_frames(124) == 129 and g["latent"]["inputs"]["length"] == 129
+    assert g["hold"]["inputs"]["amount"] == 5 and g["held"]["inputs"]["batch_index"] == 123
+    assert g["guide"]["inputs"]["image"] == ["padded", 0] and g["cut"]["inputs"]["length"] == 124
+    assert g["guide"]["inputs"]["iclora_parameters"] == ["icp", 0] and g["icp"]["inputs"]["iclora_model"] == ["lora", 0]
+    assert g["video"]["inputs"] == {"images": ["cut", 0], "audio": ["pixels", 1], "fps": 24.0}   # its own sound, its own rate
+    assert g["cond"]["inputs"]["frame_rate"] == 30.0 and g["pos"]["inputs"]["text"] == ""
+    assert (g["distill"]["inputs"]["strength_model"], g["lora"]["inputs"]["strength_model"]) == (0.5, 1.0)
+    assert g["lora"]["inputs"]["model"] == ["distill", 0]
+    merged = en.build("video", "src.mp4", {"width": 1344, "height": 768, "frames": 124, "seed": 7},
+                      model="m", text_encoder="t", vae="v", lora="l")           # a base with the distilled LoRA merged in
+    assert "distill" not in merged and merged["lora"]["inputs"]["model"] == ["unet", 0]
+    assert g["sigmas"]["inputs"]["sigmas"].count(",") == en.STEPS and g["guider"]["inputs"]["cfg"] == 1.0
+    assert g["save"]["class_type"] == "SaveVideo"
+    exact = en.build("video", "src.mp4", {"width": 704, "height": 704, "frames": 121, "seed": 7}, **names)
+    assert "hold" not in exact and exact["video"]["inputs"]["images"] == ["frames", 0]
+    pic = en.build("image", "src.png", {"width": 1920, "height": 1920, "seed": 7}, **names)
+    assert pic["pixels"]["class_type"] == "LoadImage" and pic["latent"]["inputs"]["length"] == 1
+    assert pic["save"]["class_type"] == "SaveImage" and "video" not in pic and "hold" not in pic
+    for graph in (g, exact, pic):                               # every link points at a node that is there
+        for node in graph.values():
+            for v in node["inputs"].values():
+                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str):
+                    assert v[0] in graph, v
+
+
+def test_a_result_is_enhanced_as_a_job_of_its_own_and_stays_as_it_was(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    assert client.get("/api/config").json()["enhance"]["video"] == {"ready": True, "missing": []}
+    src = _post(client, {"prompt": "rain", "seconds": 5}).json()
+    src = _wait(client, src["id"], {"done"})
+    before = (tmp_path / "jobs" / src["id"] / "clip.mp4").read_bytes()
+    made = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert made.status_code == 201
+    kid = made.json()
+    assert kid["enhances"] == src["id"] and kid["kind"] == "video" and kid["params"]["frames"] == src["params"]["frames"]
+    assert (kid["params"]["width"], kid["params"]["height"]) == en.target_size("video", src["params"]["width"], src["params"]["height"])
+    kid = _wait(client, kid["id"], {"done"})
+    graph = engine.graphs[-1]
+    assert graph["src"]["class_type"] == "LoadVideo" and graph["lora"]["inputs"]["lora_name"] == ENH["loras"][1]
+    assert (f"clip.mp4", f"beast-video-{kid['id']}-source.mp4") in engine.uploaded
+    assert (tmp_path / "jobs" / src["id"] / "clip.mp4").read_bytes() == before       # the original is untouched
+    assert (tmp_path / "jobs" / kid["id"] / "clip.mp4").is_file()
+    # the feed shows the original, carrying its enhancement; the enhancement is no result of its own
+    feed = client.get("/api/jobs?limit=10").json()
+    assert feed["total"] == 1 and feed["counts"] == {"video": 1, "image": 0}
+    assert [k["id"] for k in feed["jobs"][0]["enhanced"]] == [kid["id"]] and feed["jobs"][0]["enhanced"][0]["video"]
+    assert client.get(f"/api/jobs/{src['id']}").json()["enhanced"][0]["status"] == "done"
+    assert client.get("/api/jobs?kind=video&q=rain").json()["total"] == 1
+    stats = client.get("/api/stats").json()
+    assert stats["counts"]["video"]["total"] == 1 and stats["enhanced"]["video"]["n"] == 1
+    assert stats["enhanced"]["video"]["bytes"] > 0 and len(stats["videos"]) == 1 and stats["enhanced"]["video"]["rows"][0]["n"] == 1
+    # an enhancement is not enhanced again; a second one of the original is allowed once the first is done
+    assert client.post(f"/api/jobs/{kid['id']}/enhance").status_code == 400
+    assert client.post(f"/api/jobs/{src['id']}/enhance").status_code == 201
+    assert client.post("/api/jobs/20260101-000000-abcdef/enhance").status_code == 404
+
+
+def test_removing_an_enhancement_leaves_the_original_and_removing_the_original_takes_both(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    src = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert engine.graphs[-1]["pixels"]["class_type"] == "LoadImage"
+    assert engine.graphs[-1]["lora"]["inputs"]["lora_name"] == ENH["loras"][2]
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200
+    assert client.get(f"/api/jobs/{src['id']}").json()["enhanced"] == []
+    assert (tmp_path / "jobs" / src["id"] / "image.png").is_file()
+    kid2 = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    assert not (tmp_path / "jobs" / kid2["id"]).exists() and client.get("/api/stats").json()["storage"]["bytes"] == 0
+
+
+def test_enhancement_is_refused_plainly_when_it_cannot_run(svc):
+    client, engine = svc()
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert client.get("/api/config").json()["enhance"]["video"]["ready"] is False      # no enhancer files
+    r = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert r.status_code == 503 and "not set up" in r.json()["detail"]
+    _with_enhancer(engine, dict(ENH, loras=ENH["loras"][:2]))                           # the picture LoRA is missing
+    state = client.get("/api/config").json()["enhance"]
+    assert state["video"]["ready"] and state["image"]["missing"] == [ENH["loras"][2]]
+    engine.hang = True
+    first = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert first.status_code == 201
+    assert client.post(f"/api/jobs/{src['id']}/enhance").status_code == 409            # one at a time
+    _wait(client, first.json()["id"], {"running"})
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 409                   # not under a render
+    client.post(f"/api/jobs/{first.json()['id']}/cancel")
+    _wait(client, first.json()["id"], {"cancelled"})
+    waiting = _post(client, {"prompt": "later", "seconds": 1}).json()
+    assert client.post(f"/api/jobs/{waiting['id']}/enhance").status_code == 409         # not finished yet
+
+
+def test_the_enhancers_base_model_is_not_offered_as_a_video_model():
+    assert not vs.usable_model("ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors")
+    assert not vs.usable_model("ltx25_uncensored_v1.1-fp8_scaled.safetensors")
+    assert vs.usable_model("s3_w4a8.safetensors")
+
+
+def test_the_page_can_enhance_and_switch_between_versions():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-act="enhance"', 'data-act="ver"', 'data-act="edel"', 'data-act="estop"', "/enhance", "showEnh",
+                 "function shownFile(", 'id="mx-enh"'):
+        assert part in page, part
+
+
+def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
+    client, engine = svc()
+    official = {"models": ["ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors"],
+                "text_encoders": ["gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"],
+                "loras": ["ltx-2.5-22b-distilled-lora-450-bf16.safetensors"]}
+    _with_enhancer(engine, {k: ENH[k] + official.get(k, []) for k in ENH})
+    state = client.get("/api/config").json()["enhance"]
+    assert state["base"] == "uncensored" and state["bases"] == {"uncensored": True, "official": True}
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    a = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert a["params"]["base"] == "uncensored" and "distill" not in engine.graphs[-1]
+    assert engine.graphs[-1]["unet"]["inputs"]["unet_name"] == ENH["models"][0]
+    assert client.put("/api/settings", json={"enhance_base": "official"}).status_code == 200
+    b = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    g = engine.graphs[-1]
+    assert b["params"]["base"] == "official" and g["unet"]["inputs"]["unet_name"] == official["models"][0]
+    assert g["distill"]["inputs"] == {"model": ["unet", 0], "lora_name": official["loras"][0], "strength_model": 0.5}
+    assert g["clip"]["inputs"]["clip_name"] == official["text_encoders"][0]
+    # a base whose files are not there is refused, and says what is missing
+    _with_enhancer(engine)
+    r = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert r.status_code == 503 and official["models"][0] in r.json()["detail"]
+    assert client.get("/api/config").json()["enhance"]["bases"] == {"uncensored": True, "official": False}
+    assert client.put("/api/settings", json={"enhance_base": "other"}).status_code == 400
+
+
+def test_the_engine_lets_go_of_one_family_of_models_before_the_next(svc):
+    """Four model families held in RAM at once froze the rig (2026-11-28)."""
+    client, engine = svc()
+    _with_enhancer(engine)
+    engine.released = 0
+    engine.release = lambda: setattr(engine, "released", engine.released + 1)
+    a = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    _wait(client, _post(client, {"prompt": "more rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1                                  # the first load; the same model again costs nothing
+    _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    assert engine.released == 2                                  # video to image
+    _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    assert engine.released == 3                                  # image to the enhancer
+    _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    assert engine.released == 3
+    _wait(client, _post(client, {"prompt": "rain again", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 4
+
+
+# -- from the review of the enhancement work ---------------------------------
+
+def test_an_enhancement_never_outlives_or_misrepresents_its_original(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {"prompt": "rain"}}).json()
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1, "preset": one["id"]}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    # not filed under a preset, not counted as one of its results
+    assert client.put(f"/api/jobs/{kid['id']}/preset", json={"preset": one["id"]}).status_code == 400
+    listed = client.get("/api/presets").json()["presets"][0]
+    assert listed["made"] == 1 and listed["newest"]["id"] == src["id"]
+    assert client.get(f"/api/presets/{one['id']}").json()["made_by_version"] == {"1": 1}
+    # the average size of a result leaves the enhanced version out
+    st = client.get("/api/stats").json()["storage"]
+    assert st["results"]["video"] == (tmp_path / "jobs" / src["id"] / "clip.mp4").stat().st_size < st["made"]
+    # a try that came to nothing is cleared by the next one
+    engine.fail = "render"
+    bad = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"failed"})
+    engine.fail = None
+    again = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    kids = [k["id"] for k in client.get(f"/api/jobs/{src['id']}").json()["enhanced"]]
+    assert kids == [again["id"], kid["id"]] and not (tmp_path / "jobs" / bad["id"]).exists()
+    # an enhancement waiting its turn can be stopped, and goes with its original
+    engine.hang = True
+    blocker = _post(client, {"prompt": "long", "seconds": 1}).json()
+    _wait(client, blocker["id"], {"running"})
+    waiting = client.post(f"/api/jobs/{src['id']}/enhance").json()
+    assert client.post(f"/api/jobs/{waiting['id']}/cancel").json()["status"] == "cancelled"
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    for gone in (src["id"], kid["id"], again["id"], waiting["id"]):
+        assert not (tmp_path / "jobs" / gone).exists(), gone
+
+
+def test_an_enhancement_left_without_its_original_is_swept_at_start(tmp_path):
+    store = vs.Store(tmp_path / "jobs")
+    store.save({"id": "20261101-000001-aaaaaa", "status": "done", "params": {}, "created": 1.0})
+    store.save({"id": "20261101-000002-aaaaaa", "status": "done", "params": {}, "created": 2.0,
+                "enhances": "20261101-000001-aaaaaa"})
+    store.save({"id": "20261101-000003-aaaaaa", "status": "failed", "params": {}, "created": 3.0,
+                "enhances": "20261101-999999-ffffff"})                      # its original is gone
+    vs.Worker(vs.Settings(), store, FakeEngine()).recover()
+    assert sorted(j["id"] for j in store.all()) == ["20261101-000001-aaaaaa", "20261101-000002-aaaaaa"]
+    # and the cascade decides in one step: a rendering enhancement holds the original
+    store.update("20261101-000002-aaaaaa", status="running")
+    assert store.delete_with_enhancements("20261101-000001-aaaaaa") == "running" and len(store.all()) == 2
+    store.update("20261101-000002-aaaaaa", status="done")
+    assert store.delete_with_enhancements("20261101-000001-aaaaaa") == "deleted" and store.all() == []
+
+
+def test_enhancement_sizes_hold_for_every_size_a_job_can_have():
+    for kind, sizes, cap in (("video", [(w, h) for w in range(256, 1537, 32) for h in range(256, 1537, 32) if w * h <= 1344 * 768], en.VIDEO_MAX_PIXELS),
+                             ("image", [(w, h) for w in range(512, 2049, 64) for h in range(512, 2049, 64)], en.IMAGE_MAX_PIXELS)):
+        for w, h in sizes:
+            W, H = en.target_size(kind, w, h)
+            assert W % 32 == 0 and H % 32 == 0 and W >= w and H >= h, (kind, w, h, W, H)
+            assert W * H <= max(cap, w * h), (kind, w, h, W, H)
+            assert abs((W / H) / (w / h) - 1) < 0.07, (kind, w, h, W, H)
+    assert en.target_size("video", 256, 1504)[0] * en.target_size("video", 256, 1504)[1] <= en.VIDEO_MAX_PIXELS
+    for frames in range(1, 401):
+        n = en.model_frames(frames)
+        assert n >= frames and (n - 1) % 8 == 0 and n - frames < 8
+        g = en.build("video", "s.mp4", {"width": 704, "height": 704, "frames": frames, "seed": 1},
+                     model="m", text_encoder="t", vae="v", lora="l")
+        if n > frames:
+            assert (g["held"]["inputs"]["batch_index"], g["hold"]["inputs"]["amount"], g["cut"]["inputs"]["length"]) == (frames - 1, n - frames, frames)
+        else:
+            assert "hold" not in g
+
+
+def test_a_job_that_fails_before_it_reaches_the_engine_costs_the_loaded_model_nothing(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    engine.released = 0
+    engine.release = lambda: setattr(engine, "released", engine.released + 1)
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1
+    (tmp_path / "jobs" / src["id"] / "clip.mp4").unlink()                  # nothing to enhance from
+    bad = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"failed"})
+    assert "original is gone" in bad["error"] and engine.released == 1
+    _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1                                              # the video model was never let go
+
+
+def test_a_card_names_the_model_that_made_it():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    assert "function modelName(" in page and "modelTag(p.model" in page and "modelTag(e.done.params.model" in page
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    import re, subprocess
+    fn = re.search(r"function modelName\(file\) \{.*?\n\}", page, re.S).group(0)
+    names = ["s3_w4a8.safetensors", "s3_raw_int8.safetensors", "qwen-image-2.1-step90000-BF16/diffusion_pytorch_model.safetensors",
+             "qwen-image-2.1-step90000-FP8-comfy.safetensors", "ltx25_uncensored_v1.1-fp8_scaled.safetensors",
+             "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors", "something_else.safetensors", ""]
+    got = json.loads(subprocess.run([node, "-e", fn + f"console.log(JSON.stringify({json.dumps(names)}.map(modelName)))"],
+                                    capture_output=True, text=True, check=True).stdout)
+    assert got == ["Sulphur-3", "Sulphur-3 raw", "Qwen-Image 2.1 Omni", "Qwen-Image 2.1 Omni", "LTX-2.5 uncensored v1.1", "LTX-2.5",
+                   "something_else", ""]
+
+
+def test_a_result_is_archived_out_of_sight_and_brought_back(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {"prompt": "rain"}}).json()
+    a = _wait(client, _post(client, {"prompt": "rain", "seconds": 1, "preset": one["id"]}).json()["id"], {"done"})
+    b = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    put = client.put(f"/api/jobs/{a['id']}/archive", json={"archived": True})
+    assert put.status_code == 200 and put.json()["archived"] and put.json()["enhanced"][0]["id"] == kid["id"]
+    feed = client.get("/api/jobs?limit=10").json()
+    assert [j["id"] for j in feed["jobs"]] == [b["id"]] and feed["counts"] == {"video": 0, "image": 1} and feed["archived"] == 1
+    assert client.get("/api/jobs?q=rain").json()["total"] == 0 and client.get(f"/api/jobs?preset={one['id']}").json()["total"] == 0
+    assert client.get("/api/presets").json()["presets"][0]["made"] == 0
+    away = client.get("/api/jobs?archived=1&limit=10").json()
+    assert [j["id"] for j in away["jobs"]] == [a["id"]] and away["counts"] == {"video": 1, "image": 0}
+    assert away["jobs"][0]["enhanced"][0]["id"] == kid["id"]                    # its enhanced version goes with it
+    assert client.get("/api/jobs?archived=1&kind=image").json()["total"] == 0 and client.get("/api/jobs?archived=1&q=rain").json()["total"] == 1
+    for f in ("clip.mp4", "job.json"):
+        assert (tmp_path / "jobs" / a["id"] / f).is_file()                      # nothing was deleted
+    stats = client.get("/api/stats").json()
+    assert stats["archived"]["n"] == 1 and stats["archived"]["bytes"] > 0 and stats["counts"]["video"]["total"] == 1
+    assert json.loads((tmp_path / "jobs" / a["id"] / "job.json").read_text())["archived"]
+    back = client.put(f"/api/jobs/{a['id']}/archive", json={"archived": False}).json()
+    assert back["archived"] is None and client.get("/api/jobs").json()["total"] == 2
+    assert client.get("/api/presets").json()["presets"][0]["made"] == 1
+    # refusals
+    for body in ({}, {"archived": 1}, [], {"archived": "yes"}):
+        assert client.put(f"/api/jobs/{a['id']}/archive", json=body).status_code == 400, body
+    assert client.put(f"/api/jobs/{kid['id']}/archive", json={"archived": True}).status_code == 400
+    assert client.put("/api/jobs/20260101-000000-abcdef/archive", json={"archived": True}).status_code == 404
+    engine.hang = True
+    live = _post(client, {"prompt": "long", "seconds": 1}).json()
+    assert client.put(f"/api/jobs/{live['id']}/archive", json={"archived": True}).status_code == 409
+    # an archived result can still be deleted, with its enhanced version
+    client.put(f"/api/jobs/{a['id']}/archive", json={"archived": True})
+    assert client.delete(f"/api/jobs/{a['id']}").status_code == 200 and not (tmp_path / "jobs" / kid["id"]).exists()
+
+
+def test_the_page_has_an_archive_and_tools_on_each_card():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('href="#/archive"', 'data-act="archive"', '"/archive"', "&archived=1", 'class="tools"', "ebadge"):
+        assert part in page, part

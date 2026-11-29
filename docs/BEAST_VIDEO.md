@@ -91,9 +91,27 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Seed | random | Shown on the result; give it again to repeat a clip |
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
-Clips render one at a time, oldest first. Each card has a player, the
-prompt (and the negative prompt, when one was given), the settings, **Download**, **Reuse**, **Save preset**, **Stop** while it renders and
-**Delete**.
+Clips render one at a time, oldest first.
+
+**A card**, top to bottom:
+
+| Part | What it shows |
+|---|---|
+| The picture or clip | with, under it, **Original** and one tab for each enhanced version when any exist |
+| Top line | what it is: Video or Image, the model that made it in words (Sulphur-3, Qwen-Image 2.1 Omni, the LTX-2.5 build; hover for the file), **Enhanced** when enhanced versions exist, and its state while it is not finished |
+| The corner | two icons: **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
+| Second line | when it was made, how long it took, its size, and its preset if it has one |
+| Prompt, negative prompt | cut to a few lines; a click opens and closes them |
+| Settings | size, length, steps, seed |
+| Buttons | **Download**, **Share** on a phone, **Enhance**, **Stop** while it renders |
+| Quiet links | **Edit** and **Animate** (a picture), **Reuse**, **Save preset**, and the list that moves it to a preset |
+
+**The archive** (`#/archive`). The box at a card's corner puts a result away
+without deleting it. It leaves every feed, the counts and its preset's
+results, and waits in the archive: the same cards, tabs, search and pager,
+with the box replaced by an arrow that brings it back. Its enhanced versions
+go with it. A link beside each feed's title says how many are there. Deleting
+is unchanged and for good, from a feed or from the archive.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
 
@@ -296,6 +314,97 @@ always gets a random one. So the loop is: pick a preset, drop in a picture,
 **Generate**. The form is not cleared after a job, so the next picture is a
 drop and a click.
 
+## Enhancing a result
+
+A finished clip or picture can be enhanced: redrawn sharper and larger by a
+second model, guided frame by frame by the original. The original is never
+replaced. The enhanced version is a job of its own that points at it
+(`enhances` in its `job.json`), in its own folder, so the two sit side by
+side and either can be removed without the other.
+
+| On a card | What it does |
+|---|---|
+| **Enhance** | Queues the enhancement like any other job: one at a time on the card, after whatever is waiting. Shown when the result is finished and the enhancer's files are on the rig |
+| The box under the top line | The enhancement on its way: waiting, or its phase and a bar, with **Stop** |
+| **Original / Enhanced** under the picture | Appear when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
+| **Remove** (beside the switch, on Enhanced) | Deletes the enhanced version only |
+| **Enhance again** | Makes another with a new seed (and the base the settings name now). Each finished one is a tab of its own, **Enhanced 1**, **Enhanced 2**, oldest first, so tries can be compared and the ones not wanted removed. A try that failed or was stopped is cleared by the next |
+| **✦ Enhanced** on the top line | Says enhanced versions exist, and how many |
+
+Deleting a result deletes its enhanced versions with it. An enhancement is
+not a result of its own: it is not in the feeds, the counts or a preset's
+results. Its bytes count toward its kind in the storage figures, and Metrics
+has an **Enhanced** tile and a timing table for them.
+
+**What runs.** [CQdesign's LTX 2.5 CQ Enhancer](https://huggingface.co/CQdesign/LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs):
+two IC-LoRAs for LTX-2.5, one for video and one for pictures. LTX-2.5 is a
+different model family from Sulphur-3 (MiniMax H3) and from Qwen-Image, so
+the enhancer cannot be loaded into either; it runs afterwards, on the file a
+job made.
+
+**One family of models at a time.** The engine keeps a model it has used in
+RAM so the next job with it starts at once. With four families on the drive
+(Sulphur-3, Qwen-Image, and two LTX-2.5 bases, each with a text encoder of 12
+to 16 GB) that came to more than the rig's 123 GB, and the machine froze the
+first time all four had run (2026-11-28). The worker now asks the engine to
+let go of everything (`POST /free`) whenever the next job needs a different
+family from the last, and only once that job is sure to run. The price is a
+load from the drive at each change: batch your work by kind and it is paid
+once.
+
+| Piece | File | Folder under the weights |
+|---|---|---|
+| Base model, "uncensored" (the default) | `ltx25_uncensored_v1.1-fp8_scaled.safetensors` (20 GB). A merged LTX-2.5 build with a distilled LoRA already in it | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models` |
+| Its text encoder | `gemma4_12b_ltx25_uncensored-int8.safetensors` (12 GB). The enhancer takes no prompt, but the model still needs its encoder | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/text_encoders` |
+| Base model, "official" | `ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors` (21.5 GB), with `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` (8.9 GB) at half strength: the base the enhancer was made on | `Lightricks-LTX-2.5/diffusion_models`, `…/loras` |
+| Its text encoder | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `Lightricks-LTX-2.5/text_encoders` |
+| VAE | `ltx-2.5-video-vae-conv-bf16.safetensors`. The enhancer's author: use this one, the other over-sharpens | `Lightricks-LTX-2.5/vae` |
+| Enhancer LoRAs | `ltx2.5-CQ-enhancer-lora-V2.safetensors` (clips), `ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors` (pictures) | `CQdesign-LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs` |
+
+`Lightricks/LTX-2.5` is gated: its licence is accepted on huggingface.co with
+the account whose token is on the rig, once. The other two repositories are
+open. All three are fetched with `scripts/weights-download.sh`, and
+`scripts/video.sh` lists the folders for the engine.
+
+**Which base.** Settings, **Model an enhancement runs on**, chooses between
+the two (`enhance_base`); a job records the one that made it and the card
+names it. They differ in how much they redraw. Seen on the rig's own test
+results (2026-11-28): the uncensored build sharpens everything, a
+deliberately blurred background included, and shifts colours; the official
+base stays closer to the original and keeps the blur. Both make faces and
+fabric far crisper, and both can over-texture a rough low-resolution source
+(rocks, stains). **Enhance again** after changing the setting gives the other
+to compare. A further base is one variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
+`BEAST_ENHANCE_VAE`, and `BEAST_ENHANCE_DISTILL_LORA` for a base that is not
+distilled (Lightricks' own dev model wants
+`ltx-2.5-22b-distilled-lora-450-bf16.safetensors` there, at half strength).
+
+**The graph** (`agents/video/enhance.py`) is the author's ComfyUI workflow
+rebuilt from ComfyUI's own nodes, so no custom node pack is installed:
+
+- The original's frames are scaled up (a clip's shorter side to between 672
+  and 768, a picture's longer side to about 1920: whichever size near the
+  aim, in multiples of 32, keeps the original's shape best; never smaller
+  than the original, and never more pixels than 1344 x 768 for a clip or
+  1920 x 1920 for a picture unless the original is larger) and given to the model as an
+  in-context guide: `LTXVAddGuide` with the LoRA's own parameters from
+  `GetICLoRAParameters`. The workflow's custom `LTXAddVideoICLoRAGuide` calls
+  the same code underneath.
+- Eight steps on the workflow's own schedule, `euler_ancestral`, guidance 1,
+  empty prompts.
+- The workflow resamples every source to 30 frames a second and converts
+  back afterwards. Here the frames go in as they are and the model is told
+  30: one frame in, one out, so the enhanced clip lines up with the original
+  frame for frame, at 24 frames a second. Its sound is the original's, decoded
+  and encoded again as the new file is written, not generated anew.
+- LTX wants 8n+1 frames and a Sulphur-3 clip has 17k+5: the last frame is
+  held to fill the gap and the surplus is cut after decoding.
+
+**Measured on the 5090** (2026-11-28, the uncensored base, the model already
+loaded): a 1024 x 1024 picture to 1920 x 1920 in 28 s; a 3 s clip (73
+frames) from 672 x 384 to 1344 x 768 in 39 s; a 15 s clip (362 frames) at the
+same sizes in about 6 minutes. The card runs full during a long clip.
+
 ## beast-image
 
 The **Image** tab of the same page. The model is Qwen-Image 2.1 as ChatR Labs'
@@ -371,10 +480,12 @@ All paths are relative to the service root.
 |---|---|
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
-| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
-| `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
+| `POST api/jobs/<id>/enhance` | queue an enhanced version of a finished job. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
+| `DELETE api/jobs/<id>` | delete a job and its files, and its enhanced versions (409 while it or one of them renders) |
 | `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
 | `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |
 | `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
