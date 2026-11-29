@@ -436,6 +436,18 @@ class Store:
             self.jobs.pop(job_id, None)
 
 
+def _same_words(preset_params, params) -> bool:
+    """True when a job's prompt and negative prompt are the preset's own."""
+    if not isinstance(preset_params, dict):
+        return False
+    return all((preset_params.get(k) or "").strip() == (params.get(k) or "").strip()
+               for k in ("prompt", "negative"))
+
+
+def _a(kind) -> str:
+    return "an image" if kind == "image" else "a video"
+
+
 PRESET_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 MAX_PRESETS = 500
 MAX_PRESET_VERSIONS = 200          # past versions kept per preset; the oldest go first
@@ -841,10 +853,12 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                "created": time.time(),
                "has_first": has_first, "has_last": has_last, "progress": 0.0}
         # The preset the form was filled from, so the catalog can show what it made.
+        # Only while the form still says what the preset says: a prompt typed over
+        # a chosen preset is a new prompt, not the preset's work.
         made_with = raw.get("preset")
         if isinstance(made_with, str) and PRESET_ID_RE.match(made_with):
             used = presets.load(made_with)
-            if used:
+            if used and used.get("kind") == kind and _same_words(used.get("params"), clean):
                 job["preset"], job["preset_version"] = made_with, used["version"]
         store.save(job)
         worker.wake.set()
@@ -1005,6 +1019,29 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         elif j["status"] == "running":
             worker.cancel.add(job_id)
         return public(j)
+
+    @app.put("/api/jobs/{job_id}/preset")
+    def file_under(job_id: str, body: dict = Body(...)):
+        """Move a job to another preset's results, or to none ("" or null). It
+        lands under the latest version of the preset it moves to."""
+        want = body.get("preset") if isinstance(body, dict) else None
+        if want not in (None, "") and not (isinstance(want, str) and PRESET_ID_RE.match(want)):
+            raise HTTPException(400, "no such preset")
+        with presets.lock:
+            j = store.load(job_id)
+            if j is None:
+                raise HTTPException(404, "no such job")
+            if not want:
+                return public(store.update(job_id, preset=None, preset_version=None) or j)
+            to = presets.load(want)
+            if to is None:
+                raise HTTPException(404, "no such preset")
+            if to.get("kind") != job_kind(j):
+                raise HTTPException(400, f"that is {_a(to.get('kind'))} preset; this is "
+                                         f"{_a(job_kind(j))} job")
+            if j.get("preset") == want:
+                return public(j)                   # already there: keep the version it was made with
+            return public(store.update(job_id, preset=want, preset_version=to["version"]) or j)
 
     @app.delete("/api/jobs/{job_id}")
     def delete(job_id: str):

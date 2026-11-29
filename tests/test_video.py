@@ -813,3 +813,55 @@ def test_a_preset_from_before_versions_is_version_one(svc, tmp_path):
     assert client.get("/api/presets").json()["presets"][0]["version"] == 1
     v2 = client.put("/api/presets/0123456789ab", json={"name": "New"}).json()
     assert v2["version"] == 2 and v2["history"][0]["name"] == "Old"
+
+
+def test_a_new_prompt_typed_over_a_chosen_preset_is_not_filed_under_it(svc):
+    client, _ = svc()
+    one = client.post("/api/presets", json={"name": "Rain", "kind": "video", "params": {
+        "prompt": "rain on glass", "negative": "blur"}}).json()
+    pid = one["id"]
+    same = _post(client, {"prompt": " rain on glass ", "negative": "blur", "seconds": 1, "preset": pid}).json()
+    new_prompt = _post(client, {"prompt": "a desert", "negative": "blur", "seconds": 1, "preset": pid}).json()
+    new_negative = _post(client, {"prompt": "rain on glass", "negative": "noise", "seconds": 1, "preset": pid}).json()
+    other_steps = _post(client, {"prompt": "rain on glass", "negative": "blur", "seconds": 1, "steps": 12,
+                                 "preset": pid}).json()
+    pic = _post(client, {"kind": "image", "prompt": "rain on glass", "negative": "blur", "preset": pid}).json()
+    assert same["preset"] == pid and other_steps["preset"] == pid          # settings may differ
+    assert new_prompt["preset"] is None and new_negative["preset"] is None
+    assert pic["preset"] is None                                            # a video preset, an image job
+    assert client.get(f"/api/jobs?preset={pid}").json()["total"] == 2
+
+
+def test_a_job_moves_to_another_preset_or_to_none(svc, tmp_path):
+    client, _ = svc()
+    def preset(name, kind="video"):
+        return client.post("/api/presets", json={"name": name, "kind": kind, "params": {"prompt": name}}).json()
+    a, b, pic = preset("a"), preset("b"), preset("pic", "image")
+    client.put(f"/api/presets/{b['id']}", json={"params": dict(b["params"], prompt="b2")})   # b is at version 2
+    job = _post(client, {"prompt": "a", "seconds": 1, "preset": a["id"]}).json()
+    _wait(client, job["id"], {"done"})
+    url = f"/api/jobs/{job['id']}/preset"
+    moved = client.put(url, json={"preset": b["id"]}).json()
+    assert (moved["preset"], moved["preset_version"]) == (b["id"], 2)
+    assert json.loads((tmp_path / "jobs" / job["id"] / "job.json").read_text())["preset"] == b["id"]
+    assert client.get(f"/api/jobs?preset={a['id']}").json()["total"] == 0
+    assert client.get(f"/api/jobs?preset={b['id']}&version=2").json()["total"] == 1
+    made = {p["name"]: p["made"] for p in client.get("/api/presets").json()["presets"]}
+    assert made == {"a": 0, "b": 1, "pic": 0}
+    client.put(f"/api/presets/{b['id']}", json={"params": dict(b["params"], prompt="b3")})
+    assert client.put(url, json={"preset": b["id"]}).json()["preset_version"] == 2      # already there
+    assert client.put(url, json={"preset": pic["id"]}).status_code == 400              # the wrong kind
+    assert client.put(url, json={"preset": "0123456789ab"}).status_code == 404
+    assert client.put(url, json={"preset": "../x"}).status_code == 400
+    assert client.put("/api/jobs/nope/preset", json={"preset": a["id"]}).status_code == 404
+    assert client.get(f"/api/jobs/{job['id']}").json()["preset"] == b["id"]              # refusals changed nothing
+    none = client.put(url, json={"preset": ""}).json()
+    assert none["preset"] is None and none["preset_version"] is None
+    assert client.get(f"/api/jobs?preset={b['id']}").json()["total"] == 0
+    assert client.get(f"/api/jobs/{job['id']}").json()["status"] == "done"
+
+
+def test_the_page_can_move_a_result_and_warns_when_the_prompt_leaves_the_preset():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ("data-move", '"/preset"', "function strayed()", "will not be filed under it"):
+        assert part in page, part

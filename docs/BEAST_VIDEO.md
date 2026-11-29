@@ -128,6 +128,20 @@ records that preset's id in its `job.json` (`preset`), which is how the
 catalog knows what each preset has made. Jobs from before 2026-11-28 carry
 none.
 
+A job is filed under the chosen preset only while the form still carries the
+preset's own prompt and negative prompt (spaces at the ends aside). Type a
+different prompt over a chosen preset and the job belongs to no preset; the
+form says so as soon as the two part. Size, steps, seed and the other
+settings may differ: it is still the preset's prompt. The rig makes this
+check, so it holds for any client of the API.
+
+**Moving a result.** Every card that is not rendering has a list at the
+right of its buttons: **Move to…** on a result that has a preset, **Add to
+preset…** on one that has none. It names the presets of the result's own
+kind, and **No preset** takes the result out of the one it is in. A moved
+result lands under the latest version of the preset it moves to. Nothing
+else about the job changes.
+
 The page has three views, each with its own address:
 
 | View | Address | What is there |
@@ -274,6 +288,7 @@ All paths are relative to the service root.
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first. `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
+| `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |

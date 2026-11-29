@@ -158,6 +158,8 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .pcard .foot button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .back { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 14px; transition: color .12s; }
 .back:hover, .plink:hover { color: var(--accent); }
+.job .actions select.move { width: auto; min-height: 0; max-width: 190px; margin-left: auto; padding: 4px 26px 4px 12px; font-size: 12.5px; font-weight: 600; line-height: 1.4; border-radius: 99px; border: 1px solid var(--line); background-color: transparent; color: var(--muted); text-overflow: ellipsis; }
+.job .actions select.move:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .plink { font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .12s, border-color .12s; }
 .plink:hover { border-color: var(--accent); }
 #preset-panel { display: flex; flex-direction: column; gap: 14px; align-self: start; position: sticky; top: 80px; }
@@ -596,6 +598,20 @@ $("preset").onchange = () => {
   if (one) { applyParams(one.params, mode === "image", true); showError("");
     presetMsg("Loaded “" + one.name + "”" + (one.description ? ": " + one.description : "") + "."); }
 };
+// A job is filed under the chosen preset only while the form still carries the preset's
+// own prompt and negative prompt (the rig checks the same thing). Say so as soon as they part.
+function strayed() {
+  const one = presets.find((x) => x.id === chosen[mode]); if (!one) return false;
+  const same = (a, b) => (a || "").trim() === (b || "").trim();
+  return !(same($("prompt").value, one.params.prompt) && same($("negative").value, one.params.negative));
+}
+let strayNote = "";
+function strayCheck() {
+  const one = presets.find((x) => x.id === chosen[mode]), el = $("preset-msg");
+  if (one && strayed()) { strayNote = "The prompt no longer matches “" + one.name + "”, so what you generate will not be filed under it. Update saves this prompt to the preset; Save as new makes another."; presetMsg(strayNote); }
+  else if (strayNote && el.textContent === strayNote) { strayNote = ""; presetMsg(""); }
+}
+$("prompt").addEventListener("input", strayCheck); $("negative").addEventListener("input", strayCheck);
 $("preset-new").onclick = async () => {
   const name = $("preset-name").value.trim();
   if (!name) { presetMsg("Type a name for the preset first."); $("preset-name").focus(); return; }
@@ -626,7 +642,7 @@ $("form").onsubmit = async (e) => {
     if (!params.prompt.trim()) return showError("Give it a prompt: what to draw, or what to change in the reference picture."); }
   else {
     if (!picked.first && !picked.last && !params.prompt.trim()) return showError("Give it a first frame, a prompt, or both."); }
-  if (chosen[mode]) params.preset = chosen[mode];              // so the catalog can show what the preset made
+  if (chosen[mode]) params.preset = chosen[mode];              // so the catalog can show what the preset made (the rig drops it if the prompt changed)
   const body = new FormData();
   body.append("params", JSON.stringify(params));
   if (picked.first) body.append("first", picked.first.file);
@@ -644,6 +660,14 @@ function presetLink(j) {
   if (view === "preset") return j.preset_version ? '<span class="plink" title="Made with version ' + (+j.preset_version) + ' of this preset">v' + (+j.preset_version) + "</span>" : "";
   const one = j.preset && presets.find((x) => x.id === j.preset);
   return one ? '<a class="plink" href="#/catalog/' + one.id + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
+}
+// The list that files a result under another preset (or none). Presets of the job's own kind only.
+function moveHtml(j) {
+  const kind = j.kind === "image" ? "image" : "video", others = presets.filter((x) => x.kind === kind && x.id !== j.preset);
+  if (j.status === "running" || (!others.length && !j.preset)) return "";
+  return '<select class="move" data-move title="File this result under a preset of the catalog" aria-label="Move to a preset"><option value="">' + (j.preset ? "Move to…" : "Add to preset…") + "</option>" +
+    others.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") +
+    (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
 function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", out = image ? j.image : j.video;
@@ -669,7 +693,7 @@ function jobHtml(j) {
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>';
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
-  h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>';
+  h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
   return h + "</div></div></div>";
 }
 
@@ -722,8 +746,9 @@ async function refresh() {
     const box = $("jobs"), have = new Map([...box.querySelectorAll(".job")].map((n) => [n.dataset.id, n]));
     box.querySelectorAll(".empty").forEach((n) => n.remove());
     let prev = null;
+    const psig = presets.map((x) => x.id + x.kind + x.name).join();
     for (const j of jobs) {
-      const old = have.get(j.id), state = j.status + "|" + (j.error || "") + "|" + presetLink(j);
+      const old = have.get(j.id), state = j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig;
       let node = old;
       if (!old || old.dataset.state !== state || j.status === "running") {
         const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
@@ -745,6 +770,21 @@ async function refresh() {
   timer = setTimeout(refresh, live ? 1500 : 8000);
 }
 
+$("jobs").onchange = async (e) => {
+  const sel = e.target.closest("select[data-move]"); if (!sel || !sel.value) return;
+  const card = sel.closest(".job"), to = sel.value === "-" ? "" : sel.value;
+  sel.disabled = true;
+  let ok = false, why = "Could not reach the rig.";
+  try {
+    const r = await fetch("api/jobs/" + card.dataset.id + "/preset", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preset: to }) });
+    ok = r.ok; if (!ok) { why = "The rig refused that (" + r.status + ")."; try { why = (await r.json()).detail || why; } catch (_) {} }
+  } catch (_) {}
+  if (!ok) { sel.disabled = false; sel.value = ""; if (view === "preset") pdMsg(why); else showError(why); return; }
+  if (view === "preset") { const one = presets.find((x) => x.id === to); pdMsg(one ? "Moved to “" + one.name + "”." : "Removed from this preset."); }
+  await loadPresets();                                         // the counts on the catalog cards
+  if (view === "preset") await loadVersions();
+  known = ""; refresh();
+};
 $("jobs").onclick = async (e) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return;
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
@@ -772,7 +812,7 @@ $("jobs").onclick = async (e) => {
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
     // The job's own preset comes back with it, or none: never the one that happened to be chosen.
     chosen[mode] = job.preset && presets.some((x) => x.id === job.preset && x.kind === mode) ? job.preset : ""; showPresets();
-    applyParams(p, image, false);
+    applyParams(p, image, false); strayCheck();
     // The pictures the job started from come back too, at the job's size.
     for (const which of ["first", "last"]) {
       setPicture(which, null);
