@@ -1,0 +1,37 @@
+/* OpenBeast brand tokens. Canonical copy: agents/brand/tokens.css. Every served page embeds this
+   block verbatim; change it there, then run scripts/brand-sync.py. Dark is the openbeast.ai screen
+   theme; light is the site's print palette, tuned so text and accent keep WCAG AA on the page.
+   A page follows the system unless <html data-theme="light|dark"> says otherwise. */
+:root {
+  --void: #f4f7f3; --panel: #ffffff; --panel-2: #e9eee8;
+  --phosphor: #155222; --phosphor-bright: #0c3a16; --phosphor-dim: #235c30;
+  --phosphor-soft: rgba(21, 82, 34, .1); --on-phosphor: #ffffff;
+  --text: #111111; --muted: #48524a;
+  --line: #a8b2a8; --line-soft: #d2d8d2;
+  --aqua: #0a5f7a; --amber: #7a5200; --red: #a3271b;
+  --glow: rgba(21, 82, 34, .12); --glow-soft: rgba(21, 82, 34, .05);
+  --radius: 14px; --radius-sm: 9px; --radius-btn: 11px; --radius-pill: 99px;
+  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+}
