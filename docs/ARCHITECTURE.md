@@ -300,13 +300,13 @@ flowchart TB
   authenticated HTTPS proxy (see [Remote access](REMOTE_ACCESS_PLAN.md)).
 - **Inference.** llama.cpp serves an OpenAI-compatible API with MTP
   speculative decoding; `serve.sh` auto-scales context down to the card's VRAM
-  (the shipped default, Qwen3.8 27B Uncensored MTP, serves its native 262K
+  (the llama.cpp default and the RTX 5090's fallback, Qwen3.8 27B Uncensored MTP, serves its native 262K
   context on a **single** slot on the 32 GB reference card — its serve script
   pins `-np 1`, as MTP scripts do; a serve script that passes no `-np` gets
   `serve.sh`'s six unified-KV slots), and bootstrap refuses GPUs under the
   24 GB floor.
 - **Cold storage for everything else.** beast-ark (`scripts/ark.sh`,
-  `agents/ark/`) pins 112 open-source packages for offline work in
+  `agents/ark/`) pins 115 open-source packages for offline work in
   `agents/ark/catalog.toml`: Kubernetes and its images, container runtimes,
   language toolchains, databases, observability, a git forge, a CA, DevDocs.
   Each one has its git commit, a build per platform (rig, Spark, Mac) and a
@@ -478,7 +478,7 @@ agents/                      # Agent framework + servers
   chat_ui/ · artifact_ui/    # The console and the gallery/viewer (self-contained HTML)
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize
   docs/                      # beast-docs: sources.toml, DocC/HTML/markdown adapters, sync, search (docs/BEAST_DOCS.md)
-  ark/                       # beast-ark: catalog.toml (112 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
+  ark/                       # beast-ark: catalog.toml (115 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
   video_server.py            # beast-video + beast-image: the service (jobs, queue, presets, settings, metrics, the page's API)
   video/                     # its page, and the graph builders: workflow.py (clips), image.py (pictures), enhance.py (enhanced versions) (docs/BEAST_VIDEO.md)
   requirements.txt / .lock   # Pinned deps and the hash-pinned closure CI installs

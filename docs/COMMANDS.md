@@ -614,6 +614,7 @@ scripts/video.sh install                                  # once: engine, PyTorc
 BEAST_VIDEO_BIND=tailnet scripts/video.sh up              # start the engine and the page; prints the address
 scripts/video.sh status                                   # what runs, where, how many clips are stored
 scripts/video.sh logs                                     # the engine and service logs
+scripts/video.sh publish                                  # only for a loopback service: tailnet HTTPS (tailscale serve, sudo); unpublish removes it
 scripts/video.sh down                                     # stop both and free the card, then ./start.sh
 ```
 

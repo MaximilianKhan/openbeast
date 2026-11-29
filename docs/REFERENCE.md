@@ -830,13 +830,14 @@ tools:
 **Discovery order:** repo `skills/` first, then `~/.local/share/local-llm-skills/`.
 Repo wins on name collision. The index re-scans on every `skill()` call.
 
-**Currently shipped (16 in-house skills, plus 9 imported and off the
+**Currently shipped (18 in-house skills, plus 9 imported and off the
 always-on menu — `ls skills/*/SKILL.md`):** see `skills/README.md` for both tables.
 Tier 1 (universal): codebase-onboarding, spec-extraction, git-discipline,
 long-context-synthesis. Tier 2 (situational): test-driven-development,
 architecture-proposal, performance-optimization, api-design. Plus
 code-review, security-audit, debugging-methodology, deep-counsel,
-eval-task-author, eval-variant-porter, beast-lang (for cloud models working
+eval-task-author, eval-variant-porter, app-control, platform-docs,
+tailscale, beast-lang (for cloud models working
 in this repo — `prompt_index: false` in its frontmatter keeps it out of the
 local model's always-on menu in `system-prompt-tools.md`, which is
 era-hashed; the `skill` tool still serves it by name).
@@ -864,7 +865,7 @@ model to invoke `skill(name)` for non-trivial work.
 
 ### Full stack
 
-The llama.cpp default model (the RTX 5090's fallback; the 5090's default is Inkling 2 Mini on Basalt since 2026-11-24, docs/MODELS.md) is **Qwen3.8 27B Uncensored MTP Q5_K_M** (JonathanColetti
+The llama.cpp default model (the RTX 5090's fallback; the 5090's default is SC117's abliterated Inkling 2 Mini on Basalt since 2026-11-25, docs/MODELS.md) is **Qwen3.8 27B Uncensored MTP Q5_K_M** (JonathanColetti
 abliteration, `serve-qwen38-27b-uncensored-mtp-q5.sh`) — chosen for uncensored
 behavior and measured speed, not for a leaderboard position: its non-MTP
 twin (same weight file) scores 97.6 % (#3 on v4); the MTP row itself is
@@ -1138,16 +1139,16 @@ the sweep summary. The 10-minute cool-off between models is skipped when the
 model never loaded or replayed every unit from cache.
 
 ```bash
-python3 evals/benchmark_all.py                       # all 20 configured models, full suite
+python3 evals/benchmark_all.py                       # all 21 configured models, full suite
 python3 evals/benchmark_all.py --greedy | --packs     # experiment eras (leaderboard-ineligible) — evals/README.md
 python3 evals/benchmark_all.py --models gemma-4-31b-q5,qwen-27b-q5
 python3 evals/benchmark_all.py --tasks 21,22,23      # subset of tasks
 python3 evals/benchmark_all.py --list                # show configured models
 ```
 
-Total runtime: `benchmark_all.py --list` registers 20 of the 23 serve
-scripts (the two vision configs and the 177B Flash-Next are not registered
-for sweeps), and `evals/leaderboard.json` holds 12 rows on the reference
+Total runtime: `benchmark_all.py --list` registers 21 models: 20 of the 27
+serve scripts, plus GLM-5.3-Flash on the Spark pair (the seven left out, and
+why, are `BENCH_EXCLUDED` in `evals/benchmark_all.py`), and `evals/leaderboard.json` holds 12 rows on the reference
 host — 9 on v4, 3 still on legacy v3.5, two of those for models pruned on
 2026-08-20 and kept for history; the leaderboard file is the live answer. Individual v4 runs took ~4–8 h
 each (see the Wall column in `docs/RESULTS.md`); a full sweep — budget well

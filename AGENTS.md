@@ -115,18 +115,24 @@ your main conversation stays responsive while the sub-agent grinds.
 
 ### Default model
 
-`Qwen3.8 27B Uncensored MTP Q5_K_M` (JonathanColetti abliterated Qwen3.8,
-`serve-qwen38-27b-uncensored-mtp-q5.sh`), launched by `./start.sh` with no
-args — picked for uncensored behavior plus speed/headroom (140 tok/s, 262K
-native, 4.76 GB free). Benchmarked 2026-09-08 (non-MTP row): SCORE 97.6
-(#3 on v4), a tie with stock Qwen3.8 (97.7) — abliteration cost ≈ zero. The
-MTP row itself is unbenchmarked.
+Each platform's default is the one recorded in `evals/boards/v5/board.json`
+("defaults"), never a hand-kept name:
 
-Ranking is by the **v4 SCORE** metric (`SCORE = 0.75·problem-solving +
-0.25·language-breadth`), not raw accuracy. The dense `Qwen3.6-27B Q5_K_XL`
-leads at **98.7%**; the 35B-A3B MoEs are much faster at a small SCORE cost.
-Each is one arg away, e.g. `./start.sh serve-qwen-27b-q5.sh`. Board:
-`docs/RESULTS.md`.
+- **RTX 5090:** SC117's abliterated Inkling 2 Mini on Basalt, since
+  2026-11-25 (`scripts/engine.sh use default`, profile `inkling2-mini-sc117`;
+  v5 51/71, the stock pack's 53/71 is within noise). The stock pack is the
+  rollback (`--profile inkling2-mini-stock`).
+- **Spark pair:** DeepSeek-V4.1-Flash (Mia EXL3) on TensorFold, since
+  2026-11-18.
+- **llama.cpp** (the 5090's fallback, and what `./start.sh` launches with no
+  args on a rig whose conf names no model): `Qwen3.8 27B Uncensored MTP Q5_K_M`
+  (`serve-qwen38-27b-uncensored-mtp-q5.sh`; 140 tok/s, 262K native, 4.76 GB
+  free). Any other llama.cpp model is one arg away, e.g.
+  `./start.sh serve-qwen-27b-q5.sh`.
+
+The current board is **v5** (71 scored units; `docs/RESULTS.md`). The older
+v4 board (SCORE = 0.75·problem-solving + 0.25·language-breadth, led by the
+dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
 
 ### Where things live
 
@@ -137,7 +143,7 @@ Each is one arg away, e.g. `./start.sh serve-qwen-27b-q5.sh`. Board:
 | Eval suite (v5: `evals/suites/v5.json`; library of 151 tasks across 12 categories) | `evals/` — see `evals/README.md` |
 | Skills (this system) | `skills/` — see `skills/README.md` |
 | Tests | `tests/run_tests.sh` (runs all) + `python3 -m pytest tests/ -q`. Full list is `ls tests/`; the load-bearing ones: `test_tools.py`, `test_scripts.sh`, `test_smoke.sh` (needs a live stack), `test_cache.py`, `test_proc_hygiene.py`, `test_edge.py` (beast-gate), `test_clients.sh` (enrollment CLI), `test_beast_slot.py` (`/api/slot` contract), `test_identity_server.py` (RBAC/sharding/audit), `test_fetch_guards.py` (SSRF) |
-| Documentation (technical) | **The map:** `docs/README.md` (which doc for what). **Commands:** `docs/COMMANDS.md`. **Live** (start here): `docs/ARCHITECTURE.md`, `docs/BEAST_SLOT.md`, `docs/BEAST_ISLAND.md`, `docs/BEAST_APPS.md` (external apps through MCP servers: `scripts/apps.sh`), `docs/SPARK_HYDRA.md` (the DGX Spark launch runbook: bare boxes to a serving pair, day-2 operations, troubleshooting, fully offline), `docs/SELF_DEVELOPMENT.md` (the local model developing OpenBeast itself, network off: setup, a file-area → test map, the era rule, worked sessions), `docs/ENGINES.md` (llama.cpp / vLLM / TensorFold / opt-in Project Maya through `scripts/engine.sh`), `docs/MODEL_CAMPAIGN.md` (a new model on the Sparks to its final report: the L0 profile, the failure audit, the reference ceiling, the chained harness arms of `evals/campaign.py`), `docs/WEIGHT_STREAMING.md` (MoE experts streamed from RAM on the 5090: the llama.cpp v1.0.0 expert cache, Flash-Next, opt-in big mode, the per-profile memory scope, the 1.5x engine gate; the bring-up runbook), `docs/BEAST_DOCS.md` (beast-docs: the offline mirror of current Apple / Android / other platform docs), `docs/BEAST_ARK.md` (beast-ark: 112 open-source packages, pinned and verifiable, for a cold-storage drive: `scripts/ark.sh` fetch / verify / restore / serve, offline), `docs/BEAST_VIDEO.md` (beast-video and beast-image: one experimental service on the 5090, in place of the LLM, for clips with sound, pictures, and enhanced versions of both: `scripts/video.sh`, `agents/video_server.py`, `agents/video/`; tests in `tests/test_video.py`), `docs/INSTALL.md`, `docs/REFERENCE.md`, `docs/TOOLS.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/UPDATING.md`, `docs/TODO.md` — `ls docs/` for the rest (plans, SANDBOXING, RBAC_PLAN, HARDWARE_PROFILES…). **Do not cite as current:** anything under `docs/archive/` (historical, v3-era), and `docs/MAC_CLIENT_PLAN.md`, superseded by `docs/BEAST_SLOT.md` |
+| Documentation (technical) | **The map:** `docs/README.md` (which doc for what). **Commands:** `docs/COMMANDS.md`. **Live** (start here): `docs/ARCHITECTURE.md`, `docs/BEAST_SLOT.md`, `docs/BEAST_ISLAND.md`, `docs/BEAST_APPS.md` (external apps through MCP servers: `scripts/apps.sh`), `docs/SPARK_HYDRA.md` (the DGX Spark launch runbook: bare boxes to a serving pair, day-2 operations, troubleshooting, fully offline), `docs/SELF_DEVELOPMENT.md` (the local model developing OpenBeast itself, network off: setup, a file-area → test map, the era rule, worked sessions), `docs/ENGINES.md` (llama.cpp / vLLM / TensorFold / opt-in Project Maya through `scripts/engine.sh`), `docs/MODEL_CAMPAIGN.md` (a new model on the Sparks to its final report: the L0 profile, the failure audit, the reference ceiling, the chained harness arms of `evals/campaign.py`), `docs/WEIGHT_STREAMING.md` (MoE experts streamed from RAM on the 5090: the llama.cpp v1.0.0 expert cache, Flash-Next, opt-in big mode, the per-profile memory scope, the 1.5x engine gate; the bring-up runbook), `docs/BEAST_DOCS.md` (beast-docs: the offline mirror of current Apple / Android / other platform docs), `docs/BEAST_ARK.md` (beast-ark: 115 open-source packages, pinned and verifiable, for a cold-storage drive: `scripts/ark.sh` fetch / verify / restore / serve, offline), `docs/BEAST_VIDEO.md` (beast-video and beast-image: one experimental service on the 5090, in place of the LLM, for clips with sound, pictures, and enhanced versions of both: `scripts/video.sh`, `agents/video_server.py`, `agents/video/`; tests in `tests/test_video.py`), `docs/INSTALL.md`, `docs/REFERENCE.md`, `docs/TOOLS.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/UPDATING.md`, `docs/TODO.md` — `ls docs/` for the rest (plans, SANDBOXING, RBAC_PLAN, HARDWARE_PROFILES…). **Do not cite as current:** anything under `docs/archive/` (historical, v3-era), and `docs/MAC_CLIENT_PLAN.md`, superseded by `docs/BEAST_SLOT.md` |
 | Documentation (overview / persona / tools) | `README.md`, `system-prompt.md`, `system-prompt-tools.md` |
 
 ### Eval suite

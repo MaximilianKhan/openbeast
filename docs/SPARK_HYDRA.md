@@ -3709,7 +3709,7 @@ tarball hash proves integrity, not authenticity; sign the `.sha256` the way
 
 H2-H8 carry OpenBeast itself. Building or testing a larger system next to
 the pair needs much more software. beast-ark
-([BEAST_ARK.md](BEAST_ARK.md)) holds it: 112 open-source packages, each
+([BEAST_ARK.md](BEAST_ARK.md)) holds it: 115 open-source packages, each
 pinned to a commit, with a sha256 or digest for every file and a build for
 linux-aarch64. That includes Kubernetes and k3s with their images,
 containerd, Docker, Go, Rust, Zig 0.16, Node, Temurin, Postgres, NATS,

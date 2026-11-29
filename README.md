@@ -831,7 +831,8 @@ best-your-card-can-hold config on day one) and gives you a clear ladder to grow
 Twenty-three models ship pre-configured, every one measured for VRAM and context
 on the reference 5090 — dense 27B, fast 35B-A3B MoE, uncensored fine-tunes,
 Blackwell NVFP4, community MTP builds, and a **177B Qwen3.8-Flash-Next MoE**
-that runs with its experts in system RAM. The default is **Qwen3.8 27B
+that runs with its experts in system RAM. The RTX 5090's default is SC117's abliterated **Inkling 2 Mini** on Basalt
+(since 2026-11-25, [docs/MODELS.md](docs/MODELS.md)). The llama.cpp default, and the card's fallback, is **Qwen3.8 27B
 Uncensored MTP Q5_K_M** at the full native 262K context — 140 tok/s (2.0× its
 own no-MTP baseline), the fastest uncensored config we ship and the roomiest
 default (4.76 GB free). The dense **Qwen3.6-27B
@@ -860,7 +861,7 @@ six languages plus one shell unit), one row per model. The configuration
 that earned the row is named in it; every configuration measured so far is
 in [`docs/RESULTS.md`](docs/RESULTS.md#v5-leaderboard--best-configuration-per-model).
 DeepSeek-V4.1-Flash (Mia EXL3), Hy4-flash (NVFP4) and GLM-5.3-Flash run on the DGX Spark pair (`--jobs 4`, from the Mac harness host).
-Inkling 2 Mini (stock and Derisked, on Basalt; the stock row is the RTX 5090 default since 2026-11-24) and Qwen3.8 27B Uncensored MTP (the previous default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
+Inkling 2 Mini (stock and Derisked, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25 and is the rollback; SC117's abliterated pack is the default since) and Qwen3.8 27B Uncensored MTP (the previous default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
 eval-host container, calibrated against the Mac by inference (one DeepSeek arm on harness9). Claude Opus 5.5 is a
 **reference ceiling, not a peer**: a different scaffold (Claude Code's own
 tools, no turn cap), and its solver never saw validator output.

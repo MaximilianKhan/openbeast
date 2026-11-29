@@ -2,7 +2,7 @@
 
 OpenBeast talks OpenAI-compatible HTTP to one inference server. That server, the
 **inference plane**, can be one of four engines (Basalt is the RTX 5090's
-default since 2026-11-24, [below](#basalt-the-rtx-5090-default)), plus one
+default since 2026-11-24, serving SC117's abliterated Inkling 2 Mini since 2026-11-25, [below](#basalt-the-rtx-5090-default)), plus one
 that is opt-in and gated (Project Maya: admitted only after it measures 1.5x
 llama.cpp on the rig, [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)). Each has defaults per host
 class, and you can override them. `scripts/engine.sh` is the one command for
@@ -32,7 +32,7 @@ prints the conf changes and the exact launch command.
 | **llama** (llama.cpp `llama-server`) | **default on every rig GPU but the RTX 5090, the 5090's fallback, and what an unset conf launches** — every `scripts/serve-*.sh`, measured on the 5090 | builds (CUDA arm64), not the Spark default | **GGUF** only | yes, through `scripts/serve-*.sh` (unchanged) |
 | **vllm** (`vllm/vllm-openai`, container) | yes — one GPU, TP 1, managed | yes — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | safetensors: BF16 / FP8 / **NVFP4** / AWQ / GPTQ. GGUF only through the out-of-tree `vllm-gguf-plugin` ("highly experimental") | TP 1 on this box: yes (`engine-serve.sh`). Otherwise unmanaged |
 | **maya** (Project Maya, built from a reviewed commit; opt-in, **gated**) | opt-in only after `scripts/engine-gate.sh` measured **≥ 1.5×** llama.cpp's decode tok/s on the same weights ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)) | no | GGUF (GLM-5.3-Flash through `--gguf-dir`, Maya packs), EXL3. The adapter pins v1.1.65 (GLM big mode, never run). Inkling 2 Mini (`maya-ik2`, v1.1.72+) was measured outside the adapter and **not adopted** ([below](#evaluated-not-adopted)) | TP 1 on this box: yes, once the gate passes |
-| **basalt** (Basalt, built from a reviewed commit in a pinned env image; [below](#basalt-the-rtx-5090-default)) | **default on an RTX 5090** since 2026-11-24 (Inkling 2 Mini, stock pack; `use default` picks it there). sm_120 only | no | Basalt packs (`.basalt`): Inkling 2 Mini NVFP4-MX8 | TP 1 on this box: yes, a hardened container (`engine-serve.sh`) |
+| **basalt** (Basalt, built from a reviewed commit in a pinned env image; [below](#basalt-the-rtx-5090-default)) | **default on an RTX 5090** since 2026-11-24 (Inkling 2 Mini: SC117's abliterated pack since 2026-11-25, the stock pack is the rollback; `use default` picks it there). sm_120 only | no | Basalt packs (`.basalt`): Inkling 2 Mini NVFP4-MX8 | TP 1 on this box: yes, a hardened container (`engine-serve.sh`) |
 | **tensorfold** (native ≥ 1.0 release binary) | yes — sm_120 kernels ship. Single-GPU fits such as Qwen3.8-27B MLX-4bit are plausible, **not qualified on a 5090** | **default** — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | **MLX-affine 4/6/8-bit** safetensors, NVFP4 (ModelOpt), EXL3 (DeepSeek-V4.1-Flash (Mia EXL3), GLM-5.3-Flash). **No GGUF on CUDA** | TP 1 on this box: yes. Otherwise unmanaged |
 
 **The live Spark pair** serves **DeepSeek-V4.1-Flash (Mia EXL3)** by default
