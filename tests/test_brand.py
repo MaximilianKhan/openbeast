@@ -144,6 +144,7 @@ def test_a_page_embeds_both_blocks_verbatim_and_before_its_own_rules(page):
 
 # The document that shows each page, its icon and its theme colour.
 DOCUMENTS = {
+    "agents/video/page.html": ("agents/video/page.html", '<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
 }
 
 
@@ -157,3 +158,39 @@ def test_a_page_declares_the_icon_and_shows_the_mark(page):
     assert re.search(r'<a class="brand"|<a id="title" href="#/" class="brand"', html), doc
     assert f'<meta name="theme-color" content="{brand.THEME_COLOR}"' in html, doc
     assert "Geist" in (REPO / page).read_text(encoding="utf-8") and "@font-face" in (REPO / page).read_text(encoding="utf-8")
+
+
+# ── beast-video serves the icon and the fonts from the kit ───────────────────
+
+@pytest.fixture()
+def video(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import video_server as vs
+    from test_video import FakeEngine
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    return TestClient(vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False))
+
+
+def test_beast_video_serves_the_glyph_and_the_fonts(video):
+    r = video.get("/favicon.svg")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert hashlib.sha256(r.content).hexdigest() == GLYPH_SHA256
+    assert "max-age=604800" in r.headers["cache-control"] and r.headers["x-content-type-options"] == "nosniff"
+    assert video.get("/favicon.ico").status_code == 204          # the artifact server's convention
+    for name, path in brand.FONTS.items():
+        r = video.get(f"/fonts/{name}")
+        assert r.status_code == 200 and r.headers["content-type"] == "font/woff2"
+        assert r.content == Path(path).read_bytes() and r.content[:4] == b"wOF2"
+        assert "max-age=604800" in r.headers["cache-control"]
+    for bad in ("/fonts/GEIST-OFL.txt", "/fonts/nope.woff2", "/fonts/favicon.svg"):
+        assert video.get(bad).status_code == 404, bad
+    page = video.get("/")
+    assert "font-src" not in page.headers["content-security-policy"]          # default-src 'self' covers them
+    assert 'url("fonts/geist.woff2")' in page.text and 'url("fonts/geist-mono.woff2")' in page.text
+
+
+def test_beast_video_names_its_mode_beside_the_mark():
+    page = (REPO / "agents/video/page.html").read_text()
+    assert '<span class="brand-sub" id="svc">beast-video</span></a></h1>' in page
+    assert page.count('$("svc").textContent = t.title') == 2            # showMode and brand()
+    assert '$("title").textContent' not in page                          # which would erase the mark

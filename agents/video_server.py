@@ -52,9 +52,10 @@ from pathlib import Path
 
 import httpx
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import brand
 from video import enhance as en
 from video import image as im
 from video import workflow as wf  # noqa: E402
@@ -1344,6 +1345,29 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                 "script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
                 "media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'"})
+
+    # The brand kit (agents/brand/, docs/BRAND.md): the icon and the two faces the page names,
+    # from this origin so the page's CSP ('self') lets them load. The same bytes for everyone.
+    def _brand_file(path: str, media: str):
+        if not os.path.isfile(path):
+            raise HTTPException(404, "no such file")
+        return FileResponse(path, media_type=media,
+                            headers={"Cache-Control": "public, max-age=604800"})
+
+    @app.get("/favicon.svg")
+    def favicon():
+        return _brand_file(brand.FAVICON, "image/svg+xml")
+
+    @app.api_route("/favicon.ico", methods=["GET", "HEAD"])
+    def favicon_ico():
+        """The page declares favicon.svg; a browser that asks here anyway gets a quiet 204."""
+        return Response(status_code=204)
+
+    @app.get("/fonts/{name}")
+    def font(name: str):
+        if name not in brand.FONTS:
+            raise HTTPException(404, "no such file")
+        return _brand_file(brand.FONTS[name], "font/woff2")
 
     @app.get("/api/config")
     def config():

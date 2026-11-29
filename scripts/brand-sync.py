@@ -20,6 +20,7 @@ import brand  # noqa: E402
 
 #: Files that embed the two marked blocks. A new served page goes here.
 PAGES = (
+    "agents/video/page.html",
 )
 #: Byte-for-byte copies of kit files, for a service that cannot read agents/brand/.
 COPIES = {}
