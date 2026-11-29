@@ -174,7 +174,7 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .pcard .foot button:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .back { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; display: inline-block; margin-bottom: 14px; transition: color .12s; }
 .back:hover, .plink:hover { color: var(--accent); }
-.job .actions select.move { width: auto; min-height: 0; max-width: 190px; margin-left: auto; padding: 4px 26px 4px 12px; font-size: 12.5px; font-weight: 600; line-height: 1.4; border-radius: 99px; border: 1px solid var(--line); background-color: transparent; color: var(--muted); text-overflow: ellipsis; }
+.job .actions select.move { width: auto; min-width: 0; min-height: 0; max-width: 190px; margin-left: auto; padding: 4px 26px 4px 12px; font-size: 12.5px; font-weight: 600; line-height: 1.4; border-radius: 99px; border: 1px solid var(--line); background-color: transparent; color: var(--muted); text-overflow: ellipsis; }
 .job .actions select.move:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .plink { font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .12s, border-color .12s; }
 .plink:hover { border-color: var(--accent); }
@@ -221,6 +221,9 @@ body { padding-bottom: 72px; }
 #work.solo #jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
 #work.solo .job { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 #work.solo #jobs .empty { grid-column: 1 / -1; }
+/* A narrow card (the gallery, a phone): status, kind, preset and Delete on one line; when it was made, how long it took and its size on the next, whole. */
+#work.solo .job .line1 .when { order: 1; flex: 1 1 100%; }
+#work.solo .job .line1 .plink, .job .line1 .plink { flex: 0 1 auto; min-width: 0; }
 #settings { grid-template-columns: minmax(0, 720px); justify-content: center; gap: 18px; }
 #settings .panel { display: flex; flex-direction: column; gap: 16px; }
 #settings .panel h2 { margin: 0; }
@@ -272,7 +275,6 @@ html { -webkit-text-size-adjust: 100%; }
   .setbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
   .rng { width: 96px; }
-  .job .line1 .when { flex: 1 1 0; min-width: 0; }
   .pcard .clamp { height: auto; } .pcard .desc:empty, .pcard .neg:empty { display: none; }
   .state { min-width: 0; padding: 5px 12px 5px 10px; } .state #state { overflow: hidden; text-overflow: ellipsis; }
   main { padding: 12px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left)); gap: 18px; }
@@ -289,13 +291,16 @@ html { -webkit-text-size-adjust: 100%; }
   .drop .clear { min-height: 36px; padding: 5px 12px; }
   .check input { width: 22px; height: 22px; }
   details summary { padding: 10px 0; font-size: 14px; }
-  .prow button { flex: 1 1 0; } .prow #preset-del { flex: 0 0 auto; }
+  .prow button { flex: 1 1 auto; } .prow #preset-del { flex: 0 0 auto; }
   .job { padding: 12px; gap: 12px; border-radius: 14px; }
   .job .line1 button[data-act="delete"] { min-height: 36px; padding: 5px 12px; font-size: 13px; }
   .job .actions { gap: 8px; }
   .job .actions button.small, .job .actions a.btn { min-height: 40px; padding: 8px 15px; font-size: 14px; display: inline-flex; align-items: center; }
-  .job .actions select.move { flex: 1 1 100%; max-width: none; margin-left: 0; min-height: 42px; padding: 6px 30px 6px 14px; }
-  .plink { padding: 5px 12px; font-size: 13px; }
+  .job .actions select.move { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; margin-left: 0; min-height: 42px; padding: 6px 30px 6px 14px; }
+  .plink { padding: 7px 12px; font-size: 13px; line-height: 1.5; }
+  .job .line1 .when { order: 1; flex: 1 1 100%; }
+  .job .line1 { gap: 6px 8px; }
+  button { white-space: nowrap; }
   /* A long prompt is cut at five lines; a tap opens it. No box that scrolls inside the page. */
   .prompt { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 15px; }
   .prompt.open { display: block; }
@@ -305,7 +310,7 @@ html { -webkit-text-size-adjust: 100%; }
   .pcard:hover { transform: none; }
   .back { padding: 10px 0; margin-bottom: 6px; }
   .kind, .plabel, .pill { font-size: 11px; }
-  .pcard .name { padding: 6px 0; }
+  .pcard .name { padding: 8px 0; }
   .fab { bottom: calc(74px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); }
   .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -1341,7 +1346,7 @@ function showStats() {
   $("mx-days").innerHTML = x.days.length ? '<div class="days">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);
       return '<div class="d" title="' + d.day + ": " + d.image + " images, " + d.video + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span>' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
     '</div><div class="legend" style="margin-top:12px"><span><i class="sw v"></i>Videos</span><span><i class="sw i"></i>Images</span></div>' : '<div class="hint">Nothing finished yet.</div>';
-  $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere"><span class="kind ' + r.kind + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
+  $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere;min-width:170px"><span class="kind ' + r.kind + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
   $("mx-presets").innerHTML = x.presets.length ? '<table class="mx"><thead><tr><th>Preset</th><th>Results</th></tr></thead><tbody>' + x.presets.map((r) => '<tr><td style="white-space:normal"><a href="#/catalog/' + r.id + '" style="color:inherit">' + esc(r.name) + "</a></td><td>" + r.n + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">No result is filed under a preset yet.</div>';
 }
 setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
