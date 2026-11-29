@@ -40,7 +40,8 @@ except ImportError:                     # pragma: no cover - not our builds
     sqlite3 = None
 
 __all__ = [
-    "IndexUnavailable", "SCHEMA_VERSION", "clean_text", "extract_text",
+    "IndexUnavailable", "SCHEMA_VERSION", "clean_text", "scrub",
+    "extract_text",
     "parse_query", "make_snippet", "fts5_available", "connect", "db_path",
     "has_fts", "upsert", "delete", "stamps", "text_key", "get_kv", "set_kv",
     "search", "bodies", "count", "wipe", "clear", "query_words",
@@ -80,9 +81,22 @@ class IndexUnavailable(Exception):
 # text that follows it ("gnp.exe" reads "exe.png"), and a newline forges extra
 # rows in the tool output another user's model reads. Zero-width JOINERS are
 # kept: emoji sequences and several scripts need them.
+#
+# Second review (2026-11-29) added two ranges:
+#   U+D800-DFFF  lone surrogates. JSON carries them ("\ud800"), Python holds
+#                them, and nothing can ENCODE them: one in a description was a
+#                500 on the gallery and the API for every user, and it failed
+#                the index write for the whole store.
+#   U+E0000-E007F  tag characters: invisible in every renderer, and a clean
+#                copy of ASCII, so a title could carry a hidden instruction
+#                into a model's context through list_artifacts. (The cost: a
+#                subdivision flag emoji, which is spelled with them, shows as
+#                its plain black flag.)
+# Written as escapes on purpose: every member of this class is invisible.
 _UNSAFE_CHARS = re.compile(
-    "[\x00-\x1f\x7f-\x9f؜​‎‏‪-‮"
-    "⁠-⁩﻿￹-￻]")
+    "[\x00-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u202a-\u202e"
+    "\u2060-\u2069\ufeff\ufff9-\ufffb\ud800-\udfff"
+    "\U000e0000-\U000e007f]")
 
 
 def clean_text(value, limit: int | None = None) -> str:
@@ -95,6 +109,14 @@ def clean_text(value, limit: int | None = None) -> str:
     text = _UNSAFE_CHARS.sub("", text)
     text = " ".join(text.split())
     return text[:limit] if limit is not None else text
+
+
+def scrub(value: str) -> str:
+    """`value` with the unsafe characters removed and nothing else changed:
+    no whitespace folding, no length cap. For strings that are passed on as
+    DATA (a file name in a version's list, a field of a record this code did
+    not write) rather than shown as one line of text."""
+    return _UNSAFE_CHARS.sub("", value) if isinstance(value, str) else value
 
 
 # Elements whose content is not text a reader sees.

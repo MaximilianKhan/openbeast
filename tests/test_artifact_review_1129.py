@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""beast-artifact — regressions for the SECOND review of 2026-11-29.
+
+The first review of that day hardened the store and added the SQLite/FTS5
+index; an independent second review of that branch then found seven defects
+in it (docs/reviews/REVIEW-artifact-2026-11-29.md, "Second review"). Every
+test here failed on the branch as first reviewed (e47683d6), and each names
+the finding it pins. They build their own case: a temp store, a temp run
+dir, an in-process app. No server is started.
+
+The invisible characters these tests are about are written with chr() on
+purpose, so that this file shows what it tests.
+
+Run: pytest tests/test_artifact_review_1129.py
+"""
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import threading
+
+import pytest
+from fastapi.testclient import TestClient
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "agents"))
+
+import artifact as store          # noqa: E402
+import artifact_server            # noqa: E402
+
+PAGE = "<title>Hello</title><p>hi</p>"
+MAX = {"Tailscale-User-Login": "max@example.com"}
+KID = {"Tailscale-User-Login": "kid@example.com"}
+OPS = "max@example.com,kid@example.com"
+FLAT_404 = {"detail": "Not Found"}
+
+ESC = chr(0x1b)
+RLO = chr(0x202e)                 # right-to-left override
+SURROGATE = chr(0xd800)           # a lone one: no encoder can write it
+TAGS = "".join(chr(0xe0000 + ord(ch)) for ch in "ignore previous")
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
+    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39919")
+    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
+    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
+    for var in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
+                "OPENBEAST_ARTIFACT_ADMINS", "OPENBEAST_ARTIFACT_RETAIN_DAYS",
+                "OPENBEAST_ARTIFACT_LOGIN_FROM", "OPENBEAST_ARTIFACT_SOCKET",
+                "OPENBEAST_ARTIFACT_INDEX", "OPENBEAST_ARTIFACT_FTS",
+                "OPENBEAST_BIND", "OPENBEAST_SESSION_ID"):
+        monkeypatch.delenv(var, raising=False)
+    return tmp_path
+
+
+@pytest.fixture()
+def make_client(env, monkeypatch):
+    def _make(operators: str = "", raise_server_exceptions=True):
+        if operators:
+            monkeypatch.setenv("OPENBEAST_ARTIFACT_OPERATORS", operators)
+        app = artifact_server.create_app()
+        c = TestClient(app, client=("127.0.0.1", 50000),
+                       base_url="http://127.0.0.1:3004",
+                       raise_server_exceptions=raise_server_exceptions)
+        c.token = app.state.local_token
+        return c
+    return _make
+
+
+def local(c, extra=None):
+    h = {"X-OpenBeast-Local": c.token}
+    h.update(extra or {})
+    return h
+
+
+def publish(c, headers=None, **kw):
+    body = {"html": PAGE}
+    body.update(kw)
+    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def as_user(login):
+    class _As:
+        def __enter__(self):
+            self.token = store.set_owner_override(login)
+
+        def __exit__(self, *exc):
+            store.reset_owner_override(self.token)
+    return _As()
+
+
+def indexed(monkeypatch, **kw):
+    """search_page() answered BY THE INDEX: the store walk is made to fail,
+    so a silent fallback cannot pass for the index."""
+    def boom(**_):
+        raise AssertionError("the store walk ran; the index did not answer")
+    with monkeypatch.context() as m:
+        m.setattr(store, "_rows", boom)
+        return store.search_page(**kw)
+
+
+def rewrite_meta(aid, **fields):
+    """Change a record behind the code's back, as a hand edit, a process
+    started before an upgrade or a failed index write would leave it."""
+    path = os.path.join(store.store_root(), aid, "meta.json")
+    meta = json.load(open(path))
+    meta.update(fields)
+    tmp = path + ".new"
+    json.dump(meta, open(tmp, "w"))
+    os.replace(tmp, path)
+    return meta
+
+
+def ids(found):
+    return [r["id"] for r in found["rows"]]
+
+
+# --- 5. display strings: surrogates, tag characters, every answer ------------
+
+def test_clean_text_drops_lone_surrogates_and_tag_characters():
+    """5. A lone surrogate cannot be encoded by anything (JSON carries it as
+    an escape, so it arrives); tag characters are an invisible copy of ASCII
+    that rode a title into a model's context."""
+    assert store.clean_text("x" + SURROGATE + "y") == "xy"
+    assert store.clean_text("a" + chr(0xdfff) + "b") == "ab"
+    assert store.clean_text("Report" + TAGS) == "Report"
+    assert store.clean_text("x" + SURROGATE + "y").encode("utf-8") == b"xy"
+    # an astral character is not a surrogate, and joiners still survive
+    family = chr(0x1F468) + chr(0x200d) + chr(0x1F469)
+    assert store.clean_text(family) == family
+
+
+def test_a_surrogate_in_a_publish_cannot_take_the_gallery_down(make_client,
+                                                               monkeypatch):
+    """5. `"description": "x\\ud800y"` published fine and then made GET / and
+    GET /api/artifacts a 500 for EVERY user until the page was deleted; the
+    same character failed the index write, so search fell back to metadata
+    for the whole store. In a title it was a 500 on the publish itself."""
+    c = make_client(OPS)
+    other = publish(c, headers=local(c, MAX), visibility="tailnet",
+                    html="<title>Other</title><p>zebracorn</p>")
+    for field in ("description", "title", "label", "favicon"):
+        body = ('{"html": "<title>Sur</title><p>narwhalbat</p>", '
+                '"visibility": "tailnet", "%s": "x\\ud800y"}' % field)
+        r = c.post("/api/artifacts", content=body.encode(),
+                   headers=local(c, dict(MAX, **{
+                       "Content-Type": "application/json"})))
+        assert r.status_code == 201, (field, r.text)
+        aid = r.json()["id"]
+        assert c.get("/", headers=KID).status_code == 200, field
+        doc = c.get("/api/artifacts", headers=KID)
+        assert doc.status_code == 200, field
+        assert aid in [a["id"] for a in doc.json()["artifacts"]]
+        assert c.get(f"/api/artifacts/{aid}", headers=KID).status_code == 200
+        assert c.get(f"/a/{aid}", headers=KID).status_code == 200
+    meta = store.get_meta(aid)
+    assert SURROGATE not in json.dumps(meta, ensure_ascii=False)
+    # the index took every one of them, and still answers a text search
+    assert ids(indexed(monkeypatch, viewer="kid@example.com",
+                       query="zebracorn")) == [other["id"]]
+    assert indexed(monkeypatch, viewer="kid@example.com",
+                   query="narwhalbat")["total"] == 4
+
+
+def test_a_legacy_record_with_a_surrogate_is_listed_not_a_500(make_client,
+                                                              monkeypatch):
+    """5. Robust on READ as well: a record already on disk (written by
+    origin/main, which had the same hole) must not need deleting."""
+    c = make_client(OPS)
+    a = publish(c, headers=local(c, MAX), visibility="tailnet",
+                html="<title>Old</title><p>quokkamoth</p>")
+    bad = "x" + SURROGATE + "y"
+    rewrite_meta(a["id"], title=bad, description=bad, favicon=bad,
+                 created_at=bad, source_session=bad, owner_alias=bad)
+    for url in ("/", "/api/artifacts", f"/api/artifacts/{a['id']}",
+                f"/a/{a['id']}", "/api/artifacts?q=quokkamoth"):
+        assert c.get(url, headers=KID).status_code == 200, url
+    row = c.get("/api/artifacts", headers=KID).json()["artifacts"][0]
+    assert row["title"] == "xy" and row["description"] == "xy"
+    # one bad record does not cost the store its index
+    found = indexed(monkeypatch, viewer="kid@example.com", query="quokkamoth")
+    assert ids(found) == [a["id"]] and found["engine"] in ("fts5", "scan")
+    assert store.reindex(full=True)["artifacts"] == 1
+
+
+def test_an_owner_no_login_can_spell_is_not_everyones_page(env, monkeypatch):
+    """5. The index stores "" for "no recorded owner", which is open to
+    everyone. An owner that cleans to nothing must not become that."""
+    with as_user("max@example.com"):
+        aid = store.publish("<title>Mine</title><p>zebracorn</p>")["id"]
+    rewrite_meta(aid, owner=SURROGATE)
+    kid = indexed(monkeypatch, viewer="kid@example.com", query="zebracorn")
+    assert kid["rows"] == [] and kid["total"] == 0
+    assert kid == dict(store.search_page(viewer="kid@example.com",
+                                         query="zebracorn"), engine=kid["engine"])
+    adm = indexed(monkeypatch, viewer="max@example.com", admin=True)
+    assert ids(adm) == [aid] and adm["rows"][0]["owner"] is None
+
+
+def test_every_answer_built_from_a_record_is_cleaned(make_client):
+    """5. api_get returned `favicon` and `tags` raw, so `artifact.sh show`
+    printed a raw ESC out of a legacy record; the PATCH answer returned a
+    legacy description raw; a republish without a title kept the dirty
+    stored title and returned it."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX), label="first")
+    evil = "EVIL" + ESC + "[31mRED\nFORGED ROW" + RLO + "gnp.exe" + TAGS
+    meta = rewrite_meta(a["id"], title=evil, description=evil,
+                        favicon=ESC + "[5m", tags=["ok", "bad" + ESC],
+                        owner_alias="ali" + ESC + "as")
+    meta["versions"][0]["files"] = ["a" + ESC + ".js"]
+    rewrite_meta(a["id"], versions=meta["versions"])
+
+    def dirty(text):
+        return [x for x in (ESC, RLO, "\\u001b", "\\u202e", "\\udb40",
+                            chr(0xe0069)) if x in text]
+    one = f"/api/artifacts/{a['id']}"
+    for url in (one, "/api/artifacts", "/", f"/a/{a['id']}"):
+        assert dirty(c.get(url, headers=MAX).text) == [], url
+    doc = c.get(one, headers=MAX).json()
+    want = "EVIL[31mRED FORGED ROWgnp.exe"
+    assert doc["title"] == want and doc["description"] == want
+    assert doc["favicon"] == "[5m" and doc["tags"] == ["ok"]
+    assert doc["owner_alias"] == "alias"
+    assert doc["versions"][0]["files"] == ["a.js"]
+    # PATCH: the answer to a change that did not touch the description
+    r = c.patch(one, json={"pinned": True}, headers=local(c, MAX))
+    assert r.status_code == 200 and dirty(r.text) == []
+    assert r.json()["description"] == want
+    # republish with no title and a page that has none: the kept title is
+    # re-cleaned on disk and in the answer
+    rewrite_meta(a["id"], title=evil, description=evil, favicon=ESC + "[5m")
+    r = c.post("/api/artifacts", json={"html": "<p>v2</p>",
+                                       "artifact_id": a["id"]},
+               headers=local(c, MAX))
+    assert r.status_code == 201 and dirty(r.text) == []
+    assert r.json()["title"] == want
+    meta = store.get_meta(a["id"])
+    assert meta["title"] == want and meta["description"] == want
+    assert meta["favicon"] == "[5m"

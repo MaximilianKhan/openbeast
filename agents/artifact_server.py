@@ -1802,12 +1802,16 @@ def create_app(local_token: str | None = None) -> FastAPI:
             "RAW_URL": f"/raw/{_esc(aid)}/v/{version}/"
                        f"~{raw_token(aid, version)}/",
             "UPDATED": _esc(store.human_ts(meta.get("updated_at"))),
-            "VISIBILITY": _esc(meta.get("visibility") or "private"),
+            "VISIBILITY": _esc(meta.get("visibility")
+                               if meta.get("visibility") in store.VISIBILITIES
+                               else "private"),
             "SANDBOX": IFRAME_SANDBOX,
-            "FAVICON_HREF": _esc(_favicon_href(meta.get("favicon"))),
+            "FAVICON_HREF": _esc(_favicon_href(
+                store.clean_text(meta.get("favicon"), 32))),
             # The session that made THIS version, not the latest one.
             "SESSION_LINK": _session_link(meta, version),
-            "OWNER": _esc(owner if admin and owner != viewer else ""),
+            "OWNER": _esc(store.clean_text(owner)
+                          if admin and owner != viewer else ""),
             "PINNED": "1" if meta.get("pinned") is True else "",
             "TAGS": _esc(",".join(store._tags_of(meta))),
             "CAN_MANAGE": "1" if can_manage else "",
@@ -2101,16 +2105,24 @@ def create_app(local_token: str | None = None) -> FastAPI:
         aid = _meta_id(meta, artifact_id)
         known = _known_versions(meta, artifact_id)
         entries = _version_entries(meta)
-        out = {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS}
+        # The WHOLE record goes out through clean_json: this is what
+        # `artifact.sh show` prints to a terminal, and a record from before
+        # the publish-side cleaning (or a hand-edited one) holds whatever it
+        # was given — an ESC in the favicon, a lone surrogate in a field
+        # nobody named, which no JSON encoder can write at all.
+        out = store.clean_json(
+            {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS})
         out["id"] = aid
-        out["owner"] = _owner_shown(store._owner_of(meta), viewer,
-                                    is_admin(request))
-        # Display strings leave clean whatever an older record holds: this
-        # is what `artifact.sh show` prints to a terminal.
+        out["owner"] = _owner_shown(
+            store.clean_text(store._owner_of(meta)), viewer,
+            is_admin(request))
+        # The named display fields are one clean, bounded line each.
         out["title"] = store.clean_text(meta.get("title"),
                                         store.MAX_TITLE) or "Untitled"
         out["description"] = store.clean_text(
             meta.get("description"), store.MAX_DESCRIPTION) or None
+        out["favicon"] = store.clean_text(meta.get("favicon"), 32) or None
+        out["tags"] = store._tags_of(meta)
         out["url"] = store.artifact_url(aid)
         out["current"] = _current_version(meta, known)
         # Built from the resolvable list (D23): `dict(v, ...)` on a null and
@@ -2118,7 +2130,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # this route, for the owner, over a damaged record the store itself
         # can still serve pages out of.
         out["versions"] = [
-            dict(entries.get(vn, {}), n=vn, url=store.artifact_url(aid, vn),
+            dict(store.clean_json(entries.get(vn, {})), n=vn,
+                 url=store.artifact_url(aid, vn),
                  label=store.clean_text(entries.get(vn, {}).get("label"),
                                         store.MAX_LABEL) or None)
             for vn in known]
@@ -2303,13 +2316,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
             # the existence check and this re-read.
             raise HTTPException(status_code=404, detail="Not Found")
         aid = _meta_id(meta, artifact_id)
-        return {"id": aid, "visibility": meta.get("visibility"),
-                "description": meta.get("description"),
-                "current": meta.get("current"),
-                "pinned": meta.get("pinned") is True,
-                "tags": store._tags_of(meta),
-                "owner": store._owner_of(meta) or None,
-                "url": store.artifact_url(aid)}
+        # Cleaned like every other answer built from a record: a PATCH that
+        # only pinned a page used to hand back its legacy description raw.
+        return store.clean_json({
+            "id": aid, "visibility": meta.get("visibility"),
+            "description": store.clean_text(meta.get("description"),
+                                            store.MAX_DESCRIPTION) or None,
+            "current": meta.get("current"),
+            "pinned": meta.get("pinned") is True,
+            "tags": store._tags_of(meta),
+            "owner": store.clean_text(store._owner_of(meta)) or None,
+            "url": store.artifact_url(aid)})
 
     @app.delete("/api/artifacts/{artifact_id}")
     def api_delete(request: Request, artifact_id: str,

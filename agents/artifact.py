@@ -103,7 +103,7 @@ __all__ = [
     "is_admin", "set_pinned", "set_tags", "set_owner", "remove_version",
     "list_page", "migrate_legacy_owners", "sweep_retention", "human_ts",
     "publish_notice", "search_page", "reindex", "index_status",
-    "count_artifacts", "clean_text", "purge_trash",
+    "count_artifacts", "clean_text", "clean_json", "purge_trash",
 ]
 
 
@@ -1091,15 +1091,24 @@ def publish(html, *, title=None, description=None, favicon=None,
             # only the first — a republish that renamed the page used to keep
             # the first version's name forever.
             meta["title"] = clean_text(page_title, MAX_TITLE)
-        elif not meta.get("title"):
-            meta["title"] = "Untitled"
+        else:
+            # A title KEPT from the record goes through the same door: one
+            # written before titles were cleaned (or by hand) was written
+            # back, and returned to the publisher, exactly as it was found.
+            meta["title"] = clean_text(meta.get("title"),
+                                       MAX_TITLE) or "Untitled"
         if description is not None and clean_text(description):
             meta["description"] = clean_text(description, MAX_DESCRIPTION)
-        if (favicon is not None and clean_text(favicon)
-                and not str(meta.get("favicon") or "").strip()):
+        elif meta.get("description") is not None:
+            meta["description"] = clean_text(meta.get("description"),
+                                             MAX_DESCRIPTION) or None
+        kept_icon = clean_text(meta.get("favicon"), 32)
+        if favicon is not None and clean_text(favicon) and not kept_icon:
             # Fixed for the life of the artifact (the documented contract):
             # the first icon given sticks, later ones are ignored.
             meta["favicon"] = clean_text(favicon, 32)
+        elif meta.get("favicon") is not None:
+            meta["favicon"] = kept_icon or None
         # No visibility change here, in either direction (D5): set_visibility()
         # is the only path, and it is owner-only.
         if meta.get("visibility") not in VISIBILITIES:
@@ -1213,6 +1222,13 @@ def _row_of(name: str, meta: dict) -> dict:
     if not _valid_id(aid):
         aid = name
     sess = meta.get("source_session")
+    stamps = {}
+    for key in ("created_at", "updated_at"):
+        # A timestamp this code wrote is plain ASCII. One that is not a
+        # string is passed on as found (the sort copes); one that IS a string
+        # is display text like the rest.
+        raw = meta.get(key)
+        stamps[key] = clean_text(raw, 64) if isinstance(raw, str) else raw
     return {
         "id": aid,
         # Cleaned on the way OUT as well as at publish: records written
@@ -1221,14 +1237,14 @@ def _row_of(name: str, meta: dict) -> dict:
         "description": (clean_text(meta.get("description"), MAX_DESCRIPTION)
                         or None),
         "favicon": clean_text(meta.get("favicon"), 32) or None,
-        "owner": _owner_of(meta) or None,
+        "owner": clean_text(_owner_of(meta)) or None,
         "visibility": (meta.get("visibility")
                        if meta.get("visibility") in VISIBILITIES
                        else "private"),
         "current": _coerce_int(meta.get("current"), len(versions)),
         "versions": len(versions),
-        "created_at": meta.get("created_at"),
-        "updated_at": meta.get("updated_at"),
+        "created_at": stamps["created_at"],
+        "updated_at": stamps["updated_at"],
         "bytes": _coerce_int(last.get("bytes"), 0),
         "pinned": meta.get("pinned") is True,
         "tags": _tags_of(meta),
@@ -1243,9 +1259,31 @@ def _row_of(name: str, meta: dict) -> dict:
 def _meta_haystack(name: str, meta: dict) -> str:
     """What the metadata substring match (`q`) looks in: title, description,
     id and tags, lowercased."""
-    return " ".join(str(x or "") for x in (
-        meta.get("title"), meta.get("description"), name,
-        " ".join(_tags_of(meta)))).lower()
+    return " ".join((
+        clean_text(meta.get("title")), clean_text(meta.get("description")),
+        name, " ".join(_tags_of(meta)))).lower()
+
+
+def clean_json(value, _depth: int = 0):
+    """A JSON-shaped value with every string in it safe to hand on: control,
+    BIDI, tag and lone-surrogate characters removed (artifact_index.scrub),
+    nothing else changed.
+
+    For answers built from a WHOLE record rather than from named fields. The
+    named display fields go through clean_text(); this is what stops the
+    rest of a record written before the cleaning (or by hand) from reaching
+    a terminal as an escape sequence — or from being a 500, which is what a
+    lone surrogate is to every encoder."""
+    if isinstance(value, str):
+        return _index.scrub(value)
+    if _depth > 32:
+        return None
+    if isinstance(value, dict):
+        return {(_index.scrub(k) if isinstance(k, str) else k):
+                clean_json(v, _depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [clean_json(v, _depth + 1) for v in value]
+    return value
 
 
 _DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
@@ -1452,7 +1490,7 @@ def _indexed_version(name: str, meta: dict):
     for v in versions if isinstance(versions, list) else []:
         if isinstance(v, dict) and _coerce_int(v.get("n"), -1) == n:
             sha = v.get("sha256") if isinstance(v.get("sha256"), str) else ""
-    return n, f"{n}:{sha}"
+    return n, f"{n}:{clean_text(sha, 64)}"
 
 
 def _page_head(name: str, n: int) -> bytes:
@@ -1482,12 +1520,21 @@ def _index_put(conn, name: str, page=None) -> None:
                 if isinstance(v, dict):
                     sessions.append(v.get("source_session"))
             n, key = _indexed_version(name, meta)
+            owner = _owner_of(meta)
+            if owner != clean_text(owner):
+                # An owner no login can spell (control characters, a lone
+                # surrogate: a hand-edited record). can_view() gives such a
+                # page to an admin only; a column value nobody's login can
+                # equal says the same thing to the SQL filter. "" would have
+                # said "no recorded owner", which is open to everyone.
+                owner = _index.SEP
             rec.update(
-                ok=True, id=str(row["id"]), owner=_owner_of(meta),
+                ok=True, id=str(row["id"]), owner=owner,
                 visibility=row["visibility"], pinned=row["pinned"],
                 updated_at=str(row.get("updated_at") or ""),
                 meta_lc=_meta_haystack(name, meta), tags=row["tags"],
-                sessions=[x for x in sessions if isinstance(x, str)],
+                sessions=[x for x in sessions
+                          if isinstance(x, str) and _SESSION_RE.match(x)],
                 row=json.dumps(row), title=row["title"],
                 description=row["description"] or "", text_key=key)
             if _index.text_key(conn, name) != key:
@@ -1498,7 +1545,15 @@ def _index_put(conn, name: str, page=None) -> None:
         except Exception:
             rec = {"name": name, "id": name, "stamp": stamp, "ok": False}
             body = None
-    _index.upsert(conn, rec, body)
+    try:
+        _index.upsert(conn, rec, body)
+    except (UnicodeError, ValueError, TypeError, OverflowError):
+        # A value SQLite cannot take (every string above is cleaned, so this
+        # is a shape nobody has seen yet). It costs THIS record its row, not
+        # the store its index: one lone surrogate in one description used to
+        # fail the whole reconcile, and with it every search.
+        _index.upsert(conn, {"name": name, "id": name, "stamp": stamp,
+                             "ok": False}, None)
 
 
 def _index_sync(aid: str, page=None) -> None:
