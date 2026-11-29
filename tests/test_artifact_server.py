@@ -2788,3 +2788,23 @@ def test_reindex_is_the_rigs_alone_and_health_reports_the_index(make_client):
     assert "index" not in c.get("/api/artifacts/health").json()
     assert "openbeast_artifacts_stored 1" in c.get(
         "/metrics", headers=local(c)).text
+
+
+def test_old_dirty_titles_are_cleaned_wherever_they_are_shown(make_client):
+    """A3. A record published before titles were cleaned keeps its bytes on
+    disk; the shell, the gallery and the JSON must not pass them on."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX), label="first")
+    path = os.path.join(store.store_root(), a["id"], "meta.json")
+    meta = json.loads(open(path).read())
+    meta["title"] = "Bill\n\x1b[2Jing ‮gnp.exe"
+    meta["versions"][0]["label"] = "v\x1b[1mone\n" + "L" * 5000
+    open(path, "w").write(json.dumps(meta))
+    for url in (f"/a/{a['id']}", "/", f"/api/artifacts/{a['id']}",
+                "/api/artifacts"):
+        text = c.get(url, headers=MAX).text
+        assert "\x1b" not in text and "‮" not in text, url
+        assert "\\u001b" not in text and "\\u202e" not in text, url
+    doc = c.get(f"/api/artifacts/{a['id']}", headers=MAX).json()
+    assert doc["title"] == "Bill [2Jing gnp.exe"
+    assert len(doc["versions"][0]["label"]) == store.MAX_LABEL

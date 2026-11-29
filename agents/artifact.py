@@ -137,6 +137,15 @@ CAPS = {
 
 VISIBILITIES = ("private", "tailnet")
 
+# Display strings. Title and description were capped from the start; the
+# version label was not, and it is written into meta.json on EVERY version
+# and read back by every listing — one publish with a 2 MB label made a 2 MB
+# meta.json (review 2026-11-29). All four go through clean_text(): one line,
+# no control or BIDI-control characters.
+MAX_TITLE = 200
+MAX_DESCRIPTION = 1000
+MAX_LABEL = 120
+
 # The RIG principal (F-A1). Everything this box publishes with no human
 # identity attached — scripts/artifact.sh (the locality token), campaign
 # scripts, background agents, the OpenCode stdio tool — is owned by this one
@@ -1051,7 +1060,7 @@ def publish(html, *, title=None, description=None, favicon=None,
         entry = {
             "n": n,
             "ts": _now(),
-            "label": (label or "").strip() or None,
+            "label": clean_text(label, MAX_LABEL) or None,
             "sha256": sha,               # of index.html
             "bytes": total,              # page + supporting files
             "files": sorted(payload),
@@ -1064,22 +1073,22 @@ def publish(html, *, title=None, description=None, favicon=None,
         meta["current"] = n
         meta["updated_at"] = _now()
         page_title = extract_title(page)
-        if title is not None and str(title).strip():
-            meta["title"] = str(title).strip()[:200]
-        elif page_title:
+        if title is not None and clean_text(title):
+            meta["title"] = clean_text(title, MAX_TITLE)
+        elif clean_text(page_title):
             # correctness-08: the page's own <title> on EVERY version, not
             # only the first — a republish that renamed the page used to keep
             # the first version's name forever.
-            meta["title"] = page_title[:200]
+            meta["title"] = clean_text(page_title, MAX_TITLE)
         elif not meta.get("title"):
             meta["title"] = "Untitled"
-        if description is not None and str(description).strip():
-            meta["description"] = str(description).strip()[:1000]
-        if (favicon is not None and str(favicon).strip()
+        if description is not None and clean_text(description):
+            meta["description"] = clean_text(description, MAX_DESCRIPTION)
+        if (favicon is not None and clean_text(favicon)
                 and not str(meta.get("favicon") or "").strip()):
             # Fixed for the life of the artifact (the documented contract):
             # the first icon given sticks, later ones are ignored.
-            meta["favicon"] = str(favicon).strip()[:32]
+            meta["favicon"] = clean_text(favicon, 32)
         # No visibility change here, in either direction (D5): set_visibility()
         # is the only path, and it is owner-only.
         if meta.get("visibility") not in VISIBILITIES:
@@ -1195,9 +1204,12 @@ def _row_of(name: str, meta: dict) -> dict:
     sess = meta.get("source_session")
     return {
         "id": aid,
-        "title": meta.get("title") or "Untitled",
-        "description": meta.get("description"),
-        "favicon": meta.get("favicon"),
+        # Cleaned on the way OUT as well as at publish: records written
+        # before the publish-side cleaning keep whatever they were given.
+        "title": clean_text(meta.get("title"), MAX_TITLE) or "Untitled",
+        "description": (clean_text(meta.get("description"), MAX_DESCRIPTION)
+                        or None),
+        "favicon": clean_text(meta.get("favicon"), 32) or None,
         "owner": _owner_of(meta) or None,
         "visibility": (meta.get("visibility")
                        if meta.get("visibility") in VISIBILITIES
@@ -1932,7 +1944,7 @@ def set_description(artifact_id, description, *, owner=None,
         if meta is None:
             raise ArtifactError(f"no such artifact: {artifact_id}")
         _require_owner(meta, owner, admin)
-        meta["description"] = (str(description).strip()[:1000]
+        meta["description"] = (clean_text(description, MAX_DESCRIPTION)
                                if description is not None else None) or None
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)

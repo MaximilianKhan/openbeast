@@ -1759,7 +1759,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         opts = []
         for vn in sorted(_known_versions(meta, artifact_id), reverse=True):
             v = entries.get(vn, {})
-            label = f" · {v['label']}" if v.get("label") else ""
+            shown = store.clean_text(v.get("label"), store.MAX_LABEL)
+            label = f" · {shown}" if shown else ""
             sel = " selected" if vn == version else ""
             ts = store.human_ts(v.get("ts"))[:16]
             opts.append(f'<option value="{vn}"{sel}>v{vn}{_esc(label)}'
@@ -1769,8 +1770,10 @@ def create_app(local_token: str | None = None) -> FastAPI:
             or not owner
         template = _read_template("shell.html", _FALLBACK_SHELL)
         page = _fill(template, {
-            "TITLE": _esc(meta.get("title") or "Untitled"),
-            "DESCRIPTION": _esc(meta.get("description") or ""),
+            "TITLE": _esc(store.clean_text(meta.get("title"),
+                                           store.MAX_TITLE) or "Untitled"),
+            "DESCRIPTION": _esc(store.clean_text(meta.get("description"),
+                                                 store.MAX_DESCRIPTION)),
             "ARTIFACT_ID": _esc(aid),
             "VERSION": str(version),
             "VERSION_OPTIONS": "\n".join(opts),
@@ -2014,6 +2017,12 @@ def create_app(local_token: str | None = None) -> FastAPI:
         out = {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS}
         out["id"] = aid
         out["owner"] = store._owner_of(meta) or None
+        # Display strings leave clean whatever an older record holds: this
+        # is what `artifact.sh show` prints to a terminal.
+        out["title"] = store.clean_text(meta.get("title"),
+                                        store.MAX_TITLE) or "Untitled"
+        out["description"] = store.clean_text(
+            meta.get("description"), store.MAX_DESCRIPTION) or None
         out["url"] = store.artifact_url(aid)
         out["current"] = _current_version(meta, known)
         # Built from the resolvable list (D23): `dict(v, ...)` on a null and
@@ -2021,7 +2030,9 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # this route, for the owner, over a damaged record the store itself
         # can still serve pages out of.
         out["versions"] = [
-            dict(entries.get(vn, {}), n=vn, url=store.artifact_url(aid, vn))
+            dict(entries.get(vn, {}), n=vn, url=store.artifact_url(aid, vn),
+                 label=store.clean_text(entries.get(vn, {}).get("label"),
+                                        store.MAX_LABEL) or None)
             for vn in known]
         return out
 
