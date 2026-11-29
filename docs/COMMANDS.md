@@ -619,7 +619,9 @@ scripts/video.sh down                                     # stop both and free t
 
 It does not start by itself after a reboot: run `up` again. Clips are in
 `/mnt/9100s4tb/beast-video/data/jobs/<id>/clip.mp4`, pictures in `…/<id>/image.png`.
-The page's Image tab is beast-image; both modes share the one queue.
+The page's Image tab is beast-image; both modes, and the enhancement of a
+finished result, share the one service, the one page and the one queue. The
+weights each needs, and where they go, are in the guide.
 
 ## 14. Emergency recovery
 
