@@ -40,6 +40,7 @@ import re
 import secrets
 import shutil
 import socket
+import statistics
 import struct
 import sys
 import threading
@@ -347,6 +348,7 @@ class Store:
         self.lock = threading.RLock()
         self.root.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, dict] = {}
+        self.sizes: dict[str, dict] = {}           # folder sizes of finished jobs
         for d in self.root.iterdir():
             if d.is_dir() and JOB_ID_RE.match(d.name):
                 self._read(d.name)
@@ -434,6 +436,32 @@ class Store:
         with self.lock:
             shutil.rmtree(self.dir(job_id), ignore_errors=True)
             self.jobs.pop(job_id, None)
+            self.sizes.pop(job_id, None)
+
+    def size(self, job: dict) -> dict:
+        """Bytes in a job's folder: what it made ("made") and everything else
+        ("rest": the pictures it started from and its record). A finished
+        job's folder no longer changes, so it is measured once."""
+        jid, final = job["id"], job.get("status") in ("done", "failed", "cancelled")
+        if final and jid in self.sizes:
+            return self.sizes[jid]
+        made = rest = 0
+        try:
+            for f in (self.root / jid).iterdir():
+                if f.is_file():
+                    n = f.stat().st_size
+                    if f.name in ("clip.mp4", "image.png"):
+                        made += n
+                    else:
+                        rest += n
+        except OSError:
+            pass
+        out = {"made": made, "rest": rest}
+        if final:
+            with self.lock:
+                if jid in self.jobs:
+                    self.sizes[jid] = out
+        return out
 
 
 def _same_words(preset_params, params) -> bool:
@@ -521,6 +549,138 @@ def public(job: dict) -> dict:
 def job_kind(job: dict) -> str:
     """"video" or "image". Jobs made before beast-image carry no kind."""
     return "image" if job.get("kind") == "image" else "video"
+
+
+def _spread(times: list[float]) -> dict:
+    """Count, mean, sample variance and standard deviation (None for one
+    job: one time has no spread), fastest, median and slowest."""
+    n = len(times)
+    mean = statistics.fmean(times)
+    var = statistics.variance(times) if n > 1 else None
+    return {"n": n, "mean": round(mean, 2), "variance": None if var is None else round(var, 2),
+            "sd": None if var is None else round(var ** 0.5, 2), "min": round(min(times), 1),
+            "median": round(statistics.median(times), 1), "max": round(max(times), 1)}
+
+
+def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dict:
+    """Everything the metrics page shows, worked out from the jobs in memory.
+
+    A job's time is `seconds_taken`: from the moment the worker took it to the
+    finished file, so it includes loading the model when the card held the
+    other one. Those jobs are counted, and also told apart ("switched": the
+    job before it was of the other kind), so the cost of a switch shows."""
+    now = time.time() if now is None else now
+    jobs = store.all()
+    kinds = ("video", "image")
+    storage = {k: {"made": 0, "rest": 0, "jobs": 0} for k in kinds}
+    counts = {k: {} for k in kinds}
+    spent = {k: 0.0 for k in kinds}
+    waits, footage = [], 0.0
+    groups = {k: {} for k in kinds}
+    models, per_preset = {}, {}
+    days = {}
+    done = []
+    for j in jobs:
+        k, p = job_kind(j), j["params"]
+        size = store.size(j)
+        storage[k]["made"] += size["made"]
+        storage[k]["rest"] += size["rest"]
+        storage[k]["jobs"] += 1
+        counts[k][j["status"]] = counts[k].get(j["status"], 0) + 1
+        t = j.get("seconds_taken")
+        if j["status"] != "done" or not isinstance(t, (int, float)) or t <= 0:
+            continue
+        done.append(j)
+        spent[k] += t
+        if isinstance(j.get("started"), (int, float)) and isinstance(j.get("created"), (int, float)):
+            waits.append(max(0.0, j["started"] - j["created"]))
+        steps = p.get("steps")
+        frames = p.get("frames") if k == "video" else None
+        if k == "video" and isinstance(frames, (int, float)):
+            footage += frames / wf.FPS
+        key = (frames, steps) if k == "video" else (steps, bool(p.get("turbo")))
+        g = groups[k].setdefault(key, {"times": [], "pixels": 0})
+        g["times"].append(t)
+        g["pixels"] += (p.get("width") or 0) * (p.get("height") or 0)
+        m = models.setdefault((k, str(p.get("model") or "")), [])
+        m.append(t)
+        if j.get("preset"):
+            per_preset[j["preset"]] = per_preset.get(j["preset"], 0) + 1
+        day = time.strftime("%Y-%m-%d", time.localtime(j.get("finished") or j["created"]))
+        d = days.setdefault(day, {"day": day, "video": 0, "image": 0, "seconds": 0.0})
+        d[k] += 1
+        d["seconds"] = round(d["seconds"] + t, 1)
+
+    # A job that ran right after one of the other kind paid for a model load.
+    done.sort(key=lambda j: j.get("started") or j["created"])
+    warm, cold = {k: [] for k in kinds}, {k: [] for k in kinds}
+    for before, j in zip([None] + done, done):
+        k = job_kind(j)
+        steps = j["params"].get("steps") or 0
+        if steps > 0:
+            (cold if before is not None and job_kind(before) != k else warm)[k].append(
+                (j["params"].get("frames") if k == "video" else None, steps, j["seconds_taken"]))
+
+    def rows(kind: str) -> list[dict]:
+        out = []
+        for key, g in groups[kind].items():
+            row = _spread(g["times"])
+            steps = key[1] if kind == "video" else key[0]
+            row["steps"] = steps
+            row["per_step"] = round(row["mean"] / steps, 2) if steps else None
+            row["megapixels"] = round(g["pixels"] / row["n"] / 1e6, 2)
+            if kind == "video":
+                row["frames"] = key[0]
+                row["seconds"] = round(key[0] / wf.FPS, 1) if key[0] else None
+            else:
+                row["turbo"] = key[1]
+            out.append(row)
+        return sorted(out, key=lambda r: ((r.get("frames") or 0), r["steps"] or 0, r.get("turbo", False)))
+
+    def switch_cost(kind: str) -> dict | None:
+        """How much longer a job took right after the other kind, against the
+        mean of the same settings run without a switch."""
+        base = {}
+        for frames, steps, t in warm[kind]:
+            base.setdefault((frames, steps), []).append(t)
+        extra = [t - statistics.fmean(base[(frames, steps)])
+                 for frames, steps, t in cold[kind] if (frames, steps) in base]
+        return {"n": len(extra), "seconds": round(statistics.fmean(extra), 1)} if extra else None
+
+    try:
+        disk = shutil.disk_usage(store.root)
+        disk = {"total": disk.total, "free": disk.free}
+    except OSError:
+        disk = None
+    total = {k: storage[k]["made"] + storage[k]["rest"] for k in kinds}
+    finished = sum(sum(c.get(x, 0) for x in ("done", "failed")) for c in counts.values())
+    ok = sum(c.get("done", 0) for c in counts.values())
+    names = {p["id"]: p["name"] for p in presets.all()}
+    top = sorted(per_preset.items(), key=lambda kv: -kv[1])
+    today = [d for d in sorted(days.values(), key=lambda d: d["day"])][-14:]
+    last = max((j.get("finished") or 0 for j in done), default=0)
+    return {
+        "updated": now,
+        "storage": {"bytes": total["video"] + total["image"], "video": total["video"],
+                    "image": total["image"],
+                    "made": storage["video"]["made"] + storage["image"]["made"],
+                    "rest": storage["video"]["rest"] + storage["image"]["rest"],
+                    "disk": disk},
+        "counts": {k: dict(counts[k], total=storage[k]["jobs"]) for k in kinds},
+        "success": round(ok / finished, 4) if finished else None,
+        "render_seconds": {"video": round(spent["video"], 1), "image": round(spent["image"], 1)},
+        "footage_seconds": round(footage, 1),
+        "wait": _spread(waits) if waits else None,
+        "last_finished": last or None,
+        "last_24h": sum(1 for j in done if (j.get("finished") or 0) >= now - 86400),
+        "images": rows("image"),
+        "videos": rows("video"),
+        "switch": {k: switch_cost(k) for k in kinds},
+        "models": sorted(({"kind": k, "model": m, **_spread(t)} for (k, m), t in models.items()),
+                         key=lambda r: (r["kind"], -r["n"])),
+        "presets": [{"id": pid, "name": names[pid], "n": n} for pid, n in top if pid in names][:8],
+        "days": today,
+    }
 
 
 class Worker(threading.Thread):
@@ -893,6 +1053,11 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 "limit": limit, "counts": counts,
                 "waiting": sum(1 for j in every if j.get("status") == "queued"),
                 "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
+
+    @app.get("/api/stats")
+    def stats():
+        """Storage, counts and how long jobs take, grouped: the metrics page."""
+        return job_stats(store, presets)
 
     # -- the prompt catalog ---------------------------------------------------
     def _preset_fields(body, kind: str) -> dict:

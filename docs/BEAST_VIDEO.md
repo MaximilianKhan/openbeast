@@ -120,6 +120,35 @@ many, and how many results and pages come after it. The page remembers which fee
 prompt: every word you type must appear, in any order and any case. It
 searches the feed you are on.
 
+**Storage in the header.** Beside the engine's state the header says how
+many results there are and what they take on the rig's drive, split into
+videos and images (a phone shows the total alone). It counts every file in
+each job's folder: the clip or picture, the pictures the job started from
+and its record. A click opens the metrics.
+
+**Metrics** (`#/metrics`). Counted from the jobs the service holds in memory,
+so it is current: the page asks again every 4 seconds while it is open, and
+whenever a job starts, finishes or is deleted.
+
+| Part | What it shows |
+|---|---|
+| Tiles | results (images, videos); bytes on disk, the share of the drive and what is free; total time spent rendering; footage made; success rate with failed and stopped counts; mean, median and longest wait in the queue; results in the last 24 hours; mean size of a result; the cost of a model switch |
+| Storage | the split between videos and images, how much of it is starting pictures and records, the drive's free space |
+| Images: time to finish, by steps | one row per step count (Turbo runs apart): jobs, mean, standard deviation, variance, fastest, median, slowest, seconds per step, mean size in megapixels, and a bar from fastest to slowest with the mean marked |
+| Videos: time to finish, by length and steps | the same, one row per length and step count |
+| Finished per day | the last 14 days with something finished, videos and images stacked |
+| By model | jobs, mean and median time per model file |
+| Most used presets | the eight presets with the most results |
+
+A job's time is `seconds_taken`: from the moment the worker takes the job to
+the finished file. The first job after a change between images and videos
+therefore includes loading the model, which is why a group's slowest run can
+sit far from its median. **After a model switch** measures that: the mean
+extra time of jobs that ran right after one of the other kind, against the
+mean of the same settings run without a switch. Variance is the sample
+variance (n − 1), so a group of one job shows none. Only finished jobs are
+timed; failed and stopped ones count toward the success rate alone.
+
 **Long lists.** The pager sits above the results as well as below them, so
 a page turns without scrolling to the end. A round arrow appears at the
 bottom right once you are well down any page and takes you back to the top;
@@ -182,7 +211,7 @@ clip, violet for a picture, the same tags the cards carry). Then, in order:
 | Description | optional; a note on what the preset is for. Shown on its card and searched |
 | Prompt | the one field it needs |
 | Negative prompt | optional |
-| Steps | optional; 50 when empty |
+| Steps | optional; 40 when empty |
 | Seed | optional; random for every job when empty |
 
 Size and the other settings start at the mode's standard ones. The panel
@@ -269,7 +298,7 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 50 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
+| Steps | 40 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 
@@ -311,6 +340,7 @@ All paths are relative to the service root.
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `DELETE api/jobs/<id>` | delete a job and its files (409 while it renders) |
+| `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
