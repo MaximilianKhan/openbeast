@@ -321,20 +321,41 @@ has an **Enhanced** tile and a timing table for them.
 two IC-LoRAs for LTX-2.5, one for video and one for pictures. LTX-2.5 is a
 different model family from Sulphur-3 (MiniMax H3) and from Qwen-Image, so
 the enhancer cannot be loaded into either; it runs afterwards, on the file a
-job made, and the card swaps models as it does between a clip and a picture.
+job made.
+
+**One family of models at a time.** The engine keeps a model it has used in
+RAM so the next job with it starts at once. With four families on the drive
+(Sulphur-3, Qwen-Image, and two LTX-2.5 bases, each with a text encoder of 12
+to 16 GB) that came to more than the rig's 123 GB, and the machine froze the
+first time all four had run (2026-11-28). The worker now asks the engine to
+let go of everything (`POST /free`) whenever the next job needs a different
+family from the last, and only once that job is sure to run. The price is a
+load from the drive at each change: batch your work by kind and it is paid
+once.
 
 | Piece | File | Folder under the weights |
 |---|---|---|
-| Base model | `ltx25_uncensored_v1.1-fp8_scaled.safetensors` (20 GB). A merged LTX-2.5 build with a distilled LoRA already in it | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models` |
-| Text encoder | `gemma4_12b_ltx25_uncensored-int8.safetensors` (12 GB). The enhancer takes no prompt, but the model still needs its encoder | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/text_encoders` |
+| Base model, "uncensored" (the default) | `ltx25_uncensored_v1.1-fp8_scaled.safetensors` (20 GB). A merged LTX-2.5 build with a distilled LoRA already in it | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models` |
+| Its text encoder | `gemma4_12b_ltx25_uncensored-int8.safetensors` (12 GB). The enhancer takes no prompt, but the model still needs its encoder | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/text_encoders` |
+| Base model, "official" | `ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors` (21.5 GB), with `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` (8.9 GB) at half strength: the base the enhancer was made on | `Lightricks-LTX-2.5/diffusion_models`, `…/loras` |
+| Its text encoder | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `Lightricks-LTX-2.5/text_encoders` |
 | VAE | `ltx-2.5-video-vae-conv-bf16.safetensors`. The enhancer's author: use this one, the other over-sharpens | `Lightricks-LTX-2.5/vae` |
 | Enhancer LoRAs | `ltx2.5-CQ-enhancer-lora-V2.safetensors` (clips), `ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors` (pictures) | `CQdesign-LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs` |
 
 `Lightricks/LTX-2.5` is gated: its licence is accepted on huggingface.co with
 the account whose token is on the rig, once. The other two repositories are
 open. All three are fetched with `scripts/weights-download.sh`, and
-`scripts/video.sh` lists the folders for the engine. Another base is one
-variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
+`scripts/video.sh` lists the folders for the engine.
+
+**Which base.** Settings, **Model an enhancement runs on**, chooses between
+the two (`enhance_base`); a job records the one that made it and the card
+names it. They differ in how much they redraw. Seen on the rig's own test
+results (2026-11-28): the uncensored build sharpens everything, a
+deliberately blurred background included, and shifts colours; the official
+base stays closer to the original and keeps the blur. Both make faces and
+fabric far crisper, and both can over-texture a rough low-resolution source
+(rocks, stains). **Enhance again** after changing the setting gives the other
+to compare. A further base is one variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
 `BEAST_ENHANCE_VAE`, and `BEAST_ENHANCE_DISTILL_LORA` for a base that is not
 distilled (Lightricks' own dev model wants
 `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` there, at half strength).
@@ -342,9 +363,11 @@ distilled (Lightricks' own dev model wants
 **The graph** (`agents/video/enhance.py`) is the author's ComfyUI workflow
 rebuilt from ComfyUI's own nodes, so no custom node pack is installed:
 
-- The original's frames are scaled up (a clip's shorter side to about 720, a
-  picture's longer side to about 1920, both sides multiples of 32, the shape
-  kept, never smaller than the original) and given to the model as an
+- The original's frames are scaled up (a clip's shorter side to between 672
+  and 768, a picture's longer side to about 1920: whichever size near the
+  aim, in multiples of 32, keeps the original's shape best; never smaller
+  than the original, and never more pixels than 1344 x 768 for a clip or
+  1920 x 1920 for a picture unless the original is larger) and given to the model as an
   in-context guide: `LTXVAddGuide` with the LoRA's own parameters from
   `GetICLoRAParameters`. The workflow's custom `LTXAddVideoICLoRAGuide` calls
   the same code underneath.
@@ -353,10 +376,15 @@ rebuilt from ComfyUI's own nodes, so no custom node pack is installed:
 - The workflow resamples every source to 30 frames a second and converts
   back afterwards. Here the frames go in as they are and the model is told
   30: one frame in, one out, so the enhanced clip lines up with the original
-  frame for frame, at 24 frames a second, with the original's sound track
-  copied across untouched.
+  frame for frame, at 24 frames a second. Its sound is the original's, decoded
+  and encoded again as the new file is written, not generated anew.
 - LTX wants 8n+1 frames and a Sulphur-3 clip has 17k+5: the last frame is
   held to fill the gap and the surplus is cut after decoding.
+
+**Measured on the 5090** (2026-11-28, the uncensored base, the model already
+loaded): a 1024 x 1024 picture to 1920 x 1920 in 28 s; a 3 s clip (73
+frames) from 672 x 384 to 1344 x 768 in 39 s; a 15 s clip (362 frames) at the
+same sizes in about 6 minutes. The card runs full during a long clip.
 
 ## beast-image
 

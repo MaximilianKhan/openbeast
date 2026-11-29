@@ -29,6 +29,11 @@ from __future__ import annotations
 SIZE_STEP = 32
 VIDEO_SHORT_SIDE = 720           # the workflow's "scale shorter dimension"
 IMAGE_LONG_SIDE = 1920           # and its "scale longer dimension" for a picture
+#: the most pixels a frame is enhanced at. Both were run on the 5090: a clip of
+#: 362 frames at 1344 x 768, a picture at 1920 x 1920. A long thin clip would
+#: otherwise be scaled far past what the card holds.
+VIDEO_MAX_PIXELS = 1344 * 768
+IMAGE_MAX_PIXELS = 1920 * 1920
 MODEL_FPS = 30.0                 # what the video LoRA was trained at
 #: the workflow's schedule: eight steps, the distilled LoRA at half strength
 SIGMAS = "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
@@ -67,9 +72,19 @@ def target_size(kind: str, width: int, height: int) -> tuple[int, int]:
         rank = (round(off, 4), abs(a - aim))
         if best is None or rank < best[0]:
             best = (rank, w, h)
-    if best is None:                             # a source larger than anything near the aim
-        return _round(width), _round(height)
-    return best[1], best[2]
+    w, h = (best[1], best[2]) if best else (_round(width), _round(height))
+    # Not past what the card holds, and never below the original either.
+    cap = max(IMAGE_MAX_PIXELS if kind == "image" else VIDEO_MAX_PIXELS, width * height)
+    while w * h > cap and min(w, h) > SIZE_STEP:
+        if anchor_is_width:
+            w -= SIZE_STEP
+            h = _round(w / shape)
+        else:
+            h -= SIZE_STEP
+            w = _round(h * shape)
+        if w < width or h < height:              # the original itself is the floor
+            return _round(max(w, width)), _round(max(h, height))
+    return w, h
 
 
 def model_frames(frames: int) -> int:

@@ -1299,3 +1299,87 @@ def test_the_engine_lets_go_of_one_family_of_models_before_the_next(svc):
     assert engine.released == 3
     _wait(client, _post(client, {"prompt": "rain again", "seconds": 1}).json()["id"], {"done"})
     assert engine.released == 4
+
+
+# -- from the review of the enhancement work ---------------------------------
+
+def test_an_enhancement_never_outlives_or_misrepresents_its_original(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {"prompt": "rain"}}).json()
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1, "preset": one["id"]}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    # not filed under a preset, not counted as one of its results
+    assert client.put(f"/api/jobs/{kid['id']}/preset", json={"preset": one["id"]}).status_code == 400
+    listed = client.get("/api/presets").json()["presets"][0]
+    assert listed["made"] == 1 and listed["newest"]["id"] == src["id"]
+    assert client.get(f"/api/presets/{one['id']}").json()["made_by_version"] == {"1": 1}
+    # the average size of a result leaves the enhanced version out
+    st = client.get("/api/stats").json()["storage"]
+    assert st["results"]["video"] == (tmp_path / "jobs" / src["id"] / "clip.mp4").stat().st_size < st["made"]
+    # a try that came to nothing is cleared by the next one
+    engine.fail = "render"
+    bad = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"failed"})
+    engine.fail = None
+    again = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    kids = [k["id"] for k in client.get(f"/api/jobs/{src['id']}").json()["enhanced"]]
+    assert kids == [again["id"], kid["id"]] and not (tmp_path / "jobs" / bad["id"]).exists()
+    # an enhancement waiting its turn can be stopped, and goes with its original
+    engine.hang = True
+    blocker = _post(client, {"prompt": "long", "seconds": 1}).json()
+    _wait(client, blocker["id"], {"running"})
+    waiting = client.post(f"/api/jobs/{src['id']}/enhance").json()
+    assert client.post(f"/api/jobs/{waiting['id']}/cancel").json()["status"] == "cancelled"
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    for gone in (src["id"], kid["id"], again["id"], waiting["id"]):
+        assert not (tmp_path / "jobs" / gone).exists(), gone
+
+
+def test_an_enhancement_left_without_its_original_is_swept_at_start(tmp_path):
+    store = vs.Store(tmp_path / "jobs")
+    store.save({"id": "20261101-000001-aaaaaa", "status": "done", "params": {}, "created": 1.0})
+    store.save({"id": "20261101-000002-aaaaaa", "status": "done", "params": {}, "created": 2.0,
+                "enhances": "20261101-000001-aaaaaa"})
+    store.save({"id": "20261101-000003-aaaaaa", "status": "failed", "params": {}, "created": 3.0,
+                "enhances": "20261101-999999-ffffff"})                      # its original is gone
+    vs.Worker(vs.Settings(), store, FakeEngine()).recover()
+    assert sorted(j["id"] for j in store.all()) == ["20261101-000001-aaaaaa", "20261101-000002-aaaaaa"]
+    # and the cascade decides in one step: a rendering enhancement holds the original
+    store.update("20261101-000002-aaaaaa", status="running")
+    assert store.delete_with_enhancements("20261101-000001-aaaaaa") == "running" and len(store.all()) == 2
+    store.update("20261101-000002-aaaaaa", status="done")
+    assert store.delete_with_enhancements("20261101-000001-aaaaaa") == "deleted" and store.all() == []
+
+
+def test_enhancement_sizes_hold_for_every_size_a_job_can_have():
+    for kind, sizes, cap in (("video", [(w, h) for w in range(256, 1537, 32) for h in range(256, 1537, 32) if w * h <= 1344 * 768], en.VIDEO_MAX_PIXELS),
+                             ("image", [(w, h) for w in range(512, 2049, 64) for h in range(512, 2049, 64)], en.IMAGE_MAX_PIXELS)):
+        for w, h in sizes:
+            W, H = en.target_size(kind, w, h)
+            assert W % 32 == 0 and H % 32 == 0 and W >= w and H >= h, (kind, w, h, W, H)
+            assert W * H <= max(cap, w * h), (kind, w, h, W, H)
+            assert abs((W / H) / (w / h) - 1) < 0.07, (kind, w, h, W, H)
+    assert en.target_size("video", 256, 1504)[0] * en.target_size("video", 256, 1504)[1] <= en.VIDEO_MAX_PIXELS
+    for frames in range(1, 401):
+        n = en.model_frames(frames)
+        assert n >= frames and (n - 1) % 8 == 0 and n - frames < 8
+        g = en.build("video", "s.mp4", {"width": 704, "height": 704, "frames": frames, "seed": 1},
+                     model="m", text_encoder="t", vae="v", lora="l")
+        if n > frames:
+            assert (g["held"]["inputs"]["batch_index"], g["hold"]["inputs"]["amount"], g["cut"]["inputs"]["length"]) == (frames - 1, n - frames, frames)
+        else:
+            assert "hold" not in g
+
+
+def test_a_job_that_fails_before_it_reaches_the_engine_costs_the_loaded_model_nothing(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    engine.released = 0
+    engine.release = lambda: setattr(engine, "released", engine.released + 1)
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1
+    (tmp_path / "jobs" / src["id"] / "clip.mp4").unlink()                  # nothing to enhance from
+    bad = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"failed"})
+    assert "original is gone" in bad["error"] and engine.released == 1
+    _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert engine.released == 1                                              # the video model was never let go

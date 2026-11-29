@@ -940,7 +940,15 @@ function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
     (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) ? 1 : 0) + "|" + (canEnhance(j) ? 1 : 0);
 }
-function enhWords(k) { return k.status === "queued" ? "Enhancement waiting its turn" : "Enhancing · " + (k.phase || "working") + (k.started ? " · " + dur(Date.now() / 1000 - k.started) : ""); }
+// A card that is rebuilt (an enhancement arrived, a preset was renamed) shows the same clip
+// at the same moment, still playing if it was.
+function keepPlaying(old, node) {
+  const v = old.querySelector("video"), nv = node.querySelector("video");
+  if (!v || !nv || v.getAttribute("src") !== nv.getAttribute("src") || !(v.currentTime > 0.15)) return;
+  const at = v.currentTime, playing = !v.paused;
+  nv.addEventListener("loadedmetadata", () => { nv.currentTime = Math.min(at, nv.duration || at); if (playing) nv.play().catch(() => {}); }, { once: true });
+}
+function enhWords(k) { return k.status === "queued" ? "Enhancement waiting its turn" : "Enhancing · " + esc(k.phase || "working") + (k.started ? " · " + dur(Date.now() / 1000 - k.started) : ""); }
 function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", e = enh(j), out = j.status === "done" ? shownFile(j) : "";
   let left;
@@ -1039,7 +1047,7 @@ async function refresh() {
         // An enhancement further along: its bar and words, nothing else. The clip on the card may be playing.
         const bar = old.querySelector(".ebar i"), words = old.querySelector(".ewords");
         if (bar) bar.style.width = Math.round((el.progress || 0) * 100) + "%";
-        if (words) words.textContent = enhWords(el);
+        if (words) words.innerHTML = enhWords(el);
         old._job = j;
       } else if (old && old.dataset.state === state && j.status === "running") {
         // Same card, further along: move the bar and the words, leave an opened prompt, a selection and focus alone.
@@ -1049,7 +1057,7 @@ async function refresh() {
         old._job = j;
       } else if (!old || old.dataset.state !== state) {
         const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
-        if (old) old.replaceWith(node);
+        if (old) { keepPlaying(old, node); old.replaceWith(node); }
       }
       if (prev) { if (prev.nextSibling !== node) prev.after(node); } else if (box.firstChild !== node) box.prepend(node);
       have.delete(j.id); prev = node;
@@ -1394,7 +1402,11 @@ async function loadSettings() {
 }
 function showSettings(from) {
   const v = from || prefs, bases = cfg && cfg.enhance && cfg.enhance.bases;
-  if (bases) [...$("set-enhance_base").options].forEach((o) => { o.disabled = bases[o.value] === false; if (o.disabled && !/not on the rig/.test(o.textContent)) o.textContent += " (not on the rig)"; });
+  [...$("set-enhance_base").options].forEach((o) => {
+    o.dataset.label = o.dataset.label || o.textContent;
+    const gone = !!(bases && cfg.engine && bases[o.value] === false);      // a stopped engine cannot say what is there
+    o.disabled = gone && o.value !== v.enhance_base; o.textContent = o.dataset.label + (gone ? " (not on the rig)" : "");
+  });
   for (const k of PREF_NAMES) { const el = $("set-" + k); if (el.type === "checkbox") el.checked = !!v[k]; else el.value = v[k]; }
 }
 $("settings").addEventListener("input", () => { setDirty = true; });
@@ -1438,6 +1450,7 @@ function showStats() {
   if (!stats) { $("mx-when").textContent = "loading…"; return; }
   const x = stats, st = x.storage, cv = x.counts.video, ci = x.counts.image, n = cv.total + ci.total, done = (cv.done || 0) + (ci.done || 0);
   const failed = (cv.failed || 0) + (ci.failed || 0), stopped = (cv.cancelled || 0) + (ci.cancelled || 0), busy = (cv.running || 0) + (ci.running || 0) + (cv.queued || 0) + (ci.queued || 0);
+  const own = st.results;                                    // the results' own files, enhanced versions left out
   const all = x.render_seconds.video + x.render_seconds.image, sw = x.switch, cost = [sw.image && "images +" + secs(sw.image.seconds), sw.video && "videos +" + secs(sw.video.seconds)].filter(Boolean);
   $("mx-when").textContent = "live · counted " + new Date(x.updated * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + (busy ? " · " + busy + " in the queue" : "");
   $("mx-tiles").innerHTML =
@@ -1448,7 +1461,7 @@ function showStats() {
     tile("Success", x.success == null ? "–" : (100 * x.success).toFixed(1) + "%", failed + " failed · " + stopped + " stopped") +
     tile("Wait in the queue", x.wait ? secs(x.wait.mean) : "–", x.wait ? "median " + secs(x.wait.median) + " · longest " + secs(x.wait.max) : "") +
     tile("Last 24 hours", x.last_24h, x.last_finished ? "last one " + ago(x.last_finished) : "nothing finished yet") +
-    tile("Per result", done ? size(st.made / done) : "–", [ci.total && "image " + size(st.image / ci.total), cv.total && "video " + size(st.video / cv.total)].filter(Boolean).join(" · ")) +
+    tile("Per result", done ? size((own ? own.image + own.video : st.made) / done) : "–", [ci.done && "image " + size((own ? own.image : st.image) / ci.done), cv.done && "video " + size((own ? own.video : st.video) / cv.done)].filter(Boolean).join(" · ")) +
     tile("Enhanced", x.enhanced ? x.enhanced.image.n + x.enhanced.video.n : 0, x.enhanced ? x.enhanced.image.n + " images · " + x.enhanced.video.n + " videos · " + size(x.enhanced.image.bytes + x.enhanced.video.bytes) : "") +
     tile("After a model switch", cost.length ? cost[0].replace(/^\w+ /, "") : "–", cost.length ? cost.join(" · ") + " against the same settings without one" : "not enough jobs to tell yet");
   const other = st.rest, tot = st.bytes || 1, vm = st.video, im = st.image;
