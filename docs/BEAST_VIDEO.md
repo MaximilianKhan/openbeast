@@ -211,7 +211,7 @@ clip, violet for a picture, the same tags the cards carry). Then, in order:
 | Description | optional; a note on what the preset is for. Shown on its card and searched |
 | Prompt | the one field it needs |
 | Negative prompt | optional |
-| Steps | optional; 50 when empty |
+| Steps | optional; 40 when empty |
 | Seed | optional; random for every job when empty |
 
 Size and the other settings start at the mode's standard ones. The panel
@@ -298,7 +298,7 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 50 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
+| Steps | 40 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 

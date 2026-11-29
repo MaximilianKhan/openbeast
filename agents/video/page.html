@@ -479,7 +479,7 @@ html { -webkit-text-size-adjust: 100%; }
       <textarea id="np-negative" class="short"></textarea></label>
     <div class="row">
       <label><span>Steps <small>optional</small></span>
-        <input type="number" id="np-steps" min="1" max="80" step="1" placeholder="50"></label>
+        <input type="number" id="np-steps" min="1" max="80" step="1" placeholder="40"></label>
       <label><span>Seed <small>optional</small></span>
         <input type="text" id="np-seed" inputmode="numeric" placeholder="random"></label>
     </div>
@@ -674,8 +674,8 @@ function showError(text) { const el = $("error"); el.textContent = text || ""; e
 async function loadConfig() {
   try {
     cfg = await (await fetch("api/config")).json();
-    // The page's own starting steps for a picture: 50, above the model's 35 (which the API keeps).
-    if (cfg.image) { cfg.image.defaults.steps = 50; cfg.image.standard.steps = 50; }
+    // The page's own starting steps for a picture: 40, the same as a clip, above the model's 35 (which the API keeps).
+    if (cfg.image) { cfg.image.defaults.steps = 40; cfg.image.standard.steps = 40; }
   } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
@@ -1098,7 +1098,7 @@ $("np-add").onclick = async () => {
   const name = $("np-name").value.trim() || prompt.replace(/\s+/g, " ").slice(0, 48);
   const steps = $("np-steps").value.trim(), seed = $("np-seed").value.trim();
   if (seed && !/^\d+$/.test(seed)) { say("The seed must be a whole number, or empty for a random one."); $("np-seed").focus(); return; }
-  const params = { prompt, negative: $("np-negative").value, steps: steps ? +steps : 50, seed: seed ? +seed : -1 };
+  const params = { prompt, negative: $("np-negative").value, steps: steps ? +steps : 40, seed: seed ? +seed : -1 };
   $("np-add").disabled = true;
   let r = null, d = "Could not reach the rig.";
   try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, description: $("np-desc").value, params }) });
