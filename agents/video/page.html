@@ -213,6 +213,7 @@ body { padding-bottom: 72px; }
 .fab { position: fixed; right: calc(20px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 30; width: 46px; height: 46px; padding: 0; border-radius: 50%;
   background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 4px 16px rgba(0, 0, 0, .22); display: flex; align-items: center; justify-content: center;
   opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .18s, transform .18s, background .12s, border-color .12s; }
+.fab:not(.show) { visibility: hidden; transition: opacity .18s, transform .18s, visibility 0s .18s; }
 .fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
@@ -270,16 +271,18 @@ html { -webkit-text-size-adjust: 100%; }
   header.top { flex-wrap: nowrap; min-height: 50px; gap: 10px; padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); }
   header.top .nav { display: none; }
   header.top h1 { white-space: nowrap; flex: none; }
-  .state .wide { display: none; } .state .narrow { display: inline; } .store { margin-left: auto; flex: none; } .state { flex: none; }
+  .state .wide { display: none; } .state .narrow { display: inline; } .store { margin-left: auto; flex: none; } .state { flex: 0 1 auto; min-width: 0; overflow: hidden; } .state #state { min-width: 0; } .state.store { flex: none; }
   .tabbar { grid-template-columns: repeat(5, 1fr) !important; } .tabbar a { font-size: 10.5px; }
   .setbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
   .rng { width: 96px; }
+  .days { gap: 3px; } .days .lab { white-space: nowrap; } .days.many .d:nth-last-child(even) .lab { visibility: hidden; }
   .pcard .clamp { height: auto; } .pcard .desc:empty, .pcard .neg:empty { display: none; }
   .state { min-width: 0; padding: 5px 12px 5px 10px; } .state #state { overflow: hidden; text-overflow: ellipsis; }
   main { padding: 12px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left)); gap: 18px; }
   .panel { padding: 16px; border-radius: 14px; }
-  input[type=text], input[type=search], input[type=number], select, textarea, .job .actions select.move { font-size: 16px; min-height: 46px; }
+  input[type=text], input[type=search], input[type=number], select, textarea, .job .actions select.move { font-size: 16px; }
+  input[type=text], input[type=search], input[type=number], select { min-height: 46px; }
   button { min-height: 44px; }
   button.small { padding: 8px 14px; font-size: 14px; }
   button.primary { min-height: 52px; font-size: 16px; border-radius: 12px; }
@@ -625,7 +628,7 @@ function fillChoices() {
   $("model").innerHTML = m.models.map((x) => "<option" + (x === m.default_model ? " selected" : "") + ">" + esc(x) + "</option>").join("");
 }
 function showMode(next) {
-  if (cfg && next !== mode) kept[mode] = readForm();
+  if (cfg && next !== mode) { setPicture("first", null); setPicture("last", null); kept[mode] = readForm(); }
   mode = next;
   try { localStorage.setItem("beast-mode", mode); } catch (_) {}
   const t = TEXT[mode], image = mode === "image";
@@ -675,7 +678,9 @@ async function shrink(file) {
     return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
   } catch (_) { return file; }
 }
+let reuseRun = 0;
 function setPicture(which, file, keepSize) {
+  if (!keepSize) reuseRun++;                                   // a picture chosen by hand outranks one still on its way
   const drop = $("drop-" + which);
   if (picked[which] && picked[which].url) URL.revokeObjectURL(picked[which].url);
   if (!file) { picked[which] = null; if (which === "first") clearFit(); drop.innerHTML = "<span>" + dropText(which) + "</span>"; $("file-" + which).value = ""; return; }
@@ -723,14 +728,20 @@ function sizeHint() {
 for (const which of ["first", "last"]) {
   const drop = $("drop-" + which), input = $("file-" + which);
   drop.onclick = (e) => { e.preventDefault(); input.click(); };
-  drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
+  drop.onkeydown = (e) => { if (e.target === drop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); input.click(); } };
+  // The box is the control. Without this the label hands a tap on its caption to its first
+  // button, which is Remove once a picture is in.
+  drop.parentElement.addEventListener("click", (e) => { if (!e.target.closest(".drop")) e.preventDefault(); });
   input.onchange = async () => { const f = input.files[0] || null; setPicture(which, await shrink(f)); };
   if (TOUCH) drop.innerHTML = "<span>" + dropText(which) + "</span>";
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) shrink(f).then((x) => setPicture(which, x)); };
 }
-window.addEventListener("paste", (e) => { const f = [...(e.clipboardData || {}).files || []].find((x) => x.type.startsWith("image/")); if (f) setPicture("first", f); });
+window.addEventListener("paste", (e) => {
+  if (view !== "create") return;
+  const f = [...(e.clipboardData || {}).files || []].find((x) => x.type.startsWith("image/")); if (f) shrink(f).then((x) => setPicture("first", x));
+});
 $("size").onchange = () => { $("width").value = ""; $("height").value = ""; sizeHint(); };
 $("width").oninput = $("height").oninput = sizeHint;
 $("seconds").onchange = () => { $("frames-hint").textContent = framesFor(+$("seconds").value) + " frames"; };
@@ -747,7 +758,7 @@ async function loadConfig() {
     // The page's own starting steps come from the settings (50 for a picture, 40 for a clip); the API keeps the model's 35.
     if (cfg.image) { cfg.image.defaults = Object.assign({}, cfg.image.defaults, { steps: prefs.image_steps }); cfg.image.standard = Object.assign({}, cfg.image.standard, { steps: prefs.image_steps }); }
     cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
-  } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
+  } catch (e) { $("state").innerHTML = '<span class="wide">cannot reach beast-video</span><span class="narrow">offline</span>'; $("dot").className = "dot off"; return; }
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
   else { const sel = $("model"), had = sel.value, m = M();
@@ -905,9 +916,9 @@ function jobHtml(j) {
   else if (j.status === "done") left = '<video controls ' + (prefs.loop_clips ? "loop " : "") + 'preload="metadata" playsinline src="' + esc(out) + '#t=0.1"></video>';
   else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first">'
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
-  const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || j.status;
+  const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
   let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" +
-    '<span class="when">' + ago(j.created) + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
+    '<span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
     (!live || j.status === "queued" ? '<button class="small danger" data-act="delete" title="Delete this result and its files">Delete</button>' : "") + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
@@ -984,7 +995,13 @@ async function refresh() {
     for (const j of jobs) {
       const old = have.get(j.id), state = j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig;
       let node = old;
-      if (!old || old.dataset.state !== state || j.status === "running") {
+      if (old && old.dataset.state === state && j.status === "running") {
+        // Same card, further along: move the bar and the words, leave an opened prompt, a selection and focus alone.
+        const bar = old.querySelector(".bar i"), words = old.querySelector(".bar + .when");
+        if (bar) bar.style.width = Math.round((j.progress || 0) * 100) + "%";
+        if (words) words.textContent = (j.phase || "working") + (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "");
+        old._job = j;
+      } else if (!old || old.dataset.state !== state) {
         const t = document.createElement("div"); t.innerHTML = jobHtml(j); node = t.firstChild; node.dataset.state = state; node._job = j;
         if (old) old.replaceWith(node);
       }
@@ -992,6 +1009,7 @@ async function refresh() {
       have.delete(j.id); prev = node;
     }
     for (const gone of have.values()) gone.remove();
+    box.querySelectorAll(".age").forEach((n) => { const t = ago(+n.dataset.t); if (n.textContent !== t) n.textContent = t; });
     if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
@@ -1006,6 +1024,15 @@ async function refresh() {
   timer = setTimeout(refresh, live ? 1500 : 8000);
 }
 
+// A call that changes something: "" when it worked, or why it did not.
+async function ask(url, method) {
+  try { const r = await fetch(url, { method }); if (r.ok) return ""; let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return d; }
+  catch (_) { return "Could not reach the rig. Nothing was changed."; }
+}
+function cardNote(card, text) {
+  let n = card.querySelector(".msg.note"); if (!n) { n = document.createElement("div"); n.className = "msg bad note"; card.querySelector(".line1").after(n); }
+  n.textContent = text;
+}
 $("jobs").onchange = async (e) => {
   const sel = e.target.closest("select[data-move]"); if (!sel || !sel.value) return;
   const card = sel.closest(".job"), to = sel.value === "-" ? "" : sel.value;
@@ -1029,10 +1056,16 @@ $("jobs").onclick = async (e) => {
     // The phone's own sheet: save to Photos, AirDrop, Messages. A browser that refuses the file downloads it.
     const job = card._job, image = job.kind === "image", url = image ? job.image : job.video;
     btn.disabled = true;
+    let f = btn._file;
     try {
-      const f = await pictureFrom(url, "beast-" + id + (image ? ".png" : ".mp4"));
-      if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else location.href = url + "?download=1";
-    } catch (err) { if (!err || err.name !== "AbortError") location.href = url + "?download=1"; }
+      if (!f) f = await pictureFrom(url, "beast-" + id + (image ? ".png" : ".mp4"));
+      if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); btn._file = null; btn.textContent = "Share"; }
+      else location.href = url + "?download=1";
+    } catch (err) {
+      // Safari only shares within a few seconds of a tap. A long download used them up: keep the file, ask for one more tap.
+      if (err && err.name === "NotAllowedError" && f && !btn._file) { btn._file = f; btn.textContent = "Share now"; }
+      else if (!err || err.name !== "AbortError") location.href = url + "?download=1";
+    }
     btn.disabled = false;
     return;
   }
@@ -1060,12 +1093,13 @@ $("jobs").onclick = async (e) => {
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
     // The job's own preset comes back with it, or none: never the one that happened to be chosen.
     chosen[mode] = job.preset && presets.some((x) => x.id === job.preset && x.kind === mode) ? job.preset : ""; showPresets();
+    // Out with the form's pictures first: clearing one also clears the size it had set, which
+    // must not be the size this job is about to bring. Then the job's own pictures, at its size.
+    setPicture("first", null); setPicture("last", null);
     applyParams(p, image, false); strayCheck();
-    // The pictures the job started from come back too, at the job's size.
-    for (const which of ["first", "last"]) {
-      setPicture(which, null);
-      if (job["has_" + which]) pictureFrom("files/" + id + "/" + which, which).then((f) => setPicture(which, f, true), () => {});
-    }
+    const run = ++reuseRun;                                    // a slow download must not land on a later choice
+    for (const which of ["first", "last"])
+      if (job["has_" + which]) pictureFrom("files/" + id + "/" + which, which).then((f) => { if (run === reuseRun) setPicture(which, f, true); }, () => {});
     sizeHint();
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
@@ -1086,8 +1120,14 @@ $("jobs").onclick = async (e) => {
   }
   if (act === "delete") {
     if (prefs.confirm_delete && btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
-    await fetch("api/jobs/" + id, { method: "DELETE" });
-  } else if (act === "cancel") { btn.disabled = true; await fetch("api/jobs/" + id + "/cancel", { method: "POST" }); }
+    btn.disabled = true;
+    const why = await ask("api/jobs/" + id, "DELETE");
+    if (why) { btn.disabled = false; btn.dataset.sure = ""; btn.textContent = "Delete"; return cardNote(card, why); }
+  } else if (act === "cancel") {
+    btn.disabled = true;
+    const why = await ask("api/jobs/" + id + "/cancel", "POST");
+    if (why) { btn.disabled = false; return cardNote(card, why); }
+  }
   known = ""; refresh();
 };
 
@@ -1109,7 +1149,7 @@ function route() {
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
   if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "metrics") { showStats(); loadStats(); }
-  if (view === "settings") { setMsg(""); showSettings(); loadSettings().then(showSettings); }
+  if (view === "settings") { setMsg(""); setDirty = false; showSettings(); loadSettings().then(() => { if (!setDirty) showSettings(); }); }
   showTabs();
 }
 let cat = "";
@@ -1143,8 +1183,8 @@ function showCatalog() {
 }
 function usePreset(one) {
   if (one.kind !== mode) showMode(one.kind);
+  go("#/");                                                    // first: a hidden box has no height to open to
   chosen[one.kind] = one.id; showPresets(); applyParams(one.params, one.kind === "image", true); showError("");
-  go("#/");
 }
 $("cat-grid").onclick = (e) => {
   const card = e.target.closest(".pcard"); if (!card) return;
@@ -1249,7 +1289,7 @@ $("pd-save").onclick = () => {
 $("pd-del").onclick = async () => {
   const btn = $("pd-del");
   if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Delete for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Delete"; }, 4000); return; }
-  try { await fetch("api/presets/" + openPreset, { method: "DELETE" }); } catch (_) { return pdMsg("Could not reach the rig."); }
+  const why = await ask("api/presets/" + openPreset, "DELETE"); if (why) return pdMsg(why);
   await loadPresets(); go("#/catalog");
 };
 window.addEventListener("hashchange", route);
@@ -1258,11 +1298,13 @@ $("title").onclick = (e) => { e.preventDefault(); go("#/"); window.scrollTo({ to
 // -- settings: kept on the rig (settings.json), so a phone and a desk agree --
 const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme"];
 let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system" };
-let prefDefaults = Object.assign({}, prefs), prefsFresh = true;
+let prefDefaults = Object.assign({}, prefs), setDirty = false;
 function setMsg(text) { $("set-msg").textContent = text || ""; }
 // Put the settings to work. `was` is what they were: a form still at an old starting value moves to the new one.
 function applyPrefs(was) {
-  PAGE = prefs.page_size;
+  if (PAGE !== prefs.page_size) { PAGE = prefs.page_size; offset = Math.floor(offset / PAGE) * PAGE; known = ""; }
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.dataset.own = m.dataset.own || m.content; m.content = prefs.theme === "light" ? "#ffffff" : prefs.theme === "dark" ? "#181d1a" : m.dataset.own; });
   if (prefs.theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
   try { localStorage.setItem("beast-theme", prefs.theme); } catch (_) {}
   if (cfg) {
@@ -1271,20 +1313,22 @@ function applyPrefs(was) {
     if (was) {
       if (+$("steps").value === was[mode + "_steps"] && !$("turbo").checked) $("steps").value = prefs[mode + "_steps"];
       if ($("negative").value === was[mode + "_negative"]) $("negative").value = prefs[mode + "_negative"];
+      const other = mode === "image" ? "video" : "image", k = kept[other];      // the form that is put away, too
+      if (k) { if (+k.steps === was[other + "_steps"] && !k.turbo) k.steps = prefs[other + "_steps"]; if (k.negative === was[other + "_negative"]) k.negative = prefs[other + "_negative"]; }
     }
   }
-  if (prefsFresh || (was && +$("seconds").value === was.video_seconds)) { $("seconds").value = prefs.video_seconds; $("seconds").onchange(); }
-  prefsFresh = false;
-  if ($("np-steps")) $("np-steps").placeholder = prefs[newKind + "_steps"];
+  if (was && +$("seconds").value === was.video_seconds) { $("seconds").value = prefs.video_seconds; $("seconds").onchange(); }
+  $("np-steps").placeholder = prefs[newKind + "_steps"];
 }
 async function loadSettings() {
-  try { const r = await fetch("api/settings"); if (!r.ok) return; const d = await r.json(); const was = prefsFresh ? null : Object.assign({}, prefs); prefs = Object.assign({}, prefs, d.settings); prefDefaults = d.defaults || prefDefaults; applyPrefs(was); } catch (_) {}
+  try { const r = await fetch("api/settings"); if (!r.ok) return; const d = await r.json(); const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, d.settings); prefDefaults = d.defaults || prefDefaults; applyPrefs(was); } catch (_) {}
 }
 function showSettings(from) {
   const v = from || prefs;
   for (const k of PREF_NAMES) { const el = $("set-" + k); if (el.type === "checkbox") el.checked = !!v[k]; else el.value = v[k]; }
 }
-$("set-reset").onclick = () => { showSettings(prefDefaults); setMsg("These are the defaults. Press Save to keep them."); };
+$("settings").addEventListener("input", () => { setDirty = true; });
+$("set-reset").onclick = () => { setDirty = true; showSettings(prefDefaults); setMsg("These are the defaults. Press Save to keep them."); };
 $("set-save").onclick = async () => {
   const body = {};
   for (const k of PREF_NAMES) { const el = $("set-" + k); body[k] = el.type === "checkbox" ? el.checked : el.type === "number" || k === "video_seconds" ? Number(el.value) : el.value; }
@@ -1293,7 +1337,7 @@ $("set-save").onclick = async () => {
   try {
     const r = await fetch("api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} setMsg(d.replace(/_/g, " ")); }
-    else { const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, (await r.json()).settings); applyPrefs(was); showSettings(); offset = 0; known = ""; $("jobs").innerHTML = ""; setMsg("Saved."); }
+    else { const was = Object.assign({}, prefs); prefs = Object.assign({}, prefs, (await r.json()).settings); applyPrefs(was); setDirty = false; showSettings(); offset = 0; known = ""; $("jobs").innerHTML = ""; setMsg("Saved."); }
   } catch (_) { setMsg("Could not reach the rig."); }
   $("set-save").disabled = false;
 };
@@ -1334,7 +1378,7 @@ function showStats() {
     tile("Success", x.success == null ? "–" : (100 * x.success).toFixed(1) + "%", failed + " failed · " + stopped + " stopped") +
     tile("Wait in the queue", x.wait ? secs(x.wait.mean) : "–", x.wait ? "median " + secs(x.wait.median) + " · longest " + secs(x.wait.max) : "") +
     tile("Last 24 hours", x.last_24h, x.last_finished ? "last one " + ago(x.last_finished) : "nothing finished yet") +
-    tile("Per result", done ? size(st.made / done) : "–", ci.done ? "image " + size((st.image) / ci.total) + (cv.total ? " · video " + size(st.video / cv.total) : "") : "") +
+    tile("Per result", done ? size(st.made / done) : "–", [ci.total && "image " + size(st.image / ci.total), cv.total && "video " + size(st.video / cv.total)].filter(Boolean).join(" · ")) +
     tile("After a model switch", cost.length ? cost[0].replace(/^\w+ /, "") : "–", cost.length ? cost.join(" · ") + " against the same settings without one" : "not enough jobs to tell yet");
   const other = st.rest, tot = st.bytes || 1, vm = st.video, im = st.image;
   $("mx-storage").innerHTML = '<div class="split"><i class="v" style="width:' + (100 * vm / tot) + '%"></i><i class="i" style="width:' + (100 * im / tot) + '%"></i></div>' +
@@ -1343,8 +1387,8 @@ function showStats() {
   $("mx-images").innerHTML = timeTable(x.images, true); $("mx-videos").innerHTML = timeTable(x.videos, false);
   $("mx-note").textContent = "A job's time runs from the moment the rig takes it to the finished file, so the first job after switching between images and videos includes loading the model. That is why a group's slowest run can sit far from its median. Variance and standard deviation need two jobs.";
   const top = Math.max(1, ...x.days.map((d) => d.video + d.image));
-  $("mx-days").innerHTML = x.days.length ? '<div class="days">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);
-      return '<div class="d" title="' + d.day + ": " + d.image + " images, " + d.video + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span>' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
+  $("mx-days").innerHTML = x.days.length ? '<div class="days' + (x.days.length > 7 ? " many" : "") + '">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);
+      return '<div class="d" title="' + d.day + ": " + d.image + " images, " + d.video + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span class="lab">' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
     '</div><div class="legend" style="margin-top:12px"><span><i class="sw v"></i>Videos</span><span><i class="sw i"></i>Images</span></div>' : '<div class="hint">Nothing finished yet.</div>';
   $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere;min-width:170px"><span class="kind ' + r.kind + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
   $("mx-presets").innerHTML = x.presets.length ? '<table class="mx"><thead><tr><th>Preset</th><th>Results</th></tr></thead><tbody>' + x.presets.map((r) => '<tr><td style="white-space:normal"><a href="#/catalog/' + r.id + '" style="color:inherit">' + esc(r.name) + "</a></td><td>" + r.n + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">No result is filed under a preset yet.</div>';
@@ -1354,7 +1398,7 @@ setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 
 // Back to the top (the round button, and the one under a long list), and the phone's tab bar.
 document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
 function showTabs() {
-  $("totop").classList.toggle("show", window.scrollY > 700);
+  $("totop").classList.toggle("show", window.scrollY > 700 && view !== "settings");
   const on = view === "preset" ? "catalog" : view;
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }

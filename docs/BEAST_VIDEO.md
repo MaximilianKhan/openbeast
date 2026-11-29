@@ -144,8 +144,12 @@ A job's time is `seconds_taken`: from the moment the worker takes the job to
 the finished file. The first job after a change between images and videos
 therefore includes loading the model, which is why a group's slowest run can
 sit far from its median. **After a model switch** measures that: the mean
-extra time of jobs that ran right after one of the other kind, against the
-mean of the same settings run without a switch. Variance is the sample
+extra time of jobs whose predecessor on the card (the job the worker ran
+just before, whether it finished, failed or was stopped) was of the other
+kind or used another model file, against the mean of jobs with the very same
+model, size, length and steps that ran without a switch. The first job on
+record counts on neither side, and a predecessor that has since been deleted
+cannot be seen. Variance is the sample
 variance (n − 1), so a group of one job shows none. Only finished jobs are
 timed; failed and stopped ones count toward the success rate alone.
 
@@ -374,7 +378,7 @@ All paths are relative to the service root.
 | `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
 | `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |
 | `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
-| `GET api/presets` | the catalog, by name; each preset carries `made` (how many jobs) and `newest` (its latest finished job) |
+| `GET api/presets` | the catalog, by name; each preset carries `made` (how many finished results) and `newest` (its latest finished job) |
 | `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
 | `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history` |
