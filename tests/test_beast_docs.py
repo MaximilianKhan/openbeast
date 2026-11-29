@@ -478,6 +478,32 @@ def test_shipped_sources_file_is_valid():
             assert s.in_scope(r)
     assert all(srcs[n].requires_ack for n in ("swiftui", "uikit", "swift", "xcode", "app-review"))
     assert not srcs["swift"].in_scope("https://developer.apple.com/documentation/swiftui/view")
+    # The stack OpenBeast itself runs on (2026-11-29).
+    assert {"opencode", "llama-cpp", "vllm", "comfyui", "fastapi", "open-webui", "mcp", "docker",
+            "dgx-spark", "hf-hub", "searxng"} <= set(srcs)
+    # Exactly the sources whose publisher restricts copying are gated.
+    assert {n for n, s in srcs.items() if s.requires_ack} == {
+        "swiftui", "uikit", "swift", "xcode", "app-review", "dgx-spark"}
+    for s in srcs.values():
+        assert s.robots_note and "not yet checked" not in s.robots_note, s.name
+        assert all(r.startswith("https://") for r in s.roots), s.name
+    # Scope fences that a wrong prefix would silently open.
+    assert not srcs["opencode"].in_scope("https://opencode.ai/de/docs/config/")
+    assert not srcs["vllm"].in_scope("https://docs.vllm.ai/en/latest/api/vllm/engine/")
+    assert not srcs["mcp"].in_scope("https://modelcontextprotocol.io/specification/draft/index")
+    assert srcs["mcp"].in_scope("https://modelcontextprotocol.io/specification/2099-01-01/index")
+    assert not srcs["klipper"].in_scope("https://www.klipper3d.org/zh/Overview.html")
+    assert not srcs["llama-cpp"].in_scope("https://raw.githubusercontent.com/other/repo/master/README")
+    assert not srcs["comfyui"].in_scope("https://docs.comfy.org/ja/development/overview")
+    # The guide and the skill state the count and the names: keep them true.
+    with open(os.path.join(REPO, "docs", "BEAST_DOCS.md"), encoding="utf-8") as fh:
+        guide = fh.read()
+    with open(os.path.join(REPO, "skills", "platform-docs", "SKILL.md"), encoding="utf-8") as fh:
+        skill = fh.read()
+    assert f"ships with {len(srcs)} sources" in guide
+    for name in srcs:
+        assert f"`{name}`" in guide, f"{name} is missing from docs/BEAST_DOCS.md"
+        assert f"`{name}`" in skill, f"{name} is missing from the platform-docs skill"
 
 
 def test_toml_subset_parser_on_its_own():

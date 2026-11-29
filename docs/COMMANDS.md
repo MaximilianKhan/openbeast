@@ -572,7 +572,9 @@ scripts/backends/conformance.sh --url <URL> --model <id> --backend tensorfold --
 ## 13. Docs, mirrors and offline material
 
 ```bash
-scripts/docs.sh status                                    # beast-docs: which sources are mirrored here
+scripts/docs.sh sources [--json]                          # beast-docs: the 26 sources that can be mirrored (BEAST_DOCS.md §3.1)
+scripts/docs.sh sync <name> [--max-pages N] [--accept-terms]   # online only; exit 1 = nothing mirrored, 3 = offline, 6 = outage (re-run resumes)
+scripts/docs.sh status                                    # which sources are mirrored here
 scripts/docs.sh search --source <name> "<query>"          # search the offline mirror
 scripts/docs.sh read <ref>                                # read one page
 scripts/docs.sh pack <out.tar>  /  scripts/docs.sh unpack --sha256 <hex> <tarball>

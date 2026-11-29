@@ -44,7 +44,9 @@
 #   requires_ack    true = the site's terms restrict copying; the first sync
 #                   needs --accept-terms (recorded in the manifest)
 #
-# Researched 2026-11-15 (URLs, dates and licensing in docs/BEAST_DOCS.md §2).
+# Researched 2026-11-15 (URLs, dates and licensing in docs/BEAST_DOCS.md §2);
+# every non-Apple source re-probed, and the stack's own tools added,
+# 2026-11-29 (docs/BEAST_DOCS.md §2.5).
 
 # ── Apple — DocC JSON ─────────────────────────────────────────────────────
 # developer.apple.com/documentation/* pages are a JS app; the content behind
@@ -141,9 +143,11 @@ requires_ack = true
 # ── Android — the site's own markdown ─────────────────────────────────────
 # Every DevSite page is also served as markdown at <page>.md.txt
 # (text/markdown, measured 2026-11-15), and sections publish an llms.txt
-# index of those files (developer.android.com/develop/ui/llms.txt lists 386
-# Compose pages). That is cleaner than scraping HTML, so the Android entries
-# use adapter = "markdown". The .md.txt files send no ETag/Last-Modified:
+# index of those files (developer.android.com/develop/ui/llms.txt lists 388
+# Compose pages; /kotlin/llms.txt 38; /build/llms.txt 87 — 2026-11-29). That
+# is cleaner than scraping HTML, so the Android entries use adapter =
+# "markdown" with llms-txt discovery: the .md.txt files carry no H1, and the
+# index is where a page's title comes from. They send no ETag/Last-Modified:
 # incremental sync falls back to the content hash (unchanged = no rewrite).
 # robots.txt (2026-11-15) disallows /*?*authuser=, /assets/, /images/,
 # /sdk/older_releases, /shareables/ and a few more; no Crawl-delay.
@@ -167,12 +171,18 @@ refresh_days = 30
 license = "Apache 2.0 for documentation incl. code unless noted; other content CC BY 2.5 (https://developer.android.com/license). Attribute Google / AOSP."
 robots_note = "developer.android.com/robots.txt on 2026-11-15: * disallows /*?*authuser=, /assets/, /images/, /sdk/older_releases, /shareables/ ...; no Crawl-delay"
 
+# The reference has its own index, /reference/llms.txt: 9.3 MB, 47,989
+# pages, 2,512 of them under androidx/compose (2026-11-29). The old root,
+# .../androidx/compose/packages, has no .md.txt (404), so a links-only crawl
+# mirrored nothing; the index is the way in. Only in-scope hints are kept.
 [[source]]
 name = "android-compose-ref"
 title = "Android: Compose API reference (Kotlin)"
 adapter = "markdown"
 hosts = ["developer.android.com"]
-roots = ["https://developer.android.com/reference/kotlin/androidx/compose/packages"]
+roots = ["https://developer.android.com/reference/kotlin/androidx/compose/runtime/package-summary"]
+discovery = "llms-txt"
+index_url = "https://developer.android.com/reference/llms.txt"
 allow_prefixes = ["/reference/kotlin/androidx/compose"]
 max_pages = 5000
 max_depth = 6
@@ -187,6 +197,8 @@ title = "Android: Kotlin guides"
 adapter = "markdown"
 hosts = ["developer.android.com"]
 roots = ["https://developer.android.com/kotlin"]
+discovery = "llms-txt"
+index_url = "https://developer.android.com/kotlin/llms.txt"
 allow_prefixes = ["/kotlin"]
 max_pages = 300
 max_depth = 4
@@ -201,6 +213,8 @@ title = "Android: Gradle / Android Gradle Plugin build guides"
 adapter = "markdown"
 hosts = ["developer.android.com"]
 roots = ["https://developer.android.com/build"]
+discovery = "llms-txt"
+index_url = "https://developer.android.com/build/llms.txt"
 allow_prefixes = ["/build"]
 max_pages = 400
 max_depth = 4
@@ -209,25 +223,33 @@ refresh_days = 30
 license = "Apache 2.0 for documentation incl. code unless noted; other content CC BY 2.5 (https://developer.android.com/license). Attribute Google / AOSP."
 robots_note = "developer.android.com/robots.txt on 2026-11-15 (see android-compose)"
 
-# ── Everything else with a developer site (selectors NOT yet live-checked:
-#    run `docs.sh sync <name> --max-pages 3` and `docs.sh read` one page
-#    before trusting a big crawl; fix content_selectors if the output has
-#    navigation in it) ───────────────────────────────────────────────────
+# ── Languages, build tools and the apps beast-apps drives ─────────────────
+# Each entry below was probed live on 2026-11-29 (`sync --max-pages 3` into a
+# scratch store, one page read back): the result is in its robots_note.
 
+# kotlinlang.org's HTML pages build their navigation in the browser (a links
+# crawl from /docs/home.html found one page and stopped) and render code
+# samples without <pre>. The site publishes the same pages as plain markdown
+# for exactly this use: /llms.txt lists 505 of them, 370 at
+# /docs/_llms/<page>.txt and 135 (Kotlin Multiplatform) at
+# /docs/multiplatform/_llms/<page>.txt. The page URL in a doc id is therefore
+# the /_llms/ one; the human page is https://kotlinlang.org/docs/<page>.html.
 [[source]]
 name = "kotlin"
 title = "Kotlin language docs"
-adapter = "html"
+adapter = "markdown"
+markdown_suffix = ".txt"
 hosts = ["kotlinlang.org"]
-roots = ["https://kotlinlang.org/docs/home.html"]
-allow_prefixes = ["/docs/"]
-max_pages = 600
-max_depth = 4
+roots = ["https://kotlinlang.org/docs/_llms/basic-syntax"]
+discovery = "llms-txt"
+index_url = "https://kotlinlang.org/llms.txt"
+allow_prefixes = ["/docs/_llms/", "/docs/multiplatform/_llms/"]
+max_pages = 700
+max_depth = 2
 delay = 1.0
 refresh_days = 30
-content_selectors = ["article", "main"]
-license = "Kotlin docs: Apache 2.0 (JetBrains/kotlin-web-site). Check the site footer before redistributing."
-robots_note = "not yet checked"
+license = "Kotlin docs: Apache 2.0 (JetBrains/kotlin-web-site). Attribute JetBrains and the Kotlin Foundation."
+robots_note = "kotlinlang.org/robots.txt on 2026-11-29: User-agent * with no Disallow; no Crawl-delay. llms.txt: 505 pages"
 
 [[source]]
 name = "gradle"
@@ -241,9 +263,15 @@ max_depth = 4
 delay = 1.0
 refresh_days = 30
 content_selectors = ["main", "div.chapter", "article"]
-license = "Gradle docs: check https://docs.gradle.org footer before redistributing."
-robots_note = "not yet checked"
+license = "Gradle docs: CC BY-NC-SA 4.0 (the user manual's Licenses section). Private reference; attribute Gradle, Inc.; non-commercial."
+robots_note = "docs.gradle.org/robots.txt on 2026-11-29: 2,660 rules for * (old versions and per-version paths); /current/userguide/ allowed; no Crawl-delay. Probe: 3 pages, 246 queued"
 
+# docs.blender.org answers HTTP 403 to this crawler on every path (API
+# reference and manual alike, 2026-11-29), although its robots.txt allows
+# `*` (Content-Signal: search=yes, ai-train=no, use=reference). That is the
+# publisher's decision and beast-docs does not work around it: a sync of this
+# source mirrors nothing and exits 1 until the site lets the client in. Kept
+# so that the day it does, `docs.sh sync blender-python` simply works.
 [[source]]
 name = "blender-python"
 title = "Blender Python API"
@@ -251,13 +279,15 @@ adapter = "html"
 hosts = ["docs.blender.org"]
 roots = ["https://docs.blender.org/api/current/index.html"]
 allow_prefixes = ["/api/current/"]
+deny_prefixes = ["/api/current/_"]
 max_pages = 3000
 max_depth = 5
 delay = 1.0
 refresh_days = 60
 content_selectors = ["div[role=main]", "article", "main"]
+strip_selectors = ["a.headerlink"]
 license = "Blender docs: CC BY-SA 4.0 (check the page footer)."
-robots_note = "not yet checked"
+robots_note = "docs.blender.org/robots.txt on 2026-11-29: * Allow: /, Content-Signal search=yes,ai-train=no,use=reference; named AI-training crawlers disallowed. The server returned HTTP 403 to every page request from this client: NOT MIRRORABLE today"
 
 [[source]]
 name = "klipper"
@@ -266,13 +296,16 @@ adapter = "html"
 hosts = ["www.klipper3d.org"]
 roots = ["https://www.klipper3d.org/Overview.html"]
 allow_prefixes = ["/"]
+# The language switcher links every page in six translations.
+deny_prefixes = ["/zh/", "/zh-Hant/", "/hu/", "/de/", "/it/", "/fr/", "/assets/", "/search/"]
 max_pages = 200
 max_depth = 3
 delay = 1.0
 refresh_days = 60
 content_selectors = ["article", "div.md-content", "main"]
+strip_selectors = ["a.headerlink"]
 license = "Klipper docs: GPLv3 (Klipper3d/klipper repository)."
-robots_note = "not yet checked"
+robots_note = "www.klipper3d.org/robots.txt on 2026-11-29: HTTP 404 (no rules). Probe: 3 pages"
 
 [[source]]
 name = "octoprint"
@@ -281,13 +314,15 @@ adapter = "html"
 hosts = ["docs.octoprint.org"]
 roots = ["https://docs.octoprint.org/en/main/"]
 allow_prefixes = ["/en/main/"]
+deny_prefixes = ["/en/main/_"]
 max_pages = 400
 max_depth = 4
 delay = 1.0
 refresh_days = 60
 content_selectors = ["div[role=main]", "article", "main"]
+strip_selectors = ["a.headerlink"]
 license = "OctoPrint docs: AGPLv3 project; check the docs footer."
-robots_note = "not yet checked"
+robots_note = "docs.octoprint.org/robots.txt on 2026-11-29: no rules for *. Probe: 3 pages"
 
 [[source]]
 name = "tailscale"
@@ -305,3 +340,285 @@ delay = 0.25
 refresh_days = 30
 license = "Tailscale Inc. and contributors. Publisher-provided Markdown for private offline reference. Preserve attribution. https://tailscale.com/terms"
 robots_note = "tailscale.com/robots.txt reviewed 2026-11-17: general user-agent allowed and no Crawl-delay specified."
+
+# ── The stack OpenBeast itself runs on (added 2026-11-29) ─────────────────
+# beast-docs began with the platforms a model writes apps FOR. These are the
+# programs OpenBeast is built FROM: the front end, the engines, the tool
+# protocol, the services beside the model. Their flags and config keys move
+# as fast as SwiftUI does (OpenCode went to v2, llama.cpp to v1.0, MCP to a
+# new spec revision since the local models were trained), and the local
+# model developing OpenBeast offline (docs/SELF_DEVELOPMENT.md) has no other
+# way to check one. Every entry was probed live on 2026-11-29.
+
+# opencode.ai serves every docs page as markdown at <page>.md and lists the
+# pages in /docs/sitemap.xml (17 translations of each sit outside /docs/, at
+# /<lang>/docs/, and are out of scope).
+[[source]]
+name = "opencode"
+title = "OpenCode documentation"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["opencode.ai"]
+roots = ["https://opencode.ai/docs"]
+discovery = "sitemap"
+index_url = "https://opencode.ai/docs/sitemap.xml"
+allow_prefixes = ["/docs"]
+# /docs/api is the interactive OpenAPI page: it has no markdown twin (404).
+deny_prefixes = ["/docs/api"]
+max_pages = 300
+max_depth = 4
+delay = 1.0
+refresh_days = 14
+license = "OpenCode docs: MIT (anomalyco/opencode, formerly sst/opencode). Preserve the copyright notice."
+robots_note = "opencode.ai/robots.txt on 2026-11-29: * Allow: /, Disallow: /s/ and /share/; no Crawl-delay"
+
+# llama.cpp has no documentation site: its docs are the markdown files of
+# the repository (the server's README is the reference for every
+# llama-server flag and endpoint). They are read from GitHub's raw host,
+# which sends an ETag, so a re-sync is a run of 304s. `master` is ahead of
+# whatever build the rig has pinned (scripts/engine.sh status): check a flag
+# against `llama-server --help` before relying on it.
+[[source]]
+name = "llama-cpp"
+title = "llama.cpp documentation (server, build, tools)"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["raw.githubusercontent.com"]
+roots = [
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README-dev",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/README",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/docs/build",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/docs/function-calling",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/docs/multimodal",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/docs/multi-gpu",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/docs/docker",
+  "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/grammars/README",
+]
+allow_prefixes = [
+  "/ggml-org/llama.cpp/master/README",
+  "/ggml-org/llama.cpp/master/docs/",
+  "/ggml-org/llama.cpp/master/tools/",
+  "/ggml-org/llama.cpp/master/grammars/",
+]
+max_pages = 150
+max_depth = 2
+delay = 1.0
+refresh_days = 14
+license = "llama.cpp: MIT (ggml-org/llama.cpp). Preserve the copyright notice."
+robots_note = "raw.githubusercontent.com/robots.txt on 2026-11-29: HTTP 404 (no rules)"
+
+# docs.vllm.ai is MkDocs Material. The sitemap lists 2,810 pages, 2,458 of
+# them the generated Python API reference under /api/, left out: an operator
+# needs the serving flags, not vllm.core's internals.
+[[source]]
+name = "vllm"
+title = "vLLM documentation"
+adapter = "html"
+hosts = ["docs.vllm.ai"]
+roots = ["https://docs.vllm.ai/en/latest/"]
+discovery = "sitemap"
+index_url = "https://docs.vllm.ai/sitemap.xml"
+allow_prefixes = ["/en/latest/"]
+deny_prefixes = ["/en/latest/api/", "/en/latest/community/", "/en/latest/governance/"]
+max_pages = 600
+max_depth = 4
+delay = 1.0
+refresh_days = 14
+content_selectors = ["article", "div.md-content", "main"]
+strip_selectors = ["a.headerlink"]
+license = "vLLM docs: Apache 2.0 (vllm-project/vllm). Attribute the vLLM project."
+robots_note = "docs.vllm.ai/robots.txt on 2026-11-29: * with an empty Disallow (everything allowed); no Crawl-delay"
+
+# docs.comfy.org (ComfyUI is beast-video's engine) serves each page as
+# markdown at <page>.md. The sitemap has 10,628 URLs; four translations
+# (/ja/, /zh/, /es/, /ko/) and the partner-API catalog are out of scope.
+# What is in: the server and custom-node development guides, the built-in
+# node reference (what agents/video/workflow.py wires together), the API
+# reference, installation and the tutorials.
+[[source]]
+name = "comfyui"
+title = "ComfyUI documentation"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["docs.comfy.org"]
+roots = ["https://docs.comfy.org/development/comfyui-server/comms_routes"]
+discovery = "sitemap"
+index_url = "https://docs.comfy.org/sitemap.xml"
+allow_prefixes = [
+  "/development", "/custom-nodes", "/built-in-nodes", "/api-reference",
+  "/installation", "/interface", "/basic-concepts", "/tutorials",
+  "/comfy-cli", "/manager", "/registry", "/specs", "/troubleshooting",
+]
+max_pages = 2500
+max_depth = 3
+delay = 1.0
+refresh_days = 30
+license = "ComfyUI docs: GPLv3 (Comfy-Org/docs LICENSE). Attribute Comfy Org; a redistributed copy stays GPLv3."
+robots_note = "docs.comfy.org/robots.txt on 2026-11-29: * Content-Signal ai-train=yes,search=yes,ai-input=yes; Disallow: /cdn-cgi/ and /_next/; no Crawl-delay"
+
+# fastapi.tiangolo.com is MkDocs Material. Only the English sections are in
+# scope: every page links its translations (/de/, /es/, ...).
+[[source]]
+name = "fastapi"
+title = "FastAPI documentation"
+adapter = "html"
+hosts = ["fastapi.tiangolo.com"]
+roots = ["https://fastapi.tiangolo.com/tutorial/"]
+discovery = "sitemap"
+index_url = "https://fastapi.tiangolo.com/sitemap.xml"
+allow_prefixes = [
+  "/tutorial/", "/advanced/", "/reference/", "/how-to/", "/deployment/",
+  "/features/", "/learn/", "/python-types/", "/async/", "/fastapi-cli/",
+  "/environment-variables/", "/virtual-environments/", "/release-notes/",
+]
+max_pages = 300
+max_depth = 3
+delay = 1.0
+refresh_days = 30
+content_selectors = ["article", "div.md-content", "main"]
+strip_selectors = ["a.headerlink"]
+license = "FastAPI docs: MIT (fastapi/fastapi). Preserve the copyright notice."
+robots_note = "fastapi.tiangolo.com/robots.txt on 2026-11-29: no rules for * (content-signal comments only); no Crawl-delay"
+
+# docs.openwebui.com is Docusaurus. The docs repository (open-webui/docs)
+# states no licence, so the text is its authors': a private reference copy,
+# not something to hand on.
+[[source]]
+name = "open-webui"
+title = "Open WebUI documentation"
+adapter = "html"
+hosts = ["docs.openwebui.com"]
+roots = ["https://docs.openwebui.com/getting-started/"]
+discovery = "sitemap"
+index_url = "https://docs.openwebui.com/sitemap.xml"
+allow_prefixes = [
+  "/getting-started", "/features", "/reference", "/troubleshooting",
+  "/tutorials", "/deployment", "/security", "/enterprise", "/ecosystem", "/faq",
+]
+max_pages = 600
+max_depth = 4
+delay = 1.0
+refresh_days = 14
+content_selectors = ["article", "main"]
+strip_selectors = ["a.hash-link", ".theme-doc-footer", ".theme-doc-breadcrumbs", ".pagination-nav"]
+license = "Open WebUI docs: no licence stated in open-webui/docs (2026-11-29); copyright its authors. Private offline reference only: do not redistribute a mirror."
+robots_note = "docs.openwebui.com/robots.txt on 2026-11-29: * Allow: /; no Crawl-delay. The site publishes an llms.txt"
+
+# modelcontextprotocol.io serves each page as markdown at <page>.md and
+# lists them in /llms.txt (366). Every revision of the spec is published
+# side by side; the superseded ones and the moving draft are denied by name,
+# so a NEW revision is picked up without an edit here.
+[[source]]
+name = "mcp"
+title = "Model Context Protocol: specification and docs"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["modelcontextprotocol.io"]
+roots = ["https://modelcontextprotocol.io/specification/2026-07-28/index"]
+discovery = "llms-txt"
+index_url = "https://modelcontextprotocol.io/llms.txt"
+allow_prefixes = ["/specification/", "/docs/", "/extensions/", "/registry/"]
+deny_prefixes = [
+  "/specification/draft", "/docs/draft",
+  "/specification/2024-11-05", "/docs/2024-11-05",
+  "/specification/2025-03-26", "/docs/2025-03-26",
+  "/specification/2025-06-18", "/docs/2025-06-18",
+]
+max_pages = 400
+max_depth = 3
+delay = 1.0
+refresh_days = 30
+license = "MCP specification and docs: Apache 2.0, with earlier contributions under MIT (modelcontextprotocol/modelcontextprotocol LICENSE). Preserve the notices."
+robots_note = "modelcontextprotocol.io/robots.txt on 2026-11-29: * Content-Signal ai-train=yes,search=yes,ai-input=yes; Disallow: /cdn-cgi/ and /_next/; no Crawl-delay"
+
+# docs.docker.com serves each page as markdown at <page>.md. Of the 2,353
+# pages in its sitemap this takes what the stack uses: Compose, the Compose
+# file and Dockerfile references, the CLI reference and the Engine manual.
+[[source]]
+name = "docker"
+title = "Docker: Compose, CLI, Dockerfile and Engine docs"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["docs.docker.com"]
+roots = ["https://docs.docker.com/compose", "https://docs.docker.com/reference/compose-file"]
+discovery = "sitemap"
+index_url = "https://docs.docker.com/sitemap.xml"
+allow_prefixes = ["/compose", "/reference/compose-file", "/reference/cli", "/reference/dockerfile", "/engine"]
+deny_prefixes = ["/engine/release-notes", "/engine/swarm", "/compose/releases"]
+max_pages = 1500
+max_depth = 3
+delay = 1.0
+refresh_days = 30
+license = "Docker docs: Apache 2.0 (docker/docs). Attribute Docker Inc."
+robots_note = "docs.docker.com/robots.txt on 2026-11-29: * Content-Signal ai-train=yes,search=yes,ai-input=yes; no Disallow; no Crawl-delay"
+
+# NVIDIA's DGX Spark user guide (Sphinx): first boot, DGX OS, recovery, the
+# two-Spark clustering page, the container runtime. docs/SPARK_HYDRA.md is
+# written against it.
+#
+# LICENSING: Copyright NVIDIA Corporation. The site terms
+# (https://www.nvidia.com/en-us/about-nvidia/terms-of-service/, read
+# 2026-11-29) grant "one copy ... on a single computer for your personal,
+# non-commercial internal use only" (3.1) and forbid using "any robot,
+# spider, scraper, crawler ... to access, acquire, copy or monitor any
+# portion of the Site" (3.2 f) — while docs.nvidia.com/robots.txt carries
+# Content-Signal ai-input=yes for `*`. The two do not agree, so the decision
+# is the operator's: `requires_ack = true`, as for Apple.
+[[source]]
+name = "dgx-spark"
+title = "NVIDIA DGX Spark user guide"
+adapter = "html"
+hosts = ["docs.nvidia.com"]
+roots = ["https://docs.nvidia.com/dgx/dgx-spark/index.html"]
+allow_prefixes = ["/dgx/dgx-spark/"]
+deny_prefixes = ["/dgx/dgx-spark/_", "/dgx/dgx-spark/search.html", "/dgx/dgx-spark/genindex.html"]
+max_pages = 150
+max_depth = 4
+delay = 1.0
+refresh_days = 30
+content_selectors = ["article", "main"]
+strip_selectors = ["a.headerlink"]
+license = "Copyright NVIDIA Corporation. All rights reserved (terms https://www.nvidia.com/en-us/about-nvidia/terms-of-service/). Local personal cache only: do not redistribute a mirror."
+robots_note = "docs.nvidia.com/robots.txt on 2026-11-29: * Allow: /, Content-Signal ai-train=yes,search=yes,ai-input=yes; Disallow for ?ncid / ?nvid query strings; named crawlers disallowed; no Crawl-delay"
+requires_ack = true
+
+# huggingface.co/docs/hub is the Hub's own manual (repositories, the HTTP
+# API, GGUF, model cards, tokens), served as markdown at <page>.md and listed
+# in /docs/hub/llms.txt (283). It is what scripts/weights-download.sh and
+# scripts/beast-recipe.sh talk to.
+[[source]]
+name = "hf-hub"
+title = "Hugging Face Hub documentation"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["huggingface.co"]
+roots = ["https://huggingface.co/docs/hub/index"]
+discovery = "llms-txt"
+index_url = "https://huggingface.co/docs/hub/llms.txt"
+allow_prefixes = ["/docs/hub/"]
+max_pages = 500
+max_depth = 3
+delay = 1.0
+refresh_days = 30
+license = "Hugging Face Hub docs: Apache 2.0 (huggingface/hub-docs). Attribute Hugging Face."
+robots_note = "huggingface.co/robots.txt on 2026-11-29: * Allow: /; no Crawl-delay"
+
+# docs.searxng.org is Sphinx: the settings.yml reference, the engine list and
+# the admin guide for the search service behind the web_search tool.
+[[source]]
+name = "searxng"
+title = "SearXNG documentation"
+adapter = "html"
+hosts = ["docs.searxng.org"]
+roots = ["https://docs.searxng.org/", "https://docs.searxng.org/admin/settings/index.html"]
+allow_prefixes = ["/"]
+deny_prefixes = ["/_", "/genindex", "/py-modindex", "/search.html", "/src/"]
+max_pages = 500
+max_depth = 5
+delay = 1.0
+refresh_days = 60
+content_selectors = ["div[role=main]", "div.body", "article", "main"]
+strip_selectors = ["a.headerlink"]
+license = "SearXNG docs: AGPLv3 (searxng/searxng). Attribute the SearXNG contributors; a redistributed copy stays AGPLv3."
+robots_note = "docs.searxng.org/robots.txt on 2026-11-29: HTTP 404 (no rules)"

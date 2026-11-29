@@ -1,6 +1,6 @@
 ---
 name: platform-docs
-description: Look up CURRENT platform developer documentation (Apple SwiftUI/UIKit/Swift/Xcode/App Store guidelines, Android Jetpack Compose/Kotlin/Gradle-AGP, and other mirrored developer sites) from beast-docs' offline mirror before writing code against a platform API. Activate when writing or fixing Swift, SwiftUI, UIKit, Kotlin, Compose or Gradle code, when the user asks what an Apple/Android API does or whether it is deprecated, or when you are unsure an API name or signature still exists.
+description: Look up CURRENT developer documentation (Apple SwiftUI/UIKit/Swift/Xcode/App Store guidelines, Android Jetpack Compose/Kotlin/Gradle-AGP, the tools this stack runs on such as OpenCode, llama.cpp, vLLM, ComfyUI, FastAPI, Open WebUI, MCP, Docker, DGX Spark, Hugging Face Hub and SearXNG, and other mirrored developer sites) from beast-docs' offline mirror before writing code or config against an API. Activate when writing or fixing Swift, SwiftUI, UIKit, Kotlin, Compose or Gradle code, when the user asks what an Apple/Android API does or whether it is deprecated, when you need a flag, endpoint or config key of one of the stack's tools (an opencode.json key, a llama-server or vLLM flag, a ComfyUI route, an MCP message), or when you are unsure an API name or signature still exists.
 allowed_tools: [bash, platform_docs]
 recommends_subagent: false
 prompt_index: false
@@ -18,6 +18,13 @@ internet. Reading it costs one command; guessing costs a build failure or,
 worse, code that compiles against an API that is deprecated.
 
 For Tailscale connectivity, load `skill("tailscale")` and search the `tailscale` source on this machine. The guide includes direct LAN recovery and credential-preserving access to beast-gate.
+
+**The same holds for the tools OpenBeast is built from.** OpenCode's config
+keys, llama-server's and vLLM's flags, ComfyUI's routes and nodes, the MCP
+specification, Open WebUI's settings, Docker Compose keys and the DGX Spark
+guide have all moved since your training data. When you are working on
+OpenBeast itself (docs/SELF_DEVELOPMENT.md) and need one of them, search the
+matching source below before you write the flag or the key.
 
 ## The rule
 
@@ -45,6 +52,8 @@ spark-2 has no OpenBeast MCP tools yet, so use B there):
 platform_docs(query="client-side netmap caching", source="tailscale")  # outage documentation
 platform_docs(query="NavigationStack")                          # search
 platform_docs(query="LazyColumn item keys", source="android-compose")
+platform_docs(query="mcp servers config", source="opencode")    # the stack's own tools
+platform_docs(query="slots endpoint", source="llama-cpp")
 platform_docs(doc="swiftui:/documentation/swiftui/navigationstack")   # read one page
 platform_docs(doc="NavigationStack", source="swiftui", live=true)     # official page NOW (online only)
 platform_docs()                                                 # what is mirrored, how old
@@ -78,16 +87,30 @@ works anywhere a doc id does.
   is offline (OFFLINE=true or island mode); you got the mirror and its date.
 - `No documentation mirror` — nobody has synced one on this machine. Tell
   the user: `scripts/docs.sh sync <source> --max-pages N` when online (Apple
-  sources need `--accept-terms` once).
+  sources and `dgx-spark` need `--accept-terms` once).
 
 ## Sources
 
-`scripts/docs.sh sources` lists them: `swiftui`, `uikit`, `swift`, `xcode`,
-`app-review` (Apple), `android-compose`, `android-compose-ref`,
-`android-kotlin`, `android-build` (Android), and `kotlin`, `gradle`,
-`blender-python`, `klipper`, `octoprint`, `tailscale`. Which of them are
-mirrored differs per machine: `status` says (on 2026-11-19 the Sparks held
-only `tailscale`). Adding a site is an entry in
+`scripts/docs.sh sources` lists them (26):
+
+| you are working on | sources |
+|---|---|
+| an Apple app | `swiftui`, `uikit`, `swift`, `xcode`, `app-review` |
+| an Android app | `android-compose`, `android-compose-ref`, `android-kotlin`, `android-build`, `kotlin`, `gradle` |
+| a 3D model or a printer | `blender-python`, `klipper`, `octoprint` |
+| the network between the machines | `tailscale` |
+| the front ends | `opencode` (config, agents, MCP servers, CLI), `open-webui` |
+| an inference engine | `llama-cpp` (llama-server flags and endpoints), `vllm` |
+| pictures and video | `comfyui` (server routes, built-in nodes, custom nodes) |
+| a tool or a server of OpenBeast | `mcp` (the protocol specification), `fastapi` |
+| containers, the Sparks, weights, web search | `docker`, `dgx-spark`, `hf-hub`, `searxng` |
+
+Which of them are mirrored differs per machine: `status` says (on
+2026-11-19 the Sparks held only `tailscale`). The Apple sources and
+`dgx-spark` need `--accept-terms` on their first sync; `blender-python`
+cannot be synced today (the site refuses the crawler). `llama-cpp` mirrors
+the repository's `master`: confirm a flag with `llama-server --help` on the
+build that is installed. Adding a site is an entry in
 `agents/docs/sources.toml` — see `docs/BEAST_DOCS.md`.
 
 ## What this is not
