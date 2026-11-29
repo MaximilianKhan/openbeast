@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181d1a" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="beast-video">
+<meta name="format-detection" content="telephone=no">
 <title>beast-video</title>
 <style>
 :root {
@@ -188,6 +194,73 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .pager button[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .pager .gap { color: var(--muted); padding: 0 2px; }
 body { padding-bottom: 72px; }
+#feed-title { scroll-margin-top: 76px; }
+.pager.top { margin: 0 0 16px; padding: 0; border-top: 0; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; }
+.pager.top .pages { justify-content: flex-start; }
+.feedfoot { display: flex; justify-content: center; margin-top: 22px; }
+.feedfoot button { border-radius: 99px; padding: 8px 18px; color: var(--muted); }
+/* Back to the top, from anywhere down a long page. */
+.fab { position: fixed; right: calc(20px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 30; width: 46px; height: 46px; padding: 0; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 4px 16px rgba(0, 0, 0, .22); display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .18s, transform .18s, background .12s, border-color .12s; }
+.fab.show { opacity: 1; pointer-events: auto; transform: none; }
+.fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar, .cfold { display: none; }
+button, a, select, summary, .drop, .pcard { touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; }
+/* A phone: one column, a tab bar under the thumb, controls a finger can hit, and no zoom on focus (16px fields). */
+@media (max-width: 860px) {
+  body { -webkit-tap-highlight-color: transparent; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  header.top { flex-wrap: nowrap; min-height: 50px; gap: 10px; padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); }
+  header.top .nav { display: none; }
+  header.top h1 { white-space: nowrap; flex: none; }
+  .job .line1 .when { flex: 1 1 0; min-width: 0; }
+  .pcard .clamp { height: auto; } .pcard .desc:empty, .pcard .neg:empty { display: none; }
+  .state { min-width: 0; padding: 5px 12px 5px 10px; } .state #state { overflow: hidden; text-overflow: ellipsis; }
+  main { padding: 12px calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left)); gap: 18px; }
+  .panel { padding: 16px; border-radius: 14px; }
+  input[type=text], input[type=search], input[type=number], select, textarea, .job .actions select.move { font-size: 16px; min-height: 46px; }
+  button { min-height: 44px; }
+  button.small { padding: 8px 14px; font-size: 14px; }
+  button.primary { min-height: 52px; font-size: 16px; border-radius: 12px; }
+  .tabs button, .feedbar .tabs button { min-height: 40px; padding: 6px 8px; font-size: 14px; }
+  .feedbar { gap: 10px; }
+  .feedbar .tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .feedbar input { flex-basis: 100%; }
+  .frames .drop { height: 156px; font-size: 14px; }
+  .drop .clear { min-height: 36px; padding: 5px 12px; }
+  .check input { width: 22px; height: 22px; }
+  details summary { padding: 10px 0; font-size: 14px; }
+  .prow button { flex: 1 1 0; } .prow #preset-del { flex: 0 0 auto; }
+  .job { padding: 12px; gap: 12px; border-radius: 14px; }
+  .job .line1 button[data-act="delete"] { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+  .job .actions { gap: 8px; }
+  .job .actions button.small, .job .actions a.btn { min-height: 40px; padding: 8px 15px; font-size: 14px; display: inline-flex; align-items: center; }
+  .job .actions select.move { flex: 1 1 100%; max-width: none; margin-left: 0; min-height: 42px; padding: 6px 30px 6px 14px; }
+  .plink { padding: 5px 12px; font-size: 13px; }
+  /* A long prompt is cut at five lines; a tap opens it. No box that scrolls inside the page. */
+  .prompt { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 15px; }
+  .prompt.open { display: block; }
+  .pager { margin-top: 22px; } .pager.top { justify-content: center; }
+  .pager button { min-width: 44px; }
+  .pcard .foot button { min-height: 40px; padding: 6px 20px; }
+  .pcard:hover { transform: none; }
+  .back { padding: 8px 0; margin-bottom: 6px; }
+  .fab { bottom: calc(74px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); }
+  .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 11px; font-weight: 600; color: var(--muted); text-decoration: none; }
+  .tabbar a[aria-current="page"] { color: var(--accent); }
+  /* The catalog comes first on a phone; the form that adds a preset opens on a tap. */
+  .cfold { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 2px; border: 0; background: transparent; font-size: 15px; }
+  .cfold:hover:not(:disabled) { background: transparent; }
+  .cfold::after { content: "+"; font-size: 22px; font-weight: 400; color: var(--muted); line-height: 1; }
+  .composer.open .cfold::after { content: "\2212"; }
+  .composer:not(.open) > :not(.cfold) { display: none; }
+  .composer #np-title { display: none; }
+  .composer:not(.open) { padding: 8px 16px; border-top-width: 1px; border-top-color: var(--line); }
+}
+@media (hover: none) { .drop:hover { border-color: var(--line-strong); } }
 .empty { color: var(--muted); font-size: 14px; padding: 44px 24px; text-align: center; border: 1.5px dashed var(--line); border-radius: 12px; }
 [hidden] { display: none !important; }
 </style>
@@ -256,7 +329,7 @@ body { padding-bottom: 72px; }
       <div class="frames">
         <label><span id="first-label">First frame <small>the picture to animate</small></span>
           <div class="drop" id="drop-first" tabindex="0" role="button" aria-label="Choose the first frame">
-            <span>Drop a picture here,<br>or click to choose</span></div>
+            <span>Drop a picture here,<br>or click to choose</span></div><!-- a phone gets its own words: dropText() -->
           <input type="file" id="file-first" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         </label>
         <label><span id="last-label">Last frame <small>optional end picture</small></span>
@@ -335,16 +408,22 @@ body { padding-bottom: 72px; }
       </span>
       <input type="search" id="q" placeholder="Search prompts and negative prompts" aria-label="Search prompts and negative prompts">
     </div>
+    <div class="pager top" id="pager-top" hidden>
+      <div class="pages" id="pages-top"></div>
+      <span class="when" id="range-top"></span>
+    </div>
     <div id="jobs"><div class="empty">Nothing yet. Your clips and pictures appear here, newest first.</div></div>
     <div class="pager" id="pager" hidden>
       <div class="pages" id="pages"></div>
       <span class="when" id="range"></span>
     </div>
+    <div class="feedfoot" id="feedfoot" hidden><button type="button" class="small" data-top>&uarr; Back to top</button></div>
   </section>
 </main>
 
 <main id="catalog" hidden>
   <section class="panel composer" id="composer" data-kind="video">
+    <button type="button" class="cfold" id="np-fold" aria-expanded="false">New preset</button>
     <div class="newhead">
       <h2 id="np-title">New video preset</h2>
       <span class="tabs wide" role="tablist" aria-label="What the preset makes">
@@ -380,8 +459,16 @@ body { padding-bottom: 72px; }
       <input type="search" id="cq" placeholder="Search names, descriptions and prompts" aria-label="Search the catalog">
     </div>
     <div class="grid" id="cat-grid"></div>
+    <div class="feedfoot" id="catfoot" hidden><button type="button" class="small" data-top>&uarr; Back to top</button></div>
   </section>
 </main>
+
+<button type="button" class="fab" id="totop" data-top aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<nav class="tabbar" id="tabbar" aria-label="Pages">
+  <a href="#/" data-tab="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
+  <a href="#/" data-tab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>Results</a>
+  <a href="#/catalog" data-tab="catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Catalog</a>
+</nav>
 
 <script>
 "use strict";
@@ -448,10 +535,27 @@ function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); if (s < 90) retu
 function dur(s) { s = Math.round(s); return s < 90 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
 function mb(b) { return (b / 1048576).toFixed(1) + " MB"; }
 
+// A phone opens its own sheet (photo library, camera, files) from the same file input; only the words differ.
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+function dropText(which) { return TOUCH ? (which === "first" ? "Tap to choose a photo<br>or take one" : "Optional<br>tap to choose") : which === "first" ? "Drop a picture here,<br>or click to choose" : "Optional"; }
+// A camera photo is far larger than any size the models take: send one of 3072 pixels on its
+// long side instead, turned upright. Everything else goes as it is.
+async function shrink(file) {
+  try {
+    if (!file || !/^image\/(jpeg|webp)$/.test(file.type) || file.size < 3e6) return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), side = Math.max(bmp.width, bmp.height);
+    if (side <= 3072) { bmp.close(); return file; }
+    const k = 3072 / side, c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (_) { return file; }
+}
 function setPicture(which, file, keepSize) {
   const drop = $("drop-" + which);
   if (picked[which] && picked[which].url) URL.revokeObjectURL(picked[which].url);
-  if (!file) { picked[which] = null; if (which === "first") clearFit(); drop.innerHTML = "<span>" + (which === "first" ? "Drop a picture here,<br>or click to choose" : "Optional") + "</span>"; $("file-" + which).value = ""; return; }
+  if (!file) { picked[which] = null; if (which === "first") clearFit(); drop.innerHTML = "<span>" + dropText(which) + "</span>"; $("file-" + which).value = ""; return; }
   const url = URL.createObjectURL(file);
   picked[which] = { file, url };
   drop.innerHTML = '<img alt="' + which + ' frame preview"><button type="button" class="small clear">Remove</button>';
@@ -497,10 +601,11 @@ for (const which of ["first", "last"]) {
   const drop = $("drop-" + which), input = $("file-" + which);
   drop.onclick = (e) => { e.preventDefault(); input.click(); };
   drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } };
-  input.onchange = () => setPicture(which, input.files[0] || null);
+  input.onchange = async () => { const f = input.files[0] || null; setPicture(which, await shrink(f)); };
+  if (TOUCH) drop.innerHTML = "<span>" + dropText(which) + "</span>";
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) setPicture(which, f); };
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) shrink(f).then((x) => setPicture(which, x)); };
 }
 window.addEventListener("paste", (e) => { const f = [...(e.clipboardData || {}).files || []].find((x) => x.type.startsWith("image/")); if (f) setPicture("first", f); });
 $("size").onchange = () => { $("width").value = ""; $("height").value = ""; sizeHint(); };
@@ -690,7 +795,8 @@ function jobHtml(j) {
     " · " + esc(p.model) + (p.cfg > 1 ? " · guidance " + p.cfg : "") +
     (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_last ? " · last frame given" : "")) + "</div>";
   h += '<div class="actions">';
-  if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>';
+  if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>' +
+    (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
   h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
@@ -709,26 +815,30 @@ function setFeed(next) {
 document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => { setFeed(b.dataset.feed); known = ""; refresh(); }; });
 let typing = null;
 $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
-// The pager: Newer, 1 … 4 [5] 6 … 12, Older. First, last and the pages around the current one.
-function turnTo(n) { offset = Math.max(0, (n - 1) * PAGE); known = ""; refresh().then(() => $("feed-title").scrollIntoView({ behavior: "smooth" })); }
-$("pages").onclick = (e) => { const b = e.target.closest("button[data-page]"); if (b && !b.disabled) turnTo(+b.dataset.page); };
+// The pager, above the results and below them: Newer, 1 … 4 [5] 6 … 12, Older. First, last and
+// the pages around the current one; a narrow screen drops the second and the one before last.
+function turnTo(n, scroll) { offset = Math.max(0, (n - 1) * PAGE); known = ""; const done = refresh(); if (scroll) done.then(() => $("feed-title").scrollIntoView({ behavior: "smooth" })); }
+$("pages").onclick = $("pages-top").onclick = (e) => { const b = e.target.closest("button[data-page]"); if (b && !b.disabled) turnTo(+b.dataset.page, e.currentTarget.id === "pages"); };
 function showPager(total, shown) {
   const pages = Math.ceil(total / PAGE), now = Math.floor(offset / PAGE) + 1;
-  $("pager").hidden = pages <= 1;
-  if (pages <= 1) { $("range").textContent = ""; return; }
-  const want = new Set([1, 2, pages - 1, pages, now - 1, now, now + 1]);
+  $("pager").hidden = $("pager-top").hidden = pages <= 1;
+  $("feedfoot").hidden = shown < 3;
+  if (pages <= 1) { $("range").textContent = $("range-top").textContent = ""; return; }
+  const narrow = matchMedia("(max-width: 560px)").matches;
+  const want = new Set(narrow ? [1, pages, now - 1, now, now + 1] : [1, 2, pages - 1, pages, now - 1, now, now + 1]);
   const nums = [...want].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
-  let h = '<button type="button" data-page="' + (now - 1) + '"' + (now <= 1 ? " disabled" : "") + ">&lsaquo; Newer</button>", last = 0;
+  let h = '<button type="button" data-page="' + (now - 1) + '" aria-label="Newer"' + (now <= 1 ? " disabled" : "") + ">&lsaquo;" + (narrow ? "" : " Newer") + "</button>", last = 0;
   for (const n of nums) {
     if (n - last === 2) h += '<button type="button" data-page="' + (n - 1) + '">' + (n - 1) + "</button>";      // a gap of one is just that page
     else if (n - last > 2) h += '<span class="gap">…</span>';
     h += '<button type="button" data-page="' + n + '"' + (n === now ? ' aria-current="page"' : "") + ">" + n + "</button>"; last = n;
   }
-  h += '<button type="button" data-page="' + (now + 1) + '"' + (now >= pages ? " disabled" : "") + ">Older &rsaquo;</button>";
-  if ($("pages").dataset.sig !== h) { $("pages").innerHTML = h; $("pages").dataset.sig = h; }
+  h += '<button type="button" data-page="' + (now + 1) + '" aria-label="Older"' + (now >= pages ? " disabled" : "") + ">" + (narrow ? "" : "Older ") + "&rsaquo;</button>";
+  for (const id of ["pages", "pages-top"]) if ($(id).dataset.sig !== h) { $(id).innerHTML = h; $(id).dataset.sig = h; }
   const left = total - (offset + shown), more = pages - now;
   $("range").textContent = (offset + 1) + " to " + (offset + shown) + " of " + total + " · page " + now + " of " + pages + " · " +
     (left > 0 ? left + " more on " + more + (more === 1 ? " page" : " pages") + " after this" : "this is the last page");
+  $("range-top").textContent = (offset + 1) + " to " + (offset + shown) + " of " + total + " · page " + now + " of " + pages;
 }
 
 async function refresh() {
@@ -786,8 +896,20 @@ $("jobs").onchange = async (e) => {
   known = ""; refresh();
 };
 $("jobs").onclick = async (e) => {
-  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) { const long = e.target.closest(".prompt"); if (long && !String(getSelection())) long.classList.toggle("open"); return; }
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
+  if (act === "share") {
+    // The phone's own sheet: save to Photos, AirDrop, Messages. A browser that refuses the file downloads it.
+    const job = card._job, image = job.kind === "image", url = image ? job.image : job.video;
+    btn.disabled = true;
+    try {
+      const f = await pictureFrom(url, "beast-" + id + (image ? ".png" : ".mp4"));
+      if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else location.href = url + "?download=1";
+    } catch (err) { if (!err || err.name !== "AbortError") location.href = url + "?download=1"; }
+    btn.disabled = false;
+    return;
+  }
   if (act !== "delete" && act !== "cancel") go("#/");
   if (act === "edit" || act === "animate") {
     // A finished picture becomes the next job's starting picture: the reference of an
@@ -858,6 +980,7 @@ function route() {
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
   if (view !== "catalog") { $("jobs").innerHTML = ""; refresh(); }
+  showTabs();
 }
 let cat = "";
 document.querySelectorAll(".tabs button[data-cat]").forEach((b) => { b.onclick = () => { cat = b.dataset.cat; if (cat) setNewKind(cat); showCatalog(); }; });
@@ -872,7 +995,9 @@ function showCatalog() {
   $("c-video").textContent = presets.filter((x) => x.kind === "video").length; $("c-image").textContent = presets.filter((x) => x.kind === "image").length; $("c-all").textContent = presets.length;
   $("cat-count").textContent = presets.length ? presets.length + (presets.length === 1 ? " preset" : " presets") : "";
   const shown = presets.filter((x) => (!cat || x.kind === cat) && words.every((w) => (x.name + "\n" + (x.description || "") + "\n" + x.params.prompt + "\n" + (x.params.negative || "")).toLowerCase().includes(w)));
+  if (!shown.length) $("catfoot").hidden = true;
   if (!shown.length) { $("cat-grid").innerHTML = '<div class="empty" style="grid-column:1/-1">' + (presets.length ? "No preset matches." : "No presets yet. Paste a prompt into New preset, or press Save preset on anything you have made.") + "</div>"; return; }
+  $("catfoot").hidden = shown.length < 5;
   $("cat-grid").innerHTML = shown.map((x) => {
     const n = x.newest, neg = (x.params.negative || "").trim(), image = x.kind === "image";
     const thumb = !n ? "Nothing made yet" : n.image ? '<img alt="" loading="lazy" src="' + esc(n.image) + '">' : '<video muted playsinline preload="metadata" src="' + esc(n.video) + '#t=0.1"></video>';
@@ -998,6 +1123,26 @@ $("pd-del").onclick = async () => {
   await loadPresets(); go("#/catalog");
 };
 window.addEventListener("hashchange", route);
+
+// Back to the top (the round button, and the one under a long list), and the phone's tab bar.
+document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
+function toFeed() { $("feed-title").scrollIntoView({ behavior: "smooth" }); }
+function showTabs() {
+  $("totop").classList.toggle("show", window.scrollY > 700);
+  const inFeed = view !== "catalog" && $("feed-title").getBoundingClientRect().top < window.innerHeight * 0.45;
+  const on = inFeed ? "results" : view === "create" ? "create" : "catalog";
+  document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+}
+window.addEventListener("scroll", showTabs, { passive: true });
+$("tabbar").onclick = (e) => {
+  const a = e.target.closest("a[data-tab]"); if (!a) return;
+  e.preventDefault();
+  if (a.dataset.tab === "catalog") { if (view === "catalog") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/catalog"); }
+  else if (a.dataset.tab === "create") { if (view === "create") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/"); }
+  else { if (view === "catalog") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
+  setTimeout(showTabs, 60);
+};
+$("np-fold").onclick = () => { const open = $("composer").classList.toggle("open"); $("np-fold").setAttribute("aria-expanded", String(open)); if (open) $("np-prompt").focus(); };
 
 setFeed(feed);
 loadConfig().then(() => loadPresets()).then(route);
