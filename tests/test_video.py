@@ -940,7 +940,7 @@ def test_settings_are_kept_on_the_rig_and_checked(svc, tmp_path):
     client, _ = svc()
     got = client.get("/api/settings").json()
     assert got["settings"] == got["defaults"] and got["settings"]["page_size"] == 30
-    assert (got["settings"]["image_steps"], got["settings"]["video_steps"]) == (40, 40)
+    assert (got["settings"]["image_steps"], got["settings"]["video_steps"]) == (50, 40)
     out = client.put("/api/settings", json={"page_size": 60, "theme": "dark", "image_negative": "blur"}).json()["settings"]
     assert (out["page_size"], out["theme"], out["image_negative"], out["video_steps"]) == (60, "dark", "blur", 40)
     assert json.loads((tmp_path / "settings.json").read_text())["page_size"] == 60

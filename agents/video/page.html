@@ -729,7 +729,7 @@ function showError(text) { const el = $("error"); el.textContent = text || ""; e
 async function loadConfig() {
   try {
     cfg = await (await fetch("api/config")).json();
-    // The page's own starting steps for a picture: 40, the same as a clip, above the model's 35 (which the API keeps).
+    // The page's own starting steps come from the settings (50 for a picture, 40 for a clip); the API keeps the model's 35.
     if (cfg.image) { cfg.image.defaults = Object.assign({}, cfg.image.defaults, { steps: prefs.image_steps }); cfg.image.standard = Object.assign({}, cfg.image.standard, { steps: prefs.image_steps }); }
     cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
   } catch (e) { $("state").textContent = "cannot reach beast-video"; $("dot").className = "dot off"; return; }
@@ -1240,7 +1240,7 @@ window.addEventListener("hashchange", route);
 
 // -- settings: kept on the rig (settings.json), so a phone and a desk agree --
 const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme"];
-let prefs = { page_size: 30, image_steps: 40, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system" };
+let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system" };
 let prefDefaults = Object.assign({}, prefs), prefsFresh = true;
 function setMsg(text) { $("set-msg").textContent = text || ""; }
 // Put the settings to work. `was` is what they were: a form still at an old starting value moves to the new one.

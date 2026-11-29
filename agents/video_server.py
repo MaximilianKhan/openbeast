@@ -555,7 +555,7 @@ def job_kind(job: dict) -> str:
 # it holds on every device. Each entry: the default, then how to check a value.
 PAGE_SETTINGS = {
     "page_size": (30, ("int", 10, 200)),             # results on a page of a feed
-    "image_steps": (40, ("int", 1, 100)),            # the form's starting steps for a picture
+    "image_steps": (50, ("int", 1, 100)),            # the form's starting steps for a picture
     "video_steps": (40, ("int", 1, 80)),             # and for a clip
     "video_seconds": (5, ("one", (3, 5, 8, 10, 15))),
     "image_negative": ("", ("text", 4000)),          # the form's starting negative prompt

@@ -159,7 +159,7 @@ them; **Back to the defaults** fills the defaults in for you to save.
 | Results per page | 30 | How many cards a page of any feed shows (10 to 200) |
 | Ask twice before deleting a result | on | Off deletes on the first press. Presets always ask twice |
 | Loop clips | off | A clip plays again when it ends |
-| Image steps, Video steps | 40, 40 | Where the Create form starts, and what a preset pasted into the catalog gets when its Steps box is empty. Turbo still sets 8 |
+| Image steps, Video steps | 50, 40 | Where the Create form starts, and what a preset pasted into the catalog gets when its Steps box is empty. Turbo still sets 8 |
 | Video length | 5 s | Where the Length list starts |
 | Image negative prompt, Video negative prompt | empty | Fills the negative prompt box of an empty form, and a pasted preset whose box is empty. Choosing a preset or pressing Reuse replaces it |
 | Scale large photos before sending | on | Off sends the original file |
@@ -232,7 +232,7 @@ clip, violet for a picture, the same tags the cards carry). Then, in order:
 | Description | optional; a note on what the preset is for. Shown on its card and searched |
 | Prompt | the one field it needs |
 | Negative prompt | optional |
-| Steps | optional; 40 when empty |
+| Steps | optional; when empty, the Settings value for its kind (50 for an image, 40 for a video) |
 | Seed | optional; random for every job when empty |
 
 Size and the other settings start at the mode's standard ones. The panel
@@ -319,7 +319,7 @@ restart of the engine (`down`, `up`) is what makes new folders visible.
 | Second reference | none | Optional second picture for the prompt to draw on |
 | Prompt | empty | Required |
 | Size | 1024 × 1024 | Multiples of 32, up to 2048 a side and 1728 × 1728 in area |
-| Steps | 40 | The page's own starting value; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
+| Steps | 50 | The page's own starting value, from Settings; the model's is 35, which the API uses when `steps` is left out. 8 with Turbo |
 | Turbo | off | Adds the 8-step LoRA and sets guidance to 1 |
 | Advanced | guidance 5, euler, simple | The model's example workflows. An empty negative prompt is sent as a single space, which keeps guidance on |
 
