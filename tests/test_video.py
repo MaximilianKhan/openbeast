@@ -1399,5 +1399,5 @@ def test_a_card_names_the_model_that_made_it():
              "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors", "something_else.safetensors", ""]
     got = json.loads(subprocess.run([node, "-e", fn + f"console.log(JSON.stringify({json.dumps(names)}.map(modelName)))"],
                                     capture_output=True, text=True, check=True).stdout)
-    assert got == ["Sulphur-3", "Sulphur-3 raw", "Qwen-Image 2.1", "Qwen-Image 2.1", "LTX-2.5 uncensored v1.1", "LTX-2.5",
+    assert got == ["Sulphur-3", "Sulphur-3 raw", "Qwen-Image 2.1 Omni", "Qwen-Image 2.1 Omni", "LTX-2.5 uncensored v1.1", "LTX-2.5",
                    "something_else", ""]

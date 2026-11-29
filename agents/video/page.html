@@ -932,7 +932,7 @@ function modelName(file) {
   if (/^ltx25_uncensored/.test(f)) return "LTX-2.5 uncensored v1.1";
   if (/^ltx-2\.5/.test(f)) return "LTX-2.5";
   if (/^ltx/.test(f)) return "LTX";
-  if (/qwen[-_]image/.test(file.toLowerCase())) return "Qwen-Image 2.1";
+  if (/qwen[-_]image/.test(file.toLowerCase())) return "Qwen-Image 2.1 Omni";
   if (/^(s3|sulphur)/.test(f)) return "Sulphur-3" + (/raw/.test(f) ? " raw" : "");
   if (/minimax/.test(f)) return "MiniMax H3";
   return f.replace(/\.safetensors$/, "");
