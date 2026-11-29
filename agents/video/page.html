@@ -1198,7 +1198,7 @@ function timeTable(rows, image) {
   const top = Math.max(...rows.map((r) => r.max)) || 1, pc = (x) => (100 * x / top).toFixed(1) + "%";
   return '<table class="mx"><thead><tr>' + (image ? "<th>Steps</th>" : "<th>Length</th><th>Steps</th>") +
     "<th>Jobs</th><th>Mean</th><th>Std dev</th><th>Variance</th><th>Fastest</th><th>Median</th><th>Slowest</th><th>Per step</th><th>" + (image ? "Avg size" : "Frames") + '</th><th style="text-align:left">Fastest to slowest, mean marked</th></tr></thead><tbody>' +
-    rows.map((r) => "<tr>" + (image ? "<td>" + r.steps + (r.turbo ? ' <span class="kind image">Turbo</span>' : "") + "</td>" : "<td>" + (r.seconds == null ? "–" : r.seconds + " s") + "</td><td>" + r.steps + "</td>") +
+    rows.map((r) => "<tr>" + (image ? "<td>" + r.steps + (r.turbo ? ' <span class="kind image">Turbo</span>' : "") + "</td>" : "<td>" + (r.seconds == null ? "–" : Math.round(r.seconds) + " s") + "</td><td>" + r.steps + "</td>") +
       "<td>" + r.n + '</td><td class="strong">' + secs(r.mean) + "</td><td>" + (r.sd == null ? "–" : "± " + secs(r.sd)) + '</td><td class="dim">' + (r.variance == null ? "–" : r.variance.toFixed(1) + " s²") + "</td><td>" + secs(r.min) + "</td><td>" + secs(r.median) + "</td><td>" + secs(r.max) +
       '</td><td class="dim">' + (r.per_step == null ? "–" : r.per_step.toFixed(2) + " s") + '</td><td class="dim">' + (image ? r.megapixels.toFixed(2) + " MP" : r.frames) +
       '</td><td style="text-align:left"><span class="rng ' + (image ? "image" : "") + '"><i style="left:' + pc(r.min) + ";width:" + pc(r.max - r.min) + '"></i><b style="left:' + pc(r.mean) + '"></b></span></td></tr>').join("") + "</tbody></table>";
