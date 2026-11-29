@@ -149,6 +149,15 @@ mean of the same settings run without a switch. Variance is the sample
 variance (n − 1), so a group of one job shows none. Only finished jobs are
 timed; failed and stopped ones count toward the success rate alone.
 
+**Content** (`#/content`). Everything made on the rig, without the form: the
+same feed as the Create page (All, Videos, Images, search, both pagers, every
+button on a card) laid out as a gallery across the full width, three cards
+to a row on a wide screen and one on a phone. **Reuse**, **Edit** and
+**Animate** take you to the Create page with the form filled.
+
+The name at the top left (beast-video or beast-image) is a link to the
+Create page, from anywhere.
+
 **Settings** (`#/settings`). Kept on the rig in `data/settings.json`, one
 small JSON file, so a phone and a desk see the same ones; a change made on
 another device arrives within a minute, or on a reload. **Save** writes
@@ -180,7 +189,8 @@ thumb:
 
 | What | On a phone |
 |---|---|
-| Moving around | A tab bar at the bottom: **Create** (the form), **Results** (the feed under it, or a preset's own results on its page) and **Catalog** |
+| Moving around | A tab bar at the bottom: **Create**, **Content**, **Catalog**, **Metrics** and **Settings**. The tab you are on takes you to the top of its page |
+| The header | The name, the bytes on disk, and the card's free memory in short form |
 | Choosing a picture | Tap a picture box: the phone opens its own sheet with the photo library, the camera and Files. An iPhone hands a HEIC photo over as JPEG |
 | Large photos | A JPEG or WebP over 3 MB and wider or taller than 3072 pixels is scaled to 3072 on its long side in the browser before it is sent, on any device. The models take far less, and the upload is quicker. PNG and GIF go as they are |
 | A result | **Share** opens the phone's share sheet (save to Photos, AirDrop, Messages). A long prompt is cut at five lines; tap it to open it |

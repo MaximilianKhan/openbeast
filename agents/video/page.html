@@ -35,10 +35,11 @@ body { margin: 0; background: var(--bg); color: var(--fg);
 header.top { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; padding: 0 24px; min-height: 56px;
   border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 20; }
 header.top h1 { font-size: 17px; margin: 0; letter-spacing: -.015em; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+header.top h1 a { color: inherit; text-decoration: none; border-radius: 4px; }
 header.top h1::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); transform: rotate(45deg); }
 header.top .hint { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 861px) { header.top { flex-wrap: nowrap; } header.top .state { flex: none; } }
-@media (min-width: 861px) and (max-width: 1180px) { .store .wide { display: none; } }
+@media (min-width: 861px) and (max-width: 1280px) { .store .wide { display: none; } }
 @media (max-width: 860px) { header.top { padding: 8px 14px; } header.top .hint { display: none; } }
 .state { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px 4px 10px; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -215,12 +216,18 @@ body { padding-bottom: 72px; }
 .fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
+/* The content page: the feed alone, as a gallery. Each card stands upright, picture over words. */
+#work.solo { grid-template-columns: minmax(0, 1fr); }
+#work.solo #jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
+#work.solo .job { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#work.solo #jobs .empty { grid-column: 1 / -1; }
 #settings { grid-template-columns: minmax(0, 720px); justify-content: center; gap: 18px; }
 #settings .panel { display: flex; flex-direction: column; gap: 16px; }
 #settings .panel h2 { margin: 0; }
 .setbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .14); }
 .setbar .primary { padding: 9px 22px; } .setbar .hint { flex: 1 1 160px; }
 /* The storage readout in the header, and the metrics page. */
+.state .narrow { display: none; }
 a.state { text-decoration: none; transition: border-color .12s, color .12s; } a.state:hover { border-color: var(--accent); color: var(--fg); }
 .store:not([hidden]) + .state { margin-left: 0; }
 .store b { color: var(--fg); font-weight: 600; }
@@ -260,8 +267,8 @@ html { -webkit-text-size-adjust: 100%; }
   header.top { flex-wrap: nowrap; min-height: 50px; gap: 10px; padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); }
   header.top .nav { display: none; }
   header.top h1 { white-space: nowrap; flex: none; }
-  .store .wide { display: none; } .store { margin-left: auto; flex: none; }
-  .tabbar { grid-template-columns: repeat(5, 1fr) !important; }
+  .state .wide { display: none; } .state .narrow { display: inline; } .store { margin-left: auto; flex: none; } .state { flex: none; }
+  .tabbar { grid-template-columns: repeat(5, 1fr) !important; } .tabbar a { font-size: 10.5px; }
   .setbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
   .rng { width: 96px; }
@@ -296,7 +303,9 @@ html { -webkit-text-size-adjust: 100%; }
   .pager button { min-width: 44px; }
   .pcard .foot button { min-height: 40px; padding: 6px 20px; }
   .pcard:hover { transform: none; }
-  .back { padding: 8px 0; margin-bottom: 6px; }
+  .back { padding: 10px 0; margin-bottom: 6px; }
+  .kind, .plabel, .pill { font-size: 11px; }
+  .pcard .name { padding: 6px 0; }
   .fab { bottom: calc(74px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); }
   .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface); border-top: 1px solid var(--line);
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -318,9 +327,10 @@ html { -webkit-text-size-adjust: 100%; }
 </head>
 <body>
 <header class="top">
-  <h1 id="title">beast-video</h1>
+  <h1><a id="title" href="#/" title="Back to the start">beast-video</a></h1>
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
+    <a href="#/content" data-nav="content">Content</a>
     <a href="#/catalog" data-nav="catalog">Catalog</a>
     <a href="#/metrics" data-nav="metrics">Metrics</a>
     <a href="#/settings" data-nav="settings">Settings</a>
@@ -572,7 +582,7 @@ html { -webkit-text-size-adjust: 100%; }
 <button type="button" class="fab" id="totop" data-top aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 <nav class="tabbar" id="tabbar" aria-label="Pages">
   <a href="#/" data-tab="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
-  <a href="#/" data-tab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>Results</a>
+  <a href="#/content" data-tab="content"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>Content</a>
   <a href="#/catalog" data-tab="catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Catalog</a>
   <a href="#/metrics" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Metrics</a>
   <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</a>
@@ -740,7 +750,7 @@ async function loadConfig() {
   $("dot").className = "dot " + (cfg.engine ? "on" : "off");
   let text = cfg.engine ? "engine ready" : "engine stopped";
   if (cfg.engine && cfg.gpu && cfg.gpu.vram_total) text += " · " + (cfg.gpu.vram_free / 1073741824).toFixed(1) + " of " + (cfg.gpu.vram_total / 1073741824).toFixed(0) + " GB free on the card";
-  $("state").textContent = text;
+  $("state").innerHTML = '<span class="wide">' + esc(text) + '</span><span class="narrow">' + (cfg.engine ? (cfg.gpu && cfg.gpu.vram_total ? (cfg.gpu.vram_free / 1073741824).toFixed(1) + " GB free" : "ready") : "stopped") + "</span>";
   $("offline").hidden = cfg.engine;
 }
 
@@ -1080,10 +1090,11 @@ $("jobs").onclick = async (e) => {
 function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
 function route() {
   const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
-  const next = where === "metrics" || where === "settings" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  const next = where === "metrics" || where === "settings" || where === "content" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && routed) return;
   routed = true; view = next; openPreset = id;
-  const feedView = view === "create" || view === "preset";
+  const feedView = view === "create" || view === "preset" || view === "content";
+  $("work").classList.toggle("solo", view === "content");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
   document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.nav === (view === "preset" ? "catalog" : view)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
@@ -1172,7 +1183,7 @@ $("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version"
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
 const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed"];
-function feedTitle() { $("feed-title").textContent = view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
+function feedTitle() { $("feed-title").textContent = view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
 function stamp(t) { return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "date unknown"; }
 async function loadVersions() {
   const id = openPreset;
@@ -1237,6 +1248,7 @@ $("pd-del").onclick = async () => {
   await loadPresets(); go("#/catalog");
 };
 window.addEventListener("hashchange", route);
+$("title").onclick = (e) => { e.preventDefault(); go("#/"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
 // -- settings: kept on the rig (settings.json), so a phone and a desk agree --
 const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme"];
@@ -1336,22 +1348,17 @@ setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 
 
 // Back to the top (the round button, and the one under a long list), and the phone's tab bar.
 document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
-function toFeed() { $("feed-title").scrollIntoView({ behavior: "smooth" }); }
 function showTabs() {
   $("totop").classList.toggle("show", window.scrollY > 700);
-  const inFeed = (view === "create" || view === "preset") && $("feed-title").getBoundingClientRect().top < window.innerHeight * 0.45;
-  const on = inFeed ? "results" : view === "preset" ? "catalog" : view;
+  const on = view === "preset" ? "catalog" : view;
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 window.addEventListener("scroll", showTabs, { passive: true });
 $("tabbar").onclick = (e) => {
   const a = e.target.closest("a[data-tab]"); if (!a) return;
   e.preventDefault();
-  if (a.dataset.tab === "catalog") { if (view === "catalog") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/catalog"); }
-  else if (a.dataset.tab === "create") { if (view === "create") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/"); }
-  else if (a.dataset.tab === "metrics") { if (view === "metrics") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/metrics"); }
-  else if (a.dataset.tab === "settings") { if (view === "settings") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/settings"); }
-  else { if (view !== "create" && view !== "preset") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
+  const to = a.dataset.tab;                                    // the tab you are on takes you to its top
+  if (view === to) window.scrollTo({ top: 0, behavior: "smooth" }); else go(to === "create" ? "#/" : "#/" + to);
   setTimeout(showTabs, 60);
 };
 $("np-fold").onclick = () => { const open = $("composer").classList.toggle("open"); $("np-fold").setAttribute("aria-expanded", String(open)); if (open) $("np-prompt").focus(); };
