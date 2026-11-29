@@ -484,7 +484,8 @@ class Store:
                 continue
             if words:
                 p = job.get("params") or {}
-                text = (str(p.get("prompt") or "") + "\n" + str(p.get("negative") or "")).lower()
+                text = (str(p.get("prompt") or "") + "\n" + str(p.get("negative") or "")
+                        + "\n" + str(p.get("name") or "")).lower()     # an uploaded picture's file name
                 if not all(w in text for w in words):
                     continue
             out.append(job)
@@ -725,7 +726,7 @@ def clean_settings(raw: dict, base: dict | None = None) -> dict:
             ok = isinstance(value, int) and not isinstance(value, bool) and rule[1] <= value <= rule[2]
         elif rule[0] == "num":
             ok = (isinstance(value, (int, float)) and not isinstance(value, bool)
-                  and math.isfinite(value) and rule[1] <= value <= rule[2])
+                  and rule[1] <= value <= rule[2])    # the range first: it also turns away NaN, and an int too large for a float
             value = round(float(value), 2) if ok else value
         elif rule[0] == "one":
             ok = type(value) is type(rule[1][0]) and value in rule[1]
@@ -825,7 +826,10 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
                 enhanced[k]["times"].setdefault(int(f) if f and f > 0 else None, []).append(t)
             continue
         storage[k]["jobs"] += 1
-        counts[k][j["status"]] = counts[k].get(j["status"], 0) + 1
+        # A picture brought in from outside is a result on show, but the rig did not make it.
+        made_here = j.get("source") != "upload"
+        counts[k]["uploaded" if not made_here else j["status"]] = counts[k].get(
+            "uploaded" if not made_here else j["status"], 0) + 1
         if j.get("archived"):
             put_away["n"] += 1
             put_away["bytes"] += size["made"] + size["rest"]
@@ -1276,25 +1280,30 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         have = parts() if parts else None
         if not have:
             return dict({k: {"ready": False, "missing": ["the enhancer's files"]} for k in ("video", "image")},
-                        base=page_settings.load()["enhance_base"], bases={b: False for b in cfg.enhance_bases},
+                        base=page_settings.load()["enhance_base"],
+                        bases={b: {"video": False, "image": False} for b in cfg.enhance_bases},
                         decoders={"soft": False, "crisp": False})
         chosen = page_settings.load()["enhance_base"]
-
-        def lacking(base: str, lora: str) -> list[str]:
-            b = cfg.enhance_bases[base]
-            need = [("models", b["model"]), ("text_encoders", b["text_encoder"]),
-                    ("vaes", cfg.enhance_vae), ("loras", b["distill_lora"]), ("loras", lora)]
-            return [name for where, name in need if name and name not in have[where]]
-
+        loras = {"video": cfg.enhance_lora_video, "image": cfg.enhance_lora_image}
+        vaes = {"soft": cfg.enhance_vae, "crisp": cfg.enhance_vae_crisp}
         out = {"base": chosen,
-               "bases": {b: not lacking(b, cfg.enhance_lora_video) and not lacking(b, cfg.enhance_lora_image)
-                         for b in cfg.enhance_bases},
-               "decoders": {"soft": cfg.enhance_vae in have["vaes"],
-                            "crisp": cfg.enhance_vae_crisp in have["vaes"]}}
-        for kind, lora in (("video", cfg.enhance_lora_video), ("image", cfg.enhance_lora_image)):
-            missing = lacking(chosen, lora)
+               # a base is there for a kind when its own files and that kind's LoRA are
+               "bases": {b: {k: not _lacking(have, b, k, None) for k in loras} for b in cfg.enhance_bases},
+               "decoders": {d: name in have["vaes"] for d, name in vaes.items()}}
+        for kind in loras:
+            missing = _lacking(have, chosen, kind, "soft")
             out[kind] = {"ready": not missing, "missing": missing}
         return out
+
+    def _lacking(have: dict, base: str, kind: str, decoder: str | None) -> list[str]:
+        """The files an enhancement of this kind on this base would not find.
+        With a decoder named, that decoder's file too: exactly what one job needs."""
+        b = cfg.enhance_bases[base]
+        need = [("models", b["model"]), ("text_encoders", b["text_encoder"]), ("loras", b["distill_lora"]),
+                ("loras", cfg.enhance_lora_image if kind == "image" else cfg.enhance_lora_video)]
+        if decoder:
+            need.append(("vaes", cfg.enhance_vae_crisp if decoder == "crisp" else cfg.enhance_vae))
+        return [name for where, name in need if name and name not in have[where]]
 
     def with_enhanced(found: list[dict], every: list[dict]) -> list[dict]:
         """Each job as the page sees it, carrying its enhancements, newest first."""
@@ -1598,18 +1607,15 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if src["status"] != "done":
             raise HTTPException(409, "only a finished result can be enhanced")
         kind = job_kind(src)
-        whole = enhance_state()
-        state = whole[kind]
         base = how["enhance_base"]
+        parts = getattr(engine, "enhance_parts", None)
+        have = parts() if parts else None
         if engine.alive() is not None:
-            if base != whole["base"]:                   # this one asked for the other base
-                if not whole["bases"].get(base):
-                    raise HTTPException(503, f"the {base} base is not on the rig")
-            elif not state["ready"]:
-                raise HTTPException(503, "enhancement is not set up on the rig: missing "
-                                         + ", ".join(state["missing"]))
-            if not whole["decoders"].get(how["enhance_decoder"], True):
-                raise HTTPException(503, f"the {how['enhance_decoder']} decoder is not on the rig")
+            # Exactly the files this one needs: its base, its kind's LoRA, its decoder.
+            missing = _lacking(have, base, kind, how["enhance_decoder"]) if have else ["the enhancer's files"]
+            if missing:
+                raise HTTPException(503, "enhancement is not set up on the rig for this: missing "
+                                         + ", ".join(missing))
         p = src["params"]
         w, h, frames = _num(p.get("width")), _num(p.get("height")), _num(p.get("frames"))
         if not w or not h or (kind == "video" and not frames):
@@ -1681,8 +1687,10 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
             raise HTTPException(400, "send the picture as a PNG (the page converts what you drop in)")
         width, height = struct.unpack(">II", head[16:24])
-        if not (64 <= width <= 8192 and 64 <= height <= 8192):
-            raise HTTPException(400, "the picture must be from 64 to 8192 pixels on each side")
+        most = max(en.IMAGE_SIDES)
+        if not (64 <= width <= most and 64 <= height <= most):
+            raise HTTPException(400, f"the picture must be from 64 to {most} pixels on each side "
+                                     "(the page scales what you drop in)")
         jid = new_job_id()
         d = store.root / jid
         d.mkdir(parents=True)

@@ -874,8 +874,8 @@ def test_the_page_is_built_for_a_phone_and_long_lists():
                  'data-act="share"', "navigator.share", "function shrink(", "function dropText("):
         assert part in page, part
     # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
-    assert page.count('type="file"') == 2 and "capture=" not in page
-    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 2
+    assert page.count('type="file"') == 3 and "capture=" not in page
+    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 3
 
 
 def _fake_done(store, jid, kind, seconds, started, **params):
@@ -1263,7 +1263,8 @@ def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
                 "loras": ["ltx-2.5-22b-distilled-lora-450-bf16.safetensors"]}
     _with_enhancer(engine, {k: ENH[k] + official.get(k, []) for k in ENH})
     state = client.get("/api/config").json()["enhance"]
-    assert state["base"] == "uncensored" and state["bases"] == {"uncensored": True, "official": True}
+    both = {"video": True, "image": True}
+    assert state["base"] == "uncensored" and state["bases"] == {"uncensored": both, "official": both}
     src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
     a = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
     assert a["params"]["base"] == "uncensored" and "distill" not in engine.graphs[-1]
@@ -1278,7 +1279,7 @@ def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
     _with_enhancer(engine)
     r = client.post(f"/api/jobs/{src['id']}/enhance")
     assert r.status_code == 503 and official["models"][0] in r.json()["detail"]
-    assert client.get("/api/config").json()["enhance"]["bases"] == {"uncensored": True, "official": False}
+    assert client.get("/api/config").json()["enhance"]["bases"] == {"uncensored": both, "official": {"video": False, "image": False}}
     assert client.put("/api/settings", json={"enhance_base": "other"}).status_code == 400
 
 
@@ -1489,14 +1490,17 @@ def test_an_enhancement_is_made_the_way_the_settings_or_the_request_say(svc):
     for body in ({"enhance_strength": 5}, {"enhance_steps": 99}, {"enhance_sampler": "lcm"}, {"enhance_fidelity": "high"},
                  {"page_size": 50}, {"enhance_video_side": 800}, [1], "x"):
         assert client.post(f"/api/jobs/{src['id']}/enhance", json=body).status_code == 400, body
-    for bad in ({"enhance_strength": True}, {"enhance_strength": float("nan")} if False else {"enhance_fidelity": 0.1}):
+    for bad in ({"enhance_strength": True}, {"enhance_fidelity": 0.1}, {"enhance_strength": "1"}):
         assert client.put("/api/settings", json=bad).status_code == 400, bad
+    for raw in ('{"enhance_strength": NaN}', '{"enhance_strength": 1e999}', '{"enhance_strength": 1' + "0" * 400 + "}"):
+        r = client.put("/api/settings", content=raw, headers={"Content-Type": "application/json"})
+        assert r.status_code in (400, 422), raw[:40]                           # refused, never a crash
     # a decoder or base that is not on the rig is refused by name
     _with_enhancer(engine, dict(ENH, vaes=ENH["vaes"][:1]))
     r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_decoder": "crisp"})
-    assert r.status_code == 503 and "crisp" in r.json()["detail"]
+    assert r.status_code == 503 and ENH["vaes"][1] in r.json()["detail"]
     r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_base": "official"})
-    assert r.status_code == 503 and "official" in r.json()["detail"]
+    assert r.status_code == 503 and "ltx-2.5-22b-dev" in r.json()["detail"]
 
 
 def test_a_larger_side_raises_the_ceiling_with_it():
@@ -1561,3 +1565,36 @@ def test_the_page_has_an_enhance_page_for_a_picture_of_your_own():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('href="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
         assert part in page, part
+
+
+def test_an_enhancement_is_refused_only_for_a_file_it_would_need(svc):
+    client, engine = svc()
+    clip = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    pic = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    # the picture LoRA is missing: clips still enhance, pictures say what they lack
+    _with_enhancer(engine, dict(ENH, loras=ENH["loras"][:2]))
+    state = client.get("/api/config").json()["enhance"]
+    assert state["bases"]["uncensored"] == {"video": True, "image": False}
+    assert client.post(f"/api/jobs/{clip['id']}/enhance").status_code == 201
+    r = client.post(f"/api/jobs/{pic['id']}/enhance")
+    assert r.status_code == 503 and ENH["loras"][2] in r.json()["detail"]
+    # only the crisp decoder is installed: asking for it works, the soft one is named as missing
+    _with_enhancer(engine, dict(ENH, vaes=ENH["vaes"][1:]))
+    assert client.get("/api/config").json()["enhance"]["decoders"] == {"soft": False, "crisp": True}
+    assert client.post(f"/api/jobs/{pic['id']}/enhance", json={"enhance_decoder": "crisp"}).status_code == 201
+    _wait(client, client.get(f"/api/jobs/{pic['id']}").json()["enhanced"][0]["id"], {"done"})
+    r = client.post(f"/api/jobs/{pic['id']}/enhance")
+    assert r.status_code == 503 and ENH["vaes"][0] in r.json()["detail"]
+
+
+def test_an_upload_is_found_by_name_capped_in_size_and_not_counted_as_made_here(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    r = client.post("/api/enhance", files={"picture": ("harbour at dawn.png", _png(640, 480), "image/png")})
+    assert r.status_code == 201
+    _wait(client, r.json()["enhanced"][0]["id"], {"done"})
+    assert client.get("/api/jobs?q=harbour").json()["total"] == 1 and client.get("/api/jobs?q=nothing").json()["total"] == 0
+    stats = client.get("/api/stats").json()
+    assert stats["counts"]["image"] == {"uploaded": 1, "total": 1} and stats["success"] is None
+    big = _png(64, 64)[:16] + __import__("struct").pack(">II", 4096, 4096) + _png(64, 64)[24:]     # a header that claims more
+    assert client.post("/api/enhance", files={"picture": ("big.png", big, "image/png")}).status_code == 400

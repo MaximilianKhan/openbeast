@@ -35,6 +35,8 @@ body { margin: 0; background: var(--bg); color: var(--fg);
 header.top { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; padding: 0 24px; min-height: 56px;
   border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 20; }
 header.top h1 { font-size: 17px; margin: 0; letter-spacing: -.015em; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+header.top h1 { white-space: nowrap; flex: none; }
+@media (min-width: 861px) and (max-width: 1560px) { .store .wide { display: none; } header.top .hint { display: none; } .nav a { padding: 0 10px; } }
 header.top h1 a { color: inherit; text-decoration: none; border-radius: 4px; }
 header.top h1::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); transform: rotate(45deg); }
 header.top .hint { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -151,7 +153,8 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .job .prompt.neg { -webkit-line-clamp: 2; color: var(--muted); font-size: 13.5px; }
 .job .prompt.open { display: block; }
 .job .facts { font-size: 11.5px; line-height: 1.6; }
-.job .actions { flex-direction: column; align-items: stretch; gap: 8px; }
+.job .actions { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px; }   /* nowrap: a wrapping column sizes its rows to their content, and they then run past the card */
+.act-main, .act-more { min-width: 0; }
 .act-main, .act-more { display: flex; flex-wrap: wrap; align-items: center; }
 .act-main { gap: 8px; } .act-main:empty { display: none; }
 .act-main a.btn, .act-main button.small { padding: 6px 16px !important; font-size: 13px !important; }
@@ -161,11 +164,15 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .job .actions .act-more select.move { border: 0; margin-left: auto; margin-right: 8px; max-width: 170px; }
 .job .actions .act-more select.move:hover:not(:disabled) { color: var(--fg); }
 /* Enhance, and the arrow that opens its other settings: one button in two parts. */
-.split { display: inline-flex; }
-.split button.small:first-child { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-.split button.small:last-child { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; border-left: 0 !important; padding: 6px 9px !important; display: inline-flex; align-items: center; }
-.split svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.enhform { display: flex; flex-direction: column; gap: 14px; }
+.duo { display: inline-flex; }
+.duo button.small:first-child { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.duo button.small:last-child { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; border-left: 0 !important; padding: 6px 9px !important; display: inline-flex; align-items: center; }
+.duo svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.enhform { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.enhform label, .enhform .row > label, .pop > *, .enhnew > * { min-width: 0; }
+.enhform select, .enhform input { min-width: 0; max-width: 100%; }
+.enhform .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.enhform label > span { overflow-wrap: anywhere; }
 .enhform input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
 .enhform output { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); margin-left: 4px; }
 .enhform .ends { display: flex; justify-content: space-between; margin-top: -4px; }
@@ -185,8 +192,10 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .item-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
 .item-more .panel.wide { grid-column: 1 / -1; }
 .full-text { font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-table.kv { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-table.kv th { text-align: left; font-weight: 600; color: var(--muted); padding: 7px 14px 7px 0; vertical-align: top; white-space: nowrap; width: 1%; }
+table.kv { border-collapse: collapse; width: 100%; font-size: 13.5px; table-layout: fixed; }
+table.kv th { text-align: left; font-weight: 600; color: var(--muted); padding: 7px 14px 7px 0; vertical-align: top; width: 150px; }
+table.kv td .plink { max-width: 100%; display: inline-block; vertical-align: middle; }
+table.kv td .when { overflow-wrap: anywhere; display: inline-block; margin-left: 0; }
 table.kv td { padding: 7px 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 table.kv tr + tr th, table.kv tr + tr td { border-top: 1px solid var(--line); }
 table.kv .when { margin-left: 6px; }
@@ -289,6 +298,10 @@ body { padding-bottom: 72px; }
 .vers { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-top: 10px; }
 .vers .tabs button { padding: 4px 12px; font-size: 12.5px; }
 .vers .tool { margin-left: auto; }
+/* Many versions: the row of tabs scrolls sideways inside its card and never widens the page. */
+.vers, .vers .tabs { min-width: 0; max-width: 100%; }
+.vers .tabs { overflow-x: auto; scrollbar-width: none; flex: 0 1 auto; } .vers .tabs::-webkit-scrollbar { display: none; }
+.vers .tabs button { flex: none; white-space: nowrap; }
 .vinfo { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-height: 24px; }
 .media { position: relative; }
 .media.loading::after { content: ""; position: absolute; top: 10px; right: 10px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: spin .7s linear infinite; }
@@ -316,6 +329,7 @@ a.state { text-decoration: none; transition: border-color .12s, color .12s; } a.
 .store b { color: var(--fg); font-weight: 600; }
 #metrics { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 #metrics .panel h2 { margin-bottom: 14px; }
+#metrics > *, #metrics .panel { min-width: 0; } #metrics table.mx a { overflow-wrap: anywhere; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
 .tile .k { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
@@ -381,8 +395,8 @@ html { -webkit-text-size-adjust: 100%; }
   .archlink { padding: 8px 0; font-size: 14px; }
   #item .job { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; } #item .job img.out, #item .job video { max-height: none; }
   .more-link { min-height: 40px; display: inline-flex; align-items: center; padding: 8px 10px; font-size: 14px; }
-  table.kv th { white-space: normal; width: 34%; }
-  .split { flex: 1 1 auto; } .split button.small:first-child { flex: 1 1 auto; } .split button.small:last-child { flex: 0 0 48px; justify-content: center; padding: 0 !important; }
+  table.kv th { width: 36%; }
+  .duo { flex: 1 1 auto; } .duo button.small:first-child { flex: 1 1 auto; } .duo button.small:last-child { flex: 0 0 48px; justify-content: center; padding: 0 !important; }
   .pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 86vh; border-radius: 18px 18px 0 0; border-bottom: 0; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); }
   .pop-foot { bottom: calc(-14px - env(safe-area-inset-bottom)); padding-bottom: calc(6px + env(safe-area-inset-bottom)); } .pop-foot .primary { flex: 1 1 auto; }
   .enhform input[type=range] { min-height: 34px; }
@@ -1090,7 +1104,14 @@ function enh(j) {
   return { all, done: cur || all[all.length - 1] || null, live, bad, on: !!cur };
 }
 function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind === "image" ? x.image : x.video; }
-function canEnhance(j) { const st = cfg && cfg.enhance && cfg.enhance[j.kind === "image" ? "image" : "video"]; return !!(st && st.ready); }
+// Can this result be enhanced at all: is any base on the rig for its kind. (The settings' own
+// base may be the one that is missing; the arrow beside Enhance then still offers the other.)
+function canEnhance(j) {
+  const st = cfg && cfg.enhance, kind = j.kind === "image" ? "image" : "video";
+  if (!st) return false;
+  if (!st.bases) return !!(st[kind] && st[kind].ready);
+  return Object.values(st.bases).some((b) => (typeof b === "object" ? b[kind] : b));
+}
 function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
     (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view;
@@ -1146,16 +1167,22 @@ function showVersion(card, v) {
     (pre.decode ? pre.decode() : new Promise((r) => { pre.onload = r; })).then(put, put);
   } else {
     const old = media.querySelector("video"); if (!old) return;
-    const at = old.currentTime, playing = !old.paused, muted = old.muted, vol = old.volume;
-    const nv = old.cloneNode(false); nv.src = file + "#t=0.1"; nv.preload = "auto"; nv.muted = muted; nv.volume = vol;
+    const nv = old.cloneNode(false); nv.src = file + "#t=0.1"; nv.preload = "auto"; nv.muted = old.muted; nv.volume = old.volume;
     media.classList.add("loading");
-    nv.addEventListener("loadeddata", () => {
-      media.classList.remove("loading");
+    let done = false;
+    // The new clip takes the old one's place when it can play, and also when it cannot (a file
+    // that is gone, a phone that will not load a clip it is not showing): the card must never
+    // say one version and play another.
+    const swap = () => {
+      if (done) return; done = true; clearTimeout(wait); media.classList.remove("loading");
       if (shownFile(card._job) !== file || !old.isConnected) return;      // another version was asked for meanwhile
-      if (at > 0.15) nv.currentTime = Math.min(at, nv.duration || at);
+      const at = old.currentTime, playing = !old.paused;                  // where the old one is now, not where it was at the click
       old.replaceWith(nv); old.removeAttribute("src"); old.load();
+      if (at > 0.15) { const seek = () => { nv.currentTime = Math.min(at, nv.duration || at); }; if (nv.readyState >= 1) seek(); else nv.addEventListener("loadedmetadata", seek, { once: true }); }
       if (playing) nv.play().catch(() => {});
-    }, { once: true });
+    };
+    const wait = setTimeout(swap, 4000);
+    nv.addEventListener("loadeddata", swap, { once: true }); nv.addEventListener("error", swap, { once: true });
     nv.load();
   }
 }
@@ -1204,7 +1231,7 @@ function jobHtml(j) {
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>' +
     (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
-  if (j.status === "done" && !e.live && canEnhance(j)) h += '<span class="split"><button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger), made the way Settings says. The original stays, and you can switch between the versions">' + (e.done ? "Enhance again" : "Enhance") +
+  if (j.status === "done" && !e.live && canEnhance(j)) h += '<span class="duo"><button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger), made the way Settings says. The original stays, and you can switch between the versions">' + (e.done ? "Enhance again" : "Enhance") +
     '</button><button class="small" data-act="enhance-with" aria-haspopup="dialog" aria-label="Enhance with other settings" title="Enhance with other settings, for this one only">' + ICON.down + "</button></span>";
   h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + j.id + '" title="Everything about this result, on a page of its own">Details</a>');
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
@@ -1307,11 +1334,13 @@ function detailHtml(j) {
 }
 async function loadItem() {
   const id = openItem;
+  if (view !== "item" || !id) return;                          // a poll that outlived its page
   clearTimeout(timer);
   let r;
   try { r = await fetch("api/jobs/" + id); } catch (_) { if (id === openItem && view === "item") timer = setTimeout(loadItem, 8000); return; }
   if (id !== openItem || view !== "item") return;
-  if (!r.ok) { $("item-card").innerHTML = '<div class="empty">This result is not here any more. It may have been deleted.</div>'; $("item-more").innerHTML = ""; itemSig = ""; return; }
+  if (r.status === 404) { $("item-card").innerHTML = '<div class="empty">This result is not here any more. It may have been deleted.</div>'; $("item-more").innerHTML = ""; itemSig = ""; return; }
+  if (!r.ok) { timer = setTimeout(loadItem, 8000); return; }     // a blip on the rig: ask again
   const j = await r.json();
   if (id !== openItem || view !== "item") return;
   if (j.enhances) { showEnh.set(j.enhances, j.id); location.replace("#/item/" + j.enhances); return; }   // an enhanced version lives on its original's page
@@ -1447,7 +1476,7 @@ async function cardClick(e) {
     if (to !== mode) showMode(to);
     chosen[to] = ""; showPresets();                            // a new prompt, so no preset's work
     setPicture("last", null); setPicture("first", file);       // sets the custom size from the picture
-    if (to === "image") { $("model").value = p.model; $("turbo").checked = !!p.turbo; $("steps").value = p.steps; $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; }
+    if (to === "image" && job.source !== "upload") { $("model").value = p.model; $("turbo").checked = !!p.turbo; $("steps").value = p.steps; $("cfg").value = p.cfg; $("sampler").value = p.sampler; $("scheduler").value = p.scheduler; }
     $("prompt").value = ""; $("seed").value = ""; showError("");
     $("prompt").placeholder = to === "image" ? "What to change. For example: make the mug green, keep everything else unchanged." : "What happens next, what the camera does, and what it sounds like.";
     window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus({ preventScroll: true });
@@ -1687,7 +1716,7 @@ const ENH_NAMES = ["enhance_base", "enhance_strength", "enhance_fidelity", "enha
 const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme", ...ENH_NAMES];
 // The controls that tune an enhancement, drawn twice: in Settings (ids set-…) and in the
 // card's "Enhance with other settings" panel (ids pop-…). kind leaves out the size that does not apply.
-function enhControls(pre, kind) {
+function enhControls(pre, kind, noPrompt) {
   const sel = (k, label, hint, opts) => '<label><span>' + label + (hint ? " <small>" + hint + "</small>" : "") + '</span><select id="' + pre + k + '" data-num="' + (typeof opts[0][0] === "number" ? 1 : "") + '">' + opts.map((o) => '<option value="' + o[0] + '">' + o[1] + "</option>").join("") + "</select></label>";
   const range = (k, label, hint, min, max, lo, hi) => '<label><span>' + label + ' <output id="' + pre + k + '-out"></output> <small>' + hint + '</small></span><input type="range" id="' + pre + k + '" min="' + min + '" max="' + max + '" step="0.05" data-num="1"><span class="ends"><small>' + lo + "</small><small>" + hi + "</small></span></label>";
   return sel("enhance_base", "Model", "both are LTX-2.5 with the same enhancer", [["uncensored", "Uncensored v1.1: redraws more, sharpens everything"], ["official", "Official LTX-2.5: stays closer to the original"]]) +
@@ -1698,14 +1727,16 @@ function enhControls(pre, kind) {
     '<div class="row">' + sel("enhance_decoder", "Decoder", "", [["soft", "Soft (the default; the author's choice)"], ["crisp", "Crisp: sharper, can look over-sharpened"]]) +
     (kind !== "image" ? sel("enhance_video_side", "Clip size", "shorter side", [[544, "544: quicker, lighter"], [720, "720 (the default)"], [1080, "1080: slow; short clips only"]]) : "") +
     (kind !== "video" ? sel("enhance_image_side", "Picture size", "longer side", [[1280, "1280: quicker"], [1920, "1920 (the default)"], [2560, "2560: slow, heavy"]]) : "") + "</div>" +
-    '<label class="check"><input type="checkbox" id="' + pre + 'enhance_prompt"><span>Give it the original\'s prompt <small>the enhancer needs no words; with them it may invent detail closer to what you asked for</small></span></label>';
+    (noPrompt ? "" : '<label class="check"><input type="checkbox" id="' + pre + 'enhance_prompt"><span>Give it the original\'s prompt <small>the enhancer needs no words; with them it may invent detail closer to what you asked for</small></span></label>');
 }
-function fillEnh(pre, v) {
+function fillEnh(pre, v, kind) {
   for (const k of ENH_NAMES) { const el = $(pre + k); if (!el) continue; if (el.type === "checkbox") el.checked = !!v[k]; else el.value = v[k]; const o = $(pre + k + "-out"); if (o) o.textContent = (+v[k]).toFixed(2); }
   const st = cfg && cfg.enhance;
-  if (st && cfg.engine) for (const [k, have] of [["enhance_base", st.bases], ["enhance_decoder", st.decoders]]) {
-    const el = $(pre + k); if (!el || !have) continue;
-    [...el.options].forEach((o) => { o.dataset.label = o.dataset.label || o.textContent; const gone = have[o.value] === false; o.disabled = gone && o.value !== String(v[k]); o.textContent = o.dataset.label + (gone ? " (not on the rig)" : ""); });
+  if (st && cfg.engine) {
+    const there = { enhance_base: (b) => { const x = (st.bases || {})[b]; return x == null ? true : typeof x !== "object" ? !!x : kind === "image" ? x.image : kind === "video" ? x.video : x.image || x.video; },
+                    enhance_decoder: (d) => (st.decoders || {})[d] !== false };
+    for (const k of Object.keys(there)) { const el = $(pre + k); if (!el) continue;
+      [...el.options].forEach((o) => { o.dataset.label = o.dataset.label || o.textContent; const gone = !there[k](o.value); o.disabled = gone && o.value !== String(v[k]); o.textContent = o.dataset.label + (gone ? " (not on the rig)" : ""); }); }
   }
 }
 function readEnh(pre) {
@@ -1823,7 +1854,7 @@ function showStats() {
 setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
 
 // -- beast-enhance (#/enhance): a picture of your own, every setting, one button --
-let enhPick = null;                                            // { file, url, w, h }
+let enhPick = null, newDirty = false;                         // { file, url, w, h }; whether the page's own settings were touched
 function enhErr(text) { $("enh-error").textContent = text || ""; $("enh-error").hidden = !text; }
 function setEnhPicture(file) {
   const drop = $("drop-enh");
@@ -1841,11 +1872,13 @@ function setEnhPicture(file) {
 }
 function enhSizeHint() {
   if (!enhPick || !enhPick.w) { $("enh-size").textContent = ""; return; }
-  const side = +$("new-enhance_image_side").value || 1920, long = Math.max(enhPick.w, enhPick.h), k = Math.max(side, long) / long;
+  const side = +$("new-enhance_image_side").value || 1920, long = Math.max(enhPick.w, enhPick.h), k = side / long;
   $("enh-size").textContent = "Yours is " + enhPick.w + " × " + enhPick.h + ". It will be enhanced at about " + Math.round(enhPick.w * k / 32) * 32 + " × " + Math.round(enhPick.h * k / 32) * 32 + ".";
 }
 function showEnhNew() {
-  if (!$("new-enh").firstChild) { $("new-enh").innerHTML = enhControls("new-", "image"); fillEnh("new-", prefs); $("new-enhance_image_side").addEventListener("change", enhSizeHint); }
+  if (!$("new-enh").firstChild) { $("new-enh").innerHTML = enhControls("new-", "image", true); $("new-enh").addEventListener("input", () => { newDirty = true; }); $("new-enhance_image_side").addEventListener("change", enhSizeHint); }
+  if (!newDirty) fillEnh("new-", prefs, "image");
+  enhSizeHint();
   if (!enhPick) setEnhPicture(null);
   const st = cfg && cfg.enhance && cfg.enhance.image, miss = st && cfg.engine && !st.ready ? st.missing : [];
   $("enh-missing").hidden = !miss.length;
@@ -1862,8 +1895,8 @@ function showEnhNew() {
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) setEnhPicture(f); };
 }
 // The rig takes a PNG, upright, no larger than it will use: drawn here from whatever was dropped in.
-async function asPng(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), long = Math.max(bmp.width, bmp.height), k = Math.min(1, 3072 / long);
+async function asPng(file, side) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }), long = Math.max(bmp.width, bmp.height), k = Math.min(1, side / long);
   const c = document.createElement("canvas"); c.width = Math.max(64, Math.round(bmp.width * k)); c.height = Math.max(64, Math.round(bmp.height * k));
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
@@ -1878,10 +1911,10 @@ $("enh-go").onclick = async () => {
   const btn = $("enh-go"); btn.disabled = true; btn.textContent = "Sending…";
   try {
     const body = new FormData();
-    body.append("picture", await asPng(enhPick.file)); body.append("options", JSON.stringify(opts));
+    body.append("picture", await asPng(enhPick.file, opts.enhance_image_side)); body.append("options", JSON.stringify(opts));
     const r = await fetch("api/enhance", { method: "POST", body });
     if (!r.ok) { let d = "The rig refused the picture (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} enhErr(String(d).replace(/enhance_/g, "").replace(/_/g, " ")); }
-    else { setEnhPicture(null); offset = 0; query = ""; $("q").value = ""; if (feed === "video") setFeed(""); known = ""; await refresh(); }
+    else { setEnhPicture(null); newDirty = false; fillEnh("new-", prefs, "image"); offset = 0; query = ""; $("q").value = ""; if (feed === "video") setFeed(""); known = ""; await refresh(); }
   } catch (_) { enhErr("Could not read that picture, or could not reach the rig."); }
   btn.disabled = false; btn.textContent = "Enhance picture";
 };
@@ -1892,7 +1925,8 @@ function closeEnhPop(back) { $("enh-pop").hidden = true; $("pop-veil").hidden = 
 function openEnhPop(card, btn) {
   const j = card._job, kind = j.kind === "image" ? "image" : "video", pop = $("enh-pop");
   popFor = j.id; popFrom = btn;
-  $("pop-enh").innerHTML = enhControls("pop-", kind); fillEnh("pop-", prefs);
+  $("pop-enh").innerHTML = enhControls("pop-", kind, j.source === "upload" || !(j.params.prompt || "").trim()); fillEnh("pop-", prefs, kind);
+  $("pop-reset").onclick = () => fillEnh("pop-", prefs, kind);
   $("pop-msg").hidden = true; $("pop-go").disabled = false;
   $("pop-title").textContent = (enh(j).all.length ? "Enhance again" : "Enhance") + " with other settings";
   pop.hidden = false; $("pop-veil").hidden = false;
@@ -1906,7 +1940,6 @@ function openEnhPop(card, btn) {
 }
 $("pop-close").onclick = () => closeEnhPop(true);
 $("pop-veil").onclick = () => closeEnhPop(false);
-$("pop-reset").onclick = () => fillEnh("pop-", prefs);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("enh-pop").hidden) closeEnhPop(true); });
 window.addEventListener("hashchange", () => closeEnhPop(false));
 $("pop-go").onclick = async () => {
@@ -1915,7 +1948,7 @@ $("pop-go").onclick = async () => {
   $("pop-go").disabled = true;
   const why = await ask("api/jobs/" + id + "/enhance", "POST", body);
   if (why) { $("pop-go").disabled = false; $("pop-msg").textContent = why.replace(/enhance_/g, "").replace(/_/g, " "); $("pop-msg").hidden = false; return; }
-  closeEnhPop(false); known = ""; refresh(); if (view === "item") loadItem();
+  closeEnhPop(false); known = ""; refresh();
 };
 
 // Back to the top (the round button, and the one under a long list), and the phone's tab bar.
