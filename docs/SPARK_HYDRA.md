@@ -3694,6 +3694,9 @@ directory.
 
 ```bash
 ./scripts/docs.sh sync swiftui --max-pages 300 --accept-terms   # online box
+# the stack's own tools: what the local model needs to work on OpenBeast offline (about 75 minutes in all)
+for s in opencode llama-cpp vllm comfyui fastapi open-webui mcp docker hf-hub searxng; do ./scripts/docs.sh sync "$s" || break; done
+./scripts/docs.sh sync dgx-spark --accept-terms                  # NVIDIA's guide: read its terms first (BEAST_DOCS.md §2.5)
 ./scripts/docs.sh pack mirror.tar.gz                             # writes mirror.tar.gz + mirror.tar.gz.sha256
 scp mirror.tar.gz mirror.tar.gz.sha256 spark-1.tail4109f9.ts.net:
 ssh spark-1.tail4109f9.ts.net 'cd ~/openbeast && ./scripts/docs.sh unpack ~/mirror.tar.gz && ./scripts/docs.sh status'
