@@ -1124,7 +1124,7 @@ from video import enhance as en  # noqa: E402
 
 ENH = {"models": ["ltx25_uncensored_v1.1-fp8_scaled.safetensors"],
        "text_encoders": ["gemma4_12b_ltx25_uncensored-int8.safetensors"],
-       "vaes": ["ltx-2.5-video-vae-conv-bf16.safetensors"],
+       "vaes": ["ltx-2.5-video-vae-conv-bf16.safetensors", "ltx25_uncensored_video_vae.safetensors"],
        "loras": ["some-other.safetensors", "ltx2.5-CQ-enhancer-lora-V2.safetensors",
                  "ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors"]}
 
@@ -1387,7 +1387,7 @@ def test_a_job_that_fails_before_it_reaches_the_engine_costs_the_loaded_model_no
 
 def test_a_card_names_the_model_that_made_it():
     page = (REPO / "agents" / "video" / "page.html").read_text()
-    assert "function modelName(" in page and "modelTag(p.model" in page and "modelTag(e.done.params.model" in page
+    assert "function modelName(" in page and "modelTag(p.model" in page and "modelTag(k.params.model" in page
     import shutil
     node = shutil.which("node")
     if not node:
@@ -1444,4 +1444,120 @@ def test_a_result_is_archived_out_of_sight_and_brought_back(svc, tmp_path):
 def test_the_page_has_an_archive_and_tools_on_each_card():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('href="#/archive"', 'data-act="archive"', '"/archive"', "&archived=1", 'class="tools"', "ebadge"):
+        assert part in page, part
+
+
+# -- tuning an enhancement -----------------------------------------------------
+
+def test_the_schedule_keeps_its_shape_at_any_step_count():
+    assert en.sigmas_for(8) == en.SIGMAS
+    for steps in range(en.MIN_STEPS, en.MAX_STEPS + 1):
+        vals = [float(x) for x in en.sigmas_for(steps).split(",")]
+        assert len(vals) == steps + 1 and vals[0] == 1.0 and vals[-1] == 0.0
+        assert all(a >= b for a, b in zip(vals, vals[1:])), steps           # never climbs back
+
+
+def test_an_enhancement_is_made_the_way_the_settings_or_the_request_say(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    src = _wait(client, _post(client, {"prompt": "rain on glass", "seconds": 1}).json()["id"], {"done"})
+    # 1. the settings' own values: the workflow's
+    a = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    g = engine.graphs[-1]
+    assert (a["params"]["strength"], a["params"]["fidelity"], a["params"]["steps"], a["params"]["sampler"]) == (1.0, 1.0, 8, "euler_ancestral")
+    assert g["lora"]["inputs"]["strength_model"] == 1.0 and g["guide"]["inputs"]["strength"] == 1.0
+    assert g["sigmas"]["inputs"]["sigmas"] == en.SIGMAS and g["pos"]["inputs"]["text"] == ""
+    assert g["vae"]["inputs"]["vae_name"] == ENH["vaes"][0]
+    # 2. once, differently: the request names what to change and the settings stay as they were
+    b = client.post(f"/api/jobs/{src['id']}/enhance", json={
+        "enhance_strength": 0.6, "enhance_fidelity": 0.8, "enhance_steps": 12, "enhance_sampler": "euler",
+        "enhance_decoder": "crisp", "enhance_prompt": True, "enhance_video_side": 544})
+    assert b.status_code == 201
+    b = _wait(client, b.json()["id"], {"done"})
+    g = engine.graphs[-1]
+    assert g["lora"]["inputs"]["strength_model"] == 0.6 and g["guide"]["inputs"]["strength"] == 0.8
+    assert g["sigmas"]["inputs"]["sigmas"].count(",") == 12 and g["sampler"]["inputs"]["sampler_name"] == "euler"
+    assert g["vae"]["inputs"]["vae_name"] == ENH["vaes"][1] and g["pos"]["inputs"]["text"] == "rain on glass"
+    assert (b["params"]["decoder"], b["params"]["side"], b["params"]["guide_prompt"]) == ("crisp", 544, "rain on glass")
+    assert (b["params"]["width"], b["params"]["height"]) == en.target_size("video", src["params"]["width"], src["params"]["height"], 544)
+    assert client.get("/api/settings").json()["settings"]["enhance_strength"] == 1.0
+    # 3. the settings changed: the next plain one follows them
+    assert client.put("/api/settings", json={"enhance_strength": 0.75, "enhance_steps": 6}).status_code == 200
+    c = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert (c["params"]["strength"], c["params"]["steps"]) == (0.75, 6)
+    # refusals
+    for body in ({"enhance_strength": 5}, {"enhance_steps": 99}, {"enhance_sampler": "lcm"}, {"enhance_fidelity": "high"},
+                 {"page_size": 50}, {"enhance_video_side": 800}, [1], "x"):
+        assert client.post(f"/api/jobs/{src['id']}/enhance", json=body).status_code == 400, body
+    for bad in ({"enhance_strength": True}, {"enhance_strength": float("nan")} if False else {"enhance_fidelity": 0.1}):
+        assert client.put("/api/settings", json=bad).status_code == 400, bad
+    # a decoder or base that is not on the rig is refused by name
+    _with_enhancer(engine, dict(ENH, vaes=ENH["vaes"][:1]))
+    r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_decoder": "crisp"})
+    assert r.status_code == 503 and "crisp" in r.json()["detail"]
+    r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_base": "official"})
+    assert r.status_code == 503 and "official" in r.json()["detail"]
+
+
+def test_a_larger_side_raises_the_ceiling_with_it():
+    assert en.target_size("video", 672, 384, 1080) == (1792, 1024)
+    assert en.target_size("video", 672, 384, 544) == (896, 512)
+    assert en.target_size("image", 1024, 1024, 2560) == (2560, 2560) and en.target_size("image", 1024, 1024, 1280) == (1280, 1280)
+    for side in en.VIDEO_SIDES:
+        for w, h in ((672, 384), (384, 672), (640, 640), (1344, 768), (256, 1504)):
+            W, H = en.target_size("video", w, h, side)
+            assert W >= w and H >= h and W % 32 == 0 and H % 32 == 0, (side, w, h, W, H)
+
+
+def test_the_page_has_a_page_per_result_a_tuning_group_and_switches_versions_in_place():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('id="item"', "#/item/", "function loadItem(", "function detailHtml(", "function showVersion(", "function drawCard(",
+                 'id="set-enh"', "function enhControls(", 'data-act="enhance-with"', 'id="enh-pop"', "enhance_fidelity"):
+        assert part in page, part
+    # switching a version no longer rebuilds the card
+    start = page.index('if (act === "ver")')
+    assert "jobHtml" not in page[start:start + 120]
+
+
+def _png(w, h):
+    import struct as st, zlib
+    raw = b"".join(b"\x00" + b"\x40\x80\xc0" * w for _ in range(h))
+    ch = lambda k, d: st.pack(">I", len(d)) + k + d + st.pack(">I", zlib.crc32(k + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", st.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b"")
+
+
+def test_a_picture_of_your_own_is_enhanced_like_any_result(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    pic = _png(640, 480)
+    r = client.post("/api/enhance", files={"picture": ("holiday  snap.png", pic, "image/png")},
+                    data={"options": json.dumps({"enhance_strength": 0.8, "enhance_image_side": 1280})})
+    assert r.status_code == 201
+    job = r.json()
+    assert job["source"] == "upload" and job["status"] == "done" and job["kind"] == "image"
+    assert (job["params"]["width"], job["params"]["height"], job["params"]["name"]) == (640, 480, "holiday snap.png")
+    assert (tmp_path / "jobs" / job["id"] / "image.png").read_bytes() == pic
+    kid = _wait(client, job["enhanced"][0]["id"], {"done"})
+    assert kid["params"]["strength"] == 0.8 and (kid["params"]["width"], kid["params"]["height"]) == en.target_size("image", 640, 480, 1280)
+    assert engine.graphs[-1]["pixels"]["class_type"] == "LoadImage"
+    feed = client.get("/api/jobs?kind=image").json()
+    assert feed["total"] == 1 and feed["jobs"][0]["enhanced"][0]["status"] == "done"
+    assert client.get("/api/stats").status_code == 200                         # an upload has no time of its own
+    assert client.post(f"/api/jobs/{job['id']}/enhance").status_code == 201    # and can be enhanced again
+    # refusals leave nothing behind
+    before = sorted(p.name for p in (tmp_path / "jobs").iterdir())
+    for files, data, code in (({"picture": ("a.jpg", b"\xff\xd8\xff" + b"x" * 100, "image/jpeg")}, {}, 400),
+                              ({"picture": ("a.png", _png(32, 32), "image/png")}, {}, 400),
+                              ({"picture": ("a.png", pic, "image/png")}, {"options": "[1]"}, 400),
+                              ({"picture": ("a.png", pic, "image/png")}, {"options": json.dumps({"enhance_steps": 99})}, 400),
+                              ({"picture": ("a.png", pic, "image/png")}, {"options": json.dumps({"page_size": 10})}, 400)):
+        assert client.post("/api/enhance", files=files, data=data).status_code == code, (files["picture"][0], data)
+    engine.enhance_parts = lambda: dict(ENH, models=[])                          # the enhancer is not set up
+    assert client.post("/api/enhance", files={"picture": ("a.png", pic, "image/png")}).status_code == 503
+    assert sorted(p.name for p in (tmp_path / "jobs").iterdir()) == before
+
+
+def test_the_page_has_an_enhance_page_for_a_picture_of_your_own():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('href="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
         assert part in page, part

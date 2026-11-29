@@ -101,6 +101,8 @@ class Settings:
         # The enhancer's author: this VAE, or pictures come out over-sharpened.
         self.enhance_vae = _env("BEAST_ENHANCE_VAE", "ltx-2.5-video-vae-conv-bf16.safetensors")
         self.enhance_distill = _env("BEAST_ENHANCE_DISTILL_LORA", "")
+        # The decoder the enhancer's author did not choose: sharper, to some eyes too sharp.
+        self.enhance_vae_crisp = _env("BEAST_ENHANCE_VAE_CRISP", "ltx25_uncensored_video_vae.safetensors")
         # The two bases the page's settings choose between (enhance_base). "uncensored"
         # is the one above. "official" is Lightricks' own dev model, the base the
         # enhancer was made on: it stays closer to the original (seen 2026-11-28: it
@@ -664,7 +666,7 @@ def public(job: dict) -> dict:
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version", "enhances",
-                                    "archived")}
+                                    "archived", "source")}
     out["kind"] = job_kind(job)
     for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
@@ -696,6 +698,15 @@ PAGE_SETTINGS = {
     "loop_clips": (False, ("bool",)),                # a clip plays again when it ends
     "theme": ("system", ("one", ("system", "light", "dark"))),
     "enhance_base": ("uncensored", ("one", ("uncensored", "official"))),   # which LTX-2.5 an enhancement runs on
+    # How an enhancement is made. The defaults are the workflow's own values.
+    "enhance_strength": (1.0, ("num", 0.2, 1.5)),            # the enhancer LoRA
+    "enhance_fidelity": (1.0, ("num", 0.3, 1.0)),            # how firmly each frame is held to the original
+    "enhance_steps": (en.STEPS, ("int", en.MIN_STEPS, en.MAX_STEPS)),
+    "enhance_sampler": (en.SAMPLER, ("one", en.SAMPLERS)),
+    "enhance_decoder": ("soft", ("one", ("soft", "crisp"))),
+    "enhance_prompt": (False, ("bool",)),                    # give the model the original's prompt to go by
+    "enhance_video_side": (en.VIDEO_SHORT_SIDE, ("one", en.VIDEO_SIDES)),
+    "enhance_image_side": (en.IMAGE_LONG_SIDE, ("one", en.IMAGE_SIDES)),
 }
 
 
@@ -712,6 +723,10 @@ def clean_settings(raw: dict, base: dict | None = None) -> dict:
             ok = isinstance(value, bool)
         elif rule[0] == "int":
             ok = isinstance(value, int) and not isinstance(value, bool) and rule[1] <= value <= rule[2]
+        elif rule[0] == "num":
+            ok = (isinstance(value, (int, float)) and not isinstance(value, bool)
+                  and math.isfinite(value) and rule[1] <= value <= rule[2])
+            value = round(float(value), 2) if ok else value
         elif rule[0] == "one":
             ok = type(value) is type(rule[1][0]) and value in rule[1]
         else:
@@ -719,6 +734,7 @@ def clean_settings(raw: dict, base: dict | None = None) -> dict:
         if not ok:
             want = ("true or false" if rule[0] == "bool"
                     else f"a whole number from {rule[1]} to {rule[2]}" if rule[0] == "int"
+                    else f"a number from {rule[1]} to {rule[2]}" if rule[0] == "num"
                     else "one of " + ", ".join(str(x) for x in rule[1]) if rule[0] == "one"
                     else f"text of at most {rule[1]} characters")
             raise ValueError(f"{name} must be {want}")
@@ -1013,8 +1029,9 @@ class Worker(threading.Thread):
             raise EngineError("the original is gone, so there is nothing to enhance")
         name = self.engine.upload_image(src, f"beast-video-{jid}-source{src.suffix}")
         base = self.cfg.enhance_bases.get(job["params"].get("base")) or self.cfg.enhance_bases["uncensored"]
+        crisp = job["params"].get("decoder") == "crisp"
         return en.build("image" if image else "video", name, job["params"],
-                        vae=self.cfg.enhance_vae, **base,
+                        vae=self.cfg.enhance_vae_crisp if crisp else self.cfg.enhance_vae, **base,
                         lora=self.cfg.enhance_lora_image if image else self.cfg.enhance_lora_video,
                         fps=float(wf.FPS), prefix=f"beast-video/{jid}")
 
@@ -1259,7 +1276,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         have = parts() if parts else None
         if not have:
             return dict({k: {"ready": False, "missing": ["the enhancer's files"]} for k in ("video", "image")},
-                        base=page_settings.load()["enhance_base"], bases={b: False for b in cfg.enhance_bases})
+                        base=page_settings.load()["enhance_base"], bases={b: False for b in cfg.enhance_bases},
+                        decoders={"soft": False, "crisp": False})
         chosen = page_settings.load()["enhance_base"]
 
         def lacking(base: str, lora: str) -> list[str]:
@@ -1270,7 +1288,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
         out = {"base": chosen,
                "bases": {b: not lacking(b, cfg.enhance_lora_video) and not lacking(b, cfg.enhance_lora_image)
-                         for b in cfg.enhance_bases}}
+                         for b in cfg.enhance_bases},
+               "decoders": {"soft": cfg.enhance_vae in have["vaes"],
+                            "crisp": cfg.enhance_vae_crisp in have["vaes"]}}
         for kind, lora in (("video", cfg.enhance_lora_video), ("image", cfg.enhance_lora_image)):
             missing = lacking(chosen, lora)
             out[kind] = {"ready": not missing, "missing": missing}
@@ -1555,9 +1575,21 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return with_enhanced([j], store.all())[0]
 
     @app.post("/api/jobs/{job_id}/enhance")
-    def enhance(job_id: str):
+    def enhance(job_id: str, body=Body(None)):
         """Queue an enhanced version of a finished clip or picture. The original
-        is not touched: the enhancement is a job of its own that points at it."""
+        is not touched: the enhancement is a job of its own that points at it.
+
+        With no body it is made the way the settings say. A JSON body may name
+        any of the enhance_* settings to make this one differently, once."""
+        if body is not None and not isinstance(body, dict):
+            raise HTTPException(400, "the options must be a JSON object")
+        asked = dict(body or {})
+        if any(not str(k).startswith("enhance_") for k in asked):
+            raise HTTPException(400, "only the enhance_* settings can be given here")
+        try:
+            how = clean_settings(asked, page_settings.load())
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         src = store.load(job_id)
         if src is None:
             raise HTTPException(404, "no such job")
@@ -1568,19 +1600,31 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         kind = job_kind(src)
         whole = enhance_state()
         state = whole[kind]
-        if not state["ready"] and engine.alive() is not None:
-            raise HTTPException(503, "enhancement is not set up on the rig: missing "
-                                     + ", ".join(state["missing"]))
+        base = how["enhance_base"]
+        if engine.alive() is not None:
+            if base != whole["base"]:                   # this one asked for the other base
+                if not whole["bases"].get(base):
+                    raise HTTPException(503, f"the {base} base is not on the rig")
+            elif not state["ready"]:
+                raise HTTPException(503, "enhancement is not set up on the rig: missing "
+                                         + ", ".join(state["missing"]))
+            if not whole["decoders"].get(how["enhance_decoder"], True):
+                raise HTTPException(503, f"the {how['enhance_decoder']} decoder is not on the rig")
         p = src["params"]
         w, h, frames = _num(p.get("width")), _num(p.get("height")), _num(p.get("frames"))
         if not w or not h or (kind == "video" and not frames):
             raise HTTPException(400, "this result's record does not say its size, so it cannot be enhanced")
-        width, height = en.target_size(kind, int(w), int(h))
+        side = how["enhance_image_side"] if kind == "image" else how["enhance_video_side"]
+        width, height = en.target_size(kind, int(w), int(h), side)
         params = {"enhance": True, "prompt": str(p.get("prompt") or ""), "negative": "",
+                  "strength": how["enhance_strength"], "fidelity": how["enhance_fidelity"],
+                  "decoder": how["enhance_decoder"], "side": side,
+                  "guide_prompt": str(p.get("prompt") or "")[:4000] if how["enhance_prompt"] else "",
                   "width": width, "height": height, "source_width": int(w), "source_height": int(h),
-                  "steps": en.STEPS, "cfg": 1.0, "sampler": en.SAMPLER, "scheduler": "manual",
-                  "seed": random.SystemRandom().randrange(0, 2 ** 48), "base": whole["base"],
-                  "model": cfg.enhance_bases[whole["base"]]["model"]}
+                  "steps": how["enhance_steps"], "cfg": 1.0, "sampler": how["enhance_sampler"],
+                  "scheduler": "manual",
+                  "seed": random.SystemRandom().randrange(0, 2 ** 48), "base": base,
+                  "model": cfg.enhance_bases[base]["model"]}
         if kind == "video":
             params["frames"] = int(frames)
         job = {"id": new_job_id(), "kind": kind, "status": "queued", "enhances": job_id,
@@ -1621,6 +1665,50 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(409, "this is not finished yet; stop it or let it finish first")
             out = store.update(job_id, archived=time.time() if body["archived"] else None)
         return with_enhanced([out], store.all())[0]
+
+    @app.post("/api/enhance")
+    def enhance_upload(picture: UploadFile = File(...), options: str = Form("{}")):
+        """Enhance a picture of your own: a PNG, and optionally any of the
+        enhance_* settings as a JSON object. The picture becomes a result like
+        any other (its `source` is "upload"), with the enhancement queued on it."""
+        try:
+            asked = json.loads(options)
+            if not isinstance(asked, dict):
+                raise ValueError
+        except (ValueError, RecursionError):
+            raise HTTPException(400, "options must be a JSON object") from None
+        head = picture.file.read(24)
+        if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+            raise HTTPException(400, "send the picture as a PNG (the page converts what you drop in)")
+        width, height = struct.unpack(">II", head[16:24])
+        if not (64 <= width <= 8192 and 64 <= height <= 8192):
+            raise HTTPException(400, "the picture must be from 64 to 8192 pixels on each side")
+        jid = new_job_id()
+        d = store.root / jid
+        d.mkdir(parents=True)
+        try:
+            size = len(head)
+            with open(d / "image.png", "wb") as fh:
+                fh.write(head)
+                while chunk := picture.file.read(1 << 20):
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        raise HTTPException(413, f"the picture is larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB")
+                    fh.write(chunk)
+            name = " ".join(str(picture.filename or "").split())[:120]
+            now = time.time()
+            store.save({"id": jid, "kind": "image", "status": "done", "source": "upload",
+                        "params": {"prompt": "", "negative": "", "width": width, "height": height,
+                                   "steps": 0, "seed": 0, "cfg": 1.0, "sampler": "", "scheduler": "",
+                                   "model": "", "name": name},
+                        "created": now, "finished": now, "has_first": False, "has_last": False,
+                        "progress": 1.0, "bytes": size})
+            enhance(jid, asked)
+        except BaseException:
+            store.delete(jid)                          # nothing is kept of a picture that was not enhanced
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        return JSONResponse(with_enhanced([store.load(jid)], store.all())[0], status_code=201)
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str):
