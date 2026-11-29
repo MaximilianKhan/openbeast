@@ -91,9 +91,27 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Seed | random | Shown on the result; give it again to repeat a clip |
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
-Clips render one at a time, oldest first. Each card has a player, the
-prompt (and the negative prompt, when one was given), the settings, **Download**, **Reuse**, **Save preset**, **Stop** while it renders and
-**Delete**.
+Clips render one at a time, oldest first.
+
+**A card**, top to bottom:
+
+| Part | What it shows |
+|---|---|
+| The picture or clip | with, under it, **Original** and one tab for each enhanced version when any exist |
+| Top line | what it is: Video or Image, the model that made it in words (Sulphur-3, Qwen-Image 2.1 Omni, the LTX-2.5 build; hover for the file), **Enhanced** when enhanced versions exist, and its state while it is not finished |
+| The corner | two icons: **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
+| Second line | when it was made, how long it took, its size, and its preset if it has one |
+| Prompt, negative prompt | cut to a few lines; a click opens and closes them |
+| Settings | size, length, steps, seed |
+| Buttons | **Download**, **Share** on a phone, **Enhance**, **Stop** while it renders |
+| Quiet links | **Edit** and **Animate** (a picture), **Reuse**, **Save preset**, and the list that moves it to a preset |
+
+**The archive** (`#/archive`). The box at a card's corner puts a result away
+without deleting it. It leaves every feed, the counts and its preset's
+results, and waits in the archive: the same cards, tabs, search and pager,
+with the box replaced by an arrow that brings it back. Its enhanced versions
+go with it. A link beside each feed's title says how many are there. Deleting
+is unchanged and for good, from a feed or from the archive.
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
 
@@ -308,9 +326,10 @@ side and either can be removed without the other.
 |---|---|
 | **Enhance** | Queues the enhancement like any other job: one at a time on the card, after whatever is waiting. Shown when the result is finished and the enhancer's files are on the rig |
 | The box under the top line | The enhancement on its way: waiting, or its phase and a bar, with **Stop** |
-| **Original / Enhanced** under the picture | Appears when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
+| **Original / Enhanced** under the picture | Appear when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
 | **Remove** (beside the switch, on Enhanced) | Deletes the enhanced version only |
-| **Enhance again** | Makes another with a new seed; the card shows the newest |
+| **Enhance again** | Makes another with a new seed (and the base the settings name now). Each finished one is a tab of its own, **Enhanced 1**, **Enhanced 2**, oldest first, so tries can be compared and the ones not wanted removed. A try that failed or was stopped is cleared by the next |
+| **✦ Enhanced** on the top line | Says enhanced versions exist, and how many |
 
 Deleting a result deletes its enhanced versions with it. An enhancement is
 not a result of its own: it is not in the feeds, the counts or a preset's
@@ -462,6 +481,7 @@ All paths are relative to the service root.
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `POST api/jobs/<id>/enhance` | queue an enhanced version of a finished job. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
