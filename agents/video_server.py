@@ -551,6 +551,79 @@ def job_kind(job: dict) -> str:
     return "image" if job.get("kind") == "image" else "video"
 
 
+# What the page lets its owner set, kept in settings.json beside the jobs so
+# it holds on every device. Each entry: the default, then how to check a value.
+PAGE_SETTINGS = {
+    "page_size": (30, ("int", 10, 200)),             # results on a page of a feed
+    "image_steps": (40, ("int", 1, 100)),            # the form's starting steps for a picture
+    "video_steps": (40, ("int", 1, 80)),             # and for a clip
+    "video_seconds": (5, ("one", (3, 5, 8, 10, 15))),
+    "image_negative": ("", ("text", 4000)),          # the form's starting negative prompt
+    "video_negative": ("", ("text", 4000)),
+    "shrink_photos": (True, ("bool",)),              # scale a large camera photo before upload
+    "confirm_delete": (True, ("bool",)),             # ask twice before deleting a result
+    "loop_clips": (False, ("bool",)),                # a clip plays again when it ends
+    "theme": ("system", ("one", ("system", "light", "dark"))),
+}
+
+
+def clean_settings(raw: dict, base: dict | None = None) -> dict:
+    """The settings with `raw` laid over `base` (or the defaults). An unknown
+    name or a value of the wrong kind or out of range raises ValueError."""
+    out = {k: v[0] for k, v in PAGE_SETTINGS.items()}
+    out.update(base or {})
+    for name, value in raw.items():
+        if name not in PAGE_SETTINGS:
+            raise ValueError(f"no such setting: {str(name)[:40]}")
+        rule = PAGE_SETTINGS[name][1]
+        if rule[0] == "bool":
+            ok = isinstance(value, bool)
+        elif rule[0] == "int":
+            ok = isinstance(value, int) and not isinstance(value, bool) and rule[1] <= value <= rule[2]
+        elif rule[0] == "one":
+            ok = not isinstance(value, bool) and value in rule[1]
+        else:
+            ok = isinstance(value, str) and len(value) <= rule[1]
+        if not ok:
+            want = ("true or false" if rule[0] == "bool"
+                    else f"a whole number from {rule[1]} to {rule[2]}" if rule[0] == "int"
+                    else "one of " + ", ".join(str(x) for x in rule[1]) if rule[0] == "one"
+                    else f"text of at most {rule[1]} characters")
+            raise ValueError(f"{name} must be {want}")
+        out[name] = value
+    return out
+
+
+class PageSettings:
+    """settings.json: the page's settings, one small file. A file that is
+    missing, unreadable or partly wrong falls back to the defaults, name by name."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.lock = threading.RLock()
+
+    def load(self) -> dict:
+        try:
+            raw = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            raw = {}
+        out = clean_settings({})
+        for name, value in (raw.items() if isinstance(raw, dict) else ()):
+            try:
+                out = clean_settings({name: value}, out)
+            except ValueError:
+                pass
+        return out
+
+    def change(self, raw: dict) -> dict:
+        with self.lock:
+            out = clean_settings(raw, self.load())
+            tmp = self.path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(out, indent=2) + "\n")
+            os.replace(tmp, self.path)
+            return out
+
+
 def _spread(times: list[float]) -> dict:
     """Count, mean, sample variance and standard deviation (None for one
     job: one time has no spread), fastest, median and slowest."""
@@ -871,6 +944,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
     store = Store(cfg.jobs)
     engine = engine or Engine(cfg.comfy)
     presets = Presets(cfg.data / "presets")
+    page_settings = PageSettings(cfg.data / "settings.json")
     worker = Worker(cfg, store, engine)
     worker.recover()
     if start_worker:
@@ -1053,6 +1127,22 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 "limit": limit, "counts": counts,
                 "waiting": sum(1 for j in every if j.get("status") == "queued"),
                 "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
+
+    @app.get("/api/settings")
+    def settings_read():
+        return {"settings": page_settings.load(),
+                "defaults": {k: v[0] for k, v in PAGE_SETTINGS.items()}}
+
+    @app.put("/api/settings")
+    def settings_change(body: dict = Body(...)):
+        """Change any of the settings; the ones left out keep their value."""
+        if not isinstance(body, dict):
+            raise HTTPException(400, "settings must be a JSON object")
+        try:
+            return {"settings": page_settings.change(body),
+                    "defaults": {k: v[0] for k, v in PAGE_SETTINGS.items()}}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.get("/api/stats")
     def stats():
