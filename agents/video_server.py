@@ -56,6 +56,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import brand
+from video import chain as ch
 from video import enhance as en
 from video import image as im
 from video import workflow as wf  # noqa: E402
@@ -125,6 +126,9 @@ class Settings:
         # it is handed and every clip it writes, and has no call to delete one.
         self.engine_input = _env("BEAST_VIDEO_ENGINE_INPUT", "")
         self.engine_output = _env("BEAST_VIDEO_ENGINE_OUTPUT", "")
+        # A sequence's parts are joined with ffmpeg (agents/video/chain.py).
+        self.ffmpeg = _env("BEAST_VIDEO_FFMPEG", "ffmpeg")
+        self.ffprobe = _env("BEAST_VIDEO_FFPROBE", "ffprobe")
 
 
 def sniff_image(head: bytes) -> str | None:
@@ -476,6 +480,8 @@ class Store:
         for job in self.all():
             if job.get("enhances") and not enhancements:
                 continue                           # shown on the original's card, not as a result
+            if job.get("part_of"):
+                continue                           # a part of a sequence shows on the sequence
             if bool(job.get("archived")) != archived:
                 continue                           # the archive is its own list, and nothing else's
             if kind and job_kind(job) != kind:
@@ -538,7 +544,8 @@ class Store:
             job = self.load(job_id)
             if job is None:
                 return "missing"
-            kids = [j for j in self.jobs.values() if j.get("enhances") == job_id]
+            kids = [j for j in self.jobs.values()
+                    if j.get("enhances") == job_id or j.get("part_of") == job_id]
             if job.get("status") == "running" or any(j.get("status") == "running" for j in kids):
                 return "running"
             for j in kids:
@@ -570,7 +577,7 @@ class Store:
             for f in (self.root / jid).iterdir():
                 if f.is_file():
                     n = f.stat().st_size
-                    if f.name in ("clip.mp4", "image.png"):
+                    if f.name in ("clip.mp4", "image.png", "tail.png"):
                         made += n
                     else:
                         rest += n
@@ -609,6 +616,12 @@ MAX_PRESETS = 500
 MAX_PRESET_VERSIONS = 200          # past versions kept per preset; the oldest go first
 
 
+#: which words the enhancer is given for a result made with a preset: what
+#: Settings says (the original prompt or none), always the original prompt, or
+#: the preset's own enhancement prompt
+ENHANCE_WORDS = ("settings", "original", "own")
+
+
 class Presets:
     """presets/<id>.json: a named prompt with every setting of one mode, ready
     for a picture to be dropped on. Few and small, so they are read as asked.
@@ -641,6 +654,10 @@ class Presets:
             return None
         if not isinstance(out.get("history"), list):
             out["history"] = []
+        e = out.get("enhance")
+        if not (isinstance(e, dict) and isinstance(e.get("prompt"), str)
+                and e.get("use") in ENHANCE_WORDS):
+            out["enhance"] = {"use": "settings", "prompt": ""}   # presets from before the field
         return out
 
     def all(self) -> list[dict]:
@@ -669,8 +686,10 @@ def public(job: dict) -> dict:
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version", "enhances",
-                                    "archived", "source")}
+                                    "archived", "source", "part_of", "part", "preset_name")}
     out["kind"] = job_kind(job)
+    if is_sequence(job):
+        out["sequence"] = len(job["sequence"]["parts"])
     for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
             out[k] = _num(out[k])
@@ -680,6 +699,14 @@ def public(job: dict) -> dict:
         else:
             out["video"] = f"files/{job['id']}/clip.mp4"
     return out
+
+
+def is_sequence(job: dict) -> bool:
+    """A sequence: the card for several parts joined into one clip. It is
+    never rendered itself; its parts are (agents/video/chain.py)."""
+    seq = job.get("sequence")
+    return (isinstance(seq, dict) and isinstance(seq.get("parts"), list) and bool(seq["parts"])
+            and all(isinstance(i, str) and JOB_ID_RE.match(i) for i in seq["parts"]))
 
 
 def job_kind(job: dict) -> str:
@@ -934,14 +961,23 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
                 f = _num(p.get("frames")) if k == "video" else None
                 enhanced[k]["times"].setdefault(int(f) if f and f > 0 else None, []).append(t)
             continue
-        storage[k]["jobs"] += 1
+        part, whole = bool(j.get("part_of")), is_sequence(j)
+        if part:
+            # A part of a sequence is a render like any other (its time counts
+            # below), but the result on show is the sequence.
+            pass
+        else:
+            storage[k]["jobs"] += 1
         # A picture brought in from outside is a result on show, but the rig did not make it.
         made_here = j.get("source") != "upload"
-        counts[k]["uploaded" if not made_here else j["status"]] = counts[k].get(
-            "uploaded" if not made_here else j["status"], 0) + 1
+        if not part:
+            counts[k]["uploaded" if not made_here else j["status"]] = counts[k].get(
+                "uploaded" if not made_here else j["status"], 0) + 1
         if j.get("archived"):
             put_away["n"] += 1
             put_away["bytes"] += size["made"] + size["rest"]
+        if whole:
+            continue                                # its time and footage are its parts'
         if j["status"] != "done" or t is None or t <= 0:
             continue
         steps, frames = _num(p.get("steps")), _num(p.get("frames")) if k == "video" else None
@@ -1070,6 +1106,8 @@ class Worker(threading.Thread):
         self.running: str | None = None
         self.stopping = False
         self.family: str | None = None             # the models the engine last loaded for us
+        self.seq: tuple[str, int, int] | None = None   # the sequence, part and part count being rendered
+        self.join = lambda clips, dest: ch.join(clips, dest, cfg.ffmpeg, cfg.ffprobe)
 
     def tidy(self, job_id: str | None = None) -> int:
         """Delete the engine's copies of one job's files, or of every job's.
@@ -1082,7 +1120,7 @@ class Worker(threading.Thread):
         gone = 0
         for root, shape in ((self.cfg.engine_input, rf"^beast-video-{one}-(first|last|source)\.\w+$"),
                             (self.cfg.engine_output and os.path.join(self.cfg.engine_output, "beast-video"),
-                             rf"^{one}_\d+_\.\w+$")):
+                             rf"^{one}(-tail)?_\d+_\.\w+$")):
             if not root or not os.path.isdir(root):
                 continue
             for entry in os.scandir(root):
@@ -1103,9 +1141,13 @@ class Worker(threading.Thread):
             if job.get("enhances") and job["enhances"] not in ids:
                 self.store.delete(job["id"])        # an enhancement whose original is gone has no card to show on
                 continue
-            if job.get("status") == "running":
+            if job.get("part_of") and job["part_of"] not in ids:
+                self.store.delete(job["id"])        # and a part whose sequence is gone has none either
+                continue
+            if job.get("status") == "running" and not is_sequence(job):
                 self.store.update(job["id"], status="failed", finished=time.time(),
                                   error="the service restarted while this clip was rendering")
+                self.settle(job["id"])
 
     def run(self) -> None:
         while not self.stopping:
@@ -1115,7 +1157,14 @@ class Worker(threading.Thread):
                 time.sleep(2.0)
 
     def _turn(self) -> None:
-        waiting = [j for j in self.store.all() if j.get("status") == "queued"]
+        every = self.store.all()
+        by_id = {j["id"]: j for j in every}
+        for seq in every:                           # a sequence whose parts are all in: join them
+            if is_sequence(seq) and seq.get("status") in ("queued", "running"):
+                parts = [by_id.get(i) for i in seq["sequence"]["parts"]]
+                if all(p and p.get("status") == "done" for p in parts):
+                    self.finish(seq, parts)
+        waiting = [j for j in every if j.get("status") == "queued" and self._ready(j, by_id)]
         job = min(waiting, key=lambda j: (j.get("created") or 0, j["id"])) if waiting else None
         if job is None:
             self.wake.wait(2.0)
@@ -1133,6 +1182,71 @@ class Worker(threading.Thread):
                 pass
             self.cancel.discard(job["id"])
             self.running = None
+            self.seq = None
+            try:
+                self.settle(job["id"])
+            except Exception:  # noqa: BLE001
+                pass
+
+    @staticmethod
+    def _ready(job: dict, by_id: dict) -> bool:
+        """Whether a waiting job may run now. A sequence never runs itself; a
+        part runs once the part before it is done."""
+        if is_sequence(job):
+            return False
+        if not job.get("part_of"):
+            return True
+        seq, k = by_id.get(job["part_of"]), job.get("part")
+        if not seq or not is_sequence(seq) or not isinstance(k, int):
+            return False
+        ids = seq["sequence"]["parts"]
+        if not 1 <= k <= len(ids) or ids[k - 1] != job["id"]:
+            return False
+        return k == 1 or (by_id.get(ids[k - 2]) or {}).get("status") == "done"
+
+    def settle(self, part_id: str) -> None:
+        """After a part ends: tell its sequence. A part that failed or was
+        stopped ends the sequence there; the parts after it are held, not run,
+        and the ones before it are kept for a redo from that part."""
+        job = self.store.load(part_id)
+        if not job or not job.get("part_of"):
+            return
+        with self.store.lock:
+            seq = self.store.load(job["part_of"])
+            if not seq or not is_sequence(seq):
+                return
+            ids = seq["sequence"]["parts"]
+            k, n = job.get("part") or 0, len(ids)
+            if job["status"] in ("failed", "cancelled"):
+                for later in ids[k:]:
+                    one = self.store.load(later)
+                    if one and one.get("status") == "queued":
+                        self.store.update(later, status="held")
+                self.store.update(seq["id"], status=job["status"], finished=time.time(), phase=None,
+                                  error=(f"part {k} of {n}: {job.get('error') or 'failed'}"
+                                         if job["status"] == "failed" else None))
+            elif job["status"] == "done" and seq.get("status") in ("queued", "running"):
+                self.store.update(seq["id"], status="running", progress=round(k / n, 3),
+                                  phase=(f"part {k + 1} of {n}: waiting" if k < n
+                                         else "joining the parts"))
+
+    def finish(self, seq: dict, parts: list[dict]) -> None:
+        """Join a sequence's finished parts into its clip."""
+        sid = seq["id"]
+        if self.store.update(sid, status="running", phase="joining the parts", progress=0.99) is None:
+            return
+        began = time.time()
+        clip = self.store.dir(sid) / "clip.mp4"
+        try:
+            self.join([self.store.dir(p["id"]) / "clip.mp4" for p in parts], clip)
+        except Exception as e:  # noqa: BLE001 — whatever the join threw, the sequence must not stay "running"
+            self._fail(sid, f"joining the parts: {str(e)[:500] or e.__class__.__name__}")
+            return
+        done = time.time()
+        took = sum(_num(p.get("seconds_taken")) or 0.0 for p in parts) + (done - began)
+        first = min((_num(p.get("started")) or done for p in parts), default=done)
+        self.store.update(sid, status="done", finished=done, phase=None, progress=1.0, error=None,
+                          started=first, seconds_taken=round(took, 1), bytes=clip.stat().st_size)
 
     def _enhance_graph(self, job: dict, image: bool) -> dict:
         """The graph that enhances the original's file (agents/video/enhance.py)."""
@@ -1177,12 +1291,9 @@ class Worker(threading.Thread):
         else:
             params = dict(job["params"])
             first = last = None
-            for key, attr in (("first", "has_first"), ("last", "has_last")):
-                if job.get(attr):
-                    src = next(d.glob(f"{key}.*"), None)
-                    if src is None:
-                        raise EngineError(f"the {key} frame is missing from the job folder")
-                    name = self.engine.upload_image(src, f"beast-video-{jid}-{src.name}")
+            for key, src in self._frames(job, d).items():
+                if src is not None:
+                    name = self.engine.upload_image(src, f"beast-video-{jid}-{key}{src.suffix}")
                     first, last = (name, last) if key == "first" else (first, name)
             image = job_kind(job) == "image"
             if image:
@@ -1192,7 +1303,8 @@ class Worker(threading.Thread):
             else:
                 graph = wf.build(params, text_encoder=self.cfg.text_encoder,
                                  video_vae=self.cfg.video_vae, audio_vae=self.cfg.audio_vae,
-                                 first_frame=first, last_frame=last, prefix=f"beast-video/{jid}")
+                                 first_frame=first, last_frame=last, prefix=f"beast-video/{jid}",
+                                 tail_prefix=f"beast-video/{jid}-tail" if job.get("part_of") else None)
         # One family of models in the engine's memory at a time (see Engine.release),
         # and only now that the job is sure to run: a job that failed above has
         # cost the loaded model nothing.
@@ -1228,16 +1340,60 @@ class Worker(threading.Thread):
         self.store.update(jid, phase="saving the picture" if image else "saving the clip")
         clip = d / ("image.png" if image else "clip.mp4")
         self.engine.fetch(ref, clip)
+        if job.get("part_of"):
+            # The frame the next part starts on: the decoder's own, when the
+            # engine handed one over; out of the clip when it did not.
+            tail = None
+            for item in ((result.get("outputs") or {}).get("tail") or {}).get("images") or []:
+                if isinstance(item, dict) and str(item.get("filename", "")).endswith(".png"):
+                    tail = item
+            if tail is not None:
+                self.engine.fetch(tail, d / "tail.png")
+            else:
+                ch.last_frame(clip, d / "tail.png", self.cfg.ffmpeg)
         done = time.time()
         self.store.update(jid, status="done", finished=done, phase=None, progress=1.0,
                           seconds_taken=round(done - started, 1), bytes=clip.stat().st_size)
+
+    def _frames(self, job: dict, d: Path) -> dict:
+        """The pictures a clip starts and ends on, as files: {"first": path or
+        None, "last": ...}. A job's own are in its folder. A part of a
+        sequence starts on the last frame of the part before it; the
+        sequence's own first picture goes to part 1 and its last to the last
+        part. Sets self.seq for a part, so progress reaches the sequence."""
+        out: dict = {"first": None, "last": None}
+        holder, wanted = job, {"first", "last"}
+        if job.get("part_of"):
+            seq = self.store.load(job["part_of"])
+            if not seq or not is_sequence(seq):
+                raise EngineError("the sequence this part belongs to is gone")
+            ids = seq["sequence"]["parts"]
+            k, n = job.get("part") or 0, len(ids)
+            self.seq = (seq["id"], k, n)
+            self.store.update(seq["id"], status="running", error=None,
+                              started=seq.get("started") or time.time(),
+                              phase=f"part {k} of {n}: loading the model",
+                              progress=round((k - 1) / n, 3))
+            holder, d = seq, self.store.dir(seq["id"])
+            wanted = ({"first"} if k == 1 else set()) | ({"last"} if k == n else set())
+            if k > 1:
+                out["first"] = self.store.dir(ids[k - 2]) / "tail.png"
+                if not out["first"].is_file():
+                    raise EngineError(f"part {k - 1} left no last frame to start from; redo from part {k - 1}")
+        for key in sorted(wanted):
+            if holder.get(f"has_{key}"):
+                src = next(d.glob(f"{key}.*"), None)
+                if src is None:
+                    raise EngineError(f"the {key} frame is missing from the job folder")
+                out[key] = src
+        return out
 
     #: what the user reads while a node runs
     PHASES = {"clip": "reading the prompt", "cond": "reading the prompt and the picture",
               "neg": "reading the prompt", "unet": "loading the model",
               "sample": "rendering", "frames": "decoding the frames",
               "audio": "decoding the sound", "video": "writing the clip",
-              "save": "writing the clip",
+              "save": "writing the clip", "tailpick": "writing the clip", "tail": "writing the clip",
               # beast-image's graph (agents/video/image.py); "save" is relabelled below
               "lora": "loading the model", "cache": "loading the model",
               # an enhancement's graph (agents/video/enhance.py)
@@ -1279,6 +1435,10 @@ class Worker(threading.Thread):
                 if self.store.update(jid, phase=phase, progress=round(progress, 3)) is None:
                     self.engine.interrupt()         # the job was deleted under us
                     return None
+                if self.seq:
+                    sid, k, n = self.seq
+                    self.store.update(sid, phase=f"part {k} of {n}: {phase}",
+                                      progress=round((k - 1 + progress) / n, 3))
                 last_save = now
             if now - last_poll > 2.0:
                 last_poll = now
@@ -1439,12 +1599,26 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return [name for where, name in need if name and name not in have[where]]
 
     def with_enhanced(found: list[dict], every: list[dict]) -> list[dict]:
-        """Each job as the page sees it, carrying its enhancements, newest first."""
+        """Each job as the page sees it, carrying its enhancements, newest
+        first, and a sequence its parts, in order."""
         kids: dict[str, list[dict]] = {}
+        by_id = {}
         for j in every:                                        # newest first
+            by_id[j["id"]] = j
             if j.get("enhances"):
                 kids.setdefault(j["enhances"], []).append(public(j))
-        return [dict(public(j), enhanced=kids.get(j["id"], [])) for j in found]
+        out = []
+        for j in found:
+            one = dict(public(j), enhanced=kids.get(j["id"], []))
+            if is_sequence(j):
+                one["parts"] = [public(by_id[i]) if i in by_id else None
+                                for i in j["sequence"]["parts"]]
+            out.append(one)
+        return out
+
+    def _waiting(every: list[dict]) -> int:
+        """Renders waiting their turn. A sequence is its parts, not one more."""
+        return sum(1 for j in every if j.get("status") == "queued" and not is_sequence(j))
 
     def image_state() -> tuple[list[str], dict]:
         """The image denoisers on the rig, and what else the mode needs."""
@@ -1508,7 +1682,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 clean = wf.clean_params(raw, models=models or None, default_model=default)
         except wf.ParamError as e:
             raise HTTPException(400, str(e)) from None
-        if sum(1 for j in store.all() if j.get("status") == "queued") >= MAX_QUEUED:
+        if _waiting(store.all()) >= MAX_QUEUED:
             raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
         if clean["seed"] < 0:
             clean["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
@@ -1541,6 +1715,146 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         worker.wake.set()
         return JSONResponse(public(job), status_code=201)
 
+    @app.post("/api/sequences")
+    def sequence(params: str = Form("{}"), first: UploadFile | None = File(None),
+                 last: UploadFile | None = File(None)):
+        """Queue a sequence: clips chained past 15 seconds and joined into one.
+
+        `params` holds the settings every part shares (size, steps, model) and
+        `parts`: each part's `prompt`, `negative`, `seconds` and `seed`, and
+        optionally the `preset` it was filled from. `first` is the picture
+        part 1 starts on, `last` the one the last part ends on. Every part
+        after the first starts on the last frame of the part before it."""
+        try:
+            raw = json.loads(params)
+            if not isinstance(raw, dict):
+                raise ValueError
+        except (ValueError, RecursionError):
+            raise HTTPException(400, "params must be a JSON object") from None
+        models = _offered(engine.models())
+        default = cfg.model if cfg.model in models else (models[0] if models else "")
+        try:
+            cleaned = ch.clean_sequence(raw, models=models or None, default_model=default)
+        except wf.ParamError as e:
+            raise HTTPException(400, str(e)) from None
+        if _waiting(store.all()) + len(cleaned) > MAX_QUEUED:
+            raise HTTPException(429, f"this would leave more than {MAX_QUEUED} jobs waiting; "
+                                     "let some finish")
+        for clean in cleaned:
+            if clean["seed"] < 0:
+                clean["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
+        sid = new_job_id()
+        d = store.root / sid
+        d.mkdir(parents=True)
+        try:
+            has_first = _keep_image(first, d, "first")
+            has_last = _keep_image(last, d, "last")
+            if not has_first and not cleaned[0]["prompt"]:
+                raise HTTPException(400, "give part 1 a prompt, a first frame, or both")
+        except BaseException:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+        now = time.time()
+        made, taken = [], {sid}
+        for i, clean in enumerate(cleaned, 1):
+            pid = new_job_id()
+            while pid in taken:                     # ids start with the clock: the same second
+                pid = new_job_id()
+            taken.add(pid)
+            part = {"id": pid, "kind": "video", "status": "queued", "params": clean,
+                    "created": now + i / 1000.0, "has_first": False, "has_last": False,
+                    "progress": 0.0, "part_of": sid, "part": i}
+            src = raw["parts"][i - 1].get("preset")
+            if isinstance(src, str) and PRESET_ID_RE.match(src):
+                used = presets.load(src)
+                if used and used.get("kind") == "video" and _same_words(used.get("params"), clean):
+                    part["preset"], part["preset_version"] = src, used["version"]
+                    part["preset_name"] = used["name"]
+            made.append(part)
+        seq = {"id": sid, "kind": "video", "status": "queued", "params": ch.summary(cleaned),
+               "created": now, "has_first": has_first, "has_last": has_last, "progress": 0.0,
+               "sequence": {"parts": [p["id"] for p in made]}}
+        with store.lock:
+            store.save(seq)
+            for part in made:
+                store.save(part)
+        worker.wake.set()
+        return JSONResponse(with_enhanced([seq], store.all())[0], status_code=201)
+
+    @app.post("/api/jobs/{job_id}/redo")
+    def redo(job_id: str, body=Body(None)):
+        """Run a sequence again from one of its parts: that part and every part
+        after it are rendered anew, the parts before it are kept, and the
+        result is joined again.
+
+        `{"from": 3}` redoes from part 3 with new seeds (`"reseed": false`
+        keeps them); `prompt` and `negative` replace that part's words. With
+        no body it picks up where the sequence stopped, seeds unchanged: from
+        the first part that did not finish, or only the join when all did."""
+        if body is not None and not isinstance(body, dict):
+            raise HTTPException(400, "the options must be a JSON object")
+        body = body or {}
+        start = body.get("from")
+        if start is not None and (isinstance(start, bool) or not isinstance(start, int)):
+            raise HTTPException(400, "from must be a part's number")
+        reseed = body.get("reseed", start is not None)
+        if not isinstance(reseed, bool):
+            raise HTTPException(400, "reseed must be true or false")
+        with store.lock:
+            seq = store.load(job_id)
+            if seq is None:
+                raise HTTPException(404, "no such job")
+            if not is_sequence(seq):
+                raise HTTPException(400, "only a sequence can be redone from a part")
+            if seq.get("status") in ("queued", "running"):
+                raise HTTPException(409, "this sequence is still running; stop it first")
+            parts = [store.load(i) for i in seq["sequence"]["parts"]]
+            if any(p is None for p in parts):
+                raise HTTPException(409, "a part of this sequence is gone; make the sequence again")
+            n = len(parts)
+            unfinished = next((i for i, p in enumerate(parts, 1) if p["status"] != "done"), n + 1)
+            if start is None:
+                start = unfinished
+            if not 1 <= start <= n + (start == unfinished):
+                raise HTTPException(400, f"this sequence has parts 1 to {n}")
+            if start > unfinished:
+                raise HTTPException(400, f"part {unfinished} has not finished; redo from there")
+            again = parts[start - 1:]
+            if _waiting(store.all()) + len(again) > MAX_QUEUED:
+                raise HTTPException(429, f"this would leave more than {MAX_QUEUED} jobs waiting; "
+                                         "let some finish")
+            if again and any(k in body for k in ("prompt", "negative")):
+                p = again[0]["params"]
+                try:
+                    fresh = wf.clean_params(dict(p, **{k: body[k] for k in ("prompt", "negative")
+                                                       if k in body}))
+                except wf.ParamError as e:
+                    raise HTTPException(400, str(e)) from None
+                if start == 1 and not fresh["prompt"] and not seq.get("has_first"):
+                    raise HTTPException(400, "give part 1 a prompt, a first frame, or both")
+                again[0]["params"] = fresh
+                again[0].pop("preset", None), again[0].pop("preset_version", None)
+                again[0].pop("preset_name", None)
+            now = time.time()
+            for i, part in enumerate(again):
+                for name in ("clip.mp4", "tail.png"):
+                    (store.dir(part["id"]) / name).unlink(missing_ok=True)
+                if reseed:
+                    part["params"]["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
+                part.update(status="queued", created=now + (i + 1) / 1000.0, started=None,
+                            finished=None, error=None, progress=0.0, phase=None,
+                            seconds_taken=None, bytes=None, prompt_id=None)
+                store.sizes.pop(part["id"], None)
+                store.save(part)
+            (store.dir(job_id) / "clip.mp4").unlink(missing_ok=True)
+            store.sizes.pop(job_id, None)
+            seq = store.update(job_id, status="queued", finished=None, error=None, phase=None,
+                               progress=round((start - 1) / n, 3), bytes=None, seconds_taken=None,
+                               params=dict(ch.summary([p["params"] for p in parts]),
+                                           seed=parts[0]["params"]["seed"]))
+        worker.wake.set()
+        return with_enhanced([seq], store.all())[0]
+
     @app.get("/api/jobs")
     def jobs(kind: str = "", q: str = "", preset: str = "", version: int = 0,
              offset: int = 0, limit: int = 0, archived: int = 0):
@@ -1565,15 +1879,16 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         counts = {"video": 0, "image": 0}          # of the list asked for: the results, or the archive
         put_away = 0
         for j in every:
-            if j.get("enhances"):
+            if j.get("enhances") or j.get("part_of"):
                 continue
             put_away += bool(j.get("archived"))
             if bool(j.get("archived")) == bool(archived):
                 counts[job_kind(j)] += 1
         return {"jobs": with_enhanced(found, every), "total": total, "offset": offset,
                 "limit": limit, "counts": counts, "archived": put_away,
-                "waiting": sum(1 for j in every if j.get("status") == "queued"),
-                "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
+                "waiting": _waiting(every),
+                "active": sum(1 for j in every if j.get("status") in ("queued", "running")
+                              and not is_sequence(j))}
 
     @app.get("/api/settings")
     def settings_read():
@@ -1638,6 +1953,31 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(400, "the description is too long (500 characters at most)")
         return note
 
+    def _preset_enhance(body, was: dict | None = None) -> dict:
+        """The words the enhancer gets for this preset's results: {"use":
+        "settings" | "original" | "own", "prompt": the preset's own}. The
+        enhancer runs at guidance 1, where a negative prompt is never read,
+        so there is none to keep."""
+        base = dict(was or {"use": "settings", "prompt": ""})
+        raw = body.get("enhance")
+        if raw is None:
+            return base
+        if not isinstance(raw, dict):
+            raise HTTPException(400, "enhance must be a JSON object")
+        if "prompt" in raw:
+            if not isinstance(raw["prompt"], str | None):
+                raise HTTPException(400, "the enhancement prompt must be text")
+            base["prompt"] = (raw["prompt"] or "").strip()
+            if len(base["prompt"]) > 4000:
+                raise HTTPException(400, "the enhancement prompt is too long (4,000 characters at most)")
+        if "use" in raw:
+            if raw["use"] not in ENHANCE_WORDS:
+                raise HTTPException(400, "enhance.use must be one of: " + ", ".join(ENHANCE_WORDS))
+            base["use"] = raw["use"]
+        if base["use"] == "own" and not base["prompt"]:
+            raise HTTPException(400, "write the enhancement prompt, or choose another option for it")
+        return base
+
     @app.get("/api/presets")
     def preset_list():
         """The catalog, by name. Each preset says how many jobs it has made
@@ -1646,7 +1986,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         newest: dict[str, dict] = {}
         for j in store.all():                                  # newest first
             pid = j.get("preset")
-            if pid and j.get("status") == "done" and not j.get("enhances") and not j.get("archived"):   # made means a finished result on show
+            if (pid and j.get("status") == "done" and not j.get("enhances")
+                    and not j.get("part_of") and not j.get("archived")):   # made means a finished result on show
                 made[pid] = made.get(pid, 0) + 1
                 if pid not in newest:
                     newest[pid] = public(j)
@@ -1663,7 +2004,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         made: dict[str, int] = {}
         for j in store.all():
             if (j.get("preset") == preset_id and j.get("preset_version") and j.get("status") == "done"
-                    and not j.get("enhances") and not j.get("archived")):
+                    and not j.get("enhances") and not j.get("part_of") and not j.get("archived")):
                 key = str(j["preset_version"])
                 made[key] = made.get(key, 0) + 1
         return dict(one, made_by_version=made)
@@ -1680,7 +2021,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             now = time.time()
             one = {"id": secrets.token_hex(6), "name": name, "kind": kind,
                    "description": _preset_note(body), "params": clean,
-                   "version": 1, "history": [], "created": now, "updated": now}
+                   "enhance": _preset_enhance(body), "version": 1, "history": [], "created": now, "updated": now}
             presets.save(one)
             return JSONResponse(one, status_code=201)
 
@@ -1695,7 +2036,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(404, "no such preset")
             was = {"version": one["version"], "name": one.get("name", ""),
                    "description": one.get("description", ""), "params": one.get("params"),
-                   "saved": one.get("updated")}
+                   "enhance": dict(one["enhance"]), "saved": one.get("updated")}
             if "name" in body:
                 one["name"] = _preset_name(body)
             if "description" in body:
@@ -1703,8 +2044,10 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if "params" in body:
                 kept = (one.get("params") or {}).get("seconds")
                 one["params"] = _preset_fields(body, one["kind"], seconds=_num(kept))
-            if (one["name"], one.get("description", ""), one["params"]) == (
-                    was["name"], was["description"], was["params"]):
+            if "enhance" in body:
+                one["enhance"] = _preset_enhance(body, one["enhance"])
+            if (one["name"], one.get("description", ""), one["params"], one["enhance"]) == (
+                    was["name"], was["description"], was["params"], was["enhance"]):
                 return one
             one["history"] = (one["history"] + [was])[-MAX_PRESET_VERSIONS:]
             one["version"] += 1
@@ -1748,6 +2091,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(404, "no such job")
         if src.get("enhances"):
             raise HTTPException(400, "this is already an enhancement; enhance its original")
+        if is_sequence(src) or src.get("part_of"):
+            raise HTTPException(400, "a sequence is too long to enhance in one pass on this card, "
+                                     "and enhancing it part by part is not built yet")
         if src["status"] != "done":
             raise HTTPException(409, "only a finished result can be enhanced")
         kind = job_kind(src)
@@ -1766,10 +2112,23 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(400, "this result's record does not say its size, so it cannot be enhanced")
         side = how["enhance_image_side"] if kind == "image" else how["enhance_video_side"]
         width, height = en.target_size(kind, int(w), int(h), side)
+        # The words the enhancer goes by: what Settings says, unless the preset
+        # this result was made with says otherwise (its current version: an
+        # enhancement prompt written today serves the results made before it).
+        guide = str(p.get("prompt") or "")[:4000] if how["enhance_prompt"] else ""
+        guide_from = "original" if guide else "none"
+        made_with = src.get("preset")
+        if isinstance(made_with, str) and PRESET_ID_RE.match(made_with):
+            words = (presets.load(made_with) or {}).get("enhance") or {}
+            if words.get("use") == "own" and words.get("prompt"):
+                guide, guide_from = words["prompt"], "preset"
+            elif words.get("use") == "original":
+                guide = str(p.get("prompt") or "")[:4000]
+                guide_from = "original" if guide else "none"
         params = {"enhance": True, "prompt": str(p.get("prompt") or ""), "negative": "",
                   "strength": how["enhance_strength"], "fidelity": how["enhance_fidelity"],
                   "decoder": how["enhance_decoder"], "side": side,
-                  "guide_prompt": str(p.get("prompt") or "")[:4000] if how["enhance_prompt"] else "",
+                  "guide_prompt": guide, "guide_from": guide_from,
                   "width": width, "height": height, "source_width": int(w), "source_height": int(h),
                   "steps": how["enhance_steps"], "cfg": 1.0, "sampler": how["enhance_sampler"],
                   "scheduler": "manual",
@@ -1789,7 +2148,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             mine = [j for j in every if j.get("enhances") == job_id]
             if any(j.get("status") in ("queued", "running") for j in mine):
                 raise HTTPException(409, "an enhancement of this is already on its way")
-            if sum(1 for j in every if j.get("status") == "queued") >= MAX_QUEUED:
+            if _waiting(every) >= MAX_QUEUED:
                 raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
             for j in mine:                              # a new try replaces the ones that came to nothing
                 if j.get("status") in ("failed", "cancelled"):
@@ -1811,6 +2170,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(404, "no such job")
             if j.get("enhances"):
                 raise HTTPException(400, "an enhanced version goes where its original goes")
+            if j.get("part_of"):
+                raise HTTPException(400, "a part goes where its sequence goes")
             if j.get("status") in ("queued", "running") and body["archived"]:
                 raise HTTPException(409, "this is not finished yet; stop it or let it finish first")
             out = store.update(job_id, archived=time.time() if body["archived"] else None)
@@ -1864,6 +2225,22 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str):
+        j = store.load(job_id)
+        if j is not None and j.get("part_of"):      # stopping a part stops its sequence
+            job_id, j = j["part_of"], store.load(j["part_of"])
+        if j is not None and is_sequence(j):
+            with store.lock:                        # in one step: the worker may be taking a part
+                rendering = False
+                for pid in j["sequence"]["parts"]:
+                    part = store.load(pid)
+                    if part and part.get("status") == "queued":
+                        store.update(pid, status="held")
+                    elif part and part.get("status") == "running":
+                        worker.cancel.add(pid)      # the sequence is marked when this part stops
+                        rendering = True
+                if not rendering and j.get("status") in ("queued", "running"):
+                    store.update(job_id, status="cancelled", finished=time.time(), phase=None)
+            return with_enhanced([store.load(job_id)], store.all())[0]
         stopped = store.cancel_queued(job_id)       # in one step: the worker may be taking it
         if stopped is not None:
             return public(stopped)
@@ -1889,6 +2266,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(404, "no such job")
             if j.get("enhances"):
                 raise HTTPException(400, "an enhanced version goes where its original goes")
+            if j.get("part_of"):
+                raise HTTPException(400, "a part goes where its sequence goes")
             if not want:
                 out = store.update(job_id, preset=None, preset_version=None)
                 if out is None:
@@ -1909,11 +2288,15 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.delete("/api/jobs/{job_id}")
     def delete(job_id: str):
+        if (store.load(job_id) or {}).get("part_of"):
+            raise HTTPException(400, "this is a part of a sequence; delete the sequence, "
+                                     "or redo it from this part")
         did = store.delete_with_enhancements(job_id)   # an enhancement has no life without its original
         if did == "missing":
             raise HTTPException(404, "no such job")
         if did == "running":
-            raise HTTPException(409, "this, or an enhanced version of it, is rendering; stop that first")
+            raise HTTPException(409, "this, or an enhanced version or a part of it, is rendering; "
+                                     "stop that first")
         return {"deleted": job_id}
 
     @app.api_route("/files/{job_id}/{name}", methods=["GET", "HEAD"])

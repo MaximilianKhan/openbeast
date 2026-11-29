@@ -126,12 +126,14 @@ def clean_params(params: dict, models: list[str] | None = None,
 
 def build(params: dict, *, text_encoder: str, video_vae: str, audio_vae: str,
           first_frame: str | None = None, last_frame: str | None = None,
-          prefix: str = "beast-video/clip") -> dict:
+          prefix: str = "beast-video/clip", tail_prefix: str | None = None) -> dict:
     """The ComfyUI prompt for one job.
 
     `params` is clean_params() output with a concrete seed. `first_frame` /
     `last_frame` are file names already in ComfyUI's input folder. The result
-    has one output node, "save".
+    has one output node, "save"; with `tail_prefix` a second, "tail", writes
+    the clip's last frame as a PNG straight from the decoder, for the next
+    part of a sequence to start on (agents/video/chain.py).
     """
     g: dict = {
         "unet": {"class_type": "UNETLoader",
@@ -181,4 +183,9 @@ def build(params: dict, *, text_encoder: str, video_vae: str, audio_vae: str,
     if last_frame:
         g["last"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
         g["cond"]["inputs"]["last_frame"] = ["last", 0]
+    if tail_prefix:
+        g["tailpick"] = {"class_type": "ImageFromBatch",
+                         "inputs": {"image": ["frames", 0], "batch_index": -1, "length": 1}}
+        g["tail"] = {"class_type": "SaveImage",
+                     "inputs": {"images": ["tailpick", 0], "filename_prefix": tail_prefix}}
     return g
