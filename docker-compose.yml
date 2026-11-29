@@ -20,6 +20,10 @@ services:
     container_name: open-webui
     network_mode: host
     environment:
+      # The name in the tab and the sign-in page (docs/BRAND.md). Upstream
+      # appends " (Open WebUI)" to any name but its own; its logo and styles
+      # are its own and are not patched.
+      - WEBUI_NAME=OpenBeast
       # Model endpoint. Defaults to llama-server (8080); when the agent-spawn
       # router is enabled (AGENT_ROUTER=true), lib/conf.sh sets OPENBEAST_MODEL_URL
       # to the router port so WebUI chats get reliable background-agent spawning.

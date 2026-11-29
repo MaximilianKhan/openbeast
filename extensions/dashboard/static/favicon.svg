@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="15" fill="#050806" stroke="#72ff8d" stroke-width="3"/><text x="32" y="41" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="24" font-weight="700" fill="#72ff8d">OB</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="8" fill="#050806"/>
+  <path d="M14 13h36v38H14z" fill="none" stroke="#72ff8d" stroke-width="3"/>
+  <path d="m22 24 8 8-8 8M34 40h9" fill="none" stroke="#b7ffc4" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

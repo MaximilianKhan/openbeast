@@ -169,6 +169,14 @@ many, and how many results and pages come after it. The page remembers which fee
 prompt: every word you type must appear, in any order and any case. It
 searches the feed you are on.
 
+**The look.** The page wears the brand every OpenBeast page shares
+([BRAND.md](BRAND.md)): the `OB` mark and the OPENBEAST wordmark at the left of
+the header, then the name of what you are in (beast-video, beast-image or
+beast-enhance). Below 1040 px the wordmark goes and the mark stands for it.
+The service serves the icon (`/favicon.svg`) and the two Geist fonts
+(`/fonts/`) from `agents/brand/`, so a copied install needs that directory
+beside `video_server.py`.
+
 **Moving around.** The header has three places: **Create**, **Content** and
 **Catalog**. What belongs to one of them is chosen inside it: **Video**,
 **Image** and **Enhance** are the three tabs at the top of the Create panel

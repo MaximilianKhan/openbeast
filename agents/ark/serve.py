@@ -43,7 +43,35 @@ from urllib.parse import unquote, urlsplit
 
 from . import oci, store as S
 
+try:                                    # agents/brand/: the look every OpenBeast page shares
+    import brand
+except ImportError:                     # ark copied somewhere on its own: a plain index still works
+    brand = None
+
 TOP = ("ark.lock", "SHA256SUMS", "ARK.md", "catalog.toml")
+
+# The index page's own few rules, on the brand's tokens (docs/BRAND.md). One page, no CSP,
+# so the kit and the icon are inline; the fonts are the kit's fallback stacks.
+_INDEX_CSS = (
+    "body{margin:0 auto;max-width:980px;padding:16px;background:var(--void);color:var(--text);"
+    "font:15px/1.55 var(--sans);-webkit-text-size-adjust:100%}"
+    "header.top{padding:4px 0 20px}.section-head{margin-bottom:12px}"
+    "p{color:var(--muted);margin:0 0 14px}a{color:var(--phosphor);text-underline-offset:.18em}"
+    "pre{padding:14px 16px;overflow-x:auto;color:var(--text);font:12.5px/1.6 var(--mono)}"
+    "ul{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}"
+    "li.pill{color:var(--text)}")
+
+
+def _index_head() -> str:
+    """The <head> extras: the brand kit and its glyph, or nothing when the kit is not beside ark."""
+    if brand is None:
+        return ""
+    try:
+        return (f'<link rel="icon" href="{html.escape(brand.favicon_data_uri())}" type="image/svg+xml">'
+                f'<meta name="theme-color" content="{brand.THEME_COLOR}">'
+                f"<style>{brand.style()}\n{_INDEX_CSS}</style>")
+    except OSError:
+        return ""
 
 
 def _norm(name: str) -> str:
@@ -268,18 +296,21 @@ def make_handler(ix: Index):
             items = ix.lock["items"]
             ents = sorted({v["entry"] for v in items.values()})
             host = html.escape(self.headers.get("Host") or "HOST:PORT")
-            rows = "".join(f"<li>{html.escape(e)}</li>" for e in ents)
-            body = f"""<!doctype html><meta charset=utf-8><title>beast-ark</title>
-<h1>beast-ark</h1><p>{len(items)} items, {len(ents)} entries. Read-only. <a href=/ARK.md>ARK.md</a> ·
-<a href=/ark.lock>ark.lock</a> · <a href=/SHA256SUMS>SHA256SUMS</a> · <a href=/pypi/simple/>pypi</a></p>
-<pre>
+            rows = "".join(f'<li class="pill">{html.escape(e)}</li>' for e in ents)
+            body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>beast-ark</title>{_index_head()}</head><body>
+<header class="top"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">beast-ark</span></a></header>
+<div class="section-head"><p class="eyebrow">Cold storage, served read-only</p><h1>beast-ark</h1></div>
+<p>{len(items)} items, {len(ents)} entries. Read-only. <a href="/ARK.md">ARK.md</a> ·
+<a href="/ark.lock">ark.lock</a> · <a href="/SHA256SUMS">SHA256SUMS</a> · <a href="/pypi/simple/">pypi</a></p>
+<pre class="panel">
 images   docker pull {host}/library/postgres:TAG      (add "{host}" to insecure-registries,
          or a k3s/containerd mirror: see docs/BEAST_ARK.md §8)
 pip      pip install --index-url http://{host}/pypi/simple/ PACKAGE
 npm      npm install --registry http://{host}/npm/ PACKAGE
 go       GOPROXY=http://{host}/goproxy GOSUMDB=off go build ./...
 files    curl -O http://{host}/files/ENTRY/VERSION/PLATFORM/FILE
-</pre><ul>{rows}</ul>"""
+</pre><ul>{rows}</ul></body></html>"""
             return self._send(200, body.encode(), "text/html; charset=utf-8")
 
         # -- registry --------------------------------------------------------
