@@ -353,7 +353,7 @@ its tab and the line beside the tabs say what was changed.
 
 | Control | Default | What it changes |
 |---|---|---|
-| Model | uncensored v1.1 | which LTX-2.5 base runs (see **Which base** below) |
+| Model | official LTX-2.5 | which LTX-2.5 base runs (see **Which base** below) |
 | Enhancer strength | 1.00 (0.2 to 1.5) | the strength of the enhancer LoRA: lower is a gentler touch |
 | Faithfulness | 1.00 (0.3 to 1.0) | how firmly each frame is held to the original (the guide's strength): lower leaves the model freer to reinvent |
 | Steps | 8 (4 to 16) | the author's schedule read at that many points |
@@ -390,9 +390,9 @@ once.
 
 | Piece | File | Folder under the weights |
 |---|---|---|
-| Base model, "uncensored" (the default) | `ltx25_uncensored_v1.1-fp8_scaled.safetensors` (20 GB). A merged LTX-2.5 build with a distilled LoRA already in it | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models` |
+| Base model, "uncensored" | `ltx25_uncensored_v1.1-fp8_scaled.safetensors` (20 GB). A merged LTX-2.5 build with a distilled LoRA already in it | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/diffusion_models` |
 | Its text encoder | `gemma4_12b_ltx25_uncensored-int8.safetensors` (12 GB). The enhancer takes no prompt, but the model still needs its encoder | `ChrisColeTech-LTX-2.5-uncensored-v1.1-FP8/split/text_encoders` |
-| Base model, "official" | `ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors` (21.5 GB), with `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` (8.9 GB) at half strength: the base the enhancer was made on | `Lightricks-LTX-2.5/diffusion_models`, `…/loras` |
+| Base model, "official" (the default) | `ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors` (21.5 GB), with `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` (8.9 GB) at half strength: the base the enhancer was made on | `Lightricks-LTX-2.5/diffusion_models`, `…/loras` |
 | Its text encoder | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `Lightricks-LTX-2.5/text_encoders` |
 | VAE | `ltx-2.5-video-vae-conv-bf16.safetensors`. The enhancer's author: use this one, the other over-sharpens | `Lightricks-LTX-2.5/vae` |
 | Enhancer LoRAs | `ltx2.5-CQ-enhancer-lora-V2.safetensors` (clips), `ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors` (pictures) | `CQdesign-LTX-2.5-CQ-Video-and-Image-Enhancer-LoRAs` |
@@ -410,7 +410,9 @@ deliberately blurred background included, and shifts colours; the official
 base stays closer to the original and keeps the blur. Both make faces and
 fabric far crisper, and both can over-texture a rough low-resolution source
 (rocks, stains). **Enhance again** after changing the setting gives the other
-to compare. A further base is one variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
+to compare. The official base is the default for that reason (it was the
+uncensored build until 2026-11-29); it takes about three times as long on a
+picture (33 s against 12 s). A further base is one variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
 `BEAST_ENHANCE_VAE`, and `BEAST_ENHANCE_DISTILL_LORA` for a base that is not
 distilled (Lightricks' own dev model wants
 `ltx-2.5-22b-distilled-lora-450-bf16.safetensors` there, at half strength).

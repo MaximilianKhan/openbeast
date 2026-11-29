@@ -1122,10 +1122,11 @@ def test_the_picture_boxes_still_open_the_picker():
 
 from video import enhance as en  # noqa: E402
 
-ENH = {"models": ["ltx25_uncensored_v1.1-fp8_scaled.safetensors"],
-       "text_encoders": ["gemma4_12b_ltx25_uncensored-int8.safetensors"],
+# The files of the default base (Lightricks' own dev model, with its distilled LoRA) and the enhancer.
+ENH = {"models": ["ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors"],
+       "text_encoders": ["gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"],
        "vaes": ["ltx-2.5-video-vae-conv-bf16.safetensors", "ltx25_uncensored_video_vae.safetensors"],
-       "loras": ["some-other.safetensors", "ltx2.5-CQ-enhancer-lora-V2.safetensors",
+       "loras": ["ltx-2.5-22b-distilled-lora-450-bf16.safetensors", "ltx2.5-CQ-enhancer-lora-V2.safetensors",
                  "ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors"]}
 
 
@@ -1258,28 +1259,29 @@ def test_the_page_can_enhance_and_switch_between_versions():
 
 def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
     client, engine = svc()
-    official = {"models": ["ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors"],
-                "text_encoders": ["gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"],
-                "loras": ["ltx-2.5-22b-distilled-lora-450-bf16.safetensors"]}
-    _with_enhancer(engine, {k: ENH[k] + official.get(k, []) for k in ENH})
+    merged = {"models": ["ltx25_uncensored_v1.1-fp8_scaled.safetensors"],
+              "text_encoders": ["gemma4_12b_ltx25_uncensored-int8.safetensors"]}
+    _with_enhancer(engine, {k: ENH[k] + merged.get(k, []) for k in ENH})
     state = client.get("/api/config").json()["enhance"]
     both = {"video": True, "image": True}
-    assert state["base"] == "uncensored" and state["bases"] == {"uncensored": both, "official": both}
+    assert state["base"] == "official" and state["bases"] == {"uncensored": both, "official": both}
     src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
     a = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
-    assert a["params"]["base"] == "uncensored" and "distill" not in engine.graphs[-1]
-    assert engine.graphs[-1]["unet"]["inputs"]["unet_name"] == ENH["models"][0]
-    assert client.put("/api/settings", json={"enhance_base": "official"}).status_code == 200
+    g = engine.graphs[-1]
+    assert a["params"]["base"] == "official" and g["unet"]["inputs"]["unet_name"] == ENH["models"][0]
+    assert g["distill"]["inputs"] == {"model": ["unet", 0], "lora_name": ENH["loras"][0], "strength_model": 0.5}
+    assert g["clip"]["inputs"]["clip_name"] == ENH["text_encoders"][0]
+    assert client.put("/api/settings", json={"enhance_base": "uncensored"}).status_code == 200
     b = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
     g = engine.graphs[-1]
-    assert b["params"]["base"] == "official" and g["unet"]["inputs"]["unet_name"] == official["models"][0]
-    assert g["distill"]["inputs"] == {"model": ["unet", 0], "lora_name": official["loras"][0], "strength_model": 0.5}
-    assert g["clip"]["inputs"]["clip_name"] == official["text_encoders"][0]
+    # the merged build has its distilled LoRA baked in: none is stacked on it
+    assert b["params"]["base"] == "uncensored" and "distill" not in g and g["lora"]["inputs"]["model"] == ["unet", 0]
+    assert g["unet"]["inputs"]["unet_name"] == merged["models"][0] and g["clip"]["inputs"]["clip_name"] == merged["text_encoders"][0]
     # a base whose files are not there is refused, and says what is missing
     _with_enhancer(engine)
     r = client.post(f"/api/jobs/{src['id']}/enhance")
-    assert r.status_code == 503 and official["models"][0] in r.json()["detail"]
-    assert client.get("/api/config").json()["enhance"]["bases"] == {"uncensored": both, "official": {"video": False, "image": False}}
+    assert r.status_code == 503 and merged["models"][0] in r.json()["detail"]
+    assert client.get("/api/config").json()["enhance"]["bases"] == {"official": both, "uncensored": {"video": False, "image": False}}
     assert client.put("/api/settings", json={"enhance_base": "other"}).status_code == 400
 
 
@@ -1499,8 +1501,8 @@ def test_an_enhancement_is_made_the_way_the_settings_or_the_request_say(svc):
     _with_enhancer(engine, dict(ENH, vaes=ENH["vaes"][:1]))
     r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_decoder": "crisp"})
     assert r.status_code == 503 and ENH["vaes"][1] in r.json()["detail"]
-    r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_base": "official"})
-    assert r.status_code == 503 and "ltx-2.5-22b-dev" in r.json()["detail"]
+    r = client.post(f"/api/jobs/{src['id']}/enhance", json={"enhance_base": "uncensored"})
+    assert r.status_code == 503 and "ltx25_uncensored" in r.json()["detail"]
 
 
 def test_a_larger_side_raises_the_ceiling_with_it():
@@ -1574,7 +1576,7 @@ def test_an_enhancement_is_refused_only_for_a_file_it_would_need(svc):
     # the picture LoRA is missing: clips still enhance, pictures say what they lack
     _with_enhancer(engine, dict(ENH, loras=ENH["loras"][:2]))
     state = client.get("/api/config").json()["enhance"]
-    assert state["bases"]["uncensored"] == {"video": True, "image": False}
+    assert state["bases"]["official"] == {"video": True, "image": False}
     assert client.post(f"/api/jobs/{clip['id']}/enhance").status_code == 201
     r = client.post(f"/api/jobs/{pic['id']}/enhance")
     assert r.status_code == 503 and ENH["loras"][2] in r.json()["detail"]
@@ -1606,3 +1608,13 @@ def test_the_page_shows_one_enhanced_tab_and_a_menu_of_versions():
         assert part in page, part
     # one tab stands for the enhanced versions: they are no longer drawn one tab each
     assert "e.all.map((k, i) => '<button type=\"button\" role=\"tab\"" not in page
+
+
+def test_a_press_inside_the_versions_menu_is_never_taken_for_one_outside():
+    """The bin swaps its icon for words on the first press. The event then points
+    at an icon that is no longer in the page, the outside-click check took that
+    for a click elsewhere and shut the menu: nothing could be deleted from it."""
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    start = page.index('$("ver-menu").onclick = async (e) => {')
+    assert "e.stopPropagation();" in page[start:start + 700]
+    assert "e.target.isConnected && !e.target.closest(\"#ver-menu\")" in page

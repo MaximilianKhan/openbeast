@@ -1149,7 +1149,7 @@ function keepPlaying(old, node) {
 // What sets an enhanced version apart from a plain one: only the settings that were changed.
 function tuned(k) {
   const p = k.params || {}, out = [];
-  if (p.base === "official") out.push("official base");
+  if (p.base === "uncensored") out.push("uncensored base");
   if (p.strength != null && +p.strength !== 1) out.push("strength " + p.strength);
   if (p.fidelity != null && +p.fidelity !== 1) out.push("faithfulness " + p.fidelity);
   if (p.steps && +p.steps !== 8) out.push(p.steps + " steps");
@@ -1749,7 +1749,7 @@ const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", 
 function enhControls(pre, kind, noPrompt) {
   const sel = (k, label, hint, opts) => '<label><span>' + label + (hint ? " <small>" + hint + "</small>" : "") + '</span><select id="' + pre + k + '" data-num="' + (typeof opts[0][0] === "number" ? 1 : "") + '">' + opts.map((o) => '<option value="' + o[0] + '">' + o[1] + "</option>").join("") + "</select></label>";
   const range = (k, label, hint, min, max, lo, hi) => '<label><span>' + label + ' <output id="' + pre + k + '-out"></output> <small>' + hint + '</small></span><input type="range" id="' + pre + k + '" min="' + min + '" max="' + max + '" step="0.05" data-num="1"><span class="ends"><small>' + lo + "</small><small>" + hi + "</small></span></label>";
-  return sel("enhance_base", "Model", "both are LTX-2.5 with the same enhancer", [["uncensored", "Uncensored v1.1: redraws more, sharpens everything"], ["official", "Official LTX-2.5: stays closer to the original"]]) +
+  return sel("enhance_base", "Model", "both are LTX-2.5 with the same enhancer", [["official", "Official LTX-2.5 (the default): stays closest to the original"], ["uncensored", "Uncensored v1.1: redraws more, sharpens everything"]]) +
     range("enhance_strength", "Enhancer strength", "how hard the enhancer works", 0.2, 1.5, "gentle", "heavy") +
     range("enhance_fidelity", "Faithfulness", "how firmly each frame is held to the original", 0.3, 1, "free to reinvent", "held to the original") +
     '<div class="row"><label><span>Steps <small>4 to 16; the default is 8</small></span><input type="number" id="' + pre + 'enhance_steps" min="4" max="16" step="1" inputmode="numeric" data-num="1"></label>' +
@@ -1775,7 +1775,7 @@ function readEnh(pre) {
   return out;
 }
 document.addEventListener("input", (e) => { const o = e.target.type === "range" && $(e.target.id + "-out"); if (o) o.textContent = (+e.target.value).toFixed(2); });
-let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system", enhance_base: "uncensored",
+let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system", enhance_base: "official",
   enhance_strength: 1, enhance_fidelity: 1, enhance_steps: 8, enhance_sampler: "euler_ancestral", enhance_decoder: "soft", enhance_video_side: 720, enhance_image_side: 1920, enhance_prompt: false };
 let prefDefaults = Object.assign({}, prefs), setDirty = false;
 function setMsg(text) { $("set-msg").textContent = text || ""; }
@@ -1972,6 +1972,11 @@ function openVerMenu(card, btn) {
   const first = m.querySelector(".vgo"); if (first) first.focus({ preventScroll: true });
 }
 $("ver-menu").onclick = async (e) => {
+  // A click in the menu is never a click outside it. Without this, the first press on a bin
+  // (which swaps its icon for "Delete?") left the event pointing at an icon no longer in the
+  // page, the outside-click check below took that for a click elsewhere, and the menu shut
+  // before the second press: nothing could be deleted from it (2026-11-29).
+  e.stopPropagation();
   const pick = e.target.closest("[data-pick]"), del = e.target.closest("[data-del]"), card = vmFor;
   if (e.target.closest("#ver-close")) return closeVerMenu();
   if (!card || !card.isConnected) return closeVerMenu();
@@ -1986,13 +1991,13 @@ $("ver-menu").onclick = async (e) => {
     // Take it out of what the card knows at once, so the menu and the row under the picture agree before the rig is asked again.
     card._job.enhanced = (card._job.enhanced || []).filter((k) => k.id !== del.dataset.del);
     const left = enh(card._job).all.length;
-    if (left) { showVersion(card, showEnh.get(id) || ""); vmFor = card; } else closeVerMenu();
-    known = ""; await refresh();
+    // The whole card is drawn again: its badge counts the versions, and its tabs and menu name them.
+    card.dataset.state = ""; known = ""; await refresh();
     const now = [...document.querySelectorAll("#jobs .job, #item-card .job")].find((c) => c.dataset.id === id);
     if (now && left > 1) { vmFor = now; drawVerMenu(); } else closeVerMenu();
   }
 };
-document.addEventListener("click", (e) => { if (!$("ver-menu").hidden && !e.target.closest("#ver-menu") && !e.target.closest('[data-act="vmenu"]')) closeVerMenu(); });
+document.addEventListener("click", (e) => { if (!$("ver-menu").hidden && e.target.isConnected && !e.target.closest("#ver-menu") && !e.target.closest('[data-act="vmenu"]')) closeVerMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ver-menu").hidden) closeVerMenu(); });
 window.addEventListener("hashchange", closeVerMenu);
 window.addEventListener("scroll", () => { if (!$("ver-menu").hidden && !matchMedia("(max-width: 860px)").matches) closeVerMenu(); }, { passive: true });
