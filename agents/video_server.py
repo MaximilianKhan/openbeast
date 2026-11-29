@@ -43,6 +43,7 @@ import shutil
 import socket
 import statistics
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -787,6 +788,87 @@ def _spread(times: list[float]) -> dict:
             "median": round(statistics.median(times), 1), "max": round(max(times), 1)}
 
 
+#: what a video preset lasts when nobody said: the longest clip the model was trained for
+PRESET_SECONDS = 15.0
+
+#: what the header's readout asks nvidia-smi for, in this order
+SMI_FIELDS = ("name", "temperature.gpu", "utilization.gpu", "memory.used", "memory.total",
+              "power.draw", "power.limit", "fan.speed", "clocks.gr", "driver_version")
+
+
+def parse_smi(line: str) -> dict | None:
+    """One line of `nvidia-smi --query-gpu=... --format=csv,noheader,nounits`
+    as numbers. A field the card does not report ("[N/A]") is None. Memory
+    comes in MiB and leaves in bytes."""
+    cells = [c.strip() for c in line.split(",")]
+    if len(cells) != len(SMI_FIELDS) or not cells[0]:
+        return None
+
+    def num(text):
+        try:
+            v = float(text)
+        except ValueError:
+            return None
+        return v if math.isfinite(v) else None
+
+    used, total = num(cells[3]), num(cells[4])
+    return {"name": cells[0], "temperature": num(cells[1]), "load": num(cells[2]),
+            "vram_used": None if used is None else int(used * 1048576),
+            "vram_total": None if total is None else int(total * 1048576),
+            "power": num(cells[5]), "power_limit": num(cells[6]), "fan": num(cells[7]),
+            "clock": num(cells[8]),
+            "driver": cells[9] if cells[9] and not cells[9].startswith("[") else None}
+
+
+def _read_gpu() -> dict | None:
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=" + ",".join(SMI_FIELDS),
+                              "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=4, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    lines = out.stdout.strip().splitlines()
+    return parse_smi(lines[0]) if lines else None
+
+
+def _read_system() -> dict:
+    """The machine around the card: memory from /proc/meminfo, the load average."""
+    info: dict = {"ram_total": None, "ram_free": None, "load": None, "cpus": os.cpu_count()}
+    try:
+        rows = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines()
+                    if ":" in line)
+        info["ram_total"] = int(rows["MemTotal"].split()[0]) * 1024
+        info["ram_free"] = int(rows["MemAvailable"].split()[0]) * 1024
+    except (OSError, KeyError, ValueError, IndexError):
+        pass
+    try:
+        info["load"] = round(os.getloadavg()[0], 2)
+    except (OSError, AttributeError):
+        pass
+    return info
+
+
+class Rig:
+    """The card and the machine, read at most once every `fresh` seconds
+    however many pages ask: nvidia-smi takes a moment, and one answer serves
+    every open tab."""
+
+    def __init__(self, fresh: float = 2.0, gpu=_read_gpu, system=_read_system):
+        self.fresh, self._gpu, self._system = fresh, gpu, system
+        self.lock = threading.Lock()
+        self.at, self.last = 0.0, None
+
+    def read(self) -> dict:
+        with self.lock:
+            now = time.monotonic()
+            if self.last is None or now - self.at >= self.fresh:
+                self.last = {"gpu": self._gpu(), "system": self._system(), "time": time.time()}
+                self.at = time.monotonic()
+            return self.last
+
+
 def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dict:
     """Everything the metrics page shows, worked out from the jobs in memory.
 
@@ -1207,8 +1289,9 @@ class Worker(threading.Thread):
 # --------------------------------------------------------------------------
 
 def create_app(cfg: Settings | None = None, engine: Engine | None = None,
-               start_worker: bool = True) -> FastAPI:
+               start_worker: bool = True, rig: "Rig | None" = None) -> FastAPI:
     cfg = cfg or Settings()
+    rig = rig or Rig()
     store = Store(cfg.jobs)
     engine = engine or Engine(cfg.comfy)
     presets = Presets(cfg.data / "presets")
@@ -1461,18 +1544,27 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
+    @app.get("/api/rig")
+    def rig_now():
+        """The card as nvidia-smi sees it (temperature, load, memory, power,
+        fan) and the machine's memory and load: the header's readout."""
+        return rig.read()
+
     @app.get("/api/stats")
     def stats():
         """Storage, counts and how long jobs take, grouped: the metrics page."""
         return job_stats(store, presets)
 
     # -- the prompt catalog ---------------------------------------------------
-    def _preset_fields(body, kind: str) -> dict:
+    def _preset_fields(body, kind: str, fresh: bool = False) -> dict:
         """A preset's settings, checked like a job's. The model is not checked
-        against the rig: a preset outlives the files that are installed today."""
+        against the rig: a preset outlives the files that are installed today.
+        A new video preset that names no length gets PRESET_SECONDS."""
         raw = body.get("params") if isinstance(body, dict) else None
         if not isinstance(raw, dict):
             raise HTTPException(400, "params must be a JSON object")
+        if fresh and kind == "video" and raw.get("seconds") is None:
+            raw = dict(raw, seconds=PRESET_SECONDS)
         try:
             clean = (im if kind == "image" else wf).clean_params(raw)
         except wf.ParamError as e:
@@ -1534,7 +1626,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             kind = body.get("kind", "video")
             if kind not in ("video", "image"):
                 raise HTTPException(400, "kind must be video or image")
-            name, clean = _preset_name(body), _preset_fields(body, kind)
+            name, clean = _preset_name(body), _preset_fields(body, kind, fresh=True)
             if len(presets.all()) >= MAX_PRESETS:
                 raise HTTPException(429, f"{MAX_PRESETS} presets are saved already; delete some")
             now = time.time()

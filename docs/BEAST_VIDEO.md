@@ -114,6 +114,16 @@ table of its enhanced versions with what each changed. The card's buttons
 all work there, and the address can be kept or sent. An enhanced version's
 own id leads to its original's page with that version on show.
 
+**Back returns to where you were.** Every page of the browser's history
+remembers how it was left: which page of results, the search, and how far
+down. **Back** from a result's page (the link at its top, the browser's
+button or a phone's swipe) opens the list on the same page of results with
+the card you opened where it was on the screen, and holds it there while the
+pictures above it load. The same holds for the catalog after a preset's
+page, and after a reload: the places are kept for the tab
+(`sessionStorage`). A click on a place in the navigation is a fresh visit and
+starts at the top.
+
 **The archive** (`#/archive`). The box at a card's corner puts a result away
 without deleting it. It leaves every feed, the counts and its preset's
 results, and waits in the archive: the same cards, tabs, search and pager,
@@ -146,7 +156,26 @@ many, and how many results and pages come after it. The page remembers which fee
 prompt: every word you type must appear, in any order and any case. It
 searches the feed you are on.
 
-**Storage in the header.** Beside the engine's state the header says how
+**Moving around.** The header has three places: **Create**, **Content** and
+**Catalog**. What belongs to one of them is chosen inside it: **Video**,
+**Image** and **Enhance** are the three tabs at the top of the Create panel
+(`#/`, `#/enhance`), and **On show** and **Archive** are the two tabs at the
+top of Content (`#/content`, `#/archive`). **Metrics** and **Settings** are
+tools, not places to make things: two icons at the far right. Every address
+still works by itself.
+
+**The rig in the header.** The readout beside the storage is the card right
+now, from `nvidia-smi`: temperature (amber from 80 °C, red from 87), load,
+and free memory. A click opens a panel with the rest: memory used, power
+against its limit, the fan, the clock where the card reports one, the
+machine's own memory and processor load, the engine's state and the driver.
+The page asks every 6 seconds, every 2 while the panel is open, and not at
+all while its tab is hidden; the service runs `nvidia-smi` at most once in 2
+seconds however many pages ask. A rig without `nvidia-smi` shows what the
+engine knows (free memory). A phone shows the temperature and the free
+memory, and under 380 pixels the temperature alone.
+
+**Storage in the header.** Beside the rig's readout the header says how
 many results there are and what they take on the rig's drive, split into
 videos and images (a phone shows the total alone). It counts every file in
 each job's folder: the clip or picture, the pictures the job started from
@@ -219,8 +248,8 @@ thumb:
 
 | What | On a phone |
 |---|---|
-| Moving around | A tab bar at the bottom: **Create**, **Content**, **Catalog**, **Metrics** and **Settings**. The tab you are on takes you to the top of its page |
-| The header | The name, the bytes on disk, and the card's free memory in short form |
+| Moving around | A tab bar at the bottom: **Create**, **Content**, **Catalog**, **Metrics** and **Settings**. The tab you are on takes you to the top of its page. Enhance is a tab of the Create panel and the archive a tab of Content, as on a desk |
+| The header | The name, the bytes on disk, and the card's temperature and free memory; a tap opens the rig's panel |
 | Choosing a picture | Tap a picture box: the phone opens its own sheet with the photo library, the camera and Files. An iPhone hands a HEIC photo over as JPEG |
 | Large photos | A JPEG or WebP over 3 MB and wider or taller than 3072 pixels is scaled to 3072 on its long side in the browser before it is sent, on any device. The models take far less, and the upload is quicker. PNG and GIF go as they are |
 | A result | **Share** opens the phone's share sheet (save to Photos, AirDrop, Messages). A long prompt is cut at five lines; tap it to open it |
@@ -272,12 +301,15 @@ clip, violet for a picture, the same tags the cards carry). Then, in order:
 | Description | optional; a note on what the preset is for. Shown on its card and searched |
 | Prompt | the one field it needs |
 | Negative prompt | optional |
+| Length | a video preset only: 3, 5, 8, 10 or 15 s. **15 s** unless you choose |
 | Steps | optional; when empty, the Settings value for its kind (50 for an image, 40 for a video) |
 | Seed | optional; random for every job when empty |
 
 Size and the other settings start at the mode's standard ones. The panel
 empties after **Add** for the next one. A preset's own page edits the same
-six fields in the same order.
+fields in the same order, the length included; a new length is a new
+version like any other change. Presets saved before the length could be
+chosen keep the length they had.
 
 **Versions.** A preset is always its latest version: the catalog, the
 preset list on the Create form and **Use** never offer anything else. Every
@@ -527,9 +559,10 @@ All paths are relative to the service root.
 | `DELETE api/jobs/<id>` | delete a job and its files, and its enhanced versions (409 while it or one of them renders) |
 | `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
 | `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |
+| `GET api/rig` | the card and the machine now: `gpu` (`name`, `temperature` °C, `load` %, `vram_used` and `vram_total` in bytes, `power` and `power_limit` in W, `fan` %, `clock` MHz, `driver`; a value the card does not report is null, and `gpu` itself is null without `nvidia-smi`), `system` (`ram_total`, `ram_free`, `load`, `cpus`) and `time` |
 | `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many finished results) and `newest` (its latest finished job) |
-| `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults, so a prompt alone is enough. 201 with the preset |
+| `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults (a video preset without `seconds` gets 15), so a prompt alone is enough. 201 with the preset |
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
 | `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history` |
 | `DELETE api/presets/<id>` | remove it |

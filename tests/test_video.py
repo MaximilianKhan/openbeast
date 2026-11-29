@@ -699,6 +699,13 @@ def test_a_preset_needs_only_a_prompt(svc):
     v = client.post("/api/presets", json={"name": "v", "kind": "video", "params": {"prompt": "p"}}).json()
     i = client.post("/api/presets", json={"name": "i", "kind": "image", "params": {"prompt": "p"}}).json()
     assert (v["params"]["width"], v["params"]["steps"]) == (672, 40)
+    assert v["params"]["seconds"] == 15 and "seconds" not in i["params"]      # a video preset runs 15 s unless told
+    five = client.post("/api/presets", json={"name": "s", "kind": "video", "params": {"prompt": "p", "seconds": 5}}).json()
+    assert five["params"]["seconds"] == 5
+    # changing its length is a new version; a change that leaves the length out keeps it
+    longer = client.put(f"/api/presets/{five['id']}", json={"params": dict(five["params"], seconds=10)}).json()
+    assert (longer["params"]["seconds"], longer["version"]) == (10, 2)
+    assert client.put(f"/api/presets/{five['id']}", json={"params": dict(five["params"], seconds=99)}).status_code == 400
     assert (i["params"]["width"], i["params"]["steps"], i["params"]["turbo"]) == (1024, 35, False)
 
 
@@ -1565,7 +1572,7 @@ def test_a_picture_of_your_own_is_enhanced_like_any_result(svc, tmp_path):
 
 def test_the_page_has_an_enhance_page_for_a_picture_of_your_own():
     page = (REPO / "agents" / "video" / "page.html").read_text()
-    for part in ('href="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
+    for part in ('data-go="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
         assert part in page, part
 
 
@@ -1618,3 +1625,60 @@ def test_a_press_inside_the_versions_menu_is_never_taken_for_one_outside():
     start = page.index('$("ver-menu").onclick = async (e) => {')
     assert "e.stopPropagation();" in page[start:start + 700]
     assert "e.target.isConnected && !e.target.closest(\"#ver-menu\")" in page
+
+
+def test_the_card_is_read_from_nvidia_smi_one_line_at_a_time():
+    line = "NVIDIA GeForce RTX 5090, 64, 97, 30212, 32607, 512.33, 575.00, 71, [N/A], 580.95.05"
+    g = vs.parse_smi(line)
+    assert g == {"name": "NVIDIA GeForce RTX 5090", "temperature": 64.0, "load": 97.0,
+                 "vram_used": 30212 * 1048576, "vram_total": 32607 * 1048576, "power": 512.33,
+                 "power_limit": 575.0, "fan": 71.0, "clock": None, "driver": "580.95.05"}
+    for bad in ("", "No devices were found", "a, b", "NVIDIA-SMI has failed because it couldn't communicate"):
+        assert vs.parse_smi(bad) is None, bad
+    assert vs.parse_smi("X, nan, inf, [N/A], [N/A], [N/A], [N/A], [N/A], [N/A], [N/A]")["temperature"] is None
+
+
+def test_the_rig_readout_is_served_and_read_once_for_many_askers(svc, tmp_path, monkeypatch):
+    calls = []
+
+    def gpu():
+        calls.append(1)
+        return vs.parse_smi("RTX 5090, 51, 3, 900, 32607, 38.1, 575, 30, 210, 580.1")
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    app = vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False, rig=vs.Rig(fresh=60, gpu=gpu))
+    client = TestClient(app)
+    a, b = client.get("/api/rig").json(), client.get("/api/rig").json()
+    assert a == b and len(calls) == 1
+    assert a["gpu"]["temperature"] == 51 and a["gpu"]["vram_total"] == 32607 * 1048576
+    assert set(a["system"]) == {"ram_total", "ram_free", "load", "cpus"}
+    # a rig with no nvidia-smi still answers: the page falls back to what the engine knows
+    none = TestClient(vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False, rig=vs.Rig(gpu=lambda: None)))
+    assert none.get("/api/rig").json()["gpu"] is None
+
+
+def test_a_missing_or_failing_nvidia_smi_is_no_card_not_an_error(monkeypatch):
+    def gone(*a, **k):
+        raise FileNotFoundError("nvidia-smi")
+    monkeypatch.setattr(vs.subprocess, "run", gone)
+    assert vs._read_gpu() is None
+
+    def slow(*a, **k):
+        raise vs.subprocess.TimeoutExpired("nvidia-smi", 4)
+    monkeypatch.setattr(vs.subprocess, "run", slow)
+    assert vs._read_gpu() is None
+
+
+def test_the_page_has_three_places_two_tools_and_the_rig_readout():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    nav = page[page.index('<nav class="nav"'):page.index("</nav>")]
+    assert [w for w in ("Create", "Enhance", "Content", "Archive", "Catalog", "Metrics", "Settings") if ">" + w + "<" in nav] == ["Create", "Content", "Catalog"]
+    for part in ('class="utils"', 'data-nav="metrics" aria-label="Metrics"', 'data-nav="settings" aria-label="Settings"',
+                 'id="lib-tabs"', 'data-lib="archive"', 'id="rig-chip"', 'id="rig"', '"api/rig"', "function showRig("):
+        assert part in page, part
+
+
+def test_the_page_returns_to_where_it_was_left_and_presets_carry_a_length():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('history.scrollRestoration = "manual"', "places.set(here,", "history.replaceState({ k: here }", "function settle(",
+                 'id="np-seconds"', 'id="pd-seconds"', "params.seconds = +$(\"np-seconds\").value"):
+        assert part in page, part

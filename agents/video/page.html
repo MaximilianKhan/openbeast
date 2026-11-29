@@ -205,7 +205,7 @@ img.thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; bo
 .enhnew { display: flex; flex-direction: column; gap: 16px; }
 .enhnew .drop { min-height: 200px; } .enhnew .drop img { max-height: 320px; }
 #enhance-panel .primary { width: 100%; }
-.feedhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-left: 2px; margin-bottom: 12px; }
+.feedhead { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding-left: 2px; margin-bottom: 12px; }
 .feedhead h2 { margin: 0; }
 .archlink { font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; transition: color .12s; }
 .archlink:hover { color: var(--accent); }
@@ -214,6 +214,30 @@ img.thumb { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; bo
 .nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; padding: 0 12px; display: flex; align-items: center; min-height: 56px;
   border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .12s, border-color .12s; }
 .nav a:hover { color: var(--fg); }
+/* Metrics and Settings are tools, not places to make things: two icons at the far end. */
+.utils { display: inline-flex; gap: 2px; flex: none; }
+.utils .tool { text-decoration: none; }
+.utils .tool[aria-current="page"] { color: var(--accent); background: var(--hover); }
+button.state { background: transparent; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; transition: border-color .12s, color .12s; }
+button.state:hover:not(:disabled), button.state[aria-expanded="true"] { background: transparent; border: 1px solid var(--accent); color: var(--fg); }
+#state b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; } #state b.warm { color: #c77700; } #state b.hot { color: var(--bad); }
+#state .sep { opacity: .5; margin: 0 5px; }
+@media (max-width: 380px) { #state .roomy { display: none; } }
+/* The card and the machine, opened from the readout in the header. */
+.rig { position: fixed; z-index: 42; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 80px); overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; padding: 6px 14px 14px; box-shadow: 0 14px 40px rgba(0, 0, 0, .32); }
+.rig .vhead { padding-left: 0; padding-right: 0; }
+.rig h3 { margin: 14px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rig h3:first-child { margin-top: 4px; }
+.meter { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; font-size: 13.5px; padding: 5px 0; }
+.meter .k { color: var(--muted); } .meter .v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.meter .v.warm { color: #c77700; } .meter .v.hot { color: var(--bad); }
+.meter .bar { grid-column: 1 / -1; height: 5px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
+.meter .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .4s; }
+.meter .bar i.warm { background: #c77700; } .meter .bar i.hot { background: var(--bad); }
+.rig .hint { margin-top: 10px; font-size: 12px; }
+.feedhead .tabs button { padding: 5px 12px; font-size: 13.5px; }
+.tabs button i { font-style: normal; font-weight: 500; font-size: 12px; opacity: .7; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.tabs button i:empty { display: none; }
 .nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
 @media (max-width: 860px) { .nav a { min-height: 40px; } }
 .newhead { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
@@ -363,7 +387,7 @@ table.mx td.strong { font-weight: 700; } table.mx td.dim { color: var(--muted); 
 .rng i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent); min-width: 3px; }
 .rng b { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent); }
 .rng.image i { background: var(--img-soft); border-color: var(--img); } .rng.image b { background: var(--img); }
-.mxgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start; }
+.mxgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 18px; align-items: start; }
 .days { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
 .days .d { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; font-size: 11px; color: var(--muted); }
 .days .col { width: 100%; max-width: 44px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 5px 5px 0 0; overflow: hidden; flex: 0 0 auto; }
@@ -375,7 +399,7 @@ html { -webkit-text-size-adjust: 100%; }
 @media (max-width: 860px) {
   body { -webkit-tap-highlight-color: transparent; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   header.top { flex-wrap: nowrap; min-height: 50px; gap: 10px; padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); }
-  header.top .nav { display: none; }
+  header.top .nav, header.top .utils { display: none; }
   header.top h1 { white-space: nowrap; flex: none; }
   .state .wide { display: none; } .state .narrow { display: inline; } .store { margin-left: auto; flex: none; } .state { flex: 0 1 auto; min-width: 0; overflow: hidden; } .state #state { min-width: 0; } .state.store { flex: none; }
   .tabbar { grid-template-columns: repeat(5, 1fr) !important; } .tabbar a { font-size: 10.5px; }
@@ -462,16 +486,16 @@ html { -webkit-text-size-adjust: 100%; }
   <h1><a id="title" href="#/" title="Back to the start">beast-video</a></h1>
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
-    <a href="#/enhance" data-nav="enhance">Enhance</a>
     <a href="#/content" data-nav="content">Content</a>
-    <a href="#/archive" data-nav="archive">Archive</a>
     <a href="#/catalog" data-nav="catalog">Catalog</a>
-    <a href="#/metrics" data-nav="metrics">Metrics</a>
-    <a href="#/settings" data-nav="settings">Settings</a>
   </nav>
   <span class="hint" id="tagline">Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.</span>
   <a class="state store" id="store" href="#/metrics" title="What the results take on the rig's drive. Open the metrics" hidden></a>
-  <span class="state"><span class="dot" id="dot"></span><span id="state">checking the rig…</span></span>
+  <button type="button" class="state" id="rig-chip" aria-haspopup="dialog" aria-expanded="false" aria-controls="rig" title="The card right now: temperature, load, memory, power"><span class="dot" id="dot"></span><span id="state">checking the rig…</span></button>
+  <span class="utils">
+    <a class="tool" href="#/metrics" data-nav="metrics" aria-label="Metrics" title="Metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></a>
+    <a class="tool" href="#/settings" data-nav="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a>
+  </span>
 </header>
 
 <main id="work">
@@ -487,6 +511,8 @@ html { -webkit-text-size-adjust: 100%; }
       <label><span>Description <small>optional</small></span><input type="text" id="pd-desc" maxlength="500"></label>
       <label>Prompt <textarea id="pd-prompt"></textarea></label>
       <label>Negative prompt <textarea id="pd-negative" class="short"></textarea></label>
+      <label id="pd-length-field" hidden><span>Length <small>how long a clip made with this preset runs</small></span>
+        <select id="pd-seconds"></select></label>
       <div class="row">
         <label>Steps <input type="number" id="pd-steps" min="1" max="100" step="1"></label>
         <label><span>Seed <small>optional</small></span><input type="text" id="pd-seed" inputmode="numeric" placeholder="random"></label>
@@ -620,7 +646,11 @@ html { -webkit-text-size-adjust: 100%; }
     <div style="margin-bottom:18px" id="offline" hidden>
       <div class="msg bad">The engine is not running on the rig. Start it there with <code>scripts/video.sh up</code>. What you already made still plays and downloads.</div>
     </div>
-    <div class="feedhead"><h2 id="feed-title">Made on the rig</h2><a class="archlink" id="archlink" href="#/archive" hidden></a></div>
+    <div class="feedhead"><h2 id="feed-title">Made on the rig</h2><a class="archlink" id="archlink" href="#/archive" hidden></a>
+      <span class="tabs" id="lib-tabs" role="tablist" aria-label="What is on show, or the archive" hidden>
+        <button type="button" role="tab" data-lib="content" aria-selected="true">On show</button>
+        <button type="button" role="tab" data-lib="archive" aria-selected="false">Archive<i id="n-arch"></i></button>
+      </span></div>
     <div class="feedbar">
       <span class="tabs" id="feed-tabs" role="tablist" aria-label="Which results to show">
         <button type="button" role="tab" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
@@ -660,6 +690,8 @@ html { -webkit-text-size-adjust: 100%; }
       <textarea id="np-prompt"></textarea></label>
     <label><span>Negative prompt <small>optional</small></span>
       <textarea id="np-negative" class="short"></textarea></label>
+    <label id="np-length-field"><span>Length <small>how long the clip runs; 15 s unless you choose</small></span>
+      <select id="np-seconds"><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="15" selected>15 s</option></select></label>
     <div class="row">
       <label><span>Steps <small>optional</small></span>
         <input type="number" id="np-steps" min="1" max="80" step="1" placeholder="40"></label>
@@ -751,6 +783,11 @@ html { -webkit-text-size-adjust: 100%; }
 <div class="vmenu" id="ver-menu" role="menu" aria-label="Enhanced versions" hidden>
   <div class="vhead"><span>Enhanced versions</span><button type="button" class="tool" id="ver-close" aria-label="Close">&times;</button></div>
   <div id="ver-list"></div>
+</div>
+<div class="rig" id="rig" role="dialog" aria-label="The rig right now" hidden>
+  <div class="vhead"><span id="rig-name">The rig</span><button type="button" class="tool" id="rig-close" aria-label="Close">&times;</button></div>
+  <div id="rig-body"></div>
+  <div class="hint" id="rig-note"></div>
 </div>
 <div class="pop-veil" id="pop-veil" hidden></div>
 <div class="pop" id="enh-pop" role="dialog" aria-modal="true" aria-labelledby="pop-title" hidden>
@@ -941,17 +978,88 @@ async function loadConfig() {
     // The page's own starting steps come from the settings (50 for a picture, 40 for a clip); the API keeps the model's 35.
     if (cfg.image) { cfg.image.defaults = Object.assign({}, cfg.image.defaults, { steps: prefs.image_steps }); cfg.image.standard = Object.assign({}, cfg.image.standard, { steps: prefs.image_steps }); }
     cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
-  } catch (e) { $("state").innerHTML = '<span class="wide">cannot reach beast-video</span><span class="narrow">offline</span>'; $("dot").className = "dot off"; return; }
+  } catch (e) { reach = false; showState(); return; }
+  reach = true;
   if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
   else { const sel = $("model"), had = sel.value, m = M();
     sel.innerHTML = m.models.map((x) => "<option" + (x === (had || m.default_model) ? " selected" : "") + ">" + esc(x) + "</option>").join(""); }
-  $("dot").className = "dot " + (cfg.engine ? "on" : "off");
-  let text = cfg.engine ? "engine ready" : "engine stopped";
-  if (cfg.engine && cfg.gpu && cfg.gpu.vram_total) text += " · " + (cfg.gpu.vram_free / 1073741824).toFixed(1) + " of " + (cfg.gpu.vram_total / 1073741824).toFixed(0) + " GB free on the card";
-  $("state").innerHTML = '<span class="wide">' + esc(text) + '</span><span class="narrow">' + (cfg.engine ? (cfg.gpu && cfg.gpu.vram_total ? (cfg.gpu.vram_free / 1073741824).toFixed(1) + " GB free" : "ready") : "stopped") + "</span>";
+  showState();
   $("offline").hidden = cfg.engine;
 }
+// -- the rig right now: the header's readout, and the panel it opens --
+// The card as nvidia-smi reports it (api/rig); the engine's own count of free memory stands in where that is missing.
+let rigNow = null, reach = true, rigTimer = null;
+const GB = 1073741824, gb = (b, d) => (b / GB).toFixed(d == null ? 1 : d);
+function heat(t) { return t == null ? "" : t >= 87 ? "hot" : t >= 80 ? "warm" : ""; }
+function showState() {
+  const g = rigNow && rigNow.gpu, e = cfg && cfg.gpu, on = !!(cfg && cfg.engine), sep = '<span class="sep">\u00b7</span>';
+  $("dot").className = "dot " + (reach && on ? "on" : "off");
+  if (!reach) { $("state").innerHTML = '<span class="wide">cannot reach beast-video</span><span class="narrow">offline</span>'; return; }
+  if (!cfg) return;
+  const free = g && g.vram_total != null && g.vram_used != null ? g.vram_total - g.vram_used : on && e && e.vram_total ? e.vram_free : null;
+  const total = g && g.vram_total != null ? g.vram_total : e && e.vram_total;
+  const wide = [on ? (g ? "" : "engine ready") : "engine stopped"], narrow = [on ? "" : "stopped"];
+  if (g && g.temperature != null) { const t = '<b class="' + heat(g.temperature) + '">' + Math.round(g.temperature) + "\u00a0\u00b0C</b>"; wide.push(t); narrow.push(t); }
+  if (g && g.load != null) wide.push("<b>" + Math.round(g.load) + "%</b> load");
+  if (free != null) { wide.push("<b>" + gb(free) + "</b> of " + gb(total, 0) + " GB free"); narrow.push(gb(free) + " GB"); }
+  const few = narrow.filter(Boolean);                           // the narrowest phones keep the first of these only
+  $("state").innerHTML = '<span class="wide">' + wide.filter(Boolean).join(sep) + '</span><span class="narrow">' + (few.length ? few[0] + few.slice(1).map((x) => '<span class="roomy">' + sep + x + "</span>").join("") : "ready") + "</span>";
+}
+function meter(k, v, part, tone) {
+  return '<div class="meter"><span class="k">' + k + '</span><span class="v ' + (tone || "") + '">' + v + "</span>" +
+    (part == null ? "" : '<span class="bar"><i class="' + (tone || "") + '" style="width:' + Math.max(0, Math.min(100, part)).toFixed(1) + '%"></i></span>') + "</div>";
+}
+function showRig() {
+  if ($("rig").hidden) return;
+  const g = rigNow && rigNow.gpu, m = rigNow && rigNow.system, e = cfg && cfg.gpu, on = !!(cfg && cfg.engine);
+  $("rig-name").textContent = g ? g.name : "The rig";
+  let h = "";
+  if (g) {
+    h += "<h3>Graphics card</h3>";
+    if (g.temperature != null) h += meter("Temperature", Math.round(g.temperature) + " \u00b0C", g.temperature, heat(g.temperature));
+    if (g.load != null) h += meter("Load", Math.round(g.load) + "%", g.load);
+    if (g.vram_used != null && g.vram_total) h += meter("Memory", gb(g.vram_used) + " of " + gb(g.vram_total, 0) + " GB used", 100 * g.vram_used / g.vram_total, g.vram_used / g.vram_total > 0.97 ? "warm" : "");
+    if (g.power != null) h += meter("Power", Math.round(g.power) + (g.power_limit ? " of " + Math.round(g.power_limit) : "") + " W", g.power_limit ? 100 * g.power / g.power_limit : null);
+    if (g.fan != null) h += meter("Fan", Math.round(g.fan) + "%", g.fan);
+    if (g.clock != null) h += meter("Clock", Math.round(g.clock) + " MHz");
+  } else if (on && e && e.vram_total) {
+    h += "<h3>Graphics card</h3>" + meter("Memory", gb(e.vram_total - e.vram_free) + " of " + gb(e.vram_total, 0) + " GB used", 100 * (e.vram_total - e.vram_free) / e.vram_total);
+  }
+  if (m && (m.ram_total || m.load != null)) {
+    h += "<h3>Machine</h3>";
+    if (m.ram_total && m.ram_free != null) h += meter("Memory", gb(m.ram_total - m.ram_free, 0) + " of " + gb(m.ram_total, 0) + " GB used", 100 * (m.ram_total - m.ram_free) / m.ram_total, m.ram_free / m.ram_total < 0.08 ? "hot" : m.ram_free / m.ram_total < 0.2 ? "warm" : "");
+    if (m.load != null) h += meter("Processor load", m.load.toFixed(1) + (m.cpus ? " across " + m.cpus + " threads" : ""), m.cpus ? 100 * m.load / m.cpus : null);
+  }
+  h += "<h3>Service</h3>" + meter("Engine", !reach ? "out of reach" : on ? "ready" : "stopped", null, reach && on ? "" : "hot");
+  if (g && g.driver) h += meter("Driver", esc(g.driver));
+  $("rig-body").innerHTML = h;
+  $("rig-note").innerHTML = g ? 'Read from <code>nvidia-smi</code> every two seconds while this is open. How long jobs take is under <a href="#/metrics">Metrics</a>.' : "The rig does not report its card here (no <code>nvidia-smi</code>), so only what the engine knows is shown.";
+}
+async function loadRig() {
+  clearTimeout(rigTimer);
+  if (!document.hidden) {
+    try { const r = await fetch("api/rig"); rigNow = r.ok ? await r.json() : null; } catch (_) { rigNow = null; }
+    showState(); showRig();
+  }
+  clearTimeout(rigTimer); rigTimer = setTimeout(loadRig, $("rig").hidden ? 6000 : 2000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadRig(); });
+function placeRig() {
+  const m = $("rig"), r = $("rig-chip").getBoundingClientRect();
+  m.style.top = Math.round(r.bottom + 8) + "px";
+  m.style.maxHeight = Math.max(160, innerHeight - r.bottom - 8 - (matchMedia("(max-width: 860px)").matches ? 76 : 16)) + "px";
+  m.style.left = Math.round(Math.max(12, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 12))) + "px";
+}
+function closeRig(focus) { if ($("rig").hidden) return; $("rig").hidden = true; $("rig-chip").setAttribute("aria-expanded", "false"); if (focus) $("rig-chip").focus(); }
+$("rig-chip").onclick = () => {
+  if (!$("rig").hidden) return closeRig();
+  $("rig").hidden = false; $("rig-chip").setAttribute("aria-expanded", "true"); showRig(); placeRig(); loadRig();
+};
+$("rig-close").onclick = () => closeRig(true);
+document.addEventListener("click", (e) => { if (!$("rig").hidden && e.target.isConnected && !e.target.closest("#rig, #rig-chip")) closeRig(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("rig").hidden) closeRig(true); });
+window.addEventListener("resize", () => { if (!$("rig").hidden) placeRig(); });
 
 // The form as a job's (or a preset's) settings, or null with the reason shown.
 function formParams() {
@@ -1413,9 +1521,8 @@ async function refresh() {
   }
   // The way to the archive from a feed, with how much is in it; and the way back from it.
   const al = $("archlink"), away = data.archived || 0;
-  al.hidden = view === "preset" || (view !== "archive" && !away);
-  al.href = view === "archive" ? "#/content" : "#/archive";
-  al.textContent = view === "archive" ? "\u2190 Back to the results" : "Archive \u00b7 " + away;
+  al.hidden = view === "preset" || view === "content" || view === "archive" || !away;
+  al.textContent = "Archive \u00b7 " + away; $("n-arch").textContent = away || "";
   const key = total + ":" + (data.counts ? data.counts.video + ":" + data.counts.image : "") + ":" + (data.active || 0);
   if (key !== statsKey) { statsKey = key; loadStats(); }       // something finished, started or went: count again
   if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
@@ -1424,6 +1531,7 @@ async function refresh() {
   $("eta").textContent = live ? (waiting ? waiting + " waiting behind the one that is rendering. " : "") + "Clips and pictures render one at a time." : "";
   clearTimeout(timer);
   timer = setTimeout(refresh, live ? 1500 : 8000);
+  settle();
 }
 
 // A call that changes something: "" when it worked, or why it did not.
@@ -1572,12 +1680,52 @@ $("item-more").onclick = async (e) => {
 $("item-back").onclick = (e) => { if (cameFrom) { e.preventDefault(); history.back(); } };
 
 // -- pages: Create (#/), the catalog (#/catalog) and one preset with what it made (#/catalog/<id>) --
+// Where each page of the history was left (its page of results, its search, how far down), by a key kept in that
+// history entry. Kept for the tab, so a reload or a phone that dropped the page still comes back to the place.
+let places = new Map(), here = "", placeSeq = 0, returning = null;
+const boot = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+try { const was = JSON.parse(sessionStorage.getItem("beast-places") || "[]"); if (Array.isArray(was)) places = new Map(was.filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[1] && typeof x[1] === "object")); } catch (_) {}
+function notePlace(card) {
+  if (!here) return;
+  places.set(here, { view, offset, query, pdVer, y: window.scrollY, tall: document.documentElement.scrollHeight, card: card || null });
+  while (places.size > 40) places.delete(places.keys().next().value);
+  try { sessionStorage.setItem("beast-places", JSON.stringify([...places])); } catch (_) {}
+}
+// The entry on show carries its key. A link to the address already open makes an entry without one: mark it before anything leaves it.
+function tagPlace() { try { if (here && (!history.state || history.state.k !== here)) history.replaceState({ k: here }, ""); } catch (_) {} }
+document.addEventListener("click", tagPlace, true);
+window.addEventListener("pagehide", () => { tagPlace(); notePlace(null); });
+try { history.scrollRestoration = "manual"; } catch (_) {}
+// The results are in: stand exactly where the page was left, by the card that was opened if it is still here.
+// Pictures above it may still be loading and push it down, so it is held in place for a moment, until you scroll.
+let holding = null;
+function letGo() { holding = null; }
+function hold() { if (!holding) return; const n = $("jobs").querySelector('.job[data-id="' + holding.id + '"]'); if (n) { const d = n.getBoundingClientRect().top - holding.top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
+function settle() {
+  if (!returning) return;
+  const r = returning; returning = null;
+  document.body.style.minHeight = ""; window.scrollTo(0, +r.y || 0);
+  if (r.card && typeof r.card.id === "string" && /^[0-9a-f-]+$/.test(r.card.id) && isFinite(r.card.top)) { holding = r.card; hold(); setTimeout(() => { if (holding === r.card) holding = null; }, 2500); }
+}
+for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(ev, letGo, { passive: true, capture: true });
+document.addEventListener("load", (e) => { if (holding && e.target.closest && e.target.closest("#jobs")) hold(); }, true);
+document.addEventListener("loadedmetadata", (e) => { if (holding && e.target.closest && e.target.closest("#jobs")) hold(); }, true);
 function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
 function route() {
   const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
   const it = where.match(/^item\/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})$/);
   const next = it ? "item" : where === "metrics" || where === "settings" || where === "content" || where === "archive" || where === "enhance" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && (it ? it[1] : "") === openItem && routed) return;
+  // Leaving: note where this page was left. Arriving: a page of the history already seen (Back, Forward) opens where it was left.
+  if (routed) {
+    const mark = it && $("jobs").querySelector('.job[data-id="' + it[1] + '"]');
+    notePlace(mark ? { id: it[1], top: mark.getBoundingClientRect().top } : null);
+  }
+  const seen = history.state && typeof history.state.k === "string" && places.has(history.state.k) ? history.state.k : "";
+  here = seen || boot + ":" + ++placeSeq;
+  if (!seen) { try { history.replaceState({ k: here }, ""); } catch (_) {} }
+  const back = seen ? places.get(seen) : null;
+  returning = back && back.view === next ? back : null;
   cameFrom = routed && next === "item" && view !== "item" ? view : next === "item" ? cameFrom : "";
   routed = true; view = next; openPreset = id; openItem = it ? it[1] : ""; itemSig = "";
   closeEnhPop(false);
@@ -1585,20 +1733,28 @@ function route() {
   $("work").classList.toggle("solo", view === "content" || view === "archive");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings"; $("item").hidden = view !== "item";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset"; $("enhance-panel").hidden = view !== "enhance";
-  document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.nav === (view === "preset" ? "catalog" : view === "item" ? "content" : view)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  $("feed-tabs").hidden = view === "preset"; pdVer = 0; pdFull = null; feedTitle();
-  offset = 0; query = ""; $("q").value = ""; known = ""; window.scrollTo(0, 0);
+  const at = view === "preset" ? "catalog" : view === "item" || view === "archive" ? "content" : view === "enhance" ? "create" : view;
+  document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === at) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  $("lib-tabs").hidden = view !== "content" && view !== "archive";
+  document.querySelectorAll("[data-lib]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.lib === view)));
+  closeRig();
+  $("feed-tabs").hidden = view === "preset"; pdVer = returning ? Math.max(0, Math.floor(+returning.pdVer) || 0) : 0; pdFull = null; feedTitle();
+  offset = returning ? Math.max(0, Math.floor(+returning.offset) || 0) : 0; query = returning && typeof returning.query === "string" ? returning.query : ""; $("q").value = query; known = "";
+  // Hold the page as tall as it was, so it can stand where it was left while the results come.
+  document.body.style.minHeight = returning && +returning.tall > 0 ? +returning.tall + "px" : ""; window.scrollTo(0, returning ? +returning.y || 0 : 0);
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
-  if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
+  if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); if (presets.length) settle(); loadPresets().then(() => { showCatalog(); settle(); }); }
   if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "item") { $("item-card").innerHTML = ""; $("item-more").innerHTML = ""; loadItem(); loadPresets(); }
   else brand();
   if (view === "enhance") showEnhNew();
   if (view === "metrics") { showStats(); loadStats(); }
   if (view === "settings") { setMsg(""); setDirty = false; showSettings(); loadSettings().then(() => { if (!setDirty) showSettings(); }); }
+  if (!feedView && view !== "catalog") settle();
   showTabs();
 }
 let cat = "";
+document.querySelectorAll("[data-lib]").forEach((b) => { b.onclick = () => go("#/" + b.dataset.lib); });
 document.querySelectorAll(".tabs button[data-cat]").forEach((b) => { b.onclick = () => { cat = b.dataset.cat; if (cat) setNewKind(cat); showCatalog(); }; });
 $("cq").oninput = showCatalog;
 function facts(x) {
@@ -1648,7 +1804,7 @@ function setNewKind(k) {
   $("np-title").innerHTML = "New preset <span class=\"kind " + k + "\">" + (image ? "Image" : "Video") + "</span>";
   $("np-add").textContent = image ? "Add image preset" : "Add video preset";
   $("np-prompt").placeholder = image ? "Paste an image prompt: what to draw, or what to change in a reference picture." : "Paste a video prompt: what happens, what the camera does, what it sounds like.";
-  $("np-msg").textContent = NP_HINT; $("np-steps").placeholder = prefs[k + "_steps"]; $("np-negative").placeholder = prefs[k + "_negative"] ? "empty uses the one in Settings" : "";
+  $("np-length-field").hidden = image; $("np-msg").textContent = NP_HINT; $("np-steps").placeholder = prefs[k + "_steps"]; $("np-negative").placeholder = prefs[k + "_negative"] ? "empty uses the one in Settings" : "";
 }
 document.querySelectorAll(".tabs button[data-new]").forEach((b) => { b.onclick = () => setNewKind(b.dataset.new); });
 $("np-add").onclick = async () => {
@@ -1658,6 +1814,7 @@ $("np-add").onclick = async () => {
   const steps = $("np-steps").value.trim(), seed = $("np-seed").value.trim();
   if (seed && !/^\d+$/.test(seed)) { say("The seed must be a whole number, or empty for a random one."); $("np-seed").focus(); return; }
   const params = { prompt, negative: $("np-negative").value || prefs[newKind + "_negative"], steps: steps ? +steps : prefs[newKind + "_steps"], seed: seed ? +seed : -1 };
+  if (newKind === "video") params.seconds = +$("np-seconds").value;
   $("np-add").disabled = true;
   let r = null, d = "Could not reach the rig.";
   try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, description: $("np-desc").value, params }) });
@@ -1665,11 +1822,13 @@ $("np-add").onclick = async () => {
   $("np-add").disabled = false;
   if (!r || !r.ok) return say(d);
   for (const f of ["name", "desc", "prompt", "negative", "steps", "seed"]) $("np-" + f).value = "";
+  $("np-seconds").value = "15";
   await loadPresets(); showCatalog(); say("Added “" + name + "” as " + (newKind === "image" ? "an image" : "a video") + " preset. Ready for the next one."); $("np-name").focus();
 };
 function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
 let pdDirty = false;                                           // typed into since it was filled: a late reload must not undo it
 $("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version") pdDirty = true; });
+$("pd-body").addEventListener("change", (e) => { if (e.target.id === "pd-seconds") pdDirty = true; });
 // A preset is its latest version everywhere. Only here, on its own page, can the earlier
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
@@ -1702,9 +1861,14 @@ function showPreset() {
   $("pd-when").textContent = (latest.made || 0) + " made in all · first saved " + new Date(latest.created * 1000).toLocaleDateString() + (latest.updated - latest.created > 60 ? " · last changed " + ago(latest.updated) : "");
   // An earlier version is for reading: it cannot be edited, only made the latest again.
   for (const f of PD_FIELDS) $(f).readOnly = !!old;
+  $("pd-length-field").hidden = latest.kind !== "video"; $("pd-seconds").disabled = !!old;
   $("pd-old").hidden = !old; $("pd-use").hidden = !!old; $("pd-restore").hidden = !old; $("pd-save").hidden = !!old;
   if (old) $("pd-old").textContent = "This is version " + pdVer + " of " + pdFull.version + ", kept for reference. The catalog and the Create page always use the latest.";
   if (pdDirty) return;
+  if (latest.kind === "video") {                               // the usual lengths, and this preset's own when it is none of them
+    const secs = +one.params.seconds || 5, all = [...new Set([3, 5, 8, 10, 15, secs])].sort((a, b) => a - b);
+    $("pd-seconds").innerHTML = all.map((v) => '<option value="' + v + '"' + (v === secs ? " selected" : "") + ">" + v + " s</option>").join("");
+  }
   $("pd-desc").value = one.description || ""; $("pd-steps").value = one.params.steps; $("pd-seed").value = one.params.seed >= 0 ? one.params.seed : "";
   $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt || ""; $("pd-negative").value = one.params.negative || "";
   $("pd-del").dataset.sure = ""; $("pd-del").textContent = "Delete";
@@ -1729,7 +1893,7 @@ $("pd-save").onclick = () => {
   const name = $("pd-name").value.trim(); if (!name) return pdMsg("The preset needs a name.");
   const seed = $("pd-seed").value.trim(); if (seed && !/^\d+$/.test(seed)) return pdMsg("The seed must be a whole number, or empty for a random one.");
   const steps = +$("pd-steps").value || one.params.steps;
-  putPreset({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }) },
+  putPreset({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }, one.kind === "video" ? { seconds: +$("pd-seconds").value } : {}) },
     (v, changed) => changed ? "Saved as version " + v + ". The one it replaced is kept under Version." : "Nothing changed, so no new version.");
 };
 $("pd-del").onclick = async () => {
@@ -2055,7 +2219,7 @@ setFeed(feed);
 loadSettings().then(loadConfig).then(() => loadPresets()).then(route);
 setInterval(() => { if (view !== "settings") loadSettings(); }, 60000);   // a change made on another device arrives within a minute
 loadStats(); setInterval(loadStats, 30000);
-setInterval(loadConfig, 15000);
+setInterval(loadConfig, 15000); loadRig();
 </script>
 </body>
 </html>
