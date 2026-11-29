@@ -54,6 +54,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from video import enhance as en
 from video import image as im
 from video import workflow as wf  # noqa: E402
 
@@ -89,6 +90,21 @@ class Settings:
         self.image_text_encoder = _env("BEAST_IMAGE_TEXT_ENCODER", "qwen3vl_8b_bf16.safetensors")
         self.image_vae = _env("BEAST_IMAGE_VAE", "qwen_image_2.1_vae_bf16.safetensors")
         self.image_turbo = _env("BEAST_IMAGE_TURBO_LORA", "chatrlabs-omni-turbo-8step-fp32.safetensors")
+        # Enhancement: LTX-2.5 with CQdesign's enhancer LoRAs, run over a finished result.
+        # The base is ChrisColeTech's uncensored v1.1 build, which has a distilled
+        # LoRA merged in: no second one is stacked on it (BEAST_ENHANCE_DISTILL_LORA
+        # names one for a base that needs it, such as Lightricks' own dev model
+        # with ltx-2.5-22b-distilled-lora-450-bf16.safetensors).
+        self.enhance_model = _env("BEAST_ENHANCE_MODEL", "ltx25_uncensored_v1.1-fp8_scaled.safetensors")
+        self.enhance_text_encoder = _env("BEAST_ENHANCE_TEXT_ENCODER",
+                                         "gemma4_12b_ltx25_uncensored-int8.safetensors")
+        # The enhancer's author: this VAE, or pictures come out over-sharpened.
+        self.enhance_vae = _env("BEAST_ENHANCE_VAE", "ltx-2.5-video-vae-conv-bf16.safetensors")
+        self.enhance_distill = _env("BEAST_ENHANCE_DISTILL_LORA", "")
+        self.enhance_lora_video = _env("BEAST_ENHANCE_LORA_VIDEO",
+                                       "ltx2.5-CQ-enhancer-lora-V2.safetensors")
+        self.enhance_lora_image = _env("BEAST_ENHANCE_LORA_IMAGE",
+                                       "ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors")
         # The engine's own input and output folders, when it runs on this host
         # (scripts/video.sh sets both). The engine keeps a copy of every picture
         # it is handed and every clip it writes, and has no call to delete one.
@@ -114,6 +130,7 @@ def usable_model(name: str) -> bool:
     low = name.lower()
     return ("/" not in name and "\\" not in name and low.endswith(".safetensors")
             and not any(w in low for w in ("lora", "corrector", "ref2va"))
+            and not low.startswith("ltx")              # the enhancer's base model (video/enhance.py)
             and not _is_image_model(low))
 
 
@@ -178,6 +195,13 @@ class Engine:
     def image_parts(self) -> dict:
         """Which of the image mode's other files the engine can see."""
         return {"text_encoders": self.choices("CLIPLoader", "clip_name"),
+                "vaes": self.choices("VAELoader", "vae_name"),
+                "loras": self.choices("LoraLoaderModelOnly", "lora_name")}
+
+    def enhance_parts(self) -> dict:
+        """The files the engine can see that an enhancement needs."""
+        return {"models": self.choices("UNETLoader", "unet_name"),
+                "text_encoders": self.choices("CLIPLoader", "clip_name"),
                 "vaes": self.choices("VAELoader", "vae_name"),
                 "loras": self.choices("LoraLoaderModelOnly", "lora_name")}
 
@@ -411,13 +435,16 @@ class Store:
             return [dict(j) for j in sorted(self.jobs.values(), reverse=True,
                                             key=lambda j: (_num(j.get("created")) or 0.0, j["id"]))]
 
-    def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0) -> list[dict]:
+    def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0,
+             enhancements: bool = False) -> list[dict]:
         """Jobs of one kind ("" for both), made with one preset ("" for any),
         whose prompt or negative prompt holds every word of q, in any order and
         any case. Newest first."""
         words = q.lower().split()
         out = []
         for job in self.all():
+            if job.get("enhances") and not enhancements:
+                continue                           # shown on the original's card, not as a result
             if kind and job_kind(job) != kind:
                 continue
             if preset and job.get("preset") != preset:
@@ -591,7 +618,7 @@ def public(job: dict) -> dict:
     """What the page sees of a job."""
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
-                                    "has_last", "bytes", "preset", "preset_version")}
+                                    "has_last", "bytes", "preset", "preset_version", "enhances")}
     out["kind"] = job_kind(job)
     for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
@@ -715,14 +742,24 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     timed = {}                                      # id -> the settings and time of a finished job
     last = 0.0
     recent = 0
+    enhanced = {k: {"n": 0, "bytes": 0, "times": {}} for k in kinds}
     for j in jobs:
         k, p = job_kind(j), j["params"]
         size = store.size(j)
         storage[k]["made"] += size["made"]
         storage[k]["rest"] += size["rest"]
+        t = _num(j.get("seconds_taken"))
+        if j.get("enhances"):
+            # An enhanced version of a result: its bytes count toward its kind,
+            # but it is not a result of its own, and its time is another model's.
+            enhanced[k]["bytes"] += size["made"] + size["rest"]
+            if j["status"] == "done" and t is not None and t > 0:
+                enhanced[k]["n"] += 1
+                f = _num(p.get("frames")) if k == "video" else None
+                enhanced[k]["times"].setdefault(int(f) if f and f > 0 else None, []).append(t)
+            continue
         storage[k]["jobs"] += 1
         counts[k][j["status"]] = counts[k].get(j["status"], 0) + 1
-        t = _num(j.get("seconds_taken"))
         if j["status"] != "done" or t is None or t <= 0:
             continue
         steps, frames = _num(p.get("steps")), _num(p.get("frames")) if k == "video" else None
@@ -824,6 +861,12 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         "images": rows("image"),
         "videos": rows("video"),
         "switch": {k: switch_cost(k) for k in kinds},
+        "enhanced": {k: {"n": enhanced[k]["n"], "bytes": enhanced[k]["bytes"],
+                         "rows": sorted((dict(_spread(times), frames=f,
+                                              seconds=round(f / wf.FPS, 1) if f else None)
+                                         for f, times in enhanced[k]["times"].items()),
+                                        key=lambda r: r["frames"] or 0)}
+                     for k in kinds},
         "models": sorted(({"kind": k, "model": m, **_spread(t)} for (k, m), t in models.items()),
                          key=lambda r: (r["kind"], -r["n"])),
         "presets": [{"id": pid, "name": names[pid], "n": n} for pid, n in top if pid in names][:8],
@@ -851,7 +894,7 @@ class Worker(threading.Thread):
         """
         one = re.escape(job_id) if job_id else JOB_ID_SHAPE
         gone = 0
-        for root, shape in ((self.cfg.engine_input, rf"^beast-video-{one}-(first|last)\.\w+$"),
+        for root, shape in ((self.cfg.engine_input, rf"^beast-video-{one}-(first|last|source)\.\w+$"),
                             (self.cfg.engine_output and os.path.join(self.cfg.engine_output, "beast-video"),
                              rf"^{one}_\d+_\.\w+$")):
             if not root or not os.path.isdir(root):
@@ -900,6 +943,19 @@ class Worker(threading.Thread):
             self.cancel.discard(job["id"])
             self.running = None
 
+    def _enhance_graph(self, job: dict, image: bool) -> dict:
+        """The graph that enhances the original's file (agents/video/enhance.py)."""
+        jid = job["id"]
+        src = self.store.dir(job["enhances"]) / ("image.png" if image else "clip.mp4")
+        if not src.is_file():
+            raise EngineError("the original is gone, so there is nothing to enhance")
+        name = self.engine.upload_image(src, f"beast-video-{jid}-source{src.suffix}")
+        return en.build("image" if image else "video", name, job["params"],
+                        model=self.cfg.enhance_model, text_encoder=self.cfg.enhance_text_encoder,
+                        vae=self.cfg.enhance_vae, distill_lora=self.cfg.enhance_distill,
+                        lora=self.cfg.enhance_lora_image if image else self.cfg.enhance_lora_video,
+                        fps=float(wf.FPS), prefix=f"beast-video/{jid}")
+
     def _fail(self, jid: str, why: str) -> None:
         """Mark a job failed. When even that cannot be written (a full drive),
         mark it in memory, so the queue moves on and does not take it again."""
@@ -923,24 +979,28 @@ class Worker(threading.Thread):
             return                                  # deleted or stopped while it waited
         if self.engine.alive() is None:
             raise EngineError("the video engine is not running on the rig (scripts/video.sh up)")
-        params = dict(job["params"])
-        first = last = None
-        for key, attr in (("first", "has_first"), ("last", "has_last")):
-            if job.get(attr):
-                src = next(d.glob(f"{key}.*"), None)
-                if src is None:
-                    raise EngineError(f"the {key} frame is missing from the job folder")
-                name = self.engine.upload_image(src, f"beast-video-{jid}-{src.name}")
-                first, last = (name, last) if key == "first" else (first, name)
         image = job_kind(job) == "image"
-        if image:
-            graph = im.build(params, text_encoder=self.cfg.image_text_encoder,
-                             vae=self.cfg.image_vae, turbo_lora=self.cfg.image_turbo,
-                             refs=[n for n in (first, last) if n], prefix=f"beast-video/{jid}")
+        if job.get("enhances"):
+            graph = self._enhance_graph(job, image)
         else:
-            graph = wf.build(params, text_encoder=self.cfg.text_encoder,
-                             video_vae=self.cfg.video_vae, audio_vae=self.cfg.audio_vae,
-                             first_frame=first, last_frame=last, prefix=f"beast-video/{jid}")
+            params = dict(job["params"])
+            first = last = None
+            for key, attr in (("first", "has_first"), ("last", "has_last")):
+                if job.get(attr):
+                    src = next(d.glob(f"{key}.*"), None)
+                    if src is None:
+                        raise EngineError(f"the {key} frame is missing from the job folder")
+                    name = self.engine.upload_image(src, f"beast-video-{jid}-{src.name}")
+                    first, last = (name, last) if key == "first" else (first, name)
+            image = job_kind(job) == "image"
+            if image:
+                graph = im.build(params, text_encoder=self.cfg.image_text_encoder,
+                                 vae=self.cfg.image_vae, turbo_lora=self.cfg.image_turbo,
+                                 refs=[n for n in (first, last) if n], prefix=f"beast-video/{jid}")
+            else:
+                graph = wf.build(params, text_encoder=self.cfg.text_encoder,
+                                 video_vae=self.cfg.video_vae, audio_vae=self.cfg.audio_vae,
+                                 first_frame=first, last_frame=last, prefix=f"beast-video/{jid}")
         client_id = secrets.token_hex(8)
         stream = self.engine.progress_stream(client_id)
         try:
@@ -978,6 +1038,10 @@ class Worker(threading.Thread):
               "save": "writing the clip",
               # beast-image's graph (agents/video/image.py); "save" is relabelled below
               "lora": "loading the model", "cache": "loading the model",
+              # an enhancement's graph (agents/video/enhance.py)
+              "distill": "loading the model", "src": "reading the original",
+              "pixels": "reading the original", "fit": "reading the original",
+              "guide": "reading the original", "crop": "decoding the frames",
               "ref1": "reading the pictures", "ref2": "reading the pictures",
               "decode": "decoding the picture"}
 
@@ -1109,7 +1173,31 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                     "samplers": im.SAMPLERS, "schedulers": im.SCHEDULERS,
                     "limits": {"size_step": im.SIZE_STEP, "min_side": im.MIN_SIDE,
                                "max_side": im.MAX_SIDE, "max_pixels": im.MAX_PIXELS,
-                               "fit_pixels": im.FIT_PIXELS, "max_refs": im.MAX_REFS}}}
+                               "fit_pixels": im.FIT_PIXELS, "max_refs": im.MAX_REFS}},
+                "enhance": enhance_state()}
+
+    def enhance_state() -> dict:
+        """Whether a clip and a picture can be enhanced, and what is missing if not."""
+        parts = getattr(engine, "enhance_parts", None)
+        have = parts() if parts else None
+        if not have:
+            return {k: {"ready": False, "missing": ["the enhancer's files"]} for k in ("video", "image")}
+        need = [("models", cfg.enhance_model), ("text_encoders", cfg.enhance_text_encoder),
+                ("vaes", cfg.enhance_vae), ("loras", cfg.enhance_distill)]
+        out = {}
+        for kind, lora in (("video", cfg.enhance_lora_video), ("image", cfg.enhance_lora_image)):
+            missing = [name for where, name in need + [("loras", lora)]
+                       if name and name not in have[where]]
+            out[kind] = {"ready": not missing, "missing": missing}
+        return out
+
+    def with_enhanced(found: list[dict], every: list[dict]) -> list[dict]:
+        """Each job as the page sees it, carrying its enhancements, newest first."""
+        kids: dict[str, list[dict]] = {}
+        for j in every:                                        # newest first
+            if j.get("enhances"):
+                kids.setdefault(j["enhances"], []).append(public(j))
+        return [dict(public(j), enhanced=kids.get(j["id"], [])) for j in found]
 
     def image_state() -> tuple[list[str], dict]:
         """The image denoisers on the rig, and what else the mode needs."""
@@ -1217,8 +1305,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         every = store.all()
         if preset and not PRESET_ID_RE.match(preset):
             raise HTTPException(400, "no such preset")
-        found = (store.find(kind, q[:200], preset, version if preset else 0)
-                 if kind or preset or q.strip() else every)
+        found = store.find(kind, q[:200], preset, version if preset else 0)
         total = len(found)
         limit = max(0, min(limit, 200))
         offset = max(0, offset)
@@ -1230,8 +1317,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             offset = 0
         counts = {"video": 0, "image": 0}
         for j in every:
-            counts[job_kind(j)] += 1
-        return {"jobs": [public(j) for j in found], "total": total, "offset": offset,
+            if not j.get("enhances"):
+                counts[job_kind(j)] += 1
+        return {"jobs": with_enhanced(found, every), "total": total, "offset": offset,
                 "limit": limit, "counts": counts,
                 "waiting": sum(1 for j in every if j.get("status") == "queued"),
                 "active": sum(1 for j in every if j.get("status") in ("queued", "running"))}
@@ -1374,7 +1462,46 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         j = store.load(job_id)
         if j is None:
             raise HTTPException(404, "no such job")
-        return public(j)
+        return with_enhanced([j], store.all())[0]
+
+    @app.post("/api/jobs/{job_id}/enhance")
+    def enhance(job_id: str):
+        """Queue an enhanced version of a finished clip or picture. The original
+        is not touched: the enhancement is a job of its own that points at it."""
+        src = store.load(job_id)
+        if src is None:
+            raise HTTPException(404, "no such job")
+        if src.get("enhances"):
+            raise HTTPException(400, "this is already an enhancement; enhance its original")
+        if src["status"] != "done":
+            raise HTTPException(409, "only a finished result can be enhanced")
+        kind = job_kind(src)
+        state = enhance_state()[kind]
+        if not state["ready"] and engine.alive() is not None:
+            raise HTTPException(503, "enhancement is not set up on the rig: missing "
+                                     + ", ".join(state["missing"]))
+        every = store.all()
+        if any(j.get("enhances") == job_id and j.get("status") in ("queued", "running") for j in every):
+            raise HTTPException(409, "an enhancement of this is already on its way")
+        if sum(1 for j in every if j.get("status") == "queued") >= MAX_QUEUED:
+            raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
+        p = src["params"]
+        w, h, frames = _num(p.get("width")), _num(p.get("height")), _num(p.get("frames"))
+        if not w or not h or (kind == "video" and not frames):
+            raise HTTPException(400, "this result's record does not say its size, so it cannot be enhanced")
+        width, height = en.target_size(kind, int(w), int(h))
+        params = {"enhance": True, "prompt": str(p.get("prompt") or ""), "negative": "",
+                  "width": width, "height": height, "source_width": int(w), "source_height": int(h),
+                  "steps": en.STEPS, "cfg": 1.0, "sampler": en.SAMPLER, "scheduler": "manual",
+                  "seed": random.SystemRandom().randrange(0, 2 ** 48), "model": cfg.enhance_model}
+        if kind == "video":
+            params["frames"] = int(frames)
+        job = {"id": new_job_id(), "kind": kind, "status": "queued", "enhances": job_id,
+               "params": params, "created": time.time(), "has_first": False, "has_last": False,
+               "progress": 0.0}
+        store.save(job)
+        worker.wake.set()
+        return JSONResponse(public(job), status_code=201)
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str):
@@ -1421,7 +1548,13 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.delete("/api/jobs/{job_id}")
     def delete(job_id: str):
+        kids = [j for j in store.all() if j.get("enhances") == job_id]
+        if any(j.get("status") == "running" for j in kids):
+            raise HTTPException(409, "its enhancement is rendering; stop that first")
         did = store.delete_unless_running(job_id)
+        if did == "deleted":
+            for j in kids:                             # an enhancement has no life without its original
+                store.delete_unless_running(j["id"])
         if did == "missing":
             raise HTTPException(404, "no such job")
         if did == "running":

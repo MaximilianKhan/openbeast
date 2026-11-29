@@ -217,6 +217,13 @@ body { padding-bottom: 72px; }
 .fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
+/* Original or enhanced, under the picture; and an enhancement on its way. */
+.vers { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-top: 10px; }
+.vers .tabs button { padding: 4px 12px; font-size: 12.5px; }
+.vers .danger { margin-left: auto; padding: 3px 10px; font-size: 12px; border-radius: 99px; }
+.ebox { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--sunk); }
+.eline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.eline button { flex: none; border-radius: 99px; padding: 3px 12px; font-size: 12.5px; }
 /* The content page: the feed alone, as a gallery. Each card stands upright, picture over words. */
 #work.solo { grid-template-columns: minmax(0, 1fr); }
 #work.solo #jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
@@ -276,6 +283,7 @@ html { -webkit-text-size-adjust: 100%; }
   .setbar { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
   .rng { width: 96px; }
+  .vers .tabs button { min-height: 36px; padding: 4px 14px; font-size: 14px; } .vers .danger, .eline button { min-height: 36px; padding: 5px 12px; font-size: 13px; }
   .days { gap: 3px; } .days .lab { white-space: nowrap; } .days.many .d:nth-last-child(even) .lab { visibility: hidden; }
   .pcard .clamp { height: auto; } .pcard .desc:empty, .pcard .neg:empty { display: none; }
   .state { min-width: 0; padding: 5px 12px 5px 10px; } .state #state { overflow: hidden; text-overflow: ellipsis; }
@@ -541,6 +549,7 @@ html { -webkit-text-size-adjust: 100%; }
   <section class="panel"><h2>Storage</h2><div id="mx-storage"></div></section>
   <section class="panel"><h2>Images: time to finish, by steps</h2><div class="tablewrap" id="mx-images"></div></section>
   <section class="panel"><h2>Videos: time to finish, by length and steps</h2><div class="tablewrap" id="mx-videos"></div></section>
+  <section class="panel" id="mx-enh-panel" hidden><h2>Enhancements: time to finish</h2><div class="tablewrap" id="mx-enh"></div></section>
   <div class="hint" id="mx-note"></div>
   <div class="mxgrid">
     <section class="panel"><h2>Finished per day</h2><div id="mx-days"></div></section>
@@ -910,20 +919,44 @@ function moveHtml(j) {
     others.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") +
     (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
+// A result may have enhanced versions (LTX-2.5 with the CQ enhancer): jobs of their own that point
+// at it. The original is never replaced; a card shows one or the other, and remembers which.
+const showEnh = new Map();
+let lastPsig = "";
+function enh(j) {
+  const kids = j.enhanced || [];
+  const done = kids.find((k) => k.status === "done"), live = kids.find((k) => k.status === "queued" || k.status === "running");
+  const bad = kids[0] && (kids[0].status === "failed" || kids[0].status === "cancelled") ? kids[0] : null;   // only when it is the latest try
+  return { done, live, bad, on: !!(done && showEnh.get(j.id)) };
+}
+function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind === "image" ? x.image : x.video; }
+function canEnhance(j) { const st = cfg && cfg.enhance && cfg.enhance[j.kind === "image" ? "image" : "video"]; return !!(st && st.ready); }
+function cardState(j, psig) {
+  return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
+    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) ? 1 : 0) + "|" + (canEnhance(j) ? 1 : 0);
+}
+function enhWords(k) { return k.status === "queued" ? "Enhancement waiting its turn" : "Enhancing · " + (k.phase || "working") + (k.started ? " · " + dur(Date.now() / 1000 - k.started) : ""); }
 function jobHtml(j) {
-  const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", out = image ? j.image : j.video;
+  const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", e = enh(j), out = j.status === "done" ? shownFile(j) : "";
   let left;
   if (j.status === "done" && image) left = '<a href="' + esc(out) + '" target="_blank" rel="noopener"><img class="out" alt="the picture" src="' + esc(out) + '"></a>';
   else if (j.status === "done") left = '<video controls ' + (prefs.loop_clips ? "loop " : "") + 'preload="metadata" playsinline src="' + esc(out) + '#t=0.1"></video>';
   else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first">'
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
+  if (e.done) left += '<div class="vers"><span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="0" aria-selected="' + !e.on + '">Original</button>' +
+    '<button type="button" role="tab" data-act="ver" data-v="1" aria-selected="' + e.on + '">Enhanced</button></span><span class="when">' +
+    (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" +
+    (e.on ? '<button class="small danger" data-act="edel" title="Delete the enhanced version. The original stays">Remove</button>' : "") + "</div>";
   let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" +
     '<span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
     (!live || j.status === "queued" ? '<button class="small danger" data-act="delete" title="Delete this result and its files">Delete</button>' : "") + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
+  if (e.live) h += '<div class="ebox"><div class="eline"><span class="when ewords">' + enhWords(e.live) + '</span><button class="small" data-act="estop">Stop</button></div>' +
+    (e.live.status === "running" ? '<div class="bar ebar"><i style="width:' + Math.round((e.live.progress || 0) * 100) + '%"></i></div>' : "") + "</div>";
+  else if (e.bad) h += '<div class="msg bad eline"><span>' + (e.bad.status === "cancelled" ? "The enhancement was stopped." : "The enhancement failed: " + esc(e.bad.error || "no reason given")) + '</span><button class="small" data-act="edismiss">Dismiss</button></div>';
   const neg = (p.negative || "").trim();
   h += '<div class="plabel">Prompt</div><div class="prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
   if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt">' + esc(neg) + "</div>";
@@ -935,6 +968,7 @@ function jobHtml(j) {
     (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
+  if (j.status === "done" && !e.live && canEnhance(j)) h += '<button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger). The original stays, and you can switch between the two">' + (e.done ? "Enhance again" : "Enhance") + "</button>";
   h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
   return h + "</div></div></div>";
 }
@@ -985,7 +1019,7 @@ async function refresh() {
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
-  const sig = JSON.stringify([view, openPreset, pdVer, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error])]);
+  const sig = JSON.stringify([view, openPreset, pdVer, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error, (j.enhanced || []).map((k) => [k.id, k.status, k.progress, k.phase])]), cfg && cfg.enhance]);
   const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
@@ -994,9 +1028,15 @@ async function refresh() {
     let prev = null;
     const psig = presets.map((x) => x.id + x.kind + x.name).join();
     for (const j of jobs) {
-      const old = have.get(j.id), state = j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig;
+      const old = have.get(j.id), state = cardState(j, psig), el = enh(j).live;
       let node = old;
-      if (old && old.dataset.state === state && j.status === "running") {
+      if (old && old.dataset.state === state && el) {
+        // An enhancement further along: its bar and words, nothing else. The clip on the card may be playing.
+        const bar = old.querySelector(".ebar i"), words = old.querySelector(".ewords");
+        if (bar) bar.style.width = Math.round((el.progress || 0) * 100) + "%";
+        if (words) words.textContent = enhWords(el);
+        old._job = j;
+      } else if (old && old.dataset.state === state && j.status === "running") {
         // Same card, further along: move the bar and the words, leave an opened prompt, a selection and focus alone.
         const bar = old.querySelector(".bar i"), words = old.querySelector(".bar + .when");
         if (bar) bar.style.width = Math.round((j.progress || 0) * 100) + "%";
@@ -1010,6 +1050,7 @@ async function refresh() {
       have.delete(j.id); prev = node;
     }
     for (const gone of have.values()) gone.remove();
+    lastPsig = psig;
     box.querySelectorAll(".age").forEach((n) => { const t = ago(+n.dataset.t); if (n.textContent !== t) n.textContent = t; });
     if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
@@ -1053,9 +1094,31 @@ $("jobs").onclick = async (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) { const long = e.target.closest(".prompt"); if (long && !String(getSelection())) long.classList.toggle("open"); return; }
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
+  if (act === "ver") {
+    // Original or enhanced, in place: a clip keeps its position and goes on playing.
+    const v = card.querySelector("video"), at = v ? v.currentTime : 0, playing = v && !v.paused;
+    showEnh.set(id, btn.dataset.v === "1");
+    const t = document.createElement("div"); t.innerHTML = jobHtml(card._job);
+    const node = t.firstChild; node._job = card._job; node.dataset.state = cardState(card._job, lastPsig); card.replaceWith(node);
+    const nv = node.querySelector("video");
+    if (nv && at > 0.15) nv.addEventListener("loadedmetadata", () => { nv.currentTime = Math.min(at, nv.duration || at); if (playing) nv.play().catch(() => {}); }, { once: true });
+    const again = node.querySelector('[data-act="ver"][data-v="' + btn.dataset.v + '"]'); if (again) again.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "enhance" || act === "estop" || act === "edel" || act === "edismiss") {
+    const e = enh(card._job), kid = act === "estop" ? e.live : act === "edel" ? e.done : e.bad;
+    if (act === "edel" && prefs.confirm_delete && btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Remove for good?"; setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Remove"; }, 4000); return; }
+    if (act !== "enhance" && !kid) return;
+    btn.disabled = true;
+    const why = act === "enhance" ? await ask("api/jobs/" + id + "/enhance", "POST") : act === "estop" ? await ask("api/jobs/" + kid.id + "/cancel", "POST") : await ask("api/jobs/" + kid.id, "DELETE");
+    if (why) { btn.disabled = false; return cardNote(card, why); }
+    if (act === "edel") showEnh.delete(id);
+    known = ""; refresh();
+    return;
+  }
   if (act === "share") {
     // The phone's own sheet: save to Photos, AirDrop, Messages. A browser that refuses the file downloads it.
-    const job = card._job, image = job.kind === "image", url = image ? job.image : job.video;
+    const job = card._job, image = job.kind === "image", url = shownFile(job);
     btn.disabled = true;
     let f = btn._file;
     try {
@@ -1077,7 +1140,7 @@ $("jobs").onclick = async (e) => {
     const job = card._job, p = job.params, to = act === "edit" ? "image" : "video";
     btn.disabled = true;
     let file;
-    try { file = await pictureFrom(job.image, "beast-image-" + id + ".png"); }
+    try { file = await pictureFrom(shownFile(job), "beast-image-" + id + ".png"); }    // the version on show
     catch (_) { btn.disabled = false; showError("Could not read that picture from the rig."); return; }
     btn.disabled = false;
     if (to !== mode) showMode(to);
@@ -1380,12 +1443,17 @@ function showStats() {
     tile("Wait in the queue", x.wait ? secs(x.wait.mean) : "–", x.wait ? "median " + secs(x.wait.median) + " · longest " + secs(x.wait.max) : "") +
     tile("Last 24 hours", x.last_24h, x.last_finished ? "last one " + ago(x.last_finished) : "nothing finished yet") +
     tile("Per result", done ? size(st.made / done) : "–", [ci.total && "image " + size(st.image / ci.total), cv.total && "video " + size(st.video / cv.total)].filter(Boolean).join(" · ")) +
+    tile("Enhanced", x.enhanced ? x.enhanced.image.n + x.enhanced.video.n : 0, x.enhanced ? x.enhanced.image.n + " images · " + x.enhanced.video.n + " videos · " + size(x.enhanced.image.bytes + x.enhanced.video.bytes) : "") +
     tile("After a model switch", cost.length ? cost[0].replace(/^\w+ /, "") : "–", cost.length ? cost.join(" · ") + " against the same settings without one" : "not enough jobs to tell yet");
   const other = st.rest, tot = st.bytes || 1, vm = st.video, im = st.image;
   $("mx-storage").innerHTML = '<div class="split"><i class="v" style="width:' + (100 * vm / tot) + '%"></i><i class="i" style="width:' + (100 * im / tot) + '%"></i></div>' +
     '<div class="legend"><span><i class="sw v"></i>Videos <b>' + size(vm) + "</b> · " + (cv.total || 0) + " jobs · " + (100 * vm / tot).toFixed(0) + '%</span><span><i class="sw i"></i>Images <b>' + size(im) + "</b> · " + (ci.total || 0) + " jobs · " + (100 * im / tot).toFixed(0) + "%</span>" +
     '<span><i class="sw o"></i>of which starting pictures and records <b>' + size(other) + "</b></span>" + (st.disk ? "<span>Drive <b>" + size(st.disk.free) + "</b> free of " + size(st.disk.total) + "</span>" : "") + "</div>";
   $("mx-images").innerHTML = timeTable(x.images, true); $("mx-videos").innerHTML = timeTable(x.videos, false);
+  const er = x.enhanced ? [...x.enhanced.image.rows.map((r) => Object.assign({ what: "Image" }, r)), ...x.enhanced.video.rows.map((r) => Object.assign({ what: "Video, " + (r.seconds == null ? "?" : Math.round(r.seconds) + " s") }, r))] : [];
+  $("mx-enh-panel").hidden = !er.length;
+  $("mx-enh").innerHTML = er.length ? '<table class="mx"><thead><tr><th>Original</th><th>Jobs</th><th>Mean</th><th>Std dev</th><th>Variance</th><th>Fastest</th><th>Median</th><th>Slowest</th></tr></thead><tbody>' +
+    er.map((r) => "<tr><td>" + r.what + "</td><td>" + r.n + '</td><td class="strong">' + secs(r.mean) + "</td><td>" + (r.sd == null ? "–" : "± " + secs(r.sd)) + '</td><td class="dim">' + (r.variance == null ? "–" : r.variance.toFixed(1) + " s²") + "</td><td>" + secs(r.min) + "</td><td>" + secs(r.median) + "</td><td>" + secs(r.max) + "</td></tr>").join("") + "</tbody></table>" : "";
   $("mx-note").textContent = "A job's time runs from the moment the rig takes it to the finished file, so the first job after switching between images and videos includes loading the model. That is why a group's slowest run can sit far from its median. Variance and standard deviation need two jobs.";
   const top = Math.max(1, ...x.days.map((d) => d.video + d.image));
   $("mx-days").innerHTML = x.days.length ? '<div class="days' + (x.days.length > 7 ? " many" : "") + '">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);

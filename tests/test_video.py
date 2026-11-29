@@ -1116,3 +1116,141 @@ def test_the_picture_boxes_still_open_the_picker():
     click that opens the file picker: no picture could be chosen (2026-11-29)."""
     page = (REPO / "agents" / "video" / "page.html").read_text()
     assert 'if (e.target !== input && !e.target.closest(".drop")) e.preventDefault();' in page
+
+
+# -- enhancement: LTX-2.5 with the CQ enhancer LoRAs, over a finished result ----
+
+from video import enhance as en  # noqa: E402
+
+ENH = {"models": ["ltx25_uncensored_v1.1-fp8_scaled.safetensors"],
+       "text_encoders": ["gemma4_12b_ltx25_uncensored-int8.safetensors"],
+       "vaes": ["ltx-2.5-video-vae-conv-bf16.safetensors"],
+       "loras": ["some-other.safetensors", "ltx2.5-CQ-enhancer-lora-V2.safetensors",
+                 "ltx2.5-CQ-enhancer-lora-for-images-rank128.safetensors"]}
+
+
+def _with_enhancer(engine, parts=ENH):
+    engine.enhance_parts = lambda: parts
+    return engine
+
+
+@pytest.mark.parametrize("kind,size,want", [
+    ("video", (672, 384), (1344, 768)), ("video", (960, 544), (1184, 672)), ("video", (1344, 768), (1344, 768)),
+    ("video", (384, 672), (768, 1344)), ("video", (640, 640), (704, 704)), ("video", (544, 960), (672, 1184)),
+    ("image", (1328, 1328), (1920, 1920)), ("image", (1664, 928), (1952, 1088)), ("image", (832, 1088), (1472, 1920)),
+])
+def test_an_enhancement_keeps_the_shape_and_never_shrinks(kind, size, want):
+    w, h = en.target_size(kind, *size)
+    assert (w, h) == want
+    assert w % 32 == 0 and h % 32 == 0 and w >= size[0] and h >= size[1]
+    assert abs((w / h) / (size[0] / size[1]) - 1) < 0.03
+
+
+def test_the_enhancement_graph_feeds_the_original_in_frame_for_frame():
+    names = dict(model="m", text_encoder="t", vae="v", distill_lora="d", lora="l")
+    g = en.build("video", "src.mp4", {"width": 1344, "height": 768, "frames": 124, "seed": 7}, **names)
+    assert en.model_frames(124) == 129 and g["latent"]["inputs"]["length"] == 129
+    assert g["hold"]["inputs"]["amount"] == 5 and g["held"]["inputs"]["batch_index"] == 123
+    assert g["guide"]["inputs"]["image"] == ["padded", 0] and g["cut"]["inputs"]["length"] == 124
+    assert g["guide"]["inputs"]["iclora_parameters"] == ["icp", 0] and g["icp"]["inputs"]["iclora_model"] == ["lora", 0]
+    assert g["video"]["inputs"] == {"images": ["cut", 0], "audio": ["pixels", 1], "fps": 24.0}   # its own sound, its own rate
+    assert g["cond"]["inputs"]["frame_rate"] == 30.0 and g["pos"]["inputs"]["text"] == ""
+    assert (g["distill"]["inputs"]["strength_model"], g["lora"]["inputs"]["strength_model"]) == (0.5, 1.0)
+    assert g["lora"]["inputs"]["model"] == ["distill", 0]
+    merged = en.build("video", "src.mp4", {"width": 1344, "height": 768, "frames": 124, "seed": 7},
+                      model="m", text_encoder="t", vae="v", lora="l")           # a base with the distilled LoRA merged in
+    assert "distill" not in merged and merged["lora"]["inputs"]["model"] == ["unet", 0]
+    assert g["sigmas"]["inputs"]["sigmas"].count(",") == en.STEPS and g["guider"]["inputs"]["cfg"] == 1.0
+    assert g["save"]["class_type"] == "SaveVideo"
+    exact = en.build("video", "src.mp4", {"width": 704, "height": 704, "frames": 121, "seed": 7}, **names)
+    assert "hold" not in exact and exact["video"]["inputs"]["images"] == ["frames", 0]
+    pic = en.build("image", "src.png", {"width": 1920, "height": 1920, "seed": 7}, **names)
+    assert pic["pixels"]["class_type"] == "LoadImage" and pic["latent"]["inputs"]["length"] == 1
+    assert pic["save"]["class_type"] == "SaveImage" and "video" not in pic and "hold" not in pic
+    for graph in (g, exact, pic):                               # every link points at a node that is there
+        for node in graph.values():
+            for v in node["inputs"].values():
+                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str):
+                    assert v[0] in graph, v
+
+
+def test_a_result_is_enhanced_as_a_job_of_its_own_and_stays_as_it_was(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    assert client.get("/api/config").json()["enhance"]["video"] == {"ready": True, "missing": []}
+    src = _post(client, {"prompt": "rain", "seconds": 5}).json()
+    src = _wait(client, src["id"], {"done"})
+    before = (tmp_path / "jobs" / src["id"] / "clip.mp4").read_bytes()
+    made = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert made.status_code == 201
+    kid = made.json()
+    assert kid["enhances"] == src["id"] and kid["kind"] == "video" and kid["params"]["frames"] == src["params"]["frames"]
+    assert (kid["params"]["width"], kid["params"]["height"]) == en.target_size("video", src["params"]["width"], src["params"]["height"])
+    kid = _wait(client, kid["id"], {"done"})
+    graph = engine.graphs[-1]
+    assert graph["src"]["class_type"] == "LoadVideo" and graph["lora"]["inputs"]["lora_name"] == ENH["loras"][1]
+    assert (f"clip.mp4", f"beast-video-{kid['id']}-source.mp4") in engine.uploaded
+    assert (tmp_path / "jobs" / src["id"] / "clip.mp4").read_bytes() == before       # the original is untouched
+    assert (tmp_path / "jobs" / kid["id"] / "clip.mp4").is_file()
+    # the feed shows the original, carrying its enhancement; the enhancement is no result of its own
+    feed = client.get("/api/jobs?limit=10").json()
+    assert feed["total"] == 1 and feed["counts"] == {"video": 1, "image": 0}
+    assert [k["id"] for k in feed["jobs"][0]["enhanced"]] == [kid["id"]] and feed["jobs"][0]["enhanced"][0]["video"]
+    assert client.get(f"/api/jobs/{src['id']}").json()["enhanced"][0]["status"] == "done"
+    assert client.get("/api/jobs?kind=video&q=rain").json()["total"] == 1
+    stats = client.get("/api/stats").json()
+    assert stats["counts"]["video"]["total"] == 1 and stats["enhanced"]["video"]["n"] == 1
+    assert stats["enhanced"]["video"]["bytes"] > 0 and len(stats["videos"]) == 1 and stats["enhanced"]["video"]["rows"][0]["n"] == 1
+    # an enhancement is not enhanced again; a second one of the original is allowed once the first is done
+    assert client.post(f"/api/jobs/{kid['id']}/enhance").status_code == 400
+    assert client.post(f"/api/jobs/{src['id']}/enhance").status_code == 201
+    assert client.post("/api/jobs/20260101-000000-abcdef/enhance").status_code == 404
+
+
+def test_removing_an_enhancement_leaves_the_original_and_removing_the_original_takes_both(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    src = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert engine.graphs[-1]["pixels"]["class_type"] == "LoadImage"
+    assert engine.graphs[-1]["lora"]["inputs"]["lora_name"] == ENH["loras"][2]
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200
+    assert client.get(f"/api/jobs/{src['id']}").json()["enhanced"] == []
+    assert (tmp_path / "jobs" / src["id"] / "image.png").is_file()
+    kid2 = _wait(client, client.post(f"/api/jobs/{src['id']}/enhance").json()["id"], {"done"})
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    assert not (tmp_path / "jobs" / kid2["id"]).exists() and client.get("/api/stats").json()["storage"]["bytes"] == 0
+
+
+def test_enhancement_is_refused_plainly_when_it_cannot_run(svc):
+    client, engine = svc()
+    src = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    assert client.get("/api/config").json()["enhance"]["video"]["ready"] is False      # no enhancer files
+    r = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert r.status_code == 503 and "not set up" in r.json()["detail"]
+    _with_enhancer(engine, dict(ENH, loras=ENH["loras"][:2]))                           # the picture LoRA is missing
+    state = client.get("/api/config").json()["enhance"]
+    assert state["video"]["ready"] and state["image"]["missing"] == [ENH["loras"][2]]
+    engine.hang = True
+    first = client.post(f"/api/jobs/{src['id']}/enhance")
+    assert first.status_code == 201
+    assert client.post(f"/api/jobs/{src['id']}/enhance").status_code == 409            # one at a time
+    _wait(client, first.json()["id"], {"running"})
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 409                   # not under a render
+    client.post(f"/api/jobs/{first.json()['id']}/cancel")
+    _wait(client, first.json()["id"], {"cancelled"})
+    waiting = _post(client, {"prompt": "later", "seconds": 1}).json()
+    assert client.post(f"/api/jobs/{waiting['id']}/enhance").status_code == 409         # not finished yet
+
+
+def test_the_enhancers_base_model_is_not_offered_as_a_video_model():
+    assert not vs.usable_model("ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors")
+    assert not vs.usable_model("ltx25_uncensored_v1.1-fp8_scaled.safetensors")
+    assert vs.usable_model("s3_w4a8.safetensors")
+
+
+def test_the_page_can_enhance_and_switch_between_versions():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-act="enhance"', 'data-act="ver"', 'data-act="edel"', 'data-act="estop"', "/enhance", "showEnh",
+                 "function shownFile(", 'id="mx-enh"'):
+        assert part in page, part
