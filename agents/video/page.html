@@ -218,6 +218,7 @@ body { padding-bottom: 72px; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
 /* Original or enhanced, under the picture; and an enhancement on its way. */
+.mtag { font-size: 11px; font-weight: 600; border-radius: 99px; padding: 2px 9px; white-space: nowrap; border: 1px solid var(--line-strong); color: var(--fg); background: var(--sunk); }
 .vers { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin-top: 10px; }
 .vers .tabs button { padding: 4px 12px; font-size: 12.5px; }
 .vers .danger { margin-left: auto; padding: 3px 10px; font-size: 12px; border-radius: 99px; }
@@ -924,6 +925,19 @@ function moveHtml(j) {
     others.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") +
     (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
+// Which model made a result, in words: the file name says it, but not at a glance.
+function modelName(file) {
+  const f = String(file || "").split(/[\\/]/).pop().toLowerCase();
+  if (!f) return "";
+  if (/^ltx25_uncensored/.test(f)) return "LTX-2.5 uncensored v1.1";
+  if (/^ltx-2\.5/.test(f)) return "LTX-2.5";
+  if (/^ltx/.test(f)) return "LTX";
+  if (/qwen[-_]image/.test(file.toLowerCase())) return "Qwen-Image 2.1";
+  if (/^(s3|sulphur)/.test(f)) return "Sulphur-3" + (/raw/.test(f) ? " raw" : "");
+  if (/minimax/.test(f)) return "MiniMax H3";
+  return f.replace(/\.safetensors$/, "");
+}
+function modelTag(file, extra) { const n = modelName(file); return n ? '<span class="mtag" title="Made with ' + esc(file) + '">' + esc(n) + (extra || "") + "</span>" : ""; }
 // A result may have enhanced versions (LTX-2.5 with the CQ enhancer): jobs of their own that point
 // at it. The original is never replaced; a card shows one or the other, and remembers which.
 const showEnh = new Map();
@@ -959,9 +973,9 @@ function jobHtml(j) {
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
   if (e.done) left += '<div class="vers"><span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="0" aria-selected="' + !e.on + '">Original</button>' +
     '<button type="button" role="tab" data-act="ver" data-v="1" aria-selected="' + e.on + '">Enhanced</button></span><span class="when">' +
-    (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") + (e.done.params.base ? " · " + (e.done.params.base === "official" ? "official LTX-2.5" : "uncensored v1.1") : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" +
+    (e.on ? e.done.params.width + "×" + e.done.params.height + (e.done.bytes ? " · " + mb(e.done.bytes) : "") + (e.done.seconds_taken ? " · took " + dur(e.done.seconds_taken) : "") : p.width + "×" + p.height + (j.bytes ? " · " + mb(j.bytes) : "")) + "</span>" + (e.on ? modelTag(e.done.params.model, " · enhanced") : "") +
     (e.on ? '<button class="small danger" data-act="edel" title="Delete the enhanced version. The original stays">Remove</button>' : "") + "</div>";
-  let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" +
+  let h = '<div class="job" data-id="' + j.id + '"><div>' + left + '</div><div class="meta"><div class="line1"><span class="pill ' + j.status + '">' + label + '</span><span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + modelTag(p.model, p.turbo ? " · Turbo" : "") +
     '<span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
     (!live || j.status === "queued" ? '<button class="small danger" data-act="delete" title="Delete this result and its files">Delete</button>' : "") + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +

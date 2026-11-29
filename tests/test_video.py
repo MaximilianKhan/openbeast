@@ -1383,3 +1383,21 @@ def test_a_job_that_fails_before_it_reaches_the_engine_costs_the_loaded_model_no
     assert "original is gone" in bad["error"] and engine.released == 1
     _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
     assert engine.released == 1                                              # the video model was never let go
+
+
+def test_a_card_names_the_model_that_made_it():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    assert "function modelName(" in page and "modelTag(p.model" in page and "modelTag(e.done.params.model" in page
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    import re, subprocess
+    fn = re.search(r"function modelName\(file\) \{.*?\n\}", page, re.S).group(0)
+    names = ["s3_w4a8.safetensors", "s3_raw_int8.safetensors", "qwen-image-2.1-step90000-BF16/diffusion_pytorch_model.safetensors",
+             "qwen-image-2.1-step90000-FP8-comfy.safetensors", "ltx25_uncensored_v1.1-fp8_scaled.safetensors",
+             "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors", "something_else.safetensors", ""]
+    got = json.loads(subprocess.run([node, "-e", fn + f"console.log(JSON.stringify({json.dumps(names)}.map(modelName)))"],
+                                    capture_output=True, text=True, check=True).stdout)
+    assert got == ["Sulphur-3", "Sulphur-3 raw", "Qwen-Image 2.1", "Qwen-Image 2.1", "LTX-2.5 uncensored v1.1", "LTX-2.5",
+                   "something_else", ""]
