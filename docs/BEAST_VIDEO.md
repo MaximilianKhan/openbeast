@@ -97,7 +97,7 @@ Clips render one at a time, oldest first.
 
 | Part | What it shows |
 |---|---|
-| The picture or clip | with, under it, **Original** and one tab for each enhanced version when any exist. A tab switches in place: the new picture or clip is fetched behind the one on show and takes its place when ready (the left and right keys move between tabs) |
+| The picture or clip | with, under it, **Original** and **Enhanced** when an enhanced version exists, and a menu of versions when there are several. A tab switches in place: the new picture or clip is fetched behind the one on show and takes its place when ready (the left and right keys move between tabs) |
 | Top line | what it is: Video or Image, the model that made it in words (Sulphur-3, Qwen-Image 2.1 Omni, the LTX-2.5 build; hover for the file), **Enhanced** when enhanced versions exist, and its state while it is not finished |
 | The corner | two icons: **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
 | Second line | when it was made, how long it took, its size, and its preset if it has one |
@@ -336,7 +336,8 @@ side and either can be removed without the other.
 | The box under the top line | The enhancement on its way: waiting, or its phase and a bar, with **Stop** |
 | **Original / Enhanced** under the picture | Appear when an enhanced version exists. Switches what the card shows; a clip keeps its place and goes on playing. Download, Share, Edit and Animate act on the version on show |
 | **Remove** (beside the switch, on Enhanced) | Deletes the enhanced version only |
-| **Enhance again** | Makes another with a new seed (and the base the settings name now). Each finished one is a tab of its own, **Enhanced 1**, **Enhanced 2**, oldest first, so tries can be compared and the ones not wanted removed. A try that failed or was stopped is cleared by the next |
+| **Enhance again** | Makes another with a new seed (and the settings as they are now). The card keeps two tabs however many there are: **Original**, and **Enhanced**, which stands for the newest version or the one you last picked. A try that failed or was stopped is cleared by the next |
+| **N versions** beside the tabs | With more than one enhanced version: a menu of them, newest first, each saying what made it. A click shows that one; the bin on its row deletes it (asking once more) without leaving the menu |
 | The arrow beside **Enhance** | Opens **Enhance with other settings**: the same controls as Settings, filled with your defaults, for this one enhancement only. A panel beside the button on a desk, a sheet from the bottom on a phone |
 | **✦ Enhanced** on the top line | Says enhanced versions exist, and how many |
 

@@ -1598,3 +1598,11 @@ def test_an_upload_is_found_by_name_capped_in_size_and_not_counted_as_made_here(
     assert stats["counts"]["image"] == {"uploaded": 1, "total": 1} and stats["success"] is None
     big = _png(64, 64)[:16] + __import__("struct").pack(">II", 4096, 4096) + _png(64, 64)[24:]     # a header that claims more
     assert client.post("/api/enhance", files={"picture": ("big.png", big, "image/png")}).status_code == 400
+
+
+def test_the_page_shows_one_enhanced_tab_and_a_menu_of_versions():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ("function versHtml(", 'data-act="vmenu"', 'id="ver-menu"', "data-pick=", "data-del=", "lastEnh"):
+        assert part in page, part
+    # one tab stands for the enhanced versions: they are no longer drawn one tab each
+    assert "e.all.map((k, i) => '<button type=\"button\" role=\"tab\"" not in page
