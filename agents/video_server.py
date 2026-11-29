@@ -698,7 +698,10 @@ PAGE_SETTINGS = {
     "confirm_delete": (True, ("bool",)),             # ask twice before deleting a result
     "loop_clips": (False, ("bool",)),                # a clip plays again when it ends
     "theme": ("system", ("one", ("system", "light", "dark"))),
-    "enhance_base": ("uncensored", ("one", ("uncensored", "official"))),   # which LTX-2.5 an enhancement runs on
+    # Which LTX-2.5 an enhancement runs on. "official" by default: across the rig's own
+    # tests (2026-11-28/29) it stayed closest to the original (colours, fabric, a blurred
+    # background left blurred) where the uncensored build redrew more.
+    "enhance_base": ("official", ("one", ("uncensored", "official"))),
     # How an enhancement is made. The defaults are the workflow's own values.
     "enhance_strength": (1.0, ("num", 0.2, 1.5)),            # the enhancer LoRA
     "enhance_fidelity": (1.0, ("num", 0.3, 1.0)),            # how firmly each frame is held to the original
