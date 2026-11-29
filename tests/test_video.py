@@ -969,3 +969,143 @@ def test_the_page_has_a_content_page_and_its_name_leads_home():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('<a id="title" href="#/"', 'href="#/content" data-nav="content"', "#work.solo", 'view === "content"'):
         assert part in page, part
+
+
+# -- from the second review (2026-11-29) --------------------------------------
+
+def test_the_worker_survives_a_record_that_cannot_be_written(svc, monkeypatch):
+    """A full drive made the handler that marks a job failed fail too, and the
+    worker thread ended: nothing rendered again until a restart."""
+    client, _ = svc()
+    real, broken = vs.Store.save, {"on": True}
+    def save(self, job):
+        if broken["on"] and job.get("status") in ("running", "failed"):
+            raise OSError(28, "No space left on device")
+        return real(self, job)
+    monkeypatch.setattr(vs.Store, "save", save)
+    first = _post(client, {"prompt": "a", "seconds": 1}).json()
+    stuck = _wait(client, first["id"], {"failed"})
+    assert "drive full" in stuck["error"]
+    broken["on"] = False
+    assert client.get("/healthz").json()["worker"] is True
+    second = _post(client, {"prompt": "b", "seconds": 1}).json()
+    assert _wait(client, second["id"], {"done"})["status"] == "done"
+
+
+def test_stop_and_delete_decide_in_one_step(tmp_path):
+    store = vs.Store(tmp_path / "jobs")
+    base = {"params": {}, "created": 1.0}
+    store.save(dict(base, id="20260101-000001-aaaaaa", status="queued"))
+    store.save(dict(base, id="20260101-000002-aaaaaa", status="queued"))
+    # the worker takes the first before Stop or Delete gets to it
+    assert store.claim("20260101-000001-aaaaaa", status="running")
+    assert store.cancel_queued("20260101-000001-aaaaaa") is None
+    assert store.delete_unless_running("20260101-000001-aaaaaa") == "running"
+    assert store.load("20260101-000001-aaaaaa")["status"] == "running"
+    assert store.cancel_queued("20260101-000002-aaaaaa")["status"] == "cancelled"
+    assert store.claim("20260101-000002-aaaaaa", status="running") is None
+    assert store.delete_unless_running("20260101-000002-aaaaaa") == "deleted"
+    assert store.delete_unless_running("20260101-000002-aaaaaa") == "missing"
+
+
+def test_switch_cost_counts_what_ran_before_whatever_became_of_it(tmp_path):
+    store, presets = vs.Store(tmp_path / "jobs"), vs.Presets(tmp_path / "presets")
+    t = 1_800_000_000.0
+    v = dict(steps=40, frames=120, width=672, height=384, model="v")
+    _fake_done(store, "20261101-000001-aaaaaa", "video", 100.0, t, **v)            # first on record: neither side
+    _fake_done(store, "20261101-000002-aaaaaa", "video", 60.0, t + 200, **v)
+    store.save({"id": "20261101-000003-aaaaaa", "kind": "image", "status": "failed", "params": {"model": "i"},
+                "created": t + 300, "started": t + 300})                          # a picture that failed still loaded its model
+    _fake_done(store, "20261101-000004-aaaaaa", "video", 100.0, t + 400, **v)
+    _fake_done(store, "20261101-000005-aaaaaa", "video", 200.0, t + 600, **dict(v, width=1344, height=768))   # another size: no baseline
+    _fake_done(store, "20261101-000006-aaaaaa", "video", 90.0, t + 900, **dict(v, model="v2"))                # another model file
+    _fake_done(store, "20261101-000007-aaaaaa", "video", 70.0, t + 1100, **dict(v, model="v2"))
+    out = vs.job_stats(store, presets, now=t + 2000)
+    # 100 s against 60 s after the failed picture, and 90 s against 70 s after the change of model file
+    assert out["switch"]["video"] == {"n": 2, "seconds": 30.0} and out["switch"]["image"] is None
+
+
+@pytest.mark.parametrize("odd", [
+    {"params": {"steps": "40", "frames": "120", "width": "672", "height": [1]}},
+    {"params": {"steps": [1], "frames": {}}}, {"params": {"steps": 0, "frames": -5}},
+    {"created": None, "finished": None}, {"finished": "x"}, {"finished": 1e30}, {"started": "soon"},
+    {"seconds_taken": float("nan")}, {"seconds_taken": float("inf")}, {"seconds_taken": "12"}, {"preset": ["x"]},
+])
+def test_stats_survive_an_odd_job_record(svc, tmp_path, odd):
+    client, _ = svc()
+    job = {"id": "20261101-000001-aaaaaa", "kind": "video", "status": "done", "created": 1.8e9, "started": 1.8e9,
+           "finished": 1.8e9 + 5, "seconds_taken": 5.0, "params": {"steps": 40, "frames": 120, "width": 672, "height": 384}}
+    job.update({k: v for k, v in odd.items() if k != "params"})
+    job["params"] = dict(job["params"], **odd.get("params", {}))
+    d = tmp_path / "jobs" / job["id"]
+    d.mkdir(parents=True)
+    (d / "job.json").write_text(json.dumps(job))
+    client, _ = svc()                                           # read it as a start would
+    assert client.get("/api/stats").status_code == 200
+    assert client.get("/api/jobs").status_code == 200
+
+
+def test_a_preset_file_of_the_wrong_shape_is_left_out(svc, tmp_path):
+    client, _ = svc()
+    good = client.post("/api/presets", json={"name": "ok", "kind": "video", "params": {"prompt": "p"}}).json()
+    for i, body in enumerate(({}, {"id": "x"}, [], {"id": "%012x", "name": "n", "kind": "video", "params": {}, "version": "2"},
+                              {"id": "%012x", "name": 5, "kind": "video", "params": {}},
+                              {"id": "%012x", "name": "n", "kind": "audio", "params": {}})):
+        pid = "%012x" % (i + 1)
+        (tmp_path / "presets" / f"{pid}.json").write_text(json.dumps(body).replace("%012x", pid))
+        assert client.get(f"/api/presets/{pid}").status_code == 404
+        assert client.put(f"/api/presets/{pid}", json={"name": "a"}).status_code == 404
+    assert [p["id"] for p in client.get("/api/presets").json()["presets"]] == [good["id"]]
+    assert client.get("/api/stats").status_code == 200
+    (tmp_path / "presets" / "0000000000aa.json").write_text(json.dumps(
+        {"id": "0000000000aa", "name": "n", "kind": "video", "params": {"prompt": 7, "negative": None}}))
+    assert _post(client, {"prompt": "7", "seconds": 1, "preset": "0000000000aa"}).status_code == 201
+
+
+def test_bad_bodies_are_refused_not_crashed_on(svc):
+    client, _ = svc()
+    job = _post(client, {"prompt": "p", "seconds": 1, "preset": "0123456789ab"}).json()
+    url = f"/api/jobs/{job['id']}/preset"
+    for body in ({}, [], 3, "x", {"other": 1}):
+        assert client.put(url, json=body).status_code == 400, body
+    for body in ([], 3, "x", {"video_seconds": 5.0}, {"page_size": 30.0}):
+        assert client.put("/api/settings", json=body).status_code == 400, body
+    for body in ({"name": {"a": 1}, "kind": "video", "params": {"prompt": "p"}},
+                 {"name": "n", "description": 5, "kind": "video", "params": {"prompt": "p"}}):
+        assert client.post("/api/presets", json=body).status_code == 400, body
+    assert client.post("/api/jobs", data={"params": "[" * 100000}).status_code == 400
+    assert client.delete(f"/api/jobs/{job['id']}%0A").status_code == 404
+    assert client.get("/api/jobs/" + job["id"]).status_code == 200
+
+
+def test_made_counts_what_finished(svc):
+    client, _ = svc(fail="render")
+    one = client.post("/api/presets", json={"name": "p", "kind": "video", "params": {"prompt": "p"}}).json()
+    job = _post(client, {"prompt": "p", "seconds": 1, "preset": one["id"]}).json()
+    _wait(client, job["id"], {"failed"})
+    assert client.get("/api/presets").json()["presets"][0]["made"] == 0
+    assert client.get(f"/api/presets/{one['id']}").json()["made_by_version"] == {}
+    assert client.get(f"/api/jobs?preset={one['id']}").json()["total"] == 1      # still listed on its page
+
+
+def test_an_engine_that_forgot_the_job_fails_it(svc, monkeypatch):
+    client, engine = svc(hang=True)
+    engine.knows = lambda prompt_id: False
+    monkeypatch.setattr(vs.time, "sleep", lambda s: None)
+    real = vs.time.time
+    clock = {"t": real()}
+    def fast():
+        clock["t"] += 0.7
+        return clock["t"]
+    monkeypatch.setattr(vs.time, "time", fast)
+    job = _post(client, {"prompt": "p", "seconds": 1}).json()
+    out = _wait(client, job["id"], {"failed", "done"})
+    assert out["status"] == "failed" and "lost this job" in out["error"]
+
+
+def test_the_feed_is_ordered_by_when_a_job_was_made(tmp_path):
+    store = vs.Store(tmp_path / "jobs")
+    # 02:30 before the clocks go back, then 02:00 after: the later job has the smaller id
+    store.save({"id": "20261025-023000-aaaaaa", "status": "done", "params": {}, "created": 1000.0})
+    store.save({"id": "20261025-020000-aaaaaa", "status": "done", "params": {}, "created": 2800.0})
+    assert [j["id"] for j in store.all()] == ["20261025-020000-aaaaaa", "20261025-023000-aaaaaa"]

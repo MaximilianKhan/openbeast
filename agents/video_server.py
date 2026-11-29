@@ -34,6 +34,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -61,7 +62,8 @@ PAGE = HERE / "video" / "page.html"
 
 MAX_IMAGE_BYTES = 40 * 1024 * 1024
 MAX_QUEUED = 20
-JOB_ID_RE = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
+JOB_ID_SHAPE = r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}"
+JOB_ID_RE = re.compile(r"\A" + JOB_ID_SHAPE + r"\Z")      # \Z: "$" would let a trailing newline through
 #: leading bytes of the picture formats ComfyUI's LoadImage reads
 _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"),
                 (b"RIFF", "webp"), (b"GIF8", "gif"))
@@ -221,13 +223,29 @@ class Engine:
                                     "subfolder": ref.get("subfolder") or "",
                                     "type": ref.get("type") or "output"})
         tmp = dest.with_suffix(dest.suffix + ".part")
-        with self.http.stream("GET", f"{self.base}/view?{q}", timeout=600.0) as r:
+        try:
+            with self.http.stream("GET", f"{self.base}/view?{q}", timeout=600.0) as r:
+                if r.status_code != 200:
+                    raise EngineError(f"could not read the finished clip (HTTP {r.status_code})")
+                with open(tmp, "wb") as fh:
+                    for chunk in r.iter_bytes(1 << 20):
+                        fh.write(chunk)
+            os.replace(tmp, dest)
+        finally:
+            tmp.unlink(missing_ok=True)            # a download that broke leaves nothing behind
+
+    def knows(self, prompt_id: str) -> bool | None:
+        """Whether the engine still has this prompt running or waiting. None
+        when it cannot say. An engine that restarted mid-render knows nothing."""
+        try:
+            r = self.http.get(self.base + "/queue")
             if r.status_code != 200:
-                raise EngineError(f"could not read the finished clip (HTTP {r.status_code})")
-            with open(tmp, "wb") as fh:
-                for chunk in r.iter_bytes(1 << 20):
-                    fh.write(chunk)
-        os.replace(tmp, dest)
+                return None
+            q = r.json()
+            return any(len(item) > 1 and item[1] == prompt_id
+                       for part in ("queue_running", "queue_pending") for item in q.get(part) or [])
+        except (httpx.HTTPError, ValueError, TypeError):
+            return None
 
     def progress_stream(self, client_id: str):
         """A ProgressSocket, or None when the websocket cannot be opened."""
@@ -387,9 +405,11 @@ class Store:
             return dict(job) if job else None
 
     def all(self) -> list[dict]:
-        """Every job, newest first (ids start with the time they were made)."""
+        """Every job, newest first: by the time it was made, then by id (an id
+        starts with the local clock, which runs twice through an hour in autumn)."""
         with self.lock:
-            return [dict(self.jobs[k]) for k in sorted(self.jobs, reverse=True)]
+            return [dict(j) for j in sorted(self.jobs.values(), reverse=True,
+                                            key=lambda j: (_num(j.get("created")) or 0.0, j["id"]))]
 
     def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0) -> list[dict]:
         """Jobs of one kind ("" for both), made with one preset ("" for any),
@@ -438,6 +458,29 @@ class Store:
             self.jobs.pop(job_id, None)
             self.sizes.pop(job_id, None)
 
+    def cancel_queued(self, job_id: str) -> dict | None:
+        """Stop a job that is still waiting. None when it is not waiting any
+        more: the worker may have taken it since the caller looked."""
+        with self.lock:
+            job = self.load(job_id)
+            if job is None or job.get("status") != "queued":
+                return None
+            job.update(status="cancelled", finished=time.time())
+            self.save(job)
+            return job
+
+    def delete_unless_running(self, job_id: str) -> str:
+        """"deleted", "running" (left alone) or "missing", decided in one step
+        so a job the worker has just taken is never deleted under it."""
+        with self.lock:
+            job = self.load(job_id)
+            if job is None:
+                return "missing"
+            if job.get("status") == "running":
+                return "running"
+            self.delete(job_id)
+            return "deleted"
+
     def size(self, job: dict) -> dict:
         """Bytes in a job's folder: what it made ("made") and everything else
         ("rest": the pictures it started from and its record). A finished
@@ -468,15 +511,23 @@ def _same_words(preset_params, params) -> bool:
     """True when a job's prompt and negative prompt are the preset's own."""
     if not isinstance(preset_params, dict):
         return False
-    return all((preset_params.get(k) or "").strip() == (params.get(k) or "").strip()
+    return all(str(preset_params.get(k) or "").strip() == str(params.get(k) or "").strip()
                for k in ("prompt", "negative"))
+
+
+def _num(v) -> float | None:
+    """v as a finite number, or None: a job record edited by hand, or brought
+    from elsewhere, may hold anything."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return float(v) if math.isfinite(v) else None
 
 
 def _a(kind) -> str:
     return "an image" if kind == "image" else "a video"
 
 
-PRESET_ID_RE = re.compile(r"^[0-9a-f]{12}$")
+PRESET_ID_RE = re.compile(r"\A[0-9a-f]{12}\Z")
 MAX_PRESETS = 500
 MAX_PRESET_VERSIONS = 200          # past versions kept per preset; the oldest go first
 
@@ -504,9 +555,13 @@ class Presets:
             out = json.loads(self.path(preset_id).read_text())
         except (OSError, ValueError):
             return None
-        if not isinstance(out, dict):
+        out.setdefault("version", 1) if isinstance(out, dict) else None   # presets from before versions
+        # A file of the wrong shape (edited by hand) is left out, like such a job.
+        if not (isinstance(out, dict) and out.get("id") == preset_id
+                and isinstance(out.get("name"), str) and out.get("kind") in ("video", "image")
+                and isinstance(out.get("params"), dict)
+                and isinstance(out["version"], int) and not isinstance(out["version"], bool)):
             return None
-        out.setdefault("version", 1)                     # presets from before versions
         if not isinstance(out.get("history"), list):
             out["history"] = []
         return out
@@ -538,6 +593,9 @@ def public(job: dict) -> dict:
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version")}
     out["kind"] = job_kind(job)
+    for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
+        if out[k] is not None:                     # a record edited by hand: no NaN in the answer
+            out[k] = _num(out[k])
     if job.get("status") == "done":
         if out["kind"] == "image":
             out["image"] = f"files/{job['id']}/image.png"
@@ -581,7 +639,7 @@ def clean_settings(raw: dict, base: dict | None = None) -> dict:
         elif rule[0] == "int":
             ok = isinstance(value, int) and not isinstance(value, bool) and rule[1] <= value <= rule[2]
         elif rule[0] == "one":
-            ok = not isinstance(value, bool) and value in rule[1]
+            ok = type(value) is type(rule[1][0]) and value in rule[1]
         else:
             ok = isinstance(value, str) and len(value) <= rule[1]
         if not ok:
@@ -639,9 +697,11 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     """Everything the metrics page shows, worked out from the jobs in memory.
 
     A job's time is `seconds_taken`: from the moment the worker took it to the
-    finished file, so it includes loading the model when the card held the
-    other one. Those jobs are counted, and also told apart ("switched": the
-    job before it was of the other kind), so the cost of a switch shows."""
+    finished file, so it includes loading the model when the card held another
+    one. Those jobs are counted, and also told apart ("switch": the job that
+    ran before it, finished or not, was of the other kind or another model),
+    so the cost of a switch shows. Values that are not what the service
+    itself writes (a record edited by hand) are passed over, never fatal."""
     now = time.time() if now is None else now
     jobs = store.all()
     kinds = ("video", "image")
@@ -652,7 +712,9 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     groups = {k: {} for k in kinds}
     models, per_preset = {}, {}
     days = {}
-    done = []
+    timed = {}                                      # id -> the settings and time of a finished job
+    last = 0.0
+    recent = 0
     for j in jobs:
         k, p = job_kind(j), j["params"]
         size = store.size(j)
@@ -660,39 +722,58 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         storage[k]["rest"] += size["rest"]
         storage[k]["jobs"] += 1
         counts[k][j["status"]] = counts[k].get(j["status"], 0) + 1
-        t = j.get("seconds_taken")
-        if j["status"] != "done" or not isinstance(t, (int, float)) or t <= 0:
+        t = _num(j.get("seconds_taken"))
+        if j["status"] != "done" or t is None or t <= 0:
             continue
-        done.append(j)
+        steps, frames = _num(p.get("steps")), _num(p.get("frames")) if k == "video" else None
+        steps = int(steps) if steps and steps > 0 else None
+        frames = int(frames) if frames and frames > 0 else None
+        width, height = _num(p.get("width")) or 0, _num(p.get("height")) or 0
+        created, started, finished = _num(j.get("created")), _num(j.get("started")), _num(j.get("finished"))
         spent[k] += t
-        if isinstance(j.get("started"), (int, float)) and isinstance(j.get("created"), (int, float)):
-            waits.append(max(0.0, j["started"] - j["created"]))
-        steps = p.get("steps")
-        frames = p.get("frames") if k == "video" else None
-        if k == "video" and isinstance(frames, (int, float)):
+        if started is not None and created is not None:
+            waits.append(max(0.0, started - created))
+        if frames:
             footage += frames / wf.FPS
-        key = (frames, steps) if k == "video" else (steps, bool(p.get("turbo")))
-        g = groups[k].setdefault(key, {"times": [], "pixels": 0})
+        turbo = bool(p.get("turbo")) if k == "image" else False
+        key = (frames, steps) if k == "video" else (steps, turbo)
+        g = groups[k].setdefault(key, {"times": [], "pixels": 0.0})
         g["times"].append(t)
-        g["pixels"] += (p.get("width") or 0) * (p.get("height") or 0)
-        m = models.setdefault((k, str(p.get("model") or "")), [])
-        m.append(t)
-        if j.get("preset"):
+        g["pixels"] += width * height
+        model = str(p.get("model") or "")
+        models.setdefault((k, model), []).append(t)
+        timed[j["id"]] = ((k, model, width, height, frames, steps, turbo), t)
+        if isinstance(j.get("preset"), str):
             per_preset[j["preset"]] = per_preset.get(j["preset"], 0) + 1
-        day = time.strftime("%Y-%m-%d", time.localtime(j.get("finished") or j["created"]))
-        d = days.setdefault(day, {"day": day, "video": 0, "image": 0, "seconds": 0.0})
-        d[k] += 1
-        d["seconds"] = round(d["seconds"] + t, 1)
+        when = finished if finished is not None else created
+        if when is not None:
+            last = max(last, when)
+            recent += when >= now - 86400
+            try:
+                day = time.strftime("%Y-%m-%d", time.localtime(when))
+            except (OverflowError, OSError, ValueError):
+                day = None
+            if day:
+                d = days.setdefault(day, {"day": day, "video": 0, "image": 0, "seconds": 0.0})
+                d[k] += 1
+                d["seconds"] = round(d["seconds"] + t, 1)
 
-    # A job that ran right after one of the other kind paid for a model load.
-    done.sort(key=lambda j: j.get("started") or j["created"])
-    warm, cold = {k: [] for k in kinds}, {k: [] for k in kinds}
-    for before, j in zip([None] + done, done):
-        k = job_kind(j)
-        steps = j["params"].get("steps") or 0
-        if steps > 0:
-            (cold if before is not None and job_kind(before) != k else warm)[k].append(
-                (j["params"].get("frames") if k == "video" else None, steps, j["seconds_taken"]))
+    # Which jobs paid for a model load: the job the worker ran before (whatever
+    # became of it) was of the other kind, or used another model file. The
+    # first job on record has no job before it and is counted on neither side.
+    ran = sorted((j for j in jobs if _num(j.get("started")) is not None),
+                 key=lambda j: (j["started"], j["id"]))
+    warm, cold = {}, {k: [] for k in kinds}
+    for before, j in zip(ran, ran[1:]):
+        if j["id"] not in timed:
+            continue
+        same, t = timed[j["id"]]
+        switched = (job_kind(before) != same[0]
+                    or str(before["params"].get("model") or "") != same[1])
+        if switched:
+            cold[same[0]].append((same, t))
+        else:
+            warm.setdefault(same, []).append(t)
 
     def rows(kind: str) -> list[dict]:
         out = []
@@ -711,13 +792,9 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         return sorted(out, key=lambda r: ((r.get("frames") or 0), r["steps"] or 0, r.get("turbo", False)))
 
     def switch_cost(kind: str) -> dict | None:
-        """How much longer a job took right after the other kind, against the
-        mean of the same settings run without a switch."""
-        base = {}
-        for frames, steps, t in warm[kind]:
-            base.setdefault((frames, steps), []).append(t)
-        extra = [t - statistics.fmean(base[(frames, steps)])
-                 for frames, steps, t in cold[kind] if (frames, steps) in base]
+        """How much longer a job took right after a switch, against the mean
+        of the very same settings (model, size, length, steps) run without one."""
+        extra = [t - statistics.fmean(warm[same]) for same, t in cold[kind] if same in warm]
         return {"n": len(extra), "seconds": round(statistics.fmean(extra), 1)} if extra else None
 
     try:
@@ -730,8 +807,6 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     ok = sum(c.get("done", 0) for c in counts.values())
     names = {p["id"]: p["name"] for p in presets.all()}
     top = sorted(per_preset.items(), key=lambda kv: -kv[1])
-    today = [d for d in sorted(days.values(), key=lambda d: d["day"])][-14:]
-    last = max((j.get("finished") or 0 for j in done), default=0)
     return {
         "updated": now,
         "storage": {"bytes": total["video"] + total["image"], "video": total["video"],
@@ -745,14 +820,14 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         "footage_seconds": round(footage, 1),
         "wait": _spread(waits) if waits else None,
         "last_finished": last or None,
-        "last_24h": sum(1 for j in done if (j.get("finished") or 0) >= now - 86400),
+        "last_24h": recent,
         "images": rows("image"),
         "videos": rows("video"),
         "switch": {k: switch_cost(k) for k in kinds},
         "models": sorted(({"kind": k, "model": m, **_spread(t)} for (k, m), t in models.items()),
                          key=lambda r: (r["kind"], -r["n"])),
         "presets": [{"id": pid, "name": names[pid], "n": n} for pid, n in top if pid in names][:8],
-        "days": today,
+        "days": sorted(days.values(), key=lambda d: d["day"])[-14:],
     }
 
 
@@ -774,7 +849,7 @@ class Worker(threading.Thread):
         this service named are touched: beast-video-<id>-first.* in the
         engine's input folder, <id>_<n>_.* under beast-video/ in its output.
         """
-        one = re.escape(job_id) if job_id else JOB_ID_RE.pattern.strip("^$")
+        one = re.escape(job_id) if job_id else JOB_ID_SHAPE
         gone = 0
         for root, shape in ((self.cfg.engine_input, rf"^beast-video-{one}-(first|last)\.\w+$"),
                             (self.cfg.engine_output and os.path.join(self.cfg.engine_output, "beast-video"),
@@ -800,22 +875,42 @@ class Worker(threading.Thread):
 
     def run(self) -> None:
         while not self.stopping:
-            waiting = [j for j in self.store.all() if j.get("status") == "queued"]
-            job = min(waiting, key=lambda j: (j.get("created") or 0, j["id"])) if waiting else None
-            if job is None:
-                self.wake.wait(2.0)
-                self.wake.clear()
-                continue
-            self.running = job["id"]
             try:
-                self.render(job)
-            except Exception as e:  # noqa: BLE001 — one bad job must not stop the queue
-                self.store.update(job["id"], status="failed", finished=time.time(),
-                                  error=str(e)[:600] or e.__class__.__name__)
-            finally:
+                self._turn()
+            except Exception:  # noqa: BLE001 — the queue must outlive anything a turn throws
+                time.sleep(2.0)
+
+    def _turn(self) -> None:
+        waiting = [j for j in self.store.all() if j.get("status") == "queued"]
+        job = min(waiting, key=lambda j: (j.get("created") or 0, j["id"])) if waiting else None
+        if job is None:
+            self.wake.wait(2.0)
+            self.wake.clear()
+            return
+        self.running = job["id"]
+        try:
+            self.render(job)
+        except Exception as e:  # noqa: BLE001 — one bad job must not stop the queue
+            self._fail(job["id"], str(e)[:600] or e.__class__.__name__)
+        finally:
+            try:
                 self.tidy(job["id"])
-                self.cancel.discard(job["id"])
-                self.running = None
+            except Exception:  # noqa: BLE001
+                pass
+            self.cancel.discard(job["id"])
+            self.running = None
+
+    def _fail(self, jid: str, why: str) -> None:
+        """Mark a job failed. When even that cannot be written (a full drive),
+        mark it in memory, so the queue moves on and does not take it again."""
+        try:
+            self.store.update(jid, status="failed", finished=time.time(), error=why)
+        except Exception:  # noqa: BLE001
+            with self.store.lock:
+                job = self.store.jobs.get(jid)
+                if job is not None:
+                    job.update(status="failed", finished=time.time(),
+                               error=why + " (and the record could not be written: is the drive full?)")
 
     def render(self, job: dict) -> None:
         jid, d = job["id"], self.store.dir(job["id"])
@@ -890,6 +985,7 @@ class Worker(threading.Thread):
         """Block until the engine finishes this prompt. None means cancelled."""
         last_poll = last_save = 0.0
         phase, progress = "loading the model", 0.0
+        unknown = 0                                 # checks in a row where the engine did not know the job
         while True:
             if jid in self.cancel:
                 self.engine.interrupt()
@@ -914,7 +1010,9 @@ class Worker(threading.Thread):
                             progress = min(0.99, float(data["value"]) / float(data["max"]))
             now = time.time()
             if now - last_save > 1.0:
-                self.store.update(jid, phase=phase, progress=round(progress, 3))
+                if self.store.update(jid, phase=phase, progress=round(progress, 3)) is None:
+                    self.engine.interrupt()         # the job was deleted under us
+                    return None
                 last_save = now
             if now - last_poll > 2.0:
                 last_poll = now
@@ -932,6 +1030,16 @@ class Worker(threading.Thread):
                         raise EngineError(why)
                     if status.get("completed") or hist.get("outputs"):
                         return hist
+                else:
+                    # No result yet. An engine that restarted mid-render has no result
+                    # and no such job either, and would be waited on for ever.
+                    knows = getattr(self.engine, "knows", None)
+                    unknown = unknown + 1 if knows and knows(prompt_id) is False else 0
+                    if unknown >= 5:                # ten seconds of "never heard of it"
+                        if self.engine.history(prompt_id):
+                            continue                # it finished in between
+                        raise EngineError("the engine lost this job while it was rendering "
+                                          "(did it restart?)")
 
 
 # --------------------------------------------------------------------------
@@ -1044,7 +1152,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raw = json.loads(params)
             if not isinstance(raw, dict):
                 raise ValueError
-        except ValueError:
+        except (ValueError, RecursionError):
             raise HTTPException(400, "params must be a JSON object") from None
         kind = raw.get("kind", "video")
         if kind not in ("video", "image"):
@@ -1080,7 +1188,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                                          "in the reference picture")
             if not has_first and not has_last and not clean["prompt"]:
                 raise HTTPException(400, "give it a first frame, a prompt, or both")
-        except HTTPException:
+        except BaseException:
             shutil.rmtree(d, ignore_errors=True)
             raise
         job = {"id": jid, "kind": kind, "status": "queued", "params": clean,
@@ -1134,7 +1242,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 "defaults": {k: v[0] for k, v in PAGE_SETTINGS.items()}}
 
     @app.put("/api/settings")
-    def settings_change(body: dict = Body(...)):
+    def settings_change(body=Body(...)):
         """Change any of the settings; the ones left out keep their value."""
         if not isinstance(body, dict):
             raise HTTPException(400, "settings must be a JSON object")
@@ -1164,7 +1272,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return clean
 
     def _preset_name(body) -> str:
-        name = " ".join(str(body.get("name") or "").split()) if isinstance(body, dict) else ""
+        name = body.get("name") if isinstance(body, dict) else None
+        name = " ".join(name.split()) if isinstance(name, str) else ""
         if not name:
             raise HTTPException(400, "give the preset a name")
         if len(name) > 80:
@@ -1172,7 +1281,10 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return name
 
     def _preset_note(body) -> str:
-        note = str(body.get("description") or "").strip()
+        note = body.get("description")
+        if note is not None and not isinstance(note, str):
+            raise HTTPException(400, "the description must be text")
+        note = (note or "").strip()
         if len(note) > 500:
             raise HTTPException(400, "the description is too long (500 characters at most)")
         return note
@@ -1185,9 +1297,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         newest: dict[str, dict] = {}
         for j in store.all():                                  # newest first
             pid = j.get("preset")
-            if pid:
+            if pid and j.get("status") == "done":              # made means finished
                 made[pid] = made.get(pid, 0) + 1
-                if pid not in newest and j.get("status") == "done":
+                if pid not in newest:
                     newest[pid] = public(j)
         return {"presets": [dict({k: v for k, v in p.items() if k != "history"},
                                  made=made.get(p["id"], 0), newest=newest.get(p["id"]))
@@ -1201,7 +1313,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(404, "no such preset")
         made: dict[str, int] = {}
         for j in store.all():
-            if j.get("preset") == preset_id and j.get("preset_version"):
+            if j.get("preset") == preset_id and j.get("preset_version") and j.get("status") == "done":
                 key = str(j["preset_version"])
                 made[key] = made.get(key, 0) + 1
         return dict(one, made_by_version=made)
@@ -1266,20 +1378,23 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str):
+        stopped = store.cancel_queued(job_id)       # in one step: the worker may be taking it
+        if stopped is not None:
+            return public(stopped)
         j = store.load(job_id)
         if j is None:
             raise HTTPException(404, "no such job")
-        if j["status"] == "queued":
-            j = store.update(job_id, status="cancelled", finished=time.time())
-        elif j["status"] == "running":
+        if j["status"] == "running":
             worker.cancel.add(job_id)
         return public(j)
 
     @app.put("/api/jobs/{job_id}/preset")
-    def file_under(job_id: str, body: dict = Body(...)):
+    def file_under(job_id: str, body=Body(...)):
         """Move a job to another preset's results, or to none ("" or null). It
         lands under the latest version of the preset it moves to."""
-        want = body.get("preset") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or "preset" not in body:
+            raise HTTPException(400, 'say where it goes: {"preset": "<id>"}, or "" for none')
+        want = body["preset"]
         if want not in (None, "") and not (isinstance(want, str) and PRESET_ID_RE.match(want)):
             raise HTTPException(400, "no such preset")
         with presets.lock:
@@ -1287,7 +1402,10 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if j is None:
                 raise HTTPException(404, "no such job")
             if not want:
-                return public(store.update(job_id, preset=None, preset_version=None) or j)
+                out = store.update(job_id, preset=None, preset_version=None)
+                if out is None:
+                    raise HTTPException(404, "no such job")
+                return public(out)
             to = presets.load(want)
             if to is None:
                 raise HTTPException(404, "no such preset")
@@ -1296,16 +1414,18 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                                          f"{_a(job_kind(j))} job")
             if j.get("preset") == want:
                 return public(j)                   # already there: keep the version it was made with
-            return public(store.update(job_id, preset=want, preset_version=to["version"]) or j)
+            out = store.update(job_id, preset=want, preset_version=to["version"])
+            if out is None:
+                raise HTTPException(404, "no such job")
+            return public(out)
 
     @app.delete("/api/jobs/{job_id}")
     def delete(job_id: str):
-        j = store.load(job_id)
-        if j is None:
+        did = store.delete_unless_running(job_id)
+        if did == "missing":
             raise HTTPException(404, "no such job")
-        if j["status"] == "running":
+        if did == "running":
             raise HTTPException(409, "this clip is rendering; stop it first")
-        store.delete(job_id)
         return {"deleted": job_id}
 
     @app.api_route("/files/{job_id}/{name}", methods=["GET", "HEAD"])
@@ -1332,7 +1452,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True, "engine": engine.alive() is not None, "running": worker.running}
+        return {"ok": worker.is_alive(), "engine": engine.alive() is not None,
+                "running": worker.running, "worker": worker.is_alive()}
 
     return app
 
