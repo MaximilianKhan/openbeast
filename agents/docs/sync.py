@@ -63,6 +63,45 @@ def terms_gate(src: C.Source, m: dict, accept_terms: bool) -> None:
     m["terms_accepted_at"] = now_iso()
 
 
+def page_url(src: C.Source, url: str) -> str:
+    """The ONE spelling a page of `src` is keyed by, or "" when the URL has
+    no safe spelling. On top of the normalizer (agents/docs/urls.py):
+
+      * http:// becomes https:// when every root of the source is https —
+        Android's own markdown links some pages as http://, and the same
+        page must not be mirrored twice under two schemes;
+      * for the markdown adapter the suffix and a trailing slash go: the
+        request is `page.rstrip("/") + suffix` either way, so `/docs/x`,
+        `/docs/x/` and `/docs/x.md` are provably one resource."""
+    if src.adapter == "apple-docc-json":
+        u = U.normalize_url(url)
+    else:
+        u = H.canonical(url, src.markdown_suffix if src.adapter == "markdown" else "")
+    if not u:
+        return ""
+    if u.startswith("http://") and src.roots and all(r.startswith("https://") for r in src.roots):
+        u = "https://" + u[len("http://"):]
+    if src.adapter == "markdown":
+        head, sep, rest = u.partition("://")
+        host, slash, path = rest.partition("/")
+        if path.rstrip("/"):
+            u = f"{head}{sep}{host}{slash}{path.rstrip('/')}"
+    return u
+
+
+def page_links(src: C.Source, links) -> list:
+    """The links of one page worth queueing: in scope, keyed the way
+    page_url keys them, and not a file that is plainly not a page (an
+    image, an archive, a PDF, a source file a README points at)."""
+    out, seen = [], set()
+    for u in links:
+        u = page_url(src, u)
+        if u and u not in seen and src.in_scope(u) and not H.is_asset(u):
+            seen.add(u)
+            out.append(u)
+    return out
+
+
 def fetch_url_for(src: C.Source, page: str) -> str:
     if src.adapter == "apple-docc-json":
         return docc.json_url(page)
@@ -100,7 +139,10 @@ def _render(src: C.Source, page: str, body: bytes, hints: dict) -> dict:
         return {"title": title, "markdown": md, "links": docc.links(doc, page),
                 "meta": {"kind": s["kind"], "deprecated": s["deprecated"]}}
     if src.adapter == "markdown":
-        r = H.clean_markdown(text, hints.get("title", ""), hints.get("description", ""))
+        # No H1 and no index title (Android's .md.txt files have neither):
+        # name the page after its URL rather than "(untitled)".
+        r = H.clean_markdown(text, hints.get("title", "") or H.title_from_url(page),
+                             hints.get("description", ""))
         return {"title": r["title"], "markdown": r["markdown"],
                 "links": H.markdown_links(text, page, src.markdown_suffix), "meta": {}}
     root = H.parse(text)                           # parsed ONCE for both passes
@@ -114,15 +156,22 @@ def _discover(src, fetcher, log) -> tuple:
     if src.discovery == "links":
         return [], {}
     try:
-        r = fetcher.get(src.index_url)
+        # An index is bigger than a page: Android's reference llms.txt is
+        # 9.3 MB and growing (the page cap is 16 MB).
+        r = fetcher.get(src.index_url, max_bytes=64 * 1024 * 1024)
     except (net.FetchError, urllib.error.HTTPError) as e:
         log(f"  ! discovery index {src.index_url}: {e} — falling back to links from the roots")
         return [], {}
     text = r.body.decode("utf-8", "replace")
     if src.discovery == "llms-txt":
         entries = H.llms_index(text, src.index_url, src.markdown_suffix)
-        hints = {u: {"title": t, "description": d} for u, t, d in entries}
-        seeds = [u for u, _t, _d in entries if src.in_scope(u)]
+        # Hints for the pages this source can mirror only: Android's
+        # reference index lists 48,000 pages, and every hint kept is a line
+        # of the manifest that each later reader parses.
+        keyed = [(page_url(src, u), t, d) for u, t, d in entries]
+        scoped = [(u, t, d) for u, t, d in keyed if u and src.in_scope(u)]
+        hints = {u: {"title": t, "description": d} for u, t, d in scoped}
+        seeds = list(dict.fromkeys(u for u, _t, _d in scoped))
         log(f"  discovery: {len(seeds)} in-scope page(s) of {len(entries)} in {src.index_url}")
         return seeds, hints
     locs, is_index = H.sitemap_locs(text)
@@ -139,8 +188,8 @@ def _discover(src, fetcher, log) -> tuple:
             seeds += [u for u in H.sitemap_locs(c.body.decode("utf-8", "replace"))[0]]
     else:
         seeds = locs
-    seeds = [H.canonical(u) for u in seeds]
-    seeds = [u for u in dict.fromkeys(seeds) if u and src.in_scope(u)]
+    seeds = [page_url(src, u) for u in seeds]
+    seeds = [u for u in dict.fromkeys(seeds) if u and src.in_scope(u) and not H.is_asset(u)]
     log(f"  discovery: {len(seeds)} in-scope page(s) from the sitemap")
     return seeds, {}
 
@@ -220,7 +269,7 @@ def sync(src: C.Source, store: Store, max_pages: Optional[int] = None,
             inflight = None
             url, depth = frontier.popleft()
             queued.discard(url)
-            url = H.canonical(url) if src.adapter != "apple-docc-json" else U.normalize_url(url)
+            url = page_url(src, url)
             if not url or url in seen or not src.in_scope(url):
                 continue
             seen.add(url)
@@ -290,7 +339,7 @@ def sync(src: C.Source, store: Store, max_pages: Optional[int] = None,
                 prev_sha = (rec or {}).get("sha256")
                 meta = {"fetched_from": target, "fetched_at": now, "etag": resp.etag,
                         "last_modified": resp.last_modified, "license": src.license, **out["meta"]}
-                links = [u for u in out["links"] if src.in_scope(u)]
+                links = page_links(src, out["links"])
                 if prev_sha and rec and rec.get("file"):
                     # Same rendered bytes = the same page: keep the file (and its
                     # fetched_at) untouched; only the validators and checked_at move.
@@ -355,7 +404,7 @@ def sync(src: C.Source, store: Store, max_pages: Optional[int] = None,
 
 def source_for_url(sources: dict, url: str) -> Optional[C.Source]:
     for s in sources.values():
-        if s.in_scope(H.canonical(url, ".md.txt") or url):
+        if s.in_scope(page_url(s, url) or url):
             return s
     return None
 
@@ -375,8 +424,7 @@ def live(src: C.Source, page: str, fetcher: Optional[net.Fetcher] = None) -> dic
     if reason:
         raise SyncError(f"offline: {reason}")
     raw = page
-    page = (H.canonical(page, src.markdown_suffix) if src.adapter != "apple-docc-json"
-            else U.normalize_url(page))
+    page = page_url(src, page)
     # Scope, robots and the request all see this one normalized spelling.
     if not page or not src.in_scope(page):
         raise net.Refused(f"{page or raw} is outside {src.name}'s scope")
@@ -411,7 +459,7 @@ def save_live(src: C.Source, store: Store, out: dict, accept_terms: bool = False
                               "title": out["title"], "fetched_from": out["fetched_from"],
                               "fetched_at": out["fetched_at"], "checked_at": out["fetched_at"],
                               "etag": out["etag"], "last_modified": out["last_modified"],
-                              "sha256": sha, "links": [u for u in out["links"] if src.in_scope(u)],
+                              "sha256": sha, "links": page_links(src, out["links"]),
                               **out.get("meta", {})}
     store.save(src.name, m)
     idx = store.index()

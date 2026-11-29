@@ -220,7 +220,11 @@ class Store:
         m = re.match(r"^([a-z0-9][a-z0-9_-]{0,47}):/", ref)
         if m and m.group(1) in names:
             names = [m.group(1)]           # doc ids carry their source's name; no other can hold it
-        cands = [u for u in (ref, canonical(ref), canonical(ref, ".md.txt"), ref.rstrip("/")) if u]
+        # A URL is tried the way each adapter keys a page (sync.page_url):
+        # as given, without the markdown suffix, without a trailing slash.
+        cands = [ref, canonical(ref), ref.rstrip("/"), canonical(ref).rstrip("/")]
+        cands += [canonical(ref, sfx) for sfx in (".md.txt", "/index.md", ".md", ".txt")]
+        cands = [u for u in dict.fromkeys(cands) if u]
         for name in names:
             man, by_id, by_file = self._peek(name)
             pages = man["pages"]

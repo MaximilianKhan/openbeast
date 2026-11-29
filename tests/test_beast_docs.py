@@ -390,6 +390,83 @@ def test_llms_index_and_sitemap_parsing():
     assert is_index and locs == ["https://a/x.xml"]
 
 
+def test_llms_index_keeps_entries_that_have_no_description():
+    """kotlinlang.org, huggingface.co and modelcontextprotocol.io list pages
+    with no `: description`. The entry pattern used `\\s`, which also matches
+    the newline: each such entry swallowed the next line as its description
+    and every second page of the index was never discovered."""
+    text = ("# Docs\n\n- [A](https://h.example/docs/a.md)\n- [B](https://h.example/docs/b.md)\n"
+            "* [C](https://h.example/docs/c.md): third\n- (https://h.example/docs/untitled.md)\n")
+    assert H.llms_index(text, "https://h.example/llms.txt", ".md") == [
+        ("https://h.example/docs/a", "A", ""), ("https://h.example/docs/b", "B", ""),
+        ("https://h.example/docs/c", "C", "third")]
+
+
+def _src(adapter="markdown", suffix=".md", roots=("https://h.example/docs",), allow=("/docs",)):
+    return C.Source(name="t", title="T", adapter=adapter, hosts=["h.example"], roots=list(roots),
+                    allow_prefixes=list(allow), markdown_suffix=suffix)
+
+
+def test_one_page_has_one_key():
+    """The same page must not be mirrored twice because two links spell it
+    differently: http vs https (Android's markdown does), a trailing slash
+    or the markdown suffix (the request is the same either way)."""
+    md = _src()
+    for spelling in ("https://h.example/docs/x", "https://h.example/docs/x/", "http://h.example/docs/x",
+                     "https://h.example/docs/x.md", "https://h.example/docs/x?hl=en#top"):
+        assert S.page_url(md, spelling) == "https://h.example/docs/x", spelling
+    assert S.page_url(md, "https://h.example/") == "https://h.example/"
+    assert S.page_url(md, "https://user@h.example/docs/x") == ""
+    html = _src(adapter="html")
+    assert S.page_url(html, "http://h.example/docs/x/") == "https://h.example/docs/x/"   # a real path there
+    assert S.page_url(html, "https://h.example/docs/x.md") == "https://h.example/docs/x.md"
+    plain = _src(roots=("http://h.example/docs",))          # an http-only intranet site stays http
+    assert S.page_url(plain, "http://h.example/docs/x/") == "http://h.example/docs/x"
+
+
+def test_links_to_files_that_are_not_pages_are_not_queued():
+    """A manual that links its own PDF, a README that links a source file:
+    following one costs a request and yields a 404 or megabytes of binary."""
+    src = _src()
+    links = ["https://h.example/docs/a/", "https://h.example/docs/a", "https://h.example/docs/shot.PNG",
+             "https://h.example/docs/manual.pdf", "https://h.example/docs/server.cpp",
+             "https://h.example/docs/chat.mjs", "https://h.example/blog/post",
+             "https://h.example/docs/SharedTransitionScope.PlaceHolderSize",
+             "https://h.example/docs/init(_:)"]
+    assert S.page_links(src, links) == ["https://h.example/docs/a",
+                                        "https://h.example/docs/SharedTransitionScope.PlaceHolderSize",
+                                        "https://h.example/docs/init(_:)"]
+    assert H.is_asset("https://h.example/dgx-spark.pdf") and not H.is_asset("https://h.example/a.html")
+
+
+def test_markdown_page_without_a_heading_is_named_after_its_url():
+    """Android's .md.txt pages have no H1; without an index title they were
+    all "(untitled)", which made every search hit look the same."""
+    src = _src()
+    out = S.render(src, "https://h.example/docs/build/first-app", b"Body text.\n")
+    assert out["title"] == "First app" and out["markdown"].startswith("# First app\n")
+    out = S.render(src, "https://h.example/docs/x", b"Body.\n", {"title": "From the index"})
+    assert out["title"] == "From the index"
+    assert H.title_from_url("https://h.example/docs/Config_Reference.html") == "Config Reference"
+
+
+def test_index_pointer_before_the_heading_is_dropped():
+    """Mintlify sites (ComfyUI, MCP) put a three-line note before the H1.
+    Left in, the page did not start with its heading and got a second one."""
+    body = ("> ## Documentation Index\n> Fetch the complete documentation index at: https://h.example/llms.txt\n"
+            "> Use this file to discover all available pages before exploring further.\n\n"
+            "# Server routes\n\n> A real quote stays.\n\nText.\n")
+    r = H.clean_markdown(body, "hint")
+    assert r["title"] == "Server routes"
+    assert r["markdown"] == "# Server routes\n\n> A real quote stays.\n\nText.\n"
+
+
+def test_html_description_that_is_leaked_markup_is_dropped():
+    page = ('<html><head><meta name="description" content="&lt;ThemedImage"></head>'
+            '<body><main><h1>Start</h1><p>Body.</p></main></body></html>')
+    assert H.html_to_markdown(page)["markdown"] == "# Start\n\nBody.\n"
+
+
 # ── config ───────────────────────────────────────────────────────────────
 
 def test_shipped_sources_file_is_valid():
@@ -769,6 +846,58 @@ def test_llms_txt_titles_are_used(env):
     rec = ST.Store().load("android-compose")["pages"][f"{env['stub'].base}/develop/ui/compose/lists"]
     assert rec["title"] == "Lists and grids"
     assert not any("views/interop" in p for p in env["stub"].paths())
+    # Hints are kept for pages this source can mirror, not for the whole
+    # index (Android's reference index lists 48,000 pages).
+    hints = ST.Store().load("android-compose")["hints"]
+    assert hints and all("/develop/ui/compose" in u for u in hints)
+
+
+MD_SITE = """
+[[source]]
+name = "md-site"
+title = "Test markdown site"
+adapter = "markdown"
+markdown_suffix = ".md"
+hosts = ["{host}"]
+roots = ["{base}/docs"]
+discovery = "sitemap"
+index_url = "{base}/sitemap.xml"
+allow_prefixes = ["/docs"]
+max_pages = 20
+max_depth = 3
+delay = 0.0
+license = "synthetic fixture"
+"""
+
+
+def test_sitemap_markdown_site_mirrors_each_page_once(env):
+    """The shape of opencode.ai, docs.docker.com and docs.comfy.org: a
+    sitemap of human URLs (some with a trailing slash), each page served as
+    markdown at <page>.md, pages linking each other in either spelling."""
+    stub, base = env["stub"], env["stub"].base
+    env["sources"].write_text(env["sources"].read_text()
+                              + MD_SITE.format(base=base, host=stub.hostport))
+    stub.overrides.update({
+        "/sitemap.xml": (f"<urlset><url><loc>{base}/docs/a/</loc></url><url><loc>{base}/docs/b</loc></url>"
+                         f"<url><loc>{base}/de/docs/a/</loc></url><url><loc>{base}/docs/dl.zip</loc></url>"
+                         f"</urlset>").encode(),
+        "/docs.md": b"# Intro\n\nSee [A](/docs/a) and [B](/docs/b/).\n",
+        "/docs/a.md": b"# A\n\n[B](/docs/b/) ![shot](/docs/shot.png) [source](/docs/tool.cpp)\n",
+        "/docs/b.md": (b"> ## Documentation Index\n> Fetch the complete documentation index at: x\n"
+                       b"> Use this file to discover all available pages before exploring further.\n\n"
+                       b"# B\n\nBack to [A](/docs/a/).\n"),
+    })
+    st = _sync("md-site")
+    assert (st["new"], st["errors"], st["frontier_left"]) == (3, 0, 0)
+    pages = ST.Store().load("md-site")["pages"]
+    assert sorted(pages) == [f"{base}/docs", f"{base}/docs/a", f"{base}/docs/b"]
+    assert pages[f"{base}/docs/b"]["title"] == "B"
+    got = [p for p in stub.paths() if p.endswith(".md")]
+    assert sorted(got) == ["/docs.md", "/docs/a.md", "/docs/b.md"]      # once each, nothing else asked for
+    # A reader may paste any spelling of the URL.
+    for ref in (f"{base}/docs/b/", f"{base}/docs/b.md", f"{base}/docs/b", "md-site:/docs/b"):
+        assert api.read_text(ref).startswith(f"Source: {base}/docs/b\n"), ref
+    assert S.source_for_url(C.load_sources(), f"{base}/docs/b.md").name == "md-site"
 
 
 def test_interrupted_sync_resumes_where_it_stopped(env):
@@ -1217,3 +1346,25 @@ def test_docs_sh_end_to_end(env):
     assert r.returncode == 3 and "pack" in r.stderr
     r = run("status", "--json")
     assert json.loads(r.stdout)[0]["source"] == "swiftui"
+    r = run("sources", "--json")
+    rows = json.loads(r.stdout)
+    assert r.returncode == 0 and [x["name"] for x in rows] == ["swiftui", "android-compose", "html-site"]
+    assert rows[0]["adapter"] == "apple-docc-json" and rows[0]["requires_ack"] is False
+    assert rows[1]["discovery"] == "llms-txt" and rows[1]["index_url"].endswith("/develop/ui/llms.txt")
+    assert {"roots", "hosts", "max_pages", "refresh_days", "license", "title"} <= set(rows[0])
+
+
+def test_a_sync_that_mirrors_nothing_is_not_a_success(env):
+    """A root that moved (404) or a host that refuses the client (403) ended
+    as "0 pages mirrored", exit 0 — which a scheduled sync reads as fine."""
+    e = dict(os.environ)
+    run = lambda *a: subprocess.run([os.path.join(REPO, "scripts", "docs.sh"), *a],
+                                    capture_output=True, text=True, env=e, timeout=60)
+    env["stub"].status["/page.html"] = 403
+    r = run("sync", "html-site")
+    assert r.returncode == 1 and "nothing was mirrored" in r.stderr and "HTTP 403" in r.stdout
+    del env["stub"].status["/page.html"]
+    assert run("sync", "html-site").returncode == 0
+    # Once pages exist, one failing page is an error line, not a failed sync.
+    env["stub"].status["/page.html"] = 403
+    assert run("sync", "html-site", "--force").returncode == 0

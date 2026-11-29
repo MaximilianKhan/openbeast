@@ -213,6 +213,17 @@ def live_text(ref: str, source: str = "", save: bool = False, max_chars: int = D
     return _clip(head + out["markdown"], max_chars)
 
 
+def source_row(src: C.Source) -> dict:
+    """One configured source as plain data (`docs.sh sources --json`): what
+    a page listing the sources needs, and nothing a crawl decides at run
+    time."""
+    return {"name": src.name, "title": src.title, "adapter": src.adapter,
+            "roots": list(src.roots), "hosts": list(src.hosts),
+            "discovery": src.discovery, "index_url": src.index_url,
+            "requires_ack": src.requires_ack, "max_pages": src.max_pages,
+            "refresh_days": src.refresh_days, "license": src.license}
+
+
 def status_rows(store: Optional[Store] = None) -> list:
     store = store or Store()
     srcs = _sources()

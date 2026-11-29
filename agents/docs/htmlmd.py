@@ -383,6 +383,8 @@ def html_to_markdown(html: str, content_selectors=(), strip_selectors=(), root=N
     for n in root.walk():
         if n.tag == "meta" and n.attrs.get("name") == "description":
             desc = n.attrs.get("content", "").strip()
+            if desc.startswith("<"):        # a site generator's leaked markup, not a sentence
+                desc = ""
             break
     m = re.search(r"Last updated (\d{4}-\d{2}-\d{2})", html)
     updated = m.group(1) if m else ""
@@ -431,6 +433,31 @@ def canonical(url: str, markdown_suffix: str = "") -> str:
     return urllib.parse.urlunsplit((p.scheme, p.netloc, path, "", ""))
 
 
+# Files a documentation page links to that are never themselves a page.
+_ASSET = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|ico|bmp|pdf|zip|tar|gz|tgz|bz2|xz|7z|whl|"
+                    r"mp4|webm|mov|mp3|wav|woff2?|ttf|css|js|mjs|ts|tsx|json|ya?ml|toml|xml|"
+                    r"sh|py|c|cc|cpp|h|hpp|rs|go|zig|patch|diff|gguf|safetensors|ipynb)$", re.I)
+
+
+def is_asset(url: str) -> bool:
+    """True for a URL whose path names an image, an archive, a PDF or a
+    source file. A crawl that follows one renders megabytes of binary as a
+    "page" (HTML manuals link their own PDF) or spends a request on a 404
+    (a README linking `chat.mjs` asks the markdown adapter for
+    `chat.mjs.md`)."""
+    return bool(_ASSET.search(urllib.parse.urlsplit(url).path))
+
+
+def title_from_url(url: str) -> str:
+    """A readable title from a page URL's last path segment, for a page
+    with no heading of its own: `/build/jdks` -> "Jdks",
+    `/kotlin/first-app` -> "First app"."""
+    seg = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1])
+    seg = re.sub(r"\.(html?|md|txt)$", "", seg, flags=re.I)
+    words = re.sub(r"[-_]+", " ", seg).strip()
+    return words[:1].upper() + words[1:] if words else ""
+
+
 # ── the markdown adapter ─────────────────────────────────────────────────
 
 # Link text may wrap onto the next line (Android's notes do: "[`RecyclerView`\n> widget](...)").
@@ -449,12 +476,22 @@ def markdown_links(md: str, base: str, markdown_suffix: str = ".md.txt") -> list
     return out
 
 
+# The note a site puts on top of each markdown page to send a crawler to its
+# index: Android's one line, and the three-line block Mintlify sites
+# (docs.comfy.org, modelcontextprotocol.io) put BEFORE the page's H1 — left
+# in, the page did not start with its heading and got a second title.
+_INDEX_POINTER = re.compile(
+    r"^>\s*(?:Documentation index:|#{1,3}\s*Documentation Index\s*$|"
+    r"Fetch the complete documentation index at:|"
+    r"Use this file to discover all available pages)", re.I)
+
+
 def clean_markdown(md: str, title_hint: str = "", description: str = "") -> dict:
     """{title, markdown}: the site's own markdown, with links reduced to their
     text, raw <br /> and index pointers removed, and a title on top."""
     lines = []
     for ln in md.replace("\r\n", "\n").split("\n"):
-        if re.match(r"^>\s*Documentation index:", ln):
+        if _INDEX_POINTER.match(ln):
             continue
         if ln.strip() in ("<br />", "<br>", "<br/>"):
             continue
@@ -477,7 +514,12 @@ def clean_markdown(md: str, title_hint: str = "", description: str = "") -> dict
 def llms_index(text: str, base: str, markdown_suffix: str = ".md.txt") -> list:
     """[(page_url, title, description)] from an llms.txt index."""
     out = []
-    for m in re.finditer(r"^\s*-\s*\[([^\]]+)\]\(([^)\s]+)\)\s*:?\s*(.*)$", text, re.M):
+    # Spaces and tabs only around the parts, never `\s`: that also matches
+    # the newline, so an entry WITHOUT a description took the next line as
+    # its description and every second page of such an index was lost
+    # (kotlinlang.org, huggingface.co and modelcontextprotocol.io write theirs
+    # that way).
+    for m in re.finditer(r"^[ \t]*[-*][ \t]*\[([^\]\n]+)\]\(([^)\s]+)\)[ \t]*:?[ \t]*(.*)$", text, re.M):
         u = canonical(urllib.parse.urljoin(base, m.group(2)), markdown_suffix)
         if u:
             out.append((u, m.group(1).strip(), m.group(3).strip()))
