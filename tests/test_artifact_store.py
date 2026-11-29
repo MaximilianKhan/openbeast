@@ -1749,3 +1749,61 @@ def test_display_strings_are_one_clean_line(store):
     # emoji joiners survive: they are not control characters
     family = "\U0001F468‍\U0001F469‍\U0001F467"
     assert store.clean_text(family) == family
+
+
+def test_remove_is_gone_or_there_never_half(store, monkeypatch):
+    """rmtree walks the tree; a crash part-way left a page whose meta.json
+    still listed versions the disk no longer had. The page is renamed out of
+    the namespace first, so a failed delete leaves it GONE, with the leftover
+    in .trash for purge_trash() to finish."""
+    aid = store.publish(PAGE, files={"a.js": "1", "d/b.js": "2"})["id"]
+    store.publish(PAGE, artifact_id=aid)
+    real = shutil.rmtree
+    calls = []
+
+    def dies(path, *a, **kw):
+        # A delete that stops before it removed anything: the process died.
+        calls.append(path)
+        if not kw.get("ignore_errors"):
+            raise OSError(5, "Input/output error")
+    monkeypatch.setattr(shutil, "rmtree", dies)
+    assert store.remove(aid, admin=True) is True
+    monkeypatch.setattr(shutil, "rmtree", real)
+    root = store.store_root()
+    assert calls and os.path.dirname(calls[0]) == os.path.join(root, ".trash")
+    assert not os.path.exists(os.path.join(root, aid))
+    assert store.get_meta(aid) is None
+    assert store.list_artifacts(limit=0) == []
+    leftovers = os.listdir(os.path.join(root, ".trash"))
+    assert len(leftovers) == 1 and leftovers[0].startswith(aid + ".")
+    # the id is free again, and the debris is not a version of the new page
+    again = store.publish(PAGE, artifact_id=aid)
+    assert again["version"] == 1 and again["created"] is True
+    assert store.purge_trash() == 1
+    assert os.listdir(os.path.join(root, ".trash")) == []
+    assert store.purge_trash() == 0
+    # ".trash" and ".index" are not artifacts and can never become one
+    with pytest.raises(store.ArtifactError):
+        store.publish(PAGE, artifact_id=".trash")
+    assert [r["id"] for r in store._rows()] == [aid]
+
+
+def test_a_version_is_durable_before_meta_names_it(store, monkeypatch):
+    """The files were fsync'd but the directory entries that name them were
+    not, while meta.json — which says the version exists — was. After a power
+    cut that is a version meta lists and the filesystem does not have."""
+    order = []
+    real_fsync_dir, real_write_meta = store._fsync_dir, store._write_meta
+    monkeypatch.setattr(store, "_fsync_dir",
+                        lambda p: (order.append(("dir", p)),
+                                   real_fsync_dir(p))[1])
+    monkeypatch.setattr(store, "_write_meta",
+                        lambda aid, meta: (order.append(("meta", aid)),
+                                           real_write_meta(aid, meta))[1])
+    aid = store.publish(PAGE, files={"a.js": "1", "sub/b.js": "2"})["id"]
+    vdir = os.path.join(store.store_root(), aid, "v1")
+    at_meta = order.index(("meta", aid))
+    synced = [p for kind, p in order[:at_meta] if kind == "dir"]
+    for need in (vdir, os.path.join(vdir, "files"),
+                 os.path.join(vdir, "files", "sub")):
+        assert need in synced, (need, synced)

@@ -19,6 +19,7 @@ Layout, under $OPENBEAST_FILES_DIR/artifacts (0700 all the way down):
       .index/              a DERIVED SQLite index (agents/artifact_index.py):
                            what listings and search read. Never the source
                            of truth; safe to delete, rebuilt from this tree.
+      .trash/              where remove() renames a page before deleting it
       .locks/<id>.lock     one flock target PER ARTIFACT; every mutator of
                            that id holds it (three separate processes write
                            this store). Never store-wide: one exclusive lock
@@ -102,7 +103,7 @@ __all__ = [
     "is_admin", "set_pinned", "set_tags", "set_owner", "remove_version",
     "list_page", "migrate_legacy_owners", "sweep_retention", "human_ts",
     "publish_notice", "search_page", "reindex", "index_status",
-    "count_artifacts", "clean_text",
+    "count_artifacts", "clean_text", "purge_trash",
 ]
 
 
@@ -1046,6 +1047,16 @@ def publish(html, *, title=None, description=None, favicon=None,
                 # subdirectory at 0777 & ~umask.
                 _mkdir_chain_0700(vdir, ["files"] + p.split("/")[:-1])
                 _write_bytes(dest, data)
+            # The files were fsync'd; their NAMES were not. meta.json is
+            # about to say this version exists, durably — so the directory
+            # entries it points at have to be durable first, or a power cut
+            # leaves a version meta names and the filesystem does not have.
+            for sub in sorted({os.path.dirname(os.path.join(
+                    vdir, "files", *p.split("/"))) for p in payload}):
+                _fsync_dir(sub)
+            if payload:
+                _fsync_dir(os.path.join(vdir, "files"))
+            _fsync_dir(vdir)
         except BaseException as e:
             shutil.rmtree(vdir, ignore_errors=True)
             _drop_empty_dir(aid, adir_existed)
@@ -2041,7 +2052,7 @@ def remove(artifact_id, *, owner=None, admin=False,
             return False
         if not os.path.isdir(real):
             return False
-        shutil.rmtree(real)
+        _discard_dir(real, aid)
         _index_sync(aid)
     entry = {"ts": _now(), "id": aid, "n": None,
              "owner": _norm_login(owner) or default_owner(),
@@ -2050,6 +2061,52 @@ def remove(artifact_id, *, owner=None, admin=False,
         entry["reason"] = str(reason)[:64]
     _append_log(entry)
     return True
+
+
+_TRASH_DIR = ".trash"
+
+
+def _discard_dir(real: str, aid: str) -> None:
+    """Delete an artifact directory so that it is GONE or THERE, never half.
+
+    shutil.rmtree walks the tree in directory order: a crash (or a kill, or
+    an EIO) part-way left a page whose meta.json still listed versions the
+    disk no longer had — in the gallery, 404 on every version — or version
+    directories with no meta.json, invisible and never reclaimed. One rename
+    takes the whole page out of the namespace atomically; what is left to
+    delete is in <root>/.trash, a name no artifact id can take, and
+    purge_trash() finishes the job at the next server start."""
+    root = os.path.dirname(real)
+    trash = os.path.join(root, _TRASH_DIR)
+    dest = os.path.join(trash, f"{aid}.{uuid.uuid4().hex}")
+    try:
+        os.makedirs(trash, mode=0o700, exist_ok=True)
+        os.rename(real, dest)
+    except OSError:
+        # No rename to be had (an odd filesystem): the old in-place delete.
+        shutil.rmtree(real)
+        return
+    _fsync_dir(root)
+    shutil.rmtree(dest, ignore_errors=True)
+
+
+def purge_trash() -> int:
+    """Finish deletions a crash interrupted. Returns how many it removed."""
+    trash = os.path.join(store_root(), _TRASH_DIR)
+    done = 0
+    try:
+        names = os.listdir(trash)
+    except OSError:
+        return 0
+    for name in names:
+        path = os.path.join(trash, name)
+        if os.path.islink(path):
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        done += 0 if os.path.exists(path) else 1
+    return done
 
 
 def _write_meta_or_raise(aid: str, meta: dict) -> None:

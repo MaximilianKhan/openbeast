@@ -2468,10 +2468,15 @@ _SKELETON_REV = hashlib.sha256(
 
 
 def _start_index_thread() -> threading.Thread:
-    """Bring the search index up to date off the request path. On the first
-    start after an upgrade this is the build of the whole index; until it
-    completes, listings walk the store exactly as they always did."""
+    """Bring the search index up to date off the request path, and finish
+    any deletion a crash interrupted. On the first start after an upgrade
+    this is the build of the whole index; until it completes, listings walk
+    the store exactly as they always did."""
     def run():
+        try:
+            store.purge_trash()
+        except Exception:                               # noqa: BLE001
+            pass
         try:
             stats = store.reindex()
             if stats.get("indexed") or stats.get("removed"):
