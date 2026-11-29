@@ -206,6 +206,38 @@ body { padding-bottom: 72px; }
 .fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .fab svg, .tabbar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar, .cfold { display: none; }
+/* The storage readout in the header, and the metrics page. */
+a.state { text-decoration: none; transition: border-color .12s, color .12s; } a.state:hover { border-color: var(--accent); color: var(--fg); }
+.store:not([hidden]) + .state { margin-left: 0; }
+.store b { color: var(--fg); font-weight: 600; }
+#metrics { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+#metrics .panel h2 { margin-bottom: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.tile .k { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tile .s { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.split { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--sunk); margin: 4px 0 12px; }
+.split i { display: block; height: 100%; } .split .v, .sw.v { background: var(--accent); } .split .i, .sw.i { background: var(--img); } .split .o, .sw.o { background: var(--line-strong); }
+.legend { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 13.5px; } .legend span { display: inline-flex; align-items: center; gap: 7px; } .legend b { font-variant-numeric: tabular-nums; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+table.mx { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+table.mx th { text-align: right; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.mx td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.mx tr:last-child td { border-bottom: 0; }
+table.mx th:first-child, table.mx td:first-child { text-align: left; font-weight: 600; }
+table.mx td.strong { font-weight: 700; } table.mx td.dim { color: var(--muted); }
+.rng { position: relative; width: 150px; height: 8px; border-radius: 99px; background: var(--sunk); display: inline-block; vertical-align: middle; }
+.rng i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent); min-width: 3px; }
+.rng b { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent); }
+.rng.image i { background: var(--img-soft); border-color: var(--img); } .rng.image b { background: var(--img); }
+.mxgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start; }
+.days { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
+.days .d { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; font-size: 11px; color: var(--muted); }
+.days .col { width: 100%; max-width: 44px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 5px 5px 0 0; overflow: hidden; flex: 0 0 auto; }
+.days .col i { display: block; } .days .col .v { background: var(--accent); } .days .col .i { background: var(--img); }
+.days .n { font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
 button, a, select, summary, .drop, .pcard { touch-action: manipulation; }
 html { -webkit-text-size-adjust: 100%; }
 /* A phone: one column, a tab bar under the thumb, controls a finger can hit, and no zoom on focus (16px fields). */
@@ -214,6 +246,10 @@ html { -webkit-text-size-adjust: 100%; }
   header.top { flex-wrap: nowrap; min-height: 50px; gap: 10px; padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); }
   header.top .nav { display: none; }
   header.top h1 { white-space: nowrap; flex: none; }
+  .store .wide { display: none; } .store { margin-left: auto; flex: none; }
+  .tabbar { grid-template-columns: repeat(4, 1fr) !important; }
+  .tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .tile { padding: 12px 14px; } .tile .v { font-size: 20px; }
+  .rng { width: 96px; }
   .job .line1 .when { flex: 1 1 0; min-width: 0; }
   .pcard .clamp { height: auto; } .pcard .desc:empty, .pcard .neg:empty { display: none; }
   .state { min-width: 0; padding: 5px 12px 5px 10px; } .state #state { overflow: hidden; text-overflow: ellipsis; }
@@ -271,8 +307,10 @@ html { -webkit-text-size-adjust: 100%; }
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
     <a href="#/catalog" data-nav="catalog">Catalog</a>
+    <a href="#/metrics" data-nav="metrics">Metrics</a>
   </nav>
   <span class="hint" id="tagline">Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.</span>
+  <a class="state store" id="store" href="#/metrics" title="What the results take on the rig's drive. Open the metrics" hidden></a>
   <span class="state"><span class="dot" id="dot"></span><span id="state">checking the rig…</span></span>
 </header>
 
@@ -463,11 +501,26 @@ html { -webkit-text-size-adjust: 100%; }
   </section>
 </main>
 
+<main id="metrics" hidden>
+  <div class="cathead" style="margin:0"><h2>Metrics</h2><span class="when" id="mx-when"></span></div>
+  <div class="tiles" id="mx-tiles"></div>
+  <section class="panel"><h2>Storage</h2><div id="mx-storage"></div></section>
+  <section class="panel"><h2>Images: time to finish, by steps</h2><div class="tablewrap" id="mx-images"></div></section>
+  <section class="panel"><h2>Videos: time to finish, by length and steps</h2><div class="tablewrap" id="mx-videos"></div></section>
+  <div class="hint" id="mx-note"></div>
+  <div class="mxgrid">
+    <section class="panel"><h2>Finished per day</h2><div id="mx-days"></div></section>
+    <section class="panel"><h2>By model</h2><div class="tablewrap" id="mx-models"></div></section>
+    <section class="panel"><h2>Most used presets</h2><div class="tablewrap" id="mx-presets"></div></section>
+  </div>
+</main>
+
 <button type="button" class="fab" id="totop" data-top aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 <nav class="tabbar" id="tabbar" aria-label="Pages">
   <a href="#/" data-tab="create"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
   <a href="#/" data-tab="results"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>Results</a>
   <a href="#/catalog" data-tab="catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Catalog</a>
+  <a href="#/metrics" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Metrics</a>
 </nav>
 
 <script>
@@ -872,6 +925,8 @@ async function refresh() {
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
+  const key = total + ":" + (data.counts ? data.counts.video + ":" + data.counts.image : "") + ":" + (data.active || 0);
+  if (key !== statsKey) { statsKey = key; loadStats(); }       // something finished, started or went: count again
   if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
   showPager(total, jobs.length);
   const waiting = data.waiting == null ? jobs.filter((j) => j.status === "queued").length : data.waiting;
@@ -968,18 +1023,20 @@ $("jobs").onclick = async (e) => {
 // -- pages: Create (#/), the catalog (#/catalog) and one preset with what it made (#/catalog/<id>) --
 function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "create")) { location.hash = hash; route(); } }
 function route() {
-  const m = location.hash.replace(/^#\/?/, "").match(/^catalog(?:\/([0-9a-f]{12}))?$/);
-  const next = m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
+  const next = where === "metrics" ? "metrics" : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && routed) return;
   routed = true; view = next; openPreset = id;
-  $("work").hidden = view === "catalog"; $("catalog").hidden = view !== "catalog";
+  const feedView = view === "create" || view === "preset";
+  $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics";
   $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset";
-  document.querySelectorAll(".nav a").forEach((a) => { if ((a.dataset.nav === "create") === (view === "create")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  document.querySelectorAll(".nav a").forEach((a) => { if (a.dataset.nav === (view === "preset" ? "catalog" : view)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("feed-tabs").hidden = view === "preset"; pdVer = 0; pdFull = null; feedTitle();
   offset = 0; query = ""; $("q").value = ""; known = ""; window.scrollTo(0, 0);
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); loadPresets().then(showCatalog); }
-  if (view !== "catalog") { $("jobs").innerHTML = ""; refresh(); }
+  if (feedView) { $("jobs").innerHTML = ""; refresh(); }
+  if (view === "metrics") { showStats(); loadStats(); }
   showTabs();
 }
 let cat = "";
@@ -1124,13 +1181,66 @@ $("pd-del").onclick = async () => {
 };
 window.addEventListener("hashchange", route);
 
+// -- metrics: what the results take on the drive, and how long jobs take --
+let stats = null, statsKey = "";
+function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + " MB" : Math.round(b / 1024) + " KB"; }
+function secs(s) { return s == null ? "–" : s < 90 ? (s < 10 ? s.toFixed(1) : Math.round(s)) + " s" : s < 5400 ? Math.floor(s / 60) + " min " + Math.round(s % 60) + " s" : (s / 3600).toFixed(1) + " h"; }
+async function loadStats() {
+  try { const r = await fetch("api/stats"); if (!r.ok) return; stats = await r.json(); } catch (_) { return; }
+  const st = stats.storage, n = stats.counts.video.total + stats.counts.image.total;
+  $("store").hidden = false;
+  $("store").innerHTML = '<span class="wide">' + n + (n === 1 ? " result" : " results") + " · </span><b>" + size(st.bytes) + '</b><span class="wide"> on disk · videos ' + size(st.video) + " · images " + size(st.image) + "</span>";
+  if (view === "metrics") showStats();
+}
+function tile(k, v, s) { return '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + (s || "&nbsp;") + "</div></div>"; }
+function timeTable(rows, image) {
+  if (!rows.length) return '<div class="hint">Nothing finished yet.</div>';
+  const top = Math.max(...rows.map((r) => r.max)) || 1, pc = (x) => (100 * x / top).toFixed(1) + "%";
+  return '<table class="mx"><thead><tr>' + (image ? "<th>Steps</th>" : "<th>Length</th><th>Steps</th>") +
+    "<th>Jobs</th><th>Mean</th><th>Std dev</th><th>Variance</th><th>Fastest</th><th>Median</th><th>Slowest</th><th>Per step</th><th>" + (image ? "Avg size" : "Frames") + '</th><th style="text-align:left">Fastest to slowest, mean marked</th></tr></thead><tbody>' +
+    rows.map((r) => "<tr>" + (image ? "<td>" + r.steps + (r.turbo ? ' <span class="kind image">Turbo</span>' : "") + "</td>" : "<td>" + (r.seconds == null ? "–" : r.seconds + " s") + "</td><td>" + r.steps + "</td>") +
+      "<td>" + r.n + '</td><td class="strong">' + secs(r.mean) + "</td><td>" + (r.sd == null ? "–" : "± " + secs(r.sd)) + '</td><td class="dim">' + (r.variance == null ? "–" : r.variance.toFixed(1) + " s²") + "</td><td>" + secs(r.min) + "</td><td>" + secs(r.median) + "</td><td>" + secs(r.max) +
+      '</td><td class="dim">' + (r.per_step == null ? "–" : r.per_step.toFixed(2) + " s") + '</td><td class="dim">' + (image ? r.megapixels.toFixed(2) + " MP" : r.frames) +
+      '</td><td style="text-align:left"><span class="rng ' + (image ? "image" : "") + '"><i style="left:' + pc(r.min) + ";width:" + pc(r.max - r.min) + '"></i><b style="left:' + pc(r.mean) + '"></b></span></td></tr>').join("") + "</tbody></table>";
+}
+function showStats() {
+  if (!stats) { $("mx-when").textContent = "loading…"; return; }
+  const x = stats, st = x.storage, cv = x.counts.video, ci = x.counts.image, n = cv.total + ci.total, done = (cv.done || 0) + (ci.done || 0);
+  const failed = (cv.failed || 0) + (ci.failed || 0), stopped = (cv.cancelled || 0) + (ci.cancelled || 0), busy = (cv.running || 0) + (ci.running || 0) + (cv.queued || 0) + (ci.queued || 0);
+  const all = x.render_seconds.video + x.render_seconds.image, sw = x.switch, cost = [sw.image && "images +" + secs(sw.image.seconds), sw.video && "videos +" + secs(sw.video.seconds)].filter(Boolean);
+  $("mx-when").textContent = "live · counted " + new Date(x.updated * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + (busy ? " · " + busy + " in the queue" : "");
+  $("mx-tiles").innerHTML =
+    tile("Results", n, (ci.total || 0) + " images · " + (cv.total || 0) + " videos") +
+    tile("On disk", size(st.bytes), st.disk ? (100 * st.bytes / st.disk.total).toFixed(2) + "% of the drive · " + size(st.disk.free) + " free" : "") +
+    tile("Time rendering", secs(all), "images " + secs(x.render_seconds.image) + " · videos " + secs(x.render_seconds.video)) +
+    tile("Footage made", secs(x.footage_seconds), (cv.done || 0) + " clips at 24 frames a second") +
+    tile("Success", x.success == null ? "–" : (100 * x.success).toFixed(1) + "%", failed + " failed · " + stopped + " stopped") +
+    tile("Wait in the queue", x.wait ? secs(x.wait.mean) : "–", x.wait ? "median " + secs(x.wait.median) + " · longest " + secs(x.wait.max) : "") +
+    tile("Last 24 hours", x.last_24h, x.last_finished ? "last one " + ago(x.last_finished) : "nothing finished yet") +
+    tile("Per result", done ? size(st.made / done) : "–", ci.done ? "image " + size((st.image) / ci.total) + (cv.total ? " · video " + size(st.video / cv.total) : "") : "") +
+    tile("After a model switch", cost.length ? cost[0].replace(/^\w+ /, "") : "–", cost.length ? cost.join(" · ") + " against the same settings without one" : "not enough jobs to tell yet");
+  const other = st.rest, tot = st.bytes || 1, vm = st.video, im = st.image;
+  $("mx-storage").innerHTML = '<div class="split"><i class="v" style="width:' + (100 * vm / tot) + '%"></i><i class="i" style="width:' + (100 * im / tot) + '%"></i></div>' +
+    '<div class="legend"><span><i class="sw v"></i>Videos <b>' + size(vm) + "</b> · " + (cv.total || 0) + " jobs · " + (100 * vm / tot).toFixed(0) + '%</span><span><i class="sw i"></i>Images <b>' + size(im) + "</b> · " + (ci.total || 0) + " jobs · " + (100 * im / tot).toFixed(0) + "%</span>" +
+    '<span><i class="sw o"></i>of which starting pictures and records <b>' + size(other) + "</b></span>" + (st.disk ? "<span>Drive <b>" + size(st.disk.free) + "</b> free of " + size(st.disk.total) + "</span>" : "") + "</div>";
+  $("mx-images").innerHTML = timeTable(x.images, true); $("mx-videos").innerHTML = timeTable(x.videos, false);
+  $("mx-note").textContent = "A job's time runs from the moment the rig takes it to the finished file, so the first job after switching between images and videos includes loading the model. That is why a group's slowest run can sit far from its median. Variance and standard deviation need two jobs.";
+  const top = Math.max(1, ...x.days.map((d) => d.video + d.image));
+  $("mx-days").innerHTML = x.days.length ? '<div class="days">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);
+      return '<div class="d" title="' + d.day + ": " + d.image + " images, " + d.video + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span>' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
+    '</div><div class="legend" style="margin-top:12px"><span><i class="sw v"></i>Videos</span><span><i class="sw i"></i>Images</span></div>' : '<div class="hint">Nothing finished yet.</div>';
+  $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere"><span class="kind ' + r.kind + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
+  $("mx-presets").innerHTML = x.presets.length ? '<table class="mx"><thead><tr><th>Preset</th><th>Results</th></tr></thead><tbody>' + x.presets.map((r) => '<tr><td style="white-space:normal"><a href="#/catalog/' + r.id + '" style="color:inherit">' + esc(r.name) + "</a></td><td>" + r.n + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">No result is filed under a preset yet.</div>';
+}
+setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
+
 // Back to the top (the round button, and the one under a long list), and the phone's tab bar.
 document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
 function toFeed() { $("feed-title").scrollIntoView({ behavior: "smooth" }); }
 function showTabs() {
   $("totop").classList.toggle("show", window.scrollY > 700);
-  const inFeed = view !== "catalog" && $("feed-title").getBoundingClientRect().top < window.innerHeight * 0.45;
-  const on = inFeed ? "results" : view === "create" ? "create" : "catalog";
+  const inFeed = (view === "create" || view === "preset") && $("feed-title").getBoundingClientRect().top < window.innerHeight * 0.45;
+  const on = inFeed ? "results" : view === "preset" ? "catalog" : view;
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 window.addEventListener("scroll", showTabs, { passive: true });
@@ -1139,13 +1249,15 @@ $("tabbar").onclick = (e) => {
   e.preventDefault();
   if (a.dataset.tab === "catalog") { if (view === "catalog") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/catalog"); }
   else if (a.dataset.tab === "create") { if (view === "create") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/"); }
-  else { if (view === "catalog") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
+  else if (a.dataset.tab === "metrics") { if (view === "metrics") window.scrollTo({ top: 0, behavior: "smooth" }); else go("#/metrics"); }
+  else { if (view === "catalog" || view === "metrics") go("#/"); requestAnimationFrame(toFeed); }      // a preset's own results stay on its page
   setTimeout(showTabs, 60);
 };
 $("np-fold").onclick = () => { const open = $("composer").classList.toggle("open"); $("np-fold").setAttribute("aria-expanded", String(open)); if (open) $("np-prompt").focus(); };
 
 setFeed(feed);
 loadConfig().then(() => loadPresets()).then(route);
+loadStats(); setInterval(loadStats, 30000);
 setInterval(loadConfig, 15000);
 </script>
 </body>

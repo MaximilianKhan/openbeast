@@ -876,3 +876,61 @@ def test_the_page_is_built_for_a_phone_and_long_lists():
     # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
     assert page.count('type="file"') == 2 and "capture=" not in page
     assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 2
+
+
+def _fake_done(store, jid, kind, seconds, started, **params):
+    base = {"prompt": "p", "negative": "", "steps": 40, "width": 1024, "height": 1024, "model": "m"}
+    store.save({"id": jid, "kind": kind, "status": "done", "params": dict(base, **params),
+                "created": started - 2, "started": started, "finished": started + seconds,
+                "seconds_taken": seconds})
+    (store.root / jid / ("image.png" if kind == "image" else "clip.mp4")).write_bytes(b"x" * 1000)
+    (store.root / jid / "first.png").write_bytes(b"y" * 10)
+
+
+def test_stats_group_times_and_split_the_storage(tmp_path):
+    store, presets = vs.Store(tmp_path / "jobs"), vs.Presets(tmp_path / "presets")
+    t = 1_800_000_000.0
+    _fake_done(store, "20261101-000001-aaaaaa", "image", 10.0, t, steps=50)
+    _fake_done(store, "20261101-000002-aaaaaa", "image", 14.0, t + 100, steps=50)
+    _fake_done(store, "20261101-000003-aaaaaa", "image", 3.0, t + 200, steps=8, turbo=True)
+    _fake_done(store, "20261101-000004-aaaaaa", "video", 100.0, t + 300, steps=40, frames=120)   # after pictures
+    _fake_done(store, "20261101-000005-aaaaaa", "video", 60.0, t + 500, steps=40, frames=120)
+    _fake_done(store, "20261101-000006-aaaaaa", "video", 30.0, t + 700, steps=20, frames=72)
+    store.save({"id": "20261101-000007-aaaaaa", "kind": "image", "status": "failed", "params": {"steps": 50},
+                "created": t + 800})
+    out = vs.job_stats(store, presets, now=t + 1000)
+    by = {(r["steps"], r["turbo"]): r for r in out["images"]}
+    fifty = by[(50, False)]
+    assert (fifty["n"], fifty["mean"], fifty["variance"], fifty["min"], fifty["max"]) == (2, 12.0, 8.0, 10.0, 14.0)
+    assert round(fifty["sd"], 2) == 2.83 and fifty["per_step"] == 0.24 and fifty["megapixels"] == 1.05
+    assert by[(8, True)]["n"] == 1 and by[(8, True)]["variance"] is None        # one job has no spread
+    vids = {(r["frames"], r["steps"]): r for r in out["videos"]}
+    assert vids[(120, 40)]["mean"] == 80.0 and vids[(120, 40)]["seconds"] == 5.0 and vids[(72, 20)]["n"] == 1
+    assert out["switch"]["video"] == {"n": 1, "seconds": 40.0}                  # 100 s against 60 s without a switch
+    st = out["storage"]
+    assert (st["video"], st["image"], st["made"]) == (st["bytes"] - st["image"], st["bytes"] - st["video"], 6000)
+    assert st["video"] > 3000 and st["image"] > 3000 and st["disk"]["free"] > 0
+    assert out["counts"]["image"] == {"done": 3, "failed": 1, "total": 4} and out["counts"]["video"]["done"] == 3
+    assert out["success"] == round(6 / 7, 4) and out["last_24h"] == 6
+    assert out["render_seconds"] == {"video": 190.0, "image": 27.0} and out["footage_seconds"] == 13.0
+    assert out["wait"]["mean"] == 2.0 and sum(d["video"] + d["image"] for d in out["days"]) == 6
+    # a deleted job leaves the totals
+    store.delete("20261101-000004-aaaaaa")
+    assert vs.job_stats(store, presets)["storage"]["made"] == 5000
+
+
+def test_the_stats_address_answers_empty_and_after_a_job(svc):
+    client, _ = svc()
+    empty = client.get("/api/stats").json()
+    assert empty["storage"]["bytes"] == 0 and empty["images"] == [] and empty["success"] is None
+    job = _post(client, {"prompt": "rain", "seconds": 1}).json()
+    _wait(client, job["id"], {"done"})
+    out = client.get("/api/stats").json()
+    assert out["counts"]["video"]["done"] == 1 and len(out["videos"]) == 1 and out["storage"]["video"] > 0
+
+
+def test_the_page_has_storage_in_the_header_and_a_metrics_page():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('id="store"', 'href="#/metrics"', 'id="metrics"', 'id="mx-tiles"', 'id="mx-images"',
+                 'id="mx-videos"', "api/stats", "Variance", 'data-tab="metrics"'):
+        assert part in page, part
