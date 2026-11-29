@@ -314,3 +314,116 @@ def test_a_failed_text_extraction_indexes_the_row_with_an_empty_body(
     path = os.path.join(store.store_root(), aid, "meta.json")
     open(path, "w").write("[1, 2, 3]")
     assert indexed(monkeypatch)["rows"] == [] and store._rows() == []
+
+
+# --- 2. the size gate reads what ARRIVES, not what a header says -------------
+
+def test_a_chunked_write_is_refused_whatever_length_it_also_claims(
+        make_client, monkeypatch):
+    """2. The 411 gate required Content-Length to be ABSENT, and the HTTP
+    parser obeys Transfer-Encoding when both are present: `Content-Length:
+    20` + `Transfer-Encoding: chunked` + 120 MB of chunks went straight
+    past it (66 MB -> 555 MB of RSS before the 400)."""
+    c = make_client()
+    reads = []
+    real = artifact_server.Request.body
+
+    async def spy(self):
+        reads.append(self.url.path)
+        return await real(self)
+    monkeypatch.setattr(artifact_server.Request, "body", spy)
+    body = b'{"html": "<p>' + b"x" * 65536 + b'</p>"}'
+    for claim in ({"Content-Length": "20", "Transfer-Encoding": "chunked"},
+                  {"Transfer-Encoding": "chunked", "Content-Length": "0"},
+                  {"Transfer-Encoding": "gzip, chunked",
+                   "Content-Length": str(len(body))},
+                  {"Transfer-Encoding": "chunked"}):
+        r = c.post("/api/artifacts", content=body, headers=local(c, dict(
+            claim, **{"Content-Type": "application/json"})))
+        assert r.status_code == 411, (claim, r.text)
+        assert "Content-Length" in r.json()["detail"]
+        assert r.headers["connection"] == "close"
+        # from anyone but the rig it is the flat 404 of every refusal
+        r = c.post("/api/artifacts", content=body, headers=dict(
+            MAX, **claim, **{"Content-Type": "application/json"}))
+        assert r.status_code == 404 and r.json() == FLAT_404
+        r = c.patch("/api/artifacts/whatever", content=b'{"pinned": true}',
+                    headers=local(c, claim))
+        assert r.status_code == 411, claim
+    assert reads == []                  # refused UNREAD, every time
+    assert store.count_artifacts() == 0
+    # a sized write is untouched
+    monkeypatch.undo()
+    a = publish(c)
+    assert c.delete(f"/api/artifacts/{a['id']}",
+                    headers=local(c)).status_code == 200
+
+
+def asgi_post(app, path, headers, chunks):
+    """One POST driven straight through the ASGI app, a chunk per receive(),
+    the way a server hands a body over. Returns (status, headers, body, how
+    many chunks the app TOOK) — the last is what TestClient cannot show: it
+    reads the whole body before the app sees any of it."""
+    import asyncio
+    pending = list(chunks)
+    taken = []
+    out = {"status": None, "headers": {}, "body": b""}
+
+    async def receive():
+        if not pending:
+            return {"type": "http.disconnect"}
+        taken.append(1)
+        return {"type": "http.request", "body": pending.pop(0),
+                "more_body": bool(pending)}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            out["status"] = message["status"]
+            out["headers"] = {k.decode().lower(): v.decode()
+                              for k, v in message["headers"]}
+        elif message["type"] == "http.response.body":
+            out["body"] += message.get("body") or b""
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": path,
+             "raw_path": path.encode(), "query_string": b"", "root_path": "",
+             "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 3004),
+             "headers": [(b"host", b"127.0.0.1:3004")] + [
+                 (k.lower().encode(), v.encode()) for k, v in headers.items()]}
+    asyncio.run(app(scope, receive, send))
+    return out["status"], out["headers"], out["body"], len(taken)
+
+
+def test_the_body_is_cut_off_at_the_limit_whatever_the_headers_said(
+        make_client, monkeypatch):
+    """2. Belt and braces under the header gates: the bytes that actually
+    arrive are counted, and reading stops at the limit. Driven here by a
+    Content-Length that lies, which is what the next header/parser
+    disagreement will look like from inside the app."""
+    c = make_client("max@example.com")
+    monkeypatch.setattr(artifact_server, "_max_body_bytes", lambda: 64 * 1024)
+    big = [b'{"html": "<p>'] + [b"x" * 65536] * 256 + [b'</p>"}']   # 16 MB
+    lying = {"Content-Type": "application/json", "Content-Length": "20"}
+    status, headers, body, taken = asgi_post(
+        c.app, "/api/artifacts", local(c, lying), big)
+    assert status == 413, body
+    assert "size limit" in json.loads(body)["detail"]
+    assert headers["connection"] == "close"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert taken <= 3                   # it stopped READING, not just answered
+    assert store.count_artifacts() == 0
+    rows = [json.loads(line) for line in open(
+        os.path.join(os.environ["OPENBEAST_RUN_DIR"], "artifact-audit.jsonl"))]
+    assert rows[-1]["outcome"] == 413 and rows[-1]["denied"] == "oversize"
+    # anyone but the rig cannot get a write this far; if one ever does, the
+    # answer is the flat 404
+    status, _, body, taken = asgi_post(
+        c.app, "/api/artifacts", dict(MAX, **lying), big)
+    assert status == 404 and json.loads(body) == FLAT_404 and taken == 0
+    # a body inside the limit is read and published as before
+    small = [b'{"html": "<p>', b"y" * 30000, b'</p>"}']
+    status, _, body, taken = asgi_post(
+        c.app, "/api/artifacts", local(c, {
+            "Content-Type": "application/json", "Content-Length": "30019"}),
+        small)
+    assert status == 201 and taken == 3, body
+    assert store.count_artifacts() == 1

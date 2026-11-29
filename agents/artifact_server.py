@@ -230,6 +230,53 @@ def _max_body_bytes() -> int:
     return cap * 4 // 3 + cap // 8
 
 
+# The scope key _BodyCap sets when it cut a request short.
+BODY_OVER = "openbeast.body_over"
+
+
+class _BodyCap:
+    """Count the body bytes that actually ARRIVE, and stop at the limit.
+
+    Every size gate before this one read a header. Headers are what the
+    client says: `Content-Length: 20` beside `Transfer-Encoding: chunked` is
+    a 20-byte request to a gate that reads the first and a 120 MB one to the
+    HTTP parser, which obeys the second (h11, and RFC 9112 6.3) — 555 MB of
+    RSS before the 400 (second review, 2026-11-29). The gate refuses that
+    pair now; this is what holds whatever the next disagreement between a
+    header and a parser turns out to be.
+
+    Pure ASGI, outside the gate middleware, so it wraps the `receive` every
+    layer below reads from. Past the limit the application is told the
+    client went away (it stops reading, and nothing more is buffered for
+    it), the scope is marked, and the gate turns whatever came back into the
+    refusal.
+    """
+
+    def __init__(self, app, limit):
+        self.app = app
+        self.limit = limit              # a callable: the cap is read per request
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        seen = 0
+
+        async def capped():
+            nonlocal seen
+            if scope.get(BODY_OVER):
+                return {"type": "http.disconnect"}
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body") or b"")
+                if seen > self.limit():
+                    scope[BODY_OVER] = True
+                    return {"type": "http.disconnect"}
+            return message
+
+        await self.app(scope, capped, send)
+
+
 MAX_LIST_LIMIT = 200          # D12: limit=0 must not mean "scan everything"
 MAX_QUERY_CHARS = 200         # a search box, not a document
 
@@ -1160,15 +1207,21 @@ def create_app(local_token: str | None = None) -> FastAPI:
             except (TypeError, ValueError):
                 oversize = True        # unparseable length: not a request we serve
 
-        # A write with NO declared length is one the size gate cannot
-        # measure. With `Transfer-Encoding: chunked` and no Content-Length the
-        # check above saw nothing to compare, and the body was then read to
-        # the end into memory before the store's caps ever ran: 120 MB of
-        # chunks cost ~490 MB of RSS before the 400 (measured, review
-        # 2026-11-29). Only the locality-token holder gets that far, but
-        # "anything on this box" includes a model's bash tool. No length, no
-        # body: every client this repo ships sends one.
-        unsized = (request.method in WRITE_METHODS and not raw_len
+        # A write whose length the size gate cannot MEASURE. With
+        # `Transfer-Encoding: chunked` the body is as long as its chunks say,
+        # and it was read to the end into memory before the store's caps ever
+        # ran: 120 MB of chunks cost ~490 MB of RSS before the 400 (measured,
+        # review 2026-11-29). Only the locality-token holder gets that far,
+        # but "anything on this box" includes a model's bash tool.
+        #
+        # ANY Transfer-Encoding, whatever Content-Length says beside it. The
+        # first version of this test also required the length to be absent,
+        # and so `Content-Length: 20` + `Transfer-Encoding: chunked` walked
+        # past it: the HTTP parser obeys Transfer-Encoding when both are
+        # present, the 20 was never looked at again, and the same 120 MB
+        # arrived (second review, same day). Every client this repo ships
+        # sends a Content-Length and no Transfer-Encoding.
+        unsized = (request.method in WRITE_METHODS
                    and bool(request.headers.get("transfer-encoding")))
 
         # (2) identity.
@@ -1179,9 +1232,11 @@ def create_app(local_token: str | None = None) -> FastAPI:
         if unsized and principal.local:
             _record(request, 411, t0, {"denied": "oversize"})
             return JSONResponse(
-                {"detail": "Content-Length is required: a chunked body "
-                           "cannot be checked against the size limit"},
-                status_code=411, headers=dict(UNIFORM_HEADERS))
+                {"detail": "Content-Length is required, and no "
+                           "Transfer-Encoding: a chunked body cannot be "
+                           "checked against the size limit"},
+                status_code=411,
+                headers=dict(UNIFORM_HEADERS, Connection="close"))
         if oversize or unsized:
             deny = "oversize"
         elif _ambiguous_identity(request):
@@ -1216,9 +1271,25 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # that mutates now passes `owner=owner_for(request)` explicitly, and
         # tests/test_artifact_server.py neuters this override to prove it.
         owner_token = store.set_owner_override(principal.login)
+
+        def _cut_short():
+            """_BodyCap stopped the body at the limit: more bytes arrived
+            than any header admitted to. Whatever the route made of half a
+            body is not the answer."""
+            if principal.local:
+                _record(request, 413, t0, {"denied": "oversize"})
+                return JSONResponse(
+                    {"detail": "the request body is larger than the size "
+                               "limit"},
+                    status_code=413,
+                    headers=dict(UNIFORM_HEADERS, Connection="close"))
+            _record(request, 404, t0, {"denied": "oversize"})
+            return _flat_404()
         try:
             response = await call_next(request)
         except Exception:
+            if request.scope.get(BODY_OVER):
+                return _cut_short()
             _record(request, "error", t0, {"outcome": "error"})
             # A 500 announces the route too (D9). The rig and the operators
             # still get the real failure — and the audit row above is written
@@ -1228,11 +1299,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
             raise
         finally:
             store.reset_owner_override(owner_token)
+        if request.scope.get(BODY_OVER):
+            return _cut_short()
         _record(request, response.status_code, t0)
         if _coop_applies(request.url.path):
             for name, value in UNIFORM_HEADERS:
                 response.headers[name] = value
         return response
+
+    # Outside the gate above (added after it), so the gate and every route
+    # read the body through it.
+    app.add_middleware(_BodyCap, limit=lambda: _max_body_bytes())
 
     # Host pinning, added LAST so it is OUTERMOST (Starlette's add_middleware
     # inserts at position 0, so the last one added runs first). It has to be
@@ -1308,8 +1385,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         if bound and bound != principal.login:
             return "not-local"
         raw_len = request.headers.get("content-length")
-        if raw_len is None and request.headers.get("transfer-encoding"):
-            return "oversize"          # no length, no streaming
+        if request.headers.get("transfer-encoding"):
+            return "oversize"          # no streaming, whatever length is claimed
         try:
             if raw_len is not None and int(raw_len) > REMOTE_WRITE_MAX_BYTES:
                 return "oversize"
