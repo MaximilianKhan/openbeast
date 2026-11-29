@@ -295,8 +295,9 @@ identity: a `Tailscale-User-Login` header the tailnet proxy injected, the
 locality token below, or an enrolled chat-scoped device key (curl and the
 client CLI have no header to be injected into). A request carrying none of
 them is refused on every route — `404`, the same answer a stranger gets.
-`/api/chat/health` is the only API route excepted — `/` and `/icon.svg` are
-ungated markup, carry no session data, and always answer 200 — and to an
+`/api/chat/health` is the only API route excepted — `/`, `/icon.svg` and the
+two brand fonts under `/fonts/` are ungated, carry no session data, and always
+answer 200 — and to an
 unidentified caller health
 answers `{"status":"ok"}` and nothing else, because `start.sh` and
 `healthcheck.sh` must be able to ask whether the process is alive without a
@@ -728,7 +729,10 @@ transcript is ever parsed as HTML, and nothing else becomes a link.
 
 `/manifest.webmanifest`, PNG icons at 180/192/512 px (iOS ignores an SVG
 touch icon) and a service worker (`/sw.js`) that caches only the page shell
-— never `/api/*`, never a stream. **Add to Home Screen** installs it as an
+(the markup, the icons, the two fonts) — never `/api/*`, never a stream. The
+icons are the OpenBeast glyph and the page wears the shared brand
+([BRAND.md](BRAND.md)); the PNGs are drawn from the glyph's geometry in
+Python, at 86% so a home-screen mask does not cut the box. **Add to Home Screen** installs it as an
 app. With the rig unreachable, an open console keeps the last list on screen
 under an "offline — last updated …" banner; a cold start while offline has
 no list to show, because session data is never cached.
@@ -797,7 +801,7 @@ enroll it again.
 (no `Tailscale-User-Login` header and no `.run/chat-local.token`) — a direct
 `curl localhost:3003/api/chat/sessions` does exactly that. Note the console
 page itself is NOT part of this symptom: `/`, `/icon.svg`, the PNG icons,
-`/manifest.webmanifest` and `/sw.js` are ungated markup and answer 200 to anyone who can reach the port, so loading the page
+the fonts under `/fonts/`, `/manifest.webmanifest` and `/sw.js` are ungated markup and answer 200 to anyone who can reach the port, so loading the page
 tells you nothing about your identity — the session list inside it is what
 404s.
 The 404 is deliberate in both cases; 403 would confirm the service exists.

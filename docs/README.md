@@ -109,6 +109,7 @@ backing it up, restoring it after an OS reinstall).
 | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) | The local model developing OpenBeast: clients, offline tools, test map, era rule, git, safety, worked examples, the v5 suite offline, the offline git hub |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Trust model, service map, the deployed machines, project layout |
 | [TOOLS.md](TOOLS.md) | Every tool a model can call: inventory, provenance, hardening, RBAC |
+| [BRAND.md](BRAND.md) | The look every served page shares: the kit in `agents/brand/` (tokens, mark, glyph, Geist), the pages that embed it, `scripts/brand-sync.py`, the rule for a new page |
 | [REFERENCE.md](REFERENCE.md) | Config keys, VRAM tables, per-variant details |
 | [HARNESS_NOTES.md](HARNESS_NOTES.md) | Ideas for the agent harness, and what was measured |
 | [TODO.md](TODO.md) | Roadmap, completed work, review records |

@@ -476,6 +476,7 @@ agents/                      # Agent framework + servers
   loginsock.py               # The 0600 login socket + "did this request arrive on it" (chat, artifact)
   mediapolicy.py             # The inline-media rule beast-gate and the router share (no URL fetches)
   chat_ui/ · artifact_ui/    # The console and the gallery/viewer (self-contained HTML)
+  brand/                     # The brand kit every served page embeds: tokens.css, brand.css, favicon.svg, fonts/ (docs/BRAND.md; scripts/brand-sync.py)
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize
   docs/                      # beast-docs: sources.toml, DocC/HTML/markdown adapters, sync, search (docs/BEAST_DOCS.md)
   ark/                       # beast-ark: catalog.toml (115 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)

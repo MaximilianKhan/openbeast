@@ -292,3 +292,13 @@ def test_the_ark_index_carries_the_kit_and_survives_without_it(monkeypatch):
     assert unquote(brand.favicon_data_uri().split(",", 1)[1]) == brand.favicon_svg().decode().strip()
     monkeypatch.setattr(SV, "brand", None)                                   # ark copied without agents/brand/
     assert SV._index_head() == ""
+
+
+def test_the_docs_name_the_kit_and_the_command():
+    doc = (REPO / "docs" / "BRAND.md").read_text()
+    for word in ("agents/brand/", "scripts/brand-sync.py", "tests/test_brand.py", "brand:tokens:start"):
+        assert word in doc, word
+    for page in _sync().PAGES:
+        assert page in doc, page
+    assert "BRAND.md" in (REPO / "docs" / "README.md").read_text()
+    assert "scripts/brand-sync.py" in (KIT / "README.md").read_text()
