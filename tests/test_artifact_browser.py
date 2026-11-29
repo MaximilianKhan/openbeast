@@ -210,3 +210,43 @@ def test_an_external_link_does_not_blank_the_artifact(live, monkeypatch):
     page2.goto(f"{live['base']}/a/{bare}")
     assert _wait_msg(page2, lambda m: m.get("tag") == "still-here",
                      timeout=4) is None
+
+
+def test_gallery_search_runs_under_the_csp_and_marks_the_hit(live):
+    """The search box is script-driven (the gallery's CSP has form-action
+    'none' and admits only the template's hashed script): prove in a real
+    browser that it navigates, that the hit is marked, and that text lifted
+    out of the page cannot become markup on our origin."""
+    live["pub"]("<title>alpha report</title><p>the zanzibar forecast "
+                "&lt;img src=x onerror=\"document.title='pwned'\"&gt;</p>")
+    live["pub"]("<title>beta numbers</title><p>nothing here</p>")
+    page = live["browser"].new_page()
+    page.goto(live["base"] + "/")
+    page.eval("document.getElementById('filter').value='zanzibar';"
+              "document.getElementById('go').click()")
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        if "q=zanzibar" in (page.eval("location.search") or ""):
+            break
+        time.sleep(0.1)
+    assert "q=zanzibar" in page.eval("location.search")
+    end = time.monotonic() + 10
+    while time.monotonic() < end and page.eval("document.readyState") != "complete":
+        time.sleep(0.1)
+    assert page.eval("document.querySelectorAll('#list > li.row').length") == 1
+    assert page.eval("document.querySelector('.row-snip mark').textContent") \
+        == "zanzibar"
+    assert page.eval("document.querySelectorAll('.row-snip img').length") == 0
+    assert "<img src=x" in page.eval(
+        "document.querySelector('.row-snip').textContent")
+    assert page.eval("document.title") != "pwned"
+    assert page.eval("document.getElementById('filter').value") == "zanzibar"
+    # the filters ride along
+    page.eval("document.getElementById('f-vis').value='tailnet';"
+              "document.getElementById('go').click()")
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        if "visibility=tailnet" in (page.eval("location.search") or ""):
+            break
+        time.sleep(0.1)
+    assert "visibility=tailnet" in page.eval("location.search")

@@ -83,6 +83,9 @@ the files are absent:
     gallery.html   {{ROWS}}      pre-rendered <a class="card"> rows
                    {{COUNT}}     number of artifacts shown
                    {{VIEWER}}    viewer login, or "" on a single-user rig
+                   {{PAGER}} {{FILTERS}} {{ADMIN}}  see the template's header
+                   {{Q}} {{TAG}} {{VIS}} {{SINCE}} {{UNTIL}} {{SORT}}
+                                 the search form's current values (escaped)
     shell.html     {{TITLE}}           artifact title (escaped)
                    {{DESCRIPTION}}     description, may be ""
                    {{ARTIFACT_ID}}     the uuid
@@ -113,6 +116,19 @@ Env:
   OPENBEAST_ARTIFACT_LOGIN_FROM loopback (default) | unix — where a
                                 Tailscale-User-Login counts (unix: only on
                                 the socket above; agents/loginsock.py)
+  OPENBEAST_ARTIFACT_INDEX      off = no search index (listings walk the
+                                store, search matches titles only)
+  OPENBEAST_ARTIFACT_INDEX_RECONCILE_S  seconds between checks of the store
+                                for changes made behind the index (5)
+  OPENBEAST_ARTIFACT_FTS        off = substring scan even with FTS5
+
+Search (review 2026-11-29) is on this origin, not a new one: the gallery's
+`?q=` and GET /api/artifacts?q= are full text over each page's title,
+description, tags and the visible text of its current version, from the
+index agents/artifact_index.py keeps under <store>/.index/. The index is a
+cache; artifact.search_page() re-checks every row against meta.json and
+can_view() before returning it, so visibility is decided by the store, here,
+exactly as for a listing. POST /api/index (the rig only) rebuilds it.
 """
 from __future__ import annotations
 
@@ -214,7 +230,7 @@ def _max_body_bytes() -> int:
 
 
 MAX_LIST_LIMIT = 200          # D12: limit=0 must not mean "scan everything"
-COUNT_LIMIT = 1_000_000       # operator-only counters, explicitly bounded
+MAX_QUERY_CHARS = 200         # a search box, not a document
 
 # The four reasons this server refuses a request, and the ONLY values that
 # ever reach a metric label or the audit budget's keys (R5). They are set from
@@ -1592,10 +1608,30 @@ def create_app(local_token: str | None = None) -> FastAPI:
         return (f'<a class="sess" href="{_esc(href)}" target="_blank" '
                 f'rel="noopener">{label}</a>')
 
-    def _row_html(r: dict, admin: bool, viewer: str) -> str:
+    def _mark_html(text: str, words) -> str:
+        """A search snippet as HTML: escaped piece by piece, with each query
+        word wrapped in <mark>. The snippet is text lifted out of a
+        model-authored page, so NOTHING of it reaches the gallery unescaped —
+        the only markup in the result is the <mark> written here."""
+        words = [w for w in (words or []) if w]
+        if not text or not words:
+            return _esc(text or "")
+        pat = re.compile("|".join(
+            re.escape(w) for w in sorted(words, key=len, reverse=True)), re.I)
+        out, pos = [], 0
+        for m in pat.finditer(text):
+            out.append(_esc(text[pos:m.start()]))
+            out.append("<mark>" + _esc(m.group(0)) + "</mark>")
+            pos = m.end()
+        out.append(_esc(text[pos:]))
+        return "".join(out)
+
+    def _row_html(r: dict, admin: bool, viewer: str, words=()) -> str:
         search = " ".join(str(x) for x in (
             r.get("title"), r.get("description") or "", r.get("id"),
             " ".join(r.get("tags") or []))).lower()
+        snip = (f'<span class="row-snip">{_mark_html(r["snippet"], words)}'
+                f'</span>' if r.get("snippet") else "")
         fav = f'<span class="fav">{_esc(r["favicon"])}</span> ' \
             if r.get("favicon") else ""
         pin = '<span class="pin" title="pinned">&#9733;</span> ' \
@@ -1613,7 +1649,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
             f'{_esc(r["title"])}</span>'
             f'<span class="row-age">{_esc(store.human_ts(r.get("updated_at")))}'
             f'</span></span>'
-            f'<span class="row-desc">{desc}</span>'
+            f'<span class="row-desc">{desc}</span>{snip}'
             f'<span class="row-meta">'
             f'<span class="badge" data-visibility="{_esc(r["visibility"])}">'
             f'{_esc(r["visibility"])}</span>'
@@ -1623,23 +1659,47 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def gallery(request: Request, page: str = "1", q: str = "",
-                session: str = "", tag: str = ""):
+                session: str = "", tag: str = "", visibility: str = "",
+                since: str = "", until: str = "", sort: str = ""):
         viewer = viewer_of(request)
         admin = is_admin(request)
         # `page` is a str on purpose: typed as int, FastAPI answered a
         # hand-edited ?page=2x with a raw 422 JSON body before this fallback
         # could run (review B-artifact-4).
         try:
-            page = max(1, int(str(page).strip()))
+            page = max(1, min(int(str(page).strip()), 10 ** 7))
         except (TypeError, ValueError):
             page = 1
-        q = str(q or "").strip()[:100]
-        rows, total = store.list_page(
-            viewer=viewer, admin=admin, limit=GALLERY_PAGE,
-            offset=(page - 1) * GALLERY_PAGE, session=session or None,
-            tag=tag or None, pinned_first=True, query=q or None)
-        body = "\n".join(_row_html(r, admin, viewer) for r in rows)
-        if not rows and (q or session or tag or page > 1):
+        q = store.clean_text(q, MAX_QUERY_CHARS)
+        tag = store.clean_text(tag, 64).lower()
+        session = store.clean_text(session, 96)
+        visibility = visibility.strip().lower()
+        if visibility not in store.VISIBILITIES:
+            visibility = ""
+        since, until = since.strip()[:10], until.strip()[:10]
+        # With a query the best match leads unless the viewer asked for
+        # newest; without one there is nothing to rank.
+        sort = "recent" if sort.strip().lower() == "recent" or not q \
+            else "relevance"
+
+        def find():
+            return store.search_page(
+                viewer=viewer, admin=admin, limit=GALLERY_PAGE,
+                offset=(page - 1) * GALLERY_PAGE, session=session or None,
+                tag=tag or None, pinned_first=True, query=q or None,
+                visibility=visibility or None, since=since or None,
+                until=until or None, sort=sort, snippets=bool(q))
+        try:
+            found = find()
+        except store.ArtifactError:
+            # A hand-typed date that is not a date: drop it, keep the page.
+            since = until = ""
+            found = find()
+        rows, total = found["rows"], found["total"]
+        words = store._index.query_words(store._index.parse_query(q))
+        body = "\n".join(_row_html(r, admin, viewer, words) for r in rows)
+        filtered = bool(q or session or tag or visibility or since or until)
+        if not rows and (filtered or page > 1):
             # A filter (or a page past the end) that matched nothing is not
             # "nothing published yet" — say what happened.
             body = ('<li class="empty"><h2>No artifact matches that</h2>'
@@ -1648,17 +1708,25 @@ def create_app(local_token: str | None = None) -> FastAPI:
         count = (str(total) if total <= GALLERY_PAGE
                  else f"{first}&ndash;{first + len(rows) - 1} of {total}"
                  if rows else f"0 of {total}")
-        keep = {k: v for k, v in (("q", q), ("session", session),
-                                  ("tag", tag)) if v}
+        keep = {k: v for k, v in (
+            ("q", q), ("session", session), ("tag", tag),
+            ("visibility", visibility), ("since", since), ("until", until),
+            ("sort", "recent" if q and sort == "recent" else "")) if v}
         links = []
         if page > 1:
-            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page - 1)))}">&larr; newer</a>')
+            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page - 1)))}">&larr; {"previous" if q else "newer"}</a>')
         if page * GALLERY_PAGE < total:
-            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page + 1)))}">older &rarr;</a>')
+            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page + 1)))}">{"next" if q else "older"} &rarr;</a>')
         active = []
-        for k in ("q", "session", "tag"):
+        for k in ("q", "session", "tag", "visibility", "since", "until"):
             if keep.get(k):
                 active.append(f'{k}: <b>{_esc(keep[k])}</b>')
+        if q and found["engine"] == "metadata":
+            # The index is unavailable (still building, or this Python has
+            # no sqlite3): say that page TEXT was not searched, rather than
+            # letting "no match" mean something it does not.
+            active.append("titles, descriptions and tags only &mdash; the "
+                          "full-text index is not ready")
         filt = (f'<p class="active">{" &middot; ".join(active)} &middot; '
                 f'<a href="/">clear</a></p>' if active else "")
         template = _read_template("gallery.html", _FALLBACK_GALLERY)
@@ -1669,6 +1737,11 @@ def create_app(local_token: str | None = None) -> FastAPI:
             "PAGER": "".join(links),
             "FILTERS": filt,
             "Q": _esc(q),
+            "TAG": _esc(tag),
+            "VIS": _esc(visibility),
+            "SINCE": _esc(since),
+            "UNTIL": _esc(until),
+            "SORT": _esc(sort if q else ""),
             "ADMIN": "1" if admin else "",
         })
         return _ui_response(template, page_html)
@@ -1869,7 +1942,9 @@ def create_app(local_token: str | None = None) -> FastAPI:
             return {"status": "ok"}
         try:
             root = store.store_root()
-            count = len(store.list_artifacts(limit=COUNT_LIMIT))
+            # One COUNT(*) on the index (a store walk only without it): this
+            # was a json.load of every meta.json per probe.
+            count = store.count_artifacts()
             ok = os.path.isdir(root)
         except Exception as e:
             return {"status": "error", "detail": str(e)}
@@ -1878,24 +1953,56 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 "login_from": login_from,
                 "admins": len(store.admins()),
                 "retain_days": store.retain_days(),
+                "index": {k: v for k, v in store.index_status().items()
+                          if k != "path"},
                 "store": root}
 
     @app.get("/api/artifacts")
     def api_list(request: Request, limit: int = 25, owner: str = "",
                  offset: int = 0, session: str = "", tag: str = "",
-                 q: str = ""):
+                 q: str = "", visibility: str = "", since: str = "",
+                 until: str = "", sort: str = "", snippets: str = ""):
+        """List, filter and SEARCH. `q` is full text over each page's title,
+        description, tags and the visible text of its current version (and
+        still a substring match on the id); rows then carry a plain-text
+        `snippet`. `search` in the answer names the engine that ran:
+        "fts5", "scan", or "metadata" when the index was unavailable and
+        only titles/descriptions/tags/ids were matched."""
         viewer = viewer_of(request)
+        admin = is_admin(request)
         # D12: clamp. `limit=0` meant "no limit" in the store, so the cheapest
         # possible query was also the most expensive one to serve.
         limit = max(1, min(int(limit), MAX_LIST_LIMIT))
         offset = max(0, int(offset))
-        rows, total = store.list_page(
-            owner=owner or None, viewer=viewer, admin=is_admin(request),
-            limit=limit, offset=offset, session=session or None,
-            tag=tag or None, query=(q or "").strip()[:100] or None)
-        return {"artifacts": rows, "count": len(rows), "total": total,
-                "offset": offset, "viewer": viewer,
-                "admin": is_admin(request)}
+        query = store.clean_text(q, MAX_QUERY_CHARS)
+        try:
+            found = store.search_page(
+                owner=owner or None, viewer=viewer, admin=admin,
+                limit=limit, offset=offset, session=session or None,
+                tag=tag or None, query=query or None,
+                visibility=visibility or None, since=since or None,
+                until=until or None, sort=sort or "recent",
+                snippets=bool(query) and snippets.strip().lower()
+                not in ("0", "false", "no", "off"))
+        except store.ArtifactError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        rows = found["rows"]
+        return {"artifacts": rows, "count": len(rows),
+                "total": found["total"], "offset": offset, "viewer": viewer,
+                "admin": admin, "search": found["engine"]}
+
+    @app.post("/api/index")
+    def api_reindex(request: Request, full: str = "",
+                    _local: None = Depends(require_local)):
+        """Reconcile the search index with the store (`artifact.sh reindex`).
+        The rig only. `?full=1` discards it and re-reads every page."""
+        try:
+            stats = store.reindex(
+                full=full.strip().lower() in ("1", "true", "yes", "on"))
+        except store.ArtifactError as e:
+            raise HTTPException(status_code=500, detail=str(e))
+        request.state.extra = {"changed": {"index": stats}}
+        return stats
 
     @app.get("/api/artifacts/{artifact_id}")
     def api_get(request: Request, artifact_id: str):
@@ -2190,8 +2297,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
             lines += [
                 "# HELP openbeast_artifacts_stored Artifacts in the store",
                 "# TYPE openbeast_artifacts_stored gauge",
-                f"openbeast_artifacts_stored "
-                f"{len(store.list_artifacts(limit=COUNT_LIMIT))}",
+                f"openbeast_artifacts_stored {store.count_artifacts()}",
             ]
         except Exception:
             pass
@@ -2251,6 +2357,27 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     app.state.sweep = sweep
     return app
+
+
+def _start_index_thread() -> threading.Thread:
+    """Bring the search index up to date off the request path. On the first
+    start after an upgrade this is the build of the whole index; until it
+    completes, listings walk the store exactly as they always did."""
+    def run():
+        try:
+            stats = store.reindex()
+            if stats.get("indexed") or stats.get("removed"):
+                print(f"artifact: search index reconciled — "
+                      f"{stats['indexed']} indexed, {stats['removed']} "
+                      f"removed, {stats['artifacts']} artifacts, "
+                      f"{stats['engine']}, {stats['ms']} ms", flush=True)
+        except Exception as e:                          # noqa: BLE001
+            print(f"artifact: search index unavailable ({e}); listings walk "
+                  f"the store and search matches titles only",
+                  file=sys.stderr, flush=True)
+    t = threading.Thread(target=run, name="artifact-index", daemon=True)
+    t.start()
+    return t
 
 
 RETENTION_INTERVAL_S = 24 * 3600
@@ -2381,6 +2508,7 @@ def main() -> None:
               "a tailnet login; only device keys and the locality token will "
               "work.", file=sys.stderr)
     app = create_app(local_token=_mint_local_token())
+    _start_index_thread()
     _start_retention_thread(app)
     print(f"OpenBeast artifact server on {host}:{port} "
           f"(store {store.store_root()})")

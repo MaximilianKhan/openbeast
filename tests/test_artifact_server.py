@@ -1313,13 +1313,20 @@ def test_health_does_not_scan_the_store_for_a_stranger(make_client,
     """D12. 48 ms of CPU per unauthenticated hit at 5k artifacts."""
     c = make_client()
     calls = []
-    real = store.list_artifacts
-    monkeypatch.setattr(store, "list_artifacts",
-                        lambda **kw: (calls.append(kw), real(**kw))[1])
+    real = store.count_artifacts
+    monkeypatch.setattr(store, "count_artifacts",
+                        lambda: (calls.append(1), real())[1])
+    walks = []
+    real_rows = store._rows
+    monkeypatch.setattr(store, "_rows",
+                        lambda **kw: (walks.append(kw), real_rows(**kw))[1])
     assert c.get("/api/artifacts/health").json() == {"status": "ok"}
     assert calls == []
     c.get("/api/artifacts/health", headers=local(c))
     assert calls, "the operator body still counts"
+    # ... and counts from the index, not by walking the store (review
+    # 2026-11-29: one json.load per artifact, per probe).
+    assert walks == []
 
 
 def test_listing_limit_is_clamped(make_client, monkeypatch):
@@ -1332,8 +1339,8 @@ def test_listing_limit_is_clamped(make_client, monkeypatch):
     assert c.get("/api/artifacts?limit=0", headers=h).json()["count"] == 1
     assert c.get("/api/artifacts?limit=-9", headers=h).json()["count"] == 1
     seen = []
-    real = store.list_page
-    monkeypatch.setattr(store, "list_page",
+    real = store.search_page
+    monkeypatch.setattr(store, "search_page",
                         lambda **kw: (seen.append(kw.get("limit")),
                                       real(**kw))[1])
     c.get("/api/artifacts?limit=999999999", headers=h)
@@ -2698,3 +2705,86 @@ def test_a_write_with_no_declared_length_is_refused_unread(make_client):
     a = publish(c)
     assert c.delete(f"/api/artifacts/{a['id']}",
                     headers=local(c)).status_code == 200
+
+
+def test_search_over_http_finds_text_and_keeps_private_pages_private(
+        make_client):
+    """Search on the existing origin: GET /api/artifacts?q= is full text, a
+    hit carries a snippet, and a page the caller may not open contributes
+    nothing — no row, no title, no snippet, no count."""
+    c = make_client(OPS3)
+    secret = publish(c, headers=local(c, KID),
+                     html="<title>Kid diary</title><p>zanzibar secret plan</p>")
+    shared = publish(c, headers=local(c, KID), visibility="tailnet",
+                     html="<title>Trip</title><p>zanzibar itinerary</p>")
+    r = c.get("/api/artifacts?q=zanzibar", headers=EVE)
+    assert r.status_code == 200
+    doc = r.json()
+    assert [a["id"] for a in doc["artifacts"]] == [shared["id"]]
+    assert doc["total"] == 1 and doc["search"] in ("fts5", "scan")
+    assert "itinerary" in doc["artifacts"][0]["snippet"]
+    assert "diary" not in r.text.lower() and "secret" not in r.text.lower()
+    r = c.get("/api/artifacts?q=secret", headers=EVE).json()
+    assert r["artifacts"] == [] and r["total"] == 0
+    # the owner finds both; so does the rig
+    mine = c.get("/api/artifacts?q=zanzibar&sort=relevance", headers=KID).json()
+    assert {a["id"] for a in mine["artifacts"]} == {secret["id"], shared["id"]}
+    assert c.get("/api/artifacts?q=secret", headers=local(c)).json()["total"] == 1
+    # filters are validated for a caller who is allowed to hear why
+    assert c.get("/api/artifacts?since=soon", headers=KID).status_code == 400
+    assert c.get("/api/artifacts?visibility=tailnet",
+                 headers=EVE).json()["total"] == 1
+    assert c.get("/api/artifacts?q=zanzibar&snippets=0",
+                 headers=KID).json()["artifacts"][0].get("snippet") is None
+
+
+def test_the_gallery_escapes_a_search_snippet(make_client):
+    """A snippet is text lifted out of a model-authored page and shown on
+    OUR origin, next to the Manage button. Every byte of it is escaped; the
+    only markup is the <mark> the server writes."""
+    c = make_client("max@example.com")
+    evil = ("<title>Report</title><p>zanzibar &lt;img src=x onerror=alert(1)&gt;"
+            " &lt;/span&gt;&lt;script&gt;alert(2)&lt;/script&gt; {{ROWS}}</p>")
+    a = publish(c, headers=local(c, MAX), html=evil)
+    r = c.get("/?q=zanzibar", headers=MAX)
+    assert r.status_code == 200
+    page = r.text
+    assert f'href="/a/{a["id"]}"' in page
+    assert '<span class="row-snip">' in page and "<mark>zanzibar</mark>" in page
+    assert "<img src=x" not in page and "<script>alert(2)" not in page
+    assert "&lt;img src=x onerror=alert(1)&gt;" in page
+    # D16 still holds for text that arrives through the snippet
+    assert "{{ROWS}}" not in page
+    # and the page still runs under the hash-only policy
+    csp = r.headers["content-security-policy"]
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    # a search with no hit keeps the search box and says so
+    miss = c.get("/?q=nosuchword", headers=MAX).text
+    assert "No artifact matches that" in miss and 'id="filter"' in miss
+    # filters round-trip into the form; a date that is not a date is dropped
+    r = c.get("/?q=zanzibar&visibility=private&since=2020-01-01&sort=recent"
+              "&tag=x%22%3E%3Cb%3E", headers=MAX)
+    assert 'data-vis="private"' in r.text and 'data-since="2020-01-01"' in r.text
+    assert 'data-sort="recent"' in r.text
+    assert 'data-tag="x&quot;&gt;&lt;b&gt;"' in r.text
+    assert 'x"><b>' not in r.text
+    assert c.get("/?since=tomorrow&page=99999999999999999999",
+                 headers=MAX).status_code == 200
+
+
+def test_reindex_is_the_rigs_alone_and_health_reports_the_index(make_client):
+    c = make_client("max@example.com")
+    publish(c, html="<title>One</title><p>zanzibar</p>")
+    assert c.post("/api/index", headers=MAX).status_code == 404
+    assert c.post("/api/index").status_code == 404
+    r = c.post("/api/index?full=1", headers=local(c))
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    assert doc["complete"] is True and doc["artifacts"] == 1
+    assert doc["indexed"] == 1 and doc["engine"] in ("fts5", "scan")
+    detail = c.get("/api/artifacts/health", headers=local(c)).json()
+    assert detail["index"]["ready"] is True
+    assert detail["index"]["artifacts"] == 1 and "path" not in detail["index"]
+    assert "index" not in c.get("/api/artifacts/health").json()
+    assert "openbeast_artifacts_stored 1" in c.get(
+        "/metrics", headers=local(c)).text
