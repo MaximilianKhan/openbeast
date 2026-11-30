@@ -849,6 +849,9 @@ PAGE_SETTINGS = {
     "enhance_sampler": (en.SAMPLER, ("one", en.SAMPLERS)),
     "enhance_decoder": ("soft", ("one", ("soft", "crisp"))),
     "enhance_prompt": (False, ("bool",)),                    # give the model the original's prompt to go by
+    # A sequence is enhanced part by part. Anchored, each part's enhancement starts on the
+    # enhanced last frame of the part before it, so invented detail carries over the seam.
+    "enhance_anchor": (True, ("bool",)),
     "enhance_video_side": (en.VIDEO_SHORT_SIDE, ("one", en.VIDEO_SIDES)),
     "enhance_image_side": (en.IMAGE_LONG_SIDE, ("one", en.IMAGE_SIDES)),
 }
@@ -1317,6 +1320,8 @@ class Worker(threading.Thread):
         part runs once the part before it is done."""
         if is_sequence(job):
             return False
+        if job.get("after") and (by_id.get(job["after"]) or {}).get("status") != "done":
+            return False                            # an enhancement anchored to the part before it
         if not job.get("part_of"):
             return True
         seq, k = by_id.get(job["part_of"]), job.get("part")
@@ -1433,10 +1438,18 @@ class Worker(threading.Thread):
         name = self.engine.upload_image(src, f"beast-video-{jid}-source{src.suffix}")
         base = self.cfg.enhance_bases.get(job["params"].get("base")) or self.cfg.enhance_bases["uncensored"]
         crisp = job["params"].get("decoder") == "crisp"
+        anchor = None
+        before = job["params"].get("anchor")
+        if before and not image:
+            frame = self._tail_of(before, self.store.dir(jid)) if isinstance(before, str) and JOB_ID_RE.match(before) else None
+            if frame is None:
+                raise EngineError("the part before this one left no enhanced frame to carry on from")
+            anchor = self.engine.upload_image(frame, f"beast-video-{jid}-first{frame.suffix}")
         return en.build("image" if image else "video", name, job["params"],
                         vae=self.cfg.enhance_vae_crisp if crisp else self.cfg.enhance_vae, **base,
                         lora=self.cfg.enhance_lora_image if image else self.cfg.enhance_lora_video,
-                        fps=float(wf.FPS), prefix=f"beast-video/{jid}")
+                        fps=float(wf.FPS), prefix=f"beast-video/{jid}", anchor=anchor,
+                        tail_prefix=f"beast-video/{jid}-tail" if job.get("for_seq") and not image else None)
 
     def _fail(self, jid: str, why: str) -> None:
         """Mark a job failed. When even that cannot be written (a full drive),
@@ -1457,7 +1470,7 @@ class Worker(threading.Thread):
             return
         started = time.time()
         with self.store.lock:
-            if job.get("part_of"):
+            if job.get("part_of") or job.get("after"):
                 # Its turn, by the store as it is now and not as the queue was read: a
                 # redo may have put the part before it back in the queue since.
                 fresh = {j["id"]: j for j in self.store.all()}
@@ -1533,9 +1546,10 @@ class Worker(threading.Thread):
         self.store.update(jid, phase="saving the picture" if image else "saving the clip")
         clip = d / ("image.png" if image else "clip.mp4")
         self.engine.fetch(ref, clip)
-        if job.get("part_of"):
-            # The frame the next part starts on: the decoder's own, when the
-            # engine handed one over; out of the clip when it did not.
+        if job.get("part_of") or (job.get("for_seq") and not image):
+            # The frame the next part starts on (or, enhanced, is anchored to):
+            # the decoder's own, when the engine handed one over; out of the
+            # clip when it did not.
             tail = None
             for item in ((result.get("outputs") or {}).get("tail") or {}).get("images") or []:
                 if isinstance(item, dict) and str(item.get("filename", "")).endswith(".png"):
@@ -2492,7 +2506,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     #: what makes two enhancements of one clip the same enhancement
     SAME_ENHANCEMENT = ("base", "model", "strength", "fidelity", "decoder", "side", "steps", "sampler",
-                        "guide_prompt", "width", "height", "frames")
+                        "guide_prompt", "width", "height", "frames", "anchor")
 
     def _enhance_sequence(job_id: str, src: dict, how: dict, asked: dict):
         """Queue an enhanced version of a sequence: each part enhanced on its
@@ -2510,7 +2524,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         wanted = [_enhance_params(p, how, asked) for p in parts]
         sp = src["params"]
         whole = dict(wanted[0], prompt=str(sp.get("prompt") or ""), frames=int(_num(sp.get("frames")) or 0),
-                     guide_prompt="", parts=len(parts),
+                     guide_prompt="", parts=len(parts), anchored=bool(how["enhance_anchor"]),
                      guide_from="parts" if any(w["guide_prompt"] for w in wanted) else "none")
         same = lambda q: tuple(q.get(k) for k in SAME_ENHANCEMENT)   # noqa: E731
         with store.lock:
@@ -2520,9 +2534,24 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             mine = [j for j in every if j.get("enhances") == job_id and not j.get("for_seq")]
             if any(j.get("status") in ("queued", "running") for j in mine):
                 raise HTTPException(409, "an enhancement of this is already on its way")
-            have = [next((j for j in every if j.get("enhances") == p["id"] and j.get("for_seq")
-                          and j.get("status") == "done" and same(j["params"]) == same(w)), None)
-                    for p, w in zip(parts, wanted)]
+            # In order: anchored, a part's enhancement is that of the part before it carried
+            # on, so it is the same enhancement only if the one before it is the same job.
+            taken = {j["id"] for j in every}
+            have, kid_ids, prev = [], [], ""
+            for p, w in zip(parts, wanted):
+                w["anchor"] = prev if how["enhance_anchor"] else ""
+                found = next((j for j in every if j.get("enhances") == p["id"] and j.get("for_seq")
+                              and j.get("status") == "done"
+                              and same(dict(j["params"], anchor=j["params"].get("anchor") or "")) == same(w)), None)
+                have.append(found)
+                if found is None:
+                    prev = new_job_id()
+                    while prev in taken:
+                        prev = new_job_id()
+                    taken.add(prev)
+                else:
+                    prev = found["id"]
+                kid_ids.append(prev)
             new = sum(1 for h in have if h is None)
             if new > MAX_QUEUED:
                 raise HTTPException(400, f"this video is made of {len(parts)} clips, and {new} of them would "
@@ -2539,18 +2568,15 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                     store.delete(j["id"])
             now = time.time()
             eid = new_job_id()
-            taken, kids = {eid} | {j["id"] for j in every}, []
-            for i, (p, w, h) in enumerate(zip(parts, wanted, have), 1):
-                if h is not None:
-                    kids.append(h["id"])
-                    continue
-                kid = new_job_id()
-                while kid in taken:
-                    kid = new_job_id()
-                taken.add(kid)
-                store.save({"id": kid, "kind": "video", "status": "queued", "enhances": p["id"],
-                            "for_seq": eid, "params": w, "created": now + i / 1000.0,
-                            "has_first": False, "has_last": False, "progress": 0.0})
+            while eid in taken:
+                eid = new_job_id()
+            kids = []
+            for i, (p, w, h, kid) in enumerate(zip(parts, wanted, have, kid_ids), 1):
+                if h is None:
+                    store.save(dict({"id": kid, "kind": "video", "status": "queued", "enhances": p["id"],
+                                     "for_seq": eid, "params": w, "created": now + i / 1000.0,
+                                     "has_first": False, "has_last": False, "progress": 0.0},
+                                    **({"after": w["anchor"]} if w["anchor"] else {})))
                 kids.append(kid)
             job = {"id": eid, "kind": "video", "status": "queued", "enhances": job_id, "params": whole,
                    "created": now, "has_first": False, "has_last": False, "progress": 0.0,
