@@ -429,9 +429,30 @@ card stops the part that is rendering and holds the ones still waiting.
   colours wander a little more with every part.
 - Sound restarts at every seam: music or speech will not continue across
   parts. Ambient sound survives the fade.
-- A sequence cannot be enhanced yet: the enhancer was run at 15 seconds, and a
-  joined clip is several times that. Next to be built: enhance each part on
-  its own, then join the enhanced parts.
+- The enhancer never sees the whole sequence, only one part at a time (below),
+  so the two sides of a seam are sharpened separately and may differ a little.
+
+**Enhancing a sequence.** Enhance on a sequence's card works part by part:
+the enhancer was run at one clip's length (15 seconds), never at several, so
+each part is enhanced on its own, exactly as a single clip is, and the
+enhanced parts are joined the way the originals were. The result is an
+enhanced version of the sequence, switched to under the clip like any other;
+the original is not touched. Each part is enhanced with the words its own
+preset says (see "A preset's enhancement prompt"). A part that already has an
+enhanced version made the same way is not enhanced again: after one part's
+enhancement fails, a new try makes only what is missing, and after a redo
+from part 3 only parts 3 onward are enhanced anew (a redo drops the enhanced
+sequence and the enhanced versions of the parts it renders again; it is
+refused while an enhancement is on its way, and a redo that is refused for
+any reason drops nothing). Removing an enhanced version takes its own
+enhanced parts with it, unless another version still shows them. Dismissing
+one that failed or was stopped keeps the parts that did finish, for the next
+try; those an earlier try made another way are swept once a later version is
+in. An enhanced part cannot be deleted on its own. It takes one enhancement per
+part, one after the other, plus seconds for the join. In the record, the
+enhanced sequence is a job with `enhances` (the sequence) and
+`sequence.parts` (the enhanced parts, each a job whose `enhances` is a part
+and whose `for_seq` is the enhanced sequence it was made for).
 
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s
@@ -677,7 +698,7 @@ All paths are relative to the service root.
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `POST api/enhance` | multipart: `picture` (a PNG, at most 2560 on a side) and optional `options` (a JSON object of `enhance_*` settings). 201 with the new result, its enhancement queued |
-| `POST api/jobs/<id>/enhance` | optional JSON body of `enhance_*` settings for this one. Queue an enhanced version of a finished job. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
+| `POST api/jobs/<id>/enhance` | optional JSON body of `enhance_*` settings for this one. Queue an enhanced version of a finished job. A sequence is enhanced part by part and joined (the new job carries `sequence`); a part on its own is refused. 201 with the new job, whose `enhances` is `<id>`. 409 while one is already on its way or the job is not finished, 503 when the enhancer's files are missing |
 | `DELETE api/jobs/<id>` | delete a job and its files, and its enhanced versions (409 while it or one of them renders) |
 | `GET api/settings` | `{settings, defaults}`: the page's settings and their defaults |
 | `PUT api/settings` | JSON with any of the settings; the rest keep their value. 400 names the setting that is wrong |
@@ -698,7 +719,7 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
-- Enhancing a sequence (part by part, then joined), "Continue this clip" on a
+- "Continue this clip" on a
   result that is not a sequence, saved sequences in the catalog, and colour
   matching at the seams.
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional

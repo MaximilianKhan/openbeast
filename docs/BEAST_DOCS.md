@@ -760,6 +760,14 @@ the index, three pages), `blender-python` excepted.
 
 ---
 
+### 7.2 What the reference rig holds (checked 2026-11-29)
+
+Read from the RTX 5090 rig with `scripts/docs.sh status`, not synced for the
+occasion: **one source is mirrored there, `tailscale`, 715 pages, last synced
+2026-11-18.** The rig's checkout predates the 2026-11-29 scan, so the other
+25 sources in `sources.toml` are available to sync and are not mirrored there
+yet. Which sources a machine holds differs per machine; `status` says.
+
 ## 8. Open risks and next steps
 
 - **Apple's terms.** See §2.3. The current terms page was not re-read (DNS

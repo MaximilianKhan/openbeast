@@ -1868,7 +1868,7 @@ def test_a_sequence_renders_its_parts_in_order_and_joins_them(svc, tmp_path):
     # a part is not a result of its own
     assert client.delete(f"/api/jobs/{ids[1]}").status_code == 400
     assert client.put(f"/api/jobs/{ids[1]}/archive", json={"archived": True}).status_code == 400
-    assert client.post(f"/api/jobs/{seq['id']}/enhance").status_code == 400
+    assert client.post(f"/api/jobs/{ids[1]}/enhance").status_code == 400
     # deleting the sequence takes its parts
     assert client.delete(f"/api/jobs/{seq['id']}").status_code == 200
     assert not any((tmp_path / "jobs" / i).exists() for i in ids + [seq["id"]])
@@ -2025,8 +2025,6 @@ def test_the_page_builds_sequences_and_shows_their_parts():
                  "function partsHtml(", 'data-redo-go', '"/redo"', 'data-act="resume"', "function seqFrom(",
                  'id="np-enh-use"', 'id="pd-enh-use"', 'id="pd-enh-prompt"'):
         assert part in page, part
-    # a sequence is not offered the enhancer, which was only ever run at one clip's length
-    assert "if (!st || j.sequence) return false;" in page
 
 
 # -- sequences: what an adversarial review found (2026-11-29) --------------------
@@ -2164,3 +2162,194 @@ def test_words_given_for_one_enhancement_outrank_the_presets(svc):
     odd = _post(client, {"prompt": "a\ud800b", "seconds": 3})
     assert odd.status_code == 201 and odd.json()["params"]["prompt"] == "ab"
     assert client.get("/api/jobs").status_code == 200
+
+
+# -- enhancing a sequence: part by part, then joined ------------------------------
+
+def test_a_sequence_is_enhanced_part_by_part_and_joined(svc, tmp_path):
+    client, engine = svc()
+    _with_enhancer(engine)
+    joined = _joiner(client)
+    made = client.post("/api/presets", json={"name": "Sea", "kind": "video", "params": {"prompt": "open sea"},
+                                             "enhance": {"use": "own", "prompt": "sharp spray"}}).json()
+    seq = _sequence(client, [{"prompt": "dawn", "seconds": 3}, {"prompt": "open sea", "seconds": 3, "preset": made["id"]},
+                             {"prompt": "dusk", "seconds": 3}]).json()
+    done = _wait(client, seq["id"], {"done", "failed"})
+    parts = [p["id"] for p in done["parts"]]
+    before = len(engine.graphs)
+    r = client.post(f"/api/jobs/{seq['id']}/enhance")
+    assert r.status_code == 201, r.text
+    kid = r.json()
+    assert kid["enhances"] == seq["id"] and kid["sequence"] == 3 and kid["params"]["frames"] == done["params"]["frames"]
+    assert client.post(f"/api/jobs/{seq['id']}/enhance").status_code == 409          # one at a time
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 409
+    whole = _wait(client, kid["id"], {"done", "failed"})
+    assert whole["status"] == "done" and whole["video"] == f"files/{kid['id']}/clip.mp4"
+    # three enhancements, one per part, each of its own part and with its own preset's words
+    graphs = engine.graphs[before:]
+    assert len(graphs) == 3 and all(g["save"]["class_type"] == "SaveVideo" and "lora" in g for g in graphs)
+    assert [g["pos"]["inputs"]["text"] for g in graphs] == ["", "sharp spray", ""]
+    store = client.app.state.store
+    kids = store.load(kid["id"])["sequence"]["parts"]
+    assert [store.load(k)["enhances"] for k in kids] == parts and joined[-1] == kids
+    # the sequence shows one enhanced version; its parts' are not results, and the original is as it was
+    card = client.get(f"/api/jobs/{seq['id']}").json()
+    assert [e["id"] for e in card["enhanced"]] == [kid["id"]] and card["video"] == f"files/{seq['id']}/clip.mp4"
+    feed = client.get("/api/jobs").json()
+    assert [j["id"] for j in feed["jobs"]] == [seq["id"]] and feed["active"] == 0
+    assert client.get("/api/stats").status_code == 200
+    # again, the same way: nothing is enhanced twice, only the join is made anew
+    again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, again["id"], {"done", "failed"})
+    assert len(engine.graphs) == before + 3 and store.load(again["id"])["sequence"]["parts"] == kids
+    # removing one enhanced version leaves the parts the other still shows
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200
+    assert all(store.load(k) for k in kids)
+    # a redo from part 3 drops the enhanced sequence and part 3's enhancement; parts 1 and 2 keep theirs
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 3}).status_code == 200
+    _wait(client, seq["id"], {"done", "failed"})
+    assert store.load(again["id"]) is None and store.load(kids[2]) is None and store.load(kids[0]) and store.load(kids[1])
+    count = len(engine.graphs)
+    third = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, third["id"], {"done", "failed"})
+    assert len(engine.graphs) == count + 1                               # only part 3 again
+    assert store.load(third["id"])["sequence"]["parts"][:2] == kids[:2]
+    # deleting the sequence takes everything that hangs off it
+    everything = [seq["id"], third["id"], *parts, *store.load(third["id"])["sequence"]["parts"]]
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 200
+    assert not any((tmp_path / "jobs" / i).exists() for i in everything) and not list((tmp_path / "jobs").iterdir())
+
+
+def test_an_enhanced_sequence_fails_with_its_part_and_a_new_try_makes_only_what_is_missing(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    _wait(client, seq["id"], {"done"})
+    engine.fail_at = len(engine.graphs) + 2                              # the second part's enhancement
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    failed = _wait(client, kid["id"], {"done", "failed"})
+    assert failed["status"] == "failed" and failed["error"].startswith("part 2 of 2:")
+    count = len(engine.graphs)
+    again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, again["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == count + 1 and client.get(f"/api/jobs/{kid['id']}").status_code == 404
+    card = client.get(f"/api/jobs/{seq['id']}").json()
+    assert [e["status"] for e in card["enhanced"]] == ["done"]
+
+
+def test_stopping_an_enhanced_sequence_stops_its_parts(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    _wait(client, seq["id"], {"done"})
+    engine.hang = True
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    running = _wait(client, kid["id"], {"running"})
+    assert running["phase"].startswith("part 1 of 2")
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 409
+    assert client.post(f"/api/jobs/{kid['id']}/cancel").status_code == 200
+    assert _wait(client, kid["id"], {"cancelled"})["status"] == "cancelled"
+    assert client.get("/api/jobs").json()["active"] == 0 and engine.interrupted == 1
+
+
+# -- enhancing a sequence: what an adversarial review found (2026-11-29) ----------
+
+def _enhanced_sequence(svc, n=3):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    seq = _sequence(client, [{"prompt": f"part {i}", "seconds": 3} for i in range(n)]).json()
+    _wait(client, seq["id"], {"done"})
+    return client, engine, seq, client.app.state.store
+
+
+def test_a_redo_that_is_refused_costs_no_enhanced_version(svc):
+    client, engine, seq, store = _enhanced_sequence(svc)
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, kid["id"], {"done"})
+    kids = store.load(kid["id"])["sequence"]["parts"]
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 1, "prompt": ""}).status_code == 400
+    assert store.load(kid["id"]) and all(store.load(k) for k in kids)
+    # a redo on the enhanced version itself says what to do instead
+    r = client.post(f"/api/jobs/{kid['id']}/redo")
+    assert r.status_code == 400 and "enhance the sequence again" in r.json()["detail"]
+    # an enhanced part goes with its version, not on its own
+    assert client.delete(f"/api/jobs/{kids[0]}").status_code == 400
+    # removing the version takes its own enhanced parts, and only them
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200
+    assert not any(store.load(k) for k in kids) and store.load(seq["id"])
+    assert all(store.load(p) for p in store.load(seq["id"])["sequence"]["parts"])
+
+
+def test_dismissing_a_failed_enhancement_keeps_the_parts_that_finished(svc):
+    client, engine, seq, store = _enhanced_sequence(svc)
+    engine.fail_at = len(engine.graphs) + 3                              # part 3's enhancement
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, kid["id"], {"done", "failed"})["status"] == "failed"
+    kids = store.load(kid["id"])["sequence"]["parts"]
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200     # Dismiss
+    assert store.load(kids[0]) and store.load(kids[1]) and store.load(kids[2]) is None
+    count = len(engine.graphs)
+    again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, again["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == count + 1                               # only the part that had failed
+    # made another way, nothing is used again; and what the earlier way made is swept once this one is in
+    other = client.post(f"/api/jobs/{seq['id']}/enhance", json={"enhance_strength": 0.8}).json()
+    assert _wait(client, other["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == count + 1 + 3
+    assert set(store.load(other["id"])["sequence"]["parts"]).isdisjoint(store.load(again["id"])["sequence"]["parts"])
+    assert client.delete(f"/api/jobs/{again['id']}").status_code == 200
+    assert client.delete(f"/api/jobs/{other['id']}").status_code == 200
+    left = [j for j in store.all() if j.get("enhances")]
+    assert left == [], [j["id"] for j in left]
+    # the words count too: with the prompt is not the same enhancement as without
+    a = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, a["id"], {"done"})
+    count = len(engine.graphs)
+    b = client.post(f"/api/jobs/{seq['id']}/enhance", json={"enhance_prompt": True}).json()
+    _wait(client, b["id"], {"done"})
+    assert len(engine.graphs) == count + 3 and b["params"]["guide_from"] == "parts"
+    stats = client.get("/api/stats").json()
+    assert stats["enhanced"]["video"]["n"] == 2 if "enhanced" in stats else True
+
+
+def test_an_orphaned_try_is_swept_when_a_later_one_finishes(svc):
+    client, engine, seq, store = _enhanced_sequence(svc)
+    engine.fail_at = len(engine.graphs) + 3
+    first = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, first["id"], {"failed"})
+    kept = store.load(first["id"])["sequence"]["parts"][:2]
+    second = client.post(f"/api/jobs/{seq['id']}/enhance", json={"enhance_strength": 0.8}).json()   # another way: the failed try goes
+    assert _wait(client, second["id"], {"done", "failed"})["status"] == "done"
+    assert store.load(first["id"]) is None and not any(store.load(k) for k in kept)
+    assert len([j for j in store.all() if j.get("enhances")]) == 4       # the version and its three parts
+
+
+def test_a_hand_edited_enhanced_sequence_cannot_delete_what_is_not_its_own(svc):
+    client, engine, seq, store = _enhanced_sequence(svc, n=2)
+    plain = _post(client, {"prompt": "bystander", "seconds": 3}).json()
+    _wait(client, plain["id"], {"done"})
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, kid["id"], {"done"})
+    record = store.load(kid["id"])
+    record["sequence"]["parts"] = record["sequence"]["parts"] + [seq["id"], plain["id"]]
+    store.save(record)
+    assert client.delete(f"/api/jobs/{kid['id']}").status_code == 200
+    assert store.load(seq["id"]) and store.load(plain["id"])
+    assert all(store.load(p) for p in store.load(seq["id"])["sequence"]["parts"])
+
+
+def test_enhancing_a_sequence_respects_the_queue_and_a_waiting_enhancement_blocks_a_redo(svc):
+    client, engine, seq, store = _enhanced_sequence(svc)
+    worker = client.app.state.worker
+    worker.stopping = True
+    time.sleep(2.5)
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()            # waiting, not running
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 3}).status_code == 409
+    assert client.post(f"/api/jobs/{kid['id']}/cancel").status_code == 200
+    for _ in range(vs.MAX_QUEUED - 2):
+        assert _post(client, {"prompt": "filler", "seconds": 3}).status_code == 201
+    r = client.post(f"/api/jobs/{seq['id']}/enhance")
+    assert r.status_code == 429 and len([j for j in store.all() if j.get("enhances") and j["status"] == "queued"]) == 0
