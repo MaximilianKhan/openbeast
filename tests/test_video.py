@@ -889,8 +889,8 @@ def test_the_page_is_built_for_a_phone_and_long_lists():
                  'data-act="share"', "navigator.share", "function shrink(", "function dropText("):
         assert part in page, part
     # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
-    assert page.count('type="file"') == 3 and "capture=" not in page
-    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 3
+    assert page.count('type="file"') == 4 and "capture=" not in page         # first, last, enhance, a sequence's first
+    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 4
 
 
 def _fake_done(store, jid, kind, seconds, started, **params):
@@ -2009,3 +2009,13 @@ def test_a_preset_says_which_words_the_enhancer_gets(svc):
     # saving the same again makes no new version; other changes leave the words alone
     assert client.put(f"/api/presets/{made['id']}", json={"enhance": {"use": "original"}}).json()["version"] == 3
     assert client.put(f"/api/presets/{made['id']}", json={"name": "Harbour II"}).json()["enhance"]["use"] == "original"
+
+
+def test_the_page_builds_sequences_and_shows_their_parts():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-seq', 'id="seq-form"', 'id="seq-parts"', 'id="seq-add"', 'id="seq-total"', '"api/sequences"',
+                 "function partsHtml(", 'data-redo-go', '"/redo"', 'data-act="resume"', "function seqFrom(",
+                 'id="np-enh-use"', 'id="pd-enh-use"', 'id="pd-enh-prompt"'):
+        assert part in page, part
+    # a sequence is not offered the enhancer, which was only ever run at one clip's length
+    assert "if (!st || j.sequence) return false;" in page
