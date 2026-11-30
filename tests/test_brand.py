@@ -187,7 +187,7 @@ def test_the_dashboard_is_dark_only_through_the_kits_own_switch():
     assert '<html lang="en" data-theme="dark">' in html and '<meta name="color-scheme" content="dark">' in html
 
 
-# ── beast-video serves the icon and the fonts from the kit ───────────────────
+# ── beast-diffusion serves the icon and the fonts from the kit ───────────────────
 
 @pytest.fixture()
 def video(tmp_path, monkeypatch):
@@ -218,7 +218,7 @@ def test_beast_video_serves_the_glyph_and_the_fonts(video):
 
 def test_beast_video_names_its_mode_beside_the_mark():
     page = (REPO / "agents/video/page.html").read_text()
-    assert '<span class="brand-sub" id="svc">beast-video</span></a></h1>' in page
+    assert '<span class="brand-sub" id="svc">beast-diffusion</span></a></h1>' in page
     assert page.count('$("svc").textContent = t.title') == 2            # showMode and brand()
     assert '$("title").textContent' not in page                          # which would erase the mark
 

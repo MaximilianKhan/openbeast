@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""beast-video — submit an image and a prompt, get a video clip (docs/BEAST_VIDEO.md).
+"""beast-diffusion — submit an image and a prompt, get a video clip (docs/BEAST_DIFFUSION.md).
 
 A small web service for the RTX 5090 rig. It serves one page and a JSON API,
 keeps a queue of jobs, runs them ONE AT A TIME on a ComfyUI engine that listens
 on loopback, and stores every finished clip with its settings:
 
-    browser ── tailnet HTTPS ──▶ beast-video :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
+    browser ── tailnet HTTPS ──▶ beast-diffusion :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
                                      │
                                      └── $BEAST_VIDEO_DIR/jobs/<id>/{job.json, first.png, clip.mp4}
 
@@ -87,7 +87,7 @@ class Settings:
         self.video_vae = _env("BEAST_VIDEO_VAE", "minimax_h3_video_vae_fp16.safetensors")
         self.audio_vae = _env("BEAST_VIDEO_AUDIO_VAE", "minimax_h3_audio_vae_fp32.safetensors")
         self.jobs = self.data / "jobs"
-        # beast-image: the second mode of the same service and the same engine.
+        # beast-diffusion: the second mode of the same service and the same engine.
         self.image_model = _env("BEAST_IMAGE_MODEL",
                                 "qwen-image-2.1-step90000-BF16/diffusion_pytorch_model.safetensors")
         self.image_text_encoder = _env("BEAST_IMAGE_TEXT_ENCODER", "qwen3vl_8b_bf16.safetensors")
@@ -777,7 +777,7 @@ def is_sequence(job: dict) -> bool:
 
 
 def job_kind(job: dict) -> str:
-    """"video" or "image". Jobs made before beast-image carry no kind."""
+    """"video" or "image". Jobs made before beast-diffusion carry no kind."""
     return "image" if job.get("kind") == "image" else "video"
 
 
@@ -1558,7 +1558,7 @@ class Worker(threading.Thread):
               "sample": "rendering", "frames": "decoding the frames",
               "audio": "decoding the sound", "video": "writing the clip",
               "save": "writing the clip", "tailpick": "writing the clip", "tail": "writing the clip",
-              # beast-image's graph (agents/video/image.py); "save" is relabelled below
+              # beast-diffusion's graph (agents/video/image.py); "save" is relabelled below
               "lora": "loading the model", "cache": "loading the model",
               # an enhancement's graph (agents/video/enhance.py)
               "distill": "loading the model", "src": "reading the original",
@@ -1649,7 +1649,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
     if start_worker:
         worker.start()
 
-    app = FastAPI(title="beast-video", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="beast-diffusion", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.worker, app.state.store, app.state.cfg = worker, store, cfg
 
     @app.middleware("http")

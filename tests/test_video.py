@@ -1,4 +1,4 @@
-"""beast-video (agents/video_server.py, agents/video/workflow.py).
+"""beast-diffusion (agents/video_server.py, agents/video/workflow.py).
 
 The engine is a stand-in: nothing here needs a GPU, ComfyUI or the network.
 """
@@ -311,7 +311,7 @@ def test_a_job_cut_off_by_a_restart_is_marked_failed(tmp_path, monkeypatch):
 def test_the_page_is_served_with_a_policy_and_no_outside_hosts(svc):
     client, _ = svc()
     r = client.get("/")
-    assert r.status_code == 200 and "beast-video" in r.text
+    assert r.status_code == 200 and "beast-diffusion" in r.text
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "http://" not in r.text and "https://" not in r.text      # works offline, on the tailnet
     cfg = client.get("/api/config").json()
@@ -414,7 +414,7 @@ def test_the_launcher_points_the_service_at_the_engines_real_folders():
     assert '--output-directory "$BEAST_VIDEO_DIR/engine-output"' in sh
 
 
-# ── beast-image: the second mode ─────────────────────────────────────────────
+# ── beast-diffusion: the second mode ─────────────────────────────────────────────
 
 def test_image_defaults_follow_the_models_own_settings_and_turbo():
     p = im.clean_params({"prompt": " a mug "})
@@ -562,7 +562,7 @@ def test_a_finished_picture_can_start_the_next_job(svc):
     assert out.status_code == 200 and out.headers["content-type"] == "image/png"
     # the edit: the result goes back in as the reference
     b = client.post("/api/jobs", data={"params": json.dumps({"kind": "image", "prompt": "make it green"})},
-                    files={"first": ("beast-image.png", PNG, "image/png")})
+                    files={"first": ("beast-diffusion.png", PNG, "image/png")})
     b = _wait(client, b.json()["id"], {"done"})
     assert b["has_first"] and "ref1" in engine.graphs[-1]
     ref = client.get(f"/files/{b['id']}/first")

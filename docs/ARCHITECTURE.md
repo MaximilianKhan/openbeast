@@ -417,7 +417,7 @@ scripts/                     # Server, ops, and feature CLIs
   lang-library.sh            # beast-lang: acquire/check/list/verify/pack/where
   docs.sh                    # beast-docs: sources/sync/status/search/read/live/pack/unpack
   ark.sh                     # beast-ark: list/plan/lint/lock/update/fetch/verify/restore/serve (docs/BEAST_ARK.md)
-  video.sh                   # beast-video + beast-image: install/up/down/status/logs for the engine and the one service (docs/BEAST_VIDEO.md)
+  video.sh                   # beast-diffusion: install/up/down/status/logs for the engine and the one service (docs/BEAST_DIFFUSION.md)
   lang-introspect.sh         # beast-lang: probe the installed toolchains
   lang-synthesize.sh         # beast-lang: model-drafted claims → verifier → staging → promote
   bundle.sh                  # Air-gap: build/sign/verify/install the offline bundle
@@ -481,8 +481,8 @@ agents/                      # Agent framework + servers
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize
   docs/                      # beast-docs: sources.toml, DocC/HTML/markdown adapters, sync, search (docs/BEAST_DOCS.md)
   ark/                       # beast-ark: catalog.toml (115 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
-  video_server.py            # beast-video + beast-image: the service (jobs, queue, presets, settings, metrics, the page's API)
-  video/                     # its page, and the graph builders: workflow.py (clips), image.py (pictures), enhance.py (enhanced versions) (docs/BEAST_VIDEO.md)
+  video_server.py            # beast-diffusion: the service (jobs, queue, presets, settings, metrics, the page's API)
+  video/                     # its page, and the graph builders: workflow.py (clips), image.py (pictures), enhance.py (enhanced versions) (docs/BEAST_DIFFUSION.md)
   requirements.txt / .lock   # Pinned deps and the hash-pinned closure CI installs
   logs/                      # Agent run logs (JSONL) [gitignored]
 

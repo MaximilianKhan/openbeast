@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="beast-video">
+<meta name="apple-mobile-web-app-title" content="beast-diffusion">
 <meta name="format-detection" content="telephone=no">
-<title>beast-video</title>
+<title>beast-diffusion</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script>try { const t = localStorage.getItem("beast-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <style>
@@ -588,7 +588,7 @@ html { -webkit-text-size-adjust: 100%; }
 </head>
 <body>
 <header class="top">
-  <h1><a id="title" href="#/" class="brand" title="Back to the start"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub" id="svc">beast-video</span></a></h1>
+  <h1><a id="title" href="#/" class="brand" title="Back to the start"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub" id="svc">beast-diffusion</span></a></h1>
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
     <a href="#/content" data-nav="content">Content</a>
@@ -941,12 +941,12 @@ const M = () => (mode === "image" ? cfg.image : cfg);          // the active mod
 const kept = { video: null, image: null };                     // each mode's form, kept while the other shows
 const FIELDS = ["prompt", "negative", "steps", "seed", "cfg", "sampler", "scheduler", "model", "width", "height", "size"];
 const TEXT = {
-  video: { title: "beast-video", tag: "Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.", fresh: "New clip", go: "Generate clip",
+  video: { title: "beast-diffusion", tag: "Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.", fresh: "New clip", go: "Generate clip",
     first: "First frame <small>the picture to animate</small>", last: "Last frame <small>optional end picture</small>",
     prompt: "Prompt <small>what happens, what the camera does, and what it sounds like</small>",
     cfg: "1 is what Sulphur-3 is built for. Above 1 doubles the time and uses the negative prompt.",
     ph: "A slow push-in as she turns toward the window. Rain on glass, a kettle starting to boil." },
-  image: { title: "beast-image", tag: "Qwen-Image 2.1 on the RTX 5090: a prompt in, a picture out. Add a picture to edit or restage it.", fresh: "New picture", go: "Generate picture",
+  image: { title: "beast-diffusion", tag: "Qwen-Image 2.1 on the RTX 5090: a prompt in, a picture out. Add a picture to edit or restage it.", fresh: "New picture", go: "Generate picture",
     first: "Reference picture <small>optional, to edit or restage</small>", last: "Second reference <small>optional</small>",
     prompt: "Prompt <small>what to draw, or what to change in the reference picture</small>",
     cfg: "5 is the model's own setting; Turbo uses 1. Above 1 doubles the time and uses the negative prompt.",
@@ -1023,7 +1023,7 @@ $("create-panel").querySelector(".tabs").onclick = (e) => { const b = e.target.c
 document.querySelectorAll(".tabs button[data-go]").forEach((b) => { b.onclick = () => go(b.dataset.go); });
 // The name at the top, the tab's title and the line beside them: the mode's, or the enhance page's.
 function brand() {
-  const t = view === "enhance" ? { title: "beast-enhance", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
+  const t = view === "enhance" ? { title: "beast-diffusion", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
   document.title = t.title; $("svc").textContent = t.title; $("tagline").textContent = t.tag;
 }
 // Turbo swaps in its own steps and guidance, and gives the model's back when cleared.
@@ -1137,7 +1137,7 @@ async function loadConfig() {
     cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
   } catch (e) { reach = false; showState(); return; }
   reach = true;
-  if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
+  if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-diffusion service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
   else { const sel = $("model"), had = sel.value, m = M();
     sel.innerHTML = m.models.map((x) => "<option" + (x === (had || m.default_model) ? " selected" : "") + ">" + esc(x) + "</option>").join(""); }
@@ -1152,7 +1152,7 @@ function heat(t) { return t == null ? "" : t >= 87 ? "hot" : t >= 80 ? "warm" : 
 function showState() {
   const g = rigNow && rigNow.gpu, e = cfg && cfg.gpu, on = !!(cfg && cfg.engine), sep = '<span class="sep">\u00b7</span>';
   $("dot").className = "dot " + (reach && on ? "on" : "off");
-  if (!reach) { $("state").innerHTML = '<span class="wide">cannot reach beast-video</span><span class="narrow">offline</span>'; return; }
+  if (!reach) { $("state").innerHTML = '<span class="wide">cannot reach beast-diffusion</span><span class="narrow">offline</span>'; return; }
   if (!cfg) return;
   const free = g && g.vram_total != null && g.vram_used != null ? g.vram_total - g.vram_used : on && e && e.vram_total ? e.vram_free : null;
   const total = g && g.vram_total != null ? g.vram_total : e && e.vram_total;
@@ -2465,7 +2465,7 @@ function showStats() {
 }
 setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
 
-// -- beast-enhance (#/enhance): a picture of your own, every setting, one button --
+// -- beast-diffusion (#/enhance): a picture of your own, every setting, one button --
 let enhPick = null, newDirty = false;                         // { file, url, w, h }; whether the page's own settings were touched
 function enhErr(text) { $("enh-error").textContent = text || ""; $("enh-error").hidden = !text; }
 function setEnhPicture(file) {

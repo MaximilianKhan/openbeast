@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# beast-video on the rig: the ComfyUI engine and the beast-video service.
-# (docs/BEAST_VIDEO.md)
+# beast-diffusion on the rig: the ComfyUI engine and the beast-diffusion service.
+# (docs/BEAST_DIFFUSION.md)
 #
 #   scripts/video.sh install     the engine (ComfyUI at a pinned commit, its own
 #                                venv with PyTorch) and the service's venv
@@ -176,9 +176,9 @@ cmd_up() {
         setsid nohup "$BV_HOME/app-venv/bin/python" "$REPO/agents/video_server.py" \
         > "$RUN/server.log" 2>&1 < /dev/null & echo $! > "$RUN/server.pid" )
     printf '%s\n' "$BIND" > "$RUN/server.bind"
-    wait_http "http://$BIND:$PORT/healthz" 30 || die "beast-video did not start: tail $RUN/server.log"
+    wait_http "http://$BIND:$PORT/healthz" 30 || die "beast-diffusion did not start: tail $RUN/server.log"
   fi
-  say "beast-video up on $(cat "$RUN/server.bind" 2>/dev/null || echo "$BIND"):$PORT (clips in $BEAST_VIDEO_DIR/data)"
+  say "beast-diffusion up on $(cat "$RUN/server.bind" 2>/dev/null || echo "$BIND"):$PORT (clips in $BEAST_VIDEO_DIR/data)"
   ts_url
 }
 
@@ -194,7 +194,7 @@ stop_one() {  # pidfile name
 }
 
 cmd_down() {
-  stop_one "$RUN/server.pid" "beast-video"
+  stop_one "$RUN/server.pid" "beast-diffusion"
   rm -f "$RUN/server.bind"
   stop_one "$RUN/engine.pid" "the engine (the card is free)"
 }
@@ -232,7 +232,7 @@ cmd_unpublish() {
 
 cmd_status() {
   if alive "$RUN/engine.pid"; then say "engine      up   (pid $(cat "$RUN/engine.pid"), 127.0.0.1:$ENGINE_PORT)"; else say "engine      down"; fi
-  if alive "$RUN/server.pid"; then say "beast-video up   (pid $(cat "$RUN/server.pid"), $(cat "$RUN/server.bind" 2>/dev/null || echo 127.0.0.1):$PORT)"; else say "beast-video down"; fi
+  if alive "$RUN/server.pid"; then say "beast-diffusion up   (pid $(cat "$RUN/server.pid"), $(cat "$RUN/server.bind" 2>/dev/null || echo 127.0.0.1):$PORT)"; else say "beast-diffusion down"; fi
   command -v nvidia-smi >/dev/null && say "card        $(nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | head -1) used"
   say "clips       $BEAST_VIDEO_DIR/data/jobs ($(find "$BEAST_VIDEO_DIR/data/jobs" -name clip.mp4 2>/dev/null | wc -l | tr -d ' ') stored)"
   ts_url

@@ -1,13 +1,27 @@
-# beast-video and beast-image
+# beast-diffusion
 
-Video with sound from a picture and a prompt, on the RTX 5090 rig, in place of
-an LLM. Open a page from any device on the tailnet, give it a first frame, a
-prompt and a few settings, and submit. The clip is rendered and stored on the
-rig, plays in the page, and downloads as an mp4.
+Video, pictures and their enhancement, made by diffusion models on the RTX
+5090 rig, in place of an LLM. One service, one page, one queue, one name. Open
+the page from any device on the tailnet and choose what to make:
 
-The same page has a second mode, **beast-image**: a picture from a prompt, or
-an edit of a picture you give it ([below](#beast-image)). Both modes share one
-service, one engine and one queue.
+- **Video**: a clip with sound from a picture and a prompt (Sulphur-3).
+- **Image**: a picture from a prompt, or an edit of a picture you give it
+  (Qwen-Image 2.1; [below](#image-mode)).
+- **Sequence**: clips chained past 15 seconds and joined, and a follow-up to
+  any finished video ([below](#sequences-clips-chained-past-15-seconds)).
+- **Enhance**: a sharper, larger version of a result or of a picture of your
+  own (LTX-2.5; [below](#enhancing-a-result)).
+
+Everything is rendered and stored on the rig, plays in the page, and
+downloads as a file.
+
+It was three names until 2026-11-29: beast-video, beast-image and
+beast-enhance, one per tab, with the header changing as you switched. It is
+one product, so it has one name. The names underneath did not move, so
+nothing installed has to: the script is `scripts/video.sh`
+(`scripts/diffusion.sh` runs the same thing), the code is
+`agents/video_server.py` and `agents/video/`, the settings are `BEAST_VIDEO_*`
+and `BEAST_IMAGE_*`, and the files live under `~/beast-video`.
 
 **Status: an experiment** (2026-11-27; image mode 2026-11-28). It is not
 wired into `start.sh`, `openbeast.conf` or the dashboard, and it has no
@@ -16,7 +30,7 @@ accounts: whoever can reach its port can use it. Keep it on a tailnet you own.
 ## What runs
 
 ```
-browser ── tailnet ──▶ beast-video :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
+browser ── tailnet ──▶ beast-diffusion :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
                            │
                            ├── <clips>/data/jobs/<id>/{job.json, first.png, clip.mp4}
                            └── <clips>/data/presets/<id>.json
@@ -41,7 +55,7 @@ a job's copies when the job ends, and any left over when it starts, so the job
 folder is the one place a clip lives.
 
 ComfyUI is never published. Its API runs any workflow and its extensions run
-code. beast-video builds one fixed graph from validated numbers and strings
+code. beast-diffusion builds one fixed graph from validated numbers and strings
 (`agents/video/workflow.py`), and the only files it hands the engine are the
 uploaded pictures, checked to be PNG, JPEG, WebP or GIF.
 
@@ -171,8 +185,7 @@ searches the feed you are on.
 
 **The look.** The page wears the brand every OpenBeast page shares
 ([BRAND.md](BRAND.md)): the `OB` mark and the OPENBEAST wordmark at the left of
-the header, then the name of what you are in (beast-video, beast-image or
-beast-enhance). Below 1040 px the wordmark goes and the mark stands for it.
+the header, then the service's name, beast-diffusion. Below 1040 px the wordmark goes and the mark stands for it.
 The service serves the icon (`/favicon.svg`) and the two Geist fonts
 (`/fonts/`) from `agents/brand/`, so a copied install needs that directory
 beside `video_server.py`.
@@ -235,7 +248,7 @@ button on a card) laid out as a gallery across the full width, three cards
 to a row on a wide screen and one on a phone. **Reuse**, **Edit** and
 **Animate** take you to the Create page with the form filled.
 
-The name at the top left (beast-video or beast-image) is a link to the
+The name at the top left (beast-diffusion) is a link to the
 Create page, from anywhere.
 
 **Settings** (`#/settings`). Kept on the rig in `data/settings.json`, one
@@ -646,7 +659,7 @@ enhancement negative: the enhancer runs at guidance 1, where a negative
 prompt is never read, and raising guidance would double the time and leave
 the author's recipe.
 
-## beast-image
+## Image mode
 
 The **Image** tab of the same page. The model is Qwen-Image 2.1 as ChatR Labs'
 Uncensored Omni build: text-to-image, and editing or restaging from one or two
