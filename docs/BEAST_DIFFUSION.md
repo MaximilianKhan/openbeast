@@ -487,17 +487,26 @@ time.
   that has been through video compression.
 - The join is made from the clips themselves, however long the chain: a
   follow-up of a follow-up is one encode away from its parts, not three.
-- Enhancing a follow-up enhances its clips one by one and uses again the ones
-  the earlier video's own enhanced version already made.
+- Enhancing a follow-up enhances its clips one by one and uses again the
+  clips that were enhanced for the earlier video as a sequence. A clip's own
+  enhanced version (made from its own card) is never borrowed, shown on
+  another card or deleted by anything done to a follow-up.
 - Deleting a follow-up takes its new part and leaves the video it follows.
-  Deleting the video it follows leaves the follow-up playing whole (it is one
-  file), but it can no longer be redone. The video it follows cannot be
-  deleted while the follow-up is being made.
-- Redoing the earlier video afterwards does not change a follow-up already
-  joined from it.
+- While a follow-up is being made, nothing it is built on can be deleted or
+  made again, however far back the chain goes: the request is refused.
+- Once a follow-up is finished it stands on its own file. If the video it
+  follows is later deleted or made again, the follow-up still plays whole,
+  and from then on it counts as one clip: a follow-up of it is joined from
+  its own file (one more encode) and starts on its own last frame, it can no
+  longer be redone by resuming (only from part 2, on the earlier video's new
+  last frame), and it can no longer be enhanced clip by clip.
+- A typed follow-up gets the negative prompt Settings starts every clip with;
+  one from a preset gets the preset's.
+- An archived video is brought back before it is followed.
 
 In the record, a follow-up is a sequence of two parts whose first is the
-video's id and whose `continues` names it.
+video's id and whose `continues` names it; `continues_at` is when that video
+was finished, which is how a follow-up knows the video has changed since.
 
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s

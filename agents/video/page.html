@@ -344,6 +344,7 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .cont { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--sunk); }
 .cont textarea { min-height: 74px; background: var(--panel); }
 .cont select { background-color: var(--panel); }
+.job .cont .actions { border-top: 0; padding-top: 0; margin-top: 0; flex-direction: row; }
 .job .cont .actions button.primary, .sp .redo .actions button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font: 700 13px/1.4 var(--mono); }
 .sp .redo textarea { min-height: 70px; }
 .newhead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
@@ -1633,7 +1634,7 @@ function jobHtml(j) {
   let h = '<div class="job" data-id="' + j.id + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
     (j.status !== "done" ? '<span class="pill ' + j.status + '">' + label + "</span>" : "") +
     '<span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + (j.source === "upload" ? '<span class="mtag" title="A picture of your own, brought in to be enhanced">Uploaded</span>' : modelTag(p.model, p.turbo ? " · Turbo" : "")) +
-    (j.sequence ? '<span class="mtag" title="' + j.sequence + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + j.sequence + " parts</span>" : "") +
+    (j.sequence ? '<span class="mtag" title="' + (j.clips || j.sequence) + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + (j.clips || j.sequence) + (j.clips ? " clips" : " parts") + "</span>" : "") +
     (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
     (j.archived ? '<span class="pill">Archived</span>' : "") + "</div>" +
     '<div class="tools">' +
@@ -1742,7 +1743,11 @@ function drawCard(old, j, psig) {
   if (old && old.dataset.state === state) { old._job = j; return old; }
   const t = document.createElement("div"); t.innerHTML = jobHtml(j);
   const node = t.firstChild; node.dataset.state = state; node._job = j;
-  if (old) { keepPlaying(old, node); old.replaceWith(node); }
+  if (old) {
+    const box = old.querySelector(".cont");                    // a follow-up being written goes with the card that is redrawn
+    if (box && node.querySelector('[data-act="continue"]')) node.querySelector(".actions").after(box);
+    keepPlaying(old, node); old.replaceWith(node);
+  }
   return node;
 }
 
@@ -1944,10 +1949,11 @@ async function cardClick(e) {
     const body = { prompt: words, seconds: +box.querySelector("select[data-cont-seconds]").value };
     const one = presets.find((x) => x.id === used);
     if (one) { body.preset = one.id; body.negative = one.params.negative || ""; }
+    else body.negative = prefs.video_negative || "";               // typed here: the negative prompt Settings starts every clip with
     const why = await ask("api/jobs/" + id + "/continue", "POST", body);
     if (why) { btn.disabled = false; return say(why); }
     box.remove(); offset = 0; query = ""; $("q").value = ""; known = "";
-    if (view === "item") { go("#/content"); return; }           // the follow-up is a new result: show it where results are
+    if (view !== "create" && view !== "content") { go("#/content"); return; }   // the follow-up is a new result: show it where results are
     if (feed === "image") setFeed("video");
     await refresh(); window.scrollTo({ top: $("feed-title").getBoundingClientRect().top + scrollY - 80, behavior: "smooth" });
     return;
