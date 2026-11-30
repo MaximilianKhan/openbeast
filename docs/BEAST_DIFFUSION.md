@@ -126,7 +126,8 @@ Clips render one at a time, oldest first.
 |---|---|
 | The picture or clip | with, under it, **Original** and **Enhanced** when an enhanced version exists, and a menu of versions when there are several. A tab switches in place: the new picture or clip is fetched behind the one on show and takes its place when ready (the left and right keys move between tabs) |
 | Top line | what it is: Video or Image, the model that made it in words (Sulphur-3, Qwen-Image 2.1 Omni, the LTX-2.5 build; hover for the file), **Enhanced** when enhanced versions exist, and its state while it is not finished |
-| The corner | two icons: **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
+| The corner | three icons: **Favorite** (the star, on a finished result), **Archive** (the box) and **Delete** (the bin, which asks once more in words) |
+| While it waits or renders | the bar, what the engine is doing, the time spent so far, and what is expected: "about 12 min left · done around 9:42 PM" on the one rendering, "starts in about 12 min · done around 10:05 PM" on one that waits (see "How long is left") |
 | Second line | when it was made, how long it took, its size, and its preset if it has one |
 | Prompt, negative prompt | cut to a few lines; a click opens and closes them |
 | Settings | size, length, steps, seed |
@@ -157,6 +158,41 @@ results, and waits in the archive: the same cards, tabs, search and pager,
 with the box replaced by an arrow that brings it back. Its enhanced versions
 go with it. The **Archive** tab at the top of Content says how many are there, and so does a link beside the title of the Create page's feed. Deleting
 is unchanged and for good, from a feed or from the archive.
+
+**Favorites** (`#/favorites`). The star at the corner of a finished result
+marks it as a favorite; a second click takes the star off. A favorite stays
+where it is, in every feed, and also shows on the Favorites tab at the top of
+Content, which says how many there are. That page is for looking closely: one
+result to a row, the clip or picture large, its prompts in full instead of
+cut to four lines, and when it was starred. The latest starred comes first,
+not the newest made. The All / Videos / Images tabs, the search and the pager
+work there as in any feed. The star belongs to the result: its enhanced
+versions and a sequence's parts go with it, and neither can be starred on
+its own. An archived favorite keeps its star and leaves Favorites until it is
+brought back. The record's `favorite` field is the time it was starred.
+
+**How long is left.** While anything waits or renders, the rig says what it
+expects, going by what it took for renders like it:
+
+- A job's whole time is the median of the latest nine finished renders of
+  exactly its shape (made or enhanced, video or image, model, size, frames,
+  steps). With none of that shape, it is scaled from the latest renders of
+  the same kind and model by size (pixels x frames x steps), which is rougher.
+- The one rendering starts from that figure less the time already spent, and
+  moves toward its own pace as its bar fills (at 60 % its own pace counts for
+  60 %). Once it has run past what was expected, only its own pace is used.
+- One that waits adds up everything ahead of it in the queue, then its own
+  time. A sequence, or an enhanced sequence, is done when its last part is.
+- The Create page says when the whole queue should be empty.
+- Nothing is made up: a job nothing like which has finished here shows no
+  estimate, and neither does anything queued behind it.
+
+The figures are estimates. A render that follows another model pays for
+loading it, which the history only averages in, and the join at the end of a
+sequence (seconds) is not counted. In the API these are `eta_seconds`
+(seconds until done) and `eta_wait` (seconds until it starts; absent once it
+has) on each waiting or running job, and `eta_seconds` on the list itself for
+the whole queue (null when nothing is live or any of it has no estimate).
 
 Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
 
@@ -193,8 +229,8 @@ beside `video_server.py`.
 **Moving around.** The header has three places: **Create**, **Content** and
 **Catalog**. What belongs to one of them is chosen inside it: **Video**,
 **Image** and **Enhance** are the three tabs at the top of the Create panel
-(`#/`, `#/enhance`), and **On show** and **Archive** are the two tabs at the
-top of Content (`#/content`, `#/archive`). **Metrics** and **Settings** are
+(`#/`, `#/enhance`), and **On show**, **Favorites** and **Archive** are the
+three tabs at the top of Content (`#/content`, `#/favorites`, `#/archive`). **Metrics** and **Settings** are
 tools, not places to make things: two icons at the far right. Every address
 still works by itself.
 
@@ -316,8 +352,8 @@ kind, and **No preset** takes the result out of the one it is in. A moved
 result lands under the latest version of the preset it moves to. Nothing
 else about the job changes.
 
-The form and the catalog are three of the page's nine addresses (the rest:
-`#/enhance`, `#/content`, `#/archive`, `#/item/<id>`, `#/metrics` and
+The form and the catalog are three of the page's ten addresses (the rest:
+`#/enhance`, `#/content`, `#/favorites`, `#/archive`, `#/item/<id>`, `#/metrics` and
 `#/settings`, each described in its own section):
 
 | View | Address | What is there |
@@ -788,8 +824,9 @@ All paths are relative to the service root.
 | `POST api/sequences` | multipart: `params` with the settings every part shares (`width`, `height`, `steps`, `model`, ...) and `parts`, 2 to 8 objects each with `prompt`, `negative`, `seconds`, `seed` and optionally the `preset` it was filled from; optional `first` (the picture part 1 starts on) and `last` (the one the last part ends on). 201 with the sequence, carrying `sequence` (the number of parts) and `parts` |
 | `POST api/jobs/<id>/continue` | JSON `{"prompt": "..."}` and optionally `negative`, `seconds`, `seed`, `preset`. Queue a follow-up to a finished video (a clip, a sequence or a follow-up): one new part from its last frame, and a new result that plays both as one. 201 with the new result, a sequence of two parts whose `continues` is `<id>`. 400 for a picture, a part or an enhanced version, 409 while the video is not finished |
 | `POST api/jobs/<id>/redo` | a sequence only. `{"from": 3}` renders part 3 and every part after it again with new seeds (`"reseed": false` keeps them; `prompt` and `negative` replace that part's words) and joins again. With no body it resumes: from the first part that did not finish, seeds unchanged, or only the join when every part did. 409 while the sequence is running |
-| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
+| `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting`, `active` and `eta_seconds` (when the queue should be empty). A waiting or running job carries `eta_seconds` and `eta_wait` ("How long is left"). Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
+| `PUT api/jobs/<id>/favorite` | JSON `{"favorite": true}` stars a finished result, `false` takes the star off. `GET api/jobs?favorites=1` lists the starred results on show, the latest starred first; every list's `favorites` says how many there are. 400 for an enhanced version or a part of a sequence, 409 for one that is not finished |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
 | `PUT api/jobs/<id>/preset` | JSON `{"preset": "<id>"}` files the job under that preset (same kind only, at its latest version); `""` or `null` under none. The job comes back |
 | `POST api/enhance` | multipart: `picture` (a PNG, at most 2560 on a side) and optional `options` (a JSON object of `enhance_*` settings). 201 with the new result, its enhancement queued |

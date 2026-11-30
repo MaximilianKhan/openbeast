@@ -213,6 +213,11 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tool:hover:not(:disabled) { background: var(--hover); color: var(--fg); border: 0; }
 .tool.danger:hover:not(:disabled), .tool.sure { background: var(--bad-soft); color: var(--bad); }
+.tool.star.on { color: var(--warm); }
+.tool.star.on svg { fill: currentColor; }
+.tool.star.pop svg { animation: starpop .28s ease-out; }
+@keyframes starpop { 40% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .tool.star.pop svg { animation: none; } }
 .tool.sure { width: auto; padding: 0 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .ebadge { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 9px; white-space: nowrap; background: var(--accent); color: var(--accent-fg); }
 /* The card, redrawn: one calm column of facts, two tiers of actions. */
@@ -459,6 +464,12 @@ body { padding-bottom: 72px; }
 .ebox { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--sunk); }
 .eline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .eline button { flex: none; border-radius: 99px; padding: 3px 12px; font-size: 12.5px; }
+/* Favorites: the feed alone, one result to a row, with everything about it in full. */
+#work.solo.detail #jobs { grid-template-columns: minmax(0, 1fr); }
+#work.solo.detail .job .prompt { display: block; cursor: text; }
+@media (min-width: 900px) {
+  #work.solo.detail .job { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto; gap: 22px; }
+}
 /* The content page: the feed alone, as a gallery. Each card stands upright, picture over words. */
 #work.solo { grid-template-columns: minmax(0, 1fr); }
 #work.solo #jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
@@ -783,8 +794,9 @@ html { -webkit-text-size-adjust: 100%; }
       <div class="msg bad">The engine is not running on the rig. Start it there with <code>scripts/video.sh up</code>. What you already made still plays and downloads.</div>
     </div>
     <div class="feedhead"><h2 id="feed-title">Made on the rig</h2><a class="archlink" id="archlink" href="#/archive" hidden></a>
-      <span class="tabs" id="lib-tabs" role="tablist" aria-label="What is on show, or the archive" hidden>
+      <span class="tabs" id="lib-tabs" role="tablist" aria-label="What is on show, the favorites, or the archive" hidden>
         <button type="button" role="tab" data-lib="content" aria-selected="true">On show</button>
+        <button type="button" role="tab" data-lib="favorites" aria-selected="false">Favorites<i id="n-fav"></i></button>
         <button type="button" role="tab" data-lib="archive" aria-selected="false">Archive<i id="n-arch"></i></button>
       </span></div>
     <div class="feedbar">
@@ -1050,6 +1062,20 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 function framesFor(sec) { const want = Math.max(5, Math.round(sec * 24)); return 5 + 17 * Math.max(0, Math.ceil((want - 5) / 17)); }
 function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); if (s < 90) return "just now"; if (s < 5400) return Math.round(s / 60) + " min ago";
   if (s < 129600) return Math.round(s / 3600) + " h ago"; return new Date(t * 1000).toLocaleDateString(); }
+// Time still to go, said the way a person would, and the time on the clock that makes.
+function about(s) { s = Math.max(0, +s || 0); if (s < 50) return "under a minute"; const m = Math.round(s / 60); if (m < 90) return "about " + m + " min";
+  const q = Math.round(m / 5) * 5, h = Math.floor(q / 60); return "about " + h + " h" + (q % 60 ? " " + (q % 60) + " min" : ""); }
+function clockAt(s) { const d = new Date(Date.now() + s * 1000), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { weekday: "short" }) + " " + t; }
+// What the rig expects of a job that is waiting or running, going by renders like it made here. "" when it cannot say.
+function etaWords(j) {
+  if (j.eta_seconds == null) return "";
+  const end = "done around " + clockAt(j.eta_seconds);
+  if (j.status === "queued") return (j.eta_wait ? "starts in " + about(j.eta_wait) : "next up") + " · " + end;
+  return about(j.eta_seconds) + " left · " + end;
+}
+function runWords(j) { const e = etaWords(j); return (j.phase || "working") + (j.started ? " · " + dur(Date.now() / 1000 - j.started) + " so far" : "") + (e ? " · " + e : ""); }
+function waitWords(j) { return etaWords(j) || "Waiting its turn. No estimate yet: nothing like it has finished on the rig to go by."; }
 function dur(s) { s = Math.round(s); return s < 90 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
 function mb(b) { return (b / 1048576).toFixed(1) + " MB"; }
 
@@ -1509,6 +1535,7 @@ function moveHtml(j) {
     (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
 const ICON = {
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
   archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
   restore: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M12 15V4M8 8l4-4 4 4"/></svg>',
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -1564,7 +1591,7 @@ function wordsHtml(j, full) {
 }
 function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
-    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view + "|" + (j.parts || []).map((x) => (x ? x.status : "gone")).join();
+    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + (j.favorite ? "f" + j.favorite : "") + view + "|" + (j.parts || []).map((x) => (x ? x.status : "gone")).join();
 }
 // A card that is rebuilt (an enhancement arrived, a preset was renamed) shows the same clip
 // at the same moment, still playing if it was.
@@ -1647,7 +1674,7 @@ function showVersion(card, v) {
     nv.load();
   }
 }
-function enhWords(k) { return k.status === "queued" ? "Enhancement waiting its turn" : "Enhancing · " + esc(k.phase || "working") + (k.started ? " · " + dur(Date.now() / 1000 - k.started) : ""); }
+function enhWords(k) { const e = etaWords(k); return k.status === "queued" ? "Enhancement waiting its turn" + (e ? " · " + e : "") : "Enhancing · " + esc(runWords(k)); }
 function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", e = enh(j), out = j.status === "done" ? shownFile(j) : "";
   let left;
@@ -1667,14 +1694,15 @@ function jobHtml(j) {
     (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
     (j.archived ? '<span class="pill">Archived</span>' : "") + "</div>" +
     '<div class="tools">' +
+    (j.status === "done" ? '<button class="tool star' + (j.favorite ? " on" : "") + '" data-act="favorite" aria-pressed="' + (j.favorite ? "true" : "false") + '" title="' + (j.favorite ? "A favorite. Click to take the star off" : "Favorite: star it. It stays here and also shows in Favorites") + '" aria-label="Favorite">' + ICON.star + "</button>" : "") +
     (!live ? (j.archived
       ? '<button class="tool" data-act="archive" title="Bring it back to the results" aria-label="Bring back from the archive">' + ICON.restore + "</button>"
       : '<button class="tool" data-act="archive" title="Archive: put it away. It leaves the feeds and waits in the Archive; nothing is deleted" aria-label="Archive">' + ICON.archive + "</button>") : "") +
     (!live || j.status === "queued" ? '<button class="tool danger" data-act="delete" title="Delete this result and its files, for good" aria-label="Delete">' + ICON.trash + "</button>" : "") + "</div>" +
-    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
+    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + (view === "favorites" && j.favorite ? " · starred " + ago(j.favorite) : "") + "</span>" + presetLink(j) +
     (j.continues ? '<a class="plink" href="#/item/' + esc(j.continues) + '" title="This plays an earlier video and its follow-up as one. Open the earlier video">Follows an earlier video</a>' : "") + "</div>";
-  if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
-    (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
+  if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(runWords(j)) + "</div>";
+  if (j.status === "queued") h += '<div class="when qeta">' + esc(waitWords(j)) + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
   if (e.live) h += '<div class="ebox"><div class="eline"><span class="when ewords">' + enhWords(e.live) + '</span><button class="small" data-act="estop">Stop</button></div>' +
     (e.live.status === "running" ? '<div class="bar ebar"><i style="width:' + Math.round((e.live.progress || 0) * 100) + '%"></i></div>' : "") + "</div>";
@@ -1768,10 +1796,10 @@ function drawCard(old, j, psig) {
     // Same card, further along: move the bar and the words, leave an opened prompt, a selection and focus alone.
     const bar = old.querySelector(".bar i"), words = old.querySelector(".bar + .when");
     if (bar) bar.style.width = Math.round((j.progress || 0) * 100) + "%";
-    if (words) words.textContent = (j.phase || "working") + (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "");
+    if (words) words.textContent = runWords(j);
     old._job = j; return old;
   }
-  if (old && old.dataset.state === state) { old._job = j; return old; }
+  if (old && old.dataset.state === state) { const q = old.querySelector(".qeta"); if (q) q.textContent = waitWords(j); old._job = j; return old; }
   const t = document.createElement("div"); t.innerHTML = jobHtml(j);
   const node = t.firstChild; node.dataset.state = state; node._job = j;
   if (old) {
@@ -1808,7 +1836,7 @@ function detailHtml(j) {
       (j.has_last ? '<a href="files/' + j.id + '/last" target="_blank" rel="noopener"><img class="thumb" alt="' + (image ? "second reference picture" : "last frame") + '" src="files/' + j.id + '/last"></a>' : "") || "none") +
     "</tbody></table></section>";
   h += '<section class="panel"><h2>When</h2><table class="kv"><tbody>' + row("Made", stamp(j.created)) + row("Waited in the queue", waited == null ? "" : dur(waited)) +
-    row("Started", j.started ? stamp(j.started) : "") + row("Finished", j.finished ? stamp(j.finished) : "") + row("Took", j.seconds_taken ? dur(j.seconds_taken) : "") +
+    row("Started", j.started ? stamp(j.started) : "") + row("Finished", j.finished ? stamp(j.finished) : "") + row("Took", j.seconds_taken ? dur(j.seconds_taken) : "") + row("Expected", j.eta_seconds != null ? esc(etaWords(j)) : "") + row("Starred", j.favorite ? stamp(j.favorite) : "") +
     row("Size on disk", j.bytes ? mb(j.bytes) : "") + row("Archived", j.archived ? stamp(j.archived) : "") + row("Id", '<span class="facts">' + j.id + "</span>") + "</tbody></table></section>";
   if (j.sequence) h += partsHtml(j);
   if (e.all.length || e.live || e.bad) h += '<section class="panel wide"><h2>Enhanced versions</h2>' + (e.all.length ? '<div class="tablewrap"><table class="mx"><thead><tr><th>Version</th><th>Model</th><th style="text-align:left">Changed from the defaults</th><th>Size</th><th>Took</th><th>On disk</th><th>Made</th><th></th></tr></thead><tbody>' +
@@ -1884,13 +1912,13 @@ async function refresh() {
   if (view === "item") return loadItem();
   const mine = ++asked, page = here;
   let data;
-  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : ""))).json(); }
+  try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : view === "favorites" ? "&favorites=1" : ""))).json(); }
   catch (e) { if (mine === asked) { feedReady(); dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine === asked && page !== here) { clearTimeout(timer); timer = setTimeout(refresh, 1500); return; }   // asked for a page since left: ask for this one
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
   if (data.offset != null) offset = data.offset;
-  const sig = JSON.stringify([view, openPreset, pdVer, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error, (j.enhanced || []).map((k) => [k.id, k.status, k.progress, k.phase])]), cfg && cfg.enhance]);
+  const sig = JSON.stringify([view, openPreset, pdVer, feed, query, offset, presets.map((x) => x.id + x.name).join(), jobs.map((j) => [j.id, j.status, j.progress, j.phase, j.error, j.favorite, j.eta_seconds, (j.enhanced || []).map((k) => [k.id, k.status, k.progress, k.phase, k.eta_seconds])]), cfg && cfg.enhance]);
   const live = data.active == null ? jobs.some((j) => j.status === "running" || j.status === "queued") : data.active > 0;
   if (sig !== known) {
     // Leave a clip that is playing alone: only rebuild cards whose state changed.
@@ -1907,21 +1935,22 @@ async function refresh() {
     for (const gone of have.values()) gone.remove();
     lastPsig = psig;
     box.querySelectorAll(".age").forEach((n) => { const t = ago(+n.dataset.t); if (n.textContent !== t) n.textContent = t; });
-    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "archive" ? "Nothing is archived. The box at the corner of a result puts it here: out of the way, and not deleted." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
+    if (!jobs.length) box.innerHTML = '<div class="empty">' + (query ? "Nothing matches that search." : view === "favorites" ? "No favorites yet. The star at the corner of a finished result puts it here; it stays where it was, too." : view === "archive" ? "Nothing is archived. The box at the corner of a result puts it here: out of the way, and not deleted." : view === "preset" ? "Nothing made with this preset yet. Use it, drop in a picture and generate." : feed === "video" ? "No clips yet." : feed === "image" ? "No pictures yet."
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
   feedReady();
   // The way to the archive from a feed, with how much is in it; and the way back from it.
   const al = $("archlink"), away = data.archived || 0;
-  al.hidden = view === "preset" || view === "content" || view === "archive" || !away;
-  al.textContent = "Archive \u00b7 " + away; $("n-arch").textContent = away || "";
+  al.hidden = view === "preset" || view === "content" || view === "archive" || view === "favorites" || !away;
+  al.textContent = "Archive \u00b7 " + away; $("n-arch").textContent = away || ""; $("n-fav").textContent = data.favorites || "";
   const key = total + ":" + (data.counts ? data.counts.video + ":" + data.counts.image : "") + ":" + (data.active || 0);
   if (key !== statsKey) { statsKey = key; loadStats(); }       // something finished, started or went: count again
   if (data.counts) { $("n-video").textContent = data.counts.video; $("n-image").textContent = data.counts.image; $("n-all").textContent = data.counts.video + data.counts.image; }
   showPager(total, jobs.length);
   const waiting = data.waiting == null ? jobs.filter((j) => j.status === "queued").length : data.waiting;
-  $("eta").textContent = live ? (waiting ? waiting + " waiting behind the one that is rendering. " : "") + "Clips and pictures render one at a time." : "";
+  $("eta").textContent = live ? (waiting ? waiting + " waiting behind the one that is rendering. " : "") + "Clips and pictures render one at a time." +
+    (data.eta_seconds != null ? " The queue should be empty around " + clockAt(data.eta_seconds) + " (" + about(data.eta_seconds) + ")." : "") : "";
   clearTimeout(timer);
   timer = setTimeout(refresh, live ? 1500 : 8000);
   settle();
@@ -1957,6 +1986,14 @@ async function cardClick(e) {
   if (!btn) { const long = e.target.closest(".prompt"); if (long && !String(getSelection())) long.classList.toggle("open"); return; }
   const card = btn.closest(".job"), id = card.dataset.id, act = btn.dataset.act;
   if (act === "ver") { showVersion(card, btn.dataset.v); return; }
+  if (act === "favorite") {
+    const on = !card._job.favorite;
+    btn.disabled = true; btn.classList.toggle("on", on); btn.classList.add("pop");     // at once: the answer follows
+    const why = await ask("api/jobs/" + id + "/favorite", "PUT", { favorite: on });
+    if (why) { btn.disabled = false; btn.classList.toggle("on", !on); btn.classList.remove("pop"); return cardNote(card, why); }
+    known = ""; itemSig = ""; if (view === "item") loadItem(); else refresh();
+    return;
+  }
   if (act === "archive") {
     btn.disabled = true;
     const why = await ask("api/jobs/" + id + "/archive", "PUT", { archived: !card._job.archived });
@@ -2152,7 +2189,7 @@ function go(hash) { if (location.hash !== hash && !(hash === "#/" && view === "c
 function route() {
   const where = location.hash.replace(/^#\/?/, ""), m = where.match(/^catalog(?:\/([0-9a-f]{12}))?$/);
   const it = where.match(/^item\/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})$/);
-  const next = it ? "item" : where === "metrics" || where === "settings" || where === "content" || where === "archive" || where === "enhance" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
+  const next = it ? "item" : where === "metrics" || where === "settings" || where === "content" || where === "archive" || where === "favorites" || where === "enhance" ? where : m ? (m[1] ? "preset" : "catalog") : "create", id = (m && m[1]) || "";
   if (next === view && id === openPreset && (it ? it[1] : "") === openItem && routed) return;
   // Leaving: note where this page was left. Arriving: a page of the history already seen (Back, Forward) opens where it was left.
   if (routed) {
@@ -2168,17 +2205,18 @@ function route() {
   // Create and Enhance are two panes of one panel over the same results: going between them
   // moves nothing, reloads nothing and keeps the place.
   const maker = (v) => v === "create" || v === "enhance", soft = routed && maker(view) && maker(next) && view !== next;
-  const feedBefore = routed && (view === "create" || view === "content" || view === "archive" || view === "enhance");
+  const feedBefore = routed && (view === "create" || view === "content" || view === "archive" || view === "favorites" || view === "enhance");
   cameFrom = routed && next === "item" && view !== "item" ? view : next === "item" ? cameFrom : "";
   routed = true; view = next; openPreset = id; openItem = it ? it[1] : ""; itemSig = "";
   closeEnhPop(false);
-  const feedView = view === "create" || view === "preset" || view === "content" || view === "archive" || view === "enhance";
-  $("work").classList.toggle("solo", view === "content" || view === "archive");
+  const feedView = view === "create" || view === "preset" || view === "content" || view === "archive" || view === "favorites" || view === "enhance";
+  $("work").classList.toggle("solo", view === "content" || view === "archive" || view === "favorites");
+  $("work").classList.toggle("detail", view === "favorites");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings"; $("item").hidden = view !== "item";
   $("create-panel").hidden = !maker(view); $("preset-panel").hidden = view !== "preset"; syncMaker();
-  const at = view === "preset" ? "catalog" : view === "item" || view === "archive" ? "content" : view === "enhance" ? "create" : view;
+  const at = view === "preset" ? "catalog" : view === "item" || view === "archive" || view === "favorites" ? "content" : view === "enhance" ? "create" : view;
   document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === at) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  $("lib-tabs").hidden = view !== "content" && view !== "archive";
+  $("lib-tabs").hidden = view !== "content" && view !== "archive" && view !== "favorites";
   document.querySelectorAll("[data-lib]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.lib === view)));
   closeRig();
   if (returning && view !== "preset" && (returning.feed === "" || returning.feed === "video" || returning.feed === "image") && returning.feed !== feed) setFeed(returning.feed);
@@ -2287,7 +2325,7 @@ $("pd-body").addEventListener("change", (e) => { if (e.target.id === "pd-seconds
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
 const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed", "pd-enh-prompt"];
-function feedTitle() { $("feed-title").textContent = view === "archive" ? "Archive" : view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
+function feedTitle() { $("feed-title").textContent = view === "archive" ? "Archive" : view === "favorites" ? "Favorites" : view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
 function stamp(t) { return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "date unknown"; }
 async function loadVersions() {
   const id = openPreset;
@@ -2661,7 +2699,7 @@ $("pop-go").onclick = async () => {
 document.addEventListener("click", (e) => { if (e.target.closest("[data-top]")) window.scrollTo({ top: 0, behavior: "smooth" }); });
 function showTabs() {
   $("totop").classList.toggle("show", window.scrollY > 700 && view !== "settings");
-  const on = view === "preset" ? "catalog" : view === "archive" || view === "item" ? "content" : view === "enhance" ? "create" : view;
+  const on = view === "preset" ? "catalog" : view === "archive" || view === "favorites" || view === "item" ? "content" : view === "enhance" ? "create" : view;
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.tab === on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 window.addEventListener("scroll", showTabs, { passive: true });
