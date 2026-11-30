@@ -504,6 +504,20 @@ time.
   one from a preset gets the preset's.
 - An archived video is brought back before it is followed.
 
+**The prompts of a sequence.** A sequence or a follow-up was asked for in
+several prompts, and they are shown that way: one per clip, numbered in the
+order the clips play, each with its length and the preset it came from, on
+the card and (each with its own Copy, and a Copy all) on the result's page. A
+negative prompt every clip shares is shown once. The prompts are written into
+the sequence's record when it is made (`words`), so they outlast an earlier
+video that is deleted or made again; a redo with other words changes that
+clip's prompt and no other. Search still looks through all of them.
+
+**In the Content grid**, cards that share a row share its height: where there
+is more than one column, every picture and clip sits in the same 16:9 frame
+(a picture of another shape is shown whole inside it, and opens at full size
+on its own page) and each card's buttons sit at its foot.
+
 In the record, a follow-up is a sequence of two parts whose first is the
 video's id and whose `continues` names it; `continues_at` is when that video
 was finished, which is how a follow-up knows the video has changed since.

@@ -187,6 +187,13 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .pill.failed { background: var(--bad-soft); color: var(--bad); }
 .when { font-size: 12.5px; color: var(--muted); }
 .prompt { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 7.5em; overflow: auto; }
+/* A sequence's prompts: one per clip, each its own block, numbered in the order they play. */
+.pwords { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: clip; }
+.pwords li { counter-increment: clip; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; }
+.pwords li::before { content: counter(clip); grid-row: 1 / span 3; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font: 600 12px/1 var(--mono); color: var(--muted); }
+.pwords .pw-head { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 26px; }
+.pwords .prompt, .pwords .full-text { grid-column: 2; }
+.pwords .actions { grid-column: 2; }
 .plabel { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: -5px; }
 .facts { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
@@ -457,6 +464,15 @@ body { padding-bottom: 72px; }
 #work.solo #jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
 #work.solo .job { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 #work.solo #jobs .empty { grid-column: 1 / -1; }
+/* Cards that share a row share its height. Where the grid has more than one column, every card's
+   picture or clip sits in the same 16:9 frame (a picture of another shape is shown whole inside it,
+   and opens at full size on its own page), so the words, the facts and the buttons line up across
+   the row; the buttons sit at the foot of each card and what is left over is space above them. */
+#work.solo #jobs { align-items: stretch; }
+#work.solo .job { grid-template-rows: auto minmax(0, 1fr); align-content: start; }
+@media (min-width: 860px) {
+  #work.solo .job img.out { aspect-ratio: 16 / 9; max-height: none; background: var(--sunk); }
+}
 /* A narrow card (the gallery, a phone): status, kind, preset and Delete on one line; when it was made, how long it took and its size on the next, whole. */
 #work.solo .job .line1 .when { order: 1; flex: 1 1 100%; }
 #work.solo .job .line1 .plink, .job .line1 .plink { flex: 0 1 auto; min-width: 0; }
@@ -1534,6 +1550,18 @@ function canEnhance(j) {
   if (!st.bases) return !!(st[kind] && st[kind].ready);
   return Object.values(st.bases).some((b) => (typeof b === "object" ? b[kind] : b));
 }
+// A sequence's prompts, clip by clip. The rig sends them apart (`words`); a result with one prompt
+// is shown the plain way.
+function several(j) { return Array.isArray(j.words) && j.words.length > 1; }
+function sharedNeg(j) { const all = [...new Set(j.words.map((w) => (w.negative || "").trim()))]; return all.length === 1 ? all[0] : ""; }
+function wordsHtml(j, full) {
+  const one = sharedNeg(j) !== "" || j.words.every((w) => !(w.negative || "").trim());
+  return '<div class="plabel">Prompts · in the order they play</div><ol class="pwords">' + j.words.map((w, i) =>
+    '<li><div class="pw-head">' + (w.seconds ? "<span>" + (+w.seconds).toFixed(1) + " s</span>" : "") + (w.preset_name ? '<span class="mtag" title="Filled from this preset">' + esc(w.preset_name) + "</span>" : "") + "</div>" +
+    '<div class="' + (full ? "full-text" : "prompt") + '"' + (full ? ' id="it-prompt-' + (i + 1) + '"' : ' title="Click to open or close"') + ">" + (w.prompt ? esc(w.prompt) : '<span class="when">no prompt</span>') + "</div>" +
+    (!one && (w.negative || "").trim() ? '<div class="' + (full ? "full-text" : "prompt neg") + '"><span class="when">Negative: </span>' + esc(w.negative) + "</div>" : "") +
+    (full && w.prompt ? '<div class="actions"><button class="small" data-copy="it-prompt-' + (i + 1) + '">Copy</button></div>' : "") + "</li>").join("") + "</ol>";
+}
 function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
     (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view + "|" + (j.parts || []).map((x) => (x ? x.status : "gone")).join();
@@ -1653,8 +1681,10 @@ function jobHtml(j) {
   const neg = (p.negative || "").trim();
   const up = j.source === "upload";
   h += up ? '<div class="words"><div class="plabel">Your picture</div><div class="prompt">' + (p.name ? esc(p.name) : '<span class="when">no name</span>') + "</div>"
+    : several(j) ? '<div class="words">' + wordsHtml(j, false)
     : '<div class="words"><div class="plabel">Prompt</div><div class="prompt" title="Click to open or close">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>";
-  if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt neg" title="Click to open or close">' + esc(neg) + "</div>";
+  if (several(j)) { const n = sharedNeg(j); if (n) h += '<div class="plabel">Negative prompt</div><div class="prompt neg" title="Click to open or close">' + esc(n) + "</div>"; }
+  else if (neg) h += '<div class="plabel">Negative prompt</div><div class="prompt neg" title="Click to open or close">' + esc(neg) + "</div>";
   h += up ? '</div><div class="facts">' + p.width + "×" + p.height + " · brought in, not made here</div>"
     : '</div><div class="facts" title="' + esc(p.model) + '">' + p.width + "×" + p.height + (image ? "" : " · " + (p.frames / 24).toFixed(1) + " s (" + p.frames + " frames)") + " · " + p.steps + " steps" + " · seed " + p.seed +
     (p.cfg > 1 ? " · guidance " + p.cfg : "") +
@@ -1757,7 +1787,10 @@ function row(k, v) { return v === "" || v == null ? "" : "<tr><th>" + k + "</th>
 function detailHtml(j) {
   const p = j.params, image = j.kind === "image", e = enh(j);
   const waited = j.started && j.created ? Math.max(0, j.started - j.created) : null;
-  let h = '<section class="panel"><h2>Prompt</h2><div class="full-text" id="it-prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>" +
+  let h = several(j) ? '<section class="panel"><h2>Prompts</h2>' + wordsHtml(j, true) +
+    '<div class="full-text" id="it-prompt" hidden>' + esc(j.words.map((w) => w.prompt).filter(Boolean).join("\n\n")) + '</div><div class="actions" style="margin-top:12px"><button class="small" data-copy="it-prompt">Copy all</button></div>' +
+    (sharedNeg(j) ? '<h2 style="margin-top:18px">Negative prompt</h2><div class="full-text" id="it-neg">' + esc(sharedNeg(j)) + '</div><div class="actions"><button class="small" data-copy="it-neg">Copy</button></div>' : "") + "</section>"
+    : '<section class="panel"><h2>Prompt</h2><div class="full-text" id="it-prompt">' + (p.prompt ? esc(p.prompt) : '<span class="when">no prompt</span>') + "</div>" +
     (p.prompt ? '<div class="actions"><button class="small" data-copy="it-prompt">Copy</button></div>' : "") +
     ((p.negative || "").trim() ? '<h2 style="margin-top:18px">Negative prompt</h2><div class="full-text" id="it-neg">' + esc(p.negative) + '</div><div class="actions"><button class="small" data-copy="it-neg">Copy</button></div>' : "") + "</section>";
   const up = j.source === "upload";
@@ -2075,7 +2108,7 @@ $("item-more").onclick = async (e) => {
     itemSig = ""; known = ""; loadItem(); window.scrollTo({ top: 0, behavior: "smooth" });
   }
   if (show) { const card = $("item-card").querySelector(".job"); if (card) { showVersion(card, show.dataset.show); window.scrollTo({ top: 0, behavior: "smooth" }); } }
-  if (copy) { try { await navigator.clipboard.writeText($(copy.dataset.copy).textContent); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Could not copy"; } setTimeout(() => { copy.textContent = "Copy"; }, 1600); }
+  if (copy) { try { await navigator.clipboard.writeText($(copy.dataset.copy).textContent); const was = copy.dataset.was || (copy.dataset.was = copy.textContent); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Could not copy"; } setTimeout(() => { copy.textContent = copy.dataset.was || "Copy"; }, 1600); }
 };
 $("item-back").onclick = (e) => { if (cameFrom) { e.preventDefault(); history.back(); } };
 
