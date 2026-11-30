@@ -600,3 +600,151 @@ def test_readers_get_whole_answers_while_the_index_is_rebuilt(env):
     for t in threads:
         t.join(30)
     assert wrong == [], wrong[:5]
+
+
+# --- 4. a total never counts a page the viewer may not open ------------------
+
+@pytest.fixture()
+def slow_reconcile(monkeypatch):
+    """The periodic reconcile out of the way, so a stale index stays stale
+    for the length of a test (it is 5 s in production)."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_INDEX_RECONCILE_S", "3600")
+
+
+def test_a_stale_index_cannot_count_a_page_that_went_private(
+        make_client, monkeypatch, slow_reconcile):
+    """4. The reviewer's oracle. Kid warms the index; Max's shared page goes
+    private behind the index's back. `?q=zebracorn&offset=7` answered
+    `total: 1` while `?q=launch&offset=7` answered 0: one bit per word about
+    a page kid may no longer open, in the JSON and in the gallery's count."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_ADMINS", "adm@example.com")
+    c = make_client(OPS + ",adm@example.com")
+    keep = publish(c, headers=local(c, MAX), visibility="tailnet",
+                   html="<title>Stays</title><p>zebracorn overview</p>")
+    gone = publish(c, headers=local(c, MAX), visibility="tailnet",
+                   html="<title>Leaves</title><p>zebracorn plans</p>")
+    assert c.get("/api/artifacts?q=zebracorn", headers=KID).json()["total"] == 2
+    rewrite_meta(gone["id"], visibility="private")
+
+    def walk_must_not_run(**_):
+        raise AssertionError("answered by the walk, not the index")
+    with monkeypatch.context() as m:
+        m.setattr(store, "_rows", walk_must_not_run)
+        # the stale row is not on the page asked for: nothing verifies it
+        doc = c.get("/api/artifacts?q=zebracorn&offset=7", headers=KID).json()
+    assert doc["artifacts"] == [] and doc["total"] == 1 and doc["search"]
+
+    def share_again_then_unshare_behind_the_index():
+        rewrite_meta(gone["id"], visibility="tailnet")
+        store.reindex()
+        assert c.get("/api/artifacts?q=zebracorn",
+                     headers=KID).json()["total"] == 2
+        rewrite_meta(gone["id"], visibility="private")
+    share_again_then_unshare_behind_the_index()
+    # one row a page, newest first: the stale row is on page 1, we ask for 2
+    doc = c.get("/api/artifacts?q=zebracorn&limit=1&offset=1",
+                headers=KID).json()
+    assert doc["total"] == 1 and doc["artifacts"] == []
+    doc = c.get("/api/artifacts?q=zebracorn&limit=1", headers=KID).json()
+    assert [a["id"] for a in doc["artifacts"]] == [keep["id"]]
+    assert doc["total"] == 1
+    # no filter at all, the tool's view and the gallery's count agree
+    share_again_then_unshare_behind_the_index()
+    assert c.get("/api/artifacts?offset=50", headers=KID).json()["total"] == 1
+    share_again_then_unshare_behind_the_index()
+    page = c.get("/?q=zebracorn&page=9", headers=KID).text
+    assert "<span>1 published</span>" in page and "Leaves" not in page
+    share_again_then_unshare_behind_the_index()
+    # the owner and the admin still count it
+    for who in (MAX, {"Tailscale-User-Login": "adm@example.com"}):
+        assert c.get("/api/artifacts?q=zebracorn&offset=7",
+                     headers=who).json()["total"] == 2, who
+
+
+def test_totals_follow_deletes_and_chowns_made_behind_the_index(
+        env, monkeypatch, slow_reconcile):
+    """4. Every way a counted row can stop being the viewer's to open."""
+    with as_user("max@example.com"):
+        a, b, c3 = (store.publish(f"<title>P{i}</title><p>zebracorn</p>",
+                                  visibility="tailnet")["id"] for i in range(3))
+    kid = dict(viewer="kid@example.com", query="zebracorn", offset=9)
+    assert indexed(monkeypatch, **kid)["total"] == 3
+    shutil.rmtree(os.path.join(store.store_root(), a))          # deleted
+    assert indexed(monkeypatch, **kid)["total"] == 2
+    rewrite_meta(b, visibility="private", owner="eve@example.com")  # chowned
+    assert indexed(monkeypatch, **kid)["total"] == 1
+    open(os.path.join(store.store_root(), c3, "meta.json"), "w").write("{")
+    assert indexed(monkeypatch, **kid)["total"] == 0            # unreadable
+    # Max owned b when it was indexed; it is Eve's private page now
+    mine = indexed(monkeypatch, viewer="max@example.com", offset=9)
+    assert mine["total"] == 0
+    assert indexed(monkeypatch, viewer="eve@example.com", offset=9)["total"] == 1
+    # The admin view and the rig's own (no viewer) cannot be refused a page,
+    # so their totals are not stat-checked; a row that turns out to be gone
+    # when its page is built is dropped, and the total with it.
+    with as_user("max@example.com"):
+        d, e = (store.publish(f"<title>Q{i}</title><p>wombatfish</p>")["id"]
+                for i in range(2))
+    for kw in (dict(viewer="adm@example.com", admin=True), dict()):
+        assert indexed(monkeypatch, query="wombatfish", **kw)["total"] == 2
+    shutil.rmtree(os.path.join(store.store_root(), d))
+    found = indexed(monkeypatch, query="wombatfish", viewer="adm@example.com",
+                    admin=True)
+    assert ids(found) == [e] and found["total"] == 1
+    shutil.rmtree(os.path.join(store.store_root(), e))
+    found = indexed(monkeypatch, query="wombatfish")
+    assert found["rows"] == [] and found["total"] == 0
+
+
+def test_checking_a_total_stats_each_match_and_reads_only_the_page(
+        env, monkeypatch, slow_reconcile):
+    """4. What exact totals cost: one stat per matching row, and a read of
+    meta.json for the rows actually returned — not a walk of the store."""
+    _seed(30)
+    store.search_page(viewer="kid@example.com")
+    reads, stats = [], []
+    real_snapshot, real_stamp = store._meta_snapshot, store._disk_stamp
+    monkeypatch.setattr(store, "_meta_snapshot",
+                        lambda n: (reads.append(n), real_snapshot(n))[1])
+    monkeypatch.setattr(store, "_disk_stamp",
+                        lambda n: (stats.append(n), real_stamp(n))[1])
+    found = indexed(monkeypatch, viewer="kid@example.com", limit=5)
+    assert found["total"] == 30 and len(found["rows"]) == 5
+    assert len(stats) == 30 and len(reads) == 5
+    # the admin view and the rig's own housekeeping cannot be refused a
+    # page, so there is nothing for a stale row to leak: no stats
+    del reads[:], stats[:]
+    assert indexed(monkeypatch, viewer="adm@example.com", admin=True,
+                   limit=5)["total"] == 30
+    assert store.count_artifacts() == 30
+    assert stats == [] and len(reads) == 6
+
+
+def test_an_index_that_missed_a_write_is_not_trusted_until_reconciled(
+        env, monkeypatch, slow_reconcile):
+    """4. The dirty marker means a write is known to have missed the index.
+    When the reconcile it asks for could not run (another thread or process
+    holds the lock), the listing answered from the index anyway."""
+    with as_user("max@example.com"):
+        aid = store.publish("<title>Shared</title><p>zebracorn</p>",
+                            visibility="tailnet")["id"]
+    kid = dict(viewer="kid@example.com", query="shared")
+    assert indexed(monkeypatch, **kid)["total"] == 1
+    root = store.store_root()
+    store._mark_dirty(root)
+    lock = store._index_state(root)["lock"]
+    assert lock.acquire(timeout=5)      # "somebody else is reconciling"
+    try:
+        walked = []
+        real = store._rows
+        monkeypatch.setattr(store, "_rows",
+                            lambda **kw: (walked.append(1), real(**kw))[1])
+        found = store.search_page(**kid)
+        assert walked == [1] and ids(found) == [aid]
+        assert found["engine"] == "metadata"
+    finally:
+        lock.release()
+    # once the reconcile can run, the marker goes and the index answers
+    monkeypatch.setattr(store, "_rows", real)
+    assert ids(indexed(monkeypatch, **kid)) == [aid]
+    assert not os.path.exists(store._dirty_path(root))

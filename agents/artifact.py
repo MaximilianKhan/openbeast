@@ -1416,6 +1416,9 @@ _INDEX_RECONCILE_DEFAULT = 5.0
 # build finishes across calls (the server also runs it in a thread at start).
 _INDEX_BUDGET_S = 2.0
 _INDEX_BATCH = 200
+# How many times a search asks the index again after repairing rows it found
+# stale, before it gives the question to the store walk.
+_INDEX_ATTEMPTS = 3
 # How long reindex() waits for another reconciler (this process or another)
 # before it says so.
 _REINDEX_WAIT_S = 60.0
@@ -1706,7 +1709,11 @@ def _index_conn():
                     built = _reconcile(conn, root,
                                        budget_s=_INDEX_BUDGET_S)["complete"] \
                         or built
-        if not built:
+        if not built or os.path.exists(_dirty_path(root)):
+            # Not built — or a write is known to have missed it and the
+            # reconcile above did not get to finish (somebody else holds the
+            # lock, or the budget ran out). The marker means "do not trust a
+            # row"; answering from the index anyway was trusting all of them.
             conn.close()
             return None
         return conn
@@ -1775,7 +1782,34 @@ def index_status() -> dict:
     return out
 
 
-def _verify_rows(conn, candidates, viewer, admin) -> list:
+def _disk_stamp(name: str):
+    """The stamp of the record on disk now, or None when there is none."""
+    try:
+        return _stamp_of(os.stat(_meta_path(name)))
+    except (OSError, ArtifactError):
+        return None
+
+
+def _index_repair(conn, names) -> None:
+    """Bring these rows in line with the tree, in one transaction. Raises
+    when it cannot — after leaving the marker that makes the next listing
+    reconcile before it trusts the index."""
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for name in names:
+                _index_put(conn, name)
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+    except Exception:
+        _mark_dirty(store_root())
+        raise
+
+
+def _verify_rows(conn, candidates, viewer, admin, changed=None) -> list:
     """Rule 3: turn index candidates into rows, on the TREE's authority.
 
     Every candidate's meta.json is read again. A record that is gone, does
@@ -1786,7 +1820,11 @@ def _verify_rows(conn, candidates, viewer, admin) -> list:
     The index's copy of a row is used only when it IS one. A candidate whose
     stored row is missing, unparseable or not a row (no id) is rebuilt from
     disk like a changed one: such a row used to be handed on as `{}`, and
-    the gallery's 500 on it was the KeyError."""
+    the gallery's 500 on it was the KeyError.
+
+    changed   a list to fill with the name of every candidate the index had
+              WRONG (dropped, rebuilt or repaired): the caller's total came
+              from the same index, so it asks again."""
     out = []
     for name, row_json, stamp in candidates:
         now_stamp, meta = _meta_snapshot(name)
@@ -1811,6 +1849,8 @@ def _verify_rows(conn, candidates, viewer, admin) -> list:
                 _index_put(conn, name)
             except Exception:
                 _mark_dirty(store_root())
+        if changed is not None and (repair or row is None):
+            changed.append(name)
         if row is not None:
             out.append(row)
     return out
@@ -1843,7 +1883,10 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
 
     A search hit is subject to exactly the listing's visibility rule: the
     SQL filter mirrors can_view(), and every row is re-checked against the
-    record on disk before it is returned (_verify_rows).
+    record on disk before it is returned (_verify_rows). `total` is held to
+    the same standard for a viewer the rule can refuse: every row it counts
+    is checked against the record's stamp on disk, so it never counts a page
+    that viewer may not open (one stat per matching row).
     """
     f = _norm_filters(owner, viewer, tag, session, visibility, since, until)
     q = clean_text(query, _index.MAX_QUERY_CHARS)
@@ -1861,26 +1904,56 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
     conn = _index_conn()
     if conn is not None:
         try:
-            # ONE read transaction around "is it built" and the queries, so
-            # they all see the same snapshot of the index. A full rebuild
-            # empties it and refills it in batches; a search whose COUNT ran
-            # before the emptying and whose SELECT ran after it answered
-            # with a total and no rows. Inside the snapshot the index is
-            # either whole or it says it is not built.
-            conn.execute("BEGIN")
-            try:
-                if _index.get_kv(conn, "built") != "1":
-                    raise _index.IndexUnavailable("the index is being rebuilt")
-                cands, total, engine = _index.search(
-                    conn, viewer=f["viewer"], admin=admin, owner=f["owner"],
-                    session=f["session"], tag=f["tag"], query=q,
-                    visibility=f["visibility"], since=f["since"],
-                    until=f["until"], pinned_first=pinned_first, sort=sort,
-                    limit=limit, offset=offset)
-            finally:
-                conn.execute("COMMIT")
-            page = _verify_rows(conn, cands, viewer, admin)
-            total -= len(cands) - len(page)
+            # The index answers only when it agrees with the tree about
+            # EVERY row it counted. `total` used to be the index's COUNT(*),
+            # corrected for the rows of the returned page alone: a page made
+            # private behind the index's back (a process started before an
+            # upgrade, a hand edit) was still counted for a viewer who could
+            # no longer open it — `?q=<word>&offset=7` answered total 1 or
+            # total 0, a per-word oracle on a just-unshared page, for as long
+            # as the index stayed stale (second review, 2026-11-29).
+            #
+            # So for a viewer the visibility rule can refuse, every counted
+            # row's stamp is compared with the record on disk (one stat
+            # each, ~3 µs; no read). Rows that changed are repaired from
+            # disk and the question is asked AGAIN, which fixes the total
+            # and the paging at once. An index that will not settle is not
+            # used: the walk below is exact by construction.
+            restricted = viewer is not None and not admin
+            for _ in range(_INDEX_ATTEMPTS):
+                every = [] if restricted else None
+                # ONE read transaction around "is it built" and the queries,
+                # so they all see the same snapshot of the index. A full
+                # rebuild empties it and refills it in batches; a search
+                # whose COUNT ran before the emptying and whose SELECT ran
+                # after it answered with a total and no rows. Inside the
+                # snapshot the index is whole or it says it is not built.
+                conn.execute("BEGIN")
+                try:
+                    if _index.get_kv(conn, "built") != "1":
+                        raise _index.IndexUnavailable(
+                            "the index is being rebuilt")
+                    cands, total, engine = _index.search(
+                        conn, viewer=f["viewer"], admin=admin,
+                        owner=f["owner"], session=f["session"], tag=f["tag"],
+                        query=q, visibility=f["visibility"],
+                        since=f["since"], until=f["until"],
+                        pinned_first=pinned_first, sort=sort, limit=limit,
+                        offset=offset, every=every)
+                finally:
+                    if conn.in_transaction:
+                        conn.execute("COMMIT")
+                stale = [name for name, stamp in every or ()
+                         if _disk_stamp(name) != stamp]
+                if stale:
+                    _index_repair(conn, stale)
+                    continue
+                changed: list = []
+                rows = _verify_rows(conn, cands, viewer, admin, changed)
+                if changed:
+                    continue        # repaired in passing: count again
+                page = rows
+                break
             if snippets and q and page:
                 words = _index.query_words(_index.parse_query(q))
                 texts = _index.bodies(conn, [r["_name"] for r in page])

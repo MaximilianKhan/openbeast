@@ -1502,7 +1502,14 @@ def test_a_stale_index_row_cannot_show_a_page_that_went_private(
     finally:
         conn.close()
     assert [c[0] for c in cands] == [aid] and total == 1
-    # ...and the viewer gets nothing: no row, no snippet, no count
+    # ...and the viewer gets nothing: no row, no snippet, no count. Not on
+    # the page the stale row would be on — and not on ANY page: the total
+    # used to be corrected for the returned rows only, so an offset past the
+    # end still answered 1 for a word in the page and 0 for any other word
+    # (second review 2026-11-29; this assertion is the one that was missing,
+    # and it has to come first, before a search repairs the row).
+    past = _indexed(store, monkeypatch, offset=7, **kid)
+    assert past["rows"] == [] and past["total"] == 0
     found = _indexed(store, monkeypatch, **kid)
     assert found["rows"] == [] and found["total"] == 0
     # the stale row was repaired in passing

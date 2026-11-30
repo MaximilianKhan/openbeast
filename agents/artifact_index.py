@@ -624,7 +624,8 @@ def _bounded(value, default: int, top: int) -> int:
 
 def search(conn, *, viewer=None, admin=False, owner=None, session=None,
            tag=None, query=None, visibility=None, since=None, until=None,
-           pinned_first=False, sort="recent", limit=25, offset=0):
+           pinned_first=False, sort="recent", limit=25, offset=0,
+           every=None):
     """(candidates, total, engine).
 
     candidates  [(name, row_json, stamp)] for one page, in order. row_json
@@ -632,6 +633,11 @@ def search(conn, *, viewer=None, admin=False, owner=None, session=None,
                 builds that row from the record on disk.
     total       how many rows the same filters admit.
     engine      "fts5" | "scan" (substring over the same text) | "" (no query).
+
+    every       a list to FILL with (name, stamp) for every row the filters
+                admit — all `total` of them, not one page. It is how the
+                caller checks, with one stat each, that the total counts no
+                row that changed on disk since it was indexed.
 
     `viewer`, `owner` and `tag` arrive NORMALIZED by the caller, which owns
     those rules; viewer None means "no visibility filter" (the rig's own
@@ -728,4 +734,8 @@ def search(conn, *, viewer=None, admin=False, owner=None, session=None,
             f"SELECT rid, row FROM docs WHERE rid IN "
             f"({','.join('?' * len(chunk))})", chunk).fetchall())
     page = [(name, rows.get(rid), stamp) for rid, name, stamp in found]
+    if every is not None:
+        every.extend(conn.execute(
+            f"SELECT a.name, a.stamp FROM artifacts a {join} "
+            f"WHERE {clause}", args).fetchall())
     return page, total, engine
