@@ -1580,7 +1580,7 @@ def test_a_picture_of_your_own_is_enhanced_like_any_result(svc, tmp_path):
 
 def test_the_page_has_an_enhance_page_for_a_picture_of_your_own():
     page = (REPO / "agents" / "video" / "page.html").read_text()
-    for part in ('data-go="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
+    for part in ('data-enh', 'function pickTab(', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
         assert part in page, part
 
 
@@ -2463,4 +2463,18 @@ def test_the_page_offers_a_follow_up_on_a_finished_video():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('data-act="continue"', "function openCont(", '"/continue"', 'data-act="cont-go"', "Follows an earlier video",
                  "The video this follows"):
+        assert part in page, part
+
+
+def test_what_to_make_is_one_row_of_tabs_over_one_panel():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    # one tablist for Video, Image, Sequence and Enhance: going to Enhance does not swap in another row without Sequence
+    assert page.count('aria-label="What to make"') == 1 and "data-leave" not in page
+    row = page[page.index('aria-label="What to make"'):page.index("</span>", page.index('aria-label="What to make"'))]
+    assert [w for w in ("Video", "Image", "Sequence", "Enhance") if ">" + w + "<" in row] == ["Video", "Image", "Sequence", "Enhance"]
+    # the enhance pane lives inside the same panel as the forms
+    panel = page[page.index('id="create-panel"'):page.index('<div class="feedhead">')]
+    assert 'id="form"' in panel and 'id="seq-form"' in panel and 'id="enhance-panel"' in panel
+    for part in ("function syncMaker(", "function morph(", "function feedBusy(", "prefers-reduced-motion: reduce",
+                 "const maker = (v) =>", "if (feedView && soft) refresh();"):
         assert part in page, part

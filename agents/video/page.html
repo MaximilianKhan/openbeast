@@ -305,6 +305,19 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
 @media (max-width: 860px) { .nav a { min-height: 40px; } }
 .newhead { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+/* Switching what to make, or which results to show, changes a pane in place: the tabs stay where
+   they are, the new pane fades in, and the panel grows or shrinks to it instead of jumping. */
+.tabs button { transition: background-color .16s ease, color .16s ease, border-color .16s ease; }
+@keyframes pane-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+#create-panel.morph > form:not([hidden]), #create-panel.morph > .enhnew:not([hidden]) { animation: pane-in .22s ease both; }
+#create-panel.morph { overflow: hidden; transition: height .22s ease; }
+#jobs { min-height: 60vh; transition: opacity .16s ease; }
+#jobs.busy { opacity: .5; }
+#jobs .job.enter { animation: pane-in .24s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .tabs button, #jobs, #create-panel.morph { transition: none; }
+  #create-panel.morph > form:not([hidden]), #create-panel.morph > .enhnew:not([hidden]), #jobs .job.enter { animation: none; }
+}
 /* A sequence: its parts in the builder, and on the sequence's own page. */
 .spart { border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--sunk); }
 .spart textarea { min-height: 74px; background: var(--panel); }
@@ -624,28 +637,6 @@ html { -webkit-text-size-adjust: 100%; }
       </div>
     </div>
   </section>
-  <section class="panel" id="enhance-panel" hidden>
-    <div class="newhead">
-      <h2>New enhancement <span class="kind image">Image</span></h2>
-      <span class="tabs wide" role="tablist" aria-label="What to make">
-        <button type="button" role="tab" data-leave="video" aria-selected="false">Video</button>
-        <button type="button" role="tab" data-leave="image" aria-selected="false">Image</button>
-        <button type="button" role="tab" aria-selected="true">Enhance</button>
-      </span>
-    </div>
-    <div class="enhnew">
-      <label><span>Picture <small>one of your own, to be redrawn sharper and larger. It is kept beside its enhanced version</small></span>
-        <div class="drop" id="drop-enh" tabindex="0" role="button" aria-label="Choose the picture to enhance"><span></span></div>
-        <input type="file" id="file-enh" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-      </label>
-      <div class="hint" id="enh-size"></div>
-      <div id="new-enh" class="enhform"></div>
-      <div class="msg bad" id="enh-missing" hidden></div>
-      <div class="msg bad" id="enh-error" hidden></div>
-      <button class="primary" id="enh-go" type="button">Enhance picture</button>
-      <div class="hint">These settings start from the ones in <a href="#/settings">Settings</a> and apply to this picture only. A result you already made is enhanced from its own card.</div>
-    </div>
-  </section>
   <section class="panel" id="create-panel">
     <div class="newhead">
       <h2 id="new-title">New clip</h2>
@@ -653,7 +644,7 @@ html { -webkit-text-size-adjust: 100%; }
         <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
         <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
         <button type="button" role="tab" data-seq aria-selected="false" title="Several clips in a row, joined into one: past 15 seconds">Sequence</button>
-        <button type="button" role="tab" data-go="#/enhance" aria-selected="false">Enhance</button>
+        <button type="button" role="tab" data-enh aria-selected="false" title="A picture of your own, redrawn sharper and larger">Enhance</button>
       </span>
     </div>
     <form id="form" novalidate>
@@ -756,6 +747,18 @@ html { -webkit-text-size-adjust: 100%; }
       <div class="msg bad" id="seq-error" hidden></div>
       <button class="primary" id="seq-go" type="submit">Generate sequence</button>
     </form>
+    <div class="enhnew" id="enhance-panel" hidden>
+      <label><span>Picture <small>one of your own, to be redrawn sharper and larger. It is kept beside its enhanced version</small></span>
+        <div class="drop" id="drop-enh" tabindex="0" role="button" aria-label="Choose the picture to enhance"><span></span></div>
+        <input type="file" id="file-enh" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </label>
+      <div class="hint" id="enh-size"></div>
+      <div id="new-enh" class="enhform"></div>
+      <div class="msg bad" id="enh-missing" hidden></div>
+      <div class="msg bad" id="enh-error" hidden></div>
+      <button class="primary" id="enh-go" type="button">Enhance picture</button>
+      <div class="hint">These settings start from the ones in <a href="#/settings">Settings</a> and apply to this picture only. A result you already made is enhanced from its own card.</div>
+    </div>
   </section>
 
   <section>
@@ -979,12 +982,45 @@ function showMode(next) {
   const miss = image ? cfg.image.missing : [];
   $("image-missing").hidden = !miss.length;
   $("image-missing").textContent = miss.length ? "Image mode is not set up on the rig yet: missing " + miss.join(", ") + "." : "";
-  showError(""); sizeHint(); presetMsg(""); showPresets();
+  showError(""); sizeHint(); presetMsg(""); showPresets(); syncMaker();
 }
-document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => { const was = seqOn; if (was) showSeq(false); if (!was || b.dataset.mode !== mode) showMode(b.dataset.mode); }; });
-document.querySelector(".tabs button[data-seq]").onclick = () => showSeq(true);
+// What to make: Video, Image, Sequence or Enhance. One row of tabs over one panel; a tab changes
+// the pane under it and nothing else. (Enhance keeps its own address, #/enhance, so it can be
+// linked and Back works, but arriving there from Create is the same change of pane.)
+function tabNow() { return view === "enhance" ? "enhance" : seqOn ? "seq" : mode; }
+function syncMaker() {
+  const t = tabNow(), row = $("create-panel").querySelector(".tabs");
+  row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String((b.dataset.mode || (b.hasAttribute("data-seq") ? "seq" : "enhance")) === t)));
+  $("form").hidden = t !== "video" && t !== "image"; $("seq-form").hidden = t !== "seq"; $("enhance-panel").hidden = t !== "enhance";
+  $("new-title").innerHTML = t === "enhance" ? 'New enhancement <span class="kind image">Image</span>' : t === "seq" ? 'New sequence <span class="kind video">Video</span>'
+    : TEXT[mode].fresh + ' <span class="kind ' + mode + '">' + (mode === "image" ? "Image" : "Video") + "</span>";
+}
+// Run a change of pane with the panel easing from its old height to its new one.
+let morphing = 0;
+function morph(change) {
+  const box = $("create-panel");
+  if (box.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) { change(); return; }
+  const from = box.getBoundingClientRect().height, run = ++morphing;
+  box.classList.remove("morph"); box.style.height = "";
+  change();
+  const to = box.getBoundingClientRect().height;
+  box.style.height = from + "px"; void box.offsetHeight;
+  box.classList.add("morph"); box.style.height = to + "px";
+  setTimeout(() => { if (run !== morphing) return; box.classList.remove("morph"); box.style.height = ""; }, 260);
+}
+function pickTab(t) {
+  if (t === tabNow()) return;
+  morph(() => {
+    if (t === "enhance") { go("#/enhance"); return; }
+    if (view === "enhance") go("#/");
+    if (t === "seq") { showSeq(true); return; }
+    if (seqOn) showSeq(false);
+    if (t !== mode) showMode(t);
+    syncMaker();
+  });
+}
+$("create-panel").querySelector(".tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) pickTab(b.dataset.mode || (b.hasAttribute("data-seq") ? "seq" : "enhance")); };
 document.querySelectorAll(".tabs button[data-go]").forEach((b) => { b.onclick = () => go(b.dataset.go); });
-document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (seqOn) showSeq(false); if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
 // The name at the top, the tab's title and the line beside them: the mode's, or the enhance page's.
 function brand() {
   const t = view === "enhance" ? { title: "beast-enhance", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
@@ -1302,10 +1338,10 @@ function showSeq(on) {
   seqOn = on; $("form").hidden = on; $("seq-form").hidden = !on;
   document.querySelector(".tabs button[data-seq]").setAttribute("aria-selected", String(on));
   document.querySelectorAll(".tabs button[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(!on && b.dataset.mode === mode)));
-  if (!on) { $("new-title").innerHTML = TEXT[mode].fresh + ' <span class="kind ' + mode + '">' + (mode === "image" ? "Image" : "Video") + "</span>"; return; }
+  if (!on) { syncMaker(); return; }
   $("new-title").innerHTML = 'New sequence <span class="kind video">Video</span>';
   if (seqParts.length < 2) { seqParts = [seqBlank(), seqBlank()]; $("seq-steps").value = prefs.video_steps || 40; }
-  seqErr(""); seqSizes(); drawSeq();
+  seqErr(""); seqSizes(); drawSeq(); syncMaker();
 }
 function seqSizes() {
   if (!cfg) return;
@@ -1647,7 +1683,16 @@ function setFeed(next) {
   try { localStorage.setItem("beast-feed", feed); } catch (_) {}
   document.querySelectorAll(".tabs button[data-feed]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.feed === feed)));
 }
-document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => { setFeed(b.dataset.feed); known = ""; refresh(); }; });
+// Hold the list as tall as it is and dim it while the next one is fetched.
+function feedBusy() { const box = $("jobs"); box.style.minHeight = box.offsetHeight + "px"; box.classList.add("busy"); }
+function feedReady() { const box = $("jobs"); box.classList.remove("busy"); box.style.minHeight = ""; }
+document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => {
+  if (b.dataset.feed === feed) return;
+  feedBusy(); setFeed(b.dataset.feed);
+  // At once, from what is already here: the cards of the other kind go, the rest stay put.
+  if (feed) $("jobs").querySelectorAll(".job").forEach((n) => { if (n._job && n._job.kind !== feed) n.remove(); });
+  known = ""; refresh();
+}; });
 let typing = null;
 $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
 // The pager, above the results and below them: Newer, 1 … 4 [5] 6 … 12, Older. First, last and
@@ -1801,7 +1846,7 @@ async function refresh() {
   const mine = ++asked, page = here;
   let data;
   try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : ""))).json(); }
-  catch (e) { if (mine === asked) { dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
+  catch (e) { if (mine === asked) { feedReady(); dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine === asked && page !== here) { clearTimeout(timer); timer = setTimeout(refresh, 1500); return; }   // asked for a page since left: ask for this one
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
@@ -1816,6 +1861,7 @@ async function refresh() {
     const psig = presets.map((x) => x.id + x.kind + x.name).join();
     for (const j of jobs) {
       const old = have.get(j.id), node = drawCard(old, j, psig);
+      if (!old) { node.classList.add("enter"); node.addEventListener("animationend", () => node.classList.remove("enter"), { once: true }); }
       if (prev) { if (prev.nextSibling !== node) prev.after(node); } else if (box.firstChild !== node) box.prepend(node);
       have.delete(j.id); prev = node;
     }
@@ -1826,6 +1872,7 @@ async function refresh() {
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
+  feedReady();
   // The way to the archive from a feed, with how much is in it; and the way back from it.
   const al = $("archlink"), away = data.archived || 0;
   al.hidden = view === "preset" || view === "content" || view === "archive" || !away;
@@ -2078,13 +2125,17 @@ function route() {
   if (!seen) { try { history.replaceState({ k: here }, ""); } catch (_) {} }
   const back = seen ? places.get(seen) : null;
   returning = back && back.view === next ? back : null;
+  // Create and Enhance are two panes of one panel over the same results: going between them
+  // moves nothing, reloads nothing and keeps the place.
+  const maker = (v) => v === "create" || v === "enhance", soft = routed && maker(view) && maker(next) && view !== next;
+  const feedBefore = routed && (view === "create" || view === "content" || view === "archive" || view === "enhance");
   cameFrom = routed && next === "item" && view !== "item" ? view : next === "item" ? cameFrom : "";
   routed = true; view = next; openPreset = id; openItem = it ? it[1] : ""; itemSig = "";
   closeEnhPop(false);
   const feedView = view === "create" || view === "preset" || view === "content" || view === "archive" || view === "enhance";
   $("work").classList.toggle("solo", view === "content" || view === "archive");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings"; $("item").hidden = view !== "item";
-  $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset"; $("enhance-panel").hidden = view !== "enhance";
+  $("create-panel").hidden = !maker(view); $("preset-panel").hidden = view !== "preset"; syncMaker();
   const at = view === "preset" ? "catalog" : view === "item" || view === "archive" ? "content" : view === "enhance" ? "create" : view;
   document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === at) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("lib-tabs").hidden = view !== "content" && view !== "archive";
@@ -2092,12 +2143,18 @@ function route() {
   closeRig();
   if (returning && view !== "preset" && (returning.feed === "" || returning.feed === "video" || returning.feed === "image") && returning.feed !== feed) setFeed(returning.feed);
   $("feed-tabs").hidden = view === "preset"; pdVer = returning ? Math.max(0, Math.floor(+returning.pdVer) || 0) : 0; pdFull = null; feedTitle();
+  if (!soft) {
   offset = returning ? Math.max(0, Math.floor(+returning.offset) || 0) : 0; query = returning && typeof returning.query === "string" ? returning.query : ""; $("q").value = query; known = "";
   // Hold the page as tall as it was, so it can stand where it was left while the results come.
   document.body.style.minHeight = returning && +returning.tall > 0 ? +returning.tall + "px" : ""; window.scrollTo(0, returning ? +returning.y || 0 : 0);
+  }
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); const mine = here; if (presets.length) settle(); loadPresets().then(() => { if (here !== mine) return; showCatalog(); settle(); }); }
-  if (feedView) { $("jobs").innerHTML = ""; refresh(); }
+  // A feed that follows a feed keeps its cards, dimmed, until the new ones are in: the ones
+  // that stay do not blink, and the page does not collapse and grow again.
+  if (feedView && soft) refresh();
+  else if (feedView && feedBefore && !returning && view !== "preset") { feedBusy(); refresh(); }
+  else if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "item") { $("item-card").innerHTML = ""; $("item-more").innerHTML = ""; loadItem(); loadPresets(); }
   else brand();
   if (view === "enhance") showEnhNew();
