@@ -305,6 +305,29 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
 @media (max-width: 860px) { .nav a { min-height: 40px; } }
 .newhead { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+/* A sequence: its parts in the builder, and on the sequence's own page. */
+.spart { border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--sunk); }
+.spart textarea { min-height: 74px; background: var(--panel); }
+.spart select { background-color: var(--panel); }
+.shead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shead b { font-size: 13.5px; }
+.shead .when { flex: 1 1 140px; min-width: 0; }
+.sbtns { display: flex; gap: 4px; margin-left: auto; }
+.sbtns button { width: 36px; height: 36px; padding: 0; font-size: 14px; line-height: 1; }
+@media (pointer: coarse) { .sbtns button { width: 44px; height: 44px; } }
+.tabs.wide { grid-auto-columns: minmax(0, 1fr); }
+@media (max-width: 400px) { .newhead .tabs.wide button { padding-left: 2px; padding-right: 2px; font-size: 12.5px; } }
+#seq-parts { display: flex; flex-direction: column; gap: 10px; }
+#seq-total { font-size: 13px; font-weight: 600; }
+#seq-total span { font-weight: 400; color: var(--muted); }
+.sparts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; margin-top: 12px; }
+.sp { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.sp video, .sp .ph { width: 100%; border-radius: 8px; background: #000; display: block; aspect-ratio: 16 / 9; }
+.sp .ph { background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.sp .line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp .prompt { max-height: 6em; font-size: 13.5px; }
+.sp .redo { display: flex; flex-direction: column; gap: 8px; }
+.sp .redo textarea { min-height: 70px; }
 .newhead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
 .tabs.wide { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .tabs.wide button { padding: 7px 10px; }
@@ -575,6 +598,9 @@ html { -webkit-text-size-adjust: 100%; }
       <label><span>Description <small>optional</small></span><input type="text" id="pd-desc" maxlength="500"></label>
       <label>Prompt <textarea id="pd-prompt"></textarea></label>
       <label>Negative prompt <textarea id="pd-negative" class="short"></textarea></label>
+      <label><span>When enhancing <small>the words the enhancer is given for results made with this preset</small></span>
+        <select id="pd-enh-use"><option value="settings">What Settings says</option><option value="original">The prompt above</option><option value="own">An enhancement prompt of its own</option></select></label>
+      <label id="pd-enh-field" hidden><span>Enhancement prompt <small>what the enhancer should bring out</small></span><textarea id="pd-enh-prompt" class="short" maxlength="4000"></textarea></label>
       <label id="pd-length-field" hidden><span>Length <small>how long a clip made with this preset runs</small></span>
         <select id="pd-seconds"></select></label>
       <div class="row">
@@ -621,6 +647,7 @@ html { -webkit-text-size-adjust: 100%; }
       <span class="tabs wide" role="tablist" aria-label="What to make">
         <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
         <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
+        <button type="button" role="tab" data-seq aria-selected="false" title="Several clips in a row, joined into one: past 15 seconds">Sequence</button>
         <button type="button" role="tab" data-go="#/enhance" aria-selected="false">Enhance</button>
       </span>
     </div>
@@ -704,6 +731,26 @@ html { -webkit-text-size-adjust: 100%; }
       <button class="primary" id="go" type="submit">Generate</button>
       <div class="hint" id="eta"></div>
     </form>
+    <form id="seq-form" novalidate hidden>
+      <div class="hint">A sequence is several clips in a row, joined into one. Each part starts on the last frame of the part before it, so the scene carries on past the 15 seconds one clip can run. The look carries over a seam; the motion does not, so end a part on a settled moment.</div>
+      <label><span>First frame <small>optional: the picture part 1 starts on</small></span>
+        <div class="drop" id="seq-drop" tabindex="0" role="button" aria-label="Choose the first frame of the sequence"><span>Optional</span></div>
+        <input type="file" id="seq-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </label>
+      <div id="seq-parts"></div>
+      <div><button type="button" class="small" id="seq-add">Add a part</button></div>
+      <div class="row">
+        <label>Size <small>the same for every part</small>
+          <select id="seq-size"></select>
+        </label>
+        <label>Steps <small>for every part</small>
+          <input type="number" id="seq-steps" min="1" max="80" step="1" value="40">
+        </label>
+      </div>
+      <div id="seq-total"></div>
+      <div class="msg bad" id="seq-error" hidden></div>
+      <button class="primary" id="seq-go" type="submit">Generate sequence</button>
+    </form>
   </section>
 
   <section>
@@ -754,6 +801,9 @@ html { -webkit-text-size-adjust: 100%; }
       <textarea id="np-prompt"></textarea></label>
     <label><span>Negative prompt <small>optional</small></span>
       <textarea id="np-negative" class="short"></textarea></label>
+    <label><span>When enhancing <small>the words the enhancer is given for results made with this preset</small></span>
+      <select id="np-enh-use"><option value="settings">What Settings says</option><option value="original">The prompt above</option><option value="own">An enhancement prompt of its own</option></select></label>
+    <label id="np-enh-field" hidden><span>Enhancement prompt <small>what the enhancer should bring out</small></span><textarea id="np-enh-prompt" class="short" maxlength="4000"></textarea></label>
     <label id="np-length-field"><span>Length <small>how long the clip runs; 15 s unless you choose</small></span>
       <select id="np-seconds"><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="15" selected>15 s</option></select></label>
     <div class="row">
@@ -903,6 +953,7 @@ function fillChoices() {
   $("model").innerHTML = m.models.map((x) => "<option" + (x === m.default_model ? " selected" : "") + ">" + esc(x) + "</option>").join("");
 }
 function showMode(next) {
+  if (seqOn) showSeq(false);
   if (cfg && next !== mode) { setPicture("first", null); setPicture("last", null); kept[mode] = readForm(); }
   mode = next;
   try { localStorage.setItem("beast-mode", mode); } catch (_) {}
@@ -925,9 +976,10 @@ function showMode(next) {
   $("image-missing").textContent = miss.length ? "Image mode is not set up on the rig yet: missing " + miss.join(", ") + "." : "";
   showError(""); sizeHint(); presetMsg(""); showPresets();
 }
-document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => showMode(b.dataset.mode); });
+document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => { const was = seqOn; if (was) showSeq(false); if (!was || b.dataset.mode !== mode) showMode(b.dataset.mode); }; });
+document.querySelector(".tabs button[data-seq]").onclick = () => showSeq(true);
 document.querySelectorAll(".tabs button[data-go]").forEach((b) => { b.onclick = () => go(b.dataset.go); });
-document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
+document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (seqOn) showSeq(false); if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
 // The name at the top, the tab's title and the line beside them: the mode's, or the enhance page's.
 function brand() {
   const t = view === "enhance" ? { title: "beast-enhance", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
@@ -1184,6 +1236,7 @@ function showPresets() {
 async function loadPresets() {
   try { presets = (await (await fetch("api/presets")).json()).presets || []; presetsLoaded = true; } catch (_) { return; }
   if (cfg) showPresets();
+  if (seqOn && !$("seq-parts").contains(document.activeElement)) drawSeq();
 }
 async function presetCall(method, path, body) {
   try {
@@ -1233,6 +1286,134 @@ $("preset-del").onclick = async () => {
   chosen[mode] = ""; await loadPresets(); presetMsg("Preset deleted. The form keeps its settings.");
 };
 $("preset-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); (chosen[mode] ? $("preset-save") : $("preset-new")).click(); } };
+
+// -- a sequence: clips chained past 15 seconds. Each part starts on the last frame of the part
+// before it (the rig hands the frame over), and the parts are joined into one clip.
+let seqOn = false, seqParts = [], seqPic = null, seqFit = null, seqSize = "";
+const SEQ_MAX = 8, SEQ_LENGTHS = [3, 5, 8, 10, 15];
+function seqBlank() { return { preset: "", prompt: "", negative: prefs.video_negative || "", seconds: 15 }; }
+function seqErr(text) { $("seq-error").textContent = text || ""; $("seq-error").hidden = !text; }
+function showSeq(on) {
+  seqOn = on; $("form").hidden = on; $("seq-form").hidden = !on;
+  document.querySelector(".tabs button[data-seq]").setAttribute("aria-selected", String(on));
+  document.querySelectorAll(".tabs button[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(!on && b.dataset.mode === mode)));
+  if (!on) { $("new-title").innerHTML = TEXT[mode].fresh + ' <span class="kind ' + mode + '">' + (mode === "image" ? "Image" : "Video") + "</span>"; return; }
+  $("new-title").innerHTML = 'New sequence <span class="kind video">Video</span>';
+  if (seqParts.length < 2) { seqParts = [seqBlank(), seqBlank()]; $("seq-steps").value = prefs.video_steps || 40; }
+  seqErr(""); seqSizes(); drawSeq();
+}
+function seqSizes() {
+  if (!cfg) return;
+  const was = seqSize;
+  $("seq-size").innerHTML = (seqFit ? '<option value="fit">' + seqFit.width + " × " + seqFit.height + ", fitted to your picture</option>" : "") +
+    cfg.sizes.map((x, i) => '<option value="' + i + '">' + esc(x.label) + "</option>").join("");
+  if (was && [...$("seq-size").options].some((o) => o.value === was)) $("seq-size").value = was;   // a size chosen by hand outlasts a redraw
+}
+function seqStart(i) { return i ? "starts on the last frame of part " + i : seqPic ? "starts on your picture" : "starts from its prompt alone"; }
+function drawSeq() {
+  const mine = presets.filter((x) => x.kind === "video"), n = seqParts.length;
+  $("seq-parts").innerHTML = seqParts.map((p, i) => '<div class="spart" data-i="' + i + '"><div class="shead"><b>Part ' + (i + 1) + '</b><span class="when">' + seqStart(i) + '</span><span class="sbtns">' +
+    '<button type="button" class="small" data-s="up" title="Move this part earlier" aria-label="Move part ' + (i + 1) + ' earlier"' + (i ? "" : " disabled") + ">&uarr;</button>" +
+    '<button type="button" class="small" data-s="down" title="Move this part later" aria-label="Move part ' + (i + 1) + ' later"' + (i < n - 1 ? "" : " disabled") + ">&darr;</button>" +
+    '<button type="button" class="small danger" data-s="drop" title="Remove this part" aria-label="Remove part ' + (i + 1) + '"' + (n > 2 ? "" : " disabled") + ">&times;</button></span></div>" +
+    '<div class="row"><label>Preset <select data-f="preset" id="seq-preset-' + i + '"><option value="">' + (mine.length ? "None: typed here" : "None saved yet") + "</option>" +
+    mine.map((x) => '<option value="' + x.id + '"' + (x.id === p.preset ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select></label>" +
+    '<label>Length <select data-f="seconds" id="seq-seconds-' + i + '">' + [...new Set([...SEQ_LENGTHS, p.seconds])].sort((a, b) => a - b).map((v) => '<option value="' + v + '"' + (v === p.seconds ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
+    '<label>Prompt <textarea data-f="prompt" id="seq-prompt-' + i + '" placeholder="' + (i ? "What happens next." : "How it begins: what happens, what the camera does, what it sounds like.") + '">' + esc(p.prompt) + "</textarea></label></div>").join("");
+  $("seq-add").disabled = n >= SEQ_MAX;
+  $("seq-add").textContent = n >= SEQ_MAX ? "A sequence has " + SEQ_MAX + " parts at most" : "Add a part";
+  seqTotal();
+}
+// The joined length, and what the rig's own history says it will take.
+function seqTotal() {
+  const frames = seqParts.map((p) => framesFor(p.seconds)), all = frames.reduce((a, b) => a + b, 0) - (frames.length - 1);
+  const steps = +$("seq-steps").value || 40, rows = (stats && stats.times && stats.times.videos) || (stats && stats.videos) || [];
+  let took = 0, sure = true;
+  for (const f of frames) {
+    const same = rows.filter((r) => r.frames === f && r.steps && r.median);
+    if (!same.length) { sure = false; break; }
+    const r = same.reduce((a, b) => (Math.abs(b.steps - steps) < Math.abs(a.steps - steps) ? b : a));
+    took += r.median * steps / r.steps;
+  }
+  $("seq-total").innerHTML = seqParts.length + " parts · " + (all / 24).toFixed(1) + " s joined" +
+    (sure ? " <span>· about " + secs(took) + " on the rig, going by clips of these lengths made here</span>" : " <span>· each part renders like a clip of its length, one after the other</span>");
+}
+$("seq-parts").addEventListener("input", (e) => {
+  const el = e.target.closest("[data-f]"), row = e.target.closest(".spart"); if (!el || !row) return;
+  const p = seqParts[+row.dataset.i], f = el.dataset.f;
+  if (f === "prompt") { p.prompt = el.value; return; }
+  if (f === "seconds") { p.seconds = +el.value; seqTotal(); return; }
+  p.preset = el.value;
+  const one = presets.find((x) => x.id === p.preset);
+  if (!one) { p.negative = prefs.video_negative || ""; return; }   // typed here: the words stay to be edited, the preset's negative does not
+  p.prompt = one.params.prompt || ""; p.negative = one.params.negative || ""; if (one.params.seconds) p.seconds = +one.params.seconds;
+  drawSeq(); const back = $("seq-preset-" + row.dataset.i); if (back) back.focus();   // the list was redrawn: keep the keyboard where it was
+});
+$("seq-parts").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-s]"), row = e.target.closest(".spart"); if (!b || !row) return;
+  const i = +row.dataset.i, to = b.dataset.s === "up" ? i - 1 : i + 1;
+  if (b.dataset.s === "drop") { if (seqParts.length > 2) seqParts.splice(i, 1); }
+  else if (to >= 0 && to < seqParts.length) [seqParts[i], seqParts[to]] = [seqParts[to], seqParts[i]];
+  drawSeq();
+});
+$("seq-add").onclick = () => { if (seqParts.length >= SEQ_MAX) return; seqParts.push(seqBlank()); drawSeq(); const t = $("seq-prompt-" + (seqParts.length - 1)); if (t) t.focus(); };
+$("seq-steps").oninput = seqTotal;
+$("seq-size").onchange = () => { seqSize = $("seq-size").value; };
+function setSeqPic(file) {
+  const drop = $("seq-drop");
+  if (seqPic && seqPic.url) URL.revokeObjectURL(seqPic.url);
+  if (!file) { seqPic = seqFit = null; if (seqSize === "fit") seqSize = ""; drop.innerHTML = "<span>" + dropText("last") + "</span>"; $("seq-file").value = ""; seqSizes(); if (seqOn) drawSeq(); return; }
+  seqPic = { file, url: URL.createObjectURL(file) };
+  drop.innerHTML = '<img alt="first frame preview"><button type="button" class="small clear">Remove</button>';
+  const img = drop.querySelector("img");
+  img.onload = () => { seqSize = ""; seqFit = cfg ? fitSize(img.naturalWidth, img.naturalHeight, Object.assign({ size_step: 32, min_side: 256, max_side: 1536, max_pixels: 1032192 }, cfg.limits)) : null; seqSizes(); };
+  img.src = seqPic.url;
+  drop.querySelector(".clear").onclick = (e) => { e.stopPropagation(); e.preventDefault(); setSeqPic(null); };
+  if (seqOn) drawSeq();
+}
+{
+  const drop = $("seq-drop"), input = $("seq-file");
+  drop.onclick = (e) => { e.preventDefault(); input.click(); };
+  drop.onkeydown = (e) => { if (e.target === drop && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); input.click(); } };
+  drop.parentElement.addEventListener("click", (e) => { if (e.target !== input && !e.target.closest(".drop")) e.preventDefault(); });
+  input.onchange = async () => setSeqPic(await shrink(input.files[0] || null));
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) shrink(f).then(setSeqPic); };
+}
+// Fill the builder from a sequence already made: its parts, its size and its steps.
+function seqFrom(j) {
+  const parts = (j.parts || []).filter(Boolean); if (parts.length < 2) return;
+  if (mode !== "video") showMode("video");
+  seqParts = parts.map((p) => ({ preset: p.preset || "", prompt: p.params.prompt || "", negative: p.params.negative || "", seconds: +p.params.seconds || 15 }));
+  setSeqPic(null); go("#/"); showSeq(true);
+  $("seq-steps").value = j.params.steps;
+  const i = cfg.sizes.findIndex((x) => x.width === j.params.width && x.height === j.params.height);
+  if (i < 0) seqFit = { width: j.params.width, height: j.params.height };
+  seqSize = i >= 0 ? String(i) : "fit"; seqSizes();
+  // Its first picture comes along, and leaves the size as the sequence had it.
+  if (j.has_first) pictureFrom("files/" + j.id + "/first", "first").then((f) => { if (!f || !seqOn) return; const keep = seqSize, fit = seqFit; setSeqPic(f); const img = $("seq-drop").querySelector("img"); if (img) img.onload = () => { seqFit = fit; seqSize = keep; seqSizes(); }; }).catch(() => {});
+  seqTotal(); $("create-panel").scrollIntoView({ behavior: "smooth" });
+}
+$("seq-form").onsubmit = async (e) => {
+  e.preventDefault(); seqErr("");
+  if (!seqPic && !seqParts[0].prompt.trim()) return seqErr("Give part 1 a prompt, a first frame, or both.");
+  const blank = seqParts.findIndex((p, i) => i && !p.prompt.trim());
+  if (blank > 0) { seqErr("Part " + (blank + 1) + " has no prompt. Say what happens next, or remove the part."); const t = $("seq-prompt-" + blank); if (t) t.focus(); return; }
+  const pick = $("seq-size").value || "0", size = pick === "fit" && seqFit ? seqFit : cfg.sizes[+pick || 0];
+  const params = { width: size.width, height: size.height, steps: +$("seq-steps").value || 40,
+    parts: seqParts.map((p) => Object.assign({ prompt: p.prompt, negative: p.negative, seconds: p.seconds }, p.preset ? { preset: p.preset } : {})) };
+  const body = new FormData();
+  body.append("params", JSON.stringify(params));
+  if (seqPic) body.append("first", seqPic.file);
+  $("seq-go").disabled = true; $("seq-go").textContent = "Sending…";
+  try {
+    const r = await fetch("api/sequences", { method: "POST", body });
+    if (!r.ok) { let d = "The rig refused the sequence (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} seqErr(d); }
+    else { offset = 0; query = ""; $("q").value = ""; if (feed === "image") setFeed("video"); known = ""; await refresh(); $("feed-title").scrollIntoView({ behavior: "smooth" }); }
+  } catch (err) { seqErr("Could not reach the rig. Is this device on the tailnet?"); }
+  $("seq-go").disabled = false; $("seq-go").textContent = "Generate sequence";
+};
 
 $("form").onsubmit = async (e) => {
   e.preventDefault();
@@ -1307,13 +1488,13 @@ function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind =
 // base may be the one that is missing; the arrow beside Enhance then still offers the other.)
 function canEnhance(j) {
   const st = cfg && cfg.enhance, kind = j.kind === "image" ? "image" : "video";
-  if (!st) return false;
+  if (!st || j.sequence) return false;                         // a sequence is too long for one pass of the enhancer
   if (!st.bases) return !!(st[kind] && st[kind].ready);
   return Object.values(st.bases).some((b) => (typeof b === "object" ? b[kind] : b));
 }
 function cardState(j, psig) {
   return j.status + "|" + (j.error || "") + "|" + presetLink(j) + "|" + (j.preset || "") + "|" + psig + "|" +
-    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view;
+    (j.enhanced || []).map((k) => k.id + k.status + (k.error || "")).join() + "|" + (showEnh.get(j.id) || "") + "|" + (canEnhance(j) ? 1 : 0) + "|" + (j.archived ? 1 : 0) + view + "|" + (j.parts || []).map((x) => (x ? x.status : "gone")).join();
 }
 // A card that is rebuilt (an enhancement arrived, a preset was renamed) shows the same clip
 // at the same moment, still playing if it was.
@@ -1410,6 +1591,7 @@ function jobHtml(j) {
   let h = '<div class="job" data-id="' + j.id + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
     (j.status !== "done" ? '<span class="pill ' + j.status + '">' + label + "</span>" : "") +
     '<span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + (j.source === "upload" ? '<span class="mtag" title="A picture of your own, brought in to be enhanced">Uploaded</span>' : modelTag(p.model, p.turbo ? " · Turbo" : "")) +
+    (j.sequence ? '<span class="mtag" title="' + j.sequence + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + j.sequence + " parts</span>" : "") +
     (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
     (j.archived ? '<span class="pill">Archived</span>' : "") + "</div>" +
     '<div class="tools">' +
@@ -1437,11 +1619,13 @@ function jobHtml(j) {
   if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>' +
     (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
+  if (j.sequence && (j.status === "failed" || j.status === "cancelled")) h += '<button class="small" data-act="resume" title="Carry on from the part that did not finish. The parts already made are kept">Resume</button>';
   if (j.status === "done" && !e.live && canEnhance(j)) h += '<span class="duo"><button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger), made the way Settings says. The original stays, and you can switch between the versions">' + (e.done ? "Enhance again" : "Enhance") +
     '</button><button class="small" data-act="enhance-with" aria-haspopup="dialog" aria-label="Enhance with other settings" title="Enhance with other settings, for this one only">' + ICON.down + "</button></span>";
   h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + j.id + '" title="Everything about this result, on a page of its own">Details</a>');
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
-  if (!up) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
+  if (j.sequence) h += '<button class="small" data-act="seq-again" title="Fill the sequence form with these parts">Reuse</button>';
+  else if (!up) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
   return h + "</div></div></div></div>";
 }
 
@@ -1533,10 +1717,30 @@ function detailHtml(j) {
   h += '<section class="panel"><h2>When</h2><table class="kv"><tbody>' + row("Made", stamp(j.created)) + row("Waited in the queue", waited == null ? "" : dur(waited)) +
     row("Started", j.started ? stamp(j.started) : "") + row("Finished", j.finished ? stamp(j.finished) : "") + row("Took", j.seconds_taken ? dur(j.seconds_taken) : "") +
     row("Size on disk", j.bytes ? mb(j.bytes) : "") + row("Archived", j.archived ? stamp(j.archived) : "") + row("Id", '<span class="facts">' + j.id + "</span>") + "</tbody></table></section>";
+  if (j.sequence) h += partsHtml(j);
   if (e.all.length || e.live || e.bad) h += '<section class="panel wide"><h2>Enhanced versions</h2>' + (e.all.length ? '<div class="tablewrap"><table class="mx"><thead><tr><th>Version</th><th>Model</th><th style="text-align:left">Changed from the defaults</th><th>Size</th><th>Took</th><th>On disk</th><th>Made</th><th></th></tr></thead><tbody>' +
     e.all.map((k, i) => "<tr><td>Enhanced" + (e.all.length > 1 ? " " + (i + 1) : "") + "</td><td>" + esc(modelName(k.params.model)) + '</td><td style="text-align:left;white-space:normal">' + (esc(tuned(k)) || '<span class="when">nothing</span>') + "</td><td>" + k.params.width + "×" + k.params.height +
       "</td><td>" + (k.seconds_taken ? dur(k.seconds_taken) : "–") + "</td><td>" + (k.bytes ? mb(k.bytes) : "–") + "</td><td>" + ago(k.created) + '</td><td><button class="small" data-show="' + k.id + '">Show</button></td></tr>').join("") + "</tbody></table></div>" : '<div class="hint">None finished yet.</div>') + "</section>";
   return h;
+}
+// A sequence's parts, in order: each plays on its own, and the sequence can be redone from any of them.
+function partsHtml(j) {
+  const live = j.status === "queued" || j.status === "running", parts = j.parts || [], n = parts.length;
+  const label = { queued: "Waiting", running: "Rendering", failed: "Failed", cancelled: "Stopped", held: "Not run" };
+  return '<section class="panel wide"><h2>Parts</h2><div class="hint">Each part starts on the last frame of the part before it. Redo from a part to render it and every part after it again: the parts before it are kept, and the result is joined anew.</div><div class="sparts">' +
+    parts.map((p, i) => {
+      if (!p) return '<div class="sp"><div class="ph">Part ' + (i + 1) + " is gone</div></div>";
+      const k = i + 1, ready = !live && parts.slice(0, i).every((x) => x && x.status === "done");
+      return '<div class="sp"><div>' + (p.status === "done" ? '<video controls preload="metadata" playsinline src="' + esc(p.video) + '#t=0.1"></video>' : '<div class="ph">' + (label[p.status] || esc(p.status)) + "</div>") + "</div>" +
+        '<div class="line1"><b>Part ' + k + "</b>" + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
+        (p.preset_name ? '<span class="mtag" title="Filled from this preset">' + esc(p.preset_name) + "</span>" : "") + "</div>" +
+        '<div class="when">' + (p.params.frames / 24).toFixed(1) + " s · seed " + p.params.seed + (p.seconds_taken ? " · took " + dur(p.seconds_taken) : "") + "</div>" +
+        '<div class="prompt" id="sp-prompt-' + k + '">' + (p.params.prompt ? esc(p.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
+        (p.error ? '<div class="msg bad">' + esc(p.error) + "</div>" : "") +
+        (ready ? '<div class="actions"><button class="small" data-redo="' + k + '">Redo from here</button></div>' +
+          '<div class="redo" data-box="' + k + '" hidden><label>Prompt for part ' + k + ' <small>change it, or leave it and get a new take</small><textarea id="sp-words-' + k + '">' + esc(p.params.prompt || "") + "</textarea></label>" +
+          '<div class="actions"><button class="small primary" data-redo-go="' + k + '">' + (k === n ? "Redo part " + k : "Redo parts " + k + " to " + n) + '</button><button class="small" data-redo-x="' + k + '">Cancel</button></div><div class="hint" data-redo-msg></div></div>' : "") + "</div>";
+    }).join("") + "</div></section>";
 }
 async function loadItem() {
   const id = openItem;
@@ -1552,9 +1756,9 @@ async function loadItem() {
   if (j.enhances) { showEnh.set(j.enhances, j.id); location.replace("#/item/" + j.enhances); return; }   // an enhanced version lives on its original's page
   const box = $("item-card"), old = box.querySelector(".job"), node = drawCard(old, j, lastPsig = presets.map((x) => x.id + x.kind + x.name).join());
   if (!old) { box.innerHTML = ""; box.append(node); }
-  const sig = JSON.stringify([j.status, j.error, j.archived, j.preset, j.finished, (j.enhanced || []).map((k) => [k.id, k.status])]);
+  const sig = JSON.stringify([j.status, j.error, j.archived, j.preset, j.finished, (j.enhanced || []).map((k) => [k.id, k.status]), (j.parts || []).map((x) => x && [x.status, x.params.seed, x.params.prompt])]);
   if (sig !== itemSig) { $("item-more").innerHTML = detailHtml(j); itemSig = sig; }
-  document.title = (j.kind === "image" ? "Picture" : "Clip") + " · " + ((j.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 40) || j.id);
+  document.title = (j.kind === "image" ? "Picture" : j.sequence ? "Sequence" : "Clip") + " · " + ((j.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 40) || j.id);
   const live = j.status === "queued" || j.status === "running" || !!enh(j).live;
   timer = setTimeout(loadItem, live ? 1500 : 8000);
 }
@@ -1642,6 +1846,14 @@ async function cardClick(e) {
     return;
   }
   if (act === "enhance-with") { openEnhPop(card, btn); return; }
+  if (act === "resume") {
+    btn.disabled = true;
+    const why = await ask("api/jobs/" + id + "/redo", "POST");
+    if (why) { btn.disabled = false; return cardNote(card, why); }
+    known = ""; itemSig = ""; if (view === "item") loadItem(); else refresh();
+    return;
+  }
+  if (act === "seq-again") { seqFrom(card._job); return; }
   if (act === "vmenu") { openVerMenu(card, btn); return; }
   if (act === "enhance" || act === "estop" || act === "edel" || act === "edismiss") {
     const e = enh(card._job), kid = act === "estop" ? e.live : act === "edel" ? e.done : e.bad;
@@ -1681,6 +1893,7 @@ async function cardClick(e) {
     try { file = await pictureFrom(shownFile(job), "beast-image-" + id + ".png"); }    // the version on show
     catch (_) { btn.disabled = false; showError("Could not read that picture from the rig."); return; }
     btn.disabled = false;
+    if (seqOn) showSeq(false);
     if (to !== mode) showMode(to);
     chosen[to] = ""; showPresets();                            // a new prompt, so no preset's work
     setPicture("last", null); setPicture("first", file);       // sets the custom size from the picture
@@ -1692,6 +1905,7 @@ async function cardClick(e) {
   }
   if (act === "reuse") {
     const job = card._job, p = card._job.params, image = card._job.kind === "image";
+    if (seqOn) showSeq(false);
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
     // The job's own preset comes back with it, or none: never the one that happened to be chosen.
     chosen[mode] = job.preset && presets.some((x) => x.id === job.preset && x.kind === mode) ? job.preset : ""; showPresets();
@@ -1710,6 +1924,7 @@ async function cardClick(e) {
     // The job's prompt and settings join the catalog under a first name taken from the prompt; the seed stays random.
     const job = card._job, kind = job.kind === "image" ? "image" : "video";
     const name = (job.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 48) || "Untitled";
+    if (seqOn) showSeq(false);
     if (kind !== mode) showMode(kind);                         // first: it clears the message a failure needs
     btn.disabled = true;
     const made = await presetCall("POST", "api/presets", { name, kind, params: Object.assign({}, job.params, { seed: -1 }) });
@@ -1744,6 +1959,17 @@ for (const id of ["jobs", "item-card"]) { $(id).addEventListener("pointerover", 
 $("item-card").onclick = cardClick; $("item-card").onchange = cardChange;
 $("item-more").onclick = async (e) => {
   const show = e.target.closest("[data-show]"), copy = e.target.closest("[data-copy]");
+  const redo = e.target.closest("[data-redo]"), shut = e.target.closest("[data-redo-x]"), sure = e.target.closest("[data-redo-go]");
+  const box = (k) => $("item-more").querySelector('.redo[data-box="' + k + '"]');
+  if (redo) { const b = box(redo.dataset.redo); b.hidden = false; redo.parentElement.hidden = true; b.querySelector("textarea").focus(); }
+  if (shut) { const b = box(shut.dataset.redoX); b.hidden = true; b.previousElementSibling.hidden = false; }
+  if (sure) {
+    const k = +sure.dataset.redoGo, b = box(k), area = b.querySelector("textarea"), words = area.value, was = area.defaultValue;
+    sure.disabled = true;
+    const why = await ask("api/jobs/" + openItem + "/redo", "POST", Object.assign({ from: k }, words.trim() !== was.trim() ? { prompt: words } : {}));
+    if (why) { sure.disabled = false; b.querySelector("[data-redo-msg]").textContent = why; return; }
+    itemSig = ""; known = ""; loadItem(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   if (show) { const card = $("item-card").querySelector(".job"); if (card) { showVersion(card, show.dataset.show); window.scrollTo({ top: 0, behavior: "smooth" }); } }
   if (copy) { try { await navigator.clipboard.writeText($(copy.dataset.copy).textContent); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Could not copy"; } setTimeout(() => { copy.textContent = "Copy"; }, 1600); }
 };
@@ -1860,6 +2086,7 @@ function showCatalog() {
   }).join("");
 }
 function usePreset(one) {
+  if (seqOn) showSeq(false);
   if (one.kind !== mode) showMode(one.kind);
   go("#/");                                                    // first: a hidden box has no height to open to
   chosen[one.kind] = one.id; showPresets(); applyParams(one.params, one.kind === "image", true); showError("");
@@ -1883,6 +2110,7 @@ function setNewKind(k) {
   $("np-length-field").hidden = image; $("np-msg").textContent = NP_HINT; $("np-steps").placeholder = prefs[k + "_steps"]; $("np-negative").placeholder = prefs[k + "_negative"] ? "empty uses the one in Settings" : "";
 }
 document.querySelectorAll(".tabs button[data-new]").forEach((b) => { b.onclick = () => setNewKind(b.dataset.new); });
+for (const pre of ["np", "pd"]) $(pre + "-enh-use").onchange = () => { $(pre + "-enh-field").hidden = $(pre + "-enh-use").value !== "own"; if (pre === "pd") pdDirty = true; if (!$(pre + "-enh-field").hidden) $(pre + "-enh-prompt").focus(); };
 $("np-add").onclick = async () => {
   const prompt = $("np-prompt").value.trim(), say = (t) => { $("np-msg").textContent = t; };
   if (!prompt) { say("The prompt is the one thing it needs."); $("np-prompt").focus(); return; }
@@ -1890,15 +2118,17 @@ $("np-add").onclick = async () => {
   const steps = $("np-steps").value.trim(), seed = $("np-seed").value.trim();
   if (seed && !/^\d+$/.test(seed)) { say("The seed must be a whole number, or empty for a random one."); $("np-seed").focus(); return; }
   const params = { prompt, negative: $("np-negative").value || prefs[newKind + "_negative"], steps: steps ? +steps : prefs[newKind + "_steps"], seed: seed ? +seed : -1 };
+  const enhance = { use: $("np-enh-use").value, prompt: $("np-enh-prompt").value };
+  if (enhance.use === "own" && !enhance.prompt.trim()) { say("Write the enhancement prompt, or choose another option for it."); $("np-enh-prompt").focus(); return; }
   if (newKind === "video") params.seconds = +$("np-seconds").value;
   $("np-add").disabled = true;
   let r = null, d = "Could not reach the rig.";
-  try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, description: $("np-desc").value, params }) });
+  try { r = await fetch("api/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, kind: newKind, description: $("np-desc").value, params, enhance }) });
     if (!r.ok) { d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} } } catch (_) {}
   $("np-add").disabled = false;
   if (!r || !r.ok) return say(d);
-  for (const f of ["name", "desc", "prompt", "negative", "steps", "seed"]) $("np-" + f).value = "";
-  $("np-seconds").value = "15";
+  for (const f of ["name", "desc", "prompt", "negative", "steps", "seed", "enh-prompt"]) $("np-" + f).value = "";
+  $("np-seconds").value = "15"; $("np-enh-use").value = "settings"; $("np-enh-field").hidden = true;
   await loadPresets(); showCatalog(); say("Added “" + name + "” as " + (newKind === "image" ? "an image" : "a video") + " preset. Ready for the next one."); $("np-name").focus();
 };
 function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
@@ -1908,7 +2138,7 @@ $("pd-body").addEventListener("change", (e) => { if (e.target.id === "pd-seconds
 // A preset is its latest version everywhere. Only here, on its own page, can the earlier
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
-const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed"];
+const PD_FIELDS = ["pd-name", "pd-desc", "pd-prompt", "pd-negative", "pd-steps", "pd-seed", "pd-enh-prompt"];
 function feedTitle() { $("feed-title").textContent = view === "archive" ? "Archive" : view === "content" ? "Everything made on the rig" : view !== "preset" ? "Made on the rig" : pdVer ? "Made with version " + pdVer : "Made with this preset"; }
 function stamp(t) { return t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "date unknown"; }
 async function loadVersions() {
@@ -1932,12 +2162,12 @@ function showPreset() {
   $("pd-gone").hidden = !!latest || !presetsLoaded; $("pd-body").hidden = !latest; $("pd-kind").textContent = latest ? (latest.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (latest ? latest.kind : "");
   if (!latest) return;
   const old = pdVer && pdFull ? (pdFull.history || []).find((h) => h.version === pdVer) : null;
-  const one = old ? { kind: latest.kind, name: old.name, description: old.description, params: old.params || {} } : latest;
+  const one = old ? { kind: latest.kind, name: old.name, description: old.description, params: old.params || {}, enhance: old.enhance } : latest;
   $("pd-facts").textContent = facts(one) + (one.params.model ? " · " + one.params.model : "");
   $("pd-when").textContent = (latest.made || 0) + " made in all · first saved " + new Date(latest.created * 1000).toLocaleDateString() + (latest.updated - latest.created > 60 ? " · last changed " + ago(latest.updated) : "");
   // An earlier version is for reading: it cannot be edited, only made the latest again.
   for (const f of PD_FIELDS) $(f).readOnly = !!old;
-  $("pd-length-field").hidden = latest.kind !== "video"; $("pd-seconds").disabled = !!old;
+  $("pd-length-field").hidden = latest.kind !== "video"; $("pd-seconds").disabled = !!old; $("pd-enh-use").disabled = !!old;
   $("pd-old").hidden = !old; $("pd-use").hidden = !!old; $("pd-restore").hidden = !old; $("pd-save").hidden = !!old;
   if (old) $("pd-old").textContent = "This is version " + pdVer + " of " + pdFull.version + ", kept for reference. The catalog and the Create page always use the latest.";
   if (pdDirty) return;
@@ -1947,6 +2177,8 @@ function showPreset() {
   }
   $("pd-desc").value = one.description || ""; $("pd-steps").value = one.params.steps; $("pd-seed").value = one.params.seed >= 0 ? one.params.seed : "";
   $("pd-name").value = one.name; $("pd-prompt").value = one.params.prompt || ""; $("pd-negative").value = one.params.negative || "";
+  const words = one.enhance || { use: "settings", prompt: "" };
+  $("pd-enh-use").value = words.use; $("pd-enh-prompt").value = words.prompt || ""; $("pd-enh-field").hidden = words.use !== "own";
   $("pd-del").dataset.sure = ""; $("pd-del").textContent = "Delete";
 }
 async function putPreset(body, done) {
@@ -1961,7 +2193,7 @@ async function putPreset(body, done) {
 $("pd-restore").onclick = () => {
   const old = pdFull && (pdFull.history || []).find((h) => h.version === pdVer); if (!old) return;
   const from = pdVer;
-  putPreset({ name: old.name, description: old.description || "", params: old.params }, (v, changed) => changed ? "Version " + from + " is the latest again, as version " + v + "." : "Version " + from + " is the same as the latest; nothing changed.");
+  putPreset(Object.assign({ name: old.name, description: old.description || "", params: old.params }, { enhance: old.enhance || { use: "settings", prompt: "" } }), (v, changed) => changed ? "Version " + from + " is the latest again, as version " + v + "." : "Version " + from + " is the same as the latest; nothing changed.");
 };
 $("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPreset); if (one) usePreset(one); };
 $("pd-save").onclick = () => {
@@ -1969,7 +2201,9 @@ $("pd-save").onclick = () => {
   const name = $("pd-name").value.trim(); if (!name) return pdMsg("The preset needs a name.");
   const seed = $("pd-seed").value.trim(); if (seed && !/^\d+$/.test(seed)) return pdMsg("The seed must be a whole number, or empty for a random one.");
   const steps = +$("pd-steps").value || one.params.steps;
-  putPreset({ name, description: $("pd-desc").value, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }, one.kind === "video" ? { seconds: +$("pd-seconds").value } : {}) },
+  const enhance = { use: $("pd-enh-use").value, prompt: $("pd-enh-prompt").value };
+  if (enhance.use === "own" && !enhance.prompt.trim()) return pdMsg("Write the enhancement prompt, or choose another option for it.");
+  putPreset({ name, description: $("pd-desc").value, enhance, params: Object.assign({}, one.params, { prompt: $("pd-prompt").value, negative: $("pd-negative").value, steps, seed: seed ? +seed : -1 }, one.kind === "video" ? { seconds: +$("pd-seconds").value } : {}) },
     (v, changed) => changed ? "Saved as version " + v + ". The one it replaced is kept under Version." : "Nothing changed, so no new version.");
 };
 $("pd-del").onclick = async () => {

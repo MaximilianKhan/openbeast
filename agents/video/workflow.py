@@ -13,6 +13,8 @@ Pure functions, no I/O: the server validates, this builds.
 
 from __future__ import annotations
 
+import re
+
 FPS = 24
 #: frame counts the model accepts: 17k + 5 (the node snaps up to this grid)
 FRAME_STEP, FRAME_BASE = 17, 5
@@ -52,6 +54,9 @@ DEFAULTS = {
 }
 
 
+_LONE = re.compile("[\ud800-\udfff]")
+
+
 class ParamError(ValueError):
     """A job parameter is missing or out of range; the message is for the user."""
 
@@ -80,8 +85,9 @@ def clean_params(params: dict, models: list[str] | None = None,
                  default_model: str = "") -> dict:
     """Validated, complete parameters. Raises ParamError naming the field."""
     out: dict = {}
-    out["prompt"] = str(params.get("prompt") or "").strip()
-    out["negative"] = str(params.get("negative") or "").strip()
+    # Half of a surrogate pair cannot be written to disk or sent as JSON.
+    out["prompt"] = _LONE.sub("", str(params.get("prompt") or "")).strip()
+    out["negative"] = _LONE.sub("", str(params.get("negative") or "")).strip()
     if len(out["prompt"]) > 8000 or len(out["negative"]) > 8000:
         raise ParamError("the prompt is too long (8,000 characters at most)")
 
@@ -126,12 +132,14 @@ def clean_params(params: dict, models: list[str] | None = None,
 
 def build(params: dict, *, text_encoder: str, video_vae: str, audio_vae: str,
           first_frame: str | None = None, last_frame: str | None = None,
-          prefix: str = "beast-video/clip") -> dict:
+          prefix: str = "beast-video/clip", tail_prefix: str | None = None) -> dict:
     """The ComfyUI prompt for one job.
 
     `params` is clean_params() output with a concrete seed. `first_frame` /
     `last_frame` are file names already in ComfyUI's input folder. The result
-    has one output node, "save".
+    has one output node, "save"; with `tail_prefix` a second, "tail", writes
+    the clip's last frame as a PNG straight from the decoder, for the next
+    part of a sequence to start on (agents/video/chain.py).
     """
     g: dict = {
         "unet": {"class_type": "UNETLoader",
@@ -181,4 +189,9 @@ def build(params: dict, *, text_encoder: str, video_vae: str, audio_vae: str,
     if last_frame:
         g["last"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
         g["cond"]["inputs"]["last_frame"] = ["last", 0]
+    if tail_prefix:
+        g["tailpick"] = {"class_type": "ImageFromBatch",
+                         "inputs": {"image": ["frames", 0], "batch_index": -1, "length": 1}}
+        g["tail"] = {"class_type": "SaveImage",
+                     "inputs": {"images": ["tailpick", 0], "filename_prefix": tail_prefix}}
     return g

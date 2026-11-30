@@ -135,7 +135,8 @@ class FakeEngine:
         return name
 
     def submit(self, graph, client_id):
-        if self.fail == "submit":
+        if self.fail == "submit" or getattr(self, "fail_at", None) == len(self.graphs) + 1:
+            self.fail_at = None
             raise vs.EngineError("the engine rejected the job: bad node")
         self.graphs.append(graph)
         return "p1"
@@ -150,9 +151,12 @@ class FakeEngine:
             return {"status": {"status_str": "error", "messages": [
                 ["execution_error", {"exception_type": "OOM", "exception_message": "out of memory"}]]}}
         ext = "png" if self.graphs[-1]["save"]["class_type"] == "SaveImage" else "mp4"
-        return {"status": {"status_str": "success", "completed": True},
-                "outputs": {"save": {"images": [{"filename": f"x_00001_.{ext}",
-                                                 "subfolder": "beast-video", "type": "output"}]}}}
+        out = {"save": {"images": [{"filename": f"x_00001_.{ext}",
+                                    "subfolder": "beast-video", "type": "output"}]}}
+        if "tail" in self.graphs[-1] and not getattr(self, "no_tail", False):
+            out["tail"] = {"images": [{"filename": "x-tail_00001_.png",
+                                       "subfolder": "beast-video", "type": "output"}]}
+        return {"status": {"status_str": "success", "completed": True}, "outputs": out}
 
     def interrupt(self):
         self.interrupted += 1
@@ -885,8 +889,8 @@ def test_the_page_is_built_for_a_phone_and_long_lists():
                  'data-act="share"', "navigator.share", "function shrink(", "function dropText("):
         assert part in page, part
     # the pickers stay plain file inputs for pictures, so a phone offers its library, camera and files
-    assert page.count('type="file"') == 3 and "capture=" not in page
-    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 3
+    assert page.count('type="file"') == 4 and "capture=" not in page         # first, last, enhance, a sequence's first
+    assert page.count('accept="image/png,image/jpeg,image/webp,image/gif"') == 4
 
 
 def _fake_done(store, jid, kind, seconds, started, **params):
@@ -1725,3 +1729,438 @@ def test_the_page_returns_to_where_it_was_left_and_presets_carry_a_length():
     for part in ('history.scrollRestoration = "manual"', "places.set(here,", "history.replaceState({ k: here }", "function settle(", "function dropReturn(",
                  'id="np-seconds"', 'id="pd-seconds"', "params.seconds = +$(\"np-seconds\").value"):
         assert part in page, part
+
+
+# -- sequences: clips chained past 15 seconds and joined ------------------------
+
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+from video import chain as ch  # noqa: E402
+
+
+def test_a_sequence_is_checked_part_by_part():
+    parts = ch.clean_sequence({"width": 960, "height": 544, "steps": 30, "seconds": 5,
+                               "parts": [{"prompt": "a"}, {"prompt": "b", "seconds": 15},
+                                         {"prompt": "c", "seconds": ""}]})
+    assert [p["prompt"] for p in parts] == ["a", "b", "c"]
+    assert {(p["width"], p["height"], p["steps"]) for p in parts} == {(960, 544, 30)}
+    assert [p["frames"] for p in parts] == [124, 362, 124]
+    # the joined clip shows each seam frame once
+    assert ch.joined_frames([124, 362, 124]) == 608
+    whole = ch.summary(parts)
+    assert whole["frames"] == 608 and whole["parts"] == 3 and whole["prompt"] == "a\n\nb\n\nc"
+    # a part cannot change what every part must share
+    odd = ch.clean_sequence({"parts": [{"prompt": "a", "width": 1344}, {"prompt": "b", "model": "x"}]})
+    assert {(p["width"], p["model"]) for p in odd} == {(672, "")}
+    for bad, word in (({"parts": [{"prompt": "a"}]}, "from 2 to"),
+                      ({"parts": [{"prompt": "a"}] * 9}, "from 2 to"),
+                      ({"parts": "a"}, "list"), ({"parts": [{"prompt": "a"}, 3]}, "list"),
+                      ({"parts": [{"prompt": "a"}, {"prompt": "b", "seconds": 40}]}, "part 2: seconds")):
+        with pytest.raises(wf.ParamError, match=word):
+            ch.clean_sequence(bad)
+
+
+def test_the_graph_of_a_part_also_saves_its_last_frame():
+    p = wf.clean_params({"prompt": "x", "model": "m"})
+    p["seed"] = 1
+    kw = dict(text_encoder="t", video_vae="v", audio_vae="a")
+    assert "tail" not in wf.build(p, **kw)
+    g = wf.build(p, tail_prefix="beast-video/j-tail", **kw)
+    assert g["tailpick"]["inputs"] == {"image": ["frames", 0], "batch_index": -1, "length": 1}
+    assert g["tail"]["class_type"] == "SaveImage" and g["tail"]["inputs"]["images"] == ["tailpick", 0]
+
+
+def test_the_join_drops_each_seam_frame_and_fades_the_sound():
+    cmd = ch.join_command(["a.mp4", "b.mp4", "c.mp4"], [5.0, 5.3, 4.9], "out.mp4", picture=[5.0, 5.0, 5.0])
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    # each part's sound is held to its picture's length: the first whole, the others less the seam frame
+    assert graph.count("atrim=start=0.041667") == 2
+    assert "apad=whole_dur=5.000000,atrim=end=5.000000" in graph and graph.count("atrim=end=4.958333") == 2
+    assert "[0:v]setpts" in graph and graph.count("trim=start_frame=1") == 2
+    assert graph.count("afade=t=out") == 2 and graph.count("afade=t=in") == 2
+    assert "concat=n=3:v=1:a=1[v][a]" in graph and cmd[-1] == "out.mp4"
+    # one silent part: no sound track at all, rather than one that comes and goes
+    quiet = ch.join_command(["a.mp4", "b.mp4"], [5.0, None], "out.mp4")
+    assert "concat=n=2:v=1:a=0[v]" in quiet[quiet.index("-filter_complex") + 1] and "[a]" not in quiet
+    with pytest.raises(ch.ChainError):
+        ch.join_command(["a.mp4"], [5.0], "out.mp4")
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
+def test_real_clips_join_into_one_with_every_frame_but_the_seams(tmp_path):
+    clips = []
+    for i, tone in enumerate((330, 440, 550)):
+        clip = tmp_path / f"{i}.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "testsrc=size=128x96:rate=24", "-f", "lavfi", "-i", f"sine=frequency={tone}",
+                        "-frames:v", "22", "-t", "0.92", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        clips.append(clip)
+    out = tmp_path / "joined.mp4"
+    ch.join(clips, out)
+    count = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+                            "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(out)],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    assert int(count) == 22 * 3 - 2
+    seen = ch.probe(out)
+    assert seen["audio"] and abs(seen["audio"] - seen["video"]) < 0.15 and (seen["width"], seen["height"]) == (128, 96)
+    assert not list(tmp_path.glob("*.joining"))
+    # the fallback hand-off frame: a real picture, the clip's last
+    ch.last_frame(clips[0], tmp_path / "tail.png")
+    assert (tmp_path / "tail.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    # parts of different sizes are refused, and nothing half-made is left
+    other = tmp_path / "other.mp4"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=96x96:rate=24",
+                    "-frames:v", "5", "-pix_fmt", "yuv420p", str(other)], check=True)
+    with pytest.raises(ch.ChainError, match="same size"):
+        ch.join([clips[0], other], tmp_path / "bad.mp4")
+    assert not (tmp_path / "bad.mp4").exists()
+
+
+def _sequence(client, parts, first=None, **shared):
+    return client.post("/api/sequences", data={"params": json.dumps(dict(shared, parts=parts))},
+                       files={"first": ("first.png", first, "image/png")} if first else None)
+
+
+def _joiner(client):
+    """Stand in for ffmpeg: record what was joined, write a clip."""
+    joined = []
+
+    def join(clips, dest):
+        joined.append([Path(c).parent.name for c in clips])
+        Path(dest).write_bytes(b"\0\0\0\x18ftypmp42" + b"j" * 900)
+    client.app.state.worker.join = join
+    return joined
+
+
+def test_a_sequence_renders_its_parts_in_order_and_joins_them(svc, tmp_path):
+    client, engine = svc()
+    joined = _joiner(client)
+    r = _sequence(client, [{"prompt": "dawn over the bay", "seconds": 5},
+                           {"prompt": "the boat leaves", "seconds": 5},
+                           {"prompt": "open sea", "seconds": 3}], first=PNG, steps=20)
+    assert r.status_code == 201, r.text
+    seq = r.json()
+    assert seq["sequence"] == 3 and seq["status"] == "queued" and len(seq["parts"]) == 3
+    assert seq["params"]["frames"] == 124 + 124 + 73 - 2 and seq["has_first"]
+    done = _wait(client, seq["id"], {"done", "failed"})
+    assert done["status"] == "done", done
+    assert done["video"] == f"files/{seq['id']}/clip.mp4" and done["seconds_taken"] is not None
+    ids = [p["id"] for p in done["parts"]]
+    assert [p["status"] for p in done["parts"]] == ["done"] * 3 and [p["part"] for p in done["parts"]] == [1, 2, 3]
+    assert joined == [ids]
+    # part 1 starts on the sequence's picture; each later part on the frame the one before it ended on
+    g1, g2, g3 = engine.graphs
+    assert [g["cond"]["inputs"]["prompt"] for g in engine.graphs] == ["dawn over the bay", "the boat leaves", "open sea"]
+    assert all("tail" in g and g["sigmas"]["inputs"]["steps"] == 20 for g in engine.graphs)
+    names = dict((up, src) for src, up in engine.uploaded)
+    assert names[g1["first"]["inputs"]["image"]] == "first.png"
+    assert names[g2["first"]["inputs"]["image"]] == "tail.png" and g2["first"]["inputs"]["image"].startswith(f"beast-video-{ids[1]}-first")
+    assert names[g3["first"]["inputs"]["image"]] == "tail.png"
+    assert all((tmp_path / "jobs" / i / "tail.png").is_file() for i in ids)
+    # one result in the feed: the sequence. Its parts are on it, not beside it.
+    feed = client.get("/api/jobs").json()
+    assert [j["id"] for j in feed["jobs"]] == [seq["id"]] and feed["counts"]["video"] == 1
+    assert feed["active"] == 0 and len(feed["jobs"][0]["parts"]) == 3
+    assert client.get("/api/jobs", params={"q": "boat"}).json()["total"] == 1
+    stats = client.get("/api/stats")
+    assert stats.status_code == 200
+    # a part is not a result of its own
+    assert client.delete(f"/api/jobs/{ids[1]}").status_code == 400
+    assert client.put(f"/api/jobs/{ids[1]}/archive", json={"archived": True}).status_code == 400
+    assert client.post(f"/api/jobs/{seq['id']}/enhance").status_code == 400
+    # deleting the sequence takes its parts
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 200
+    assert not any((tmp_path / "jobs" / i).exists() for i in ids + [seq["id"]])
+
+
+def test_a_last_frame_is_cut_from_the_clip_when_the_engine_hands_none_over(svc, tmp_path, monkeypatch):
+    client, engine = svc()
+    engine.no_tail = True
+    _joiner(client)
+    cut = []
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": (cut.append(clip), Path(dest).write_bytes(PNG)))
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    assert _wait(client, seq["id"], {"done", "failed"})["status"] == "done"
+    assert len(cut) == 2
+
+
+def test_a_part_that_fails_stops_the_sequence_and_a_redo_picks_it_up(svc, tmp_path):
+    client, engine = svc()
+    joined = _joiner(client)
+    engine.fail_at = 2
+    seq = _sequence(client, [{"prompt": "one", "seconds": 3}, {"prompt": "two", "seconds": 3},
+                             {"prompt": "three", "seconds": 3}]).json()
+    failed = _wait(client, seq["id"], {"done", "failed"})
+    assert failed["status"] == "failed" and failed["error"].startswith("part 2 of 3:")
+    assert [p["status"] for p in failed["parts"]] == ["done", "failed", "held"]
+    assert joined == [] and "video" not in failed
+    assert client.get("/api/jobs").json()["active"] == 0
+    seeds = [p["params"]["seed"] for p in failed["parts"]]
+    # a redo from a part after the one that failed makes no sense
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 3}).status_code == 400
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 9}).status_code == 400
+    # with no body: from where it stopped, seeds as they were, part 1 kept
+    r = client.post(f"/api/jobs/{seq['id']}/redo")
+    assert r.status_code == 200 and r.json()["status"] == "queued"
+    done = _wait(client, seq["id"], {"done", "failed"})
+    assert done["status"] == "done" and done["error"] is None
+    assert [p["params"]["seed"] for p in done["parts"]] == seeds
+    assert len(engine.graphs) == 3                      # one, then two and three: part 1 not again
+    assert len(joined) == 1
+    # redo from part 2 with new words: new seeds from there on, and a new join
+    r = client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2, "prompt": "two, slower"})
+    assert r.status_code == 200 and "two, slower" in r.json()["params"]["prompt"]
+    assert not (tmp_path / "jobs" / seq["id"] / "clip.mp4").exists()
+    again = _wait(client, seq["id"], {"done", "failed"})
+    after = [p["params"]["seed"] for p in again["parts"]]
+    assert after[0] == seeds[0] and after[1] != seeds[1] and after[2] != seeds[2]
+    assert engine.graphs[-2]["cond"]["inputs"]["prompt"] == "two, slower" and len(joined) == 2
+    assert client.post(f"/api/jobs/{again['parts'][0]['id']}/redo").status_code == 400
+
+
+def test_a_join_that_fails_is_tried_again_without_rendering(svc):
+    client, engine = svc()
+
+    def broken(clips, dest):
+        raise ch.ChainError("ffmpeg is not installed on the rig, and joining clips needs it")
+    client.app.state.worker.join = broken
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    failed = _wait(client, seq["id"], {"done", "failed"})
+    assert failed["status"] == "failed" and "ffmpeg is not installed" in failed["error"]
+    joined = _joiner(client)
+    client.app.state.worker.stopping = True             # hold the queue: the join is still to come
+    time.sleep(2.5)
+    assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 200
+    assert client.get("/api/jobs").json()["active"] == 1    # so nothing restarts the service under a join
+    client.app.state.worker.stopping = False
+    client.app.state.worker._turn()
+    assert _wait(client, seq["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == 2 and len(joined) == 1
+
+
+def test_stopping_a_sequence_stops_every_part(svc):
+    client, engine = svc(hang=True)
+    _joiner(client)
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    _wait(client, seq["parts"][0]["id"], {"running"})
+    assert _wait(client, seq["id"], {"running"})["phase"].startswith("part 1 of 2")
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 409
+    assert client.post(f"/api/jobs/{seq['parts'][1]['id']}/cancel").status_code == 200   # a part's Stop is the sequence's
+    stopped = _wait(client, seq["id"], {"cancelled"})
+    assert [p["status"] for p in stopped["parts"]] == ["cancelled", "held"] and engine.interrupted == 1
+    assert client.get("/api/jobs").json()["active"] == 0
+
+
+def test_bad_sequences_are_refused_and_leave_nothing(svc, tmp_path):
+    client, _ = svc()
+    for parts, code, word in (([{"prompt": "a"}], 400, "from 2 to"),
+                              ([{"prompt": ""}, {"prompt": "b"}], 400, "part 1"),
+                              ([{"prompt": "a"}, {"prompt": "b", "seconds": 99}], 400, "part 2")):
+        r = _sequence(client, parts)
+        assert r.status_code == code and word in r.json()["detail"], r.text
+    assert client.post("/api/sequences", data={"params": "[]"}).status_code == 400
+    assert not list((tmp_path / "jobs").iterdir())
+    # the queue's ceiling counts every part
+    for _ in range(2):
+        assert _sequence(client, [{"prompt": "a"}] * 8).status_code == 201
+    assert _sequence(client, [{"prompt": "a"}] * 8).status_code == 429
+
+
+def test_a_sequence_caught_by_a_restart_can_be_picked_up(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    cfg = vs.Settings()
+    store = vs.Store(cfg.jobs)
+    part = lambda i, st, of: {"id": f"20261129-00000{i}-aaaaaa", "kind": "video", "status": st,  # noqa: E731
+                              "params": {"prompt": "p", "frames": 73}, "created": float(i), "part_of": of, "part": i}
+    sid = "20261129-000000-bbbbbb"
+    store.save({"id": sid, "kind": "video", "status": "running", "params": {"prompt": "p"}, "created": 0.0,
+                "sequence": {"parts": [part(i, "", sid)["id"] for i in (1, 2, 3)]}})
+    for i, st in ((1, "done"), (2, "running"), (3, "queued")):
+        store.save(part(i, st, sid))
+    orphan = dict(part(4, "queued", "20261129-999999-cccccc"))
+    store.save(orphan)
+    vs.Worker(cfg, store, FakeEngine()).recover()
+    assert store.load(sid)["status"] == "failed" and "restarted" in store.load(sid)["error"]
+    assert [store.load(part(i, "", sid)["id"])["status"] for i in (1, 2, 3)] == ["done", "failed", "held"]
+    assert store.load(orphan["id"]) is None
+
+
+# -- a preset's enhancement prompt ---------------------------------------------
+
+def test_a_preset_says_which_words_the_enhancer_gets(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    made = client.post("/api/presets", json={"name": "Harbour", "kind": "video",
+                                             "params": {"prompt": "a harbour at dawn"}}).json()
+    assert made["enhance"] == {"use": "settings", "prompt": ""}
+
+    def enhanced_with():
+        job = _post(client, {"prompt": "a harbour at dawn", "seconds": 3, "preset": made["id"]}).json()
+        _wait(client, job["id"], {"done"})
+        kid = client.post(f"/api/jobs/{job['id']}/enhance").json()
+        _wait(client, kid["id"], {"done"})
+        return kid["params"]["guide_prompt"], kid["params"]["guide_from"], engine.graphs[-1]["pos"]["inputs"]["text"]
+
+    assert enhanced_with() == ("", "none", "")                        # Settings: no words, as before
+    for bad in ({"use": "own"}, {"use": "mine"}, {"prompt": 3}, {"prompt": "x" * 4001}, "text"):
+        assert client.put(f"/api/presets/{made['id']}", json={"enhance": bad}).status_code == 400
+    changed = client.put(f"/api/presets/{made['id']}",
+                         json={"enhance": {"use": "own", "prompt": " fine film grain, sharp rigging "}}).json()
+    assert changed["enhance"] == {"use": "own", "prompt": "fine film grain, sharp rigging"}
+    assert changed["version"] == 2 and changed["history"][0]["enhance"] == {"use": "settings", "prompt": ""}
+    assert enhanced_with() == ("fine film grain, sharp rigging", "preset", "fine film grain, sharp rigging")
+    # the original prompt, whatever Settings says; the preset keeps its own for later
+    kept = client.put(f"/api/presets/{made['id']}", json={"enhance": {"use": "original"}}).json()
+    assert kept["enhance"] == {"use": "original", "prompt": "fine film grain, sharp rigging"}
+    assert enhanced_with() == ("a harbour at dawn", "original", "a harbour at dawn")
+    # saving the same again makes no new version; other changes leave the words alone
+    assert client.put(f"/api/presets/{made['id']}", json={"enhance": {"use": "original"}}).json()["version"] == 3
+    assert client.put(f"/api/presets/{made['id']}", json={"name": "Harbour II"}).json()["enhance"]["use"] == "original"
+
+
+def test_the_page_builds_sequences_and_shows_their_parts():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-seq', 'id="seq-form"', 'id="seq-parts"', 'id="seq-add"', 'id="seq-total"', '"api/sequences"',
+                 "function partsHtml(", 'data-redo-go', '"/redo"', 'data-act="resume"', "function seqFrom(",
+                 'id="np-enh-use"', 'id="pd-enh-use"', 'id="pd-enh-prompt"'):
+        assert part in page, part
+    # a sequence is not offered the enhancer, which was only ever run at one clip's length
+    assert "if (!st || j.sequence) return false;" in page
+
+
+# -- sequences: what an adversarial review found (2026-11-29) --------------------
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
+def test_sound_that_outlasts_the_picture_does_not_hold_a_frame_at_the_seam(tmp_path):
+    clips = []
+    for i in range(3):
+        clip = tmp_path / f"{i}.mp4"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=128x96:rate=24",
+                        "-f", "lavfi", "-i", "sine=frequency=440", "-frames:v", "29", "-t", "1.7",   # half a second too much sound
+                        "-pix_fmt", "yuv420p", str(clip)], check=True)
+        clips.append(clip)
+    out = tmp_path / "joined.mp4"
+    ch.join(clips, out)
+    seen = ch.probe(out)
+    frames = 29 * 3 - 2
+    assert abs(seen["video"] - frames / 24) < 0.05 and abs(seen["audio"] - frames / 24) < 0.06
+    stamps = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time",
+                             "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.split()
+    gaps = [float(b.strip(",")) - float(a.strip(",")) for a, b in zip(stamps, stamps[1:])]
+    assert len(stamps) == frames and max(gaps) < 0.05, max(gaps)           # no frame held at a seam
+
+
+def test_a_part_runs_only_in_its_turn_and_on_the_frame_before_it(svc, tmp_path):
+    ready = vs.Worker._ready
+    sid, a, b = "20261129-000000-aaaaaa", "20261129-000001-aaaaaa", "20261129-000002-aaaaaa"
+    seq = {"id": sid, "status": "queued", "params": {}, "sequence": {"parts": [a, b]}}
+    one = {"id": a, "status": "queued", "part_of": sid, "part": 1}
+    two = {"id": b, "status": "queued", "part_of": sid, "part": 2}
+    world = {sid: seq, a: one, b: two}
+    assert ready(one, world) and not ready(two, world) and not ready(seq, world)
+    assert ready(two, dict(world, **{a: dict(one, status="done")}))
+    for bad in (dict(two, part=1), dict(two, part="2"), dict(two, part=3), dict(two, part_of="20261129-999999-aaaaaa")):
+        assert not ready(bad, dict(world, **{a: dict(one, status="done")})), bad
+    # each part is handed the last frame of the part right before it, not of some other part
+    client, engine = svc()
+    _joiner(client)
+    took = []
+    engine.upload_image = lambda path, name: (took.append((Path(path).parent.name, Path(path).name, name)), name)[1]
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}, {"prompt": "c", "seconds": 3}]).json()
+    done = _wait(client, seq["id"], {"done", "failed"})
+    ids = [p["id"] for p in done["parts"]]
+    assert [(t[0], t[1]) for t in took] == [(ids[0], "tail.png"), (ids[1], "tail.png")]
+    assert "first" not in engine.graphs[0] and all("last" not in g for g in engine.graphs)
+
+
+def test_a_stop_as_a_part_is_being_saved_still_ends_the_sequence(svc):
+    client, engine = svc()
+    _joiner(client)
+    worker = client.app.state.worker
+    worker.stopping = True
+    time.sleep(2.5)                                     # the queue is held: drive it by hand
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}, {"prompt": "c", "seconds": 3}]).json()
+    ids = [p["id"] for p in seq["parts"]]
+    fetch = engine.fetch
+
+    def fetch_then_stop(ref, dest):                     # Stop lands after the engine finished, before the part is marked
+        fetch(ref, dest)
+        if Path(dest).name == "clip.mp4":
+            assert client.post(f"/api/jobs/{seq['id']}/cancel").status_code == 200
+    engine.fetch = fetch_then_stop
+    worker._turn()
+    engine.fetch = fetch
+    now = client.get(f"/api/jobs/{seq['id']}").json()
+    assert [p["status"] for p in now["parts"]] == ["done", "held", "held"]
+    worker._turn()                                      # nothing can carry it on: it is ended, not left running
+    now = client.get(f"/api/jobs/{seq['id']}").json()
+    assert now["status"] == "cancelled" and client.get("/api/jobs").json()["active"] == 0
+    assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 200
+    # a part that failed with nobody told (the service stopped in between) ends it as failed
+    client.app.state.store.update(ids[1], status="failed", error="lost")
+    worker._turn()
+    now = client.get(f"/api/jobs/{seq['id']}").json()
+    assert now["status"] == "failed" and now["error"] == "part 2 of 3: lost"
+    assert [p["status"] for p in now["parts"]] == ["done", "failed", "held"]
+
+
+def test_a_stop_or_a_redo_during_the_join_wins_over_the_join(svc, tmp_path):
+    client, engine = svc()
+    worker = client.app.state.worker
+    worker.stopping = True
+    time.sleep(2.5)
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    worker._turn(), worker._turn()
+
+    def join_then(act):
+        def join(clips, dest):
+            Path(dest).write_bytes(b"joined")
+            act()
+        return join
+    worker.join = join_then(lambda: client.post(f"/api/jobs/{seq['id']}/cancel"))
+    worker._turn()
+    folder = tmp_path / "jobs" / seq["id"]
+    assert client.get(f"/api/jobs/{seq['id']}").json()["status"] == "cancelled"
+    assert not (folder / "clip.mp4").exists() and not (folder / "clip.joined.mp4").exists()
+    # a redo is refused while the sequence runs, and bool is not a part's number
+    assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 200
+    assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 409
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": True}).status_code in (400, 409)
+    _joiner(client)
+    worker._turn()
+    done = client.get(f"/api/jobs/{seq['id']}").json()
+    assert done["status"] == "done" and done["phase"] is None and (folder / "clip.mp4").is_file()
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": True}).status_code == 400
+    # an archived sequence is brought back before it is run again; a sequence is filed under no preset
+    assert client.put(f"/api/jobs/{seq['id']}/archive", json={"archived": True}).status_code == 200
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 1}).status_code == 409
+    assert client.put(f"/api/jobs/{seq['id']}/preset", json={"preset": ""}).status_code == 400
+
+
+def test_a_sequence_record_that_cannot_be_read_does_not_cost_its_parts(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    cfg = vs.Settings()
+    store = vs.Store(cfg.jobs)
+    sid, pid = "20261129-000000-bbbbbb", "20261129-000001-aaaaaa"
+    store.save({"id": sid, "kind": "video", "status": "done", "params": {}, "created": 0.0, "sequence": {"parts": [pid]}})
+    store.save({"id": pid, "kind": "video", "status": "running", "params": {}, "created": 1.0, "part_of": sid, "part": "1"})
+    (cfg.jobs / sid / "job.json").write_text("{ not json,")
+    again = vs.Store(cfg.jobs)
+    vs.Worker(cfg, again, FakeEngine()).recover()        # and a part number that is not a number does not stop the start
+    assert again.load(pid)["status"] == "failed" and (cfg.jobs / pid).is_dir()
+
+
+def test_words_given_for_one_enhancement_outrank_the_presets(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    made = client.post("/api/presets", json={"name": "P", "kind": "video", "params": {"prompt": "rain"},
+                                             "enhance": {"use": "own", "prompt": "own words"}}).json()
+    job = _post(client, {"prompt": "rain", "seconds": 3, "preset": made["id"]}).json()
+    _wait(client, job["id"], {"done"})
+    kid = client.post(f"/api/jobs/{job['id']}/enhance", json={"enhance_prompt": False}).json()
+    assert (kid["params"]["guide_prompt"], kid["params"]["guide_from"]) == ("", "none")
+    # half a surrogate pair in a prompt is dropped, not stored to break every list after it
+    odd = _post(client, {"prompt": "a\ud800b", "seconds": 3})
+    assert odd.status_code == 201 and odd.json()["params"]["prompt"] == "ab"
+    assert client.get("/api/jobs").status_code == 200

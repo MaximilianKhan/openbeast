@@ -377,6 +377,83 @@ always gets a random one. So the loop is: pick a preset, drop in a picture,
 **Generate**. The form is not cleared after a job, so the next picture is a
 drop and a click.
 
+## Sequences: clips chained past 15 seconds
+
+Sulphur-3 renders 15 seconds at most, and its node takes one first frame and
+one last frame, nothing more. A **sequence** gets past that: it is a list of
+2 to 8 parts, each an ordinary clip of up to 15 seconds, where every part
+after the first starts on the last frame of the part before it. When the last
+part is done the parts are joined into one clip. Code: `agents/video/chain.py`.
+
+**On the page.** Create has a Sequence tab. Each part is a video preset you
+pick or words you type, plus its length; parts can be added, removed and
+reordered. Size and steps are the sequence's, the same for every part (a part
+with another size could not start on the frame it is handed). An optional
+first frame starts part 1. The line above the button gives the joined length
+and, when the rig has made clips of those lengths before, how long it will
+take, from the rig's own history (`api/stats`).
+
+The sequence is one card in Content. Its own page lists the parts, each
+playable on its own, with **Redo from here**: that part and every part after
+it are rendered again (new seeds, and new words for that part if you change
+them), the parts before it are kept, and the result is joined anew. A part
+that fails or is stopped ends the sequence there and holds the rest; **Resume**
+on the card carries on from that part with the seeds unchanged. Stop on the
+card stops the part that is rendering and holds the ones still waiting.
+
+**How the seams are kept quiet.**
+
+- The hand-off frame is the decoder's own last frame, written as a PNG by the
+  same graph that writes the clip (`tail.png` in the part's folder). It has
+  not been through video compression, so the damage of one seam is not handed
+  to the next. If the engine hands none over, the frame is cut from the mp4
+  with ffmpeg instead.
+- Part k+1 opens on the frame part k closed on, so the join drops the first
+  frame of every part after the first: a sequence of parts with f1, f2, ...
+  frames has their sum less one per seam.
+- Each part has its own sound track. The join cuts or pads each to exactly
+  its picture's length (sound that outlasts the picture would otherwise hold
+  the last frame at the seam), then fades it out and the next one in over
+  0.04 s. Nothing is overlapped, so picture and sound stay the same length.
+- The join is one ffmpeg run (libx264, CRF 16, AAC 192k). It needs `ffmpeg`
+  and `ffprobe` on the rig (`BEAST_VIDEO_FFMPEG`, `BEAST_VIDEO_FFPROBE` name
+  other paths). A join that fails leaves the parts in place; Resume tries the
+  join again without rendering anything.
+
+**What chaining cannot do.**
+
+- Motion does not carry over. One frame holds the look of the scene, not its
+  speed or direction, so a pan can change pace at a seam. End a part on a
+  settled moment.
+- The picture drifts. Each part re-reads a frame the model drew, so faces and
+  colours wander a little more with every part.
+- Sound restarts at every seam: music or speech will not continue across
+  parts. Ambient sound survives the fade.
+- A sequence cannot be enhanced yet: the enhancer was run at 15 seconds, and a
+  joined clip is several times that. Next to be built: enhance each part on
+  its own, then join the enhanced parts.
+
+**Time.** A sequence takes what its parts take, one after the other; the join
+adds seconds. Render time grows faster than clip length on the 5090 (a 15 s
+part at 40 steps took about 70 minutes, a 5 s part at 35 steps about 11), so
+shorter parts are quicker per second of video and cost more seams.
+
+**How it is stored.** The sequence is a job with `sequence.parts` (the parts'
+ids, in order) and the joined `clip.mp4`. Each part is a job with `part_of`
+and `part`; parts are left out of the feeds, the counts and the catalog's
+results, and are deleted with their sequence. In the metrics a part counts as
+a render and the sequence as a result. A part's `status` can also be `held`:
+not run, because an earlier part did not finish.
+
+**What ends a sequence.** A part that fails or is stopped; a Stop on the card;
+and, checked on every turn of the queue, a sequence that nothing can carry on
+(none of its parts rendering or free to run), which ends as failed when a
+part failed and as stopped otherwise. A Stop or a redo that lands while the
+parts are being joined wins over the join: the joined file is dropped. An
+archived sequence must be brought back before it is run again. At start, a
+part is deleted only when its sequence's folder is gone; a sequence record
+that cannot be read costs nothing.
+
 ## Enhancing a result
 
 A finished clip or picture can be enhanced: redrawn sharper and larger by a
@@ -498,6 +575,24 @@ loaded): a 1024 x 1024 picture to 1920 x 1920 in 28 s; a 3 s clip (73
 frames) from 672 x 384 to 1344 x 768 in 39 s; a 15 s clip (362 frames) at the
 same sizes in about 6 minutes. The card runs full during a long clip.
 
+### A preset's enhancement prompt
+
+A preset can say which words the enhancer is given for the results made with
+it (**When enhancing**, on the preset's page and in the new-preset form):
+
+- **What Settings says** (the default): the original prompt when "give the
+  model the prompt" is on in Settings, no words when it is off.
+- **The prompt above**: always the original prompt, whatever Settings says.
+- **An enhancement prompt of its own**: the text you write for it, for
+  example what to bring out ("sharp rigging, fine film grain").
+
+The preset's current version decides, so an enhancement prompt written today
+serves results made before it. The enhancement's record says where its words
+came from (`guide_from`: `preset`, `original` or `none`). There is no
+enhancement negative: the enhancer runs at guidance 1, where a negative
+prompt is never read, and raising guidance would double the time and leave
+the author's recipe.
+
 ## beast-image
 
 The **Image** tab of the same page. The model is Qwen-Image 2.1 as ChatR Labs'
@@ -575,6 +670,8 @@ All paths are relative to the service root.
 | `GET healthz` | `{ok, engine, running, worker}`: `ok` and `worker` say the worker thread is alive, `engine` that ComfyUI answers, `running` the id of the job being rendered or null |
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
+| `POST api/sequences` | multipart: `params` with the settings every part shares (`width`, `height`, `steps`, `model`, ...) and `parts`, 2 to 8 objects each with `prompt`, `negative`, `seconds`, `seed` and optionally the `preset` it was filled from; optional `first` (the picture part 1 starts on) and `last` (the one the last part ends on). 201 with the sequence, carrying `sequence` (the number of parts) and `parts` |
+| `POST api/jobs/<id>/redo` | a sequence only. `{"from": 3}` renders part 3 and every part after it again with new seeds (`"reseed": false` keeps them; `prompt` and `negative` replace that part's words) and joins again. With no body it resumes: from the first part that did not finish, seeds unchanged, or only the join when every part did. 409 while the sequence is running |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
 | `POST api/jobs/<id>/cancel` | stop a running clip or drop a waiting one |
@@ -587,9 +684,9 @@ All paths are relative to the service root.
 | `GET api/rig` | the card and the machine now: `gpu` (`name`, `temperature` °C, `load` %, `vram_used` and `vram_total` in bytes, `power` and `power_limit` in W, `fan` %, `clock` MHz, `driver`; a value the card does not report is null, and `gpu` itself is null without `nvidia-smi`), `system` (`ram_total`, `ram_free`, `load`, `cpus`) and `time` |
 | `GET api/stats` | the metrics: `storage` (bytes in all, per kind, and the drive), `counts` per kind and status, `success`, `render_seconds`, `footage_seconds`, `wait`, `last_24h`, `images` (grouped by steps and Turbo) and `videos` (by frames and steps) with `n`, `mean`, `variance`, `sd`, `min`, `median`, `max`, `per_step`; `switch`, `models`, `presets`, `days` |
 | `GET api/presets` | the catalog, by name; each preset carries `made` (how many finished results) and `newest` (its latest finished job) |
-| `POST api/presets` | JSON `{name, kind, params}` and an optional `description`; the settings are checked like a job's, and any left out take the mode's defaults (a video preset without `seconds` gets 15), so a prompt alone is enough. 201 with the preset |
+| `POST api/presets` | JSON `{name, kind, params}`, an optional `description` and an optional `enhance` (`{"use": "settings" \| "original" \| "own", "prompt": "..."}`: the words the enhancer gets for this preset's results); the settings are checked like a job's, and any left out take the mode's defaults (a video preset without `seconds` gets 15), so a prompt alone is enough. 201 with the preset |
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
-| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`. A real change makes a new `version` and moves the old one into `history`. `params` for a video preset that leave `seconds` out keep the length it had |
+| `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`, `enhance`. A real change makes a new `version` and moves the old one into `history`. `params` for a video preset that leave `seconds` out keep the length it had |
 | `DELETE api/presets/<id>` | remove it |
 | `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
 
@@ -601,6 +698,9 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
+- Enhancing a sequence (part by part, then joined), "Continue this clip" on a
+  result that is not a sequence, saved sequences in the catalog, and colour
+  matching at the seams.
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a place in
