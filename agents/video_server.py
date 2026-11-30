@@ -544,14 +544,63 @@ class Store:
             job = self.load(job_id)
             if job is None:
                 return "missing"
-            kids = [j for j in self.jobs.values()
-                    if j.get("enhances") == job_id or j.get("part_of") == job_id]
-            if job.get("status") == "running" or any(j.get("status") == "running" for j in kids):
+            # Everything that hangs off it, however deep: a sequence's parts, the
+            # enhanced versions of each, and the enhanced parts an enhanced
+            # sequence was joined from.
+            doomed: dict[str, dict] = {}
+            todo = [job_id]
+            while todo:
+                one = self.jobs.get(todo.pop())
+                if one is None or one["id"] in doomed:
+                    continue
+                doomed[one["id"]] = one
+                todo += [j["id"] for j in self.jobs.values()
+                         if j.get("enhances") == one["id"] or j.get("part_of") == one["id"]]
+                if one.get("enhances") and is_sequence(one):
+                    # Its enhanced parts, and nothing else its record may list: a
+                    # job that enhances a part of the sequence it enhances. When
+                    # it did not finish, the parts that did are kept: they are
+                    # the work a new try will not have to do again.
+                    whole = self.jobs.get(one["enhances"]) or {}
+                    of = set(whole["sequence"]["parts"]) if is_sequence(whole) else set()
+                    for i in one["sequence"]["parts"]:
+                        kid = self.jobs.get(i) or {}
+                        if (kid.get("enhances") in of and not kid.get("sequence")
+                                and (one.get("status") == "done" or kid.get("status") != "done"
+                                     or one["id"] != job_id)):
+                            todo.append(i)
+            for j in self.jobs.values():            # but not an enhanced part another version still shows
+                if j["id"] not in doomed and j.get("enhances") and is_sequence(j):
+                    for i in j["sequence"]["parts"]:
+                        doomed.pop(i, None)
+            if any(j.get("status") == "running" for j in doomed.values()):
                 return "running"
-            for j in kids:
-                self.delete(j["id"])
-            self.delete(job_id)
+            for i in doomed:
+                self.delete(i)
             return "deleted"
+
+    def listed_by(self, job_id: str) -> str | None:
+        """The enhanced sequence that was joined from this enhanced part, if one is."""
+        with self.lock:
+            return next((j["id"] for j in self.jobs.values() if j.get("enhances") and is_sequence(j)
+                         and job_id in j["sequence"]["parts"]), None)
+
+    def drop_unlisted(self, seq_id: str) -> int:
+        """Delete the finished enhanced parts of a sequence that no enhanced
+        version of it lists any more: what an earlier try made with other
+        settings, once a later one has made its own. How many went."""
+        with self.lock:
+            seq = self.jobs.get(seq_id) or {}
+            if not is_sequence(seq) or seq.get("enhances"):
+                return 0
+            parts = set(seq["sequence"]["parts"])
+            listed = {i for j in self.jobs.values() if j.get("enhances") == seq_id and is_sequence(j)
+                      for i in j["sequence"]["parts"]}
+            gone = [j["id"] for j in self.jobs.values()
+                    if j.get("enhances") in parts and j["id"] not in listed and j.get("status") == "done"]
+            for i in gone:
+                self.delete(i)
+            return len(gone)
 
     def delete_unless_running(self, job_id: str) -> str:
         """"deleted", "running" (left alone) or "missing", decided in one step
@@ -956,8 +1005,10 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
             # An enhanced version of a result: its bytes count toward its kind,
             # but it is not a result of its own, and its time is another model's.
             enhanced[k]["bytes"] += size["made"] + size["rest"]
-            if j["status"] == "done" and t is not None and t > 0:
-                enhanced[k]["n"] += 1
+            if j["status"] == "done" and is_sequence(j):
+                enhanced[k]["n"] += 1               # one enhanced sequence: its time is its parts'
+            elif j["status"] == "done" and t is not None and t > 0:
+                enhanced[k]["n"] += not j.get("for_seq")   # a part enhanced for a sequence is timed, not counted
                 f = _num(p.get("frames")) if k == "video" else None
                 enhanced[k]["times"].setdefault(int(f) if f and f > 0 else None, []).append(t)
             continue
@@ -1299,10 +1350,14 @@ class Worker(threading.Thread):
                 return
             os.replace(made, clip)
         done = time.time()
-        took = sum(_num(p.get("seconds_taken")) or 0.0 for p in parts) + (done - began)
-        first = min((_num(p.get("started")) or done for p in parts), default=done)
+        # An enhanced sequence took what was made for it: a part used again cost it nothing.
+        mine = [p for p in parts if not seq.get("enhances") or p.get("for_seq") == sid]
+        took = sum(_num(p.get("seconds_taken")) or 0.0 for p in mine) + (done - began)
+        first = min((_num(p.get("started")) or done for p in mine), default=began)
         self.store.update(sid, status="done", finished=done, phase=None, progress=1.0, error=None,
                           started=first, seconds_taken=round(took, 1), bytes=clip.stat().st_size)
+        if seq.get("enhances"):
+            self.store.drop_unlisted(seq["enhances"])
 
     def _enhance_graph(self, job: dict, image: bool) -> dict:
         """The graph that enhances the original's file (agents/video/enhance.py)."""
@@ -1350,6 +1405,16 @@ class Worker(threading.Thread):
             raise EngineError("the video engine is not running on the rig (scripts/video.sh up)")
         image = job_kind(job) == "image"
         if job.get("enhances"):
+            whole = self.store.load(job["for_seq"]) if isinstance(job.get("for_seq"), str) and JOB_ID_RE.match(
+                job["for_seq"]) else None
+            if whole and is_sequence(whole) and jid in whole["sequence"]["parts"]:
+                # One part of a sequence being enhanced: its progress is the whole's.
+                k, n = whole["sequence"]["parts"].index(jid) + 1, len(whole["sequence"]["parts"])
+                self.seq = (whole["id"], k, n)
+                self.store.update(whole["id"], status="running", error=None,
+                                  started=whole.get("started") or started,
+                                  phase=f"part {k} of {n}: loading the model",
+                                  progress=round((k - 1) / n, 3))
             graph = self._enhance_graph(job, image)
         else:
             params = dict(job["params"])
@@ -1882,6 +1947,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(404, "no such job")
             if not is_sequence(seq):
                 raise HTTPException(400, "only a sequence can be redone from a part")
+            if seq.get("enhances"):
+                raise HTTPException(400, "this is an enhanced version; enhance the sequence again instead")
             if seq.get("status") in ("queued", "running"):
                 raise HTTPException(409, "this sequence is still running; stop it first")
             if seq.get("archived"):
@@ -1902,6 +1969,14 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if _waiting(store.all()) + len(again) > MAX_QUEUED:
                 raise HTTPException(429, f"this would leave more than {MAX_QUEUED} jobs waiting; "
                                          "let some finish")
+            # What is rendered again is not what was enhanced: the enhanced
+            # sequence goes, and so do the enhanced versions of these parts.
+            # Those of the parts before them stay, to be used again.
+            redone = {p["id"] for p in again}
+            stale = [j for j in store.all()
+                     if again and (j.get("enhances") == job_id or j.get("enhances") in redone)]
+            if any(j.get("status") in ("queued", "running") for j in stale):
+                raise HTTPException(409, "an enhanced version of this is on its way; stop it first")
             if again and any(k in body for k in ("prompt", "negative")):
                 p = again[0]["params"]
                 try:
@@ -1914,6 +1989,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 again[0]["params"] = fresh
                 again[0].pop("preset", None), again[0].pop("preset_version", None)
                 again[0].pop("preset_name", None)
+            for j in stale:                             # only now: nothing above can refuse any more
+                store.delete(j["id"])
             now = time.time()
             for i, part in enumerate(again):
                 for name in ("clip.mp4", "tail.png"):
@@ -2169,9 +2246,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(404, "no such job")
         if src.get("enhances"):
             raise HTTPException(400, "this is already an enhancement; enhance its original")
-        if is_sequence(src) or src.get("part_of"):
-            raise HTTPException(400, "a sequence is too long to enhance in one pass on this card, "
-                                     "and enhancing it part by part is not built yet")
+        if src.get("part_of"):
+            raise HTTPException(400, "this is a part of a sequence; enhance the sequence")
         if src["status"] != "done":
             raise HTTPException(409, "only a finished result can be enhanced")
         kind = job_kind(src)
@@ -2184,6 +2260,94 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if missing:
                 raise HTTPException(503, "enhancement is not set up on the rig for this: missing "
                                          + ", ".join(missing))
+        if is_sequence(src):
+            return _enhance_sequence(job_id, src, how, asked)
+        params = _enhance_params(src, how, asked)
+        job = {"id": new_job_id(), "kind": kind, "status": "queued", "enhances": job_id,
+               "params": params, "created": time.time(), "has_first": False, "has_last": False,
+               "progress": 0.0}
+        with store.lock:
+            # The engine was asked several things since the original was read: it may be
+            # gone by now, or a second request may have got here first.
+            if store.load(job_id) is None:
+                raise HTTPException(404, "no such job")
+            every = store.all()
+            mine = [j for j in every if j.get("enhances") == job_id]
+            if any(j.get("status") in ("queued", "running") for j in mine):
+                raise HTTPException(409, "an enhancement of this is already on its way")
+            if _waiting(every) >= MAX_QUEUED:
+                raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
+            for j in mine:                              # a new try replaces the ones that came to nothing
+                if j.get("status") in ("failed", "cancelled"):
+                    store.delete(j["id"])
+            store.save(job)
+        worker.wake.set()
+        return JSONResponse(public(job), status_code=201)
+
+    #: what makes two enhancements of one clip the same enhancement
+    SAME_ENHANCEMENT = ("base", "model", "strength", "fidelity", "decoder", "side", "steps", "sampler",
+                        "guide_prompt", "width", "height", "frames")
+
+    def _enhance_sequence(job_id: str, src: dict, how: dict, asked: dict):
+        """Queue an enhanced version of a sequence: each part enhanced on its
+        own (the enhancer was run at one clip's length, never at several), and
+        the enhanced parts joined like the originals were. A part that already
+        has an enhanced version made the same way is not enhanced again: after
+        one part fails, or a redo from part 3, only what is missing is made."""
+        parts = [store.load(i) for i in src["sequence"]["parts"]]
+        if any(p is None or p.get("status") != "done" for p in parts):
+            raise HTTPException(409, "a part of this sequence is not finished, so it cannot be enhanced")
+        wanted = [_enhance_params(p, how, asked) for p in parts]
+        sp = src["params"]
+        whole = dict(wanted[0], prompt=str(sp.get("prompt") or ""), frames=int(_num(sp.get("frames")) or 0),
+                     guide_prompt="", parts=len(parts),
+                     guide_from="parts" if any(w["guide_prompt"] for w in wanted) else "none")
+        same = lambda q: tuple(q.get(k) for k in SAME_ENHANCEMENT)   # noqa: E731
+        with store.lock:
+            if store.load(job_id) is None:
+                raise HTTPException(404, "no such job")
+            every = store.all()
+            mine = [j for j in every if j.get("enhances") == job_id]
+            if any(j.get("status") in ("queued", "running") for j in mine):
+                raise HTTPException(409, "an enhancement of this is already on its way")
+            have = [next((j for j in every if j.get("enhances") == p["id"] and j.get("status") == "done"
+                          and same(j["params"]) == same(w)), None) for p, w in zip(parts, wanted)]
+            if _waiting(every) + sum(1 for h in have if h is None) > MAX_QUEUED:
+                raise HTTPException(429, f"this would leave more than {MAX_QUEUED} jobs waiting; "
+                                         "let some finish")
+            for j in mine:                              # a new try replaces the ones that came to nothing
+                if j.get("status") in ("failed", "cancelled"):
+                    store.delete(j["id"])
+            ids = {p["id"] for p in parts}
+            for j in every:                             # and so do their parts that did
+                if j.get("enhances") in ids and j.get("status") in ("failed", "cancelled", "held"):
+                    store.delete(j["id"])
+            now = time.time()
+            eid = new_job_id()
+            taken, kids = {eid} | {j["id"] for j in every}, []
+            for i, (p, w, h) in enumerate(zip(parts, wanted, have), 1):
+                if h is not None:
+                    kids.append(h["id"])
+                    continue
+                kid = new_job_id()
+                while kid in taken:
+                    kid = new_job_id()
+                taken.add(kid)
+                store.save({"id": kid, "kind": "video", "status": "queued", "enhances": p["id"],
+                            "for_seq": eid, "params": w, "created": now + i / 1000.0,
+                            "has_first": False, "has_last": False, "progress": 0.0})
+                kids.append(kid)
+            job = {"id": eid, "kind": "video", "status": "queued", "enhances": job_id, "params": whole,
+                   "created": now, "has_first": False, "has_last": False, "progress": 0.0,
+                   "sequence": {"parts": kids}}
+            store.save(job)
+        worker.wake.set()
+        return JSONResponse(public(job), status_code=201)
+
+    def _enhance_params(src: dict, how: dict, asked: dict) -> dict:
+        """The parameters of one enhancement of `src`, made the way `how` says."""
+        kind = job_kind(src)
+        base = how["enhance_base"]
         p = src["params"]
         w, h, frames = _num(p.get("width")), _num(p.get("height")), _num(p.get("frames"))
         if not w or not h or (kind == "video" and not frames):
@@ -2216,26 +2380,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                   "model": cfg.enhance_bases[base]["model"]}
         if kind == "video":
             params["frames"] = int(frames)
-        job = {"id": new_job_id(), "kind": kind, "status": "queued", "enhances": job_id,
-               "params": params, "created": time.time(), "has_first": False, "has_last": False,
-               "progress": 0.0}
-        with store.lock:
-            # The engine was asked several things since the original was read: it may be
-            # gone by now, or a second request may have got here first.
-            if store.load(job_id) is None:
-                raise HTTPException(404, "no such job")
-            every = store.all()
-            mine = [j for j in every if j.get("enhances") == job_id]
-            if any(j.get("status") in ("queued", "running") for j in mine):
-                raise HTTPException(409, "an enhancement of this is already on its way")
-            if _waiting(every) >= MAX_QUEUED:
-                raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
-            for j in mine:                              # a new try replaces the ones that came to nothing
-                if j.get("status") in ("failed", "cancelled"):
-                    store.delete(j["id"])
-            store.save(job)
-        worker.wake.set()
-        return JSONResponse(public(job), status_code=201)
+        return params
 
     @app.put("/api/jobs/{job_id}/archive")
     def archive(job_id: str, body=Body(...)):
@@ -2373,6 +2518,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if (store.load(job_id) or {}).get("part_of"):
             raise HTTPException(400, "this is a part of a sequence; delete the sequence, "
                                      "or redo it from this part")
+        if store.listed_by(job_id):
+            raise HTTPException(400, "an enhanced sequence was joined from this; remove that version")
         did = store.delete_with_enhancements(job_id)   # an enhancement has no life without its original
         if did == "missing":
             raise HTTPException(404, "no such job")
