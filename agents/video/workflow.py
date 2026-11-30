@@ -13,6 +13,8 @@ Pure functions, no I/O: the server validates, this builds.
 
 from __future__ import annotations
 
+import re
+
 FPS = 24
 #: frame counts the model accepts: 17k + 5 (the node snaps up to this grid)
 FRAME_STEP, FRAME_BASE = 17, 5
@@ -52,6 +54,9 @@ DEFAULTS = {
 }
 
 
+_LONE = re.compile("[\ud800-\udfff]")
+
+
 class ParamError(ValueError):
     """A job parameter is missing or out of range; the message is for the user."""
 
@@ -80,8 +85,9 @@ def clean_params(params: dict, models: list[str] | None = None,
                  default_model: str = "") -> dict:
     """Validated, complete parameters. Raises ParamError naming the field."""
     out: dict = {}
-    out["prompt"] = str(params.get("prompt") or "").strip()
-    out["negative"] = str(params.get("negative") or "").strip()
+    # Half of a surrogate pair cannot be written to disk or sent as JSON.
+    out["prompt"] = _LONE.sub("", str(params.get("prompt") or "")).strip()
+    out["negative"] = _LONE.sub("", str(params.get("negative") or "")).strip()
     if len(out["prompt"]) > 8000 or len(out["negative"]) > 8000:
         raise ParamError("the prompt is too long (8,000 characters at most)")
 

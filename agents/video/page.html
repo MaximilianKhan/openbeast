@@ -979,7 +979,7 @@ function showMode(next) {
 document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => { const was = seqOn; if (was) showSeq(false); if (!was || b.dataset.mode !== mode) showMode(b.dataset.mode); }; });
 document.querySelector(".tabs button[data-seq]").onclick = () => showSeq(true);
 document.querySelectorAll(".tabs button[data-go]").forEach((b) => { b.onclick = () => go(b.dataset.go); });
-document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
+document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (seqOn) showSeq(false); if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
 // The name at the top, the tab's title and the line beside them: the mode's, or the enhance page's.
 function brand() {
   const t = view === "enhance" ? { title: "beast-enhance", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
@@ -1289,7 +1289,7 @@ $("preset-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(
 
 // -- a sequence: clips chained past 15 seconds. Each part starts on the last frame of the part
 // before it (the rig hands the frame over), and the parts are joined into one clip.
-let seqOn = false, seqParts = [], seqPic = null, seqFit = null;
+let seqOn = false, seqParts = [], seqPic = null, seqFit = null, seqSize = "";
 const SEQ_MAX = 8, SEQ_LENGTHS = [3, 5, 8, 10, 15];
 function seqBlank() { return { preset: "", prompt: "", negative: prefs.video_negative || "", seconds: 15 }; }
 function seqErr(text) { $("seq-error").textContent = text || ""; $("seq-error").hidden = !text; }
@@ -1304,10 +1304,10 @@ function showSeq(on) {
 }
 function seqSizes() {
   if (!cfg) return;
-  const was = $("seq-size").value;
+  const was = seqSize;
   $("seq-size").innerHTML = (seqFit ? '<option value="fit">' + seqFit.width + " × " + seqFit.height + ", fitted to your picture</option>" : "") +
     cfg.sizes.map((x, i) => '<option value="' + i + '">' + esc(x.label) + "</option>").join("");
-  if (was && was !== "fit" && !seqFit) $("seq-size").value = was;
+  if (was && [...$("seq-size").options].some((o) => o.value === was)) $("seq-size").value = was;   // a size chosen by hand outlasts a redraw
 }
 function seqStart(i) { return i ? "starts on the last frame of part " + i : seqPic ? "starts on your picture" : "starts from its prompt alone"; }
 function drawSeq() {
@@ -1345,7 +1345,9 @@ $("seq-parts").addEventListener("input", (e) => {
   if (f === "seconds") { p.seconds = +el.value; seqTotal(); return; }
   p.preset = el.value;
   const one = presets.find((x) => x.id === p.preset);
-  if (one) { p.prompt = one.params.prompt || ""; p.negative = one.params.negative || ""; if (one.params.seconds) p.seconds = +one.params.seconds; drawSeq(); }
+  if (!one) { p.negative = prefs.video_negative || ""; return; }   // typed here: the words stay to be edited, the preset's negative does not
+  p.prompt = one.params.prompt || ""; p.negative = one.params.negative || ""; if (one.params.seconds) p.seconds = +one.params.seconds;
+  drawSeq(); const back = $("seq-preset-" + row.dataset.i); if (back) back.focus();   // the list was redrawn: keep the keyboard where it was
 });
 $("seq-parts").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-s]"), row = e.target.closest(".spart"); if (!b || !row) return;
@@ -1356,14 +1358,15 @@ $("seq-parts").addEventListener("click", (e) => {
 });
 $("seq-add").onclick = () => { if (seqParts.length >= SEQ_MAX) return; seqParts.push(seqBlank()); drawSeq(); const t = $("seq-prompt-" + (seqParts.length - 1)); if (t) t.focus(); };
 $("seq-steps").oninput = seqTotal;
+$("seq-size").onchange = () => { seqSize = $("seq-size").value; };
 function setSeqPic(file) {
   const drop = $("seq-drop");
   if (seqPic && seqPic.url) URL.revokeObjectURL(seqPic.url);
-  if (!file) { seqPic = seqFit = null; drop.innerHTML = "<span>" + dropText("last") + "</span>"; $("seq-file").value = ""; seqSizes(); if (seqOn) drawSeq(); return; }
+  if (!file) { seqPic = seqFit = null; if (seqSize === "fit") seqSize = ""; drop.innerHTML = "<span>" + dropText("last") + "</span>"; $("seq-file").value = ""; seqSizes(); if (seqOn) drawSeq(); return; }
   seqPic = { file, url: URL.createObjectURL(file) };
   drop.innerHTML = '<img alt="first frame preview"><button type="button" class="small clear">Remove</button>';
   const img = drop.querySelector("img");
-  img.onload = () => { seqFit = cfg ? fitSize(img.naturalWidth, img.naturalHeight, Object.assign({ size_step: 32, min_side: 256, max_side: 1536, max_pixels: 1032192 }, cfg.limits)) : null; seqSizes(); };
+  img.onload = () => { seqSize = ""; seqFit = cfg ? fitSize(img.naturalWidth, img.naturalHeight, Object.assign({ size_step: 32, min_side: 256, max_side: 1536, max_pixels: 1032192 }, cfg.limits)) : null; seqSizes(); };
   img.src = seqPic.url;
   drop.querySelector(".clear").onclick = (e) => { e.stopPropagation(); e.preventDefault(); setSeqPic(null); };
   if (seqOn) drawSeq();
@@ -1386,7 +1389,10 @@ function seqFrom(j) {
   setSeqPic(null); go("#/"); showSeq(true);
   $("seq-steps").value = j.params.steps;
   const i = cfg.sizes.findIndex((x) => x.width === j.params.width && x.height === j.params.height);
-  if (i >= 0) $("seq-size").value = String(i); else { seqFit = { width: j.params.width, height: j.params.height }; seqSizes(); }
+  if (i < 0) seqFit = { width: j.params.width, height: j.params.height };
+  seqSize = i >= 0 ? String(i) : "fit"; seqSizes();
+  // Its first picture comes along, and leaves the size as the sequence had it.
+  if (j.has_first) pictureFrom("files/" + j.id + "/first", "first").then((f) => { if (!f || !seqOn) return; const keep = seqSize, fit = seqFit; setSeqPic(f); const img = $("seq-drop").querySelector("img"); if (img) img.onload = () => { seqFit = fit; seqSize = keep; seqSizes(); }; }).catch(() => {});
   seqTotal(); $("create-panel").scrollIntoView({ behavior: "smooth" });
 }
 $("seq-form").onsubmit = async (e) => {
@@ -1394,7 +1400,7 @@ $("seq-form").onsubmit = async (e) => {
   if (!seqPic && !seqParts[0].prompt.trim()) return seqErr("Give part 1 a prompt, a first frame, or both.");
   const blank = seqParts.findIndex((p, i) => i && !p.prompt.trim());
   if (blank > 0) { seqErr("Part " + (blank + 1) + " has no prompt. Say what happens next, or remove the part."); const t = $("seq-prompt-" + blank); if (t) t.focus(); return; }
-  const pick = $("seq-size").value, size = pick === "fit" && seqFit ? seqFit : cfg.sizes[+pick || 0];
+  const pick = $("seq-size").value || "0", size = pick === "fit" && seqFit ? seqFit : cfg.sizes[+pick || 0];
   const params = { width: size.width, height: size.height, steps: +$("seq-steps").value || 40,
     parts: seqParts.map((p) => Object.assign({ prompt: p.prompt, negative: p.negative, seconds: p.seconds }, p.preset ? { preset: p.preset } : {})) };
   const body = new FormData();
@@ -1887,6 +1893,7 @@ async function cardClick(e) {
     try { file = await pictureFrom(shownFile(job), "beast-image-" + id + ".png"); }    // the version on show
     catch (_) { btn.disabled = false; showError("Could not read that picture from the rig."); return; }
     btn.disabled = false;
+    if (seqOn) showSeq(false);
     if (to !== mode) showMode(to);
     chosen[to] = ""; showPresets();                            // a new prompt, so no preset's work
     setPicture("last", null); setPicture("first", file);       // sets the custom size from the picture
@@ -1898,6 +1905,7 @@ async function cardClick(e) {
   }
   if (act === "reuse") {
     const job = card._job, p = card._job.params, image = card._job.kind === "image";
+    if (seqOn) showSeq(false);
     if ((image ? "image" : "video") !== mode) showMode(image ? "image" : "video");
     // The job's own preset comes back with it, or none: never the one that happened to be chosen.
     chosen[mode] = job.preset && presets.some((x) => x.id === job.preset && x.kind === mode) ? job.preset : ""; showPresets();
@@ -1916,6 +1924,7 @@ async function cardClick(e) {
     // The job's prompt and settings join the catalog under a first name taken from the prompt; the seed stays random.
     const job = card._job, kind = job.kind === "image" ? "image" : "video";
     const name = (job.params.prompt || "").replace(/\s+/g, " ").trim().slice(0, 48) || "Untitled";
+    if (seqOn) showSeq(false);
     if (kind !== mode) showMode(kind);                         // first: it clears the message a failure needs
     btn.disabled = true;
     const made = await presetCall("POST", "api/presets", { name, kind, params: Object.assign({}, job.params, { seed: -1 }) });
@@ -1955,7 +1964,7 @@ $("item-more").onclick = async (e) => {
   if (redo) { const b = box(redo.dataset.redo); b.hidden = false; redo.parentElement.hidden = true; b.querySelector("textarea").focus(); }
   if (shut) { const b = box(shut.dataset.redoX); b.hidden = true; b.previousElementSibling.hidden = false; }
   if (sure) {
-    const k = +sure.dataset.redoGo, b = box(k), words = b.querySelector("textarea").value, was = $("sp-prompt-" + k).textContent;
+    const k = +sure.dataset.redoGo, b = box(k), area = b.querySelector("textarea"), words = area.value, was = area.defaultValue;
     sure.disabled = true;
     const why = await ask("api/jobs/" + openItem + "/redo", "POST", Object.assign({ from: k }, words.trim() !== was.trim() ? { prompt: words } : {}));
     if (why) { sure.disabled = false; b.querySelector("[data-redo-msg]").textContent = why; return; }
@@ -2077,6 +2086,7 @@ function showCatalog() {
   }).join("");
 }
 function usePreset(one) {
+  if (seqOn) showSeq(false);
   if (one.kind !== mode) showMode(one.kind);
   go("#/");                                                    // first: a hidden box has no height to open to
   chosen[one.kind] = one.id; showPresets(); applyParams(one.params, one.kind === "image", true); showError("");
@@ -2183,7 +2193,7 @@ async function putPreset(body, done) {
 $("pd-restore").onclick = () => {
   const old = pdFull && (pdFull.history || []).find((h) => h.version === pdVer); if (!old) return;
   const from = pdVer;
-  putPreset(Object.assign({ name: old.name, description: old.description || "", params: old.params }, old.enhance ? { enhance: old.enhance } : {}), (v, changed) => changed ? "Version " + from + " is the latest again, as version " + v + "." : "Version " + from + " is the same as the latest; nothing changed.");
+  putPreset(Object.assign({ name: old.name, description: old.description || "", params: old.params }, { enhance: old.enhance || { use: "settings", prompt: "" } }), (v, changed) => changed ? "Version " + from + " is the latest again, as version " + v + "." : "Version " + from + " is the same as the latest; nothing changed.");
 };
 $("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPreset); if (one) usePreset(one); };
 $("pd-save").onclick = () => {

@@ -13,9 +13,10 @@ Three things keep the seams quiet:
   would start from a worse picture than the last.
 - Part k+1 opens on the frame part k closed on, so the join drops the first
   frame of every part after the first: the seam frame is shown once.
-- Each part has a sound track of its own. The join fades each one out and the
-  next one in over a few hundredths of a second, so a cut in the sound does
-  not click. Nothing is overlapped: picture and sound stay the same length.
+- Each part has a sound track of its own. The join cuts or pads each to its
+  picture's exact length, then fades it out and the next one in over a few
+  hundredths of a second, so a cut in the sound does not click. Nothing is
+  overlapped: picture and sound stay the same length.
 
 What a single frame cannot carry is motion: the next part knows what the
 scene looks like, not how fast it was moving. docs/BEAST_VIDEO.md says more.
@@ -90,15 +91,25 @@ def summary(parts: list[dict]) -> dict:
 
 
 def join_command(clips: list[str], sound: list[float | None], dest: str,
-                 ffmpeg: str = "ffmpeg") -> list[str]:
+                 ffmpeg: str = "ffmpeg", picture: list[float] | None = None) -> list[str]:
     """The ffmpeg call that joins `clips` into `dest`.
 
     `sound[i]` is the length in seconds of clip i's sound track, or None when
-    it has none. With any clip silent the result is silent: a track that
-    comes and goes is worse than none."""
+    it has none; `picture[i]` the length of its picture (the sound's, when
+    not given). With any clip silent the result is silent: a track that comes
+    and goes is worse than none.
+
+    Each part's sound is cut or padded to exactly its picture's length. The
+    concat filter makes a segment as long as its longest stream, so sound
+    that outlasts the picture by a few hundredths would hold the last frame
+    at every seam and push the next part's picture late."""
     if len(clips) < 2 or len(clips) != len(sound):
         raise ChainError("there is nothing to join")
-    with_sound = all(s is not None and s > 4 * FADE for s in sound)
+    picture = list(picture) if picture is not None else [s or 0.0 for s in sound]
+    if len(picture) != len(clips):
+        raise ChainError("there is nothing to join")
+    with_sound = all(s is not None and s > 4 * FADE for s in sound) and all(
+        p > 4 * FADE + 1.0 / wf.FPS for p in picture)
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
     for c in clips:
         cmd += ["-i", c]
@@ -111,9 +122,10 @@ def join_command(clips: list[str], sound: list[float | None], dest: str,
             steps.append(f"[{i}:v]trim=start_frame=1,setpts=PTS-STARTPTS[v{i}]")
         pads += f"[v{i}]"
         if with_sound:
-            length = sound[i] - (seam if i else 0.0)
+            length = picture[i] - (seam if i else 0.0)
             chain = (f"[{i}:a]atrim=start={seam:.6f},asetpts=PTS-STARTPTS" if i
                      else f"[{i}:a]asetpts=PTS-STARTPTS")
+            chain += f",apad=whole_dur={length:.6f},atrim=end={length:.6f}"
             if i:
                 chain += f",afade=t=in:st=0:d={FADE}"
             if i < len(clips) - 1:
@@ -174,8 +186,12 @@ def join(clips: list[Path], dest: Path, ffmpeg: str = "ffmpeg", ffprobe: str = "
     if len({(s["width"], s["height"]) for s in seen}) != 1:
         raise ChainError("the parts are not all the same size, so they cannot be joined")
     tmp = dest.with_name(dest.name + ".joining")
-    r = _run(join_command([str(c) for c in clips], [s["audio"] for s in seen], str(tmp), ffmpeg),
-             JOIN_TIMEOUT)
+    try:
+        r = _run(join_command([str(c) for c in clips], [s["audio"] for s in seen], str(tmp), ffmpeg,
+                              picture=[s["video"] for s in seen]), JOIN_TIMEOUT)
+    except ChainError:
+        tmp.unlink(missing_ok=True)                 # a timeout leaves half a clip
+        raise
     if r.returncode != 0 or not tmp.is_file() or tmp.stat().st_size == 0:
         tmp.unlink(missing_ok=True)
         raise ChainError("ffmpeg could not join the parts: "

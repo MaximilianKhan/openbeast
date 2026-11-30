@@ -411,9 +411,10 @@ card stops the part that is rendering and holds the ones still waiting.
 - Part k+1 opens on the frame part k closed on, so the join drops the first
   frame of every part after the first: a sequence of parts with f1, f2, ...
   frames has their sum less one per seam.
-- Each part has its own sound track. The join fades each one out and the next
-  one in over 0.04 s. Nothing is overlapped, so picture and sound stay the
-  same length.
+- Each part has its own sound track. The join cuts or pads each to exactly
+  its picture's length (sound that outlasts the picture would otherwise hold
+  the last frame at the seam), then fades it out and the next one in over
+  0.04 s. Nothing is overlapped, so picture and sound stay the same length.
 - The join is one ffmpeg run (libx264, CRF 16, AAC 192k). It needs `ffmpeg`
   and `ffprobe` on the rig (`BEAST_VIDEO_FFMPEG`, `BEAST_VIDEO_FFPROBE` name
   other paths). A join that fails leaves the parts in place; Resume tries the
@@ -429,8 +430,8 @@ card stops the part that is rendering and holds the ones still waiting.
 - Sound restarts at every seam: music or speech will not continue across
   parts. Ambient sound survives the fade.
 - A sequence cannot be enhanced yet: the enhancer was run at 15 seconds, and a
-  joined clip is several times that. Enhancing part by part and joining again
-  is not built.
+  joined clip is several times that. Next to be built: enhance each part on
+  its own, then join the enhanced parts.
 
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s
@@ -443,6 +444,15 @@ and `part`; parts are left out of the feeds, the counts and the catalog's
 results, and are deleted with their sequence. In the metrics a part counts as
 a render and the sequence as a result. A part's `status` can also be `held`:
 not run, because an earlier part did not finish.
+
+**What ends a sequence.** A part that fails or is stopped; a Stop on the card;
+and, checked on every turn of the queue, a sequence that nothing can carry on
+(none of its parts rendering or free to run), which ends as failed when a
+part failed and as stopped otherwise. A Stop or a redo that lands while the
+parts are being joined wins over the join: the joined file is dropped. An
+archived sequence must be brought back before it is run again. At start, a
+part is deleted only when its sequence's folder is gone; a sequence record
+that cannot be read costs nothing.
 
 ## Enhancing a result
 
@@ -688,6 +698,9 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
+- Enhancing a sequence (part by part, then joined), "Continue this clip" on a
+  result that is not a sequence, saved sequences in the catalog, and colour
+  matching at the seams.
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a place in

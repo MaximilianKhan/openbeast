@@ -13,7 +13,7 @@ Pure functions, no I/O: the server validates, this builds.
 
 from __future__ import annotations
 
-from .workflow import ParamError
+from .workflow import _LONE, ParamError
 
 SIZE_STEP = 32
 MIN_SIDE, MAX_SIDE = 256, 2048
@@ -77,8 +77,8 @@ def clean_params(params: dict, models: list[str] | None = None,
                  default_model: str = "", turbo_available: bool = True) -> dict:
     """Validated, complete parameters. Raises ParamError naming the field."""
     out: dict = {"kind": "image"}
-    out["prompt"] = str(params.get("prompt") or "").strip()
-    out["negative"] = str(params.get("negative") or "").strip()
+    out["prompt"] = _LONE.sub("", str(params.get("prompt") or "")).strip()
+    out["negative"] = _LONE.sub("", str(params.get("negative") or "")).strip()
     if len(out["prompt"]) > 8000 or len(out["negative"]) > 8000:
         raise ParamError("the prompt is too long (8,000 characters at most)")
 

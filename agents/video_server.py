@@ -986,8 +986,8 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         width, height = _num(p.get("width")) or 0, _num(p.get("height")) or 0
         created, started, finished = _num(j.get("created")), _num(j.get("started")), _num(j.get("finished"))
         spent[k] += t
-        if started is not None and created is not None:
-            waits.append(max(0.0, started - created))
+        if started is not None and created is not None and not (part and (j.get("part") or 0) > 1):
+            waits.append(max(0.0, started - created))   # a later part waits for the part before it, not in the queue
         if frames:
             footage += frames / wf.FPS
         turbo = bool(p.get("turbo")) if k == "image" else False
@@ -998,7 +998,7 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
         model = str(p.get("model") or "")
         models.setdefault((k, model), []).append(t)
         timed[j["id"]] = ((k, model, width, height, frames, steps, turbo), t)
-        if isinstance(j.get("preset"), str):
+        if isinstance(j.get("preset"), str) and not part:
             per_preset[j["preset"]] = per_preset.get(j["preset"], 0) + 1
         when = finished if finished is not None else created
         if when is not None:
@@ -1141,9 +1141,15 @@ class Worker(threading.Thread):
             if job.get("enhances") and job["enhances"] not in ids:
                 self.store.delete(job["id"])        # an enhancement whose original is gone has no card to show on
                 continue
-            if job.get("part_of") and job["part_of"] not in ids:
-                self.store.delete(job["id"])        # and a part whose sequence is gone has none either
-                continue
+            parent = job.get("part_of")
+            if parent and parent not in ids:
+                # A part whose sequence is gone has no card either. Gone means its
+                # folder is: a record that merely cannot be read (edited by hand)
+                # must not cost hours of rendered parts.
+                if not (isinstance(parent, str) and JOB_ID_RE.match(parent)
+                        and (self.store.root / parent).is_dir()):
+                    self.store.delete(job["id"])
+                    continue
             if job.get("status") == "running" and not is_sequence(job):
                 self.store.update(job["id"], status="failed", finished=time.time(),
                                   error="the service restarted while this clip was rendering")
@@ -1159,11 +1165,15 @@ class Worker(threading.Thread):
     def _turn(self) -> None:
         every = self.store.all()
         by_id = {j["id"]: j for j in every}
-        for seq in every:                           # a sequence whose parts are all in: join them
+        for seq in every:
             if is_sequence(seq) and seq.get("status") in ("queued", "running"):
                 parts = [by_id.get(i) for i in seq["sequence"]["parts"]]
                 if all(p and p.get("status") == "done" for p in parts):
-                    self.finish(seq, parts)
+                    self.finish(seq, parts)         # its parts are all in: join them
+                    return                          # a join takes a while: read the queue afresh
+                if not any(p and (p.get("status") == "running" or (
+                        p.get("status") == "queued" and self._ready(p, by_id))) for p in parts):
+                    self.stalled(seq["id"])
         waiting = [j for j in every if j.get("status") == "queued" and self._ready(j, by_id)]
         job = min(waiting, key=lambda j: (j.get("created") or 0, j["id"])) if waiting else None
         if job is None:
@@ -1204,6 +1214,36 @@ class Worker(threading.Thread):
             return False
         return k == 1 or (by_id.get(ids[k - 2]) or {}).get("status") == "done"
 
+    def stalled(self, sid: str) -> None:
+        """End a sequence that nothing can carry on: it is waiting or running,
+        yet no part of it is rendering or free to run (a Stop that landed as a
+        part was being saved, a stop of the service between a part failing
+        and its sequence hearing of it). Its waiting parts are held, and it
+        ends failed when a part failed or is gone, stopped otherwise."""
+        with self.store.lock:
+            seq = self.store.load(sid)
+            if not seq or not is_sequence(seq) or seq.get("status") not in ("queued", "running"):
+                return
+            ids = seq["sequence"]["parts"]
+            parts = [self.store.load(i) for i in ids]
+            by_id = {p["id"]: p for p in parts if p}
+            by_id[sid] = seq
+            if all(p and p.get("status") == "done" for p in parts) or any(
+                    p and (p.get("status") == "running" or (
+                        p.get("status") == "queued" and self._ready(p, by_id))) for p in parts):
+                return                              # it moved on since the queue was read
+            bad = next((i for i, p in enumerate(parts, 1)
+                        if p is None or p.get("status") == "failed"), 0)
+            for p in parts:
+                if p and p.get("status") == "queued":
+                    self.store.update(p["id"], status="held")
+            why = None
+            if bad:
+                p = parts[bad - 1]
+                why = f"part {bad} of {len(ids)}: " + ((p.get("error") or "failed") if p else "is gone")
+            self.store.update(sid, status="failed" if bad else "cancelled", finished=time.time(),
+                              phase=None, error=why)
+
     def settle(self, part_id: str) -> None:
         """After a part ends: tell its sequence. A part that failed or was
         stopped ends the sequence there; the parts after it are held, not run,
@@ -1216,7 +1256,9 @@ class Worker(threading.Thread):
             if not seq or not is_sequence(seq):
                 return
             ids = seq["sequence"]["parts"]
-            k, n = job.get("part") or 0, len(ids)
+            k, n = job.get("part"), len(ids)
+            if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= n or ids[k - 1] != part_id:
+                return                              # a record edited by hand: not this sequence's part
             if job["status"] in ("failed", "cancelled"):
                 for later in ids[k:]:
                     one = self.store.load(later)
@@ -1237,11 +1279,25 @@ class Worker(threading.Thread):
             return
         began = time.time()
         clip = self.store.dir(sid) / "clip.mp4"
+        made = self.store.dir(sid) / "clip.joined.mp4"
+        stamp = [(p["id"], p.get("finished")) for p in parts]
         try:
-            self.join([self.store.dir(p["id"]) / "clip.mp4" for p in parts], clip)
+            self.join([self.store.dir(p["id"]) / "clip.mp4" for p in parts], made)
         except Exception as e:  # noqa: BLE001 — whatever the join threw, the sequence must not stay "running"
+            made.unlink(missing_ok=True)
             self._fail(sid, f"joining the parts: {str(e)[:500] or e.__class__.__name__}")
             return
+        with self.store.lock:
+            # The join took a while. A Stop, a redo or a delete since then wins:
+            # what was joined is no longer what the sequence is.
+            now = self.store.load(sid)
+            same = now and is_sequence(now) and now.get("status") == "running" and stamp == [
+                (p["id"], p.get("finished")) if p and p.get("status") == "done" else None
+                for p in (self.store.load(i) for i in now["sequence"]["parts"])]
+            if not same:
+                made.unlink(missing_ok=True)
+                return
+            os.replace(made, clip)
         done = time.time()
         took = sum(_num(p.get("seconds_taken")) or 0.0 for p in parts) + (done - began)
         first = min((_num(p.get("started")) or done for p in parts), default=done)
@@ -1266,7 +1322,7 @@ class Worker(threading.Thread):
         """Mark a job failed. When even that cannot be written (a full drive),
         mark it in memory, so the queue moves on and does not take it again."""
         try:
-            self.store.update(jid, status="failed", finished=time.time(), error=why)
+            self.store.update(jid, status="failed", finished=time.time(), error=why, phase=None)
         except Exception:  # noqa: BLE001
             with self.store.lock:
                 job = self.store.jobs.get(jid)
@@ -1280,9 +1336,16 @@ class Worker(threading.Thread):
             self.store.update(jid, status="cancelled", finished=time.time())
             return
         started = time.time()
-        if self.store.claim(jid, status="running", started=started, phase="loading the model",
-                            progress=0.0) is None:
-            return                                  # deleted or stopped while it waited
+        with self.store.lock:
+            if job.get("part_of"):
+                # Its turn, by the store as it is now and not as the queue was read: a
+                # redo may have put the part before it back in the queue since.
+                fresh = {j["id"]: j for j in self.store.all()}
+                if not self._ready(fresh.get(jid) or {}, fresh):
+                    return
+            if self.store.claim(jid, status="running", started=started, phase="loading the model",
+                                progress=0.0) is None:
+                return                              # deleted or stopped while it waited
         if self.engine.alive() is None:
             raise EngineError("the video engine is not running on the rig (scripts/video.sh up)")
         image = job_kind(job) == "image"
@@ -1821,8 +1884,11 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(400, "only a sequence can be redone from a part")
             if seq.get("status") in ("queued", "running"):
                 raise HTTPException(409, "this sequence is still running; stop it first")
+            if seq.get("archived"):
+                raise HTTPException(409, "this sequence is in the archive; bring it back first")
             parts = [store.load(i) for i in seq["sequence"]["parts"]]
-            if any(p is None for p in parts):
+            if any(p is None or p.get("part_of") != job_id or p.get("part") != i
+                   for i, p in enumerate(parts, 1)):
                 raise HTTPException(409, "a part of this sequence is gone; make the sequence again")
             n = len(parts)
             unfinished = next((i for i, p in enumerate(parts, 1) if p["status"] != "done"), n + 1)
@@ -2130,7 +2196,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         guide = str(p.get("prompt") or "")[:4000] if how["enhance_prompt"] else ""
         guide_from = "original" if guide else "none"
         made_with = src.get("preset")
-        if isinstance(made_with, str) and PRESET_ID_RE.match(made_with):
+        if "enhance_prompt" in asked:
+            pass                                    # said for this one: it outranks the preset
+        elif isinstance(made_with, str) and PRESET_ID_RE.match(made_with):
             words = (presets.load(made_with) or {}).get("enhance") or {}
             if words.get("use") == "own" and words.get("prompt"):
                 guide, guide_from = words["prompt"], "preset"
@@ -2280,6 +2348,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 raise HTTPException(400, "an enhanced version goes where its original goes")
             if j.get("part_of"):
                 raise HTTPException(400, "a part goes where its sequence goes")
+            if is_sequence(j):
+                raise HTTPException(400, "a sequence is not one preset's work; its parts say which they used")
             if not want:
                 out = store.update(job_id, preset=None, preset_version=None)
                 if out is None:
