@@ -1454,10 +1454,12 @@ def _mark_dirty(root: str) -> None:
     reconciles before it trusts a row. A plain file, on purpose — it has to
     work when SQLite is the thing that just failed."""
     try:
-        os.makedirs(os.path.dirname(_dirty_path(root)), mode=0o700,
-                    exist_ok=True)
-        os.close(os.open(_dirty_path(root),
-                         os.O_WRONLY | os.O_CREAT, 0o600))
+        if not os.path.isdir(root):
+            os.makedirs(root, mode=0o700, exist_ok=True)
+        if _index.real_dir(os.path.dirname(_dirty_path(root))):
+            os.close(os.open(_dirty_path(root),
+                             os.O_WRONLY | os.O_CREAT | _index._NOFOLLOW,
+                             0o600))
     except OSError:
         pass
 
@@ -1630,7 +1632,8 @@ def _reconcile_lock(root: str, wait: float = 0.0):
             try:
                 fd = os.open(os.path.join(root, _index.INDEX_DIR,
                                           "reconcile.lock"),
-                             os.O_RDWR | os.O_CREAT, 0o600)
+                             os.O_RDWR | os.O_CREAT | _index._NOFOLLOW,
+                             0o600)
             except OSError:
                 fd = None               # no lock file to be had: threads only
             while fd is not None:
@@ -2303,7 +2306,10 @@ def _discard_dir(real: str, aid: str) -> None:
     trash = os.path.join(root, _TRASH_DIR)
     dest = os.path.join(trash, f"{aid}.{uuid.uuid4().hex}")
     try:
-        os.makedirs(trash, mode=0o700, exist_ok=True)
+        # A real directory, or none: with a symlink at .trash the rename
+        # moved the page out of the store, into whatever it pointed at.
+        if not _index.real_dir(trash):
+            raise OSError(errno.ENOTDIR, "the trash is not a directory")
         os.rename(real, dest)
     except OSError:
         # No rename to be had (an odd filesystem): the old in-place delete.
@@ -2317,6 +2323,18 @@ def purge_trash() -> int:
     """Finish deletions a crash interrupted. Returns how many it removed."""
     trash = os.path.join(store_root(), _TRASH_DIR)
     done = 0
+    try:
+        st = os.lstat(trash)
+    except OSError:
+        return 0
+    if not _stat.S_ISDIR(st.st_mode):
+        # Not ours to empty. listdir() FOLLOWS a symlink, and everything
+        # below was then deleted out of the directory it pointed to (second
+        # review, 2026-11-29). The link itself goes; its target is not
+        # touched.
+        with contextlib.suppress(OSError):
+            os.unlink(trash)
+        return 0
     try:
         names = os.listdir(trash)
     except OSError:

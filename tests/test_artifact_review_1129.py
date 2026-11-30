@@ -815,3 +815,76 @@ def test_reindex_rebuilds_a_damaged_index(env, monkeypatch, full):
     with pytest.raises(store.ArtifactError, match="locked"):
         store.reindex(full=full)
     assert os.path.exists(store._index.db_path(store.store_root()))
+
+
+# --- 7. the store's own directories are directories --------------------------
+
+def _victim(tmp_path):
+    victim = tmp_path / "victim"
+    (victim / "keep").mkdir(parents=True)
+    (victim / "keep" / "f").write_text("x")
+    (victim / "file").write_text("y")
+    return victim
+
+
+def _tree(path):
+    return sorted(os.path.relpath(os.path.join(base, name), path)
+                  for base, dirs, files in os.walk(path)
+                  for name in dirs + files)
+
+
+def test_purge_trash_does_not_follow_a_symlink(env, tmp_path):
+    """7. With `.trash` a symlink, purge_trash() listed the directory it
+    pointed to and deleted what was in it, and remove() renamed the page
+    there on its way out."""
+    victim = _victim(tmp_path)
+    before = _tree(victim)
+    aid = store.publish(PAGE)["id"]
+    trash = os.path.join(store.store_root(), ".trash")
+    shutil.rmtree(trash, ignore_errors=True)
+    os.symlink(victim, trash)
+    assert store.purge_trash() == 0
+    assert _tree(victim) == before
+    assert not os.path.islink(trash)    # the link is gone, not its target
+    # a delete with the link in place neither follows it nor fails
+    os.symlink(victim, trash)
+    assert store.remove(aid, admin=True) is True
+    assert store.get_meta(aid) is None
+    assert _tree(victim) == before
+    assert os.path.isdir(trash) and not os.path.islink(trash)
+    assert oct(os.stat(trash).st_mode & 0o777) == "0o700"
+    # a FILE at the name is replaced the same way; a real .trash is emptied
+    shutil.rmtree(trash)
+    open(trash, "w").write("not a directory")
+    b = store.publish(PAGE)["id"]
+    assert store.remove(b, admin=True) is True and os.path.isdir(trash)
+    os.makedirs(os.path.join(trash, "leftover.abc", "v1"))
+    os.symlink(victim, os.path.join(trash, "link"))
+    assert store.purge_trash() == 1 and os.listdir(trash) == []
+    assert _tree(victim) == before
+
+
+def test_the_index_is_not_created_through_a_symlink(env, tmp_path,
+                                                    monkeypatch):
+    """7. With `.index` a symlink, the database (and the lock and the dirty
+    marker) were created in the directory it pointed to."""
+    victim = _victim(tmp_path)
+    before = _tree(victim)
+    root = store.store_root()
+    os.symlink(victim, os.path.join(root, ".index"))
+    aid = store.publish("<title>T</title><p>zebracorn</p>")["id"]
+    assert ids(indexed(monkeypatch, query="zebracorn")) == [aid]
+    store._mark_dirty(root)
+    store.reindex()
+    assert _tree(victim) == before
+    index_dir = os.path.join(root, ".index")
+    assert os.path.isdir(index_dir) and not os.path.islink(index_dir)
+    assert oct(os.stat(index_dir).st_mode & 0o777) == "0o700"
+    # the database file itself is not opened through a link either
+    shutil.rmtree(index_dir)
+    os.makedirs(index_dir, mode=0o700)
+    target = tmp_path / "elsewhere.sqlite3"
+    os.symlink(target, os.path.join(index_dir, "artifacts.sqlite3"))
+    assert ids(indexed(monkeypatch, query="zebracorn")) == [aid]
+    assert not target.exists()
+    assert not os.path.islink(os.path.join(index_dir, "artifacts.sqlite3"))

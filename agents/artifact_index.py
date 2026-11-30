@@ -33,6 +33,7 @@ from __future__ import annotations
 import html as _html
 import os
 import re
+import stat as _stat
 
 try:                                    # a Python built without _sqlite3
     import sqlite3
@@ -45,7 +46,7 @@ __all__ = [
     "parse_query", "make_snippet", "fts5_available", "connect", "db_path",
     "has_fts", "upsert", "delete", "stamps", "text_key", "get_kv", "set_kv",
     "search", "bodies", "count", "wipe", "clear", "query_words",
-    "is_corrupt", "healthy",
+    "is_corrupt", "healthy", "real_dir",
 ]
 
 SCHEMA_VERSION = 1
@@ -331,6 +332,42 @@ def db_path(root: str) -> str:
     return os.path.join(root, INDEX_DIR, DB_NAME)
 
 
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+def real_dir(path: str) -> bool:
+    """Make `path` a REAL directory of ours (0700). True when it is one.
+
+    For the store's own housekeeping directories (.index, .trash), whose
+    names no artifact can take. Anything else found at the name — a symlink
+    above all — is removed (the link, never what it points at) and a
+    directory made in its place: with `.trash` a symlink, purge_trash()
+    emptied the directory it pointed to, and with `.index` one the database
+    was created inside the target (second review, 2026-11-29). Planting the
+    link takes write access to the 0700 store, so this is hardening, not a
+    boundary; it costs one lstat."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        st = None
+    except OSError:
+        return False
+    try:
+        if st is not None and not _stat.S_ISDIR(st.st_mode):
+            os.unlink(path)
+            st = None
+        if st is None:
+            os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass                            # somebody made it between the two
+    except OSError:
+        return False
+    try:
+        return _stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
 # Two tables on purpose. `artifacts` is what every listing scans — filters,
 # counts, the sort — so it is kept LEAN (a few hundred bytes a row); the
 # gallery row and the page text live in `docs` and are fetched only for the
@@ -446,13 +483,20 @@ def connect(root: str, *, timeout: float = 2.0):
     folder = os.path.join(root, INDEX_DIR)
     path = db_path(root)
     try:
-        if not os.path.isdir(folder):
-            os.makedirs(folder, mode=0o700, exist_ok=True)
-            os.chmod(folder, 0o700)
+        if not os.path.isdir(root):
+            os.makedirs(root, mode=0o700, exist_ok=True)
+        if not real_dir(folder):
+            raise IndexUnavailable(
+                f"cannot create the index: {folder} is not a directory")
+        for suffix in ("", "-wal", "-shm"):
+            # The same rule one level down: SQLite opens whatever these
+            # names resolve to.
+            if os.path.islink(path + suffix):
+                os.unlink(path + suffix)
         if not os.path.exists(path):
             # Created 0600 BEFORE sqlite opens it; the -wal and -shm files
             # sqlite adds take their mode from this one.
-            os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+            os.close(os.open(path, os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600))
     except OSError as e:
         raise IndexUnavailable(f"cannot create the index: {e}")
     conn = None
