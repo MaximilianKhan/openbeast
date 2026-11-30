@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">
 <title>{{TITLE}} — OpenBeast artifact</title>
 <link rel="icon" href="{{FAVICON_HREF}}">
 <!--
@@ -40,7 +42,10 @@
   the same policy as a CSP header; the attribute is the second lock.
 
   Served under a strict CSP with no external hosts: every style and script here
-  is inline, every icon is inline SVG. Do not add a font, CDN, or image URL.
+  is inline, every icon in the page is inline SVG. The only files it names are
+  the brand kit's two fonts, at this origin (the server's /fonts/ route; the
+  CSP's font-src admits 'self'). The tab icon stays the published page's own
+  emoji, not the kit's glyph. Do not add a CDN, or any other font or image URL.
   script-src admits ONLY the sha256 of the inline script block below, hashed
   by the server from this file at request time. So: keep it ONE bare script
   element with no attributes, and never put a placeholder inside it (a block that
@@ -48,63 +53,98 @@
   through data- attributes on body.
 -->
 <style>
-:root{
-  color-scheme: light dark;
-  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#eef1f5; --border:#d8dee8;
-  --fg:#11161f; --muted:#5c6779; --accent:#1f6feb; --accent-weak:#e7f0ff;
-  --ok:#1a7f37; --ok-weak:#e6f4ea; --warn:#9a6700; --warn-weak:#fff6dd;
-  --focus:#1f6feb; --canvas:#ffffff; --shadow:0 1px 2px rgba(16,24,40,.08);
-  --bar-h:52px;
+/* The OpenBeast brand (docs/BRAND.md): Geist from this origin, then the kit's tokens and components,
+   verbatim. scripts/brand-sync.py rewrites the two marked blocks; do not edit them here. The rules
+   after them are this page's own, written on the kit's tokens: there is no second palette. */
+@font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* brand:tokens:start */
+/* OpenBeast brand tokens. Canonical copy: agents/brand/tokens.css. Every served page embeds this
+   block verbatim; change it there, then run scripts/brand-sync.py. Dark is the openbeast.ai screen
+   theme; light is the site's print palette, tuned so text and accent keep WCAG AA on the page.
+   A page follows the system unless <html data-theme="light|dark"> says otherwise. */
+:root {
+  --void: #f4f7f3; --panel: #ffffff; --panel-2: #e9eee8;
+  --phosphor: #155222; --phosphor-bright: #0c3a16; --phosphor-dim: #235c30;
+  --phosphor-soft: rgba(21, 82, 34, .1); --on-phosphor: #ffffff;
+  --text: #111111; --muted: #48524a;
+  --line: #a8b2a8; --line-soft: #d2d8d2;
+  --aqua: #0a5f7a; --amber: #7a5200; --red: #a3271b;
+  --glow: rgba(21, 82, 34, .12); --glow-soft: rgba(21, 82, 34, .05);
+  --radius: 14px; --radius-sm: 9px; --radius-btn: 11px; --radius-pill: 99px;
+  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme: dark;
-    --bg:#0c0f14; --surface:#141922; --surface-2:#1b2230; --border:#232b38;
-    --fg:#d6dbe4; --muted:#7c8598; --accent:#58a6ff; --accent-weak:#16243a;
-    --ok:#3fb950; --ok-weak:#10281a; --warn:#d29922; --warn-weak:#2a2110;
-    --focus:#58a6ff; --canvas:#0c0f14; --shadow:0 1px 2px rgba(0,0,0,.45);
-  }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+}
+/* brand:tokens:end */
+/* brand:brand:start */
+/* OpenBeast brand components. Canonical copy: agents/brand/brand.css. Every served page embeds this
+   block verbatim, before its own rules (so a page's rule of the same weight wins); change it there,
+   then run scripts/brand-sync.py. The header mark: a.brand > span.brand-mark "OB" + span.brand-name
+   "OPENBEAST" + span.brand-sub (the service's name). */
+.brand { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); font: 700 .875rem/1 var(--mono); letter-spacing: .16em; text-decoration: none; white-space: nowrap; border-radius: 10px; }
+.brand-mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid var(--phosphor); border-radius: 10px; color: var(--phosphor); font: 700 .6875rem/1 var(--mono); letter-spacing: -.02em; background: radial-gradient(circle at 30% 25%, var(--glow), transparent 62%); box-shadow: inset 0 0 18px var(--glow-soft), 0 0 22px var(--glow-soft); }
+.brand-sub { padding-left: 12px; border-left: 1px solid var(--line-soft); color: var(--muted); font: 500 .75rem/1 var(--mono); letter-spacing: .06em; }
+.eyebrow { margin: 0; color: var(--phosphor-dim); font: 600 .75rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.section-head { padding-top: 14px; border-top: 1px solid var(--line); }
+.section-head :is(h1, h2, h3) { margin: 4px 0 0; color: var(--text); font: 600 1.25rem/1.15 var(--sans); letter-spacing: -.02em; text-transform: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: transparent; color: var(--phosphor-bright); font: 700 .875rem/1.35 var(--mono); text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--phosphor); background: var(--phosphor-soft); }
+.btn.primary { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); }
+.btn.primary:hover { background: var(--phosphor-bright); border-color: var(--phosphor-bright); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill); color: var(--muted); font: 600 .75rem/1.5 var(--mono); letter-spacing: .04em; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+/* brand:brand:end */
+:root{
+  --shadow:0 1px 2px rgba(0,0,0,.08);
+  --bar-h:54px;
 }
 /* An explicit light choice must say so: inside an iframe, the framed page's
    prefers-color-scheme follows the USED color-scheme of the frame element,
    so without this a dark device kept every artifact dark under a light shell
-   (browser-2). */
+   (browser-2). The kit's tokens say it too; this line is the pinned one. */
 :root[data-theme="light"]{ color-scheme: light; }
-:root[data-theme="dark"]{
-  color-scheme: dark;
-  --bg:#0c0f14; --surface:#141922; --surface-2:#1b2230; --border:#232b38;
-  --fg:#d6dbe4; --muted:#7c8598; --accent:#58a6ff; --accent-weak:#16243a;
-  --ok:#3fb950; --ok-weak:#10281a; --warn:#d29922; --warn-weak:#2a2110;
-  --focus:#58a6ff; --canvas:#0c0f14; --shadow:0 1px 2px rgba(0,0,0,.45);
-}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
-  margin:0; background:var(--bg); color:var(--fg);
-  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,
-       Cantarell,"Noto Sans",system-ui,sans-serif;
+  margin:0; background:var(--void); color:var(--text);
+  font:15px/1.5 var(--sans);
   display:flex; flex-direction:column; overflow:hidden;
   -webkit-text-size-adjust:100%;
 }
-:focus-visible{outline:2px solid var(--focus); outline-offset:2px; border-radius:6px}
 
 /* ── top bar ───────────────────────────────────────────────────────── */
 .bar{
-  flex:0 0 auto; display:flex; align-items:center; gap:10px;
-  min-height:var(--bar-h); padding:6px 12px;
-  background:var(--surface); border-bottom:1px solid var(--border);
+  flex:0 0 auto; display:flex; align-items:center; gap:12px;
+  min-height:var(--bar-h); padding:7px 12px;
+  background:var(--panel); border-bottom:1px solid var(--line);
   box-shadow:var(--shadow);
 }
-.back{
-  flex:0 0 auto; display:grid; place-items:center; width:36px; height:36px;
-  border-radius:8px; color:var(--muted); text-decoration:none;
-}
-.back:hover{background:var(--surface-2); color:var(--fg)}
-.back svg{width:18px; height:18px; fill:none; stroke:currentColor;
-  stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.bar .brand{flex:0 0 auto}
 .ident{min-width:0; flex:1 1 auto}
 h1{
-  margin:0; font-size:15px; font-weight:650; letter-spacing:-.01em;
+  margin:0; font-size:15px; font-weight:600; letter-spacing:-.01em;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .desc{
@@ -115,23 +155,20 @@ h1{
 .controls{flex:0 0 auto; display:flex; align-items:center; gap:6px}
 
 select.ver{
-  font:inherit; font-size:13px; font-variant-numeric:tabular-nums;
-  color:var(--fg); background:var(--surface-2);
-  border:1px solid var(--border); border-radius:8px;
-  padding:6px 8px; min-height:36px; max-width:11em; cursor:pointer;
+  font:600 13px/1.35 var(--mono); font-variant-numeric:tabular-nums;
+  color:var(--text); background:var(--panel-2);
+  border:1px solid var(--line); border-radius:var(--radius-btn);
+  padding:6px 8px; min-height:36px; max-width:17em; cursor:pointer;
 }
-.btn{
-  font:inherit; font-size:13px; color:var(--fg); background:var(--surface-2);
-  border:1px solid var(--border); border-radius:8px;
-  min-height:36px; padding:0 10px; display:inline-flex; align-items:center;
-  gap:6px; cursor:pointer; white-space:nowrap;
-}
-.btn:hover{border-color:var(--accent); color:var(--accent)}
+/* The kit's .btn, a size down for the toolbar; the sheet's buttons are the kit's own. */
+.btn{white-space:nowrap}
+.controls .btn{min-height:36px; padding:0 10px; gap:6px; font-size:13px;
+  color:var(--text)}
 .btn:active{transform:translateY(1px)}
 .btn svg{width:15px; height:15px; fill:none; stroke:currentColor;
   stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
-.btn.icon{width:36px; padding:0; justify-content:center}
-.btn[data-copied="1"]{color:var(--ok); border-color:var(--ok)}
+.controls .btn.icon{width:36px; padding:0}
+.controls .btn[data-copied="1"]{color:var(--phosphor); border-color:var(--phosphor)}
 .btn .i-sun,.btn .i-moon{display:none}
 .btn[data-mode="dark"] .i-sun{display:block}
 .btn[data-mode="light"] .i-moon{display:block}
@@ -140,75 +177,94 @@ select.ver{
 .strip{
   flex:0 0 auto; display:flex; align-items:center; gap:8px;
   padding:5px 12px; font-size:12px; color:var(--muted);
-  background:var(--bg); border-bottom:1px solid var(--border);
+  background:var(--void); border-bottom:1px solid var(--line-soft);
   font-variant-numeric:tabular-nums; overflow:hidden; white-space:nowrap;
 }
 .badge{
-  border-radius:999px; padding:1px 8px; font-size:11px; font-weight:600;
-  letter-spacing:.02em; border:1px solid var(--border);
-  background:var(--surface-2); color:var(--muted);
+  border-radius:var(--radius-pill); padding:0 8px;
+  font:600 11px/1.6 var(--mono); letter-spacing:.04em;
+  border:1px solid var(--line-soft);
+  background:var(--panel-2); color:var(--muted);
 }
 .badge[data-visibility="tailnet"]{
-  background:var(--ok-weak); color:var(--ok); border-color:transparent;
-}
-.badge[data-visibility="private"]{
-  background:var(--surface-2); color:var(--muted);
+  background:var(--phosphor-soft); color:var(--phosphor);
+  border-color:var(--line);
 }
 .ver-chip{
-  font-weight:600; color:var(--fg);
+  font:600 12px/1.5 var(--mono); color:var(--text);
   font-variant-numeric:tabular-nums;
 }
 .sep{opacity:.45}
 .aid{
-  margin-left:auto; font:12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,
-       "Liberation Mono",monospace;
+  margin-left:auto; font:12px/1 var(--mono);
   color:var(--muted); overflow:hidden; text-overflow:ellipsis; max-width:20em;
 }
-.sess{color:var(--accent); text-decoration:none; overflow:hidden;
+.sess{color:var(--phosphor); text-decoration:none; overflow:hidden;
   text-overflow:ellipsis}
 .sess:empty{display:none}
 .owner:empty,.tags:empty{display:none}
-.owner{border:1px solid var(--border); border-radius:999px; padding:0 7px}
+.owner{border:1px solid var(--line-soft); border-radius:var(--radius-pill); padding:0 7px}
 .tags a{color:var(--muted); text-decoration:none; margin-right:4px}
-.tags a:hover{color:var(--accent)}
-.pin{color:var(--warn)}
+.tags a:hover{color:var(--phosphor)}
+.pin{color:var(--amber)}
 [hidden]{display:none!important}
 
 /* ── manage sheet (owner / admin, with an artifact-scoped device key) ── */
 .sheet{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10;
   display:flex; align-items:flex-end; justify-content:center}
-.sheet-card{background:var(--surface); color:var(--fg); width:100%;
-  max-width:520px; border-radius:14px 14px 0 0; padding:16px 16px 22px;
+.sheet-card{background:var(--panel); color:var(--text); width:100%;
+  max-width:520px; border:1px solid var(--line); border-bottom:0;
+  border-radius:var(--radius) var(--radius) 0 0; padding:16px 16px 22px;
   box-shadow:0 -4px 24px rgba(0,0,0,.3); max-height:90vh; overflow:auto}
-.sheet-card h2{margin:0 0 10px; font-size:16px}
+.sheet-card h2{margin:0 0 10px; font-size:16px; font-weight:600;
+  letter-spacing:-.01em}
 .sheet-card .line{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0}
-.sheet-card input{font:inherit; font-size:14px; color:var(--fg);
-  background:var(--bg); border:1px solid var(--border); border-radius:8px;
-  padding:8px 10px; min-height:38px; flex:1 1 12rem; min-width:0}
+.sheet-card input{font:inherit; font-size:14px; color:var(--text);
+  background:var(--void); border:1px solid var(--line);
+  border-radius:var(--radius-sm);
+  padding:8px 10px; min-height:40px; flex:1 1 12rem; min-width:0}
+.sheet-card input:focus{border-color:var(--phosphor)}
 .sheet-card small{display:block; color:var(--muted); font-size:12px}
-.btn.danger{color:#cf222e; border-color:#cf222e}
+.sheet-card code{font:12px/1 var(--mono); overflow-wrap:anywhere}
+.btn.danger{color:var(--red); border-color:var(--red)}
 .status{min-height:1.3em; font-size:13px; color:var(--muted)}
-.status[data-bad="1"]{color:#cf222e}
-details summary{cursor:pointer; color:var(--muted); font-size:13px}
+.status[data-bad="1"]{color:var(--red)}
+details summary{cursor:pointer; color:var(--muted); font-size:13px;
+  padding:9px 0}
 
 /* ── the artifact itself ───────────────────────────────────────────── */
-.stage{flex:1 1 auto; min-height:0; background:var(--canvas)}
-iframe{display:block; width:100%; height:100%; border:0; background:var(--canvas)}
+.stage{flex:1 1 auto; min-height:0; background:var(--panel)}
+iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)}
 
 .sr-only{
   position:absolute; width:1px; height:1px; padding:0; margin:-1px;
   overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
+}
+@media (max-width:900px){
+  /* The mark alone: the bar's width goes to the page's own title. */
+  .bar .brand-name,.bar .brand-sub{display:none}
 }
 @media (max-width:560px){
   /* The strip WRAPS on a phone. On one clipped line, the provenance chips
      (tags, "made by session <id>") at its end were cut to "made b…" at
      390px — the very link F-A3 exists to show. */
   .strip{flex-wrap:wrap; row-gap:3px; white-space:normal}
+  .bar{gap:10px}
   .desc{display:none}
   .aid{display:none}
   .btn .label{display:none}
-  .btn{padding:0 9px}
-  select.ver{max-width:6.5em}
+  .controls .btn{padding:0 9px; min-width:36px}
+  /* 16px: iOS zooms the page into a focused field that is any smaller. */
+  select.ver{max-width:5.4em; font-size:16px; padding:5px 6px}
+  .sheet-card input{font-size:16px}
+}
+@media (max-width:480px){
+  /* Two rows: the mark and the controls, then the title at full width. On one row a
+     320px screen left the title room for a single letter. */
+  .bar{flex-wrap:wrap; row-gap:5px}
+  .controls{margin-left:auto}
+  .ident{order:3; flex:1 1 100%}
+  select.ver{max-width:7.4em}
 }
 </style>
 </head>
@@ -217,9 +273,7 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--canvas
       data-visibility="{{VISIBILITY}}">
 
 <header class="bar">
-  <a class="back" href="/" title="All artifacts" aria-label="All artifacts">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-  </a>
+  <a class="brand" href="/" title="All artifacts" aria-label="OpenBeast artifacts: all artifacts"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">artifacts</span></a>
 
   <div class="ident">
     <h1 title="{{TITLE}}">{{TITLE}}</h1>

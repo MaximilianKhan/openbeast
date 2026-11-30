@@ -33,6 +33,11 @@ the service:
              of each inline block the template ships with (security-3): not
              'self' (a model-authored /raw/…/x.js is same-origin) and not
              'unsafe-inline' (an escaping slip in a template would run).
+  /favicon.svg, /fonts/geist.woff2, /fonts/geist-mono.woff2
+             the brand kit's icon and faces (agents/brand/, docs/BRAND.md),
+             which the gallery and the shell name at this origin. The same
+             bytes for every viewer, behind the same identity gate as the
+             pages that name them: an anonymous caller gets the flat 404.
 
 Auth (plan §5, as amended by the security model — IDENTITY IS REQUIRED):
   identity  a caller is the LOCAL principal if it presents the locality token
@@ -168,6 +173,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import artifact as store  # noqa: E402
+import brand  # noqa: E402
 import loginsock  # noqa: E402
 from hostpolicy import trusted_hosts  # noqa: E402
 
@@ -1906,11 +1912,40 @@ def create_app(local_token: str | None = None) -> FastAPI:
     @app.api_route("/favicon.ico", methods=["GET", "HEAD"])
     def favicon(request: Request):
         """browser-6: every view used to fetch this, get the flat 404 and
-        write a refused-request audit row. The real icon is a data: URI in
-        the page; this just answers the browser's reflex."""
+        write a refused-request audit row. The real icon is declared by the
+        page (the shell's emoji data: URI, the gallery's /favicon.svg); this
+        just answers the browser's reflex."""
         viewer_of(request)
         return Response(status_code=204,
                         headers={"Cache-Control": "private, max-age=86400"})
+
+    # The brand kit (agents/brand/, docs/BRAND.md): the gallery's tab icon
+    # and the two faces both pages name. Whoever may load a page may load
+    # these: viewer_of() is the gallery's own gate, and the middleware has
+    # already turned an anonymous caller into the flat 404 — so the three
+    # paths say no more about this service to a stranger than any other path
+    # does. Fixed bytes from a fixed set of names; nothing a caller sends
+    # reaches the filesystem. `private`: the answer depends on who asked.
+    def _brand_file(request: Request, path: str, media: str) -> Response:
+        viewer_of(request)
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return Response(data, media_type=media,
+                        headers={"Cache-Control": "private, max-age=604800"})
+
+    @app.api_route("/favicon.svg", methods=["GET", "HEAD"])
+    def brand_icon(request: Request):
+        return _brand_file(request, brand.FAVICON, "image/svg+xml")
+
+    @app.api_route("/fonts/{name}", methods=["GET", "HEAD"])
+    def brand_font(request: Request, name: str):
+        path = brand.FONTS.get(name)
+        if not path:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return _brand_file(request, path, "font/woff2")
 
     # --- raw ----------------------------------------------------------------
 

@@ -55,6 +55,7 @@ Run: pytest tests/test_artifact_server.py
 """
 import json
 import os
+import re
 import stat
 import socket
 import sys
@@ -2930,3 +2931,90 @@ def test_text_is_compressed_when_the_client_takes_it(make_client):
         with c.stream("GET", url + path, headers=dict(MAX, **hdr)) as r:
             assert "content-encoding" not in r.headers, path
             r.read()
+
+
+# --- the brand kit: the icon and the two fonts the pages name -----------------
+# agents/brand/, docs/BRAND.md. Public bytes, but behind the same identity gate
+# as the gallery and the shell that name them: a path that answered a stranger
+# would be the one thing on this origin that confirms the service exists.
+
+BRAND_PATHS = ("/favicon.svg", "/fonts/geist.woff2", "/fonts/geist-mono.woff2")
+
+
+def test_brand_files_are_the_kits_bytes_for_anyone_who_may_see_a_page(make_client):
+    import brand
+    c = make_client()
+    want = {"/favicon.svg": (brand.FAVICON, "image/svg+xml"),
+            "/fonts/geist.woff2": (brand.FONTS["geist.woff2"], "font/woff2"),
+            "/fonts/geist-mono.woff2": (brand.FONTS["geist-mono.woff2"], "font/woff2")}
+    assert set(want) == set(BRAND_PATHS)
+    for path, (src, ctype) in want.items():
+        with open(src, "rb") as fh:
+            data = fh.read()
+        for who in (MAX, local(c)):               # a tailnet reader, and the rig
+            r = c.get(path, headers=who)
+            assert r.status_code == 200, path
+            assert r.content == data and len(data) > 300
+            assert r.headers["content-type"].startswith(ctype)
+            assert r.headers["cache-control"] == "private, max-age=604800"
+            assert r.headers["x-content-type-options"] == "nosniff"
+            assert r.headers["cross-origin-resource-policy"] == "same-origin"
+            assert r.headers["cross-origin-opener-policy"] == "same-origin"
+        h = c.head(path, headers=MAX)
+        assert h.status_code == 200 and h.headers["content-type"].startswith(ctype)
+    assert c.get("/fonts/geist.woff2", headers=MAX).content[:4] == b"wOF2"
+
+
+def test_brand_files_are_the_flat_404_for_anyone_who_may_not(make_client):
+    c = make_client(operators="max@example.com")
+    miss = c.get("/no/such/route")
+    assert miss.status_code == 404 and miss.json() == FLAT_404
+    for path in BRAND_PATHS:
+        assert c.get(path, headers=MAX).status_code == 200
+        for who in ({}, {"Tailscale-User-Login": "stranger@example.com"}):
+            r = c.get(path, headers=who)          # anonymous; off the allowlist
+            assert r.status_code == 404 and r.content == miss.content, (path, who)
+            assert "cache-control" not in r.headers
+        # nothing here is writable, by anyone
+        for verb in ("post", "put", "patch", "delete"):
+            r = getattr(c, verb)(path, headers=local(c))
+            assert r.status_code in (404, 405), (verb, path)
+            assert c.get(path, headers=MAX).status_code == 200
+
+
+def test_the_font_route_serves_two_names_and_nothing_else(make_client):
+    c = make_client()
+    for bad in ("/fonts/GEIST-OFL.txt", "/fonts/nope.woff2", "/fonts/favicon.svg",
+                "/fonts/", "/fonts", "/fonts/geist.woff2/", "/fonts/a/geist.woff2",
+                "/fonts/..%2Ffavicon.svg", "/fonts/%2e%2e/favicon.svg",
+                "/fonts/__init__.py", "/favicon.svg/", "/tokens.css", "/brand.css"):
+        r = c.get(bad, headers=MAX)
+        assert r.status_code == 404 and r.json() == FLAT_404, bad
+
+
+def test_the_gallery_and_the_shell_carry_the_brand_under_the_pinned_policy(make_client):
+    import brand
+    c = make_client()
+    a = publish(c, favicon="📊")
+    gallery = c.get("/", headers=MAX)
+    shell = c.get(f"/a/{a['id']}", headers=local(c))
+    for r in (gallery, shell):
+        assert r.status_code == 200
+        body = re.sub(r"<!--.*?-->", "", r.text, flags=re.S)
+        assert '<span class="brand-mark" aria-hidden="true">OB</span>' in body
+        assert '<span class="brand-name">OPENBEAST</span>' in body
+        assert f'<meta name="theme-color" content="{brand.THEME_COLOR}"' in body
+        assert 'url("/fonts/geist.woff2")' in body and 'url("/fonts/geist-mono.woff2")' in body
+        assert brand.block("tokens") in body and brand.block("brand") in body
+        # everything the page names is admitted by the policy it is served under
+        csp = r.headers["content-security-policy"]
+        assert "font-src 'self' data:;" in csp and "img-src 'self' data:;" in csp
+        assert "style-src 'unsafe-inline';" in csp and "http" not in csp
+        assert len(re.findall(r"<script\b", body)) == 1 and "<link rel=\"stylesheet\"" not in body
+        assert len(artifact_server.inline_script_hashes(r.text)) == 1
+    # the gallery's tab shows the glyph; the viewer's shows the page's own emoji
+    assert '<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in gallery.text
+    assert "/favicon.svg" not in shell.text
+    assert re.search(r'<link rel="icon" href="data:image/svg\+xml,[^"]+">', shell.text)
+    # the mark is the way back to the gallery
+    assert re.search(r'<a class="brand" href="/"', shell.text)

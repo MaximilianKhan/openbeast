@@ -145,6 +145,12 @@ same way; a tag chip in the viewer links to its filter, and the active
 filters show above the list with a *clear* link. A search that matches
 nothing says so, and keeps the search box. The rules are in *Search* below.
 
+The gallery and the viewer carry the OpenBeast brand kit
+([BRAND.md](BRAND.md)): the `OB` mark and wordmark, Geist, the website's
+colours in light and dark. The gallery's tab shows the `>_` glyph. The
+viewer's tab keeps the page's own emoji, and its mark is the way back to the
+gallery.
+
 ## Search
 
 One search, three ways in, all on the origin and port the gallery already
@@ -742,6 +748,15 @@ sandbox instead — stricter on storage (there is none), identical on network.
   sha256 of each inline block the template ships — no `'self'`, because a
   model-authored `/raw/…/x.js` is same-origin, and no `'unsafe-inline'`).
   Keep those two policies separate.
+- **The brand files are behind the same gate as the pages.** `/favicon.svg`,
+  `/fonts/geist.woff2` and `/fonts/geist-mono.woff2` are the kit's icon and
+  fonts (`agents/brand/`), served to anyone who may open the gallery and to
+  nobody else: an anonymous caller, or a login off the allowlist, gets the
+  same flat 404 as for any other path, so the three paths confirm nothing
+  about the service. They are the same bytes for every viewer, sent with
+  `Cache-Control: private, max-age=604800`. The policy above already admitted
+  them (`img-src 'self'`, `font-src 'self'`); it did not change. No other
+  name under `/fonts/` is served.
 - The artifact store is `0700` under `$OPENBEAST_FILES_DIR/artifacts/`,
   alongside the per-user file shards rather than inside them. `meta.json` is
   written atomically (mkstemp + rename) so a crash mid-publish cannot leave a

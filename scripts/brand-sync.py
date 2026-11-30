@@ -23,6 +23,8 @@ PAGES = (
     "agents/video/page.html",
     "agents/chat_ui/console.html",
     "extensions/dashboard/static/app.css",
+    "agents/artifact_ui/gallery.html",
+    "agents/artifact_ui/shell.html",
 )
 #: Byte-for-byte copies of kit files, for a service that cannot read agents/brand/.
 COPIES = {
