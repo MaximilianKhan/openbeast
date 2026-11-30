@@ -1,4 +1,4 @@
-"""beast-video: an enhancement pass over a finished clip or picture.
+"""beast-diffusion: an enhancement pass over a finished clip or picture.
 
 The enhancer is CQdesign's "LTX 2.5 CQ Enhancer": a pair of IC-LoRAs for
 LTX-2.5 (one for video, one for pictures) that redraw a low-detail source at

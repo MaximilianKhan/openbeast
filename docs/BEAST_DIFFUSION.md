@@ -1,13 +1,27 @@
-# beast-video and beast-image
+# beast-diffusion
 
-Video with sound from a picture and a prompt, on the RTX 5090 rig, in place of
-an LLM. Open a page from any device on the tailnet, give it a first frame, a
-prompt and a few settings, and submit. The clip is rendered and stored on the
-rig, plays in the page, and downloads as an mp4.
+Video, pictures and their enhancement, made by diffusion models on the RTX
+5090 rig, in place of an LLM. One service, one page, one queue, one name. Open
+the page from any device on the tailnet and choose what to make:
 
-The same page has a second mode, **beast-image**: a picture from a prompt, or
-an edit of a picture you give it ([below](#beast-image)). Both modes share one
-service, one engine and one queue.
+- **Video**: a clip with sound from a picture and a prompt (Sulphur-3).
+- **Image**: a picture from a prompt, or an edit of a picture you give it
+  (Qwen-Image 2.1; [below](#image-mode)).
+- **Sequence**: clips chained past 15 seconds and joined, and a follow-up to
+  any finished video ([below](#sequences-clips-chained-past-15-seconds)).
+- **Enhance**: a sharper, larger version of a result or of a picture of your
+  own (LTX-2.5; [below](#enhancing-a-result)).
+
+Everything is rendered and stored on the rig, plays in the page, and
+downloads as a file.
+
+It was three names until 2026-11-29: beast-video, beast-image and
+beast-enhance, one per tab, with the header changing as you switched. It is
+one product, so it has one name. The names underneath did not move, so
+nothing installed has to: the script is `scripts/video.sh`
+(`scripts/diffusion.sh` runs the same thing), the code is
+`agents/video_server.py` and `agents/video/`, the settings are `BEAST_VIDEO_*`
+and `BEAST_IMAGE_*`, and the files live under `~/beast-video`.
 
 **Status: an experiment** (2026-11-27; image mode 2026-11-28). It is not
 wired into `start.sh`, `openbeast.conf` or the dashboard, and it has no
@@ -16,7 +30,7 @@ accounts: whoever can reach its port can use it. Keep it on a tailnet you own.
 ## What runs
 
 ```
-browser ── tailnet ──▶ beast-video :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
+browser ── tailnet ──▶ beast-diffusion :3010 ──▶ ComfyUI 127.0.0.1:8188 ──▶ GPU
                            │
                            ├── <clips>/data/jobs/<id>/{job.json, first.png, clip.mp4}
                            └── <clips>/data/presets/<id>.json
@@ -41,7 +55,7 @@ a job's copies when the job ends, and any left over when it starts, so the job
 folder is the one place a clip lives.
 
 ComfyUI is never published. Its API runs any workflow and its extensions run
-code. beast-video builds one fixed graph from validated numbers and strings
+code. beast-diffusion builds one fixed graph from validated numbers and strings
 (`agents/video/workflow.py`), and the only files it hands the engine are the
 uploaded pictures, checked to be PNG, JPEG, WebP or GIF.
 
@@ -171,8 +185,7 @@ searches the feed you are on.
 
 **The look.** The page wears the brand every OpenBeast page shares
 ([BRAND.md](BRAND.md)): the `OB` mark and the OPENBEAST wordmark at the left of
-the header, then the name of what you are in (beast-video, beast-image or
-beast-enhance). Below 1040 px the wordmark goes and the mark stands for it.
+the header, then the service's name, beast-diffusion. Below 1040 px the wordmark goes and the mark stands for it.
 The service serves the icon (`/favicon.svg`) and the two Geist fonts
 (`/fonts/`) from `agents/brand/`, so a copied install needs that directory
 beside `video_server.py`.
@@ -235,7 +248,7 @@ button on a card) laid out as a gallery across the full width, three cards
 to a row on a wide screen and one on a phone. **Reuse**, **Edit** and
 **Animate** take you to the Create page with the form filled.
 
-The name at the top left (beast-video or beast-image) is a link to the
+The name at the top left (beast-diffusion) is a link to the
 Create page, from anywhere.
 
 **Settings** (`#/settings`). Kept on the rig in `data/settings.json`, one
@@ -454,6 +467,47 @@ enhanced sequence is a job with `enhances` (the sequence) and
 `sequence.parts` (the enhanced parts, each a job whose `enhances` is a part
 and whose `for_seq` is the enhanced sequence it was made for).
 
+**Following a finished video (Continue).** Every finished video has
+**Continue**: a clip made on its own, a sequence, or a follow-up already. It
+asks what happens next (a video preset, or words you type) and for how long,
+renders one new part that starts on the video's last frame, and makes a **new
+result**, above it in Content, that plays the video and the new part as one.
+The video it follows is not touched and stays a result of its own. The new
+result says "Follows an earlier video" and links to it, its prompt is the
+earlier prompt and the new one, and its page lists both as parts: part 1 is
+the video it follows (linked), part 2 the new part, which can be redone from
+there with other words. Follow a follow-up and the chain grows by one each
+time.
+
+- Size, steps and model are the video's own, so the new part fits its last
+  frame.
+- A sequence or a follow-up hands over the last frame its last part saved
+  (straight from the decoder). A clip made on its own saved none, so its last
+  frame is cut from the mp4 with ffmpeg: that one seam starts from a frame
+  that has been through video compression.
+- The join is made from the clips themselves, however long the chain: a
+  follow-up of a follow-up is one encode away from its parts, not three.
+- Enhancing a follow-up enhances its clips one by one and uses again the
+  clips that were enhanced for the earlier video as a sequence. A clip's own
+  enhanced version (made from its own card) is never borrowed, shown on
+  another card or deleted by anything done to a follow-up.
+- Deleting a follow-up takes its new part and leaves the video it follows.
+- While a follow-up is being made, nothing it is built on can be deleted or
+  made again, however far back the chain goes: the request is refused.
+- Once a follow-up is finished it stands on its own file. If the video it
+  follows is later deleted or made again, the follow-up still plays whole,
+  and from then on it counts as one clip: a follow-up of it is joined from
+  its own file (one more encode) and starts on its own last frame, it can no
+  longer be redone by resuming (only from part 2, on the earlier video's new
+  last frame), and it can no longer be enhanced clip by clip.
+- A typed follow-up gets the negative prompt Settings starts every clip with;
+  one from a preset gets the preset's.
+- An archived video is brought back before it is followed.
+
+In the record, a follow-up is a sequence of two parts whose first is the
+video's id and whose `continues` names it; `continues_at` is when that video
+was finished, which is how a follow-up knows the video has changed since.
+
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s
 part at 40 steps took about 70 minutes, a 5 s part at 35 steps about 11), so
@@ -614,7 +668,7 @@ enhancement negative: the enhancer runs at guidance 1, where a negative
 prompt is never read, and raising guidance would double the time and leave
 the author's recipe.
 
-## beast-image
+## Image mode
 
 The **Image** tab of the same page. The model is Qwen-Image 2.1 as ChatR Labs'
 Uncensored Omni build: text-to-image, and editing or restaging from one or two
@@ -692,6 +746,7 @@ All paths are relative to the service root.
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `POST api/sequences` | multipart: `params` with the settings every part shares (`width`, `height`, `steps`, `model`, ...) and `parts`, 2 to 8 objects each with `prompt`, `negative`, `seconds`, `seed` and optionally the `preset` it was filled from; optional `first` (the picture part 1 starts on) and `last` (the one the last part ends on). 201 with the sequence, carrying `sequence` (the number of parts) and `parts` |
+| `POST api/jobs/<id>/continue` | JSON `{"prompt": "..."}` and optionally `negative`, `seconds`, `seed`, `preset`. Queue a follow-up to a finished video (a clip, a sequence or a follow-up): one new part from its last frame, and a new result that plays both as one. 201 with the new result, a sequence of two parts whose `continues` is `<id>`. 400 for a picture, a part or an enhanced version, 409 while the video is not finished |
 | `POST api/jobs/<id>/redo` | a sequence only. `{"from": 3}` renders part 3 and every part after it again with new seeds (`"reseed": false` keeps them; `prompt` and `negative` replace that part's words) and joins again. With no body it resumes: from the first part that did not finish, seeds unchanged, or only the join when every part did. 409 while the sequence is running |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
@@ -719,9 +774,10 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
-- "Continue this clip" on a
-  result that is not a sequence, saved sequences in the catalog, and colour
-  matching at the seams.
+- Saved sequences in the catalog, colour matching at the seams, and holding
+  the look across a seam when a sequence is enhanced (each part is enhanced on
+  its own, and on the first real run small details were redrawn differently
+  on either side of the seam).
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a place in

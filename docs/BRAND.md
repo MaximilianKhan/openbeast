@@ -20,7 +20,7 @@ digit. The light tokens are derived from the website's print palette and
 tuned so that text, muted text and every accent keep WCAG AA contrast
 (4.5:1) on all three surfaces; `tests/test_brand.py` computes that for both
 themes. A page follows the system's setting. `<html data-theme="light">` or
-`<html data-theme="dark">` overrides it, which is how beast-video's settings
+`<html data-theme="dark">` overrides it, which is how beast-diffusion's settings
 and beast-chat's theme button work, and how the dashboard stays dark.
 
 **Type.** Geist for text, Geist Mono for labels. Headings are weight 600
@@ -32,7 +32,7 @@ is `--phosphor` with `--on-phosphor` text, in mono 700.
 
 | Page | File | Icon and fonts served by |
 |---|---|---|
-| beast-video, beast-image, beast-enhance | `agents/video/page.html` | `agents/video_server.py`: `/favicon.svg`, `/fonts/geist.woff2`, `/fonts/geist-mono.woff2` (and `/favicon.ico`, a 204) |
+| beast-diffusion | `agents/video/page.html` | `agents/video_server.py`: `/favicon.svg`, `/fonts/geist.woff2`, `/fonts/geist-mono.woff2` (and `/favicon.ico`, a 204) |
 | beast-chat console | `agents/chat_ui/console.html` | `agents/chat_server.py`: `/icon.svg`, `/fonts/…`, and the PNG icons at 180, 192 and 512 px drawn from the same glyph. Its CSP has `font-src 'self'` |
 | The dashboard | `extensions/dashboard/static/app.css` (shown by `index.html`) | its own `static/` copies of the icon and fonts, kept byte-identical by the sync script |
 | beast-artifact gallery | `agents/artifact_ui/gallery.html` | `agents/artifact_server.py`: `/favicon.svg`, `/fonts/geist.woff2`, `/fonts/geist-mono.woff2`, for anyone who may open the gallery (an anonymous caller gets that server's one 404). Its CSP already had `img-src 'self'` and `font-src 'self'` |
@@ -124,7 +124,7 @@ file under `agents/` or `extensions/` that does not.
 A service imports the kit from `agents/brand/`, beside itself. A rig that
 runs a service from a copied directory needs that directory too:
 
-- beast-video: `agents/video_server.py`, `agents/video/page.html` and the
+- beast-diffusion: `agents/video_server.py`, `agents/video/page.html` and the
   whole of `agents/brand/` (`__init__.py`, `tokens.css`, `brand.css`,
   `favicon.svg`, `fonts/geist.woff2`, `fonts/geist-mono.woff2`,
   `fonts/GEIST-OFL.txt`). Restart the service: the routes are new.

@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="beast-video">
+<meta name="apple-mobile-web-app-title" content="beast-diffusion">
 <meta name="format-detection" content="telephone=no">
-<title>beast-video</title>
+<title>beast-diffusion</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script>try { const t = localStorage.getItem("beast-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <style>
@@ -305,6 +305,19 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
 @media (max-width: 860px) { .nav a { min-height: 40px; } }
 .newhead { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+/* Switching what to make, or which results to show, changes a pane in place: the tabs stay where
+   they are, the new pane fades in, and the panel grows or shrinks to it instead of jumping. */
+.tabs button { transition: background-color .16s ease, color .16s ease, border-color .16s ease; }
+@keyframes pane-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+#create-panel.morph > form:not([hidden]), #create-panel.morph > .enhnew:not([hidden]) { animation: pane-in .22s ease both; }
+#create-panel.morph { overflow: hidden; transition: height .22s ease; }
+#jobs { min-height: 60vh; transition: opacity .16s ease; }
+#jobs.busy { opacity: .5; }
+#jobs .job.enter { animation: pane-in .24s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .tabs button, #jobs, #create-panel.morph { transition: none; }
+  #create-panel.morph > form:not([hidden]), #create-panel.morph > .enhnew:not([hidden]), #jobs .job.enter { animation: none; }
+}
 /* A sequence: its parts in the builder, and on the sequence's own page. */
 .spart { border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--sunk); }
 .spart textarea { min-height: 74px; background: var(--panel); }
@@ -323,10 +336,16 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .sparts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; margin-top: 12px; }
 .sp { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .sp video, .sp .ph { width: 100%; border-radius: 8px; background: #000; display: block; aspect-ratio: 16 / 9; }
-.sp .ph { background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.sp .ph { background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; text-align: center; padding: 10px; }
 .sp .line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sp .prompt { max-height: 6em; font-size: 13.5px; }
 .sp .redo { display: flex; flex-direction: column; gap: 8px; }
+/* The follow-up box a card opens under its buttons. */
+.cont { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--sunk); }
+.cont textarea { min-height: 74px; background: var(--panel); }
+.cont select { background-color: var(--panel); }
+.job .cont .actions { border-top: 0; padding-top: 0; margin-top: 0; flex-direction: row; }
+.job .cont .actions button.primary, .sp .redo .actions button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font: 700 13px/1.4 var(--mono); }
 .sp .redo textarea { min-height: 70px; }
 .newhead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
 .tabs.wide { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
@@ -570,7 +589,7 @@ html { -webkit-text-size-adjust: 100%; }
 </head>
 <body>
 <header class="top">
-  <h1><a id="title" href="#/" class="brand" title="Back to the start"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub" id="svc">beast-video</span></a></h1>
+  <h1><a id="title" href="#/" class="brand" title="Back to the start"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub" id="svc">beast-diffusion</span></a></h1>
   <nav class="nav" aria-label="Pages">
     <a href="#/" data-nav="create">Create</a>
     <a href="#/content" data-nav="content">Content</a>
@@ -619,28 +638,6 @@ html { -webkit-text-size-adjust: 100%; }
       </div>
     </div>
   </section>
-  <section class="panel" id="enhance-panel" hidden>
-    <div class="newhead">
-      <h2>New enhancement <span class="kind image">Image</span></h2>
-      <span class="tabs wide" role="tablist" aria-label="What to make">
-        <button type="button" role="tab" data-leave="video" aria-selected="false">Video</button>
-        <button type="button" role="tab" data-leave="image" aria-selected="false">Image</button>
-        <button type="button" role="tab" aria-selected="true">Enhance</button>
-      </span>
-    </div>
-    <div class="enhnew">
-      <label><span>Picture <small>one of your own, to be redrawn sharper and larger. It is kept beside its enhanced version</small></span>
-        <div class="drop" id="drop-enh" tabindex="0" role="button" aria-label="Choose the picture to enhance"><span></span></div>
-        <input type="file" id="file-enh" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-      </label>
-      <div class="hint" id="enh-size"></div>
-      <div id="new-enh" class="enhform"></div>
-      <div class="msg bad" id="enh-missing" hidden></div>
-      <div class="msg bad" id="enh-error" hidden></div>
-      <button class="primary" id="enh-go" type="button">Enhance picture</button>
-      <div class="hint">These settings start from the ones in <a href="#/settings">Settings</a> and apply to this picture only. A result you already made is enhanced from its own card.</div>
-    </div>
-  </section>
   <section class="panel" id="create-panel">
     <div class="newhead">
       <h2 id="new-title">New clip</h2>
@@ -648,7 +645,7 @@ html { -webkit-text-size-adjust: 100%; }
         <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
         <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
         <button type="button" role="tab" data-seq aria-selected="false" title="Several clips in a row, joined into one: past 15 seconds">Sequence</button>
-        <button type="button" role="tab" data-go="#/enhance" aria-selected="false">Enhance</button>
+        <button type="button" role="tab" data-enh aria-selected="false" title="A picture of your own, redrawn sharper and larger">Enhance</button>
       </span>
     </div>
     <form id="form" novalidate>
@@ -751,6 +748,18 @@ html { -webkit-text-size-adjust: 100%; }
       <div class="msg bad" id="seq-error" hidden></div>
       <button class="primary" id="seq-go" type="submit">Generate sequence</button>
     </form>
+    <div class="enhnew" id="enhance-panel" hidden>
+      <label><span>Picture <small>one of your own, to be redrawn sharper and larger. It is kept beside its enhanced version</small></span>
+        <div class="drop" id="drop-enh" tabindex="0" role="button" aria-label="Choose the picture to enhance"><span></span></div>
+        <input type="file" id="file-enh" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </label>
+      <div class="hint" id="enh-size"></div>
+      <div id="new-enh" class="enhform"></div>
+      <div class="msg bad" id="enh-missing" hidden></div>
+      <div class="msg bad" id="enh-error" hidden></div>
+      <button class="primary" id="enh-go" type="button">Enhance picture</button>
+      <div class="hint">These settings start from the ones in <a href="#/settings">Settings</a> and apply to this picture only. A result you already made is enhanced from its own card.</div>
+    </div>
   </section>
 
   <section>
@@ -933,12 +942,12 @@ const M = () => (mode === "image" ? cfg.image : cfg);          // the active mod
 const kept = { video: null, image: null };                     // each mode's form, kept while the other shows
 const FIELDS = ["prompt", "negative", "steps", "seed", "cfg", "sampler", "scheduler", "model", "width", "height", "size"];
 const TEXT = {
-  video: { title: "beast-video", tag: "Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.", fresh: "New clip", go: "Generate clip",
+  video: { title: "beast-diffusion", tag: "Sulphur-3 on the RTX 5090: a picture and a prompt in, a clip with sound out.", fresh: "New clip", go: "Generate clip",
     first: "First frame <small>the picture to animate</small>", last: "Last frame <small>optional end picture</small>",
     prompt: "Prompt <small>what happens, what the camera does, and what it sounds like</small>",
     cfg: "1 is what Sulphur-3 is built for. Above 1 doubles the time and uses the negative prompt.",
     ph: "A slow push-in as she turns toward the window. Rain on glass, a kettle starting to boil." },
-  image: { title: "beast-image", tag: "Qwen-Image 2.1 on the RTX 5090: a prompt in, a picture out. Add a picture to edit or restage it.", fresh: "New picture", go: "Generate picture",
+  image: { title: "beast-diffusion", tag: "Qwen-Image 2.1 on the RTX 5090: a prompt in, a picture out. Add a picture to edit or restage it.", fresh: "New picture", go: "Generate picture",
     first: "Reference picture <small>optional, to edit or restage</small>", last: "Second reference <small>optional</small>",
     prompt: "Prompt <small>what to draw, or what to change in the reference picture</small>",
     cfg: "5 is the model's own setting; Turbo uses 1. Above 1 doubles the time and uses the negative prompt.",
@@ -974,15 +983,48 @@ function showMode(next) {
   const miss = image ? cfg.image.missing : [];
   $("image-missing").hidden = !miss.length;
   $("image-missing").textContent = miss.length ? "Image mode is not set up on the rig yet: missing " + miss.join(", ") + "." : "";
-  showError(""); sizeHint(); presetMsg(""); showPresets();
+  showError(""); sizeHint(); presetMsg(""); showPresets(); syncMaker();
 }
-document.querySelectorAll(".tabs button[data-mode]").forEach((b) => { b.onclick = () => { const was = seqOn; if (was) showSeq(false); if (!was || b.dataset.mode !== mode) showMode(b.dataset.mode); }; });
-document.querySelector(".tabs button[data-seq]").onclick = () => showSeq(true);
+// What to make: Video, Image, Sequence or Enhance. One row of tabs over one panel; a tab changes
+// the pane under it and nothing else. (Enhance keeps its own address, #/enhance, so it can be
+// linked and Back works, but arriving there from Create is the same change of pane.)
+function tabNow() { return view === "enhance" ? "enhance" : seqOn ? "seq" : mode; }
+function syncMaker() {
+  const t = tabNow(), row = $("create-panel").querySelector(".tabs");
+  row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String((b.dataset.mode || (b.hasAttribute("data-seq") ? "seq" : "enhance")) === t)));
+  $("form").hidden = t !== "video" && t !== "image"; $("seq-form").hidden = t !== "seq"; $("enhance-panel").hidden = t !== "enhance";
+  $("new-title").innerHTML = t === "enhance" ? 'New enhancement <span class="kind image">Image</span>' : t === "seq" ? 'New sequence <span class="kind video">Video</span>'
+    : TEXT[mode].fresh + ' <span class="kind ' + mode + '">' + (mode === "image" ? "Image" : "Video") + "</span>";
+}
+// Run a change of pane with the panel easing from its old height to its new one.
+let morphing = 0;
+function morph(change) {
+  const box = $("create-panel");
+  if (box.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) { change(); return; }
+  const from = box.getBoundingClientRect().height, run = ++morphing;
+  box.classList.remove("morph"); box.style.height = "";
+  change();
+  const to = box.getBoundingClientRect().height;
+  box.style.height = from + "px"; void box.offsetHeight;
+  box.classList.add("morph"); box.style.height = to + "px";
+  setTimeout(() => { if (run !== morphing) return; box.classList.remove("morph"); box.style.height = ""; }, 260);
+}
+function pickTab(t) {
+  if (t === tabNow()) return;
+  morph(() => {
+    if (t === "enhance") { go("#/enhance"); return; }
+    if (view === "enhance") go("#/");
+    if (t === "seq") { showSeq(true); return; }
+    if (seqOn) showSeq(false);
+    if (t !== mode) showMode(t);
+    syncMaker();
+  });
+}
+$("create-panel").querySelector(".tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) pickTab(b.dataset.mode || (b.hasAttribute("data-seq") ? "seq" : "enhance")); };
 document.querySelectorAll(".tabs button[data-go]").forEach((b) => { b.onclick = () => go(b.dataset.go); });
-document.querySelectorAll(".tabs button[data-leave]").forEach((b) => { b.onclick = () => { if (seqOn) showSeq(false); if (b.dataset.leave !== mode) showMode(b.dataset.leave); go("#/"); }; });
 // The name at the top, the tab's title and the line beside them: the mode's, or the enhance page's.
 function brand() {
-  const t = view === "enhance" ? { title: "beast-enhance", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
+  const t = view === "enhance" ? { title: "beast-diffusion", tag: "LTX-2.5 on the RTX 5090: a picture in, the same picture sharper and larger out, kept beside the original." } : TEXT[mode];
   document.title = t.title; $("svc").textContent = t.title; $("tagline").textContent = t.tag;
 }
 // Turbo swaps in its own steps and guidance, and gives the model's back when cleared.
@@ -1096,7 +1138,7 @@ async function loadConfig() {
     cfg.defaults = Object.assign({}, cfg.defaults, { steps: prefs.video_steps });
   } catch (e) { reach = false; showState(); return; }
   reach = true;
-  if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-video service (restart it)"], turbo: false };
+  if (!cfg.image) cfg.image = { models: [], sizes: cfg.sizes, samplers: cfg.samplers, schedulers: cfg.schedulers, defaults: cfg.defaults, limits: cfg.limits, missing: ["a newer beast-diffusion service (restart it)"], turbo: false };
   if (!$("size").options.length) showMode(mode);
   else { const sel = $("model"), had = sel.value, m = M();
     sel.innerHTML = m.models.map((x) => "<option" + (x === (had || m.default_model) ? " selected" : "") + ">" + esc(x) + "</option>").join(""); }
@@ -1111,7 +1153,7 @@ function heat(t) { return t == null ? "" : t >= 87 ? "hot" : t >= 80 ? "warm" : 
 function showState() {
   const g = rigNow && rigNow.gpu, e = cfg && cfg.gpu, on = !!(cfg && cfg.engine), sep = '<span class="sep">\u00b7</span>';
   $("dot").className = "dot " + (reach && on ? "on" : "off");
-  if (!reach) { $("state").innerHTML = '<span class="wide">cannot reach beast-video</span><span class="narrow">offline</span>'; return; }
+  if (!reach) { $("state").innerHTML = '<span class="wide">cannot reach beast-diffusion</span><span class="narrow">offline</span>'; return; }
   if (!cfg) return;
   const free = g && g.vram_total != null && g.vram_used != null ? g.vram_total - g.vram_used : on && e && e.vram_total ? e.vram_free : null;
   const total = g && g.vram_total != null ? g.vram_total : e && e.vram_total;
@@ -1297,10 +1339,10 @@ function showSeq(on) {
   seqOn = on; $("form").hidden = on; $("seq-form").hidden = !on;
   document.querySelector(".tabs button[data-seq]").setAttribute("aria-selected", String(on));
   document.querySelectorAll(".tabs button[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(!on && b.dataset.mode === mode)));
-  if (!on) { $("new-title").innerHTML = TEXT[mode].fresh + ' <span class="kind ' + mode + '">' + (mode === "image" ? "Image" : "Video") + "</span>"; return; }
+  if (!on) { syncMaker(); return; }
   $("new-title").innerHTML = 'New sequence <span class="kind video">Video</span>';
   if (seqParts.length < 2) { seqParts = [seqBlank(), seqBlank()]; $("seq-steps").value = prefs.video_steps || 40; }
-  seqErr(""); seqSizes(); drawSeq();
+  seqErr(""); seqSizes(); drawSeq(); syncMaker();
 }
 function seqSizes() {
   if (!cfg) return;
@@ -1592,7 +1634,7 @@ function jobHtml(j) {
   let h = '<div class="job" data-id="' + j.id + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
     (j.status !== "done" ? '<span class="pill ' + j.status + '">' + label + "</span>" : "") +
     '<span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + (j.source === "upload" ? '<span class="mtag" title="A picture of your own, brought in to be enhanced">Uploaded</span>' : modelTag(p.model, p.turbo ? " · Turbo" : "")) +
-    (j.sequence ? '<span class="mtag" title="' + j.sequence + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + j.sequence + " parts</span>" : "") +
+    (j.sequence ? '<span class="mtag" title="' + (j.clips || j.sequence) + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + (j.clips || j.sequence) + (j.clips ? " clips" : " parts") + "</span>" : "") +
     (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
     (j.archived ? '<span class="pill">Archived</span>' : "") + "</div>" +
     '<div class="tools">' +
@@ -1600,7 +1642,8 @@ function jobHtml(j) {
       ? '<button class="tool" data-act="archive" title="Bring it back to the results" aria-label="Bring back from the archive">' + ICON.restore + "</button>"
       : '<button class="tool" data-act="archive" title="Archive: put it away. It leaves the feeds and waits in the Archive; nothing is deleted" aria-label="Archive">' + ICON.archive + "</button>") : "") +
     (!live || j.status === "queued" ? '<button class="tool danger" data-act="delete" title="Delete this result and its files, for good" aria-label="Delete">' + ICON.trash + "</button>" : "") + "</div>" +
-    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) + "</div>";
+    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
+    (j.continues ? '<a class="plink" href="#/item/' + esc(j.continues) + '" title="This plays an earlier video and its follow-up as one. Open the earlier video">Follows an earlier video</a>' : "") + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
@@ -1625,8 +1668,10 @@ function jobHtml(j) {
     '</button><button class="small" data-act="enhance-with" aria-haspopup="dialog" aria-label="Enhance with other settings" title="Enhance with other settings, for this one only">' + ICON.down + "</button></span>";
   h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + j.id + '" title="Everything about this result, on a page of its own">Details</a>');
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
-  if (j.sequence) h += '<button class="small" data-act="seq-again" title="Fill the sequence form with these parts">Reuse</button>';
-  else if (!up) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
+  if (j.status === "done" && !image && !up) h += '<button class="small" data-act="continue" title="Make a follow-up: a new part that starts on this video’s last frame. The result is a new video that plays both as one">Continue</button>';
+  if (j.sequence && j.continues) h += "";                      // a follow-up is made again from the video it follows
+  else if (j.sequence) h += '<button class="small" data-act="seq-again" title="Fill the sequence form with these parts">Reuse</button>';
+  if (!up && !j.sequence) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
   return h + "</div></div></div></div>";
 }
 
@@ -1639,7 +1684,16 @@ function setFeed(next) {
   try { localStorage.setItem("beast-feed", feed); } catch (_) {}
   document.querySelectorAll(".tabs button[data-feed]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.feed === feed)));
 }
-document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => { setFeed(b.dataset.feed); known = ""; refresh(); }; });
+// Hold the list as tall as it is and dim it while the next one is fetched.
+function feedBusy() { const box = $("jobs"); box.style.minHeight = box.offsetHeight + "px"; box.classList.add("busy"); }
+function feedReady() { const box = $("jobs"); box.classList.remove("busy"); box.style.minHeight = ""; }
+document.querySelectorAll(".tabs button[data-feed]").forEach((b) => { b.onclick = () => {
+  if (b.dataset.feed === feed) return;
+  feedBusy(); setFeed(b.dataset.feed);
+  // At once, from what is already here: the cards of the other kind go, the rest stay put.
+  if (feed) $("jobs").querySelectorAll(".job").forEach((n) => { if (n._job && n._job.kind !== feed) n.remove(); });
+  known = ""; refresh();
+}; });
 let typing = null;
 $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
 // The pager, above the results and below them: Newer, 1 … 4 [5] 6 … 12, Older. First, last and
@@ -1689,7 +1743,11 @@ function drawCard(old, j, psig) {
   if (old && old.dataset.state === state) { old._job = j; return old; }
   const t = document.createElement("div"); t.innerHTML = jobHtml(j);
   const node = t.firstChild; node.dataset.state = state; node._job = j;
-  if (old) { keepPlaying(old, node); old.replaceWith(node); }
+  if (old) {
+    const box = old.querySelector(".cont");                    // a follow-up being written goes with the card that is redrawn
+    if (box && node.querySelector('[data-act="continue"]')) node.querySelector(".actions").after(box);
+    keepPlaying(old, node); old.replaceWith(node);
+  }
   return node;
 }
 
@@ -1724,16 +1782,40 @@ function detailHtml(j) {
       "</td><td>" + (k.seconds_taken ? dur(k.seconds_taken) : "–") + "</td><td>" + (k.bytes ? mb(k.bytes) : "–") + "</td><td>" + ago(k.created) + '</td><td><button class="small" data-show="' + k.id + '">Show</button></td></tr>').join("") + "</tbody></table></div>" : '<div class="hint">None finished yet.</div>') + "</section>";
   return h;
 }
+// The follow-up box: what happens next, from a preset or typed, and for how long. Size, steps and
+// model are the video's own (the rig takes them from it), so the new part fits its last frame.
+function openCont(card) {
+  let box = card.querySelector(".cont");
+  if (box) { box.querySelector("textarea").focus(); return; }
+  const mine = presets.filter((x) => x.kind === "video"), secs = [...new Set([3, 5, 8, 10, 15, +prefs.video_seconds || 5])].sort((a, b) => a - b), id = card.dataset.id;
+  box = document.createElement("div"); box.className = "cont";
+  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + id + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
+    mine.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") + "</select></label>" +
+    '<label>Length <select data-cont-seconds id="cont-seconds-' + id + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
+    '<label>What happens next <textarea id="cont-words-' + id + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
+    '<div class="actions"><button class="small primary" data-act="cont-go">Generate follow-up</button><button class="small" data-act="cont-x">Cancel</button></div>' +
+    '<div class="msg bad" hidden></div>' +
+    '<div class="hint">It starts on this video’s last frame, at the same size and steps. The result is a new video, above this one, that plays this one and the follow-up as one. This one stays as it is.</div>';
+  card.querySelector(".actions").after(box);
+  box.querySelector("select[data-cont-preset]").onchange = (e) => {
+    const one = presets.find((x) => x.id === e.target.value); if (!one) return;
+    box.querySelector("textarea").value = one.params.prompt || "";
+    const sel = box.querySelector("select[data-cont-seconds]"), want = String(+one.params.seconds || "");
+    if ([...sel.options].some((o) => o.value === want)) sel.value = want;
+  };
+  box.querySelector("textarea").oninput = () => { const m = box.querySelector(".msg"); m.hidden = true; m.textContent = ""; };
+  box.querySelector("textarea").focus();
+}
 // A sequence's parts, in order: each plays on its own, and the sequence can be redone from any of them.
 function partsHtml(j) {
   const live = j.status === "queued" || j.status === "running", parts = j.parts || [], n = parts.length;
   const label = { queued: "Waiting", running: "Rendering", failed: "Failed", cancelled: "Stopped", held: "Not run" };
   return '<section class="panel wide"><h2>Parts</h2><div class="hint">Each part starts on the last frame of the part before it. Redo from a part to render it and every part after it again: the parts before it are kept, and the result is joined anew. Enhanced versions of what is rendered again are dropped.</div><div class="sparts">' +
     parts.map((p, i) => {
-      if (!p) return '<div class="sp"><div class="ph">Part ' + (i + 1) + " is gone</div></div>";
-      const k = i + 1, ready = !live && parts.slice(0, i).every((x) => x && x.status === "done");
+      if (!p) return '<div class="sp"><div class="ph">' + (j.continues && !i ? "The video this follows was deleted. This one still plays whole." : "Part " + (i + 1) + " is gone") + "</div></div>";
+      const k = i + 1, earlier = !!j.continues && i === 0, ready = !live && !earlier && parts.slice(0, i).every((x) => x && x.status === "done");
       return '<div class="sp"><div>' + (p.status === "done" ? '<video controls preload="metadata" playsinline src="' + esc(p.video) + '#t=0.1"></video>' : '<div class="ph">' + (label[p.status] || esc(p.status)) + "</div>") + "</div>" +
-        '<div class="line1"><b>Part ' + k + "</b>" + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
+        '<div class="line1"><b>Part ' + k + "</b>" + (earlier ? '<a class="plink" href="#/item/' + esc(p.id) + '" title="Open the video this follows">The video this follows</a>' : "") + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
         (p.preset_name ? '<span class="mtag" title="Filled from this preset">' + esc(p.preset_name) + "</span>" : "") + "</div>" +
         '<div class="when">' + (p.params.frames / 24).toFixed(1) + " s · seed " + p.params.seed + (p.seconds_taken ? " · took " + dur(p.seconds_taken) : "") + "</div>" +
         '<div class="prompt" id="sp-prompt-' + k + '">' + (p.params.prompt ? esc(p.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
@@ -1769,7 +1851,7 @@ async function refresh() {
   const mine = ++asked, page = here;
   let data;
   try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : ""))).json(); }
-  catch (e) { if (mine === asked) { dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
+  catch (e) { if (mine === asked) { feedReady(); dropReturn(); clearTimeout(timer); timer = setTimeout(refresh, 8000); } return; }   // a blip: ask again
   if (mine === asked && page !== here) { clearTimeout(timer); timer = setTimeout(refresh, 1500); return; }   // asked for a page since left: ask for this one
   if (mine !== asked) return;                                  // a newer question is already out
   const jobs = data.jobs || [], total = data.total == null ? jobs.length : data.total;
@@ -1784,6 +1866,7 @@ async function refresh() {
     const psig = presets.map((x) => x.id + x.kind + x.name).join();
     for (const j of jobs) {
       const old = have.get(j.id), node = drawCard(old, j, psig);
+      if (!old) { node.classList.add("enter"); node.addEventListener("animationend", () => node.classList.remove("enter"), { once: true }); }
       if (prev) { if (prev.nextSibling !== node) prev.after(node); } else if (box.firstChild !== node) box.prepend(node);
       have.delete(j.id); prev = node;
     }
@@ -1794,6 +1877,7 @@ async function refresh() {
       : "Nothing yet. Your clips and pictures appear here, newest first.") + "</div>";
     known = sig;
   }
+  feedReady();
   // The way to the archive from a feed, with how much is in it; and the way back from it.
   const al = $("archlink"), away = data.archived || 0;
   al.hidden = view === "preset" || view === "content" || view === "archive" || !away;
@@ -1855,6 +1939,25 @@ async function cardClick(e) {
     return;
   }
   if (act === "seq-again") { seqFrom(card._job); return; }
+  if (act === "continue") { openCont(card); return; }
+  if (act === "cont-x") { const box = card.querySelector(".cont"); if (box) box.remove(); const b = card.querySelector('[data-act="continue"]'); if (b) b.focus(); return; }
+  if (act === "cont-go") {
+    const box = card.querySelector(".cont"), say = (t) => { const m = box.querySelector(".msg"); m.textContent = t; m.hidden = !t; };
+    const words = box.querySelector("textarea").value, used = box.querySelector("select[data-cont-preset]").value;
+    if (!words.trim()) { say("Say what happens next."); box.querySelector("textarea").focus(); return; }
+    btn.disabled = true; say("");
+    const body = { prompt: words, seconds: +box.querySelector("select[data-cont-seconds]").value };
+    const one = presets.find((x) => x.id === used);
+    if (one) { body.preset = one.id; body.negative = one.params.negative || ""; }
+    else body.negative = prefs.video_negative || "";               // typed here: the negative prompt Settings starts every clip with
+    const why = await ask("api/jobs/" + id + "/continue", "POST", body);
+    if (why) { btn.disabled = false; return say(why); }
+    box.remove(); offset = 0; query = ""; $("q").value = ""; known = "";
+    if (view !== "create" && view !== "content") { go("#/content"); return; }   // the follow-up is a new result: show it where results are
+    if (feed === "image") setFeed("video");
+    await refresh(); window.scrollTo({ top: $("feed-title").getBoundingClientRect().top + scrollY - 80, behavior: "smooth" });
+    return;
+  }
   if (act === "vmenu") { openVerMenu(card, btn); return; }
   if (act === "enhance" || act === "estop" || act === "edel" || act === "edismiss") {
     const e = enh(card._job), kid = act === "estop" ? e.live : act === "edel" ? e.done : e.bad;
@@ -2028,13 +2131,17 @@ function route() {
   if (!seen) { try { history.replaceState({ k: here }, ""); } catch (_) {} }
   const back = seen ? places.get(seen) : null;
   returning = back && back.view === next ? back : null;
+  // Create and Enhance are two panes of one panel over the same results: going between them
+  // moves nothing, reloads nothing and keeps the place.
+  const maker = (v) => v === "create" || v === "enhance", soft = routed && maker(view) && maker(next) && view !== next;
+  const feedBefore = routed && (view === "create" || view === "content" || view === "archive" || view === "enhance");
   cameFrom = routed && next === "item" && view !== "item" ? view : next === "item" ? cameFrom : "";
   routed = true; view = next; openPreset = id; openItem = it ? it[1] : ""; itemSig = "";
   closeEnhPop(false);
   const feedView = view === "create" || view === "preset" || view === "content" || view === "archive" || view === "enhance";
   $("work").classList.toggle("solo", view === "content" || view === "archive");
   $("work").hidden = !feedView; $("catalog").hidden = view !== "catalog"; $("metrics").hidden = view !== "metrics"; $("settings").hidden = view !== "settings"; $("item").hidden = view !== "item";
-  $("create-panel").hidden = view !== "create"; $("preset-panel").hidden = view !== "preset"; $("enhance-panel").hidden = view !== "enhance";
+  $("create-panel").hidden = !maker(view); $("preset-panel").hidden = view !== "preset"; syncMaker();
   const at = view === "preset" ? "catalog" : view === "item" || view === "archive" ? "content" : view === "enhance" ? "create" : view;
   document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === at) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("lib-tabs").hidden = view !== "content" && view !== "archive";
@@ -2042,12 +2149,18 @@ function route() {
   closeRig();
   if (returning && view !== "preset" && (returning.feed === "" || returning.feed === "video" || returning.feed === "image") && returning.feed !== feed) setFeed(returning.feed);
   $("feed-tabs").hidden = view === "preset"; pdVer = returning ? Math.max(0, Math.floor(+returning.pdVer) || 0) : 0; pdFull = null; feedTitle();
+  if (!soft) {
   offset = returning ? Math.max(0, Math.floor(+returning.offset) || 0) : 0; query = returning && typeof returning.query === "string" ? returning.query : ""; $("q").value = query; known = "";
   // Hold the page as tall as it was, so it can stand where it was left while the results come.
   document.body.style.minHeight = returning && +returning.tall > 0 ? +returning.tall + "px" : ""; window.scrollTo(0, returning ? +returning.y || 0 : 0);
+  }
   if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); const mine = here; if (presets.length) settle(); loadPresets().then(() => { if (here !== mine) return; showCatalog(); settle(); }); }
-  if (feedView) { $("jobs").innerHTML = ""; refresh(); }
+  // A feed that follows a feed keeps its cards, dimmed, until the new ones are in: the ones
+  // that stay do not blink, and the page does not collapse and grow again.
+  if (feedView && soft) refresh();
+  else if (feedView && feedBefore && !returning && view !== "preset") { feedBusy(); refresh(); }
+  else if (feedView) { $("jobs").innerHTML = ""; refresh(); }
   if (view === "item") { $("item-card").innerHTML = ""; $("item-more").innerHTML = ""; loadItem(); loadPresets(); }
   else brand();
   if (view === "enhance") showEnhNew();
@@ -2358,7 +2471,7 @@ function showStats() {
 }
 setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
 
-// -- beast-enhance (#/enhance): a picture of your own, every setting, one button --
+// -- beast-diffusion (#/enhance): a picture of your own, every setting, one button --
 let enhPick = null, newDirty = false;                         // { file, url, w, h }; whether the page's own settings were touched
 function enhErr(text) { $("enh-error").textContent = text || ""; $("enh-error").hidden = !text; }
 function setEnhPicture(file) {

@@ -1,4 +1,4 @@
-"""beast-image: turn a job's parameters into a ComfyUI workflow (API format).
+"""beast-diffusion: turn a job's parameters into a ComfyUI workflow (API format).
 
 The model is Qwen-Image 2.1 (ChatR Labs' Uncensored Omni is that model with an
 adapter merged in): one denoiser for text-to-image and for editing from

@@ -1,4 +1,4 @@
-"""beast-video (agents/video_server.py, agents/video/workflow.py).
+"""beast-diffusion (agents/video_server.py, agents/video/workflow.py).
 
 The engine is a stand-in: nothing here needs a GPU, ComfyUI or the network.
 """
@@ -311,7 +311,7 @@ def test_a_job_cut_off_by_a_restart_is_marked_failed(tmp_path, monkeypatch):
 def test_the_page_is_served_with_a_policy_and_no_outside_hosts(svc):
     client, _ = svc()
     r = client.get("/")
-    assert r.status_code == 200 and "beast-video" in r.text
+    assert r.status_code == 200 and "beast-diffusion" in r.text
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "http://" not in r.text and "https://" not in r.text      # works offline, on the tailnet
     cfg = client.get("/api/config").json()
@@ -414,7 +414,7 @@ def test_the_launcher_points_the_service_at_the_engines_real_folders():
     assert '--output-directory "$BEAST_VIDEO_DIR/engine-output"' in sh
 
 
-# ── beast-image: the second mode ─────────────────────────────────────────────
+# ── beast-diffusion: the second mode ─────────────────────────────────────────────
 
 def test_image_defaults_follow_the_models_own_settings_and_turbo():
     p = im.clean_params({"prompt": " a mug "})
@@ -562,7 +562,7 @@ def test_a_finished_picture_can_start_the_next_job(svc):
     assert out.status_code == 200 and out.headers["content-type"] == "image/png"
     # the edit: the result goes back in as the reference
     b = client.post("/api/jobs", data={"params": json.dumps({"kind": "image", "prompt": "make it green"})},
-                    files={"first": ("beast-image.png", PNG, "image/png")})
+                    files={"first": ("beast-diffusion.png", PNG, "image/png")})
     b = _wait(client, b.json()["id"], {"done"})
     assert b["has_first"] and "ref1" in engine.graphs[-1]
     ref = client.get(f"/files/{b['id']}/first")
@@ -1580,7 +1580,7 @@ def test_a_picture_of_your_own_is_enhanced_like_any_result(svc, tmp_path):
 
 def test_the_page_has_an_enhance_page_for_a_picture_of_your_own():
     page = (REPO / "agents" / "video" / "page.html").read_text()
-    for part in ('data-go="#/enhance"', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
+    for part in ('data-enh', 'function pickTab(', 'id="enhance-panel"', 'id="drop-enh"', 'id="file-enh"', '"api/enhance"', 'id="enh-go"'):
         assert part in page, part
 
 
@@ -2353,3 +2353,250 @@ def test_enhancing_a_sequence_respects_the_queue_and_a_waiting_enhancement_block
         assert _post(client, {"prompt": "filler", "seconds": 3}).status_code == 201
     r = client.post(f"/api/jobs/{seq['id']}/enhance")
     assert r.status_code == 429 and len([j for j in store.all() if j.get("enhances") and j["status"] == "queued"]) == 0
+
+
+# -- a follow-up: a new part on the end of a finished video -----------------------
+
+def _follow(client, jid, **body):
+    return client.post(f"/api/jobs/{jid}/continue", json=dict({"prompt": "what happens next", "seconds": 3}, **body))
+
+
+def test_a_finished_clip_is_followed_by_a_new_part_and_both_play_as_one(svc, tmp_path, monkeypatch):
+    client, engine = svc()
+    joined = _joiner(client)
+    cut = []
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": (cut.append(Path(clip).parent.name), Path(dest).write_bytes(PNG)))
+    made = client.post("/api/presets", json={"name": "Leaves", "kind": "video", "params": {"prompt": "the boat leaves"}}).json()
+    src = _post(client, {"prompt": "a harbour at dawn", "seconds": 5, "width": 960, "height": 544, "steps": 30}).json()
+    assert _follow(client, src["id"]).status_code == 409                 # not finished yet
+    _wait(client, src["id"], {"done"})
+    for bad, code in (({"prompt": ""}, 400), ({"seconds": 99}, 400), ({"seed": "x"}, 400)):
+        assert _follow(client, src["id"], **bad).status_code == code
+    assert client.post(f"/api/jobs/{src['id']}/continue", json=[]).status_code == 400
+    r = _follow(client, src["id"], prompt="the boat leaves", preset=made["id"])
+    assert r.status_code == 201, r.text
+    new = r.json()
+    assert new["continues"] == src["id"] and new["sequence"] == 2 and new["id"] != src["id"]
+    assert [p["id"] for p in new["parts"]][0] == src["id"] and new["parts"][1]["part"] == 2
+    # the new part fits the video's last frame: its size, steps and model are the video's
+    assert (new["params"]["width"], new["params"]["height"], new["params"]["steps"]) == (960, 544, 30)
+    assert new["params"]["frames"] == 124 + 73 - 1 and new["params"]["prompt"] == "a harbour at dawn\n\nthe boat leaves"
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 409    # not while its follow-up is being made
+    done = _wait(client, new["id"], {"done", "failed"})
+    assert done["status"] == "done" and done["video"] == f"files/{new['id']}/clip.mp4"
+    part = done["parts"][1]
+    assert part["preset_name"] == "Leaves" and part["params"]["prompt"] == "the boat leaves"
+    # it started on the video's last frame (cut from the clip: a clip made on its own saved none), and the two were joined
+    g = engine.graphs[-1]
+    assert cut == [src["id"]] and g["first"]["inputs"]["image"] == f"beast-video-{part['id']}-first.png"
+    assert g["cond"]["inputs"]["width"] == 960 and "tail" in g and joined == [[src["id"], part["id"]]]
+    # the video it follows is as it was, a result of its own; the follow-up is a new one, above it
+    feed = client.get("/api/jobs").json()
+    assert [j["id"] for j in feed["jobs"]] == [new["id"], src["id"]] and feed["counts"]["video"] == 2
+    assert "sequence" not in client.get(f"/api/jobs/{src['id']}").json() or not client.get(f"/api/jobs/{src['id']}").json().get("sequence")
+    assert (tmp_path / "jobs" / src["id"] / "clip.mp4").is_file()
+    # a follow-up of the follow-up: joined from the three clips themselves, starting on the saved last frame
+    third = _follow(client, new["id"], prompt="open sea").json()
+    again = _wait(client, third["id"], {"done", "failed"})
+    assert again["status"] == "done" and again["continues"] == new["id"] and cut == [src["id"]]
+    assert joined[-1] == [src["id"], part["id"], again["parts"][1]["id"]]
+    assert again["params"]["frames"] == 124 + 73 + 73 - 2
+    # redo: only its own part, never the video it follows
+    assert client.post(f"/api/jobs/{third['id']}/redo", json={"from": 1}).status_code == 400
+    assert client.post(f"/api/jobs/{third['id']}/redo", json={"from": 2, "prompt": "open sea, at dusk"}).status_code == 200
+    redone = _wait(client, third["id"], {"done", "failed"})
+    assert redone["status"] == "done" and redone["parts"][0]["id"] == new["id"] and "at dusk" in redone["params"]["prompt"]
+    # deleting a follow-up takes its own part and leaves what it follows; deleting what it follows leaves the follow-up playing
+    assert client.delete(f"/api/jobs/{third['id']}").status_code == 200
+    store = client.app.state.store
+    assert store.load(redone["parts"][1]["id"]) is None and store.load(new["id"]) and store.load(src["id"])
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    left = client.get(f"/api/jobs/{new['id']}").json()
+    assert left["status"] == "done" and left["parts"][0] is None and (tmp_path / "jobs" / new["id"] / "clip.mp4").is_file()
+    assert client.post(f"/api/jobs/{new['id']}/redo", json={"from": 2}).status_code == 409
+    assert client.get("/api/stats").status_code == 200
+
+
+def test_only_a_finished_video_of_its_own_can_be_followed(svc, monkeypatch):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": Path(dest).write_bytes(PNG))
+    pic = _post(client, {"kind": "image", "prompt": "a mug"}).json()
+    _wait(client, pic["id"], {"done"})
+    assert _follow(client, pic["id"]).status_code == 400
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    done = _wait(client, seq["id"], {"done"})
+    assert _follow(client, done["parts"][0]["id"]).status_code == 400    # a part: follow its sequence
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, kid["id"], {"done"})
+    assert _follow(client, kid["id"]).status_code == 400                 # an enhanced version: follow the original
+    assert client.post("/api/jobs/20261129-000000-ffffff/continue", json={"prompt": "x"}).status_code == 404
+    # a sequence is followed from its last part's own saved frame, and the follow-up is enhanced clip by clip
+    new = _follow(client, seq["id"]).json()
+    whole = _wait(client, new["id"], {"done", "failed"})
+    assert whole["status"] == "done"
+    names = dict((up, src) for src, up in engine.uploaded)
+    assert names[engine.graphs[-1]["first"]["inputs"]["image"]] == "tail.png"
+    before = len(engine.graphs)
+    e = client.post(f"/api/jobs/{new['id']}/enhance")
+    assert e.status_code == 201 and e.json()["sequence"] == 3
+    assert _wait(client, e.json()["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == before + 1                              # the two shared clips were enhanced already
+    # removing the follow-up's enhanced version leaves the clips the sequence's own still shows
+    store = client.app.state.store
+    shared = store.load(kid["id"])["sequence"]["parts"]
+    assert client.delete(f"/api/jobs/{e.json()['id']}").status_code == 200
+    assert all(store.load(k) for k in shared) and store.load(kid["id"])
+
+
+def test_a_record_that_lists_itself_does_not_send_the_join_round(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    store = vs.Store(vs.Settings().jobs)
+    a, b = "20261129-000000-aaaaaa", "20261129-000001-aaaaaa"
+    store.save({"id": a, "kind": "video", "status": "done", "params": {}, "created": 0.0, "sequence": {"parts": [b, a]}})
+    store.save({"id": b, "kind": "video", "status": "done", "params": {}, "created": 1.0, "sequence": {"parts": [a]}})
+    assert len(store.leaves(a)) < 10 and store.leaves("20261129-999999-aaaaaa") == ["20261129-999999-aaaaaa"]
+
+
+def test_the_page_offers_a_follow_up_on_a_finished_video():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-act="continue"', "function openCont(", '"/continue"', 'data-act="cont-go"', "Follows an earlier video",
+                 "The video this follows"):
+        assert part in page, part
+
+
+def test_what_to_make_is_one_row_of_tabs_over_one_panel():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    # one tablist for Video, Image, Sequence and Enhance: going to Enhance does not swap in another row without Sequence
+    assert page.count('aria-label="What to make"') == 1 and "data-leave" not in page
+    row = page[page.index('aria-label="What to make"'):page.index("</span>", page.index('aria-label="What to make"'))]
+    assert [w for w in ("Video", "Image", "Sequence", "Enhance") if ">" + w + "<" in row] == ["Video", "Image", "Sequence", "Enhance"]
+    # the enhance pane lives inside the same panel as the forms
+    panel = page[page.index('id="create-panel"'):page.index('<div class="feedhead">')]
+    assert 'id="form"' in panel and 'id="seq-form"' in panel and 'id="enhance-panel"' in panel
+    for part in ("function syncMaker(", "function morph(", "function feedBusy(", "prefers-reduced-motion: reduce",
+                 "const maker = (v) =>", "if (feedView && soft) refresh();"):
+        assert part in page, part
+
+
+# -- follow-ups: what an adversarial review found (2026-11-29) --------------------
+
+def _cut(monkeypatch):
+    cut = []
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": (cut.append(Path(clip).parent.name), Path(dest).write_bytes(PNG)))
+    return cut
+
+
+def test_a_clips_own_enhanced_versions_are_never_a_follow_ups_to_delete(svc, monkeypatch):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    _cut(monkeypatch)
+    store = client.app.state.store
+    src = _post(client, {"prompt": "a harbour", "seconds": 3}).json()
+    _wait(client, src["id"], {"done"})
+    own = client.post(f"/api/jobs/{src['id']}/enhance").json()
+    _wait(client, own["id"], {"done"})
+    new = _follow(client, src["id"]).json()
+    _wait(client, new["id"], {"done"})
+    before = len(engine.graphs)
+    e = client.post(f"/api/jobs/{new['id']}/enhance").json()
+    # while it is made, the clip's own card shows no enhancement of its own under way, and can still be enhanced
+    assert [k["id"] for k in client.get(f"/api/jobs/{src['id']}").json()["enhanced"]] == [own["id"]]
+    _wait(client, e["id"], {"done"})
+    kids = store.load(e["id"])["sequence"]["parts"]
+    assert len(engine.graphs) == before + 2 and own["id"] not in kids    # the clip's own version is not borrowed
+    assert all(store.load(k)["for_seq"] == e["id"] for k in kids)
+    assert [k["id"] for k in client.get(f"/api/jobs/{src['id']}").json()["enhanced"]] == [own["id"]]
+    # made another way: what the first way made for the follow-up is swept, the clip's own version is not
+    other = client.post(f"/api/jobs/{new['id']}/enhance", json={"enhance_strength": 0.8}).json()
+    _wait(client, other["id"], {"done"})
+    assert client.delete(f"/api/jobs/{e['id']}").status_code == 200
+    assert store.load(own["id"]) and not any(store.load(k) for k in kids)
+    assert client.delete(f"/api/jobs/{other['id']}").status_code == 200
+    assert client.delete(f"/api/jobs/{new['id']}").status_code == 200
+    assert store.load(own["id"]) and store.load(src["id"])
+    assert [j["id"] for j in store.all() if j.get("enhances")] == [own["id"]]
+
+
+def test_a_follow_up_is_never_rendered_for_a_join_that_cannot_be_made(svc, monkeypatch, tmp_path):
+    client, engine = svc()
+    joined = _joiner(client)
+    cut = _cut(monkeypatch)
+    store, worker = client.app.state.store, client.app.state.worker
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    _wait(client, seq["id"], {"done"})
+    first = _follow(client, seq["id"]).json()
+    _wait(client, first["id"], {"done"})
+    worker.stopping = True
+    time.sleep(2.5)                                     # hold the queue
+    second = _follow(client, first["id"]).json()
+    # nothing a waiting follow-up is built on can be deleted or made again under it, however far back
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 409
+    assert client.delete(f"/api/jobs/{first['id']}").status_code == 409
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 409
+    # stopping the follow-up stops its own part and nothing it follows
+    assert client.post(f"/api/jobs/{second['id']}/cancel").status_code == 200
+    assert store.load(seq["id"])["status"] == "done" and store.load(first["id"])["status"] == "done"
+    assert client.delete(f"/api/jobs/{second['id']}").status_code == 200
+    worker.stopping = False
+    worker.wake.set()
+    threading.Thread(target=worker.run, daemon=True).start() if not worker.is_alive() else None
+    # the video it follows is made again: the follow-up keeps its own file, and is one clip from now on
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 200
+    _wait(client, seq["id"], {"done"})
+    assert store.leaves(first["id"]) == [first["id"]]
+    again = _follow(client, first["id"]).json()
+    done = _wait(client, again["id"], {"done", "failed"})
+    assert done["status"] == "done" and joined[-1] == [first["id"], done["parts"][1]["id"]]
+    assert cut == [] or cut[-1] != seq["id"]            # it started on the follow-up's own last frame
+    r = client.post(f"/api/jobs/{first['id']}/enhance")
+    assert r.status_code in (409, 503) and (r.status_code == 503 or "taken apart" in r.json()["detail"])
+    # deleted altogether: a follow-up of the follow-up still joins, from the follow-up's own file
+    assert client.delete(f"/api/jobs/{again['id']}").status_code == 200
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 200
+    last = _follow(client, first["id"]).json()
+    done = _wait(client, last["id"], {"done", "failed"})
+    assert done["status"] == "done" and joined[-1] == [first["id"], done["parts"][1]["id"]] and cut[-1] == first["id"]
+    assert done["seconds_taken"] < 60                   # its own part and the join, not the earlier video's hours
+
+
+def test_what_can_be_followed_and_how_is_checked_before_anything_is_queued(svc, monkeypatch):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    _cut(monkeypatch)
+    store = client.app.state.store
+    made = client.post("/api/presets", json={"name": "P", "kind": "video", "params": {"prompt": "its own words"}}).json()
+    src = _post(client, {"prompt": "a", "seconds": 3, "model": "s3.safetensors", "width": 960, "height": 544}).json()
+    _wait(client, src["id"], {"done"})
+    kid = client.post(f"/api/jobs/{src['id']}/enhance").json()
+    _wait(client, kid["id"], {"done"})
+    assert "enhanced version" in _follow(client, kid["id"]).json()["detail"]
+    pic = _post(client, {"kind": "image", "prompt": "a mug"}).json()
+    _wait(client, pic["id"], {"done"})
+    assert "only a video" in _follow(client, pic["id"]).json()["detail"]
+    assert client.put(f"/api/jobs/{src['id']}/archive", json={"archived": True}).status_code == 200
+    assert _follow(client, src["id"]).status_code == 409
+    client.put(f"/api/jobs/{src['id']}/archive", json={"archived": False})
+    # a record that does not say its length cannot be followed
+    odd = store.load(src["id"])
+    frames = odd["params"].pop("frames")
+    store.save(odd)
+    assert _follow(client, src["id"]).status_code == 400
+    odd["params"]["frames"] = frames
+    store.save(odd)
+    # the model and size are the video's; a preset is named only while the words are its own; the seed is drawn
+    new = _follow(client, src["id"], prompt="other words", preset=made["id"]).json()
+    part = store.load(new["parts"][1]["id"])
+    assert (part["params"]["model"], part["params"]["width"], part["params"]["seconds"]) == ("s3.safetensors", 960, 3.0)
+    assert "preset" not in part and part["params"]["seed"] >= 0 and new["clips"] == 2
+    _wait(client, new["id"], {"done"})
+    assert _follow(client, src["id"], seconds=None).json()["parts"][1]["params"]["seconds"] == 5.0
+    # the queue's ceiling
+    client.app.state.worker.stopping = True
+    time.sleep(2.5)
+    while sum(1 for j in store.all() if j["status"] == "queued" and not vs.is_sequence(j)) < vs.MAX_QUEUED:
+        assert _follow(client, src["id"]).status_code == 201
+    assert _follow(client, src["id"]).status_code == 429

@@ -1,4 +1,4 @@
-"""beast-video: a sequence, clips chained past the model's 15 seconds.
+"""beast-diffusion: a sequence, clips chained past the model's 15 seconds.
 
 Sulphur-3 renders at most 15 seconds, and its node takes one first frame and
 one last frame, nothing more. A sequence is therefore a list of parts: each
@@ -19,7 +19,7 @@ Three things keep the seams quiet:
   overlapped: picture and sound stay the same length.
 
 What a single frame cannot carry is motion: the next part knows what the
-scene looks like, not how fast it was moving. docs/BEAST_VIDEO.md says more.
+scene looks like, not how fast it was moving. docs/BEAST_DIFFUSION.md says more.
 
 The functions that plan are pure; `probe`, `join` and `last_frame` run ffmpeg.
 """

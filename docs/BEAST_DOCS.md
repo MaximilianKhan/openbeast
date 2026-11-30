@@ -228,7 +228,7 @@ adapters can read what the site serves.
 | OpenCode (`opencode.ai/docs`) | **added** `opencode` | the front end; went to v2 since the models' training. Serves `<page>.md`; MIT |
 | llama.cpp | **added** `llama-cpp` | the rig's engine. No docs site: the repository's markdown (the server README is the flag and endpoint reference), read from GitHub's raw host with ETags; MIT |
 | vLLM (`docs.vllm.ai`) | **added** `vllm` | an engine on the Sparks. HTML with a sitemap; the 2,458-page generated API reference is left out; Apache 2.0 |
-| ComfyUI (`docs.comfy.org`) | **added** `comfyui` | beast-video's engine; `agents/video/workflow.py` wires its built-in nodes. Serves `<page>.md`; GPLv3 |
+| ComfyUI (`docs.comfy.org`) | **added** `comfyui` | beast-diffusion's engine; `agents/video/workflow.py` wires its built-in nodes. Serves `<page>.md`; GPLv3 |
 | FastAPI | **added** `fastapi` | the tool, artifact and video servers are written in it. HTML with a sitemap, English sections only; MIT |
 | Open WebUI (`docs.openwebui.com`) | **added** `open-webui` | a front end. HTML with a sitemap. The docs repository states no licence: private reference only |
 | Model Context Protocol | **added** `mcp` | the tool server speaks it. Serves `<page>.md`; superseded revisions and the draft are left out; Apache 2.0 / MIT |

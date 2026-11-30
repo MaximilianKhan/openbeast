@@ -1,4 +1,4 @@
-"""beast-video: turn a job's parameters into a ComfyUI workflow (API format).
+"""beast-diffusion: turn a job's parameters into a ComfyUI workflow (API format).
 
 The model is MiniMax H3 (Sulphur-3 is a fine-tune of it): one denoiser that
 produces video and a stereo sound track together, a Qwen3-VL text encoder and

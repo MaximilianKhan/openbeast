@@ -430,7 +430,7 @@ strip_selectors = ["a.headerlink"]
 license = "vLLM docs: Apache 2.0 (vllm-project/vllm). Attribute the vLLM project."
 robots_note = "docs.vllm.ai/robots.txt on 2026-11-29: * with an empty Disallow (everything allowed); no Crawl-delay"
 
-# docs.comfy.org (ComfyUI is beast-video's engine) serves each page as
+# docs.comfy.org (ComfyUI is beast-diffusion's engine) serves each page as
 # markdown at <page>.md. The sitemap has 10,628 URLs; four translations
 # (/ja/, /zh/, /es/, /ko/) and the partner-API catalog are out of scope.
 # What is in: the server and custom-node development guides, the built-in
