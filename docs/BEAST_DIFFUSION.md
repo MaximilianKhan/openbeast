@@ -164,7 +164,8 @@ marks it as a favorite; a second click takes the star off. A favorite stays
 where it is, in every feed, and also shows on the Favorites tab at the top of
 Content, which says how many there are. That page is for looking closely: one
 result to a row, the clip or picture large, its prompts in full instead of
-cut to four lines, and when it was starred. The latest starred comes first,
+cut to four lines (on a desk; a phone shows the same card as every feed),
+and when it was starred. The latest starred comes first,
 not the newest made. The All / Videos / Images tabs, the search and the pager
 work there as in any feed. The star belongs to the result: its enhanced
 versions and a sequence's parts go with it, and neither can be starred on
@@ -322,7 +323,7 @@ thumb:
 | The header | The name, the bytes on disk, and the card's temperature and free memory; a tap opens the rig's panel |
 | Choosing a picture | Tap a picture box: the phone opens its own sheet with the photo library, the camera and Files. An iPhone hands a HEIC photo over as JPEG |
 | Large photos | A JPEG or WebP over 3 MB and wider or taller than 3072 pixels is scaled to 3072 on its long side in the browser before it is sent, on any device. The models take far less, and the upload is quicker. PNG and GIF go as they are |
-| A result | **Share** opens the phone's share sheet (save to Photos, AirDrop, Messages). A long prompt is cut at five lines; tap it to open it |
+| A result | **Share** opens the phone's share sheet (save to Photos, AirDrop, Messages). In a feed a prompt is cut at two lines and a negative prompt at one, so a long one does not fill the screen (six and three on a result's own page); tap either to open it. The star, the box and the bin keep their own room at the card's corner, and while Delete asks once more it stands there alone. The pager under the list goes to the top of the next page. On show, Favorites and Archive are three equal tabs under the title, so the head of the page is the same on all three |
 | The catalog | The presets come first; **New preset** opens on a tap |
 | Typing | Fields are 16 px, so Safari does not zoom the page when one is focused. Controls are at least 36 px tall, most 44 |
 

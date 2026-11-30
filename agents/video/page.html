@@ -207,7 +207,7 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .job .actions button.small:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 /* A card's own tools, at its corner: put away, or delete. Icons, quiet until wanted. */
 .meta { position: relative; }
-.meta .line1 { padding-right: 72px; min-height: 28px; }
+.meta .line1 { padding-right: 106px; min-height: 28px; }       /* three tools: star, archive, delete */
 .tools { position: absolute; top: -5px; right: -6px; display: flex; gap: 2px; }
 .tool { width: 32px; height: 32px; padding: 0; border: 0; background: transparent; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
 .tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -219,6 +219,8 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 @keyframes starpop { 40% { transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) { .tool.star.pop svg { animation: none; } }
 .tool.sure { width: auto; padding: 0 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* While Delete asks once more, it stands alone: the question takes the tools' own room and never spreads over the labels beside them. */
+.tools:has(.tool.sure) .tool:not(.sure) { display: none; }
 .ebadge { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 9px; white-space: nowrap; background: var(--accent); color: var(--accent-fg); }
 /* The card, redrawn: one calm column of facts, two tiers of actions. */
 .job { border-radius: 14px; }
@@ -466,8 +468,8 @@ body { padding-bottom: 72px; }
 .eline button { flex: none; border-radius: 99px; padding: 3px 12px; font-size: 12.5px; }
 /* Favorites: the feed alone, one result to a row, with everything about it in full. */
 #work.solo.detail #jobs { grid-template-columns: minmax(0, 1fr); }
-#work.solo.detail .job .prompt { display: block; cursor: text; }
 @media (min-width: 900px) {
+  #work.solo.detail .job .prompt { display: block; cursor: text; }
   #work.solo.detail .job { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto; gap: 22px; }
 }
 /* The content page: the feed alone, as a gallery. Each card stands upright, picture over words. */
@@ -561,8 +563,11 @@ html { -webkit-text-size-adjust: 100%; }
   .prow button { flex: 1 1 auto; } .prow #preset-del { flex: 0 0 auto; }
   .job { padding: 12px; gap: 12px; border-radius: 14px; }
   .tool { width: 40px; height: 40px; min-height: 40px; } .tool svg { width: 20px; height: 20px; } .tool.sure { min-height: 40px; font-size: 13px; }
-  .tools { top: -8px; right: -6px; } .meta .line1 { padding-right: 88px; min-height: 30px; }
+  .tools { top: -8px; right: -6px; } .meta .line1 { padding-right: 130px; min-height: 30px; }
   .archlink { padding: 8px 0; font-size: 14px; }
+  .feedhead { flex-direction: column; align-items: stretch; gap: 10px; }
+  .feedhead #lib-tabs { display: flex; width: 100%; } .feedhead #lib-tabs[hidden] { display: none; }
+  .feedhead #lib-tabs button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 9px 6px; min-height: 40px; }
   .vpick { min-height: 36px; padding: 4px 12px 4px 14px; font-size: 13.5px; }
   .vmenu { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 70vh; border-radius: 18px 18px 0 0; border-bottom: 0; padding: 8px 8px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -14px 40px rgba(0, 0, 0, .35); }
   .vrow .vgo { padding: 11px 10px; min-height: 48px; } .vrow .vgo b { font-size: 15px; } .vrow .vgo span { font-size: 13px; }
@@ -573,7 +578,9 @@ html { -webkit-text-size-adjust: 100%; }
   .pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 86vh; border-radius: 18px 18px 0 0; border-bottom: 0; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); }
   .pop-foot { bottom: calc(-14px - env(safe-area-inset-bottom)); padding-bottom: calc(6px + env(safe-area-inset-bottom)); } .pop-foot .primary { flex: 1 1 auto; }
   .enhform input[type=range] { min-height: 34px; }
-  .job .prompt { -webkit-line-clamp: 5; } .job .prompt.neg { font-size: 14px; }
+  /* In a feed a long prompt would be most of the screen: two lines, and one of the negative. A tap opens either. */
+  .job .prompt { -webkit-line-clamp: 2; } .job .prompt.neg { font-size: 14px; -webkit-line-clamp: 1; }
+  #item .job .prompt { -webkit-line-clamp: 6; } #item .job .prompt.neg { -webkit-line-clamp: 3; }
   .act-main a.btn, .act-main button.small { padding: 9px 18px !important; font-size: 14.5px !important; min-height: 42px; flex: 1 1 auto; justify-content: center; text-align: center; }
   .act-more { margin: 0 -6px; gap: 0 2px; }
   .job .actions .act-more button.small { min-height: 40px; padding: 8px 10px; font-size: 14px; }
@@ -587,7 +594,7 @@ html { -webkit-text-size-adjust: 100%; }
   button { white-space: nowrap; }
   /* A long prompt is cut at five lines; a tap opens it. No box that scrolls inside the page. */
   .prompt { max-height: none; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; font-size: 15px; }
-  .prompt.open { display: block; }
+  .prompt.open, .job .prompt.open, #item .job .prompt.open { display: block; -webkit-line-clamp: unset; }
   .pager { margin-top: 22px; } .pager.top { justify-content: center; }
   .pager button { min-width: 44px; }
   .pcard .foot button { min-height: 40px; padding: 6px 20px; }
@@ -1757,7 +1764,14 @@ let typing = null;
 $("q").oninput = () => { clearTimeout(typing); typing = setTimeout(() => { query = $("q").value.trim(); offset = 0; known = ""; refresh(); }, 250); };
 // The pager, above the results and below them: Newer, 1 … 4 [5] 6 … 12, Older. First, last and
 // the pages around the current one; a narrow screen drops the second and the one before last.
-function turnTo(n, scroll) { offset = Math.max(0, (n - 1) * PAGE); known = ""; const done = refresh(); if (scroll) done.then(() => $("feed-title").scrollIntoView({ behavior: "smooth" })); }
+// Turning the page from the pager under the list goes to the top of the list: at once, so the
+// tap is answered, and again when the new cards are in, since they change the page's height.
+function turnTo(n, scroll) {
+  offset = Math.max(0, (n - 1) * PAGE); known = "";
+  const up = () => { if (scroll) window.scrollTo({ top: Math.max(0, $("feed-title").getBoundingClientRect().top + window.scrollY - document.querySelector("header.top").offsetHeight - 12), behavior: "auto" }); };
+  up(); if (scroll) feedBusy();
+  refresh().then(up);
+}
 $("pages").onclick = $("pages-top").onclick = (e) => { const b = e.target.closest("button[data-page]"); if (b && !b.disabled) turnTo(+b.dataset.page, e.currentTarget.id === "pages"); };
 function showPager(total, shown) {
   const pages = Math.ceil(total / PAGE), now = Math.floor(offset / PAGE) + 1;
