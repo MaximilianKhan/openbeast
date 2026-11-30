@@ -1488,7 +1488,7 @@ function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind =
 // base may be the one that is missing; the arrow beside Enhance then still offers the other.)
 function canEnhance(j) {
   const st = cfg && cfg.enhance, kind = j.kind === "image" ? "image" : "video";
-  if (!st || j.sequence) return false;                         // a sequence is too long for one pass of the enhancer
+  if (!st) return false;                                       // a sequence is enhanced part by part: the rig does that
   if (!st.bases) return !!(st[kind] && st[kind].ready);
   return Object.values(st.bases).some((b) => (typeof b === "object" ? b[kind] : b));
 }
