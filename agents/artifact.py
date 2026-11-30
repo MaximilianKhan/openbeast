@@ -1573,6 +1573,22 @@ def _index_put(conn, name: str, page=None) -> None:
                              "ok": False}, None)
 
 
+def _index_heal(root: str, exc) -> bool:
+    """Throw the index away when `exc` says its file is damaged. True when
+    it did.
+
+    The index is a cache, and connect() already deleted a file that was not
+    a database at all. One with a valid header and damaged pages opened
+    fine, failed on whichever query met the damage, and stayed: search fell
+    back to "metadata" for good, and `reindex` — the documented repair —
+    failed with the same error (second review, 2026-11-29). Whoever sees
+    the damage now removes the file; the next listing rebuilds it."""
+    if not _index.is_corrupt(exc):
+        return False
+    _index.wipe(root)
+    return True
+
+
 def _index_sync(aid: str, page=None) -> None:
     """Rule 1: called by every mutator, under the artifact's lock. Never
     raises — the store is the truth and it has already been written."""
@@ -1588,7 +1604,8 @@ def _index_sync(aid: str, page=None) -> None:
             _index_put(conn, aid, page)
         finally:
             conn.close()
-    except Exception:
+    except Exception as e:
+        _index_heal(root, e)
         _mark_dirty(root)
 
 
@@ -1717,9 +1734,10 @@ def _index_conn():
             conn.close()
             return None
         return conn
-    except Exception:
+    except Exception as e:
         with contextlib.suppress(Exception):
             conn.close()
+        _index_heal(root, e)
         return None
 
 
@@ -1734,25 +1752,43 @@ def reindex(*, full=False) -> dict:
                             "(OPENBEAST_ARTIFACT_INDEX=off)")
     root = store_root()
     t0 = time.monotonic()
-    try:
-        conn = _index.connect(root, timeout=30.0)
-    except _index.IndexUnavailable as e:
-        raise ArtifactError(f"cannot open the artifact index: {e}")
-    try:
-        with _reconcile_lock(root, wait=_REINDEX_WAIT_S) as mine:
-            if not mine:
-                raise ArtifactError(
-                    "another process is rebuilding the index; try again")
-            stats = _reconcile(conn, root, full=full)
-        stats["artifacts"] = _index.count(conn)
-        stats["engine"] = "fts5" if _index.has_fts(conn) \
-            and _index.fts5_available() else "scan"
-    except ArtifactError:
-        raise
-    except Exception as e:
-        raise ArtifactError(f"reindex failed: {e}")
-    finally:
-        conn.close()
+    for attempt in (1, 2):
+        try:
+            conn = _index.connect(root, timeout=30.0)
+        except _index.IndexUnavailable as e:
+            if attempt == 1:
+                continue            # connect() removed a damaged file
+            raise ArtifactError(f"cannot open the artifact index: {e}")
+        try:
+            with _reconcile_lock(root, wait=_REINDEX_WAIT_S) as mine:
+                if not mine:
+                    raise ArtifactError(
+                        "another process is rebuilding the index; try again")
+                if attempt == 1 and not _index.healthy(conn):
+                    # `reindex` is the repair an operator reaches for: do
+                    # not wait for a query to trip over the damage (a plain
+                    # reindex of an unchanged store reads almost nothing,
+                    # and reported a damaged index as up to date).
+                    raise _index.sqlite3.DatabaseError(
+                        "database disk image is malformed (quick_check)")
+                stats = _reconcile(conn, root, full=full)
+            stats["artifacts"] = _index.count(conn)
+            stats["engine"] = "fts5" if _index.has_fts(conn) \
+                and _index.fts5_available() else "scan"
+            break
+        except ArtifactError:
+            raise
+        except Exception as e:
+            # A damaged file is deleted and the build run ONCE more, from
+            # nothing. Anything else, and damage that survives a fresh
+            # file, is reported.
+            conn.close()
+            if attempt == 1 and _index_heal(root, e):
+                full = True
+                continue
+            raise ArtifactError(f"reindex failed: {e}")
+        finally:
+            conn.close()
     stats["ms"] = int((time.monotonic() - t0) * 1000)
     return stats
 
@@ -1900,7 +1936,7 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
         offset = max(0, min(int(offset), _index.MAX_OFFSET))
     except (TypeError, ValueError):
         offset = 0
-    page, total, engine = None, 0, ""
+    page, total, engine, damaged = None, 0, "", None
     conn = _index_conn()
     if conn is not None:
         try:
@@ -1960,10 +1996,14 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
                 for row in page:
                     row["snippet"] = _index.make_snippet(
                         texts.get(row["_name"]) or "", words)
-        except Exception:
+        except Exception as e:
             page = None             # any index trouble: the walk is correct
+            damaged = e
         finally:
             conn.close()
+        if page is None and damaged is not None:
+            with contextlib.suppress(Exception):
+                _index_heal(store_root(), damaged)
     if page is None:
         rows = _rows(owner=owner, viewer=viewer, admin=admin, session=session,
                      tag=tag, pinned_first=pinned_first, query=q,

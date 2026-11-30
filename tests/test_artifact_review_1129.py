@@ -748,3 +748,70 @@ def test_an_index_that_missed_a_write_is_not_trusted_until_reconciled(
     monkeypatch.setattr(store, "_rows", real)
     assert ids(indexed(monkeypatch, **kid)) == [aid]
     assert not os.path.exists(store._dirty_path(root))
+
+
+# --- 6. an index with a good header and damaged pages ------------------------
+
+def _damage_pages(root, first_page=2, pages=3):
+    """Overwrite whole pages in the MIDDLE of the database, leaving its
+    header valid: the damage connect() does not see."""
+    db = store._index.db_path(root)
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    size = conn.execute("PRAGMA page_size").fetchone()[0]
+    conn.close()
+    assert os.path.getsize(db) > size * (first_page + pages), "index too small"
+    with open(db, "r+b") as fh:
+        fh.seek(size * first_page)
+        fh.write(bytes(range(256)) * (size * pages // 256))
+    return db
+
+
+def test_an_index_with_damaged_pages_heals_itself(env, monkeypatch):
+    """6. A truncated or all-garbage file was already deleted and rebuilt.
+    One with a valid header and damaged pages opened fine and failed later:
+    search stayed on "metadata" for good — and a page's text was no longer
+    findable at all."""
+    want = _seed(60)
+    assert indexed(monkeypatch, query="zebracorn", limit=0)["total"] == 60
+    root = store.store_root()
+    _damage_pages(root)
+    # whatever the first call after the damage does, it is not an error...
+    first = store.search_page(query="bulk", limit=0)
+    assert sorted(ids(first)) == want
+    # ...and by the next one the index is back and searching page text
+    found = indexed(monkeypatch, query="zebracorn", limit=0)
+    assert sorted(ids(found)) == want and found["engine"] in ("fts5", "scan")
+    assert store.index_status()["ready"] is True
+    # a publish that meets the damage first heals it too
+    _damage_pages(root)
+    new = store.publish("<title>After</title><p>zebracorn again</p>")["id"]
+    assert sorted(ids(store.search_page(limit=0))) == sorted(want + [new])
+    assert indexed(monkeypatch, query="zebracorn", limit=0)["total"] == 61
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_reindex_rebuilds_a_damaged_index(env, monkeypatch, full):
+    """6. `reindex` is the documented repair, and on this damage both forms
+    of it failed with "reindex failed: database disk image is malformed":
+    only deleting .index/ by hand worked."""
+    want = _seed(60)
+    store.reindex()
+    _damage_pages(store.store_root())
+    stats = store.reindex(full=full)
+    assert stats["complete"] and stats["artifacts"] == 60
+    assert stats["indexed"] == 60       # rebuilt from nothing, not patched
+    found = indexed(monkeypatch, query="zebracorn", limit=0)
+    assert sorted(ids(found)) == want
+    conn = store._index.connect(store.store_root())
+    try:
+        assert store._index.healthy(conn)
+    finally:
+        conn.close()
+    # an error that is not damage is still reported, not retried into a wipe
+    def busy(*a, **kw):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(store, "_reconcile", busy)
+    with pytest.raises(store.ArtifactError, match="locked"):
+        store.reindex(full=full)
+    assert os.path.exists(store._index.db_path(store.store_root()))

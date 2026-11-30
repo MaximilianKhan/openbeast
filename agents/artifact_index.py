@@ -45,6 +45,7 @@ __all__ = [
     "parse_query", "make_snippet", "fts5_available", "connect", "db_path",
     "has_fts", "upsert", "delete", "stamps", "text_key", "get_kv", "set_kv",
     "search", "bodies", "count", "wipe", "clear", "query_words",
+    "is_corrupt", "healthy",
 ]
 
 SCHEMA_VERSION = 1
@@ -465,13 +466,33 @@ def connect(root: str, *, timeout: float = 2.0):
     except sqlite3.DatabaseError as e:
         if conn is not None:
             conn.close()
-        if "not a database" in str(e).lower() or "malformed" in str(e).lower():
+        if is_corrupt(e):
             wipe(root)
         raise IndexUnavailable(f"index unusable: {e}")
     except BaseException:
         if conn is not None:
             conn.close()
         raise
+
+
+def is_corrupt(exc) -> bool:
+    """Is this SQLite saying the FILE is damaged (as opposed to busy, full
+    or read-only)? A damaged cache has one repair: delete it."""
+    if sqlite3 is None or not isinstance(exc, sqlite3.DatabaseError):
+        return False
+    text = str(exc).lower()
+    return any(mark in text for mark in (
+        "malformed", "not a database", "disk image", "corrupt"))
+
+
+def healthy(conn) -> bool:
+    """SQLite's own quick structural check of the file. False for damage a
+    query has not happened to run into yet."""
+    try:
+        rows = conn.execute("PRAGMA quick_check(1)").fetchall()
+    except sqlite3.DatabaseError:
+        return False
+    return [r[0] for r in rows] == ["ok"]
 
 
 def wipe(root: str) -> None:
