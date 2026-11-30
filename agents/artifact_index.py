@@ -150,6 +150,25 @@ _INLINE = frozenset({
     "sub", "sup", "time", "u", "var", "wbr"})
 
 
+# The <script> blocks whose content is DATA the page shows, by the media
+# type in their `type` attribute. It was `"json" in tag`, which also took
+# <script src="/json-viewer.js"> and <script data-format="json">: code,
+# indexed as text and shown in snippets.
+_DATA_SCRIPTS = frozenset({"application/json", "application/ld+json"})
+_TYPE_ATTR_RE = re.compile(
+    r"""(?:^|\s)type\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.I)
+
+
+def _script_type(tag: str) -> str:
+    """The media type a <script ...> tag declares, lowercased, without
+    parameters; "" when it declares none."""
+    m = _TYPE_ATTR_RE.search(tag)
+    if not m:
+        return ""
+    value = m.group(1) or m.group(2) or m.group(3) or ""
+    return value.split(";")[0].strip().lower()
+
+
 def extract_text(data, *, limit: int = BODY_CHARS,
                  scan: int = SCAN_BYTES) -> str:
     """The text a reader would see in an HTML page, as one cleaned line.
@@ -207,7 +226,7 @@ def extract_text(data, *, limit: int = BODY_CHARS,
         if name in _RAW_ELEMENTS and not tag.lstrip().startswith("/"):
             closer = _CLOSERS[name].search(text, pos)
             stop = closer.start() if closer else end
-            if name == "script" and "json" in tag.lower():
+            if name == "script" and _script_type(tag) in _DATA_SCRIPTS:
                 keep(" " + text[pos:stop] + " ")
             after = text.find(">", stop)
             pos = end if after < 0 else after + 1

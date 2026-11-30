@@ -1933,8 +1933,12 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 cand = cand[2:]
             cand = cand.strip('"')
             if cand == "*" or cand in (bare, bare + "-gz"):
-                return Response(status_code=304,
-                                headers=dict(RAW_HEADERS, ETag=etag))
+                # Vary too: a cache refreshes the stored response's headers
+                # from the 304, and the 200 it stands in for may have been
+                # the gzip one. (Naming Accept-Encoding for a body that is
+                # never compressed costs nothing.)
+                return Response(status_code=304, headers=dict(
+                    RAW_HEADERS, ETag=etag, Vary="Accept-Encoding"))
         return None
 
     def _accepts_gzip(request: Request) -> bool:

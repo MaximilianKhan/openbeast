@@ -888,3 +888,42 @@ def test_the_index_is_not_created_through_a_symlink(env, tmp_path,
     assert ids(indexed(monkeypatch, query="zebracorn")) == [aid]
     assert not target.exists()
     assert not os.path.islink(os.path.join(index_dir, "artifacts.sqlite3"))
+
+
+# --- minor notes -------------------------------------------------------------
+
+def test_only_a_data_script_is_indexed_as_text():
+    """Minor. `"json" in tag` indexed any <script> whose attributes merely
+    contained the word: code, searchable and shown in snippets."""
+    ex = store._index.extract_text
+    for tag in ('<script type="application/json">',
+                "<script type='application/ld+json'>",
+                "<script id=data type=application/json>",
+                '<SCRIPT TYPE = "Application/JSON; charset=utf-8" >',
+                '<script\ntype="application/json">'):
+        assert ex(tag + '{"city": "Oaxaca"}</script>') == \
+            '{"city": "Oaxaca"}', tag
+    for tag in ('<script type="text/javascript" data-x="json">',
+                '<script src="/json-viewer.js">',
+                '<script data-type="application/json">',
+                '<script type="module" id="json">',
+                '<script class="type=application/json">',
+                '<script type="application/jsonp">',
+                "<script>"):
+        assert ex("<p>seen</p>" + tag + "secretjs()</script>") == "seen", tag
+
+
+def test_a_304_names_what_the_answer_varies_on(make_client):
+    """Minor. The 200 for a compressible page says `Vary: Accept-Encoding`;
+    the 304 that refreshes a cache's copy of it did not."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX),
+                html="<title>T</title>" + "<p>words</p>" * 400,
+                files={"app.js": "let x = 1;" * 300})
+    for url in (f"/raw/{a['id']}/v/1/", f"/raw/{a['id']}/v/1/app.js"):
+        r = c.get(url, headers=MAX)
+        assert r.status_code == 200 and r.headers["vary"] == "Accept-Encoding"
+        again = c.get(url, headers=dict(MAX, **{
+            "If-None-Match": r.headers["etag"]}))
+        assert again.status_code == 304
+        assert again.headers["vary"] == "Accept-Encoding", url
