@@ -2724,3 +2724,139 @@ def test_an_anchored_part_never_runs_when_the_part_before_it_failed(svc):
     again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
     assert _wait(client, again["id"], {"done", "failed"})["status"] == "done"
     assert ["anchor" in g for g in engine.graphs[-2:]] == [False, True]
+
+
+# -- how long is left, and favorites ---------------------------------------------
+
+def _waiting_job(store, jid, kind, created, status="queued", **more):
+    base = {"prompt": "p", "negative": "", "steps": 40, "width": 1024, "height": 1024, "model": "m"}
+    params = dict(base, **more.pop("params", {}))
+    store.save(dict({"id": jid, "kind": kind, "status": status, "params": params, "created": created}, **more))
+
+
+def test_time_left_goes_by_renders_like_it_and_by_the_queue(tmp_path):
+    store, t = vs.Store(tmp_path / "jobs"), 1_800_000_000.0
+    for i, took in enumerate((100.0, 300.0, 200.0)):                    # the median is what counts: 200
+        _fake_done(store, f"20261101-00000{i}-aaaaaa", "video", took, t + i, frames=120)
+    _fake_done(store, "20261101-000005-aaaaaa", "image", 30.0, t + 5, steps=50)
+    now = t + 1000
+    # running: what is expected less what is spent, before its own pace can say anything
+    _waiting_job(store, "20261101-000010-aaaaaa", "video", now - 60, status="running", started=now - 50,
+                 progress=0.0, params={"frames": 120})
+    # waiting: everything ahead of it, then its own time; a clip twice as long is scaled from its family
+    _waiting_job(store, "20261101-000011-aaaaaa", "image", now - 30, params={"steps": 50})
+    _waiting_job(store, "20261101-000012-aaaaaa", "video", now - 20, params={"frames": 240})
+    eta = vs.estimates(store.all(), now)
+    assert eta["20261101-000010-aaaaaa"] == {"eta_seconds": 150, "eta_wait": None}
+    assert eta["20261101-000011-aaaaaa"] == {"eta_seconds": 180, "eta_wait": 150}
+    assert eta["20261101-000012-aaaaaa"] == {"eta_seconds": 580, "eta_wait": 180}
+    # further along, its own pace counts for as much as its progress: half way after 50 s
+    store.update("20261101-000010-aaaaaa", progress=0.5)
+    assert vs.estimates(store.all(), now)["20261101-000010-aaaaaa"]["eta_seconds"] == round(0.5 * 150 + 0.5 * 50)
+    # past what was expected, only its own pace is left to go by
+    store.update("20261101-000010-aaaaaa", started=now - 400, progress=0.8)
+    assert vs.estimates(store.all(), now)["20261101-000010-aaaaaa"]["eta_seconds"] == 100
+    store.update("20261101-000010-aaaaaa", progress=0.0)            # and with no pace either, nothing is said,
+    late = vs.estimates(store.all(), now)                           # for it or for anything behind it
+    assert late == {}
+
+
+def test_no_estimate_is_made_up_and_a_sequence_ends_with_its_last_part(tmp_path):
+    store, t = vs.Store(tmp_path / "jobs"), 1_800_000_000.0
+    now = t + 1000
+    _waiting_job(store, "20261101-000020-aaaaaa", "video", now - 5, params={"frames": 72})
+    assert vs.estimates(store.all(), now) == {}                       # nothing like it was ever made here
+    _fake_done(store, "20261101-000001-aaaaaa", "video", 90.0, t, frames=72)
+    parts = ["20261101-000020-aaaaaa", "20261101-000021-aaaaaa"]
+    store.update(parts[0], part_of="20261101-000019-aaaaaa", part=1)
+    _waiting_job(store, parts[1], "video", now - 4, part_of="20261101-000019-aaaaaa", part=2, params={"frames": 72})
+    _waiting_job(store, "20261101-000019-aaaaaa", "video", now - 6, sequence={"parts": parts}, params={"frames": 143})
+    _waiting_job(store, "20261101-000022-aaaaaa", "video", now - 3, status="held", params={"frames": 72})
+    eta = vs.estimates(store.all(), now)
+    assert eta[parts[0]] == {"eta_seconds": 90, "eta_wait": 0} and eta[parts[1]] == {"eta_seconds": 180, "eta_wait": 90}
+    assert eta["20261101-000019-aaaaaa"] == {"eta_seconds": 180, "eta_wait": 0}
+    assert "20261101-000022-aaaaaa" not in eta                        # held: it is not in the queue
+    for bad in ({"width": "wide"}, {"steps": 0}, {"frames": float("nan")}):   # a record edited by hand is passed over
+        store.update(parts[1], params=dict(store.load(parts[1])["params"], **bad))
+        assert parts[1] not in vs.estimates(store.all(), now)
+
+
+def test_the_feed_says_how_long_is_left_while_something_waits(svc):
+    client, engine = svc(hang=True)
+    store = client.app.state.store
+    _fake_done(store, "20261101-000001-aaaaaa", "video", 120.0, time.time() - 5000, frames=72,
+               width=672, height=384, model=MODELS[0])
+    a = _post(client, {"prompt": "one", "seconds": 3}).json()
+    b = _post(client, {"prompt": "two", "seconds": 3}).json()
+    _wait(client, a["id"], {"running"})
+    shape = store.load(a["id"])["params"]
+    store.update("20261101-000001-aaaaaa", params=dict(store.load("20261101-000001-aaaaaa")["params"],
+                                                       **{k: shape[k] for k in ("width", "height", "frames", "steps", "model")}))
+    feed = client.get("/api/jobs").json()
+    by = {j["id"]: j for j in feed["jobs"]}
+    assert 100 <= by[a["id"]]["eta_seconds"] <= 120 and by[a["id"]]["eta_wait"] is None
+    assert by[b["id"]]["eta_wait"] == by[a["id"]]["eta_seconds"] and by[b["id"]]["eta_seconds"] == by[b["id"]]["eta_wait"] + 120
+    assert feed["eta_seconds"] == by[b["id"]]["eta_seconds"]
+    assert client.get(f"/api/jobs/{b['id']}").json()["eta_seconds"] == by[b["id"]]["eta_seconds"]
+    assert "eta_seconds" not in by["20261101-000001-aaaaaa"]
+    client.post(f"/api/jobs/{b['id']}/cancel"); client.post(f"/api/jobs/{a['id']}/cancel")
+    _wait(client, a["id"], {"cancelled", "failed"})
+    assert client.get("/api/jobs").json()["eta_seconds"] is None
+
+
+def test_a_result_is_starred_and_shows_in_favorites_latest_first(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    a = _wait(client, _post(client, {"prompt": "rain", "seconds": 1}).json()["id"], {"done"})
+    b = _wait(client, _post(client, {"kind": "image", "prompt": "a mug"}).json()["id"], {"done"})
+    c = _wait(client, _post(client, {"kind": "image", "prompt": "a kettle"}).json()["id"], {"done"})
+    kid = _wait(client, client.post(f"/api/jobs/{a['id']}/enhance").json()["id"], {"done"})
+    assert client.get("/api/jobs?favorites=1").json()["jobs"] == [] and client.get("/api/jobs").json()["favorites"] == 0
+    for bad in ({}, {"favorite": "yes"}, {"favorite": 1}, []):
+        assert client.put(f"/api/jobs/{a['id']}/favorite", json=bad).status_code == 400
+    assert client.put("/api/jobs/20000101-000000-000000/favorite", json={"favorite": True}).status_code == 404
+    assert client.put(f"/api/jobs/{kid['id']}/favorite", json={"favorite": True}).status_code == 400   # the original's to star
+    put = client.put(f"/api/jobs/{b['id']}/favorite", json={"favorite": True})
+    assert put.status_code == 200 and put.json()["favorite"] > 0
+    time.sleep(0.01)
+    assert client.put(f"/api/jobs/{a['id']}/favorite", json={"favorite": True}).json()["enhanced"][0]["id"] == kid["id"]
+    fav = client.get("/api/jobs?favorites=1").json()
+    assert [j["id"] for j in fav["jobs"]] == [a["id"], b["id"]]          # the latest starred first, not the newest made
+    assert fav["counts"] == {"video": 1, "image": 1} and fav["total"] == 2 and fav["favorites"] == 2
+    assert [j["id"] for j in client.get("/api/jobs?favorites=1&kind=image").json()["jobs"]] == [b["id"]]
+    assert [j["id"] for j in client.get("/api/jobs?favorites=1&q=rain").json()["jobs"]] == [a["id"]]
+    # it stays in the feed, where it was
+    feed = client.get("/api/jobs").json()
+    assert [j["id"] for j in feed["jobs"]] == [c["id"], b["id"], a["id"]] and feed["counts"] == {"video": 1, "image": 2}
+    assert [bool(j["favorite"]) for j in feed["jobs"]] == [False, True, True]
+    # archived, it leaves Favorites with its star on, and comes back with it
+    assert client.put(f"/api/jobs/{a['id']}/archive", json={"archived": True}).json()["favorite"]
+    assert [j["id"] for j in client.get("/api/jobs?favorites=1").json()["jobs"]] == [b["id"]]
+    assert client.get("/api/jobs").json()["favorites"] == 1
+    assert [j["id"] for j in client.get("/api/jobs?archived=1&favorites=1").json()["jobs"]] == [a["id"]]   # the archive is the archive
+    client.put(f"/api/jobs/{a['id']}/archive", json={"archived": False})
+    assert client.get("/api/jobs").json()["favorites"] == 2
+    # the star comes off; deleting a favorite takes it from the list
+    off = client.put(f"/api/jobs/{b['id']}/favorite", json={"favorite": False})
+    assert off.status_code == 200 and off.json()["favorite"] is None
+    assert client.delete(f"/api/jobs/{a['id']}").status_code == 200
+    assert client.get("/api/jobs?favorites=1").json()["jobs"] == []
+    assert client.get("/api/jobs").json()["favorites"] == 0
+
+
+def test_only_a_finished_result_of_its_own_is_starred(svc):
+    client, engine = svc(hang=True)
+    _joiner(client)
+    a = _post(client, {"prompt": "one", "seconds": 3}).json()
+    assert client.put(f"/api/jobs/{a['id']}/favorite", json={"favorite": True}).status_code == 409
+    assert client.put(f"/api/jobs/{a['id']}/favorite", json={"favorite": False}).status_code == 200
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    part = client.app.state.store.load(seq["id"])["sequence"]["parts"][0]
+    assert client.put(f"/api/jobs/{part}/favorite", json={"favorite": True}).status_code == 400
+
+
+def test_the_page_shows_time_left_and_has_favorites():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-lib="favorites"', 'data-act="favorite"', '"/favorite"', "&favorites=1", 'id="n-fav"',
+                 "eta_seconds", "eta_wait", "function etaWords", " so far", "done around"):
+        assert part in page, part

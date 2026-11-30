@@ -471,10 +471,10 @@ class Store:
                                             key=lambda j: (_num(j.get("created")) or 0.0, j["id"]))]
 
     def find(self, kind: str = "", q: str = "", preset: str = "", version: int = 0,
-             enhancements: bool = False, archived: bool = False) -> list[dict]:
+             enhancements: bool = False, archived: bool = False, favorites: bool = False) -> list[dict]:
         """Jobs of one kind ("" for both), made with one preset ("" for any),
         whose prompt or negative prompt holds every word of q, in any order and
-        any case. Newest first."""
+        any case. Newest first; the favorites alone, the latest starred first."""
         words = q.lower().split()
         out = []
         for job in self.all():
@@ -484,6 +484,8 @@ class Store:
                 continue                           # a part of a sequence shows on the sequence
             if bool(job.get("archived")) != archived:
                 continue                           # the archive is its own list, and nothing else's
+            if favorites and not job.get("favorite"):
+                continue
             if kind and job_kind(job) != kind:
                 continue
             if preset and job.get("preset") != preset:
@@ -497,6 +499,8 @@ class Store:
                 if not all(w in text for w in words):
                     continue
             out.append(job)
+        if favorites:
+            out.sort(key=lambda j: (_num(j.get("favorite")) or 0.0, j["id"]), reverse=True)
         return out
 
     def update(self, job_id: str, **changes) -> dict | None:
@@ -787,11 +791,11 @@ def public(job: dict) -> dict:
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version", "enhances",
                                     "archived", "source", "part_of", "part", "preset_name",
-                                    "continues")}
+                                    "continues", "favorite")}
     out["kind"] = job_kind(job)
     if is_sequence(job):
         out["sequence"] = len(job["sequence"]["parts"])
-    for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes"):
+    for k in ("created", "started", "finished", "seconds_taken", "progress", "bytes", "favorite"):
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
             out[k] = _num(out[k])
     if job.get("status") == "done":
@@ -800,6 +804,102 @@ def public(job: dict) -> dict:
         else:
             out["video"] = f"files/{job['id']}/clip.mp4"
     return out
+
+
+#: how many of the most recent renders of a kind an estimate goes by
+ETA_RECENT = 9
+
+
+def _render_shape(job: dict) -> tuple[tuple, float] | None:
+    """What a job asks of the card, for telling how long it will take: the
+    family it belongs to (made or enhanced, video or image, which model, turbo
+    or not) with its exact size, and that size as one number (pixels x frames
+    x steps) for scaling from a render of another size. None for a record
+    whose settings cannot be read."""
+    p = job.get("params") if isinstance(job.get("params"), dict) else {}
+    kind = job_kind(job)
+    w, h, steps = _num(p.get("width")), _num(p.get("height")), _num(p.get("steps"))
+    frames = _num(p.get("frames")) if kind == "video" else 1.0
+    if not (w and h and steps and frames) or min(w, h, steps, frames) <= 0:
+        return None
+    family = ("enhanced" if job.get("enhances") else "made", kind,
+              str(p.get("base") or p.get("model") or ""), bool(p.get("turbo")))
+    return (family, int(w * h), int(frames), int(steps)), w * h * frames * steps
+
+
+def estimates(every: list[dict], now: float | None = None) -> dict[str, dict]:
+    """How long until each waiting or running job is done, going by what the
+    rig itself took for renders like it: {id: {"eta_seconds", "eta_wait"}}.
+
+    A job's whole time is the median of the latest finished renders of exactly
+    its shape; with none, the latest of its family, scaled by size. A running
+    job's time left moves from that figure toward its own pace as its progress
+    bar fills. A waiting job waits for everything ahead of it in the queue
+    (`eta_wait`), then takes its own time. A sequence is done when its last
+    part is. A job nothing like which was ever made here gets no estimate, and
+    neither does anything queued behind it: no figure is better than a made-up
+    one."""
+    now = time.time() if now is None else now
+    exact: dict[tuple, list[float]] = {}
+    rates: dict[tuple, list[float]] = {}
+    for j in every:                                 # newest first
+        t = _num(j.get("seconds_taken"))
+        if j.get("status") != "done" or is_sequence(j) or t is None or t <= 0:
+            continue
+        shape = _render_shape(j)
+        if shape is None:
+            continue
+        key, units = shape
+        if len(exact.setdefault(key, [])) < ETA_RECENT:
+            exact[key].append(t)
+        if len(rates.setdefault(key[0], [])) < ETA_RECENT:
+            rates[key[0]].append(t / units)
+
+    def whole(j: dict) -> float | None:
+        shape = _render_shape(j)
+        if shape is None:
+            return None
+        key, units = shape
+        if exact.get(key):
+            return statistics.median(exact[key])
+        if rates.get(key[0]):
+            return statistics.median(rates[key[0]]) * units
+        return None
+
+    left: dict[str, float | None] = {}
+    wait: dict[str, float | None] = {}
+    clock: float | None = 0.0
+    for j in every:
+        if j.get("status") != "running" or is_sequence(j):
+            continue
+        total, started = whole(j), _num(j.get("started"))
+        spent = max(0.0, now - started) if started else 0.0
+        done = min(max(_num(j.get("progress")) or 0.0, 0.0), 0.99)
+        hist = total - spent if total is not None else None
+        pace = spent * (1 - done) / done if done >= 0.1 and spent > 0 else None
+        if hist is not None and hist > 0:
+            mine = hist if pace is None else (1 - done) * hist + done * pace
+        else:
+            mine = pace                             # past what was expected: its own pace, or nothing to say
+        left[j["id"]] = mine
+        clock = None if mine is None or clock is None else max(clock, mine)
+    for j in sorted((j for j in every if j.get("status") == "queued" and not is_sequence(j)),
+                    key=lambda j: (_num(j.get("created")) or 0.0, j["id"])):
+        total = whole(j)
+        wait[j["id"]] = clock
+        clock = None if clock is None or total is None else clock + total
+        left[j["id"]] = clock
+    for j in every:                                 # a sequence: its own parts still to come
+        if not is_sequence(j) or j.get("status") not in ("queued", "running"):
+            continue
+        mine = [i for i in j["sequence"]["parts"] if i in left]
+        if mine:
+            left[j["id"]] = None if any(left[i] is None for i in mine) else max(left[i] for i in mine)
+            waits = [wait[i] for i in mine if i in wait]
+            if len(waits) == len(mine):             # none of its parts has started
+                wait[j["id"]] = None if any(v is None for v in waits) else min(waits)
+    return {i: {"eta_seconds": round(v), "eta_wait": round(wait[i]) if wait.get(i) is not None else None}
+            for i, v in left.items() if v is not None}
 
 
 def clip_words(job: dict) -> dict:
@@ -1827,15 +1927,21 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         first, and a sequence its parts, in order."""
         kids: dict[str, list[dict]] = {}
         by_id = {}
+        busy = any(j.get("status") in ("queued", "running") for j in every)
+        eta = estimates(every) if busy else {}
+
+        def seen(j: dict) -> dict:
+            return dict(public(j), **eta.get(j["id"], {}))
+
         for j in every:                                        # newest first
             by_id[j["id"]] = j
             if j.get("enhances") and not j.get("for_seq"):     # not a part enhanced for a sequence: that is the sequence's
-                kids.setdefault(j["enhances"], []).append(public(j))
+                kids.setdefault(j["enhances"], []).append(seen(j))
         out = []
         for j in found:
-            one = dict(public(j), enhanced=kids.get(j["id"], []))
+            one = dict(seen(j), enhanced=kids.get(j["id"], []))
             if is_sequence(j):
-                one["parts"] = [public(by_id[i]) if i in by_id else None
+                one["parts"] = [seen(by_id[i]) if i in by_id else None
                                 for i in j["sequence"]["parts"]]
                 if j.get("continues"):
                     one["clips"] = len(store.leaves(j["id"]))
@@ -1864,6 +1970,17 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if isinstance(kept, list) and kept and all(isinstance(w, dict) for w in kept):
             return kept
         return [clip_words(by_id[i]) for i in store.leaves(j["id"]) if i in by_id]
+
+    def _queue_eta(every: list[dict]) -> int | None:
+        """Seconds until everything waiting or running is done; None when
+        nothing is, or when any of it has no estimate."""
+        live = [j for j in every if j.get("status") in ("queued", "running") and not is_sequence(j)]
+        if not live:
+            return None
+        eta = estimates(every)
+        if any(j["id"] not in eta for j in live):
+            return None
+        return max(eta[j["id"]]["eta_seconds"] for j in live)
 
     def _waiting(every: list[dict]) -> int:
         """Renders waiting their turn. A sequence is its parts, not one more."""
@@ -2233,16 +2350,18 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/jobs")
     def jobs(kind: str = "", q: str = "", preset: str = "", version: int = 0,
-             offset: int = 0, limit: int = 0, archived: int = 0):
+             offset: int = 0, limit: int = 0, archived: int = 0, favorites: int = 0):
         """One feed: kind is "video", "image" or empty for both, preset keeps
         the jobs made with that preset (version narrows it to one version of it), q searches the prompt and the negative
-        prompt, limit (0 for all) and offset page it."""
+        prompt, limit (0 for all) and offset page it. archived=1 is the archive;
+        favorites=1 the starred results on show, the latest starred first."""
         if kind not in ("", "video", "image"):
             raise HTTPException(400, "kind must be video or image")
         every = store.all()
         if preset and not PRESET_ID_RE.match(preset):
             raise HTTPException(400, "no such preset")
-        found = store.find(kind, q[:200], preset, version if preset else 0, archived=bool(archived))
+        found = store.find(kind, q[:200], preset, version if preset else 0, archived=bool(archived),
+                           favorites=bool(favorites) and not archived)
         total = len(found)
         limit = max(0, min(limit, 200))
         offset = max(0, offset)
@@ -2253,17 +2372,18 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         else:
             offset = 0
         counts = {"video": 0, "image": 0}          # of the list asked for: the results, or the archive
-        put_away = 0
+        put_away = starred = 0
         for j in every:
             if j.get("enhances") or j.get("part_of"):
                 continue
             put_away += bool(j.get("archived"))
-            if bool(j.get("archived")) == bool(archived):
+            starred += bool(j.get("favorite")) and not j.get("archived")
+            if bool(j.get("archived")) == bool(archived) and (j.get("favorite") or not favorites or archived):
                 counts[job_kind(j)] += 1
         return {"jobs": with_enhanced(found, every), "total": total, "offset": offset,
-                "limit": limit, "counts": counts, "archived": put_away,
+                "limit": limit, "counts": counts, "archived": put_away, "favorites": starred,
                 "waiting": _waiting(every),
-                "active": _active(every)}
+                "active": _active(every), "eta_seconds": _queue_eta(every)}
 
     @app.get("/api/settings")
     def settings_read():
@@ -2641,6 +2761,27 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if j.get("status") in ("queued", "running") and body["archived"]:
                 raise HTTPException(409, "this is not finished yet; stop it or let it finish first")
             out = store.update(job_id, archived=time.time() if body["archived"] else None)
+        return with_enhanced([out], store.all())[0]
+
+    @app.put("/api/jobs/{job_id}/favorite")
+    def favorite(job_id: str, body=Body(...)):
+        """Star a finished result, or take the star off: {"favorite": true} or
+        false. A favorite stays where it is and also shows in Favorites, the
+        latest starred first. The star is the result's: its enhanced versions
+        and a sequence's parts go with it."""
+        if not isinstance(body, dict) or not isinstance(body.get("favorite"), bool):
+            raise HTTPException(400, 'say which: {"favorite": true} or {"favorite": false}')
+        with store.lock:
+            j = store.load(job_id)
+            if j is None:
+                raise HTTPException(404, "no such job")
+            if j.get("enhances"):
+                raise HTTPException(400, "star the original: its enhanced versions go with it")
+            if j.get("part_of"):
+                raise HTTPException(400, "star the sequence: its parts go with it")
+            if j.get("status") != "done" and body["favorite"]:
+                raise HTTPException(409, "this is not finished yet; star it when it is done")
+            out = store.update(job_id, favorite=time.time() if body["favorite"] else None)
         return with_enhanced([out], store.all())[0]
 
     @app.post("/api/enhance")
