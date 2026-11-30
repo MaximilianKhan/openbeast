@@ -1616,6 +1616,19 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             out.append(one)
         return out
 
+    def _active(every: list[dict]) -> int:
+        """Renders waiting or running, and joins still to come: a sequence
+        counts once, and only while none of its parts does (its parts are all
+        in and the join has not been written)."""
+        live = {j["id"] for j in every if j.get("status") in ("queued", "running")}
+        n = 0
+        for j in every:
+            if j["id"] not in live:
+                continue
+            if not is_sequence(j) or not any(i in live for i in j["sequence"]["parts"]):
+                n += 1
+        return n
+
     def _waiting(every: list[dict]) -> int:
         """Renders waiting their turn. A sequence is its parts, not one more."""
         return sum(1 for j in every if j.get("status") == "queued" and not is_sequence(j))
@@ -1887,8 +1900,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         return {"jobs": with_enhanced(found, every), "total": total, "offset": offset,
                 "limit": limit, "counts": counts, "archived": put_away,
                 "waiting": _waiting(every),
-                "active": sum(1 for j in every if j.get("status") in ("queued", "running")
-                              and not is_sequence(j))}
+                "active": _active(every)}
 
     @app.get("/api/settings")
     def settings_read():

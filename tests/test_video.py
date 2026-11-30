@@ -1926,7 +1926,12 @@ def test_a_join_that_fails_is_tried_again_without_rendering(svc):
     failed = _wait(client, seq["id"], {"done", "failed"})
     assert failed["status"] == "failed" and "ffmpeg is not installed" in failed["error"]
     joined = _joiner(client)
+    client.app.state.worker.stopping = True             # hold the queue: the join is still to come
+    time.sleep(2.5)
     assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 200
+    assert client.get("/api/jobs").json()["active"] == 1    # so nothing restarts the service under a join
+    client.app.state.worker.stopping = False
+    client.app.state.worker._turn()
     assert _wait(client, seq["id"], {"done", "failed"})["status"] == "done"
     assert len(engine.graphs) == 2 and len(joined) == 1
 
