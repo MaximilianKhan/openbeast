@@ -562,7 +562,7 @@ class Store:
                     # it did not finish, the parts that did are kept: they are
                     # the work a new try will not have to do again.
                     whole = self.jobs.get(one["enhances"]) or {}
-                    of = set(whole["sequence"]["parts"]) if is_sequence(whole) else set()
+                    of = set(self.leaves(whole["id"])) if is_sequence(whole) else set()
                     for i in one["sequence"]["parts"]:
                         kid = self.jobs.get(i) or {}
                         if (kid.get("enhances") in of and not kid.get("sequence")
@@ -579,6 +579,22 @@ class Store:
                 self.delete(i)
             return "deleted"
 
+    def leaves(self, job_id: str, _seen: frozenset = frozenset()) -> list[str]:
+        """The clips a result is made of, in order, as job ids: itself, or for
+        a sequence its parts', however deep (a follow-up's first part is the
+        whole video it follows, which may be a sequence or a follow-up too).
+        An enhanced version is one clip. A record that lists itself ends
+        there rather than going round."""
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if (job is None or job.get("enhances") or not is_sequence(job)
+                    or job_id in _seen or len(_seen) > 64):
+                return [job_id]
+            out: list[str] = []
+            for i in job["sequence"]["parts"]:
+                out += self.leaves(i, _seen | {job_id})
+            return out
+
     def listed_by(self, job_id: str) -> str | None:
         """The enhanced sequence that was joined from this enhanced part, if one is."""
         with self.lock:
@@ -593,8 +609,9 @@ class Store:
             seq = self.jobs.get(seq_id) or {}
             if not is_sequence(seq) or seq.get("enhances"):
                 return 0
-            parts = set(seq["sequence"]["parts"])
-            listed = {i for j in self.jobs.values() if j.get("enhances") == seq_id and is_sequence(j)
+            parts = set(self.leaves(seq_id))
+            # by any enhanced version at all: a follow-up shares the clips of what it follows
+            listed = {i for j in self.jobs.values() if j.get("enhances") and is_sequence(j)
                       for i in j["sequence"]["parts"]}
             gone = [j["id"] for j in self.jobs.values()
                     if j.get("enhances") in parts and j["id"] not in listed and j.get("status") == "done"]
@@ -735,7 +752,8 @@ def public(job: dict) -> dict:
     out = {k: job.get(k) for k in ("id", "status", "params", "created", "started", "finished",
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version", "enhances",
-                                    "archived", "source", "part_of", "part", "preset_name")}
+                                    "archived", "source", "part_of", "part", "preset_name",
+                                    "continues")}
     out["kind"] = job_kind(job)
     if is_sequence(job):
         out["sequence"] = len(job["sequence"]["parts"])
@@ -1333,7 +1351,10 @@ class Worker(threading.Thread):
         made = self.store.dir(sid) / "clip.joined.mp4"
         stamp = [(p["id"], p.get("finished")) for p in parts]
         try:
-            self.join([self.store.dir(p["id"]) / "clip.mp4" for p in parts], made)
+            # The clips themselves, not a clip already joined from them: a follow-up
+            # of a follow-up is one encode away from its parts, however long the chain.
+            self.join([self.store.dir(i) / "clip.mp4" for p in parts
+                       for i in self.store.leaves(p["id"])], made)
         except Exception as e:  # noqa: BLE001 — whatever the join threw, the sequence must not stay "running"
             made.unlink(missing_ok=True)
             self._fail(sid, f"joining the parts: {str(e)[:500] or e.__class__.__name__}")
@@ -1490,7 +1511,7 @@ class Worker(threading.Thread):
         sequence's own first picture goes to part 1 and its last to the last
         part. Sets self.seq for a part, so progress reaches the sequence."""
         out: dict = {"first": None, "last": None}
-        holder, wanted = job, {"first", "last"}
+        holder, wanted, own = job, {"first", "last"}, d
         if job.get("part_of"):
             seq = self.store.load(job["part_of"])
             if not seq or not is_sequence(seq):
@@ -1505,8 +1526,8 @@ class Worker(threading.Thread):
             holder, d = seq, self.store.dir(seq["id"])
             wanted = ({"first"} if k == 1 else set()) | ({"last"} if k == n else set())
             if k > 1:
-                out["first"] = self.store.dir(ids[k - 2]) / "tail.png"
-                if not out["first"].is_file():
+                out["first"] = self._tail_of(ids[k - 2], own)
+                if out["first"] is None:
                     raise EngineError(f"part {k - 1} left no last frame to start from; redo from part {k - 1}")
         for key in sorted(wanted):
             if holder.get(f"has_{key}"):
@@ -1515,6 +1536,21 @@ class Worker(threading.Thread):
                     raise EngineError(f"the {key} frame is missing from the job folder")
                 out[key] = src
         return out
+
+    def _tail_of(self, job_id: str, into: Path) -> Path | None:
+        """The last frame of a finished result, as a file: the one the engine
+        saved for it (a part of a sequence), its last part's (a sequence), or,
+        for a clip made on its own, the frame cut out of the clip into `into`.
+        None when there is nothing to cut it from."""
+        last = self.store.leaves(job_id)[-1]
+        tail = self.store.dir(last) / "tail.png"
+        if tail.is_file():
+            return tail
+        clip = self.store.dir(last) / "clip.mp4"
+        if not clip.is_file():
+            return None
+        ch.last_frame(clip, into / "start.png", self.cfg.ffmpeg)
+        return into / "start.png"
 
     #: what the user reads while a node runs
     PHASES = {"clip": "reading the prompt", "cond": "reading the prompt and the picture",
@@ -1922,6 +1958,91 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         worker.wake.set()
         return JSONResponse(with_enhanced([seq], store.all())[0], status_code=201)
 
+    @app.post("/api/jobs/{job_id}/continue")
+    def follow_up(job_id: str, body=Body(...)):
+        """Make a follow-up to a finished video: a new part that starts on its
+        last frame, and a new result that plays the video and the follow-up as
+        one. The video itself is not touched, and may be a clip, a sequence
+        or a follow-up already.
+
+        JSON: `prompt` (what happens next), and optionally `negative`,
+        `seconds`, `seed` and the `preset` the words came from. Size, steps
+        and model are the video's own: the new part must fit its last frame.
+        The new result is a sequence of two parts, the video and the new
+        part, whose `continues` names the video."""
+        if not isinstance(body, dict):
+            raise HTTPException(400, "the options must be a JSON object")
+        src = store.load(job_id)
+        if src is None:
+            raise HTTPException(404, "no such job")
+        if src.get("enhances"):
+            raise HTTPException(400, "follow the original, not its enhanced version")
+        if src.get("part_of"):
+            raise HTTPException(400, "this is a part of a sequence; follow the sequence")
+        if job_kind(src) != "video":
+            raise HTTPException(400, "only a video can be followed by another")
+        if src["status"] != "done":
+            raise HTTPException(409, "only a finished video can be followed")
+        sp = src["params"]
+        shared = {k: sp[k] for k in ("width", "height", "steps", "cfg", "shift_video", "shift_audio",
+                                     "sampler", "scheduler", "model") if sp.get(k) not in (None, "")}
+        own = {k: body[k] for k in ("prompt", "negative", "seconds", "seed") if k in body}
+        if own.get("seconds") in (None, ""):
+            own["seconds"] = page_settings.load()["video_seconds"]
+        models = _offered(engine.models())
+        try:
+            clean = wf.clean_params(dict(shared, **own), models=models or None,
+                                    default_model=cfg.model if cfg.model in models else "")
+        except wf.ParamError as e:
+            raise HTTPException(400, str(e)) from None
+        if not clean["prompt"]:
+            raise HTTPException(400, "say what happens next")
+        frames = _num(sp.get("frames"))
+        if not frames or clean["width"] != sp.get("width") or clean["height"] != sp.get("height"):
+            raise HTTPException(400, "this video's record does not say its size and length, "
+                                     "so nothing can be made to follow it")
+        if clean["seed"] < 0:
+            clean["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
+        whole = dict({k: clean[k] for k in ("width", "height", "steps", "cfg", "shift_video",
+                                            "shift_audio", "sampler", "scheduler", "model")},
+                     seed=sp.get("seed"), parts=2,
+                     prompt="\n\n".join(x for x in (str(sp.get("prompt") or ""), clean["prompt"]) if x),
+                     negative="\n\n".join(dict.fromkeys(
+                         x for x in (str(sp.get("negative") or ""), clean["negative"]) if x)),
+                     frames=ch.joined_frames([int(frames), clean["frames"]]))
+        whole["seconds"] = round(whole["frames"] / wf.FPS, 2)
+        with store.lock:
+            now_src = store.load(job_id)
+            if now_src is None or now_src.get("status") != "done":
+                raise HTTPException(409, "only a finished video can be followed")
+            every = store.all()
+            if _waiting(every) + 1 > MAX_QUEUED:
+                raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
+            taken = {j["id"] for j in every}
+            cid = new_job_id()
+            while cid in taken:
+                cid = new_job_id()
+            pid = new_job_id()
+            while pid in taken or pid == cid:
+                pid = new_job_id()
+            now = time.time()
+            part = {"id": pid, "kind": "video", "status": "queued", "params": clean,
+                    "created": now + 0.002, "has_first": False, "has_last": False,
+                    "progress": 0.0, "part_of": cid, "part": 2}
+            used = body.get("preset")
+            if isinstance(used, str) and PRESET_ID_RE.match(used):
+                one = presets.load(used)
+                if one and one.get("kind") == "video" and _same_words(one.get("params"), clean):
+                    part["preset"], part["preset_version"] = used, one["version"]
+                    part["preset_name"] = one["name"]
+            seq = {"id": cid, "kind": "video", "status": "queued", "params": whole, "created": now,
+                   "has_first": False, "has_last": False, "progress": 0.0,
+                   "sequence": {"parts": [job_id, pid]}, "continues": job_id}
+            store.save(seq)
+            store.save(part)
+        worker.wake.set()
+        return JSONResponse(with_enhanced([seq], store.all())[0], status_code=201)
+
     @app.post("/api/jobs/{job_id}/redo")
     def redo(job_id: str, body=Body(None)):
         """Run a sequence again from one of its parts: that part and every part
@@ -1954,9 +2075,16 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if seq.get("archived"):
                 raise HTTPException(409, "this sequence is in the archive; bring it back first")
             parts = [store.load(i) for i in seq["sequence"]["parts"]]
+            # A follow-up's first part is the video it follows: another result, not redone from here.
+            base = 1 if seq.get("continues") else 0
+            if base and (parts[0] is None or parts[0]["id"] != seq["continues"]
+                         or parts[0].get("status") != "done"):
+                raise HTTPException(409, "the video this follows is gone or not finished")
             if any(p is None or p.get("part_of") != job_id or p.get("part") != i
-                   for i, p in enumerate(parts, 1)):
+                   for i, p in enumerate(parts[base:], base + 1)):
                 raise HTTPException(409, "a part of this sequence is gone; make the sequence again")
+            if start is not None and start <= base:
+                raise HTTPException(400, "part 1 is the video this follows; redo that one on its own page")
             n = len(parts)
             unfinished = next((i for i, p in enumerate(parts, 1) if p["status"] != "done"), n + 1)
             if start is None:
@@ -2294,8 +2422,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         the enhanced parts joined like the originals were. A part that already
         has an enhanced version made the same way is not enhanced again: after
         one part fails, or a redo from part 3, only what is missing is made."""
-        parts = [store.load(i) for i in src["sequence"]["parts"]]
-        if any(p is None or p.get("status") != "done" for p in parts):
+        parts = [store.load(i) for i in store.leaves(src["id"])]         # the clips, however deep
+        if any(p is None or p.get("status") != "done" or is_sequence(p) for p in parts):
             raise HTTPException(409, "a part of this sequence is not finished, so it cannot be enhanced")
         wanted = [_enhance_params(p, how, asked) for p in parts]
         sp = src["params"]
@@ -2520,6 +2648,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                                      "or redo it from this part")
         if store.listed_by(job_id):
             raise HTTPException(400, "an enhanced sequence was joined from this; remove that version")
+        if any(j.get("continues") == job_id and j.get("status") in ("queued", "running")
+               for j in store.all()):
+            raise HTTPException(409, "a follow-up of this is being made; stop that first")
         did = store.delete_with_enhancements(job_id)   # an enhancement has no life without its original
         if did == "missing":
             raise HTTPException(404, "no such job")

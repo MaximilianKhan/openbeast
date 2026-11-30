@@ -323,10 +323,15 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .sparts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; margin-top: 12px; }
 .sp { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .sp video, .sp .ph { width: 100%; border-radius: 8px; background: #000; display: block; aspect-ratio: 16 / 9; }
-.sp .ph { background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; }
+.sp .ph { background: var(--sunk); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; text-align: center; padding: 10px; }
 .sp .line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sp .prompt { max-height: 6em; font-size: 13.5px; }
 .sp .redo { display: flex; flex-direction: column; gap: 8px; }
+/* The follow-up box a card opens under its buttons. */
+.cont { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--sunk); }
+.cont textarea { min-height: 74px; background: var(--panel); }
+.cont select { background-color: var(--panel); }
+.job .cont .actions button.primary, .sp .redo .actions button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font: 700 13px/1.4 var(--mono); }
 .sp .redo textarea { min-height: 70px; }
 .newhead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
 .tabs.wide { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
@@ -1600,7 +1605,8 @@ function jobHtml(j) {
       ? '<button class="tool" data-act="archive" title="Bring it back to the results" aria-label="Bring back from the archive">' + ICON.restore + "</button>"
       : '<button class="tool" data-act="archive" title="Archive: put it away. It leaves the feeds and waits in the Archive; nothing is deleted" aria-label="Archive">' + ICON.archive + "</button>") : "") +
     (!live || j.status === "queued" ? '<button class="tool danger" data-act="delete" title="Delete this result and its files, for good" aria-label="Delete">' + ICON.trash + "</button>" : "") + "</div>" +
-    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) + "</div>";
+    '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + "</span>" + presetLink(j) +
+    (j.continues ? '<a class="plink" href="#/item/' + esc(j.continues) + '" title="This plays an earlier video and its follow-up as one. Open the earlier video">Follows an earlier video</a>' : "") + "</div>";
   if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(j.phase || "working") +
     (j.started ? " · " + dur(Date.now() / 1000 - j.started) : "") + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
@@ -1625,8 +1631,10 @@ function jobHtml(j) {
     '</button><button class="small" data-act="enhance-with" aria-haspopup="dialog" aria-label="Enhance with other settings" title="Enhance with other settings, for this one only">' + ICON.down + "</button></span>";
   h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + j.id + '" title="Everything about this result, on a page of its own">Details</a>');
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
-  if (j.sequence) h += '<button class="small" data-act="seq-again" title="Fill the sequence form with these parts">Reuse</button>';
-  else if (!up) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
+  if (j.status === "done" && !image && !up) h += '<button class="small" data-act="continue" title="Make a follow-up: a new part that starts on this video’s last frame. The result is a new video that plays both as one">Continue</button>';
+  if (j.sequence && j.continues) h += "";                      // a follow-up is made again from the video it follows
+  else if (j.sequence) h += '<button class="small" data-act="seq-again" title="Fill the sequence form with these parts">Reuse</button>';
+  if (!up && !j.sequence) h += '<button class="small" data-act="reuse" title="Fill the form with this prompt, its settings and its starting pictures">Reuse</button><button class="small" data-act="preset" title="Add this prompt and its settings to the catalog">Save preset</button>' + moveHtml(j);
   return h + "</div></div></div></div>";
 }
 
@@ -1724,16 +1732,40 @@ function detailHtml(j) {
       "</td><td>" + (k.seconds_taken ? dur(k.seconds_taken) : "–") + "</td><td>" + (k.bytes ? mb(k.bytes) : "–") + "</td><td>" + ago(k.created) + '</td><td><button class="small" data-show="' + k.id + '">Show</button></td></tr>').join("") + "</tbody></table></div>" : '<div class="hint">None finished yet.</div>') + "</section>";
   return h;
 }
+// The follow-up box: what happens next, from a preset or typed, and for how long. Size, steps and
+// model are the video's own (the rig takes them from it), so the new part fits its last frame.
+function openCont(card) {
+  let box = card.querySelector(".cont");
+  if (box) { box.querySelector("textarea").focus(); return; }
+  const mine = presets.filter((x) => x.kind === "video"), secs = [...new Set([3, 5, 8, 10, 15, +prefs.video_seconds || 5])].sort((a, b) => a - b), id = card.dataset.id;
+  box = document.createElement("div"); box.className = "cont";
+  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + id + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
+    mine.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") + "</select></label>" +
+    '<label>Length <select data-cont-seconds id="cont-seconds-' + id + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
+    '<label>What happens next <textarea id="cont-words-' + id + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
+    '<div class="actions"><button class="small primary" data-act="cont-go">Generate follow-up</button><button class="small" data-act="cont-x">Cancel</button></div>' +
+    '<div class="msg bad" hidden></div>' +
+    '<div class="hint">It starts on this video’s last frame, at the same size and steps. The result is a new video, above this one, that plays this one and the follow-up as one. This one stays as it is.</div>';
+  card.querySelector(".actions").after(box);
+  box.querySelector("select[data-cont-preset]").onchange = (e) => {
+    const one = presets.find((x) => x.id === e.target.value); if (!one) return;
+    box.querySelector("textarea").value = one.params.prompt || "";
+    const sel = box.querySelector("select[data-cont-seconds]"), want = String(+one.params.seconds || "");
+    if ([...sel.options].some((o) => o.value === want)) sel.value = want;
+  };
+  box.querySelector("textarea").oninput = () => { const m = box.querySelector(".msg"); m.hidden = true; m.textContent = ""; };
+  box.querySelector("textarea").focus();
+}
 // A sequence's parts, in order: each plays on its own, and the sequence can be redone from any of them.
 function partsHtml(j) {
   const live = j.status === "queued" || j.status === "running", parts = j.parts || [], n = parts.length;
   const label = { queued: "Waiting", running: "Rendering", failed: "Failed", cancelled: "Stopped", held: "Not run" };
   return '<section class="panel wide"><h2>Parts</h2><div class="hint">Each part starts on the last frame of the part before it. Redo from a part to render it and every part after it again: the parts before it are kept, and the result is joined anew. Enhanced versions of what is rendered again are dropped.</div><div class="sparts">' +
     parts.map((p, i) => {
-      if (!p) return '<div class="sp"><div class="ph">Part ' + (i + 1) + " is gone</div></div>";
-      const k = i + 1, ready = !live && parts.slice(0, i).every((x) => x && x.status === "done");
+      if (!p) return '<div class="sp"><div class="ph">' + (j.continues && !i ? "The video this follows was deleted. This one still plays whole." : "Part " + (i + 1) + " is gone") + "</div></div>";
+      const k = i + 1, earlier = !!j.continues && i === 0, ready = !live && !earlier && parts.slice(0, i).every((x) => x && x.status === "done");
       return '<div class="sp"><div>' + (p.status === "done" ? '<video controls preload="metadata" playsinline src="' + esc(p.video) + '#t=0.1"></video>' : '<div class="ph">' + (label[p.status] || esc(p.status)) + "</div>") + "</div>" +
-        '<div class="line1"><b>Part ' + k + "</b>" + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
+        '<div class="line1"><b>Part ' + k + "</b>" + (earlier ? '<a class="plink" href="#/item/' + esc(p.id) + '" title="Open the video this follows">The video this follows</a>' : "") + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
         (p.preset_name ? '<span class="mtag" title="Filled from this preset">' + esc(p.preset_name) + "</span>" : "") + "</div>" +
         '<div class="when">' + (p.params.frames / 24).toFixed(1) + " s · seed " + p.params.seed + (p.seconds_taken ? " · took " + dur(p.seconds_taken) : "") + "</div>" +
         '<div class="prompt" id="sp-prompt-' + k + '">' + (p.params.prompt ? esc(p.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
@@ -1855,6 +1887,24 @@ async function cardClick(e) {
     return;
   }
   if (act === "seq-again") { seqFrom(card._job); return; }
+  if (act === "continue") { openCont(card); return; }
+  if (act === "cont-x") { const box = card.querySelector(".cont"); if (box) box.remove(); const b = card.querySelector('[data-act="continue"]'); if (b) b.focus(); return; }
+  if (act === "cont-go") {
+    const box = card.querySelector(".cont"), say = (t) => { const m = box.querySelector(".msg"); m.textContent = t; m.hidden = !t; };
+    const words = box.querySelector("textarea").value, used = box.querySelector("select[data-cont-preset]").value;
+    if (!words.trim()) { say("Say what happens next."); box.querySelector("textarea").focus(); return; }
+    btn.disabled = true; say("");
+    const body = { prompt: words, seconds: +box.querySelector("select[data-cont-seconds]").value };
+    const one = presets.find((x) => x.id === used);
+    if (one) { body.preset = one.id; body.negative = one.params.negative || ""; }
+    const why = await ask("api/jobs/" + id + "/continue", "POST", body);
+    if (why) { btn.disabled = false; return say(why); }
+    box.remove(); offset = 0; query = ""; $("q").value = ""; known = "";
+    if (view === "item") { go("#/content"); return; }           // the follow-up is a new result: show it where results are
+    if (feed === "image") setFeed("video");
+    await refresh(); window.scrollTo({ top: $("feed-title").getBoundingClientRect().top + scrollY - 80, behavior: "smooth" });
+    return;
+  }
   if (act === "vmenu") { openVerMenu(card, btn); return; }
   if (act === "enhance" || act === "estop" || act === "edel" || act === "edismiss") {
     const e = enh(card._job), kid = act === "estop" ? e.live : act === "edel" ? e.done : e.bad;

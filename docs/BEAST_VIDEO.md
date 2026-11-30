@@ -454,6 +454,38 @@ enhanced sequence is a job with `enhances` (the sequence) and
 `sequence.parts` (the enhanced parts, each a job whose `enhances` is a part
 and whose `for_seq` is the enhanced sequence it was made for).
 
+**Following a finished video (Continue).** Every finished video has
+**Continue**: a clip made on its own, a sequence, or a follow-up already. It
+asks what happens next (a video preset, or words you type) and for how long,
+renders one new part that starts on the video's last frame, and makes a **new
+result**, above it in Content, that plays the video and the new part as one.
+The video it follows is not touched and stays a result of its own. The new
+result says "Follows an earlier video" and links to it, its prompt is the
+earlier prompt and the new one, and its page lists both as parts: part 1 is
+the video it follows (linked), part 2 the new part, which can be redone from
+there with other words. Follow a follow-up and the chain grows by one each
+time.
+
+- Size, steps and model are the video's own, so the new part fits its last
+  frame.
+- A sequence or a follow-up hands over the last frame its last part saved
+  (straight from the decoder). A clip made on its own saved none, so its last
+  frame is cut from the mp4 with ffmpeg: that one seam starts from a frame
+  that has been through video compression.
+- The join is made from the clips themselves, however long the chain: a
+  follow-up of a follow-up is one encode away from its parts, not three.
+- Enhancing a follow-up enhances its clips one by one and uses again the ones
+  the earlier video's own enhanced version already made.
+- Deleting a follow-up takes its new part and leaves the video it follows.
+  Deleting the video it follows leaves the follow-up playing whole (it is one
+  file), but it can no longer be redone. The video it follows cannot be
+  deleted while the follow-up is being made.
+- Redoing the earlier video afterwards does not change a follow-up already
+  joined from it.
+
+In the record, a follow-up is a sequence of two parts whose first is the
+video's id and whose `continues` names it.
+
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s
 part at 40 steps took about 70 minutes, a 5 s part at 35 steps about 11), so
@@ -692,6 +724,7 @@ All paths are relative to the service root.
 | `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `POST api/sequences` | multipart: `params` with the settings every part shares (`width`, `height`, `steps`, `model`, ...) and `parts`, 2 to 8 objects each with `prompt`, `negative`, `seconds`, `seed` and optionally the `preset` it was filled from; optional `first` (the picture part 1 starts on) and `last` (the one the last part ends on). 201 with the sequence, carrying `sequence` (the number of parts) and `parts` |
+| `POST api/jobs/<id>/continue` | JSON `{"prompt": "..."}` and optionally `negative`, `seconds`, `seed`, `preset`. Queue a follow-up to a finished video (a clip, a sequence or a follow-up): one new part from its last frame, and a new result that plays both as one. 201 with the new result, a sequence of two parts whose `continues` is `<id>`. 400 for a picture, a part or an enhanced version, 409 while the video is not finished |
 | `POST api/jobs/<id>/redo` | a sequence only. `{"from": 3}` renders part 3 and every part after it again with new seeds (`"reseed": false` keeps them; `prompt` and `negative` replace that part's words) and joins again. With no body it resumes: from the first part that did not finish, seeds unchanged, or only the join when every part did. 409 while the sequence is running |
 | `GET api/jobs`, `GET api/jobs/<id>` | jobs, newest first, each with `enhanced`: its enhanced versions, newest first (they are not listed as jobs of their own). `?kind=video` or `image` picks a feed, `?preset=<id>` keeps the jobs made with one preset (`&version=<n>` one version of it), `?q=` searches prompt and negative prompt, `?limit=` (200 at most; absent means all) and `?offset=` page it; the answer carries `total`, `counts` per kind, `waiting` and `active`. Each job's `status` is `queued`, `running`, `done`, `failed` or `cancelled`, with `phase` and `progress` while running |
 | `PUT api/jobs/<id>/archive` | JSON `{"archived": true}` puts a finished job away, `false` brings it back. `GET api/jobs?archived=1` lists the archive; without it archived jobs are left out, and the answer's `archived` says how many there are |
@@ -719,9 +752,10 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
-- "Continue this clip" on a
-  result that is not a sequence, saved sequences in the catalog, and colour
-  matching at the seams.
+- Saved sequences in the catalog, colour matching at the seams, and holding
+  the look across a seam when a sequence is enhanced (each part is enhanced on
+  its own, and on the first real run small details were redrawn differently
+  on either side of the seam).
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a place in

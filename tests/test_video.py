@@ -2353,3 +2353,114 @@ def test_enhancing_a_sequence_respects_the_queue_and_a_waiting_enhancement_block
         assert _post(client, {"prompt": "filler", "seconds": 3}).status_code == 201
     r = client.post(f"/api/jobs/{seq['id']}/enhance")
     assert r.status_code == 429 and len([j for j in store.all() if j.get("enhances") and j["status"] == "queued"]) == 0
+
+
+# -- a follow-up: a new part on the end of a finished video -----------------------
+
+def _follow(client, jid, **body):
+    return client.post(f"/api/jobs/{jid}/continue", json=dict({"prompt": "what happens next", "seconds": 3}, **body))
+
+
+def test_a_finished_clip_is_followed_by_a_new_part_and_both_play_as_one(svc, tmp_path, monkeypatch):
+    client, engine = svc()
+    joined = _joiner(client)
+    cut = []
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": (cut.append(Path(clip).parent.name), Path(dest).write_bytes(PNG)))
+    made = client.post("/api/presets", json={"name": "Leaves", "kind": "video", "params": {"prompt": "the boat leaves"}}).json()
+    src = _post(client, {"prompt": "a harbour at dawn", "seconds": 5, "width": 960, "height": 544, "steps": 30}).json()
+    assert _follow(client, src["id"]).status_code == 409                 # not finished yet
+    _wait(client, src["id"], {"done"})
+    for bad, code in (({"prompt": ""}, 400), ({"seconds": 99}, 400), ({"seed": "x"}, 400)):
+        assert _follow(client, src["id"], **bad).status_code == code
+    assert client.post(f"/api/jobs/{src['id']}/continue", json=[]).status_code == 400
+    r = _follow(client, src["id"], prompt="the boat leaves", preset=made["id"])
+    assert r.status_code == 201, r.text
+    new = r.json()
+    assert new["continues"] == src["id"] and new["sequence"] == 2 and new["id"] != src["id"]
+    assert [p["id"] for p in new["parts"]][0] == src["id"] and new["parts"][1]["part"] == 2
+    # the new part fits the video's last frame: its size, steps and model are the video's
+    assert (new["params"]["width"], new["params"]["height"], new["params"]["steps"]) == (960, 544, 30)
+    assert new["params"]["frames"] == 124 + 73 - 1 and new["params"]["prompt"] == "a harbour at dawn\n\nthe boat leaves"
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 409    # not while its follow-up is being made
+    done = _wait(client, new["id"], {"done", "failed"})
+    assert done["status"] == "done" and done["video"] == f"files/{new['id']}/clip.mp4"
+    part = done["parts"][1]
+    assert part["preset_name"] == "Leaves" and part["params"]["prompt"] == "the boat leaves"
+    # it started on the video's last frame (cut from the clip: a clip made on its own saved none), and the two were joined
+    g = engine.graphs[-1]
+    assert cut == [src["id"]] and g["first"]["inputs"]["image"] == f"beast-video-{part['id']}-first.png"
+    assert g["cond"]["inputs"]["width"] == 960 and "tail" in g and joined == [[src["id"], part["id"]]]
+    # the video it follows is as it was, a result of its own; the follow-up is a new one, above it
+    feed = client.get("/api/jobs").json()
+    assert [j["id"] for j in feed["jobs"]] == [new["id"], src["id"]] and feed["counts"]["video"] == 2
+    assert "sequence" not in client.get(f"/api/jobs/{src['id']}").json() or not client.get(f"/api/jobs/{src['id']}").json().get("sequence")
+    assert (tmp_path / "jobs" / src["id"] / "clip.mp4").is_file()
+    # a follow-up of the follow-up: joined from the three clips themselves, starting on the saved last frame
+    third = _follow(client, new["id"], prompt="open sea").json()
+    again = _wait(client, third["id"], {"done", "failed"})
+    assert again["status"] == "done" and again["continues"] == new["id"] and cut == [src["id"]]
+    assert joined[-1] == [src["id"], part["id"], again["parts"][1]["id"]]
+    assert again["params"]["frames"] == 124 + 73 + 73 - 2
+    # redo: only its own part, never the video it follows
+    assert client.post(f"/api/jobs/{third['id']}/redo", json={"from": 1}).status_code == 400
+    assert client.post(f"/api/jobs/{third['id']}/redo", json={"from": 2, "prompt": "open sea, at dusk"}).status_code == 200
+    redone = _wait(client, third["id"], {"done", "failed"})
+    assert redone["status"] == "done" and redone["parts"][0]["id"] == new["id"] and "at dusk" in redone["params"]["prompt"]
+    # deleting a follow-up takes its own part and leaves what it follows; deleting what it follows leaves the follow-up playing
+    assert client.delete(f"/api/jobs/{third['id']}").status_code == 200
+    store = client.app.state.store
+    assert store.load(redone["parts"][1]["id"]) is None and store.load(new["id"]) and store.load(src["id"])
+    assert client.delete(f"/api/jobs/{src['id']}").status_code == 200
+    left = client.get(f"/api/jobs/{new['id']}").json()
+    assert left["status"] == "done" and left["parts"][0] is None and (tmp_path / "jobs" / new["id"] / "clip.mp4").is_file()
+    assert client.post(f"/api/jobs/{new['id']}/redo", json={"from": 2}).status_code == 409
+    assert client.get("/api/stats").status_code == 200
+
+
+def test_only_a_finished_video_of_its_own_can_be_followed(svc, monkeypatch):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": Path(dest).write_bytes(PNG))
+    pic = _post(client, {"kind": "image", "prompt": "a mug"}).json()
+    _wait(client, pic["id"], {"done"})
+    assert _follow(client, pic["id"]).status_code == 400
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    done = _wait(client, seq["id"], {"done"})
+    assert _follow(client, done["parts"][0]["id"]).status_code == 400    # a part: follow its sequence
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, kid["id"], {"done"})
+    assert _follow(client, kid["id"]).status_code == 400                 # an enhanced version: follow the original
+    assert client.post("/api/jobs/20261129-000000-ffffff/continue", json={"prompt": "x"}).status_code == 404
+    # a sequence is followed from its last part's own saved frame, and the follow-up is enhanced clip by clip
+    new = _follow(client, seq["id"]).json()
+    whole = _wait(client, new["id"], {"done", "failed"})
+    assert whole["status"] == "done"
+    names = dict((up, src) for src, up in engine.uploaded)
+    assert names[engine.graphs[-1]["first"]["inputs"]["image"]] == "tail.png"
+    before = len(engine.graphs)
+    e = client.post(f"/api/jobs/{new['id']}/enhance")
+    assert e.status_code == 201 and e.json()["sequence"] == 3
+    assert _wait(client, e.json()["id"], {"done", "failed"})["status"] == "done"
+    assert len(engine.graphs) == before + 1                              # the two shared clips were enhanced already
+    # removing the follow-up's enhanced version leaves the clips the sequence's own still shows
+    store = client.app.state.store
+    shared = store.load(kid["id"])["sequence"]["parts"]
+    assert client.delete(f"/api/jobs/{e.json()['id']}").status_code == 200
+    assert all(store.load(k) for k in shared) and store.load(kid["id"])
+
+
+def test_a_record_that_lists_itself_does_not_send_the_join_round(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    store = vs.Store(vs.Settings().jobs)
+    a, b = "20261129-000000-aaaaaa", "20261129-000001-aaaaaa"
+    store.save({"id": a, "kind": "video", "status": "done", "params": {}, "created": 0.0, "sequence": {"parts": [b, a]}})
+    store.save({"id": b, "kind": "video", "status": "done", "params": {}, "created": 1.0, "sequence": {"parts": [a]}})
+    assert len(store.leaves(a)) < 10 and store.leaves("20261129-999999-aaaaaa") == ["20261129-999999-aaaaaa"]
+
+
+def test_the_page_offers_a_follow_up_on_a_finished_video():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ('data-act="continue"', "function openCont(", '"/continue"', 'data-act="cont-go"', "Follows an earlier video",
+                 "The video this follows"):
+        assert part in page, part
