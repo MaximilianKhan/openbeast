@@ -219,3 +219,43 @@ def test_a_limit_above_the_server_cap_pages_instead_of_capping(rig):
     assert doc["count"] == 203
     p = rig("list", "--limit", "202")
     assert "Showing 202 of 203" in p.stdout
+
+
+def test_search_finds_page_text_and_reindex_rebuilds(rig):
+    """`artifact.sh search <words>`: full text over every page, with the
+    line of text around the hit; `reindex` rebuilds the index it reads."""
+    rig("publish", _page(rig.tmp, body="<title>Board pack</title>"
+                         "<p>The zanzibar forecast, at the caf\u00e9.</p>"),
+        "--description", "numbers for the board")
+    rig("publish", _page(rig.tmp, body="<title>Other</title><p>nothing</p>"))
+    p = rig("search", "zanzibar")
+    assert "Board pack" in p.stdout and "Other" not in p.stdout
+    assert "zanzibar forecast" in p.stdout and "1 match." in p.stdout
+    assert "https://beast:8446/a/" in p.stdout
+    # several words are ANDed; a non-ASCII word survives the URL
+    assert "Board pack" in rig("search", "forecast", "zanz").stdout
+    assert "Board pack" in rig("search", "caf\u00e9").stdout
+    assert "No artifact matches" in rig("search", "zanzibar", "nothing").stdout
+    doc = json.loads(rig("search", "zanzibar", "--json").stdout)
+    assert doc["total"] == 1 and doc["search"] in ("fts5", "scan")
+    assert "forecast" in doc["artifacts"][0]["snippet"]
+    assert "No artifact matches" in rig("search", "zanzibar",
+                                        "--visibility", "tailnet").stdout
+    assert "Board pack" in rig("search", "zanzibar", "--since", "2020-01-01",
+                               "--recent", "--limit", "5").stdout
+    for bad in (["search"], ["search", "x", "--since", "soon"],
+                ["search", "x", "--visibility", "public"],
+                ["search", "x", "--nope"]):
+        assert rig(*bad, check=False).returncode == 2, bad
+    p = rig("reindex", "--full")
+    assert "2 artifacts, 2 indexed" in p.stdout
+    assert "Board pack" in rig("search", "zanzibar").stdout
+
+
+def test_search_output_cannot_drive_the_terminal(rig):
+    """What search prints came out of a model-authored page."""
+    rig("publish", _page(rig.tmp, body="<title>T</title>"
+                         "<p>zanzibar \x1b[2J\x1b]0;owned\x07 text</p>"))
+    p = rig("search", "zanzibar")
+    assert "zanzibar" in p.stdout and "\x1b" not in p.stdout
+    assert "\x07" not in p.stdout

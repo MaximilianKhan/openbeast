@@ -112,6 +112,39 @@ skipped with a message saying what it would have done — no pull, no digest
 bump, no index query — and `--check` reports what is on disk instead of
 comparing against a remote.
 
+## Upgrading to the beast-artifact search index (2026-11-29)
+
+Nothing to do by hand. Restart the stack (`./stop.sh && ./start.sh -d`).
+
+- **The index builds itself on the first start**, in a background thread of
+  the artifact server, from the pages already on disk: every existing
+  artifact and every existing link keeps working, and no file of the store
+  is rewritten. It took 6.7 s for 10,000 pages on a Mac's SSD. Until it
+  finishes, listings walk the store as before and a search matches titles,
+  descriptions, tags and ids only (the gallery and `artifact.sh search` say
+  so). The server prints one line when it is done.
+- **It lives in `<store>/.index/`** (`$OPENBEAST_FILES_DIR/artifacts/.index/`)
+  and is about as big as the visible text of the pages (113 MB for a 181 MB
+  test store of 10,000 pages). It is a cache: delete it whenever
+  you like, and `./scripts/artifact.sh reindex` (or the next start) rebuilds
+  it. The Spark backup skips it and `.trash/`.
+- **A process that was already running** when you upgraded (an OpenCode
+  session with the tool server loaded) still publishes correctly. Its pages
+  reach the index within 5 seconds instead of at once.
+- **Titles, descriptions and version labels are now one clean line**: line
+  breaks become spaces, and control characters are removed. Stored records
+  are not rewritten; they are cleaned where they are shown. A version label
+  is capped at 120 characters from now on.
+- **The JSON API shows a page's owner to admins and to that owner only.** A
+  script that read `owner` from `GET /api/artifacts` as a non-admin login
+  now gets `null` for other people's shared pages. `artifact.sh` is the rig,
+  so its output is unchanged.
+- **A publish must send `Content-Length`.** `artifact.sh` and the tools
+  always did. A hand-built client that streams a chunked body now gets 411.
+- Rolling back is `git checkout` of the previous version and a restart: the
+  older code ignores `.index/` and `.trash/` (neither is a valid artifact
+  id). Remove them by hand if you want the space back.
+
 ## Upgrading past v1.6.0: beast-artifact and beast-chat
 
 Nothing here needs a manual step unless you run more than one operator.

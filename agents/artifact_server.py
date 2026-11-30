@@ -83,6 +83,9 @@ the files are absent:
     gallery.html   {{ROWS}}      pre-rendered <a class="card"> rows
                    {{COUNT}}     number of artifacts shown
                    {{VIEWER}}    viewer login, or "" on a single-user rig
+                   {{PAGER}} {{FILTERS}} {{ADMIN}}  see the template's header
+                   {{Q}} {{TAG}} {{VIS}} {{SINCE}} {{UNTIL}} {{SORT}}
+                                 the search form's current values (escaped)
     shell.html     {{TITLE}}           artifact title (escaped)
                    {{DESCRIPTION}}     description, may be ""
                    {{ARTIFACT_ID}}     the uuid
@@ -113,12 +116,26 @@ Env:
   OPENBEAST_ARTIFACT_LOGIN_FROM loopback (default) | unix — where a
                                 Tailscale-User-Login counts (unix: only on
                                 the socket above; agents/loginsock.py)
+  OPENBEAST_ARTIFACT_INDEX      off = no search index (listings walk the
+                                store, search matches titles only)
+  OPENBEAST_ARTIFACT_INDEX_RECONCILE_S  seconds between checks of the store
+                                for changes made behind the index (5)
+  OPENBEAST_ARTIFACT_FTS        off = substring scan even with FTS5
+
+Search (review 2026-11-29) is on this origin, not a new one: the gallery's
+`?q=` and GET /api/artifacts?q= are full text over each page's title,
+description, tags and the visible text of its current version, from the
+index agents/artifact_index.py keeps under <store>/.index/. The index is a
+cache; artifact.search_page() re-checks every row against meta.json and
+can_view() before returning it, so visibility is decided by the store, here,
+exactly as for a listing. POST /api/index (the rig only) rebuilds it.
 """
 from __future__ import annotations
 
 import base64
 import binascii
 import errno
+import gzip
 import hashlib
 import hmac
 import html as _html
@@ -213,8 +230,65 @@ def _max_body_bytes() -> int:
     return cap * 4 // 3 + cap // 8
 
 
+# The scope key _BodyCap sets when it cut a request short.
+BODY_OVER = "openbeast.body_over"
+
+
+class _BodyCap:
+    """Count the body bytes that actually ARRIVE, and stop at the limit.
+
+    Every size gate before this one read a header. Headers are what the
+    client says: `Content-Length: 20` beside `Transfer-Encoding: chunked` is
+    a 20-byte request to a gate that reads the first and a 120 MB one to the
+    HTTP parser, which obeys the second (h11, and RFC 9112 6.3) — 555 MB of
+    RSS before the 400 (second review, 2026-11-29). The gate refuses that
+    pair now; this is what holds whatever the next disagreement between a
+    header and a parser turns out to be.
+
+    Pure ASGI, outside the gate middleware, so it wraps the `receive` every
+    layer below reads from. Past the limit the application is told the
+    client went away (it stops reading, and nothing more is buffered for
+    it), the scope is marked, and the gate turns whatever came back into the
+    refusal.
+    """
+
+    def __init__(self, app, limit):
+        self.app = app
+        self.limit = limit              # a callable: the cap is read per request
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        seen = 0
+
+        async def capped():
+            nonlocal seen
+            if scope.get(BODY_OVER):
+                return {"type": "http.disconnect"}
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body") or b"")
+                if seen > self.limit():
+                    scope[BODY_OVER] = True
+                    return {"type": "http.disconnect"}
+            return message
+
+        await self.app(scope, capped, send)
+
+
 MAX_LIST_LIMIT = 200          # D12: limit=0 must not mean "scan everything"
-COUNT_LIMIT = 1_000_000       # operator-only counters, explicitly bounded
+MAX_QUERY_CHARS = 200         # a search box, not a document
+
+# Compression (review 2026-11-29). `tailscale serve` passes bytes through as
+# they are, and a phone on a relayed tailnet link was downloading every page
+# uncompressed. Text only, never a Range answer, and small bodies are left
+# alone. The big ones get the fast level: this runs in the request thread.
+GZIP_MIN_BYTES = 1024
+GZIP_FAST_OVER = 4 * 1024 * 1024
+_GZIP_TYPES = ("text/", "application/json", "application/javascript",
+               "application/xml", "application/xhtml+xml", "image/svg+xml",
+               "application/manifest+json")
 
 # The four reasons this server refuses a request, and the ONLY values that
 # ever reach a metric label or the audit budget's keys (R5). They are set from
@@ -1133,12 +1207,37 @@ def create_app(local_token: str | None = None) -> FastAPI:
             except (TypeError, ValueError):
                 oversize = True        # unparseable length: not a request we serve
 
+        # A write whose length the size gate cannot MEASURE. With
+        # `Transfer-Encoding: chunked` the body is as long as its chunks say,
+        # and it was read to the end into memory before the store's caps ever
+        # ran: 120 MB of chunks cost ~490 MB of RSS before the 400 (measured,
+        # review 2026-11-29). Only the locality-token holder gets that far,
+        # but "anything on this box" includes a model's bash tool.
+        #
+        # ANY Transfer-Encoding, whatever Content-Length says beside it. The
+        # first version of this test also required the length to be absent,
+        # and so `Content-Length: 20` + `Transfer-Encoding: chunked` walked
+        # past it: the HTTP parser obeys Transfer-Encoding when both are
+        # present, the 20 was never looked at again, and the same 120 MB
+        # arrived (second review, same day). Every client this repo ships
+        # sends a Content-Length and no Transfer-Encoding.
+        unsized = (request.method in WRITE_METHODS
+                   and bool(request.headers.get("transfer-encoding")))
+
         # (2) identity.
         principal = resolve_principal(request)
         request.state.principal = principal
 
         # (3) the gates.
-        if oversize:
+        if unsized and principal.local:
+            _record(request, 411, t0, {"denied": "oversize"})
+            return JSONResponse(
+                {"detail": "Content-Length is required, and no "
+                           "Transfer-Encoding: a chunked body cannot be "
+                           "checked against the size limit"},
+                status_code=411,
+                headers=dict(UNIFORM_HEADERS, Connection="close"))
+        if oversize or unsized:
             deny = "oversize"
         elif _ambiguous_identity(request):
             # D29: two `Tailscale-User-Login` headers is not a request with an
@@ -1172,9 +1271,25 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # that mutates now passes `owner=owner_for(request)` explicitly, and
         # tests/test_artifact_server.py neuters this override to prove it.
         owner_token = store.set_owner_override(principal.login)
+
+        def _cut_short():
+            """_BodyCap stopped the body at the limit: more bytes arrived
+            than any header admitted to. Whatever the route made of half a
+            body is not the answer."""
+            if principal.local:
+                _record(request, 413, t0, {"denied": "oversize"})
+                return JSONResponse(
+                    {"detail": "the request body is larger than the size "
+                               "limit"},
+                    status_code=413,
+                    headers=dict(UNIFORM_HEADERS, Connection="close"))
+            _record(request, 404, t0, {"denied": "oversize"})
+            return _flat_404()
         try:
             response = await call_next(request)
         except Exception:
+            if request.scope.get(BODY_OVER):
+                return _cut_short()
             _record(request, "error", t0, {"outcome": "error"})
             # A 500 announces the route too (D9). The rig and the operators
             # still get the real failure — and the audit row above is written
@@ -1184,11 +1299,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
             raise
         finally:
             store.reset_owner_override(owner_token)
+        if request.scope.get(BODY_OVER):
+            return _cut_short()
         _record(request, response.status_code, t0)
         if _coop_applies(request.url.path):
             for name, value in UNIFORM_HEADERS:
                 response.headers[name] = value
         return response
+
+    # Outside the gate above (added after it), so the gate and every route
+    # read the body through it.
+    app.add_middleware(_BodyCap, limit=lambda: _max_body_bytes())
 
     # Host pinning, added LAST so it is OUTERMOST (Starlette's add_middleware
     # inserts at position 0, so the last one added runs first). It has to be
@@ -1264,8 +1385,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         if bound and bound != principal.login:
             return "not-local"
         raw_len = request.headers.get("content-length")
-        if raw_len is None and request.headers.get("transfer-encoding"):
-            return "oversize"          # no length, no streaming
+        if request.headers.get("transfer-encoding"):
+            return "oversize"          # no streaming, whatever length is claimed
         try:
             if raw_len is not None and int(raw_len) > REMOTE_WRITE_MAX_BYTES:
                 return "oversize"
@@ -1575,10 +1696,39 @@ def create_app(local_token: str | None = None) -> FastAPI:
         return (f'<a class="sess" href="{_esc(href)}" target="_blank" '
                 f'rel="noopener">{label}</a>')
 
-    def _row_html(r: dict, admin: bool, viewer: str) -> str:
+    def _mark_html(text: str, words) -> str:
+        """A search snippet as HTML: escaped piece by piece, with each query
+        word wrapped in <mark>. The snippet is text lifted out of a
+        model-authored page, so NOTHING of it reaches the gallery unescaped —
+        the only markup in the result is the <mark> written here."""
+        words = [w for w in (words or []) if w]
+        if not text or not words:
+            return _esc(text or "")
+        pat = re.compile("|".join(
+            re.escape(w) for w in sorted(words, key=len, reverse=True)), re.I)
+        out, pos = [], 0
+        for m in pat.finditer(text):
+            out.append(_esc(text[pos:m.start()]))
+            out.append("<mark>" + _esc(m.group(0)) + "</mark>")
+            pos = m.end()
+        out.append(_esc(text[pos:]))
+        return "".join(out)
+
+    def _owner_shown(owner, viewer, admin: bool):
+        """The owner field as THIS caller may see it: an admin sees every
+        owner, everyone else only their own. The gallery already hid the
+        owner chip from non-admins while the JSON beside it handed every
+        operator the login behind each shared page (review 2026-11-29)."""
+        if admin or not owner:
+            return owner or None
+        return owner if owner == store._norm_login(viewer) else None
+
+    def _row_html(r: dict, admin: bool, viewer: str, words=()) -> str:
         search = " ".join(str(x) for x in (
             r.get("title"), r.get("description") or "", r.get("id"),
             " ".join(r.get("tags") or []))).lower()
+        snip = (f'<span class="row-snip">{_mark_html(r["snippet"], words)}'
+                f'</span>' if r.get("snippet") else "")
         fav = f'<span class="fav">{_esc(r["favicon"])}</span> ' \
             if r.get("favicon") else ""
         pin = '<span class="pin" title="pinned">&#9733;</span> ' \
@@ -1596,7 +1746,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
             f'{_esc(r["title"])}</span>'
             f'<span class="row-age">{_esc(store.human_ts(r.get("updated_at")))}'
             f'</span></span>'
-            f'<span class="row-desc">{desc}</span>'
+            f'<span class="row-desc">{desc}</span>{snip}'
             f'<span class="row-meta">'
             f'<span class="badge" data-visibility="{_esc(r["visibility"])}">'
             f'{_esc(r["visibility"])}</span>'
@@ -1606,23 +1756,47 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def gallery(request: Request, page: str = "1", q: str = "",
-                session: str = "", tag: str = ""):
+                session: str = "", tag: str = "", visibility: str = "",
+                since: str = "", until: str = "", sort: str = ""):
         viewer = viewer_of(request)
         admin = is_admin(request)
         # `page` is a str on purpose: typed as int, FastAPI answered a
         # hand-edited ?page=2x with a raw 422 JSON body before this fallback
         # could run (review B-artifact-4).
         try:
-            page = max(1, int(str(page).strip()))
+            page = max(1, min(int(str(page).strip()), 10 ** 7))
         except (TypeError, ValueError):
             page = 1
-        q = str(q or "").strip()[:100]
-        rows, total = store.list_page(
-            viewer=viewer, admin=admin, limit=GALLERY_PAGE,
-            offset=(page - 1) * GALLERY_PAGE, session=session or None,
-            tag=tag or None, pinned_first=True, query=q or None)
-        body = "\n".join(_row_html(r, admin, viewer) for r in rows)
-        if not rows and (q or session or tag or page > 1):
+        q = store.clean_text(q, MAX_QUERY_CHARS)
+        tag = store.clean_text(tag, 64).lower()
+        session = store.clean_text(session, 96)
+        visibility = visibility.strip().lower()
+        if visibility not in store.VISIBILITIES:
+            visibility = ""
+        since, until = since.strip()[:10], until.strip()[:10]
+        # With a query the best match leads unless the viewer asked for
+        # newest; without one there is nothing to rank.
+        sort = "recent" if sort.strip().lower() == "recent" or not q \
+            else "relevance"
+
+        def find():
+            return store.search_page(
+                viewer=viewer, admin=admin, limit=GALLERY_PAGE,
+                offset=(page - 1) * GALLERY_PAGE, session=session or None,
+                tag=tag or None, pinned_first=True, query=q or None,
+                visibility=visibility or None, since=since or None,
+                until=until or None, sort=sort, snippets=bool(q))
+        try:
+            found = find()
+        except store.ArtifactError:
+            # A hand-typed date that is not a date: drop it, keep the page.
+            since = until = ""
+            found = find()
+        rows, total = found["rows"], found["total"]
+        words = store._index.query_words(store._index.parse_query(q))
+        body = "\n".join(_row_html(r, admin, viewer, words) for r in rows)
+        filtered = bool(q or session or tag or visibility or since or until)
+        if not rows and (filtered or page > 1):
             # A filter (or a page past the end) that matched nothing is not
             # "nothing published yet" — say what happened.
             body = ('<li class="empty"><h2>No artifact matches that</h2>'
@@ -1631,17 +1805,25 @@ def create_app(local_token: str | None = None) -> FastAPI:
         count = (str(total) if total <= GALLERY_PAGE
                  else f"{first}&ndash;{first + len(rows) - 1} of {total}"
                  if rows else f"0 of {total}")
-        keep = {k: v for k, v in (("q", q), ("session", session),
-                                  ("tag", tag)) if v}
+        keep = {k: v for k, v in (
+            ("q", q), ("session", session), ("tag", tag),
+            ("visibility", visibility), ("since", since), ("until", until),
+            ("sort", "recent" if q and sort == "recent" else "")) if v}
         links = []
         if page > 1:
-            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page - 1)))}">&larr; newer</a>')
+            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page - 1)))}">&larr; {"previous" if q else "newer"}</a>')
         if page * GALLERY_PAGE < total:
-            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page + 1)))}">older &rarr;</a>')
+            links.append(f'<a class="pg" href="/?{_esc(urllib.parse.urlencode(dict(keep, page=page + 1)))}">{"next" if q else "older"} &rarr;</a>')
         active = []
-        for k in ("q", "session", "tag"):
+        for k in ("q", "session", "tag", "visibility", "since", "until"):
             if keep.get(k):
                 active.append(f'{k}: <b>{_esc(keep[k])}</b>')
+        if q and found["engine"] == "metadata":
+            # The index is unavailable (still building, or this Python has
+            # no sqlite3): say that page TEXT was not searched, rather than
+            # letting "no match" mean something it does not.
+            active.append("titles, descriptions and tags only &mdash; the "
+                          "full-text index is not ready")
         filt = (f'<p class="active">{" &middot; ".join(active)} &middot; '
                 f'<a href="/">clear</a></p>' if active else "")
         template = _read_template("gallery.html", _FALLBACK_GALLERY)
@@ -1652,6 +1834,11 @@ def create_app(local_token: str | None = None) -> FastAPI:
             "PAGER": "".join(links),
             "FILTERS": filt,
             "Q": _esc(q),
+            "TAG": _esc(tag),
+            "VIS": _esc(visibility),
+            "SINCE": _esc(since),
+            "UNTIL": _esc(until),
+            "SORT": _esc(sort if q else ""),
             "ADMIN": "1" if admin else "",
         })
         return _ui_response(template, page_html)
@@ -1669,7 +1856,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         opts = []
         for vn in sorted(_known_versions(meta, artifact_id), reverse=True):
             v = entries.get(vn, {})
-            label = f" · {v['label']}" if v.get("label") else ""
+            shown = store.clean_text(v.get("label"), store.MAX_LABEL)
+            label = f" · {shown}" if shown else ""
             sel = " selected" if vn == version else ""
             ts = store.human_ts(v.get("ts"))[:16]
             opts.append(f'<option value="{vn}"{sel}>v{vn}{_esc(label)}'
@@ -1679,8 +1867,10 @@ def create_app(local_token: str | None = None) -> FastAPI:
             or not owner
         template = _read_template("shell.html", _FALLBACK_SHELL)
         page = _fill(template, {
-            "TITLE": _esc(meta.get("title") or "Untitled"),
-            "DESCRIPTION": _esc(meta.get("description") or ""),
+            "TITLE": _esc(store.clean_text(meta.get("title"),
+                                           store.MAX_TITLE) or "Untitled"),
+            "DESCRIPTION": _esc(store.clean_text(meta.get("description"),
+                                                 store.MAX_DESCRIPTION)),
             "ARTIFACT_ID": _esc(aid),
             "VERSION": str(version),
             "VERSION_OPTIONS": "\n".join(opts),
@@ -1689,12 +1879,16 @@ def create_app(local_token: str | None = None) -> FastAPI:
             "RAW_URL": f"/raw/{_esc(aid)}/v/{version}/"
                        f"~{raw_token(aid, version)}/",
             "UPDATED": _esc(store.human_ts(meta.get("updated_at"))),
-            "VISIBILITY": _esc(meta.get("visibility") or "private"),
+            "VISIBILITY": _esc(meta.get("visibility")
+                               if meta.get("visibility") in store.VISIBILITIES
+                               else "private"),
             "SANDBOX": IFRAME_SANDBOX,
-            "FAVICON_HREF": _esc(_favicon_href(meta.get("favicon"))),
+            "FAVICON_HREF": _esc(_favicon_href(
+                store.clean_text(meta.get("favicon"), 32))),
             # The session that made THIS version, not the latest one.
             "SESSION_LINK": _session_link(meta, version),
-            "OWNER": _esc(owner if admin and owner != viewer else ""),
+            "OWNER": _esc(store.clean_text(owner)
+                          if admin and owner != viewer else ""),
             "PINNED": "1" if meta.get("pinned") is True else "",
             "TAGS": _esc(",".join(store._tags_of(meta))),
             "CAN_MANAGE": "1" if can_manage else "",
@@ -1720,26 +1914,78 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     # --- raw ----------------------------------------------------------------
 
+    def _not_modified(request: Request, etag: str):
+        """A 304 when the browser already holds this exact body, else None.
+
+        Versions are immutable, so a validator is all a repeat view needs:
+        before this every view past the 60 s freshness window downloaded the
+        whole page again, up to 16 MB of it (review 2026-11-29). The 304
+        carries the same policy headers as the 200 — a browser refreshes the
+        stored response's headers from it — and it is reached only AFTER the
+        read gates above it, like every other answer."""
+        raw = request.headers.get("if-none-match") if request else None
+        if not raw or not etag:
+            return None
+        bare = etag.strip('"')
+        for cand in raw.split(","):
+            cand = cand.strip()
+            if cand.startswith("W/"):
+                cand = cand[2:]
+            cand = cand.strip('"')
+            if cand == "*" or cand in (bare, bare + "-gz"):
+                # Vary too: a cache refreshes the stored response's headers
+                # from the 304, and the 200 it stands in for may have been
+                # the gzip one. (Naming Accept-Encoding for a body that is
+                # never compressed costs nothing.)
+                return Response(status_code=304, headers=dict(
+                    RAW_HEADERS, ETag=etag, Vary="Accept-Encoding"))
+        return None
+
+    def _accepts_gzip(request: Request) -> bool:
+        for part in (request.headers.get("accept-encoding") or "").split(","):
+            name, _, params = part.strip().partition(";")
+            if name.strip().lower() in ("gzip", "x-gzip", "*"):
+                return params.replace(" ", "").lower() not in ("q=0", "q=0.0")
+        return False
+
     def _raw_response(data: bytes, ctype: str, request: Request | None = None,
-                      ranged: bool = False) -> Response:
+                      etag: str = "", ranges: bool = False) -> Response:
+        """The whole body of a raw page or file: policy headers, the
+        validator, and gzip for text when the client takes it."""
         headers = dict(RAW_HEADERS)
-        if ranged:
+        if ranges:
             # browser-9: media (<video src="demo.mp4">) needs byte ranges —
             # WebKit on iOS will not play a source without 206, and no
-            # browser can seek without them. ONE range; anything fancier is
-            # answered with the whole body, which is always correct.
+            # browser can seek without them. raw_file answers the ranges.
             headers["Accept-Ranges"] = "bytes"
-            rng = _parse_range(request.headers.get("range") if request
-                               else None, len(data))
-            if rng == "unsatisfiable":
-                headers["Content-Range"] = f"bytes */{len(data)}"
-                return Response(status_code=416, headers=headers)
-            if rng is not None:
-                start, end = rng
-                headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
-                return Response(content=data[start:end + 1], status_code=206,
-                                media_type=ctype, headers=headers)
+        compressible = ctype.startswith(_GZIP_TYPES) \
+            and len(data) >= GZIP_MIN_BYTES
+        if compressible:
+            headers["Vary"] = "Accept-Encoding"
+            if request is not None and request.method != "HEAD" \
+                    and _accepts_gzip(request):
+                data = gzip.compress(
+                    data, compresslevel=1 if len(data) > GZIP_FAST_OVER else 5,
+                    mtime=0)
+                headers["Content-Encoding"] = "gzip"
+                # A different representation needs a different validator.
+                etag = etag[:-1] + '-gz"' if etag else etag
+        if etag:
+            headers["ETag"] = etag
         return Response(content=data, media_type=ctype, headers=headers)
+
+    def _page_etag(meta, version: int, theme: str) -> str:
+        """A validator for a served PAGE that needs no read of it: the
+        version's recorded sha256 (versions are immutable), the theme stamp,
+        and a fingerprint of the serve-time skeleton, so changing the
+        skeleton invalidates every cached page. "" when the record carries no
+        usable hash — that page is simply served whole."""
+        sha = _version_entries(meta).get(version, {}).get("sha256")
+        if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
+            return ""
+        digest = hashlib.sha256(
+            f"{sha}|{theme}|{_SKELETON_REV}".encode()).hexdigest()[:32]
+        return f'"{digest}"'
 
     # GET + HEAD: `curl -I` and any probe that only wants the headers must
     # see the policy, not a 405.
@@ -1748,16 +1994,20 @@ def create_app(local_token: str | None = None) -> FastAPI:
         viewer = viewer_of(request)
         meta = visible_meta(artifact_id, viewer, is_admin(request))
         version = _version_or_current(meta, n, artifact_id)
+        theme = theme if theme in ("dark", "light") else ""
+        etag = _page_etag(meta, version, theme)
+        fresh = _not_modified(request, etag)
+        if fresh is not None:
+            request.state.extra = {"bytes": 0}
+            return fresh
         try:
             data, _ = store.read_file(_meta_id(meta, artifact_id), version,
                                       "index.html")
         except store.ArtifactError:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
-        html = store.wrap_skeleton(
-            data, theme=theme if theme in ("dark", "light") else None,
-            link_guard=True)
-        return _raw_response(html, "text/html; charset=utf-8")
+        html = store.wrap_skeleton(data, theme=theme or None, link_guard=True)
+        return _raw_response(html, "text/html; charset=utf-8", request, etag)
 
     # --- raw, under the capability path --------------------------------------
     # Registered BEFORE the catch-all file route below, which would otherwise
@@ -1812,12 +2062,19 @@ def create_app(local_token: str | None = None) -> FastAPI:
         try:
             # A Range reads ONLY its bytes: slicing a whole-file read cost a
             # full 15 MB read per media range request (review, spark-scale).
-            size = store.file_size(mid, version, path)
+            size, mtime_ns = store.file_stat(mid, version, path)
+            # Immutable once published, so size + mtime identify the bytes
+            # and a revalidation costs one stat, not a read.
+            etag = f'"{size:x}-{mtime_ns:x}"'
+            fresh = _not_modified(request, etag)
+            if fresh is not None:
+                request.state.extra = {"bytes": 0}
+                return fresh
             rng = _parse_range(request.headers.get("range"), size)
             if isinstance(rng, tuple):
                 data, ctype = store.read_file(mid, version, path, span=rng)
                 headers = dict(RAW_HEADERS, **{
-                    "Accept-Ranges": "bytes",
+                    "Accept-Ranges": "bytes", "ETag": etag,
                     "Content-Range": f"bytes {rng[0]}-{rng[1]}/{size}"})
                 request.state.extra = {"bytes": len(data)}
                 return Response(content=data, status_code=206,
@@ -1831,7 +2088,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
         except store.ArtifactError:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
-        return _raw_response(data, ctype, request, ranged=True)
+        return _raw_response(data, ctype, request, etag, ranges=True)
 
     # --- api ----------------------------------------------------------------
 
@@ -1852,7 +2109,9 @@ def create_app(local_token: str | None = None) -> FastAPI:
             return {"status": "ok"}
         try:
             root = store.store_root()
-            count = len(store.list_artifacts(limit=COUNT_LIMIT))
+            # One COUNT(*) on the index (a store walk only without it): this
+            # was a json.load of every meta.json per probe.
+            count = store.count_artifacts()
             ok = os.path.isdir(root)
         except Exception as e:
             return {"status": "error", "detail": str(e)}
@@ -1861,24 +2120,64 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 "login_from": login_from,
                 "admins": len(store.admins()),
                 "retain_days": store.retain_days(),
+                "index": {k: v for k, v in store.index_status().items()
+                          if k != "path"},
                 "store": root}
 
     @app.get("/api/artifacts")
     def api_list(request: Request, limit: int = 25, owner: str = "",
                  offset: int = 0, session: str = "", tag: str = "",
-                 q: str = ""):
+                 q: str = "", visibility: str = "", since: str = "",
+                 until: str = "", sort: str = "", snippets: str = ""):
+        """List, filter and SEARCH. `q` is full text over each page's title,
+        description, tags and the visible text of its current version (and
+        still a substring match on the id); rows then carry a plain-text
+        `snippet`. `search` in the answer names the engine that ran:
+        "fts5", "scan", or "metadata" when the index was unavailable and
+        only titles/descriptions/tags/ids were matched."""
         viewer = viewer_of(request)
+        admin = is_admin(request)
         # D12: clamp. `limit=0` meant "no limit" in the store, so the cheapest
         # possible query was also the most expensive one to serve.
         limit = max(1, min(int(limit), MAX_LIST_LIMIT))
         offset = max(0, int(offset))
-        rows, total = store.list_page(
-            owner=owner or None, viewer=viewer, admin=is_admin(request),
-            limit=limit, offset=offset, session=session or None,
-            tag=tag or None, query=(q or "").strip()[:100] or None)
-        return {"artifacts": rows, "count": len(rows), "total": total,
-                "offset": offset, "viewer": viewer,
-                "admin": is_admin(request)}
+        query = store.clean_text(q, MAX_QUERY_CHARS)
+        if owner and not admin and \
+                store._norm_login(owner) != store._norm_login(viewer):
+            # Whose pages are whose is the admin's view; anyone else may
+            # filter on their own login only.
+            found = {"rows": [], "total": 0, "engine": ""}
+        else:
+            try:
+                found = store.search_page(
+                    owner=owner or None, viewer=viewer, admin=admin,
+                    limit=limit, offset=offset, session=session or None,
+                    tag=tag or None, query=query or None,
+                    visibility=visibility or None, since=since or None,
+                    until=until or None, sort=sort or "recent",
+                    snippets=bool(query) and snippets.strip().lower()
+                    not in ("0", "false", "no", "off"))
+            except store.ArtifactError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+        rows = found["rows"]
+        for row in rows:
+            row["owner"] = _owner_shown(row.get("owner"), viewer, admin)
+        return {"artifacts": rows, "count": len(rows),
+                "total": found["total"], "offset": offset, "viewer": viewer,
+                "admin": admin, "search": found["engine"]}
+
+    @app.post("/api/index")
+    def api_reindex(request: Request, full: str = "",
+                    _local: None = Depends(require_local)):
+        """Reconcile the search index with the store (`artifact.sh reindex`).
+        The rig only. `?full=1` discards it and re-reads every page."""
+        try:
+            stats = store.reindex(
+                full=full.strip().lower() in ("1", "true", "yes", "on"))
+        except store.ArtifactError as e:
+            raise HTTPException(status_code=500, detail=str(e))
+        request.state.extra = {"changed": {"index": stats}}
+        return stats
 
     @app.get("/api/artifacts/{artifact_id}")
     def api_get(request: Request, artifact_id: str):
@@ -1887,9 +2186,24 @@ def create_app(local_token: str | None = None) -> FastAPI:
         aid = _meta_id(meta, artifact_id)
         known = _known_versions(meta, artifact_id)
         entries = _version_entries(meta)
-        out = {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS}
+        # The WHOLE record goes out through clean_json: this is what
+        # `artifact.sh show` prints to a terminal, and a record from before
+        # the publish-side cleaning (or a hand-edited one) holds whatever it
+        # was given — an ESC in the favicon, a lone surrogate in a field
+        # nobody named, which no JSON encoder can write at all.
+        out = store.clean_json(
+            {k: v for k, v in meta.items() if k not in PRIVATE_META_FIELDS})
         out["id"] = aid
-        out["owner"] = store._owner_of(meta) or None
+        out["owner"] = _owner_shown(
+            store.clean_text(store._owner_of(meta)), viewer,
+            is_admin(request))
+        # The named display fields are one clean, bounded line each.
+        out["title"] = store.clean_text(meta.get("title"),
+                                        store.MAX_TITLE) or "Untitled"
+        out["description"] = store.clean_text(
+            meta.get("description"), store.MAX_DESCRIPTION) or None
+        out["favicon"] = store.clean_text(meta.get("favicon"), 32) or None
+        out["tags"] = store._tags_of(meta)
         out["url"] = store.artifact_url(aid)
         out["current"] = _current_version(meta, known)
         # Built from the resolvable list (D23): `dict(v, ...)` on a null and
@@ -1897,7 +2211,10 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # this route, for the owner, over a damaged record the store itself
         # can still serve pages out of.
         out["versions"] = [
-            dict(entries.get(vn, {}), n=vn, url=store.artifact_url(aid, vn))
+            dict(store.clean_json(entries.get(vn, {})), n=vn,
+                 url=store.artifact_url(aid, vn),
+                 label=store.clean_text(entries.get(vn, {}).get("label"),
+                                        store.MAX_LABEL) or None)
             for vn in known]
         return out
 
@@ -2080,13 +2397,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
             # the existence check and this re-read.
             raise HTTPException(status_code=404, detail="Not Found")
         aid = _meta_id(meta, artifact_id)
-        return {"id": aid, "visibility": meta.get("visibility"),
-                "description": meta.get("description"),
-                "current": meta.get("current"),
-                "pinned": meta.get("pinned") is True,
-                "tags": store._tags_of(meta),
-                "owner": store._owner_of(meta) or None,
-                "url": store.artifact_url(aid)}
+        # Cleaned like every other answer built from a record: a PATCH that
+        # only pinned a page used to hand back its legacy description raw.
+        return store.clean_json({
+            "id": aid, "visibility": meta.get("visibility"),
+            "description": store.clean_text(meta.get("description"),
+                                            store.MAX_DESCRIPTION) or None,
+            "current": meta.get("current"),
+            "pinned": meta.get("pinned") is True,
+            "tags": store._tags_of(meta),
+            "owner": store.clean_text(store._owner_of(meta)) or None,
+            "url": store.artifact_url(aid)})
 
     @app.delete("/api/artifacts/{artifact_id}")
     def api_delete(request: Request, artifact_id: str,
@@ -2173,8 +2494,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
             lines += [
                 "# HELP openbeast_artifacts_stored Artifacts in the store",
                 "# TYPE openbeast_artifacts_stored gauge",
-                f"openbeast_artifacts_stored "
-                f"{len(store.list_artifacts(limit=COUNT_LIMIT))}",
+                f"openbeast_artifacts_stored {store.count_artifacts()}",
             ]
         except Exception:
             pass
@@ -2234,6 +2554,41 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     app.state.sweep = sweep
     return app
+
+
+# What wrap_skeleton() adds around a stored page, fingerprinted: part of every
+# page ETag, so an edit to the skeleton or the link guard invalidates what
+# browsers cached without anyone remembering to bump a number.
+_SKELETON_REV = hashlib.sha256(
+    store.wrap_skeleton(b"<p>x</p>", link_guard=True)
+    + store.wrap_skeleton(b"<html><body>x</body></html>", theme="dark",
+                          link_guard=True)).hexdigest()[:16]
+
+
+def _start_index_thread() -> threading.Thread:
+    """Bring the search index up to date off the request path, and finish
+    any deletion a crash interrupted. On the first start after an upgrade
+    this is the build of the whole index; until it completes, listings walk
+    the store exactly as they always did."""
+    def run():
+        try:
+            store.purge_trash()
+        except Exception:                               # noqa: BLE001
+            pass
+        try:
+            stats = store.reindex()
+            if stats.get("indexed") or stats.get("removed"):
+                print(f"artifact: search index reconciled — "
+                      f"{stats['indexed']} indexed, {stats['removed']} "
+                      f"removed, {stats['artifacts']} artifacts, "
+                      f"{stats['engine']}, {stats['ms']} ms", flush=True)
+        except Exception as e:                          # noqa: BLE001
+            print(f"artifact: search index unavailable ({e}); listings walk "
+                  f"the store and search matches titles only",
+                  file=sys.stderr, flush=True)
+    t = threading.Thread(target=run, name="artifact-index", daemon=True)
+    t.start()
+    return t
 
 
 RETENTION_INTERVAL_S = 24 * 3600
@@ -2364,6 +2719,7 @@ def main() -> None:
               "a tailnet login; only device keys and the locality token will "
               "work.", file=sys.stderr)
     app = create_app(local_token=_mint_local_token())
+    _start_index_thread()
     _start_retention_thread(app)
     print(f"OpenBeast artifact server on {host}:{port} "
           f"(store {store.store_root()})")

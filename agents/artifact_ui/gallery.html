@@ -25,6 +25,10 @@
     PAGER    server-rendered newer/older links, or empty
     FILTERS  server-rendered "q: … · clear" line for active filters, or empty
     Q        the current server-side search text (attribute-escaped)
+    TAG VIS SINCE UNTIL SORT
+             the other search controls' current values (attribute-escaped;
+             they sit in data- attributes on the toolbar and the script
+             copies them into the controls)
     ADMIN    "1" when the viewer administers every page, else empty
 
   Row contract - one list item per artifact, everything inside one anchor:
@@ -35,6 +39,7 @@
         <span class="row-age">2h ago</span>
       </span>
       <span class="row-desc">Description</span>
+      <span class="row-snip">text around a search hit, <mark>hits</mark> marked</span>
       <span class="row-meta">
         <span class="badge" data-visibility="private">private</span>
         <span class="vers">3 versions</span>
@@ -43,6 +48,12 @@
 
   data-search is optional (the filter falls back to the row's text). Omit the
   row-desc span entirely, or leave it empty, when there is no description.
+  row-snip appears only on a search result. Its text comes out of a
+  model-authored page: the server escapes it and adds the mark elements
+  itself, and nothing here may ever build markup from it.
+
+  Search is a navigation, not a form post: this page's CSP has
+  form-action 'none', so the script below builds the query string.
   data-visibility is exactly "private" or "tailnet".
 
   Served under a strict CSP with no external hosts: every style and script is
@@ -126,7 +137,25 @@ h1{
 .list{order:0}
 .empty,.nomatch{order:1}
 
+.searchline{display:flex; gap:8px}
+.go{
+  flex:0 0 auto; font:inherit; font-size:14px; font-weight:600; color:#fff;
+  background:var(--accent); border:1px solid var(--accent);
+  border-radius:10px; padding:0 14px; min-height:42px; cursor:pointer;
+}
+.more{margin-top:8px; font-size:13px; color:var(--muted)}
+.more summary{cursor:pointer; padding:6px 2px; min-height:32px;
+  list-style-position:inside}
+.grid{display:grid; gap:8px 10px; margin-top:6px;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.grid label{display:flex; flex-direction:column; gap:3px; font-size:12px}
+.grid input,.grid select{
+  font:inherit; font-size:14px; color:var(--fg); background:var(--surface);
+  border:1px solid var(--border); border-radius:9px; padding:7px 9px;
+  min-height:40px; width:100%;
+}
 .filter{
+  flex:1 1 auto; min-width:0;
   width:100%; font:inherit; font-size:14px; color:var(--fg);
   background:var(--surface); border:1px solid var(--border);
   border-radius:10px; padding:9px 12px; min-height:42px;
@@ -178,6 +207,14 @@ h1{
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 .row-desc:empty{display:none}
+.row-snip{
+  display:block; margin-top:5px; font-size:13px; line-height:1.45;
+  color:var(--fg); overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+mark{background:var(--accent-weak); color:inherit; border-radius:3px;
+  padding:0 1px; font-weight:600}
 /* Alias vocabulary: a row rendered as .t / .d / .m gets the same treatment,
    so the page is not at the mercy of one spelling of the row markup. */
 .card>.t{display:flex; align-items:baseline; gap:10px; font-size:15.5px;
@@ -208,7 +245,6 @@ h1{
 .list:empty ~ .empty{display:block}
 .list:empty ~ .toolbar{display:none}
 .list>.empty{display:block}          /* a server that renders its own empty row */
-.list:has(>.empty) ~ .toolbar{display:none}
 .empty,.nomatch{
   text-align:center; padding:34px 18px;
   border:1px dashed var(--border); border-radius:12px;
@@ -283,11 +319,38 @@ code{
     <p>Clear the filter to see everything again.</p>
   </div>
 
-  <div class="toolbar">
-    <label class="sr-only" for="filter">Filter artifacts</label>
-    <input class="filter" id="filter" type="search" autocomplete="off"
-           spellcheck="false" value="{{Q}}"
-           placeholder="Filter this page · Enter searches everything">
+  <div class="toolbar" id="search" data-tag="{{TAG}}" data-vis="{{VIS}}"
+       data-since="{{SINCE}}" data-until="{{UNTIL}}" data-sort="{{SORT}}">
+    <div class="searchline">
+      <label class="sr-only" for="filter">Search artifacts</label>
+      <input class="filter" id="filter" type="search" autocomplete="off"
+             spellcheck="false" enterkeyhint="search" value="{{Q}}"
+             placeholder="Search titles, tags and page text">
+      <button class="go" type="button" id="go">Search</button>
+    </div>
+    <details class="more" id="more">
+      <summary>Filters</summary>
+      <div class="grid">
+        <label>Visibility
+          <select id="f-vis">
+            <option value="">any</option>
+            <option value="private">private</option>
+            <option value="tailnet">shared with the tailnet</option>
+          </select></label>
+        <label>Tag
+          <input id="f-tag" type="text" autocomplete="off" spellcheck="false"
+                 autocapitalize="none" placeholder="one tag"></label>
+        <label>Updated since
+          <input id="f-since" type="date"></label>
+        <label>Updated until
+          <input id="f-until" type="date"></label>
+        <label>Order
+          <select id="f-sort">
+            <option value="">best match first</option>
+            <option value="recent">newest first</option>
+          </select></label>
+      </div>
+    </details>
   </div>
 </main>
 
@@ -354,13 +417,44 @@ code{
       }
       nomatch.style.display = (rows.length && shown === 0) ? "block" : "none";
     });
-    /* Enter searches EVERY page server-side (correctness-06): the rows here
-       are one page of the gallery, and an older artifact must be findable. */
-    input.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter") { return; }
+    /* Enter (or Search) asks the SERVER, which searches every artifact the
+       viewer may open — titles, descriptions, tags and the text of each
+       page — not just the rows on this page (correctness-06). */
+    var bar = document.getElementById("search");
+    var fVis = document.getElementById("f-vis");
+    var fTag = document.getElementById("f-tag");
+    var fSince = document.getElementById("f-since");
+    var fUntil = document.getElementById("f-until");
+    var fSort = document.getElementById("f-sort");
+    fVis.value = bar.getAttribute("data-vis") || "";
+    fTag.value = bar.getAttribute("data-tag") || "";
+    fSince.value = bar.getAttribute("data-since") || "";
+    fUntil.value = bar.getAttribute("data-until") || "";
+    fSort.value = bar.getAttribute("data-sort") === "recent" ? "recent" : "";
+    if (fVis.value || fTag.value || fSince.value || fUntil.value || fSort.value) {
+      document.getElementById("more").open = true;
+    }
+    var search = function () {
+      var parts = [];
+      var add = function (k, v) {
+        if (v) { parts.push(k + "=" + encodeURIComponent(v)); }
+      };
       var q = input.value.trim();
-      location.href = q ? "/?q=" + encodeURIComponent(q) : "/";
+      add("q", q);
+      add("tag", fTag.value.trim().toLowerCase());
+      add("visibility", fVis.value);
+      add("since", fSince.value);
+      add("until", fUntil.value);
+      if (q) { add("sort", fSort.value); }
+      location.href = parts.length ? "/?" + parts.join("&") : "/";
+    };
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { search(); }
     });
+    fTag.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { search(); }
+    });
+    document.getElementById("go").addEventListener("click", search);
   }
 })();
 </script>

@@ -1313,13 +1313,20 @@ def test_health_does_not_scan_the_store_for_a_stranger(make_client,
     """D12. 48 ms of CPU per unauthenticated hit at 5k artifacts."""
     c = make_client()
     calls = []
-    real = store.list_artifacts
-    monkeypatch.setattr(store, "list_artifacts",
-                        lambda **kw: (calls.append(kw), real(**kw))[1])
+    real = store.count_artifacts
+    monkeypatch.setattr(store, "count_artifacts",
+                        lambda: (calls.append(1), real())[1])
+    walks = []
+    real_rows = store._rows
+    monkeypatch.setattr(store, "_rows",
+                        lambda **kw: (walks.append(kw), real_rows(**kw))[1])
     assert c.get("/api/artifacts/health").json() == {"status": "ok"}
     assert calls == []
     c.get("/api/artifacts/health", headers=local(c))
     assert calls, "the operator body still counts"
+    # ... and counts from the index, not by walking the store (review
+    # 2026-11-29: one json.load per artifact, per probe).
+    assert walks == []
 
 
 def test_listing_limit_is_clamped(make_client, monkeypatch):
@@ -1332,8 +1339,8 @@ def test_listing_limit_is_clamped(make_client, monkeypatch):
     assert c.get("/api/artifacts?limit=0", headers=h).json()["count"] == 1
     assert c.get("/api/artifacts?limit=-9", headers=h).json()["count"] == 1
     seen = []
-    real = store.list_page
-    monkeypatch.setattr(store, "list_page",
+    real = store.search_page
+    monkeypatch.setattr(store, "search_page",
                         lambda **kw: (seen.append(kw.get("limit")),
                                       real(**kw))[1])
     c.get("/api/artifacts?limit=999999999", headers=h)
@@ -2664,3 +2671,262 @@ def test_a_child_cannot_read_the_artifact_server_environ(tmp_path, keep):
                        cwd=tmp_path)
     assert r.returncode == 0, r.stderr
     assert ("HITS 1" in r.stdout) == bool(keep), r.stdout + r.stderr
+
+
+# --- review 2026-11-29 (docs/reviews/REVIEW-artifact-2026-11-29.md) -----------
+
+OPS3 = "max@example.com,kid@example.com,eve@example.com"
+EVE = {"Tailscale-User-Login": "eve@example.com"}
+
+
+def test_a_write_with_no_declared_length_is_refused_unread(make_client):
+    """A1. `Transfer-Encoding: chunked` with no Content-Length sailed past
+    the size gate (it compares Content-Length) and the whole body was read
+    into memory before any cap ran: 120 MB of chunks cost ~490 MB of RSS."""
+    c = make_client()
+    before = len(store.list_artifacts(limit=0))
+
+    def chunks():
+        yield b'{"html": "<p>'
+        yield b"x" * 4096
+        yield b'</p>"}'
+    r = c.post("/api/artifacts", content=chunks(),
+               headers=local(c, {"Content-Type": "application/json"}))
+    assert r.status_code == 411, r.text
+    assert "Content-Length" in r.json()["detail"]
+    assert len(store.list_artifacts(limit=0)) == before
+    # from anyone else it is the same flat 404 as every other refusal
+    r = c.post("/api/artifacts", content=chunks(),
+               headers=dict(MAX, **{"Content-Type": "application/json"}))
+    assert r.status_code == 404 and r.json() == FLAT_404
+    r = c.patch("/api/artifacts/whatever", content=chunks(), headers=local(c))
+    assert r.status_code == 411
+    # an ordinary sized publish is untouched, and so is a bodiless DELETE
+    a = publish(c)
+    assert c.delete(f"/api/artifacts/{a['id']}",
+                    headers=local(c)).status_code == 200
+
+
+def test_search_over_http_finds_text_and_keeps_private_pages_private(
+        make_client):
+    """Search on the existing origin: GET /api/artifacts?q= is full text, a
+    hit carries a snippet, and a page the caller may not open contributes
+    nothing — no row, no title, no snippet, no count."""
+    c = make_client(OPS3)
+    secret = publish(c, headers=local(c, KID),
+                     html="<title>Kid diary</title><p>zanzibar secret plan</p>")
+    shared = publish(c, headers=local(c, KID), visibility="tailnet",
+                     html="<title>Trip</title><p>zanzibar itinerary</p>")
+    r = c.get("/api/artifacts?q=zanzibar", headers=EVE)
+    assert r.status_code == 200
+    doc = r.json()
+    assert [a["id"] for a in doc["artifacts"]] == [shared["id"]]
+    assert doc["total"] == 1 and doc["search"] in ("fts5", "scan")
+    assert "itinerary" in doc["artifacts"][0]["snippet"]
+    assert "diary" not in r.text.lower() and "secret" not in r.text.lower()
+    r = c.get("/api/artifacts?q=secret", headers=EVE).json()
+    assert r["artifacts"] == [] and r["total"] == 0
+    # the owner finds both; so does the rig
+    mine = c.get("/api/artifacts?q=zanzibar&sort=relevance", headers=KID).json()
+    assert {a["id"] for a in mine["artifacts"]} == {secret["id"], shared["id"]}
+    assert c.get("/api/artifacts?q=secret", headers=local(c)).json()["total"] == 1
+    # filters are validated for a caller who is allowed to hear why
+    assert c.get("/api/artifacts?since=soon", headers=KID).status_code == 400
+    assert c.get("/api/artifacts?visibility=tailnet",
+                 headers=EVE).json()["total"] == 1
+    assert c.get("/api/artifacts?q=zanzibar&snippets=0",
+                 headers=KID).json()["artifacts"][0].get("snippet") is None
+
+
+def test_the_gallery_escapes_a_search_snippet(make_client):
+    """A snippet is text lifted out of a model-authored page and shown on
+    OUR origin, next to the Manage button. Every byte of it is escaped; the
+    only markup is the <mark> the server writes."""
+    c = make_client("max@example.com")
+    evil = ("<title>Report</title><p>zanzibar &lt;img src=x onerror=alert(1)&gt;"
+            " &lt;/span&gt;&lt;script&gt;alert(2)&lt;/script&gt; {{ROWS}}</p>")
+    a = publish(c, headers=local(c, MAX), html=evil)
+    r = c.get("/?q=zanzibar", headers=MAX)
+    assert r.status_code == 200
+    page = r.text
+    assert f'href="/a/{a["id"]}"' in page
+    assert '<span class="row-snip">' in page and "<mark>zanzibar</mark>" in page
+    assert "<img src=x" not in page and "<script>alert(2)" not in page
+    assert "&lt;img src=x onerror=alert(1)&gt;" in page
+    # D16 still holds for text that arrives through the snippet
+    assert "{{ROWS}}" not in page
+    # and the page still runs under the hash-only policy
+    csp = r.headers["content-security-policy"]
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    # a search with no hit keeps the search box and says so
+    miss = c.get("/?q=nosuchword", headers=MAX).text
+    assert "No artifact matches that" in miss and 'id="filter"' in miss
+    # filters round-trip into the form; a date that is not a date is dropped
+    r = c.get("/?q=zanzibar&visibility=private&since=2020-01-01&sort=recent"
+              "&tag=x%22%3E%3Cb%3E", headers=MAX)
+    assert 'data-vis="private"' in r.text and 'data-since="2020-01-01"' in r.text
+    assert 'data-sort="recent"' in r.text
+    assert 'data-tag="x&quot;&gt;&lt;b&gt;"' in r.text
+    assert 'x"><b>' not in r.text
+    assert c.get("/?since=tomorrow&page=99999999999999999999",
+                 headers=MAX).status_code == 200
+
+
+def test_reindex_is_the_rigs_alone_and_health_reports_the_index(make_client):
+    c = make_client("max@example.com")
+    publish(c, html="<title>One</title><p>zanzibar</p>")
+    assert c.post("/api/index", headers=MAX).status_code == 404
+    assert c.post("/api/index").status_code == 404
+    r = c.post("/api/index?full=1", headers=local(c))
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    assert doc["complete"] is True and doc["artifacts"] == 1
+    assert doc["indexed"] == 1 and doc["engine"] in ("fts5", "scan")
+    detail = c.get("/api/artifacts/health", headers=local(c)).json()
+    assert detail["index"]["ready"] is True
+    assert detail["index"]["artifacts"] == 1 and "path" not in detail["index"]
+    assert "index" not in c.get("/api/artifacts/health").json()
+    assert "openbeast_artifacts_stored 1" in c.get(
+        "/metrics", headers=local(c)).text
+
+
+def test_old_dirty_titles_are_cleaned_wherever_they_are_shown(make_client):
+    """A3. A record published before titles were cleaned keeps its bytes on
+    disk; the shell, the gallery and the JSON must not pass them on."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX), label="first")
+    path = os.path.join(store.store_root(), a["id"], "meta.json")
+    meta = json.loads(open(path).read())
+    meta["title"] = "Bill\n\x1b[2Jing ‮gnp.exe"
+    meta["versions"][0]["label"] = "v\x1b[1mone\n" + "L" * 5000
+    open(path, "w").write(json.dumps(meta))
+    for url in (f"/a/{a['id']}", "/", f"/api/artifacts/{a['id']}",
+                "/api/artifacts"):
+        text = c.get(url, headers=MAX).text
+        assert "\x1b" not in text and "‮" not in text, url
+        assert "\\u001b" not in text and "\\u202e" not in text, url
+    doc = c.get(f"/api/artifacts/{a['id']}", headers=MAX).json()
+    assert doc["title"] == "Bill [2Jing gnp.exe"
+    assert len(doc["versions"][0]["label"]) == store.MAX_LABEL
+
+
+def test_owner_is_shown_to_admins_and_to_the_owner_only(make_client):
+    """A2. The gallery hid the owner chip from non-admins while the JSON
+    beside it gave every operator the login behind each shared page."""
+    c = make_client(OPS3)
+    a = publish(c, headers=local(c, KID), visibility="tailnet")
+    def owners(h):
+        return [x["owner"] for x in
+                c.get("/api/artifacts", headers=h).json()["artifacts"]]
+    assert owners(EVE) == [None]
+    assert owners(KID) == ["kid@example.com"]
+    assert owners(MAX) == ["kid@example.com"]              # the admin
+    assert owners(local(c)) == ["kid@example.com"]         # the rig
+    one = f"/api/artifacts/{a['id']}"
+    assert c.get(one, headers=EVE).json()["owner"] is None
+    assert c.get(one, headers=KID).json()["owner"] == "kid@example.com"
+    assert c.get(one, headers=MAX).json()["owner"] == "kid@example.com"
+    # and the owner filter cannot be used to ask the same question
+    assert c.get("/api/artifacts?owner=kid@example.com",
+                 headers=EVE).json()["total"] == 0
+    assert c.get("/api/artifacts?owner=kid@example.com",
+                 headers=MAX).json()["total"] == 1
+    assert c.get("/api/artifacts?owner=Kid@Example.com",
+                 headers=KID).json()["total"] == 1
+
+
+IDENT = {"Accept-Encoding": "identity"}
+
+
+def test_raw_pages_and_files_revalidate_instead_of_resending(make_client,
+                                                             monkeypatch):
+    """P2. No validator at all: every view past the 60 s freshness window
+    downloaded the whole page again. Versions are immutable, so a 304 is
+    always right — and it must carry the policy, and stay behind the gate."""
+    c = make_client("max@example.com,kid@example.com")
+    a = publish(c, headers=local(c, MAX), html="<title>T</title>" + "y" * 5000,
+                files={"app.js": "let x = 1;" * 300, "pic.bin": {"b64": "AAEC"}})
+    url = f"/raw/{a['id']}/v/1/"
+    r = c.get(url, headers=dict(MAX, **IDENT))
+    etag = r.headers["etag"]
+    assert r.status_code == 200 and etag.startswith('"') and len(r.content) > 5000
+    again = c.get(url, headers=dict(MAX, **IDENT, **{"If-None-Match": etag}))
+    assert again.status_code == 304 and again.content == b""
+    assert again.headers["content-security-policy"] == EXPECTED_RAW_CSP
+    assert again.headers["etag"] == etag
+    assert again.headers["cross-origin-resource-policy"] == "same-origin"
+    # a validator is not a credential: someone who may not read it gets the
+    # flat 404 whatever they send
+    r = c.get(url, headers=dict(KID, **{"If-None-Match": etag}))
+    assert r.status_code == 404 and r.json() == FLAT_404
+    r = c.get(url, headers={"If-None-Match": "*"})
+    assert r.status_code == 404
+    # the themed page is a different representation; so is the next version
+    themed = c.get(url + "?theme=dark", headers=dict(MAX, **IDENT))
+    assert themed.headers["etag"] != etag
+    assert c.get(url + "?theme=dark", headers=dict(
+        MAX, **{"If-None-Match": etag})).status_code == 200
+    publish(c, headers=local(c, MAX), artifact_id=a["id"],
+            html="<title>T</title>" + "z" * 5000)
+    assert c.get(f"/raw/{a['id']}/v/2/", headers=dict(
+        MAX, **{"If-None-Match": etag})).status_code == 200
+    # supporting files: one stat, no read
+    f = c.get(url + "app.js", headers=dict(MAX, **IDENT))
+    fetag = f.headers["etag"]
+    reads = []
+    real = store.read_file
+    with monkeypatch.context() as m:
+        m.setattr(store, "read_file",
+                  lambda *a, **kw: (reads.append(a), real(*a, **kw))[1])
+        r = c.get(url + "app.js", headers=dict(MAX, **{"If-None-Match": fetag}))
+        assert r.status_code == 304 and reads == []
+        r = c.get(url + "app.js", headers=dict(
+            MAX, **{"If-None-Match": f'W/{fetag}, "other"'}))
+        assert r.status_code == 304
+        # the page too: its validator comes from meta, not from the bytes
+        r = c.get(url, headers=dict(MAX, **{"If-None-Match": etag}))
+        assert r.status_code == 304 and reads == []
+    part = c.get(url + "app.js", headers=dict(MAX, **{"Range": "bytes=0-9"}))
+    assert part.status_code == 206 and part.headers["etag"] == fetag
+    assert part.content == b"let x = 1;"
+
+
+def test_text_is_compressed_when_the_client_takes_it(make_client):
+    """P2. `tailscale serve` does not compress, so a phone downloaded every
+    page at full size."""
+    import gzip as _gzip
+    c = make_client("max@example.com")
+    body = "<title>T</title>" + "<p>compressible words here</p>" * 400
+    a = publish(c, headers=local(c, MAX), html=body,
+                files={"data.json": "[" + "1," * 3000 + "1]",
+                       "small.js": "1", "pic.bin": {"b64": "AAEC" * 600}})
+    url = f"/raw/{a['id']}/v/1/"
+    plain = c.get(url, headers=dict(MAX, **IDENT))
+    assert "content-encoding" not in plain.headers
+    assert plain.headers["vary"] == "Accept-Encoding"
+    with c.stream("GET", url, headers=dict(MAX, **{"Accept-Encoding": "gzip"})) as r:
+        raw = b"".join(r.iter_raw())
+        assert r.headers["content-encoding"] == "gzip"
+        assert r.headers["content-security-policy"] == EXPECTED_RAW_CSP
+        gz_etag = r.headers["etag"]
+    assert len(raw) < len(plain.content) // 4
+    assert _gzip.decompress(raw) == plain.content
+    # a different representation has a different validator, and either one
+    # revalidates
+    assert gz_etag != plain.headers["etag"] and gz_etag.endswith('-gz"')
+    for tag in (gz_etag, plain.headers["etag"]):
+        assert c.get(url, headers=dict(MAX, **{"If-None-Match": tag})
+                     ).status_code == 304
+    with c.stream("GET", url + "data.json",
+                  headers=dict(MAX, **{"Accept-Encoding": "br, gzip;q=0.5"})) as r:
+        assert r.headers["content-encoding"] == "gzip"
+        assert _gzip.decompress(b"".join(r.iter_raw())).startswith(b"[1,1,")
+    # not for a refusal of gzip, a small body, a binary, or a byte range
+    for path, hdr in (("", {"Accept-Encoding": "gzip;q=0"}),
+                      ("small.js", {"Accept-Encoding": "gzip"}),
+                      ("pic.bin", {"Accept-Encoding": "gzip"}),
+                      ("data.json", {"Accept-Encoding": "gzip",
+                                     "Range": "bytes=0-4"})):
+        with c.stream("GET", url + path, headers=dict(MAX, **hdr)) as r:
+            assert "content-encoding" not in r.headers, path
+            r.read()
