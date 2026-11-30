@@ -578,9 +578,25 @@ def delete(conn, name: str) -> None:
 
 
 def clear(conn) -> None:
-    """Empty the index (a full rebuild starts here)."""
-    conn.execute("DELETE FROM docs")
-    conn.execute("DELETE FROM artifacts")
+    """Empty the index and mark it NOT BUILT (a full rebuild starts here),
+    in ONE transaction.
+
+    These were three autocommitted statements. Between the first and the
+    second every artifact had its `artifacts` row and no `docs` row; between
+    the second and the third the index was empty and still said built. A
+    reader in either gap answered from it: rows of `{}` out of the API and a
+    500 out of the gallery, under `reindex --full` (second review,
+    2026-11-29). Now a reader sees the index before this, or an index that
+    says it is not built — and then it walks the store."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM docs")
+        conn.execute("DELETE FROM artifacts")
+        set_kv(conn, "built", "0")
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
 
 
 def count(conn) -> int:
@@ -611,7 +627,9 @@ def search(conn, *, viewer=None, admin=False, owner=None, session=None,
            pinned_first=False, sort="recent", limit=25, offset=0):
     """(candidates, total, engine).
 
-    candidates  [(name, row_json, stamp)] for one page, in order.
+    candidates  [(name, row_json, stamp)] for one page, in order. row_json
+                is None for a row whose `docs` half is missing: the caller
+                builds that row from the record on disk.
     total       how many rows the same filters admit.
     engine      "fts5" | "scan" (substring over the same text) | "" (no query).
 
@@ -709,6 +727,5 @@ def search(conn, *, viewer=None, admin=False, owner=None, session=None,
         rows.update(conn.execute(
             f"SELECT rid, row FROM docs WHERE rid IN "
             f"({','.join('?' * len(chunk))})", chunk).fetchall())
-    page = [(name, rows.get(rid) or "{}", stamp)
-            for rid, name, stamp in found]
+    page = [(name, rows.get(rid), stamp) for rid, name, stamp in found]
     return page, total, engine

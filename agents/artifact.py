@@ -1416,6 +1416,9 @@ _INDEX_RECONCILE_DEFAULT = 5.0
 # build finishes across calls (the server also runs it in a thread at start).
 _INDEX_BUDGET_S = 2.0
 _INDEX_BATCH = 200
+# How long reindex() waits for another reconciler (this process or another)
+# before it says so.
+_REINDEX_WAIT_S = 60.0
 
 
 def _index_enabled() -> bool:
@@ -1587,12 +1590,18 @@ def _index_sync(aid: str, page=None) -> None:
 
 
 @contextlib.contextmanager
-def _reconcile_lock(root: str):
+def _reconcile_lock(root: str, wait: float = 0.0):
     """One reconciler at a time, across threads AND processes. Yields False
     when somebody else holds it: that caller carries on with the index as it
-    stands rather than queueing behind a build."""
+    stands rather than queueing behind a build.
+
+    wait    how long to keep trying first. A listing passes 0 (it has a
+            fallback). reindex() waits: it used to take only the thread
+            lock, so `artifact.sh reindex --full` in one process and a
+            listing's reconcile in another worked on the index at once."""
     st = _index_state(root)
-    if not st["lock"].acquire(blocking=False):
+    deadline = time.monotonic() + max(0.0, wait)
+    if not st["lock"].acquire(timeout=max(0.0, wait)):
         yield False
         return
     fd = None
@@ -1602,12 +1611,20 @@ def _reconcile_lock(root: str):
                 fd = os.open(os.path.join(root, _index.INDEX_DIR,
                                           "reconcile.lock"),
                              os.O_RDWR | os.O_CREAT, 0o600)
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as e:
-                if fd is not None and e.errno in (errno.EWOULDBLOCK,
-                                                  errno.EAGAIN, errno.EACCES):
-                    yield False
-                    return
+            except OSError:
+                fd = None               # no lock file to be had: threads only
+            while fd is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as e:
+                    if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN,
+                                       errno.EACCES):
+                        break           # flock unsupported here: threads only
+                    if time.monotonic() >= deadline:
+                        yield False
+                        return
+                    time.sleep(0.05)
         yield True
     finally:
         if fd is not None:
@@ -1622,8 +1639,7 @@ def _reconcile(conn, root: str, *, budget_s=None, full=False) -> dict:
     t0 = time.monotonic()
     stats = {"indexed": 0, "removed": 0, "complete": False}
     if full:
-        _index.clear(conn)
-        _index.set_kv(conn, "built", "0")
+        _index.clear(conn)              # one transaction, built=0 included
     dirty = os.path.exists(_dirty_path(root))
     have = _index.stamps(conn)
     todo, seen = [], set()
@@ -1716,12 +1732,16 @@ def reindex(*, full=False) -> dict:
     except _index.IndexUnavailable as e:
         raise ArtifactError(f"cannot open the artifact index: {e}")
     try:
-        st = _index_state(root)
-        with st["lock"]:
+        with _reconcile_lock(root, wait=_REINDEX_WAIT_S) as mine:
+            if not mine:
+                raise ArtifactError(
+                    "another process is rebuilding the index; try again")
             stats = _reconcile(conn, root, full=full)
         stats["artifacts"] = _index.count(conn)
         stats["engine"] = "fts5" if _index.has_fts(conn) \
             and _index.fts5_available() else "scan"
+    except ArtifactError:
+        raise
     except Exception as e:
         raise ArtifactError(f"reindex failed: {e}")
     finally:
@@ -1761,20 +1781,32 @@ def _verify_rows(conn, candidates, viewer, admin) -> list:
     Every candidate's meta.json is read again. A record that is gone, does
     not parse, or that this viewer may not open is dropped — whatever the
     index said — and a record that changed since it was indexed is rebuilt
-    from disk. Either way the stale index row is repaired in passing."""
+    from disk. Either way the stale index row is repaired in passing.
+
+    The index's copy of a row is used only when it IS one. A candidate whose
+    stored row is missing, unparseable or not a row (no id) is rebuilt from
+    disk like a changed one: such a row used to be handed on as `{}`, and
+    the gallery's 500 on it was the KeyError."""
     out = []
     for name, row_json, stamp in candidates:
         now_stamp, meta = _meta_snapshot(name)
-        row = None
+        row, repair = None, now_stamp != stamp
         if meta is not None and (
                 viewer is None or can_view(meta, viewer, admin=admin)):
+            if not repair:
+                try:
+                    row = json.loads(row_json)
+                except (TypeError, ValueError):
+                    row = None
+                if not (isinstance(row, dict) and row.get("id")):
+                    row, repair = None, True
             try:
-                row = (json.loads(row_json) if now_stamp == stamp
-                       else _row_of(name, meta))
+                if row is None:
+                    row = _row_of(name, meta)
                 row["_name"] = name
             except Exception:
                 row = None
-        if now_stamp != stamp:
+        if repair:
             try:
                 _index_put(conn, name)
             except Exception:
@@ -1829,12 +1861,24 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
     conn = _index_conn()
     if conn is not None:
         try:
-            cands, total, engine = _index.search(
-                conn, viewer=f["viewer"], admin=admin, owner=f["owner"],
-                session=f["session"], tag=f["tag"], query=q,
-                visibility=f["visibility"], since=f["since"],
-                until=f["until"], pinned_first=pinned_first, sort=sort,
-                limit=limit, offset=offset)
+            # ONE read transaction around "is it built" and the queries, so
+            # they all see the same snapshot of the index. A full rebuild
+            # empties it and refills it in batches; a search whose COUNT ran
+            # before the emptying and whose SELECT ran after it answered
+            # with a total and no rows. Inside the snapshot the index is
+            # either whole or it says it is not built.
+            conn.execute("BEGIN")
+            try:
+                if _index.get_kv(conn, "built") != "1":
+                    raise _index.IndexUnavailable("the index is being rebuilt")
+                cands, total, engine = _index.search(
+                    conn, viewer=f["viewer"], admin=admin, owner=f["owner"],
+                    session=f["session"], tag=f["tag"], query=q,
+                    visibility=f["visibility"], since=f["since"],
+                    until=f["until"], pinned_first=pinned_first, sort=sort,
+                    limit=limit, offset=offset)
+            finally:
+                conn.execute("COMMIT")
             page = _verify_rows(conn, cands, viewer, admin)
             total -= len(cands) - len(page)
             if snippets and q and page:

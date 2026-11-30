@@ -427,3 +427,176 @@ def test_the_body_is_cut_off_at_the_limit_whatever_the_headers_said(
         small)
     assert status == 201 and taken == 3, body
     assert store.count_artifacts() == 1
+
+
+# --- 3. a full rebuild under readers -----------------------------------------
+
+def _seed(n, word="zebracorn"):
+    with as_user("max@example.com"):
+        return sorted(store.publish(
+            f"<title>Bulk {i}</title><p>{word} number{i}</p>",
+            visibility="tailnet")["id"] for i in range(n))
+
+
+class _Watched:
+    """A connection that lets a test look at the database, from a SECOND
+    connection, after every statement the code under test runs."""
+
+    def __init__(self, conn, after_each):
+        self._conn, self._after = conn, after_each
+
+    def execute(self, *a, **kw):
+        out = self._conn.execute(*a, **kw)
+        self._after()
+        return out
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def test_emptying_the_index_is_one_step_to_every_other_reader(env):
+    """3. clear() was two autocommitted DELETEs and `built=0` a third. In
+    between, another connection saw `artifacts` rows with no `docs` rows,
+    then an empty index that still said it was built."""
+    _seed(4)
+    assert store.search_page()["total"] == 4
+    root = store.store_root()
+    conn = store._index.connect(root)
+    other = store._index.connect(root)
+    seen = []
+
+    def look():
+        built = store._index.get_kv(other, "built")
+        arts = other.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0]
+        docs = other.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+        seen.append((built, arts, docs))
+    try:
+        store._index.clear(_Watched(conn, look))
+        look()
+    finally:
+        conn.close()
+        other.close()
+    assert seen[-1] == ("0", 0, 0)
+    # every state another reader could see: whole and built, or not built
+    assert set(seen) == {("1", 4, 4), ("0", 0, 0)}, seen
+
+
+def test_a_search_never_answers_from_an_index_that_is_being_rebuilt(
+        env, monkeypatch):
+    """3. A reader that got its connection just before a full rebuild
+    emptied the index answered from the empty tables. The "is it built"
+    check and the queries share one snapshot now; unbuilt means the walk."""
+    want = _seed(5)
+    assert sorted(ids(indexed(monkeypatch, viewer="kid@example.com",
+                              limit=0))) == want
+    root = store.store_root()
+    conn = store._index.connect(root)
+    store._index.clear(conn)            # where `reindex --full` starts
+    conn.close()
+    # the reader already holds its connection: no reconcile in between
+    monkeypatch.setattr(store, "_index_conn",
+                        lambda: store._index.connect(root))
+    for kw in (dict(), dict(query="bulk")):
+        found = store.search_page(viewer="kid@example.com", limit=0, **kw)
+        assert sorted(ids(found)) == want and found["total"] == 5, kw
+    # page TEXT is only in the index: while it is unbuilt a text search
+    # finds nothing and says which engine answered, as it always has
+    found = store.search_page(viewer="kid@example.com", query="zebracorn")
+    assert found["rows"] == [] and found["engine"] == "metadata"
+
+
+def test_a_candidate_with_no_stored_row_is_rebuilt_from_disk(make_client,
+                                                             monkeypatch):
+    """3. An `artifacts` row whose `docs` half is missing came back from the
+    index as `{}`, passed verification because its stamp matched, and went
+    out as a row with no id: `{'url': None, 'owner': None}` from the API and
+    KeyError: 'id' (a 500) from the gallery."""
+    c = make_client(OPS)
+    a = publish(c, headers=local(c, MAX), visibility="tailnet",
+                html="<title>Whole</title><p>zebracorn</p>")
+    assert c.get("/api/artifacts", headers=KID).json()["total"] == 1
+    db = store._index.db_path(store.store_root())
+    for damage in ("DELETE FROM docs", "UPDATE docs SET row = '{}'",
+                   "UPDATE docs SET row = 'not json'",
+                   "UPDATE docs SET row = '[1]'"):
+        conn = sqlite3.connect(db, isolation_level=None)
+        if damage.startswith("DELETE"):
+            conn.execute("DROP TRIGGER IF EXISTS docs_fts_ad")
+        conn.execute(damage)
+        conn.close()
+        rows = c.get("/api/artifacts", headers=KID).json()["artifacts"]
+        assert [(r["id"], r["title"]) for r in rows] == [(a["id"], "Whole")], \
+            damage
+        page = c.get("/", headers=KID)
+        assert page.status_code == 200 and f'/a/{a["id"]}' in page.text, damage
+        # and the row was repaired in passing
+        conn = sqlite3.connect(db)
+        row = conn.execute("SELECT row FROM docs").fetchone()
+        conn.close()
+        assert row and json.loads(row[0])["id"] == a["id"], damage
+        store.reindex(full=True)        # put the trigger back for the next
+
+
+def test_reindex_waits_for_the_cross_process_lock(env, monkeypatch):
+    """3. reindex() took only this process's thread lock, so `artifact.sh
+    reindex --full` and a listing's reconcile in the server could both be
+    rebuilding the index. It takes reconcile.lock too, and says so when it
+    cannot have it."""
+    import fcntl
+    _seed(2)
+    store.reindex()
+    path = os.path.join(store.store_root(), ".index", "reconcile.lock")
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)      # "another process" is reconciling
+    try:
+        monkeypatch.setattr(store, "_REINDEX_WAIT_S", 0.3)
+        with pytest.raises(store.ArtifactError, match="another process"):
+            store.reindex(full=True)
+        # nothing was thrown away by the attempt that could not start
+        assert store.index_status()["artifacts"] == 2
+        # a waiter gets it as soon as it is free
+        monkeypatch.setattr(store, "_REINDEX_WAIT_S", 10.0)
+        threading.Timer(0.3, lambda: fcntl.flock(fd, fcntl.LOCK_UN)).start()
+        stats = store.reindex(full=True)
+        assert stats["complete"] and stats["artifacts"] == 2
+    finally:
+        os.close(fd)
+
+
+def test_readers_get_whole_answers_while_the_index_is_rebuilt(env):
+    """3. The reviewer's race, in process: readers against a loop of full
+    rebuilds. The store does not change, so every answer must be all of it,
+    with every row a row."""
+    import time
+    want = _seed(40)
+    stop = threading.Event()
+    wrong = []
+
+    def reader(query):
+        while not stop.is_set():
+            try:
+                found = store.search_page(viewer="kid@example.com", limit=0,
+                                          query=query)
+                got = sorted(r.get("id") or "" for r in found["rows"])
+                if got != want or found["total"] != 40 or any(
+                        not r.get("title") for r in found["rows"]):
+                    wrong.append((query, found["total"], len(got)))
+            except Exception as e:          # noqa: BLE001
+                wrong.append(repr(e))
+
+    def rebuilder():
+        while not stop.is_set():
+            try:
+                store.reindex(full=True)
+            except Exception as e:          # noqa: BLE001
+                wrong.append(repr(e))
+    threads = [threading.Thread(target=reader, args=(q,))
+               for q in (None, "bulk", None)]
+    threads.append(threading.Thread(target=rebuilder))
+    for t in threads:
+        t.start()
+    time.sleep(2.0)
+    stop.set()
+    for t in threads:
+        t.join(30)
+    assert wrong == [], wrong[:5]
