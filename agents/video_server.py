@@ -802,6 +802,16 @@ def public(job: dict) -> dict:
     return out
 
 
+def clip_words(job: dict) -> dict:
+    """What one clip was asked for, for the list of prompts a sequence shows:
+    its own prompt and negative prompt, its length and the preset it used."""
+    p = job.get("params") if isinstance(job.get("params"), dict) else {}
+    frames = _num(p.get("frames"))
+    return {"prompt": str(p.get("prompt") or ""), "negative": str(p.get("negative") or ""),
+            "seconds": round(frames / wf.FPS, 1) if frames else _num(p.get("seconds")),
+            "preset_name": job.get("preset_name") if isinstance(job.get("preset_name"), str) else None}
+
+
 def is_sequence(job: dict) -> bool:
     """A sequence: the card for several parts joined into one clip. It is
     never rendered itself; its parts are (agents/video/chain.py)."""
@@ -1815,6 +1825,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                                 for i in j["sequence"]["parts"]]
                 if j.get("continues"):
                     one["clips"] = len(store.leaves(j["id"]))
+                one["words"] = _words(j, by_id)
             out.append(one)
         return out
 
@@ -1830,6 +1841,15 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             if not is_sequence(j) or not any(i in live for i in j["sequence"]["parts"]):
                 n += 1
         return n
+
+    def _words(j: dict, by_id: dict) -> list[dict]:
+        """A sequence's prompts, one per clip, in order: the ones written down
+        when it was made (they outlast a deleted or redone earlier video), or,
+        for a record from before that, read from its clips as they are now."""
+        kept = j.get("words")
+        if isinstance(kept, list) and kept and all(isinstance(w, dict) for w in kept):
+            return kept
+        return [clip_words(by_id[i]) for i in store.leaves(j["id"]) if i in by_id]
 
     def _waiting(every: list[dict]) -> int:
         """Renders waiting their turn. A sequence is its parts, not one more."""
@@ -1988,7 +2008,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             made.append(part)
         seq = {"id": sid, "kind": "video", "status": "queued", "params": ch.summary(cleaned),
                "created": now, "has_first": has_first, "has_last": has_last, "progress": 0.0,
-               "sequence": {"parts": [p["id"] for p in made]}}
+               "sequence": {"parts": [p["id"] for p in made]},
+               "words": [clip_words(p) for p in made]}
         with store.lock:
             store.save(seq)
             for part in made:
@@ -2079,7 +2100,9 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                    "has_first": False, "has_last": False, "progress": 0.0,
                    "sequence": {"parts": [job_id, pid]}, "continues": job_id,
                    # when the video it follows was finished: if that changes, this one was made from another
-                   "continues_at": now_src.get("finished")}
+                   "continues_at": now_src.get("finished"),
+                   "words": _words(now_src, {j["id"]: j for j in every}) + [clip_words(part)]
+                   if is_sequence(now_src) else [clip_words(now_src), clip_words(part)]}
             store.save(seq)
             store.save(part)
         worker.wake.set()
@@ -2186,7 +2209,11 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 whole = seq["params"]                   # a record edited by hand: keep what it said
             seq = store.update(job_id, status="queued", finished=None, error=None, phase=None,
                                progress=round((start - 1) / n, 3), bytes=None, seconds_taken=None,
-                               params=whole, **({"continues_at": parts[0].get("finished")} if base else {}))
+                               params=whole, **({"continues_at": parts[0].get("finished")} if base else {}),
+                               words=(_words(seq, {})[:-1] if base and isinstance(seq.get("words"), list)
+                                      else _words(parts[0], {j["id"]: j for j in store.all()}) if base and is_sequence(parts[0])
+                                      else [clip_words(parts[0])] if base else [])
+                               + [clip_words(p) for p in parts[base:]])
         worker.wake.set()
         return with_enhanced([seq], store.all())[0]
 

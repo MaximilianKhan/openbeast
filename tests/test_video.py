@@ -2600,3 +2600,41 @@ def test_what_can_be_followed_and_how_is_checked_before_anything_is_queued(svc, 
     while sum(1 for j in store.all() if j["status"] == "queued" and not vs.is_sequence(j)) < vs.MAX_QUEUED:
         assert _follow(client, src["id"]).status_code == 201
     assert _follow(client, src["id"]).status_code == 429
+
+
+def test_a_sequence_keeps_its_prompts_apart_one_per_clip(svc, monkeypatch):
+    client, engine = svc()
+    _joiner(client)
+    _cut(monkeypatch)
+    store = client.app.state.store
+    made = client.post("/api/presets", json={"name": "Leaves", "kind": "video", "params": {"prompt": "the boat leaves", "negative": "fog"}}).json()
+    seq = _sequence(client, [{"prompt": "dawn over the bay", "seconds": 5},
+                             {"prompt": "the boat leaves", "negative": "fog", "seconds": 3, "preset": made["id"]}]).json()
+    assert [(w["prompt"], w["negative"], w["seconds"], w["preset_name"]) for w in seq["words"]] == [
+        ("dawn over the bay", "", 5.2, None), ("the boat leaves", "fog", 3.0, "Leaves")]
+    _wait(client, seq["id"], {"done"})
+    # a follow-up carries the earlier video's prompts, each still its own, and adds its own
+    new = _follow(client, seq["id"], prompt="open sea").json()
+    assert [w["prompt"] for w in new["words"]] == ["dawn over the bay", "the boat leaves", "open sea"]
+    _wait(client, new["id"], {"done"})
+    # a redo with other words changes that clip's prompt and no other
+    assert client.post(f"/api/jobs/{new['id']}/redo", json={"from": 2, "prompt": "open sea, at dusk"}).status_code == 200
+    again = _wait(client, new["id"], {"done"})
+    assert [w["prompt"] for w in again["words"]] == ["dawn over the bay", "the boat leaves", "open sea, at dusk"]
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2, "prompt": "the boat stays"}).status_code == 200
+    assert [w["prompt"] for w in _wait(client, seq["id"], {"done"})["words"]] == ["dawn over the bay", "the boat stays"]
+    # they were written down: deleting the earlier video does not lose them
+    assert client.delete(f"/api/jobs/{seq['id']}").status_code == 200
+    assert [w["prompt"] for w in client.get(f"/api/jobs/{new['id']}").json()["words"]] == ["dawn over the bay", "the boat leaves", "open sea, at dusk"]
+    # a record from before the prompts were written down reads them from its clips
+    clip = _post(client, {"prompt": "a lone gull", "seconds": 3}).json()
+    _wait(client, clip["id"], {"done"})
+    old = _follow(client, clip["id"], prompt="it lands").json()
+    record = store.load(old["id"])
+    record.pop("words")
+    store.save(record)
+    assert [w["prompt"] for w in client.get(f"/api/jobs/{old['id']}").json()["words"]] == ["a lone gull", "it lands"]
+    assert "words" not in client.get(f"/api/jobs/{clip['id']}").json()
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for part in ("function wordsHtml(", "function several(", 'class="pwords"', "Prompts · in the order they play", "Copy all", "#work.solo #jobs { align-items: stretch; }"):
+        assert part in page, part
