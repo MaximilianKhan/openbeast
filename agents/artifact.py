@@ -1821,11 +1821,13 @@ def index_status() -> dict:
     return out
 
 
-def _disk_stamp(name: str):
-    """The stamp of the record on disk now, or None when there is none."""
+def _disk_stamp(root: str, name: str):
+    """The stamp of the record on disk now, or None when there is none.
+    `root` is passed in: this runs once per row a total counts, and
+    resolving the store root each time cost more than the stat."""
     try:
-        return _stamp_of(os.stat(_meta_path(name)))
-    except (OSError, ArtifactError):
+        return _stamp_of(os.stat(os.path.join(root, name, "meta.json")))
+    except OSError:
         return None
 
 
@@ -1954,11 +1956,12 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
             #
             # So for a viewer the visibility rule can refuse, every counted
             # row's stamp is compared with the record on disk (one stat
-            # each, ~3 µs; no read). Rows that changed are repaired from
+            # each, about 5 µs; no read). Rows that changed are repaired from
             # disk and the question is asked AGAIN, which fixes the total
             # and the paging at once. An index that will not settle is not
             # used: the walk below is exact by construction.
             restricted = viewer is not None and not admin
+            root = store_root()
             for _ in range(_INDEX_ATTEMPTS):
                 every = [] if restricted else None
                 # ONE read transaction around "is it built" and the queries,
@@ -1983,7 +1986,7 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
                     if conn.in_transaction:
                         conn.execute("COMMIT")
                 stale = [name for name, stamp in every or ()
-                         if _disk_stamp(name) != stamp]
+                         if _disk_stamp(root, name) != stamp]
                 if stale:
                     _index_repair(conn, stale)
                     continue

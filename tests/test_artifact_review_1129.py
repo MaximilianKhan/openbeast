@@ -707,7 +707,7 @@ def test_checking_a_total_stats_each_match_and_reads_only_the_page(
     monkeypatch.setattr(store, "_meta_snapshot",
                         lambda n: (reads.append(n), real_snapshot(n))[1])
     monkeypatch.setattr(store, "_disk_stamp",
-                        lambda n: (stats.append(n), real_stamp(n))[1])
+                        lambda r, n: (stats.append(n), real_stamp(r, n))[1])
     found = indexed(monkeypatch, viewer="kid@example.com", limit=5)
     assert found["total"] == 30 and len(found["rows"]) == 5
     assert len(stats) == 30 and len(reads) == 5
