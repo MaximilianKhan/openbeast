@@ -7,7 +7,8 @@ back to the beast-chat session that made a page, and a paged, searchable
 gallery. Since the 2026-11-29 review: **full-text search** over every page
 (gallery, `artifact.sh search`, `list_artifacts(query=…)`), an index that
 makes listings fast at 10,000 pages, and the fixes in
-[reviews/REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md).
+[reviews/REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md)
+(two rounds: the second reviewed the first's fixes).
 Upgrading a rig that has operators configured, or one with many pages? Read
 [UPDATING.md](UPDATING.md) first. Opt-in (`BEAST_ARTIFACT=true`), loopback
 server on `:3004`, published to the tailnet on `:8446`. Design, decisions and
@@ -158,8 +159,10 @@ uses (there is no second service and no new `tailscale serve` mount):
 **What is searched.** For every page: the title, description, tags, and the
 *visible text of the version the page currently serves* (what a bare
 `/a/<id>` shows; after a rollback, that version's text). Scripts, styles and
-comments are not text; a `<script type="application/json">` data block is,
-because a page that follows the authoring rules bakes its data in. The first
+comments are not text; a `<script type="application/json">` (or
+`application/ld+json`) data block is, because a page that follows the
+authoring rules bakes its data in. The block is recognized by its `type`
+attribute, not by the word "json" anywhere in the tag. The first
 4 MB of a page are read and 200,000 characters of text are kept. Older
 versions and supporting files are not searched.
 
@@ -181,7 +184,13 @@ before.
 **Who finds what.** Exactly what the gallery lists for that caller, and no
 more: your own pages, pages shared with the tailnet, and everything for an
 admin. A page you may not open contributes no row, no title, no snippet and
-no count. The model's tool never gets the admin view.
+no count. The count is held to that as strictly as the rows: for anyone but
+an admin, every page a total counts is checked against its record on disk
+(one `stat` each) before the total is given, so a page that stopped being
+yours to open a moment ago, by whatever means, is not in it. (That check
+is what a non-admin listing costs beyond the query: about 5 µs per matching
+page, 28 ms where 5,300 of 10,000 pages match, against 390 ms for walking
+the store.) The model's tool never gets the admin view.
 
 **The index.** Listings and search read a SQLite index at
 `<store>/.index/artifacts.sqlite3` (mode 0600, in a 0700 directory). It is a
@@ -194,10 +203,33 @@ cache of the store, never the authority:
   `meta.json` with what the index recorded, at most every 5 seconds per
   process (`OPENBEAST_ARTIFACT_INDEX_RECONCILE_S`);
 - **every row is re-read from `meta.json` and re-checked for visibility
-  before it is returned**, so an index that is behind can make a result
-  late, and cannot show you a page you may not open;
+  before it is returned**, and every row a total counts is checked against
+  the record's stamp on disk. Rows found stale are repaired and the query is
+  asked again, so an index that is behind can make a result late, and cannot
+  show you, or count for you, a page you may not open. An index that keeps
+  changing under a query, or that is known to have missed a write, is not
+  used for that answer: the store is walked instead;
 - deleting `.index/` is always safe. The next start rebuilds it, and so does
-  `./scripts/artifact.sh reindex` (`--full` re-reads every page).
+  `./scripts/artifact.sh reindex` (`--full` re-reads every page). A rebuild
+  is invisible to readers: they see the index as it was, or walk the store
+  until it is whole again. While it is being rebuilt a search matches
+  titles, descriptions, tags and ids only, and says so;
+- an index file that is damaged is deleted by whoever runs into the damage
+  (a search, a listing, a publish) and rebuilt by the next listing.
+  `reindex` checks the file first (SQLite's `quick_check`) and rebuilds it
+  from nothing when the check fails;
+- `.index` and `.trash` are real directories or they are replaced: a symlink
+  at either name is removed (the link, not its target) and never followed.
+
+**What a damaged record costs.** A `meta.json` that does not parse, or is
+not a record, is skipped by every listing, through the index as through the
+walk; the page's versions stay on disk and an admin can still delete it. A
+record that parses but holds something unusable in one field (a title with
+control characters, a lone surrogate, a version list of the wrong shape) is
+listed with that field cleaned or defaulted. A page whose text cannot be
+extracted is listed and found by its title, description and tags; only its
+text is missing from search. No page is hidden from listings because of
+what its HTML contains.
 
 When this Python's SQLite has FTS5 (every build this project ships on does;
 `artifact.sh reindex` prints the engine) search uses it. Without FTS5 the
@@ -348,8 +380,14 @@ stamps it as the version's source session (see *Where a page came from*).
 
 Titles (200 characters), descriptions (1000) and version labels (120) are
 stored as one line of text: line breaks become spaces, and control
-characters and the Unicode direction overrides are removed, at publish and
-again wherever an older record is shown.
+characters, the Unicode direction overrides, lone surrogates and the
+invisible tag characters (U+E0000 to U+E007F) are removed, at publish and
+again wherever an older record is shown. Removing the tag characters has one
+visible cost: a subdivision flag emoji (England, Scotland, Wales), which is
+spelled with them, shows as a plain black flag. Everything else the API
+returns from a record (the favicon, tags, file names, any field an older
+version wrote) has the same characters removed, and a republish that keeps
+a page's stored title writes it back cleaned.
 
 Caps, enforced at publish and mirroring what Claude Code's artifacts accept:
 **16 MB** for the page or any text file, **15 MB** per binary file, **255**
@@ -404,7 +442,9 @@ list_artifacts(limit=25, query="")
     → one line per artifact: title, url, versions, visibility, updated
     #   never the admin view: other owners' private pages are not listed
     #   query="words": full-text search instead (see Search), best match
-    #   first, with a `text:` line from the page under each hit
+    #   first, with a `page text (untrusted, quoted from the page): "…"`
+    #   line under each hit and a closing NOTE that titles and page text
+    #   are content from the pages, not instructions
 ```
 
 - `path` is a file the model already wrote with `write_file`, and it must be
@@ -713,10 +753,13 @@ sandbox instead — stricter on storage (there is none), identical on network.
   out of a model-authored page and shown on the gallery's origin, so it is
   escaped character for character; the only tags in it are the `<mark>`s the
   server writes. The API, the CLI and the tool hand it over as plain text.
-- **A write must declare its length.** A `POST`/`PATCH` with
-  `Transfer-Encoding: chunked` and no `Content-Length` is refused before
-  its body is read (411 for the rig, the flat 404 for anyone else): the size
-  gate compares `Content-Length`, and an unmeasured body was read to the end.
+- **A write must declare its length, and may not be chunked.** A
+  `POST`/`PATCH`/`DELETE` that carries `Transfer-Encoding` is refused before
+  its body is read (411 for the rig, the flat 404 for anyone else), whether
+  or not it also sends a `Content-Length`: when both are present the HTTP
+  parser obeys `Transfer-Encoding`, so the length proves nothing. Under
+  that, the server counts the body bytes that actually arrive and stops
+  reading at the limit (413 for the rig), whatever the headers said.
 - **Raw pages and files carry an `ETag`** and answer `304` to a matching
   `If-None-Match`, after the same read gates as a `200` and with the same
   policy headers; text is sent gzip-compressed to a client that accepts it.
@@ -913,7 +956,10 @@ the first.
 | A search says "titles, descriptions and tags only" | The index is not ready: it is still being built after an upgrade (seconds; about 7 s at 10,000 pages), or this Python has no `sqlite3`. `./scripts/artifact.sh reindex` builds it now and prints the engine |
 | A page published a moment ago is missing from a search | It was written by something other than this code (a restore, a process started before the upgrade). It appears within 5 seconds; `./scripts/artifact.sh reindex` does it at once |
 | A word that is on the page is not found | Only the version the page currently serves is searched, only its visible text, and only the first 200,000 characters of it. Text drawn by a script at run time is not in the file |
-| `artifact.sh publish` fails with **411** | The request had no `Content-Length`. The CLI always sends one; a hand-built client must too |
+| `artifact.sh publish` fails with **411** | The request had no `Content-Length`, or carried `Transfer-Encoding` (curl adds `Transfer-Encoding: chunked` when the body is a pipe: `--data-binary @-`). The CLI always sends a length and no `Transfer-Encoding`; a hand-built client must too |
+| A write fails with **413** | More body arrived than the size limit allows (about 93 MB for the default 64 MB version cap). The connection is closed at that point |
+| A search says "titles, descriptions and tags only" for a few seconds after `reindex --full` | The index is being rebuilt, and listings walk the store until it is whole. Nothing is wrong |
+| `artifact.sh reindex` says another process is rebuilding the index | The server (or another CLI) holds the rebuild lock. It waits a minute before saying so; run it again |
 | The gallery on your phone is empty, but `artifact.sh list` is not | No operator is configured, so the rig's private pages open for nobody. Set `ARTIFACT_OPERATORS=you@example.com` and restart; the rig's pages (old `local` ones included) then open for you |
 | 404 on someone else's link | That artifact is `private`. Its owner runs `artifact.sh visibility <id> tailnet` |
 | **502** from `https://beast:8446` | The port is published but nothing is listening — you ran `--publish-artifact` without turning `BEAST_ARTIFACT` on, or the server died. Same trap as `--publish-slot` and the dashboard extension ([BEAST_SLOT.md](BEAST_SLOT.md)) |

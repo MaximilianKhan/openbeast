@@ -31,6 +31,13 @@ or a model's context, and cost at scale.
 
 Deferred, with reasons, and what was not verified: at the end.
 
+**A second, independent review of this branch found seven more defects in
+the fixes themselves**, one of them a hole in A1's fix and one a claim in
+this document that was false. They are in
+[Second review](#second-review-the-same-day), with what each cost and how
+it was closed; the statements below that it corrected are marked where
+they stand.
+
 ## Findings
 
 ### A1 — agents/artifact_server.py:1127 — medium (reproduced)
@@ -58,6 +65,10 @@ body is read (verified).
 `411` with a reason for the rig, the flat 404 for anyone else.
 `scripts/artifact.sh` (curl `--data-binary @file`) and the tools always send
 a length. Test: `test_a_write_with_no_declared_length_is_refused_unread`.
+
+*Corrected by the second review (S2):* "declares no length" was the hole.
+Any `Content-Length` beside the `Transfer-Encoding` got the same body past
+this gate.
 
 ### A2 — agents/artifact.py:1048, agents/mcp_server.py:1937 — medium (reproduced)
 
@@ -225,6 +236,13 @@ that stops it. No change was needed.
 - **Corrupt records.** The existing corruption sweep still passes through
   the index: a `meta.json` that does not parse is skipped by listings,
   through the index exactly as through the walk.
+  *This was false as written, and the second review showed it (S1).* It
+  held for a record that does not parse. It did not hold for a record that
+  parses and whose PAGE made the text extractor raise: the walk listed that
+  page and the index hid it from every listing, search and count. The index
+  also failed as a whole, where the walk did not, on a record holding a
+  lone surrogate (S5). Both are fixed; what a damaged record costs now is
+  stated in `docs/BEAST_ARTIFACT.md` ("What a damaged record costs").
 - **Self-navigation.** Unchanged and still documented: a raw page opened as
   a top-level document can navigate itself, and inside the shell it can
   open a popup. What it can send is its own content and its own URL. The
@@ -252,6 +270,8 @@ it. Three rules, all in `agents/artifact.py`:
    making a page private behind the index's back, and by negative controls
    that remove the re-check and the SQL filter in turn (each makes its test
    fail).
+   *Incomplete as first written (S4):* the rows were held to this rule and
+   the TOTAL was not. It is now: see the second review.
 
 Any index trouble at all (no `sqlite3`, a corrupt file, a full disk, a busy
 database) falls back to the store walk, which is the old code path and is
@@ -295,7 +315,7 @@ against uvicorn on loopback, median of 7, warm cache, an M1 Max Mac.
 |---|---|---|
 | `GET /api/artifacts?limit=25` (rig) | 383 ms | 5.3 ms |
 | `GET /api/artifacts?limit=25&offset=9000` | 386 ms | 10.9 ms |
-| `GET /api/artifacts?limit=25` (non-admin, 3,595 visible) | 370 ms | 6.1 ms |
+| `GET /api/artifacts?limit=25` (non-admin, 3,595 visible) | 370 ms | 6.1 ms (before S4's fix; see the second review for the cost of exact totals) |
 | `GET /` gallery page 1 (100 rows) | 374 ms | 11.7 ms |
 | `GET /?page=40` | 379 ms | 16.9 ms |
 | `GET /api/artifacts?q=<title word>` | 373 ms | 15.6 ms |
@@ -339,3 +359,204 @@ matches now go into a temp table first.
   origin the download appears to come from.
 - Behaviour on a network filesystem. The index uses SQLite's WAL mode,
   which needs a local filesystem; the store already assumes one for `flock`.
+
+## Second review, the same day
+
+A second reviewer, with no part in the work above, attacked the branch as
+it stood at `e47683d6`: a real server on a loopback port with a temporary
+store, the same four hostile roles, and mutation tests against the new
+suite. The security model held again (search visibility, owner hiding, FTS
+input, snippets, ETag and 304, compatibility with `origin/main`; seven
+mutants killed). Seven defects were found in what the first round had
+added, six of them reproduced live. All seven are fixed on the same branch,
+each with a test that fails on `e47683d6`
+(`tests/test_artifact_review_1129.py`, 26 tests; all 26 fail there).
+
+| id | severity | finding | status |
+|---|---|---|---|
+| S1 | medium-high | A page can hide itself from every listing, search and count, the admin's included | fixed |
+| S2 | medium | A1's 411 gate is passed by adding any `Content-Length` to a chunked body | fixed |
+| S3 | medium | `reindex --full` races readers: rows of `{}` from the API, a 500 from the gallery | fixed |
+| S4 | low-medium | A stale index leaks match COUNTS for pages the viewer may not open | fixed |
+| S5 | low-medium | Display cleaning misses lone surrogates (a 500 for every user), tag characters, and three answers built from raw records | fixed |
+| S6 | low | An index with a valid header and damaged pages never heals; `reindex` cannot fix it | fixed |
+| S7 | low | `purge_trash` follows a symlink planted at `.trash`; `.index` likewise | fixed |
+
+S1, S2 and S3 were reproduced again before the fix and re-run after it,
+against a real server (uvicorn 0.54 / h11 0.16, loopback, a temporary
+store). The numbers below are from those runs.
+
+### S1 — a page that hides itself
+
+`html.unescape()` raises `ValueError` on a decimal character reference
+longer than 4300 digits (CPython's limit on converting a string to an
+int). `extract_text()` let it out; `_index_put()` caught it in the handler
+written for records it cannot read, stored the row as `ok=0`, and recorded
+the stamp, so the row was never tried again. Every index query filters on
+`ok=1`.
+
+**Before:** publish `<p>hello quokkamoth &#` + 5000 digits + `;</p>` as
+`tailnet`: 201, and the page is served by URL. The admin's total stays 0,
+the gallery omits it, a search for a word on it and for its title both
+return 0, and `reindex --full` reports "1 indexed, 0 artifacts". A `<title>`
+holding such a reference was a 500 on publish.
+
+**Fix:** extraction cannot raise (`artifact_index.unescape`: a numeric
+reference with more digits than any code point has becomes U+FFFD without
+an `int()`; the title scanner uses it too). A failure to extract costs a
+page its searchable text and nothing else: the row is indexed with an empty
+body. `ok=0` is left to a record `_row_of()` cannot make a row of, which is
+what the store walk skips. **After:** total 1, in the gallery, found by
+both searches, "1 indexed, 1 artifacts".
+
+This is the finding that made the "Corrupt records" claim above false.
+
+### S2 — the size gate read a header
+
+The gate added for A1 fired when a write had `Transfer-Encoding` AND no
+`Content-Length`. With both present the HTTP parser obeys
+`Transfer-Encoding` (h11; RFC 9112 6.3), so the length was a claim nobody
+checked again.
+
+**Before:** `Content-Length: 20` + `Transfer-Encoding: chunked` + 80 MB of
+chunks, with the token: 400 after the whole body was read, server RSS 63 MB
+to 390 MB. The same with the headers in the other order and with
+`Content-Length: 0`.
+
+**Fix, in two layers.** A write carrying any `Transfer-Encoding` is refused
+unread, whatever length it also claims (411, `Connection: close`).
+**After:** 411 for all three shapes, 0 MB accepted, RSS 63 MB throughout.
+Under that, `_BodyCap` (pure ASGI, outside the gate) counts the body bytes
+the server hands over and stops the read at the limit: 413 for the rig,
+the flat 404 otherwise. Run with the header gate removed, the cap alone
+ended a 120 MB chunked body at the 93 MB limit. It is there for the next
+disagreement between a header and a parser.
+
+### S3 — a full rebuild seen half-done
+
+`clear()` was two autocommitted DELETEs and `built=0` a third statement.
+In the gaps a reader found `artifacts` rows with no `docs` rows; `search()`
+substituted `"{}"` for each missing row and `_verify_rows()` accepted it
+because the stamp matched.
+
+**Before** (300 pages, three readers, one writer, a loop of
+`POST /api/index?full=1`, 20 s): the API returned rows of
+`{url: null, owner: null}` at least four times and `GET /` answered 500
+twice (`KeyError: 'id'`); seven bad answers in 786 reads.
+
+**Fix:** the reset is one `BEGIN IMMEDIATE` transaction. A search checks
+`built` and runs its queries inside one read transaction, so it sees the
+index whole or sees that it is not built and walks the store. A candidate
+whose stored row is missing or is not a row is rebuilt from the record on
+disk and repaired, whatever left it that way. `reindex()` takes
+`reconcile.lock` as well as the thread lock, and waits for it.
+**After** (same run): 760 reads, 76 rebuilds, 0 bad answers, no traceback.
+
+One consequence to know: during a rebuild a search for page TEXT answers
+from the walk, which has no page text. It says so (`search: "metadata"`),
+as it always has when the index is not ready.
+
+### S4 — the total was not held to rule 3
+
+`total` came from the index's `COUNT(*)` and was corrected only for
+candidates on the returned page. With a page made private behind the
+index's back, `GET /api/artifacts?q=zebracorn&offset=7` answered `total: 1`
+and `?q=launch&offset=7` answered 0: one bit per word, about a page the
+viewer could no longer open, until the next reconcile (5 s). The existing
+stale-row test asserted only on in-page rows; the reviewer's mutant
+confirmed that.
+
+**Fix.** For a viewer the visibility rule can refuse (anyone but an admin
+or the rig's own housekeeping), every row the total counts is checked
+against the record's stamp on disk: one `stat` each, no read. Rows that
+changed are repaired from disk and the query is asked again, which fixes
+the total and the paging together. An index that does not settle in three
+rounds is not used for that answer. The dirty marker is also honoured when
+the reconcile it asks for could not run (it used to be ignored if another
+thread held the lock).
+
+The suggested fix (recount when a candidate is dropped or the marker
+exists) would not have closed the reviewer's own reproduction: with an
+offset past the end there is no candidate to drop.
+
+**What it costs**, measured in process on 10,000 pages, 5,322 of them
+visible to the viewer: a non-admin listing takes 28.5 ms (the admin's and
+the rig's, which skip the check: 2.6 ms; the store walk: 389 ms). A search
+with 55 matches: 7.6 ms. The cost is proportional to the rows that match,
+about 5 µs each.
+
+**What it does not do:** a page that became visible behind the index's
+back (re-shared by hand) is still found only at the next reconcile. That
+direction is late, never a leak.
+
+Tests: the old stale-row test now asserts on an offset past the end, first;
+`test_a_stale_index_cannot_count_a_page_that_went_private`,
+`test_totals_follow_deletes_and_chowns_made_behind_the_index`,
+`test_checking_a_total_stats_each_match_and_reads_only_the_page`,
+`test_an_index_that_missed_a_write_is_not_trusted_until_reconciled`. Three
+mutants (no stamp check, no recount after an in-page drop, marker ignored)
+are each killed.
+
+### S5 — display strings
+
+- **Lone surrogates.** `"description": "x\ud800y"` published with 201, and
+  `GET /` and `GET /api/artifacts` then answered 500 for every user until
+  the page was deleted (`origin/main` has this too). New on the branch: the
+  index write failed with `UnicodeEncodeError`, so search fell back to
+  `metadata` for the whole store. In a title it was a 500 on publish.
+- **Tag characters** (U+E0000 to U+E007F) passed `clean_text()`: invisible
+  text, on its way into a model's context through `list_artifacts`.
+- **Three answers were built from the raw record:** `api_get` returned
+  `favicon` and `tags` raw (so `artifact.sh show` printed a raw ESC), the
+  PATCH answer returned a legacy description raw, and a republish with no
+  title kept the stored title and returned it.
+
+**Fix:** both ranges are in the unsafe set (the class is written as escapes
+now; every member is invisible). On read, a record already on disk is
+handled: the row's timestamps and owner are cleaned, the metadata haystack
+is built from cleaned text, and a value SQLite cannot take costs that one
+record its row, not the store its index. An owner that cleans to nothing is
+stored as a value no login can equal, never as `""`, which means "open to
+everyone". Every answer built from a whole record goes through
+`clean_json()`, and a kept title, description and favicon are re-cleaned on
+republish.
+
+### S6 — a damaged index that opens
+
+Three pages of the database overwritten, header intact: search degraded to
+`metadata` for good, and `reindex` in both forms failed with "database disk
+image is malformed". (A truncated or all-garbage file already healed.)
+
+**Fix:** whoever meets the damage deletes the file (a search, a listing, a
+publish's index write) and the next listing rebuilds it. `reindex` runs
+`PRAGMA quick_check` first, so damage that no query has run into is found,
+and on damage it wipes and builds once more from nothing. An error that is
+not damage (busy, full, read-only) is reported as before.
+
+### S7 — symlinks at the store's own names
+
+With `.trash` a symlink, `purge_trash()` emptied the directory it pointed
+to; with `.index` one, the database was created in the target. Planting
+either needs write access to the 0700 store, so this is hardening.
+
+**Fix:** `.index` and `.trash` are real directories or they are replaced
+(the link is removed, its target never touched); the database file, the
+lock and the dirty marker are not opened through a link.
+
+### Minor notes, also closed
+
+- The snippet line in `list_artifacts` output is labelled
+  `page text (untrusted, quoted from the page): "…"`, and the result ends
+  with a note that titles and page text are content from the pages.
+- Only `<script type="application/json">` and `application/ld+json` are
+  indexed as text, by the parsed `type` attribute. `"json" in tag` also took
+  `<script src="/json-viewer.js">`.
+- A 304 carries `Vary: Accept-Encoding`.
+
+### Still not verified
+
+A full disk during an index write; a database built with FTS5 and then
+opened by a Python without it; the Unix-socket path. The reconcile cost at
+10,000 pages is now partly measured (the stamp check above); the first
+build is as reported in *Performance*.
+

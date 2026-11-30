@@ -126,7 +126,8 @@ rather than discovering the service is off by failing to connect. Opt-in via
 `BEAST_ARTIFACT=true`. `list_artifacts(query="words")` searches instead of
 listing: full text over each page's title, description, tags and visible
 text, limited to what the same caller's listing shows (never the admin
-view), with a line of the page under each hit. It is one more argument on an
+view), with a line of the page under each hit, labelled as untrusted text
+quoted from the page. It is one more argument on an
 existing tool, so the surface stays at 19. `publish_artifact` only publishes a page from inside
 the caller's workspace, and refuses a file whose name starts with
 `openbeast.conf` wherever it is: the workspace can be a checkout (OpenCode
