@@ -2638,3 +2638,89 @@ def test_a_sequence_keeps_its_prompts_apart_one_per_clip(svc, monkeypatch):
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ("function wordsHtml(", "function several(", 'class="pwords"', "Prompts · in the order they play", "Copy all", "#work.solo #jobs { align-items: stretch; }"):
         assert part in page, part
+
+
+def test_an_anchored_enhancement_starts_on_the_frame_it_is_given_and_saves_its_last():
+    names = dict(model="m", text_encoder="t", vae="v", distill_lora="d", lora="l")
+    p = {"width": 1344, "height": 768, "frames": 124, "seed": 7}
+    plain = en.build("video", "src.mp4", p, **names)
+    g = en.build("video", "src.mp4", p, **names, anchor="first.png", tail_prefix="beast-video/x-tail")
+    assert "anchor" not in plain and "tail" not in plain
+    # the frame is an ordinary first-frame guide at full strength, ahead of the enhancer's own
+    a = g["anchor"]["inputs"]
+    assert g["anchor"]["class_type"] == "LTXVAddGuide" and (a["frame_idx"], a["strength"]) == (0, 1.0)
+    assert a["image"] == ["anchor_fit", 0] and g["anchor_img"]["inputs"]["image"] == "first.png"
+    assert (g["anchor_fit"]["inputs"]["width"], g["anchor_fit"]["inputs"]["height"]) == (1344, 768)
+    assert (a["positive"], a["negative"], a["latent"]) == (
+        plain["guide"]["inputs"]["positive"], plain["guide"]["inputs"]["negative"], plain["guide"]["inputs"]["latent"])
+    assert [g["guide"]["inputs"][k] for k in ("positive", "negative", "latent")] == [["anchor", 0], ["anchor", 1], ["anchor", 2]]
+    # the last frame that is shown (after the padding is cut), not the last one the model drew
+    assert g["tailpick"]["inputs"] == {"image": ["cut", 0], "batch_index": -1, "length": 1}
+    assert g["tail"]["inputs"]["filename_prefix"] == "beast-video/x-tail"
+    pic = en.build("image", "src.png", {"width": 1920, "height": 1920, "seed": 7}, **names, anchor="first.png")
+    assert "anchor" not in pic                                  # a picture has no part before it
+    for node in g.values():
+        for v in node["inputs"].values():
+            if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str):
+                assert v[0] in g, v
+
+
+def test_an_enhanced_sequence_carries_each_part_on_from_the_one_before(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    assert client.get("/api/settings").json()["settings"]["enhance_anchor"] is True
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3},
+                             {"prompt": "c", "seconds": 3}]).json()
+    _wait(client, seq["id"], {"done"})
+    store, before = client.app.state.store, len(engine.graphs)
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, kid["id"], {"done", "failed"})["status"] == "done"
+    kids = store.load(kid["id"])["sequence"]["parts"]
+    graphs = engine.graphs[before:]
+    # in order, each after the one before it; the first has nothing to carry on from
+    assert ["anchor" in g for g in graphs] == [False, True, True] and all("tail" in g for g in graphs)
+    assert [store.load(k)["params"].get("anchor") or "" for k in kids] == ["", kids[0], kids[1]]
+    assert [store.load(k).get("after") for k in kids] == [None, kids[0], kids[1]]
+    assert [g["save"]["inputs"]["filename_prefix"] for g in graphs] == [f"beast-video/{k}" for k in kids]
+    # the same way again: nothing is enhanced twice
+    again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    _wait(client, again["id"], {"done", "failed"})
+    assert len(engine.graphs) == before + 3 and store.load(again["id"])["sequence"]["parts"] == kids
+    # each part on its own, when asked: a different enhancement of every part but the first
+    count = len(engine.graphs)
+    apart = client.post(f"/api/jobs/{seq['id']}/enhance", json={"enhance_anchor": False}).json()
+    assert _wait(client, apart["id"], {"done", "failed"})["status"] == "done"
+    own = store.load(apart["id"])["sequence"]["parts"]
+    assert own[0] == kids[0] and not set(own[1:]) & set(kids)
+    assert ["anchor" in g for g in engine.graphs[count:]] == [False, False]
+    assert all(not store.load(k).get("after") for k in own)
+    # a redo from part 2 takes parts 2 and 3's enhancements; the new ones carry on from part 1's
+    assert client.delete(f"/api/jobs/{apart['id']}").status_code == 200
+    assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 200
+    _wait(client, seq["id"], {"done", "failed"})
+    count = len(engine.graphs)
+    third = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, third["id"], {"done", "failed"})["status"] == "done"
+    new = store.load(third["id"])["sequence"]["parts"]
+    assert new[0] == kids[0] and len(engine.graphs) == count + 2
+    assert store.load(new[1])["params"]["anchor"] == kids[0] and store.load(new[2])["params"]["anchor"] == new[1]
+
+
+def test_an_anchored_part_never_runs_when_the_part_before_it_failed(svc):
+    client, engine = svc()
+    _with_enhancer(engine)
+    _joiner(client)
+    seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
+    _wait(client, seq["id"], {"done"})
+    store, before = client.app.state.store, len(engine.graphs)
+    engine.fail_at = before + 1                                          # the first part's enhancement
+    kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    failed = _wait(client, kid["id"], {"done", "failed"})
+    assert failed["status"] == "failed" and failed["error"].startswith("part 1 of 2:")
+    second = store.load(store.load(kid["id"])["sequence"]["parts"][1])
+    assert second["status"] == "held" and len(engine.graphs) == before     # a refused graph is not recorded
+    assert client.get("/api/jobs").json()["active"] == 0
+    again = client.post(f"/api/jobs/{seq['id']}/enhance").json()
+    assert _wait(client, again["id"], {"done", "failed"})["status"] == "done"
+    assert ["anchor" in g for g in engine.graphs[-2:]] == [False, True]

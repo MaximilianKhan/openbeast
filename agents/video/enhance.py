@@ -121,7 +121,8 @@ def model_frames(frames: int) -> int:
 
 def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str, vae: str,
           lora: str, distill_lora: str = "", fps: float = 24.0,
-          prefix: str = "beast-video/enhanced") -> dict:
+          prefix: str = "beast-video/enhanced", anchor: str | None = None,
+          tail_prefix: str | None = None) -> dict:
     # What may be tuned, each with the workflow's own value when `params` does not say:
     # `strength` of the enhancer LoRA, `fidelity` (how firmly each frame is held to the
     # original), `steps`, `sampler`, and `guide_prompt` (words for the model to go by).
@@ -183,6 +184,22 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
         "frames": {"class_type": "VAEDecode",
                    "inputs": {"samples": ["crop", 2], "vae": ["vae", 0]}},
     }
+    if anchor and not image:
+        # A part of a sequence, enhanced after the part before it. That part's
+        # last enhanced frame is this one's first frame as it should come out
+        # (the two parts meet on that picture), so it is given as an ordinary
+        # first-frame guide at full strength, ahead of the enhancer's own
+        # frame-by-frame guide: the detail the enhancer invents carries on
+        # from the part before instead of being invented afresh at the seam.
+        g["anchor_img"] = {"class_type": "LoadImage", "inputs": {"image": anchor}}
+        g["anchor_fit"] = {"class_type": "ImageScale",
+                           "inputs": {"image": ["anchor_img", 0], "upscale_method": "lanczos",
+                                      "width": width, "height": height, "crop": "disabled"}}
+        g["anchor"] = {"class_type": "LTXVAddGuide",
+                       "inputs": {"positive": ["cond", 0], "negative": ["cond", 1], "vae": ["vae", 0],
+                                  "latent": ["latent", 0], "image": ["anchor_fit", 0],
+                                  "frame_idx": 0, "strength": 1.0}}
+        g["guide"]["inputs"].update(positive=["anchor", 0], negative=["anchor", 1], latent=["anchor", 2])
     if distill_lora:
         g["distill"] = {"class_type": "LoraLoaderModelOnly",
                         "inputs": {"model": ["unet", 0], "lora_name": distill_lora,
@@ -207,6 +224,11 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
         g["cut"] = {"class_type": "ImageFromBatch",
                     "inputs": {"image": ["frames", 0], "batch_index": 0, "length": frames}}
         out = ["cut", 0]
+    if tail_prefix:                                  # the frame the next part's enhancement is anchored to
+        g["tailpick"] = {"class_type": "ImageFromBatch",
+                         "inputs": {"image": out, "batch_index": -1, "length": 1}}
+        g["tail"] = {"class_type": "SaveImage",
+                     "inputs": {"images": ["tailpick", 0], "filename_prefix": tail_prefix}}
     g["video"] = {"class_type": "CreateVideo",
                   "inputs": {"images": out, "audio": ["pixels", 1], "fps": float(fps)}}
     g["save"] = {"class_type": "SaveVideo",

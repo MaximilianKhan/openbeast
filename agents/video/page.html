@@ -1585,6 +1585,7 @@ function tuned(k) {
   if (p.decoder === "crisp") out.push("crisp decoder");
   if (p.guide_prompt) out.push("with the prompt");
   if (p.guide_from === "parts") out.push("with each part’s words");
+  if (p.anchored === false) out.push("parts enhanced apart");
   return out.join(" · ");
 }
 // The line beside the version tabs: the size and weight of what is on show, and what made it.
@@ -2363,7 +2364,7 @@ window.addEventListener("hashchange", route);
 $("title").onclick = (e) => { e.preventDefault(); go("#/"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
 // -- settings: kept on the rig (settings.json), so a phone and a desk agree --
-const ENH_NAMES = ["enhance_base", "enhance_strength", "enhance_fidelity", "enhance_steps", "enhance_sampler", "enhance_decoder", "enhance_video_side", "enhance_image_side", "enhance_prompt"];
+const ENH_NAMES = ["enhance_base", "enhance_strength", "enhance_fidelity", "enhance_steps", "enhance_sampler", "enhance_decoder", "enhance_video_side", "enhance_image_side", "enhance_prompt", "enhance_anchor"];
 const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", "video_steps", "video_seconds", "image_negative", "video_negative", "shrink_photos", "theme", ...ENH_NAMES];
 // The controls that tune an enhancement, drawn twice: in Settings (ids set-…) and in the
 // card's "Enhance with other settings" panel (ids pop-…). kind leaves out the size that does not apply.
@@ -2378,6 +2379,7 @@ function enhControls(pre, kind, noPrompt) {
     '<div class="row">' + sel("enhance_decoder", "Decoder", "", [["soft", "Soft (the default; the author's choice)"], ["crisp", "Crisp: sharper, can look over-sharpened"]]) +
     (kind !== "image" ? sel("enhance_video_side", "Clip size", "shorter side", [[544, "544: quicker, lighter"], [720, "720 (the default)"], [1080, "1080: slow; short clips only"]]) : "") +
     (kind !== "video" ? sel("enhance_image_side", "Picture size", "longer side", [[1280, "1280: quicker"], [1920, "1920 (the default)"], [2560, "2560: slow, heavy"]]) : "") + "</div>" +
+    (kind !== "image" ? '<label class="check"><input type="checkbox" id="' + pre + 'enhance_anchor"><span>Carry detail across a sequence\'s seams <small>each part is enhanced starting on the enhanced last frame of the part before it, so boats, faces and colours stay the same across a seam; single clips are not affected</small></span></label>' : "") +
     (noPrompt ? "" : '<label class="check"><input type="checkbox" id="' + pre + 'enhance_prompt"><span>Give it the original\'s prompt <small>the enhancer needs no words; with them it may invent detail closer to what you asked for</small></span></label>');
 }
 function fillEnh(pre, v, kind) {
@@ -2397,7 +2399,7 @@ function readEnh(pre) {
 }
 document.addEventListener("input", (e) => { const o = e.target.type === "range" && $(e.target.id + "-out"); if (o) o.textContent = (+e.target.value).toFixed(2); });
 let prefs = { page_size: 30, image_steps: 50, video_steps: 40, video_seconds: 5, image_negative: "", video_negative: "", shrink_photos: true, confirm_delete: true, loop_clips: false, theme: "system", enhance_base: "official",
-  enhance_strength: 1, enhance_fidelity: 1, enhance_steps: 8, enhance_sampler: "euler_ancestral", enhance_decoder: "soft", enhance_video_side: 720, enhance_image_side: 1920, enhance_prompt: false };
+  enhance_strength: 1, enhance_fidelity: 1, enhance_steps: 8, enhance_sampler: "euler_ancestral", enhance_decoder: "soft", enhance_video_side: 720, enhance_image_side: 1920, enhance_prompt: false, enhance_anchor: true };
 let prefDefaults = Object.assign({}, prefs), setDirty = false;
 function setMsg(text) { $("set-msg").textContent = text || ""; }
 // Put the settings to work. `was` is what they were: a form still at an old starting value moves to the new one.

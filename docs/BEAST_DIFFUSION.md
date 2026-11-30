@@ -442,8 +442,11 @@ card stops the part that is rendering and holds the ones still waiting.
   colours wander a little more with every part.
 - Sound restarts at every seam: music or speech will not continue across
   parts. Ambient sound survives the fade.
-- The enhancer never sees the whole sequence, only one part at a time (below),
-  so the two sides of a seam are sharpened separately and may differ a little.
+- The enhancer never sees the whole sequence, only one part at a time (below).
+  Each part's enhancement is started on the enhanced last frame of the part
+  before it, which holds the look across a seam; without that ("Carry detail
+  across a sequence's seams" off) the two sides are sharpened separately and
+  small things are redrawn differently.
 
 **Enhancing a sequence.** Enhance on a sequence's card works part by part:
 the enhancer was run at one clip's length (15 seconds), never at several, so
@@ -466,6 +469,29 @@ part, one after the other, plus seconds for the join. In the record, the
 enhanced sequence is a job with `enhances` (the sequence) and
 `sequence.parts` (the enhanced parts, each a job whose `enhances` is a part
 and whose `for_seq` is the enhanced sequence it was made for).
+
+**Carried across the seams.** The enhancer invents detail: on the first real
+run a boat's hull changed colour at the seam, because each part's detail was
+invented afresh. So the parts are enhanced in order, and each one after the
+first is given the enhanced last frame of the part before it as its first
+frame (an ordinary first-frame guide, `LTXVAddGuide` at frame 0 and full
+strength, ahead of the enhancer's own frame-by-frame guide). That frame is
+saved by the engine straight from the decoder (`tail.png` in the enhanced
+part's folder), as the hand-off frame of the original parts is. Measured on
+the rig on 2026-11-29 (a 2 x 3 s sequence, both ways, same settings): apart,
+boats, a buoy and the far shore were redrawn differently in the first frame
+after the seam; carried, they were the same boats, and stayed so in the
+frames after. A frame-to-frame PSNR does not show this, since the motion of
+the clip itself dominates it; the frames do.
+
+What it costs: an enhanced part now depends on the one before it. A part is
+used again only when it was carried on from the same enhanced part, so after
+a redo from part 2, parts 2 onward are enhanced anew, and when one part's
+enhancement fails the parts after it wait (held) for the next try rather than
+run ahead. The setting is "Carry detail across a sequence's seams" in
+Settings and in "Enhance with other settings" (`enhance_anchor`, on by
+default; `{"enhance_anchor": false}` on one request enhances the parts
+apart). A clip or picture enhanced on its own is not affected.
 
 **Following a finished video (Continue).** Every finished video has
 **Continue**: a clip made on its own, a sequence, or a follow-up already. It
@@ -788,10 +814,7 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 
 ## Not done
 
-- Saved sequences in the catalog, colour matching at the seams, and holding
-  the look across a seam when a sequence is enhanced (each part is enhanced on
-  its own, and on the first real run small details were redrawn differently
-  on either side of the seam).
+- Saved sequences in the catalog, and colour matching at the seams.
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a place in
