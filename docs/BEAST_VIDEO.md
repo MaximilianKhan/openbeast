@@ -443,10 +443,16 @@ enhanced version made the same way is not enhanced again: after one part's
 enhancement fails, a new try makes only what is missing, and after a redo
 from part 3 only parts 3 onward are enhanced anew (a redo drops the enhanced
 sequence and the enhanced versions of the parts it renders again; it is
-refused while an enhancement is on its way). It takes one enhancement per
+refused while an enhancement is on its way, and a redo that is refused for
+any reason drops nothing). Removing an enhanced version takes its own
+enhanced parts with it, unless another version still shows them. Dismissing
+one that failed or was stopped keeps the parts that did finish, for the next
+try; those an earlier try made another way are swept once a later version is
+in. An enhanced part cannot be deleted on its own. It takes one enhancement per
 part, one after the other, plus seconds for the join. In the record, the
 enhanced sequence is a job with `enhances` (the sequence) and
-`sequence.parts` (the enhanced parts, each a job whose `enhances` is a part).
+`sequence.parts` (the enhanced parts, each a job whose `enhances` is a part
+and whose `for_seq` is the enhanced sequence it was made for).
 
 **Time.** A sequence takes what its parts take, one after the other; the join
 adds seconds. Render time grows faster than clip length on the 5090 (a 15 s

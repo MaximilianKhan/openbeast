@@ -1514,6 +1514,7 @@ function tuned(k) {
   if (p.sampler === "euler") out.push("steady sampler");
   if (p.decoder === "crisp") out.push("crisp decoder");
   if (p.guide_prompt) out.push("with the prompt");
+  if (p.guide_from === "parts") out.push("with each part’s words");
   return out.join(" · ");
 }
 // The line beside the version tabs: the size and weight of what is on show, and what made it.
@@ -1727,7 +1728,7 @@ function detailHtml(j) {
 function partsHtml(j) {
   const live = j.status === "queued" || j.status === "running", parts = j.parts || [], n = parts.length;
   const label = { queued: "Waiting", running: "Rendering", failed: "Failed", cancelled: "Stopped", held: "Not run" };
-  return '<section class="panel wide"><h2>Parts</h2><div class="hint">Each part starts on the last frame of the part before it. Redo from a part to render it and every part after it again: the parts before it are kept, and the result is joined anew.</div><div class="sparts">' +
+  return '<section class="panel wide"><h2>Parts</h2><div class="hint">Each part starts on the last frame of the part before it. Redo from a part to render it and every part after it again: the parts before it are kept, and the result is joined anew. Enhanced versions of what is rendered again are dropped.</div><div class="sparts">' +
     parts.map((p, i) => {
       if (!p) return '<div class="sp"><div class="ph">Part ' + (i + 1) + " is gone</div></div>";
       const k = i + 1, ready = !live && parts.slice(0, i).every((x) => x && x.status === "done");
