@@ -2991,3 +2991,30 @@ def test_the_font_route_serves_two_names_and_nothing_else(make_client):
         r = c.get(bad, headers=MAX)
         assert r.status_code == 404 and r.json() == FLAT_404, bad
 
+
+def test_the_gallery_and_the_shell_carry_the_brand_under_the_pinned_policy(make_client):
+    import brand
+    c = make_client()
+    a = publish(c, favicon="📊")
+    gallery = c.get("/", headers=MAX)
+    shell = c.get(f"/a/{a['id']}", headers=local(c))
+    for r in (gallery, shell):
+        assert r.status_code == 200
+        body = re.sub(r"<!--.*?-->", "", r.text, flags=re.S)
+        assert '<span class="brand-mark" aria-hidden="true">OB</span>' in body
+        assert '<span class="brand-name">OPENBEAST</span>' in body
+        assert f'<meta name="theme-color" content="{brand.THEME_COLOR}"' in body
+        assert 'url("/fonts/geist.woff2")' in body and 'url("/fonts/geist-mono.woff2")' in body
+        assert brand.block("tokens") in body and brand.block("brand") in body
+        # everything the page names is admitted by the policy it is served under
+        csp = r.headers["content-security-policy"]
+        assert "font-src 'self' data:;" in csp and "img-src 'self' data:;" in csp
+        assert "style-src 'unsafe-inline';" in csp and "http" not in csp
+        assert len(re.findall(r"<script\b", body)) == 1 and "<link rel=\"stylesheet\"" not in body
+        assert len(artifact_server.inline_script_hashes(r.text)) == 1
+    # the gallery's tab shows the glyph; the viewer's shows the page's own emoji
+    assert '<link rel="icon" href="/favicon.svg" type="image/svg+xml">' in gallery.text
+    assert "/favicon.svg" not in shell.text
+    assert re.search(r'<link rel="icon" href="data:image/svg\+xml,[^"]+">', shell.text)
+    # the mark is the way back to the gallery
+    assert re.search(r'<a class="brand" href="/"', shell.text)

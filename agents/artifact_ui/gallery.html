@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f4f7f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">
 <title>Artifacts — OpenBeast</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Ctext%20y%3D%27.9em%27%20font-size%3D%2790%27%3E%F0%9F%A6%81%3C%2Ftext%3E%3C%2Fsvg%3E">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <!--
   beast-artifact gallery (agents/artifact_server.py renders this).
 
@@ -57,74 +59,103 @@
   data-visibility is exactly "private" or "tailnet".
 
   Served under a strict CSP with no external hosts: every style and script is
-  inline and every icon is inline SVG. Do not add a font, CDN, or image URL.
+  inline and every icon in the page is inline SVG. The only files it names
+  are the brand kit's, at this origin (the server's /favicon.svg and /fonts/
+  routes; the CSP's img-src and font-src admit 'self'). Do not add a CDN, or
+  any other font or image URL.
   script-src admits ONLY the sha256 of the inline script block below, hashed
   by the server from this file at request time: keep it one bare script
   element and never put a placeholder inside it (it would not be hashed, so
   it would not run).
 -->
 <style>
-:root{
-  color-scheme: light dark;
-  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#eef1f5; --border:#d8dee8;
-  --fg:#11161f; --muted:#5c6779; --accent:#1f6feb; --accent-weak:#e7f0ff;
-  --ok:#1a7f37; --ok-weak:#e6f4ea; --focus:#1f6feb;
-  --shadow:0 1px 2px rgba(16,24,40,.08);
-  --shadow-lift:0 2px 10px rgba(16,24,40,.10);
+/* The OpenBeast brand (docs/BRAND.md): Geist from this origin, then the kit's tokens and components,
+   verbatim. scripts/brand-sync.py rewrites the two marked blocks; do not edit them here. The rules
+   after them are this page's own, written on the kit's tokens: there is no second palette. */
+@font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* brand:tokens:start */
+/* OpenBeast brand tokens. Canonical copy: agents/brand/tokens.css. Every served page embeds this
+   block verbatim; change it there, then run scripts/brand-sync.py. Dark is the openbeast.ai screen
+   theme; light is the site's print palette, tuned so text and accent keep WCAG AA on the page.
+   A page follows the system unless <html data-theme="light|dark"> says otherwise. */
+:root {
+  --void: #f4f7f3; --panel: #ffffff; --panel-2: #e9eee8;
+  --phosphor: #155222; --phosphor-bright: #0c3a16; --phosphor-dim: #235c30;
+  --phosphor-soft: rgba(21, 82, 34, .1); --on-phosphor: #ffffff;
+  --text: #111111; --muted: #48524a;
+  --line: #a8b2a8; --line-soft: #d2d8d2;
+  --aqua: #0a5f7a; --amber: #7a5200; --red: #a3271b;
+  --glow: rgba(21, 82, 34, .12); --glow-soft: rgba(21, 82, 34, .05);
+  --radius: 14px; --radius-sm: 9px; --radius-btn: 11px; --radius-pill: 99px;
+  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme: dark;
-    --bg:#0c0f14; --surface:#141922; --surface-2:#1b2230; --border:#232b38;
-    --fg:#d6dbe4; --muted:#7c8598; --accent:#58a6ff; --accent-weak:#16243a;
-    --ok:#3fb950; --ok-weak:#10281a; --focus:#58a6ff;
-    --shadow:0 1px 2px rgba(0,0,0,.45);
-    --shadow-lift:0 2px 12px rgba(0,0,0,.55);
-  }
-}
-:root[data-theme="dark"]{
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
   color-scheme: dark;
-  --bg:#0c0f14; --surface:#141922; --surface-2:#1b2230; --border:#232b38;
-  --fg:#d6dbe4; --muted:#7c8598; --accent:#58a6ff; --accent-weak:#16243a;
-  --ok:#3fb950; --ok-weak:#10281a; --focus:#58a6ff;
-  --shadow:0 1px 2px rgba(0,0,0,.45);
-  --shadow-lift:0 2px 12px rgba(0,0,0,.55);
+} }
+:root[data-theme="dark"] {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+}
+/* brand:tokens:end */
+/* brand:brand:start */
+/* OpenBeast brand components. Canonical copy: agents/brand/brand.css. Every served page embeds this
+   block verbatim, before its own rules (so a page's rule of the same weight wins); change it there,
+   then run scripts/brand-sync.py. The header mark: a.brand > span.brand-mark "OB" + span.brand-name
+   "OPENBEAST" + span.brand-sub (the service's name). */
+.brand { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); font: 700 .875rem/1 var(--mono); letter-spacing: .16em; text-decoration: none; white-space: nowrap; border-radius: 10px; }
+.brand-mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid var(--phosphor); border-radius: 10px; color: var(--phosphor); font: 700 .6875rem/1 var(--mono); letter-spacing: -.02em; background: radial-gradient(circle at 30% 25%, var(--glow), transparent 62%); box-shadow: inset 0 0 18px var(--glow-soft), 0 0 22px var(--glow-soft); }
+.brand-sub { padding-left: 12px; border-left: 1px solid var(--line-soft); color: var(--muted); font: 500 .75rem/1 var(--mono); letter-spacing: .06em; }
+.eyebrow { margin: 0; color: var(--phosphor-dim); font: 600 .75rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.section-head { padding-top: 14px; border-top: 1px solid var(--line); }
+.section-head :is(h1, h2, h3) { margin: 4px 0 0; color: var(--text); font: 600 1.25rem/1.15 var(--sans); letter-spacing: -.02em; text-transform: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: transparent; color: var(--phosphor-bright); font: 700 .875rem/1.35 var(--mono); text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--phosphor); background: var(--phosphor-soft); }
+.btn.primary { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); }
+.btn.primary:hover { background: var(--phosphor-bright); border-color: var(--phosphor-bright); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill); color: var(--muted); font: 600 .75rem/1.5 var(--mono); letter-spacing: .04em; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+/* brand:brand:end */
+:root{
+  --shadow:0 1px 2px rgba(0,0,0,.08);
+  --shadow-lift:0 2px 12px rgba(0,0,0,.14);
 }
 *{box-sizing:border-box}
 body{
-  margin:0; background:var(--bg); color:var(--fg);
-  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,
-       Cantarell,"Noto Sans",system-ui,sans-serif;
+  margin:0; background:var(--void); color:var(--text);
+  font:15px/1.5 var(--sans);
   -webkit-text-size-adjust:100%;
 }
-:focus-visible{outline:2px solid var(--focus); outline-offset:2px; border-radius:10px}
-.page{max-width:760px; margin:0 auto; padding:18px 14px 56px}
+.page{max-width:760px; margin:0 auto; padding:18px 16px 56px}
 
 /* ── header ────────────────────────────────────────────────────────── */
-header{display:flex; align-items:flex-start; gap:10px; margin-bottom:16px}
-.brand{flex:1 1 auto; min-width:0}
-h1{
-  margin:0; font-size:21px; font-weight:700; letter-spacing:-.02em;
-  display:flex; align-items:center; gap:8px;
-}
-.mark{font-size:20px; line-height:1}
+header{display:flex; align-items:center; justify-content:space-between;
+  gap:10px; margin-bottom:22px}
+.head{margin-bottom:16px}
 .sub{
-  margin:2px 0 0; font-size:13px; color:var(--muted);
   font-variant-numeric:tabular-nums;
-  display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
 }
-.who{
-  border:1px solid var(--border); background:var(--surface-2);
-  border-radius:999px; padding:0 8px; font-size:12px; color:var(--muted);
-}
+.who{text-transform:none; letter-spacing:.02em; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; display:inline-block}
 .who:empty{display:none}
-.btn{
-  flex:0 0 auto; font:inherit; font-size:13px; color:var(--fg);
-  background:var(--surface-2); border:1px solid var(--border);
-  border-radius:9px; width:38px; height:38px; display:grid; place-items:center;
-  cursor:pointer;
-}
-.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn.icon{flex:0 0 auto; width:40px; padding:0; color:var(--text)}
 .btn svg{width:16px; height:16px; fill:none; stroke:currentColor;
   stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
 .btn .i-sun,.btn .i-moon{display:none}
@@ -138,30 +169,26 @@ h1{
 .empty,.nomatch{order:1}
 
 .searchline{display:flex; gap:8px}
-.go{
-  flex:0 0 auto; font:inherit; font-size:14px; font-weight:600; color:#fff;
-  background:var(--accent); border:1px solid var(--accent);
-  border-radius:10px; padding:0 14px; min-height:42px; cursor:pointer;
-}
+.go{flex:0 0 auto; min-height:42px}
 .more{margin-top:8px; font-size:13px; color:var(--muted)}
-.more summary{cursor:pointer; padding:6px 2px; min-height:32px;
-  list-style-position:inside}
+.more summary{cursor:pointer; padding:10px 2px;
+  list-style-position:inside; border-radius:var(--radius-sm)}
 .grid{display:grid; gap:8px 10px; margin-top:6px;
   grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .grid label{display:flex; flex-direction:column; gap:3px; font-size:12px}
 .grid input,.grid select{
-  font:inherit; font-size:14px; color:var(--fg); background:var(--surface);
-  border:1px solid var(--border); border-radius:9px; padding:7px 9px;
+  font:inherit; font-size:14px; color:var(--text); background:var(--panel);
+  border:1px solid var(--line); border-radius:var(--radius-sm); padding:7px 9px;
   min-height:40px; width:100%;
 }
 .filter{
   flex:1 1 auto; min-width:0;
-  width:100%; font:inherit; font-size:14px; color:var(--fg);
-  background:var(--surface); border:1px solid var(--border);
-  border-radius:10px; padding:9px 12px; min-height:42px;
+  width:100%; font:inherit; font-size:14px; color:var(--text);
+  background:var(--panel); border:1px solid var(--line);
+  border-radius:var(--radius-btn); padding:9px 12px; min-height:42px;
 }
 .filter::placeholder{color:var(--muted)}
-.filter:focus{border-color:var(--accent)}
+.filter:focus,.grid input:focus,.grid select:focus{border-color:var(--phosphor)}
 
 /* ── rows ──────────────────────────────────────────────────────────── */
 .list{list-style:none; margin:0; padding:0; display:flex;
@@ -171,35 +198,40 @@ h1{
 .list>[hidden],.row[hidden],[hidden]{display:none!important}
 .row{display:block}
 .fav{margin-right:2px}
-.pin{color:#d29922; margin-right:2px}
-.tag{border:1px solid var(--border); border-radius:999px; padding:0 7px;
-  font-size:11px; color:var(--muted)}
-.owner{border:1px dashed var(--border); border-radius:999px; padding:0 7px;
-  font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis;
-  max-width:14em; white-space:nowrap}
+.pin{color:var(--amber); margin-right:2px}
+.tag{border:1px solid var(--line-soft); border-radius:var(--radius-pill);
+  padding:0 7px; font:500 11px/1.6 var(--mono); color:var(--muted)}
+.owner{border:1px dashed var(--line); border-radius:var(--radius-pill);
+  padding:0 7px; font:500 11px/1.6 var(--mono); color:var(--muted);
+  overflow:hidden; text-overflow:ellipsis; max-width:14em; white-space:nowrap}
 .row-meta{flex-wrap:wrap}
 .pager{display:flex; justify-content:space-between; gap:10px; margin-top:14px}
 .pager:empty{display:none}
-.pg{color:var(--accent); text-decoration:none; font-size:14px}
+.pg{display:inline-flex; align-items:center; min-height:40px; padding:8px 14px;
+  border:1px solid var(--line); border-radius:var(--radius-btn);
+  color:var(--phosphor-bright); text-decoration:none;
+  font:700 .875rem/1.35 var(--mono)}
+.pg:hover{border-color:var(--phosphor); background:var(--phosphor-soft)}
 .active{margin:0 0 10px; font-size:13px; color:var(--muted)}
-.active a{color:var(--accent)}
+.active a{color:var(--phosphor); display:inline-block; padding:8px 6px;
+  margin:-8px -6px}
 .card{
   display:block; padding:13px 14px; min-height:64px;
-  background:var(--surface); border:1px solid var(--border);
-  border-radius:12px; text-decoration:none; color:inherit;
+  background:var(--panel); border:1px solid var(--line);
+  border-radius:var(--radius); text-decoration:none; color:inherit;
   box-shadow:var(--shadow);
   transition:border-color .12s ease, box-shadow .12s ease, transform .12s ease;
 }
-.card:hover{border-color:var(--accent); box-shadow:var(--shadow-lift)}
+.card:hover{border-color:var(--phosphor); box-shadow:var(--shadow-lift)}
 .card:active{transform:translateY(1px)}
 .row-top{display:flex; align-items:baseline; gap:10px}
 .row-title{
-  flex:1 1 auto; min-width:0; font-size:15.5px; font-weight:650;
+  flex:1 1 auto; min-width:0; font-size:15.5px; font-weight:600;
   letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis;
   white-space:nowrap;
 }
 .row-age{
-  flex:0 0 auto; font-size:12px; color:var(--muted);
+  flex:0 0 auto; font:500 12px/1.5 var(--mono); color:var(--muted);
   font-variant-numeric:tabular-nums;
 }
 .row-desc{
@@ -209,16 +241,16 @@ h1{
 .row-desc:empty{display:none}
 .row-snip{
   display:block; margin-top:5px; font-size:13px; line-height:1.45;
-  color:var(--fg); overflow-wrap:anywhere;
+  color:var(--text); overflow-wrap:anywhere;
   display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
   overflow:hidden;
 }
-mark{background:var(--accent-weak); color:inherit; border-radius:3px;
-  padding:0 1px; font-weight:600}
+mark{background:var(--phosphor-soft); color:var(--phosphor-bright);
+  border-radius:3px; padding:0 1px; font-weight:600}
 /* Alias vocabulary: a row rendered as .t / .d / .m gets the same treatment,
    so the page is not at the mercy of one spelling of the row markup. */
 .card>.t{display:flex; align-items:baseline; gap:10px; font-size:15.5px;
-  font-weight:650; letter-spacing:-.01em; overflow:hidden;
+  font-weight:600; letter-spacing:-.01em; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap}
 .card>.d{display:block; margin-top:2px; font-size:13px; color:var(--muted);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -229,15 +261,17 @@ mark{background:var(--accent-weak); color:inherit; border-radius:3px;
   font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums;
 }
 .badge{
-  border-radius:999px; padding:1px 8px; font-size:11px; font-weight:600;
-  letter-spacing:.02em; border:1px solid var(--border);
-  background:var(--surface-2); color:var(--muted);
+  border-radius:var(--radius-pill); padding:0 8px;
+  font:600 11px/1.6 var(--mono); letter-spacing:.04em;
+  border:1px solid var(--line-soft);
+  background:var(--panel-2); color:var(--muted);
 }
 .badge[data-visibility="tailnet"]{
-  background:var(--ok-weak); color:var(--ok); border-color:transparent;
+  background:var(--phosphor-soft); color:var(--phosphor);
+  border-color:var(--line);
 }
 .vers{
-  border-left:1px solid var(--border); padding-left:8px;
+  border-left:1px solid var(--line-soft); padding-left:8px;
 }
 
 /* ── empty / no-match states ───────────────────────────────────────── */
@@ -247,36 +281,46 @@ mark{background:var(--accent-weak); color:inherit; border-radius:3px;
 .list>.empty{display:block}          /* a server that renders its own empty row */
 .empty,.nomatch{
   text-align:center; padding:34px 18px;
-  border:1px dashed var(--border); border-radius:12px;
-  background:var(--surface);
+  border:1px dashed var(--line); border-radius:var(--radius);
+  background:var(--panel);
 }
-.empty h2,.nomatch h2{margin:0 0 6px; font-size:15px; font-weight:650}
+.empty h2,.nomatch h2{margin:0 0 6px; font-size:15px; font-weight:600}
 .empty p,.nomatch p{margin:0 0 14px; font-size:13px; color:var(--muted)}
 .empty p:last-child{margin-bottom:0}
 pre{
   margin:0; text-align:left; overflow-x:auto;
-  background:var(--bg); border:1px solid var(--border); border-radius:9px;
-  padding:11px 12px;
-  font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,
-       "Liberation Mono",monospace;
-  color:var(--fg);
+  background:var(--void); border:1px solid var(--line-soft);
+  border-radius:var(--radius-sm); padding:11px 12px;
+  font:12.5px/1.6 var(--mono);
+  color:var(--text);
 }
 footer{
-  margin-top:22px; font-size:12px; color:var(--muted); text-align:center;
+  margin-top:22px; font:500 12px/1.5 var(--mono); letter-spacing:.04em;
+  color:var(--muted); text-align:center;
 }
 .sr-only{
   position:absolute; width:1px; height:1px; padding:0; margin:-1px;
   overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
 }
 code{
-  font:12px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,
-       "Liberation Mono",monospace;
-  background:var(--surface-2); border:1px solid var(--border);
+  font:12px/1 var(--mono);
+  background:var(--panel-2); border:1px solid var(--line-soft);
   border-radius:5px; padding:1px 5px;
 }
+@media (max-width:560px){
+  .page{padding:14px 16px 44px}
+  /* 16px: iOS zooms the page into a focused field that is any smaller. */
+  .filter,.grid input,.grid select{font-size:16px}
+}
 @media (max-width:480px){
-  .page{padding:14px 11px 44px}
-  h1{font-size:19px}
+  /* The title takes the row; the date drops under it instead of cutting it to a word. */
+  .row-top{flex-wrap:wrap; row-gap:0}
+  .row-title{flex-basis:100%}
+}
+@media (max-width:360px){
+  /* The heading below already says where you are; the mark and wordmark stay. */
+  .brand-sub{display:none}
+  .go{padding-left:12px; padding-right:12px}
 }
 </style>
 </head>
@@ -284,14 +328,8 @@ code{
 <div class="page">
 
 <header>
-  <div class="brand">
-    <h1><span class="mark" aria-hidden="true">&#129409;</span> Artifacts</h1>
-    <p class="sub">
-      <span>{{COUNT}} published</span>
-      <span class="who" data-admin="{{ADMIN}}">{{VIEWER}}</span>
-    </p>
-  </div>
-  <button class="btn" type="button" id="theme" aria-label="Switch theme">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">artifacts</span></a>
+  <button class="btn icon" type="button" id="theme" aria-label="Switch theme">
     <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="4.2"/>
       <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/>
@@ -301,6 +339,14 @@ code{
     </svg>
   </button>
 </header>
+
+<div class="section-head head">
+  <p class="eyebrow sub">
+    <span>{{COUNT}} published</span>
+    <span class="pill who" data-admin="{{ADMIN}}">{{VIEWER}}</span>
+  </p>
+  <h1>Artifacts</h1>
+</div>
 
 <main class="wrap">
   {{FILTERS}}
@@ -326,7 +372,7 @@ code{
       <input class="filter" id="filter" type="search" autocomplete="off"
              spellcheck="false" enterkeyhint="search" value="{{Q}}"
              placeholder="Search titles, tags and page text">
-      <button class="go" type="button" id="go">Search</button>
+      <button class="btn primary go" type="button" id="go">Search</button>
     </div>
     <details class="more" id="more">
       <summary>Filters</summary>

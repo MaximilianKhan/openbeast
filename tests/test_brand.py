@@ -156,6 +156,9 @@ DOCUMENTS = {
     "agents/video/page.html": ("agents/video/page.html", '<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
     "agents/chat_ui/console.html": ("agents/chat_ui/console.html", '<link rel="icon" href="/icon.svg" type="image/svg+xml">'),
     "extensions/dashboard/static/app.css": ("extensions/dashboard/static/index.html", '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">'),
+    "agents/artifact_ui/gallery.html": ("agents/artifact_ui/gallery.html", '<link rel="icon" href="/favicon.svg" type="image/svg+xml">'),
+    # The viewer's tab shows the published page's own emoji, drawn by the server: not the glyph.
+    "agents/artifact_ui/shell.html": ("agents/artifact_ui/shell.html", '<link rel="icon" href="{{FAVICON_HREF}}">'),
 }
 
 
@@ -171,13 +174,12 @@ def test_a_page_declares_the_icon_and_shows_the_mark(page):
     assert "Geist" in (REPO / page).read_text(encoding="utf-8") and "@font-face" in (REPO / page).read_text(encoding="utf-8")
 
 
-def test_every_served_page_is_branded_or_named_as_pending():
+def test_every_served_page_is_branded():
     """A new page under agents/ or an extension must embed the kit (add it to PAGES in
-    scripts/brand-sync.py). The beast-artifact pages are the one known exception, for now."""
-    pending = {"agents/artifact_ui/gallery.html", "agents/artifact_ui/shell.html"}
+    scripts/brand-sync.py). There are no exceptions."""
     branded = {DOCUMENTS[p][0] for p in _sync().PAGES}
     found = {str(p.relative_to(REPO)) for root in ("agents", "extensions") for p in (REPO / root).rglob("*.html")}
-    assert found - branded - pending == set(), "an unbranded page: see docs/BRAND.md, 'A new page'"
+    assert found - branded == set(), "an unbranded page: see docs/BRAND.md, 'A new page'"
 
 
 def test_the_dashboard_is_dark_only_through_the_kits_own_switch():
