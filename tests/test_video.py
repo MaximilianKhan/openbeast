@@ -717,6 +717,23 @@ def test_a_preset_needs_only_a_prompt(svc):
     assert (i["params"]["width"], i["params"]["steps"], i["params"]["turbo"]) == (1024, 35, False)
 
 
+def test_saving_a_preset_is_the_panels_main_action_and_stays_in_reach():
+    # Max, 2026-11-30: on a laptop Save sat under every field of a panel pinned beside the
+    # results, so it came into view only at the end of the list. The fields scroll inside the
+    # panel now, and Save is its main button, at its foot.
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    body = page[page.index('<div id="pd-body">'):page.index('<div id="pd-foot">')]
+    foot = page[page.index('<div id="pd-foot">'):page.index('id="create-panel"')]
+    assert 'id="pd-save"' not in body and '<button type="button" class="primary" id="pd-save">Save changes</button>' in foot
+    assert 'class="small" id="pd-use"' in foot and 'id="pd-del"' in foot
+    assert body.index('id="pd-prompt"') < body.index('id="pd-desc"')            # the prompt is what gets edited
+    css = page[:page.index("</style>")]
+    panel = css[css.index("#preset-panel {"):]
+    assert "max-height: calc(100dvh - 100px)" in panel[:panel.index("}")]
+    assert "overflow-y: auto" in css[css.index("#pd-body {"):css.index("#pd-foot {")]
+    assert '(e.metaKey || e.ctrlKey)' in page and '$("pd-save").click()' in page   # Cmd+S / Ctrl+S
+
+
 def test_the_page_has_a_catalog_page_a_preset_page_and_the_mode_switch_in_the_form():
     page = (REPO / "agents" / "video" / "page.html").read_text()
     for part in ('href="#/catalog"', 'id="catalog"', 'id="preset-panel"', 'id="np-add"',

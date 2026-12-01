@@ -361,7 +361,7 @@ The form and the catalog are three of the page's ten addresses (the rest:
 |---|---|---|
 | Create | `#/` | The form and the feeds. **Video** or **Image** is the switch across the top of the form; the heading and the **Generate clip** / **Generate picture** button say which |
 | Catalog | `#/catalog` | Every preset as a card: its newest result, name, prompt, negative prompt, settings and how many jobs it has made. Tabs for video and image presets, and a search over names and prompts. **Use** fills the Create form; a click anywhere else opens the preset |
-| One preset | `#/catalog/<id>` | Name, description, prompt, negative prompt, steps and seed, editable in place (**Save changes**), **Use this preset**, **Delete**, and beside them everything made with it, paged and searchable |
+| One preset | `#/catalog/<id>` | Name, prompt, negative prompt, description, steps and seed, editable in place. **Save changes** is the panel's main button and stays at its foot: the fields scroll inside the panel, so it is in reach however long the list of results beside it is (on a phone it rides above the tab bar). The foot says when there are unsaved changes, and Cmd+S or Ctrl+S saves. **Use this preset**, **Delete**, and beside them everything made with the preset, paged and searchable |
 
 **New preset**, the panel on the left of the catalog, makes one without
 touching the Create form. **Video** or **Image** is the switch at its top,
