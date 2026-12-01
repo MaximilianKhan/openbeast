@@ -612,6 +612,8 @@ code.
 ### beast-diffusion on the 5090 (experiment; CHANGES STATE: it takes the whole card)
 
 Run on the rig with the LLM stack stopped. Guide: [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md).
+On our rig it runs from the copy in `~/beast-video/app` (`cd` there first), not from the
+main checkout: [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md) is the start-to-finish runbook.
 
 ```bash
 scripts/video.sh install                                  # once: engine, PyTorch, the service venv (needs internet)

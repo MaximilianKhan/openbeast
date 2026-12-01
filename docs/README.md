@@ -130,6 +130,7 @@ backing it up, restoring it after an OS reinstall).
 | [BEAST_APPS.md](BEAST_APPS.md) | beast-apps: external apps through MCP servers |
 | [BEAST_ARK.md](BEAST_ARK.md) | beast-ark: pinned open-source software on a drive |
 | [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) | beast-diffusion (experiment): one service on the 5090, in place of the LLM. Clips with sound, pictures and picture edits, an enhancement pass kept beside the original, a prompt catalog, metrics, settings, the API |
+| [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md) | Operating beast-diffusion on the 5090 rig as we run it: cold start from a powered-off machine with the expected output of each step, the checks, stopping and powering down, updating the copy the rig runs, the memory rule, troubleshooting, a rebuild from nothing |
 | [LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) | beast-assist: push-diagnostics and awareness packs (*plan* with results) |
 | [BEAST_LANG_PLAN.md](BEAST_LANG_PLAN.md) | beast-lang: the offline language library (*plan* with status) |
 | [BEAST_CAMPAIGN_PLAN.md](BEAST_CAMPAIGN_PLAN.md) | beast-campaign: the GPU lease and the eval era (*plan*) |

@@ -61,6 +61,10 @@ uploaded pictures, checked to be PNG, JPEG, WebP or GIF.
 
 ## Run it
 
+The step-by-step runbook for the rig as we run it (cold start from a
+powered-off machine, checks, stopping, updating the code, troubleshooting) is
+[BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md). This section is the summary.
+
 On the rig, with the LLM stack stopped (`./stop.sh`): the video model needs
 nearly the whole card, and `up` refuses while another process holds it.
 
