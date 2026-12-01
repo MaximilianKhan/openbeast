@@ -398,9 +398,24 @@ button.state:hover:not(:disabled), button.state[aria-expanded="true"] { backgrou
 .job .actions select.move:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .plink { font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .12s, border-color .12s; }
 .plink:hover { border-color: var(--accent); }
-#preset-panel { display: flex; flex-direction: column; gap: 14px; align-self: start; position: sticky; top: 80px; }
-#pd-body { display: flex; flex-direction: column; gap: 14px; }
-@media (max-width: 860px) { #preset-panel { position: static; } }
+/* One preset. Beside the results it is as tall as the window at most: its fields scroll inside it
+   and Save stays at its foot, in reach whatever the length of the list beside it. On a phone the
+   panel is as long as its fields and the foot rides above the tab bar while the panel is on screen. */
+#preset-panel { display: flex; flex-direction: column; gap: 14px; align-self: start; position: sticky; top: 80px; max-height: calc(100vh - 100px); max-height: calc(100dvh - 100px); }
+#pd-body { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
+#pd-body > * { flex: none; }
+#pd-prompt { min-height: 200px; }
+#pd-foot { flex: none; display: flex; flex-direction: column; gap: 10px; margin: 0 -20px -20px; padding: 14px 20px 16px; border-top: 1px solid var(--line); background: var(--panel); border-radius: 0 0 var(--radius) var(--radius); }
+#pd-foot .primary { width: 100%; }
+#pd-foot .actions { margin: 0; }
+#pd-state { font-size: 12.5px; color: var(--muted); }
+#preset-panel[data-dirty] #pd-state { color: var(--accent); font-weight: 600; }
+#preset-panel[data-dirty] #pd-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--accent); }
+@media (max-width: 860px) {
+  #preset-panel { position: static; max-height: none; }
+  #pd-body { overflow: visible; margin: 0; padding: 0; }
+  #pd-foot { position: sticky; bottom: calc(57px + env(safe-area-inset-bottom)); z-index: 5; margin: 0 -16px -16px; padding: 12px 16px 14px; border-radius: 0 0 14px 14px; box-shadow: 0 -10px 24px rgba(0, 0, 0, .22); }
+}
 .composer textarea { min-height: 120px; } .composer textarea.short { min-height: 64px; }
 .tabs { display: inline-flex; gap: 3px; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
 .tabs button { border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer; }
@@ -648,9 +663,9 @@ html { -webkit-text-size-adjust: 100%; }
         <select id="pd-version"></select></label>
       <div class="msg info" id="pd-old" hidden></div>
       <label>Name <input type="text" id="pd-name" maxlength="80"></label>
-      <label><span>Description <small>optional</small></span><input type="text" id="pd-desc" maxlength="500"></label>
       <label>Prompt <textarea id="pd-prompt"></textarea></label>
       <label>Negative prompt <textarea id="pd-negative" class="short"></textarea></label>
+      <label><span>Description <small>optional</small></span><input type="text" id="pd-desc" maxlength="500"></label>
       <label><span>When enhancing <small>the words the enhancer is given for results made with this preset</small></span>
         <select id="pd-enh-use"><option value="settings">What Settings says</option><option value="original">The prompt above</option><option value="own">An enhancement prompt of its own</option></select></label>
       <label id="pd-enh-field" hidden><span>Enhancement prompt <small>what the enhancer should bring out</small></span><textarea id="pd-enh-prompt" class="short" maxlength="4000"></textarea></label>
@@ -663,12 +678,15 @@ html { -webkit-text-size-adjust: 100%; }
       <div class="facts" id="pd-facts"></div>
       <div class="hint" id="pd-when"></div>
       <div class="hint">Size and the other settings change from the Create page: use the preset, adjust the form, press Update.</div>
-      <div class="msg info" id="pd-msg" hidden></div>
-      <button type="button" class="primary" id="pd-use">Use this preset</button>
+    </div>
+    <div id="pd-foot">
+      <div class="msg info" id="pd-msg" role="status" hidden></div>
+      <button type="button" class="primary" id="pd-save">Save changes</button>
       <button type="button" class="primary" id="pd-restore" hidden>Make this the latest version</button>
       <div class="actions">
-        <button type="button" class="small" id="pd-save">Save changes</button>
-        <button type="button" class="small danger" id="pd-del" style="margin-left:auto">Delete</button>
+        <span id="pd-state"></span>
+        <button type="button" class="small" id="pd-use" style="margin-left:auto">Use this preset</button>
+        <button type="button" class="small danger" id="pd-del">Delete</button>
       </div>
     </div>
   </section>
@@ -2240,7 +2258,7 @@ function route() {
   // Hold the page as tall as it was, so it can stand where it was left while the results come.
   document.body.style.minHeight = returning && +returning.tall > 0 ? +returning.tall + "px" : ""; window.scrollTo(0, returning ? +returning.y || 0 : 0);
   }
-  if (view === "preset") { pdDirty = false; pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
+  if (view === "preset") { pdSet(false); pdMsg(""); showPreset(); loadPresets().then(showPreset); loadVersions(); }
   if (view === "catalog") { if (!$("np-prompt").value) setNewKind(cat || mode); showCatalog(); const mine = here; if (presets.length) settle(); loadPresets().then(() => { if (here !== mine) return; showCatalog(); settle(); }); }
   // A feed that follows a feed keeps its cards, dimmed, until the new ones are in: the ones
   // that stay do not blink, and the page does not collapse and grow again.
@@ -2310,7 +2328,7 @@ function setNewKind(k) {
   $("np-length-field").hidden = image; $("np-msg").textContent = NP_HINT; $("np-steps").placeholder = prefs[k + "_steps"]; $("np-negative").placeholder = prefs[k + "_negative"] ? "empty uses the one in Settings" : "";
 }
 document.querySelectorAll(".tabs button[data-new]").forEach((b) => { b.onclick = () => setNewKind(b.dataset.new); });
-for (const pre of ["np", "pd"]) $(pre + "-enh-use").onchange = () => { $(pre + "-enh-field").hidden = $(pre + "-enh-use").value !== "own"; if (pre === "pd") pdDirty = true; if (!$(pre + "-enh-field").hidden) $(pre + "-enh-prompt").focus(); };
+for (const pre of ["np", "pd"]) $(pre + "-enh-use").onchange = () => { $(pre + "-enh-field").hidden = $(pre + "-enh-use").value !== "own"; if (pre === "pd") pdSet(true); if (!$(pre + "-enh-field").hidden) $(pre + "-enh-prompt").focus(); };
 $("np-add").onclick = async () => {
   const prompt = $("np-prompt").value.trim(), say = (t) => { $("np-msg").textContent = t; };
   if (!prompt) { say("The prompt is the one thing it needs."); $("np-prompt").focus(); return; }
@@ -2333,8 +2351,20 @@ $("np-add").onclick = async () => {
 };
 function pdMsg(text) { $("pd-msg").textContent = text || ""; $("pd-msg").hidden = !text; }
 let pdDirty = false;                                           // typed into since it was filled: a late reload must not undo it
-$("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version") pdDirty = true; });
-$("pd-body").addEventListener("change", (e) => { if (e.target.id === "pd-seconds") pdDirty = true; });
+// Save is the panel's main action. The foot says when there is something to save, and how.
+const PD_KEY = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "\u2318S" : "Ctrl+S";
+function pdSet(on) {
+  pdDirty = on; const panel = $("preset-panel");
+  if (on) panel.dataset.dirty = "1"; else delete panel.dataset.dirty;
+  $("pd-state").textContent = pdVer || !on ? "" : "Unsaved changes" + (matchMedia("(hover: hover) and (pointer: fine)").matches ? " \u00b7 " + PD_KEY + " saves" : "");
+}
+document.addEventListener("keydown", (e) => {
+  if (view !== "preset" || pdVer || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const save = e.key === "s" || e.key === "S", enter = e.key === "Enter" && $("pd-body").contains(e.target);
+  if ((save || enter) && !$("pd-body").hidden) { e.preventDefault(); $("pd-save").click(); }
+});
+$("pd-body").addEventListener("input", (e) => { if (e.target.id !== "pd-version") pdSet(true); });
+$("pd-body").addEventListener("change", (e) => { if (e.target.id === "pd-seconds") pdSet(true); });
 // A preset is its latest version everywhere. Only here, on its own page, can the earlier
 // ones be read, their results listed, and one of them made the latest again.
 let pdFull = null, pdVer = 0;                                  // the preset with its history; 0 = the latest
@@ -2356,10 +2386,10 @@ function showVersions() {
     past.map((h) => '<option value="' + (+h.version) + '"' + (h.version === pdVer ? " selected" : "") + ">Version " + (+h.version) + " · " + esc(stamp(h.saved)) + n(h.version) + "</option>").join("");
   $("pd-vcount").textContent = past.length ? past.length + 1 + " versions" : "the only version so far";
 }
-$("pd-version").onchange = () => { pdVer = +$("pd-version").value || 0; pdDirty = false; pdMsg(""); showPreset(); feedTitle(); offset = 0; known = ""; refresh(); };
+$("pd-version").onchange = () => { pdVer = +$("pd-version").value || 0; pdSet(false); pdMsg(""); showPreset(); feedTitle(); offset = 0; known = ""; refresh(); };
 function showPreset() {
   const latest = presets.find((x) => x.id === openPreset);
-  $("pd-gone").hidden = !!latest || !presetsLoaded; $("pd-body").hidden = !latest; $("pd-kind").textContent = latest ? (latest.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (latest ? latest.kind : "");
+  $("pd-gone").hidden = !!latest || !presetsLoaded; $("pd-body").hidden = !latest; $("pd-foot").hidden = !latest; $("pd-kind").textContent = latest ? (latest.kind === "image" ? "Image" : "Video") : ""; $("pd-kind").className = "kind " + (latest ? latest.kind : "");
   if (!latest) return;
   const old = pdVer && pdFull ? (pdFull.history || []).find((h) => h.version === pdVer) : null;
   const one = old ? { kind: latest.kind, name: old.name, description: old.description, params: old.params || {}, enhance: old.enhance } : latest;
@@ -2386,7 +2416,7 @@ async function putPreset(body, done) {
     const r = await fetch("api/presets/" + openPreset, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { let d = "The rig refused that (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} return pdMsg(d); }
     const now = await r.json(), was = pdFull ? pdFull.version : now.version;
-    pdDirty = false; pdVer = 0; await loadPresets(); await loadVersions(); showPreset(); feedTitle(); offset = 0; known = ""; refresh();
+    pdSet(false); pdVer = 0; await loadPresets(); await loadVersions(); showPreset(); feedTitle(); offset = 0; known = ""; refresh();
     pdMsg(done(now.version, now.version !== was));
   } catch (_) { return pdMsg("Could not reach the rig."); }
 }
