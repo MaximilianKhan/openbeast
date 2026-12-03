@@ -452,7 +452,8 @@ scripts/                     # Server, ops, and feature CLIs
                              #   model-fetch.sh (pinned + verified + locked), conformance.sh and
                              #   use-model.sh (rig), pylib/ (their python), data/ (vendored engine lists);
                              #   spark-root-setup.sh, spark-guard.sh, spark-fabric-mtu.sh (per-Spark root setup,
-                             #   firewall, fabric MTU), spark-cluster.sh (ranks from the head),
+                             #   firewall, fabric MTU), spark-os-update.sh (DGX OS package updates by tier),
+                             #   spark-cluster.sh (ranks from the head),
                              #   spark-deepseek-pack.sh + spark-deepseek-prepare-local.sh (DeepSeek pack swaps),
                              #   spark-beast.sh (beast-spark: the one model switch), spark-model-intake.sh
                              #   (is a dropped-in model servable?), spark-backup.sh + spark-restore.sh

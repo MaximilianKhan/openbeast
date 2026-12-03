@@ -169,6 +169,17 @@ sudo ~/openbeast/scripts/backends/spark-guard.sh --status       # nftables table
 ~/openbeast/scripts/setup-tailscale.sh --status                 # read-only mount table
 ```
 
+OS updates on a Spark ([SPARK_HYDRA.md §G10](SPARK_HYDRA.md#g10-os-updates-spark-os-update)); never a bare `sudo apt upgrade` over ssh:
+
+```bash
+~/openbeast/scripts/backends/spark-os-update.sh plan            # read-only: what would change, by class; is the GPU in use
+~/openbeast/scripts/backends/spark-os-update.sh verify          # read-only: driver, docker, tailscale, holds after an update or reboot
+~/openbeast/scripts/backends/spark-os-update.sh status          # read-only: the last run and its log
+sudo ~/openbeast/scripts/backends/spark-os-update.sh apply --tier quiet   # CHANGES STATE: the packages safe beside a running model
+sudo ~/openbeast/scripts/backends/spark-os-update.sh apply --tier full    # CHANGES STATE: everything; refuses while the GPU is in use
+sudo ~/openbeast/scripts/backends/spark-os-update.sh reboot               # CHANGES STATE: refuses while the GPU is in use
+```
+
 Never print secrets. To show configuration, filter:
 `grep -vE 'KEY|TOKEN|PASS|SECRET' ~/openbeast/openbeast.conf`.
 
