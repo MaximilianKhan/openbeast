@@ -471,6 +471,7 @@ Run the narrow suites while iterating, then the full set before committing:
 | `scripts/beast-recipe.sh`, `scripts/backends/beast-recipe.sh`, `pylib/recipe.py`, `data/recipe-engines.json`, `recipes/*` | `tests/test_beast_recipe.py` (portable, stdlib; the grammar, the fit maths, the verdicts, the golden Hy4 launch, dry runs and `--run` against stubs), `tests/test_spark_beast.sh` (`beast-spark <recipe>`) |
 | `scripts/backends/spark-hy4-stage.sh`, `scripts/backends/hy4-vllm/` (config, start, stop, memguard, the unit, the vendored image and Hub lists) | `tests/test_spark_hy4.sh` (portable; stubs for docker, ssh, systemctl, systemd-run, hf, rsync), `tests/test_spark_beast.sh` (`beast-spark hy4`), `tests/test_spark_guard.sh` (its rendezvous port) |
 | `scripts/backends/spark-fabric-mtu.sh` (fabric MTU 9000, netplan drop-in) | `tests/test_spark_fabric_mtu.sh` (portable; on Ubuntu it also checks the merge against the real `netplan generate --root-dir`) |
+| `scripts/backends/spark-os-update.sh` (DGX OS package updates by tier, the sudoers rule) | `tests/test_spark_os_update.sh` (portable; every system command is a fake, nothing on the host is touched) |
 | `spark-root-setup.sh`, `tensorfold/install-native.sh` | `tests/test_spark_supply.sh` |
 | `scripts/backends/model-*.sh`, `pylib/`, profiles, locks | `tests/test_model_profiles.py`, `test_model_inspect.py`, `test_model_fetch.py`, `test_conformance.py`, `test_use_model.py` |
 | `scripts/clients.sh`, `agents/edge.py` (beast-gate) | `tests/test_clients.sh`, `tests/test_edge.py`, `tests/test_edge_review1009.py` |

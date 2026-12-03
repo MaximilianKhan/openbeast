@@ -565,7 +565,7 @@ zig, the docs mirror). G6 also lists what is still pending on the live pair.
 | [D. Inference](#d-inference) | D1 the GLM recipe (the alternative; DeepSeek's recipe is in [DeepSeek deployment](#deepseek-deployment)), D2 native TensorFold through `spark-node.sh` / `spark-cluster.sh`, D3 the engine plane |
 | [E. The command center on spark-1](#e-the-command-center-on-spark-1) | bootstrap, `openbeast.conf`, boot units, WebUI admin, tailnet publishing, device keys |
 | [F. The Mac client](#f-the-mac-client) | the "From the Mac" quick reference, `setup-client.sh`, several rigs (`openbeast-client rigs / use`), what opencode gets, `client-e2e.sh`, beast-apps, beast-docs, the eval harness host |
-| [G. Day-2 operations](#g-day-2-operations) | health, logs, restarts, memory, watchdog, the "update everything" checklist, keys, troubleshooting |
+| [G. Day-2 operations](#g-day-2-operations) | health, logs, restarts, memory, watchdog, the "update everything" checklist, keys, troubleshooting, OS updates (`spark-os-update`) |
 | [H. Fully offline operation](#h-fully-offline-operation) | island and `OFFLINE=true`, what keeps working, staging every artifact |
 | [Reference](#reference) | serving numbers, scaling notes, parity checks, known issues, not done yet |
 
@@ -3258,12 +3258,15 @@ then `scripts/client-e2e.sh`. Offline: pull the client's repo from a bundle, the
 `pydeps.sh install --from` a wheelhouse for the client's platform
 ([UPDATING.md](UPDATING.md) "Clients update themselves").
 
-**8. The OS** (each Spark, **sudo**, rarely). `libnccl2` is held, so
-`sudo apt update && sudo apt upgrade` leaves it alone and moves tailscale and
-the rest of DGX OS. A driver, kernel or firmware update needs the reboot
-order from [B4](#b4-fabric-mtu-9000-spark-fabric-mtu) step 3:
-`~/.local/bin/beast-spark down` on spark-1, reboot the worker, then the head. Offline: carry new .debs and pins as in
-[H3](#h3-debs-libnccl2-and-tailscale). OpenBeast never upgrades the driver.
+**8. The OS** (each Spark, **sudo**, rarely). Not `sudo apt upgrade` over
+ssh: it can break the driver under a serving rank and cut its own session.
+Use `scripts/backends/spark-os-update.sh`
+([G10](#g10-os-updates-spark-os-update)): `plan` any time, `apply --tier
+quiet` for security fixes while the pair serves, `apply --tier full` and the
+reboots (worker, then head) in a window with inference down. `libnccl2` stays
+held. Offline: carry new .debs and pins as in
+[H3](#h3-debs-libnccl2-and-tailscale). OpenBeast upgrades the driver only
+there, in the full tier, when someone starts it.
 
 **Re-read 2026-11-19 (read-only):** everything below is still pending, with
 one change: spark-1 has a docs mirror with the `tailscale` source only
@@ -3471,6 +3474,228 @@ sed 's/\x1b\[[0-9;]*m//g' /var/log/dgx-dashboard-admin.log | grep refreshUpdates
 The dashboard watches for this: the `kernel` alert (taint bit 128), `dstate`
 (processes in D state, naming the most common command), `load` (load above
 8 per CPU) and `memtrend` (MemAvailable falling over 6 h).
+
+### G10. OS updates: `spark-os-update`
+
+DGX OS on a Spark is Ubuntu 24.04 plus NVIDIA's repositories, and it updates
+through apt. `scripts/backends/spark-os-update.sh` is the one way OpenBeast
+applies those updates: one Spark per run, the worker before the head, from
+the box or over ssh. Tests: `tests/test_spark_os_update.sh`.
+
+Do not run `sudo apt upgrade` over ssh on a serving Spark. Four things go
+wrong, and the script exists to prevent each:
+
+| What a plain upgrade does | What it breaks | What the script does |
+|---|---|---|
+| replaces the NVIDIA userspace libraries under a loaded kernel module | every **new** GPU process fails with "Driver/library version mismatch" until the reboot: a rank that restarts cannot come back | the driver is only in the `full` tier, which refuses while anything computes on the GPU |
+| upgrades tailscale, which restarts `tailscaled` | the ssh session running apt dies, and dpkg is left half configured | `apply` runs as a systemd unit, detached from the session |
+| lets `needrestart` restart services, docker among them | every container stops | `NEEDRESTART_SUSPEND=1`: nothing is restarted |
+| leaves no record | nothing to roll back to | the package list before and after is kept, and `rollback-plan` prints the downgrade |
+
+It also never removes a package (`--no-remove`; it refuses first if apt
+wants to), keeps every changed config file as it is (`--force-confold`),
+leaves held packages held (`libnccl2`) and fails the run if a hold moved.
+
+**Classes and tiers.** Every package apt would touch is put in a class:
+
+| Class | What | Tier |
+|---|---|---|
+| `quiet` | libraries and tools nothing here is built on (OpenSSL, util-linux, Mesa, WebKit, git…) | `quiet` and `full` |
+| `driver` | NVIDIA userspace, the prebuilt kernel modules, firmware blobs, NCCL, CUDA | `full` only |
+| `kernel` | kernel images, modules, headers, `linux-firmware` | `full` only |
+| `container` | docker, containerd, the NVIDIA container toolkit | `full` only |
+| `boot` | grub, shim, initramfs tooling, fwupd | `full` only |
+| `platform` | NVIDIA's DGX and Spark packages (`dgx-*`, `nvidia-spark-*`, `nv-*`) | `full` only |
+| `system` | tailscale, ssh, NetworkManager, systemd, udev, dbus, the RDMA stack, libc, the system Python | `full` only |
+
+- `apply --tier quiet` is for security fixes between windows. It may run
+  while the pair serves: a running process keeps the library it loaded, and
+  a rank in a container has its own userspace.
+  Before it changes anything it asks apt to simulate exactly that package
+  list and refuses if apt would touch one package outside the class or
+  install a new one. The system Python is not in this tier, because the
+  command center and a native TensorFold rank run on it.
+- `apply --tier full` is the maintenance window: everything, by
+  `dist-upgrade`. It refuses while any process computes on the GPU.
+- Neither reboots. `reboot` is its own command and has the same GPU check.
+
+**Commands.** `plan`, `verify`, `status` and `rollback-plan` need no root and
+change nothing.
+
+```bash
+B=~/openbeast/scripts/backends/spark-os-update.sh
+$B plan                       # what would change, by class; whether the quiet tier is clean; GPU in use or not
+sudo $B refresh               # apt-get update, nothing else (apt also refreshes its lists daily by itself)
+sudo $B apply --tier quiet    # or: --tier full
+$B status                     # is a run going, how the last one ended, the end of its log
+sudo $B reboot                # refuses while the GPU is in use or an update is running
+$B verify                     # after an update or a reboot; exit 1 when a check fails
+$B rollback-plan              # the downgrade command for the last run; prints only
+```
+
+`plan` on the pair on 2026-12-02 (while it served; nothing was applied):
+
+```
+spark-os-update plan: spark-3dc6, kernel 7.0.0-1025-nvidia, driver module 580.178.04
+
+  184 packages would change:
+    quiet      133   (apply --tier quiet)
+    driver      21   nvidia-driver-580-open libnvidia-extra-580 libnvidia-common-580 nvidia-utils-580 libnvidia-gl-580 libnvidia-fbc1-580 …
+    container    4   nvidia-container-toolkit nvidia-container-toolkit-base libnvidia-container-tools libnvidia-container1
+    system      26   python3.12-venv libpython3.12t64 python3.12 libpython3.12-stdlib python3.12-minimal libpython3.12-minimal …
+  new packages: nvidia-firmware-580-580.196.07
+  quiet tier check: apt would touch nothing outside it
+  held, never touched: libnccl2
+
+  the GPU is in use (apply --tier full and reboot would refuse now):
+    …, 108147 MiB, tensorfold-native
+  containers running: dsv41-1017-exl3-tf open-webui searxng
+  free on /: 1977 GiB
+  firmware: fwupd offers nothing
+
+VERDICT: 184 updates. 133 can go in the quiet tier; the rest need a window with inference down and a reboot
+```
+
+What was pending that day: the driver 580.178.04 → 580.196.07, the NVIDIA
+container toolkit 1.20.1 → 1.20.2, tailscale 1.104.7 → 1.106.3, systemd, and
+about 130 Ubuntu security and bug-fix updates. No new kernel, no firmware,
+and no newer DGX OS release package (`dgx-release` 7.6.0 was already the
+newest offered). spark-2 showed 181 packages (the same set less three).
+
+**What a run records.** `/var/lib/openbeast-os-update/runs/<time>/`, readable
+without root, with `last` pointing at the newest:
+
+| File | What |
+|---|---|
+| `before.tsv`, `after.tsv` | every package and version, before and after |
+| `changes.tsv` | package, old version, new version (`-` for a newly installed one) |
+| `holds.before`, `holds.after` | `apt-mark showhold` |
+| `meta`, `result` | tier, start, kernel, driver module; apt's exit code, finish, `reboot_needed`, `holds_ok` |
+| `apt.log` | apt's whole output |
+
+#### Driving it from another machine, with no password
+
+`apply`, `refresh` and `reboot` need root, and sudo on the Sparks asks for a
+password, so an agent over ssh cannot run them. One step, run once on each
+Spark by its owner, changes that:
+
+```bash
+sudo ~/openbeast/scripts/backends/spark-os-update.sh install-remote
+```
+
+It copies the script to `/usr/local/sbin/openbeast-spark-os-update` (owned by
+root, so nobody else can change what sudo runs) and writes
+`/etc/sudoers.d/openbeast-os-update`, checked by `visudo` first, with four
+exact commands and no wildcard:
+
+```
+max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update refresh
+max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier quiet
+max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier full
+max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update reboot
+```
+
+What that grants: whoever can ssh in as that user can install the updates the
+box's own signed repositories offer, and reboot it, each only when the
+script's checks allow. It does not grant a root shell, another apt command, a
+downgrade or `install-remote` itself. The script ignores its test seam and
+fixes its own `PATH` when it runs as root, so the caller cannot redirect it.
+The copy does not follow the repository: after the script changes, run
+`install-remote` again. `sudo … uninstall-remote` removes both files.
+
+Then, from the Mac or any tailnet device:
+
+```bash
+ssh spark-2 /usr/local/sbin/openbeast-spark-os-update plan
+ssh spark-2 sudo -n /usr/local/sbin/openbeast-spark-os-update apply --tier quiet
+ssh spark-2 /usr/local/sbin/openbeast-spark-os-update status
+```
+
+Without `install-remote`, the owner types the password once per command:
+`ssh -t spark-2 sudo ~/openbeast/scripts/backends/spark-os-update.sh apply --tier quiet`.
+The script is one file with no dependency on the rest of the repository, so
+on a Spark whose checkout is behind it can be copied over alone.
+
+#### The window: a full update of the pair
+
+`U` below is the script (the installed copy with `sudo -n`, or the checkout with `sudo`).
+
+1. **Read the plan on both** (any time before): `U plan`. Stop if it shows
+   `!! apt wants to REMOVE`, a new `kernel` or `boot` class you did not
+   expect, or `platform` packages: read what they are first.
+2. **Make sure nobody is using the pair.** The same check as
+   [G6](#g6-updating) step 1 (`slots.busy`). A job running through the gate
+   loses its work when inference stops.
+3. **Stop inference, on spark-1:** `~/.local/bin/beast-spark down`. The
+   selection stays, so the same model comes back at boot. `U plan` on both
+   must now say `nothing computes on the GPU`.
+4. **The worker first, as the canary (spark-2):**
+   ```bash
+   U refresh
+   U apply --tier full        # returns at once; the run is a unit
+   U status                   # repeat until it shows a result: rc=0, holds_ok=1
+   U reboot
+   # wait for ssh, then:
+   U verify                   # must end "VERIFY: passed"
+   ```
+   If the session drops in the middle (tailscale was upgraded), log in again
+   and run `status`: the run went on without you.
+5. **If the worker's `verify` fails, stop.** The head is untouched and still
+   on the old driver. `U rollback-plan` on the worker prints the downgrade;
+   run it by hand, reboot, `verify`. Then `beast-spark up` on spark-1 brings
+   the pair back as it was.
+6. **The head (spark-1):** the same five commands. Its reboot starts the
+   command center and the selected model by themselves (the units are
+   enabled; rank 1 on the worker is started from here over ssh).
+7. **Check the pair**, on spark-1 once the model has loaded:
+   ```bash
+   U verify
+   ~/openbeast/scripts/healthcheck.sh
+   ~/openbeast/scripts/backends/spark-fabric-mtu.sh --status     # 9000 on the fabric ports, both Sparks
+   ~/openbeast/scripts/backends/spark-guard.sh --status          # rules: current
+   ```
+   and the reboot checks of [G9](#g9-mstflint_access-is-blacklisted-on-both-sparks)
+   on each (the blacklist in `/etc/modprobe.d` is a config file, and the
+   update keeps config files as they are).
+
+Both Sparks should end on the same driver. For the minutes between steps 4
+and 6 they differ; nothing serves then.
+
+#### Rolling back
+
+`rollback-plan` reads the last run's `changes.tsv`, asks apt which of the old
+versions a repository still offers, and prints one `apt-get install
+--allow-downgrades pkg=version …` line for those, plus the ones that are gone.
+It only prints: a downgrade is a decision, so a person runs it, with inference
+down, and reboots if the driver or kernel is in it. On 2026-12-02 the old
+driver (580.178.04) was still offered by `noble-security`. Ubuntu drops superseded versions from
+`noble-updates` over time, so a rollback is surest right after the update.
+Past that, the fallback is the golden image and overlay of
+[SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md).
+
+#### What it does not do
+
+- **Firmware** (UEFI, the embedded controller, ConnectX-7). `plan` reports
+  what `fwupdmgr` offers. Apply it at the box, with a screen: a failed flash
+  is not something to recover over ssh. A ConnectX-7 update also needs the
+  [G9](#g9-mstflint_access-is-blacklisted-on-both-sparks) blacklist lifted for
+  its duration.
+- **A release upgrade** (`do-release-upgrade` to a new Ubuntu). Not unattended.
+- **Unattended upgrades.** They are not installed on DGX OS and this does not
+  add them: every run is started by someone.
+- **The model, the engine, OpenBeast itself.** Those are [G6](#g6-updating).
+- **Offline.** `plan`, `verify`, `status` and `rollback-plan` work with no
+  network (the plan is then as old as the package lists, and says so past two
+  days). `apply` needs the repositories, or every .deb already in
+  `/var/cache/apt/archives`. The two packages OpenBeast itself installs are
+  carried as in [H3](#h3-debs-libnccl2-and-tailscale); note that an update
+  moves tailscale past the version pinned there, which matters only for a
+  reinstall from those .debs.
+
+Not verified: `apply`, `reboot` and `install-remote` have run only against
+fakes (`tests/test_spark_os_update.sh`), never on a Spark: the pair was
+serving and sudo there needs the owner. `plan` and `verify` ran on both
+Sparks on 2026-12-02.
 
 ---
 

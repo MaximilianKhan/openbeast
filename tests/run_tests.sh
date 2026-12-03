@@ -177,6 +177,7 @@ for _suite in \
   "test_spark_cluster.sh|DGX Spark cluster of 1-8 nodes (spark-cluster.sh)" \
   "test_spark_guard.sh|DGX Spark guard (nftables for the rendezvous ports)" \
   "test_spark_fabric_mtu.sh|DGX Spark fabric MTU 9000 (netplan drop-in for the next reboot)" \
+  "test_spark_os_update.sh|DGX Spark OS updates by tier (plan, guarded apply and reboot, verify, the sudoers rule)" \
   "test_spark_supply.sh|DGX Spark supply chain (install-native, root-setup debs and key)" \
   "test_spark_deepseek_pack.sh|DGX Spark DeepSeek pack swap (managed local.sh block, local revision)" \
   "test_spark_backup.sh|DGX Spark backup / restore / N-node provisioning (spark-backup.sh, spark-restore.sh)" \
