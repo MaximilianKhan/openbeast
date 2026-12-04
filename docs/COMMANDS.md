@@ -338,6 +338,10 @@ and `scp scripts/backends/spark-beast.sh spark-1:.local/bin/beast-spark`.
 ```bash
 systemctl --user restart openbeast                      # CHANGES STATE: WebUI, tools, gate, chat, artifact; drops gate streams
 ~/openbeast/scripts/healthcheck.sh --restart            # CHANGES STATE: restart only what is DOWN (the watchdog does this every 5 min)
+cd ~/openbeast && ./scripts/limits.sh                   # reply and reasoning limits in effect, and where each comes from (docs/LIMITS.md)
+cd ~/openbeast && ./scripts/limits.sh reply 32k         # the cap for requests that send none; live, no restart ('default' = back to the conf, 'off' = none)
+cd ~/openbeast && ./scripts/limits.sh thinking off      # the gate's thinking default: on | off | none | default
+cd ~/openbeast && ./scripts/limits.sh device <id> 16k   # one device's own cap (0 = never capped, default = the gate's)
 cd ~/openbeast && ./scripts/clients.sh list             # enrolled devices (no keys shown)
 cd ~/openbeast && ./scripts/clients.sh enroll <id> --label "text"   # prints a new key ONCE: write it straight to a 0600 file on the device
 cd ~/openbeast && ./scripts/clients.sh revoke <id>      # hot-reloaded by the gate, no restart

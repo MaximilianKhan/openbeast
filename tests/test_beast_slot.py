@@ -696,6 +696,27 @@ class TestEdgeAuthMode(unittest.TestCase):
         for off in ("0", "", "lots", "-5"):
             self.assertNotIn("max_tokens_default", self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS=off), off)
 
+    def test_admission_follows_the_live_override(self):
+        # .run/gate-limits.json (scripts/limits.sh) wins over the env, as in the gate
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".run"))
+            saved = dashboard.REPO_DIR
+            dashboard.REPO_DIR = d
+            try:
+                f = os.path.join(d, ".run", "gate-limits.json")
+                with open(f, "w") as fh:
+                    fh.write('{"max_tokens_default": 32768}')
+                self.assertEqual(self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS="8192")["max_tokens_default"], 32768)
+                with open(f, "w") as fh:
+                    fh.write('{"max_tokens_default": 0}')
+                self.assertNotIn("max_tokens_default", self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS="8192"))
+                with open(f, "w") as fh:
+                    fh.write("{broken")
+                self.assertEqual(self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS="8192")["max_tokens_default"], 8192)
+            finally:
+                dashboard.REPO_DIR = saved
+
     def test_admission_matches_the_gate_rule(self):
         sys.path.insert(0, os.path.join(REPO, "agents"))
         try:

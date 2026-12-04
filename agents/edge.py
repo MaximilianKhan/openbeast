@@ -98,6 +98,7 @@ from starlette.routing import Route
 
 from hydra_caller import HEADER as _HYDRA_CALLER_HEADER
 from hydra_caller import CallerToken
+import gate_limits
 from mediapolicy import remote_media
 
 REPO_DIR = os.environ.get("OPENBEAST_REPO_DIR") or os.path.dirname(
@@ -241,6 +242,19 @@ def max_tokens_default(env=os.environ) -> int:
 
 
 MAX_TOKENS_DEFAULT = max_tokens_default()
+# The two defaults above are what the gate STARTED with. .run/gate-limits.json
+# (agents/gate_limits.py, written by scripts/limits.sh) overrides either with
+# no restart; the file is stat-ed per request and re-read when it changed. A
+# missing or malformed file overrides nothing.
+LIVE_LIMITS = gate_limits.Live(gate_limits.path_for(RUN_DIR))
+
+
+def live_max_tokens_default() -> int:
+    return LIVE_LIMITS.max_tokens(MAX_TOKENS_DEFAULT)
+
+
+def live_thinking_default() -> str | None:
+    return LIVE_LIMITS.thinking(THINKING_DEFAULT)
 # Any of these in the body is the client's own reply cap, honoured as sent
 # (never clamped up or down). n_predict is llama.cpp's native spelling.
 _MAX_TOKENS_KEYS = ("max_tokens", "max_completion_tokens", "n_predict")
@@ -1397,9 +1411,9 @@ async def gate(request: Request):
         body, model, streaming, gens, defaulted = raw, None, False, 1, False
         opted_out = (request.headers.get(GATE_DEFAULTS_HEADER, "")
                      .strip().lower() == "off")
-        thinking = None if opted_out else THINKING_DEFAULT
+        thinking = None if opted_out else live_thinking_default()
         max_tokens = 0 if opted_out else device_max_tokens(
-            device, MAX_TOKENS_DEFAULT)
+            device, live_max_tokens_default())
         if raw and path in JSON_PATHS:
             try:
                 if len(raw) > _SANITIZE_INLINE_BYTES:
@@ -1772,8 +1786,13 @@ async def health(request: Request):
         "auth": _auth_mode(reg),
         "devices": len(reg._by_hash),
         "upstream": UPSTREAM,
-        "thinking_default": THINKING_DEFAULT,
-        "max_tokens_default": MAX_TOKENS_DEFAULT,
+        "thinking_default": live_thinking_default(),
+        "max_tokens_default": live_max_tokens_default(),
+        # what the gate started with, and whether .run/gate-limits.json is
+        # overriding it right now (scripts/limits.sh)
+        "started_with": {"thinking_default": THINKING_DEFAULT,
+                         "max_tokens_default": MAX_TOKENS_DEFAULT},
+        "live_override": LIVE_LIMITS.get(),
     })
 
 
