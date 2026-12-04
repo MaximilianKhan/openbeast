@@ -386,8 +386,23 @@ def remember(rig, p):
     rig["last"] = {"at": _now(), "model": p["ids"][0], "ids": p["ids"], "ctx": p["ctx"],
                    "backend": _backend(rig, p), "slots": p["total"],
                    "auth": p["auth"] if p["slot"] is not None else prev.get("auth")}
+    g = gate_default(p["slot"]) if p["slot"] is not None else prev.get("gate_max_tokens")
+    if g is not None:
+        rig["last"]["gate_max_tokens"] = g
     if not rig.get("model_pinned"):
         rig["default_model"] = p["ids"][0]
+
+
+def gate_default(slot):
+    """The reply cap the rig's gate gives a request that names none, from
+    beast-slot `admission.max_tokens_default`: a positive int, 0 when the gate
+    publishes its admission block without one (off, or a rig older than the
+    field), None when there is no gate block at all."""
+    adm = (slot or {}).get("admission")
+    if not isinstance(adm, dict):
+        return None
+    v = adm.get("max_tokens_default")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
 def _backend(rig, p):
@@ -462,7 +477,8 @@ def limit_for(rig, ctx):
     model.ctx — NOT capacity.ctx_total, which is one KV pool shared by every
     slot). output defaults to 32768: thinking is on by default on the rigs and
     opencode has no reasoning-tail recovery, so it gets more headroom than the
-    runner's AGENT_MAX_TOKENS. Per rig: `rig add <name> --output-limit N`."""
+    runner's AGENT_MAX_TOKENS. Per rig: `openbeast-client output-limit N [rig]`
+    (or `rig add <name> --output-limit N`)."""
     out = rig.get("output_limit")
     if not (isinstance(out, int) and out > 0):
         out = 32768
@@ -1363,6 +1379,102 @@ def cmd_add(a):
     return 0
 
 
+def _n(v):
+    return "{:,}".format(v)
+
+
+def limits_of(name, rig, p):
+    """One rig's token limits as a client meets them (a dict; cmd_limits
+    prints it). `output` is what opencode sends on every call for this rig
+    (limit_for); `gate_default` is what a request with NO cap gets."""
+    last = rig.get("last") or {}
+    ctx = (p or {}).get("ctx") or last.get("ctx")
+    seen = bool(p and p.get("slot") is not None)
+    if seen:
+        gate = gate_default(p["slot"])
+    else:
+        gate = last.get("gate_max_tokens")
+    out = limit_for(rig, ctx)["output"] if ctx else (
+        rig["output_limit"] if isinstance(rig.get("output_limit"), int) and rig["output_limit"] > 0 else 32768)
+    return {"rig": name, "model": default_model(rig, {}) if (rig.get("default_model") or last) else None,
+            "state": state_of(p) if p else None, "context": ctx, "output": out,
+            "output_is_default": not (isinstance(rig.get("output_limit"), int) and rig["output_limit"] > 0),
+            "gate_default": gate, "gate_seen": seen or gate is not None}
+
+
+def cmd_limits(a):
+    reg = ensure(a.ts_bin)
+    names = sorted(reg["rigs"])
+    if a.rig:
+        if a.rig not in reg["rigs"]:
+            say("  x no rig '%s' (openbeast-client rigs)" % a.rig)
+            return 2
+        names = [a.rig]
+    probes = {} if a.no_probe else _probe_all(reg, only=names)
+    for n, p in probes.items():
+        if p["reachable"]:
+            remember(reg["rigs"][n], p)
+    save_registry(reg)
+    rows = [limits_of(n, reg["rigs"][n], probes.get(n)) for n in names]
+    if a.json:
+        print(json.dumps({"active": reg["active"], "rigs": {r["rig"]: r for r in rows}}, indent=2))
+        return 0
+    for r in rows:
+        say("  %s%s  %s%s" % (r["rig"], " *" if r["rig"] == reg["active"] else "", r["model"] or "?",
+                             "  (%s)" % r["state"] if r["state"] else ""))
+        say("    %-26s %s" % ("context window",
+                              "%s tokens per conversation" % _n(r["context"]) if r["context"] else "unknown (rig not reached yet)"))
+        say("    %-26s %s tokens per model call%s" % (
+            "reply cap, opencode", _n(r["output"]), " (the default)" if r["output_is_default"] else " (set here)"))
+        g = r["gate_default"]
+        say("    %-26s %s" % ("reply cap, none sent", (
+            "%s tokens: the rig's gate adds it" % _n(g) if g else
+            "the engine's own default (the gate adds none, or the rig predates the field)" if g == 0 else
+            "the engine's own default (this rig has no gate)" if r["gate_seen"] else
+            "unknown until the rig answers")))
+        say("")
+    say("  A reply cap is per model call, not per conversation, and the model's reasoning")
+    say("  counts against it. A reply that hits it ends with finish_reason \"length\".")
+    say("  opencode always sends its cap, so the gate's default never applies to it.")
+    say("  Change it:  openbeast-client output-limit <tokens|default> [rig]")
+    say("  A script of your own: send max_tokens in the request; the gate never changes it.")
+    return 0
+
+
+def cmd_output_limit(a):
+    reg = ensure(a.ts_bin)
+    name = a.rig or reg.get("active")
+    if not name or name not in reg["rigs"]:
+        say("  x no rig '%s' (openbeast-client rigs)" % (name or ""))
+        return 2
+    rig = reg["rigs"][name]
+    raw = a.value.strip().lower().replace(",", "").replace("_", "")
+    if raw in ("default", "0"):
+        rig.pop("output_limit", None)
+    else:
+        mult = 1024 if raw.endswith("k") else 1
+        num = raw[:-1] if mult != 1 else raw
+        if not num.isdigit() or int(num) * mult < 256:
+            say("  x '%s' is not a token count (a whole number of at least 256, '16k', or 'default')" % a.value)
+            return 2
+        rig["output_limit"] = int(num) * mult
+    p = None if a.no_probe else probe(rig, read_key(rig))
+    if p and p["reachable"]:
+        remember(rig, p)
+    save_registry(reg)
+    r = limits_of(name, rig, p)
+    say("  ok %s: opencode asks for up to %s tokens per model call%s" % (
+        name, _n(r["output"]), " (the default)" if r["output_is_default"] else ""))
+    want = rig.get("output_limit")
+    if want and r["context"] and want > r["context"]:
+        say("  ! %s is more than the model's %s-token window: capped to it" % (_n(want), _n(r["context"])))
+    if os.path.exists(OC_CONFIG):
+        live = {name} if p and p["reachable"] else set()
+        _report_sync(sync_opencode(reg, live))
+        say("  restart opencode (or start a new session) to pick it up")
+    return 0
+
+
 def cmd_remove(a):
     reg = ensure(a.ts_bin)
     if a.name not in reg["rigs"]:
@@ -1440,6 +1552,16 @@ def main(argv=None):
     s.add_argument("name")
     s.set_defaults(fn=cmd_remove)
     sub.add_parser("detect").set_defaults(fn=cmd_detect)
+    s = sub.add_parser("limits")
+    s.add_argument("rig", nargs="?")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--no-probe", action="store_true")
+    s.set_defaults(fn=cmd_limits)
+    s = sub.add_parser("output-limit")
+    s.add_argument("value")
+    s.add_argument("rig", nargs="?")
+    s.add_argument("--no-probe", action="store_true")
+    s.set_defaults(fn=cmd_output_limit)
     a = ap.parse_args(argv)
     if a.cmd == "active" or (a.cmd == "soul" and getattr(a, "check", False)):
         return a.fn(a)

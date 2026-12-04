@@ -2521,8 +2521,8 @@ recover it.
 
 **Max's decision, 2026-11-25:** beast-gate gives every `/v1/chat/completions`
 and `/v1/completions` request that names no reply cap `max_tokens: 8192`.
-Status: on `main`; **not yet live on spark-1** until the gate restarts
-(pending in [docs/TODO.md](TODO.md), "deploy at Max's next break").
+Status: live on spark-1 since 2026-12-04 (the gate's start line reads
+`default max_tokens=8192`).
 
 **Why.** TensorFold on this pair reserves each request's whole reply budget in
 the shared 524,288-position KV pool at admission: prompt + `max_tokens` + 18.
@@ -2585,16 +2585,56 @@ reports `max_tokens_default` (0 = off), and the gate's start line in
 `.run/stack.log` reads `default max_tokens=8192`. The dashboard's Gate page
 shows both in the "default max_tokens" tile.
 
-**For clients.** `max_tokens` caps **one call**. With thinking on (the
-default here), the reasoning counts against it too. A reply that hits the cap
-ends with `finish_reason: "length"`. That is the signal the reply was cut,
-not that it was finished. Continue a long output with a follow-up request:
-send the conversation back with the partial reply as the last assistant
-message, or ask it to continue. The OpenBeast runner already does this: a
-turn capped mid-thought keeps its reasoning tail and is told to act. A client
-that needs longer single replies (a long file in one go) should send its own
-`max_tokens`, which the gate never changes. One that wants none sent at all
-can be opted out with `clients.sh max-tokens <id> 0`.
+**For clients.** `max_tokens` caps **one model call**, not a conversation
+and not an agent's whole task. An agent that works in many calls (read a
+file, think, edit, run a test) gets the full cap again on each one, so long
+multi-step reasoning is not limited by it; what is limited is how much the
+model can think and write before it must stop and hand back one reply. With
+thinking on (the default here), the reasoning counts against the cap too. A
+reply that hits it ends with `finish_reason: "length"`. That is the signal
+the reply was cut, not that it was finished. Continue a long output with a
+follow-up request: send the conversation back with the partial reply as the
+last assistant message, or ask it to continue. The OpenBeast runner already
+does this: a turn capped mid-thought keeps its reasoning tail and is told to
+act.
+
+**Who actually gets the 8192.** Only a request that names no cap:
+
+| Client | What it sends | Cap in effect |
+|---|---|---|
+| opencode through `openbeast-client` | `max_completion_tokens` = the rig's output limit, on every call (measured: opencode 2.3.2 against a local capture server, 2026-12-04) | 32,768 by default; the gate's default never applies |
+| the OpenBeast runner on spark-1 | `AGENT_MAX_TOKENS` | 8192 with `deepseek-best` |
+| a script or job that sends no cap | nothing | 8192, from the gate |
+| any request with `X-OpenBeast-Gate-Defaults: off` | whatever it sends | the engine's 32,768 when it sends none |
+
+TensorFold honours `max_tokens` and `max_completion_tokens` alike (both cut a
+reply at 12 tokens when asked, 2026-12-04).
+
+**Raising or lowering it from the client.** No change on the rig is needed:
+
+```bash
+openbeast-client limits                    # per rig: window, the cap opencode sends, what a capless request gets
+openbeast-client output-limit 16k          # the active rig; or: output-limit 65536 spark-hydra
+openbeast-client output-limit default      # back to 32,768
+```
+
+`output-limit` rewrites opencode's catalog; restart opencode to pick it up. A
+script of your own sends `max_tokens` (or `max_completion_tokens`) in the
+request, and the gate never changes a cap that is sent. A bigger cap is not
+free on the pair: TensorFold reserves prompt + cap in the shared pool at
+admission, so every request with a 32,768 cap holds 24,576 more positions
+than one with 8192, whether or not the reply uses them. Lower opencode's cap
+when many agents run at once; raise it for one long reply. To change what a
+capless request gets for one device, on the rig:
+`clients.sh max-tokens <id> N` (`0` = never inject).
+
+**No client dashboard.** A client needs to see three numbers, and `limits`
+prints them. Load, slots and the gate's counters are already on the rig's
+dashboard, published on the tailnet at `:8447`, which every client can open.
+`limits` reads the gate's default from beast-slot
+(`admission.max_tokens_default`); a rig started before that field existed
+shows "the gate adds none, or the rig predates the field" until its command
+center restarts.
 
 ---
 
@@ -2876,7 +2916,7 @@ and leaves everything else in the file alone:
   4 x the window. `output` is 32768:
   thinking is on by default at the gate and opencode has no reasoning-tail
   recovery, so it gets more headroom than the runner's 16384
-  `AGENT_MAX_TOKENS`. Per rig: `openbeast-client rig add spark-hydra --output-limit 16384`
+  `AGENT_MAX_TOKENS`. Per rig: `openbeast-client output-limit 16384 spark-hydra` (see `openbeast-client limits`)
   (`0` = back to the default).
 - **The MCP layout.** Everything MCP lives under `mcp.servers.<name>`:
   opencode v2 does **not** merge a v1 entry (`mcp.<name>` with

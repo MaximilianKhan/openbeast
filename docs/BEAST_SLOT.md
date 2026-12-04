@@ -347,6 +347,14 @@ still safe) and against `min_client` (rig demands newer → update the client);
   client's parallel agents to the smaller of the two; past it the gate answers
   429 with `Retry-After`. A device enrolled with its own `--rate` has that
   rate instead of R.
+  While the gate has a default reply cap, the block also carries
+  `"max_tokens_default": N`: the `max_tokens` the gate gives a generation
+  request that names none (`GATE_DEFAULT_MAX_TOKENS`,
+  [SPARK_HYDRA.md E7a](SPARK_HYDRA.md#e7a-beast-gates-default-max_tokens)).
+  Absent means off, or a rig older than the field. It is the gate-wide
+  value: a device whose registry row sets its own `max_tokens_default` gets
+  that instead, and the slot does not say so. `openbeast-client limits`
+  prints it next to the cap opencode sends.
 - How the answer is gathered: every upstream probe of one document runs at
   once, bounded by a 3 s deadline; a probe still out then reads as no answer
   (`healthy: false`, `null`), never as a hang. `/api/slot` and the dashboard's

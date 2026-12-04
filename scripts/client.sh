@@ -42,6 +42,13 @@
 #   client.sh rig remove <name> | rig detect
 #                                manage the registry (keys: 0600 files, never
 #                                argv); detect = register your tailnet's 'beast'
+#   client.sh limits [rig] [--json] [--no-probe]
+#                                the token limits in effect per rig: context
+#                                window, the reply cap opencode sends on every
+#                                model call, and what a request with no cap gets
+#   client.sh output-limit <tokens|16k|default> [rig]
+#                                set that reply cap for a rig (the active one
+#                                by default) and rewrite opencode's catalog
 #   client.sh uninstall          remove client mode entirely
 #
 # Several rigs (docs/SPARK_HYDRA.md § F2): the registry is
@@ -825,6 +832,14 @@ PLIST
     esac
     ;;
 
+  limits|output-limit)
+    [ -f "$RIGS_PY" ] || { echo "$RIGS_PY missing — openbeast-client update" >&2; exit 1; }
+    if [ "$CMD" = output-limit ] && [ $# -lt 1 ]; then
+      echo "usage: openbeast-client output-limit <tokens|16k|default> [rig]   (see: openbeast-client limits)" >&2; exit 2
+    fi
+    _rigs "$CMD" "$@"
+    ;;
+
   relocate)
     # --auto: what client_rigs.py's sync runs, so that a client installed in
     # place moves on its first `update` even though that update is still
@@ -839,11 +854,11 @@ PLIST
     ;;
 
   -h|--help|help)
-    sed -n '2,52p' "$_self" | sed 's/^# \{0,1\}//'
+    sed -n '2,59p' "$_self" | sed 's/^# \{0,1\}//'
     ;;
 
   *)
-    echo "unknown command: $CMD (status|rigs|use|rig|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
+    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
     exit 2
     ;;
 esac

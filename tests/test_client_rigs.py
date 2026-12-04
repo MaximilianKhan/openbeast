@@ -408,6 +408,46 @@ def test_model_limits_come_from_the_slot_and_output_is_overridable(tmp_path, rig
     assert e.reg()["rigs"]["spark-hydra"]["output_limit"] == 16384
 
 
+def test_limits_shows_each_cap_and_output_limit_sets_it(tmp_path, rig_a):
+    # `limits`: the window, the cap opencode sends, and what a request with no
+    # cap gets. A rig whose slot has no gate default says so, never a number.
+    e = Env(tmp_path, rig_a)
+    e.run("refresh-config")
+    rc, out = e.run("limits")
+    assert rc == 0, out
+    assert "1,048,576 tokens per conversation" in out and "32,768 tokens per model call (the default)" in out, out
+    assert "this rig has no gate" in out and "per model call, not per conversation" in out, out
+    rig_a.slot["admission"] = {"per_device_inflight": 8, "per_device_rate_per_min": 120}
+    rc, out = e.run("limits")
+    assert "the gate adds none, or the rig predates the field" in out, out
+    rig_a.slot["admission"]["max_tokens_default"] = 8192
+    rc, out = e.run("limits", "spark-hydra", "--json")
+    row = json.loads(out)["rigs"]["spark-hydra"]
+    assert (row["gate_default"], row["output"], row["output_is_default"], row["context"]) == (8192, 32768, True, 1048576), row
+    rc, out = e.run("limits")
+    assert "8,192 tokens: the rig's gate adds it" in out, out
+    # the setter: plain numbers, 16k, default; a bad value changes nothing
+    rc, out = e.run("output-limit", "16k")
+    assert rc == 0 and "16,384 tokens per model call" in out, out
+    for pid in ("openbeast-spark-hydra", "openbeast-rig"):
+        assert e.cfg()["provider"][pid]["models"]["GLM-5.3-Flash-EXL3"]["limit"]["output"] == 16384, pid
+    rc, out = e.run("limits")
+    assert "16,384 tokens per model call (set here)" in out, out
+    rc, out = e.run("output-limit", "lots")
+    assert rc == 2 and e.reg()["rigs"]["spark-hydra"]["output_limit"] == 16384, out
+    rc, out = e.run("output-limit", "default", "spark-hydra")
+    assert rc == 0 and "output_limit" not in e.reg()["rigs"]["spark-hydra"], out
+    assert e.cfg()["provider"]["openbeast-rig"]["models"]["GLM-5.3-Flash-EXL3"]["limit"]["output"] == 32768
+    rc, out = e.run("output-limit", "4096", "no-such-rig")
+    assert rc == 2 and "no rig" in out, out
+    rc, out = e.run("output-limit")
+    assert rc == 2 and "usage: openbeast-client output-limit" in out, out
+    # a rig whose slot does not answer keeps what it said last, and never invents "no gate"
+    rig_a.slot_status = 503
+    rc, out = e.run("limits")
+    assert rc == 0 and "8,192 tokens: the rig's gate adds it" in out, out
+
+
 # ---- the soul: opencode `instructions` -------------------------------------------
 # Open WebUI's system prompt (system-prompt.md + system-prompt-tools.md) reaches
 # opencode through `instructions`: copies under ~/.openbeast-client/prompts/,

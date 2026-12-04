@@ -662,7 +662,8 @@ class TestEdgeAuthMode(unittest.TestCase):
         self.assertEqual(self._auth(False), "device")
 
     def _admission(self, **env):
-        keys = ("OPENBEAST_EDGE_MAX_INFLIGHT", "OPENBEAST_INFERENCE_SLOTS", "OPENBEAST_EDGE_RATE_LIMIT")
+        keys = ("OPENBEAST_EDGE_MAX_INFLIGHT", "OPENBEAST_INFERENCE_SLOTS", "OPENBEAST_EDGE_RATE_LIMIT",
+                "OPENBEAST_GATE_DEFAULT_MAX_TOKENS")
         saved = {k: os.environ.get(k) for k in keys}
         try:
             for k in keys:
@@ -686,6 +687,14 @@ class TestEdgeAuthMode(unittest.TestCase):
                                          OPENBEAST_EDGE_RATE_LIMIT="60"),
                          {"per_device_inflight": 3, "per_device_rate_per_min": 60})
         self.assertEqual(self._admission()["per_device_inflight"], 2)
+
+    def test_admission_carries_the_gate_default_max_tokens_only_when_on(self):
+        # additive: absent while off, so an older answer is unchanged
+        self.assertNotIn("max_tokens_default", self._admission(OPENBEAST_INFERENCE_SLOTS="4"))
+        self.assertEqual(self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS="8192")["max_tokens_default"], 8192)
+        self.assertEqual(self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS="8192  # deepseek")["max_tokens_default"], 8192)
+        for off in ("0", "", "lots", "-5"):
+            self.assertNotIn("max_tokens_default", self._admission(OPENBEAST_GATE_DEFAULT_MAX_TOKENS=off), off)
 
     def test_admission_matches_the_gate_rule(self):
         sys.path.insert(0, os.path.join(REPO, "agents"))
