@@ -441,7 +441,7 @@ ob_conf_get() {
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$OB_CONF" | tail -1 |
     sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//' -e "s/^[\"']\(.*\)[\"']\$/\1/"
 }
-# ob_conf_set KEY VALUE: replace every uncommented KEY= line by one KEY="VALUE"
+# ob_conf_set <key> <value>: replace every uncommented key= line by one key="value"
 # where the first was (appended when there was none); atomic, mode kept.
 ob_conf_set() {
   [[ -f "$OB_CONF" ]] || die "no $OB_CONF (the command center's checkout): INFERENCE_MODEL not set"
