@@ -63,6 +63,11 @@ The three states of the rig:
 | Making pictures and clips | `cd ~/Documents/openbeast && ./stop.sh`, then `BEAST_VIDEO_BIND=tailnet scripts/video.sh up` |
 | Everything off | `scripts/video.sh down`, and `./stop.sh` in the main checkout |
 
+After a reboot the LLM does not come back by itself: nothing is listening,
+so a plain `cd ~/Documents/openbeast && ./start.sh -d` starts the whole stack
+(2026-12-04, about a minute to "Stack is up"). The stop-then-start below is
+only for a rig whose helper services were relaunched by the watchdog.
+
 `./stop.sh` never stops the page: the page is not one of the stack's
 children. `./start.sh -d` refuses while helper services left from a boot
 hold its ports ("port 3001 … is already in use"); its own message is the
@@ -113,8 +118,8 @@ does. To start it at boot with nobody logged in:
 | | |
 |---|---|
 | Name | `beast` on the tailnet and in SSH configs. The machine's own hostname is `omarchy`. User `max` |
-| System | Omarchy (Arch Linux), kernel 7.2.8 |
-| Card | NVIDIA GeForce RTX 5090, 32 GB, driver 615.78.08 |
+| System | Omarchy 4.6.0 (Arch Linux), kernel 7.3.6-11-omarchy (updated 2026-12-04 with `omarchy-update`) |
+| Card | NVIDIA GeForce RTX 5090, 32 GB, driver 620.73.04. Since the 2026-12-04 update the module is prebuilt with the kernel (`linux-omarchy-nvidia-open`); `nvidia-open-dkms` is gone |
 | Memory | 123 GB RAM |
 | Disks | the system disk (2 TB, encrypted) and the data drive (4 TB, encrypted, btrfs) mounted at `/mnt/9100s4tb` |
 | Python | 3.12.13 (`~/.local/bin/python3.12`) in both virtual environments |
@@ -466,9 +471,11 @@ be downloaded again; the code is this repository.
 
 ## Not verified
 
-- The page's unit across a real boot. It was installed and started on
-  2026-12-04 with the rig already up; the retry while the data drive is
-  locked ran only in a test with a missing folder.
+- The page's unit with the data drive still locked. Across a real boot it
+  is verified: on 2026-12-04, after the full system update and with lingering
+  on, the unit's first start failed and the second, 20 seconds later, came up
+  on the tailnet address with all 233 results. Which of the two things it
+  waits for was missing on the first try was not looked at.
 - Whether the rig boots to the network without someone typing a disk
   passphrase at its console.
 - Whether the data drive unlocks by itself at boot. It was mounted after the
