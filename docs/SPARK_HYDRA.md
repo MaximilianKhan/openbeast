@@ -3692,10 +3692,23 @@ Past that, the fallback is the golden image and overlay of
   moves tailscale past the version pinned there, which matters only for a
   reinstall from those .debs.
 
-Not verified: `apply`, `reboot` and `install-remote` have run only against
-fakes (`tests/test_spark_os_update.sh`), never on a Spark: the pair was
-serving and sudo there needs the owner. `plan` and `verify` ran on both
-Sparks on 2026-12-02.
+**The first real window, 2026-12-03 and 2026-12-04.** `install-remote` on
+both, then the quiet tier while the pair served (145 packages on spark-2, 147
+on spark-1; the model stayed loaded and the container stayed up). The next
+day, with inference down: the full tier on spark-2 (52 packages, about four
+minutes), reboot, `VERIFY: passed`; then the same on spark-1 (50 packages).
+Both ended on driver 580.196.07 with `libnccl2` still held, and spark-1's
+boot brought the command center and the selected model back by itself;
+`healthcheck.sh` showed all services healthy and a completion answered.
+
+One fault showed up and is fixed: after the driver upgrade `nvidia-smi`
+fails with `Driver/library version mismatch` until the reboot, and `reboot`
+read that line as a process on the GPU and refused. It now falls back to the
+processes holding `/dev/nvidia-uvm` open. A Spark whose root copy predates
+that fix needs `install-remote` again.
+
+Not verified: `rollback-plan`'s downgrade command has never been run, and
+`uninstall-remote` has run only against fakes.
 
 ---
 
