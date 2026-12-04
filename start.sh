@@ -1914,6 +1914,21 @@ if [[ "${BEAST_ARTIFACT:-false}" == "true" ]]; then
   fi
 fi
 
+# beast-diffusion's page (BEAST_DIFFUSION_PAGE, default auto): make sure it is
+# up. It needs no GPU and no engine, and it is NOT one of this stack's
+# children: scripts/video.sh owns it (its own systemd user unit when autostart
+# is on), so ./stop.sh, which frees the card for the video engine, leaves the
+# page running. Never fatal: a page that will not start costs viewing only.
+if [[ "${BEAST_DIFFUSION_PAGE:-auto}" == "true" ]] \
+   || { [[ "${BEAST_DIFFUSION_PAGE:-auto}" == "auto" ]] && [[ -d "${BEAST_VIDEO_HOME:-$HOME/beast-video}" ]]; }; then
+  if _bd_out="$("$SCRIPT_DIR/scripts/video.sh" page 2>&1)"; then
+    echo "${_bd_out%%$'\n'*}"
+  else
+    echo "WARNING: the beast-diffusion page did not start (the rest of the stack is unaffected):" >&2
+    echo "         ${_bd_out##*$'\n'}" >&2
+  fi
+fi
+
 echo "Starting Open WebUI..."
 # Boot race: as a user unit, openbeast.service can't order itself after the
 # SYSTEM docker.service (user managers ignore system-unit deps), so at boot

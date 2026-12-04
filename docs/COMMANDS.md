@@ -638,7 +638,10 @@ BEAST_VIDEO_BIND=tailnet scripts/video.sh up              # start the engine and
 scripts/video.sh status                                   # what runs, where, how many clips are stored
 scripts/video.sh logs                                     # the engine and service logs
 scripts/video.sh publish                                  # only for a loopback service: tailnet HTTPS (tailscale serve, sudo); unpublish removes it
-scripts/video.sh down                                     # stop both and free the card, then ./start.sh
+scripts/video.sh page                                     # the page alone (no GPU): results stay viewable while an LLM holds the card
+BEAST_VIDEO_BIND=tailnet scripts/video.sh autostart on    # once: the page starts now and at every login (a systemd user unit); autostart off | status
+scripts/video.sh engine-down                              # free the card and keep the page, then ./start.sh -d
+scripts/video.sh down                                     # stop both (the page too) and free the card
 ```
 
 It does not start by itself after a reboot: run `up` again. Clips are in

@@ -403,7 +403,7 @@ def test_the_launcher_points_the_service_at_the_engines_real_folders():
     import subprocess
     sh = (REPO / "scripts" / "video.sh").read_text()
     start = sh.index('BEAST_VIDEO_ENGINE_INPUT="$BEAST_VIDEO_DIR/engine-input"')
-    prefix = sh[start:sh.index("setsid nohup", start)]
+    prefix = sh[start:sh.index('exec "$py"', start)]
     out = subprocess.run(["bash", "-c", 'BEAST_VIDEO_DIR=/clips PORT=1 ENGINE_PORT=2 BIND=x\n'
                           + prefix + "env"], capture_output=True, text=True, check=True).stdout
     env = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
@@ -2877,3 +2877,93 @@ def test_the_page_shows_time_left_and_has_favorites():
     for part in ('data-lib="favorites"', 'data-act="favorite"', '"/favorite"', "&favorites=1", 'id="n-fav"',
                  "eta_seconds", "eta_wait", "function etaWords", " so far", "done around"):
         assert part in page, part
+
+
+# ---- the page without the engine (scripts/video.sh page) ---------------------------
+# The page is a core surface: results stay viewable while the card belongs to
+# an LLM. So it must start with no engine installed and nothing on the GPU.
+
+def _video_sh(tmp_path, *args, **extra):
+    import os
+    import subprocess
+    import sys
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BEAST_VIDEO_")}
+    env.update(BEAST_VIDEO_HOME=str(tmp_path / "home"), BEAST_VIDEO_DIR=str(tmp_path / "clips"),
+               BEAST_VIDEO_PORT=str(extra.pop("port")), BEAST_VIDEO_ENGINE_PORT="9", OPENBEAST_PYTHON=sys.executable,
+               XDG_CONFIG_HOME=str(tmp_path / "xdg"))
+    env.update(extra)
+    p = subprocess.run(["bash", str(REPO / "scripts" / "video.sh"), *args], capture_output=True, text=True,
+                       env=env, timeout=90)
+    return p.returncode, p.stdout + p.stderr
+
+
+def _free_port():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def test_the_page_starts_without_an_engine_and_says_so(tmp_path):
+    import json
+    import urllib.request
+    port = _free_port()
+    try:
+        rc, out = _video_sh(tmp_path, "page", port=port)
+        assert rc == 0 and "engine stopped: results, presets and settings only" in out, out
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=5) as r:
+            h = json.loads(r.read())
+        assert h["ok"] is True and h["engine"] is False, h
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
+            assert r.status == 200
+        rc, out = _video_sh(tmp_path, "status", port=port)
+        assert "engine      down" in out and "beast-diffusion up" in out, out
+        rc, again = _video_sh(tmp_path, "page", port=port)                 # idempotent
+        assert rc == 0 and "page up" in again, again
+        rc, out = _video_sh(tmp_path, "engine-down", port=port)            # nothing to stop: the page stays
+        assert rc == 0, out
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=5) as r:
+            assert r.status == 200
+    finally:
+        rc, out = _video_sh(tmp_path, "down", port=port)
+    assert rc == 0 and "stopped beast-diffusion" in out, out
+
+
+def test_the_page_never_starts_on_an_empty_folder_when_the_data_is_required(tmp_path):
+    # The unit sets BEAST_VIDEO_REQUIRE_DATA=1: the data drive is mounted nofail,
+    # and a page started before it unlocks would show an empty catalog.
+    rc, out = _video_sh(tmp_path, "page", port=_free_port(), BEAST_VIDEO_REQUIRE_DATA="1")
+    assert rc != 0 and "is not there (is the data drive mounted?)" in out, out
+    assert not (tmp_path / "clips").exists()
+
+
+def test_up_without_an_engine_points_at_the_page(tmp_path):
+    rc, out = _video_sh(tmp_path, "up", port=_free_port())
+    assert rc != 0 and "the page alone: scripts/video.sh page" in out, out
+
+
+def test_the_script_keeps_the_page_apart_from_the_engine_and_the_stack():
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    unit = sh[sh.index("<<UNITEOF"):sh.index("\nUNITEOF")]
+    assert "page --foreground" in unit and "Restart=always" in unit and "BEAST_VIDEO_REQUIRE_DATA=1" in unit
+    assert "main.py" not in unit                    # the unit never starts the engine
+    assert "cmd_autostart on || true" in sh         # install turns it on
+    for cmd in ("page)", "engine-down)", "install-page)", "autostart)"):
+        assert cmd in sh, cmd
+
+
+def test_start_sh_keeps_the_page_up_and_stop_sh_leaves_it_alone():
+    import subprocess
+    start = (REPO / "start.sh").read_text()
+    hook = start[start.index("# beast-diffusion's page (BEAST_DIFFUSION_PAGE"):start.index('echo "Starting Open WebUI..."')]
+    assert 'scripts/video.sh" page' in hook and "WARNING" in hook and "exit" not in hook     # never fatal
+    assert "video" not in (REPO / "stop.sh").read_text()                                    # not a child of the stack
+    conf = (REPO / "scripts" / "lib" / "conf.sh").read_text()
+    block = conf[conf.index('BEAST_DIFFUSION_PAGE="${OPENBEAST_BEAST_DIFFUSION_PAGE'):conf.index("export BEAST_DIFFUSION_PAGE")]
+    for given, want in (("", "auto"), ("TRUE", "true"), ("off", "false"), ("maybe", "auto"), ("false # no", "false")):
+        out = subprocess.run(["bash", "-c", '_ob_conf_value() { [[ -n "$V" ]] && printf "%s" "$V"; }\n' + block
+                              + '\nprintf "%s" "$BEAST_DIFFUSION_PAGE"'], capture_output=True, text=True,
+                             env={"V": given, "PATH": "/usr/bin:/bin"}).stdout
+        assert out == want, (given, out)

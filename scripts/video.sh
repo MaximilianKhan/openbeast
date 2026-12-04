@@ -5,14 +5,23 @@
 #   scripts/video.sh install     the engine (ComfyUI at a pinned commit, its own
 #                                venv with PyTorch) and the service's venv
 #   scripts/video.sh up          start both; refuses while something else holds the GPU
+#   scripts/video.sh page        start only the page: results, presets and settings stay
+#                                viewable with the engine off (an LLM may hold the card)
+#   scripts/video.sh engine-down stop the engine and free the card; the page stays up
 #   scripts/video.sh down        stop both and free the card
+#   scripts/video.sh autostart on|off|status
+#                                start the page at login/boot (a systemd user unit,
+#                                beast-diffusion-page.service). `install` turns it on
+#   scripts/video.sh install-page  only the page's small Python environment (no engine)
 #   scripts/video.sh status      what is running, the card, where clips are kept
 #   scripts/video.sh publish     tailnet-only HTTPS on :$BEAST_VIDEO_TS_PORT (tailscale serve)
 #   scripts/video.sh unpublish   take that mount away
 #   scripts/video.sh logs        follow both logs
 #
 # Run it ON the rig. The video model and an LLM do not fit the card together:
-# stop the stack first (./stop.sh), and `down` here before ./start.sh.
+# stop the stack first (./stop.sh), and `engine-down` here before ./start.sh.
+# The page is separate from both: it needs no card, so it runs all the time
+# and shows "engine stopped" while generation is off. ./stop.sh never stops it.
 #
 # Environment (all optional):
 #   BEAST_VIDEO_HOME     engine, venvs, pid files, logs   (default ~/beast-video)
@@ -40,6 +49,7 @@ PORT="${BEAST_VIDEO_PORT:-3010}"
 ENGINE_PORT="${BEAST_VIDEO_ENGINE_PORT:-8188}"
 TS_PORT="${BEAST_VIDEO_TS_PORT:-8448}"
 BIND="${BEAST_VIDEO_BIND:-127.0.0.1}"
+BIND_SETTING="$BIND"      # as asked for (`tailnet` stays `tailnet`): what autostart records
 if [[ "$BIND" == "tailnet" ]]; then
   BIND="$(tailscale ip -4 2>/dev/null | head -1)"
   [[ -n "$BIND" ]] || { echo "video.sh: BEAST_VIDEO_BIND=tailnet, but tailscale has no address here" >&2; exit 1; }
@@ -59,6 +69,39 @@ py312() {
     [[ -n "$c" ]] && command -v "$c" >/dev/null 2>&1 && { command -v "$c"; return 0; }
   done
   return 1
+}
+
+# ---- the page's own unit -----------------------------------------------------
+# The page is a core surface: what was made must stay viewable while the card
+# is busy with an LLM or the engine is off. So it has its own systemd user
+# unit, apart from the engine and apart from the stack's supervisor (whose
+# ./stop.sh would otherwise take it down with the LLM).
+UNIT="beast-diffusion-page.service"
+unit_file() { printf '%s/systemd/user/%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}" "$UNIT"; }
+have_user_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; }
+unit_enabled() { have_user_systemd && systemctl --user is-enabled --quiet "$UNIT" 2>/dev/null; }
+unit_active() { have_user_systemd && systemctl --user is-active --quiet "$UNIT" 2>/dev/null; }
+
+# The Python that runs the page: its own venv when installed, else any python3
+# that already has the four packages (an OpenBeast host has them from the lock).
+page_python() {
+  if [[ -x "$BV_HOME/app-venv/bin/python" ]]; then printf '%s\n' "$BV_HOME/app-venv/bin/python"; return 0; fi
+  local c
+  for c in "${OPENBEAST_PYTHON:-}" python3; do
+    [[ -n "$c" ]] && command -v "$c" >/dev/null 2>&1 \
+      && "$c" -c 'import fastapi, uvicorn, httpx, multipart' >/dev/null 2>&1 && { command -v "$c"; return 0; }
+  done
+  return 1
+}
+
+# With BEAST_VIDEO_REQUIRE_DATA=1 (the unit sets it) a missing data folder is
+# an error, never a reason to make an empty one: the data drive is mounted
+# `nofail`, and a page started before it unlocks would show an empty catalog.
+prepare_dirs() {
+  if [[ "${BEAST_VIDEO_REQUIRE_DATA:-0}" == 1 && ! -d "$BEAST_VIDEO_DIR/data" ]]; then
+    die "$BEAST_VIDEO_DIR/data is not there (is the data drive mounted?). Not starting on an empty folder."
+  fi
+  mkdir -p "$RUN" "$BEAST_VIDEO_DIR/engine-output" "$BEAST_VIDEO_DIR/engine-input" "$BEAST_VIDEO_DIR/data"
 }
 
 write_model_paths() {
@@ -90,6 +133,22 @@ beast:
 EOF
 }
 
+# The service needs four packages, at the versions agents/requirements.txt pins.
+install_page_env() {  # python
+  mkdir -p "$BV_HOME" "$RUN"
+  [[ -x "$BV_HOME/app-venv/bin/python" ]] || "$1" -m venv "$BV_HOME/app-venv"
+  local pins; pins="$(grep -E '^(fastapi|uvicorn|httpx)==' "$REPO/agents/requirements.txt" | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  "$BV_HOME/app-venv/bin/pip" install -q $pins python-multipart
+}
+
+cmd_install_page() {
+  local py; py="$(py312)" || py="$(command -v python3)" || die "no python3 found"
+  install_page_env "$py"
+  say "the page's environment is in $BV_HOME/app-venv"
+  cmd_autostart on || true
+}
+
 cmd_install() {
   command -v git >/dev/null || die "git is not installed"
   local py; py="$(py312)" || die "no python 3.11-3.13 found (PyTorch has no wheels for newer ones yet)"
@@ -107,13 +166,10 @@ cmd_install() {
   "$BV_HOME/venv/bin/pip" install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
   "$BV_HOME/venv/bin/pip" install -q -r "$BV_HOME/ComfyUI/requirements.txt"
   "$BV_HOME/venv/bin/python" -c 'import torch; assert torch.cuda.is_available(), "PyTorch sees no CUDA device"; print("torch", torch.__version__, torch.cuda.get_device_name(0))'
-  # The service needs four packages, at the versions agents/requirements.txt pins.
-  [[ -x "$BV_HOME/app-venv/bin/python" ]] || "$py" -m venv "$BV_HOME/app-venv"
-  local pins; pins="$(grep -E '^(fastapi|uvicorn|httpx)==' "$REPO/agents/requirements.txt" | tr '\n' ' ')"
-  # shellcheck disable=SC2086
-  "$BV_HOME/app-venv/bin/pip" install -q $pins python-multipart
+  install_page_env "$py"
   write_model_paths
   say "installed in $BV_HOME"
+  cmd_autostart on || true       # the page comes back by itself from here on
   local missing=0 f
   for f in "SulphurAI-Sulphur-3/quantized/s3_w4a8.safetensors" \
            "Comfy-Org-MiniMax-H3/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" \
@@ -140,16 +196,126 @@ wait_http() {  # url seconds
   local i; for (( i = 0; i < $2; i++ )); do curl -fsS -m 2 -o /dev/null "$1" 2>/dev/null && return 0; sleep 1; done; return 1
 }
 
+# The page server, in this shell (exec): what the unit runs, and what the
+# detached start runs under setsid. The pid file is ours before the exec.
+serve_page() {
+  local py; py="$(page_python)" || die "the page's Python packages are missing: scripts/video.sh install-page"
+  prepare_dirs
+  cd "$REPO" || exit 1
+  echo $$ > "$RUN/server.pid"
+  printf '%s\n' "$BIND" > "$RUN/server.bind"
+  # The engine folders first: these assignments run left to right, and
+  # BEAST_VIDEO_DIR means the data folder from the next line on.
+  BEAST_VIDEO_ENGINE_INPUT="$BEAST_VIDEO_DIR/engine-input" \
+    BEAST_VIDEO_ENGINE_OUTPUT="$BEAST_VIDEO_DIR/engine-output" \
+    BEAST_VIDEO_DIR="$BEAST_VIDEO_DIR/data" BEAST_VIDEO_PORT="$PORT" \
+    BEAST_VIDEO_COMFY="http://127.0.0.1:$ENGINE_PORT" OPENBEAST_BIND="$BIND" \
+    exec "$py" "$REPO/agents/video_server.py"
+}
+
+# Start the page if it is not running: through its unit when autostart is on
+# (one owner, and it restarts by itself), detached otherwise.
+start_server() {
+  if ! alive "$RUN/server.pid"; then
+    page_python >/dev/null || die "the page's Python packages are missing: scripts/video.sh install-page"
+    prepare_dirs
+    rm -f "$RUN/server.bind"
+    if unit_enabled; then
+      systemctl --user start "$UNIT" || die "the page's unit did not start: journalctl --user -u $UNIT -n 30"
+    else
+      # setsid: its own session, so it outlives this shell and `down` can
+      # signal the group. (macOS has none; nohup alone is enough there.)
+      if command -v setsid >/dev/null 2>&1; then
+        setsid nohup "$0" page --foreground > "$RUN/server.log" 2>&1 < /dev/null &
+      else
+        nohup "$0" page --foreground > "$RUN/server.log" 2>&1 < /dev/null &
+      fi
+    fi
+    local i bound=""
+    for (( i = 0; i < 30; i++ )); do
+      bound="$(cat "$RUN/server.bind" 2>/dev/null || true)"
+      [[ -n "$bound" ]] && curl -fsS -m 2 -o /dev/null "http://$bound:$PORT/healthz" 2>/dev/null && return 0
+      sleep 1
+    done
+    die "beast-diffusion did not start: tail $RUN/server.log (or journalctl --user -u $UNIT -n 30)"
+  fi
+}
+
+cmd_page() {
+  if [[ "${1:-}" == "--foreground" ]]; then serve_page; fi
+  start_server
+  local eng="engine stopped: results, presets and settings only"
+  alive "$RUN/engine.pid" && eng="engine up"
+  say "beast-diffusion page up on $(cat "$RUN/server.bind" 2>/dev/null || echo "$BIND"):$PORT ($eng; clips in $BEAST_VIDEO_DIR/data)"
+  ts_url
+}
+
+cmd_engine_down() {
+  stop_one "$RUN/engine.pid" "the engine (the card is free; the page stays up)"
+}
+
+cmd_autostart() {
+  case "${1:-status}" in
+    on)
+      have_user_systemd || die "no systemd user session here: start the page with scripts/video.sh page"
+      page_python >/dev/null || die "the page's Python packages are missing: scripts/video.sh install-page"
+      local f; f="$(unit_file)"; mkdir -p "$(dirname "$f")"
+      cat > "$f" <<UNITEOF
+# Written by scripts/video.sh autostart on. The beast-diffusion page only: it
+# needs no GPU. The engine is started by hand (scripts/video.sh up).
+[Unit]
+Description=beast-diffusion page (results stay viewable while the engine is off)
+
+[Service]
+Type=simple
+Environment=BEAST_VIDEO_HOME=$BV_HOME
+Environment=BEAST_VIDEO_WEIGHTS=$WEIGHTS
+Environment=BEAST_VIDEO_DIR=$BEAST_VIDEO_DIR
+Environment=BEAST_VIDEO_PORT=$PORT
+Environment=BEAST_VIDEO_ENGINE_PORT=$ENGINE_PORT
+Environment=BEAST_VIDEO_BIND=$BIND_SETTING
+Environment=BEAST_VIDEO_REQUIRE_DATA=1
+ExecStart=$REPO/scripts/video.sh page --foreground
+# Not there yet at boot (the data drive still locked, tailscale without an
+# address): try again until it is.
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target
+UNITEOF
+      systemctl --user daemon-reload
+      systemctl --user enable "$UNIT" >/dev/null 2>&1 || die "could not enable $UNIT"
+      if alive "$RUN/server.pid" && ! unit_active; then
+        say "autostart on. The page running now was started by hand; the unit takes over at the next start."
+      else
+        systemctl --user start "$UNIT" || die "the page's unit did not start: journalctl --user -u $UNIT -n 30"
+        say "autostart on: $UNIT (listening as BEAST_VIDEO_BIND=$BIND_SETTING, data in $BEAST_VIDEO_DIR)"
+      fi
+      if command -v loginctl >/dev/null 2>&1 && [[ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]]; then
+        say "  note: it starts when $(id -un) logs in. To start at boot with nobody logged in: sudo loginctl enable-linger $(id -un)"
+      fi ;;
+    off)
+      have_user_systemd || die "no systemd user session here"
+      systemctl --user disable "$UNIT" >/dev/null 2>&1 || true
+      say "autostart off (the page keeps running until: scripts/video.sh down)" ;;
+    status)
+      if unit_enabled; then say "autostart   on  ($UNIT, $(systemctl --user is-active "$UNIT" 2>/dev/null || true))"
+      else say "autostart   off (scripts/video.sh autostart on)"; fi ;;
+    *) die "usage: video.sh autostart on|off|status" ;;
+  esac
+}
+
 cmd_up() {
-  [[ -x "$BV_HOME/venv/bin/python" && -d "$BV_HOME/ComfyUI" && -x "$BV_HOME/app-venv/bin/python" ]] \
-    || die "not installed yet: scripts/video.sh install"
-  mkdir -p "$RUN" "$BEAST_VIDEO_DIR/engine-output" "$BEAST_VIDEO_DIR/engine-input" "$BEAST_VIDEO_DIR/data"
+  [[ -x "$BV_HOME/venv/bin/python" && -d "$BV_HOME/ComfyUI" ]] \
+    || die "the engine is not installed yet: scripts/video.sh install   (the page alone: scripts/video.sh page)"
+  prepare_dirs
   write_model_paths      # every time: the file is ours, and the folder list grows
   if ! alive "$RUN/engine.pid"; then
     local held; held="$(gpu_holders)"
     if [[ -n "$held" ]]; then
       say "the GPU is in use:"; say "$held" | sed 's/^/  /'
-      die "stop that first (an LLM: ./stop.sh). The video model needs the whole card."
+      die "stop that first (an LLM: ./stop.sh). The video model needs the whole card. The page alone, to see results meanwhile: scripts/video.sh page"
     fi
     # `cd; cmd &`, never `cd && cmd &`: the second backgrounds a subshell, so
     # $! is that shell (not the engine) and it keeps our stdout open.
@@ -165,19 +331,7 @@ cmd_up() {
       || die "the engine did not answer within 3 minutes: tail $RUN/engine.log"
   fi
   say "engine up on 127.0.0.1:$ENGINE_PORT"
-  if ! alive "$RUN/server.pid"; then
-    ( cd "$REPO" || exit 1
-      # The engine folders first: these assignments run left to right, and
-      # BEAST_VIDEO_DIR means the data folder from the next line on.
-      BEAST_VIDEO_ENGINE_INPUT="$BEAST_VIDEO_DIR/engine-input" \
-        BEAST_VIDEO_ENGINE_OUTPUT="$BEAST_VIDEO_DIR/engine-output" \
-        BEAST_VIDEO_DIR="$BEAST_VIDEO_DIR/data" BEAST_VIDEO_PORT="$PORT" \
-        BEAST_VIDEO_COMFY="http://127.0.0.1:$ENGINE_PORT" OPENBEAST_BIND="$BIND" \
-        setsid nohup "$BV_HOME/app-venv/bin/python" "$REPO/agents/video_server.py" \
-        > "$RUN/server.log" 2>&1 < /dev/null & echo $! > "$RUN/server.pid" )
-    printf '%s\n' "$BIND" > "$RUN/server.bind"
-    wait_http "http://$BIND:$PORT/healthz" 30 || die "beast-diffusion did not start: tail $RUN/server.log"
-  fi
+  start_server
   say "beast-diffusion up on $(cat "$RUN/server.bind" 2>/dev/null || echo "$BIND"):$PORT (clips in $BEAST_VIDEO_DIR/data)"
   ts_url
 }
@@ -194,6 +348,8 @@ stop_one() {  # pidfile name
 }
 
 cmd_down() {
+  # Through the unit when it owns the page: a plain kill would be undone by Restart=always.
+  if unit_active; then systemctl --user stop "$UNIT" || true; say "stopped beast-diffusion (its unit; autostart stays on)"; fi
   stop_one "$RUN/server.pid" "beast-diffusion"
   rm -f "$RUN/server.bind"
   stop_one "$RUN/engine.pid" "the engine (the card is free)"
@@ -233,6 +389,7 @@ cmd_unpublish() {
 cmd_status() {
   if alive "$RUN/engine.pid"; then say "engine      up   (pid $(cat "$RUN/engine.pid"), 127.0.0.1:$ENGINE_PORT)"; else say "engine      down"; fi
   if alive "$RUN/server.pid"; then say "beast-diffusion up   (pid $(cat "$RUN/server.pid"), $(cat "$RUN/server.bind" 2>/dev/null || echo 127.0.0.1):$PORT)"; else say "beast-diffusion down"; fi
+  cmd_autostart status
   command -v nvidia-smi >/dev/null && say "card        $(nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | head -1) used"
   say "clips       $BEAST_VIDEO_DIR/data/jobs ($(find "$BEAST_VIDEO_DIR/data/jobs" -name clip.mp4 2>/dev/null | wc -l | tr -d ' ') stored)"
   ts_url
@@ -241,11 +398,15 @@ cmd_status() {
 case "${1:-status}" in
   install)   cmd_install ;;
   up)        cmd_up ;;
+  page)      cmd_page "${2:-}" ;;
+  engine-down) cmd_engine_down ;;
+  install-page) cmd_install_page ;;
+  autostart) cmd_autostart "${2:-status}" ;;
   down)      cmd_down ;;
   status)    cmd_status ;;
   publish)   cmd_publish ;;
   unpublish) cmd_unpublish ;;
   logs)      exec tail -n 40 -F "$RUN/engine.log" "$RUN/server.log" ;;
-  -h|--help|help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command: $1 (install|up|down|status|publish|unpublish|logs)" ;;
+  -h|--help|help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" ;;
+  *) die "unknown command: $1 (install|install-page|up|page|engine-down|down|autostart|status|publish|unpublish|logs)" ;;
 esac

@@ -750,6 +750,20 @@ EDGE_GATE="$(_ob_bool "${OPENBEAST_EDGE_GATE:-$(_ob_conf_value EDGE_GATE || true
 EDGE_PORT="${OPENBEAST_EDGE_PORT:-$(_ob_conf_value EDGE_PORT || echo 8090)}"
 export EDGE_GATE EDGE_PORT
 export OPENBEAST_EDGE_PORT="$EDGE_PORT"
+# beast-diffusion's page (docs/BEAST_DIFFUSION.md): start.sh makes sure it is
+# running, engine or no engine, so what was made stays viewable while the card
+# serves an LLM. auto (default) = on a host where beast-diffusion was set up
+# ($BEAST_VIDEO_HOME, ~/beast-video, exists); true = everywhere; false = never.
+# The page is not a child of the stack: ./stop.sh leaves it up.
+BEAST_DIFFUSION_PAGE="${OPENBEAST_BEAST_DIFFUSION_PAGE:-$(_ob_conf_value BEAST_DIFFUSION_PAGE || echo auto)}"
+BEAST_DIFFUSION_PAGE="${BEAST_DIFFUSION_PAGE%%[[:space:]#]*}"
+case "$(printf '%s' "$BEAST_DIFFUSION_PAGE" | tr 'A-Z' 'a-z')" in
+  true|yes|1|on) BEAST_DIFFUSION_PAGE=true ;;
+  false|no|0|off) BEAST_DIFFUSION_PAGE=false ;;
+  *) BEAST_DIFFUSION_PAGE=auto ;;
+esac
+export BEAST_DIFFUSION_PAGE
+
 # beast-artifact: a durable URL for anything the model renders (docs/BEAST_ARTIFACT_PLAN.md).
 # Opt-in. When true, start.sh runs agents/artifact_server.py on ARTIFACT_PORT
 # (loopback) and setup-tailscale.sh --publish-artifact mounts it at :8446 so
