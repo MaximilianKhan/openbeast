@@ -97,7 +97,29 @@ sim_table() {  # the apt-get arguments after -s
     done
 }
 
-gpu_apps() { nvidia-smi --query-compute-apps=pid,used_memory,process_name --format=csv,noheader 2>/dev/null || true; }
+# Who computes on the GPU. Right after a driver upgrade nvidia-smi cannot answer
+# (new userspace, old module still loaded: "Driver/library version mismatch",
+# printed on stdout with a non-zero exit). That is the normal state before the
+# reboot, so its failure is not read as "in use": the fallback is the processes
+# that hold /dev/nvidia-uvm open, which every CUDA process does.
+uvm_holders() {
+  local p f
+  for p in "$R"/proc/[0-9]*; do
+    for f in "$p"/fd/*; do
+      if [[ "$(readlink "$f" 2>/dev/null)" == /dev/nvidia-uvm ]]; then
+        printf '%s, ?, %s\n' "${p##*/}" "$(cat "$p/comm" 2>/dev/null)"; break
+      fi
+    done
+  done
+}
+gpu_apps() {
+  local out
+  if out="$(nvidia-smi --query-compute-apps=pid,used_memory,process_name --format=csv,noheader 2>/dev/null)"; then
+    printf '%s' "$out"
+  else
+    uvm_holders
+  fi
+}
 holds() { apt-mark showhold 2>/dev/null | sort; }
 module_version() { grep -oE '[0-9]{3}\.[0-9]+\.[0-9]+' "$R/proc/driver/nvidia/version" 2>/dev/null | head -1; }
 free_kb() { df -Pk "${R:-/}" | awk 'NR == 2 { print $4 }'; }

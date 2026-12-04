@@ -238,6 +238,12 @@ reset; : > "$T/gpu"; export OSU_LOCKED=1; run reboot
 [[ $RC -ne 0 ]] && ! grep -q 'systemctl reboot' "$T/calls" && pass "reboot refuses while an update runs" || fail "reboot locked (rc=$RC): $OUT"
 reset; : > "$T/gpu"; run reboot
 [[ $RC -eq 0 ]] && grep -q 'systemctl reboot' "$T/calls" && pass "reboot goes ahead on an idle GPU" || fail "reboot (rc=$RC): $OUT"
+# after a driver upgrade nvidia-smi fails until the reboot: that must not block the reboot
+reset; export OSU_SMI_FAIL=1; run reboot
+[[ $RC -eq 0 ]] && grep -q 'systemctl reboot' "$T/calls" && pass "reboot goes ahead when nvidia-smi fails on a driver mismatch and nothing holds the GPU" || fail "reboot mismatch (rc=$RC): $OUT"
+reset; export OSU_SMI_FAIL=1; mkdir -p "$T/root/proc/4242/fd"; ln -s /dev/nvidia-uvm "$T/root/proc/4242/fd/7"; echo tensorfold > "$T/root/proc/4242/comm"; run reboot
+[[ $RC -ne 0 ]] && grep -q '4242, ?, tensorfold' <<< "$OUT" && ! grep -q 'systemctl reboot' "$T/calls" && pass "reboot still refuses on a mismatch when a process holds /dev/nvidia-uvm" || fail "reboot mismatch busy (rc=$RC): $OUT"
+rm -rf "$T/root/proc/4242"
 
 # --- install-remote ------------------------------------------------------------------
 reset; SUDO_USER="" run install-remote
