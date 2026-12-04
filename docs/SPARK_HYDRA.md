@@ -2445,7 +2445,13 @@ key that `beast-spark` writes to `LLAMA_API_KEY`.
 
 ### E6. Publish on the tailnet (`setup-tailscale.sh`, as tailscaled's operator)
 
-`spark-root-setup.sh` set `--operator=max`, so this needs no sudo on a Spark:
+`spark-root-setup.sh` set `--operator=max`, so a plain TCP mount needs no
+sudo on a Spark. A Unix socket mount does: tailscaled answers the operator
+`must be root to serve a path or Unix socket`, and once the serve config
+holds one socket mount (beast-chat's, or beast-artifact's with
+`ARTIFACT_LOGIN_FROM=unix`) it refuses every serve change from the operator,
+TCP ones too (seen on spark-1, tailscale 1.106.4, 2026-12-04). The script
+then prints the one `sudo tailscale serve …` command to run.
 
 ```bash
 cd ~/openbeast
@@ -3241,7 +3247,7 @@ ones whose "done when" is not yet true.
 | the gate's in-flight cap follows `INFERENCE_SLOTS` (#168) | spark-1 | nothing beyond step 5, with `EDGE_MAX_INFLIGHT` unset | `/api/slot` `admission.per_device_inflight` is 4 (live since 2026-11-16) |
 | `TS_HOSTNAME` (#160) | spark-1 (and any Spark that will run `setup-tailscale.sh`) | `grep -q '^TS_HOSTNAME=' openbeast.conf \|\| echo 'TS_HOSTNAME=spark-1' >> openbeast.conf` ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)) | the key is set (spark-1: yes) |
 | Open WebUI 0.13.3, SearXNG, ntfy (#161) | spark-1 | step 3 before, step 5 does the rest | WebUI healthy, chats still there; `docker exec open-webui sh -c 'grep -m1 version /app/package.json'` says 0.13.3 |
-| `ARTIFACT_LOGIN_FROM=unix` (#165) | spark-1 | `echo 'ARTIFACT_LOGIN_FROM=unix' >> openbeast.conf`, `systemctl --user restart openbeast`, then `./scripts/setup-tailscale.sh --publish-artifact` (as operator, no sudo) | `tailscale serve status` shows `:8446` → `unix:…/.run/artifact.sock` |
+| `ARTIFACT_LOGIN_FROM=unix` (#165) | spark-1 | `echo 'ARTIFACT_LOGIN_FROM=unix' >> openbeast.conf`, `systemctl --user restart openbeast`, then `sudo tailscale serve --bg --https=8446 unix:$HOME/openbeast/.run/artifact.sock` (**sudo**: the operator may not serve a Unix socket, [E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)). Do both in one go: between them every tailnet login gets 404 (the pair: done 2026-12-04) | `tailscale serve status` shows `:8446` → `unix:…/.run/artifact.sock` |
 | engines hardening (#174) | each Spark | only if native TensorFold is in use: `scripts/engine.sh status`, then `scripts/backends/spark-cluster.sh check` from spark-1 | `check` passes (same commit, same engine pins) |
 | fabric MTU 9000 (#178) | each Spark, **sudo**, then a reboot of both | `sudo scripts/backends/spark-fabric-mtu.sh --stage` on both, then the reboot and `--verify` (all peer IPs in one call) in [B4](#b4-fabric-mtu-9000-spark-fabric-mtu) | `--verify` prints `VERIFIED` on both (the pair: done 2026-11-17) |
 | thinking on by default (#202, #203) | spark-1 | `printf '%s\n' INFERENCE_THINKING=on AGENT_MAX_TOKENS=16384 >> openbeast.conf`, then step 5 (which re-runs `configure-webui.sh`) ([E2a](#e2a-recommended-serving-configuration-from-v5)) | `/gate/health` says `"thinking_default":"on"`; Admin Panel → Functions → "Thinking Default" on (the pair: done 2026-11-17) |
