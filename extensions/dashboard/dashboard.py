@@ -53,6 +53,20 @@ def _load_hostpolicy():
 
 
 _hostpolicy = _load_hostpolicy()
+
+
+def _load_gate_limits():
+    """agents/gate_limits.py (stdlib only), by path like hostpolicy: the live
+    override of the gate's reply cap, so /api/slot says what the gate does."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "..", "agents", "gate_limits.py")
+    spec = importlib.util.spec_from_file_location("openbeast_gate_limits", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_gate_limits = _load_gate_limits()
 host_allowed = _hostpolicy.host_allowed
 is_ip_literal = _hostpolicy.is_ip_literal
 trusted_hosts = _hostpolicy.trusted_hosts
@@ -793,8 +807,12 @@ def _edge_admission():
     # when it is on, so an answer without it is unchanged. A client could not
     # learn it otherwise: /gate/health tells a remote caller liveness only.
     cap = os.environ.get("OPENBEAST_GATE_DEFAULT_MAX_TOKENS", "").split("#", 1)[0].strip()
-    if cap.isdigit() and int(cap) > 0:
-        out["max_tokens_default"] = int(cap)
+    cap = int(cap) if cap.isdigit() else 0
+    # .run/gate-limits.json overrides it live (scripts/limits.sh), as in the gate.
+    cap = _gate_limits.read(_gate_limits.path_for(os.path.join(REPO_DIR, ".run"))).get(
+        "max_tokens_default", cap)
+    if cap > 0:
+        out["max_tokens_default"] = cap
     return out
 
 

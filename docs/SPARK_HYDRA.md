@@ -2610,6 +2610,9 @@ act.
 TensorFold honours `max_tokens` and `max_completion_tokens` alike (both cut a
 reply at 12 tokens when asked, 2026-12-04).
 
+**Changing any of these, live:** [LIMITS.md](LIMITS.md) is the one-page guide
+(`scripts/limits.sh reply 32k` on the rig, no restart).
+
 **Raising or lowering it from the client.** No change on the rig is needed:
 
 ```bash

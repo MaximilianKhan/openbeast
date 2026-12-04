@@ -475,6 +475,7 @@ Run the narrow suites while iterating, then the full set before committing:
 | `spark-root-setup.sh`, `tensorfold/install-native.sh` | `tests/test_spark_supply.sh` |
 | `scripts/backends/model-*.sh`, `pylib/`, profiles, locks | `tests/test_model_profiles.py`, `test_model_inspect.py`, `test_model_fetch.py`, `test_conformance.py`, `test_use_model.py` |
 | `scripts/clients.sh`, `agents/edge.py` (beast-gate) | `tests/test_clients.sh`, `tests/test_edge.py`, `tests/test_edge_review1009.py` |
+| `scripts/limits.sh`, `agents/gate_limits.py` (live reply cap and thinking default) | `tests/test_gate_limits.py`, `tests/test_beast_slot.py` |
 | `scripts/setup-client.sh`, `scripts/client.sh` | `tests/test_setup_client.sh` |
 | `scripts/bundle.sh`, `pydeps.sh`, `fetch-weight.sh`, locks | `tests/test_offline_fixes.sh`, `tests/test_supply_chain.sh`, `tests/test_bundle_manifest.py`, `tests/test_pydeps_lock.py` |
 | `agents/mcp_server.py` | `tests/test_mcp_allowlist.py`, `test_tool_server_startup.py`, `test_island.py`, `test_platform_docs_tool.py`, `test_artifact_mcp_tools.py`, `test_lang_reference_tool.py` |

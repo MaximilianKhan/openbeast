@@ -46,6 +46,7 @@ The steps, with the exact commands, are
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
+| change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
 | contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
 
 ## A local model on the Sparks, with no internet: the reading order
@@ -121,6 +122,7 @@ backing it up, restoring it after an OS reinstall).
 | [TUTORIALS.md](TUTORIALS.md) | One walkthrough per feature |
 | [FEATURES.md](FEATURES.md) | Capability breakdown through v1.5 |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
+| [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
 | [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console |
 | [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md) | beast-artifact: published pages |
 | [BEAST_HYDRA.md](BEAST_HYDRA.md) | beast-hydra: routing inference across engines |
