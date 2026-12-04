@@ -1734,7 +1734,10 @@ rm -f "$_SL/.run/starting"
 # 2. ./stop.sh while the tick is running: the marker is read again before
 #    every restart, not once at the top.
 _O="$(_sl_hc CURL_DOWN="3001 3000 8888" CURL_STOP_ON=3001 TOOL_MODE=exit)"
-if [[ ! -s "$_SL/mark" && ! -s "$_SL/docker.log" && "$_O" == *"stopped on purpose during this pass"* ]]; then
+# A read-only `docker inspect` is not an undo: the WebUI connection check asks
+# whether the container runs before it looks (where OPENBEAST_MODEL_URL is
+# set, as on a Spark). Anything else docker was asked to do is.
+if [[ ! -s "$_SL/mark" ]] && ! grep -qv '^inspect ' "$_SL/docker.log" && [[ "$_O" == *"stopped on purpose during this pass"* ]]; then
   pass "a stop that lands mid-tick: no tool server, WebUI or SearXNG is brought back"
 else
   fail "the tick undid a ./stop.sh made while it ran: tool server $(wc -l < "$_SL/mark")x, docker: $(tr '\n' ' ' < "$_SL/docker.log")"

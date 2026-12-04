@@ -3254,8 +3254,8 @@ ones whose "done when" is not yet true.
 | multi-rig client (#204) | each Mac / Linux client | step 7; an older single-rig install migrates on the first `openbeast-client` command ([F2](#f2-client-mode-one-or-several-rigs)) | `openbeast-client rigs` lists the rig with `*`; `scripts/client-e2e.sh` all PASS |
 | random seed for Regenerate (#181) | spark-1 | step 5 (or `./scripts/configure-webui.sh` alone, no restart) | Admin Panel → Functions → "Random Seed", on and global |
 | `EDGE_READ_TIMEOUT` | spark-1, when an eval harness targets the pair | `echo 'EDGE_READ_TIMEOUT=3600' >> openbeast.conf`, `systemctl --user restart openbeast` | set (spark-1: 3600) |
-| zig 0.16.0 for `language_reference` | spark-1 (and the harness host) | `ark restore zig` from a drive, or the pinned tarball ([H7](#h7-test-and-language-toolchains)) | `zig version` prints 0.16.0 |
-| beast-docs mirror | spark-1 | sync + pack on the Mac, `docs.sh unpack` on spark-1 ([H8](#h8-beast-docs-mirror)) | `docs.sh status` lists the sources, none `STALE` |
+| zig 0.16.0 for `language_reference` | spark-1 (and the harness host) | `ark restore zig` from a drive, or the pinned tarball ([H7](#h7-test-and-language-toolchains)) | `~/.local/bin/zig version` prints 0.16.0 (spark-1: done 2026-12-04) |
+| beast-docs mirror | spark-1 | online: `docs.sh sync` on spark-1 itself; offline: sync + pack on the Mac, `docs.sh unpack` on spark-1 ([H8](#h8-beast-docs-mirror)) | `docs.sh status` lists the sources, none `STALE` |
 | beast-ark | the drive | `DRIVE/ark verify DRIVE`; a maintainer moves pins with `ark.sh update` online ([BEAST_ARK.md](BEAST_ARK.md) §10) | `verify` passes |
 
 **7. Clients** (each client): `openbeast-client update` (it re-probes every
@@ -3279,26 +3279,37 @@ one change: spark-1 has a docs mirror with the `tailscale` source only
 (`docs.sh status`), not the full set. `AGENT_PROFILE=deepseek-best`
 ([E2b](#e2b-deepseek-best-configuration-v5-t2)) went live on 2026-11-19 ~14:50.
 
-**Pending on the live pair (read 2026-11-17, evening, over ssh, no sudo).**
-What the checklist above still has to do on spark-1 and spark-2:
+**Pending on the live pair (read 2026-12-04, over ssh, no sudo).** What the
+checklist above still has to do on spark-1 and spark-2:
 
-- **spark-guard `STALE` on both** (sudo, step 6): the installed rules guard
-  `29501` but not `29502` or `29620-29621` (the DeepSeek recipe's MASTER_PORT).
-- **`ARTIFACT_LOGIN_FROM` unset** on spark-1: beast-artifact still honours
-  the login header from loopback, and `:8446` proxies to `127.0.0.1:3004`
-  (step 6; [Known issues](#known-issues-and-errata-v190)).
-- **No zig and no docs mirror** on spark-1 (step 6).
+- **The plaintext gate keys** in `~/.config/openbeast/gate-keys/` and
+  `~/.config/openbeast/webui-max-password` are still on spark-1
+  ([E7](#e7-device-keys-for-beast-gate), [E5](#e5-webui-auth-and-the-admin-account-before-publishing)).
+- **The beast-docs mirror** on spark-1 is being filled (2026-12-04:
+  `tailscale`, `opencode`, `llama-cpp`, `vllm` complete; the rest syncing;
+  the two sources that need their terms accepted are the owner's to start,
+  [H8](#h8-beast-docs-mirror)).
+- **Whether the command center's own PATH has `~/.local/bin`**, where zig
+  now is: not checked (a non-interactive ssh session's PATH does not).
 - **The MTU A/B** ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)): the MTU
   itself is done.
-- From earlier: the plaintext gate keys in `~/.config/openbeast/gate-keys/`
-  and `~/.config/openbeast/webui-max-password` are still on spark-1
-  ([E7](#e7-device-keys-for-beast-gate), [E5](#e5-webui-auth-and-the-admin-account-before-publishing)).
+- Optional: `spark-guard.sh --harden-ssh` (password login is on, on both).
 
-Done since the 2026-11-16 reading: both Sparks pulled to one commit
-(`d3727185`, #203); the command center restarted, so the random seed and
-Thinking Default filters are live; `INFERENCE_THINKING=on` and
-`AGENT_MAX_TOKENS=16384` in spark-1's `openbeast.conf`; MTU 9000 staged,
-rebooted and verified on both.
+Done on 2026-12-03 and 2026-12-04:
+
+- The OS, in a window ([G10](#g10-os-updates-spark-os-update)): driver
+  580.196.07, tailscale 1.106.4, both rebooted, `VERIFY: passed` on both.
+- Both Sparks pulled to one commit (`33de4d41`, 253 commits from #336), the
+  lock installed, the command center restarted: beast-gate's default
+  `max_tokens` 8192 (#340) is live. The pull touched no engine, recipe or
+  Open WebUI pin, so inference kept running and step 3 was skipped.
+- spark-guard refreshed with sudo on both (`rules: current`).
+- `ARTIFACT_LOGIN_FROM=unix` on spark-1, `:8446` on the socket; the mount
+  needed sudo ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)).
+- zig 0.16.0 on spark-1 (`~/.local/opt/zig-aarch64-linux-0.16.0`, the pinned
+  sha256, a test program compiled and ran).
+- `mstflint_access` is blacklisted on both and loaded on neither after the
+  reboots ([G9](#g9-mstflint_access-is-blacklisted-on-both-sparks)).
 
 The detail behind steps 4 and 6 follows.
 
@@ -3618,7 +3629,10 @@ ssh spark-2 /usr/local/sbin/openbeast-spark-os-update status
 ```
 
 Without `install-remote`, the owner types the password once per command:
-`ssh -t spark-2 sudo ~/openbeast/scripts/backends/spark-os-update.sh apply --tier quiet`.
+`ssh -t spark-2 'sudo ~/openbeast/scripts/backends/spark-os-update.sh apply --tier quiet'`.
+Keep the quotes: without them the local shell expands `~` to the home
+directory of the machine you type on, and sudo on the Spark answers
+`command not found` (happened from the Mac on 2026-12-03).
 The script is one file with no dependency on the rest of the repository, so
 on a Spark whose checkout is behind it can be copied over alone.
 
@@ -3689,6 +3703,15 @@ Past that, the fallback is the golden image and overlay of
 - **A release upgrade** (`do-release-upgrade` to a new Ubuntu). Not unattended.
 - **Unattended upgrades.** They are not installed on DGX OS and this does not
   add them: every run is started by someone.
+- **tailscale alone, between windows.** tailscale is in the `system` class,
+  so only the full tier moves it, and the sudo rule has no command for one
+  package. To take a tailscale release while the pair serves, its owner runs
+  `ssh -t spark-N 'sudo tailscale update --yes'` on each Spark. That restarts
+  tailscaled: every tailnet connection to that Spark drops for a few seconds
+  (the ssh session hangs; log in again), and a request in flight through the
+  gate on spark-1 can fail. Done that way on 2026-12-03 (1.104.7 → 1.106.4),
+  with the model loaded throughout. Both Sparks have tailscale's own
+  auto-update on, which arrives on its own schedule.
 - **The model, the engine, OpenBeast itself.** Those are [G6](#g6-updating).
 - **Offline.** `plan`, `verify`, `status` and `rollback-plan` work with no
   network (the plan is then as old as the package lists, and says so past two
@@ -3915,11 +3938,18 @@ entry carries that same sha256 plus the minisign signature, and
 link in `~/.local/bin`. By hand, online:
 
 ```bash
-cd /tmp && curl -fsSLO https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz
+cd /tmp && curl -fL -C - -O https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz   # 51 MB; shows progress, resumes
 echo 'ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17  zig-aarch64-linux-0.16.0.tar.xz' | sha256sum -c -
 mkdir -p ~/.local/opt ~/.local/bin && tar -xJf zig-aarch64-linux-0.16.0.tar.xz -C ~/.local/opt
-ln -sfn ~/.local/opt/zig-aarch64-linux-0.16.0/zig ~/.local/bin/zig && zig version   # 0.16.0
+ln -sfn ~/.local/opt/zig-aarch64-linux-0.16.0/zig ~/.local/bin/zig && ~/.local/bin/zig version   # 0.16.0
 ```
+
+Done on spark-1 on 2026-12-04. Two things from that run: ziglang.org served
+the tarball at about 50 KB/s (17 minutes), which with curl's `-s` looked like
+a hang, so the command above shows progress and resumes; and `~/.local/bin`
+is not on the PATH of a non-interactive ssh session there, so call zig by its
+full path from one. Not verified: whether the command center's services have
+it on theirs.
 
 **Rust, Go, clang.** beast-ark carries them pinned and checked: `go` 1.27.4,
 `rust` 1.100.0 (`install = "manual"`: `restore` prints the installer path,
@@ -3939,12 +3969,29 @@ directory.
 ```bash
 ./scripts/docs.sh sync swiftui --max-pages 300 --accept-terms   # online box
 # the stack's own tools: what the local model needs to work on OpenBeast offline (about 75 minutes in all)
-for s in opencode llama-cpp vllm comfyui fastapi open-webui mcp docker hf-hub searxng; do ./scripts/docs.sh sync "$s" || break; done
+for s in opencode llama-cpp vllm comfyui fastapi open-webui mcp docker hf-hub searxng; do ./scripts/docs.sh sync "$s"; echo "== $s rc=$?"; done
 ./scripts/docs.sh sync dgx-spark --accept-terms                  # NVIDIA's guide: read its terms first (BEAST_DOCS.md §2.5)
 ./scripts/docs.sh pack mirror.tar.gz                             # writes mirror.tar.gz + mirror.tar.gz.sha256
 scp mirror.tar.gz mirror.tar.gz.sha256 spark-1.tail4109f9.ts.net:
 ssh spark-1.tail4109f9.ts.net 'cd ~/openbeast && ./scripts/docs.sh unpack ~/mirror.tar.gz && ./scripts/docs.sh status'
 ```
+
+The loop goes on after a failed source and prints each exit code: a sync
+resumes where it stopped, so one bad source should cost only itself. (It
+used to `|| break`. On 2026-12-04 `comfyui` crashed on a link with a space
+in it and the five sources after it never ran; the crash is fixed, see
+[BEAST_DOCS.md](BEAST_DOCS.md).)
+
+**On a Spark that is online, skip the tarball**: run the same `sync`
+commands in `~/openbeast` on the Spark, detached, since they take over an
+hour:
+
+```bash
+cd ~/openbeast && nohup bash -c 'for s in opencode llama-cpp vllm comfyui fastapi open-webui mcp docker hf-hub searxng; do ./scripts/docs.sh sync "$s"; echo "== $s rc=$?"; done' > ~/docs-sync.log 2>&1 < /dev/null &
+grep '^== ' ~/docs-sync.log; ./scripts/docs.sh status | grep -v 'not mirrored'    # progress; done when each says "ok complete"
+```
+
+`pack` and `unpack` are for the Spark with no network.
 
 `unpack` checks the tarball's hash first. It refuses absolute paths, `..`,
 links and devices. It stages, requires the member set to equal `BUNDLE.json`,

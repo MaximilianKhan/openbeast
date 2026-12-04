@@ -222,15 +222,16 @@ DeepSeek's UP on the same harness
   claim anywhere (README, site) until it is recorded. The MTU change itself
   is in the 🟩 DGX SPARK section below. Use the model the pair serves at the
   time, and name it in the record (the 2026-11-13 numbers were GLM's).
-- [ ] **`sudo spark-guard` on both Sparks**: still `STALE` on both, read
+- [x] **`sudo spark-guard` on both Sparks** (done 2026-12-04, Max: `rules: current` on both; whether the table is loaded reads only with sudo). Was: still `STALE` on both, read
   2026-11-19 with `scripts/backends/spark-guard.sh --status` over ssh (the
   status readout needs no sudo). The installed rules guard TCP `29501
   29551-29552 29583-29584`, while the checkout renders `29501-29502
   29551-29552 29583-29584 29620-29621` (#168 and later). Fix: run
   `sudo ~/openbeast/scripts/backends/spark-guard.sh` on each Spark, then
   `--status` should say `rules: current`.
-- [ ] **The artifact login: `ARTIFACT_LOGIN_FROM=unix` + `--publish-artifact`
-  on spark-1.** Still unset on 2026-11-19. Until then beast-artifact honours
+- [x] **The artifact login: `ARTIFACT_LOGIN_FROM=unix` + `--publish-artifact`
+  on spark-1.** Done 2026-12-04: `:8446` → the socket, doctor 0 warnings; the
+  mount needed `sudo tailscale serve` (the operator may not serve a socket, #381). Still unset on 2026-11-19. Until then beast-artifact honours
   the login header from any loopback peer (`SPARK_HYDRA.md` G6 "Pending on the
   live pair", Known issues).
 - [ ] **Plaintext secrets on spark-1:** two key files in
@@ -254,8 +255,10 @@ DeepSeek's UP on the same harness
   Never `cat` a key to check it (G7). Rollback: none needed for the shred
   (the devices hold the keys); a lost device key is fixed by `clients.sh
   rotate <device>`, which revokes the old hash.
-- [ ] **zig 0.16 and the beast-docs mirror on spark-1** (`SPARK_HYDRA.md` G6
-  step 6): zig is absent and the mirror holds only `tailscale` (2026-11-19).
+- [ ] **The beast-docs mirror on spark-1** (`SPARK_HYDRA.md` H8): syncing on
+  2026-12-04 (four sources complete that day; `dgx-spark` and the Apple
+  sources wait for Max to accept their terms). zig 0.16.0 is installed
+  (2026-12-04). Open: whether the command center's PATH has `~/.local/bin`.
 - [ ] **A one-command swap to a *new* model on the pair, with rollback**
   (was `scripts/spark-model.sh use <profile>`). Partly done: `beast-spark`
   switches between the two staged models with locks and rollback to GLM
@@ -1490,7 +1493,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
 
 ## 🟩 DGX SPARK INFERENCE — LIVE 2026-11-13 as spark-hydra
 
-- [ ] **spark-2: apply the `mstflint_access` blacklist (Max, sudo, no reboot).** spark-1 has it
+- [x] **spark-2: apply the `mstflint_access` blacklist (Max, sudo, no reboot).** Done: the file is in `/etc/modprobe.d` and the module is not loaded after the 2026-12-04 reboot. spark-1 has it
   since its 2026-11-25 17:16 reboot. The command and the post-reboot check are in
   [SPARK_HYDRA.md G9](SPARK_HYDRA.md#g9-mstflint_access-is-blacklisted-on-both-sparks); the cause is in
   [SPARK1_SLOWDOWN-2026-11-25](reports/SPARK1_SLOWDOWN-2026-11-25.md) (NVIDIA's hourly OTA check oopsed in the
@@ -1514,7 +1517,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
 - [ ] **Max's job shape:** the shared corpus in the system message, `max_tokens` ~4096 instead of the
   server's 32,768 reservation, 5-6 in flight ([advice](reports/DEEPSEEK_SERVING_OPT-2026-11-25.md#advice-for-maxs-job)).
   The gate's default `max_tokens` (below) covers the reservation part for any client that sends none.
-- [ ] **Deploy beast-gate's default `max_tokens` (8192) on spark-1 — deploy at Max's next break.** Merged to
+- [x] **Deploy beast-gate's default `max_tokens` (8192) on spark-1.** Deployed 2026-12-04 with the OS window: both Sparks at `33de4d41`, the gate process carries `OPENBEAST_GATE_DEFAULT_MAX_TOKENS=8192` (read from its environment; no request was sent through the gate to prove it). Merged to
   `main` 2026-11-25 (Max approved; [SPARK_HYDRA.md E7a](SPARK_HYDRA.md#e7a-beast-gates-default-max_tokens)).
   **Not deployed:** a gate restart drops every generation in flight through `:8443`, and Max's job was
   running. spark-1's `openbeast.conf` already has `AGENT_PROFILE=deepseek-best`, which supplies
