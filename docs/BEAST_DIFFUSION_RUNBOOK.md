@@ -27,7 +27,62 @@ cd ~/beast-video/app
 scripts/video.sh down
 ```
 
-If either of those does not go as described below, read on.
+The page alone, with the engine off and the card free for an LLM (this is
+how the rig sits most of the time, and it comes back by itself after a boot):
+
+```bash
+cd ~/beast-video/app
+BEAST_VIDEO_BIND=tailnet scripts/video.sh autostart on    # once; starts the page now and at every login
+scripts/video.sh status                                   # engine down, beast-diffusion up, autostart on
+```
+
+If any of those does not go as described below, read on.
+
+## The page and the engine are two things
+
+| | The page (port 3010) | The engine (ComfyUI, port 8188) |
+|---|---|---|
+| Needs the card | no | yes, nearly all of it |
+| Runs | all the time | only while pictures or clips are being made |
+| Started by | its own unit, `beast-diffusion-page.service` (`scripts/video.sh autostart on`), or `scripts/video.sh page` | `scripts/video.sh up`, by hand |
+| Stopped by | `scripts/video.sh down` | `scripts/video.sh engine-down` (or `down`) |
+| With an LLM on the card | keeps running | must be down |
+
+With the engine off the page shows "engine stopped" and a notice; every
+result still plays and downloads, and presets and settings can be read and
+changed. A job submitted then fails with "the video engine is not running on
+the rig". The page was a core surface from the start; until 2026-12-04 it
+could only be started together with the engine, so nothing was viewable while
+the LLM served.
+
+The three states of the rig:
+
+| State | Commands, in `~/beast-video/app` unless said |
+|---|---|
+| LLM serving, page viewable (the usual one) | `scripts/video.sh engine-down`, then `cd ~/Documents/openbeast && ./start.sh -d` |
+| Making pictures and clips | `cd ~/Documents/openbeast && ./stop.sh`, then `BEAST_VIDEO_BIND=tailnet scripts/video.sh up` |
+| Everything off | `scripts/video.sh down`, and `./stop.sh` in the main checkout |
+
+`./stop.sh` never stops the page: the page is not one of the stack's
+children. `./start.sh -d` refuses while helper services left from a boot
+hold its ports ("port 3001 … is already in use"); its own message is the
+fix: `./stop.sh`, then `./start.sh -d` (done that way on 2026-12-04, and the
+page stayed up through it).
+
+**The unit.** `autostart on` writes
+`~/.config/systemd/user/beast-diffusion-page.service` with the settings in
+force when it is run (so run it with `BEAST_VIDEO_BIND=tailnet`), and
+`Restart=always`. It names the data folder and refuses to start while that
+folder is missing, so a boot where the data drive has not unlocked yet does
+not bring up an empty catalog: the unit retries every 20 seconds until the
+drive is there. The same goes for tailscale not having its address yet.
+`scripts/video.sh install` turns autostart on. `autostart off` turns it off;
+`autostart status` (and `status`) says which.
+
+It is a user unit, and on this rig lingering is off (`loginctl show-user max
+-p Linger` says `no`), so it starts when `max` logs in, as the watchdog timer
+does. To start it at boot with nobody logged in:
+`sudo loginctl enable-linger max` (the owner's call).
 
 ## Rules, before anything else
 
@@ -120,7 +175,8 @@ Then, from any device on the tailnet:
 ssh beast
 ```
 
-Nothing of beast-diffusion starts at boot. There is no systemd unit for it.
+The page starts by itself once `max` is logged in (its unit, above). The
+engine never starts by itself.
 
 ### 2. Check the data drive is mounted
 
@@ -245,15 +301,18 @@ sudo systemctl poweroff
 ```
 
 `down` stops the service, then the engine, and the card is free. Results,
-presets and settings are files on the data drive and are untouched.
+presets and settings are files on the data drive and are untouched. With
+autostart on, `down` stops the page through its unit and autostart stays on:
+the page is back at the next login.
 
 `poweroff` asks for the owner's password. An agent logged in over SSH cannot
 power the rig off: `systemctl poweroff` without `sudo` answers "Access denied
 … requires interactive authentication". Stop the service, then hand the last
 line to the owner.
 
-To give the card back to the LLM instead of powering down: `scripts/video.sh
-down`, then `cd ~/Documents/openbeast && ./start.sh` (the owner's call).
+To give the card back to the LLM instead of powering down:
+`scripts/video.sh engine-down` (the page stays up), then
+`cd ~/Documents/openbeast && ./start.sh -d` (the owner's call).
 
 ## Update the code on the rig
 
@@ -291,8 +350,8 @@ git archive origin/main agents/video_server.py agents/video agents/brand agents/
 cd ~/beast-video
 rm -rf stage/was && cp -a app stage/was          # what to roll back to
 cp -a stage/new/. app/
-kill "$(cat run/server.pid)"; sleep 2            # the service only; the engine keeps its models loaded
-cd app && BEAST_VIDEO_BIND=tailnet scripts/video.sh up
+systemctl --user restart beast-diffusion-page.service   # the page only; the engine keeps its models loaded
+# (with autostart off: kill "$(cat run/server.pid)"; sleep 2; cd app && BEAST_VIDEO_BIND=tailnet scripts/video.sh page)
 ```
 
 Then run the checks of step 5. To roll back: `kill` the service the same way,
@@ -407,6 +466,9 @@ be downloaded again; the code is this repository.
 
 ## Not verified
 
+- The page's unit across a real boot. It was installed and started on
+  2026-12-04 with the rig already up; the retry while the data drive is
+  locked ran only in a test with a missing folder.
 - Whether the rig boots to the network without someone typing a disk
   passphrase at its console.
 - Whether the data drive unlocks by itself at boot. It was mounted after the

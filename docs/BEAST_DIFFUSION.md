@@ -65,8 +65,15 @@ The step-by-step runbook for the rig as we run it (cold start from a
 powered-off machine, checks, stopping, updating the code, troubleshooting) is
 [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md). This section is the summary.
 
-On the rig, with the LLM stack stopped (`./stop.sh`): the video model needs
-nearly the whole card, and `up` refuses while another process holds it.
+The page and the engine are separate. The page needs no card and runs all
+the time (`scripts/video.sh autostart on`, or `scripts/video.sh page`): with
+the engine off it shows what was made and says "engine stopped". `start.sh`
+makes sure it is up on a host where beast-diffusion is set up
+(`BEAST_DIFFUSION_PAGE`, default `auto`), and `./stop.sh` leaves it running.
+
+The engine is started by hand, on the rig, with the LLM stack stopped
+(`./stop.sh`): the video model needs nearly the whole card, and `up` refuses
+while another process holds it.
 
 ```bash
 scripts/video.sh install                     # once: engine, PyTorch, the service's venv
@@ -859,8 +866,9 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 - Saved sequences in the catalog, and colour matching at the seams.
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
-- Accounts, per-device keys, beast-slot and dashboard rows, a place in
-  `start.sh` and the GPU lease (`scripts/gpu-lease.sh`).
+- Accounts, per-device keys, beast-slot and dashboard rows, a health-check
+  row, and the GPU lease (`scripts/gpu-lease.sh`). (`start.sh` keeps the page
+  up since 2026-12-04; it does not start the engine.)
 - The engine's Python packages are not hash-pinned (`pip install` from the
   PyTorch index and ComfyUI's `requirements.txt` at the pinned commit).
 - Tests cover the workflow builder and the service against a stand-in engine

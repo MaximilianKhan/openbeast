@@ -588,6 +588,12 @@
 #   ./scripts/setup-tailscale.sh --publish-artifact      # https://<rig>:8446/
 # Writes stay loopback-only either way, so a tailnet device can only view.
 #BEAST_ARTIFACT=false
+# beast-diffusion's page (pictures and clips made on this rig): start.sh makes
+# sure it is running even with the engine off and the card serving an LLM, so
+# results stay viewable. auto = where beast-diffusion was set up (~/beast-video
+# exists); true = always; false = never. ./stop.sh does not stop it
+# (scripts/video.sh down does). docs/BEAST_DIFFUSION.md
+#BEAST_DIFFUSION_PAGE=auto
 #ARTIFACT_PORT=3004
 # The public base of the URLs publish_artifact hands out. Leave it unset: the
 # store asks `tailscale serve` which name it publishes :8446 under (so the

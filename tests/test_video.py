@@ -2952,3 +2952,18 @@ def test_the_script_keeps_the_page_apart_from_the_engine_and_the_stack():
     assert "cmd_autostart on || true" in sh         # install turns it on
     for cmd in ("page)", "engine-down)", "install-page)", "autostart)"):
         assert cmd in sh, cmd
+
+
+def test_start_sh_keeps_the_page_up_and_stop_sh_leaves_it_alone():
+    import subprocess
+    start = (REPO / "start.sh").read_text()
+    hook = start[start.index("# beast-diffusion's page (BEAST_DIFFUSION_PAGE"):start.index('echo "Starting Open WebUI..."')]
+    assert 'scripts/video.sh" page' in hook and "WARNING" in hook and "exit" not in hook     # never fatal
+    assert "video" not in (REPO / "stop.sh").read_text()                                    # not a child of the stack
+    conf = (REPO / "scripts" / "lib" / "conf.sh").read_text()
+    block = conf[conf.index('BEAST_DIFFUSION_PAGE="${OPENBEAST_BEAST_DIFFUSION_PAGE'):conf.index("export BEAST_DIFFUSION_PAGE")]
+    for given, want in (("", "auto"), ("TRUE", "true"), ("off", "false"), ("maybe", "auto"), ("false # no", "false")):
+        out = subprocess.run(["bash", "-c", '_ob_conf_value() { [[ -n "$V" ]] && printf "%s" "$V"; }\n' + block
+                              + '\nprintf "%s" "$BEAST_DIFFUSION_PAGE"'], capture_output=True, text=True,
+                             env={"V": given, "PATH": "/usr/bin:/bin"}).stdout
+        assert out == want, (given, out)
