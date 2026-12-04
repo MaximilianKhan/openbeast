@@ -58,6 +58,8 @@ openbeast-client status                  # client doctor: env, venv, tailnet, ri
 openbeast-client rigs                    # every registered rig, reachability and health; * = active
 openbeast-client use spark-hydra         # switch opencode, tools and search to the Spark pair (refuses a down rig)
 openbeast-client use beast               # switch to the 5090 rig
+openbeast-client limits                  # per rig: context window, the reply cap opencode sends per model call, what a capless request gets
+openbeast-client output-limit 16k        # set that reply cap for the active rig (or: output-limit N <rig>; 'default' = 32,768); restart opencode
 openbeast-client refresh-config          # re-sync the opencode model catalog only
 openbeast-client update --no-pull        # refresh deps + catalog after updating the checkout yourself (offline: from a bundle)
 openbeast-client relocate                # move a client that still runs from its clone to its own copy,

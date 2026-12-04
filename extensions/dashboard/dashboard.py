@@ -787,7 +787,15 @@ def _edge_admission():
     else:
         inflight = 2
     rate = _int("OPENBEAST_EDGE_RATE_LIMIT") or 120
-    return {"per_device_inflight": inflight, "per_device_rate_per_min": rate}
+    out = {"per_device_inflight": inflight, "per_device_rate_per_min": rate}
+    # The reply cap the gate gives a request that names none (agents/edge.py
+    # max_tokens_default: the same env, the same "whole number or off"). Only
+    # when it is on, so an answer without it is unchanged. A client could not
+    # learn it otherwise: /gate/health tells a remote caller liveness only.
+    cap = os.environ.get("OPENBEAST_GATE_DEFAULT_MAX_TOKENS", "").split("#", 1)[0].strip()
+    if cap.isdigit() and int(cap) > 0:
+        out["max_tokens_default"] = int(cap)
+    return out
 
 
 def _admission_field():
