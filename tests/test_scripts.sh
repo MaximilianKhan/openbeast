@@ -1167,6 +1167,11 @@ _tsa() { : > "$_TSA/log"; TSA_OPERATOR="$1" TSA_LOG="$_TSA/log" PATH="$_TSA:$PAT
   && pass "ts_admin: the tailscaled operator runs tailscale serve without sudo" || fail "ts_admin as operator: $(_tsa "$(id -un)")"
 [[ "$(_tsa someone-else)" == "sudo tailscale serve --bg --https=443 http://127.0.0.1:3000" ]] \
   && pass "ts_admin: anyone else goes through sudo" || fail "ts_admin as non-operator: $(_tsa someone-else)"
+# tailscaled refuses a socket mount to the operator: the message must name the sudo command
+printf '#!/bin/bash\nif [[ "$1 $2" == "debug prefs" ]]; then echo "{\\"OperatorUser\\": \\"${TSA_OPERATOR:-}\\"}"; exit 0; fi\necho "sending serve config: 401 Unauthorized: must be root to serve a path or Unix socket" >&2; exit 1\n' > "$_TSA/tailscale"
+_TSA_OUT="$(TSA_OPERATOR="$(id -un)" PATH="$_TSA:$PATH" bash -c "source '$_TSA/fn.sh'; ts_admin serve --bg --https=8446 unix:/x/artifact.sock" 2>&1)"; _TSA_RC=$?
+[[ $_TSA_RC -ne 0 ]] && grep -q 'sudo tailscale serve --bg --https=8446 unix:/x/artifact.sock' <<< "$_TSA_OUT" && ! grep -q 'set --operator' <<< "$_TSA_OUT" \
+  && pass "ts_admin: a 'must be root' refusal names the sudo command, not the operator hint" || fail "ts_admin socket refusal (rc=$_TSA_RC): $_TSA_OUT"
 ! grep -q "sudo tailscale serve" "$REPO_DIR/scripts/setup-tailscale.sh" \
   && pass "setup-tailscale.sh routes every serve change through ts_admin" || fail "a bare 'sudo tailscale serve' is left in setup-tailscale.sh"
 rm -rf "$_TSA"
