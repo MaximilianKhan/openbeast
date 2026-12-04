@@ -257,6 +257,11 @@ jobs:
       - name: Artifact CLI tests (scripts/artifact.sh)
         run: bash tests/test_artifact_cli.sh
 
+      # apt, dpkg, nvidia-smi, docker, tailscale, systemctl and flock are
+      # fakes on PATH: no package is installed and nothing reboots.
+      - name: Spark OS update tests (scripts/backends/spark-os-update.sh)
+        run: bash tests/test_spark_os_update.sh
+
       # tests/run_tests.sh runs this one too and CI did not, so a regression
       # in scripts/ssd-wear.sh was green here. smartctl, df and lsblk are stubs;
       # no disk is touched.
