@@ -84,8 +84,10 @@ done
 # --- 3. No stale .sh files at repo root (except entry points) ---
 echo ""
 echo "Root cleanliness:"
+# No -printf: BSD find (macOS) has none, and with stderr dropped the whole
+# file stopped here without a word on a Mac.
 STALE=$(find "$REPO_DIR" -maxdepth 1 -name "*.sh" \
-  ! -name "bootstrap.sh" ! -name "start.sh" ! -name "stop.sh" ! -name "agent.sh" -printf "%f\n" 2>/dev/null)
+  ! -name "bootstrap.sh" ! -name "start.sh" ! -name "stop.sh" ! -name "agent.sh" -exec basename {} \;)
 if [[ -z "$STALE" ]]; then
   pass "no stale .sh files at repo root"
 else
@@ -1169,7 +1171,8 @@ _tsa() { : > "$_TSA/log"; TSA_OPERATOR="$1" TSA_LOG="$_TSA/log" PATH="$_TSA:$PAT
   && pass "ts_admin: anyone else goes through sudo" || fail "ts_admin as non-operator: $(_tsa someone-else)"
 # tailscaled refuses a socket mount to the operator: the message must name the sudo command
 printf '#!/bin/bash\nif [[ "$1 $2" == "debug prefs" ]]; then echo "{\\"OperatorUser\\": \\"${TSA_OPERATOR:-}\\"}"; exit 0; fi\necho "sending serve config: 401 Unauthorized: must be root to serve a path or Unix socket" >&2; exit 1\n' > "$_TSA/tailscale"
-_TSA_OUT="$(TSA_OPERATOR="$(id -un)" PATH="$_TSA:$PATH" bash -c "source '$_TSA/fn.sh'; ts_admin serve --bg --https=8446 unix:/x/artifact.sock" 2>&1)"; _TSA_RC=$?
+_TSA_RC=0
+_TSA_OUT="$(TSA_OPERATOR="$(id -un)" PATH="$_TSA:$PATH" bash -c "source '$_TSA/fn.sh'; ts_admin serve --bg --https=8446 unix:/x/artifact.sock" 2>&1)" || _TSA_RC=$?
 [[ $_TSA_RC -ne 0 ]] && grep -q 'sudo tailscale serve --bg --https=8446 unix:/x/artifact.sock' <<< "$_TSA_OUT" && ! grep -q 'set --operator' <<< "$_TSA_OUT" \
   && pass "ts_admin: a 'must be root' refusal names the sudo command, not the operator hint" || fail "ts_admin socket refusal (rc=$_TSA_RC): $_TSA_OUT"
 ! grep -q "sudo tailscale serve" "$REPO_DIR/scripts/setup-tailscale.sh" \

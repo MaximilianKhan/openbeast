@@ -446,6 +446,17 @@ does a BFS over the source's scope.
   ([`BEAST_ISLAND.md`](BEAST_ISLAND.md)), sync refuses at once with exit
   code 3 and points to pack/unpack.
 
+**Links with a space, a control character or non-ASCII text.** A sitemap
+or page can list one raw (ComfyUI's `/built-in-nodes/Epsilon Scaling.md`).
+`normalize_url` percent-encodes those, keeping an escape that is already
+there, so the spelling that is checked against the source's hosts and
+robots.txt is the one requested. Before that fix (2026-12-04, found syncing
+`comfyui` on spark-1) such a link raised `http.client.InvalidURL`, which the
+fetcher did not catch, and the sync ended at 382 of about 2,170 pages. The
+fetcher now also turns any `http.client.HTTPException` into a failure of that
+one page. A sync that died this way loses nothing: run it again and it goes
+on from the queue.
+
 ### 3.4 The store
 
 ```
