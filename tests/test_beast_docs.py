@@ -737,6 +737,11 @@ def test_url_normalizer():
     assert n("http://h:8080/%7Euser/%41") == "http://h:8080/~user/A"     # unreserved decoded
     assert n("https://h/a%2Fb") == "" and n("https://h/a%5cb") == "" and n("https://h/a\\b") == ""
     assert n("https://developer.apple.com@evil.example/x") == ""         # userinfo
+    # a raw space, control character or non-ASCII letter is encoded, never sent raw
+    assert n("https://h/built-in-nodes/Epsilon Scaling.md") == "https://h/built-in-nodes/Epsilon%20Scaling.md"
+    assert n("https://h/a%20b/c d?q=x y") == "https://h/a%20b/c%20d?q=x%20y"   # an existing escape is not doubled
+    assert n("https://h/caf\u00e9") == "https://h/caf%C3%A9" and n("https://h/a\x7fb") == "https://h/a%7Fb"
+    assert n(n("https://h/a b/c")) == n("https://h/a b/c")                 # idempotent
     assert n("https://h:99999/x") == "" and n("ftp://h/x") == "" and n("https:///x") == ""
     assert U.host_allowed(["docs.corp"], "https://docs.corp/x")
     assert U.host_allowed(["docs.corp"], "http://docs.corp:80/x")

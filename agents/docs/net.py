@@ -16,6 +16,7 @@ whose stub server is on 127.0.0.1.
 from __future__ import annotations
 
 import re
+import http.client
 import socket
 import sys
 import threading
@@ -314,7 +315,9 @@ class Fetcher:
                 if isinstance(e.reason, Refused):
                     raise e.reason from None
                 raise FetchError(f"{req.full_url}: {e.reason}") from None
-            except (OSError, ValueError) as e:
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                # HTTPException covers InvalidURL and a malformed reply: one
+                # bad page must fail as a page, not end the whole sync.
                 raise FetchError(f"{req.full_url}: {e}") from None
             with resp:
                 buf = bytearray()

@@ -23,6 +23,7 @@ import urllib.parse
 
 DEFAULT_PORT = {"http": 80, "https": 443}
 _UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+_PATH_SAFE = "/%:@!$&'()*+,;=~-._"       # RFC 3986 pchar, plus "/" and an existing "%"
 _HOST_ENTRY = re.compile(r"^(?P<host>[A-Za-z0-9.-]+)(?::(?P<port>\d{1,5}))?$")
 
 
@@ -79,7 +80,13 @@ def normalize_url(url: str, drop_query: bool = False) -> str:
     netloc = f"[{host}]" if ":" in host else host
     if port is not None and port != DEFAULT_PORT[scheme]:
         netloc += f":{port}"
-    return urllib.parse.urlunsplit((scheme, netloc, path, "" if drop_query else p.query, ""))
+    # A link may carry a raw space, a control character or non-ASCII text
+    # (`/built-in-nodes/Epsilon Scaling.md`). http.client refuses to send
+    # those, so encode them here: the spelling that is checked is still the
+    # one that is requested. `%` stays, so an existing escape is not doubled.
+    path = urllib.parse.quote(path, safe=_PATH_SAFE)
+    query = "" if drop_query else urllib.parse.quote(p.query, safe=_PATH_SAFE + "?")
+    return urllib.parse.urlunsplit((scheme, netloc, path, query, ""))
 
 
 def parse_host_entry(entry: str):
