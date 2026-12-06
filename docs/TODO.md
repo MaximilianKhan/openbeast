@@ -327,7 +327,7 @@ DeepSeek's UP on the same harness
 
 **Open — Parity reruns on harness11 (Max, 2026-12-06):**
 
-harness11 (era `064802424e313053`, [evals/CHANGELOG.md](../evals/CHANGELOG.md))
+harness11 (era `f6f53e9a3829b1fd`, [evals/CHANGELOG.md](../evals/CHANGELOG.md))
 makes a tool call cut off by the output cap a model turn. The board now holds
 rows from harness8, 9, 10 and, from here on, 11. For a like-for-like
 comparison between all models, each model's row has to be run again on
