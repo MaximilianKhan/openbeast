@@ -1098,8 +1098,9 @@ def test_qwen4_follow_ups_are_q4_t2_with_one_declared_difference():
     assert C.served_model_mismatch(camp, ["Q4Q5_T2"], "qwen4-35b-a3b-abliterated-mix-33g")   # never on the Mix-33G serve
     notes = {a: C.arm_spec(camp, a)["note"] for a in Q4_FOLLOW}
     assert "fac4ee28a6f6e2a77a35c79c4107bf461a9132e5a6ae102bef54bd784f6ddb69" in notes["Q4Q5_T2"] and "-c 131072" in notes["Q4Q5_T2"]
+    assert "--moe-cache-mib 21300" in notes["Q4Q5_T2"] and "under 30 GB" in notes["Q4Q5_T2"]      # the rig's VRAM rule
     assert "763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a" in notes["Q4Q5S_T2"] and "ONE variable" in notes["Q4Q5S_T2"]
-    assert "c4ad2fd95951cf43f2e4fcddb65160b3fa7a1217caf0619fe8fe3affdcf47b0b" in notes["Q4Q8_T2"] and "--moe-cache-mib 21800" in notes["Q4Q8_T2"]
+    assert "c4ad2fd95951cf43f2e4fcddb65160b3fa7a1217caf0619fe8fe3affdcf47b0b" in notes["Q4Q8_T2"] and "--moe-cache-mib 19500" in notes["Q4Q8_T2"]
     assert not C.validate_campaign(camp)
 
 
