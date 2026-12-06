@@ -1073,6 +1073,36 @@ def test_qwen4_composite_is_q4_t2_and_others_keep_theirs():
     assert not C.validate_campaign(camp)
 
 
+# --- 13b3. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
+
+Q4_FOLLOW = ("Q4_T2_s1", "Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2")
+
+
+def test_qwen4_follow_ups_are_q4_t2_with_one_declared_difference():
+    camp = C.load_campaign(TF)
+    q4 = C.resolve_arm(camp, "Q4_T2")
+    s1 = C.resolve_arm(camp, "Q4_T2_s1")
+    assert C.arg_value(s1["args"], "--seed") == "1" and C.arg_value(q4["args"], "--seed") is None
+    assert [x for x in s1["args"] if x not in ("--seed", "1")] == q4["args"] and s1["env"] == q4["env"]
+    assert C.arm_spec(camp, "Q4_T2_s1")["noise_of"] == "Q4_T2"
+    for arm in ("Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2"):             # switches identical; only the served weights differ
+        assert C.resolve_arm(camp, arm) == q4, arm
+    served = {a: C.arm_spec(camp, a)["served_model"] for a in Q4_FOLLOW}
+    assert served == {"Q4_T2_s1": "qwen4-35b-a3b-abliterated-mix-33g", "Q4Q5_T2": "qwen4-35b-a3b-abliterated-ud-q5-k-xl",
+                      "Q4Q5S_T2": "qwen4-35b-a3b-ud-q5-k-xl", "Q4Q8_T2": "qwen4-35b-a3b-abliterated-ud-q8-k-xl"}
+    for arm in Q4_FOLLOW:
+        spec = C.arm_spec(camp, arm)
+        assert spec["optional"] is True and spec["jobs"] == 1 and spec["slots"] == 1, arm
+        assert arm not in C.run_order(camp)
+        assert C.served_model_mismatch(camp, [arm], "inkling-2-mini")
+    assert C.served_model_mismatch(camp, ["Q4Q5_T2"], "qwen4-35b-a3b-abliterated-mix-33g")   # never on the Mix-33G serve
+    notes = {a: C.arm_spec(camp, a)["note"] for a in Q4_FOLLOW}
+    assert "fac4ee28a6f6e2a77a35c79c4107bf461a9132e5a6ae102bef54bd784f6ddb69" in notes["Q4Q5_T2"] and "-c 131072" in notes["Q4Q5_T2"]
+    assert "763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a" in notes["Q4Q5S_T2"] and "ONE variable" in notes["Q4Q5S_T2"]
+    assert "c4ad2fd95951cf43f2e4fcddb65160b3fa7a1217caf0619fe8fe3affdcf47b0b" in notes["Q4Q8_T2"] and "--moe-cache-mib 21800" in notes["Q4Q8_T2"]
+    assert not C.validate_campaign(camp)
+
+
 # --- 13c. Inkling ablations: I_T2_s1 (noise), I_T2_stock (pack control), I_UP8k (UP_8k) ----
 #
 # Queued 2026-11-23 behind I_T2 on the rig. Each changes exactly one thing
