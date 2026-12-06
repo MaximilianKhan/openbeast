@@ -1,5 +1,68 @@
 # Eval suite changelog
 
+## v5.0, harness11: a tool call cut off by the output cap is a model turn (2026-12-06) — era roll
+
+**Era `9bcd5aa6030836d1` → `064802424e313053`, harness10 → harness11
+(fingerprint unchanged, `cd729e38ca1e3030`: run_eval's agent-shaping code did
+not change; `agents/runner.py` did).** Max's decision, 2026-12-06, after the
+audit of Q4-T2: fix the cut-off tool call in the runner now, and treat these
+calls as part of what a model does at its cap, not as infrastructure.
+
+**What was wrong.** A reply can hit the per-turn output cap in the middle of
+a tool call, so the call's arguments are not valid JSON. The runner answered
+with an error turn, but it kept the raw text in the conversation. A server
+that renders the history through a chat template parses the arguments of
+every past call. llama-server answered each later request with HTTP 500
+`Failed to parse tool call arguments as JSON`; the runner counted an API
+error, slept 5 s and resent the identical request until the turn limit; the
+unit was recorded `server_error`, an infrastructure row, though the server
+was healthy and the fault was the model's own reply.
+
+- Q38U-L0: 4 units (8 to 23 retries each), left lost and counted as fails.
+- Q38U-T2: 7 units in the main pass; the one rerun gave 4 a verdict, 3 stayed
+  lost.
+- Q4-T2: 7 units, 344 retries (about 29 minutes of 5 s sleeps), every one a
+  cut `write_file`; the rerun gave 2 passes and 5 fails. The rerun is a
+  second draw for those units, which a model that does not cut its calls
+  never gets.
+
+**What changed.**
+
+- The history never holds unparseable arguments: a call whose arguments are
+  not a JSON object is stored as `{"_unparsed_arguments": <the first 400
+  characters>, "_received_chars": N}`. A valid call is stored as sent.
+- A call cut by the cap is answered with its own message: the call was cut
+  off by the cap, how many characters arrived, nothing was executed, make it
+  again with less thinking before it, and send a long file in parts. Bad JSON
+  in a reply that was NOT cut keeps the old message.
+- Event `tool_call_parse_error` (`iteration`, `tool`, `chars`,
+  `cut_by_cap`). It is not an API error: `API_ERRORS` no longer counts these,
+  so the unit is scored as the model's result and is not rerun as lost.
+- Nothing is executed from a cut call. Running the part that arrived (a file
+  written up to the cut) was considered and left out: it would write a
+  truncated file the model did not ask for.
+
+Not a switch: this is on for every run from harness11.
+
+**What it means for the board.** No committed row changes. But a harness11
+row and an earlier row differ in more than the model wherever a call was cut:
+
+- **Directly affected (llama.cpp rows, where the cut call became a retry
+  loop):** Q38U-L0, Q38U-T2, Q4-T2, and the four Qwen4 follow-up arms that
+  were running on harness9 when this landed (Q4_T2_s1, Q4Q5_T2, Q4Q5S_T2,
+  Q4Q8_T2). Their lost units and reruns come from the old behaviour.
+- **Affected in wording only (servers that accepted the raw text):** every
+  Basalt, TensorFold and vLLM row. Their runs never looped, but from
+  harness11 a cut call gets a different tool result and a different history
+  entry, so they are a different era as well.
+
+The rerun list for a like-for-like board is in [docs/TODO.md](../docs/TODO.md)
+("Parity reruns on harness11").
+
+Tests: `tests/test_runner_task_done.py` (the history is always parseable; a
+cut call is one turn, not executed, logged, never an API error; uncut bad
+JSON keeps its message).
+
 ## v5.0, harness10: forced-act turn, done-when-verified, planning lines, algorithmic pack, web tools not advertised, reasoning text logged; arms U, U_8k, UP, UPA (2026-11-19) — era roll
 
 **Era `036638ddd68698ce` → `9bcd5aa6030836d1`, harness9 → harness10

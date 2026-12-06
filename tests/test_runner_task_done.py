@@ -159,3 +159,61 @@ def test_null_summary_is_returned_as_a_string(tmp_path, monkeypatch):
                                 _resp("task_done", '{"summary": "ok"}', "2")])
     assert isinstance(out, str)
     assert all(isinstance(e["summary"], str) for e in events if e["type"] == "done")
+
+
+# ---- harness11: a tool call cut off by the output cap -------------------------------
+#
+# The reply ends at the cap in the middle of a call's arguments. Until harness11
+# the raw text stayed in the history; llama-server parses every past call when it
+# renders the history and answered each later request with HTTP 500, which the
+# runner resent to the turn limit (4 to 7 units a run on the RTX 5090 rows).
+
+def _cut_resp(name, raw_args, id_="1"):
+    r = _resp(name, raw_args, id_)
+    r.choices[0].finish_reason = "length"
+    return r
+
+
+def test_history_never_holds_unparseable_tool_arguments():
+    f = runner._history_tool_args
+    assert f('{"path": "a.py"}') == '{"path": "a.py"}'                 # a valid object is stored as sent
+    for bad in ('{"path": "a.py", "content": "def f():\\n    retu', "[]", "null", '"ls"', "", None):
+        stored = json.loads(f(bad))
+        assert isinstance(stored, dict) and stored["_received_chars"] == len(bad or ""), bad
+    long = '{"content": "' + "x" * 50_000
+    stored = json.loads(f(long))
+    assert stored["_received_chars"] == len(long) and len(stored["_unparsed_arguments"]) == runner._BAD_ARGS_KEEP_CHARS
+
+
+def test_a_tool_call_cut_by_the_cap_is_a_turn_the_model_recovers_from(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENBEAST_TASK_PATHS", raising=False)
+    monkeypatch.setenv("OPENBEAST_AGENT_MAX_TOKENS", "8192")
+    cut = '{"path": "sol.py", "content": "def solve():\\n    return 4'
+    script = [_cut_resp("write_file", cut, "1"),
+              _resp("task_done", '{"summary": "recovered"}', "2")]
+    out, client, events = _run(tmp_path, monkeypatch, script)
+    assert out == "recovered" and len(client.calls) == 2              # one turn spent, no retry loop
+    assert not (tmp_path / "sol.py").exists()                         # the cut call was not executed
+    second = client.calls[1]
+    for m in second:                                                  # what the server will parse next time
+        for tc in m.get("tool_calls") or []:
+            assert isinstance(json.loads(tc["function"]["arguments"]), dict)
+    results = _tool_results(second)
+    assert any("cut off by the 8,192-token output cap" in r and "Nothing was executed" in r for r in results), results
+    ev = [e for e in events if e["type"] == "tool_call_parse_error"]
+    assert len(ev) == 1 and ev[0]["tool"] == "write_file" and ev[0]["cut_by_cap"] is True and ev[0]["chars"] == len(cut)
+    assert not any(e["type"] == "error" for e in events)              # never an API error
+
+
+def test_bad_json_that_was_not_cut_keeps_its_own_message(tmp_path, monkeypatch):
+    monkeypatch.delenv("OPENBEAST_TASK_PATHS", raising=False)
+    script = [_resp("task_done", '{"summary": "unterminated', "1"),
+              _resp("task_done", '{"summary": "fixed"}', "2")]
+    out, client, events = _run(tmp_path, monkeypatch, script)
+    assert out == "fixed"
+    results = _tool_results(client.calls[1])
+    assert any("not valid JSON" in r for r in results) and not any("cut off" in r for r in results)
+    ev = [e for e in events if e["type"] == "tool_call_parse_error"]
+    assert len(ev) == 1 and ev[0]["cut_by_cap"] is False
+    stored = [tc["function"]["arguments"] for m in client.calls[1] for tc in (m.get("tool_calls") or [])]
+    assert stored and all(isinstance(json.loads(a), dict) for a in stored)
