@@ -325,6 +325,32 @@ DeepSeek's UP on the same harness
   by hand. Commands, what the restart does, and the offline reinstall from the
   pacman cache: [INSTALL.md](INSTALL.md#gpu-in-docker-the-nvidia-container-toolkit).
 
+**Open — Parity reruns on harness11 (Max, 2026-12-06):**
+
+harness11 (era `064802424e313053`, [evals/CHANGELOG.md](../evals/CHANGELOG.md))
+makes a tool call cut off by the output cap a model turn. The board now holds
+rows from harness8, 9, 10 and, from here on, 11. For a like-for-like
+comparison between all models, each model's row has to be run again on
+harness11 with one arm. Proposed arm: T2's switches (what the 5090 rows and
+DS-T2 / HY4-T2 already share), one seed, plus a seed-1 repeat for the two
+models we care most about.
+
+| Priority | Row to rerun | Model, host | Why |
+|---|---|---|---|
+| 1 | Q4-T2 (or the build the follow-up arms pick) | Qwen4-35B-A3B, 5090, llama.cpp | 7 units looped and were rerun; the row is 54 raw by the campaign rule and 52 read strictly |
+| 1 | Q38U-T2 | Qwen3.8 27B Uncensored MTP, 5090, llama.cpp | 7 units looped, 3 stayed lost and count as fails |
+| 2 | INK-T2-SC117 | Inkling 2 Mini SC117 (the rig's default), 5090, Basalt | no loops (Basalt accepted the raw text), but it is the rig's default and must sit in the same era as its challengers |
+| 2 | DS-T2 | DeepSeek-V4.1-Flash (the Spark default), Spark pair, TensorFold | the board's #1 and the yardstick every row is read against |
+| 3 | INK-T2-STOCK | Inkling 2 Mini stock, 5090, Basalt | the 5090's best SCORE; the rollback |
+| 3 | HY4-T2 | Hy4-flash, Spark pair, vLLM | #2 on the board |
+| 3 | GLM-UP | GLM-5.3-Flash, Spark pair, TensorFold | #3; its best row is arm UP on harness10, so either rerun UP or add a T2 row |
+| 4 | Q38U-L0 | Qwen3.8, the bare baseline | 4 units lost to the loop; only if a bare baseline is still wanted |
+
+- Not needed for parity: replicates and ablations (DS-Ts1, DS-T3, DS-U*, INK-T2-S1, INK-UP8K, INK-T3, HY4-C, GLM-L0 to GLM-E). They explain their own model's arms and are read inside their era.
+- The four Qwen4 follow-up arms (Q4_T2_s1, Q4Q5_T2, Q4Q5S_T2, Q4Q8_T2) were launched on harness9 before this landed and are left to finish there: they are read against Q4-T2, which is harness9.
+- Cost: about 5 rig hours for each 5090 row at one stream; about 2 to 6 hours of the Spark pair for each Spark row at four streams. The Spark rows need Max's go, since the pair was to be left alone.
+- The rig rows also need the 30 GB VRAM rule (measure the peak before the run).
+
 **Open — Qwen4-35B-A3B on the 5090 (2026-12-06):**
 
 - [x] **v5 row Q4-T2, 2026-12-06: 53/71 scored (54 raw), SCORE 75.8, #6 on the board.** OrcaRouter's abliterated

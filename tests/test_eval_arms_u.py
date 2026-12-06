@@ -419,9 +419,11 @@ def test_agent_switches_key_and_pin_the_harness10_switches():
         assert f'"{k}": ' in src.split("agent_env_pin = {")[1].split("}")[0], k
 
 
-def test_the_harness_is_harness10():
+def test_the_harness_is_harness11():
+    # harness10 brought the U switches; harness11 (2026-12-06) made a tool call cut by the cap a model
+    # turn (agents/runner.py; run_eval's fingerprint did not move).
     line = (ROOT / "evals" / "HARNESS_VERSION").read_text().strip().splitlines()[-1]
-    assert line.split()[0] == "harness10"
+    assert line.split() == ["harness11", "cd729e38ca1e3030"]
 
 
 def test_the_u_arms():

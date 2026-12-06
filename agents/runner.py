@@ -542,6 +542,40 @@ def _retry_after_s(exc: Exception) -> float | None:
         wait = _RATE_LIMIT_DEFAULT_S
     return min(max(wait, 0.5), 60.0)
 _TRUNCATED_KEEP_CHARS = 2000   # head of a capped turn kept in the history
+_BAD_ARGS_KEEP_CHARS = 400     # head of a tool call's unparseable arguments kept in the history
+
+
+def _history_tool_args(raw) -> str:
+    """The arguments string of an assistant tool call AS STORED IN THE HISTORY.
+
+    A call whose arguments are not a JSON object (most often: the reply hit the
+    output cap in the middle of the call) is answered with an error turn, but
+    until harness11 the raw text stayed in the history. A server that renders
+    the history through a chat template parses every past call's arguments
+    (llama-server: HTTP 500 "Failed to parse tool call arguments as JSON"), so
+    EVERY later request of the run failed, the runner resent it every 5 s to
+    the turn limit, and the unit was recorded as a server error though the
+    fault was the model's own reply (Q38U-L0, Q38U-T2, Q4-T2: 4 to 7 units a
+    run). The history now holds a valid object that says what was received."""
+    text = raw if isinstance(raw, str) else ""
+    try:
+        if isinstance(json.loads(text), dict):
+            return text
+    except (ValueError, RecursionError):
+        pass
+    return json.dumps({"_unparsed_arguments": text[:_BAD_ARGS_KEEP_CHARS],
+                       "_received_chars": len(text)})
+
+
+def _cut_call_error(fn_name: str, raw: str, max_tokens: int) -> str:
+    """The tool result for a call the output cap cut off: what happened, that
+    nothing ran, and how to get the call through next time."""
+    return (f"Error: your {fn_name} call was cut off by the {max_tokens:,}-token output cap "
+            f"before its arguments were complete ({len(raw):,} characters arrived). "
+            f"Nothing was executed. Reasoning and the call share that cap: make the call "
+            f"again with little or no thinking before it, and if the arguments are long "
+            f"(a whole file), send a shorter first part now and extend it with further "
+            f"calls (edit_file, or write_file again once the first part is in place).")
 
 # ---------------------------------------------------------------------------
 # A thinking turn cut off by the cap (2026-11-17, docs/HARNESS_NOTES.md
@@ -2047,7 +2081,9 @@ def run_agent(
                 {
                     "id": tc.id,
                     "type": "function",
-                    "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                    # harness11: never the raw text of unparseable arguments
+                    "function": {"name": tc.function.name,
+                                 "arguments": _history_tool_args(tc.function.arguments)},
                 }
                 for tc in message.tool_calls
             ]
@@ -2148,10 +2184,20 @@ def run_agent(
                 # WRONG thing — the #1 local-model tool-call failure mode.
                 # Teach the actual failure: the JSON error + the raw text.
                 fn_args = {}
-                raw = (tc.function.arguments or "")[:300]
-                parse_err = (f"Error: tool arguments were not valid JSON "
-                             f"({e}). Raw arguments received: {raw!r}. "
-                             f"Re-issue the call with valid JSON.")
+                raw_all = tc.function.arguments or ""
+                raw = raw_all[:300]
+                # harness11: a call the output cap cut off is the model's own
+                # turn, answered as such (it used to end every later request
+                # in a server error: _history_tool_args). Counted, not an
+                # API error.
+                log_event({"type": "tool_call_parse_error", "iteration": iteration,
+                           "tool": fn_name, "chars": len(raw_all), "cut_by_cap": truncated})
+                if truncated:
+                    parse_err = _cut_call_error(fn_name, raw_all, max_tokens)
+                else:
+                    parse_err = (f"Error: tool arguments were not valid JSON "
+                                 f"({e}). Raw arguments received: {raw!r}. "
+                                 f"Re-issue the call with valid JSON.")
 
             handler = TOOL_HANDLERS.get(fn_name)
             call_ok = False  # the handler ran and returned (no error turn)
