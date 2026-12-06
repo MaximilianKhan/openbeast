@@ -2,7 +2,7 @@
 
 ## v5.0, harness11: a tool call cut off by the output cap is a model turn (2026-12-06) — era roll
 
-**Era `9bcd5aa6030836d1` → `064802424e313053`, harness10 → harness11
+**Era `9bcd5aa6030836d1` → `f6f53e9a3829b1fd`, harness10 → harness11
 (fingerprint unchanged, `cd729e38ca1e3030`: run_eval's agent-shaping code did
 not change; `agents/runner.py` did).** Max's decision, 2026-12-06, after the
 audit of Q4-T2: fix the cut-off tool call in the runner now, and treat these
