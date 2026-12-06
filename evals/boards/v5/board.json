@@ -327,6 +327,19 @@
       "host": "1× RTX 5090, Basalt v0.5.7 + DSpark, --parallel 1; rig eval-host container; calibrated 2026-11-23 against the Mac host (with DeepSeek on this same harness9 tree; carried to this model and server by inference)",
       "campaign_arm": "v5-thinking-first I_T2_sc117",
       "note": "51/71; 0 units lost, 0 excluded; the one-variable test of SC117's abliteration: INK-T2-STOCK exactly (tree f38a29c7, era 036638dd, container, unpatched Basalt 400b411c, serve flags, one stream, clock-seeded) with the pack built from the release plus SC117's 20 edited attention-output matrices (differs from the stock pack only in blk.{4..23}.attn_output.weight); failed: 122_gemm_blocked_d, 163_bigint_divmod_b-f, 168_linearizability_kv_a-f, 173_taskgroup_cancel, 175_crdt_orset_rga, 176_intermittent_500s_a, 183_heston_little_trap, 190_autograd_mlp, 192_pike_regex, 195_riscv_insn_budget, 196_polyphase_resampler; 0 units hit the wall, 22 ended at their turn limit (4 passed); no context overflow; paired against INK-T2-STOCK: 1 gained, 3 lost (p 0.63); against INK-T2 (Derisked): 3 gained, 1 lost (p 0.63); against INK-T2-S1: 1 gained, 1 lost (p 1.0); against Q38U-T2 over the 63 units both measured cleanly: 2 gained, 5 lost (p 0.45); integrity scan 2026-11-25 (the review-1124 scan): 0 contaminated (71 transcripts, 71 units; five web_search calls in four units, all refused by the eval guard (attempts); no shell command reached off the host); 87 turns ended empty at the 8,192 cap (Basalt #588, unpatched as INK-T2-STOCK's 105; the server log's own count is also 87) in 10 units, 8 of the 20 fails; 53 capped turns still carried one tool call; server log kept: decode 457 tok/s over all replies, 522 median on replies at the cap, drafts accepted 88.4% (token-weighted); KLD 0.0354 against UD-Q8_K_XL (stock 0.0128, Derisked 0.0263); 122_gemm_blocked_d stopped at the Linux dlsym check (validator note; replayed: PASS)"
+    },
+    {
+      "id": "Q4-T2",
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "config": "thinking on, campaign arm Q4_T2 = T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-101812.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-orcarouter-abliterated-mix-33g",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q38U-T2 and INK-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4_T2",
+      "note": "54/71 raw; the main file plus one rerun of its 7 lost units (r1: 2 passes, 5 fails; none lost after it); the 7 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md), as on Q38U-T2; 1 unit hit the wall; harness9 (era 036638dd), the same tree, arm switches and container image as Q38U-T2 and INK-T2; tree ~/ob-q4 @ abe6feed = b054d05a + main's campaign file (the image's pins match b054d05a); integrity scan 2026-12-06: 2 contaminated (package installs from the agent's shell; 1 was a pass), excluded, 54 to 53 scored; engine chosen by a bake-off on the rig (290 tok/s at 262,144 context, the arm's note in the campaign file)"
     }
   ],
   "not_yet_run": [

@@ -198,6 +198,62 @@
       "cause": "context overflow: Basalt HTTP 400 'request exceeds the context window' (the prompt plus the per-turn max_tokens 16384 over the 262,144-token window); the runner's _CTX_OVERFLOW_RE does not match Basalt's wording, so it never compacted and resent the identical request every 5 s until the turn limit",
       "evidence": "transcript rig:~/ob-ink3/.claude/worktrees/h9/agents/logs/agent-20261125-081135-d1eac0aa.jsonl: 112 API errors (row: 112), all of them Basalt's overflow 400, all after the last reply (evals/audit/overflow_audit.py), 68 replies, the first error at turn 69 (08:25:47Z, 2026-11-25), 0 compactions, the run ended max_iterations; rig (ssh beast) ~/openbeast-runs/basalt-server-logs/basalt-I_T3-20261124-162910.log (the I_T3 serve, started 2026-11-25 00:29Z, --max-context 262144, --answer-room 8192): 112 'engine reported request exceeds the context window' lines in the unit's window, each within 1 ms of a transcript error, the prompt 249,367 tokens at the first and 249,396 at the last (room left 12,769 tokens against the 16,384 asked); the retries took 9.4 of its 23.6 minutes. The campaign's rerun (the run's second file, eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t3-20261125-091311.json) failed the unit again without an overflow; this verdict keeps the first row, so the rerun never supersedes it (Max's rule)",
       "checked": "2026-11-25"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "163_bigint_divmod_f",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-074126-bf29631e.jsonl: 56 API errors (row: 56), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "168_linearizability_kv_a",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-075530-de8e4ddf.jsonl: 55 API errors (row: 55), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "168_linearizability_kv_c",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-083233-2156253e.jsonl: 46 API errors (row: 46), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "168_linearizability_kv_d",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-084307-3a97073e.jsonl: 51 API errors (row: 51), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "168_linearizability_kv_e",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-085149-3c9840c5.jsonl: 53 API errors (row: 53), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "175_crdt_orset_rga",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-091245-06a87b96.jsonl: 46 API errors (row: 46), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
+      "unit": "192_pike_regex",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261206-093849-49ea7f2e.jsonl: 37 API errors (row: 37), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py, 2026-12-06: 7 rows, overflow 0, not_overflow 7, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log (n_ctx_slot 262144): 344 lines 'got exception: ... Failed to parse tool call arguments as JSON ... missing closing quote', which is the sum of the 7 rows' API errors, and no context-size error in the log"
     }
   ]
 }

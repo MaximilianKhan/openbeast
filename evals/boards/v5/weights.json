@@ -232,6 +232,28 @@
       "sampling": "server defaults (clock-seeded, as for INK-T2); thinking on (Inkling's template default); the runner's 8,192-token turn cap leaves 6,144 thinking tokens under --answer-room auto (Basalt serve/service.py:249-271)",
       "hosts": "1× RTX 5090",
       "evidence": "the rig (beast): the pack was built 2026-11-25 10:21 PST (~/openbeast-runs/sc117-2026-11-25/logs/convert-sc117.log; inputs verified: thinkingmachines/Inkling-2-Mini @ b85c3cfa, 14 of 14 files against the Hub's LFS sha256 and git blob ids, results/official-verify.txt; both SQ-20 files against their pinned sha256 and every Strata section digest), rebuilt identically twice (a second conversion; scripts/engines/inkling-sc117-pack.sh from a fresh work directory, logs/repro-script.log), compared with the stock pack section by section and tensor by tensor (logs/diff-pack.log: only blk.{4..23}.attn_output.weight and meta.checkpoint.dir differ); the file is read-only (mode 0444, mtime 10:21:24 PST) and was re-hashed at the arm's launch (10:35:42 PST, ink-I_T2_sc117-run.out) and after it (15:37 PST): 6eaa50d3…9b. INK-T2-SC117 (arm I_T2_sc117): ~/openbeast-runs/ink-I_T2_sc117-run.out shows inkling-v5.sh start sc117 --patch none at 10:44:27 PST (container dde525ea52ee), docker inspect Args = basalt serve --model /models-sc117/Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt --alias inkling-2-mini --parallel 1 --max-context 262144 --kv fp8 (no --answer-room: auto), /opt/basalt = build/basalt-tree (unpatched v0.5.7, bin/basalt 5dc8a63c), Dns [127.0.0.1] (the in-container probe failed to resolve example.com and huggingface.co, as intended), image ob-strata-env:2026-11-23; the same args read again at the arm's end (15:34:13 PST), then the stop; all 71 rows report model inkling-2-mini and 0 API errors. The server log was kept (~/openbeast-runs/basalt-server-logs/basalt-I_T2_sc117-20261125-103534.log, docker logs --timestamps from the arm container's start; also logs/basalt-serve-20261125-153413.log): 1,996 requests over the arm window, the transcripts' 1,996 turns."
+    },
+    "qwen4-35b-a3b-orcarouter-abliterated-mix-33g": {
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "label": "GGUF Mix-33G · OrcaRouter abliterated (in-file MTP head) · abliterated",
+      "repo": "orcarouter/Qwen4-35B-A3B-abliterated-GGUF",
+      "revision": "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a",
+      "revision_kind": "file-sha256",
+      "file": "Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+      "file_sha256": "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811",
+      "file_bytes": 33102024960,
+      "format": "GGUF",
+      "bpw": null,
+      "quant_detail": "Mix-33G: per-tensor mix of llama.cpp types (experts IQ4_XS / Q4_K / Q5_K, the n-gram table and token embedding IQ4_NL, dense projections Q8_0, head Q6_K); arch qwen4exp, 41 blocks (40 trunk + the nextn MTP head), 256 experts, top-8",
+      "variant": "Qwen4-35B-A3B abliterated by OrcaRouter (refusal subspace projected out of the BF16, then quantized), MTP head in the file",
+      "abliterated": true,
+      "engine": "llama.cpp (llama-server)",
+      "engine_version": "ggml-org/llama.cpp @ 1579b02545274244eb159d204218d8dfab37baf0 (v1.1.1; built on the rig with CUDA 13.5, llama-server sha256 9902587f4ae9c12841ff452e86e73a334f18183e44fe410cb4a4766036897909)",
+      "drafter": "MTP, in-checkpoint (--spec-type draft-mtp, --spec-draft-n-max 2)",
+      "kv_dtype": "f16 K and V (the default)",
+      "context": 262144,
+      "hosts": "1× RTX 5090",
+      "evidence": "the rig (beast), the launcher's own log ~/openbeast-runs/q4-Q4_T2-run.out (2026-12-05 22:26-22:27 PST, minutes before the arm's first row): sha256sum of the served file gave 3f21677a… (the value the download recorded); llama-server --version 1.1.1-dev, commit 1579b02; started by the launcher with -m <that file> -ngl 99 -c 262144 --jinja --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 18080 -np 1 --alias qwen4-35b-a3b-abliterated-mix-33g; the server log /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log says n_slots = 1, n_ctx_slot = 262144; the one process served the main pass and the rerun and was stopped by the launcher at 03:23 PST; every row reports model qwen4-35b-a3b-abliterated-mix-33g; Hub revision b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a: the rig's ~/.cache/huggingface/hub/models--orcarouter--Qwen4-35B-A3B-abliterated-GGUF/refs/main, written by the download of 2026-12-04, and the Hub API's sha on 2026-12-06 with the same LFS sha256 for the file"
     }
   }
 }

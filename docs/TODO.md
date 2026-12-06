@@ -325,6 +325,29 @@ DeepSeek's UP on the same harness
   by hand. Commands, what the restart does, and the offline reinstall from the
   pacman cache: [INSTALL.md](INSTALL.md#gpu-in-docker-the-nvidia-container-toolkit).
 
+**Open — Qwen4-35B-A3B on the 5090 (2026-12-06):**
+
+- [x] **v5 row Q4-T2, 2026-12-06: 53/71 scored (54 raw), SCORE 75.8, #6 on the board.** OrcaRouter's abliterated
+  `Mix-33G` GGUF on llama.cpp v1.1.1 with the in-file MTP head at 2 draft tokens, 262,144 context, one stream; arm
+  `Q4_T2` = T2's switches, harness9, the eval-host container of Q38U-T2 and INK-T2. Engine chosen by a bake-off on
+  the rig: 290 tok/s decode at 262K (220 with no drafter; DFlash 2 258-282; Basalt main refuses the GGUF-built
+  pack). Report: [V5_QWEN4_RTX5090-2026-12-06](reports/V5_QWEN4_RTX5090-2026-12-06.md).
+- [ ] **Next (Max, 2026-12-06): this model at the highest quality the card can house, then test it.** Max's lead,
+  pasted from a post (not verified by us, and its links were not captured): ISTA-DASLab's GSQ-RCO non-uniform GGUFs
+  of Qwen4-35B-A3B, run on a Strata fork with native IQ2/IQ3 CUDA kernels. Its claims, on one 24 GB RTX 3090:
+  `GSQ-RCO-IQ3_XXS` (14.03 GB) at 8.369 PPL against 8.538 for the 23 GB UD-Q4_K_XL; up to 1,004 tok/s single stream
+  on agentic code edits (265 prose, 298 code), 550 tok/s over 24 slots, the full 256K context with int8 KV, a 213 MiB
+  DFlash 2 drafter, every expert in VRAM; uncensoring by a runtime refusal control vector on untouched weights (so
+  not an abliterated file, and not OrcaRouter's). To do:
+  1. Find the two sources (the ISTA-DASLab GSQ-RCO repository and the Strata fork with its Hugging Face pack) and
+     read what tiers exist. With 32 GB, pick the highest-quality tier that leaves room for 262K context and a
+     drafter, not the smallest: the post optimised for 24 GB.
+  2. Review the fork before building it (Strata has no adapter here and was not adopted in November; the control
+     vector changes model behaviour at runtime, so record exactly what is on).
+  3. Measure with the bake-off script (`q4bench.py`, client side) against Q4-T2's 290 tok/s, check thinking, tool
+     calls and conformance, then run the same arm for a comparable row.
+  4. Decide with Max whether a control-vector model counts as "uncensored" for the uncensored-preferred policy.
+
 **Open — Inkling 2 Mini on the 5090 (2026-11-23; the 5090 default since 2026-11-24, the rig switch pending, below):**
 
 - [x] **DONE 2026-11-24 01:29 PST: the Inkling 2 Mini v5 run, arm `I_T2`,
