@@ -1035,6 +1035,44 @@ def test_inkling_composite_is_i_t2_and_others_keep_theirs():
     assert not C.validate_campaign(camp)
 
 
+# --- 13b2. Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF, llama.cpp): Q4_T2 ----
+#
+# T2's switches at one stream, as Q_T2 and I_T2, so its row compares with theirs.
+# served_model keeps it off the default serve.
+
+Q4 = "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)"
+
+
+def test_q4_t2_is_q_t2_on_the_qwen4_server():
+    camp = C.load_campaign(TF)
+    q4, q, t2 = C.resolve_arm(camp, "Q4_T2"), C.resolve_arm(camp, "Q_T2"), C.resolve_arm(camp, "T2")
+    assert q4 == q
+    assert q4["args"] == t2["args"] and q4["env"] == t2["env"] and q4.get("requires") == t2.get("requires")
+    spec = C.arm_spec(camp, "Q4_T2")
+    assert spec["base"] == "T2" and spec["optional"] is True
+    assert spec["jobs"] == 1 and spec["slots"] == 1
+    assert spec["model"] == Q4 and spec["served_model"] == "qwen4-35b-a3b-abliterated-mix-33g"
+    assert C.arg_value(q4["args"], "--reasoning-budget") == "8192"
+    assert C.arg_value(q4["args"], "--thinking") == "on"
+    for fact in ("3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811", "1579b02", "-c 262144",
+                 "per_layer_token_embd=CPU", "f38a29c7", "UNVERIFIED"):
+        assert fact in spec["note"], fact
+
+
+def test_qwen4_composite_is_q4_t2_and_others_keep_theirs():
+    camp = C.load_campaign(TF)
+    for name in (Q4, "Qwen4-35B-A3B abliterated"):
+        assert C.composite_for(camp, name)[0] == "Q4_T2", name
+    assert C.composite_for(camp, "Qwen4-35B-A3B")[0] == "T"        # the stock model is not this row
+    assert C.composite_for(camp, Q38)[0] == "Q_T2"
+    assert C.composite_for(camp, INK)[0] == "I_T2"
+    assert C.composite_for(camp, DS)[0] == "T2"
+    assert "Q4_T2" not in C.run_order(camp)
+    assert C.served_model_mismatch(camp, ["Q4_T2"], "inkling-2-mini")
+    assert C.served_model_mismatch(camp, ["Q4_T2"], "qwen4-35b-a3b-abliterated-mix-33g") == []
+    assert not C.validate_campaign(camp)
+
+
 # --- 13c. Inkling ablations: I_T2_s1 (noise), I_T2_stock (pack control), I_UP8k (UP_8k) ----
 #
 # Queued 2026-11-23 behind I_T2 on the rig. Each changes exactly one thing
