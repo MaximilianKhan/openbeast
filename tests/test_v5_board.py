@@ -255,6 +255,9 @@ def test_committed_board_numbers():
     h11 = runs["DS-T2-H11"]
     assert (h11["passed_raw"], round(h11["score"], 1), h11["lost"], h11["excluded"], h11["overflow"]) == (61, 88.5, {}, {}, {})
     assert h11["weights_id"] == runs["DS-T2"]["weights_id"] and "harness11" in h11["config"] and "harness9" in runs["DS-T2"]["config"]
+    # Its arm label must not be "T2": v5_report keys a model's arms by that label, and the published DeepSeek
+    # ladder (tests/test_v5_report.py) reads T2 from DS-T2.
+    assert h11["campaign_arm"] == "v5-thinking-first T2_h11" and runs["DS-T2"]["campaign_arm"] == "v5-thinking-first T2"
     assert runs["GLM-C"]["passed_raw"] == 54  # 122 b/d/e excluded: contaminated (G25 scan)
     assert runs["GLM-E"]["passed_raw"] == 50  # scan clean; 122_c is a noted validator false FAIL
     assert runs["DS-T"]["passed_raw"] == 61  # scan clean (2026-11-18); first run under review 1118
