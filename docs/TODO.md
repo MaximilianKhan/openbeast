@@ -347,7 +347,7 @@ models we care most about.
 | 4 | Q38U-L0 | Qwen3.8, the bare baseline | 4 units lost to the loop; only if a bare baseline is still wanted |
 
 - Not needed for parity: replicates and ablations (DS-Ts1, DS-T3, DS-U*, INK-T2-S1, INK-UP8K, INK-T3, HY4-C, GLM-L0 to GLM-E). They explain their own model's arms and are read inside their era.
-- The four Qwen4 follow-up arms (Q4_T2_s1, Q4Q5_T2, Q4Q5S_T2, Q4Q8_T2) were launched on harness9 before this landed and are left to finish there: they are read against Q4-T2, which is harness9.
+- The four Qwen4 follow-up arms (Q4_T2_s1, Q4Q5_T2, Q4Q5S_T2, Q4Q8_T2) were launched on harness9 before this landed and are left to finish there: they are read against Q4-T2, which is harness9. Done so far (2026-12-07): **Q4-T2-S1 57/71** (the seed draw; 5 gained, 2 lost against Q4-T2's raw 54; a replicate, unranked) and **Q4Q5-T2 55/71 raw, 53 scored, SCORE 75.5** (inside the seed margin of Q4-T2). Q4Q5S_T2 is running, Q4Q8_T2 is queued. [Report §6b](reports/V5_QWEN4_RTX5090-2026-12-06.md#6b-follow-up-arms-2026-12-06-to-2026-12-07).
 - Cost: about 5 rig hours for each 5090 row at one stream; about 2 to 6 hours of the Spark pair for each Spark row at four streams. The Spark rows need Max's go, since the pair was to be left alone.
 - The rig rows also need the 30 GB VRAM rule (measure the peak before the run).
 

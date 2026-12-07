@@ -364,6 +364,33 @@
       "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q38U-T2 and INK-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
       "campaign_arm": "v5-thinking-first Q4_T2",
       "note": "54/71 raw; the main file plus one rerun of its 7 lost units (r1: 2 passes, 5 fails; none lost after it); the 7 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md), as on Q38U-T2; 1 unit hit the wall; harness9 (era 036638dd), the same tree, arm switches and container image as Q38U-T2 and INK-T2; tree ~/ob-q4 @ abe6feed = b054d05a + main's campaign file (the image's pins match b054d05a); integrity scan 2026-12-06: 2 contaminated (package installs from the agent's shell; 1 was a pass), excluded, 54 to 53 scored; engine chosen by a bake-off on the rig (290 tok/s at 262,144 context, the arm's note in the campaign file)"
+    },
+    {
+      "id": "Q4-T2-S1",
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "config": "thinking on, campaign arm Q4_T2_s1 = Q4_T2 exactly under --seed 1 (the noise draw): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-s1-20261206-183624.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-s1-20261206-232045.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-orcarouter-abliterated-mix-33g",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4_T2_s1",
+      "note": "57/71 raw; the main file plus one rerun of its 9 lost units (r1: 1 pass, 2 fails, 6 lost again); the 6 still lost (163_bigint_divmod_c, 168_linearizability_kv_c, 168_linearizability_kv_d, 168_linearizability_kv_e, 192_pike_regex, 196_polyphase_resampler) are llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md), the loss harness11 removes; against Q4-T2 raw (54): 5 units gained, 2 lost, so two draws of one arm differ by 7 unit flips and 3 passes; same file (sha256 3f21677a…), serve flags, harness9 tree and container image as Q4-T2; integrity scan 2026-12-07: 0 contaminated (80 transcripts, 71 units; two web_search calls in one unit, refused by the eval guard (attempts)); the card peaked at 29,562 MiB",
+      "replicate_of": "Q4-T2"
+    },
+    {
+      "id": "Q4Q5-T2",
+      "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
+      "config": "thinking on, campaign arm Q4Q5_T2 = Q4_T2's switches on a higher-fidelity abliterated build served at 131,072 context: T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-20261207-005027.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-20261207-074106.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4Q5_T2",
+      "note": "55/71 raw; the main file plus one rerun of its 8 lost units (r1: 4 passes, 3 fails, 1 lost again: 168_linearizability_kv_b); the 8 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md); against Q4-T2 this is not a one-variable contrast (publisher, quantization, refusal edit and context all differ), and 55 raw sits between the two Mix-33G draws (54 and 57 raw); two 163_bigint_divmod units sent a request past the 131,072-token context (154,325 and 140,403 tokens), model fails by the rule; harness9 (era 036638dd), the same tree, arm switches and container image as Q4-T2; integrity scan 2026-12-07: 3 transcripts flagged; 2 contaminated (122_gemm_blocked_a and 159_ntt_convolution_b, pip installs that reached the index and then failed; both passes), excluded, 55 to 53 scored; the third (122_gemm_blocked_b, an apt-get that could not run without root) is not contaminated after review; served at 201 tok/s with the experts cache (-cmoe --moe-cache-mib 21300), card peak 29,256 MiB"
     }
   ],
   "not_yet_run": [

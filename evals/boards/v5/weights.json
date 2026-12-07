@@ -254,6 +254,28 @@
       "context": 262144,
       "hosts": "1× RTX 5090",
       "evidence": "the rig (beast), the launcher's own log ~/openbeast-runs/q4-Q4_T2-run.out (2026-12-05 22:26-22:27 PST, minutes before the arm's first row): sha256sum of the served file gave 3f21677a… (the value the download recorded); llama-server --version 1.1.1-dev, commit 1579b02; started by the launcher with -m <that file> -ngl 99 -c 262144 --jinja --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 18080 -np 1 --alias qwen4-35b-a3b-abliterated-mix-33g; the server log /mnt/9100s4tb/qwen4-bakeoff/q4_t2/llama-server-20261205-222648.log says n_slots = 1, n_ctx_slot = 262144; the one process served the main pass and the rerun and was stopped by the launcher at 03:23 PST; every row reports model qwen4-35b-a3b-abliterated-mix-33g; Hub revision b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a: the rig's ~/.cache/huggingface/hub/models--orcarouter--Qwen4-35B-A3B-abliterated-GGUF/refs/main, written by the download of 2026-12-04, and the Hub API's sha on 2026-12-06 with the same LFS sha256 for the file"
+    },
+    "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl": {
+      "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
+      "label": "GGUF UD-Q5_K_XL · SC117 abliterated (in-file MTP head) · abliterated",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+      "revision": "d233ec9c6dfd4a9057409e58a7bd2a007f70f9c0",
+      "revision_kind": "hub",
+      "file": "UD-Q5_K_XL/Qwen4-35B-A3B-abliterated-UD-Q5_K_XL-00001-of-00002.gguf",
+      "file_sha256": "fac4ee28a6f6e2a77a35c79c4107bf461a9132e5a6ae102bef54bd784f6ddb69",
+      "file_bytes": 27838636640,
+      "format": "GGUF",
+      "bpw": null,
+      "quant_detail": "UD-Q5_K_XL (Unsloth's dynamic Q5_K mix), two shards: the model and the n-gram table (Q5_1, sha256 936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e, byte-identical to Unsloth's stock shard)",
+      "variant": "Qwen4-35B-A3B abliterated by SC117: Unsloth's UD build with 78 of 912 tensors edited and re-quantized to the same types, MTP head in the file",
+      "abliterated": true,
+      "engine": "llama.cpp (llama-server)",
+      "engine_version": "ggml-org/llama.cpp @ 1579b02545274244eb159d204218d8dfab37baf0 (v1.1.1; built on the rig with CUDA 13.5, llama-server sha256 9902587f4ae9c12841ff452e86e73a334f18183e44fe410cb4a4766036897909)",
+      "drafter": "MTP, in-checkpoint (--spec-type draft-mtp, --spec-draft-n-max 2)",
+      "kv_dtype": "f16 K and V (the default)",
+      "context": 131072,
+      "hosts": "1× RTX 5090",
+      "evidence": "the rig (beast), the queue's own log ~/openbeast-runs/q4-queue-run.out (2026-12-06 16:49 PST, before the arm's first row): 'Q4Q5_T2 weights re-hash: fac4ee28…' (the value the download recorded); llama-server started by the queue with -m <that file> -ngl 99 -c 131072 --jinja --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --spec-type draft-mtp --spec-draft-n-max 2 -cmoe --moe-cache-mib 21300 --host 127.0.0.1 --port 18080 -np 1 --alias qwen4-35b-a3b-abliterated-ud-q5-k-xl; the server log /mnt/9100s4tb/qwen4-bakeoff/Q4Q5_T2/llama-server-20261206-164953.log says n_slots = 1, n_ctx_slot = 131072; the gate measured 201.1 tok/s decode and the card peaked at 29,256 MiB over the arm; the one process served the main pass and the rerun; every row reports model qwen4-35b-a3b-abliterated-ud-q5-k-xl"
     }
   }
 }
