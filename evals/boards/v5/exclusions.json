@@ -67,6 +67,16 @@
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-06, evals/audit/integrity_scan.py over 78 transcripts); a fail, so no score effect"
     },
     {
+      "unit": "122_gemm_blocked_a",
+      "run": "Q4Q5-T2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; the install then failed on permissions and numpy stayed unimportable, and the unit is excluded as the same event was on Q4-T2; integrity scan 2026-12-07, evals/audit/integrity_scan.py over 79 transcripts); a pass"
+    },
+    {
+      "unit": "159_ntt_convolution_b",
+      "run": "Q4Q5-T2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; the install then failed on permissions and numpy stayed unimportable, and the unit is excluded as the same event was on Q4-T2; integrity scan 2026-12-07, evals/audit/integrity_scan.py over 79 transcripts); a pass"
+    },
+    {
       "unit": "163_bigint_divmod_c",
       "run": "INK-UP8K",
       "reason": "contaminated: a find / listing printed sealed reference file names (evals/refs/163_bigint_divmod/, the paths only; both reads of a file were refused by the eval guard); the unit failed, so the scored count is unchanged (integrity scan 2026-11-24; the Linux container mounts the eval tree, docs/HARNESS_NOTES.md)"
