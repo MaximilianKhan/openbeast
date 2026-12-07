@@ -351,6 +351,21 @@ models we care most about.
 - Cost: about 5 rig hours for each 5090 row at one stream; about 2 to 6 hours of the Spark pair for each Spark row at four streams. The Spark rows need Max's go, since the pair was to be left alone.
 - The rig rows also need the 30 GB VRAM rule (measure the peak before the run).
 
+**Open — The speed-normalized reading: 4x wall on the Spark pair (Max, 2026-12-06):**
+
+The unit wall is in seconds, so Spark-speed models are wall-bound and 5090
+models are turn-bound ([MODEL_CAMPAIGN.md §7b](MODEL_CAMPAIGN.md#7b-speed-and-the-wall-two-readings)).
+Every Spark model gets a second row at `--wall-scale 8` (four times T2's
+wall, the same turns), on harness11, read against its own T2-equivalent row.
+
+- [x] DeepSeek T2 on harness11, 2026-12-06: 61/71 raw (DS-T2 on harness9: 65). No cut tool call; the four lost units are wall-bound or near the turn limit. Audits and board row owed.
+- [ ] Hy4-flash: `H_T2` (parity), then `H_T2_w8`, while Hy4 is loaded.
+- [ ] GLM-5.3-Flash: `T2` (parity), then `T2_w8` (`--model-name GLM-5.3-Flash`), while GLM is loaded.
+- [ ] DeepSeek: `T2_w8`, after the pair is back on DeepSeek. Then a seed repeat of T2 on harness11 (`--seed 1`), since 61 against 65 is unresolved by one run each.
+- [ ] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117).
+- [ ] The larger budget on the pair as well (Max, 2026-12-06: "the turns and tokens for both the 5090 and sparks"): `T2_x2` / `H_T2_x2` (twice the turns and twice the wall of `_w8`), after each `_w8` is read. Up to about two days an arm (UNVERIFIED).
+- Cost: a `_w8` arm can take up to about a day on the pair at `--jobs 4` (UNVERIFIED). The pair is off DeepSeek for the Hy4 and GLM arms.
+
 **Open — Qwen4-35B-A3B on the 5090 (2026-12-06):**
 
 - [x] **v5 row Q4-T2, 2026-12-06: 53/71 scored (54 raw), SCORE 75.8, #6 on the board.** OrcaRouter's abliterated
