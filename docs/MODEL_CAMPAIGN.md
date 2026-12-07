@@ -576,6 +576,10 @@ below). `--dry-run` prints them for your settings.
 | UP_8k | UP | UP at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the planning lines at the better cap (UP_8k vs U_8k), and the whole stack against T2 **DeepSeek: done, 65/71 (SCORE 91.4): +2 over U_8k, a tie with T2 on passes (board row DS-UP8k)** |
 | UPA_8k | UPA | UPA at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the pack at the better cap (UPA_8k vs UP_8k) **DeepSeek: done, 62/71 (SCORE 88.0): −3 against UP_8k (board row DS-UPA8k)** |
 | H_T2 | T2 | T2 exactly, against the Hy4 server (optional, harness9) | T2's flags with `"model": "Hy4-flash (NVFP4)"`, `"served_model": "Hy4-flash-NVFP4"`; thinking at Hy4's default reasoning_effort high; only with `--only H_T2` (or a `--model-name` starting with Hy4-flash: `recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~6.1 h | T2 on a second model (read against DS-T2: a different model, weights and engine) **Hy4-flash (NVFP4): 60/71 (board row HY4-T2)** |
+| T2_w8 | T2 | T2 at four times its wall, the same turns (optional, harness11) | `--wall-scale 8` over T2's 2; only with `--only T2_w8` (GLM-5.3-Flash: add `--model-name GLM-5.3-Flash`) | 6.0 | up to about a day, UNVERIFIED | the speed-normalized reading for a model served at Spark speed ([§7b](#7b-speed-and-the-wall-two-readings)): which wall-bound units were short of time, not of ability. Read against T2 on the same harness |
+| H_T2_w8 | H_T2 | H_T2 at four times its wall, the same turns (optional, harness11) | `--wall-scale 8`; only with `--only H_T2_w8` and `--model-name 'Hy4-flash (NVFP4)'` | 4.0 | UNVERIFIED | the same reading for Hy4-flash, which is less wall-bound (3 of its 11 fails on HY4-T2) |
+| Q4_T2_x2, Q4Q5_T2_x2, I_T2_sc117_x2, Q_T2_x2 | the arm named | the base at twice the turns and twice the wall (optional, harness11) | `--turns-per-wall-s 7.5 --wall-scale 4`; the per-turn cap stays 8,192; only with `--only <arm>` and the base's `--model-name` and serve | 4.6 | up to twice the base, UNVERIFIED | the larger-budget reading for a model served at 5090 speed, whose fails end on the turn limit ([§7b](#7b-speed-and-the-wall-two-readings)) |
+| T2_x2, H_T2_x2 | T2_w8, H_T2_w8 | the speed-normalized arm at twice the turns and twice the wall (optional, harness11) | `--turns-per-wall-s 7.5 --wall-scale 16`; the per-turn cap stays 8,192 | 12.0 / 8.0 | up to about two days, UNVERIFIED | the larger-budget reading at Spark speed; run after `_w8` is read |
 | H_C | — | GLM's best (v5-harness arm C) on Hy4 (optional, harness9) | thinking on, wall-scaled turns, wall x2, every T assist off, the 16,384-token eval turn cap (no 8K cap or act nudge); only with `--only H_C`; the same harness9 tree as H_T2 | 2.3 | ~7.4 h | H_T2 vs H_C on one model and one harness isolates the T2 additions (assists + 8K cap + nudge) **Hy4-flash (NVFP4): 55/71 (board row HY4-C), 5 below H_T2** |
 | Q_T2 | T2 | T2 at one stream, against the RTX 5090 default (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Qwen3.8 27B Uncensored MTP Q5_K_M"`, `"served_model": "Qwen3.8 27B Uncensored MTP Q5"`; only with `--only Q_T2` (or a `--model-name` starting with Qwen3.8 27B Uncensored MTP); needs a harness9 tree; run from the rig's eval-host container | 2.3 | ~18 h estimated; 11.2 h for the main pass + 2.3 h for the r1 rerun | T2 on the RTX 5090 default (read against Q38U-L0, which is harness10: the pair crosses an era) **Qwen3.8 27B Uncensored MTP: 52/71 scored (54 raw), SCORE 75.6, #4 (board row Q38U-T2); 3 lost, 3 excluded; L0 → Q_T2 +11 over 61 paired units** |
 | I_T2 | T2 | Q_T2's settings against Inkling 2 Mini on Basalt (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)"`, `"served_model": "inkling-2-mini"`; Basalt v0.5.7 (`400b411c`), the Blackfrost Derisked pack converted to `.basalt` (sha256 `d2b01bcc…`), `--parallel 1 --max-context 262144 --kv fp8 --answer-room auto` (thinking capped at 6,144 of the 8,192-token turn, then closed; the close does not force an answer on Inkling, upstream #588); only with `--only I_T2` (or a `--model-name` starting with Inkling 2 Mini); harness9 tree `f38a29c7`; run from the rig's eval-host container | 2.3 | 5-12 h estimated; **4.5 h measured** | Inkling 2 Mini against Qwen3.8's Q38U-T2 (52/71) on one harness, one host, one stream **Inkling 2 Mini Derisked: 49/71 scored, SCORE 76.5, #4 (board row INK-T2); 0 lost, 0 excluded; paired with Q38U-T2: −6 over 65 units (p 0.07); Qwen3.8 stays the default** |
@@ -952,6 +956,85 @@ ADOPTED or REJECTED) and [RESULTS.md](RESULTS.md).
 - **Infra is never a verdict, a pass is always one.** That is the rule in
   run_eval's cache (a server error is not banked), in profile.py (a budget
   skip is not a failure), and in campaign.py (lost units).
+
+### 7b. Speed and the wall: two readings
+
+*Max, 2026-12-06, after the harness11 rerun of DeepSeek's T2.*
+
+A unit's wall is in **seconds**. It is the same number for a model served at
+30 tok/s and one served at 300, so it is not normalized for speed, and the
+two reference systems run into different limits. Counted on the board's own
+files (`agent_exit_code == -1` is a wall stop; `iterations == max_iter` is
+the turn limit):
+
+| Row | Host, speed per stream | Units stopped by the wall (passed) | Units at the turn limit (passed) | Fails: wall / turn limit / other |
+|---|---|---|---|---|
+| DS-T2 | Spark pair, about 30 tok/s at `--jobs 4` | 13 (7) | 0 | 6 / 0 / 0 |
+| DS-T | Spark pair | 16 (6) | 0 | 10 / 0 / 0 |
+| GLM-UP | Spark pair | 16 (1) | 0 | 15 / 0 / 0 |
+| HY4-T2 | Spark pair | 5 (2) | 16 (10) | 3 / 6 / 2 |
+| Q38U-T2 | RTX 5090, about 140 tok/s | 9 (2) | 14 (5) | 7 / 9 / 1 |
+| Q4-T2 | RTX 5090, about 275 tok/s | 1 (0) | 15 (3) | 1 / 12 / 4 |
+| INK-T2-STOCK | RTX 5090, Basalt | 0 | 21 (4) | 0 / 17 / 1 |
+| INK-T2-SC117 | RTX 5090, Basalt | 0 | 22 (4) | 0 / 18 / 2 |
+
+Every failed unit of DeepSeek and GLM ended on the wall. At about 30 tok/s a
+3,600 s unit is about 108,000 output tokens, and the largest unit of DS-T2
+wrote 112,361: the wall is the token budget. The Inkling rows never reach the
+wall; their fails end on the 60-turn limit. So a Spark row and a 5090 row do
+not fail for the same reason, and part of the gap between them is the
+hardware's speed, not the model.
+
+It also explains the spread of DeepSeek's own T2: 65/71 on harness9 and
+61/71 raw on harness11 (2026-12-06, no cut tool call in the run). The four
+units lost all sit at the wall or near the turn limit; two of them
+(173_taskgroup_cancel, 183_heston_little_trap) passed in one of ten earlier
+DeepSeek runs. A wall stop validates whatever is on disk at that second, so a
+wall-bound unit is close to a coin.
+
+**The two readings, and which arm gives which.**
+
+- **The system reading: `--wall-scale 2`** (T, T2, every board row so far).
+  What this model on this hardware finishes in the unit's time. It is the
+  right number for someone choosing a workstation, and it stays the board's
+  default reading. Speed is part of it on purpose (Q4Q8_T2 says so in its
+  note).
+- **The speed-normalized reading: `--wall-scale 8`, the same turns**
+  (`T2_w8`, `H_T2_w8`). Four times T2's wall with `--turns-per-wall-s`
+  unchanged, so the turn budget (60 at a 900 s unit) can run out before the
+  wall, as it does on the 5090. A unit that passes here and hit the wall
+  under T2 was short of time, not of ability.
+
+Rules:
+
+1. **Every model served on the Spark pair gets both rows** from 2026-12-06:
+   its T2-equivalent arm, then the same arm at `--wall-scale 8`, on one
+   harness. DeepSeek and GLM-5.3-Flash use `T2_w8`; Hy4-flash `H_T2_w8`. A
+   new Spark model gets its own `<arm>_w8` built on its T2-equivalent arm.
+2. **A `_w8` row is never ranked against a `--wall-scale 2` row** of another
+   model. It is read against its own base, on the same harness, as one
+   variable (the wall), and it is not a candidate daily config: a four-hour
+   unit is not a daily latency.
+3. **One seed is not enough at the wall.** A row with more than a few
+   wall-stopped units needs a seed repeat before a difference of four units
+   or fewer is read as anything.
+4. **The mirror for the 5090 is the turn limit**, not the wall: its fails
+   end at 60 turns. Its larger-budget arms double the turns and, so that the
+   wall does not become the new limit, the wall: `--turns-per-wall-s 7.5
+   --wall-scale 4` (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`;
+   Max, 2026-12-06). The per-turn cap is NOT doubled: on DeepSeek the 16,384
+   cap scored lower than 8,192 with the same switches (U 59, U_8k 63). I_T3
+   (180 turns at 900 s, with two other changes) was an earlier, bundled test
+   of more turns on Inkling.
+   The same doubling exists for the Spark pair on top of its
+   speed-normalized arm: `T2_x2` and `H_T2_x2` (`--turns-per-wall-s 7.5
+   --wall-scale 16`, built on `T2_w8` / `H_T2_w8`). So each platform has
+   three budgets on one harness: the base (T2), its own normalization (the
+   pair's `_w8`; the 5090 needs none), and twice that (`_x2`). Run a Spark
+   `_x2` only after its `_w8` is read: it has an eight-hour unit wall.
+5. `campaign.py report` already prints "Wall-scaled arms at the original
+   wall" (what a wall-scaled arm would have scored inside the base wall), so
+   a `_w8` report shows both readings from one run.
 
 ### 7a. The board row and its weights
 

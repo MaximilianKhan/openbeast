@@ -1073,6 +1073,56 @@ def test_qwen4_composite_is_q4_t2_and_others_keep_theirs():
     assert not C.validate_campaign(camp)
 
 
+# --- 13b2. The speed-normalized reading (2026-12-06): T2 and H_T2 at four times the wall, same turns ----
+
+def test_wall_normalized_arms_change_the_wall_and_nothing_else():
+    camp = C.load_campaign(TF)
+    for arm, base in (("T2_w8", "T2"), ("H_T2_w8", "H_T2")):
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert a["wall_scale"] == 8.0 and b["wall_scale"] == 2.0, arm
+        assert a["wall_scale"] == 4 * b["wall_scale"]
+        strip = lambda args: [x for f, v in C._arg_pairs(list(args)) if f != "--wall-scale" for x in ([f] if v is None else [f, v])]
+        assert strip(a["args"]) == strip(b["args"]) and a["env"] == b["env"], arm            # one variable: the wall
+        assert C.arg_value(a["args"], "--turns-per-wall-s") == "15"                           # turns still come from the base wall
+        spec = C.arm_spec(camp, arm)
+        assert spec["optional"] is True and spec["jobs"] == 4 and spec["slots"] == 4
+        assert arm not in C.run_order(camp)
+        assert "system reading" in spec["note"] and "SAME turns" in spec["note"]
+    assert C.arm_spec(camp, "H_T2_w8")["served_model"] == "Hy4-flash-NVFP4"
+    assert C.served_model_mismatch(camp, ["H_T2_w8"], "DeepSeek-V4.1-Flash-1017")
+    assert not C.validate_campaign(camp)
+
+
+def test_spark_larger_budget_arms_double_their_speed_normalized_base():
+    camp = C.load_campaign(TF)
+    for arm, base in (("T2_x2", "T2_w8"), ("H_T2_x2", "H_T2_w8")):
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert a["wall_scale"] == 2 * b["wall_scale"] == 16.0, arm
+        assert C.arg_value(a["args"], "--turns-per-wall-s") == "7.5" and C.arg_value(b["args"], "--turns-per-wall-s") == "15"
+        assert a["env"] == b["env"] and a["env"]["OPENBEAST_AGENT_MAX_TOKENS"] == "8192"
+        spec = C.arm_spec(camp, arm)
+        assert spec["optional"] is True and spec["jobs"] == 4 and spec["slots"] == 4 and arm not in C.run_order(camp)
+    assert C.arm_spec(camp, "H_T2_x2")["served_model"] == "Hy4-flash-NVFP4"
+    assert not C.validate_campaign(camp)
+
+
+def test_larger_budget_arms_double_the_turns_and_the_wall_and_nothing_else():
+    camp = C.load_campaign(TF)
+    for base in ("Q4_T2", "Q4Q5_T2", "I_T2_sc117", "Q_T2"):
+        arm = base + "_x2"
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert a["wall_scale"] == 2 * b["wall_scale"] == 4.0, arm
+        assert float(C.arg_value(b["args"], "--turns-per-wall-s")) == 2 * float(C.arg_value(a["args"], "--turns-per-wall-s")) == 15.0
+        strip = lambda args: [x for f, v in C._arg_pairs(list(args)) if f not in ("--wall-scale", "--turns-per-wall-s")
+                              for x in ([f] if v is None else [f, v])]
+        assert strip(a["args"]) == strip(b["args"]) and a["env"] == b["env"], arm
+        assert a["env"]["OPENBEAST_AGENT_MAX_TOKENS"] == "8192"                               # the per-turn cap is not doubled
+        sa, sb = C.arm_spec(camp, arm), C.arm_spec(camp, base)
+        assert sa["optional"] is True and sa["jobs"] == 1 and sa["slots"] == 1
+        assert sa.get("served_model") == sb.get("served_model") and arm not in C.run_order(camp)
+    assert not C.validate_campaign(camp)
+
+
 # --- 13b3. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
 
 Q4_FOLLOW = ("Q4_T2_s1", "Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2")
