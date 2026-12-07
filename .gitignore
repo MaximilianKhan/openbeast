@@ -91,3 +91,7 @@ evals/decisions/*/shadow-labelled.jsonl
 
 # beast-recipe: per-recipe run records (bench, capabilities snapshots); summarised in commits, not committed
 recipes/*/runs/
+
+# The private per-machine device guide (ssh aliases, hosts). It lives in ~/.config/openbeast/;
+# a copy dropped into a checkout must never be committed (AGENTS.md).
+DEVICES.md
