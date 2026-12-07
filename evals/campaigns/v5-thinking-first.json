@@ -97,6 +97,7 @@
      "args": ["--reasoning-budget", "8192"],
      "env": {"OPENBEAST_AGENT_MAX_TOKENS": "8192", "OPENBEAST_AGENT_ACT_NUDGE": "1"},
      "requires": {"env": ["OPENBEAST_AGENT_ACT_NUDGE", "OPENBEAST_AGENT_STATS_FILE"]}},
+    {"id": "T2_s1", "base": "T2", "label": "T2 under --seed 1 (the noise draw for T2 on harness11)", "optional": true, "jobs": 4, "slots": 4, "noise_of": "T2", "note": "Only with --only T2_s1. Max 2026-12-07. T2 exactly plus --seed 1, as T_s1 is to T. DeepSeek's T2 read 65/71 on harness9 (DS-T2) and 61/71 on harness11 (DS-T2-H11) with the harness11 change inactive, and Hy4's pair moved the same way (60 to 55), so one more draw of T2 on harness11 sizes the run-to-run margin those differences are read against. Read it against the harness11 row of the same model, not the harness9 one.", "time_x": 2.3, "args": ["--seed", "1"]},
     {"id": "T3", "base": "T2", "label": "T2 with a 4096-token thinking cap (harness9, config only)",
      "optional": true,
      "jobs": 4, "slots": 4,

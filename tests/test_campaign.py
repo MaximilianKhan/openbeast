@@ -1075,6 +1075,16 @@ def test_qwen4_composite_is_q4_t2_and_others_keep_theirs():
 
 # --- 13b2. The speed-normalized reading (2026-12-06): T2 and H_T2 at four times the wall, same turns ----
 
+def test_t2_seed_arm_is_t2_plus_a_seed():
+    camp = C.load_campaign(TF)
+    t2, s1 = C.resolve_arm(camp, "T2"), C.resolve_arm(camp, "T2_s1")
+    assert C.arg_value(s1["args"], "--seed") == "1" and C.arg_value(t2["args"], "--seed") is None
+    assert [x for x in s1["args"] if x not in ("--seed", "1")] == t2["args"] and s1["env"] == t2["env"]
+    spec = C.arm_spec(camp, "T2_s1")
+    assert spec["noise_of"] == "T2" and spec["optional"] is True and spec["jobs"] == 4 and spec["slots"] == 4
+    assert "T2_s1" not in C.run_order(camp) and not C.validate_campaign(camp)
+
+
 def test_wall_normalized_arms_change_the_wall_and_nothing_else():
     camp = C.load_campaign(TF)
     for arm, base in (("T2_w8", "T2"), ("H_T2_w8", "H_T2")):
