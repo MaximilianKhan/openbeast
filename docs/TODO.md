@@ -358,7 +358,7 @@ models are turn-bound ([MODEL_CAMPAIGN.md §7b](MODEL_CAMPAIGN.md#7b-speed-and-t
 Every Spark model gets a second row at `--wall-scale 8` (four times T2's
 wall, the same turns), on harness11, read against its own T2-equivalent row.
 
-- [x] DeepSeek T2 on harness11, 2026-12-06: 61/71 raw (DS-T2 on harness9: 65). No cut tool call; the four lost units are wall-bound or near the turn limit. Audits and board row owed.
+- [x] DeepSeek T2 on harness11, 2026-12-06: **61/71, SCORE 88.5, board row DS-T2-H11** (DS-T2 on harness9: 65). No cut tool call; the four lost units are wall-bound or marginal. Integrity scan: 0 contaminated after review; overflow audit: 0 rows. [Report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md).
 - [ ] Hy4-flash: `H_T2` (parity), then `H_T2_w8`, while Hy4 is loaded.
 - [ ] GLM-5.3-Flash: `T2` (parity), then `T2_w8` (`--model-name GLM-5.3-Flash`), while GLM is loaded.
 - [ ] DeepSeek: `T2_w8`, after the pair is back on DeepSeek. Then a seed repeat of T2 on harness11 (`--seed 1`), since 61 against 65 is unresolved by one run each.
