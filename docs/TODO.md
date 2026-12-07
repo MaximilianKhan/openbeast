@@ -363,7 +363,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [ ] Hy4-flash `H_T2_w8` (started 2026-12-07 02:11 PST), read against HY4-T2-H11.
 - [ ] A harness9-tree rerun of one Spark T2 arm on today's pair, to separate the harness from the serving side (OS and driver update of 2026-12-04, openai client 3.57.0).
 - [ ] GLM-5.3-Flash: `T2` (parity), then `T2_w8` (`--model-name GLM-5.3-Flash`), while GLM is loaded.
-- [ ] DeepSeek: `T2_w8`, after the pair is back on DeepSeek. Then a seed repeat of T2 on harness11 (`--seed 1`), since 61 against 65 is unresolved by one run each.
+- [ ] DeepSeek: `T2_w8`, after the pair is back on DeepSeek. Then a seed repeat of T2 on harness11 (arm `T2_s1`, added 2026-12-07), since 61 against 65 is unresolved by one run each. Queued from the Mac on 2026-12-07 behind GLM's two arms and the harness9-tree rerun.
 - [ ] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117).
 - [ ] The larger budget on the pair as well (Max, 2026-12-06: "the turns and tokens for both the 5090 and sparks"): `T2_x2` / `H_T2_x2` (twice the turns and twice the wall of `_w8`), after each `_w8` is read. Up to about two days an arm (UNVERIFIED).
 - Cost: a `_w8` arm can take up to about a day on the pair at `--jobs 4` (UNVERIFIED). The pair is off DeepSeek for the Hy4 and GLM arms.
