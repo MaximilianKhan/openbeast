@@ -17,6 +17,16 @@ is the live command center. Work in a clone.
 This file is auto-loaded as project-wide instructions. Read it once at the
 start of a session.
 
+**Reaching the devices (private, per machine).** How to log in to this
+install's own rig, Sparks and website host is not in this repository. If the
+file `~/.config/openbeast/DEVICES.md` exists on the machine you are running
+on, read it before you try to connect to anything: it gives the ssh aliases,
+which key file each uses and the rules for each host. Never copy its content
+(host names, addresses, users, key paths) into this repository, a pull
+request, an issue, a web page or an outside service; committed docs use
+`<tailnet>` and `<addr>`. A file of that name inside a checkout is ignored
+by git on purpose.
+
 ## Architecture in 60 seconds
 
 OpenBeast is **not** a single-box stack any more. Full picture:
