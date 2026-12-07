@@ -248,7 +248,7 @@ def test_committed_board_numbers():
     assert b["units"] == 71 and b["bases"] == 34
     assert {k: runs[k]["passed"] for k in runs} == {
         "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H11": 61, "DS-Ts1": 61, "DS-T3": 65,
-        "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51,
+        "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51,
         "GLM-UP": 56, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "Q4-T2": 53, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
@@ -263,6 +263,10 @@ def test_committed_board_numbers():
     assert runs["DS-T"]["passed_raw"] == 61  # scan clean (2026-11-18); first run under review 1118
     assert runs["DS-UP"]["passed_raw"] == 62  # main file (55 units) + resume file (16), scan clean 2026-11-21
     assert runs["HY4-T2"]["passed_raw"] == 60  # scan clean 2026-11-22; same harness9 tree as DS-T2
+    # HY4-T2-H11 (2026-12-07): H_T2 again on harness11. 8 lost, 3 gained, no cut tool call; its own arm label so
+    # that reports still read H_T2 from HY4-T2.
+    assert runs["HY4-T2-H11"]["passed_raw"] == 55 and runs["HY4-T2-H11"]["campaign_arm"] == "v5-thinking-first H_T2_h11"
+    assert runs["HY4-T2"]["campaign_arm"] == "v5-thinking-first H_T2"
     assert runs["HY4-C"]["passed_raw"] == 55  # scan clean 2026-11-22; the ablation of HY4-T2, same tree
     assert round(runs["HY4-C"]["score"], 1) == 82.2  # HY4-T2 (83.4) stays Hy4's best row
     assert runs["Q38U-L0"]["passed_raw"] == 40  # 126 (a pass), 163_e, 192 excluded: the shell reached the network
@@ -344,7 +348,7 @@ def test_committed_board_numbers():
     q4w = "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"
     assert {k: runs[k]["weights_id"] for k in runs} == {
         **{k: ds for k in runs if k.startswith("DS-")}, **{k: glm for k in runs if k.startswith("GLM-")},
-        "HY4-T2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "INK-T2": ink, "INK-T2-S1": ink,
+        "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "INK-T2": ink, "INK-T2-S1": ink,
         "INK-T2-STOCK": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc,
         "Q4-T2": q4w, "OPUS-REF": "anthropic-api-claude-opus-5-5"}
     assert [r["weights_id"] for r in b["best"]] == [ds, hy4, glm, inks, ink, q4w, insc, q38, "anthropic-api-claude-opus-5-5"]
@@ -396,7 +400,7 @@ def test_committed_board_numbers():
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0),
-        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H11": (28399916, 2637274, 0), "OPUS-REF": (0, 0, 71)}
+        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H11": (28399916, 2637274, 0), "HY4-T2-H11": (37819775, 1387436, 0), "OPUS-REF": (0, 0, 71)}
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
     assert runs["HY4-T2"]["tokens"]["per_pass"] == 825452 and runs["HY4-T2"]["tokens"]["total"] == 49527117
     assert runs["HY4-C"]["tokens"]["per_pass"] == 674753 and runs["HY4-C"]["tokens"]["total"] == 37111438

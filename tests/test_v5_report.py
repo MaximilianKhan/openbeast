@@ -157,7 +157,7 @@ def test_published_hy4_against_deepseek():
 def test_published_hy4_ablation():
     """HY4-C 55/71 against HY4-T2 60/71 on one harness9 tree: T2's bundle +5 (7 gained, 2 lost)."""
     r = v5_report.build("Hy4-flash (NVFP4)", context=(), pairs=["H_C:H_T2"])
-    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-C": (55, 82.2)}
+    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-T2-H11": (55, 82.8), "HY4-C": (55, 82.2)}
     (d,) = r["deltas"]
     assert (d["compared"], d["net"], len(d["gained"]), len(d["lost"])) == (71, 5, 7, 2)
 

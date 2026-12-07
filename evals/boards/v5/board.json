@@ -218,6 +218,18 @@
       "note": "60/71; 0 units lost; failed: 122_gemm_blocked_a, 124_rkf45, 168_linearizability_kv_b, 168_linearizability_kv_c, 168_linearizability_kv_f, 173_taskgroup_cancel, 183_heston_little_trap, 190_autograd_mlp, 192_pike_regex, 195_riscv_insn_budget, 36_black_scholes_f; same harness9 tree and Spark pair as DS-T2; integrity scan 2026-11-22: 0 contaminated (71 transcripts, 71 units)"
     },
     {
+      "id": "HY4-T2-H11",
+      "model": "Hy4-flash (NVFP4)",
+      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for HY4-T2",
+      "files": [
+        "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-20261206-210710.json"
+      ],
+      "weights_id": "hy4-flash-nvfp4-atakans",
+      "host": "DGX Spark pair, vLLM TP2 + EP, NVFP4; Mac harness host; the pair's OS and driver were updated on 2026-12-04 (driver 580.196.07)",
+      "campaign_arm": "v5-thinking-first H_T2_h11",
+      "note": "55/71; 0 units lost; harness11 (era f6f53e9a), tree 0ad85af9, where HY4-T2 is harness9 (era 036638dd): against HY4-T2, 8 units lost (158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_c, 163_bigint_divmod_e, 163_bigint_divmod_f, 168_linearizability_kv_a, 168_linearizability_kv_d, 168_linearizability_kv_e) and 3 gained (122_gemm_blocked_a, 124_rkf45, 36_black_scholes_f); no tool call was cut by the cap in this run (0 tool_call_parse_error events) and the agent switches, packs and prompt component are those of HY4-T2, so the harness11 change did not act and the difference is not attributed to it; all 8 lost units failed on a wrong answer or a crash of the finished solution, with 0 API errors; 12 units ended at the 60-turn limit, 1 passed, and 2 hit the 3600 s wall, 0 passed (HY4-T2: 16 at the turn limit, 10 passed); the run used fewer turns (1,831 against 2,103) at the same seconds and completion tokens per turn; single seed, and Hy4 has no seed-repeat row to size its run-to-run margin; integrity scan 2026-12-07: 0 contaminated (71 transcripts, 71 units; one web_search and one fetch call in two units, both refused by the eval guard (attempts)); overflow audit: 0 rows"
+    },
+    {
       "id": "Q38U-L0",
       "model": "Qwen3.8 27B Uncensored MTP",
       "config": "thinking on (reasoning budget 20480), runner defaults, the L0 profile (bare); harness10",

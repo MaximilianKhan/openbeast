@@ -359,7 +359,9 @@ Every Spark model gets a second row at `--wall-scale 8` (four times T2's
 wall, the same turns), on harness11, read against its own T2-equivalent row.
 
 - [x] DeepSeek T2 on harness11, 2026-12-06: **61/71, SCORE 88.5, board row DS-T2-H11** (DS-T2 on harness9: 65). No cut tool call; the four lost units are wall-bound or marginal. Integrity scan: 0 contaminated after review; overflow audit: 0 rows. [Report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md).
-- [ ] Hy4-flash: `H_T2` (parity), then `H_T2_w8`, while Hy4 is loaded.
+- [x] Hy4-flash `H_T2` on harness11, 2026-12-07: **55/71, SCORE 82.8, board row HY4-T2-H11** (HY4-T2 on harness9: 60). No cut tool call; 8 lost, 3 gained, all on finished solutions. Both Spark parity rows are now below their harness9 rows with the harness11 change inactive (12 lost, 3 gained in all): unresolved. [Report](reports/V5_HY4_T2_HARNESS11-2026-12-07.md).
+- [ ] Hy4-flash `H_T2_w8` (started 2026-12-07 02:11 PST), read against HY4-T2-H11.
+- [ ] A harness9-tree rerun of one Spark T2 arm on today's pair, to separate the harness from the serving side (OS and driver update of 2026-12-04, openai client 3.57.0).
 - [ ] GLM-5.3-Flash: `T2` (parity), then `T2_w8` (`--model-name GLM-5.3-Flash`), while GLM is loaded.
 - [ ] DeepSeek: `T2_w8`, after the pair is back on DeepSeek. Then a seed repeat of T2 on harness11 (`--seed 1`), since 61 against 65 is unresolved by one run each.
 - [ ] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117).
