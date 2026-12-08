@@ -343,7 +343,7 @@ models we care most about.
 | 2 | DS-T2 | DeepSeek-V4.1-Flash (the Spark default), Spark pair, TensorFold | the board's #1 and the yardstick every row is read against |
 | 3 | INK-T2-STOCK | Inkling 2 Mini stock, 5090, Basalt | the 5090's best SCORE; the rollback |
 | 3 | HY4-T2 | Hy4-flash, Spark pair, vLLM | #2 on the board |
-| 3 | GLM-UP | GLM-5.3-Flash, Spark pair, TensorFold | #3; its best row is arm UP on harness10, so either rerun UP or add a T2 row |
+| 3 | GLM-UP | GLM-5.3-Flash, Spark pair, TensorFold | #3; its best row is arm UP on harness10, so either rerun UP or add a T2 row; **done 2026-12-08: a T2 row, GLM-T2-H11 59/71, SCORE 82.8, GLM's best row and #3; no cut tool call, 0 lost, scan clean; 5 gained and 2 lost against GLM-UP** ([report addendum](reports/V5_GLM_UP-2026-11-23.md#addendum-2026-12-08-the-t2-setup-on-harness11)) |
 | 4 | Q38U-L0 | Qwen3.8, the bare baseline | 4 units lost to the loop; only if a bare baseline is still wanted |
 
 - Not needed for parity: replicates and ablations (DS-Ts1, DS-T3, DS-U*, INK-T2-S1, INK-UP8K, INK-T3, HY4-C, GLM-L0 to GLM-E). They explain their own model's arms and are read inside their era.

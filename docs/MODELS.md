@@ -280,9 +280,11 @@ It serves **DeepSeek-V4.1-Flash (Mia EXL3)** by default (served id
 (`PARALLEL=8` since the 2026-11-23 [tuning session](reports/DEEPSEEK_TUNING-2026-11-23.md); four before),
 524,288-token context of the model's 1,048,576 window, thinking on); its pack
 folder and cache id end in `-v2`. **GLM-5.3-Flash** (`GLM-5.3-Flash-EXL3`) is
-the staged alternative; its best v5 row is arm UP (2026-11-23): 56/71, SCORE
-81.9, #3, single seed, 6 units behind DeepSeek's UP on the same harness
-([report](reports/V5_GLM_UP-2026-11-23.md)). One model serves at a time, and the only supported
+the staged alternative; its best v5 row is DeepSeek's T2 setup on harness11
+(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3, single seed, 5
+units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
+units behind DeepSeek's UP on the same harness;
+[report](reports/V5_GLM_UP-2026-11-23.md)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek is
 `AGENT_PROFILE=deepseek-best` (below). Hy4-flash (NVFP4), Tencent's model in

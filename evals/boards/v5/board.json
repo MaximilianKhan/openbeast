@@ -279,6 +279,18 @@
       "note": "56/71; 0 units lost; failed: 163_bigint_divmod_a, 163_bigint_divmod_e, 163_bigint_divmod_f, 168_linearizability_kv_a-f, 173_taskgroup_cancel, 175_crdt_orset_rga, 183_heston_little_trap, 190_autograd_mlp, 192_pike_regex, 195_riscv_insn_budget; 16 units hit the wall, 1 passed; the cross-model control of DS-UP (same harness10 era 9bcd5aa6, same Spark pair, from the Mac); harness10 where GLM-C is an older era (8eaa5e5f), so the two GLM rows differ in era as well as arm; integrity scan 2026-11-23: 0 contaminated (71 transcripts, 71 units; no flagged tool call after the scan's relative-cd fix)"
     },
     {
+      "id": "GLM-T2-H11",
+      "model": "GLM-5.3-Flash",
+      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; DeepSeek's T2 setup run unchanged on GLM, its first T2 row",
+      "files": [
+        "eval-glm-5-3-flash-v5-thinking-first-t2-20261207-193814.json"
+      ],
+      "weights_id": "glm53f-mia-exl3-4bpw-tf-ablit",
+      "host": "DGX Spark pair, TensorFold, EXL3; Mac harness host; the pair's OS and driver were updated on 2026-12-04 (driver 580.196.07)",
+      "campaign_arm": "v5-thinking-first T2_h11",
+      "note": "59/71; 0 units lost; GLM has no T2 row on an earlier harness, so this is a new arm for the model and not a parity pair: it is read against GLM-UP (56, harness10, the 16K cap, a forced action turn and planning lines) and the two differ in arm and in era; against GLM-UP: 5 units gained (163_bigint_divmod_a, 163_bigint_divmod_e, 163_bigint_divmod_f, 168_linearizability_kv_e, 183_heston_little_trap) and 2 lost (126_hmac_scratch, 163_bigint_divmod_c), single seed each, and GLM has no seed-repeat row to size its run-to-run margin; harness11 (era f6f53e9a), tree 0ad85af9, the tree and switches of DS-T2-H11 and HY4-T2-H11; no tool call was cut by the cap in this run (0 tool_call_parse_error events), so the harness11 change did not act; 11 of the 12 failed units ended at the 3600 s wall and none at the turn limit; 0 API errors; 994 turns against 806 on GLM-UP; --jobs 4 --slots 4; integrity scan 2026-12-08: 0 contaminated (71 transcripts, 71 units; one curl from the shell in one unit, refused (an attempt)); overflow audit: 0 rows"
+    },
+    {
       "id": "INK-T2",
       "model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)",
       "config": "thinking on, campaign arm I_T2 = T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
