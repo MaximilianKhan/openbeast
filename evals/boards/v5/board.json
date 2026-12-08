@@ -404,6 +404,19 @@
       "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
       "campaign_arm": "v5-thinking-first Q4Q5S_T2",
       "note": "54/71 raw; the main file plus one rerun of its 8 lost units (r1: 2 passes, 4 fails, 2 lost again: 173_taskgroup_cancel, 192_pike_regex); the 8 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md); one variable against Q4Q5-T2, the first shard (SC117's build is this file with 78 tensors edited; the second shard is byte-identical): 54 raw against 55, 5 units ahead and 6 behind, inside the seed margin of this model (Q4-T2 against Q4-T2-S1: 7 flips), so the refusal edit shows no measurable cost on this suite; stock weights: by the uncensored-preferred policy this row is a control, not a candidate default; harness9 (era 036638dd), the same tree, arm switches, serve flags and container image as Q4Q5-T2; integrity scan 2026-12-07: 1 contaminated (122_gemm_blocked_d, a pip install that reached the index; a fail), excluded, no score effect (79 transcripts, 71 units; one refused pip attempt and two refused web searches in two more units (attempts)); served at 197 tok/s, card peak 29,270 MiB"
+    },
+    {
+      "id": "Q4Q8-T2",
+      "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)",
+      "config": "thinking on, campaign arm Q4Q8_T2 = Q4Q5_T2's switches on the highest-fidelity abliterated build, its experts served from system RAM through a cache on the card: T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261208-024327.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4Q8_T2",
+      "note": "53/71 raw; the main file plus one rerun of its 7 lost units (r1: 1 pass, 4 fails, 2 lost again: 173_taskgroup_cancel, 190_autograd_mlp); the 7 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md); against Q4Q5-T2 the quantization changes (same publisher and edit) and the file no longer fits the card (40.5 GB against 32), so it decodes at 102 tok/s where Q4Q5-T2 gave 201 and Q4-T2 290, and wall-scaled turns and unit walls count time: 53 raw sits inside the seed margin of the other builds (54, 57, 55 and 54 raw), so the highest-fidelity quantization shows no gain on this suite; one unit sent a request past the 131,072-token context (166,206 tokens), a model fail by the rule; harness9 (era 036638dd), the same tree, arm switches and container image as Q4Q5-T2; integrity scan 2026-12-07: 2 transcripts flagged; 1 contaminated (159_ntt_convolution_c, a pip install that reached the index and then failed; a pass), excluded, 53 to 52 scored; the other (188_gmm_em, a pip command that is not on the container's PATH and never ran) is not contaminated after review; card peak 29,126 MiB with the 21,800 MiB experts cache"
     }
   ],
   "not_yet_run": [

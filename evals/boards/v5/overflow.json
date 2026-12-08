@@ -526,6 +526,78 @@
       "verdict": "not_overflow",
       "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
       "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-160349-7c42ce21.jsonl: 4 API errors (row: 4), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 10 rows, overflow 0, not_overflow 10, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q5S_T2/llama-server-20261207-011849.log (n_ctx_slot 131072): 489 lines 'Failed to parse tool call arguments as JSON', of which these 10 rows account for 445 and one rerun unit that passed (122_gemm_blocked_c) for the other 44; no context-size error in the log"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "158_karatsuba_bytes_c",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-181346-671daf57.jsonl: 58 API errors (row: 58), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "163_bigint_divmod_d",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-193101-f0999e93.jsonl: 51 API errors (row: 51), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "163_bigint_divmod_f",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-200302-55633eb5.jsonl: 36 API errors (row: 36), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "168_linearizability_kv_b",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-211111-c69f8cbe.jsonl: 56 API errors (row: 56), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "168_linearizability_kv_d",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-215055-0a297664.jsonl: 39 API errors (row: 39), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "173_taskgroup_cancel",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261207-232104-b5ad7523.jsonl: 41 API errors (row: 41), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
+      "unit": "190_autograd_mlp",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261208-005539-947e52f5.jsonl: 54 API errors (row: 54), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261208-024327.json",
+      "unit": "173_taskgroup_cancel",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261208-041142-d3463334.jsonl: 53 API errors (row: 53), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261208-024327.json",
+      "unit": "190_autograd_mlp",
+      "label": "server_error",
+      "verdict": "not_overflow",
+      "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
+      "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261208-042521-441bbbae.jsonl: 52 API errors (row: 52), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
     }
   ]
 }
