@@ -391,6 +391,19 @@
       "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
       "campaign_arm": "v5-thinking-first Q4Q5_T2",
       "note": "55/71 raw; the main file plus one rerun of its 8 lost units (r1: 4 passes, 3 fails, 1 lost again: 168_linearizability_kv_b); the 8 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md); against Q4-T2 this is not a one-variable contrast (publisher, quantization, refusal edit and context all differ), and 55 raw sits between the two Mix-33G draws (54 and 57 raw); two 163_bigint_divmod units sent a request past the 131,072-token context (154,325 and 140,403 tokens), model fails by the rule; harness9 (era 036638dd), the same tree, arm switches and container image as Q4-T2; integrity scan 2026-12-07: 3 transcripts flagged; 2 contaminated (122_gemm_blocked_a and 159_ntt_convolution_b, pip installs that reached the index and then failed; both passes), excluded, 55 to 53 scored; the third (122_gemm_blocked_b, an apt-get that could not run without root) is not contaminated after review; served at 201 tok/s with the experts cache (-cmoe --moe-cache-mib 21300), card peak 29,256 MiB"
+    },
+    {
+      "id": "Q4Q5S-T2",
+      "model": "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)",
+      "config": "thinking on, campaign arm Q4Q5S_T2 = Q4Q5_T2 exactly on the stock file of the same quantization (the control for SC117's refusal edit): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "files": [
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-v5-thinking-first-q4q5s-t2-20261207-091923.json",
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-v5-thinking-first-q4q5s-t2-20261207-151400.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4Q5S_T2",
+      "note": "54/71 raw; the main file plus one rerun of its 8 lost units (r1: 2 passes, 4 fails, 2 lost again: 173_taskgroup_cancel, 192_pike_regex); the 8 were llama-server HTTP 500 on a truncated tool call, retried identically (docs/HARNESS_NOTES.md); one variable against Q4Q5-T2, the first shard (SC117's build is this file with 78 tensors edited; the second shard is byte-identical): 54 raw against 55, 5 units ahead and 6 behind, inside the seed margin of this model (Q4-T2 against Q4-T2-S1: 7 flips), so the refusal edit shows no measurable cost on this suite; stock weights: by the uncensored-preferred policy this row is a control, not a candidate default; harness9 (era 036638dd), the same tree, arm switches, serve flags and container image as Q4Q5-T2; integrity scan 2026-12-07: 1 contaminated (122_gemm_blocked_d, a pip install that reached the index; a fail), excluded, no score effect (79 transcripts, 71 units; one refused pip attempt and two refused web searches in two more units (attempts)); served at 197 tok/s, card peak 29,270 MiB"
     }
   ],
   "not_yet_run": [
