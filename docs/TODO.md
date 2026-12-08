@@ -337,7 +337,7 @@ models we care most about.
 
 | Priority | Row to rerun | Model, host | Why |
 |---|---|---|---|
-| 1 | Q4-T2 (or the build the follow-up arms pick) | Qwen4-35B-A3B, 5090, llama.cpp | 7 units looped and were rerun; the row is 54 raw by the campaign rule and 52 read strictly |
+| 1 | Q4-T2 (or the build the follow-up arms pick) | Qwen4-35B-A3B, 5090, llama.cpp | 7 units looped and were rerun; the row is 54 raw by the campaign rule and 52 read strictly; **done 2026-12-08: Q4-T2-H11 54/71, SCORE 78.0, 0 lost, no rerun; 8 cut calls answered as turns, 0 parse-error 500s** ([report §6c](reports/V5_QWEN4_RTX5090-2026-12-06.md)) |
 | 1 | Q38U-T2 | Qwen3.8 27B Uncensored MTP, 5090, llama.cpp | 7 units looped, 3 stayed lost and count as fails |
 | 2 | INK-T2-SC117 | Inkling 2 Mini SC117 (the rig's default), 5090, Basalt | no loops (Basalt accepted the raw text), but it is the rig's default and must sit in the same era as its challengers |
 | 2 | DS-T2 | DeepSeek-V4.1-Flash (the Spark default), Spark pair, TensorFold | the board's #1 and the yardstick every row is read against |

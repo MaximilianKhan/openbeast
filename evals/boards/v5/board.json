@@ -380,6 +380,18 @@
       "replicate_of": "Q4-T2"
     },
     {
+      "id": "Q4-T2-H11",
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "config": "thinking on, campaign arm Q4_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for Q4-T2",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261208-053106.json"
+      ],
+      "weights_id": "qwen4-35b-a3b-orcarouter-abliterated-mix-33g",
+      "host": "1× RTX 5090, llama.cpp v1.1.1 MTP, -np 1; rig eval-host container (image 8d1e28442569, as Q4-T2; the rig's OS was updated on 2026-12-04, kernel 7.3.6)",
+      "campaign_arm": "v5-thinking-first Q4_T2_h11",
+      "note": "54/71 raw in one pass; 0 units lost and no rerun, where Q4-T2 lost 7 units to llama-server HTTP 500 on a truncated tool call and needed a rerun to reach 54; harness11 (era f6f53e9a), tree fc54c246, where Q4-T2 is harness9 (era 036638dd); the harness11 change acted in this run: 8 tool calls were cut by the output cap in 7 units (tool_call_parse_error events with cut_by_cap; 2 of the 7 units passed), each was answered as a model turn, and the server log has 0 'Failed to parse tool call arguments' lines and 0 API errors on any row; against Q4-T2 raw (54): 4 units lost (122_gemm_blocked_a, 158_karatsuba_bytes_c, 163_bigint_divmod_d, 175_crdt_orset_rga) and 4 gained (163_bigint_divmod_f, 168_linearizability_kv_b, 176_intermittent_500s_a, 178_codebase_qa), and against Q4-T2-S1 (57): 5 lost, 2 gained, so the row sits inside the seed margin of this build and the change shows as removed losses and reruns, not as a pass-count gain; 21 units ended at the 60-turn limit, 7 passed, and none hit the wall; 2,148 turns against 1,765 on Q4-T2; same file (sha256 3f21677a…, re-hashed by the queue before the arm), serve flags (-c 262144) and container image as Q4-T2; single seed on this harness; integrity scan 2026-12-08: 2 contaminated (122_gemm_blocked_a and 122_gemm_blocked_d, package installs from the agent's shell that reached the index; both fails), excluded, 54 scored; one fetch call in one unit refused by the eval guard (an attempt); overflow audit: 0 rows; the card peaked at 29,560 MiB"
+    },
+    {
       "id": "Q4Q5-T2",
       "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
       "config": "thinking on, campaign arm Q4Q5_T2 = Q4_T2's switches on a higher-fidelity abliterated build served at 131,072 context: T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
