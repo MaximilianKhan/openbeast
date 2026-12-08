@@ -297,6 +297,28 @@
       "context": 131072,
       "hosts": "1× RTX 5090",
       "evidence": "the rig (beast), the queue's own log ~/openbeast-runs/q4-queue-run.out (2026-12-07 01:18 PST, before the arm's first row): 'Q4Q5S_T2 weights re-hash: 763bd7a2…'; llama-server started by the queue with the flags of Q4Q5-T2 exactly (-c 131072, -cmoe --moe-cache-mib 21300, --spec-type draft-mtp --spec-draft-n-max 2, -np 1) and --alias qwen4-35b-a3b-ud-q5-k-xl; the server log /mnt/9100s4tb/qwen4-bakeoff/Q4Q5S_T2/llama-server-20261207-011849.log says n_slots = 1, n_ctx_slot = 131072; the gate measured 197.1 tok/s decode and the card peaked at 29,270 MiB over the arm; the one process served the main pass and the rerun; the second shard (the n-gram table) is byte-identical to the one SC117's build ships (sha256 936673997e4764f0…)"
+    },
+    "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl": {
+      "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)",
+      "label": "GGUF UD-Q8_K_XL · SC117 abliterated (in-file MTP head) · abliterated",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+      "revision": "d233ec9c6dfd4a9057409e58a7bd2a007f70f9c0",
+      "revision_kind": "hub",
+      "file": "UD-Q8_K_XL/Qwen4-35B-A3B-abliterated-UD-Q8_K_XL-00001-of-00002.gguf",
+      "file_sha256": "c4ad2fd95951cf43f2e4fcddb65160b3fa7a1217caf0619fe8fe3affdcf47b0b",
+      "file_bytes": 40530169952,
+      "format": "GGUF",
+      "bpw": null,
+      "quant_detail": "UD-Q8_K_XL (Unsloth's dynamic Q8_K mix), two shards: the model and the n-gram table (Q8_0, sha256 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e); the file is larger than the card, so the experts stay in system RAM behind a cache on the card",
+      "variant": "Qwen4-35B-A3B abliterated by SC117: Unsloth's UD build with 78 of 912 tensors edited and re-quantized to the same types, MTP head in the file",
+      "abliterated": true,
+      "engine": "llama.cpp (llama-server)",
+      "engine_version": "ggml-org/llama.cpp @ 1579b02545274244eb159d204218d8dfab37baf0 (v1.1.1; built on the rig with CUDA 13.5, llama-server sha256 9902587f4ae9c12841ff452e86e73a334f18183e44fe410cb4a4766036897909)",
+      "drafter": "MTP, in-checkpoint (--spec-type draft-mtp, --spec-draft-n-max 2)",
+      "kv_dtype": "f16 K and V (the default)",
+      "context": 131072,
+      "hosts": "1× RTX 5090",
+      "evidence": "the rig (beast), the queue's own log ~/openbeast-runs/q4-queue-run.out (2026-12-07 08:50 PST, before the arm's first row): 'Q4Q8_T2 weights re-hash: c4ad2fd9…' (the value the download recorded); llama-server started by the queue with the flags of Q4Q5-T2 and -cmoe --moe-cache-mib 21800 (-c 131072, --spec-type draft-mtp --spec-draft-n-max 2, -np 1) and --alias qwen4-35b-a3b-abliterated-ud-q8-k-xl; the server log /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log says n_slots = 1, n_ctx_slot = 131072; the gate measured 101.8 tok/s decode and the card peaked at 29,126 MiB over the arm; the one process served the main pass and the rerun; every row reports model qwen4-35b-a3b-abliterated-ud-q8-k-xl"
     }
   }
 }
