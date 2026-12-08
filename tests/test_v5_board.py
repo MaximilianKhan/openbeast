@@ -249,7 +249,7 @@ def test_committed_board_numbers():
     assert {k: runs[k]["passed"] for k in runs} == {
         "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H11": 61, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51,
-        "GLM-UP": 56, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4Q5-T2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
+        "GLM-UP": 56, "GLM-T2-H11": 59, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4Q5-T2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -297,6 +297,11 @@ def test_committed_board_numbers():
     # GLM-UP: one file, 0 lost; the first scan flagged 176_a (a fixture's own tests/), fixed: 0 contaminated
     assert (runs["GLM-UP"]["passed_raw"], runs["GLM-UP"]["excluded"]) == (56, {})
     assert round(runs["GLM-UP"]["score"], 1) == 81.9
+    # GLM-T2-H11 (2026-12-08): DeepSeek's T2 on GLM, harness11; GLM's first T2 row (no parity pair), no cut tool
+    # call, 0 lost, scan clean. 5 gained and 2 lost against GLM-UP; it is GLM's best row since.
+    g = runs["GLM-T2-H11"]
+    assert (g["passed_raw"], g["excluded"], g["lost"], round(g["score"], 1)) == (59, {}, {}, 82.8)
+    assert g["campaign_arm"] == "v5-thinking-first T2_h11" and runs["GLM-UP"]["campaign_arm"] == "v5-thinking-first UP"
     # INK-T2: one file, 0 lost, scan clean; 122_d stopped at the Linux dlsym check (replayed: PASS, not adjusted)
     assert (runs["INK-T2"]["passed_raw"], runs["INK-T2"]["excluded"]) == (49, {})
     assert list(runs["INK-T2"]["validator_notes"]) == ["122_gemm_blocked_d"]
@@ -344,7 +349,7 @@ def test_committed_board_numbers():
     assert runs["Q4Q8-T2"]["passed_raw"] == 53 and sorted(runs["Q4Q8-T2"]["excluded"]) == ["159_ntt_convolution_c"]
     assert all(not r["lost"] for k, r in runs.items() if k not in ("Q38U-L0", "Q38U-T2", "Q4-T2-S1", "Q4Q5-T2", "Q4Q5S-T2", "Q4Q8-T2"))   # Q4-T2 included: its 7 were rerun
     best = {r["model"]: r["id"] for r in b["best"]}
-    assert best == {"GLM-5.3-Flash": "GLM-UP", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2", "Claude Opus 5.5": "OPUS-REF",
+    assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2", "Claude Opus 5.5": "OPUS-REF",
                     "Hy4-flash (NVFP4)": "HY4-T2", "Qwen3.8 27B Uncensored MTP": "Q38U-T2",
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK",
@@ -355,7 +360,7 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2", 94.9), ("HY4-T2", 83.4), ("GLM-UP", 81.9), ("Q4Q5S-T2", 78.8), ("INK-T2-STOCK", 78.2), ("Q4-T2-H11", 78.0),
+        ("DS-T2", 94.9), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("Q4Q5S-T2", 78.8), ("INK-T2-STOCK", 78.2), ("Q4-T2-H11", 78.0),
         ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q4Q5-T2", 75.5), ("INK-T2-SC117", 75.3), ("Q38U-T2", 75.0), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
@@ -417,7 +422,7 @@ def test_committed_board_numbers():
         "DS-T3": (38279928, 2260595, 0), "DS-U": (23588215, 2792411, 0), "DS-UP": (24624938, 2878231, 0),
         "DS-UPA": (28279120, 3264679, 0), "DS-U8k": (30429276, 2519544, 0), "DS-UP8k": (26876212, 2456141, 0),
         "DS-UPA8k": (27402927, 2520048, 0), "HY4-T2": (47921687, 1605430, 0), "HY4-C": (35144307, 1967131, 0),
-        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "GLM-UP": (17278440, 2144728, 0),
+        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0),
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0),
