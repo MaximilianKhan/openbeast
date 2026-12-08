@@ -606,3 +606,40 @@ Arms: `T2_w8`, `H_T2_w8` (campaign file, no era change: `--wall-scale` is an
 arm flag in the cache key). The mirror arms for the 5090 double the turns and the
 wall (`*_x2`), with the per-turn cap unchanged. Open: whether a token budget per unit should replace the wall in a later
 suite version.
+
+## harness11 ablation ledger: what the cut-call rule bought (2026-12-08, running)
+
+The paper's subject is the final harness, so every arm that isolates one
+harness change is logged here as it lands: the pair, the raw counts, the unit
+churn, what is established and what stays open. harness11 changes one thing:
+a tool call cut off by the output cap is answered as a model turn instead of
+ending the unit on a server error. T2 is the yardstick setup, not the settled
+best one. Same-setup reruns differ by about 4 units, so a gap inside that is
+not a result.
+
+| Model, platform | Before (harness9) | harness11, same setup | Churn | Reading |
+|---|---|---|---|---|
+| DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. |
+| Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | not yet broken down here | **OPEN.** A 5-unit drop, just past the margin, same direction as DeepSeek. No harness9 rerun is queued for Hy4; the DeepSeek diagnostic decides whether one is needed. |
+| Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
+| GLM-5.3-Flash, Spark pair | GLM-UP 56/71 (different setup) | GLM-T2-H11 59/71 | 5 gained, 2 lost | **Not a parity pair.** The setup and the harness both changed, and +3 is inside the margin. 0 cut calls. 11 of its 12 fails ended on the 3,600 s wall (13 units wall-stopped in all), so the wall, not the harness, is GLM's binding limit; `T2_w8` measures that. |
+
+What this supports so far, for the paper:
+
+- **The cut-call rule is a correctness fix, not a score lever.** Where the
+  failure it targets occurs (Qwen4 on llama.cpp: 8 calls in one arm) it
+  removes the infra loss and the units continue; the pass count does not
+  move. Where the failure does not occur (GLM: 0 cut calls) it is inert.
+- **Two Spark rows dropped and the cause is not known.** Do not write
+  "harness11 costs passes on the Sparks" until the harness9 rerun is in.
+  The competing explanations are the Spark OS and driver window of
+  2026-12-04, run-to-run spread, and the harness.
+- **Platform decides which limit binds.** Spark-served models fail on the
+  wall; 5090-served models fail on the turn limit. A harness comparison
+  across platforms confounds the two unless the `_w8` and `_x2` readings sit
+  beside it ([the wall section above](#the-wall-is-not-normalized-for-speed-2026-12-06)).
+
+Still to enter in this table as the arms end: Q4Q5_T2, I_T2_sc117,
+I_T2_stock and Q_T2 on harness11 (5090); the DeepSeek harness9 rerun;
+`T2_w8` for GLM and DeepSeek, `H_T2_w8`; DeepSeek `T2_s1` (seed spread) and
+`T2_x2`; the four `_x2` arms on the 5090.
