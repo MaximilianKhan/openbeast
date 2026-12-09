@@ -622,6 +622,8 @@ not a result.
 | DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | not yet broken down here | **OPEN.** A 5-unit drop, just past the margin, same direction as DeepSeek. No harness9 rerun is queued for Hy4; the DeepSeek diagnostic decides whether one is needed. |
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
+| Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
+| Inkling 2 Mini stock, RTX 5090, Basalt | INK-T2-STOCK 53/71 | INK-T2-STOCK-H11 52/71 raw | 2 lost, 1 gained | **Rule inert.** 0 cut calls: Basalt never returned the truncated-call error, so harness11 changes nothing for it and the pair is a plain repeat. One unit apart is the tightest repeat on the board. Confound to state: the driver libraries in the container moved from 615.78.08 to 620.73.04 between the two runs. |
 | GLM-5.3-Flash, Spark pair | GLM-UP 56/71 (different setup) | GLM-T2-H11 59/71 | 5 gained, 2 lost | **Not a parity pair.** The setup and the harness both changed, and +3 is inside the margin. 0 cut calls. 11 of its 12 fails ended on the 3,600 s wall (13 units wall-stopped in all), so the wall, not the harness, is GLM's binding limit; `T2_w8` measures that. |
 
 What this supports so far, for the paper:
@@ -630,6 +632,10 @@ What this supports so far, for the paper:
   failure it targets occurs (Qwen4 on llama.cpp: 8 calls in one arm) it
   removes the infra loss and the units continue; the pass count does not
   move. Where the failure does not occur (GLM: 0 cut calls) it is inert.
+- **Three 5090 pairs repeat within 1 unit (54/54, 55/55, 53/52); two Spark
+  pairs dropped 4 and 5.** The 5090 rows say harness11 does not cost
+  passes. That makes the harness the least likely of the three
+  explanations for the Spark drops, but it does not name the cause.
 - **Two Spark rows dropped and the cause is not known.** Do not write
   "harness11 costs passes on the Sparks" until the harness9 rerun is in.
   The competing explanations are the Spark OS and driver window of
@@ -639,7 +645,25 @@ What this supports so far, for the paper:
   across platforms confounds the two unless the `_w8` and `_x2` readings sit
   beside it ([the wall section above](#the-wall-is-not-normalized-for-speed-2026-12-06)).
 
-Still to enter in this table as the arms end: Q4Q5_T2, I_T2_sc117,
-I_T2_stock and Q_T2 on harness11 (5090); the DeepSeek harness9 rerun;
+Run notes for the methods section (2026-12-08):
+
+- **Exclusions move SCORE without a pass moving.** INK-T2-STOCK-H11 scores
+  79.1 on 52 passes where INK-T2-STOCK scored 78.2 on 53, because two
+  contaminated fails left the denominator. A paper table should carry raw
+  counts beside SCORE, and the agent shell on Linux needs a network deny so
+  that these exclusions stop occurring (5 units across the last 3 rows).
+- **A mid-run pace is not a forecast.** Q4Q5_T2 on harness11 stood at 41
+  of 44 and ended 55 of 71: the hard units sit late in the suite order.
+- **Two arms did not run, both for queue-script reasons, not model
+  reasons.** I_T2_sc117: a bench helper pinned the GPU driver version and
+  the container saw no GPU after the 2026-12-04 OS update. Q_T2: the queue
+  passed the server key under a name the serve script does not read as an
+  override. Both are requeued; neither touched a result.
+- **The Mac host slept for 13 hours (07:31 to 20:28) during GLM's `T2_w8`.**
+  Units in flight carry a wall clock that includes the sleep; they are
+  rerun before the row is built, as Hy4's 18 were.
+
+Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
+harness11 (5090, requeued); the DeepSeek harness9 rerun;
 `T2_w8` for GLM and DeepSeek, `H_T2_w8`; DeepSeek `T2_s1` (seed spread) and
 `T2_x2`; the four `_x2` arms on the 5090.
