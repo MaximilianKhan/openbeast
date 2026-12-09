@@ -624,14 +624,16 @@ not a result.
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
 | Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
 | Inkling 2 Mini stock, RTX 5090, Basalt | INK-T2-STOCK 53/71 | INK-T2-STOCK-H11 52/71 raw | 2 lost, 1 gained | **Rule inert.** 0 cut calls: Basalt never returned the truncated-call error, so harness11 changes nothing for it and the pair is a plain repeat. One unit apart is the tightest repeat on the board. Confound to state: the driver libraries in the container moved from 615.78.08 to 620.73.04 between the two runs. |
-| GLM-5.3-Flash, Spark pair | GLM-UP 56/71 (different setup) | GLM-T2-H11 59/71 | 5 gained, 2 lost | **Not a parity pair.** The setup and the harness both changed, and +3 is inside the margin. 0 cut calls. 11 of its 12 fails ended on the 3,600 s wall (13 units wall-stopped in all), so the wall, not the harness, is GLM's binding limit; `T2_w8` measures that. |
+| GLM-5.3-Flash, Spark pair | GLM-UP 56/71 (different setup) | GLM-T2-H11 59/71 | 5 gained, 2 lost | **Not a parity pair.** The setup and the harness both changed, and +3 is inside the margin. The rule did not fire (2 calls arrived as text: correction below). 11 of its 12 fails ended on the 3,600 s wall (13 units wall-stopped in all), so the wall, not the harness, is GLM's binding limit; `T2_w8` measures that. |
 
 What this supports so far, for the paper:
 
 - **The cut-call rule is a correctness fix, not a score lever.** Where the
   failure it targets occurs (Qwen4 on llama.cpp: 8 calls in one arm) it
   removes the infra loss and the units continue; the pass count does not
-  move. Where the failure does not occur (GLM: 0 cut calls) it is inert.
+  move. Where the engine does not return the error it is inert: Basalt (0
+  cut calls), and TensorFold, where cut calls do occur but arrive as text
+  (correction of 2026-12-09, below).
 - **Three 5090 pairs repeat within 1 unit (54/54, 55/55, 53/52); two Spark
   pairs dropped 4 and 5.** The 5090 rows say harness11 does not cost
   passes. That makes the harness the least likely of the three
@@ -644,6 +646,31 @@ What this supports so far, for the paper:
   wall; 5090-served models fail on the turn limit. A harness comparison
   across platforms confounds the two unless the `_w8` and `_x2` readings sit
   beside it ([the wall section above](#the-wall-is-not-normalized-for-speed-2026-12-06)).
+
+### Correction (2026-12-09): the rule is blind on TensorFold
+
+The DeepSeek and GLM parity rows were first reported with "no tool call was
+cut". That was read from `tool_call_parse_error` counts, which is the wrong
+instrument on TensorFold: it returns a call cut by the output cap as raw
+text inside the reply (`finish_reason: length`, an unterminated
+`<｜DSML｜ invoke ...>` block on DeepSeek, `<tool_call>...` on GLM), not as
+the server error llama.cpp gives. Counted from the transcripts:
+
+| Run | Engine | Calls cut, as the rule sees them | Calls that arrived as text |
+|---|---|---|---|
+| DS-T2-H11 | TensorFold | 0 | 9 in 8 units (5 passed) |
+| GLM-T2-H11 | TensorFold | 0 | 2 in 2 units (1 passed); that the cap cut them is not yet confirmed from the finish reason |
+| HY4-T2-H11 | vLLM | 0 | 0 |
+| Q4-T2-H11 | llama.cpp | 8 in 7 units | not applicable |
+
+So "the rule did not act" stands for both Spark TensorFold rows and "no
+call was cut" does not. Each of those replies got the generic capped-reply
+message ("do not repeat it"), not the cut-call message. In
+168_linearizability_kv_c on DeepSeek the cut call was the unit's only file
+write. For the paper: the cut-call rule has an engine-specific detector,
+and the parity table measures the rule only where the detector works
+(llama.cpp). A next-era fix is to recognise an open tool-call block in a
+length-stopped reply (runner.py, an era file: not changed here).
 
 ### Budget ablations (turns and wall), same harness
 
@@ -687,6 +714,84 @@ Run notes for the methods section (2026-12-08):
 - **The Mac host slept for 13 hours (07:31 to 20:28) during GLM's `T2_w8`.**
   Units in flight carry a wall clock that includes the sleep; they are
   rerun before the row is built, as Hy4's 18 were.
+
+### Failure audits: why DeepSeek and Qwen4 fail their units (2026-12-09)
+
+Max asked why each failed unit failed and what that says about the
+harness. Two read-only audits read every failed unit's transcript:
+DS-T2-H11 (10 fails, Spark pair) and Q4-T2-H11 (17 fails, RTX 5090),
+the second cross-read against Q4Q5-T2-H11 and Q4-T2-X2. The full reports
+are kept outside the repo (they quote solutions). Lines marked
+**checked** were re-counted from the transcripts after the audits; the
+rest are the audits' counts and are not yet re-derived.
+
+| | DeepSeek, Spark pair | Qwen4 Mix-33G, RTX 5090 |
+|---|---|---|
+| Fails read | 10 | 17 |
+| Binding limit | the wall: no failed unit reached the turn limit | turns: 14 of 17 used all 60, none reached the wall (longest 1,109 s of 1,800 s) |
+| Primary cause: model | 4 | 13 |
+| Primary cause: budget | 2 | 2 (the two the doubled budget passed) |
+| Primary cause: harness | 4 (see the caveat) | 1 |
+| Primary cause: task | 0 | 1 (the logged Linux `dlsym` rule) |
+| Replies that thought to the cap and made no call | 103 in the failed units, 79% of their wall (35% in passing units) | 89 of 920 turns in the failed units |
+| Act nudge followed by a tool call | 22 of 114 (19%) | the next turn capped again 56 of 82 times |
+
+Caveat on DeepSeek's four "harness" units (168_linearizability_kv a, c, e,
+f): the stall left no working file until near the wall. On harness9 the
+linearizability units that did get working time still failed 5 of 6 on
+speed, so removing the stall may convert these to model fails, not passes.
+
+What the transcripts show, by behaviour:
+
+1. **Thinking to the cap without acting is the largest single cost on
+   both models, and the act nudge does not stop it.** On DeepSeek a capped
+   turn costs about 280 s of a 3,600 s wall. This is the same behaviour on
+   two model families and two engines.
+2. **Loops the repeat guard cannot see (Qwen4).** The guard needs the
+   identical call three times in a row; a changed file name evades it.
+   183_heston_little_trap wrote test2.py to test35.py, 33 files, with the
+   same result (**checked**). In the doubled-budget run two units looped
+   for 69 and 81 consecutive turns, which is where 150 of that run's extra
+   turns went: a cause for "twice the budget, the same count".
+3. **No awareness of the turn count until the end (Qwen4).** The budget is
+   stated once at the start; the model's reasoning first mentions it at
+   turn 58 in 10 of 14 turn-limit units. Both long loops broke on the turn
+   the "3 turns left" notice appeared.
+4. **The last turns often make things worse (Qwen4).** Five units ended
+   with a worse file than an earlier one; one rewrote a compiling,
+   test-matching file on its final turn.
+5. **A correct answer that was never saved (DeepSeek).** In
+   183_heston_little_trap a correct pricer existed in a scratch script
+   with 270 s left and was never written to the graded path.
+6. **Cut calls recover, at a cost (Qwen4).** 7 of 8 were followed by a
+   smaller call, but 4 of the 5 failed units then wrote files through shell
+   heredocs, which skip the edit diagnostics. One unit's 26K-character file
+   cannot fit under the cap in one call at all.
+7. **Cut calls are invisible on TensorFold** (the correction above;
+   **checked**).
+
+Candidate arms, one switch each, ranked by how many failed units showed
+the behaviour. None is run; each needs its own row before it is believed.
+
+| # | Change | Evidence | Era file? |
+|---|---|---|---|
+| 1 | A forced-act turn after a capped reply with no call, isolated on T2 (the switch exists; it has only run bundled, and on Basalt it kept thinking) | behaviour 1, both models | no: an existing switch |
+| 2 | A stall guard keyed on repeated results, not repeated calls, with a recurring message | behaviour 2 | yes (runner) |
+| 3 | A running "turn N of M" line, and an earlier notice that the file as it stands is what gets graded | behaviours 3, 4, 5 | yes (runner) |
+| 4 | Recognise a cut call that arrives as text and send the cut-call message | behaviour 7 | yes (runner) |
+| 5 | Do not charge a turn for an empty capped reply, or run the last three turns with thinking off (first check the engine honours it) | behaviour 1 at the end of a unit | yes (runner) |
+| 6 | An append path named in the cut-call message, for files larger than one reply | behaviour 6 | yes (runner, tools) |
+| 7 | State the per-reply cap and the wall in the system prompt | behaviour 1; weakest, the same words were ignored as a nudge | yes (system prompt: Max only) |
+
+Only arm 1 can run on the current era. The rest are next-era proposals:
+they change `agents/runner.py`, `agents/tools.py` or the system prompt.
+
+Limits of these audits: one run per model, single seed; no validator was
+replayed for Qwen4 (an arm was live on the rig), so its "would have
+passed" readings are inference; two DeepSeek replays were run in a
+scratch directory. Which rule 173_taskgroup_cancel's timeout cases break,
+and whether DeepSeek's two budget units pass with more wall, are not
+determined (`T2_w8` answers the second).
 
 Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
 harness11 (5090, requeued); the DeepSeek harness9 rerun;
