@@ -51,6 +51,14 @@ otherwise the board would rank the better of two draws of one setup, a
 selection effect that a single-seed row of another model does not get. The
 run it replicates is the one that ranks (the first, pre-planned draw).
 
+BUDGET READINGS. A run that repeats another run's configuration with a
+larger per-unit budget (more wall, or more turns and wall: the `_w8` and
+`_x2` arms, docs/MODEL_CAMPAIGN.md section 7b) names that run with
+"budget_of". It is listed and scored with every run, and never chosen as the
+best row: the board ranks every model at one budget, and a row measured with
+four times the wall is read against its own base, not against another
+model's base row.
+
 SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
 entry per platform naming the run whose model, weights and agent setup that
@@ -246,6 +254,19 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
             bad.append(f"run {r['id']}: a seed replicate needs the same model and weights as {rep}")
         elif base.get("replicate_of"):
             bad.append(f"run {r['id']}: replicate_of names {rep}, itself a replicate: name the original")
+    for r in board.get("runs", []):
+        bud = r.get("budget_of")
+        if bud is None:
+            continue
+        base = ids.get(bud)
+        if r.get("replicate_of"):
+            bad.append(f"run {r['id']}: a run is a seed replicate or a budget reading, not both")
+        elif base is None or bud == r["id"]:
+            bad.append(f"run {r['id']}: budget_of {bud!r} is not another board run")
+        elif (base["model"], base.get("weights_id")) != (r["model"], r.get("weights_id")):
+            bad.append(f"run {r['id']}: a budget reading needs the same model and weights as {bud}")
+        elif base.get("replicate_of") or base.get("budget_of"):
+            bad.append(f"run {r['id']}: budget_of names {bud}, itself a replicate or a budget reading: name the base run")
     return bad
 
 
@@ -267,6 +288,8 @@ def defaults_problems(board: dict) -> list[str]:
             bad.append(f"{where}: run {rid} is a reference ledger, never a shipped default")
         elif r.get("replicate_of"):
             bad.append(f"{where}: run {rid} is a seed replicate; name the run it replicates ({r['replicate_of']})")
+        elif r.get("budget_of"):
+            bad.append(f"{where}: run {rid} is a budget reading; name its base run ({r['budget_of']})")
 
     for i, d in enumerate(board.get("defaults", [])):
         where = f"defaults[{i}]"
@@ -563,6 +586,7 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         "host": run.get("host"), "campaign_arm": run.get("campaign_arm"),
         "reference": bool(run.get("reference")), "note": run.get("note"),
         "replicate_of": run.get("replicate_of"),
+        "budget_of": run.get("budget_of"),
         "files": run["files"], "timestamp": ts, "date": ts[:10],
         "passed": sum(1 for t in scored if t["passed"]), "units": len(scored),
         "solve": solve, "lang": lang, "score": cap,
@@ -590,8 +614,8 @@ def best_per_model(results: list[dict]) -> list[dict]:
     the 2.9 bpw one."""
     best: dict = {}
     for r in results:
-        if r.get("replicate_of"):
-            continue   # a seed replicate never ranks (module docstring)
+        if r.get("replicate_of") or r.get("budget_of"):
+            continue   # a seed replicate or a budget reading never ranks (module docstring)
         key = (r["model"], r.get("weights_id"))
         cur = best.get(key)
         if cur is None or (r["score"], r["passed"], _neg_date(r)) > (
@@ -679,6 +703,8 @@ def _status(r: dict) -> str:
                     "(overflow.json)")
     if r.get("replicate_of"):
         bits.append(f"seed replicate of {r['replicate_of']}: never the ranked row")
+    if r.get("budget_of"):
+        bits.append(f"larger-budget reading of {r['budget_of']}: never the ranked row")
     return "; ".join(bits)
 
 
