@@ -1,0 +1,11 @@
+{
+  "about": "Rows the harness host itself invalidated, chosen by a time window and never by outcome (evals/v5_board.py, VOIDED ROWS). The merge drops them, so the rerun's row stands.",
+  "voided": [
+    {
+      "file": "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-w8-20261207-021124.json",
+      "run": "HY4-T2-W8",
+      "units": ["192_pike_regex", "195_riscv_insn_budget", "168_linearizability_kv_f", "117_iter_refinement", "121_quorum_kv", "124_rkf45", "126_hmac_scratch", "128_rsa", "143_uov", "146_aho_corasick", "147_persistent_bst", "153_coroutine_scheduler", "29_db_migration", "49_markov_steady_state", "107_singleflight", "109_jwt", "37_softmax_stable", "40_attention"],
+      "reason": "the harness host (a laptop) slept on battery with its lid closed on 2026-12-07 from about 07:25 to 12:47 PST; these 18 units were in flight in that window, so their wall clocks include the sleep; 15 passes and 3 fails, all rerun on 2026-12-09 (16 passes, 2 fails)"
+    }
+  ]
+}

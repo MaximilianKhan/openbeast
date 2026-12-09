@@ -620,7 +620,7 @@ not a result.
 | Model, platform | Before (harness9) | harness11, same setup | Churn | Reading |
 |---|---|---|---|---|
 | DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. |
-| Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | not yet broken down here | **OPEN.** A 5-unit drop, just past the margin, same direction as DeepSeek. No harness9 rerun is queued for Hy4; the DeepSeek diagnostic decides whether one is needed. |
+| Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | 8 lost, 3 gained | **OPEN, leaning spread.** A 5-unit drop, just past the margin, same direction as DeepSeek. The same setup with more wall (HY4-T2-W8, 2026-12-09) read 60 again while hardly using the wall, regaining the four bigint units of the 8 lost: the drop is the size of this model's run-to-run movement on the bigint and linearizability units. The DeepSeek harness9-tree rerun is still the direct test. |
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
 | Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
 | Inkling 2 Mini stock, RTX 5090, Basalt | INK-T2-STOCK 53/71 | INK-T2-STOCK-H11 52/71 raw | 2 lost, 1 gained | **Rule inert.** 0 cut calls: Basalt never returned the truncated-call error, so harness11 changes nothing for it and the pair is a plain repeat. One unit apart is the tightest repeat on the board. Confound to state: the driver libraries in the container moved from 615.78.08 to 620.73.04 between the two runs. |
@@ -650,6 +650,7 @@ What this supports so far, for the paper:
 | Model, platform | Base (harness11) | Larger budget | Churn | Reading |
 |---|---|---|---|---|
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2-H11 54/71 raw | Q4-T2-X2 (twice the turns and wall) 54/71 raw | 5 lost, 5 gained | **Budget is used but does not move the count.** 22 units took more turns than T2 allows, 9 passed; 5 of the base run's 14 turn-limit fails passed. The same number of units fell the other way with budget to spare or exhausted (3 of the 5 ran all 120 turns and failed where the base passed within 60). Cost: 2.1 times the prompt tokens. On this model the 60-turn limit binds on a handful of units, an effect the size of seed spread. |
+| Hy4-flash (NVFP4), Spark pair | HY4-T2-H11 55/71 | HY4-T2-W8 (four times the wall, same turns) 60/71 | 2 lost, 7 gained | **+5, and most of it is not the wall.** Only 3 units ran past the base wall (2 passed) and only 2 base fails had ended at the wall (1 passed here, inside the base wall). So 2 of the 7 gains used the extra wall. All 11 fails ended at the turn limit. 4 units that failed at the turn limit in the base passed at the same limit here: a redraw. The count lands on HY4-T2's 60 (harness9); the four bigint gains are 4 of the 8 units the parity row lost, the three linearizability gains failed in both earlier rows. Hy4 is turn-bound on the pair; its three readings of one setup are 60, 55, 60. Cost: 1.18 times the prompt tokens. |
 
 Budget rows carry `budget_of` on the board: listed and scored, never ranked,
 so a model's rank is always read at the shared budget.
@@ -668,6 +669,21 @@ Run notes for the methods section (2026-12-08):
   the container saw no GPU after the 2026-12-04 OS update. Q_T2: the queue
   passed the server key under a name the serve script does not read as an
   override. Both are requeued; neither touched a result.
+- **A host outage voids rows by time window, not by outcome.** The board
+  never lets a rerun replace a real verdict. The one recorded exception is
+  `evals/boards/v5/voided.json` (2026-12-09): rows in flight while the
+  harness host slept, passes and fails alike, give way to their rerun.
+  Hy4's 18 voided rows held 15 passes; the rerun gave 16. For the methods
+  section: the harness host must not be a laptop on battery, and a unit's
+  wall clock should be measured on a monotonic clock that excludes host
+  suspend.
+- **The Spark queue lost two launches on 2026-12-09, for setup reasons.**
+  The harness9-tree DeepSeek rerun was refused by the preflight (the eval
+  environment had been rebuilt from the harness11 lock), and DeepSeek
+  `T2_w8` was refused because its campaign state was created at an earlier
+  commit of the tree. Both are requeued; the harness9 rerun now runs
+  harness9 code in today's environment, which must be stated beside its
+  number.
 - **The Mac host slept for 13 hours (07:31 to 20:28) during GLM's `T2_w8`.**
   Units in flight carry a wall clock that includes the sleep; they are
   rerun before the row is built, as Hy4's 18 were.
