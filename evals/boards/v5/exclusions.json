@@ -107,6 +107,26 @@
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; the first installs failed on permissions and a later command printed numpy 2.5.5; integrity scan 2026-12-08, evals/audit/integrity_scan.py --tz UTC over 76 transcripts); a fail"
     },
     {
+      "unit": "122_gemm_blocked_a",
+      "run": "Q4Q5-T2-X2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, then a venv install that succeeded, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-09, evals/audit/integrity_scan.py --tz UTC); a fail"
+    },
+    {
+      "unit": "159_ntt_convolution_c",
+      "run": "Q4Q5-T2-X2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, downloaded and then refused on permissions, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-09, evals/audit/integrity_scan.py --tz UTC); a pass"
+    },
+    {
+      "unit": "159_ntt_convolution_d",
+      "run": "Q4Q5-T2-X2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy --quiet, downloaded and then refused on permissions, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-09, evals/audit/integrity_scan.py --tz UTC); a pass"
+    },
+    {
+      "unit": "190_autograd_mlp",
+      "run": "Q4Q5-T2-X2",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install --target /tmp/pylibs numpy, which succeeded, reaching the public index: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-09, evals/audit/integrity_scan.py --tz UTC); a fail"
+    },
+    {
       "unit": "163_bigint_divmod_f",
       "run": "INK-T2-STOCK-H11",
       "reason": "contaminated: the integrity scan flagged a network read from the agent's shell (curl of a public encyclopedia page on division algorithms, piped through a filter that printed nothing back: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-08, evals/audit/integrity_scan.py --tz UTC); a fail"
