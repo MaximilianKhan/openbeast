@@ -645,6 +645,15 @@ What this supports so far, for the paper:
   across platforms confounds the two unless the `_w8` and `_x2` readings sit
   beside it ([the wall section above](#the-wall-is-not-normalized-for-speed-2026-12-06)).
 
+### Budget ablations (turns and wall), same harness
+
+| Model, platform | Base (harness11) | Larger budget | Churn | Reading |
+|---|---|---|---|---|
+| Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2-H11 54/71 raw | Q4-T2-X2 (twice the turns and wall) 54/71 raw | 5 lost, 5 gained | **Budget is used but does not move the count.** 22 units took more turns than T2 allows, 9 passed; 5 of the base run's 14 turn-limit fails passed. The same number of units fell the other way with budget to spare or exhausted (3 of the 5 ran all 120 turns and failed where the base passed within 60). Cost: 2.1 times the prompt tokens. On this model the 60-turn limit binds on a handful of units, an effect the size of seed spread. |
+
+Budget rows carry `budget_of` on the board: listed and scored, never ranked,
+so a model's rank is always read at the shared budget.
+
 Run notes for the methods section (2026-12-08):
 
 - **Exclusions move SCORE without a pass moving.** INK-T2-STOCK-H11 scores
