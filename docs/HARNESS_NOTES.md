@@ -619,7 +619,7 @@ not a result.
 
 | Model, platform | Before (harness9) | harness11, same setup | Churn | Reading |
 |---|---|---|---|---|
-| DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. |
+| DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. **Seed repeat 2026-12-09: DS-T2-H11-S1 63/71** (4 gained, 2 lost against DS-T2-H11; 1 gained, 3 lost against DS-T2). Three readings of the setup: 65, 61, 63, with 59 units passing in all three. Two draws on harness11 differ by 6 flips, and 3 of the 4 units the parity row lost passed here, so the drop is the size of the spread. Leaning spread; the harness9 rerun still decides. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | 8 lost, 3 gained | **OPEN, leaning spread.** A 5-unit drop, just past the margin, same direction as DeepSeek. The same setup with more wall (HY4-T2-W8, 2026-12-09) read 60 again while hardly using the wall, regaining the four bigint units of the 8 lost: the drop is the size of this model's run-to-run movement on the bigint and linearizability units. The DeepSeek harness9-tree rerun is still the direct test. |
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
 | Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
@@ -796,7 +796,7 @@ determined (`T2_w8` answers the second).
 
 Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
 harness11 (5090, requeued); the DeepSeek harness9 rerun;
-`T2_w8` for GLM and DeepSeek, `H_T2_w8`; DeepSeek `T2_s1` (seed spread) and
-`T2_x2`; of the four `_x2` arms on the 5090, `Q4_T2_x2` and `Q4Q5_T2_x2`
+`T2_w8` for GLM and DeepSeek; DeepSeek `T2_x2` (running since 2026-12-09;
+`T2_s1` is entered above as DS-T2-H11-S1); of the four `_x2` arms on the 5090, `Q4_T2_x2` and `Q4Q5_T2_x2`
 are entered above and `I_T2_sc117_x2` (running since 2026-12-09) and
 `Q_T2_x2` remain.

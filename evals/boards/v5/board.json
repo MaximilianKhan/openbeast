@@ -108,6 +108,19 @@
       "note": "61/71; 0 units lost; harness11 (era f6f53e9a), tree a89b67b2, where DS-T2 is harness9 (era 036638dd): against DS-T2, 4 units lost (168_linearizability_kv_e, 173_taskgroup_cancel, 183_heston_little_trap, 190_autograd_mlp) and none gained; the harness11 rule did not act in this run (0 tool_call_parse_error events), so the difference is not attributed to it; corrected 2026-12-09: tool calls WERE cut by the cap, 9 in 8 units (5 of them passed), but TensorFold returns a cut call as text in the reply, which the rule does not recognise, so each got the generic capped-reply message; 11 units hit the 3600 s wall, 2 passed (DS-T2: 13, 7 passed), and every one of the 10 fails ended on the wall or after a finished attempt, none on the turn limit (docs/MODEL_CAMPAIGN.md 7b); single seed, and DS-T and DS-Ts1 are both 61; integrity scan 2026-12-06: 1 transcript flagged (36_black_scholes_d, a pip install that pip itself refused before any download: nothing was installed), 0 contaminated after review; overflow audit: 0 rows; served by the same image and pack as DS-T2 (spark-1 journal: 'Ready: tensorfold-dsv41:exl3-tp2-8a98ae503d85, ... @ 04c13f12' on the start of 2026-12-04 10:54 PST, stopped 2026-12-06 20:27 after the run)"
     },
     {
+      "id": "DS-T2-H11-S1",
+      "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
+      "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
+      "config": "seed-noise arm T2_s1: campaign arm T2 exactly under --seed 1, on harness11; the noise draw for DS-T2-H11",
+      "files": [
+        "eval-deepseek-v4-1-flash-v5-thinking-first-t2-s1-20261209-034423.json"
+      ],
+      "campaign_arm": "v5-thinking-first T2_s1",
+      "host": "DGX Spark pair, TensorFold, Mia EXL3 (2.9 bpw); Mac harness host; the pair's OS and driver were updated on 2026-12-04 (driver 580.196.07)",
+      "replicate_of": "DS-T2-H11",
+      "note": "seed-noise replicate of DS-T2-H11: 63/71 against 61; 0 units lost; harness11 (era f6f53e9a), tree 5d64c0a6, every request seeded 1 where DS-T2-H11 is unseeded; against DS-T2-H11: 4 units gained (168_linearizability_kv_d, 168_linearizability_kv_e, 173_taskgroup_cancel, 190_autograd_mlp) and 2 lost (178_codebase_qa, 195_riscv_insn_budget), so two draws of one arm on one harness differ by 6 unit flips and 2 passes; against DS-T2 (harness9, 65): 1 gained (168_linearizability_kv_d) and 3 lost (178_codebase_qa, 183_heston_little_trap, 195_riscv_insn_budget); the three readings of this setup are 65, 61 and 63, and 59 units passed in all three; 13 units hit the 3600 s wall and 6 of them passed (DS-T2-H11: 11, 2 passed); 7 of the 8 fails ended on the wall and 178_codebase_qa ended on a finished attempt with one of twelve answers wrong; 3 units ended at their turn limit, all passes; 1,504 turns against 1,302 and 34.9M prompt tokens against 28.4M; 0 tool_call_parse_error events, and 9 tool calls cut by the cap arrived as text in the reply in 9 units (8 of them passed; 168_linearizability_kv_b failed), which the harness11 rule does not recognise on TensorFold; no row has an API error; the harness host ran on battery from 07:29 to 07:37 PST during the run and did not sleep (pmset log), so no unit is voided; never the ranked row (replicate_of); integrity scan 2026-12-09: 0 contaminated (71 transcripts, 71 units); overflow audit: 0 rows"
+    },
+    {
       "id": "DS-Ts1",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
