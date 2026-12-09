@@ -28,7 +28,7 @@ same harness host; a different harness era and a different day.
 | Units at the turn limit | 0 | 0 |
 | Output tokens, all units | 2,636,448 | 2,637,274 |
 | Mean unit time | 1,243 s | 1,210 s |
-| Tool calls cut by the cap (`tool_call_parse_error`) | not logged on harness9 | 0 |
+| Tool calls cut by the cap (`tool_call_parse_error`) | not logged on harness9 | 0 events; 9 cut calls arrived as text (correction below) |
 
 Four units passed on DS-T2 and failed here; none went the other way
 (exact McNemar on 0 against 4: p = 0.125).
@@ -46,6 +46,14 @@ is, not a same-setup repeat.)
 
 ## Reading
 
+- **Correction, 2026-12-09.** Tool calls were cut by the cap in this run: 9
+  in 8 units (158_karatsuba_bytes_d and _e, 163_bigint_divmod_b and _e,
+  168_linearizability_kv_b and _c, 175_crdt_orset_rga, 192_pike_regex; 5 of
+  the 8 passed). TensorFold returns a cut call as raw text in the reply
+  (`finish_reason: length`), not as the error harness11 looks for, so the
+  rule never fired and each got the generic capped-reply message. The
+  sentence below stands only as "the rule did not act"
+  (docs/HARNESS_NOTES.md, failure audits of 2026-12-09).
 - **harness11 did not act.** No tool call was cut by the cap in this run, so
   the one thing harness11 changes never happened. The difference between the
   two rows is not attributed to the harness.
