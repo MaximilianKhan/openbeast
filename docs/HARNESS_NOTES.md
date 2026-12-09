@@ -677,6 +677,7 @@ length-stopped reply (runner.py, an era file: not changed here).
 | Model, platform | Base (harness11) | Larger budget | Churn | Reading |
 |---|---|---|---|---|
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2-H11 54/71 raw | Q4-T2-X2 (twice the turns and wall) 54/71 raw | 5 lost, 5 gained | **Budget is used but does not move the count.** 22 units took more turns than T2 allows, 9 passed; 5 of the base run's 14 turn-limit fails passed. The same number of units fell the other way with budget to spare or exhausted (3 of the 5 ran all 120 turns and failed where the base passed within 60). Cost: 2.1 times the prompt tokens. On this model the 60-turn limit binds on a handful of units, an effect the size of seed spread. |
+| Qwen4-35B-A3B SC117 Q5, RTX 5090 | Q4Q5-T2-H11 55/71 raw | Q4Q5-T2-X2 (twice the turns and wall) 55/71 raw | 4 lost, 4 gained | **Budget is used and converts nothing.** 17 units took more turns than T2 allows and 5 passed, all 5 units the base run had already passed. 0 of the base run's 8 turn-limit fails passed; both base wall fails failed again. The 4 gains all ended inside the base turn limit and wall, so they are a redraw; the 4 losses all stopped on their own with budget to spare. Of the 16 fails, 4 ended at the doubled turn limit, 4 at the doubled wall (three `168_linearizability_kv` units and `183_heston_little_trap`), 8 on their own. Cost: 2.05 times the prompt tokens. Second 5090 reading with the same answer as Mix-33G: on Qwen4 the count does not follow the budget. The row's SCORE (81.0 against 76.7) is an exclusion effect, 4 contaminated units against 1, and is not ranked. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2-H11 55/71 | HY4-T2-W8 (four times the wall, same turns) 60/71 | 2 lost, 7 gained | **+5, and most of it is not the wall.** Only 3 units ran past the base wall (2 passed) and only 2 base fails had ended at the wall (1 passed here, inside the base wall). So 2 of the 7 gains used the extra wall. All 11 fails ended at the turn limit. 4 units that failed at the turn limit in the base passed at the same limit here: a redraw. The count lands on HY4-T2's 60 (harness9); the four bigint gains are 4 of the 8 units the parity row lost, the three linearizability gains failed in both earlier rows. Hy4 is turn-bound on the pair; its three readings of one setup are 60, 55, 60. Cost: 1.18 times the prompt tokens. |
 
 Budget rows carry `budget_of` on the board: listed and scored, never ranked,
@@ -796,4 +797,6 @@ determined (`T2_w8` answers the second).
 Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
 harness11 (5090, requeued); the DeepSeek harness9 rerun;
 `T2_w8` for GLM and DeepSeek, `H_T2_w8`; DeepSeek `T2_s1` (seed spread) and
-`T2_x2`; the four `_x2` arms on the 5090.
+`T2_x2`; of the four `_x2` arms on the 5090, `Q4_T2_x2` and `Q4Q5_T2_x2`
+are entered above and `I_T2_sc117_x2` (running since 2026-12-09) and
+`Q_T2_x2` remain.
