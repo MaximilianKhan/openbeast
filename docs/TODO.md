@@ -337,11 +337,12 @@ models we care most about.
 
 | Priority | Row to rerun | Model, host | Why |
 |---|---|---|---|
+| 1 | Q4Q5-T2 | Qwen4-35B-A3B SC117 Q5 build, 5090, llama.cpp | 8 units looped and were rerun; **done 2026-12-08: Q4Q5-T2-H11 55/71 raw (the same count), SCORE 76.7, 0 lost, no rerun; 5 cut calls answered as turns** ([report §6d](reports/V5_QWEN4_RTX5090-2026-12-06.md)) |
 | 1 | Q4-T2 (or the build the follow-up arms pick) | Qwen4-35B-A3B, 5090, llama.cpp | 7 units looped and were rerun; the row is 54 raw by the campaign rule and 52 read strictly; **done 2026-12-08: Q4-T2-H11 54/71, SCORE 78.0, 0 lost, no rerun; 8 cut calls answered as turns, 0 parse-error 500s** ([report §6c](reports/V5_QWEN4_RTX5090-2026-12-06.md)) |
-| 1 | Q38U-T2 | Qwen3.8 27B Uncensored MTP, 5090, llama.cpp | 7 units looped, 3 stayed lost and count as fails |
-| 2 | INK-T2-SC117 | Inkling 2 Mini SC117 (the rig's default), 5090, Basalt | no loops (Basalt accepted the raw text), but it is the rig's default and must sit in the same era as its challengers |
+| 1 | Q38U-T2 | Qwen3.8 27B Uncensored MTP, 5090, llama.cpp | 7 units looped, 3 stayed lost and count as fails; **did not run 2026-12-08** (the queue passed the key as `LLAMA_API_KEY`, but `scripts/lib/conf.sh` takes the override from `OPENBEAST_API_KEY`, so the server kept the conf key and answered 401); requeued behind the larger-budget arms |
+| 2 | INK-T2-SC117 | Inkling 2 Mini SC117 (the rig's default), 5090, Basalt | no loops (Basalt accepted the raw text), but it is the rig's default and must sit in the same era as its challengers; **did not run 2026-12-08** (the bench GPU helper pinned driver 615.78.08 and the rig has run 620.73.04 since 2026-12-04, so the container saw no GPU; helper corrected); requeued behind the larger-budget arms |
 | 2 | DS-T2 | DeepSeek-V4.1-Flash (the Spark default), Spark pair, TensorFold | the board's #1 and the yardstick every row is read against |
-| 3 | INK-T2-STOCK | Inkling 2 Mini stock, 5090, Basalt | the 5090's best SCORE; the rollback |
+| 3 | INK-T2-STOCK | Inkling 2 Mini stock, 5090, Basalt | the 5090's best SCORE; the rollback; **done 2026-12-08: INK-T2-STOCK-H11 52/71 raw (53 before), SCORE 79.1 over 69 scored, 0 cut calls, 0 lost; 2 lost and 1 gained; two contaminated fails excluded** ([ledger](HARNESS_NOTES.md#harness11-ablation-ledger-what-the-cut-call-rule-bought-2026-12-08-running)) |
 | 3 | HY4-T2 | Hy4-flash, Spark pair, vLLM | #2 on the board |
 | 3 | GLM-UP | GLM-5.3-Flash, Spark pair, TensorFold | #3; its best row is arm UP on harness10, so either rerun UP or add a T2 row; **done 2026-12-08: a T2 row, GLM-T2-H11 59/71, SCORE 82.8, GLM's best row and #3; no cut tool call, 0 lost, scan clean; 5 gained and 2 lost against GLM-UP** ([report addendum](reports/V5_GLM_UP-2026-11-23.md#addendum-2026-12-08-the-t2-setup-on-harness11)) |
 | 4 | Q38U-L0 | Qwen3.8, the bare baseline | 4 units lost to the loop; only if a bare baseline is still wanted |

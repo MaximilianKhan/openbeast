@@ -115,7 +115,10 @@ engines measured for it (Strata, llama.cpp, vLLM, Basalt):
 [reports/STRATA_INKLING_5090-2026-11-23.md](reports/STRATA_INKLING_5090-2026-11-23.md).
 **Ablations (2026-11-24, report §10):** on **Basalt's stock pack** (no
 behavioural edit, `jesdga/Inkling-2-Mini-Basalt` @ `c2afac3a`) the same arm
-passed **53/71 (SCORE 78.2, row INK-T2-STOCK, the top RTX 5090 row)**, +4
+passed **53/71 (SCORE 78.2, row INK-T2-STOCK)**; its harness 11 rerun on
+2026-12-08 passed 52/71 raw (SCORE 79.1 over 69 scored, row
+INK-T2-STOCK-H11, the top RTX 5090 row; the SCORE rose with one pass fewer because
+two contaminated fails left the denominator). The first run was +4
 and +2 against the two Derisked draws and level with the default (−2 over
 63 clean units, p 0.69), single seed, with about half the empty capped
 turns (105). A seed repeat of the Derisked arm (INK-T2-S1, 51/71) flipped 2
