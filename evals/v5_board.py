@@ -33,6 +33,15 @@ stale, or a row's own text shows an overflow its verdict does not
 (overflow_problems). evals/audit/overflow_audit.py reads the transcripts and
 proposes the entries.
 
+VOIDED ROWS (2026-12-09). A repair run never re-rolls a real verdict, with one
+recorded exception: rows the harness host itself invalidated. When the host
+slept or lost power mid-run, every unit in flight has a wall clock that includes
+the outage, pass or fail alike. evals/boards/v5/voided.json names those rows
+({file, units, reason}), chosen by the time window and never by outcome; the
+merge drops them, so the rerun's row stands, and a voided unit with no rerun is
+lost. --check fails on an entry naming a file or unit the board does not have,
+or a unit no later file of the run reran (voided_problems).
+
 SCORE is the v5 capability (evals/README.md "Scoring (v5)"):
 0.75 x SOLVE + 0.25 x LANG, LANG over multi-language bases only, computed by
 scoring.compute_solve_breadth on rows enriched from the suite manifest.
@@ -126,6 +135,7 @@ EXCLUSIONS_FILE = os.path.join(BOARD_DIR, "exclusions.json")
 # Context overflow verdicts for the server_error rows of every committed result
 # file (module docstring, CONTEXT OVERFLOW IS A MODEL LOSS).
 OVERFLOW_FILE = os.path.join(BOARD_DIR, "overflow.json")
+VOIDED_FILE = os.path.join(BOARD_DIR, "voided.json")
 DIAGNOSTICS_DIR = os.path.join(BOARD_DIR, "diagnostics")
 OVERFLOW_REASON = "context_overflow"
 OVERFLOW_VERDICTS = ("overflow", "not_overflow", "undetermined")
@@ -370,6 +380,45 @@ def load_overflow(path: str = OVERFLOW_FILE) -> list[dict]:
         return json.load(f).get("audit") or []
 
 
+def load_voided(path: str = VOIDED_FILE) -> list[dict]:
+    """voided.json's "voided": [{file, units, reason}]; an absent file voids nothing."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get("voided") or []
+
+
+def voided_units(voided: list[dict] | None, file: str) -> set:
+    """Units of one result file (by basename) that the host invalidated."""
+    base = os.path.basename(file)
+    return {u for e in voided or [] if e.get("file") == base for u in e.get("units") or []}
+
+
+def voided_problems(board: dict, voided: list[dict], base_dir: str = BOARD_DIR) -> list[str]:
+    """Why voided.json does not fit the committed files ([] = fine)."""
+    problems = []
+    owner = {f: r for r in board["runs"] for f in r["files"]}
+    for e in voided:
+        name = e.get("file")
+        if name not in owner:
+            problems.append(f"voided.json names {name}, a file of no board run")
+            continue
+        if not (e.get("reason") or "").strip() or not e.get("units"):
+            problems.append(f"voided.json {name}: an entry needs units and a reason")
+            continue
+        files = owner[name]["files"]
+        rows = campaign.load_rows(os.path.join(base_dir, name))[1]
+        later = set()
+        for f in files[files.index(name) + 1:]:
+            later |= set(campaign.load_rows(os.path.join(base_dir, f))[1])
+        for u in e["units"]:
+            if u not in rows:
+                problems.append(f"voided.json {name} {u}: the file has no such row")
+            elif u not in later:
+                problems.append(f"voided.json {name} {u}: no later file of {owner[name]['id']} reran it")
+    return problems
+
+
 def overflow_verdicts(audit: list[dict] | None, file: str) -> dict:
     """{unit: entry} of the ledger's "overflow" verdicts for one result file (by basename)."""
     base = os.path.basename(file)
@@ -463,19 +512,25 @@ def overflow_problems(board: dict, audit: list[dict], base_dir: str = BOARD_DIR)
     return bad
 
 
-def merge_runs(paths: list[str], overflow: list[dict] | None = None) -> tuple[dict, dict]:
+def merge_runs(paths: list[str], overflow: list[dict] | None = None,
+               voided: list[dict] | None = None) -> tuple[dict, dict]:
     """(header of the first file, {unit: row}) over a main run and its repair
     runs: a later row replaces an earlier one only if the earlier is an
     infrastructure row (or the unit was missing). Each file's ledger-confirmed
     overflows are relabelled first (reclassify_overflows): a model fail, which
     no repair row supersedes. overflow None reads the committed ledger
-    (every caller agrees: the board, v5_report.py, ablation.py); [] applies none."""
+    (every caller agrees: the board, v5_report.py, ablation.py); [] applies none.
+    Rows the host invalidated (voided.json, read the same way) are dropped before
+    the merge, so their rerun stands."""
     overflow = load_overflow() if overflow is None else overflow
+    voided = load_voided() if voided is None else voided
     header: dict = {}
     merged: dict = {}
     for p in paths:
         h, rows = campaign.load_rows(p)
         rows = reclassify_overflows(rows, p, overflow)
+        gone = voided_units(voided, p)
+        rows = {u: r for u, r in rows.items() if u not in gone}
         header = header or h
         for uid, r in rows.items():
             old = merged.get(uid)
@@ -1005,7 +1060,7 @@ def main() -> int:
         a.write = True
 
     b = build()
-    unaudited = overflow_problems(load_board(), load_overflow())
+    unaudited = overflow_problems(load_board(), load_overflow()) + voided_problems(load_board(), load_voided())
     for p in unaudited:
         print(f"  OVERFLOW {p}", file=sys.stderr)
     if a.check:

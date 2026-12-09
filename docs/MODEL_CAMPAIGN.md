@@ -714,7 +714,14 @@ wall: `--wall-scale 3` at `--jobs 2`.
   a row labelled `context_overflow` is a counted fail and never rerun; a
   pre-rule `server_error` that was an overflow is still rerun by the chain,
   and the board ignores that rerun once `overflow.json` records the verdict
-  (§ adding a run, step 4). `rerun_lost.rounds` (1) reruns them at once
+  (§ adding a run, step 4). A host outage is the one case where real
+  verdicts are rerun (2026-12-09): if the harness host slept or lost power
+  mid-arm, rerun every unit that was in flight, passes included
+  (`rerun-lost --units ... --force-units`), and name those rows in
+  `evals/boards/v5/voided.json` (`file`, `units`, `reason`), chosen by the
+  time window and never by outcome; the board then reads the rerun's row,
+  and `v5_board.py --check` fails on a voided unit that has no rerun.
+  `rerun_lost.rounds` (1) reruns them at once
   through a sub-manifest (`evals/suites/_lost-*.json`, untracked, coverage
   floor relaxed to zero, the same `suite` field). If more than
   `max_lost_fraction` (5%) are still lost, the chain stops: fix the cause,
