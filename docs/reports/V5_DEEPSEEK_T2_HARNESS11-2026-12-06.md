@@ -72,6 +72,40 @@ is, not a same-setup repeat.)
   Arms `T2_w8` (four times the wall) and a `--seed 1` repeat of T2 on
   harness11 are queued to resolve it.
 
+## The seed repeat (2026-12-09)
+
+DS-T2-H11-S1 is the same arm on harness 11 with every request seeded 1 (arm label `T2_s1`, tree
+`5d64c0a6`). The board lists it as a replicate of DS-T2-H11 (`replicate_of`): scored, never ranked.
+
+| Row | Harness | Passed | Hit the 3,600 s wall (passed) | Turns | Prompt tokens |
+|---|---|---|---|---|---|
+| DS-T2 | 9 | 65/71 | 13 (7) | 1,365 | 28.1M |
+| DS-T2-H11 | 11 | 61/71 | 11 (2) | 1,302 | 28.4M |
+| DS-T2-H11-S1 | 11, seed 1 | 63/71 | 13 (6) | 1,504 | 34.9M |
+
+- **63 against 61.** 4 units gained (`168_linearizability_kv_d`, `168_linearizability_kv_e`,
+  `173_taskgroup_cancel`, `190_autograd_mlp`) and 2 lost (`178_codebase_qa`,
+  `195_riscv_insn_budget`): 6 unit flips between two draws of one arm on one harness.
+- **Against DS-T2 (65):** 1 gained (`168_linearizability_kv_d`) and 3 lost (`178_codebase_qa`,
+  `183_heston_little_trap`, `195_riscv_insn_budget`).
+- **Three readings of one setup: 65, 61, 63.** 59 units passed in all three. The 12 that failed at
+  least once are the six `168_linearizability_kv` units, `173_taskgroup_cancel`, `178_codebase_qa`,
+  `183_heston_little_trap`, `190_autograd_mlp`, `192_pike_regex` and `195_riscv_insn_budget`. Five
+  failed every time (`168_linearizability_kv_a`, `_b`, `_c`, `_f`, `192_pike_regex`).
+- **What it says about the 4-unit drop.** Two draws on harness 11 differ by 2 passes and 6 flips, and
+  three of the four units DS-T2-H11 lost against DS-T2 passed here. The drop from 65 to 61 is the
+  size of this spread. It is not yet closed: the harness 9 tree rerun is still queued, and one seed
+  pair is a small sample.
+- **Where it fails is unchanged.** 7 of the 8 fails ended on the wall; `178_codebase_qa` ended on a
+  finished attempt with one of twelve answers wrong. 3 units ended at their turn limit and all three
+  passed. 6 of the 13 units that hit the wall passed, against 2 of 11 in DS-T2-H11.
+- **Cut calls.** 0 `tool_call_parse_error` events, as before. 9 tool calls cut by the cap arrived as
+  text in the reply, in 9 units (8 passed; `168_linearizability_kv_b` failed): the same blind spot
+  as in DS-T2-H11.
+- **Host.** The harness host ran on battery from 07:29 to 07:37 PST during the run. Its power log
+  shows no sleep, so no unit is voided.
+- **Integrity.** 71 transcripts, 0 flagged; overflow audit 0 rows; no API error on any row.
+
 ## Integrity
 
 - `evals/audit/integrity_scan.py`, 71 transcripts: one flagged,
@@ -84,4 +118,5 @@ is, not a same-setup repeat.)
 ## Files
 
 - `evals/boards/v5/eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261206-142340.json`
+- `evals/boards/v5/eval-deepseek-v4-1-flash-v5-thinking-first-t2-s1-20261209-034423.json` (the seed repeat)
 - Transcripts: the Mac's `h11` worktree, `agents/logs/agent-20261206-*.jsonl` (not committed).
