@@ -637,3 +637,66 @@ python3 evals/ablation.py --force "$M"/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5
 # §2: the pack, offline (inputs as named in the script's header)
 scripts/engines/inkling-sc117-pack.sh OFFICIAL_DIR OFFICIAL_SQ20 SC117_SQ20 BASALT_TREE WORK_DIR OUT_DIR STOCK_PACK
 ```
+
+## 12. Addendum 2026-12-09: the same arm on harness11, and at twice the budget
+
+Two more rows for this pack, both on harness11 (era f6f53e9a), both with the
+same pack (sha256 `6eaa50d3…`, re-hashed by the queue), the unpatched Basalt
+v0.5.7 tree, the serve flags and the container image of `INK-T2-SC117`, one
+stream, a single seed each. The rig's OS update of 2026-12-04 (kernel 7.3.6,
+driver 620.73.04) sits between the 2026-11-25 run and these two.
+
+| Row | Arm | Turn limits | Wall at 60 turns | Raw | SCORE | Turns | Prompt tokens | Card peak |
+|---|---|---|---|---|---|---|---|---|
+| INK-T2-SC117 (harness9) | I_T2_sc117 | 40 / 60 / 100 | 1,800 s | 51/71 | 75.3 | not recomputed | 62.0M | not recorded |
+| INK-T2-SC117-H11 | I_T2_sc117, harness11 | 40 / 60 / 100 | 1,800 s | 51/71 | 76.8 | 1,989 | 71.5M | 24,336 MiB |
+| INK-T2-SC117-X2 | I_T2_sc117_x2 | 80 / 120 / 200 | 3,600 s | 52/71 | 79.1 | 3,330 | 159.8M | 24,350 MiB |
+
+**The parity row (INK-T2-SC117-H11).** 51 again. Against the harness9 row:
+1 unit lost (`122_gemm_blocked_e`) and 1 gained (`196_polyphase_resampler`).
+The harness11 rule (a tool call cut off by the output cap is answered as a
+model turn) did not act: no `tool_call_parse_error` event in any of the 71
+transcripts, 0 parse errors in the server log, 0 API errors on any row, as on
+the stock pack (`INK-T2-STOCK-H11`). So the pair is a plain repeat of one
+setup, and the SC117 pack's count is the same on both harness versions. SCORE
+moves from 75.3 to 76.8 on the same count because the two flipped units sit
+in different base tasks. 22 units ended at their turn limit (4 passed); none
+hit the wall (the longest took 1,545 s of 1,800). Integrity scan 2026-12-09:
+0 contaminated; web_search calls in three units were refused by the eval
+guard. Overflow audit: 0 rows. The board ranks this row for the pack (the
+harness11 rerun of the same setup).
+
+**The budget row (INK-T2-SC117-X2).** Twice the turns and twice the wall,
+the per-turn cap unchanged at 8,192. 52, one more than the base: 1 gained
+(`175_crdt_orset_rga`, which passed at its doubled turn limit) and none
+lost. The budget was used: 23 units took more turns than the base limit
+allows and 5 of them passed, 4 of those passes units the base run had
+already passed. Of the 18 units the base run failed at its turn limit, 1
+passed. 21 units ended at the doubled turn limit (5 passed) and 2 hit the
+doubled wall (`168_linearizability_kv_a` and `_e`, both fails). All six
+`168_linearizability_kv` units and five of the six `163_bigint_divmod` units
+fail in both rows. Cost: 3,330 turns against 1,989 and 159.8M prompt tokens
+against 71.5M, 2.2 times the prompt tokens for one more pass. One unit is
+inside the spread of two draws (the parity pair above moved by one each way),
+so the reading is the same as on the two Qwen4 builds: on the 5090 the count
+does not follow the budget. The row carries `budget_of` and is listed, never
+ranked.
+
+**Two context overflows, counted as fails.** At 200 and 120 turns two units
+grew the prompt to the window: `176_intermittent_500s_a` (256,782 tokens)
+and `192_pike_regex` (259,062), each plus the 8,192 `max_tokens` over
+262,144. Basalt answers that with a 400 the runner does not recognise on any
+harness version so far (its overflow pattern does not match Basalt's wording, the gap
+first seen on `INK-T3`), so the runner never compacted and resent the
+request until the turn limit, 97 and 82 times. Under the 2026-11-25 rule an
+overflow is a model loss: both rows are counted fails with entries in
+`overflow.json`. The campaign had labelled them `server_error` and reran
+them; the rerun (the row's second file) failed `176_intermittent_500s_a`
+without an overflow and overflowed `192_pike_regex` again, and supersedes
+nothing. Both units also fail in the base run, without an overflow, so the
+overflows cost no pass. A longer budget makes this runner gap reachable on a
+262K window at an 8,192 cap; the fix (match Basalt's wording, then compact)
+is in an era file and waits for the next era.
+
+Not measured for these two rows: the empty turns at the 8,192 cap (Basalt
+#588), counted for the harness9 row in §7.

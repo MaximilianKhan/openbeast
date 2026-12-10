@@ -598,6 +598,33 @@
       "verdict": "not_overflow",
       "cause": "truncated tool call: llama-server HTTP 500 'Failed to parse tool call arguments as JSON' after a reply cut at the per-request output cap, resent identically until the turn limit",
       "evidence": "transcript rig:~/ob-q4/.claude/worktrees/h9/agents/logs/agent-20261208-042521-441bbbae.jsonl: 52 API errors (row: 52), all of them the tool-call JSON parse 500, in one final streak (evals/audit/overflow_audit.py --tz UTC, 2026-12-07: 9 rows, overflow 0, not_overflow 9, undetermined 0); rig (ssh beast) /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log (n_ctx_slot 131072): 469 lines 'Failed to parse tool call arguments as JSON', of which these 9 rows account for 440; the log's one context-size error (a request of 166,206 tokens against 131,072) is in a unit that is not among these rows"
+    },
+    {
+      "file": "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261209-173951.json",
+      "unit": "176_intermittent_500s_a",
+      "label": "server_error",
+      "verdict": "overflow",
+      "cause": "context overflow: Basalt HTTP 400 'request exceeds the context window' (the prompt plus the per-turn max_tokens 8192 over the 262,144-token window); the runner's _CTX_OVERFLOW_RE does not match Basalt's wording, so it never compacted and resent the request every 5 s until the turn limit",
+      "evidence": "transcript rig:~/ob-x2/agents/logs/agent-20261209-230252-e2cd4a1f.jsonl: 97 API errors (row: 97), all of them Basalt's overflow 400, one final streak (evals/audit/overflow_audit.py), 0 compactions, the run ended at its 200-turn limit; rig (ssh beast) /mnt/9100s4tb/x2-budget/I_T2_sc117_x2/basalt-20261209-093938.log (the I_T2_sc117_x2 serve, one log for the run and its rerun; 224 'engine reported request exceeds the context window' lines in all, 97 + 82 + 45): 97 of them in the unit's window (23:xxZ, 2026-12-09), the prompt 256,782 tokens at the first and 256,811 at the last. The campaign's rerun (the run's second file, eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261210-003949.json) failed the unit again without an overflow (a hidden test, 0 API errors); this verdict keeps the first row, so the rerun never supersedes it (Max's rule)",
+      "checked": "2026-12-09"
+    },
+    {
+      "file": "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261209-173951.json",
+      "unit": "192_pike_regex",
+      "label": "server_error",
+      "verdict": "overflow",
+      "cause": "context overflow: Basalt HTTP 400 'request exceeds the context window' (the prompt plus the per-turn max_tokens 8192 over the 262,144-token window); the runner's _CTX_OVERFLOW_RE does not match Basalt's wording, so it never compacted and resent the request every 5 s until the turn limit",
+      "evidence": "transcript rig:~/ob-x2/agents/logs/agent-20261210-000349-c092fd23.jsonl: 82 API errors (row: 82), all of them Basalt's overflow 400, one final streak (evals/audit/overflow_audit.py), 0 compactions, the run ended at its 120-turn limit; rig (ssh beast) /mnt/9100s4tb/x2-budget/I_T2_sc117_x2/basalt-20261209-093938.log (the I_T2_sc117_x2 serve, one log for the run and its rerun; 224 'engine reported request exceeds the context window' lines in all, 97 + 82 + 45): 82 of them in the unit's window (00:xxZ, 2026-12-10), the prompt 259,062 tokens at the first and 259,091 at the last. The campaign's rerun overflowed again (the next entry); this verdict keeps the first row (Max's rule)",
+      "checked": "2026-12-09"
+    },
+    {
+      "file": "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261210-003949.json",
+      "unit": "192_pike_regex",
+      "label": "server_error",
+      "verdict": "overflow",
+      "cause": "context overflow: Basalt HTTP 400 'request exceeds the context window' (the prompt plus the per-turn max_tokens 8192 over the 262,144-token window); the runner's _CTX_OVERFLOW_RE does not match Basalt's wording, so it never compacted and resent the request every 5 s until the turn limit",
+      "evidence": "transcript rig:~/ob-x2/agents/logs/agent-20261210-004412-93e7491e.jsonl: 45 API errors (row: 45), all of them Basalt's overflow 400, one final streak (evals/audit/overflow_audit.py), 0 compactions, the run ended at its 120-turn limit; rig (ssh beast) /mnt/9100s4tb/x2-budget/I_T2_sc117_x2/basalt-20261209-093938.log (the I_T2_sc117_x2 serve, one log for the run and its rerun; 224 'engine reported request exceeds the context window' lines in all, 97 + 82 + 45): 45 of them in the rerun's window (00:xx-01:02Z, 2026-12-10), the prompt 257,136 tokens at the first and 257,165 at the last. The rerun's row; the first file's row for this unit is the counted one",
+      "checked": "2026-12-09"
     }
   ]
 }

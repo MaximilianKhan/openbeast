@@ -21,7 +21,8 @@ the stock pack only in the 20 attention-output matrices SC117 edited;
 `--parallel 1 --max-context 262144 --kv fp8`, DSpark at the pack default,
 answer room auto), agent setup `AGENT_PROFILE=inkling-best`: the serve args
 and agent setup of board row `INK-T2-SC117`, **51/71 scored, SCORE 75.3**,
-2026-11-25, single seed, 0 lost, 0 excluded. Against the stock pack on the
+2026-11-25, single seed, 0 lost, 0 excluded (rerun on harness11,
+2026-12-09: `INK-T2-SC117-H11`, 51/71 again, SCORE 76.8). Against the stock pack on the
 same arm (`INK-T2-STOCK`, 53/71, SCORE 78.2): 1 gained, 3 lost, p 0.63,
 within noise, at the same speed. Max's reason: the uncensored-preferred
 policy (professionals such as legal firms and medical practices served

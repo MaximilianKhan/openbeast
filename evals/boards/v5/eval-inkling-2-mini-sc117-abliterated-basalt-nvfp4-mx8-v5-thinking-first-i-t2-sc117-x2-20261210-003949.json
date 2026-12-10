@@ -1,0 +1,175 @@
+{
+  "timestamp": "2026-12-10T00:39:50.156804",
+  "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) v5-thinking-first I_T2_sc117_x2",
+  "model_slug": "inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2",
+  "base_url": "http://127.0.0.1:8099/v1",
+  "suite_version": "v5",
+  "gpu": {},
+  "inference_engine": {
+    "name": "basalt",
+    "source": "/v1/models"
+  },
+  "server": {
+    "source": "/v1/models",
+    "reasoning_budget": "8192",
+    "reasoning_budget_source": "declared",
+    "model_id": "inkling-2-mini",
+    "engine": "basalt",
+    "served_model": "inkling-2-mini"
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.41",
+    "openai": "3.57.0",
+    "mcp": "2.3.0",
+    "openbeast_commit": "bb5349b79c57c3f2f931912a121c91a5883a4f82",
+    "openbeast_dirty": false
+  },
+  "jobs": 1,
+  "turns_per_wall_s": 7.5,
+  "wall_scale": 4.0,
+  "suite_selection": null,
+  "suite_manifest": "v5",
+  "cache_only": false,
+  "harness": {
+    "diagnostics": true,
+    "era": "f6f53e9a3829b1fd",
+    "greedy": false,
+    "agent_switches": {
+      "thinking": "on",
+      "seed": null,
+      "verify_done": true,
+      "diag_edit_hint": true,
+      "env_block": true,
+      "wall_warn": true,
+      "turn_cap": 8192,
+      "act_nudge": true
+    },
+    "thinking_source": "requested",
+    "served_model": "inkling-2-mini",
+    "agent_component": "ag-think-on-vdone-ehint-envb-wwarn-cap8192-anudge",
+    "packs": {
+      "zig": "cfdab8fa",
+      "host": "e50c9d80"
+    },
+    "packs_component": "pack1-f276fa96",
+    "pack_variant": "v3",
+    "host_pack": {
+      "system": "Linux",
+      "tokens": 56,
+      "facts": [
+        "sysconf_header"
+      ]
+    },
+    "toolchains": {
+      "zig": "0.16.0",
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "go": "go version go1.23.3 linux/amd64",
+      "gcc": "14.2.0",
+      "shellcheck": "ShellCheck - shell script analysis tool"
+    },
+    "diag_scope": [
+      "c",
+      "cpp",
+      "go",
+      "rust",
+      "shell",
+      "zig"
+    ],
+    "rb_component": "8192",
+    "env_component": "env1-2b69a1af",
+    "env": {
+      "weights": {},
+      "engine": {},
+      "serve": {},
+      "toolchains": {
+        "zig": "0.16.0",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "go": "go version go1.23.3 linux/amd64",
+        "gcc": "14.2.0",
+        "shellcheck": "ShellCheck - shell script analysis tool",
+        "python": "3.12.16"
+      }
+    },
+    "env_in_cache_key": true
+  },
+  "tasks": [
+    {
+      "id": "176_intermittent_500s_a",
+      "name": "Intermittent 500s in a 25-file service, diagnose from logs [python]",
+      "difficulty": "hard",
+      "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) v5-thinking-first I_T2_sc117_x2",
+      "passed": false,
+      "elapsed_seconds": 261.5,
+      "agent_exit_code": 0,
+      "validation_output": "FAIL: hidden test H02",
+      "tokens_prompt": 24077563,
+      "tokens_completion": 75264,
+      "tokens_total": 24152827,
+      "iterations": 200,
+      "max_iter": 200,
+      "compactions": 0,
+      "api_errors": 0,
+      "reasoning_turns": 13,
+      "response_models": {
+        "inkling-2-mini": 200
+      },
+      "env_fp": "env1-2b69a1af",
+      "base_id": "176_intermittent_500s",
+      "variant_id": "a",
+      "language": "python",
+      "variant_count": 1,
+      "agent_thinking": "on",
+      "agent_seed": null,
+      "agent_verify_done": true,
+      "diag_edit_hint": true,
+      "agent_env_block": true,
+      "agent_wall_warn": true,
+      "agent_turn_cap": 8192,
+      "agent_act_nudge": true,
+      "role": "scored"
+    },
+    {
+      "id": "192_pike_regex",
+      "name": "Pike-VM linear-time regex engine",
+      "difficulty": "hard",
+      "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) v5-thinking-first I_T2_sc117_x2",
+      "passed": false,
+      "elapsed_seconds": 1128.8,
+      "agent_exit_code": 0,
+      "validation_output": "rx.py does not tokenize",
+      "tokens_prompt": 6907637,
+      "tokens_completion": 379422,
+      "tokens_total": 7287059,
+      "iterations": 120,
+      "max_iter": 120,
+      "compactions": 0,
+      "api_errors": 45,
+      "api_errors_tail": 45,
+      "reasoning_turns": 29,
+      "response_models": {
+        "inkling-2-mini": 75
+      },
+      "reason": "server_error",
+      "env_fp": "env1-2b69a1af",
+      "language": "python",
+      "agent_thinking": "on",
+      "agent_seed": null,
+      "agent_verify_done": true,
+      "diag_edit_hint": true,
+      "agent_env_block": true,
+      "agent_wall_warn": true,
+      "agent_turn_cap": 8192,
+      "agent_act_nudge": true,
+      "role": "scored"
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "passed": 0,
+    "failed": 2,
+    "cache_hits": 0,
+    "live_units": 2
+  },
+  "saved": "2026-12-10T01:03:01.061761+00:00"
+}
