@@ -6,6 +6,12 @@
       "run": "HY4-T2-W8",
       "units": ["192_pike_regex", "195_riscv_insn_budget", "168_linearizability_kv_f", "117_iter_refinement", "121_quorum_kv", "124_rkf45", "126_hmac_scratch", "128_rsa", "143_uov", "146_aho_corasick", "147_persistent_bst", "153_coroutine_scheduler", "29_db_migration", "49_markov_steady_state", "107_singleflight", "109_jwt", "37_softmax_stable", "40_attention"],
       "reason": "the harness host (a laptop) slept on battery with its lid closed on 2026-12-07 from about 07:25 to 12:47 PST; these 18 units were in flight in that window, so their wall clocks include the sleep; 15 passes and 3 fails, all rerun on 2026-12-09 (16 passes, 2 fails)"
+    },
+    {
+      "file": "eval-glm-5-3-flash-v5-thinking-first-t2-w8-20261208-030114.json",
+      "run": "GLM-T2-W8",
+      "units": ["173_taskgroup_cancel", "168_linearizability_kv_c", "175_crdt_orset_rga", "163_bigint_divmod_d", "178_codebase_qa", "163_bigint_divmod_e", "179_git_bisect_revert", "183_heston_little_trap", "188_gmm_em", "163_bigint_divmod_f", "190_autograd_mlp"],
+      "reason": "the harness host (a laptop) slept on battery with its lid closed on 2026-12-08 from about 07:31 to 20:28 PST; these 11 units were in flight in that window, so their wall clocks include the sleep; 6 passes and 5 fails, all rerun on 2026-12-10 (7 passes, 4 fails)"
     }
   ]
 }
