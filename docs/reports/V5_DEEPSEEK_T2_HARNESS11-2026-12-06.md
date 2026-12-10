@@ -120,3 +120,44 @@ DS-T2-H11-S1 is the same arm on harness 11 with every request seeded 1 (arm labe
 - `evals/boards/v5/eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261206-142340.json`
 - `evals/boards/v5/eval-deepseek-v4-1-flash-v5-thinking-first-t2-s1-20261209-034423.json` (the seed repeat)
 - Transcripts: the Mac's `h11` worktree, `agents/logs/agent-20261206-*.jsonl` (not committed).
+
+## Twice the turns, eight times the wall (2026-12-10)
+
+DS-T2-H11-X2 is arm `T2_x2` on harness 11 (tree `5d64c0a6`): `--turns-per-wall-s 7.5 --wall-scale 16`
+where T2 has 15 and 2. Turn limits are 80/120/200 where T2 has 40/60/100, and a 60-turn unit's wall
+goes from 3,600 s to 28,800 s. The per-turn cap stays 8,192. The board lists it as a budget reading
+of DS-T2-H11 (`budget_of`): scored, never ranked.
+
+| Row | Budget | Passed | Ran past the base wall (passed) | Took more turns than the base limit (passed) | Turns | Prompt tokens |
+|---|---|---|---|---|---|---|
+| DS-T2-H11 | base | 61/71 | n/a | n/a | 1,302 | 28.4M |
+| DS-T2-H11-X2 | 2x turns, 8x wall | 66/71 | 15 (10) | 12 (8) | 2,275 | 111.7M |
+
+- **66 against 61.** 6 units gained (`168_linearizability_kv_a`, `168_linearizability_kv_d`,
+  `168_linearizability_kv_f`, `183_heston_little_trap`, `190_autograd_mlp`, `192_pike_regex`) and 1
+  lost (`163_bigint_divmod_a`, which stopped on its own at turn 79 with a forbidden `ctypes` import).
+- **The gains used the budget.** All 6 gained units ran longer than the base wall allows, and 5 of
+  the 6 took more turns than the base limit allows (`183_heston_little_trap` passed at turn 53 after
+  5,404 s). Of the 9 units the base run failed on its wall, 5 passed here.
+- **This is the first budget arm where the count follows the budget.** The three 5090 budget rows
+  (Q4-T2-X2, Q4Q5-T2-X2, INK-T2-SC117-X2) moved by 0, 0 and 1. A 5-unit move is past the seed spread
+  measured above (2 passes between two draws), and the per-unit record ties each gain to budget the
+  base run did not have. It is still one run on one seed.
+- **Against the other readings.** DS-T2-H11-S1 (63): 6 gained, 3 lost. DS-T2 (harness 9, 65): 4
+  gained, 3 lost. `168_linearizability_kv_b` and `168_linearizability_kv_c` fail in all four
+  readings; `168_linearizability_kv_a`, `168_linearizability_kv_f` and `192_pike_regex` passed here
+  for the first time.
+- **Where it fails now.** 3 of the 5 fails ended at the doubled turn limit (the three
+  linearizability units), 2 stopped on their own (`163_bigint_divmod_a`, `173_taskgroup_cancel`).
+  No unit reached the 28,800 s wall: the longest ran 15,951 s. At this budget the turn limit binds
+  on DeepSeek, as it does on the 5090 models.
+- **Cost.** 3.9 times the prompt tokens (111.7M against 28.4M) and 40.9 unit-hours of agent time
+  against 23.9, for 5 more units. The arm took 15 h 43 min at four streams.
+- **What it does not separate.** Turns and wall were raised together. `T2_w8` (four times the wall,
+  the same turns) is queued and says how much of the gain the wall alone buys.
+- **Audit.** 0 `tool_call_parse_error` events; 11 tool calls cut by the cap arrived as text in the
+  reply in 9 units (8 passed), which the harness 11 rule does not recognise on TensorFold. No API
+  errors. Integrity scan: 3 transcripts flagged, 0 contaminated after review (two matches on a
+  variable named `nc` in the agent's own code; one `pip install` that pip refused before any
+  download). Overflow audit: 0 rows. The board copy of the result file carries a placeholder in
+  place of the serving host's name.
