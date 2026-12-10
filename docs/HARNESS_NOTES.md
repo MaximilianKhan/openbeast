@@ -682,6 +682,7 @@ length-stopped reply (runner.py, an era file: not changed here).
 | Inkling 2 Mini SC117, RTX 5090, Basalt | INK-T2-SC117-H11 51/71 raw | INK-T2-SC117-X2 (twice the turns and wall) 52/71 raw | 0 lost, 1 gained | **Budget is used and buys one unit.** 23 units took more turns than T2 allows and 5 passed, 4 of them base passes; 1 of the base run's 18 turn-limit fails passed (`175_crdt_orset_rga`, at its doubled limit). 21 units ended at the doubled turn limit, 2 at the doubled wall. All six linearizability units and five of six bigint units fail at both budgets. Cost: 2.2 times the prompt tokens. New at this budget: 2 context overflows (`176_intermittent_500s_a`, `192_pike_regex`; prompt 257K to 259K plus the 8,192 cap over the 262K window), counted as fails; both fail in the base run too. Basalt's overflow 400 is not matched by the runner, so it retried instead of compacting (next-era fix). Third 5090 model-build with the same answer: the count does not follow the budget. |
 | DeepSeek-V4.1-Flash (Mia EXL3), Spark pair | DS-T2-H11 61/71 | DS-T2-H11-X2 (twice the turns, eight times the wall) 66/71 | 1 lost, 6 gained | **Budget is used and converts: +5.** All 6 gained units ran past the base wall and 5 of the 6 past the base turn limit; 5 of the 9 units the base run failed on its wall passed. 15 units ran past the base wall and 10 passed. No unit reached the larger wall (longest 15,951 s of 28,800); 3 of the 5 fails ended at the doubled turn limit, so the turn limit now binds. Cost: 3.9 times the prompt tokens. First budget arm where the count follows the budget, and past the seed spread of this setup (61 and 63 on two draws). Turns and wall are raised together; `T2_w8` separates them. One run, one seed. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2-H11 55/71 | HY4-T2-W8 (four times the wall, same turns) 60/71 | 2 lost, 7 gained | **+5, and most of it is not the wall.** Only 3 units ran past the base wall (2 passed) and only 2 base fails had ended at the wall (1 passed here, inside the base wall). So 2 of the 7 gains used the extra wall. All 11 fails ended at the turn limit. 4 units that failed at the turn limit in the base passed at the same limit here: a redraw. The count lands on HY4-T2's 60 (harness9); the four bigint gains are 4 of the 8 units the parity row lost, the three linearizability gains failed in both earlier rows. Hy4 is turn-bound on the pair; its three readings of one setup are 60, 55, 60. Cost: 1.18 times the prompt tokens. |
+| GLM-5.3-Flash, Spark pair | GLM-T2-H11 59/71 | GLM-T2-W8 (four times the wall, same turns) 57/71 | 3 lost, 1 gained | **Wall is used and does not move the count.** The base run ended 11 of its 12 fails at the wall, so GLM looked wall-bound. With four times the wall, 16 units ran past the base wall and 5 passed, 4 of them base passes; 1 of the 11 base wall fails passed (`163_bigint_divmod_c`). The other 10 failed again: 7 at the 60-turn limit, 3 by stopping on their own. No unit reached the larger wall (longest 10,995 s of 14,400). The 3 losses all stopped on their own. So on GLM the wall only hid the turn limit: lift one and the other binds on the same units. Cost: 2.78 times the prompt tokens, 44.4 unit-hours against 29.4. Whether more turns convert these units is what a `T2_x2` arm on GLM would answer (not queued). 11 units in flight while the harness host slept were voided and rerun. One run, one seed. |
 
 Budget rows carry `budget_of` on the board: listed and scored, never ranked,
 so a model's rank is always read at the shared budget.
@@ -717,7 +718,15 @@ Run notes for the methods section (2026-12-08):
   number.
 - **The Mac host slept for 13 hours (07:31 to 20:28) during GLM's `T2_w8`.**
   Units in flight carry a wall clock that includes the sleep; they are
-  rerun before the row is built, as Hy4's 18 were.
+  rerun before the row is built, as Hy4's 18 were. Done 2026-12-10: 11
+  units voided and rerun (7 passed, where 6 had passed inside the sleep
+  window); the row is GLM-T2-W8.
+- **An audit command overwrote a raw result file on 2026-12-10.** The
+  first GLM `T2_w8` file in the eval tree was passed where the audit
+  expects its output path and was replaced by an empty report. It was
+  restored from an hourly local snapshot, byte-identical to the snapshot
+  copy, before the row was built. Rule since: audits read copies of result
+  files, never the originals in the eval tree.
 
 ### Failure audits: why DeepSeek and Qwen4 fail their units (2026-12-09)
 
@@ -799,7 +808,7 @@ determined (`T2_w8` answers the second).
 
 Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
 harness11 (5090, requeued); the DeepSeek harness9 rerun;
-`T2_w8` for GLM and DeepSeek (DeepSeek `T2_x2` is entered above as DS-T2-H11-X2 and
+`T2_w8` for DeepSeek (GLM's is entered above as GLM-T2-W8, DeepSeek `T2_x2` as DS-T2-H11-X2 and
 `T2_s1` as DS-T2-H11-S1); of the four `_x2` arms on the 5090, `Q4_T2_x2` and `Q4Q5_T2_x2`
 are entered above and `I_T2_sc117_x2` (running since 2026-12-09) and
 `Q_T2_x2` remain.

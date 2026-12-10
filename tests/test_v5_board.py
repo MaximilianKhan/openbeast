@@ -249,7 +249,7 @@ def test_committed_board_numbers():
     assert {k: runs[k]["passed"] for k in runs} == {
         "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51,
-        "GLM-UP": 56, "GLM-T2-H11": 59, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
+        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -299,6 +299,13 @@ def test_committed_board_numbers():
     assert w8["passed_raw"] == 60 and w8["budget_of"] == "HY4-T2-H11" and w8["campaign_arm"] == "v5-thinking-first H_T2_w8"
     assert (w8["lost"], w8["excluded"]) == ({}, {}) and "HY4-T2-W8" not in [r["id"] for r in b["best"]]
     assert v5_board.voided_problems(v5_board.load_board(), v5_board.load_voided()) == []
+    # GLM-T2-W8 (2026-12-10): T2 at four times the wall, a budget reading of GLM-T2-H11. Its 11 units in
+    # flight while the harness host slept are voided and their rerun stands: 57, where the first file
+    # alone reads 56. The board copies carry a placeholder host name.
+    gw = runs["GLM-T2-W8"]
+    assert (gw["passed_raw"], round(gw["score"], 1), gw["lost"], gw["excluded"], gw["overflow"]) == (57, 80.9, {}, {}, {})
+    assert gw["budget_of"] == "GLM-T2-H11" and gw["campaign_arm"] == "v5-thinking-first T2_w8" and "GLM-T2-W8" not in [r["id"] for r in b["best"]]
+    assert len(gw["files"]) == 2 and all(".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, f)).read() for f in gw["files"])
     # Q4-T2-X2 (2026-12-08): Q4_T2 at twice the turns and wall, a budget reading of Q4-T2-H11: the same raw
     # count (54; 5 lost, 5 gained) at 2.1 times the prompt tokens. Listed, never the ranked row.
     x2 = runs["Q4-T2-X2"]
@@ -468,7 +475,7 @@ def test_committed_board_numbers():
         "DS-T3": (38279928, 2260595, 0), "DS-U": (23588215, 2792411, 0), "DS-UP": (24624938, 2878231, 0),
         "DS-UPA": (28279120, 3264679, 0), "DS-U8k": (30429276, 2519544, 0), "DS-UP8k": (26876212, 2456141, 0),
         "DS-UPA8k": (27402927, 2520048, 0), "HY4-T2": (47921687, 1605430, 0), "HY4-C": (35144307, 1967131, 0),
-        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0),
+        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0), "GLM-T2-W8": (56310460, 2960914, 0),
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),
