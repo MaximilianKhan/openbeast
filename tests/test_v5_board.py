@@ -249,7 +249,7 @@ def test_committed_board_numbers():
     assert {k: runs[k]["passed"] for k in runs} == {
         "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51,
-        "GLM-UP": 56, "GLM-T2-H11": 59, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
+        "GLM-UP": 56, "GLM-T2-H11": 59, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -303,6 +303,15 @@ def test_committed_board_numbers():
     assert q5x2["passed_raw"] == 55 and q5x2["budget_of"] == "Q4Q5-T2-H11" and q5x2["campaign_arm"] == "v5-thinking-first Q4Q5_T2_x2"
     assert sorted(q5x2["excluded"]) == ["122_gemm_blocked_a", "159_ntt_convolution_c", "159_ntt_convolution_d", "190_autograd_mlp"]
     assert q5x2["lost"] == {} and "Q4Q5-T2-X2" not in [r["id"] for r in b["best"]]
+    # INK-T2-SC117-H11 and INK-T2-SC117-X2 (2026-12-09): the harness11 parity row for the SC117 pack (51, the
+    # harness9 count; 1 lost, 1 gained; the cut-call rule did not act) and its doubled-budget reading (52: 1
+    # gained, 0 lost, at 2.2 times the prompt tokens). The x2 run's two context overflows are counted fails
+    # (overflow.json), so its rerun file supersedes nothing and no unit is lost.
+    sch, scx = runs["INK-T2-SC117-H11"], runs["INK-T2-SC117-X2"]
+    assert sch["passed_raw"] == 51 and sch["campaign_arm"] == "v5-thinking-first I_T2_sc117_h11" and not sch.get("budget_of")
+    assert scx["passed_raw"] == 52 and scx["budget_of"] == "INK-T2-SC117-H11" and scx["campaign_arm"] == "v5-thinking-first I_T2_sc117_x2"
+    assert sch["lost"] == {} and scx["lost"] == {} and not sch["excluded"] and not scx["excluded"]
+    assert "INK-T2-SC117-X2" not in [r["id"] for r in b["best"]]
     assert runs["HY4-C"]["passed_raw"] == 55  # scan clean 2026-11-22; the ablation of HY4-T2, same tree
     assert round(runs["HY4-C"]["score"], 1) == 82.2  # HY4-T2 (83.4) stays Hy4's best row
     assert runs["Q38U-L0"]["passed_raw"] == 40  # 126 (a pass), 163_e, 192 excluded: the shell reached the network
@@ -383,7 +392,7 @@ def test_committed_board_numbers():
                     "Hy4-flash (NVFP4)": "HY4-T2", "Qwen3.8 27B Uncensored MTP": "Q38U-T2",
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
-                    "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117",
+                    "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117-H11",
                     "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-H11",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)": "Q4Q5-T2-H11",
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
@@ -391,7 +400,7 @@ def test_committed_board_numbers():
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
         ("DS-T2", 94.9), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-H11", 78.0),
-        ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("INK-T2-SC117", 75.3), ("Q38U-T2", 75.0), ("OPUS-REF", 100.0)]
+        ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
     assert "Q4-T2-S1" not in [r["id"] for r in b["best"]]   # 81.6 on a seed draw, and still not the Mix-33G row
@@ -405,9 +414,9 @@ def test_committed_board_numbers():
     assert {k: runs[k]["weights_id"] for k in runs} == {
         **{k: ds for k in runs if k.startswith("DS-")}, **{k: glm for k in runs if k.startswith("GLM-")},
         "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "INK-T2": ink, "INK-T2-S1": ink,
-        "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc,
+        "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
         "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
-    assert [r["weights_id"] for r in b["best"]] == [ds, hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", insc, q38, "anthropic-api-claude-opus-5-5"]
+    assert [r["weights_id"] for r in b["best"]] == [ds, hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -455,7 +464,7 @@ def test_committed_board_numbers():
         "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0),
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
-            "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0),
+            "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),
         "Q4-T2": (48211141, 2454614, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
         "Q4Q5-T2": (73139032, 3917710, 0), "Q4Q5-T2-H11": (60663785, 3495278, 0), "Q4-T2-X2": (135415343, 2969088, 0), "Q4Q5-T2-X2": (124591499, 4749776, 0), "INK-T2-STOCK-H11": (71306876, 5461334, 0), "Q4Q5S-T2": (47004991, 2813910, 0), "Q4Q8-T2": (46568186, 2916875, 0), "OPUS-REF": (0, 0, 71)}
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
