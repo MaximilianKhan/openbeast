@@ -625,6 +625,7 @@ not a result.
 | Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
 | Inkling 2 Mini stock, RTX 5090, Basalt | INK-T2-STOCK 53/71 | INK-T2-STOCK-H11 52/71 raw | 2 lost, 1 gained | **Rule inert.** 0 cut calls: Basalt never returned the truncated-call error, so harness11 changes nothing for it and the pair is a plain repeat. One unit apart is the tightest repeat on the board. Confound to state: the driver libraries in the container moved from 615.78.08 to 620.73.04 between the two runs. |
 | Inkling 2 Mini SC117 (the 5090 default), RTX 5090, Basalt | INK-T2-SC117 51/71 | INK-T2-SC117-H11 51/71 raw | 1 lost, 1 gained | **Rule inert (second Basalt pack).** 0 cut calls, 0 parse errors, 0 API errors: a plain repeat, and the same count. With the stock pack's pair (53, 52) Basalt's two parity pairs move by at most one unit; the 5090 default now sits in the same era as its challengers. Same driver confound as the stock pair. |
+| Qwen3.8 27B Uncensored MTP (the 5090 fallback), RTX 5090, llama.cpp | Q38U-T2 54/71 raw (51 scored) | Q38U-T2-H11 52/71 raw (48 scored over 67) | 4 lost, 2 gained | **Rule acts most here, adds no passes (third llama.cpp weights).** 18 cut calls in 14 units were answered as turns; 8 of those units passed. 0 units lost in one pass, where harness9 lost 7, reran them and still counted 3 as lost (of those three, one passed here and two failed at their turn limit). The raw count moves by 2, inside the spread of two draws. 10 units hit the 1,800 s wall (1 passed) and 11 the turn limit (4 passed). 4 passes are excluded (the agent's shell reached the network: 2 by curl, 2 by pip), so the row scores 73.6 against 75.0 and Q38U-T2 stays the ranked row. 1.25 times the prompt tokens. Same driver confound as the Basalt pairs. |
 | GLM-5.3-Flash, Spark pair | GLM-UP 56/71 (different setup) | GLM-T2-H11 59/71 | 5 gained, 2 lost | **Not a parity pair.** The setup and the harness both changed, and +3 is inside the margin. The rule did not fire (2 calls arrived as text: correction below). 11 of its 12 fails ended on the 3,600 s wall (13 units wall-stopped in all), so the wall, not the harness, is GLM's binding limit; `T2_w8` measures that. |
 
 What this supports so far, for the paper:
@@ -806,9 +807,9 @@ scratch directory. Which rule 173_taskgroup_cancel's timeout cases break,
 and whether DeepSeek's two budget units pass with more wall, are not
 determined (`T2_w8` answers the second).
 
-Still to enter in this table as the arms end: I_T2_sc117 and Q_T2 on
-harness11 (5090, requeued); the DeepSeek harness9 rerun;
+Still to enter in this table as the arms end: the DeepSeek harness9 rerun
+(I_T2_sc117 and Q_T2 on harness11 are entered above);
 `T2_w8` for DeepSeek (GLM's is entered above as GLM-T2-W8, DeepSeek `T2_x2` as DS-T2-H11-X2 and
-`T2_s1` as DS-T2-H11-S1); of the four `_x2` arms on the 5090, `Q4_T2_x2` and `Q4Q5_T2_x2`
-are entered above and `I_T2_sc117_x2` (running since 2026-12-09) and
-`Q_T2_x2` remain.
+`T2_s1` as DS-T2-H11-S1); of the four `_x2` arms on the 5090, `Q4_T2_x2`, `Q4Q5_T2_x2` and
+`I_T2_sc117_x2` are entered above and
+`Q_T2_x2` (running since 2026-12-10) remains.
