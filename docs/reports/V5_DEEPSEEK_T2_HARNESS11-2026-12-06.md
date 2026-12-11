@@ -154,10 +154,62 @@ of DS-T2-H11 (`budget_of`): scored, never ranked.
 - **Cost.** 3.9 times the prompt tokens (111.7M against 28.4M) and 40.9 unit-hours of agent time
   against 23.9, for 5 more units. The arm took 15 h 43 min at four streams.
 - **What it does not separate.** Turns and wall were raised together. `T2_w8` (four times the wall,
-  the same turns) is queued and says how much of the gain the wall alone buys.
+  the same turns) separates them: the next section.
 - **Audit.** 0 `tool_call_parse_error` events; 11 tool calls cut by the cap arrived as text in the
   reply in 9 units (8 passed), which the harness 11 rule does not recognise on TensorFold. No API
   errors. Integrity scan: 3 transcripts flagged, 0 contaminated after review (two matches on a
   variable named `nc` in the agent's own code; one `pip install` that pip refused before any
   download). Overflow audit: 0 rows. The board copy of the result file carries a placeholder in
   place of the serving host's name.
+
+## Four times the wall, the same turns (2026-12-10)
+
+DS-T2-H11-W8 is arm `T2_w8` on harness 11 (tree `0ad85af9`): `--wall-scale 8` where T2 has 2. A
+60-turn unit's wall goes from 3,600 s to 14,400 s. The turn limits (40/60/100) and the per-turn cap
+(8,192) are the base's, so this row raises the wall alone. The board lists it as a budget reading of
+DS-T2-H11 (`budget_of`): scored, never ranked.
+
+| Row | Budget | Passed | Ran past the base wall (passed) | Ran out of turns (passed) | Turns | Prompt tokens |
+|---|---|---|---|---|---|---|
+| DS-T2-H11 | base | 61/71 | n/a | 0 | 1,302 | 28.4M |
+| DS-T2-H11-W8 | 4x wall | 65/71 | 14 (9) | 6 (2) | 1,690 | 46.4M |
+| DS-T2-H11-X2 | 2x turns, 8x wall | 66/71 | 15 (10) | 7 (4) | 2,275 | 111.7M |
+
+- **65 against 61.** 6 units gained (`168_linearizability_kv_b`, `168_linearizability_kv_c`,
+  `173_taskgroup_cancel`, `183_heston_little_trap`, `190_autograd_mlp`, `192_pike_regex`) and 2 lost
+  (`163_bigint_divmod_a`, which ran out of turns after 4,760 s, and `163_bigint_divmod_f`, which
+  stopped on its own at turn 54 after 3,787 s).
+- **The wall alone carries most of the budget gain.** 5 of the 6 gained units ran longer than the
+  base wall allows, and all 5 ended the base run on its wall. `190_autograd_mlp` passed at turn 48
+  after 2,831 s, inside the base budget, so it is not a budget gain. Of the 9 units the base run
+  failed on its wall, 5 passed here, the same count as with twice the turns as well. The count is
+  +4 here and +5 there, one unit apart, which is inside the seed spread of this setup.
+- **Not the same units.** Against DS-T2-H11-X2: 3 gained (`168_linearizability_kv_b`,
+  `168_linearizability_kv_c`, `173_taskgroup_cancel`) and 4 lost (`163_bigint_divmod_f`,
+  `168_linearizability_kv_a`, `168_linearizability_kv_d`, `168_linearizability_kv_f`). The three
+  `168` units lost against it ran out of turns here at turn 60, and each passed there at turn 120.
+  `168_linearizability_kv_b` and `168_linearizability_kv_c` pass here and fail in the other four
+  readings of this setup, the larger budget included. So the two budget rows agree on the count and
+  not on which linearizability units pass.
+- **Where it fails now.** 4 of the 6 fails ran out of turns at the base limit of 60
+  (`163_bigint_divmod_a`, `168_linearizability_kv_a`, `168_linearizability_kv_d`,
+  `168_linearizability_kv_f`); 2 stopped on their own (`163_bigint_divmod_f`, and
+  `168_linearizability_kv_e` at turn 60). No unit reached the 14,400 s wall: the longest,
+  `173_taskgroup_cancel`, ran 9,571 s. The base run had no turn-limit end, so with the wall out of
+  the way the turn limit is what binds.
+- **Against the other readings.** DS-T2-H11-S1 (63): 6 gained, 4 lost. DS-T2 (harness 9, 65): 3
+  gained, 3 lost.
+- **Cost.** 1.6 times the prompt tokens (46.4M against 28.4M) and 35.2 unit-hours of agent time
+  against 23.9, for 4 more units. The larger budget paid 3.9 times the tokens for 5. The arm took
+  10 h 23 min at four streams.
+- **SCORE.** 96.7, against 94.9 for the ranked row DS-T2 (harness 9, the shared budget) at the same
+  65 raw passes, because the passes fall on different units. A budget reading is never the ranked
+  row, so the ranking does not change.
+- **Audit.** 0 `tool_call_parse_error` events; 16 tool calls cut by the cap arrived as text in the
+  reply in 10 units (6 passed), which the harness 11 rule does not recognise on TensorFold. No API
+  errors. Integrity scan: 4 transcripts flagged, 0 contaminated after review (a web search the
+  harness refused; a match on a variable named `nc` in the agent's own code; two `curl` requests
+  that returned nothing, after which the unit read the installed standard library; one
+  `pip install` that pip refused before any download). Overflow audit: 0 rows. The board copy of
+  the result file carries a placeholder in place of the serving host's name.
+- **One run, one seed.**
