@@ -94,8 +94,8 @@ DS-T2-H11-S1 is the same arm on harness 11 with every request seeded 1 (arm labe
   failed every time (`168_linearizability_kv_a`, `_b`, `_c`, `_f`, `192_pike_regex`).
 - **What it says about the 4-unit drop.** Two draws on harness 11 differ by 2 passes and 6 flips, and
   three of the four units DS-T2-H11 lost against DS-T2 passed here. The drop from 65 to 61 is the
-  size of this spread. It is not yet closed: the harness 9 tree rerun is still queued, and one seed
-  pair is a small sample.
+  size of this spread. The harness 9 tree rerun has since run (DS-T2-H9R, 62/71, the section "The
+  harness 9 code again" below): the old harness reads inside these two readings.
 - **Where it fails is unchanged.** 7 of the 8 fails ended on the wall; `178_codebase_qa` ended on a
   finished attempt with one of twelve answers wrong. 3 units ended at their turn limit and all three
   passed. 6 of the 13 units that hit the wall passed, against 2 of 11 in DS-T2-H11.
@@ -213,3 +213,43 @@ DS-T2-H11 (`budget_of`): scored, never ranked.
   `pip install` that pip refused before any download). Overflow audit: 0 rows. The board copy of
   the result file carries a placeholder in place of the serving host's name.
 - **One run, one seed.**
+
+## The harness 9 code again (2026-12-10)
+
+DS-T2-H9R is arm T2 run again from the harness 9 tree (`f38a29c7`, era `036638dd`, the era of DS-T2),
+unseeded like DS-T2, three weeks after it and after the pair's OS and driver update of 2026-12-04.
+It is the direct test of whether the harness explains the drop from 65 to 61. The board lists it
+as a replicate of DS-T2 (`replicate_of`): scored, never ranked. It is an unseeded repeat, not a
+seed draw.
+
+| Row | Harness | Date | Passed | Turns | Prompt tokens |
+|---|---|---|---|---|---|
+| DS-T2 | 9 | 2026-11-19 | 65/71 | 1,365 | 28.1M |
+| DS-T2-H11 | 11 | 2026-12-06 | 61/71 | 1,302 | 28.4M |
+| DS-T2-H11-S1 | 11, seed 1 | 2026-12-09 | 63/71 | 1,504 | 34.9M |
+| DS-T2-H9R | 9 | 2026-12-10 | 62/71 | 1,282 | 27.0M |
+
+- **62 against 65, on the same code.** 0 units gained and 3 lost against DS-T2
+  (`163_bigint_divmod_f`, `173_taskgroup_cancel`, `183_heston_little_trap`).
+- **Inside the harness 11 readings.** Against DS-T2-H11 (61): 2 gained
+  (`168_linearizability_kv_e`, `190_autograd_mlp`), 1 lost (`163_bigint_divmod_f`). Against
+  DS-T2-H11-S1 (63): 2 gained (`178_codebase_qa`, `195_riscv_insn_budget`), 3 lost
+  (`163_bigint_divmod_f`, `168_linearizability_kv_d`, `173_taskgroup_cancel`).
+- **What it says about the drop.** The harness is not the cause: the code that read 65 reads 62 on
+  today's pair, between the two harness 11 readings. The four readings of this setup are 65, 61, 63
+  and 62. 58 units passed in all four and 5 failed in all four (`168_linearizability_kv_a`, `_b`,
+  `_c`, `_f`, `192_pike_regex`).
+- **What it does not say.** It does not separate run-to-run spread from the OS and driver update:
+  the only reading before the update is the 65, and the three after it are 61 to 63. Each of the
+  four is within the 4-unit margin of the others, so the simplest reading is that 65 was the high
+  draw of a setup that reads 61 to 65. A second cause is not ruled out.
+- **Same environment as DS-T2, by accident.** The run was launched with `--skip-preflight` on the
+  expectation that it would use the harness 11 Python environment. The run's start rebuilt the
+  environment from the harness 9 lock file instead, so the client libraries match DS-T2's as well.
+  The served model, pack and TensorFold recipe are the ones every row here used.
+- **Where it fails.** All 9 fails ended on the 3,600 s wall; none reached a turn limit.
+- **Integrity.** 0 `tool_call_parse_error` events; 10 tool calls arrived as text in 9 units (6 of
+  them passed); no API errors. Integrity scan: 1 transcript flagged, 0 contaminated after review
+  (a `pip install` in `36_black_scholes_d` that pip refused before any download). Overflow audit:
+  0 rows. The harness host was on mains power with the lid open throughout. The board copy of the
+  result file carries a placeholder in place of the serving host's name.
