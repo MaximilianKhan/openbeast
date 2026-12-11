@@ -2,7 +2,7 @@
   "timestamp": "2026-11-16T18:49:43.802967",
   "model": "GLM-5.3-Flash v2 turns",
   "model_slug": "glm-5-3-flash-v2-turns",
-  "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+  "base_url": "https://spark-1.tailnet.example:8443/v1",
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {

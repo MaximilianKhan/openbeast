@@ -2,7 +2,7 @@
   "timestamp": "2026-11-21T06:44:10.100678",
   "model": "DeepSeek-V4.1-Flash v5-thinking-first UP_8k",
   "model_slug": "deepseek-v4-1-flash-v5-thinking-first-up-8k",
-  "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+  "base_url": "https://spark-1.tailnet.example:8443/v1",
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {

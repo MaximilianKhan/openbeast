@@ -1085,6 +1085,18 @@ def test_t2_seed_arm_is_t2_plus_a_seed():
     assert "T2_s1" not in C.run_order(camp) and not C.validate_campaign(camp)
 
 
+def test_forced_act_arm_swaps_the_nudge_for_the_forced_turn_and_nothing_else():
+    """T2_fa (Max, 2026-12-10): the forced-act turn isolated on T2. U and U_8k carried two more switches."""
+    camp = C.load_campaign(TF)
+    a, b = C.resolve_arm(camp, "T2_fa"), C.resolve_arm(camp, "T2")
+    assert a["args"] == b["args"]
+    diff = {k: (b["env"].get(k), a["env"].get(k)) for k in set(a["env"]) | set(b["env"]) if a["env"].get(k) != b["env"].get(k)}
+    assert diff == {"OPENBEAST_AGENT_ACT_NUDGE": ("1", "0"), "OPENBEAST_AGENT_FORCE_ACT": ("0", "1"), "OPENBEAST_AGENT_FORCE_ACT_AFTER": ("", "2")}
+    assert a["env"]["OPENBEAST_AGENT_MAX_TOKENS"] == "8192" and a["env"]["OPENBEAST_AGENT_DONE_VERIFIED"] == "0" and a["env"]["OPENBEAST_AGENT_HIDE_WEB"] == "0"
+    spec = C.arm_spec(camp, "T2_fa")
+    assert spec["optional"] is True and "T2_fa" not in C.run_order(camp) and not C.validate_campaign(camp)
+
+
 def test_wall_normalized_arms_change_the_wall_and_nothing_else():
     camp = C.load_campaign(TF)
     for arm, base in (("T2_w8", "T2"), ("H_T2_w8", "H_T2")):
