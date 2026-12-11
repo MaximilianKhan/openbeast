@@ -619,8 +619,8 @@ not a result.
 
 | Model, platform | Before (harness9) | harness11, same setup | Churn | Reading |
 |---|---|---|---|---|
-| DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. **Seed repeat 2026-12-09: DS-T2-H11-S1 63/71** (4 gained, 2 lost against DS-T2-H11; 1 gained, 3 lost against DS-T2). Three readings of the setup: 65, 61, 63, with 59 units passing in all three. Two draws on harness11 differ by 6 flips, and 3 of the 4 units the parity row lost passed here, so the drop is the size of the spread. Leaning spread; the harness9 rerun still decides. |
-| Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | 8 lost, 3 gained | **OPEN, leaning spread.** A 5-unit drop, just past the margin, same direction as DeepSeek. The same setup with more wall (HY4-T2-W8, 2026-12-09) read 60 again while hardly using the wall, regaining the four bigint units of the 8 lost: the drop is the size of this model's run-to-run movement on the bigint and linearizability units. The DeepSeek harness9-tree rerun is still the direct test. |
+| DeepSeek-V4.1-Flash, Spark pair | DS-T2 65/71 | DS-T2-H11 61/71 | not yet broken down here | **OPEN.** A 4-unit drop, at the edge of the margin. The diagnostic is a fresh DS T2 on the harness9 tree (queued): if it also lands near 61, the drop is drift in the serving stack or run-to-run spread, not the harness. **Seed repeat 2026-12-09: DS-T2-H11-S1 63/71** (4 gained, 2 lost against DS-T2-H11; 1 gained, 3 lost against DS-T2). Three readings of the setup: 65, 61, 63, with 59 units passing in all three. Two draws on harness11 differ by 6 flips, and 3 of the 4 units the parity row lost passed here, so the drop is the size of the spread. Leaning spread; the harness9 rerun still decides. **harness9 rerun 2026-12-10: DS-T2-H9R 62/71** (0 gained, 3 lost against DS-T2; 2 gained, 1 lost against DS-T2-H11). The same harness9 code and client libraries that read 65 on 2026-11-19 read 62 on today's pair, inside the two harness11 readings (61, 63). **CLOSED for the harness: it is not the cause of the drop.** Four readings: 65, 61, 63, 62; 58 units pass in all four. What is left is run-to-run spread or the pair's OS and driver window of 2026-12-04, and these runs cannot tell the two apart: the one reading before the window is the 65, and the three after it are 61 to 63, each within the 4-unit margin of the others. |
+| Hy4-flash (NVFP4), Spark pair | HY4-T2 60/71 | HY4-T2-H11 55/71 | 8 lost, 3 gained | **OPEN, leaning spread.** A 5-unit drop, just past the margin, same direction as DeepSeek. The same setup with more wall (HY4-T2-W8, 2026-12-09) read 60 again while hardly using the wall, regaining the four bigint units of the 8 lost: the drop is the size of this model's run-to-run movement on the bigint and linearizability units. The DeepSeek harness9-tree rerun is the direct test, and it read 62 against 65 on harness9 code (DS-T2-H9R, 2026-12-10): for DeepSeek the harness is not the cause. Hy4 has no harness9 rerun of its own. |
 | Qwen4-35B-A3B Mix-33G, RTX 5090 | Q4-T2 54/71 raw | Q4-T2-H11 54/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes.** 8 cut calls in 7 units were answered as turns; 2 of those 7 units passed. 0 units lost to the old server error, 0 parse errors in the server log. The 4/4 churn is ordinary spread. |
 | Qwen4-35B-A3B SC117 Q5 build, RTX 5090 | Q4Q5-T2 55/71 raw | Q4Q5-T2-H11 55/71 raw | 4 lost, 4 gained | **Rule acts, adds no passes (second build).** 5 cut calls in 5 units were answered as turns; 4 of those units passed. 0 units lost where harness9 lost 8 and needed a rerun. 0 overflow rows where harness9 had 2. |
 | Inkling 2 Mini stock, RTX 5090, Basalt | INK-T2-STOCK 53/71 | INK-T2-STOCK-H11 52/71 raw | 2 lost, 1 gained | **Rule inert.** 0 cut calls: Basalt never returned the truncated-call error, so harness11 changes nothing for it and the pair is a plain repeat. One unit apart is the tightest repeat on the board. Confound to state: the driver libraries in the container moved from 615.78.08 to 620.73.04 between the two runs. |
@@ -640,10 +640,12 @@ What this supports so far, for the paper:
   pairs dropped 4 and 5.** The 5090 rows say harness11 does not cost
   passes. That makes the harness the least likely of the three
   explanations for the Spark drops, but it does not name the cause.
-- **Two Spark rows dropped and the cause is not known.** Do not write
-  "harness11 costs passes on the Sparks" until the harness9 rerun is in.
-  The competing explanations are the Spark OS and driver window of
-  2026-12-04, run-to-run spread, and the harness.
+- **Two Spark rows dropped and the cause is not known.** The harness9
+  rerun is in (DS-T2-H9R, 2026-12-10: 62/71 on the code that read 65), so
+  do not write "harness11 costs passes on the Sparks": for DeepSeek the
+  old harness reads the same as the new one on today's pair. The
+  explanations left are the Spark OS and driver window of 2026-12-04 and
+  run-to-run spread, and one run before the window cannot separate them.
 - **Platform decides which limit binds.** Spark-served models fail on the
   wall; 5090-served models fail on the turn limit. A harness comparison
   across platforms confounds the two unless the `_w8` and `_x2` readings sit
@@ -715,9 +717,21 @@ Run notes for the methods section (2026-12-08):
   The harness9-tree DeepSeek rerun was refused by the preflight (the eval
   environment had been rebuilt from the harness11 lock), and DeepSeek
   `T2_w8` was refused because its campaign state was created at an earlier
-  commit of the tree. Both are requeued; the harness9 rerun now runs
-  harness9 code in today's environment, which must be stated beside its
-  number.
+  commit of the tree. Both were requeued. The harness9 rerun was expected to run
+  harness9 code in the harness11 environment. It did not: a run's start
+  provisions the eval host even under `--skip-preflight`, so at 16:42 PST
+  on 2026-12-10 it rebuilt the shared Python environment from the
+  harness9 lock. DS-T2-H9R therefore ran harness9 code on harness9 client
+  libraries, a closer repeat of DS-T2 than planned.
+- **That rebuild cost three launches on 2026-12-10.** The environment
+  stayed on the harness9 lock after the rerun ended, and the preflight of
+  the harness11 trees refused the three arms queued behind it (Hy4
+  `H_T2_x2`, GLM `T2_x2`, DeepSeek `T2_fa`) between 23:08 and 23:13. The
+  environment was rebuilt from the harness11 lock and the three arms
+  relaunched at 23:54, about 45 minutes late. Rule: trees with different
+  lock files share one eval environment, so a run from an older tree must
+  be the last in its queue, or the queue must run
+  `scripts/eval-host.sh setup` from the next tree before the next arm.
 - **The Mac host slept for 13 hours (07:31 to 20:28) during GLM's `T2_w8`.**
   Units in flight carry a wall clock that includes the sleep; they are
   rerun before the row is built, as Hy4's 18 were. Done 2026-12-10: 11
@@ -808,9 +822,12 @@ scratch directory. Which rule 173_taskgroup_cancel's timeout cases break,
 and whether DeepSeek's two budget units pass with more wall, are not
 determined (`T2_w8` answers the second).
 
-Still to enter in this table as the arms end: the DeepSeek harness9 rerun
-(I_T2_sc117 and Q_T2 on harness11 are entered above);
+Still to enter in this table as the arms end: nothing from the parity list
+(the DeepSeek harness9 rerun is entered above as DS-T2-H9R; I_T2_sc117 and Q_T2 on harness11 are entered above);
 (DeepSeek's `T2_w8` is entered above as DS-T2-H11-W8, GLM's as GLM-T2-W8, DeepSeek `T2_x2` as DS-T2-H11-X2 and
 `T2_s1` as DS-T2-H11-S1); of the four `_x2` arms on the 5090, `Q4_T2_x2`, `Q4Q5_T2_x2` and
 `I_T2_sc117_x2` are entered above and
-`Q_T2_x2` (running since 2026-12-10) remains.
+`Q_T2_x2` remains: it was stopped at 47 of 71 units on 2026-12-10 when the
+rig was shut down for a hardware check, has no row, and needs a full rerun.
+Running on the Sparks since 2026-12-10 23:54 PST: DeepSeek `T2_fa`, then Hy4
+`H_T2_x2` and GLM `T2_x2`.

@@ -96,6 +96,19 @@
       "note": "0 units lost; integrity scan 2026-11-19: 0 contaminated after review (one flagged network attempt was blocked by the sandbox); 13 units hit the 3600 s wall, 7 passed; review notes sealed in evals/audit/reviews/"
     },
     {
+      "id": "DS-T2-H9R",
+      "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
+      "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
+      "config": "campaign arm T2 exactly as DS-T2, rerun on the harness9 code on 2026-12-10; the repeat reading of DS-T2 on the pair as it is today",
+      "files": [
+        "eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261210-164220.json"
+      ],
+      "campaign_arm": "v5-thinking-first T2_h9r",
+      "host": "DGX Spark pair, TensorFold, Mia EXL3 (2.9 bpw); Mac harness host; the pair's OS and driver were updated on 2026-12-04 (driver 580.196.07)",
+      "replicate_of": "DS-T2",
+      "note": "repeat of DS-T2 three weeks later, same code: 62/71 against 65; 0 units lost; the harness9 tree f38a29c7 (era 036638dd, the era of DS-T2), unseeded like DS-T2, run from 2026-12-10 16:42 PST after the pair's OS and driver update of 2026-12-04; the run's start rebuilt the harness host's Python environment from this tree's own lock file, so the client libraries are the harness9 set as well; it was started with --skip-preflight; against DS-T2: 0 units gained and 3 lost (163_bigint_divmod_f, 173_taskgroup_cancel, 183_heston_little_trap); against DS-T2-H11 (harness11, 61): 2 gained (168_linearizability_kv_e, 190_autograd_mlp) and 1 lost (163_bigint_divmod_f); against DS-T2-H11-S1 (harness11, 63): 2 gained (178_codebase_qa, 195_riscv_insn_budget) and 3 lost (163_bigint_divmod_f, 168_linearizability_kv_d, 173_taskgroup_cancel); the four readings of this setup are 65, 61, 63 and 62: the same harness9 code that read 65 on 2026-11-19 reads 62 here, inside the two harness11 readings; 58 units passed in all four and 5 failed in all four (168_linearizability_kv_a, _b, _c, _f and 192_pike_regex); all 9 fails ended on the 3600 s wall, none at a turn limit; 1,282 turns against 1,365 and 27.0M prompt tokens against 28.1M; 0 tool_call_parse_error events; 10 tool calls arrived as text in the reply in 9 units (6 of them passed); no row has an API error; the harness host was on mains power with the lid open throughout; listed as a replicate (replicate_of; it is an unseeded repeat, not a seed draw), never the ranked row; integrity scan 2026-12-10: 0 contaminated after review (71 transcripts, 71 units; one flagged pip install in 36_black_scholes_d was refused by pip before any download); overflow audit: 0 rows"
+    },
+    {
       "id": "DS-T2-H11",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
