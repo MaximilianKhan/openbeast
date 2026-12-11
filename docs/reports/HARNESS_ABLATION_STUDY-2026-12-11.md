@@ -1,0 +1,701 @@
+# What an agent harness buys a local model: the OpenBeast v5 ablation study
+
+**Draft 0.1, 2026-12-11.** Two arms are still to land (Hy4 `H_T2_x2`, GLM
+`T2_x2`). Every
+number here comes from `evals/boards/v5/board.json` or from the ledger in
+[`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md); the appendix table is
+generated from the board. Where this draft and the board disagree, the board
+is right.
+
+## Summary
+
+We ran 49 full passes of one 71-unit coding suite, plus one reference run,
+across six open-weight model families, three inference engines and two hardware classes, changing
+the agent harness a piece at a time. The question was which harness changes
+make a local model solve more tasks, which of them hold across models, and
+which depend on the model's size, speed or engine.
+
+Five findings carry the study.
+
+1. **Three changes help every model they were tried on, and they are large.**
+   Letting the model think before it acts (+15 units on GLM, one change),
+   giving it a turn budget scaled to the wall clock and a loop-aware runner
+   (+10 on GLM over two arms), and capping each reply at 8,192 tokens instead
+   of 16,384 (+3 to +4 on DeepSeek, three times, one variable). They form
+   the core of the setup we call T2, under which GLM reads 59 of 71 against 26
+   for the configuration the campaign started from.
+2. **Most other harness additions did not separate from noise.** Compiler
+   diagnostics on write, a verify-before-done check, an environment block,
+   wall-clock warnings, language packs, a forced-act turn and a planning
+   prompt were each measured at least once. One has a clean one-variable gain
+   (planning lines, +3 on DeepSeek at one cap). None lost units reliably
+   except a frozen "algorithmic procedure" pack, which cost 3 units twice.
+3. **The same setup rerun differs by up to 4 or 5 units on the slow
+   platform.** DeepSeek's T2 has read 65, 61, 63 and 62. Hy4's has read 60,
+   55 and 60. A single run cannot establish an effect smaller than that, and
+   most harness effects are smaller than that. Much of what looked like
+   signal early in the campaign was this spread.
+4. **What limits a model depends on how fast it is served, not only on how
+   strong it is.** Models served at about 30 tokens a second per stream fail
+   on the wall clock. Models served at 140 to 500 tokens a second fail on the
+   turn limit and never reach the wall. The two groups need different budget
+   settings, and a comparison across them confounds harness and budget.
+5. **More budget converts for one model in five.** Doubling turns and
+   raising the wall took DeepSeek from 61 to 66. The same kind of increase
+   left both Qwen4 builds flat, bought Inkling one unit and cost GLM two.
+   When extra budget does not convert, the transcripts show why: loops the
+   runner cannot see, no awareness of the turn count, and late turns that
+   make a working file worse.
+
+The practical result is a harness in two layers. A common core that every
+model gets, and three per-model settings: the per-reply cap, the turn budget
+per second of wall, and how a stalled turn is broken (which depends on
+whether the engine honours a thinking-off request). Section 7 gives the
+settings by model class.
+
+## 1. Questions
+
+- **Q1.** Which harness changes raise the pass count, and by how much?
+- **Q2.** Does one harness serve every model, or does each need its own?
+- **Q3.** How do the needs of a large model served slowly differ from those
+  of a smaller model served fast?
+- **Q4.** How large is run-to-run spread, and what does that do to the claims
+  a single run can support?
+- **Q5.** When a unit fails, is the cause the model, the budget, the harness
+  or the task?
+
+## 2. Setup
+
+### 2.1 The suite
+
+v5 is 71 scored units over 34 base tasks: 32 units in Python and 39 in Go,
+C, C++, Rust, Zig and shell, most of them ports of the Python problems. Each unit gives the agent a
+task statement, a working directory and a tool set (file read, write and
+edit, grep, shell, a plan tool and, in most arms, web tools). A hidden
+validator grades the files the agent leaves. The agent never sees validator
+output.
+
+Two numbers are reported for each run. **Passed** is the unit count.
+**SCORE** is 0.75 times a problem-solving term over base tasks plus 0.25
+times a language-breadth term, so it weighs a task that exists in one
+language more than one port among six. The two can order runs differently:
+DS-T2-FA-H11 has one pass fewer than DS-T2 and a higher SCORE. This study
+argues from pass counts and unit-level churn and quotes SCORE beside them.
+
+The reference ceiling is Claude Opus 5.5 under Claude Code's own tools, with
+no turn cap and twice the wall: 71 of 71 (68 at the strict wall). It shows
+that every unit is solvable. It is not a harness arm.
+
+### 2.2 Models, engines and hardware
+
+| Model | Engine | Hardware | Streams | Speed per stream | What binds first |
+|---|---|---|---|---|---|
+| DeepSeek-V4.1-Flash (Mia EXL3, 2.9 bpw) | TensorFold | two DGX Sparks | 4 | about 30 tok/s | the wall |
+| GLM-5.3-Flash (EXL3, 4 bpw) | TensorFold | two DGX Sparks | 4 | 15 to 26 tok/s on capped turns | the wall, then turns |
+| Hy4-flash (NVFP4) | vLLM | two DGX Sparks | 4 | not re-measured here | turns |
+| Qwen3.8 27B Uncensored MTP (GGUF Q5) | llama.cpp | one RTX 5090 | 1 | about 140 tok/s | both |
+| Qwen4-35B-A3B (four GGUF builds) | llama.cpp | one RTX 5090 | 1 | not re-measured here | turns |
+| Inkling 2 Mini (three Basalt packs) | Basalt | one RTX 5090 | 1 | about 500 tok/s, 8 to 9 s a turn | turns |
+
+Two hardware classes, then. The **Spark-pair class** holds models too large
+for one 32 GB card, served across two machines at tens of tokens a second.
+The **5090 class** holds models that fit one card and run five to fifteen
+times faster per stream. A 60-turn unit's wall is 3,600 s on the Sparks and 900 to
+1,800 s on the 5090, depending on the arm's wall scale.
+
+### 2.3 Eras
+
+The runner, the tool set, the system prompt and the validators' library are
+hashed into an "era". A change to any of them moves the era, and rows from
+different eras are compared only with a parity rerun beside them. The study
+spans harness 6 to harness 11. The changes that moved it:
+
+| Era | What changed |
+|---|---|
+| runner v2 (arm A) | turn budget told up front; repeat-call and no-op-plan guards; a platform line; named timeouts |
+| harness 7, 8 | wall passed to the agent; a path bug that cost GLM 107 turns in one arm fixed; the eval sandbox sealed |
+| harness 9 | partial token statistics; sandbox review; eval fetch guard |
+| harness 10 | the forced-act turn, done-when-verified, planning lines as switches |
+| harness 11 | a tool call cut off by the output cap is answered as a model turn, not a server error |
+
+### 2.4 The arms
+
+An arm is one full pass of the suite under one configuration. The named
+setups used below:
+
+- **L0.** The daily configuration with the original runner. Thinking off for
+  GLM.
+- **A, B, C, E** (GLM). A: runner v2. B: A plus turns scaled to the wall. C:
+  B plus thinking, at twice the wall. E: C plus diagnostics, the edit hint,
+  verify-done, a Zig pack, a host pack, the environment block and wall
+  warnings.
+- **T.** The "thinking-first composite": everything in E with current packs.
+  Cap 16,384.
+- **T2.** T with an 8,192-token cap on each reply and a text nudge to act
+  after a capped reply with no tool call. **The yardstick setup**: every
+  model has a T2 row.
+- **T3.** T2 at a 4,096 cap.
+- **U, UP, UPA** and their `_8k` forms. U: T2's switches with a forced-act
+  turn in place of the nudge, a done-when-verified rule and the web tools
+  hidden. UP: U plus three planning lines. UPA: UP plus a frozen procedure
+  pack. Without the suffix the cap is 16,384; with it, 8,192.
+- **`_s1`.** The same arm under `--seed 1`: a noise draw.
+- **`_w8`, `_x2`.** Budget readings: four times the wall at the same turns,
+  or twice the turns with a larger wall. Listed on the board, never ranked.
+- **`_fa`.** T2 with only the forced-act turn swapped in for the nudge.
+
+## 3. Method
+
+### 3.1 Design
+
+The campaign was not a factorial. It began as a ladder on one model (GLM: L0,
+A, B, C, E), then moved to "composite first": run the bundle believed best,
+then remove or swap one piece at a time. One-variable pairs exist for the
+reply cap (four pairs), the planning lines (two), the procedure pack (two),
+the harness 11 rule (seven parity pairs), the wall (three), wall plus turns
+(four) and the forced-act turn (one). Everything else was measured only
+inside a bundle, and the text says so wherever that applies.
+
+### 3.2 Reading a pair
+
+For two runs of the same 71 units we report the count change and the churn:
+units gained and units lost. A +3 that is 3 gained and 0 lost is a different
+observation from a +3 that is 9 gained and 6 lost, although one run of each
+cannot tell them apart from spread.
+
+### 3.3 Spread
+
+Same-setup repeats on the board:
+
+| Setup | Readings | Range | Kind of repeat |
+|---|---|---|---|
+| DeepSeek T | 61, 61 | 0 (one unit swapped each way) | seed |
+| DeepSeek T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
+| Hy4 T2 | 60, 55, 60 | 5 | harness 9, harness 11, more wall that was hardly used |
+| Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | 3 | seed, harness 11 |
+| Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
+| Qwen3.8 T2 | 54, 52 (raw) | 2 | harness 11 |
+| Inkling Derisked T2 | 49, 51 | 2 | seed |
+| Inkling stock T2 | 53, 52 | 1 | harness 11 |
+| Inkling SC117 T2 | 51, 51 | 0 (1 swapped each way) | harness 11 |
+
+Three things follow.
+
+- **The working margin is 4 units.** A difference of 4 or fewer between two
+  single runs is not a result on the Spark models or on Qwen4. On Inkling
+  under Basalt it is about 2.
+- **An equal count hides churn.** The two Qwen4 Q5 runs both read 55 with 8
+  units changing sides. Unit-level claims ("this change rescued unit X")
+  need repeats more than count-level claims do.
+- **The early estimate was too small.** The first seed pair (DeepSeek T, 61
+  and 61) suggested about one unit of noise. The T2 readings showed four.
+  Findings made under the one-unit estimate are re-graded in section 6.
+
+A caveat on the DeepSeek T2 series: the 65 was read before an OS and driver
+update on the Sparks and the three lower readings after it. The harness 9
+code reran at 62, so the harness did not cause the drop. Spread and the
+update cannot be separated with one reading before it.
+
+### 3.4 Integrity
+
+Every row is scanned for contamination: the agent's transcript is searched
+for reads of sealed paths (other checkouts, the eval cache, the harness
+source) and for network access from the shell. Flagged transcripts are read
+by hand. A contaminated unit leaves the denominator for SCORE and is reported
+as a withheld pass or an excluded fail. A unit that ends on a context
+overflow is a model fail. A row in flight during a harness-host outage is
+voided and rerun whatever its verdict. Raw result files are kept beside the
+board.
+
+Exclusions can move SCORE without a pass moving. The study therefore quotes
+raw counts for the 5090 rows, where the Linux harness host has no network
+deny on the agent's shell and exclusions occur.
+
+## 4. Results by harness change
+
+Evidence grades used in the headings: **established** (one variable, repeated
+or far outside the margin), **supported** (one variable, once, outside or at
+the margin, or bundled but consistent on several models), **not separated**
+(inside the margin), **rejected** (repeated loss, or a mechanism shown not to
+work).
+
+### 4.1 Thinking before acting: established
+
+GLM arm B to arm C adds per-request thinking and doubles the wall so that the
+turn count stays equal. 36 to 51 scored (54 raw): +15 from one change. On the
+first 21 units, 10 were rescued and none lost, and 14 of the 18 passes
+finished inside B's original wall, so the gain is the thinking and not the
+time. It costs about 2.3 times B's time per unit.
+
+No other single change in the study moved more than 5 units on a full pass.
+Thinking also changes which other fixes matter. Language-knowledge errors
+outside Zig vanish under thinking: arm C had no knowledge failure outside
+Zig and one host-userland error, where 10 of arm B's failed units had host
+errors. Lint-style mistakes stop occurring too.
+
+Thinking brings its own failure, which the next two sections address: a
+reply that is all reasoning, reaches the output cap, and leaves nothing. In
+GLM's arm C, 78 replies ended this way, all 78 with no content and no tool
+call, and 13 of the 17 failures were units that never wrote their file.
+
+### 4.2 A turn budget tied to the wall, and a runner that sees loops: supported
+
+GLM L0 to A (runner v2) is +5, 11 rescued and 6 lost. A to B (turns scaled to
+the wall instead of a fixed count) is another +5. Both are single runs on one
+model, with thinking off, so their size under thinking is not measured. The
+direction is supported by the audit that motivated them: 43 of L0's 45
+failures were the model's own, but most ended on the turn cap with 70 to 90%
+of the wall unspent.
+
+On Qwen3.8 the bundle from L0 to T2 is 40 to 54 raw (39 to 51 scored), across
+an era. That
+is the whole bundle (runner v2, scaled turns, the assists, the cap and the
+nudge), not this change alone.
+
+### 4.3 The per-reply cap: established for DeepSeek, supported elsewhere
+
+This is the one harness setting with repeated one-variable evidence.
+
+| Pair (DeepSeek) | Cap | Passed | Churn |
+|---|---|---|---|
+| U to U_8k | 16,384 to 8,192 | 59 to 63 | 6 gained, 2 lost |
+| UP to UP_8k | 16,384 to 8,192 | 62 to 65 | 3 gained, 0 lost |
+| UPA to UPA_8k | 16,384 to 8,192 | 59 to 62 | 5 gained, 2 lost |
+| T2 to T3 | 8,192 to 4,096 | 65 to 65 | 3 gained, 3 lost |
+
+Three pairs, same era, one variable, +4, +3 and +3. Each is inside the
+margin alone. Three in the same direction with 14 gained against 4 lost is
+the strongest replicated effect in the study after thinking.
+
+The mechanism is time. A reply that thinks to a 16,384 cap at 30 tokens a
+second takes about nine minutes of a 60-minute wall and returns nothing.
+Halving the cap halves the cost of each such reply. DeepSeek's lost units
+under the 16,384 cap ran out of wall at 11 to 26 turns where the 8,192 arm
+had 28 to 49 on the same units. At 4,096 the count holds and different units
+pass: the ones that need many short write-and-test turns gain, and the ones
+that need one long derivation lose.
+
+On other models the cap was changed only inside bundles. Hy4 gained 5 moving
+from GLM's best setup at 16,384 to T2 at 8,192, with wall hits falling from
+13 to 5. GLM's wall-hit units at 16,384 all had 2 to 4 capped thinking turns,
+13 of them ending after 10 turns or fewer. GLM at 8,192 (GLM-T2-H11) reads 59
+against 56 for its best 16,384 row, with other things changed. All of this is
+consistent with the cap mattering wherever serving is slow. None of it is a
+one-variable measurement outside DeepSeek.
+
+On Inkling, whose turns take 8 to 9 seconds, a larger cap with more turns
+(I_T3: 16,384 and 180 turns) read 52 against 53. A fast model does not pay
+the time cost that makes the cap matter.
+
+### 4.4 Breaking a stall: mechanism established, score effect not separated
+
+Two ways to break a run of capped, call-free replies were tried.
+
+**The text nudge** tells the model it was cut off and should act now. In the
+failed units of DeepSeek's T2 run, 22 of 114 nudges (19%) were followed by a
+tool call. On Qwen4 the next reply capped again 56 times of 82.
+
+**The forced-act turn** sends the next request with thinking off and asks
+for the tool call. Where the engine honours thinking off, it always works:
+
+| Model, engine | Forced turns that ended in a tool call |
+|---|---|
+| DeepSeek, TensorFold (arm U) | 24 of 24 |
+| DeepSeek, TensorFold (arm T2_fa) | 33 of 33 |
+| GLM, TensorFold (arm UP) | 22 of 22 |
+| Inkling, Basalt (arm I_UP8k) | 18 of 68 |
+
+On Basalt the request for thinking off becomes an effort level that the
+model can still think under: 67 of the 68 forced turns thought, 56 ran to
+the cap, and the forced requests missed the prompt cache both ways, costing
+about 26 minutes of a four-hour arm. Hy4 on vLLM ignores the thinking switch
+altogether. A forced-act turn must be gated on a probe that shows zero
+reasoning characters for that model on that engine.
+
+The score effect is where the evidence runs out. Isolated on T2 (arm
+`T2_fa`), DeepSeek read 64 against 61 for the same era's nudge run: 3
+gained, 0 lost. Against the nudge run's seed repeat (63) it is 3 gained, 2
+lost. The nudge readings span 61 to 65. Bundled (U_8k against T2) it had read
+63 against 65. So: the mechanism is reliable on TensorFold, the count does
+not fall, and one run cannot show a gain.
+
+Breaking the stall does not rescue the units that stall most. All 7 of
+`T2_fa`'s fails are units that needed a forced turn, and all 7 still ended
+on the wall. Six are the variants of one task family whose failure an
+earlier review traced to an early design commitment that cannot meet the
+task's limits. Acting sooner on a design that cannot work is not a pass.
+
+### 4.5 Planning lines: supported
+
+Three general lines added to the prompt (bound the problem first; test a
+doubtful simplification against a brute force; redesign after a large miss
+of the time limit), naming no task. DeepSeek U to UP at 16,384: 59 to 62, 4
+gained and 1 lost. At 8,192: 63 to 65, 2 gained and 0 lost. Two one-variable
+pairs in the same direction, 6 gained against 1 lost, each inside the margin
+alone. No other model has an isolating pair.
+
+The bundle that contains them (UP) never beat the model's T2-family setup on
+any of three models: DeepSeek 65 against 65, GLM +2 over the 68 units both
+rows measured cleanly, Inkling 49 against 49.
+
+### 4.6 A frozen procedure pack: rejected
+
+A fixed pack of algorithmic procedures appended to the prompt. DeepSeek UP
+to UPA: 62 to 59, 0 gained and 3 lost. UP_8k to UPA_8k: 65 to 62, 0 gained
+and 3 lost. It also used the most unit-hours of any arm. Two pairs, nothing
+gained in either. This is the only addition in the study with a repeated
+loss.
+
+### 4.7 The assists: not separated
+
+Compiler diagnostics on file writes with an edit hint, a verify-before-done
+check, an environment block on the first turn, and wall-clock warnings were
+added together. GLM C to E: 51 to 50. On Hy4, T2's whole bundle against a
+setup with no assists and a 16,384 cap is +5, which the cap may explain. No
+model has a measured gain from the assists alone.
+
+The transcripts say why the gain is small under thinking. In arm E the first
+checked write was clean in 21 of 23 units: a model that thinks before writing
+front-loads correctness, and a diagnostic has little to report. The
+environment block saves a probing turn. Wall warnings arrive late when one
+capped reply lasts 12 to 15 minutes. None showed harm. They stay on in T2
+because T2 is the measured setup, not because they are shown to help.
+
+### 4.8 Language and host packs: supported for one language
+
+Zig is the only language in which models failed for lack of knowledge: the
+0.16 standard library differs from what every model was trained on. On GLM
+with thinking off, a Zig pack took the Zig units from 0 of 6 to 3 of 6. With
+thinking on, the one unit run with pack v2 compiled on its first write using
+the pack's skeleton, where the same model without the pack spent 11 to 28
+turns per unit on knowledge errors and searching the library source. A thinking model does not guess
+an old API; it routes around the new one to the nearest primitive it
+believes survives, so a pack must name that escape route and say whether it
+works.
+
+The host pack (facts probed from the tool host, such as a BSD `sed` or a
+missing `timeout`) targets friction that cost about 95 turns across GLM's
+early arms. Its effect on the count has no isolating arm.
+
+For DeepSeek, packs are not the limit: Go and Zig are near their ceiling in
+every arm and Python carries the swings.
+
+### 4.9 The cut-call rule (harness 11): a correctness fix, not a score lever
+
+When the output cap cuts a tool call's arguments, llama.cpp returns a server
+error. The old runner resent the identical request until the unit died, and
+the unit was recorded as an infrastructure loss. Harness 11 answers it as a
+model turn.
+
+| Model, engine | Before | After | Cut calls answered | Units lost to the old error |
+|---|---|---|---|---|
+| Qwen4 Mix-33G, llama.cpp | 54 raw | 54 raw | 8 in 7 units | 0 |
+| Qwen4 SC117 Q5, llama.cpp | 55 raw | 55 raw | 5 in 5 units | 0 (was 8, rerun) |
+| Qwen3.8, llama.cpp | 54 raw | 52 raw | 18 in 14 units | 0 (was 7, 3 never recovered) |
+| Inkling stock, Basalt | 53 | 52 | 0 | not applicable |
+| Inkling SC117, Basalt | 51 | 51 | 0 | not applicable |
+| DeepSeek, TensorFold | 65 | 61 | 0 seen; 9 arrived as text | not applicable |
+| Hy4, vLLM | 60 | 55 | 0 | not applicable |
+
+Where the error occurs the rule removes the infrastructure loss and the
+count does not move. The rule's detector is engine-specific. TensorFold
+returns a cut call as text inside the reply, which the rule does not
+recognise, so those replies get the generic message. Basalt closes the cut
+arguments into valid JSON and runs the truncated call. Three engines, three
+behaviours for the same event: a harness must detect a cut call from the
+finish reason and the reply's shape, not from one engine's error.
+
+### 4.10 Budget: converts for DeepSeek only
+
+| Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
+|---|---|---|---|---|
+| DeepSeek (Spark pair) | 61 | 65 (6 gained, 2 lost) | 66 (6 gained, 1 lost) | 1.6 times; 3.9 times |
+| Hy4 (Spark pair) | 55 | 60 (7 gained, 2 lost) | running | 1.18 times |
+| GLM (Spark pair) | 59 | 57 (1 gained, 3 lost) | queued | 2.78 times |
+| Qwen4 Mix-33G (5090) | 54 raw | not run | 54 raw (5 gained, 5 lost) | 2.1 times |
+| Qwen4 SC117 Q5 (5090) | 55 raw | not run | 55 raw (4 gained, 4 lost) | 2.05 times |
+| Inkling SC117 (5090) | 51 raw | not run | 52 raw (1 gained, 0 lost) | 2.2 times |
+
+**DeepSeek converts.** Every one of its base fails ended on the wall. With
+four times the wall, 5 of the 9 units that failed on the wall passed, and
+all the gains ran past the base wall. The wall alone carries most of the
+effect (+4 of +5). With the wall lifted, the turn limit becomes the binding
+limit.
+
+**Hy4's gain is mostly a redraw.** Only 3 units used the extra wall. Four of
+its gains passed at the same turn limit they had failed at before. Its three
+readings of one setup are 60, 55 and 60.
+
+**GLM's wall hid its turn limit.** 11 of its 12 base fails ended on the wall.
+Given four times the wall, 10 of those 11 failed again, 7 at the 60-turn
+limit. The doubled-turn arm now queued is the test of whether turns convert.
+
+**The 5090 models do not convert.** On Qwen4 Q5, 17 units used the extra
+turns and none of the base run's 8 turn-limit fails passed. The transcript
+audit found where the turns went: two units looped for 69 and 81 consecutive
+turns on calls that differed only in a file name, which the repeat guard
+does not see.
+
+### 4.11 Weights variants as a control
+
+The same harness on different builds of one model bounds how much of a
+difference is the weights.
+
+| Model | Builds at T2 | Readings |
+|---|---|---|
+| Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
+| Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54; 55, 55; 54; 53 |
+
+Abliteration costs at most a few units and is inside the spread on both
+models. Quantization level from Q5 to Q8 on Qwen4 does not move the count.
+Neither is a harness finding. Both say that a harness comparison across
+builds of one model is safe to within the margin.
+
+### 4.12 Why units fail
+
+Two audits read every failed transcript of one run each.
+
+| | DeepSeek, Spark pair (10 fails) | Qwen4 Mix-33G, 5090 (17 fails) |
+|---|---|---|
+| Limit that ended the unit | the wall, every time | the turn limit, 14 of 17; none reached the wall |
+| Primary cause: model | 4 | 13 |
+| Primary cause: budget | 2 | 2 |
+| Primary cause: harness | 4 | 1 |
+| Primary cause: task | 0 | 1 |
+| Capped replies with no call | 103 in failed units, 79% of their wall | 89 of 920 turns in failed units |
+
+Seven behaviours recur. They are the study's list of what a next harness
+should address.
+
+1. **Thinking to the cap without acting** is the largest single cost on both
+   models and both engines.
+2. **Loops the repeat guard cannot see.** One unit wrote 33 numbered test
+   files with the same result.
+3. **No awareness of the turn count until the end.** The model's reasoning
+   first mentions the budget at turn 58 of 60 in 10 of 14 turn-limit units.
+   Both long loops broke on the turn the "3 turns left" notice appeared.
+4. **Late turns that make things worse.** Five units ended with a worse file
+   than an earlier one.
+5. **A correct answer never saved.** One unit had a correct solution in a
+   scratch script with 270 s left and did not write it to the graded path.
+6. **Cut calls recover at a cost.** The retry often goes through a shell
+   heredoc, which skips the edit diagnostics.
+7. **Cut calls are invisible on one engine.**
+
+## 5. Infrastructure findings that changed results
+
+These are not harness features, but each one moved numbers, and a study that
+omits them would overstate its own precision.
+
+- **A broken interpreter scored 22 units as model failures** until the harness
+  host's toolchains were pinned and an agent's startup death became an
+  unscored infrastructure row.
+- **A path regex kept a sentence's final period** and made the done-check
+  demand a file that could not exist. It cost GLM 107 turns in one arm and
+  led one agent to search the machine for the checker, where it read a cached
+  validation result. Three passes were withheld.
+- **The agent's `python3` was not the validators'.**
+- **The validator's lint matched a word inside a comment** and failed a
+  correct solution.
+- **A validator rule fails every threaded Rust solution on Linux** (seven so
+  far, across five models' worth of attempts). Each is replayed by hand.
+- **The harness host slept** during two arms. 29 rows in flight were voided
+  and rerun.
+- **A shared Python environment was rebuilt by a run from an older tree**,
+  refusing three queued arms.
+
+The lesson for method: before attributing a difference to a model or a
+harness change, rule out the host. In this campaign the host explained more
+single-arm surprises than any model did.
+
+## 6. What is believed, graded
+
+| Claim | Grade | Basis |
+|---|---|---|
+| Thinking is the largest lever | established | +15 on GLM, one variable; every later model runs with it |
+| A wall-scaled turn budget and loop guards help | supported | +5 and +5 on GLM, thinking off, single runs |
+| An 8,192 reply cap helps a slowly served model | established for DeepSeek; supported for Hy4 and GLM | three one-variable pairs; bundles elsewhere |
+| A 4,096 cap is no gain over 8,192 | supported | one pair, 3 in and 3 out |
+| The forced-act turn reliably produces a call where thinking off is honoured | established | 79 of 79 on TensorFold |
+| The forced-act turn fails where thinking off is not honoured | established | 18 of 68 on Basalt |
+| The forced-act turn raises the count over the nudge | not separated | +3 once, inside a 4-unit spread; −2 bundled |
+| Planning lines help | supported | two one-variable pairs, 6 in and 1 out, one model |
+| A frozen procedure pack hurts | rejected | −3 twice, nothing gained |
+| Diagnostics, verify-done, environment block, wall warnings help | not separated | −1 on GLM bundled; no isolating arm |
+| A Zig pack helps Zig | supported | 0 to 3 of 6 thinking off; transcript evidence thinking on |
+| Packs for other languages help | not supported | no non-Zig knowledge failure under thinking |
+| The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs, 0 net |
+| More wall converts for DeepSeek | supported, beyond the margin against one base reading | +4 and +5; the base's seed repeat is 63 |
+| More budget converts for fast models | not supported | three 5090 pairs, +0, +0, +1 |
+| Abliteration costs coding ability | not separated | inside the spread on two models |
+| One reading of an arm is good to about one unit | rejected | repeats differ by up to 5 |
+
+## 7. The harness, by model class
+
+### 7.1 The common core
+
+Every model gets these. Each is either established, or costs nothing and is
+a correctness property.
+
+- Thinking on, with the wall scaled so that thinking does not eat the turn
+  count.
+- A turn budget tied to the wall, stated up front, with a notice near the
+  end.
+- Guards on repeated identical calls and no-op plan updates.
+- A capped, call-free reply keeps the tail of its reasoning for the next
+  turn.
+- A cut tool call is answered as a turn and never retried verbatim.
+- A context overflow is a model outcome.
+- A sealed sandbox, a pinned toolchain, and the validators' own interpreter
+  on the agent's path.
+- A pack for any language whose toolchain is newer than the model's
+  training.
+
+### 7.2 The per-model settings
+
+| Setting | Slowly served, large (Spark-pair class) | Fast, single card (5090 class) |
+|---|---|---|
+| Per-reply cap | 8,192. A capped reply costs minutes; halve the cost. Do not go to 16,384 | 8,192 as measured. A larger cap cost nothing on Inkling and bought nothing |
+| Turns per second of wall | the default (one turn per 15 s) binds late; the wall binds first | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not converted so far (section 4.10) |
+| Wall | the binding limit for DeepSeek: four times the wall is +4. For GLM it only uncovers the turn limit | never reached |
+| Breaking a stall | forced-act turn where a probe shows thinking off is honoured (TensorFold). Otherwise the nudge | the nudge. On Basalt a forced turn costs more than it saves. A small explicit thinking budget on the forced turn is the untested alternative |
+| Where the next gain is | the stall (79% of failed units' wall on DeepSeek) and early design commitment | loop detection on results, a running turn count, and protecting a working file in the last turns |
+
+### 7.3 What "tier" means here
+
+The study does not have a clean capability axis. It has two hardware classes
+in which size and speed are confounded: the larger models are also the slowly
+served ones. Three statements survive that confound.
+
+- **Speed sets which limit binds.** This is arithmetic, and it holds whatever
+  the model's strength.
+- **A stronger model converts budget; a weaker one does not.** DeepSeek's
+  fails were 4 model-caused of 10 and it converted a larger wall. Qwen4's
+  were 13 model-caused of 17 and it converted nothing. The harness can remove
+  the fails it causes and lift a limit. It cannot supply a design the model
+  does not find.
+- **Scaffolding matters more the weaker the configuration.** Runner fixes
+  were worth +10 to GLM with thinking off. With thinking on, the same class
+  of fix (the assists) was worth nothing measurable. Thinking absorbed much
+  of what scaffolding was compensating for.
+
+## 8. Threats to validity
+
+- **One suite.** 71 units over 34 base tasks, weighted to algorithmic and
+  systems problems. Nothing here speaks to repository-scale work.
+- **Single runs.** Most arms have one reading. Section 3.3 gives the size of
+  the hole.
+- **Bundles.** The assists, and every cross-model reading of the cap and the
+  planning lines, changed with something else.
+- **Eras.** Several comparisons cross an era. Parity pairs bound the effect
+  on the 5090 (within 1 unit on three pairs) and leave it open on the Sparks.
+- **Two harness hosts.** Spark arms are driven from a Mac, 5090 arms from a
+  Linux container. The hosts differ in userland and in what the sandbox can
+  deny.
+- **A system update mid-campaign** on the Sparks, and a driver change in the
+  5090's container.
+- **Deterministic decoding.** The Spark server was found effectively
+  deterministic at the sampling settings sent, so unseeded repeats diverge
+  through small input differences, not through sampling. Spread measured here
+  is trajectory sensitivity, which is what a user would see, but it is not a
+  sampling variance.
+- **Tiers are confounded with speed and engine** (section 7.3).
+- **The wall is not normalised for speed.** A token budget per unit would be
+  a fairer limit across platforms and has not been tried.
+
+## 9. What would settle the open questions
+
+Ordered by information per unit-hour.
+
+1. **Seed repeats, three per arm, on the yardstick and on each candidate.**
+   Without them no effect under 5 units can be claimed. The first: `T2_fa`
+   under seed 1.
+2. **The cap on GLM and Hy4, one variable.** T2 at 16,384 against T2 at 8,192
+   on the same era. This turns "supported" into "established" or removes it.
+3. **The assists, removed one at a time from T2** on one Spark model and one
+   5090 model. Any that does not cost more than the spread when removed
+   leaves the default.
+4. **The next-era runner changes, one arm each** (section 4.12): a stall
+   guard keyed on results; a running turn count; cut-call detection from the
+   finish reason; no turn charged for an empty capped reply.
+5. **A forced turn with a small thinking budget on Basalt**, gated on a
+   probe.
+6. **Turns alone on the 5090 models** (`--turns-per-wall-s 5` at the 8,192
+   cap) after the loop guard lands, so extra turns are not spent in loops.
+7. **A token budget per unit in place of the wall**, to compare platforms on
+   equal work.
+8. **A second suite**, to test whether the ordering of levers holds outside
+   v5.
+
+## Appendix A. Every row on the board
+
+Generated from `evals/v5_board.py`. "Passed" is after exclusions; "Raw" is
+before. A dash means the run recorded no usable figure.
+
+| Row | Model | Passed | Raw | SCORE | SOLVE | LANG | Prompt tokens | Completion tokens | Mean s/unit | Role |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GLM-L0 | GLM-5.3-Flash | 26/71 | 26 | 48.2 | 50.8 | 40.5 | 16,649,273 | 422,241 | 409.2 | arm |
+| GLM-A | GLM-5.3-Flash | 31/71 | 31 | 56.9 | 60.0 | 47.7 | 18,725,452 | 448,632 | 401.3 | arm |
+| GLM-B | GLM-5.3-Flash | 36/71 | 36 | 60.4 | 63.1 | 52.3 | 55,749,046 | 677,770 | 701.4 | arm |
+| GLM-C | GLM-5.3-Flash | 51/71 | 54 | 76.7 | 75.4 | 80.5 | 14,274,788 | 1,056,366 | 1740.3 | arm |
+| OPUS-REF | Claude Opus 5.5 | 71/71 | 71 | 100.0 | 100.0 | 100.0 | 0 | 0 | 220.2 | reference |
+| GLM-E | GLM-5.3-Flash | 50/71 | 50 | 74.7 | 72.3 | 81.7 | 16,568,150 | 1,226,455 | 1712.7 | arm |
+| DS-T | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 16,187,228 | 1,232,335 | 1350.6 | arm |
+| DS-T2 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 94.9 | 96.9 | 88.9 | 28,140,397 | 2,636,448 | 1243.3 | arm |
+| DS-T2-H9R | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 89.7 | 90.8 | 86.7 | 27,014,021 | 2,449,093 | 1272.1 | repeat of DS-T2 |
+| DS-T2-H11 | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 28,399,916 | 2,637,274 | 1210.5 | arm |
+| DS-T2-H11-S1 | DeepSeek-V4.1-Flash (Mia EXL3) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 34,936,464 | 2,679,396 | 1334.9 | repeat of DS-T2-H11 |
+| DS-T2-H11-X2 | DeepSeek-V4.1-Flash (Mia EXL3) | 66/71 | 66 | 95.5 | 96.9 | 91.1 | 111,737,853 | 4,985,456 | 2073.7 | budget reading of DS-T2-H11 |
+| DS-T2-H11-W8 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 96.7 | 100.0 | 86.7 | 46,422,871 | 3,804,011 | 1783.5 | budget reading of DS-T2-H11 |
+| DS-T2-FA-H11 | DeepSeek-V4.1-Flash (Mia EXL3) | 64/71 | 64 | 95.4 | 93.8 | 100.0 | 29,294,011 | 2,493,762 | 1255.6 | arm |
+| DS-Ts1 | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 85.7 | 84.6 | 88.9 | 18,833,187 | 2,868,308 | 1351.3 | repeat of DS-T |
+| DS-T3 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 91.5 | 90.8 | 93.9 | 38,279,928 | 2,260,595 | 1092.3 | arm |
+| DS-U | DeepSeek-V4.1-Flash (Mia EXL3) | 59/71 | 59 | 85.5 | 81.5 | 97.4 | 23,588,215 | 2,792,411 | 1325.1 | arm |
+| DS-UP | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 24,624,938 | 2,878,231 | 1341.7 | arm |
+| DS-UPA | DeepSeek-V4.1-Flash (Mia EXL3) | 59/71 | 59 | 83.8 | 78.5 | 100.0 | 28,279,120 | 3,264,679 | 1514.0 | arm |
+| DS-U8k | DeepSeek-V4.1-Flash (Mia EXL3) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 30,429,276 | 2,519,544 | 1202.2 | arm |
+| DS-UP8k | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 91.4 | 90.8 | 93.3 | 26,876,212 | 2,456,141 | 1159.2 | arm |
+| DS-UPA8k | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 27,402,927 | 2,520,048 | 1206.5 | arm |
+| HY4-T2 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.4 | 81.5 | 89.0 | 47,921,687 | 1,605,430 | 1194.8 | arm |
+| HY4-T2-H11 | Hy4-flash (NVFP4) | 55/71 | 55 | 82.8 | 81.5 | 86.7 | 37,819,775 | 1,387,436 | 1006.1 | arm |
+| HY4-T2-W8 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.2 | 81.5 | 88.0 | 44,681,354 | 1,589,255 | 1156.9 | budget reading of HY4-T2-H11 |
+| Q38U-L0 | Qwen3.8 27B Uncensored MTP | 39/71 | 40 | 63.3 | 60.0 | 73.3 | 15,413,787 | 3,452,557 | 398.9 | arm |
+| HY4-C | Hy4-flash (NVFP4) | 55/71 | 55 | 82.2 | 84.6 | 74.8 | 35,144,307 | 1,967,131 | 1485.8 | arm |
+| Q38U-T2 | Qwen3.8 27B Uncensored MTP | 51/71 | 54 | 75.0 | 72.3 | 83.1 | 57,838,480 | 4,697,822 | 574.0 | arm |
+| Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP | 48/71 | 52 | 73.6 | 72.3 | 77.3 | 72,137,746 | 5,037,130 | 607.6 | arm |
+| GLM-UP | GLM-5.3-Flash | 56/71 | 56 | 81.9 | 78.5 | 92.3 | 17,278,440 | 2,144,728 | 1710.3 | arm |
+| GLM-T2-H11 | GLM-5.3-Flash | 59/71 | 59 | 82.8 | 81.5 | 86.7 | 20,226,521 | 1,910,253 | 1490.1 | arm |
+| GLM-T2-W8 | GLM-5.3-Flash | 57/71 | 57 | 80.9 | 75.4 | 97.4 | 56,310,460 | 2,960,914 | 2252.8 | budget reading of GLM-T2-H11 |
+| INK-T2 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 49/71 | 49 | 76.5 | 72.3 | 89.1 | 70,883,493 | 5,367,401 | 226.5 | arm |
+| INK-T2-S1 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 51/71 | 51 | 78.3 | 72.3 | 96.4 | 64,747,685 | 4,959,068 | 209.6 | repeat of INK-T2 |
+| INK-T2-STOCK | Inkling 2 Mini (Basalt NVFP4-MX8) | 53/71 | 53 | 78.2 | 75.4 | 86.7 | 64,862,866 | 4,900,235 | 215.9 | arm |
+| INK-T2-STOCK-H11 | Inkling 2 Mini (Basalt NVFP4-MX8) | 52/71 | 52 | 79.1 | 78.5 | 81.0 | 71,306,876 | 5,461,334 | 223.7 | arm |
+| INK-UP8K | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 49/71 | 49 | 75.1 | 69.2 | 92.7 | 73,541,527 | 5,300,048 | 202.7 | arm |
+| INK-T3 | Inkling 2 Mini (Basalt NVFP4-MX8) | 52/71 | 52 | 77.4 | 75.4 | 83.6 | 203,079,166 | 8,478,549 | 439.2 | arm |
+| INK-T2-SC117 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 51/71 | 51 | 75.3 | 72.3 | 84.1 | 62,001,879 | 4,367,930 | 241.8 | arm |
+| INK-T2-SC117-H11 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 51/71 | 51 | 76.8 | 75.4 | 81.0 | 71,453,629 | 4,046,396 | 236.9 | arm |
+| INK-T2-SC117-X2 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 52/71 | 52 | 79.1 | 78.5 | 81.0 | 159,758,331 | 5,398,558 | 352.8 | budget reading of INK-T2-SC117-H11 |
+| Q4-T2 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 75.8 | 75.4 | 76.9 | 48,211,141 | 2,454,614 | 193.4 | arm |
+| Q4-T2-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 81.6 | 81.5 | 81.8 | 37,679,715 | 2,607,363 | 210.4 | repeat of Q4-T2 |
+| Q4-T2-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 78.0 | 78.5 | 76.4 | 63,308,951 | 2,495,092 | 196.4 | arm |
+| Q4-T2-X2 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 79.3 | 81.5 | 72.4 | 135,415,343 | 2,969,088 | 315.2 | budget reading of Q4-T2-H11 |
+| Q4Q5-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 53/71 | 55 | 75.5 | 75.4 | 76.0 | 73,139,032 | 3,917,710 | 353.5 | arm |
+| Q4Q5-T2-H11 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 55/71 | 55 | 76.7 | 70.0 | 96.9 | 60,663,785 | 3,495,278 | 386.8 | arm |
+| Q4Q5-T2-X2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 53/71 | 55 | 81.0 | 81.5 | 79.5 | 124,591,499 | 4,749,776 | 660.9 | budget reading of Q4Q5-T2-H11 |
+| Q4Q5S-T2 | Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock) | 54/71 | 54 | 78.8 | 75.4 | 89.2 | 47,004,991 | 2,813,910 | 278.2 | arm |
+| Q4Q8-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF) | 52/71 | 53 | 75.8 | 72.3 | 86.2 | 46,568,186 | 2,916,875 | 493.2 | arm |
+
+## Appendix B. Sources
+
+- The ledger: [`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md).
+- The board and its rules: [`docs/RESULTS.md`](../RESULTS.md),
+  `evals/v5_board.py`.
+- Campaign method: [`docs/MODEL_CAMPAIGN.md`](../MODEL_CAMPAIGN.md).
+- Per-model reports in this directory: `V5_DEEPSEEK_CAMPAIGN-2026-11-20.md`,
+  `V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md`, `V5_GLM_UP-2026-11-23.md`,
+  `V5_HY4_FLASH-2026-11-22.md`, `V5_HY4_T2_HARNESS11-2026-12-07.md`,
+  `V5_QWEN38_RTX5090-2026-11-22.md`, `V5_QWEN4_RTX5090-2026-12-06.md`,
+  `V5_INKLING2_MINI_RTX5090-2026-11-24.md`,
+  `V5_INKLING2_MINI_I_T3-2026-11-25.md`,
+  `V5_INKLING2_MINI_SC117-2026-11-25.md`,
+  `V5_EVAL_HOST_CALIBRATION-2026-11-23.md`.
