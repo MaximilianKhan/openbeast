@@ -786,11 +786,11 @@ What the transcripts show, by behaviour:
    **checked**).
 
 Candidate arms, one switch each, ranked by how many failed units showed
-the behaviour. None is run; each needs its own row before it is believed.
+the behaviour. None had run when this list was written (arm 1 is queued, below); each needs its own row before it is believed.
 
 | # | Change | Evidence | Era file? |
 |---|---|---|---|
-| 1 | A forced-act turn after a capped reply with no call, isolated on T2 (the switch exists; it has only run bundled, and on Basalt it kept thinking) | behaviour 1, both models | no: an existing switch |
+| 1 | A forced-act turn after a capped reply with no call, isolated on T2 (the switch exists; it has only run bundled, and on Basalt it kept thinking) | behaviour 1, both models | no: an existing switch  **Queued 2026-12-10 (Max) for DeepSeek as arm `T2_fa`**: T2 with the act nudge off and the forced-act turn on (after 2 capped turns with no call), nothing else changed, on harness11; read against DS-T2-H11 (61) and its seed repeat (63). |
 | 2 | A stall guard keyed on repeated results, not repeated calls, with a recurring message | behaviour 2 | yes (runner) |
 | 3 | A running "turn N of M" line, and an earlier notice that the file as it stands is what gets graded | behaviours 3, 4, 5 | yes (runner) |
 | 4 | Recognise a cut call that arrives as text and send the cut-call message | behaviour 7 | yes (runner) |
