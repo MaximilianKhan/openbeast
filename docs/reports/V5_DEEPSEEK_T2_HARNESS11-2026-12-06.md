@@ -253,3 +253,47 @@ seed draw.
   (a `pip install` in `36_black_scholes_d` that pip refused before any download). Overflow audit:
   0 rows. The harness host was on mains power with the lid open throughout. The board copy of the
   result file carries a placeholder in place of the serving host's name.
+
+## The forced-act turn alone (2026-12-11)
+
+DS-T2-FA-H11 is arm `T2_fa`: T2 on harness 11 with one switch changed. The text act nudge is off
+and the forced-act turn is on: after 2 capped thinking turns in a row with no tool call, the next
+request goes out with thinking off and asks for the tool call. The switch had only run bundled
+with others before (arms U and U_8k, harness 10). Tree `d8e01398`, era `f6f53e9a`, unseeded, run
+from 2026-12-10 23:54 PST.
+
+| Row | Stall handling | Passed | SCORE | Turns | Prompt tokens |
+|---|---|---|---|---|---|
+| DS-T2-H11 | text nudge | 61/71 | 88.5 | 1,302 | 28.4M |
+| DS-T2-H11-S1 | text nudge, seed 1 | 63/71 | 88.5 | 1,504 | 34.9M |
+| DS-T2-FA-H11 | forced-act turn | 64/71 | 95.4 | 1,374 | 29.3M |
+
+- **64 against 61, nothing lost.** 3 units gained against DS-T2-H11 (`173_taskgroup_cancel`,
+  `190_autograd_mlp`, `192_pike_regex`) and none lost. Against the seed repeat DS-T2-H11-S1 (63):
+  3 gained (`178_codebase_qa`, `192_pike_regex`, `195_riscv_insn_budget`), 2 lost
+  (`168_linearizability_kv_d`, `168_linearizability_kv_e`). Against DS-T2 (harness 9, 65): 1
+  gained (`192_pike_regex`), 2 lost (`168_linearizability_kv_e`, `183_heston_little_trap`).
+- **Inside the spread of the nudge.** T2 with the nudge has read 65, 61, 63 and 62. 64 is inside
+  that range, and 3 units is inside the 4-unit margin. One run does not separate the switch from
+  run-to-run spread. A seed repeat of `T2_fa` is the run that would.
+- **The one new pass.** `192_pike_regex` passed here and in none of the four nudge readings. It is
+  not new to the model: it passed in both larger-budget readings (DS-T2-H11-X2, DS-T2-H11-W8).
+  Here it passed at the 3,600 s wall after 28 turns, 2 of them forced.
+- **The mechanics hold.** 33 forced-act turns in 21 units, and all 33 ended in a tool call with no
+  thinking text. This matches arm U (24 of 24) on the same engine.
+- **Where it fails.** All 7 fails are among the 21 units that needed a forced turn, and all 7 ended
+  on the 3,600 s wall: the six `168_linearizability_kv` variants and `183_heston_little_trap`. Of
+  those 21 units, 14 passed here, against 11 in DS-T2-H11 and 14 in DS-T2-H11-S1. 13 units hit the
+  wall and 6 of them passed (DS-T2-H11: 11, 2 passed). One unit ended at its turn limit, a pass.
+- **Why SCORE moves more than passes.** SCORE is 95.4 against DS-T2's 94.9, with one pass fewer
+  (64 against 65). SCORE weighs base tasks and languages, not units, so the two orders can differ.
+- **Ranking.** The board ranks by SCORE, so DS-T2-FA-H11 is DeepSeek's ranked row from 2026-12-11
+  (Max: "Rank it now"). DS-T2 stays the pair's shipped default setup (`AGENT_PROFILE=deepseek-best`);
+  adopting the forced-act turn there is a separate decision, and a seed repeat of `T2_fa` is still
+  the run that would show whether its 3 units are more than spread.
+- **Integrity.** 0 `tool_call_parse_error` events; 9 tool calls arrived as text in 8 units (7 of
+  them passed); no API errors. Integrity scan: 2 transcripts flagged, 0 contaminated after review
+  (`192_pike_regex`: the pattern matched text inside the model's own Python source;
+  `36_black_scholes_d`: a `pip install` that pip refused before any download). Overflow audit:
+  0 rows. The harness host was on mains power with the lid open throughout. The board copy of the
+  result file carries a placeholder in place of the serving host's name.

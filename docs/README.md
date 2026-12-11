@@ -144,6 +144,7 @@ backing it up, restoring it after an OS reinstall).
 | [MODELS.md](MODELS.md) | The model lineup with measured VRAM, context and speed |
 | [RESULTS.md](RESULTS.md) | Eval leaderboards (v5, v4, v3.5) |
 | [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md) | A new model on the Sparks or the RTX 5090 rig (the Inkling and Qwen3.8 arms), from onboarding to the final report |
+| [reports/HARNESS_ABLATION_STUDY-2026-12-11.md](reports/HARNESS_ABLATION_STUDY-2026-12-11.md) | The harness ablation study, draft 0.1: every arm on the v5 board read as one study. What helps every model, what did not separate from run-to-run spread, the settings that differ between slowly served and fast models, graded claims, threats to validity and the experiments still needed |
 | [reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md) | The v5 campaign of DeepSeek-V4.1-Flash (Mia EXL3), final: ten arms T to UPA_8k, T2 stays #1 and the default; the cap trade-off, integrity (tables from `evals/v5_report.py`) |
 | [reports/V5_HY4_FLASH-2026-11-22.md](reports/V5_HY4_FLASH-2026-11-22.md) | Hy4-flash (NVFP4) on the Spark pair, final: H_T2 60/71 and the H_C ablation 55/71 |
 | [reports/V5_GLM_UP-2026-11-23.md](reports/V5_GLM_UP-2026-11-23.md) | The GLM UP control: DeepSeek's arm UP on GLM-5.3-Flash, 56/71 (GLM's best row until the T2 row of 2026-12-08, in its addendum); +2 paired over GLM-C across eras, 6 behind DeepSeek's UP on the same harness |
