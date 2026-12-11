@@ -2,7 +2,7 @@
   "timestamp": "2026-12-07T19:38:15.546793",
   "model": "GLM-5.3-Flash v5-thinking-first T2",
   "model_slug": "glm-5-3-flash-v5-thinking-first-t2",
-  "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+  "base_url": "https://spark-1.tailnet.example:8443/v1",
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
@@ -103,7 +103,7 @@
     },
     "env_in_cache_key": true,
     "engine_load": {
-      "url": "https://spark-1.tail4109f9.ts.net:8444/api/slot",
+      "url": "https://spark-1.tailnet.example:8444/api/slot",
       "jobs": 4,
       "interval_s": 60.0,
       "samples": 443,

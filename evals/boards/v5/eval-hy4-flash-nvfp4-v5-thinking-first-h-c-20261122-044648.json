@@ -2,7 +2,7 @@
   "timestamp": "2026-11-22T04:46:49.079904",
   "model": "Hy4-flash (NVFP4) v5-thinking-first H_C",
   "model_slug": "hy4-flash-nvfp4-v5-thinking-first-h-c",
-  "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+  "base_url": "https://spark-1.tailnet.example:8443/v1",
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
