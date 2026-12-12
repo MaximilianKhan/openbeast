@@ -1,6 +1,6 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.2, 2026-12-11.** One arm is still to land (GLM `T2_x2`, running
+**Draft 0.3, 2026-12-11.** One arm is still to land (GLM `T2_x2`, running
 since 16:51 PST). Every
 number here comes from `evals/boards/v5/board.json` or from the ledger in
 [`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md); the appendix table is
@@ -40,12 +40,18 @@ Five findings carry the study.
    on the wall clock. Models served at 140 to 500 tokens a second fail on the
    turn limit and never reach the wall. The two groups need different budget
    settings, and a comparison across them confounds harness and budget.
-5. **More budget converts for one model in five.** Doubling turns and
-   raising the wall took DeepSeek from 61 to 66. The same kind of increase
-   left both Qwen4 builds flat, bought Inkling one unit and cost GLM two.
-   When extra budget does not convert, the transcripts show why: loops the
-   runner cannot see, no awareness of the turn count, and late turns that
-   make a working file worse.
+5. **More budget converts for the two slowly served models that can use
+   it, and for no fast one.** Doubling turns and raising the wall took
+   DeepSeek from 61 to 66 and Hy4 from 55 to 61. DeepSeek's gain is past its
+   spread. Hy4's is one unit above what more wall alone read, so its size is
+   not established, but four of its gains passed on turns the base limit
+   does not allow. The same kind of increase left both Qwen4 builds flat and
+   bought Inkling one unit; more wall alone cost GLM two. A unit bought with
+   wall alone cost 1.4 to 4.5 million prompt tokens; a unit bought with
+   turns and wall together cost 10 to 17 million (section 4.10). When extra
+   budget does not convert, the transcripts show why: loops the runner
+   cannot see, no awareness of the turn count, and late turns that make a
+   working file worse.
 
 The practical result is a harness in two layers. A common core that every
 model gets, and three per-model settings: the per-reply cap, the turn budget
@@ -405,7 +411,7 @@ arguments into valid JSON and runs the truncated call. Three engines, three
 behaviours for the same event: a harness must detect a cut call from the
 finish reason and the reply's shape, not from one engine's error.
 
-### 4.10 Budget: converts for DeepSeek only
+### 4.10 Budget: converts for DeepSeek, is used by Hy4, and by no fast model
 
 | Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
 |---|---|---|---|---|
@@ -443,6 +449,74 @@ audit found where the turns went: two units looped for 69 and 81 consecutive
 turns on calls that differed only in a file name, which the repeat guard
 does not see.
 
+**What the extra budget did, unit by unit.** A gain is only evidence for
+the budget if the unit used it. The table counts, for each larger-budget row,
+the units that ran past a base limit, how many of those passed, and how many
+of those passes were base fails (a conversion in the strict sense). 5090
+counts are raw.
+
+| Row | Net | Units past the base turn limit: ran, passed, converted | Units past the base wall: ran, passed, converted | Base turn-limit fails that passed | Base wall fails that passed |
+|---|---|---|---|---|---|
+| DeepSeek, wall only | +4 | 0 | 14, 9, 5 | none in the base | 5 of 9 |
+| DeepSeek, turns and wall | +5 | 12, 8, 5 | 15, 10, 6 | none in the base | 5 of 9 |
+| Hy4, wall only | +5 | 0 | 3, 2, 2 | 4 of 11 | 1 of 2 |
+| Hy4, turns and wall | +6 | 21, 11, 4 | 7, 3, 3 | 4 of 11 | 2 of 2 |
+| GLM, wall only | −2 | 0 | 16, 5, 1 | none in the base | 1 of 11 |
+| Qwen4 Mix-33G, turns and wall | 0 | 22, 9, 2 | not counted here | 5 of 14 | none in the base |
+| Qwen4 SC117 Q5, turns and wall | 0 | 17, 5, 0 | not counted here | 0 of 8 | none in the base |
+| Inkling SC117, turns and wall | +1 | 23, 5, 1 | not counted here | 1 of 18 | none in the base |
+
+Three readings follow.
+
+- **Strict conversions past the turn limit: 5 for DeepSeek, 4 for Hy4, 2, 0
+  and 1 for the three 5090 builds.** About the same number of units ran
+  past the base turn limit on every model (12 to 23). What differs is what
+  happened there. On the two Spark models 5 of 12 and 4 of 21 such units
+  were conversions; on the 5090 builds 2 of 22, 0 of 17 and 1 of 23, so
+  the extra turns went to units that passed anyway or failed anyway.
+- **Hy4's two budget rows convert the same number of base turn-limit fails
+  (4 of 11), but not the same way.** With wall alone the four passed at the
+  base turn limit: nothing in the arm could have caused that, so it is a
+  redraw. With twice the turns, three units passed on turn 120 of 120 and
+  one at turn 103: those passes could not exist at the base limit. The
+  count cannot tell the two apart. The turn numbers can.
+- **A fail at a limit is not the same as a fail because of the limit.** Hy4
+  failed 11 units at its turn limit in the base run. With twice the turns,
+  6 of its 10 fails still ended at the limit, now doubled. GLM failed 11 at
+  the wall; with four times the wall, 10 failed again. The limit a unit
+  ends on names where the run stopped, not what it lacked.
+
+**What a unit costs.** Extra prompt tokens over the base run, divided by the
+net units gained:
+
+| Row | Extra prompt tokens | Net units | Prompt tokens per net unit | Unit-hours, base to arm |
+|---|---|---|---|---|
+| Hy4, wall only | 6.9M | +5 | 1.4M | 19.8 to 22.8 |
+| DeepSeek, wall only | 18.0M | +4 | 4.5M | 23.9 to 35.2 |
+| Hy4, turns and wall | 58.5M | +6 | 9.7M | 19.8 to 28.4 |
+| DeepSeek, turns and wall | 83.3M | +5 | 16.7M | 23.9 to 40.9 |
+| Inkling SC117, turns and wall | 100.8M | +1 | 100.8M | 4.7 to 6.7 |
+| GLM, wall only | 36.1M | −2 | no gain | 29.4 to 44.4 |
+| Qwen4 Mix-33G, turns and wall | 72.1M | 0 | no gain | 3.9 to 6.2 |
+| Qwen4 SC117 Q5, turns and wall | 63.9M | 0 | no gain | 7.6 to 13.0 |
+
+Wall is the cheap budget and turns are the expensive one, by a factor of
+about four on both Spark models. The reason is mechanical: every extra turn
+resends the conversation, so prompt tokens grow roughly with the square of
+the turn count, while a longer wall at the same turns only lets slow turns finish.
+Against base runs of 0.40M (DeepSeek) and 0.53M (Hy4) prompt tokens a unit,
+a unit bought with turns cost the tokens of 42 and 18 whole base units. Hy4's wall-only
+figure is flattered by the redraw inside it (section 4.10 above): the
+honest reading is that its wall was nearly free and bought little.
+
+**The design consequence.** A fixed doubled turn limit for every unit is the
+wrong shape. Most units finish well inside the base limit and are unaffected;
+the cost is concentrated in the 12 to 23 units that run on, and on the 5090
+models almost none of that spend converts. A budget that extends a unit only
+when it is still making progress (a new passing test, a file that compiles
+where it did not) would keep the conversions and drop most of the cost. No
+arm has measured this. It is experiment 9 in section 9.
+
 ### 4.11 Weights variants as a control
 
 The same harness on different builds of one model bounds how much of a
@@ -458,7 +532,42 @@ models. Quantization level from Q5 to Q8 on Qwen4 does not move the count.
 Neither is a harness finding. Both say that a harness comparison across
 builds of one model is safe to within the margin.
 
-### 4.12 Why units fail
+### 4.12 Where budget lands: the task families
+
+The 71 units are variants of 34 base tasks. Fifteen base tasks pass in
+every row below. Of the other nineteen, the table shows the eight on which
+the rows differ most: the count of variants passed, base run then larger-budget rows (W = four times the wall, X = twice
+the turns as well; 5090 counts raw):
+
+| Base task (variants) | DeepSeek base, W, X | Hy4 base, W, X | GLM base, W | Qwen4 Mix base, X | Qwen4 Q5 base, X | Inkling SC117 base, X |
+|---|---|---|---|---|---|---|
+| 163_bigint_divmod (6) | 6, 4, 5 | 2, 6, 4 | 5, 5 | 3, 2 | 6, 4 | 1, 1 |
+| 168_linearizability_kv (6) | 0, 2, 3 | 0, 3, 2 | 1, 0 | 2, 1 | 0, 0 | 0, 0 |
+| 122_gemm_blocked (5) | 5, 5, 5 | 5, 4, 5 | 5, 5 | 3, 4 | 4, 3 | 3, 3 |
+| 183_heston_little_trap (1) | 0, 1, 1 | 0, 0, 1 | 1, 1 | 0, 1 | 0, 0 | 0, 0 |
+| 190_autograd_mlp (1) | 0, 1, 1 | 0, 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| 192_pike_regex (1) | 0, 1, 1 | 0, 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| 173_taskgroup_cancel (1) | 0, 1, 0 | 0, 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| 195_riscv_insn_budget (1) | 1, 1, 1 | 0, 0, 0 | 0, 0 | 0, 1 | 1, 1 | 0, 0 |
+
+- **Budget lands on four base tasks.** Linearizability checking (168), the
+  Heston pricer (183), the autograd MLP (190) and the Pike regex VM (192)
+  account for 11 of DeepSeek's 12 gained units across its two budget rows
+  and 3 of Hy4's 6 with twice the turns. They are the long-build tasks of
+  the suite: each needs a design, an implementation of a few hundred lines
+  and a debugging loop against hidden cases.
+- **Two of them separate the models.** 190 and 192 pass for DeepSeek at
+  either larger budget and for no other model in these rows. Budget there
+  is necessary and not sufficient.
+- **Big-integer division (163) is the spread, not the budget.** Its count
+  moves in both directions on every model (DeepSeek 6, 4, 5; Hy4 2, 6, 4;
+  Qwen4 Q5 6, 4) with no relation to the budget. Most of the churn between
+  two runs of one setup in section 3.3 is this base task and 168. A suite
+  revision that wants a tighter spread should look at these two first.
+- **One base task (173) passes once in 14 rows.** It is at the edge of what
+  any of these models does on this harness.
+
+### 4.13 Why units fail
 
 Two audits read every failed transcript of one run each.
 
@@ -564,7 +673,7 @@ a correctness property.
 | Setting | Slowly served, large (Spark-pair class) | Fast, single card (5090 class) |
 |---|---|---|
 | Per-reply cap | 8,192. A capped reply costs minutes; halve the cost. Do not go to 16,384 | 8,192 as measured. A larger cap cost nothing on Inkling and bought nothing |
-| Turns per second of wall | the default (one turn per 15 s) binds late; the wall binds first | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not converted so far (section 4.10) |
+| Turns per second of wall | the default (one turn per 15 s) binds late on DeepSeek, where the wall binds first, and binds first on Hy4. Twice the turns converted 5 units on DeepSeek and 4 on Hy4 past the base limit, at about four times the token cost of wall alone | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not converted so far (section 4.10) |
 | Wall | the binding limit for DeepSeek: four times the wall is +4. For GLM it only uncovers the turn limit | never reached |
 | Breaking a stall | forced-act turn where a probe shows thinking off is honoured (TensorFold). Otherwise the nudge | the nudge. On Basalt a forced turn costs more than it saves. A small explicit thinking budget on the forced turn is the untested alternative |
 | Where the next gain is | the stall (79% of failed units' wall on DeepSeek) and early design commitment | loop detection on results, a running turn count, and protecting a working file in the last turns |
@@ -579,7 +688,9 @@ served ones. Three statements survive that confound.
   the model's strength.
 - **A stronger model converts budget; a weaker one does not.** DeepSeek's
   fails were 4 model-caused of 10 and it converted a larger wall. Qwen4's
-  were 13 model-caused of 17 and it converted nothing. The harness can remove
+  were 13 model-caused of 17 and it converted nothing. Hy4 sits between:
+  it used doubled turns on four units, and the two hardest long-build tasks
+  stayed out of reach at any budget (section 4.12). The harness can remove
   the fails it causes and lift a limit. It cannot supply a design the model
   does not find.
 - **Scaffolding matters more the weaker the configuration.** Runner fixes
@@ -623,7 +734,7 @@ Ordered by information per unit-hour.
 3. **The assists, removed one at a time from T2** on one Spark model and one
    5090 model. Any that does not cost more than the spread when removed
    leaves the default.
-4. **The next-era runner changes, one arm each** (section 4.12): a stall
+4. **The next-era runner changes, one arm each** (section 4.13): a stall
    guard keyed on results; a running turn count; cut-call detection from the
    finish reason; no turn charged for an empty capped reply.
 5. **A forced turn with a small thinking budget on Basalt**, gated on a
@@ -634,6 +745,13 @@ Ordered by information per unit-hour.
    equal work.
 8. **A second suite**, to test whether the ordering of levers holds outside
    v5.
+9. **A turn budget that extends on progress.** Base limits for every unit,
+   with an extension granted only while the unit's own checks improve.
+   Predicted from section 4.10: most of the conversions of the doubled
+   limit at a fraction of its 10 to 17 million prompt tokens per unit.
+10. **Seed repeats of Hy4's base setup on one harness version.** Its three
+    base-budget readings cross a harness version and a wall change. Until
+    its spread is sized, the 61 at twice the turns cannot be placed.
 
 ## Appendix A. Every row on the board
 
