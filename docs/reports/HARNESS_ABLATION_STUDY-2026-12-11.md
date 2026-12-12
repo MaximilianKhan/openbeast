@@ -1,7 +1,7 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.1, 2026-12-11.** Two arms are still to land (Hy4 `H_T2_x2`, GLM
-`T2_x2`). Every
+**Draft 0.2, 2026-12-11.** One arm is still to land (GLM `T2_x2`, running
+since 16:51 PST). Every
 number here comes from `evals/boards/v5/board.json` or from the ledger in
 [`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md); the appendix table is
 generated from the board. Where this draft and the board disagree, the board
@@ -410,8 +410,8 @@ finish reason and the reply's shape, not from one engine's error.
 | Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
 |---|---|---|---|---|
 | DeepSeek (Spark pair) | 61 | 65 (6 gained, 2 lost) | 66 (6 gained, 1 lost) | 1.6 times; 3.9 times |
-| Hy4 (Spark pair) | 55 | 60 (7 gained, 2 lost) | running | 1.18 times |
-| GLM (Spark pair) | 59 | 57 (1 gained, 3 lost) | queued | 2.78 times |
+| Hy4 (Spark pair) | 55 | 60 (7 gained, 2 lost) | 61 (6 gained, 0 lost) | 1.18 times; 2.55 times |
+| GLM (Spark pair) | 59 | 57 (1 gained, 3 lost) | running | 2.78 times |
 | Qwen4 Mix-33G (5090) | 54 raw | not run | 54 raw (5 gained, 5 lost) | 2.1 times |
 | Qwen4 SC117 Q5 (5090) | 55 raw | not run | 55 raw (4 gained, 4 lost) | 2.05 times |
 | Inkling SC117 (5090) | 51 raw | not run | 52 raw (1 gained, 0 lost) | 2.2 times |
@@ -422,13 +422,20 @@ all the gains ran past the base wall. The wall alone carries most of the
 effect (+4 of +5). With the wall lifted, the turn limit becomes the binding
 limit.
 
-**Hy4's gain is mostly a redraw.** Only 3 units used the extra wall. Four of
-its gains passed at the same turn limit they had failed at before. Its three
-readings of one setup are 60, 55 and 60.
+**Hy4's gain is mostly a redraw.** With more wall alone, only 3 units used
+it, and four of its gains passed at the same turn limit they had failed at
+before. Its three readings of one setup are 60, 55 and 60. With twice the
+turns as well it reads 61: 4 of the 6 gains took more turns than the base
+limit allows, and three passed on turn 120 of 120, so the turns were used.
+But the count is one above the wall-only row (4 gained, 3 lost against it),
+and both rows converted 4 of the base run's 11 turn-limit fails. On the
+count, twice the turns is not separated from a redraw. SCORE does move (87.4
+against 82.8 and 83.2; SOLVE 87.7 where every earlier Hy4 T2 row has 81.5).
+Cost: 2.55 times the prompt tokens.
 
 **GLM's wall hid its turn limit.** 11 of its 12 base fails ended on the wall.
 Given four times the wall, 10 of those 11 failed again, 7 at the 60-turn
-limit. The doubled-turn arm now queued is the test of whether turns convert.
+limit. The doubled-turn arm now running is the test of whether turns convert.
 
 **The 5090 models do not convert.** On Qwen4 Q5, 17 units used the extra
 turns and none of the base run's 8 turn-limit fails passed. The transcript
@@ -526,6 +533,7 @@ single-arm surprises than any model did.
 | Packs for other languages help | not supported | no non-Zig knowledge failure under thinking |
 | The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs, 0 net |
 | More wall converts for DeepSeek | supported, beyond the margin against one base reading | +4 and +5; the base's seed repeat is 63 |
+| More turns convert for Hy4 | not separated | +6 against a base of 55, but +1 against the wall-only row at 60; 4 gains used the extra turns |
 | More budget converts for fast models | not supported | three 5090 pairs, +0, +0, +1 |
 | Abliteration costs coding ability | not separated | inside the spread on two models |
 | One reading of an arm is good to about one unit | rejected | repeats differ by up to 5 |
@@ -660,6 +668,7 @@ before. A dash means the run recorded no usable figure.
 | HY4-T2-H11 | Hy4-flash (NVFP4) | 55/71 | 55 | 82.8 | 81.5 | 86.7 | 37,819,775 | 1,387,436 | 1006.1 | arm |
 | HY4-T2-W8 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.2 | 81.5 | 88.0 | 44,681,354 | 1,589,255 | 1156.9 | budget reading of HY4-T2-H11 |
 | Q38U-L0 | Qwen3.8 27B Uncensored MTP | 39/71 | 40 | 63.3 | 60.0 | 73.3 | 15,413,787 | 3,452,557 | 398.9 | arm |
+| HY4-T2-X2 | Hy4-flash (NVFP4) | 61/71 | 61 | 87.4 | 87.7 | 86.7 | 96,282,170 | 1,855,854 | 1437.6 | budget reading of HY4-T2-H11 |
 | HY4-C | Hy4-flash (NVFP4) | 55/71 | 55 | 82.2 | 84.6 | 74.8 | 35,144,307 | 1,967,131 | 1485.8 | arm |
 | Q38U-T2 | Qwen3.8 27B Uncensored MTP | 51/71 | 54 | 75.0 | 72.3 | 83.1 | 57,838,480 | 4,697,822 | 574.0 | arm |
 | Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP | 48/71 | 52 | 73.6 | 72.3 | 77.3 | 72,137,746 | 5,037,130 | 607.6 | arm |
