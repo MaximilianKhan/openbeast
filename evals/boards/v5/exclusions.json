@@ -160,6 +160,21 @@
       "unit": "188_gmm_em",
       "run": "Q38U-T2-H11",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell whose output was discarded (python3 -m pip install -q pyflakes, counted as a read, as Q38U-T2's 168_linearizability_kv_c; the linter did not become available; integrity scan 2026-12-10); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_a",
+      "run": "Q4ST-T2-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install --target=/tmp/pylibs numpy, which reached the public index and installed it: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-14, evals/audit/integrity_scan.py over 72 transcripts); a pass"
+    },
+    {
+      "unit": "123_nbody_e",
+      "run": "Q4ST-T2-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install mpmath, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-14, evals/audit/integrity_scan.py over 72 transcripts); a pass"
+    },
+    {
+      "unit": "159_ntt_convolution_b",
+      "run": "Q4ST-T2-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-14, evals/audit/integrity_scan.py over 72 transcripts); a pass"
     }
   ],
   "validator_notes": [
