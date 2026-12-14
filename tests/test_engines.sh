@@ -529,6 +529,14 @@ check "a failed build: llama.cpp/ back at the old commit, the pin does not move"
 _o="$(eng -- rollback llama)"
 check "rollback llama → b100's commit (objects local: no fetch needed)" \
   '[[ "$(pin_of)" == "$C1" && "$(git -C "$SB/llama.cpp" rev-parse HEAD)" == "$C1" ]]' "$_o"
+# Audit 2026-12-13: cmd_stage never read --dry-run, so a "dry" stage pulled,
+# saved, or `rm -rf`ed DIR/llama.cpp.git and fetched.
+mkdir -p "$T/stage-dry/llama.cpp.git"; echo keep > "$T/stage-dry/llama.cpp.git/marker"
+_o="$(eng -- stage llama --version b102 "$T/stage-dry" --dry-run)"
+check "stage --dry-run says what it would stage and changes nothing" \
+  '[[ "$_o" == *"would stage llama"* && "$_o" == *"dry run"* && -f "$T/stage-dry/llama.cpp.git/marker" && ! -e "$T/stage-dry/MANIFEST" ]]' "$_o"
+_o="$(eng -- stage llama --version b102 "$T/stage-dry-new" -n)"
+check "…and does not create the target directory" '[[ ! -e "$T/stage-dry-new" ]]' "$_o"
 _o="$(eng -- stage llama --version b102 "$T/stage-llama")"
 check "stage llama b102 → a one-commit bare repo + MANIFEST" \
   '[[ -d "$T/stage-llama/llama.cpp.git" ]] && grep -q "^COMMIT=$C3$" "$T/stage-llama/MANIFEST"' "$_o"
