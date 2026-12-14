@@ -1,5 +1,5 @@
 From 0125c2690ea89b19772fe1c4506c1267af6de7a6 Mon Sep 17 00:00:00 2001
-From: Max <maxjkh@gmail.com>
+From: Max <max@example.com>
 Date: Fri, 11 Sep 2026 10:58:10 -0700
 Subject: [PATCH 2/2] imatrix : warn about tensors that received no activations
 

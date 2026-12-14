@@ -151,7 +151,7 @@ Don't touch the system packages. Run the harness in the image instead:
     --base-url http://127.0.0.1:8091/v1 --api-key-env OPENBEAST_RIG_API_KEY \
     --slots 1 --jobs 1 --budget-h 4 --plan-only
 ./scripts/eval-host-container.sh run -- python3 evals/campaign.py run --campaign v5-thinking-first \
-    --model-name "<Model>" --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \
+    --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \
     --api-key-env OPENBEAST_SPARK_API_KEY --jobs 4 --slots 4 --dry-run
 ./scripts/eval-host-container.sh shell     # look around (as the harness user)
 ```
@@ -367,7 +367,7 @@ is the noise floor every other contrast is read against.
 . ~/.config/openbeast/eval-env.sh
 python3 evals/profile.py --model <slug> --budget-h 4 --jobs 4
 # or explicitly:
-python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \
+python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \
     --api-key-env OPENBEAST_SPARK_API_KEY --slots 4 --jobs 4 --reasoning-budget 0 --budget-h 4
 python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json      # the contrasts again
 # after an interruption (a new deadline, so no unit is budget-skipped):
@@ -513,7 +513,7 @@ python3 evals/campaign.py run --model <slug> --jobs 4 \
     --baseline L0=evals/results/eval-<slug>-L0-<ts>.json
 # explicitly:
 python3 evals/campaign.py run --campaign v5-thinking-first --model-name "<Model>" \
-    --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+    --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
     --jobs 4 --slots 4 --baseline L0=evals/results/eval-<slug>-L0-<ts>.json
 python3 evals/campaign.py status --model <slug>
 ```
@@ -596,7 +596,8 @@ below). `--dry-run` prints them for your settings.
 
 **DeepSeek's composite is T2 (2026-11-19).** DeepSeek-V4.1-Flash (Mia EXL3)
 scored 65/71 under T2 against 61/71 under T: +4 (168_kv_e, 173, 183, 190), 0
-regressions, the board's best DeepSeek row (DS-T2, `evals/boards/v5/board.json`).
+regressions, the board's best DeepSeek row until 2026-12-11 (DS-T2, `evals/boards/v5/board.json`;
+DS-T2-FA-H11 ranks above it by SCORE since).
 T2 is therefore DeepSeek's best-first composite, recorded in the campaign file
 as `recommend.composite_by_model: {"DeepSeek-V4.1-Flash": "T2", "Hy4-flash": "H_T2"}`
 (Hy4-flash (NVFP4) runs H_T2, T2 against the Hy4 server, first). Both are matched on
@@ -614,7 +615,7 @@ against UP), U_8k 63/71 (+4 over U; −2 against T2, so the forced act is no
 better than the nudge), UP_8k 65/71 (planning lines +2 over U_8k, within
 the did-not-beat band; a tie with T2 on passes, lower SCORE), UPA_8k 62/71
 (the pack −3 again, at 8192). The series is complete.
-T2 is still the best row and the default. The tables and their deltas are in [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md). The
+T2 was the best row of this series and is still the shipped default; since 2026-12-11 the ranked row is DS-T2-FA-H11 (64/71, SCORE 95.4). The tables and their deltas are in [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md). The
 daily-agent form of T2 is one line in openbeast.conf,
 `AGENT_PROFILE=deepseek-best` ([SPARK_HYDRA.md](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)),
 live on spark-1 since 2026-11-19.
@@ -1184,7 +1185,7 @@ python3 evals/campaign.py run --campaign v5-harness --model glm-5.3-flash --jobs
 The thinking-first campaign was written after C's first 21 units, and C's
 final (51/71 scored, 54 raw, against B's 36/71) bore it out. GLM has not run it as a
 campaign; it has run one of its arms, UP, as the GLM control (2026-11-23,
-56/71, now GLM's best row; [report](reports/V5_GLM_UP-2026-11-23.md)). On
+56/71, GLM's best row until GLM-T2-H11, 59/71, on 2026-12-08; [report](reports/V5_GLM_UP-2026-11-23.md)). On
 GLM, its N0 is arm B (36/71, thinking pinned off).
 
 ## 9. Next: DeepSeek v4.1 Flash ("1017"), thinking first
@@ -1199,11 +1200,11 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       [SELF_DEVELOPMENT.md §0](SELF_DEVELOPMENT.md#0-before-going-offline-bring-both-sparks-to-main)
       installs it from the repo):
       ```bash
-      ssh spark-1.tail4109f9.ts.net '~/.local/bin/beast-spark ds && ~/.local/bin/beast-spark status'
+      ssh spark-1.example.ts.net '~/.local/bin/beast-spark ds && ~/.local/bin/beast-spark status'
       # status: selected: ds (pack ...-v2) ... serving on http://127.0.0.1:8000: DeepSeek-V4.1-Flash-1017
       # from the harness host, through the gate the campaign will use:
       curl -s -H "Authorization: Bearer $OPENBEAST_SPARK_API_KEY" \
-          https://spark-1.tail4109f9.ts.net:8443/v1/models | python3 -m json.tool | grep '"id"'
+          https://spark-1.example.ts.net:8443/v1/models | python3 -m json.tool | grep '"id"'
       ```
       `/v1/models` must list `DeepSeek-V4.1-Flash-1017` and nothing else.
       If it lists `GLM-5.3-Flash-EXL3`, every row below would be GLM's under
@@ -1237,7 +1238,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       ```python
           {"slug": "deepseek-v4.1-flash",
            "name": "DeepSeek-V4.1-Flash",
-           "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+           "base_url": "https://spark-1.example.ts.net:8443/v1",
            "api_key_env": "OPENBEAST_SPARK_API_KEY",
            "slots": 4,
            "engine": "tensorfold",
@@ -1269,7 +1270,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       # without a MODELS entry yet:
       python3 evals/campaign.py run --campaign v5-thinking-first --model-name "DeepSeek-V4.1-Flash" \
           --served-model DeepSeek-V4.1-Flash-1017 \
-          --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+          --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
           --jobs 4 --slots 4 --baseline L0=evals/results/eval-<deepseek-slug>-L0-<ts>.json
       # the headline arm alone (no L0 yet): --only T, no --baseline
       ```
@@ -1498,7 +1499,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
 - [ ] **After the last arm (or when the campaign stops), leave DeepSeek serving:**
       it is the pair's default since 2026-11-18, so there is nothing to switch
       back. Confirm with
-      `ssh spark-1.tail4109f9.ts.net '~/.local/bin/beast-spark status'`
+      `ssh spark-1.example.ts.net '~/.local/bin/beast-spark status'`
       (`selected: ds`, serving `DeepSeek-V4.1-Flash-1017`). (The full path
       because a non-interactive ssh command does not have `~/.local/bin` on its
       `PATH`; at a shell on spark-1, `beaststatus` does the same.) Only a

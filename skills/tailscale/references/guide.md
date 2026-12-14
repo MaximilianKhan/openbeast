@@ -13,14 +13,14 @@ The Spark pair serves DeepSeek-V4.1-Flash (Mia EXL3) by default, model ID `DeepS
 | On the rig | Use the published gate as an ordinary client, or use its loopback gate with the device key. Confirm the provider actually selected by OpenCode. A local GPU alone does not select an endpoint or credential. On spark-1 and spark-2, opencode is already configured with provider `spark-hydra-local` at `http://127.0.0.1:8000/v1`, which bypasses the gate and the tailnet and works with the network off; spark-2 reaches spark-1's port through the `opencode-model-link` user unit ([opencode on the Sparks](../../../docs/SELF_DEVELOPMENT.md#opencode-on-the-sparks)). |
 | WAN unavailable, both devices on reachable physical networks | First try the existing tailnet path. If that fails, use the prepared native SSH tunnel below. A remote phone on cellular also needs a route to the site. |
 
-`RIG_FQDN` is the rig's full MagicDNS name under the actual tailnet suffix. The published Spark endpoint in this deployment uses `spark-1.tail4109f9.ts.net`. Serving spans both Sparks, but clients send requests to Spark 1. Beast is a separate rig with its own host, model and enrollment. A client with access to both can choose either. An exit node, subnet router, public Funnel or inbound router port forward is unnecessary for routine access to an enrolled peer's published tailnet service. [MagicDNS](https://tailscale.com/docs/features/magicdns) · [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+`RIG_FQDN` is the rig's full MagicDNS name under the actual tailnet suffix. The published Spark endpoint in this deployment uses `spark-1.example.ts.net`. Serving spans both Sparks, but clients send requests to Spark 1. Beast is a separate rig with its own host, model and enrollment. A client with access to both can choose either. An exit node, subnet router, public Funnel or inbound router port forward is unnecessary for routine access to an enrolled peer's published tailnet service. [MagicDNS](https://tailscale.com/docs/features/magicdns) · [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 
 ### Validate a connected session
 
 First check the read-only slot contract, when published. Then check the authenticated model list. These commands run on macOS/Linux. Set the hostname and the matching device key file for the selected rig. Keep shell tracing off.
 
 ```sh
-RIG_FQDN=spark-1.tail4109f9.ts.net
+RIG_FQDN=spark-1.example.ts.net
 KEY_FILE="$HOME/.config/openbeast/spark-hydra-gate.key"
 curl --silent --show-error --fail --connect-timeout 5 "https://$RIG_FQDN:8444/api/slot"
 gate_header() { printf 'Authorization: Bearer '; tr -d '\r\n' < "$KEY_FILE"; printf '\n'; }
@@ -39,7 +39,7 @@ gate_header | curl --silent --show-error --fail --max-time 120 --header @- \
 On Windows PowerShell, an enrolled device can check the model catalog with the same private key stored at its locally configured path. Reading the key from its file avoids pasting it into shell history.
 
 ```powershell
-$Rig = "spark-1.tail4109f9.ts.net"
+$Rig = "spark-1.example.ts.net"
 $KeyFile = Join-Path $HOME ".config/openbeast/spark-hydra-gate.key"
 $Headers = @{ Authorization = "Bearer $((Get-Content -Raw $KeyFile).Trim())" }
 (Invoke-RestMethod -TimeoutSec 10 -Uri "https://${Rig}:8443/v1/models" -Headers $Headers).data.id

@@ -94,7 +94,7 @@ have run only as `inventory` and as a dry run. The first real runs are
 `scripts/backends/spark-backup.sh inventory` walks the live home directory
 against the items file. Every entry lands in exactly one class. Anything no
 line claims is listed as UNCOVERED, so nothing is left out silently. On
-spark-1 (`spark-3dc6`), 2026-11-18, every top-level entry was claimed
+spark-1 (`spark-aaaa`), 2026-11-18, every top-level entry was claimed
 (MEASURED). The classes changed on 2026-11-18, per Max's decision 4: model
 checkpoints are kept, and anything that rebuilds offline is not.
 
@@ -112,7 +112,7 @@ checkpoints are kept, and anything that rebuilds offline is not.
 | Caches (pip, browser, mesa, `.nv`), snap, desktop folders, `.bash_history`, the prepared marker in `.local/state/` | 4.8 GB | **skip** | Rebuildable or noise. The shell history can hold pasted secrets |
 | The OS: DGX OS 7.6.0 (OTA) on Ubuntu 24.04.5, kernel `7.0.0-1025-nvidia`, driver 580.178.04, Docker 29.6.2, libnccl2 held, tailscale 1.104.7, spark-guard, linger | about 21 GB used outside `/home` (MEASURED: `/usr` 13 GB, `/opt` 3.3 GB, readable `/var` 4.2 GB) | **the golden image** ([§3.2](#32-the-golden-base-image)) | Each overlay generation also records it read-only in `system/`: dpkg, dgx-release, lsblk, fstab, efibootmgr, Secure Boot, fwupd firmware versions, fabric, units, `tailscale serve` |
 
-**spark-2 (`spark-9f26`, MEASURED):** 1.1 TB in its home directory. Almost
+**spark-2 (`spark-bbbb`, MEASURED):** 1.1 TB in its home directory. Almost
 all of it is the same weights and rank files as spark-1, and the rank files
 are now rebuilt. What only spark-2 has is small:
 
@@ -325,7 +325,7 @@ cd ~/openbeast
 scripts/backends/spark-backup.sh inventory                       # what will be in it; anything UNCOVERED?
 scripts/backends/spark-backup.sh run --to /media/max/obbackup    # dry run: drive checks, filter, images, volume
 scripts/backends/spark-backup.sh run --to /media/max/obbackup --apply
-scripts/backends/spark-backup.sh verify /media/max/obbackup/openbeast-backup/spark-3dc6/latest --deep
+scripts/backends/spark-backup.sh verify /media/max/obbackup/openbeast-backup/spark-aaaa/latest --deep
 ```
 
 The pytorch image is now an ordinary `head` image, so `--with-optional-images`
@@ -336,7 +336,7 @@ The drive's layout:
 ```text
 /media/max/obbackup/
   openbeast-backup/
-    spark-3dc6/                       one directory per node, by hostname
+    spark-aaaa/                       one directory per node, by hostname
       20261118T090000Z/               a generation (UTC)
         home/                         the overlay, laid out as /home/max
         docker/                       <image>.tar.zst, volume-<name>.tar.zst, images.json, volumes.json
@@ -344,9 +344,9 @@ The drive's layout:
                                       fwupd-devices (firmware versions), netplan file names, fabric, units, git status
         ITEMS  FILTER  MANIFEST.jsonl  SHA256SUMS  BACKUP.json
       latest -> 20261118T090000Z      moved only after a generation completes
-    spark-9f26/                       spark-2's --config-only generations
+    spark-bbbb/                       spark-2's --config-only generations
   openbeast-golden/
-    dgxos-7.6.0-spark-9f26-20261119/  the golden base image (§3.2): root.tar, esp.img, gpt.sfdisk,
+    dgxos-7.6.0-spark-bbbb-20261119/  the golden base image (§3.2): root.tar, esp.img, gpt.sfdisk,
                                       esp.blkid, root.blkid, dgx-release, os-release, dpkg-status, SHA256SUMS
     identity/spark-1.tar              each node's identity bundle (root's files, mode 600)
     identity/spark-2.tar
@@ -650,7 +650,7 @@ details above. After an OTA on one node only, take a new image from that node.
 
 | Identity | Where | On a golden restore (`identity`) | In the overlay restore |
 |---|---|---|---|
-| Hostname | `/etc/hostname`, `/etc/hosts` (`spark-3dc6`, `spark-9f26`: `spark-` + the last 4 hex of the 10GbE MAC, MEASURED for spark-1) | from the bundle, or `--hostname` | left alone. OpenBeast's names are the tailnet names |
+| Hostname | `/etc/hostname`, `/etc/hosts` (`spark-aaaa`, `spark-bbbb`: `spark-` + the last 4 hex of the 10GbE MAC, MEASURED for spark-1) | from the bundle, or `--hostname` | left alone. OpenBeast's names are the tailnet names |
 | machine-id | `/etc/machine-id` (`/var/lib/dbus/machine-id` links to it) | the node's own, or new random. Two units with one ID confuse DHCP, journald and fwupd (CLAIMED: [forum 377208](https://forums.developer.nvidia.com/t/msi-edgexpert-dgx-spark-having-identical-machine-ids/377208)) | never |
 | ssh host keys | `/etc/ssh/ssh_host_*` | the node's own, or `ssh-keygen -A`. cloud-init will not make them: its instance ID is the constant `iid-datasource-none` (MEASURED on spark-1), so it never re-runs | `known_hosts` is never copied |
 | Tailscale node | `/var/lib/tailscale` (root) | the node's own (no re-auth), or empty (re-auth online with `spark-root-setup.sh`; remove the old machine in the admin console first) | never |
@@ -672,8 +672,8 @@ For the pair, with the SSD, stick 1, and the passphrase. Times are estimates;
 | 1 | Golden restore of **spark-2** with `identity --bundle spark-2.tar` ([§3.2](#32-the-golden-base-image) C) | live USB | none |
 | 2 | Move the SSD and stick 1; golden restore of **spark-1** with `spark-1.tar` | live USB | none |
 | 3 | Boot both. Log in as `max` (the image's password). Mount the SSD on spark-1 ([§2.5](#25-secrets-luks2-and-where-the-passphrase-and-header-live)) | spark-1 | none |
-| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/max/obbackup/openbeast-backup/spark-3dc6/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
-| 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* max@10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ max@10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from max@10.100.216.1:/media/max/obbackup/openbeast-backup/spark-3dc6/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
+| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/max/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
+| 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* max@10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ max@10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from max@10.100.216.1:/media/max/obbackup/openbeast-backup/spark-aaaa/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
 | 6 | Checks only (the golden image already holds the root setup; idempotent): `sudo scripts/backends/spark-root-setup.sh spark-N --guard --debs ~/offline-stage/debs --no-tailscale`, `sudo scripts/backends/spark-fabric-mtu.sh`; reboot both if either changed anything | both | none |
 | 7 | Head: `scripts/backends/spark-restore.sh rebuild --apply`: DeepSeek's rank files, offline, about 35 min, with no model running ([§3.5](#35-the-offline-rebuild)). DeepSeek, the default, needs it before it starts; skip it only to serve GLM (the alternative) sooner, and then run it before the first `beastds` | spark-1 | fabric only |
 | 8 | Head: `systemctl --user start deepseek-v41-inference openbeast` (DeepSeek, the default, once step 7 is done), or `beastup`. To serve GLM, the alternative, before the rebuild: `beastglm` (its kernels compile on this first start) | spark-1 | none |

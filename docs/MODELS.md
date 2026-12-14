@@ -55,7 +55,7 @@ Spark pair serves its own models (below); its default, DeepSeek-V4.1-Flash
 75.0 (52/71, 75.6 until the integrity rescan of 2026-11-25 excluded two more units, one a pass), under campaign arm Q_T2 (T2's switches at one stream: thinking on,
 the T assists and packs, an 8,192-token per-turn cap, the act nudge, wall
 ×2; harness9), #4 on the [v5 board](RESULTS.md#v5-leaderboard--best-configuration-per-model)
-by SCORE, single seed. Three units were lost to llama-server's HTTP 500 on
+by SCORE on that date (#11 on 2026-12-13), single seed. Three units were lost to llama-server's HTTP 500 on
 a truncated tool call and count as fails; two passes were excluded by the
 integrity scan (the agent's shell reached the network; on Linux it has no
 network deny). The bare L0 profile (2026-11-22, harness10) scored 39/71
@@ -95,18 +95,18 @@ the same value and does not conflict. **Applied on the rig 2026-11-23
 the gate; what was done and the rollback: [TODO.md](TODO.md) "`AGENT_PROFILE=qwen38-best`
 applied on the 5090 rig".
 
-**Inkling 2 Mini (evaluated 2026-11-23/24; the stock pack is the 5090
-default since 2026-11-24).** The first v5 run served Blackfrost's Derisked
+**Inkling 2 Mini (evaluated 2026-11-23/24; the stock pack was the 5090
+default 2026-11-24 to 2026-11-25, SC117's pack since).** The first v5 run served Blackfrost's Derisked
 weights (a refusal-direction edit) converted to a Basalt NVFP4-MX8 pack;
-the default is Basalt's stock pack, served by `scripts/engines/basalt.sh`
+the default from 2026-11-24 to 2026-11-25 was Basalt's stock pack, served by `scripts/engines/basalt.sh`
 ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). **Its v5 result
-(2026-11-24):** arm I_T2, the default's Q_T2 setup on the same rig, tree
-and container, 49/71 scored, SCORE 76.5, #4 on the board by SCORE (one
-place above the default, level on problem-solving, wider on languages),
+(2026-11-24):** arm I_T2, the Q_T2 setup of the default at the time (Qwen3.8) on the same rig, tree
+and container, 49/71 scored, SCORE 76.5, #4 on the board by SCORE on that date (#9 on 2026-12-13; one
+place above Qwen3.8 then, level on problem-solving, wider on languages),
 single seed. Over the 63 units both rows measured cleanly (65 before the
-2026-11-25 integrity rescan) the default
+2026-11-25 integrity rescan) Qwen3.8
 passed 51 and Inkling 45 (1 gained, 7 lost, p 0.07, within churn), so
-**Qwen3.8 stays the default**. Inkling ran the arm in 4.5 h against ~13.5
+**Qwen3.8 stayed the default on that reading**. Inkling ran the arm in 4.5 h against ~13.5
 for Q_T2 (median unit 47 s against 254 s; about 520 tok/s end to end on
 full 8,192-token replies against 142). Caveats: 203 turns ended empty at
 the cap (Basalt #588), and Basalt's tool-call parsing is more lenient than

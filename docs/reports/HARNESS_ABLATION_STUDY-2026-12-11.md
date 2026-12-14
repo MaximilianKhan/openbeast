@@ -1,7 +1,9 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.3, 2026-12-11.** One arm is still to land (GLM `T2_x2`, running
-since 16:51 PST). Every
+**Draft 0.4, 2026-12-13.** One arm is still to land (GLM `T2_x2`, running
+(restarted 2026-12-13 after the driving laptop slept; the first partial file
+is discarded)). Changelog: 2026-12-13, an adversarial number audit against
+the board files corrected 23 figures and lowered four claim grades. Every
 number here comes from `evals/boards/v5/board.json` or from the ledger in
 [`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md); the appendix table is
 generated from the board. Where this draft and the board disagree, the board
@@ -9,8 +11,8 @@ is right.
 
 ## Summary
 
-We ran 49 full passes of one 71-unit coding suite, plus one reference run,
-across six open-weight model families, three inference engines and two hardware classes, changing
+We ran 50 full passes of one 71-unit coding suite, plus one reference run,
+across six open-weight model families, four inference engines and two hardware classes, changing
 the agent harness a piece at a time. The question was which harness changes
 make a local model solve more tasks, which of them hold across models, and
 which depend on the model's size, speed or engine.
@@ -18,7 +20,8 @@ which depend on the model's size, speed or engine.
 Five findings carry the study.
 
 1. **Three changes help every model they were tried on, and they are large.**
-   Letting the model think before it acts (+15 units on GLM, one change),
+   Letting the model think before it acts (+15 units on GLM, one arm, with
+   the wall doubled so the turn count stays equal),
    giving it a turn budget scaled to the wall clock and a loop-aware runner
    (+10 on GLM over two arms), and capping each reply at 8,192 tokens instead
    of 16,384 (+3 to +4 on DeepSeek, three times, one variable). They form
@@ -30,20 +33,27 @@ Five findings carry the study.
    prompt were each measured at least once. One has a clean one-variable gain
    (planning lines, +3 on DeepSeek at one cap). None lost units reliably
    except a frozen "algorithmic procedure" pack, which cost 3 units twice.
-3. **The same setup rerun differs by up to 4 or 5 units on the slow
-   platform.** DeepSeek's T2 has read 65, 61, 63 and 62. Hy4's has read 60,
-   55 and 60. A single run cannot establish an effect smaller than that, and
-   most harness effects are smaller than that. Much of what looked like
+3. **Readings of one setup span up to 4 units on the slow platform.**
+   DeepSeek's T2 has read 65, 61, 63 and 62, across a harness version and a
+   system update. Hy4's T2 has read 60 and 55 across a harness version, and
+   60 again at four times the wall. The three seed repeats inside one
+   harness version differ by 2, 2 and 3 units. A single run cannot establish
+   an effect smaller than that, and most harness effects are smaller than
+   that. Much of what looked like
    signal early in the campaign was this spread.
 4. **What limits a model depends on how fast it is served, not only on how
    strong it is.** Models served at about 30 tokens a second per stream fail
-   on the wall clock. Models served at 140 to 500 tokens a second fail on the
-   turn limit and never reach the wall. The two groups need different budget
+   on the wall clock. Models served at 140 to 500 tokens a second fail mostly
+   on the turn limit: Inkling never reaches the wall at T2 and three of the
+   four Qwen4 builds reach it on 0 to 2 units, while Qwen3.8 ends 7 and 9
+   fails on it and the Qwen4 Q8 build 7. The two groups need different budget
    settings, and a comparison across them confounds harness and budget.
-5. **More budget converts for the two slowly served models that can use
-   it, and for no fast one.** Doubling turns and raising the wall took
-   DeepSeek from 61 to 66 and Hy4 from 55 to 61. DeepSeek's gain is past its
-   spread. Hy4's is one unit above what more wall alone read, so its size is
+5. **More budget raised the count on the two slowly served models that
+   can use it, and on no fast one.** Doubling turns and raising the wall took
+   DeepSeek from 61 to 66 and Hy4 from 55 to 61. DeepSeek's 66 is 5 above its
+   same-era base, 3 above that base's seed repeat and 1 above the highest of
+   the setup's four base-budget readings, so it is at the edge of its spread
+   and not past it. Hy4's is one unit above what more wall alone read, so its size is
    not established, but four of its gains passed on turns the base limit
    does not allow. The same kind of increase left both Qwen4 builds flat and
    bought Inkling one unit; more wall alone cost GLM two. A unit bought with
@@ -100,7 +110,7 @@ that every unit is solvable. It is not a harness arm.
 | GLM-5.3-Flash (EXL3, 4 bpw) | TensorFold | two DGX Sparks | 4 | 15 to 26 tok/s on capped turns | the wall, then turns |
 | Hy4-flash (NVFP4) | vLLM | two DGX Sparks | 4 | not re-measured here | turns |
 | Qwen3.8 27B Uncensored MTP (GGUF Q5) | llama.cpp | one RTX 5090 | 1 | about 140 tok/s | both |
-| Qwen4-35B-A3B (four GGUF builds) | llama.cpp | one RTX 5090 | 1 | not re-measured here | turns |
+| Qwen4-35B-A3B (four GGUF builds) | llama.cpp | one RTX 5090 | 1 | not re-measured here | turns (the Q8 build: both) |
 | Inkling 2 Mini (three Basalt packs) | Basalt | one RTX 5090 | 1 | about 500 tok/s, 8 to 9 s a turn | turns |
 
 Two hardware classes, then. The **Spark-pair class** holds models too large
@@ -159,7 +169,7 @@ A, B, C, E), then moved to "composite first": run the bundle believed best,
 then remove or swap one piece at a time. One-variable pairs exist for the
 reply cap (four pairs), the planning lines (two), the procedure pack (two),
 the harness 11 rule (seven parity pairs), the wall (three), wall plus turns
-(four) and the forced-act turn (one). Everything else was measured only
+(five) and the forced-act turn (one). Everything else was measured only
 inside a bundle, and the text says so wherever that applies.
 
 ### 3.2 Reading a pair
@@ -225,15 +235,17 @@ the margin, or bundled but consistent on several models), **not separated**
 (inside the margin), **rejected** (repeated loss, or a mechanism shown not to
 work).
 
-### 4.1 Thinking before acting: established
+### 4.1 Thinking before acting: supported, far outside the margin
 
 GLM arm B to arm C adds per-request thinking and doubles the wall so that the
-turn count stays equal. 36 to 51 scored (54 raw): +15 from one change. On the
+turn count stays equal. 36 to 51 scored (54 raw): +15 from one arm that
+changes two things, thinking and the wall. On the
 first 21 units, 10 were rescued and none lost, and 14 of the 18 passes
-finished inside B's original wall, so the gain is the thinking and not the
-time. It costs about 2.3 times B's time per unit.
+finished inside B's original wall, which points to the thinking and not the
+time; that reading rests on the 21-unit partial, one run, one model. It costs about 2.3 times B's time per unit.
 
-No other single change in the study moved more than 5 units on a full pass.
+No other harness change in the study moved more than 5 units on a full pass
+(the largest budget change is +6, section 4.10).
 Thinking also changes which other fixes matter. Language-knowledge errors
 outside Zig vanish under thinking: arm C had no knowledge failure outside
 Zig and one host-userland error, where 10 of arm B's failed units had host
@@ -395,7 +407,7 @@ model turn.
 
 | Model, engine | Before | After | Cut calls answered | Units lost to the old error |
 |---|---|---|---|---|
-| Qwen4 Mix-33G, llama.cpp | 54 raw | 54 raw | 8 in 7 units | 0 |
+| Qwen4 Mix-33G, llama.cpp | 54 raw | 54 raw | 8 in 7 units | 0 (was 7, rerun) |
 | Qwen4 SC117 Q5, llama.cpp | 55 raw | 55 raw | 5 in 5 units | 0 (was 8, rerun) |
 | Qwen3.8, llama.cpp | 54 raw | 52 raw | 18 in 14 units | 0 (was 7, 3 never recovered) |
 | Inkling stock, Basalt | 53 | 52 | 0 | not applicable |
@@ -404,14 +416,14 @@ model turn.
 | Hy4, vLLM | 60 | 55 | 0 | not applicable |
 
 Where the error occurs the rule removes the infrastructure loss and the
-count does not move. The rule's detector is engine-specific. TensorFold
+count stays inside the margin (0, 0 and −2 raw on the three llama.cpp pairs). The rule's detector is engine-specific. TensorFold
 returns a cut call as text inside the reply, which the rule does not
 recognise, so those replies get the generic message. Basalt closes the cut
 arguments into valid JSON and runs the truncated call. Three engines, three
 behaviours for the same event: a harness must detect a cut call from the
 finish reason and the reply's shape, not from one engine's error.
 
-### 4.10 Budget: converts for DeepSeek, is used by Hy4, and by no fast model
+### 4.10 Budget: raises DeepSeek's count against its same-era base, is used by Hy4, and converts for no fast model
 
 | Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
 |---|---|---|---|---|
@@ -422,15 +434,16 @@ finish reason and the reply's shape, not from one engine's error.
 | Qwen4 SC117 Q5 (5090) | 55 raw | not run | 55 raw (4 gained, 4 lost) | 2.05 times |
 | Inkling SC117 (5090) | 51 raw | not run | 52 raw (1 gained, 0 lost) | 2.2 times |
 
-**DeepSeek converts.** Every one of its base fails ended on the wall. With
-four times the wall, 5 of the 9 units that failed on the wall passed, and
-all the gains ran past the base wall. The wall alone carries most of the
+**DeepSeek converts.** 9 of its 10 base fails ended on the wall (the tenth,
+`190_autograd_mlp`, stopped on its own at 3,458 s on turn 57 of 60). With
+four times the wall, 5 of those 9 passed, and 5 of the 6 gains ran past the
+base wall (the sixth, `190_autograd_mlp`, passed inside it: a redraw). The wall alone carries most of the
 effect (+4 of +5). With the wall lifted, the turn limit becomes the binding
 limit.
 
-**Hy4's gain is mostly a redraw.** With more wall alone, only 3 units used
-it, and four of its gains passed at the same turn limit they had failed at
-before. Its three readings of one setup are 60, 55 and 60. With twice the
+**Hy4's gain is mostly a redraw.** With more wall alone, only 3 units ran
+past the base wall (2 of them gains), and four of its gains passed at the
+same turn limit they had failed at before, two of them inside the base wall. Its three readings of one setup are 60, 55 and 60. With twice the
 turns as well it reads 61: 4 of the 6 gains took more turns than the base
 limit allows, and three passed on turn 120 of 120, so the turns were used.
 But the count is one above the wall-only row (4 gained, 3 lost against it),
@@ -463,7 +476,7 @@ counts are raw.
 | Hy4, turns and wall | +6 | 21, 11, 4 | 7, 3, 3 | 4 of 11 | 2 of 2 |
 | GLM, wall only | −2 | 0 | 16, 5, 1 | none in the base | 1 of 11 |
 | Qwen4 Mix-33G, turns and wall | 0 | 22, 9, 2 | not counted here | 5 of 14 | none in the base |
-| Qwen4 SC117 Q5, turns and wall | 0 | 17, 5, 0 | not counted here | 0 of 8 | none in the base |
+| Qwen4 SC117 Q5, turns and wall | 0 | 17, 5, 0 | not counted here | 0 of 8 | 0 of 2 |
 | Inkling SC117, turns and wall | +1 | 23, 5, 1 | not counted here | 1 of 18 | none in the base |
 
 Three readings follow.
@@ -476,10 +489,14 @@ Three readings follow.
   the extra turns went to units that passed anyway or failed anyway.
 - **Hy4's two budget rows convert the same number of base turn-limit fails
   (4 of 11), but not the same way.** With wall alone the four passed at the
-  base turn limit: nothing in the arm could have caused that, so it is a
-  redraw. With twice the turns, three units passed on turn 120 of 120 and
-  one at turn 103: those passes could not exist at the base limit. The
-  count cannot tell the two apart. The turn numbers can.
+  base turn limit. Two passed inside the base wall (`163_bigint_divmod_c`
+  and `_f`): nothing in the arm could have caused that, so they are a
+  redraw. Two passed after it (`168_linearizability_kv_c` at 4,819 s and
+  `_f` at 3,861 s) and needed the longer wall. With twice the turns, two of
+  the four passed on turn 120 of 120 (`168_linearizability_kv_c`,
+  `183_heston_little_trap`): those passes could not exist at the base
+  limit. The other two passed at turns 32 and 44, inside it. The count
+  cannot tell these apart. The turn numbers and the clock can.
 - **A fail at a limit is not the same as a fail because of the limit.** Hy4
   failed 11 units at its turn limit in the base run. With twice the turns,
   6 of its 10 fails still ended at the limit, now doubled. GLM failed 11 at
@@ -495,13 +512,13 @@ net units gained:
 | DeepSeek, wall only | 18.0M | +4 | 4.5M | 23.9 to 35.2 |
 | Hy4, turns and wall | 58.5M | +6 | 9.7M | 19.8 to 28.4 |
 | DeepSeek, turns and wall | 83.3M | +5 | 16.7M | 23.9 to 40.9 |
-| Inkling SC117, turns and wall | 100.8M | +1 | 100.8M | 4.7 to 6.7 |
+| Inkling SC117, turns and wall | 88.3M | +1 | 88.3M | 4.7 to 7.0 |
 | GLM, wall only | 36.1M | −2 | no gain | 29.4 to 44.4 |
 | Qwen4 Mix-33G, turns and wall | 72.1M | 0 | no gain | 3.9 to 6.2 |
 | Qwen4 SC117 Q5, turns and wall | 63.9M | 0 | no gain | 7.6 to 13.0 |
 
 Wall is the cheap budget and turns are the expensive one, by a factor of
-about four on both Spark models. The reason is mechanical: every extra turn
+about 3.7 on DeepSeek and about 7 on Hy4, per net unit. The reason is mechanical: every extra turn
 resends the conversation, so prompt tokens grow roughly with the square of
 the turn count, while a longer wall at the same turns only lets slow turns finish.
 Against base runs of 0.40M (DeepSeek) and 0.53M (Hy4) prompt tokens a unit,
@@ -573,7 +590,7 @@ Two audits read every failed transcript of one run each.
 
 | | DeepSeek, Spark pair (10 fails) | Qwen4 Mix-33G, 5090 (17 fails) |
 |---|---|---|
-| Limit that ended the unit | the wall, every time | the turn limit, 14 of 17; none reached the wall |
+| Limit that ended the unit | the wall, 9 of 10; none reached the turn limit | the turn limit, 14 of 17; none reached the wall |
 | Primary cause: model | 4 | 13 |
 | Primary cause: budget | 2 | 2 |
 | Primary cause: harness | 4 | 1 |
@@ -628,7 +645,7 @@ single-arm surprises than any model did.
 
 | Claim | Grade | Basis |
 |---|---|---|
-| Thinking is the largest lever | established | +15 on GLM, one variable; every later model runs with it |
+| Thinking is the largest lever | supported, far outside the margin | +15 on GLM, one run, thinking and a doubled wall together; every later model runs with it |
 | A wall-scaled turn budget and loop guards help | supported | +5 and +5 on GLM, thinking off, single runs |
 | An 8,192 reply cap helps a slowly served model | established for DeepSeek; supported for Hy4 and GLM | three one-variable pairs; bundles elsewhere |
 | A 4,096 cap is no gain over 8,192 | supported | one pair, 3 in and 3 out |
@@ -640,12 +657,12 @@ single-arm surprises than any model did.
 | Diagnostics, verify-done, environment block, wall warnings help | not separated | −1 on GLM bundled; no isolating arm |
 | A Zig pack helps Zig | supported | 0 to 3 of 6 thinking off; transcript evidence thinking on |
 | Packs for other languages help | not supported | no non-Zig knowledge failure under thinking |
-| The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs, 0 net |
-| More wall converts for DeepSeek | supported, beyond the margin against one base reading | +4 and +5; the base's seed repeat is 63 |
+| The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs: 0, 0 and −2 raw |
+| More wall converts for DeepSeek | supported, at the margin against one base reading | +4 (wall only, equal to the 4-unit margin) and +5 (turns and wall) against a base of 61; the base's seed repeat is 63 and the setup's highest base-budget reading is 65 |
 | More turns convert for Hy4 | not separated | +6 against a base of 55, but +1 against the wall-only row at 60; 4 gains used the extra turns |
 | More budget converts for fast models | not supported | three 5090 pairs, +0, +0, +1 |
 | Abliteration costs coding ability | not separated | inside the spread on two models |
-| One reading of an arm is good to about one unit | rejected | repeats differ by up to 5 |
+| One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2 and 3; readings across a harness version by up to 5 |
 
 ## 7. The harness, by model class
 
@@ -673,8 +690,8 @@ a correctness property.
 | Setting | Slowly served, large (Spark-pair class) | Fast, single card (5090 class) |
 |---|---|---|
 | Per-reply cap | 8,192. A capped reply costs minutes; halve the cost. Do not go to 16,384 | 8,192 as measured. A larger cap cost nothing on Inkling and bought nothing |
-| Turns per second of wall | the default (one turn per 15 s) binds late on DeepSeek, where the wall binds first, and binds first on Hy4. Twice the turns converted 5 units on DeepSeek and 4 on Hy4 past the base limit, at about four times the token cost of wall alone | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not converted so far (section 4.10) |
-| Wall | the binding limit for DeepSeek: four times the wall is +4. For GLM it only uncovers the turn limit | never reached |
+| Turns per second of wall | the default (one turn per 15 s) binds late on DeepSeek, where the wall binds first, and binds first on Hy4. Twice the turns converted 5 units on DeepSeek and 4 on Hy4 past the base limit, at about 3.7 and 7 times the prompt-token cost per net unit of wall alone | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not converted so far (section 4.10) |
+| Wall | the binding limit for DeepSeek: four times the wall is +4. For GLM it only uncovers the turn limit | not reached by Inkling at T2; reached by Qwen3.8 on 9 and 10 units and by the Qwen4 Q8 build on 7 |
 | Breaking a stall | forced-act turn where a probe shows thinking off is honoured (TensorFold). Otherwise the nudge | the nudge. On Basalt a forced turn costs more than it saves. A small explicit thinking budget on the forced turn is the untested alternative |
 | Where the next gain is | the stall (79% of failed units' wall on DeepSeek) and early design commitment | loop detection on results, a running turn count, and protecting a working file in the last turns |
 
@@ -707,7 +724,7 @@ served ones. Three statements survive that confound.
 - **Bundles.** The assists, and every cross-model reading of the cap and the
   planning lines, changed with something else.
 - **Eras.** Several comparisons cross an era. Parity pairs bound the effect
-  on the 5090 (within 1 unit on three pairs) and leave it open on the Sparks.
+  on the 5090 (0, 0, −2, −1 and 0 raw on five pairs) and leave it open on the Sparks.
 - **Two harness hosts.** Spark arms are driven from a Mac, 5090 arms from a
   Linux container. The hosts differ in userland and in what the sandbox can
   deny.

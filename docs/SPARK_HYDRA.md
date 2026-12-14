@@ -437,7 +437,7 @@ After the U series, with Hy4 serving (`beasthy4`), from the Mac as for DS-T2:
 ```bash
 python3 evals/campaign.py run --campaign v5-thinking-first --only H_T2 \
     --model-name "Hy4-flash (NVFP4)" --served-model Hy4-flash-NVFP4 \
-    --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+    --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
     --jobs 4 --slots 4
 ```
 
@@ -483,17 +483,17 @@ curl -fsS http://127.0.0.1:8000/health
 # On the enrolled Mac
 openbeast-client use spark-hydra
 openbeast-client status
-curl -fsS https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool
+curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool
 ```
 
 The model ID should be `DeepSeek-V4.1-Flash-1017` (the default since 2026-11-18), or `GLM-5.3-Flash-EXL3` when GLM is selected. Some optional capacity and busy fields may be null. Start, stop or restart both ranks through the head unit ([G3](#g3-restarts-only-through-systemctl---user-while-the-unit-is-enabled)).
 
 **(b) Use it from a client.** Everything goes through beast-gate on
-`https://spark-1.tail4109f9.ts.net:8443/v1`, with a per-device key. The model
+`https://spark-1.example.ts.net:8443/v1`, with a per-device key. The model
 itself listens on spark-1's loopback only.
 
 1. **Browser (any tailnet device):** Open WebUI at
-   `https://spark-1.tail4109f9.ts.net`, with a WebUI login
+   `https://spark-1.example.ts.net`, with a WebUI login
    ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)).
 2. **A device key** (on spark-1; [E7](#e7-device-keys-for-beast-gate)). The key
    prints once. Copy it straight into a 0600 file on the device (on the Mac:
@@ -504,7 +504,7 @@ itself listens on spark-1's loopback only.
    files, and switches between this pair and the `beast` rig:
 
    ```bash
-   ./scripts/setup-client.sh --host spark-1.tail4109f9.ts.net --name spark-hydra --api-key-stdin < ~/.config/openbeast/spark-hydra-gate.key
+   ./scripts/setup-client.sh --host spark-1.example.ts.net --name spark-hydra --api-key-stdin < ~/.config/openbeast/spark-hydra-gate.key
    openbeast-client status                     # reads :8444/api/slot; "active rig: spark-hydra"
    openbeast-client rigs                       # every registered rig; use <rig> switches
    cd <any project> && opencode                # pick an 'openbeast-rig' (active) or 'openbeast-<rig>' model
@@ -517,7 +517,7 @@ itself listens on spark-1's loopback only.
    Without a key, the gate answers 401:
 
    ```bash
-   curl -s https://spark-1.tail4109f9.ts.net:8443/v1/chat/completions \
+   curl -s https://spark-1.example.ts.net:8443/v1/chat/completions \
      -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" \
      -H 'Content-Type: application/json' \
      -d '{"model": "DeepSeek-V4.1-Flash-1017", "messages": [{"role": "user", "content": "hello"}]}'
@@ -800,7 +800,7 @@ on the Mac. One key per device; the eval harness host gets its own.
 
 **15. The Mac client** (the Mac; [F1](#f1-ssh-from-the-mac)–[F4](#f4-beast-apps-external-apps-through-mcp-servers)):
 the ssh config with `HostKeyAlias`, then
-`./scripts/setup-client.sh --host spark-1.tail4109f9.ts.net --name spark-hydra --api-key-stdin < ~/.config/openbeast/spark-hydra-gate.key`,
+`./scripts/setup-client.sh --host spark-1.example.ts.net --name spark-hydra --api-key-stdin < ~/.config/openbeast/spark-hydra-gate.key`,
 then `scripts/client-e2e.sh` (F2). Offline client install:
 [BEAST_APPS.md](BEAST_APPS.md) § Offline client.
 
@@ -835,9 +835,9 @@ the OS, its own device key, and `EDGE_READ_TIMEOUT=3600` on spark-1 (step 11).
 ~/openbeast/scripts/healthcheck.sh          # on spark-1: "All 10 services healthy"
 ~/openbeast/scripts/doctor.sh               # on spark-1: exit 0 (no FAIL row)
 sudo ~/openbeast/scripts/backends/spark-guard.sh --status   # on each Spark: "rules: current"
-curl -sk https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool | head -30   # from the Mac
-nc -z -w 3 100.66.191.118 29551 && echo STILL OPEN || echo closed                           # from the Mac: closed
-curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.tail4109f9.ts.net:8443/v1/models    # from the Mac, no key: 401
+curl -sk https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # from the Mac
+nc -z -w 3 100.64.10.1 29551 && echo STILL OPEN || echo closed                           # from the Mac: closed
+curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.example.ts.net:8443/v1/models    # from the Mac, no key: 401
 ```
 
 **22. DeepSeek, the default, on top** (spark-1, rank files to spark-2;
@@ -873,11 +873,11 @@ online; it has not been done on this pair since the 2026-11-17 cutover.
 | | spark-1 (head) | spark-2 (worker) |
 |---|---|---|
 | Role | rank 0 + API + command center | rank 1, nothing else |
-| Tailnet | `spark-1` 100.66.191.118 (`spark-1.tail4109f9.ts.net`) | `spark-2` 100.110.143.15 (`spark-2.tail4109f9.ts.net`) |
+| Tailnet | `spark-1` 100.64.10.1 (`spark-1.example.ts.net`) | `spark-2` 100.64.10.6 (`spark-2.example.ts.net`) |
 | LAN (home) | 192.168.40.153 | 192.168.40.151 |
 | ConnectX-7 rail 1 / rail 2 | 10.100.216.1 / 10.100.217.1 | 10.100.216.2 / 10.100.217.2 |
-| Hostname / mDNS | `spark-3dc6` / `spark-3dc6.local` | `spark-9f26` / `spark-9f26.local` |
-| NVIDIA Sync ssh alias | `spark-1` → `spark-3dc6.local` | `spark-2` → `spark-9f26.local` |
+| Hostname / mDNS | `spark-aaaa` / `spark-aaaa.local` | `spark-bbbb` / `spark-bbbb.local` |
+| NVIDIA Sync ssh alias | `spark-1` → `spark-aaaa.local` | `spark-2` → `spark-bbbb.local` |
 
 `spark-hydra` names the **pair**, never one box.
 
@@ -959,7 +959,7 @@ on one commit: the "same repo
 on every node" rule is what `spark-cluster.sh check` enforces, and
 [G6](#g6-updating) step 4 pulls both. Run this on each Spark, quoting the command
 for ssh:
-`ssh spark-2.tail4109f9.ts.net 'cd ~/openbeast && git pull --ff-only'`.
+`ssh spark-2.example.ts.net 'cd ~/openbeast && git pull --ff-only'`.
 Restarting the command center afterwards (`systemctl --user restart openbeast`)
 is what makes a new commit live. Do it at a quiet moment.
 
@@ -1007,7 +1007,7 @@ ip -4 -o addr show | grep 10.100  # the fabric addresses NVIDIA Sync assigned
 | Linux user (`max`) on every Spark, in `sudo` and `docker` | everything runs as this user; root only for [B](#b-bare-boxes-to-root-setup) | — |
 | An ssh key from the Mac, and one from spark-1 to every worker | NVIDIA Sync installs the Mac's key. The head's key is what lets `start.sh` and `spark-cluster.sh` reach the workers over the fabric | `~/.ssh/` |
 | Hugging Face account and token | downloading the weights. Only needed once, while the box is online | `~/.config/openbeast/hf-token` (0600). The recipe's `local.sh` reads it from there. `spark.env` names it with `HF_TOKEN_FILE` |
-| Tailscale account (the tailnet `tail4109f9.ts.net`) | remote access, client mode, the published URLs | joined by `spark-root-setup.sh` (`tailscale up`, which prints a login URL on first run) |
+| Tailscale account (the tailnet `example.ts.net`) | remote access, client mode, the published URLs | joined by `spark-root-setup.sh` (`tailscale up`, which prints a login URL on first run) |
 | GitHub access to the repo | cloning `openbeast` | — |
 | Open WebUI admin | the browser chat | created in [E5](#e5-webui-auth-and-the-admin-account-before-publishing) |
 | beast-gate device keys | every client that calls inference | `scripts/clients.sh enroll` prints each key once ([E7](#e7-device-keys-for-beast-gate)) |
@@ -1125,7 +1125,7 @@ libnccl.so.2 visible to the loader
 
 ==> 3/5 Tailscale as 'spark-1'
   Tailscale repo key verified (2596A99EAAB33821893C0A79458CA832957F5868)
-tailnet IPv4: 100.66.191.118
+tailnet IPv4: 100.64.10.1
 
 ==> 4/5 ufw (fabric allow rules) and exposure
   ufw fabric rules on 2 link(s)
@@ -1143,7 +1143,7 @@ tailnet IPv4: 100.66.191.118
   note: ufw is inactive. spark-guard does not need it and does not enable it.
 Verify from the Mac: nc -z -w 3 <this Spark's tailnet IP> 29551   # must FAIL while a rank listens
 
-Done on spark-3dc6 as tailnet 'spark-1' (100.66.191.118).
+Done on spark-aaaa as tailnet 'spark-1' (100.64.10.1).
 ```
 
 **Verify:**
@@ -1173,7 +1173,7 @@ systemd-run --user --wait --pipe docker info >/dev/null && echo user-manager-see
 **Why it exists (found 2026-11-15).** ufw is installed but **disabled** on both
 Sparks (`/etc/ufw/ufw.conf` has `ENABLED=no`), so nothing was filtered. Rank 0's
 TensorFold TCPStore listens on `*:29551` with no authentication, and it answered
-`nc -z 100.66.191.118 29551` from the Mac over the tailnet (very likely the LAN
+`nc -z 100.64.10.1 29551` from the Mac over the tailnet (very likely the LAN
 too). Enabling ufw would not have closed the tailnet path, because Tailscale's
 own `ts-input` chain accepts `tailscale0` traffic before ufw's rules run. sshd
 also accepts passwords on `0.0.0.0:22`.
@@ -1237,7 +1237,7 @@ The fix is one `sudo scripts/backends/spark-guard.sh` on each Spark (an
 operator step, offline-safe: it reads only local files):
 
 ```
-== spark-guard on spark-3dc6
+== spark-guard on spark-aaaa
 rules file: /etc/openbeast/spark-guard.nft
 rules: STALE — the installed file differs from what this checkout renders now (code, spark.env ports or fabric changed). Re-run: sudo scripts/backends/spark-guard.sh
   installed: # fabric: … guarded TCP: 29501 29551-29552 29583-29584
@@ -1246,7 +1246,7 @@ rules: STALE — the installed file differs from what this checkout renders now 
 unit: openbeast-spark-guard.service enabled, active
 TCP listeners (what each could be reached on):
   0.0.0.0:22
-  100.66.191.118%tailscale0:443      … :8443 :8444 :8445 :8446 :8447 :8889   (tailscale serve)
+  100.64.10.1%tailscale0:443      … :8443 :8444 :8445 :8446 :8447 :8889   (tailscale serve)
   10.100.216.1:35335 …                                               (NCCL bootstrap, fabric only)
   127.0.0.1:3000 :3001 :3002 :3003 :3004 :8000 :8090 :8888           (the stack, loopback)
 ```
@@ -1254,10 +1254,10 @@ TCP listeners (what each could be reached on):
 **Verify from another device** (the Mac, while the pair is serving):
 
 ```bash
-nc -z -w 3 100.66.191.118 29551 && echo STILL OPEN || echo closed    # must print closed (measured 2026-11-15: closed)
+nc -z -w 3 100.64.10.1 29551 && echo STILL OPEN || echo closed    # must print closed (measured 2026-11-15: closed)
 nc -z -w 3 192.168.40.153 29551 && echo STILL OPEN || echo closed    # LAN, from home
-nc -z -w 3 100.66.191.118 22 && echo ssh-still-reachable              # ssh must stay open
-curl -sk https://spark-1.tail4109f9.ts.net:8444/api/slot | head -c 80 # tailscale serve still works
+nc -z -w 3 100.64.10.1 22 && echo ssh-still-reachable              # ssh must stay open
+curl -sk https://spark-1.example.ts.net:8444/api/slot | head -c 80 # tailscale serve still works
 ```
 
 The pair keeps serving through the load, because the fabric is accepted before
@@ -1366,8 +1366,8 @@ If you see 9000 on one Spark only, reboot the other one too.
 for the password:
 
 ```bash
-! ssh -t spark-1.tail4109f9.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --stage'
-! ssh -t spark-2.tail4109f9.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --stage'
+! ssh -t spark-1.example.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --stage'
+! ssh -t spark-2.example.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --stage'
 ```
 
 (The leading `!` runs the line in a shell from a Claude Code prompt; drop it
@@ -1379,14 +1379,14 @@ Expected output ends with:
 == netplan generate (validates the merged config; the live links are not touched)
    enp1s0f0np0: boot config now mtu 9000 (NetworkManager)
    ...
-STAGED on spark-3dc6. Nothing changed on the live links (still MTU 1500).
+STAGED on spark-aaaa. Nothing changed on the live links (still MTU 1500).
 It takes effect on the NEXT REBOOT, and that reboot must happen on BOTH Sparks:
 ```
 
 Check either box any time, no sudo needed for the live columns:
 
 ```bash
-ssh spark-1.tail4109f9.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --status'
+ssh spark-1.example.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --status'
 #   NETDEV          IBDEV          STATE MTU(now)  active_mtu  boot config   in drop-in
 #   enp1s0f0np0     rocep1s0f0     Up    1500      1024        (sudo)        no
 ```
@@ -1403,9 +1403,9 @@ is in flight while one box is at 9000 and the other at 1500. Then reboot the
 worker, then the head:
 
 ```bash
-ssh spark-1.tail4109f9.ts.net '~/.local/bin/beast-spark down'
-! ssh -t spark-2.tail4109f9.ts.net 'sudo reboot'
-! ssh -t spark-1.tail4109f9.ts.net 'sudo reboot'
+ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
+! ssh -t spark-2.example.ts.net 'sudo reboot'
+! ssh -t spark-1.example.ts.net 'sudo reboot'
 ```
 
 Nothing else is needed. The selected inference unit (`deepseek-v41-inference`,
@@ -1423,10 +1423,10 @@ is a FAIL. Read the IPs on the peer, do not copy them from here (Sync can
 re-address the rails):
 
 ```bash
-ssh spark-2.tail4109f9.ts.net "ip -br addr | grep -E '^enp1|^enP2'"   # the peer's rail addresses
-ssh spark-1.tail4109f9.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --verify <spark-2 rail-1 IP> <spark-2 rail-2 IP>'
-ssh spark-1.tail4109f9.ts.net "ip -br addr | grep -E '^enp1|^enP2'"
-ssh spark-2.tail4109f9.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --verify <spark-1 rail-1 IP> <spark-1 rail-2 IP>'
+ssh spark-2.example.ts.net "ip -br addr | grep -E '^enp1|^enP2'"   # the peer's rail addresses
+ssh spark-1.example.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --verify <spark-2 rail-1 IP> <spark-2 rail-2 IP>'
+ssh spark-1.example.ts.net "ip -br addr | grep -E '^enp1|^enP2'"
+ssh spark-2.example.ts.net '~/openbeast/scripts/backends/spark-fabric-mtu.sh --verify <spark-1 rail-1 IP> <spark-1 rail-2 IP>'
 ```
 
 No sudo is needed. For each Up rail it checks netdev MTU 9000 and RoCE
@@ -1453,7 +1453,7 @@ stdlib Python, works offline). Two numbers:
    between A and B (they are fixed below).
 
 ```bash
-ssh spark-1.tail4109f9.ts.net 'python3 - ' <<'PY'
+ssh spark-1.example.ts.net 'python3 - ' <<'PY'
 import json, statistics, threading, time, urllib.request, uuid
 URL, MODEL = "http://127.0.0.1:8000/v1/chat/completions", "GLM-5.3-Flash-EXL3"
 def call(content, max_tokens):
@@ -1505,8 +1505,8 @@ whether to roll back. A failed experiment is still a result.
 **Rollback.** Any time, on both Sparks, then reboot both:
 
 ```bash
-! ssh -t spark-1.tail4109f9.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --unstage'
-! ssh -t spark-2.tail4109f9.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --unstage'
+! ssh -t spark-1.example.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --unstage'
+! ssh -t spark-2.example.ts.net 'cd ~/openbeast && sudo scripts/backends/spark-fabric-mtu.sh --unstage'
 ```
 
 `--unstage` removes the drop-in and re-runs `netplan generate`. Like
@@ -2069,10 +2069,10 @@ leaves these lines alone, adjust them by hand after `beastglm` or `beastds`.
 | `SEARXNG_SECRET` | *(secret)* | SearXNG's secret key |
 | `EXTENSIONS` | `"dashboard"` | the dashboard serves beast-slot (`/api/slot`) |
 | `BEAST_CHAT` | `true` | the operator console |
-| `CHAT_OPERATORS` | `maxjkh@gmail.com` | tailnet logins that may read beast-chat |
+| `CHAT_OPERATORS` | `max@example.com` | tailnet logins that may read beast-chat |
 | `CHAT_LOGIN_FROM` | `unix` | beast-chat honours the login header only on `.run/chat.sock`; `:8445` proxies to that socket (`setup-tailscale.sh --publish-chat`), so the host-network containers below cannot claim a login ([BEAST_CHAT.md](BEAST_CHAT.md)) |
 | `BEAST_ARTIFACT` | `true` | the artifact gallery and `publish_artifact` |
-| `ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS` | `maxjkh@gmail.com` | who reads and administers artifacts |
+| `ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS` | `max@example.com` | who reads and administers artifacts |
 | `LANG_PACKS`, `LANG_PACK_CONTEXT` | `off` | language assistance OFF on the pair (below) |
 | `BEAST_ASSIST`, `BEAST_ESCALATE` | `0` | ditto |
 | `INFERENCE_THINKING` | `on` | thinking on by default for every client that does not choose: beast-gate, the WebUI filter, this host's agents. The best v5 arm (C, 51/71 vs 36/71 off). Since 2026-11-17 ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
@@ -2373,7 +2373,7 @@ WebUI makes every tailnet device an admin, with `bash`.
    `WEBUI_ADMIN_EMAIL` / `WEBUI_ADMIN_PASSWORD` in `openbeast.conf` (0600).
    `setup-tailscale.sh` also checks this.
 3. Reach the WebUI over an ssh tunnel (it binds loopback):
-   `ssh -L 3000:127.0.0.1:3000 spark-1.tail4109f9.ts.net`, then open
+   `ssh -L 3000:127.0.0.1:3000 spark-1.example.ts.net`, then open
    `http://localhost:3000`. Log in with the rotated credentials and create your
    own admin in Admin Panel → Users. New signups land as `pending`; "first
    signup becomes admin" applies only to a WebUI database that has never had a
@@ -2384,7 +2384,7 @@ WebUI makes every tailnet device an admin, with `bash`.
 
 On spark-1:
 
-- The admin is `maxjkh@gmail.com`. Its initial password was left in
+- The admin is `max@example.com`. Its initial password was left in
   `~/.config/openbeast/webui-max-password` (0600). Change it in Settings →
   Account, then delete that file (`shred -u`).
 - The WebUI database is spark-1's own: accounts and chats from the beast rig do
@@ -2475,13 +2475,13 @@ The published URLs (live 2026-11-15; the :8447 row added 2026-11-22):
 
 | URL | What | Auth |
 |---|---|---|
-| `https://spark-1.tail4109f9.ts.net` | Open WebUI | WebUI login (`WEBUI_AUTH=true`) |
-| `https://spark-1.tail4109f9.ts.net:8443/v1` | inference, **through beast-gate** | per-device key (`scripts/clients.sh`); 401 without one (checked from the Mac 2026-11-15) |
-| `https://spark-1.tail4109f9.ts.net:8444/api/slot` | beast-slot discovery | open, read-only |
-| `https://spark-1.tail4109f9.ts.net:8445` | beast-chat console | tailnet login to read, chat-scoped device key to act |
-| `https://spark-1.tail4109f9.ts.net:8446` | beast-artifact gallery | tailnet login (`ARTIFACT_OPERATORS`) |
-| `https://spark-1.tail4109f9.ts.net:8889` | SearXNG for thin clients | open to the tailnet |
-| `https://spark-1.tail4109f9.ts.net:8447` | the status dashboard (page, `/api/status`, `/api/cluster`, `/api/power`) | open to the tailnet, read-only (GET only); mounted by hand, see [BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447) |
+| `https://spark-1.example.ts.net` | Open WebUI | WebUI login (`WEBUI_AUTH=true`) |
+| `https://spark-1.example.ts.net:8443/v1` | inference, **through beast-gate** | per-device key (`scripts/clients.sh`); 401 without one (checked from the Mac 2026-11-15) |
+| `https://spark-1.example.ts.net:8444/api/slot` | beast-slot discovery | open, read-only |
+| `https://spark-1.example.ts.net:8445` | beast-chat console | tailnet login to read, chat-scoped device key to act |
+| `https://spark-1.example.ts.net:8446` | beast-artifact gallery | tailnet login (`ARTIFACT_OPERATORS`) |
+| `https://spark-1.example.ts.net:8889` | SearXNG for thin clients | open to the tailnet |
+| `https://spark-1.example.ts.net:8447` | the status dashboard (page, `/api/status`, `/api/cluster`, `/api/power`) | open to the tailnet, read-only (GET only); mounted by hand, see [BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447) |
 
 The model itself still listens on `127.0.0.1:8000` only. `:8443` is the one
 inference door, and it always goes through the gate. Public exposure (funnel)
@@ -2657,7 +2657,7 @@ openbeast-client agent "task"                # the OpenBeast CLI agent, tools he
 scripts/client-e2e.sh                        # the end-to-end check (F2), PASS/FAIL per line
 openbeast-client refresh-config              # also re-copies the soul into opencode's instructions (F3)
 brew upgrade opencode && opencode service restart   # opencode >= 2.2.0 loads `instructions`; 2.0.25 ignores them
-curl -s https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool   # raw discovery, no key
+curl -s https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool   # raw discovery, no key
 ```
 
 ### F1. ssh from the Mac
@@ -2665,7 +2665,7 @@ curl -s https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool  
 NVIDIA Sync writes `Host spark-1` / `Host spark-2` blocks (in
 `~/Library/Application Support/NVIDIA/Sync/config/ssh_config`, pulled in by
 an `Include` at the top of `~/.ssh/config`) that point the short names at
-`spark-3dc6.local` / `spark-9f26.local`. Those are **mDNS names and resolve
+`spark-aaaa.local` / `spark-bbbb.local`. Those are **mDNS names and resolve
 only on the home LAN**. Away from home, `ssh spark-1` fails with "Could not
 resolve hostname", even though the tailnet is up. That was half of the
 2026-11-24 "can't reach anything away from home" report
@@ -2679,22 +2679,22 @@ host keys already known under the `.local` names:
 
 ```
 Host spark-1
-  HostName spark-1.tail4109f9.ts.net
-  HostKeyAlias spark-3dc6.local
+  HostName spark-1.example.ts.net
+  HostKeyAlias spark-aaaa.local
 Host spark-2
-  HostName spark-2.tail4109f9.ts.net
-  HostKeyAlias spark-9f26.local
+  HostName spark-2.example.ts.net
+  HostKeyAlias spark-bbbb.local
 
 # Back to global scope: an Include inside a Host block applies only to that host.
 Host *
 Include "/Users/<you>/Library/Application Support/NVIDIA/Sync/config/ssh_config"
 
-Host spark-1.tail4109f9.ts.net
-  HostKeyAlias spark-3dc6.local
+Host spark-1.example.ts.net
+  HostKeyAlias spark-aaaa.local
   User max
   IdentityFile <the NVIDIA Sync key>
-Host spark-2.tail4109f9.ts.net
-  HostKeyAlias spark-9f26.local
+Host spark-2.example.ts.net
+  HostKeyAlias spark-bbbb.local
   User max
   IdentityFile <the NVIDIA Sync key>
 ```
@@ -2705,12 +2705,12 @@ spark-2, and `ssh spark-1` lost its user and key ("Permission denied
 (publickey)"). This happened once while the fix was being written.
 
 Check it with `ssh -G spark-1 | grep -E '^(hostname|user|hostkeyalias) '`
-(expect the tailnet name, `max`, `spark-3dc6.local`), then
+(expect the tailnet name, `max`, `spark-aaaa.local`), then
 `ssh spark-1 'echo ${SSH_CONNECTION%% *}'`. That should print the Mac's
 `100.x` tailnet address on every network. At home, Tailscale uses the direct
 LAN path (`tailscale status` shows `direct 192.168.40.x`), so nothing gets
-slower. If Tailscale is off at home, use `ssh spark-3dc6.local`. `ssh beast`
-already used `beast.tail4109f9.ts.net`. NVIDIA Sync's own app connections
+slower. If Tailscale is off at home, use `ssh spark-aaaa.local`. `ssh beast`
+already used `beast.example.ts.net`. NVIDIA Sync's own app connections
 and port forwards still use its `.local` names; see the report for that
 phone- and app-side step.
 
@@ -2732,7 +2732,7 @@ after that, rigs are added, listed and switched with `openbeast-client`.
 
 ```bash
 cd ~/Documents/projects/openbeast          # a checkout on the Mac
-./scripts/setup-client.sh --host spark-1.tail4109f9.ts.net --name spark-hydra \
+./scripts/setup-client.sh --host spark-1.example.ts.net --name spark-hydra \
   --api-key-stdin < ~/.config/openbeast/spark-hydra-gate.key
 openbeast-client status                     # green; "active rig: spark-hydra"
 ```
@@ -2747,7 +2747,7 @@ host's first label. The installer also registers your own tailnet peer named
 ```bash
 openbeast-client rig add beast --api-key-stdin < ~/.config/openbeast/beast-gate.key   # key → 0600 file
 openbeast-client rig add beast --key-file ~/.config/openbeast/beast-gate.key          # or reference a file in place
-openbeast-client rig add lab --host lab.tail4109f9.ts.net --api-key-stdin < lab.key   # a new rig
+openbeast-client rig add lab --host lab.example.ts.net --api-key-stdin < lab.key   # a new rig
 openbeast-client rigs                       # every rig: state from its :8444/api/slot, model, slots, key
 openbeast-client use beast                  # switch: env + opencode.json, atomically; catalog refreshed
 openbeast-client use spark-hydra            # and back
@@ -2761,8 +2761,8 @@ openbeast-client refresh-config             # re-probe every rig, rewrite the ca
 
 ```
     RIG            HOST                           STATE        MODEL                    SLOTS  KEY
-    beast          beast.tail4109f9.ts.net        offline      ?                        -      NONE
-  * spark-hydra    spark-1.tail4109f9.ts.net      healthy      GLM-5.3-Flash-EXL3       0/4    ~/.config/openbeast/spark-hydra-gate.key
+    beast          beast.example.ts.net        offline      ?                        -      NONE
+  * spark-hydra    spark-1.example.ts.net      healthy      GLM-5.3-Flash-EXL3       0/4    ~/.config/openbeast/spark-hydra-gate.key
 ```
 
 **What a switch does.** `use <rig>` probes every rig in parallel (`/api/slot`,
@@ -2849,7 +2849,7 @@ and leaves everything else in the file alone:
       "environment": { "OPENBEAST_AGENT_INFERENCE_URL": "<active rig>/v1", "SEARXNG_URL": "<active rig>:8889", "OPENBEAST_API_KEY": "…" } } } },
   "provider": {
     "openbeast-rig":         { "name": "OpenBeast rig (active: spark-hydra, …)", "options": { "baseURL": "…", "apiKey": "…" }, "models": { … } },
-    "openbeast-spark-hydra": { "name": "OpenBeast spark-hydra (spark-1.tail4109f9.ts.net)", "options": { … },
+    "openbeast-spark-hydra": { "name": "OpenBeast spark-hydra (spark-1.example.ts.net)", "options": { … },
                                "models": { "DeepSeek-V4.1-Flash-1017": { "name": "DeepSeek-V4.1-Flash-1017  [live on spark-hydra]",
                                                                     "limit": { "context": 524288, "output": 32768 } } } },
     "openbeast-beast":       { … }                       // once beast has a key
@@ -3110,7 +3110,7 @@ curl -s http://127.0.0.1:8000/health             # ok, streams, pool tokens, req
 python3 ~/openbeast/agents/island.py status      # online / island, and why
 systemctl --user status deepseek-v41-inference openbeast --no-pager   # DeepSeek (default); spark-hydra-inference when GLM is selected
 # from the Mac
-curl -fsS https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool | head -30
+curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30
 openbeast-client status && openbeast-client rigs   # the client's view (F2)
 ```
 
@@ -3207,7 +3207,7 @@ files, and a bare run dies at its first step on a Spark, which has no
 beast-gate, which drops every generation in flight through `:8443`. A
 benchmark running from the Mac loses its in-flight units. Check
 `slots.busy` first (from the Mac):
-`curl -sk https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -c 'import json,sys; print(json.load(sys.stdin)["slots"])'`.
+`curl -sk https://spark-1.example.ts.net:8444/api/slot | python3 -c 'import json,sys; print(json.load(sys.stdin)["slots"])'`.
 Inference itself (the selected unit: `deepseek-v41-inference`, or
 `spark-hydra-inference` while GLM is selected) is not restarted by any step
 below unless the recipe or the engine changes.
@@ -3417,7 +3417,7 @@ and anything else on `:8000` / `:8443` still get TensorFold's fixed default
 cd ~/openbeast && ./scripts/clients.sh rotate macbook     # on spark-1: the new key prints once
 # on the device: write the new key straight into its 0600 file (on the Mac,
 # ~/.config/openbeast/spark-hydra-gate.key), then from the device:
-curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.tail4109f9.ts.net:8443/v1/models \
+curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.example.ts.net:8443/v1/models \
   -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)"   # 200 with the new key
 ```
 
@@ -3451,10 +3451,10 @@ Every row below was hit on the way to the live pair.
 | Symptom | Cause | Fix |
 |---|---|---|
 | WebUI / SearXNG DOWN; `.run/stack.log`: "docker daemon not ready" | the systemd user manager started before `max` joined the `docker` group | reboot once; `systemd-run --user --wait --pipe docker info` proves it |
-| `ssh spark-1` cannot resolve `spark-3dc6.local` | the short name still goes to NVIDIA Sync's mDNS name: mDNS right after a reboot, or away from home | point `spark-1` / `spark-2` at the tailnet names before the Sync `Include` ([F1](#f1-ssh-from-the-mac)); at home, `ssh -o HostName=192.168.40.153 spark-1` also works |
+| `ssh spark-1` cannot resolve `spark-aaaa.local` | the short name still goes to NVIDIA Sync's mDNS name: mDNS right after a reboot, or away from home | point `spark-1` / `spark-2` at the tailnet names before the Sync `Include` ([F1](#f1-ssh-from-the-mac)); at home, `ssh -o HostName=192.168.40.153 spark-1` also works |
 | `ssh spark-1`: "Permission denied (publickey)" right after editing `~/.ssh/config` | the Sync `Include` ended up inside a `Host` block, so it applies only to that host | put `Host *` on the line before the `Include` ([F1](#f1-ssh-from-the-mac)) |
 | WebUI login works, but the model picker is **empty** (any device, any network); TensorFold's log shows `GET /v1/models … 401 - key=unauthenticated` at each login | the WebUI's **stored** connection key (its DB, not the env) is not the engine's key: compose's first-boot `not-needed` against a keyed engine | `./scripts/configure-webui.sh --sync-connection`, no restart ([E5](#e5-webui-auth-and-the-admin-account-before-publishing)); the watchdog does it by itself since 2026-11-25 |
-| `ssh spark-1.tail4109f9.ts.net` asks to trust a new host key | no `HostKeyAlias` | add `HostKeyAlias spark-3dc6.local` to that `Host` block |
+| `ssh spark-1.example.ts.net` asks to trust a new host key | no `HostKeyAlias` | add `HostKeyAlias spark-aaaa.local` to that `Host` block |
 | `ssh spark-1 cat ~/.config/openbeast/x`: "No such file" | the Mac's shell expanded `~` to `/Users/…` | quote the remote command: `ssh spark-1 'cat ~/.config/openbeast/x'` |
 | ranks cannot reach each other | a firewall drops the peer on the fabric (ufw, if someone enables it without the fabric rules) | `spark-root-setup.sh` adds a ufw rule per Up link for that link's subnet; `spark-guard.sh` always accepts the fabric. ufw itself is **disabled** on DGX OS (`/etc/ufw/ufw.conf` `ENABLED=no`) and was never what blocked or protected anything here |
 | after a reboot, ping and ssh over the fabric work but the pair hangs loading or mid-prefill | a fabric MTU mismatch: one Spark at 9000 (`spark-fabric-mtu.sh` staged and rebooted), the other still at 1500, so frames over 1500 bytes are dropped | `scripts/backends/spark-fabric-mtu.sh --status` on both; reboot the one still at 1500 (stage it first), or `--unstage` the other and reboot it; `--verify` ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)) |
@@ -3596,7 +3596,7 @@ $B rollback-plan              # the downgrade command for the last run; prints o
 `plan` on the pair on 2026-12-02 (while it served; nothing was applied):
 
 ```
-spark-os-update plan: spark-3dc6, kernel 7.0.0-1025-nvidia, driver module 580.178.04
+spark-os-update plan: spark-aaaa, kernel 7.0.0-1025-nvidia, driver module 580.178.04
 
   184 packages would change:
     quiet      133   (apply --tier quiet)
@@ -4015,8 +4015,8 @@ directory.
 for s in opencode llama-cpp vllm comfyui fastapi open-webui mcp docker hf-hub searxng; do ./scripts/docs.sh sync "$s"; echo "== $s rc=$?"; done
 ./scripts/docs.sh sync dgx-spark --accept-terms                  # NVIDIA's guide: read its terms first (BEAST_DOCS.md §2.5)
 ./scripts/docs.sh pack mirror.tar.gz                             # writes mirror.tar.gz + mirror.tar.gz.sha256
-scp mirror.tar.gz mirror.tar.gz.sha256 spark-1.tail4109f9.ts.net:
-ssh spark-1.tail4109f9.ts.net 'cd ~/openbeast && ./scripts/docs.sh unpack ~/mirror.tar.gz && ./scripts/docs.sh status'
+scp mirror.tar.gz mirror.tar.gz.sha256 spark-1.example.ts.net:
+ssh spark-1.example.ts.net 'cd ~/openbeast && ./scripts/docs.sh unpack ~/mirror.tar.gz && ./scripts/docs.sh status'
 ```
 
 The loop goes on after a failed source and prints each exit code: a sync
@@ -4283,7 +4283,7 @@ up on the operator steps named):
 - The fabric MTU A/B (B4): MTU 9000 is live since 2026-11-17; its speed
   effect on prefill and decode is unmeasured.
 - A `svc:spark-hydra` Tailscale Service name (an admin-console step), and the
-  beast rig's hydra node for the pair (`https://spark-1.tail4109f9.ts.net:8443`,
+  beast rig's hydra node for the pair (`https://spark-1.example.ts.net:8443`,
   `engine = "openai"`, a gate device key, `slots = 4`, upstream the served id,
   `DeepSeek-V4.1-Flash-1017` by default), once the rig is back on. `hydra.toml.example`'s
   `[nodes.sparks]` is already that shape.

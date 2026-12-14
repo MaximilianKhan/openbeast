@@ -338,8 +338,8 @@ flowchart TB
 
 | Machine | Runs | Does not run |
 |---|---|---|
-| **spark-1** (`spark-3dc6`, tailnet 100.66.191.118) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek, the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
-| **spark-2** (`spark-9f26`, tailnet 100.110.143.15) | Rank 1 (container `dsv41-1017-exl3-tf` for DeepSeek, `glm53-flash-tf` for GLM, started over ssh by spark-1's unit). User unit `opencode-model-link`: an ssh tunnel that makes spark-1's `:8000` appear on spark-2's `127.0.0.1:8000`. opencode v2.3.2. Scratch clones for GNU test suites, with the test venv `~/obvenv` | Any OpenBeast service. Its `~/openbeast` is a reference copy |
+| **spark-1** (`spark-aaaa`, tailnet 100.64.10.1) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek, the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
+| **spark-2** (`spark-bbbb`, tailnet 100.64.10.6) | Rank 1 (container `dsv41-1017-exl3-tf` for DeepSeek, `glm53-flash-tf` for GLM, started over ssh by spark-1's unit). User unit `opencode-model-link`: an ssh tunnel that makes spark-1's `:8000` appear on spark-2's `127.0.0.1:8000`. opencode v2.3.2. Scratch clones for GNU test suites, with the test venv `~/obvenv` | Any OpenBeast service. Its `~/openbeast` is a reference copy |
 | **Mac** | Client mode (`~/.openbeast-client`, `openbeast-client`), opencode with the `openbeast-tools` MCP server acting on the Mac's files, `gh` and the GitHub credentials, the eval venv `~/.local/opt/openbeast-eval-venv` | Inference |
 | **beast** (RTX 5090) | Its own full stack with llama.cpp on `:8080`, its own gate | Anything for the Sparks. Offline on the tailnet on 2026-11-18 |
 
@@ -396,7 +396,7 @@ bootstrap.sh                 # git clone → working stack (--preflight, --minim
 
 scripts/                     # Server, ops, and feature CLIs
   serve.sh / run.sh          # Generic launchers (pick model with -m)
-  serve-<model>.sh           # Model-specific API servers (23 pre-configured)
+  serve-<model>.sh           # Model-specific API servers (25 pre-configured)
   serve-bootstrap.sh         # Tiny 0.6B bridge for fast-boot (FAST_BOOT)
   configure-webui.sh         # Auto-configure Open WebUI (tools + system prompt)
   healthcheck.sh             # Watchdog (--restart): knows a LOADING model from a dead one

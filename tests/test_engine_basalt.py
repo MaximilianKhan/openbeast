@@ -555,7 +555,12 @@ def test_the_rig_default_engine_follows_the_gpu(rig, gpu, want):
 
 def test_board_default_names_this_profile_and_preset():
     d = {x["platform"]: x for x in json.load(open(BOARD))["defaults"]}
-    assert d["rtx5090"]["run"] == _pf_sc117()["MEASURED_ROW"] == "INK-T2-SC117"
+    # Since 2026-12-10 the board default names the pack's harness11 reading (INK-T2-SC117-H11); the shipped profile
+    # still names the first reading, whose serve args it carries. Both rows must be the same pack on the same engine.
+    runs = {r["id"]: r for r in json.load(open(BOARD))["runs"]}
+    assert _pf_sc117()["MEASURED_ROW"] == "INK-T2-SC117"
+    assert d["rtx5090"]["run"] == _pf_sc117()["MEASURED_ROW"] + "-H11"
+    assert runs[d["rtx5090"]["run"]]["weights_id"] == runs[_pf_sc117()["MEASURED_ROW"]]["weights_id"]
     assert d["rtx5090"]["agent_profile"] == _pf_sc117()["AGENT_PROFILE"]
     # the stock pack, the default 2026-11-24 to 2026-11-25, is the rollback; Qwen3.8 the fallback before it
     assert [p["run"] for p in d["rtx5090"]["previous"]] == [_pf()["MEASURED_ROW"], "Q38U-T2"]

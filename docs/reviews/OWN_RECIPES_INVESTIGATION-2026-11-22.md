@@ -655,7 +655,7 @@ What this means for the builder:
 
 ## 7. Sources and commands
 
-**On the Sparks (read-only, 2026-11-22)**, `ssh spark-1.tail4109f9.ts.net`, and
+**On the Sparks (read-only, 2026-11-22)**, `ssh spark-1.example.ts.net`, and
 spark-2 through it:
 
 - `ls ~/openbeast-recipes/*`; `git -C … log -1`; `git -C … remote -v`

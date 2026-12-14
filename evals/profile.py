@@ -2,7 +2,7 @@
 """A v5 profile of one model inside a wall-clock budget (brief §1, §5, §6.5).
 
   python3 evals/profile.py --model-name "GLM-5.3-Flash" \\
-      --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env SPARK_KEY \\
+      --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env SPARK_KEY \\
       --slots 4 --jobs 4 --reasoning-budget 0 --budget-h 4
 
 Phases, all in this one process (the arm scheduler inside run_eval keeps a

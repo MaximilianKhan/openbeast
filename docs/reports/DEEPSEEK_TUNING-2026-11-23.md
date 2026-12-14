@@ -38,7 +38,7 @@ beast-gate. The session ended with the pair serving **`PARALLEL=8` at the
 
 The probe is the GLM window's probe ([GLM_SERVING_WINDOW-2026-11-23.md](GLM_SERVING_WINDOW-2026-11-23.md#the-probe)),
 extended to 6 and 8 streams. It runs from the Mac through beast-gate
-(`https://spark-1.tail4109f9.ts.net:8443`, the device key,
+(`https://spark-1.example.ts.net:8443`, the device key,
 `X-OpenBeast-Gate-Defaults: off`, thinking off via
 `chat_template_kwargs.enable_thinking=false`):
 
@@ -206,7 +206,7 @@ systemctl --user restart deepseek-v41-inference      # (reset-failed first if th
 cd ~/openbeast
 sed -i -e '/^# 2026-11-23 DeepSeek tuning: 8 = /d' -e 's/^INFERENCE_SLOTS=8$/INFERENCE_SLOTS=4/' openbeast.conf
 systemctl --user restart openbeast
-curl -sk https://spark-1.tail4109f9.ts.net:8444/api/slot   # slots.total 4, per_device_inflight 4
+curl -sk https://spark-1.example.ts.net:8444/api/slot   # slots.total 4, per_device_inflight 4
 ```
 
 ## Final verification (20:00-20:05 PST)
@@ -257,7 +257,7 @@ files from the checkout (`scripts/webui/sitecustomize.py`,
 `agents/hostpolicy.py`), the model at `OPENAI_API_BASE_URL` = TensorFold on
 loopback `127.0.0.1:8000`, OpenBeast's tool server at loopback `:3001`,
 SearXNG at `:8888`, published by `tailscale serve` as
-`https://spark-1.tail4109f9.ts.net` (:443). `configure-webui.sh` installs
+`https://spark-1.example.ts.net` (:443). `configure-webui.sh` installs
 the Thinking Default and random-seed filters through the admin API at every
 start.
 
@@ -279,7 +279,7 @@ start.
 1. **Max's decision** to give spark-2 a role besides rank 1 (it is also the
    backup host; SPARK_BACKUP_RESTORE).
 2. **The URL.** Either the browser URL changes to
-   `https://spark-2.tail4109f9.ts.net` (every user re-bookmarks; WebUI
+   `https://spark-2.example.ts.net` (every user re-bookmarks; WebUI
    sessions are per origin), or spark-1's `tailscale serve :443` proxies to
    spark-2's `:3000` over the fabric (the URL stays, and spark-1 still
    publishes it).

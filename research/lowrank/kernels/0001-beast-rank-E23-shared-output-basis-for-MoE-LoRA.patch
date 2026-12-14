@@ -1,5 +1,5 @@
 From 7c6b835b4749c9c94cba53cf47f05b5b6f1aa7d5 Mon Sep 17 00:00:00 2001
-From: Maximilian Khan <maxjkh@gmail.com>
+From: Maximilian Khan <max@example.com>
 Date: Sat, 15 Aug 2026 09:08:17 -0700
 Subject: [PATCH] beast-rank E23: shared output basis for MoE LoRA
 MIME-Version: 1.0

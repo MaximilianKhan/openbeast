@@ -102,7 +102,7 @@ labels      = ["local", "5090", "mtp"]
 # The live pair's shape (docs/SPARK_HYDRA.md): rank 0 listens on spark-1's
 # 127.0.0.1:8000 ONLY (TensorFold there has no API key), so the one door from
 # another box is beast-gate on :8443 — never the engine port itself.
-url         = "https://spark-1.tail4109f9.ts.net:8443"   # beast-gate (tailscale serve :8443 -> :8090)
+url         = "https://spark-1.example.ts.net:8443"   # beast-gate (tailscale serve :8443 -> :8090)
 engine      = "openai"                        # the gate's OpenAI surface; readiness = its /health
 key_file    = "~/.config/openbeast/hydra/sparks.key"   # a beast-gate DEVICE key for this rig: scripts/clients.sh enroll ON spark-1
 slots       = 4                               # the pair's 4 streams (DeepSeek default or GLM; spark-1 INFERENCE_SLOTS=4); the gate
@@ -116,7 +116,7 @@ idle_timeout_s    = 180
 labels      = ["remote", "gb10", "tp2"]
 
 [nodes.ti]                                    # 2× RTX 3090 Ti, llama.cpp --tensor-split
-url         = "http://100.64.10.20:8080"
+url         = "http://100.64.10.3:8080"
 engine      = "llama"
 key_file    = "~/.config/openbeast/hydra/ti.key"
 slots       = 4                               # VERIFY: the -np the Ti's serve script really runs
