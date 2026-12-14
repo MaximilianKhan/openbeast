@@ -96,6 +96,7 @@ sys.path.insert(0, EVALS)
 sys.path.insert(0, HERE)
 
 import campaign  # noqa: E402
+import outpath  # noqa: E402
 import transcripts as T  # noqa: E402
 
 # The pattern run_eval used before G24 (it keeps a sentence-final period).
@@ -683,7 +684,8 @@ def main(argv=None) -> int:
     ap.add_argument("--logs-dir", help="override every arm's TREE/agents/logs")
     ap.add_argument("--model", default="", help="only transcripts whose start event names this "
                                                  "model (substring, any case)")
-    ap.add_argument("--json", help="write the full per-transcript report here")
+    ap.add_argument("--json", metavar="OUT",
+                    help="write the full per-transcript report to OUT (a path, not a switch)")
     ap.add_argument("--trailing-dot", action="store_true",
                     help="also count the turns lost to the trailing-dot path bug")
     ap.add_argument("--tz", help="zone for timestamps written without one (the writing host's, "
@@ -691,7 +693,14 @@ def main(argv=None) -> int:
     ap.add_argument("--until", action="append", default=[], metavar="[LABEL=]ISO",
                     help="the run's end (from its campaign log), overriding the results file's "
                          "saved time or mtime; LABEL= limits it to one arm; repeatable")
+    ap.add_argument("--force", action="store_true",
+                    help="let --json overwrite an existing results file or write inside "
+                         "evals/results / evals/boards (an input file is refused regardless)")
     a = ap.parse_intermixed_args(argv)
+    # Before anything is read: --json is a path to write, never an arm's file.
+    why = outpath.refuse_output(a.json, [f for spec in a.runs for f in _parse_run(spec)[1]], a.force)
+    if why:
+        ap.error(why)
     T.set_default_tz(a.tz)
     untils: dict = {}
     for u in a.until:

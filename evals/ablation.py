@@ -63,6 +63,7 @@ from collections import defaultdict
 EVALS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EVALS_DIR)
 
+import outpath  # noqa: E402
 import scoring  # noqa: E402
 import suite_manifest  # noqa: E402
 
@@ -477,10 +478,20 @@ def main(argv=None) -> int:
                     help="files are A1 B1 A2 B2 ...: pooled stratified sign test")
     ap.add_argument("--langs", help="--pool: restrict to these languages (comma list)")
     ap.add_argument("--replicates", type=int, default=1)
-    ap.add_argument("--json", help="write the report as JSON here")
+    ap.add_argument("--json", metavar="OUT",
+                    help="write the report as JSON to OUT (a path, not a switch; never a results file)")
     ap.add_argument("--force", action="store_true",
                     help="report even when the two files are not a clean pair")
+    ap.add_argument("--force-json", action="store_true",
+                    help="let --json overwrite an existing results file or write inside "
+                         "evals/results / evals/boards (an input file is refused regardless)")
     a = ap.parse_args(argv)
+    # Before anything is read: `--json A B C` once-removed takes A as OUT and
+    # compares B with C (audit 2026-12-13, the overflow_audit.py foot-gun).
+    why = outpath.refuse_output(a.json, [*a.files, a.profile], a.force_json,
+                                force_flag="--force-json")
+    if why:
+        ap.error(why)
 
     if a.pool:
         if len(a.files) < 2 or len(a.files) % 2:
@@ -501,6 +512,10 @@ def main(argv=None) -> int:
     if a.profile:
         st = _load(a.profile)
         paths = st.get("results") or {}
+        why = outpath.refuse_output(a.json, list(paths.values()), a.force_json,
+                                    force_flag="--force-json")
+        if why:
+            ap.error(why)
         order = [x for x in ("L0", "L1", "L2") if x in paths]
         # The brief's contrasts: L1-L0 (pack), L2-L1 (diag+esc given the
         # pack), L2-L0 (go/c/cpp/rust diag; python guard).
