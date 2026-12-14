@@ -674,6 +674,45 @@ def provenance_notes(rows: list[dict]) -> list[tuple[int, str, str]]:
     return notes
 
 
+def manifest_variant_counts(suite_version: str | None) -> dict:
+    """{unit id: scored units of its base} from evals/suites/<suite>.json, the
+    count evals/v5_board.py divides LANG by. {} when the suite has no manifest."""
+    try:
+        with open(os.path.join(EVALS_DIR, "suites", f"{suite_version}.json")) as f:
+            units = json.load(f).get("units") or []
+    except (OSError, ValueError):
+        return {}
+    scored = [u for u in units if isinstance(u, dict) and u.get("role", "scored") == "scored"
+              and u.get("id") is not None]
+    per_base: dict = defaultdict(int)
+    for u in scored:
+        per_base[u.get("task")] += 1
+    return {u["id"]: per_base[u.get("task")] for u in scored}
+
+
+def v5_score_note(results: dict) -> dict | None:
+    """For a results file of a manifest suite (v5): how score_run's reading
+    differs from the board's, or None for a v4-era file or a suite with no
+    manifest. A row carries the TASK's variant count (run_eval: 6 for bases
+    158 and 159) while the v5 manifest holds 5 of those variants, so
+    score_run reads their LANG at p/6 and evals/v5_board.py at p/5 (audit
+    2026-12-13: 87.18 against the board's 88.46 for DS-T). Nothing here
+    changes a score: it is what `--score` prints next to one."""
+    sv = _suite_version(results)
+    if is_v4_era(sv):
+        return None
+    counts = manifest_variant_counts(sv)
+    if not counts:
+        return None
+    rows = scored_rows(results.get("tasks", []))
+    differ = sorted(t["id"] for t in rows if t.get("id") in counts
+                    and (t.get("variant_count") or 1) != counts[t["id"]])
+    adjusted = [{**t, "variant_count": counts[t["id"]]} if t.get("id") in counts else t for t in rows]
+    return {"suite_version": sv, "rows": len(rows), "differ": differ,
+            "capability": compute_solve_breadth(rows, lang_multi_only=True)[2],
+            "capability_manifest_counts": compute_solve_breadth(adjusted, lang_multi_only=True)[2]}
+
+
 def killed_units(tasks: list[dict]) -> int:
     """Units whose agent did not exit on its own: the harness wall timeout
     (agent_exit_code -1) or a signal (-9, -15). They are the one non-verdict
@@ -1170,6 +1209,21 @@ def main():
     if args.score and not args.html:          # --html wins, as it always did
         entry = score_results_file(args.score)
         print(json.dumps(entry, indent=2))
+        # stderr, so the JSON on stdout is what it always was
+        with open(args.score) as fh:
+            note = v5_score_note(json.load(fh))
+        if note:
+            sv = note["suite_version"]
+            msg = (f"scoring.py: {sv} results: evals/v5_board.py is the scorer of record for "
+                   f"{sv} (merged repair files, exclusions, the overflow ledger, and the "
+                   f"manifest's variant counts). This is one file's raw reading.")
+            if note["differ"]:
+                msg += (f" {len(note['differ'])} of its {note['rows']} scored rows carry a "
+                        f"variant count other than the {sv} manifest's (the task has more "
+                        f"language variants than the suite scores), which lowers LANG here: "
+                        f"capability {note['capability']} as printed, "
+                        f"{note['capability_manifest_counts']} with the manifest's counts.")
+            print(msg, file=sys.stderr)
         return
 
     if args.rebuild:
