@@ -1360,6 +1360,17 @@ def cmd_rerun_lost(a, camp: dict) -> int:
     st = load_state(sdir)
     if not st or a.arm not in st.get("arms", {}):
         raise SystemExit(f"no state for arm {a.arm} in {sdir}")
+    if not a.dry_run:
+        # One writer of state.json at a time: a `run` chain holds the state in
+        # memory, so a rerun recorded next to it is erased by the chain's next
+        # save and its rows orphaned (audit 2026-12-13).
+        ch = live_child(st)
+        if ch:
+            clog(sdir, f"REFUSED rerun-lost {a.arm}: a run_eval this campaign started is still "
+                       f"running (pid {ch['pid']}, arm {ch.get('arm')}, results "
+                       f"{ch.get('results') or 'not yet named'}); wait for the chain, or stop it "
+                       f"(kill -TERM {ch['pid']}), then rerun")
+            return 2
     a.base_url = a.base_url or st["base_url"]
     a.jobs = a.jobs or st.get("jobs") or 1
     a.slots = a.slots or st.get("slots")

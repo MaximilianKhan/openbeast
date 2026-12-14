@@ -359,6 +359,44 @@ def test_an_interrupted_arm_resumes_by_rerunning_only_what_is_missing(tree, tmp_
     assert C.load_state(sdir)["arms"]["A"]["score"]["passed"] == 4
 
 
+def test_rerun_lost_refuses_while_the_campaigns_run_eval_is_alive(tree, tmp_path, capsys):
+    """Audit 2026-12-13: rerun-lost had no live-child check and state.json no
+    lock. Run next to a chain, its rerun record was erased by the chain's next
+    save (the chain holds the state in memory), and the rerun's rows orphaned."""
+    import subprocess
+    plan(tmp_path, {"A": {"pass": ["1_alpha"], "missing": ["3_gamma"]}})
+    camp = C.load_campaign("v5-harness")
+    camp["rerun_lost"] = {"rounds": 0, "max_lost_fraction": 1.0}
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({k: v for k, v in camp.items() if k != "_path"}))
+    base = ["--campaign", str(path), "--model-name", "Fake-1", "--tree", str(tree),
+            "--python", sys.executable]
+    assert C.main(["run", *base, "--base-url", "http://127.0.0.1:9/v1", "--jobs", "4",
+                   "--skip-preflight", "--only", "A"]) == 0
+    sdir = os.path.join(tree, "evals", "results", "campaigns", "v5-harness-fake-1")
+    live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", "evals/run_eval.py"])
+    try:
+        st = C.load_state(sdir)
+        st["child"] = {"pid": live.pid, "arm": "B", "results": None, "log": "x"}
+        C.save_state(sdir, st)
+        n = len(calls(tmp_path))
+        capsys.readouterr()
+        assert C.main(["rerun-lost", *base, "--arm", "A"]) == 2
+        assert f"pid {live.pid}" in capsys.readouterr().out
+        assert len(calls(tmp_path)) == n and not C.load_state(sdir)["arms"]["A"].get("reruns")
+        assert C.load_state(sdir)["child"]["pid"] == live.pid          # state untouched
+        log = open(os.path.join(sdir, "campaign.log")).read()
+        assert "REFUSED rerun-lost A" in log
+        # --dry-run only prints: allowed
+        assert C.main(["rerun-lost", *base, "--arm", "A", "--dry-run"]) == 0
+    finally:
+        live.kill()
+        live.wait()
+    # the child is gone: the rerun goes ahead
+    assert C.main(["rerun-lost", *base, "--arm", "A"]) == 0
+    assert C.load_state(sdir)["arms"]["A"]["lost"] == {}
+
+
 # --- 7. the report ------------------------------------------------------------------------------
 
 def _results(path, rows, **head):
