@@ -229,7 +229,7 @@ done
 echo "Library: engines, host class, defaults, conf writes"
 _lib() { env -i "${BASE_ENV[@]}" REPO_DIR="$SB" "$@"; }
 _o="$(_lib bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engines')"
-check "the five shipped adapters are discovered, in order (maya: opt-in, gated; basalt: the RTX 5090 default)" '[[ "$_o" == "llama vllm tensorfold maya basalt" ]]' "$_o"
+check "the five shipped adapters are discovered, in order (maya: opt-in, gated; basalt: the RTX 5090 rollback and speed profile)" '[[ "$_o" == "llama vllm tensorfold maya basalt" ]]' "$_o"
 _o="$(_lib bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; [[ -f "$OB_ENGINE_ADAPTER_DIR/basalt-apply-pr632.sh" ]] && echo present; ob_engine_valid basalt-apply-pr632 && echo valid; ob_engine_valid basalt && echo basalt-ok')"
 check "a helper script beside the adapters (basalt-apply-pr632.sh, no eng_* functions) is not an engine" '[[ "$_o" == $'"'"'present\nbasalt-ok'"'"' ]]' "$_o"
 cp "$SB/scripts/engines/vllm.sh" "$T/sglang.sh"; sedi 's/eng_vllm_/eng_sglang_/g' "$T/sglang.sh"
@@ -252,6 +252,13 @@ check "engine.sh status detects the host class once (OB_ENGINE_HOST_CLASS pinned
   '[[ "$(grep -c "^nvidia-smi" "$T/calls.log")" == 1 && "$_o" == *"host:      rig"* ]]' "$(grep -c "^nvidia-smi" "$T/calls.log") detections: $_o"
 _o="$(_lib OPENBEAST_ENGINE_DEFAULT=vllm bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_default rig')"
 check "ENGINE_DEFAULT overrides the host-class default" '[[ "$_o" == vllm ]]' "$_o"
+# The RTX 5090 default since 2026-12-14: llama.cpp with one shipped serve script (Qwen4 Mix-33G).
+_o="$(_lib OB_ENGINE_GPU_NAME="NVIDIA GeForce RTX 5090" bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; echo "$(ob_engine_default rig)|$(ob_engine_default_serve_script rig)|$(ob_engine_default_serve_script spark)|$(ob_engine_default_serve_script mac)"')"
+check "an RTX 5090 rig defaults to llama with the Qwen4 Mix-33G serve script; no script for a spark or a mac" \
+  '[[ "$_o" == "llama|serve-qwen4-35b-a3b-abl-mix33g.sh||" ]]' "$_o"
+_o="$(_lib OB_ENGINE_GPU_NAME="NVIDIA GeForce RTX 4090" bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; echo "$(ob_engine_default rig)|$(ob_engine_default_serve_script rig)"; ob_engine_default_serve_script rig >/dev/null || echo rc1')"
+check "any other rig GPU defaults to llama and names no serve script (exit 1)" '[[ "$_o" == $'"'"'llama|\nrc1'"'"' ]]' "$_o"
+check "the 5090 default serve script ships, executable" '[[ -x "$REPO_DIR/scripts/serve-qwen4-35b-a3b-abl-mix33g.sh" ]]'
 _o="$(_lib OPENBEAST_ENGINE_DEFAULT=nope bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_default spark' 2>&1)"
 check "…and a bogus one warns and keeps the host-class default" '[[ "$_o" == *"names no engine adapter"*tensorfold ]]' "$_o"
 printf '# keep me\nFOO=1\nINFERENCE_BACKEND=llama\nINFERENCE_BACKEND=vllm  # dup\nBAR=2\n' > "$T/c.conf"; chmod 600 "$T/c.conf"

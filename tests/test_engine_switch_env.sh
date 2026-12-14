@@ -116,15 +116,17 @@ cat > "$T/bin/startprobe" <<EOF
   REPO_DIR="$SB"
   source "$SB/scripts/lib/conf.sh" >/dev/null 2>&1
   echo "resolved=\$INFERENCE_BACKEND|\$INFERENCE_MANAGED|\${OPENBEAST_INFERENCE_MODEL:-}|\${OPENBEAST_INFERENCE_SLOTS:-}"
+  echo "serve=\$DEFAULT_SERVE_SCRIPT"
 } > "$T/probe.log"
 EOF
 chmod +x "$T/bin/stopstub" "$T/bin/startprobe"
 STUBS=(OB_ENGINE_STOP_CMD="$T/bin/stopstub" OB_ENGINE_START_CMD="$T/bin/startprobe -d")
 
 llama_conf; rm -f "$T/probe.log"
-_o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OB_TEST_CALLER_MARK=session bash "$SB/scripts/engine.sh" use default --force 2>&1 || true)"
+# (Until 2026-12-14 this was `use default`: Basalt was the 5090's default engine. It is reached by name now.)
+_o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OB_TEST_CALLER_MARK=session bash "$SB/scripts/engine.sh" use basalt --force 2>&1 || true)"
 _p="$(cat "$T/probe.log" 2>/dev/null || true)"
-check "use default (basalt on the rig) wrote the basalt conf" \
+check "use basalt (the rig's rollback and speed profile) wrote the basalt conf" \
   'grep -q "^INFERENCE_BACKEND=basalt" "$SB/openbeast.conf" && grep -q "^ENGINE_PROFILE=inkling2-mini-sc117" "$SB/openbeast.conf"' "$_o"
 check "…and restarted start.sh -d" '[[ "$_p" == *"argv=-d"* ]]' "$_o"
 check "…which inherits no OPENBEAST_INFERENCE_BACKEND from the old conf" \
@@ -139,6 +141,31 @@ _o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OB_TEST_CALLER_MARK=session bash "$S
 _p="$(cat "$T/probe.log" 2>/dev/null || true)"
 check "use llama (the rollback) restarts on llama, managed, with no stale model id or slots" \
   '[[ "$_p" == *"resolved=llama|true||"* && "$_p" == *$'"'"'\nenv_backend=\n'"'"'* ]] && ! grep -q "^INFERENCE_MODEL=" "$SB/openbeast.conf"' "$_p / $_o"
+
+# The 2026-12-14 switch: the rig's conf names Basalt (and an older llama
+# SERVE_SCRIPT underneath it); `use default` on an RTX 5090 goes back to
+# llama.cpp on the Qwen4 Mix-33G serve script. The same inheritance trap in
+# the other direction: engine.sh sourced conf.sh under the basalt conf, so an
+# inherited OPENBEAST_INFERENCE_BACKEND=basalt / _MODEL / _SLOTS / SERVE_SCRIPT
+# would restart Basalt, or the old launcher, under the new conf.
+basalt_conf; rm -f "$T/probe.log"
+_o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OB_TEST_CALLER_MARK=session bash "$SB/scripts/engine.sh" use default 2>&1 || true)"
+check "use default on a 5090 refuses while the Qwen4 weight is not on the box, and changes nothing" \
+  '[[ "$_o" == *"its weight is not on this box"* && ! -f "$T/probe.log" ]] && grep -q "^INFERENCE_BACKEND=basalt" "$SB/openbeast.conf"' "$_o"
+mkdir -p "$T/weights"; : > "$T/weights/Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
+_o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OPENBEAST_WEIGHTS_DIR="$T/weights" OB_TEST_CALLER_MARK=session bash "$SB/scripts/engine.sh" use default 2>&1 || true)"
+_p="$(cat "$T/probe.log" 2>/dev/null || true)"
+check "use default on a 5090 (basalt -> llama) wrote llama and the Qwen4 serve script, and dropped Basalt's keys" \
+  'grep -q "^INFERENCE_BACKEND=llama" "$SB/openbeast.conf" && grep -q "^SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh" "$SB/openbeast.conf" && ! grep -qE "^(ENGINE_PROFILE|INFERENCE_MODEL|INFERENCE_SLOTS|INFERENCE_URL|INFERENCE_MANAGED)=" "$SB/openbeast.conf" && [[ "$(grep -c "^SERVE_SCRIPT=" "$SB/openbeast.conf")" == 1 ]]' "$_o / $(cat "$SB/openbeast.conf")"
+check "…and the restarted start.sh resolves llama, managed, no stale model id or slots, on the new launcher" \
+  '[[ "$_p" == *"argv=-d"* && "$_p" == *"resolved=llama|true||"* && "$_p" == *"serve=serve-qwen4-35b-a3b-abl-mix33g.sh"* && "$_p" == *$'"'"'\nenv_backend=\n'"'"'* ]]' "$_p / $_o"
+check "…and names the agent setup to set by hand (the conf still says inkling-best)" \
+  '[[ "$_o" == *"AGENT_PROFILE=qwen4-best (openbeast.conf now: inkling-best)"* ]] && grep -q "^AGENT_PROFILE=inkling-best" "$SB/openbeast.conf"' "$_o"
+rm -f "$T/probe.log"
+_o="$(env -i "${BASE_ENV[@]}" "${STUBS[@]}" OB_TEST_CALLER_MARK=session bash "$SB/scripts/engine.sh" use basalt --profile inkling2-mini-sc117 --force 2>&1 || true)"
+_p="$(cat "$T/probe.log" 2>/dev/null || true)"
+check "the rollback (use basalt --profile inkling2-mini-sc117) restarts on basalt, managed, inkling-2-mini, 1 slot" \
+  '[[ "$_p" == *"resolved=basalt|true|inkling-2-mini|1"* && "$_p" == *$'"'"'\nenv_backend=\n'"'"'* ]] && grep -q "^ENGINE_PROFILE=inkling2-mini-sc117" "$SB/openbeast.conf"' "$_p / $_o"
 
 echo
 echo "test_engine_switch_env: $PASS passed, $FAIL failed"

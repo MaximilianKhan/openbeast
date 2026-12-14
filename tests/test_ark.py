@@ -238,7 +238,7 @@ def test_repo_pins_and_the_catalog_agree():
     cat = C.load()
     ref = re.search(r"^LLAMA_CPP_REF=([0-9a-f]{40})$", (REPO / "scripts/llama.cpp.ref").read_text(), re.M).group(1)
     assert cat.entries["llama.cpp"].commit == ref
-    # Basalt, the RTX 5090 default engine: the reviewed pin and the env image's base digest.
+    # Basalt, the RTX 5090 rollback and speed engine (its default until 2026-12-14): the reviewed pin and the env image's base digest.
     row = re.search(r"^_ENG_BASALT_REVIEWED_DEFAULT='(v[\d.]+)\t([0-9a-f]{40})'$",
                     (REPO / "scripts/engines/basalt.sh").read_text(), re.M)
     assert (cat.entries["basalt"].version, cat.entries["basalt"].commit) == row.groups()

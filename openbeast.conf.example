@@ -154,9 +154,17 @@
 # (also used by healthcheck.sh --restart when no supervisor is running).
 # Must name an executable in scripts/. Env override: $OPENBEAST_SERVE_SCRIPT.
 # llama.cpp only (INFERENCE_BACKEND=llama): the default below is Qwen3.8 27B
-# Uncensored MTP, what a fresh install serves before Basalt is built and the
-# RTX 5090's fallback since Inkling 2 Mini (Basalt) became its default.
+# Uncensored MTP, what a fresh install and an unset conf serve (bootstrap
+# fetches its weight), and the RTX 5090's fallback.
+# The RTX 5090's own default since 2026-12-14 is the second line: Qwen4-35B-A3B
+# abliterated, OrcaRouter Mix-33G GGUF, at 262,144 context (board row
+# Q4-T2-H11; docs/reports/DECISIONS-2026-12-14.md). It is never the unset
+# default: fetch its 33.1 GB weight first
+# (./scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf), then
+# `scripts/engine.sh use default` on the 5090 writes this line for you. Its
+# measured card peak is 29,560 MiB of the 5090's 32 GB: keep the card to it.
 #SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+#SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
 
 # Fast boot: serve the tiny Qwen3-0.6B bridge on :8080 for instant chat, then
 # hot-swap to SERVE_SCRIPT once the stack is up and its weights are warmed.
@@ -197,12 +205,14 @@
 # Which OpenAI-compatible server the stack talks to. Unset = today's stack:
 # a llama-server that start.sh launches, supervises and rolls back on :8080.
 #   llama       llama-server (the unset default and the fallback; GGUF
-#               weights, scripts/serve-*.sh)
-#   basalt      Basalt, the RTX 5090's shipped default since 2026-11-24
-#               (Inkling 2 Mini, stock; scripts/engines/basalt.sh, a hardened
-#               container on 127.0.0.1). Set by `scripts/engine.sh use basalt`
-#               (or `use default` on a 5090), never by hand: docs/MODELS.md
-#               "Switching the RTX 5090 to its default"
+#               weights, scripts/serve-*.sh). The RTX 5090's default engine
+#               since 2026-12-14, with SERVE_SCRIPT above naming Qwen4
+#               Mix-33G (`scripts/engine.sh use default` on a 5090)
+#   basalt      Basalt, the RTX 5090's rollback and speed profile (Inkling 2
+#               Mini; its default engine 2026-11-24 to 2026-12-14;
+#               scripts/engines/basalt.sh, a hardened container on
+#               127.0.0.1). Set by `scripts/engine.sh use basalt --profile
+#               inkling2-mini-sc117`, never by hand: docs/MODELS.md
 #   vllm        a vLLM server, e.g. across two DGX Sparks (scripts/backends/vllm/)
 #   tensorfold  a TensorFold server (scripts/backends/tensorfold/) — Alpha,
 #               NO API key of its own: keep it on a private link, behind a
@@ -390,11 +400,13 @@
 # ---------------------------------------------------------------------------
 # scripts/engine.sh writes these; you rarely set them by hand.
 #
-# The engine `engine.sh use default` picks. Unset = by host class: an RTX
-# 5090 rig → basalt (with its default profile, inkling2-mini-sc117 since
-# 2026-11-25; inkling2-mini-stock is the rollback), any
-# other rig → llama, DGX Spark (GB10) → tensorfold. It never changes what an
-# unset conf launches (llama). Env: $OPENBEAST_ENGINE_DEFAULT.
+# The engine `engine.sh use default` picks. Unset = by host class: any rig
+# → llama (on an RTX 5090 it also writes SERVE_SCRIPT=
+# serve-qwen4-35b-a3b-abl-mix33g.sh, the 5090 default since 2026-12-14; until
+# then a 5090 got basalt, now reached by name: `engine.sh use basalt --profile
+# inkling2-mini-sc117`), DGX Spark (GB10) → tensorfold. It never changes what an
+# unset conf launches (llama, Qwen3.8 27B Uncensored MTP Q5). Env:
+# $OPENBEAST_ENGINE_DEFAULT.
 #ENGINE_DEFAULT=llama
 # The model profile (scripts/backends/models/<name>.env, TENSOR_PARALLEL_SIZE=1)
 # a MANAGED vllm / tensorfold serves. Written by engine.sh use --profile NAME.

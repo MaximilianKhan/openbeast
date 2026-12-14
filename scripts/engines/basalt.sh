@@ -6,18 +6,24 @@
 # and what was reviewed: docs/reports/STRATA_INKLING_5090-2026-11-23.md §11
 # and §15. Sourced by lib/engine.sh; functions only.
 #
-# THE RTX 5090 DEFAULT since 2026-11-25 (Max; DECISIONS-2026-11-25 §7): SC117's
+# THE RTX 5090'S ROLLBACK AND SPEED PROFILE since 2026-12-14 (Max;
+# docs/reports/DECISIONS-2026-12-14.md: the 5090 default is Qwen4-35B-A3B
+# abliterated Mix-33G on llama.cpp, scripts/serve-qwen4-35b-a3b-abl-mix33g.sh).
+# This engine was the RTX 5090 default 2026-11-24 to 2026-12-14: from
+# 2026-11-25 (DECISIONS-2026-11-25 §7) with SC117's
 # abliterated Inkling 2 Mini pack (built offline by
-# scripts/engines/inkling-sc117-pack.sh), profile inkling2-mini-sc117; before
+# scripts/engines/inkling-sc117-pack.sh), profile inkling2-mini-sc117, still
+# this adapter's default profile; before
 # that (2026-11-24, DECISIONS-2026-11-24 §10) the stock pack, profile
-# inkling2-mini-stock, now the rollback. Their serve args and agent setup are
+# inkling2-mini-stock, the rollback before it. Their serve args and agent setup are
 # board rows INK-T2-SC117's and INK-T2-STOCK's; the build is the pin PLUS the
 # PR #632 patch (DECISIONS-2026-11-24 §11), which both rows ran without: no
 # board row has measured that exact combination yet (the profile's PATCHES key says
 # which build it serves, and the launch refuses any other). The runtime
-# fallback of an unset conf stays llama.cpp (conf.sh); `engine.sh use
-# default` on an RTX 5090 picks this engine (lib/engine.sh
-# ob_engine_default) and this adapter's default profile.
+# fallback of an unset conf stays llama.cpp (conf.sh). `engine.sh use
+# default` on an RTX 5090 no longer picks this engine (lib/engine.sh
+# ob_engine_default); the way back to it is
+#   scripts/engine.sh use basalt --profile inkling2-mini-sc117
 #
 # What closes the Strata report §15.8 "before default" items:
 #   1. Source at a reviewed commit, built offline. Only a version in
@@ -486,8 +492,9 @@ eng_basalt_stage() {
 # ── profiles: scripts/engines/basalt/profiles/<name>.env (KEY=VALUE, parsed,
 # never sourced). PACK names a file in WEIGHTS_DIR pinned in
 # scripts/weights.registry (scripts/verify-weights.sh checks it). ─────────────
-# The RTX 5090 default since 2026-11-25 (Max, DECISIONS-2026-11-25 §7): SC117's abliterated pack. The stock
-# pack stays a profile (inkling2-mini-stock): the rollback.
+# Basalt's default profile since 2026-11-25 (Max, DECISIONS-2026-11-25 §7): SC117's abliterated pack, the RTX 5090
+# default until 2026-12-14 and its rollback and speed profile since. The stock pack stays a profile
+# (inkling2-mini-stock): the rollback before it.
 _ENG_BASALT_PROFILE_DEFAULT=inkling2-mini-sc117
 eng_basalt_default_profile() { printf '%s\n' "$_ENG_BASALT_PROFILE_DEFAULT"; }
 
