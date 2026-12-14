@@ -532,7 +532,7 @@ fi
 #         65/71, SCORE 94.9, board row DS-T2, 2026-11-19, single seed
 #         (docs/SPARK_HYDRA.md "DeepSeek best configuration").
 #       qwen38-best   = T2 on Qwen3.8 27B Uncensored MTP Q5_K_M (llama.cpp),
-#         the RTX 5090's previous default, one stream (arm Q_T2): 51/71 scored,
+#         an earlier RTX 5090 default, one stream (arm Q_T2): 51/71 scored,
 #         SCORE 75.0 (52/71, 75.6 before the 2026-11-25 integrity rescan),
 #         board row Q38U-T2, 2026-11-23, single seed, against
 #         39/71 (SCORE 63.3) for its bare L0 baseline (row Q38U-L0; that pair
@@ -540,8 +540,9 @@ fi
 #         2026-11-23 to 2026-11-24 (docs/MODELS.md; report
 #         docs/reports/V5_QWEN38_RTX5090-2026-11-22.md §6). The fallback
 #         and rollback path since 2026-11-24.
-#       inkling-best  = T2 on Inkling 2 Mini (Basalt NVFP4-MX8), the RTX 5090
-#         default's setup: since 2026-11-25 on SC117's abliterated pack
+#       inkling-best  = T2 on Inkling 2 Mini (Basalt NVFP4-MX8), the setup of
+#         the RTX 5090 default from 2026-11-24 to 2026-12-14 and of its
+#         rollback and speed profile since: from 2026-11-25 on SC117's abliterated pack
 #         (profile inkling2-mini-sc117, row INK-T2-SC117, 51/71; Max,
 #         DECISIONS-2026-11-25 §7), before it on the stock pack (2026-11-24,
 #         DECISIONS-2026-11-24 §10),

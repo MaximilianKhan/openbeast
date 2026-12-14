@@ -1,8 +1,10 @@
 # Engines — choose, swap, update and roll back the inference engine
 
 OpenBeast talks OpenAI-compatible HTTP to one inference server. That server, the
-**inference plane**, can be one of four engines (Basalt is the RTX 5090's
-default since 2026-11-24, serving SC117's abliterated Inkling 2 Mini since 2026-11-25, [below](#basalt-the-rtx-5090-default)), plus one
+**inference plane**, can be one of four engines (llama.cpp is the default on
+every rig; on an RTX 5090 it serves Qwen4-35B-A3B abliterated Mix-33G since
+2026-12-14, and Basalt, the 5090's default engine from 2026-11-24 until then,
+serves its rollback and speed profile, Inkling 2 Mini, [below](#basalt-the-rtx-5090-default)), plus one
 that is opt-in and gated (Project Maya: admitted only after it measures 1.5x
 llama.cpp on the rig, [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)). Each has defaults per host
 class, and you can override them. `scripts/engine.sh` is the one command for
@@ -12,7 +14,9 @@ all of it:
 scripts/engine.sh list                         # what this host can run, what is installed / pinned / active
 scripts/engine.sh status                       # the active engine: version, pin, endpoint readiness, model served
 scripts/engine.sh use vllm --profile NAME      # switch (stops a running stack, rewrites the conf, starts it)
-scripts/engine.sh use llama                    # llama.cpp: the default on rig GPUs other than an RTX 5090, the 5090's fallback
+scripts/engine.sh use llama                    # llama.cpp: the default on every rig; keeps the conf's SERVE_SCRIPT
+scripts/engine.sh use default                  # this host class's default; on an RTX 5090: llama + SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
+scripts/engine.sh use basalt --profile inkling2-mini-sc117   # the RTX 5090's rollback and speed profile (Inkling 2 Mini)
 scripts/engine.sh use tensorfold --unmanaged --url http://127.0.0.1:8000 --profile NAME   # a server someone else runs (a Spark pair's rank 0)
 scripts/engine.sh update tensorfold            # latest release: download, verify, pin
 scripts/engine.sh install vllm --version v0.32.0 [--digest sha256:…]
@@ -29,10 +33,10 @@ prints the conf changes and the exact launch command.
 
 | Engine | `rig` (x86_64 + RTX 5090, CUDA sm_120) | `spark` (DGX Spark GB10, aarch64, sm_121, unified memory) | Weights it serves | Managed here? |
 |---|---|---|---|---|
-| **llama** (llama.cpp `llama-server`) | **default on every rig GPU but the RTX 5090, the 5090's fallback, and what an unset conf launches** — every `scripts/serve-*.sh`, measured on the 5090 | builds (CUDA arm64), not the Spark default | **GGUF** only | yes, through `scripts/serve-*.sh` (unchanged) |
+| **llama** (llama.cpp `llama-server`) | **default on every rig GPU, and what an unset conf launches** (Qwen3.8 27B Uncensored MTP Q5). **On an RTX 5090 since 2026-12-14** `use default` also writes `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh` (Qwen4-35B-A3B abliterated Mix-33G at 262,144 context, board row `Q4-T2-H11`; [DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)) — every `scripts/serve-*.sh`, measured on the 5090 | builds (CUDA arm64), not the Spark default | **GGUF** only | yes, through `scripts/serve-*.sh` (unchanged) |
 | **vllm** (`vllm/vllm-openai`, container) | yes — one GPU, TP 1, managed | yes — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | safetensors: BF16 / FP8 / **NVFP4** / AWQ / GPTQ. GGUF only through the out-of-tree `vllm-gguf-plugin` ("highly experimental") | TP 1 on this box: yes (`engine-serve.sh`). Otherwise unmanaged |
 | **maya** (Project Maya, built from a reviewed commit; opt-in, **gated**) | opt-in only after `scripts/engine-gate.sh` measured **≥ 1.5×** llama.cpp's decode tok/s on the same weights ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)) | no | GGUF (GLM-5.3-Flash through `--gguf-dir`, Maya packs), EXL3. The adapter pins v1.1.65 (GLM big mode, never run). Inkling 2 Mini (`maya-ik2`, v1.1.72+) was measured outside the adapter and **not adopted** ([below](#evaluated-not-adopted)) | TP 1 on this box: yes, once the gate passes |
-| **basalt** (Basalt, built from a reviewed commit in a pinned env image; [below](#basalt-the-rtx-5090-default)) | **default on an RTX 5090** since 2026-11-24 (Inkling 2 Mini: SC117's abliterated pack since 2026-11-25, the stock pack is the rollback; `use default` picks it there). sm_120 only | no | Basalt packs (`.basalt`): Inkling 2 Mini NVFP4-MX8 | TP 1 on this box: yes, a hardened container (`engine-serve.sh`) |
+| **basalt** (Basalt, built from a reviewed commit in a pinned env image; [below](#basalt-the-rtx-5090-default)) | **the RTX 5090's rollback and speed profile** since 2026-12-14 (its default engine 2026-11-24 to 2026-12-14; Inkling 2 Mini: SC117's abliterated pack, profile `inkling2-mini-sc117`, the stock pack the rollback before it). Reached by name: `use basalt --profile NAME`; `use default` no longer picks it. sm_120 only | no | Basalt packs (`.basalt`): Inkling 2 Mini NVFP4-MX8 | TP 1 on this box: yes, a hardened container (`engine-serve.sh`) |
 | **tensorfold** (native ≥ 1.0 release binary) | yes — sm_120 kernels ship. Single-GPU fits such as Qwen3.8-27B MLX-4bit are plausible, **not qualified on a 5090** | **default** — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | **MLX-affine 4/6/8-bit** safetensors, NVFP4 (ModelOpt), EXL3 (DeepSeek-V4.1-Flash (Mia EXL3), GLM-5.3-Flash). **No GGUF on CUDA** | TP 1 on this box: yes. Otherwise unmanaged |
 
 **The live Spark pair** serves **DeepSeek-V4.1-Flash (Mia EXL3)** by default
@@ -74,12 +78,32 @@ is `mac` (llama or tensorfold `macos-arm64`); everything else is a `rig`.
 `OB_ENGINE_HOST_CLASS` overrides the detection (`engine.sh`, `engine-serve.sh`
 and `engine-gate.sh` also set it themselves after detecting once, so one
 command runs `nvidia-smi` once, not once per question; the same detection
-pins the GPU's name in `OB_ENGINE_GPU_NAME`, which makes an RTX 5090 rig's
-default `basalt`), and `ENGINE_DEFAULT` in `openbeast.conf` overrides the
+pins the GPU's name in `OB_ENGINE_GPU_NAME`, which gives an RTX 5090 rig its
+default serve script: `ob_engine_default_serve_script` in
+`scripts/lib/engine.sh` names `serve-qwen4-35b-a3b-abl-mix33g.sh` there and
+nothing on any other host), and `ENGINE_DEFAULT` in `openbeast.conf` overrides the
 default engine. The runtime fallback in
-`conf.sh` stays `llama` when `INFERENCE_BACKEND` is unset. The host-class
+`conf.sh` stays `llama` when `INFERENCE_BACKEND` is unset, with
+`serve-qwen38-27b-uncensored-mtp-q5.sh` when `SERVE_SCRIPT` is unset. The host-class
 default only decides what `engine.sh use default` picks and what `list` and
 `doctor` call the default, so an unset conf never changes what a box launches.
+
+**`use default` on an RTX 5090 (since 2026-12-14).** It writes
+`INFERENCE_BACKEND=llama` and `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh`
+(over whatever serve script an older conf names), removes the keys another
+engine needed (`INFERENCE_URL`, `INFERENCE_MANAGED`, `INFERENCE_MODEL`,
+`INFERENCE_SLOTS`, `ENGINE_PROFILE`), restarts a running stack, and prints
+the agent setup to set by hand (`AGENT_PROFILE=qwen4-best`). It refuses,
+changing nothing, while the script's weight is not in `WEIGHTS_DIR`
+(`scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf`; `--force`
+overrides), because the restart would bring the stack back with no model.
+`use llama` keeps the conf's `SERVE_SCRIPT`; `--serve-script X` always wins.
+On any other rig GPU `use default` is `use llama`. From 2026-11-24 to
+2026-12-14 it selected Basalt on a 5090
+([below](#basalt-the-rtx-5090-default)). Tests: `tests/test_engine_basalt.py`,
+`tests/test_engines.sh`, `tests/test_engine_switch_env.sh` (the restarted
+stack resolves the new engine and launcher, not the environment the switch
+inherited).
 
 ### Weights format is the coupling
 
@@ -88,9 +112,11 @@ always means a different checkpoint:
 
 - **OpenBeast's llama.cpp models are GGUF** (`weights.registry`; the
   llama.cpp default is the uncensored Qwen3.8-27B MTP Q5_K_M). Only llama.cpp
-  serves them natively. The RTX 5090's default is a Basalt pack
-  (`Inkling-2-Mini-NVFP4-MX8.basalt`, also pinned in `weights.registry`),
-  which only Basalt serves.
+  serves them natively. The RTX 5090's default is a GGUF too
+  (`Qwen4-35B-A3B-abliterated-Mix-33G.gguf`, since 2026-12-14). Its rollback
+  and speed profile is a Basalt pack
+  (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, also pinned in
+  `weights.registry`), which only Basalt serves.
 - **vLLM** wants safetensors. Use the NVFP4 build of a model on Blackwell:
   W4A4 NVFP4 has been the default on SM120/121 since v0.30.0 (#55170). Serving
   our own GGUF through `vllm-gguf-plugin` would be the only same-weights A/B
@@ -293,10 +319,25 @@ functions out of `start.sh` verbatim and still passes, and
 - `scripts/lib/backend.sh` (not a shared hot spot): adapter-only engine names
   in `normalize`, `label` and `ready`.
 
-## Basalt, the RTX 5090 default
+<a id="basalt-the-rtx-5090-default"></a>
+
+## Basalt, the RTX 5090 rollback and speed profile
+
+**Since 2026-12-14 the RTX 5090's default is not on Basalt:** it is
+Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp, served by
+`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh` and selected by `engine.sh use
+default` on a 5090 (Max,
+[DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
+Basalt stays installed and supported as the way back and as the faster,
+roomier profile: about 420 to 460 tok/s at one stream against Qwen4's 290,
+and a card peak of 24,336 MiB against 29,560 (rows `INK-T2-SC117-H11` and
+`Q4-T2-H11`). `scripts/engine.sh use basalt --profile inkling2-mini-sc117`
+selects it. The rest of this section describes the adapter as it was built
+when Basalt was the default engine (2026-11-24 to 2026-12-14); "the default
+profile" below means Basalt's own default profile, `inkling2-mini-sc117`.
 
 **Basalt** (`github.com/jesdga95/basalt`, MIT; v0.5.7 = `400b411c58031d064812ea21a259b2381acdaa3e`)
-serves the RTX 5090's default model: since 2026-11-25 Inkling 2 Mini with
+served the RTX 5090's default model until 2026-12-14: since 2026-11-25 Inkling 2 Mini with
 SC117's abliteration (profile `inkling2-mini-sc117`, row `INK-T2-SC117`, Max,
 DECISIONS-2026-11-25 §7; the uncensored-preferred policy); from 2026-11-24
 the stock Inkling 2 Mini on Basalt's NVFP4-MX8 pack, now the rollback (Max's decision,
@@ -324,10 +365,12 @@ row `INK-T2-SC117`, 51/71; Max, [DECISIONS-2026-11-25 §7](reports/DECISIONS-202
 the stock profile `scripts/engines/basalt/profiles/inkling2-mini-stock.env`
 (row `INK-T2-STOCK`, the default 2026-11-24 to 2026-11-25) is the rollback.
 Both carry the same serve args, agent setup and build decision (pin + #632,
-which neither row ran). `engine.sh use default` writes the shipped profile
-even over a conf that names the stock one; `use basalt` keeps the conf's.
+which neither row ran). `engine.sh use basalt` keeps the profile the conf
+names and picks `inkling2-mini-sc117` when it names none; `--profile` wins.
+(`use default` wrote the shipped Basalt profile until 2026-12-14; on a 5090
+it now leaves Basalt for the Qwen4 serve script.)
 Switch and rollback: [MODELS.md](MODELS.md#switching-the-rtx-5090-to-its-default-and-back);
-a fresh install: [INSTALL.md](INSTALL.md#rtx-5090-the-default-model-inkling-2-mini-sc117-abliterated-on-basalt).
+a fresh install: [INSTALL.md](INSTALL.md#rtx-5090-the-rollback-and-speed-profile-inkling-2-mini-sc117-abliterated-on-basalt).
 
 **The review's "before default" items (§15.8) and how the adapter closes them.**
 "Tested" means `tests/test_engine_basalt.py` (a fake docker records every
@@ -368,13 +411,15 @@ output cap. Short prompts hide it (a 117-character block on "What is
 17*23?"); in the I_UP8k arm (2026-11-24), 67 of 68 thinking-off requests
 deep in agent work still thought, 56 ran to the 8,192 cap, and each one and
 the request after it missed the prompt cache (the effort level changes the
-rendered system message). The default setup (`inkling-best`, T2) never
+rendered system message). Inkling's measured setup (`inkling-best`, T2) never
 sends thinking off. A client that needs a short reply should send a small
 `reasoning_budget_tokens` instead (honoured, `service.py:226-247`)
 ([report §10.9.3](reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md#1093-the-forced-act-turns-did-not-run-with-thinking-off)).
 
-**The rig switch (2026-11-25).** The rig serves this default since
-2026-11-25 ~09:50 PST (`engine.sh use default`, `AGENT_PROFILE=inkling-best`);
+**The rig switch (2026-11-25).** The rig serves this profile since
+2026-11-25 ~09:50 PST (`engine.sh use default` as it worked then,
+`AGENT_PROFILE=inkling-best`), and still does on 2026-12-14: the switch to
+the Qwen4 default is pending ([TODO.md](TODO.md));
 every check of the switch passed: the sandbox probe (`no DNS, no TCP out,
 no raw DNS answer`, after `sudo ufw insert 1 deny in on ob-basalt0`), the
 container limits above, conformance PASS at c=1, the gate over Tailscale,
@@ -513,7 +558,7 @@ since 2026-11-23: the rig has the NVIDIA Container Toolkit, so vLLM's
 To measure the A/B you need:
 
 1. **A model that both engines can serve and that is allowed to be served.**
-   The default is a GGUF of the uncensored Qwen3.8-27B.
+   The llama.cpp default is a GGUF of the uncensored Qwen3.8-27B.
    - vLLM needs either an uncensored **safetensors / NVFP4** build of the same
      model, or the GGUF through `vllm-gguf-plugin`. The plugin is
      experimental, but it is the only same-weights comparison.

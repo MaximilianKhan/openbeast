@@ -735,10 +735,10 @@ would bring the stack back with no model); `--force` overrides. It writes
 `SERVE_SCRIPT` even over a conf that names another serve script, and removes
 Basalt's keys (`INFERENCE_URL`, `INFERENCE_MANAGED`, `INFERENCE_MODEL`,
 `INFERENCE_SLOTS`, `ENGINE_PROFILE`) from a conf that had them. It does not
-touch `AGENT_PROFILE`; it prints the line to set. `./start.sh
-serve-qwen4-35b-a3b-abl-mix33g.sh` serves the model once without changing
-the conf. `use llama` (not `default`) keeps whatever `SERVE_SCRIPT` the conf
-names.
+touch `AGENT_PROFILE`; it prints the line to set. On a conf that already
+runs llama.cpp, `./start.sh serve-qwen4-35b-a3b-abl-mix33g.sh` serves the
+model once without changing the conf. `use llama` (not `default`) keeps
+whatever `SERVE_SCRIPT` the conf names.
 
 **Closed rig (offline)**, per [the offline rule](#9-offline--air-gapped-install):
 

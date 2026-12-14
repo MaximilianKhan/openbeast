@@ -100,6 +100,69 @@ Left over from the fixes on that branch:
 
 ## 🧰 v5 HARNESS + MODEL CAMPAIGN — opened 2026-11-16, refreshed 2026-11-21 (RTX 5090 line 2026-11-24)
 
+**RTX 5090 (2026-12-14): the default is Qwen4-35B-A3B abliterated Mix-33G on
+llama.cpp** (board row Q4-T2-H11, 54/71, SCORE 78.0; Max,
+[DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
+Inkling 2 Mini SC117 on Basalt (INK-T2-SC117-H11, 51/71) is the rollback and
+the speed profile; the stock pack and Qwen3.8 keep their roles. The
+paragraphs below this block are the history of the earlier defaults.
+
+- [x] **DONE 2026-12-14 (the repo): Qwen4 Mix-33G is what `main` ships for
+  the RTX 5090.** `scripts/serve-qwen4-35b-a3b-abl-mix33g.sh` (the measured
+  launch through `serve.sh`; its header lists every flag difference) and its
+  `scripts/weights.registry` row (`3f21677a…`, 33,102,024,960 bytes);
+  `AGENT_PROFILE=qwen4-best` (the T2 table, a fourth name);
+  `ob_engine_default` returns `llama` on every rig and
+  `ob_engine_default_serve_script` names the Qwen4 script on a 5090, so
+  `engine.sh use default` there writes `INFERENCE_BACKEND=llama` +
+  `SERVE_SCRIPT=…`, removes Basalt's keys, refuses while the weight is
+  missing and prints the `AGENT_PROFILE` line; board `defaults` →
+  `Q4-T2-H11` with `INK-T2-SC117-H11` first in `previous`;
+  AGENTS/README/INSTALL/MODELS/ENGINES/FEATURES/REFERENCE and
+  `openbeast.conf.example`. An unset conf still launches Qwen3.8 27B
+  Uncensored MTP Q5 and bootstrap still downloads that weight. Tests:
+  `tests/test_engine_basalt.py`, `tests/test_engines.sh`,
+  `tests/test_engine_switch_env.sh` (the Basalt conf to llama direction),
+  `tests/test_agent_profile.py`, `tests/test_agent_profile_conf.sh`,
+  `tests/test_v5_board.py`, `tests/test_scripts.sh`.
+- [ ] **Switch the reference rig, and record the applied date and the
+  measured card peak under the 30 GB guard.** Not done on 2026-12-14: an
+  eval arm holds the GPU, and the rig still serves Inkling 2 Mini SC117 on
+  Basalt with `AGENT_PROFILE=inkling-best`. When the card is free, in the
+  rig's main checkout on `main` (never mid-arm:
+  [MODELS.md](MODELS.md#switching-the-rtx-5090-to-its-default-and-back) has
+  the block):
+  1. `scripts/verify-weights.sh --file Qwen4-35B-A3B-abliterated-Mix-33G.gguf`
+     (the file is on the rig from the bake-off; hard-link or copy it into
+     `WEIGHTS_DIR` if it sits elsewhere).
+  2. `AGENT_PROFILE=qwen4-best` in `openbeast.conf`, then
+     `scripts/engine.sh use default --dry-run`, then `use default`.
+  3. Check: `engine.sh status` (llama v1.1.1, ready, the Qwen4 launcher);
+     `/v1/models` lists `qwen4-35b-a3b-abliterated-mix-33g`; a chat with
+     thinking and a tool call through beast-gate; the dashboard's slot card;
+     a spawned agent answers.
+  4. **The card.** The 29,560 MiB peak was measured on the eval launcher (a
+     bare `llama-server`), not on this serve script, which adds
+     `--kv-unified`, `--metrics` and a host-RAM prompt cache. Watch
+     `nvidia-smi` through a full-context prompt and a long reply with the
+     30,000 MiB guard, and write the peak down. The soak was waived (Max);
+     this reading is the minimum. Past 30,000 MiB: roll back (`engine.sh use
+     basalt --profile inkling2-mini-sc117`, `AGENT_PROFILE=inkling-best`)
+     and say so.
+  5. Record here, in MODELS.md ("Applied on the reference rig") and in the
+     board entry's note: the date and time, the checkout's commit, the conf
+     backup, the measured peak. Until then every doc says "pending".
+- [ ] **The website follows the board.** Max asked for the default and the
+  preference to change "across the entire website and repo"; the website is
+  another repository (`openbeast-website`) and is not touched by the repo
+  change above. Its `/models/` page and any copy that names Inkling as the
+  5090 default need the same edit, with the same honest costs (speed, the
+  card margin).
+- [ ] **A v5 row for the shipped launch (optional).** Q4-T2-H11 ran the
+  bare launcher. A parity arm served by
+  `serve-qwen4-35b-a3b-abl-mix33g.sh` would tie the board row to the
+  shipped script exactly, as the Basalt default never had for pin + #632.
+
 **RTX 5090 (2026-11-24):** stock Inkling 2 Mini on Basalt (board row
 INK-T2-STOCK, 53/71, SCORE 78.2) is the 5090 default by decision
 ([DECISIONS-2026-11-24 §10](reports/DECISIONS-2026-11-24.md)); Qwen3.8

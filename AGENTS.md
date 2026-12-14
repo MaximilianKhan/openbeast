@@ -1,8 +1,9 @@
 # Agent Instructions for this Repository
 
-You're working in **OpenBeast**, a fully local AI workstation: Basalt
-serving Inkling 2 Mini on the RTX 5090 rig (`beast`; llama.cpp with Qwen and
-Gemma models is its fallback and the default on other GPUs), TensorFold
+You're working in **OpenBeast**, a fully local AI workstation: llama.cpp
+serving Qwen4-35B-A3B abliterated on the RTX 5090 rig (`beast`; Basalt with
+Inkling 2 Mini is its rollback and speed profile, and llama.cpp with Qwen3.8
+is the default on other GPUs), TensorFold
 serving DeepSeek-V4.1-Flash (Mia EXL3, the default) or GLM-5.3-Flash across two DGX Sparks
 (`spark-hydra`, command center on spark-1), an MCP-based tool server,
 OpenCode + Open WebUI as frontends, the v5 eval suite (71 scored units over
@@ -60,9 +61,9 @@ five facts that change how you edit code here:
   *human* (WebUI user → RBAC tier → file shard); beast-gate authenticates the
   *device*. Don't conflate them.
 
-**Choosing the engine.** Basalt (the default on an RTX 5090 rig), llama.cpp
-(its fallback, and the default on other GPUs), vLLM and TensorFold (Spark
-default) are swapped, updated, pinned and rolled back with one command,
+**Choosing the engine.** llama.cpp (the default on every rig, the RTX 5090
+included since 2026-12-14), Basalt (the 5090's rollback and speed profile),
+vLLM and TensorFold (Spark default) are swapped, updated, pinned and rolled back with one command,
 `scripts/engine.sh` (`list | status | use | install | update | stage |
 rollback`). An engine is one adapter file in `scripts/engines/`. The
 matrix of engines × host classes × weights formats is in
@@ -130,14 +131,30 @@ your main conversation stays responsive while the sub-agent grinds.
 Each platform's default is the one recorded in `evals/boards/v5/board.json`
 ("defaults"), never a hand-kept name:
 
-- **RTX 5090:** SC117's abliterated Inkling 2 Mini on Basalt, since
-  2026-11-25 (`scripts/engine.sh use default`, profile `inkling2-mini-sc117`;
-  v5 51/71, the stock pack's 53/71 is within noise). The stock pack is the
-  rollback (`--profile inkling2-mini-stock`).
+- **RTX 5090:** Qwen4-35B-A3B abliterated, OrcaRouter's Mix-33G GGUF, on
+  llama.cpp at 262,144 context, since 2026-12-14 (Max,
+  `docs/reports/DECISIONS-2026-12-14.md`): `scripts/engine.sh use default`
+  on a 5090 writes `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh`; the
+  agent setup is `AGENT_PROFILE=qwen4-best`; the weight is
+  `scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf` (33.1 GB).
+  v5 54/71, SCORE 78.0 (row `Q4-T2-H11`), which the suite does not separate
+  from the previous default's 51/71. What it costs: 290 tok/s against about
+  420 to 460, and a measured card peak of 29,560 MiB against the rule for
+  this card, never past 30 of 32 GB (a soak was proposed and waived), so
+  nothing else may hold the card while it serves. **Applied on the
+  reference rig: pending** (`docs/TODO.md`); until then the rig still serves
+  the previous default.
+- **RTX 5090, rollback and speed profile:** SC117's abliterated Inkling 2
+  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71; about 420
+  to 460 tok/s; card peak 24,336 MiB):
+  `scripts/engine.sh use basalt --profile inkling2-mini-sc117` with
+  `AGENT_PROFILE=inkling-best`. The stock pack is the rollback before it
+  (`--profile inkling2-mini-stock`).
 - **Spark pair:** DeepSeek-V4.1-Flash (Mia EXL3) on TensorFold, since
   2026-11-18.
-- **llama.cpp** (the 5090's fallback, and what `./start.sh` launches with no
-  args on a rig whose conf names no model): `Qwen3.8 27B Uncensored MTP Q5_K_M`
+- **llama.cpp with an unset conf** (the 5090's fallback, and what
+  `./start.sh` launches with no args on a rig whose conf names no model;
+  bootstrap downloads this weight, never the 33 GB Qwen4 one): `Qwen3.8 27B Uncensored MTP Q5_K_M`
   (`serve-qwen38-27b-uncensored-mtp-q5.sh`; 140 tok/s, 262K native, 4.76 GB
   free). Any other llama.cpp model is one arg away, e.g.
   `./start.sh serve-qwen-27b-q5.sh`.

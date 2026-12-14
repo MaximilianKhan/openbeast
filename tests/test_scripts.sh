@@ -1464,22 +1464,39 @@ fi
 # where a line breaks is a trap for whoever reflows the paragraph. README.md
 # genuinely wraps this phrase mid-name.
 # Two defaults since 2026-11-24: the llama.cpp default above (what an unset
-# conf serves, the RTX 5090's fallback) and the RTX 5090's shipped default,
-# Inkling 2 Mini on Basalt (evals/boards/v5/board.json "defaults").
+# conf serves, the RTX 5090's fallback) and the RTX 5090's shipped default
+# (evals/boards/v5/board.json "defaults"). Since 2026-12-14 that is
+# Qwen4-35B-A3B abliterated Mix-33G on llama.cpp, with Inkling 2 Mini on
+# Basalt as the rollback and speed profile (DECISIONS-2026-12-14).
+DEFAULT_5090_SERVE="serve-qwen4-35b-a3b-abl-mix33g.sh"
 DOC_BAD=""
 for _doc in README.md docs/MODELS.md docs/FEATURES.md; do
   _flat="$(tr '\n' ' ' < "$REPO_DIR/$_doc" | tr -s ' ')"
   grep -qi "Qwen3.8 27B Uncensored MTP Q5" <<< "$_flat" || DOC_BAD="$DOC_BAD $_doc(llama.cpp-default)"
-  grep -qi "Inkling 2 Mini" <<< "$_flat" && grep -qi "default" <<< "$_flat" && grep -q "basalt" <<< "$_flat" \
+  grep -qi "Qwen4-35B-A3B abliterated" <<< "$_flat" && grep -q "Mix-33G" <<< "$_flat" && grep -qi "default" <<< "$_flat" \
     || DOC_BAD="$DOC_BAD $_doc(5090-default)"
+  grep -qi "Inkling 2 Mini" <<< "$_flat" && grep -q "basalt" <<< "$_flat" && grep -qi "rollback" <<< "$_flat" \
+    || DOC_BAD="$DOC_BAD $_doc(5090-rollback)"
 done
-_board_5090="$(python3 -c 'import json,sys; print(next(d["run"] for d in json.load(open(sys.argv[1]))["defaults"] if d["platform"] == "rtx5090"))' "$REPO_DIR/evals/boards/v5/board.json" 2>/dev/null)"
-_prof_row="$(sed -n 's/^MEASURED_ROW=//p' "$REPO_DIR/scripts/engines/basalt/profiles/inkling2-mini-sc117.env")"
-[[ -n "$_board_5090" && "$_board_5090" == "$_prof_row" ]] || DOC_BAD="$DOC_BAD board-default($_board_5090)!=profile($_prof_row)"
+# The board's 5090 default row, the engine plane's default serve script and
+# the weight that script loads must be one build.
+_board_5090_file="$(python3 -c '
+import json, sys
+b = json.load(open(sys.argv[1] + "/board.json")); w = json.load(open(sys.argv[1] + "/weights.json"))["weights"]
+d = next(d for d in b["defaults"] if d["platform"] == "rtx5090")
+r = next(r for r in b["runs"] if r["id"] == d["run"])
+print(d["agent_profile"], w[r["weights_id"]]["file"])' "$REPO_DIR/evals/boards/v5" 2>/dev/null)"
+_lib_5090="$(sed -n 's/^OB_ENGINE_5090_SERVE_SCRIPT="\(.*\)"$/\1/p' "$REPO_DIR/scripts/lib/engine.sh")"
+_lib_5090_prof="$(sed -n 's/^OB_ENGINE_5090_AGENT_PROFILE="\(.*\)"$/\1/p' "$REPO_DIR/scripts/lib/engine.sh")"
+_serve_5090_w="$(grep -oE '\$WEIGHTS_DIR/[A-Za-z0-9._-]+\.gguf' "$REPO_DIR/scripts/$DEFAULT_5090_SERVE" 2>/dev/null | head -1 | sed 's|.*/||')"
+[[ "$_lib_5090" == "$DEFAULT_5090_SERVE" && -x "$REPO_DIR/scripts/$DEFAULT_5090_SERVE" ]] \
+  || DOC_BAD="$DOC_BAD engine-default-script($_lib_5090)"
+[[ -n "$_serve_5090_w" && "$_board_5090_file" == "$_lib_5090_prof $_serve_5090_w" ]] \
+  || DOC_BAD="$DOC_BAD board-default($_board_5090_file)!=engine($_lib_5090_prof $_serve_5090_w)"
 if [[ -z "$DOC_BAD" ]]; then
-  pass "README/MODELS/FEATURES name the llama.cpp default and the RTX 5090 default; board and profile agree"
+  pass "README/MODELS/FEATURES name the llama.cpp default, the RTX 5090 default and its rollback; board, engine plane and serve script agree"
 else
-  fail "the defaults drifted (Qwen3.8 27B Uncensored MTP Q5 for llama.cpp, Inkling 2 Mini on basalt for the 5090):$DOC_BAD"
+  fail "the defaults drifted (Qwen3.8 27B Uncensored MTP Q5 for llama.cpp, Qwen4-35B-A3B abliterated Mix-33G for the 5090, Inkling 2 Mini on basalt its rollback):$DOC_BAD"
 fi
 
 if grep -q 'inference-audit.jsonl' "$REPO_DIR/scripts/logrotate-openbeast.conf"; then

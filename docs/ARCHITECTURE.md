@@ -301,7 +301,7 @@ flowchart TB
 - **Inference.** llama.cpp serves an OpenAI-compatible API with MTP
   speculative decoding; `serve.sh` auto-scales context down to the card's VRAM
   (the llama.cpp default and the RTX 5090's fallback, Qwen3.8 27B Uncensored MTP, serves its native 262K
-  context on a **single** slot on the 32 GB reference card — its serve script
+  context on a **single** slot on the 32 GB reference card (and so does the RTX 5090's default since 2026-12-14, Qwen4-35B-A3B abliterated Mix-33G, at 262,144) — its serve script
   pins `-np 1`, as MTP scripts do; a serve script that passes no `-np` gets
   `serve.sh`'s six unified-KV slots), and bootstrap refuses GPUs under the
   24 GB floor.
@@ -396,7 +396,7 @@ bootstrap.sh                 # git clone → working stack (--preflight, --minim
 
 scripts/                     # Server, ops, and feature CLIs
   serve.sh / run.sh          # Generic launchers (pick model with -m)
-  serve-<model>.sh           # Model-specific API servers (25 pre-configured)
+  serve-<model>.sh           # Model-specific API servers (26 pre-configured)
   serve-bootstrap.sh         # Tiny 0.6B bridge for fast-boot (FAST_BOOT)
   configure-webui.sh         # Auto-configure Open WebUI (tools + system prompt)
   healthcheck.sh             # Watchdog (--restart): knows a LOADING model from a dead one

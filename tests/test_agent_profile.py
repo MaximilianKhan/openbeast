@@ -3,7 +3,10 @@
 daily default for DeepSeek-V4.1-Flash (Mia EXL3) (65/71, board row DS-T2,
 2026-11-19) and for the RTX 5090 default, Qwen3.8 27B Uncensored MTP (52/71
 scored, board row Q38U-T2, arm Q_T2, 2026-11-23). Both names alias one switch
-table ("t2") in scripts/lib/conf.sh.
+table ("t2") in scripts/lib/conf.sh, and so do the later RTX 5090 names:
+inkling-best (Inkling 2 Mini on Basalt, the default 2026-11-24 to 2026-12-14)
+and qwen4-best (Qwen4-35B-A3B abliterated Mix-33G on llama.cpp, the default
+since 2026-12-14; board row Q4-T2-H11).
 
 What is pinned here (the conf.sh exports themselves: tests/test_agent_profile_conf.sh):
   * each profile IS its measured arm: every switch it sets equals what the
@@ -89,7 +92,7 @@ PROFILES = {"deepseek-best": ("T2", "DS-T2"), "qwen38-best": ("Q_T2", "Q38U-T2")
             "inkling-best": ("I_T2_stock", "INK-T2-STOCK"), "qwen4-best": ("Q4_T2", "Q4-T2")}
 #: Other board rows run with a profile's exact agent setup on different weights
 #: (one-variable pack arms): INK-T2-SC117 is I_T2_stock on SC117's pack, the
-#: RTX 5090 default since 2026-11-25 (DECISIONS-2026-11-25 §7); INK-T2-SC117-H11
+#: RTX 5090 default 2026-11-25 to 2026-12-14 (DECISIONS-2026-11-25 §7); INK-T2-SC117-H11
 #: is the same arm on the same pack under harness11, the row the board default
 #: named 2026-12-10 to 2026-12-14 (now the rollback). Q4-T2-H11 is arm Q4_T2
 #: exactly on the same file under harness11, the row the board default names
@@ -128,7 +131,7 @@ def test_q_t2_is_t2_at_one_stream():
 
 
 def test_i_t2_stock_is_t2_at_one_stream():
-    """inkling-best (the RTX 5090 default since 2026-11-24) may share T2's table
+    """inkling-best (the RTX 5090 default's setup 2026-11-24 to 2026-12-14) may share T2's table
     only because I_T2_stock differs from T2 in concurrency alone: the model,
     weights and server are the row's, not the switches."""
     camp = C.load_campaign("v5-thinking-first")
