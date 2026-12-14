@@ -220,6 +220,33 @@ def test_add_run_copies_and_replaces(tmp_path):
                           "weights_id": "m-29", "campaign_arm": "arm E"}]
 
 
+def test_re_adding_a_run_keeps_its_replicate_and_budget_markers(tmp_path):
+    """Audit 2026-12-13: --add rebuilt the run from the CLI flags alone, so
+    re-adding a budget reading (to append a repair file) dropped budget_of and
+    the larger-budget row became the ranked one."""
+    b = board(tmp_path)
+    write(str(tmp_path), "m3.json", results([row("1_a_py", True), row("1_a_go", True), row("2_b", True)],
+                                            ts="2026-11-18T10:00:00"))
+    b["runs"][1]["files"] = [write(str(tmp_path), "m2.json", results(
+        [row("1_a_py", True), row("1_a_go", False), row("2_b", True)], ts="2026-11-17T10:00:00"))]
+    b["runs"].append({"id": "M-w8", "model": "Model M", "weights_id": "m-29", "config": "8x wall",
+                      "files": ["m3.json"], "budget_of": "M-strong", "host": "rig", "extra": {"k": 1}})
+    v5_board.add_run(b, "M-w8", "Model M", "8x wall, repaired", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29")
+    run = next(r for r in b["runs"] if r["id"] == "M-w8")
+    assert run["budget_of"] == "M-strong" and run["host"] == "rig" and run["extra"] == {"k": 1}
+    assert run["config"] == "8x wall, repaired"
+    built = v5_board.build(b, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+    assert [r["id"] for r in built["best"] if r["model"] == "Model M"] == ["M-strong"]
+    # a new row takes the markers from the call
+    v5_board.add_run(b, "M-s1", "Model M", "seed 1", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29", replicate_of="M-strong")
+    assert b["runs"][-1]["replicate_of"] == "M-strong"
+    v5_board.add_run(b, "M-x2", "Model M", "2x", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29", budget_of="M-strong")
+    assert b["runs"][-1]["budget_of"] == "M-strong"
+
+
 def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     excl = {"exclusions": [{"unit": "1_a_go", "run": "M-strong", "reason": "pending integrity review"},
                            {"unit": "2_b", "file": "n.json", "reason": "contaminated"}],

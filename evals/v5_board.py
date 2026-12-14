@@ -1011,19 +1011,28 @@ def update_docs(b: dict, write: bool, root: str = REPO_ROOT) -> list[str]:
 def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             campaign_arm: str | None = None, note: str | None = None,
             reference: bool = False, host: str | None = None,
-            board_dir: str = BOARD_DIR, weights_id: str | None = None) -> dict:
+            board_dir: str = BOARD_DIR, weights_id: str | None = None,
+            replicate_of: str | None = None, budget_of: str | None = None) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
-    weights_id names the run's weights.json entry; build() refuses a run without one."""
+    weights_id names the run's weights.json entry; build() refuses a run without one.
+
+    Re-adding an existing id (to append a repair file, say) keeps every key the
+    call does not give: a seed replicate stays a replicate_of row and a budget
+    reading a budget_of row. Dropping the marker made the row rankable
+    (audit 2026-12-13: re-adding DS-T2-H11-W8 seated the 8x-wall reading)."""
     names = []
     for src in files:
         dst = os.path.join(board_dir, os.path.basename(src))
         if os.path.abspath(src) != os.path.abspath(dst):
             shutil.copyfile(src, dst)
         names.append(os.path.basename(src))
-    run = {"id": run_id, "model": model, "config": config, "files": names}
+    old = next((r for r in board["runs"] if r["id"] == run_id), None)
+    run = dict(old or {})
+    run.update({"id": run_id, "model": model, "config": config, "files": names})
     if weights_id:
         run["weights_id"] = weights_id
-    for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note)):
+    for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
+                 ("replicate_of", replicate_of), ("budget_of", budget_of)):
         if v:
             run[k] = v
     if reference:
@@ -1045,6 +1054,10 @@ def main() -> int:
     ap.add_argument("--campaign-arm")
     ap.add_argument("--note")
     ap.add_argument("--reference", action="store_true", help="the run is a reference ledger (.jsonl)")
+    ap.add_argument("--replicate-of", metavar="RUN_ID",
+                    help="with --add: the run is a seed replicate of RUN_ID (listed, never ranked)")
+    ap.add_argument("--budget-of", metavar="RUN_ID",
+                    help="with --add: the run is a larger-budget reading of RUN_ID (listed, never ranked)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
@@ -1052,7 +1065,8 @@ def main() -> int:
         if not (a.model and a.config and a.weights_id and a.files):
             ap.error("--add needs --model, --weights-id, --config and at least one result file")
         board = add_run(load_board(), a.add, a.model, a.config, a.files, a.campaign_arm,
-                        a.note, a.reference, a.host, weights_id=a.weights_id)
+                        a.note, a.reference, a.host, weights_id=a.weights_id,
+                        replicate_of=a.replicate_of, budget_of=a.budget_of)
         build(board)  # refuse to record a run that does not load
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
