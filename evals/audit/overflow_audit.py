@@ -23,7 +23,7 @@ and says how the run ended:
 
 Usage (on the host that wrote the transcripts, or with a copy of them):
   python3 evals/audit/overflow_audit.py RESULTS.json [MORE.json ...] \\
-      [--tree TREE] [--logs-dir DIR] [--tz UTC] [--until ISO] [--json OUT]
+      [--tree TREE] [--logs-dir DIR] [--tz UTC] [--until ISO] [--json OUT [--force]]
 
 --tree is the checkout whose evals/tasks/ the run used (default: this repo);
 --logs-dir defaults to TREE/agents/logs. The printed table is the audit; --json
@@ -46,6 +46,7 @@ sys.path.insert(0, EVALS)
 sys.path.insert(0, HERE)
 
 import campaign  # noqa: E402
+import outpath  # noqa: E402
 import transcripts as T  # noqa: E402
 import v5_board  # noqa: E402
 
@@ -166,8 +167,17 @@ def main(argv=None) -> int:
     ap.add_argument("--logs-dir", help="the transcripts (default TREE/agents/logs)")
     ap.add_argument("--tz", help="zone of naive timestamps (the writing host's, e.g. UTC)")
     ap.add_argument("--until", help="the run's end (ISO), when the results file records none")
-    ap.add_argument("--json", help="write the proposed overflow.json audit entries here")
+    ap.add_argument("--json", metavar="OUT",
+                    help="write the proposed overflow.json audit entries to OUT (a path, not a "
+                         "switch; never one of FILES)")
+    ap.add_argument("--force", action="store_true",
+                    help="let --json overwrite an existing results file or write inside "
+                         "evals/results / evals/boards (an input file is refused regardless)")
     a = ap.parse_args(argv)
+    # Before anything is read: `--json A.json B.json` once took A.json as OUT.
+    why = outpath.refuse_output(a.json, a.files, a.force)
+    if why:
+        ap.error(why)
     T.set_default_tz(a.tz)
     tree = os.path.abspath(a.tree)
     entries = audit(a.files, tree, a.logs_dir or os.path.join(tree, "agents", "logs"),

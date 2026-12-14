@@ -1,5 +1,103 @@
 # TODO
 
+## Audit 2026-12-13: open defects
+
+A read-only adversarial review of the eval tooling, the engine scripts and the
+gate (2026-12-13) found 25 defects. Ten were fixed on `fix/audit-code-1213`
+(the board's `--add` and `--check`, the `--json` output guard, the integrity
+scan's network-failure rule, campaign `rerun-lost` and hard-kill resume,
+`engine.sh stage --dry-run`, the TensorFold cache swap, the v5 note of
+`scoring.py --score`). The rest are open. Numbers are the review's finding
+numbers; line numbers are as of that branch. "Plausible" means read but not
+reproduced.
+
+- [ ] **7. A clean early EOF discards the whole partial download.**
+  `scripts/backends/pylib/model_fetch.py:244` and
+  `scripts/backends/pylib/weights_download.py:236`. When a CDN or proxy closes
+  the connection mid-shard without an error, the read loop ends with no
+  `pos == size` check, the size check fails, and the partial is unlinked. The
+  re-run starts at byte 0, so a link that always cuts at N bytes never
+  completes. Reproduced with a fake response.
+- [ ] **10. `install-native.sh` replaces the live version directory in place.**
+  `scripts/backends/tensorfold/install-native.sh:141`. It runs `rm -rf` on
+  `tensorfold-$VERSION-$PLATFORM` and then `mv`, with no check that this
+  version is serving and no swap by rename. Reinstalling the serving version
+  on a Spark removes the libraries under the running unit. Maya and Basalt
+  refuse this case. Plausible.
+- [ ] **11. `engine.sh use <other engine>` dies on the previous engine's profile.**
+  `scripts/engine.sh:252`. With `ENGINE_PROFILE=inkling2-mini-sc117` in the
+  conf, `use vllm --url ...` or `use tensorfold --unmanaged` stops with
+  "profile ... is invalid". No flag clears the inherited profile. Reproduced.
+- [ ] **12. `rollback basalt` cannot return to a build of the same commit.**
+  `scripts/lib/engine.sh:337`. `ob_engine_prev_pin` compares by ref only. An
+  unpatched build followed by the +pr632 build of the same commit gives "no
+  earlier pin", or the rollback skips to an older commit.
+- [ ] **13. `beast-recipe engine --run --stage` continues after a failed step.**
+  `scripts/backends/pylib/recipe.py:2007`. `rc = rc or ...` never stops the
+  loop and there is no placeholder check here. After a failed `docker pull`,
+  `sync-image` and `save-image` still ship whatever stale image holds the tag.
+- [ ] **14. Resume and `rerun-lost` use the campaign file as it is now.**
+  `evals/campaign.py:945`, `:1145`, `:1197`. Flags and env are resolved again
+  from the campaign file, not read from the arm's recorded `args` / `env`, and
+  resume overwrites those records. An edit to `common` or the arm between the
+  run and the rerun merges rows measured under different flags, with no
+  warning. Plausible.
+- [ ] **16. The campaign merge and the board merge differ.**
+  `evals/campaign.py:498` against `evals/v5_board.py:518`. The campaign lets a
+  later real verdict replace an earlier real one, the board keeps the earlier.
+  After an audited `--units` rerun, the campaign report, `decide()` and
+  `recommend()` use a score the board will not show, although the board's
+  docstring says the merges are the same.
+- [ ] **18. `weights-download` reports "verified" without re-hashing known files.**
+  `scripts/backends/pylib/weights_download.py:268`, `:342`. A widened
+  `--include` on an existing DEST downloads only the new files; a shard that
+  was listed before and has since been deleted or corrupted is not noticed.
+  Also, a crash between `STAGE_META.unlink()` and `os.rename` (`:334`) leaves
+  a verified stage that the re-run rejects as another download.
+- [ ] **19. Basalt's serving guard sees only this checkout's container.**
+  `scripts/engines/basalt.sh:401`. The container name is hashed per
+  `REPO_DIR`, the builds live in the shared `~/.local/opt`. A second checkout
+  that reinstalls the same version can delete the tree mounted into the other
+  checkout's running server. Plausible.
+- [ ] **20. The recipe serving guard passes when the user bus is unreachable.**
+  `scripts/backends/pylib/recipe.py:1760`. `systemctl --user` is run with
+  `check=False`, so empty output from cron or `sudo -u` reads as "inactive"
+  and `stage --run` goes ahead under a serving unit. Plausible.
+- [ ] **21. Keyless callers can grow the tool audit trail without bound.**
+  `agents/openapi_tools.py:565`. On a keyed LAN or tailnet bind, a peer that
+  loops `POST /bash` with no key appends one audit row per request, with no
+  rate limit. `agents/edge.py` keeps such denials out of its audit file.
+- [ ] **22. `/metrics`, `/health` and `/openapi.json` need no key in keyed mode.**
+  `agents/openapi_tools.py:798`. Any peer on a keyed non-loopback bind reads
+  the per-tool call counts, the auth mode and the full tool schema. The
+  `/metrics` docstring says loopback-only.
+- [ ] **23. Any non-null cap key skips the gate's default `max_tokens`.**
+  `agents/edge.py:282`. `"n_predict": 1` or `"max_tokens": false` sent to a
+  non-llama engine leaves that engine's own default in force (32,768 on
+  TensorFold). The skip is confirmed, the engine effect is plausible.
+- [ ] **24. Fan-out accounting ignores `best_of`, and a compressed reply is audited with null tokens.**
+  `agents/edge.py:939`, `:1601`. `/v1/completions` with `best_of: 64, n: 1`
+  is admitted as one generation where the engine still honours `best_of`. The
+  reply is relayed with `aiter_raw()`, so a gzip body gives the usage parser
+  nothing to read. Plausible.
+
+Left over from the fixes on that branch:
+
+- [ ] Hard-kill adoption (`campaign.adopt_orphan`) runs in `run` only. A
+  standalone `rerun-lost` that is hard-killed still leaves its results file
+  out of `state.json`.
+- [ ] `evals/audit/capped_turns.py`, `evals/audit/basalt_log.py` and
+  `evals/reference/integrity_scan.py` also take `--json OUT`. Each has one
+  positional input, so the swallow-an-input mistake needs a second file, but
+  they do not use `evals/outpath.py` yet.
+- [ ] `run_eval.py` still records the task's variant count on a v5 row. The
+  fix of record is to record the manifest's count there (an eval-time change,
+  so it belongs to the next era); until then `scoring.py --score` prints the
+  note.
+- [ ] Era file, note only: `agents/tools.py:2813` `_vet_addr("fec0::1")`
+  returns `None` (deprecated IPv6 site-local passes the SSRF vet). Reachable
+  only where `fec0::/10` still routes.
+
 ## 🧰 v5 HARNESS + MODEL CAMPAIGN — opened 2026-11-16, refreshed 2026-11-21 (RTX 5090 line 2026-11-24)
 
 **RTX 5090 (2026-11-24):** stock Inkling 2 Mini on Basalt (board row

@@ -335,8 +335,18 @@ def test_a_true_fail_is_never_re_rolled(tree, tmp_path):
     with pytest.raises(SystemExit, match="--verdicts"):
         C.main([*base, "--units", "3_gamma"])
     n = len(calls(tmp_path))
-    assert C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)]) == 0
+    # Audit 2026-12-13: a real FAIL the verdicts file does not name was never
+    # audited (another arm's file, a typo), and was re-rolled all the same.
+    with pytest.raises(SystemExit, match="2_beta_a.*no verdict"):
+        C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)])
+    assert len(calls(tmp_path)) == n
+    verdicts.write_text(json.dumps([{"task": "2", "audit": {"units": [
+        {"unit": "2_beta_a", "verdict": "HARNESS"}], "systemic_note": ""}}]))
+    assert C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)]) == 0   # audited, not a true fail
     assert len(calls(tmp_path)) == n + 1
+    # the operator's explicit override still works
+    assert C.main([*base, "--units", "2_beta_b", "--verdicts", str(verdicts), "--force-units"]) == 0
+    assert len(calls(tmp_path)) == n + 2
 
 
 @pytest.mark.parametrize("status", ["running", "incomplete"])
@@ -357,6 +367,110 @@ def test_an_interrupted_arm_resumes_by_rerunning_only_what_is_missing(tree, tmp_
     sub = json.loads((tree / "evals" / "suites" / f"{cs[0]['suite']}.json").read_text())
     assert [u["id"] for u in sub["units"]] == ["2_beta_a", "2_beta_b", "3_gamma"]
     assert C.load_state(sdir)["arms"]["A"]["score"]["passed"] == 4
+
+
+def _dead_pid():
+    import subprocess
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+def test_rerun_lost_refuses_while_the_campaigns_run_eval_is_alive(tree, tmp_path, capsys):
+    """Audit 2026-12-13: rerun-lost had no live-child check and state.json no
+    lock. Run next to a chain, its rerun record was erased by the chain's next
+    save (the chain holds the state in memory), and the rerun's rows orphaned."""
+    import subprocess
+    plan(tmp_path, {"A": {"pass": ["1_alpha"], "missing": ["3_gamma"]}})
+    camp = C.load_campaign("v5-harness")
+    camp["rerun_lost"] = {"rounds": 0, "max_lost_fraction": 1.0}
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({k: v for k, v in camp.items() if k != "_path"}))
+    base = ["--campaign", str(path), "--model-name", "Fake-1", "--tree", str(tree),
+            "--python", sys.executable]
+    assert C.main(["run", *base, "--base-url", "http://127.0.0.1:9/v1", "--jobs", "4",
+                   "--skip-preflight", "--only", "A"]) == 0
+    sdir = os.path.join(tree, "evals", "results", "campaigns", "v5-harness-fake-1")
+    live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)", "evals/run_eval.py"])
+    try:
+        st = C.load_state(sdir)
+        st["child"] = {"pid": live.pid, "arm": "B", "results": None, "log": "x"}
+        C.save_state(sdir, st)
+        n = len(calls(tmp_path))
+        capsys.readouterr()
+        assert C.main(["rerun-lost", *base, "--arm", "A"]) == 2
+        assert f"pid {live.pid}" in capsys.readouterr().out
+        assert len(calls(tmp_path)) == n and not C.load_state(sdir)["arms"]["A"].get("reruns")
+        assert C.load_state(sdir)["child"]["pid"] == live.pid          # state untouched
+        log = open(os.path.join(sdir, "campaign.log")).read()
+        assert "REFUSED rerun-lost A" in log
+        # --dry-run only prints: allowed
+        assert C.main(["rerun-lost", *base, "--arm", "A", "--dry-run"]) == 0
+    finally:
+        live.kill()
+        live.wait()
+    # the child is gone: the rerun goes ahead
+    assert C.main(["rerun-lost", *base, "--arm", "A"]) == 0
+    assert C.load_state(sdir)["arms"]["A"]["lost"] == {}
+
+
+def test_a_hard_killed_campaign_resumes_from_the_childs_results_file(tree, tmp_path):
+    """Audit 2026-12-13: resume needed ast["results"], written only when
+    run_eval returned. After a SIGKILL / OOM / reboot of campaign.py the next
+    `run` started the arm fresh (--no-cache: every banked row again), although
+    the child's results path was in state.json ("child")."""
+    plan(tmp_path, {"A": {"pass": UNITS}})
+    sdir = os.path.join(tree, "evals", "results", "campaigns", "v5-harness-fake-1")
+    os.makedirs(os.path.join(tree, "evals", "results"), exist_ok=True)
+    partial = os.path.join(tree, "evals", "results", "eval-fake-1-v5-harness-a-1.json")
+    json.dump({"timestamp": "2026-11-16T10:00:00", "tasks": [
+        {"id": "1_alpha", "passed": True, "elapsed_seconds": 50, "tokens_completion": 9}]},
+        open(partial, "w"))
+    C.save_state(sdir, {"version": 1, "campaign": "v5-harness", "model_name": "Fake-1",
+                        "base_url": "x", "jobs": 4, "tree": {"commit": None}, "baselines": {},
+                        "child": {"pid": _dead_pid(), "arm": "A", "results": partial,
+                                  "log": os.path.join(sdir, "arm-A.log"), "started_at": 1.0},
+                        "arms": {"A": {"status": "running", "started_at": 1.0}}})
+    assert run(tree, "--only", "A") == 0
+    cs = calls(tmp_path)
+    assert len(cs) == 1 and cs[0]["suite"].startswith("_lost-")       # not a fresh v5 run
+    sub = json.loads((tree / "evals" / "suites" / f"{cs[0]['suite']}.json").read_text())
+    assert [u["id"] for u in sub["units"]] == ["2_beta_a", "2_beta_b", "3_gamma"]
+    st = C.load_state(sdir)
+    assert st["arms"]["A"]["results"] == [partial] and st["arms"]["A"]["score"]["passed"] == 4
+    assert "child" not in st
+    log = open(os.path.join(sdir, "campaign.log")).read()
+    assert log.count("ADOPT A") == 1 and "RESUME A" in log and "START A" not in log
+
+
+def test_a_hard_kill_during_a_rerun_adopts_the_reruns_rows(tree, tmp_path):
+    plan(tmp_path, {"A": {"pass": UNITS}})
+    sdir = os.path.join(tree, "evals", "results", "campaigns", "v5-harness-fake-1")
+    rdir = os.path.join(tree, "evals", "results")
+    os.makedirs(rdir, exist_ok=True)
+    main, rr = os.path.join(rdir, "eval-fake-1-v5-harness-a-1.json"), os.path.join(rdir, "eval-fake-1-v5-harness-a-2.json")
+    ok = {"passed": True, "elapsed_seconds": 50, "tokens_completion": 9}
+    json.dump({"tasks": [{"id": "1_alpha", **ok}]}, open(main, "w"))
+    json.dump({"tasks": [{"id": "2_beta_a", **ok}, {"id": "2_beta_b", **ok}]}, open(rr, "w"))
+    C.save_state(sdir, {"version": 1, "campaign": "v5-harness", "model_name": "Fake-1",
+                        "base_url": "x", "jobs": 4, "tree": {"commit": None}, "baselines": {},
+                        "child": {"pid": _dead_pid(), "arm": "A", "results": rr,
+                                  "log": os.path.join(sdir, "arm-A-r1.log")},
+                        "arms": {"A": {"status": "running", "results": [main]}}})
+    assert run(tree, "--only", "A") == 0
+    cs = calls(tmp_path)
+    sub = json.loads((tree / "evals" / "suites" / f"{cs[0]['suite']}.json").read_text())
+    assert len(cs) == 1 and [u["id"] for u in sub["units"]] == ["3_gamma"]
+    a = C.load_state(sdir)["arms"]["A"]
+    assert [r["results"] for r in a["reruns"]][0] == rr and a["reruns"][0]["units"] == ["2_beta_a", "2_beta_b"]
+    assert [r["round"] for r in a["reruns"]] == [1, 2] and a["score"]["passed"] == 4
+    # another arm's child is never adopted
+    st = C.load_state(sdir)
+    st["child"] = {"pid": _dead_pid(), "arm": "B", "results": rr, "log": "arm-B.log"}
+    st["arms"]["A"] = {"status": "running"}
+    C.save_state(sdir, st)
+    assert run(tree, "--only", "A") == 0
+    assert calls(tmp_path)[-1]["suite"] == "v5"
 
 
 # --- 7. the report ------------------------------------------------------------------------------

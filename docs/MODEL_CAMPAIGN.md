@@ -459,7 +459,9 @@ Decision rules:
 - **Never re-roll a true fail.** On a deterministic server a rerun is just
   another draw. Re-rolling the failures alone (and never the passes) only
   ratchets the score up: it is selection, not measurement. `rerun-lost`
-  refuses any unit the verdicts file calls `TRUE_FAIL`.
+  refuses any unit the verdicts file calls `TRUE_FAIL`. It also refuses a unit that
+  failed with a real verdict and has no verdict in the file at all (never
+  audited: another arm's file, a typo), unless `--force-units`.
 - **Systemic notes become harness hypotheses.** Every pattern the auditors
   saw across a group (turn-cap endings, BSD userland, no-op plan updates,
   verify-before-done) becomes a G-entry in

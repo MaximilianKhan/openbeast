@@ -529,6 +529,14 @@ check "a failed build: llama.cpp/ back at the old commit, the pin does not move"
 _o="$(eng -- rollback llama)"
 check "rollback llama → b100's commit (objects local: no fetch needed)" \
   '[[ "$(pin_of)" == "$C1" && "$(git -C "$SB/llama.cpp" rev-parse HEAD)" == "$C1" ]]' "$_o"
+# Audit 2026-12-13: cmd_stage never read --dry-run, so a "dry" stage pulled,
+# saved, or `rm -rf`ed DIR/llama.cpp.git and fetched.
+mkdir -p "$T/stage-dry/llama.cpp.git"; echo keep > "$T/stage-dry/llama.cpp.git/marker"
+_o="$(eng -- stage llama --version b102 "$T/stage-dry" --dry-run)"
+check "stage --dry-run says what it would stage and changes nothing" \
+  '[[ "$_o" == *"would stage llama"* && "$_o" == *"dry run"* && -f "$T/stage-dry/llama.cpp.git/marker" && ! -e "$T/stage-dry/MANIFEST" ]]' "$_o"
+_o="$(eng -- stage llama --version b102 "$T/stage-dry-new" -n)"
+check "…and does not create the target directory" '[[ ! -e "$T/stage-dry-new" ]]' "$_o"
 _o="$(eng -- stage llama --version b102 "$T/stage-llama")"
 check "stage llama b102 → a one-commit bare repo + MANIFEST" \
   '[[ -d "$T/stage-llama/llama.cpp.git" ]] && grep -q "^COMMIT=$C3$" "$T/stage-llama/MANIFEST"' "$_o"
@@ -637,6 +645,18 @@ else
   _o="$(eng OPENBEAST_OFFLINE=true -- rollback tensorfold)"
   check "rollback tensorfold → 1.2.8 by relinking (SHA256SUMS re-checked), offline, no download" \
     '[[ "$(confv ENGINE_PIN_TENSORFOLD)" == 1.2.8@* && "$("$T/home/.local/bin/tensorfold" --version)" == "tensorfold 1.2.8" && "$(grep -c curl-github "$T/calls.log")" == "$_n" ]]' "$_o"
+  # Audit 2026-12-13: a reinstall `rm -rf`ed the verified offline cache BEFORE
+  # the download, so a failed one left no cache (and rollback's --from nothing).
+  _c="$SB/.engines/cache/tensorfold-1.2.8-linux-x86_64"
+  _csum="$(cat "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz.sha256" 2>/dev/null || true)"
+  mv "$T/tfrel/v1.2.8" "$T/tfrel/v1.2.8.gone"
+  _o="$(eng -- install tensorfold --version 1.2.8)"
+  check "a failed re-download keeps the verified offline cache, and leaves no partial" \
+    '[[ -n "$_csum" && "$(cat "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz.sha256" 2>/dev/null)" == "$_csum" && -f "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz" && -z "$(ls -d "$SB/.engines/cache/"*.partial.* 2>/dev/null)" && "$(confv ENGINE_PIN_TENSORFOLD)" == 1.2.8@* ]]' "$_o / $(ls "$SB/.engines/cache" 2>&1)"
+  mv "$T/tfrel/v1.2.8.gone" "$T/tfrel/v1.2.8"
+  _o="$(eng -- install tensorfold --version 1.2.8)"
+  check "…and a good reinstall replaces the cache by swap (verified first)" \
+    '[[ "$_o" == *"verified: tensorfold-1.2.8-linux-x86_64.tar.gz"* && -f "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz" && -z "$(ls -d "$SB/.engines/cache/"*.partial.* 2>/dev/null)" ]]' "$_o"
   printf 'x' >> "$T/tfrel/v1.3.0/tensorfold-1.3.0-linux-x86_64.tar.gz.sha256.sig"
   _o="$(eng -- install tensorfold --version 1.3.0)"
   check "a bad release signature is refused; the pin and the binary stay" \

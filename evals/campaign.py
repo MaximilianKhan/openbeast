@@ -860,6 +860,43 @@ def live_child(st: dict) -> dict | None:
     return ch if ch.get("pid") and pid_alive(ch["pid"]) else None
 
 
+def adopt_orphan(st: dict, sdir: str, aid: str, ast: dict) -> str | None:
+    """After a hard kill of the campaign process (SIGKILL, OOM, a reboot):
+    the results file of the run_eval it had started for arm `aid`, taken from
+    state.json's "child" into the arm's record so the arm RESUMES with its
+    banked rows. ast["results"] is written only when run_eval returns, so
+    without this the next `run` started the arm fresh and, under --no-cache,
+    ran every banked unit again, even when the orphaned child had since
+    finished (audit 2026-12-13). The caller has checked that the child is no
+    longer alive. Returns the adopted path, or None."""
+    ch = st.get("child") or {}
+    path = ch.get("results")
+    if ch.get("arm") != aid or ast.get("status") not in ("running", "incomplete") \
+            or not path or not os.path.isfile(path) or path in arm_paths(ast):
+        return None
+    try:
+        _, rows = load_rows(path)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None                 # a torn file: nothing to bank
+    rerun = re.search(r"-r\d+\.log$", str(ch.get("log") or "")) is not None
+    if rerun and ast.get("results"):
+        k = len(ast.get("reruns") or []) + 1
+        ast.setdefault("reruns", []).append({
+            "round": k, "suite": None, "units": sorted(rows), "rc": None, "results": path,
+            "why": "adopted: the campaign process died during this rerun", "ended_at": time.time()})
+    elif not ast.get("results"):
+        ast["results"] = [path]
+    else:
+        return None                 # a second main file for an arm that has one: not ours to merge
+    st.pop("child", None)
+    st.setdefault("arms", {})[aid] = ast
+    save_state(sdir, st)
+    clog(sdir, f"ADOPT {aid}: the previous campaign process died before recording its run_eval "
+               f"(pid {ch.get('pid')}); {path} holds {len(rows)} banked row(s) and is kept, "
+               f"the arm resumes instead of starting fresh")
+    return path
+
+
 def base_env(camp: dict, spec: dict, a, served: str | None) -> dict:
     env = dict(os.environ)
     env.update(spec["env"])
@@ -1144,6 +1181,7 @@ def cmd_run(a, camp: dict) -> int:
         if bad:
             clog(sdir, f"ABORT {aid}: eval interpreter broken: {bad}")
             return 3
+        adopt_orphan(st, sdir, aid, ast)
         resumed = ast.get("status") in ("running", "incomplete") and any(
             os.path.isfile(p) for p in ast.get("results") or [])
         if not resumed and (ast.get("results") or ast.get("reruns")):
@@ -1360,6 +1398,17 @@ def cmd_rerun_lost(a, camp: dict) -> int:
     st = load_state(sdir)
     if not st or a.arm not in st.get("arms", {}):
         raise SystemExit(f"no state for arm {a.arm} in {sdir}")
+    if not a.dry_run:
+        # One writer of state.json at a time: a `run` chain holds the state in
+        # memory, so a rerun recorded next to it is erased by the chain's next
+        # save and its rows orphaned (audit 2026-12-13).
+        ch = live_child(st)
+        if ch:
+            clog(sdir, f"REFUSED rerun-lost {a.arm}: a run_eval this campaign started is still "
+                       f"running (pid {ch['pid']}, arm {ch.get('arm')}, results "
+                       f"{ch.get('results') or 'not yet named'}); wait for the chain, or stop it "
+                       f"(kill -TERM {ch['pid']}), then rerun")
+            return 2
     a.base_url = a.base_url or st["base_url"]
     a.jobs = a.jobs or st.get("jobs") or 1
     a.slots = a.slots or st.get("slots")
@@ -1375,6 +1424,16 @@ def cmd_rerun_lost(a, camp: dict) -> int:
             if true_fails:
                 raise SystemExit(f"refused: {true_fails} were audited TRUE_FAIL; a true fail is "
                                  f"never re-rolled (docs/MODEL_CAMPAIGN.md §3)")
+            # A real FAIL the file does not name was never audited (another
+            # arm's verdicts, a typo in the unit): re-rolling it is the thing
+            # --verdicts exists to stop (audit 2026-12-13).
+            rows = arm_rows(ast)
+            unaudited = [u for u in units if u not in final and u in rows
+                         and not rows[u].get("passed") and not infra_reason(rows[u])]
+            if unaudited and not a.force_units:
+                raise SystemExit(f"refused: {unaudited} failed with a real verdict in arm {a.arm} "
+                                 f"and have no verdict in {a.verdicts}; an unaudited fail is never "
+                                 f"re-rolled. Audit them, or pass --force-units")
         elif not a.force_units:
             raise SystemExit("--units without --verdicts: pass the audit's verdicts file so a "
                              "TRUE_FAIL cannot be re-rolled, or --force-units if there was no audit")
@@ -2053,7 +2112,9 @@ def main(argv=None) -> int:
     p.add_argument("--arm", required=True)
     p.add_argument("--units", help="comma-separated units to rerun instead of the lost ones")
     p.add_argument("--verdicts", help="the audit's verdicts (evals/audit/verdicts.py input or output)")
-    p.add_argument("--force-units", action="store_true")
+    p.add_argument("--force-units", action="store_true",
+                   help="rerun --units without an audit: no --verdicts file, or real fails the "
+                        "file does not name (an audited TRUE_FAIL is refused regardless)")
 
     p = sub.add_parser("report", help="the Markdown comparison")
     common(p)

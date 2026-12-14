@@ -296,3 +296,52 @@ def test_html_still_wins_over_score(monkeypatch, tmp_path, capsys):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- audit 2026-12-13: scoring.py --score on a v5 results file -----------------
+
+_BOARD = os.path.join(os.path.dirname(__file__), "..", "evals", "boards", "v5")
+_DS_T = os.path.join(_BOARD, "eval-deepseek-v4-1-flash-v5-thinking-first-t-20261118-015132.json")
+
+
+def test_score_on_a_v5_file_names_the_board_as_scorer_of_record(monkeypatch, tmp_path, capsys):
+    """A v5 row carries the TASK's variant count (6 for bases 158 and 159) and
+    the v5 manifest holds 5 of those variants, so score_run reads LANG at 5/6
+    where evals/v5_board.py reads 5/5: 87.18 against the board's 88.46 for
+    DS-T. The formulas stay as they are; --score now says so."""
+    import json
+    import scoring
+    with open(_DS_T) as f:
+        res = json.load(f)
+    want = json.dumps(score_run(res), indent=2) + "\n"
+    _cli(monkeypatch, tmp_path, "--score", _DS_T)
+    out = capsys.readouterr()
+    assert out.out == want                                   # stdout: the entry, unchanged
+    assert json.loads(out.out)["capability"] == 87.18
+    assert "evals/v5_board.py" in out.err and "scorer of record" in out.err
+    assert "10 of its 71 scored rows" in out.err and "88.46" in out.err
+    note = scoring.v5_score_note(res)
+    assert note["differ"] == sorted(f"{b}_{v}" for b in ("158_karatsuba_bytes", "159_ntt_convolution")
+                                    for v in "abcde")
+    assert note["capability_manifest_counts"] == 88.46 and note["capability"] == 87.18
+
+
+def test_score_on_a_v4_file_is_byte_identical_and_silent(monkeypatch, tmp_path, capsys):
+    import json
+    import scoring
+    res = {"timestamp": "2026-09-08T00:00:00", "model": "M", "model_slug": "m", "suite_version": "v4",
+           "gpu": {"host_id": "rig"},
+           "tasks": [{"id": f"9_x_{v}", "base_id": "9_x", "variant_count": 6, "difficulty": "hard",
+                      "passed": v in "abc", "elapsed_seconds": 10.0} for v in "abcdef"]
+           + [{"id": "1_a", "difficulty": "easy", "passed": True, "elapsed_seconds": 5.0}]}
+    p = tmp_path / "eval-m-v4.json"
+    p.write_text(json.dumps(res))
+    assert scoring.v5_score_note(res) is None
+    for sv in ("v3.5", "legacy", "unknown", "t1", None):          # no manifest, or v4-era: no note
+        assert scoring.v5_score_note({**res, "suite_version": sv}) is None
+    _cli(monkeypatch, tmp_path, "--score", str(p))
+    out = capsys.readouterr()
+    assert out.err == "" and out.out == json.dumps(score_run(res), indent=2) + "\n"
+    # pinned numbers: the v4 formulas did not move (LANG over every base, 3 of 6)
+    e = json.loads(out.out)
+    assert (e["problem_solving"], e["language_breadth"], e["capability"]) == (100.0, 66.67, 91.67)

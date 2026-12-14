@@ -82,8 +82,20 @@ eng_tensorfold_install() {
   else
     ob_engine_offline && { echo "OFFLINE=true — no download; stage TensorFold $v on a connected box (engine.sh stage tensorfold --version $v DIR) and install --from DIR" >&2; return 1; }
     dir="$OB_ENGINE_STATE_DIR/cache/tensorfold-$v-$plat"
+    # Download and verify NEXT TO the cache, then swap. The cache is the
+    # box's verified offline copy (rollback installs --from it): removing it
+    # before the download left nothing behind a failed reinstall.
+    local tmp="$dir.partial.$$"
+    rm -rf "$tmp"
+    mkdir -p "$(dirname "$dir")"
+    if ! HOME="$(_eng_tf_home)" "$(_eng_tf_installer)" --version "$v" --platform "$plat" --stage "$tmp" \
+        || [[ ! "$(_eng_tf_archive_sha "$tmp" "$v" "$plat")" =~ ^[0-9a-f]{64}$ ]]; then
+      rm -rf "$tmp"
+      [[ -d "$dir" ]] && echo "the download failed — the earlier verified cache $dir is kept" >&2
+      return 1
+    fi
     rm -rf "$dir"
-    HOME="$(_eng_tf_home)" "$(_eng_tf_installer)" --version "$v" --platform "$plat" --stage "$dir" || return 1
+    mv "$tmp" "$dir" || { rm -rf "$tmp"; return 1; }
   fi
   HOME="$(_eng_tf_home)" "$(_eng_tf_installer)" --version "$v" --platform "$plat" --from "$dir" || return 1
   sha="$(_eng_tf_archive_sha "$dir" "$v" "$plat")"

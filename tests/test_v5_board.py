@@ -22,6 +22,8 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "evals"))
 
+import pytest
+
 import v5_board
 
 # A three-unit manifest: one two-language base (python + go) and one singleton.
@@ -185,6 +187,47 @@ def test_render_is_idempotent(tmp_path):
     assert v5_board.splice("no markers", "v5-board", "x") is None
 
 
+RESULTS_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in v5_board.BLOCKS)
+
+
+def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
+    """Audit 2026-12-13: a block whose end marker was damaged, or a v5-runs /
+    v5-defaults block that was deleted, was skipped in silence and --check
+    passed on a stale doc for ever."""
+    b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+    root = tmp_path / "root"
+    (root / "docs").mkdir(parents=True)
+    readme, res = root / "README.md", root / "docs" / "RESULTS.md"
+    readme.write_text("x\n<!-- v5-board:start -->\n<!-- v5-board:end -->\n")
+    res.write_text(RESULTS_SKELETON)
+    v5_board.update_docs(b, write=True, root=str(root))
+    assert v5_board.update_docs(b, write=False, root=str(root)) == []
+    good_readme, good = readme.read_text(), res.read_text()
+
+    def stale():
+        return " | ".join(v5_board.update_docs(b, write=False, root=str(root)))
+
+    for name in ("v5-runs", "v5-defaults"):
+        i, j = good.index(f"<!-- {name}:start -->"), good.index(f"<!-- {name}:end -->")
+        res.write_text(good[:i] + good[j + len(f"<!-- {name}:end -->"):])
+        assert f"docs/RESULTS.md: no {name} block" in stale()
+    for name in v5_board.BLOCKS:
+        res.write_text(good.replace(f"<!-- {name}:end -->", f"<!-- {name}:end->"))
+        assert f"docs/RESULTS.md: damaged {name} markers" in stale(), name
+        res.write_text(good.replace(f"<!-- {name}:start -->", ""))
+        assert f"docs/RESULTS.md: damaged {name} markers" in stale(), name
+        res.write_text(good + f"<!-- {name}:start -->\n")
+        assert f"docs/RESULTS.md: damaged {name} markers" in stale(), name
+    res.write_text(good)
+    readme.write_text(good_readme.replace("<!-- v5-board:end -->", ""))
+    assert "README.md: damaged v5-board markers" in stale()
+    # a damaged doc is never rewritten
+    v5_board.update_docs(b, write=True, root=str(root))
+    assert readme.read_text() == good_readme.replace("<!-- v5-board:end -->", "")
+    readme.write_text(good_readme)
+    assert stale() == ""
+
+
 def test_update_docs_detects_and_fixes_drift(tmp_path):
     b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
     root = tmp_path / "root"
@@ -195,9 +238,7 @@ def test_update_docs_detects_and_fixes_drift(tmp_path):
     (root / "docs" / "RESULTS.md").write_text("x\n<!-- v5-board:start -->\n<!-- v5-board:end -->\n"
                                               "<!-- v5-weights:start -->\n<!-- v5-weights:end -->\n")
     assert "docs/RESULTS.md: no v5-tokens block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
-    (root / "docs" / "RESULTS.md").write_text("x\n<!-- v5-board:start -->\n<!-- v5-board:end -->\n"
-                                              "<!-- v5-tokens:start -->\n<!-- v5-tokens:end -->\n"
-                                              "<!-- v5-weights:start -->\n<!-- v5-weights:end -->\n")
+    (root / "docs" / "RESULTS.md").write_text(RESULTS_SKELETON)
     assert sorted(v5_board.update_docs(b, write=True, root=str(root))) == sorted(v5_board.DOCS)
     assert v5_board.update_docs(b, write=False, root=str(root)) == []
     # links are relative to each doc
@@ -218,6 +259,64 @@ def test_add_run_copies_and_replaces(tmp_path):
     assert (bdir / "eval-x.json").exists()
     assert b["runs"] == [{"id": "X", "model": "m", "config": "new", "files": ["eval-x.json"],
                           "weights_id": "m-29", "campaign_arm": "arm E"}]
+
+
+def test_re_adding_a_run_keeps_its_replicate_and_budget_markers(tmp_path):
+    """Audit 2026-12-13: --add rebuilt the run from the CLI flags alone, so
+    re-adding a budget reading (to append a repair file) dropped budget_of and
+    the larger-budget row became the ranked one."""
+    b = board(tmp_path)
+    write(str(tmp_path), "m3.json", results([row("1_a_py", True), row("1_a_go", True), row("2_b", True)],
+                                            ts="2026-11-18T10:00:00"))
+    b["runs"][1]["files"] = [write(str(tmp_path), "m2.json", results(
+        [row("1_a_py", True), row("1_a_go", False), row("2_b", True)], ts="2026-11-17T10:00:00"))]
+    b["runs"].append({"id": "M-w8", "model": "Model M", "weights_id": "m-29", "config": "8x wall",
+                      "files": ["m3.json"], "budget_of": "M-strong", "host": "rig", "extra": {"k": 1}})
+    v5_board.add_run(b, "M-w8", "Model M", "8x wall, repaired", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29")
+    run = next(r for r in b["runs"] if r["id"] == "M-w8")
+    assert run["budget_of"] == "M-strong" and run["host"] == "rig" and run["extra"] == {"k": 1}
+    assert run["config"] == "8x wall, repaired"
+    built = v5_board.build(b, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+    assert [r["id"] for r in built["best"] if r["model"] == "Model M"] == ["M-strong"]
+    # a new row takes the markers from the call
+    v5_board.add_run(b, "M-s1", "Model M", "seed 1", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29", replicate_of="M-strong")
+    assert b["runs"][-1]["replicate_of"] == "M-strong"
+    v5_board.add_run(b, "M-x2", "Model M", "2x", [str(tmp_path / "m3.json")],
+                     board_dir=str(tmp_path), weights_id="m-29", budget_of="M-strong")
+    assert b["runs"][-1]["budget_of"] == "M-strong"
+
+
+def test_a_refused_add_leaves_the_board_directory_untouched(tmp_path):
+    """Audit 2026-12-13: --add copied the files into evals/boards/v5/ and only
+    then validated, so a refused add had already overwritten a committed
+    result file of the same basename."""
+    bdir = tmp_path / "board"
+    bdir.mkdir()
+    b = board(bdir)
+    src = tmp_path / "src"
+    src.mkdir()
+    write(str(src), "m2.json", results([row("1_a_py", False), row("1_a_go", False), row("2_b", False)]))
+    write(str(src), "new.json", results([row("2_b", True)]))
+    before = {f: (bdir / f).read_bytes() for f in os.listdir(bdir)}
+    runs_before = json.loads(json.dumps(b["runs"]))
+    with pytest.raises(ValueError, match="weights_id 'nope'"):
+        v5_board.add_run_checked(b, "M-strong", "Model M", "x", [str(src / "m2.json"), str(src / "new.json")],
+                                 board_dir=str(bdir), weights_id="nope",
+                                 build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    assert {f: (bdir / f).read_bytes() for f in os.listdir(bdir)} == before
+    assert b["runs"] == runs_before
+    with pytest.raises(ValueError, match="not a file"):
+        v5_board.add_run_checked(b, "Z", "Model M", "x", [str(src / "absent.json")],
+                                 board_dir=str(bdir), weights_id="m-29",
+                                 build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    # a valid add is validated on the staged view, then copied
+    v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "new.json")],
+                             board_dir=str(bdir), weights_id="m-29",
+                             build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    assert (bdir / "new.json").exists() and b["runs"][-1]["id"] == "M-new"
+    assert not os.path.islink(bdir / "new.json")
 
 
 def test_exclusions_count_as_not_passed_and_footnote(tmp_path):

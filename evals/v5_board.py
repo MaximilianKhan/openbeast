@@ -111,11 +111,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import copy
 import json
 import os
 import re
 import shutil
 import sys
+import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -976,28 +979,58 @@ def splice(text: str, name: str, body: str) -> str | None:
     return text[:i + len(start)] + "\n" + body + "\n" + text[j:]
 
 
+# The blocks each doc must carry. README.md shows the board only;
+# docs/RESULTS.md holds every generated block.
+REQUIRED_BLOCKS = {"README.md": ("v5-board",),
+                   os.path.join("docs", "RESULTS.md"): tuple(BLOCKS)}
+_BLOCK_WHY = {"v5-weights": " (the weights behind every row)",
+              "v5-tokens": " (the token usage of every run)",
+              "v5-runs": " (every run of every model)",
+              "v5-defaults": " (the shipped default per platform)"}
+
+
+def marker_problem(text: str, name: str) -> str | None:
+    """"missing" when neither marker of block `name` is in text, "damaged"
+    when they are not exactly one start followed by one end, else None."""
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    ns, ne = text.count(start), text.count(end)
+    if not ns and not ne:
+        # a marker with a typo still names the block: damaged, not absent
+        return "damaged" if re.search(rf"<!--\s*{re.escape(name)}:", text) else "missing"
+    if ns != 1 or ne != 1 or text.find(end) < text.find(start):
+        return "damaged"
+    return None
+
+
 def update_docs(b: dict, write: bool, root: str = REPO_ROOT) -> list[str]:
     """Regenerate every block present in DOCS. Returns the stale (doc, block)
-    names; with write=True they are rewritten. A doc with no block at all is
-    drift too: README.md and docs/RESULTS.md must both carry the board."""
+    names; with write=True they are rewritten. A doc that lacks a block it
+    must carry (REQUIRED_BLOCKS) is drift too, and so is a block whose
+    markers are damaged (one of the pair gone or misspelled, a duplicate, end
+    before start): splice() skips such a block, so without this a stale doc
+    passed --check for ever (audit 2026-12-13). A doc with a marker problem is
+    reported and never rewritten."""
     stale = []
     for rel, prefix in DOCS.items():
         path = os.path.join(root, rel)
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        new, found = text, 0
+        problems = []
+        for name in BLOCKS:
+            why = marker_problem(text, name)
+            if why == "damaged":
+                problems.append(f"{rel}: damaged {name} markers (need one "
+                                f"<!-- {name}:start --> followed by one <!-- {name}:end -->)")
+            elif why == "missing" and name in REQUIRED_BLOCKS.get(rel, ()):
+                problems.append(f"{rel}: no {name} block{_BLOCK_WHY.get(name, '')}")
+        if problems:
+            stale += problems
+            continue
+        new = text
         for name, kind in BLOCKS.items():
             out = splice(new, name, RENDER[kind](b, prefix))
             if out is not None:
-                found += 1
                 new = out
-        if "<!-- v5-board:start -->" not in text:
-            stale.append(f"{rel}: no v5-board block")
-            continue
-        if rel == os.path.join("docs", "RESULTS.md") and "<!-- v5-weights:start -->" not in text:
-            stale.append(f"{rel}: no v5-weights block (the weights behind every row)")
-        if rel == os.path.join("docs", "RESULTS.md") and "<!-- v5-tokens:start -->" not in text:
-            stale.append(f"{rel}: no v5-tokens block (the token usage of every run)")
         if new != text:
             stale.append(rel)
             if write:
@@ -1011,25 +1044,72 @@ def update_docs(b: dict, write: bool, root: str = REPO_ROOT) -> list[str]:
 def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             campaign_arm: str | None = None, note: str | None = None,
             reference: bool = False, host: str | None = None,
-            board_dir: str = BOARD_DIR, weights_id: str | None = None) -> dict:
+            board_dir: str = BOARD_DIR, weights_id: str | None = None,
+            replicate_of: str | None = None, budget_of: str | None = None,
+            copy_files: bool = True) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
-    weights_id names the run's weights.json entry; build() refuses a run without one."""
+    copy_files=False records the run only (add_run_checked validates it first).
+    weights_id names the run's weights.json entry; build() refuses a run without one.
+
+    Re-adding an existing id (to append a repair file, say) keeps every key the
+    call does not give: a seed replicate stays a replicate_of row and a budget
+    reading a budget_of row. Dropping the marker made the row rankable
+    (audit 2026-12-13: re-adding DS-T2-H11-W8 seated the 8x-wall reading)."""
     names = []
     for src in files:
         dst = os.path.join(board_dir, os.path.basename(src))
-        if os.path.abspath(src) != os.path.abspath(dst):
+        if copy_files and os.path.abspath(src) != os.path.abspath(dst):
             shutil.copyfile(src, dst)
         names.append(os.path.basename(src))
-    run = {"id": run_id, "model": model, "config": config, "files": names}
+    old = next((r for r in board["runs"] if r["id"] == run_id), None)
+    run = dict(old or {})
+    run.update({"id": run_id, "model": model, "config": config, "files": names})
     if weights_id:
         run["weights_id"] = weights_id
-    for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note)):
+    for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
+                 ("replicate_of", replicate_of), ("budget_of", budget_of)):
         if v:
             run[k] = v
     if reference:
         run["reference"] = True
     board["runs"] = [r for r in board["runs"] if r["id"] != run_id] + [run]
     return board
+
+
+@contextlib.contextmanager
+def staged_board_dir(files: list[str], board_dir: str = BOARD_DIR):
+    """A scratch view of board_dir (symlinks) with `files` laid over it by
+    basename: what the directory would hold after the add, without writing it."""
+    tmp = tempfile.mkdtemp(prefix="v5-board-add-")
+    try:
+        root = os.path.abspath(board_dir)
+        for name in os.listdir(root):
+            os.symlink(os.path.join(root, name), os.path.join(tmp, name))
+        for src in files:
+            dst = os.path.join(tmp, os.path.basename(src))
+            if os.path.lexists(dst):
+                os.remove(dst)
+            os.symlink(os.path.abspath(src), dst)
+        yield tmp
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def add_run_checked(board: dict, run_id: str, model: str, config: str, files: list[str],
+                    board_dir: str = BOARD_DIR, build_kw: dict | None = None, **kw) -> dict:
+    """add_run, validated BEFORE a file is copied or the board is changed: the
+    new board is built against a staged view of board_dir, and a refusal
+    (ValueError, or whatever a result file that does not load raises) leaves
+    board_dir and `board` as they were. A refused --add used to leave its files
+    behind, over a committed result file of the same basename (audit 2026-12-13)."""
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        raise ValueError(f"not a file: {', '.join(missing)}")
+    trial = add_run(copy.deepcopy(board), run_id, model, config, files,
+                    board_dir=board_dir, copy_files=False, **kw)
+    with staged_board_dir(files, board_dir) as tmp:
+        build(trial, base_dir=tmp, **(build_kw or {}))
+    return add_run(board, run_id, model, config, files, board_dir=board_dir, **kw)
 
 
 def main() -> int:
@@ -1045,15 +1125,21 @@ def main() -> int:
     ap.add_argument("--campaign-arm")
     ap.add_argument("--note")
     ap.add_argument("--reference", action="store_true", help="the run is a reference ledger (.jsonl)")
+    ap.add_argument("--replicate-of", metavar="RUN_ID",
+                    help="with --add: the run is a seed replicate of RUN_ID (listed, never ranked)")
+    ap.add_argument("--budget-of", metavar="RUN_ID",
+                    help="with --add: the run is a larger-budget reading of RUN_ID (listed, never ranked)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
     if a.add:
         if not (a.model and a.config and a.weights_id and a.files):
             ap.error("--add needs --model, --weights-id, --config and at least one result file")
-        board = add_run(load_board(), a.add, a.model, a.config, a.files, a.campaign_arm,
-                        a.note, a.reference, a.host, weights_id=a.weights_id)
-        build(board)  # refuse to record a run that does not load
+        # validated on a staged view first: a refused add copies nothing
+        board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
+                                campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
+                                host=a.host, weights_id=a.weights_id,
+                                replicate_of=a.replicate_of, budget_of=a.budget_of)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")
@@ -1073,9 +1159,14 @@ def main() -> int:
             print("  OK   every server_error row has a context-overflow verdict (overflow.json)")
         return 1 if stale or unaudited else 0
     if a.write:
+        bad = 0
         for s in update_docs(b, write=True):
-            print(f"  wrote {s}")
-        return 0
+            if s in DOCS:
+                print(f"  wrote {s}")
+            else:           # a missing or damaged block: nothing was written to that doc
+                print(f"  NOT WRITTEN {s}", file=sys.stderr)
+                bad = 1
+        return bad
     if a.json:
         print(json.dumps(b, indent=2))
     else:
