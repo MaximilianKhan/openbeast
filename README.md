@@ -861,31 +861,33 @@ six languages plus one shell unit), one row per model. The configuration
 that earned the row is named in it; every configuration measured so far is
 in [`docs/RESULTS.md`](docs/RESULTS.md#v5-leaderboard--best-configuration-per-model).
 DeepSeek-V4.1-Flash (Mia EXL3), Hy4-flash (NVFP4) and GLM-5.3-Flash run on the DGX Spark pair (`--jobs 4`, from the Mac harness host).
-Inkling 2 Mini (stock and Derisked, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25 and is the rollback; SC117's abliterated pack is the default since) and Qwen3.8 27B Uncensored MTP (the previous default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
+Inkling 2 Mini (stock, Derisked and SC117, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25 and is the rollback; SC117's abliterated pack is the default since), the four Qwen4-35B-A3B GGUF builds (llama.cpp) and Qwen3.8 27B Uncensored MTP (the previous default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
 eval-host container, calibrated against the Mac by inference (one DeepSeek arm on harness9). Claude Opus 5.5 is a
 **reference ceiling, not a peer**: a different scaffold (Claude Code's own
 tools, no turn cap), and its solver never saw validator output.
-DeepSeek's row is campaign arm T2. Its nine other arms through 2026-11-21
+DeepSeek's row since 2026-12-11 is arm T2_fa on harness11 (DS-T2-FA-H11, 64/71, SCORE 95.4: T2 with a forced-act
+turn in place of the act nudge). The board ranks by SCORE, and campaign arm T2 (DS-T2, 65/71, SCORE 94.9, harness9)
+was the row until then and stays the pair's shipped setup. T2's nine sibling arms through 2026-11-21
 (the seed-noise run, a 4K cap, and the harness10 arms U, UP, UPA, U_8k,
-UP_8k and UPA_8k: 59-65/71) are listed in `docs/RESULTS.md`, and none beat
+UP_8k and UPA_8k: 59-65/71) are listed in `docs/RESULTS.md`, and none passed more units than
 T2 ([final report](docs/reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)).
-Hy4-flash's row is arm H_T2, T2 exactly on the same harness and pair: 5 units
-behind DeepSeek, single seed; under GLM-C's configuration (arm H_C, the
+Hy4-flash's row is arm H_T2, T2 exactly on the same harness and pair: 60/71, 5 units
+behind DS-T2, single seed; under GLM-C's configuration (arm H_C, the
 ablation) it scored 55/71, so T2's setup helped by 5 on Hy4
 ([report](docs/reports/V5_HY4_FLASH-2026-11-22.md));
-GLM-5.3-Flash's row is arm UP, DeepSeek's UP run unchanged on GLM (the GLM control; harness10, the same era and pair
+GLM-5.3-Flash's row since 2026-12-08 is arm T2 on harness11 (GLM-T2-H11, 59/71, SCORE 82.8). Its row until then was arm UP, DeepSeek's UP run unchanged on GLM (the GLM control; harness10, the same era and pair
 as DeepSeek's UP): 56/71, against 51/71 scored for its earlier best C, which is +2 over the 68 units both measured
 cleanly (within noise; the other 3 were C's integrity exclusions), across a harness version, bundled and single seed;
 6 behind DeepSeek's UP (62/71) ([report](docs/reports/V5_GLM_UP-2026-11-23.md));
-the RTX 5090 row is arm Q_T2, T2's switches at one stream: 51/71 scored (52 until the 2026-11-25 integrity rescan), against 39/71
+the Qwen3.8 row is arm Q_T2, T2's switches at one stream: 51/71 scored (52 until the 2026-11-25 integrity rescan), against 39/71
 for its bare L0 baseline (a harness10 row, so that pair crosses an era as well as the arm), single seed
 ([report](docs/reports/V5_QWEN38_RTX5090-2026-11-22.md)). Q_T2 was the 5090's default agent setup from
 2026-11-23 to 2026-11-24: one line in `openbeast.conf`, `AGENT_PROFILE=qwen38-best` (the same switch table as the
 Spark pair's `deepseek-best`; a key on its own line still wins; [MODELS.md](docs/MODELS.md)).
-Inkling 2 Mini Derisked ran the same arm on the same rig (I_T2, Basalt v0.5.7): 49/71 scored, one place above
-Qwen3.8 on SCORE (level on problem-solving, wider on languages) with 3 fewer passes, and 6 behind it over the 65
+Inkling 2 Mini Derisked ran the same arm on the same rig (I_T2, Basalt v0.5.7): 49/71 scored, above
+Qwen3.8 on SCORE (76.5 against 75.0; level on problem-solving, wider on languages) with 3 fewer passes, and 6 behind it over the 65
 units both measured cleanly (p 0.07), single seed; it ran the arm in 4.5 h against ~13.5. On Basalt's stock Inkling
-pack the same arm passed 53/71 (SCORE 78.2, now the top RTX 5090 row): level with Qwen3.8 on the units both measured
+pack the same arm passed 53/71 (SCORE 78.2, the top RTX 5090 row until its harness11 rerun, INK-T2-STOCK-H11, 52/71, SCORE 79.1, on 2026-12-08): level with Qwen3.8 on the units both measured
 cleanly (−2, p 0.69), single seed, and a seed repeat of the Derisked arm moved 2 units, so the gaps are within noise.
 DeepSeek's UP_8k setup on the Derisked pack (INK-UP8K, harness10) passed 49/71, level with T2 (3 units each way), and
 its forced-act turns kept thinking on Basalt, so T2 stays Inkling's setup ([report](docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md) §10.9).

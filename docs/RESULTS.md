@@ -54,14 +54,17 @@ How rows are built:
   Mac harness host. Hy4-flash (NVFP4) ran on the same pair under vLLM (TP2
   + expert parallel), `--jobs 4`, from the Mac harness host. The Qwen3.8 27B
   Uncensored MTP row (the RTX 5090 fallback since 2026-11-24, llama.cpp)
-  and the four Inkling 2 Mini runs (two ranked rows, INK-T2-STOCK on the
+  and the four Inkling 2 Mini runs of 2026-11-24 (two of them ranked rows on that date, INK-T2-STOCK on the
   stock pack, the 5090 default 2026-11-24 to 2026-11-25 and now the rollback, and INK-T2 on the Derisked pack; plus the
   seed repeat INK-T2-S1 and INK-UP8K, listed, not ranked; Basalt) ran on one RTX 5090,
   `--jobs 1`, driven from
   the rig's eval-host container (Linux): a different harness host,
   calibrated against the Mac host on 2026-11-23 with DeepSeek on harness9
   ([report](reports/V5_EVAL_HOST_CALIBRATION-2026-11-23.md)) and carried
-  to these models and servers by inference. Mean / unit is the agent's
+  to these models and servers by inference. The later Inkling 2 Mini rows
+  (Basalt) and the Qwen4-35B-A3B rows (llama.cpp) ran on the same RTX 5090,
+  `--jobs 1`, from the same container; each row's Host cell in the table
+  of every configuration is the record. Mean / unit is the agent's
   wall time per unit.
 - **Weights.** Each row names its exact weights (label, then the Hub
   revision, or the local pack's revision); the full record of each, with
@@ -136,8 +139,10 @@ done-when-verified at a 16,384 cap: 59), UP (U + planning lines: 62), UPA
 at 8,192: 65) and UPA_8k (UPA at 8,192: 62). The cap matters most; planning
 lines helped at 16K (+3) and did not beat at 8K (+2), the pack hurt at
 both caps (−3 each), and the forced act was no better than the nudge at 8K.
-No arm has beaten T2: UP_8k ties it on passes with a lower SCORE. The
-series is complete; the tables are in
+No arm of this series passed more units than T2: UP_8k ties it on passes
+with a lower SCORE. The series is complete. The later harness11 rows are
+in the table below, among them T2_fa (DS-T2-FA-H11, 64/71, SCORE 95.4),
+DeepSeek's ranked row since 2026-12-11; the tables are in
 [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md).
 Hy4-flash (NVFP4), Tencent's Hy4-flash in atakans' NVFP4 build (stock),
 ran arm H_T2 on 2026-11-21/22: T2 exactly, on the same harness9 tree and
@@ -177,14 +182,15 @@ engine: Blackfrost's Derisked weights (a refusal-direction edit) as a
 Basalt NVFP4-MX8 pack, served by Basalt v0.5.7. 49/71 scored (SCORE
 76.5), no unit lost, integrity scan clean; one Rust unit stopped at the
 Linux `dlsym` check (replayed under the proposed rule: PASS; footnoted,
-not adjusted). It sits one place above Q38U-T2 on SCORE (SOLVE level at
+not adjusted). It sits above Q38U-T2 on SCORE (one place on 2026-11-24,
+two since the Qwen4 rows; SOLVE level at
 72.3, LANG 89.1 against 83.1) with 2 fewer scored passes; over the 63
 units both measured cleanly it passed 45 against 51 (1 gained, 7 lost,
 p 0.07, within churn), single seed. It ran the arm in 4.5 h against
 Q_T2's ~13.5 (median unit 47 s against 254 s); no unit hit its wall, 21
 ended at their turn limit. 203 of its turns ended empty at the 8,192 cap
 (Basalt #588), and Basalt's lenient tool-call parsing is named beside the
-comparison. Qwen3.8 stays the 5090's default; see
+comparison. Qwen3.8 stayed the 5090's default on that reading; see
 [the Inkling report](reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md).
 Two ablations of it followed the same day (the report's §10). INK-T2-S1 is
 I_T2 under seed 1: 51/71, 2 units flipped against INK-T2, both gains, and
@@ -192,7 +198,9 @@ SCORE moved +1.8 on LANG alone; it is a seed replicate (`replicate_of`),
 listed here and never ranked, so the board does not rank the better of
 two draws of one setup (DS-Ts1 is marked the same way). INK-T2-STOCK is
 I_T2 on Basalt's stock Inkling pack (no behavioural edit), its own model
-and weights row: 53/71 scored (SCORE 78.2), #4 and the top RTX 5090 row;
+and weights row: 53/71 scored (SCORE 78.2), #4 and the top RTX 5090 row
+on 2026-11-24 (since 2026-12-08 that place is its harness11 rerun,
+INK-T2-STOCK-H11, 52/71, SCORE 79.1);
 +4 and +2 against the two Derisked draws (p 0.22 and 0.63) and level with
 Q38U-T2 (−2 over the 63 units both measured cleanly, p 0.69; +1 on the
 board's view, 5 gained and 4 lost over 68 units, 0 before the 2026-11-25
@@ -214,8 +222,9 @@ change on top of the previous. Single seed each; the arms and their state
 are in [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md). The GLM control for UP (row
 GLM-UP, 2026-11-23) ran DeepSeek's arm UP unchanged on GLM: harness10, the
 same era, pair and Mac harness host as DS-UP. It passed 56/71 (SCORE 81.9,
-no unit lost, integrity scan clean) and replaces GLM-C (51/71 scored) as
-GLM's best row; GLM stays #3. Against C it is +5 on the board but +2 over
+no unit lost, integrity scan clean) and replaced GLM-C (51/71 scored) as
+GLM's best row until GLM-T2-H11 (59/71, SCORE 82.8, 2026-12-08); GLM
+stays #3. Against C it is +5 on the board but +2 over
 the 68 units both measured cleanly (4 gained, 2 lost, within noise; the
 other 3 are C's integrity exclusions, which UP passed clean), across a
 harness version and with every assist switched on at once, single seed.
