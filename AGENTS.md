@@ -1,7 +1,8 @@
 # Agent Instructions for this Repository
 
-You're working in **OpenBeast**, a fully local AI workstation: llama.cpp
-serving Qwen and Gemma models on the RTX 5090 rig (`beast`), TensorFold
+You're working in **OpenBeast**, a fully local AI workstation: Basalt
+serving Inkling 2 Mini on the RTX 5090 rig (`beast`; llama.cpp with Qwen and
+Gemma models is its fallback and the default on other GPUs), TensorFold
 serving DeepSeek-V4.1-Flash (Mia EXL3, the default) or GLM-5.3-Flash across two DGX Sparks
 (`spark-hydra`, command center on spark-1), an MCP-based tool server,
 OpenCode + Open WebUI as frontends, the v5 eval suite (71 scored units over
@@ -59,7 +60,8 @@ five facts that change how you edit code here:
   *human* (WebUI user → RBAC tier → file shard); beast-gate authenticates the
   *device*. Don't conflate them.
 
-**Choosing the engine.** llama.cpp (rig default), vLLM and TensorFold (Spark
+**Choosing the engine.** Basalt (the default on an RTX 5090 rig), llama.cpp
+(its fallback, and the default on other GPUs), vLLM and TensorFold (Spark
 default) are swapped, updated, pinned and rolled back with one command,
 `scripts/engine.sh` (`list | status | use | install | update | stage |
 rollback`). An engine is one adapter file in `scripts/engines/`. The

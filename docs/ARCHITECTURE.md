@@ -396,7 +396,7 @@ bootstrap.sh                 # git clone → working stack (--preflight, --minim
 
 scripts/                     # Server, ops, and feature CLIs
   serve.sh / run.sh          # Generic launchers (pick model with -m)
-  serve-<model>.sh           # Model-specific API servers (23 pre-configured)
+  serve-<model>.sh           # Model-specific API servers (25 pre-configured)
   serve-bootstrap.sh         # Tiny 0.6B bridge for fast-boot (FAST_BOOT)
   configure-webui.sh         # Auto-configure Open WebUI (tools + system prompt)
   healthcheck.sh             # Watchdog (--restart): knows a LOADING model from a dead one
