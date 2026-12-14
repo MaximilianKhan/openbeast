@@ -1152,8 +1152,8 @@ python3 evals/benchmark_all.py --tasks 21,22,23      # subset of tasks
 python3 evals/benchmark_all.py --list                # show configured models
 ```
 
-Total runtime: `benchmark_all.py --list` registers 21 models: 20 of the 27
-serve scripts, plus GLM-5.3-Flash on the Spark pair (the seven left out, and
+Total runtime: `benchmark_all.py --list` registers 21 models: 20 of the 28
+serve scripts, plus GLM-5.3-Flash on the Spark pair (the eight left out, and
 why, are `BENCH_EXCLUDED` in `evals/benchmark_all.py`), and `evals/leaderboard.json` holds 12 rows on the reference
 host — 9 on v4, 3 still on legacy v3.5, two of those for models pruned on
 2026-08-20 and kept for history; the leaderboard file is the live answer. Individual v4 runs took ~4–8 h

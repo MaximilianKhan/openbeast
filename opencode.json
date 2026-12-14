@@ -123,6 +123,13 @@
             "output": 32768
           }
         },
+        "qwen4-35b-a3b-abl-mix33g": {
+          "name": "Qwen4-35B-A3B Abliterated MTP Mix-33G (RTX 5090 default; single-slot, speculative)",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          }
+        },
         "qwen38-flash-next-unc-iq4xs": {
           "name": "Qwen3.8-Flash-Next Uncensored IQ4_XS (177B MoE, CPU-offload, single-slot)",
           "limit": {
