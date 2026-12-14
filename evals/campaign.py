@@ -1424,6 +1424,16 @@ def cmd_rerun_lost(a, camp: dict) -> int:
             if true_fails:
                 raise SystemExit(f"refused: {true_fails} were audited TRUE_FAIL; a true fail is "
                                  f"never re-rolled (docs/MODEL_CAMPAIGN.md §3)")
+            # A real FAIL the file does not name was never audited (another
+            # arm's verdicts, a typo in the unit): re-rolling it is the thing
+            # --verdicts exists to stop (audit 2026-12-13).
+            rows = arm_rows(ast)
+            unaudited = [u for u in units if u not in final and u in rows
+                         and not rows[u].get("passed") and not infra_reason(rows[u])]
+            if unaudited and not a.force_units:
+                raise SystemExit(f"refused: {unaudited} failed with a real verdict in arm {a.arm} "
+                                 f"and have no verdict in {a.verdicts}; an unaudited fail is never "
+                                 f"re-rolled. Audit them, or pass --force-units")
         elif not a.force_units:
             raise SystemExit("--units without --verdicts: pass the audit's verdicts file so a "
                              "TRUE_FAIL cannot be re-rolled, or --force-units if there was no audit")
@@ -2102,7 +2112,9 @@ def main(argv=None) -> int:
     p.add_argument("--arm", required=True)
     p.add_argument("--units", help="comma-separated units to rerun instead of the lost ones")
     p.add_argument("--verdicts", help="the audit's verdicts (evals/audit/verdicts.py input or output)")
-    p.add_argument("--force-units", action="store_true")
+    p.add_argument("--force-units", action="store_true",
+                   help="rerun --units without an audit: no --verdicts file, or real fails the "
+                        "file does not name (an audited TRUE_FAIL is refused regardless)")
 
     p = sub.add_parser("report", help="the Markdown comparison")
     common(p)

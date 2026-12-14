@@ -335,8 +335,18 @@ def test_a_true_fail_is_never_re_rolled(tree, tmp_path):
     with pytest.raises(SystemExit, match="--verdicts"):
         C.main([*base, "--units", "3_gamma"])
     n = len(calls(tmp_path))
-    assert C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)]) == 0
+    # Audit 2026-12-13: a real FAIL the verdicts file does not name was never
+    # audited (another arm's file, a typo), and was re-rolled all the same.
+    with pytest.raises(SystemExit, match="2_beta_a.*no verdict"):
+        C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)])
+    assert len(calls(tmp_path)) == n
+    verdicts.write_text(json.dumps([{"task": "2", "audit": {"units": [
+        {"unit": "2_beta_a", "verdict": "HARNESS"}], "systemic_note": ""}}]))
+    assert C.main([*base, "--units", "2_beta_a", "--verdicts", str(verdicts)]) == 0   # audited, not a true fail
     assert len(calls(tmp_path)) == n + 1
+    # the operator's explicit override still works
+    assert C.main([*base, "--units", "2_beta_b", "--verdicts", str(verdicts), "--force-units"]) == 0
+    assert len(calls(tmp_path)) == n + 2
 
 
 @pytest.mark.parametrize("status", ["running", "incomplete"])
