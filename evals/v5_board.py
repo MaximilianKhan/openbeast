@@ -111,11 +111,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import copy
 import json
 import os
 import re
 import shutil
 import sys
+import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -1012,8 +1015,10 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             campaign_arm: str | None = None, note: str | None = None,
             reference: bool = False, host: str | None = None,
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
-            replicate_of: str | None = None, budget_of: str | None = None) -> dict:
+            replicate_of: str | None = None, budget_of: str | None = None,
+            copy_files: bool = True) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
+    copy_files=False records the run only (add_run_checked validates it first).
     weights_id names the run's weights.json entry; build() refuses a run without one.
 
     Re-adding an existing id (to append a repair file, say) keeps every key the
@@ -1023,7 +1028,7 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
     names = []
     for src in files:
         dst = os.path.join(board_dir, os.path.basename(src))
-        if os.path.abspath(src) != os.path.abspath(dst):
+        if copy_files and os.path.abspath(src) != os.path.abspath(dst):
             shutil.copyfile(src, dst)
         names.append(os.path.basename(src))
     old = next((r for r in board["runs"] if r["id"] == run_id), None)
@@ -1039,6 +1044,42 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
         run["reference"] = True
     board["runs"] = [r for r in board["runs"] if r["id"] != run_id] + [run]
     return board
+
+
+@contextlib.contextmanager
+def staged_board_dir(files: list[str], board_dir: str = BOARD_DIR):
+    """A scratch view of board_dir (symlinks) with `files` laid over it by
+    basename: what the directory would hold after the add, without writing it."""
+    tmp = tempfile.mkdtemp(prefix="v5-board-add-")
+    try:
+        root = os.path.abspath(board_dir)
+        for name in os.listdir(root):
+            os.symlink(os.path.join(root, name), os.path.join(tmp, name))
+        for src in files:
+            dst = os.path.join(tmp, os.path.basename(src))
+            if os.path.lexists(dst):
+                os.remove(dst)
+            os.symlink(os.path.abspath(src), dst)
+        yield tmp
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def add_run_checked(board: dict, run_id: str, model: str, config: str, files: list[str],
+                    board_dir: str = BOARD_DIR, build_kw: dict | None = None, **kw) -> dict:
+    """add_run, validated BEFORE a file is copied or the board is changed: the
+    new board is built against a staged view of board_dir, and a refusal
+    (ValueError, or whatever a result file that does not load raises) leaves
+    board_dir and `board` as they were. A refused --add used to leave its files
+    behind, over a committed result file of the same basename (audit 2026-12-13)."""
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        raise ValueError(f"not a file: {', '.join(missing)}")
+    trial = add_run(copy.deepcopy(board), run_id, model, config, files,
+                    board_dir=board_dir, copy_files=False, **kw)
+    with staged_board_dir(files, board_dir) as tmp:
+        build(trial, base_dir=tmp, **(build_kw or {}))
+    return add_run(board, run_id, model, config, files, board_dir=board_dir, **kw)
 
 
 def main() -> int:
@@ -1064,10 +1105,11 @@ def main() -> int:
     if a.add:
         if not (a.model and a.config and a.weights_id and a.files):
             ap.error("--add needs --model, --weights-id, --config and at least one result file")
-        board = add_run(load_board(), a.add, a.model, a.config, a.files, a.campaign_arm,
-                        a.note, a.reference, a.host, weights_id=a.weights_id,
-                        replicate_of=a.replicate_of, budget_of=a.budget_of)
-        build(board)  # refuse to record a run that does not load
+        # validated on a staged view first: a refused add copies nothing
+        board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
+                                campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
+                                host=a.host, weights_id=a.weights_id,
+                                replicate_of=a.replicate_of, budget_of=a.budget_of)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")

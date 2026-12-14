@@ -22,6 +22,8 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "evals"))
 
+import pytest
+
 import v5_board
 
 # A three-unit manifest: one two-language base (python + go) and one singleton.
@@ -245,6 +247,37 @@ def test_re_adding_a_run_keeps_its_replicate_and_budget_markers(tmp_path):
     v5_board.add_run(b, "M-x2", "Model M", "2x", [str(tmp_path / "m3.json")],
                      board_dir=str(tmp_path), weights_id="m-29", budget_of="M-strong")
     assert b["runs"][-1]["budget_of"] == "M-strong"
+
+
+def test_a_refused_add_leaves_the_board_directory_untouched(tmp_path):
+    """Audit 2026-12-13: --add copied the files into evals/boards/v5/ and only
+    then validated, so a refused add had already overwritten a committed
+    result file of the same basename."""
+    bdir = tmp_path / "board"
+    bdir.mkdir()
+    b = board(bdir)
+    src = tmp_path / "src"
+    src.mkdir()
+    write(str(src), "m2.json", results([row("1_a_py", False), row("1_a_go", False), row("2_b", False)]))
+    write(str(src), "new.json", results([row("2_b", True)]))
+    before = {f: (bdir / f).read_bytes() for f in os.listdir(bdir)}
+    runs_before = json.loads(json.dumps(b["runs"]))
+    with pytest.raises(ValueError, match="weights_id 'nope'"):
+        v5_board.add_run_checked(b, "M-strong", "Model M", "x", [str(src / "m2.json"), str(src / "new.json")],
+                                 board_dir=str(bdir), weights_id="nope",
+                                 build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    assert {f: (bdir / f).read_bytes() for f in os.listdir(bdir)} == before
+    assert b["runs"] == runs_before
+    with pytest.raises(ValueError, match="not a file"):
+        v5_board.add_run_checked(b, "Z", "Model M", "x", [str(src / "absent.json")],
+                                 board_dir=str(bdir), weights_id="m-29",
+                                 build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    # a valid add is validated on the staged view, then copied
+    v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "new.json")],
+                             board_dir=str(bdir), weights_id="m-29",
+                             build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+    assert (bdir / "new.json").exists() and b["runs"][-1]["id"] == "M-new"
+    assert not os.path.islink(bdir / "new.json")
 
 
 def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
