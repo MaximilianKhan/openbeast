@@ -474,7 +474,7 @@ way everywhere.
 
 - **C1. Nothing from the tailnet on the site.** No tailnet names
   (`*.ts.net`), IPs (tailnet, LAN, ConnectX-7 rails), hostnames
-  (`spark-3dc6`, `spark-9f26`), device keys, enrollment QR codes or links,
+  (`spark-aaaa`, `spark-bbbb`), device keys, enrollment QR codes or links,
   usernames or home-network detail. `SPARK_HYDRA.md` contains all of these;
   copy prose from it, never tables.
 - **C2. Name the open issues you link to.** `SPARK_HYDRA.md` "Known issues"

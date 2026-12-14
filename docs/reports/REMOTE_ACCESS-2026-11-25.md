@@ -23,9 +23,9 @@ tailnet, TLS or the gate.**
    deployed, and verified.
 2. **`ssh spark-1` / `ssh spark-2` from the Mac only worked at home.** The
    short names came from NVIDIA Sync's ssh blocks, which point at
-   `spark-3dc6.local` / `spark-9f26.local`. Those are mDNS names that resolve
+   `spark-aaaa.local` / `spark-bbbb.local`. Those are mDNS names that resolve
    only on the home LAN. The tailnet entries existed only under the full
-   `*.tail4109f9.ts.net` names, which nobody types. **Fixed** on the Mac's
+   `*.example.ts.net` names, which nobody types. **Fixed** on the Mac's
    `~/.ssh/config`: the short names now resolve to the tailnet names, on
    every network. The fix is documented in
    [SPARK_HYDRA F1](../SPARK_HYDRA.md#f1-ssh-from-the-mac).
@@ -46,7 +46,7 @@ LAN allowlist anywhere in the path.
 | 2026-11-17 to 11-18 | DeepSeek takes over, served by TensorFold with `--api-key-file`. The WebUI's model fetches start drawing 401s | TensorFold journal: `GET /v1/models … 401 - key=unauthenticated` (2026-11-17 23:30, 11-18 01:50, 11-19 10:16, …) |
 | 2026-11-23 10:11-19:00 | The GLM window (unkeyed). `beastds` restores DeepSeek at 19:00 and the 401s resume (15 in 19:00:49-19:00:55 as the WebUI restarts) | journal; `openbeast.conf.bak-20261123-*` |
 | 2026-11-24 08:50 | The command center restarts (`INFERENCE_SLOTS=8`); Open WebUI container recreated | `docker inspect`, conf mtime |
-| **2026-11-24 21:11:56** | **Max's phone (`iphone181`, 100.121.132.65, node `[dt3kD]`) joins from 174.239.160.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [dt3kD] … now using 174.239.160.143:1245` |
+| **2026-11-24 21:11:56** | **Max's phone (`iphone181`, 100.64.10.2, node `[dt3kD]`) joins from 174.239.160.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [dt3kD] … now using 174.239.160.143:1245` |
 | 21:12:20-21:12:38 | Phone: `/auth` → sign-in as `maxjkh@…` (admin) → 200. `/api/models` 200 **with an empty list**, twice | Open WebUI access log; at the same seconds TensorFold logs `GET /v1/models 401 key=unauthenticated` (21:12:28, 21:12:38) |
 | 21:59:44 | The phone comes back (new carrier port 1223); the same empty list (`/v1/models` 401 at 21:59:44). `/api/v1/channels/` 403 (the Channels feature is off: by design, harmless) | WebUI log, TensorFold journal, tailscaled |
 | ~22:00 | Max gives up | |
@@ -99,14 +99,14 @@ curl :8000/v1/models with the conf key   200
 **The phone's session, Open WebUI access log (UTC; 05:12 UTC = 21:12 PST):**
 
 ```
-05:12:26.549 authenticate_user: maxjkh@gmail.com
-05:12:26.755 100.121.132.65:0 "POST /api/v1/auths/signin HTTP/1.1" 200
+05:12:26.549 authenticate_user: max@example.com
+05:12:26.755 100.64.10.2:0 "POST /api/v1/auths/signin HTTP/1.1" 200
 05:12:28.077 open_webui.routers.openai:get_all_models()
-05:12:28.082 100.121.132.65:0 "GET /api/models HTTP/1.1" 200
-05:12:28.161 100.121.132.65:0 "GET /api/v1/models/model/profile/image?id=undefined&lang=en-US HTTP/1.1" 302
-05:12:38.054 100.121.132.65:0 "GET /api/models HTTP/1.1" 200
-05:59:44.547 100.121.132.65:0 "GET /api/models HTTP/1.1" 200
-05:59:44.721 100.121.132.65:0 "GET /api/v1/channels/ HTTP/1.1" 403
+05:12:28.082 100.64.10.2:0 "GET /api/models HTTP/1.1" 200
+05:12:28.161 100.64.10.2:0 "GET /api/v1/models/model/profile/image?id=undefined&lang=en-US HTTP/1.1" 302
+05:12:38.054 100.64.10.2:0 "GET /api/models HTTP/1.1" 200
+05:59:44.547 100.64.10.2:0 "GET /api/models HTTP/1.1" 200
+05:59:44.721 100.64.10.2:0 "GET /api/v1/channels/ HTTP/1.1" 403
 ```
 
 `id=undefined` is the WebUI's front end asking for the avatar of the
@@ -148,17 +148,17 @@ refused for its source address.
 |---|---|---|
 | WebUI → model uses a LAN or localhost address that only works at home | **No.** It uses `127.0.0.1:8000` on spark-1 itself, which is the same from anywhere | `OPENAI_API_BASE_URLS`; the WebUI runs `network_mode: host` |
 | **The WebUI's stored connection key is stale** | **YES: root cause 1** | `webui.db`, 401s at the phone's exact seconds |
-| MagicDNS / split DNS | No | the phone resolved and reached `spark-1.tail4109f9.ts.net`; the Mac resolves it to 100.66.191.118 |
+| MagicDNS / split DNS | No | the phone resolved and reached `spark-1.example.ts.net`; the Mac resolves it to 100.64.10.1 |
 | `tailscale serve` / Funnel config | No. All 7 surfaces are `(tailnet only)`; no Funnel | `tailscale serve status` |
 | The gate's allowlist, device keys or source-IP checks | No. Keys only: `macbook` from the Mac, `phone` and `rig-eval` all pass through the tailnet name; a wrong key gets 401 | verification below |
 | Open WebUI `pending` role / model access control | No. Both accounts are `admin`; `ui.default_user_role` is `pending` only for new signups, and signup is off | `/api/v1/users/`, `config` rows |
-| CORS / WebSocket / origin | No | `access-control-allow-origin: https://spark-1.tail4109f9.ts.net`; `/ws/socket.io` WebSocket upgrade → `101 Switching Protocols` through `:443` |
-| TLS per hostname | No | cert `CN = spark-1.tail4109f9.ts.net`, valid to 2027-02-13 |
+| CORS / WebSocket / origin | No | `access-control-allow-origin: https://spark-1.example.ts.net`; `/ws/socket.io` WebSocket upgrade → `101 Switching Protocols` through `:443` |
+| TLS per hostname | No | cert `CN = spark-1.example.ts.net`, valid to 2027-02-13 |
 | spark-guard / ufw | No. ufw is disabled (`ENABLED=no`); spark-guard drops only the engine rendezvous ports and the fabric addresses off-fabric. Every `tailscale serve` port is outside it | `spark-guard.sh --render` |
 | Tailscale ACLs / tags | No. Every device is `maxjkh@` and every port answered the phone | tailscaled, WebUI log |
 | HTTPS vs HTTP mixed content | No. The WebUI is served over HTTPS and calls only its own origin | access log |
-| Phone path vs laptop path | The phone hit root cause 1. The laptop was at home that evening, but would have hit root cause 2 for `ssh spark-1` away | tailscaled endpoints; `ssh -G spark-1` → `hostname spark-3dc6.local` |
-| **ssh short names resolve only at home** | **YES: root cause 2** | `ssh -G spark-1`: `hostname spark-3dc6.local` (from NVIDIA Sync's include) |
+| Phone path vs laptop path | The phone hit root cause 1. The laptop was at home that evening, but would have hit root cause 2 for `ssh spark-1` away | tailscaled endpoints; `ssh -G spark-1` → `hostname spark-aaaa.local` |
+| **ssh short names resolve only at home** | **YES: root cause 2** | `ssh -G spark-1`: `hostname spark-aaaa.local` (from NVIDIA Sync's include) |
 
 ## Fixes
 
@@ -200,13 +200,13 @@ eight days of an unusable WebUI passed with every check green.
 **3. The Mac's `~/.ssh/config`** (not in the repo; backup
 `~/.ssh/config.bak-20261125-remote-access`). Two blocks go **before**
 NVIDIA Sync's `Include`. They point `spark-1` / `spark-2` at the tailnet
-names and keep `HostKeyAlias spark-3dc6.local` / `spark-9f26.local`, so the
+names and keep `HostKeyAlias spark-aaaa.local` / `spark-bbbb.local`, so the
 known host keys still verify. A `Host *` line comes before the `Include`.
 The first attempt left the `Include` inside the `Host spark-2` block, which
 scoped Sync's file to spark-2 only, and `ssh spark-1` lost its user and key
 ("Permission denied (publickey)"). That lesson is in F1 and G8. At home,
 Tailscale's direct LAN path carries the session, so nothing is slower. If
-Tailscale is off at home, `ssh spark-3dc6.local` still works.
+Tailscale is off at home, `ssh spark-aaaa.local` still works.
 
 **4. Docs.** SPARK_HYDRA: a dated status paragraph at the top, the WebUI
 connection key in [E5](../SPARK_HYDRA.md#e5-webui-auth-and-the-admin-account-before-publishing)
@@ -220,7 +220,7 @@ healthcheck count (one more check).
 SQLite write. The healthcheck heal is the same. The ssh change is a text
 edit. None of them needs the internet or an image pull. Tailscale itself
 needs its coordination server to bring up *new* connections; an islanded
-pair still serves the LAN and `ssh spark-3dc6.local`.
+pair still serves the LAN and `ssh spark-aaaa.local`.
 
 ## Deploy log
 
@@ -273,18 +273,18 @@ The WebUI had no key for a few seconds. No chat was in flight.
 
 After the deploy (2026-11-25, 01:40-01:50 PST). Keys went to curl as
 `--config` lines on stdin and were never printed or put on argv.
-"Tailnet" means the request used only `*.tail4109f9.ts.net` names, which
+"Tailnet" means the request used only `*.example.ts.net` names, which
 resolve to `100.x` addresses, and arrived from a `100.x` source.
 
 | Path | Device / key | Network | Result |
 |---|---|---|---|
-| WebUI `:443` page + `/api/config` | Mac browser path | tailnet (Mac 100.90.53.29) | 200, 200 |
+| WebUI `:443` page + `/api/config` | Mac browser path | tailnet (Mac 100.64.10.4) | 200, 200 |
 | WebUI sign-in as Max's account | Mac | tailnet | 200, role `admin` |
 | WebUI `/api/models` | Mac, Max's account | tailnet | **`['DeepSeek-V4.1-Flash-1017', 'arena-model']`** (was `[]`) |
 | WebUI chat completion (`/api/chat/completions`) | Mac, Max's account | tailnet | "391" in 1.9 s |
 | WebUI WebSocket (`/ws/socket.io`, upgrade) | Mac; rig | tailnet | `101 Switching Protocols`, both |
-| WebUI CORS for its origin | Mac | tailnet | `access-control-allow-origin: https://spark-1.tail4109f9.ts.net` |
-| WebUI page, `/api/config` | rig (`beast`, 100.100.201.38) | tailnet | 200, 200 |
+| WebUI CORS for its origin | Mac | tailnet | `access-control-allow-origin: https://spark-1.example.ts.net` |
+| WebUI page, `/api/config` | rig (`beast`, 100.64.10.5) | tailnet | 200, 200 |
 | gate `:8443` `/v1/models`, no key | Mac | tailnet | 401 (auth enforced) |
 | gate `/v1/models` | `macbook` key (the Mac's own file) | tailnet | 200 |
 | gate streaming completion (SSE) | `macbook` key | tailnet | streamed, `data:` events |
@@ -297,15 +297,15 @@ resolve to `100.x` addresses, and arrived from a `100.x` source.
 | beast-artifact `:8446` | Mac | tailnet | 200 |
 | dashboard `:8447` page + `/api/status` | Mac; rig | tailnet | 200; 200 |
 | SearXNG `:8889` | Mac | tailnet | 200 (JSON search) |
-| TLS `:443` | Mac | tailnet | `CN = spark-1.tail4109f9.ts.net`, valid to 2027-02-13 |
-| `ssh spark-1` / `ssh spark-2` | Mac | tailnet | arrives from `100.90.53.29` (was `.local`, LAN only) |
-| `ssh beast` | Mac | tailnet | arrives from `100.90.53.29` |
+| TLS `:443` | Mac | tailnet | `CN = spark-1.example.ts.net`, valid to 2027-02-13 |
+| `ssh spark-1` / `ssh spark-2` | Mac | tailnet | arrives from `100.64.10.4` (was `.local`, LAN only) |
+| `ssh beast` | Mac | tailnet | arrives from `100.64.10.4` |
 | WebUI on the phone over cellular, 2026-11-24 (before the fix) | phone | cellular 174.239.x → tailnet | network fine; **empty model list** (root cause 1) |
 
 **What this does and does not prove.** All of the above ran from home,
 where Tailscale carries the session over the direct LAN path. Nothing in
 the serving path can tell home from away. Every surface is a `tailscale
-serve` listener on spark-1's `100.66.191.118`, every request arrives from a
+serve` listener on spark-1's `100.64.10.1`, every request arrives from a
 `100.x` source, and no rule anywhere keys on the underlay. The phone's
 cellular session on 2026-11-24 is the off-LAN control: its packets arrived
 from 174.239.160.143 and every request was answered. The one thing
@@ -317,17 +317,17 @@ below.
 No sudo is needed for any of this.
 
 1. **Phone, 1 minute, on cellular** (Wi-Fi off, Tailscale on): open
-   `https://spark-1.tail4109f9.ts.net`, pull to refresh (or sign out and in),
+   `https://spark-1.example.ts.net`, pull to refresh (or sign out and in),
    and pick `DeepSeek-V4.1-Flash-1017`. Send one message. That is the
    off-LAN confirmation of the fix. If the picker is still empty, the
    phone's page is stale: close the tab and reopen it.
-2. **NVIDIA Sync on the laptop** still names the Sparks `spark-3dc6.local` /
-   `spark-9f26.local` in its own device settings. Terminal `ssh spark-1` no
+2. **NVIDIA Sync on the laptop** still names the Sparks `spark-aaaa.local` /
+   `spark-bbbb.local` in its own device settings. Terminal `ssh spark-1` no
    longer cares (our blocks sit before Sync's `Include`, so a Sync rewrite of
    its file does not undo them). If you use **Sync's app** (its terminal,
    JupyterLab or port forwards) away from home, edit each device in Sync and
-   set the hostname to `spark-1.tail4109f9.ts.net` /
-   `spark-2.tail4109f9.ts.net`.
+   set the hostname to `spark-1.example.ts.net` /
+   `spark-2.example.ts.net`.
 3. **An ssh app on the phone** (if you use one): use the tailnet names,
    never `.local` and never `192.168.40.x`.
 4. **The plaintext gate-key copies on spark-1**
@@ -335,7 +335,7 @@ No sudo is needed for any of this.
    there is stale: it no longer works (401), and the Mac has the current key.
    `phone.key` still works. When the phone is confirmed, run
    `shred -u ~/.config/openbeast/gate-keys/*.key`.
-5. **The rig's dashboard** `https://beast.tail4109f9.ts.net:8447` answers
+5. **The rig's dashboard** `https://beast.example.ts.net:8447` answers
    502 right now. That is expected: the rig's command center is stopped
    while the Inkling/Basalt eval holds the GPU, and the dashboard comes back
    when the rig's stack starts. We did not touch it.

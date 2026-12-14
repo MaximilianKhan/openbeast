@@ -432,7 +432,7 @@ exclusive_group = "spark-pair"
 slots       = 4
 
 [nodes.ti]                                    # 2× RTX 3090 Ti, llama.cpp --tensor-split
-url         = "http://100.64.10.20:8080"
+url         = "http://100.64.10.3:8080"
 engine      = "llama"
 key_file    = "~/.config/openbeast/hydra/ti.key"
 slots       = 2

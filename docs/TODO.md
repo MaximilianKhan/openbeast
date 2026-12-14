@@ -726,7 +726,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [ ] **Restrict spark-1's `rig_pull` key on the rig** (2026-11-24 review,
   security-01, high). Confirmed read only: `beast:~/.ssh/authorized_keys`
   line 2 (comment `spark-1`) carries only
-  `from="100.66.191.118,192.168.40.153",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`:
+  `from="100.64.10.1,192.168.40.153",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`:
   no `command=`, no `restrict`, no `no-pty`. It logs in as max, who is in
   `docker` and `wheel` on the rig, so the login is root-equivalent through
   docker. The private key `spark-1:~/.ssh/id_ed25519_rig_pull` (0600,
@@ -745,7 +745,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
      Keep a second ssh session to the rig open from the Mac (its own key,
      line 1, is not changed) until step 4 passes.
   3. Rewrite line 2's options to
-     `restrict,from="100.66.191.118,192.168.40.153",command="/usr/bin/rrsync -ro <dir>"`
+     `restrict,from="100.64.10.1,192.168.40.153",command="/usr/bin/rrsync -ro <dir>"`
      (rrsync ships with rsync; `-ro` read only, rooted at the one
      directory the pull needs). If the pull is not rsync, use a small
      wrapper that allows only the needed command via
@@ -856,7 +856,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
     chat, stream, `reasoning_content`, tools, tool_result, parallel,
     max_tokens);
   - **the gate**, over Tailscale from the Mac
-    (`https://beast.tail4109f9.ts.net:8443`): `/v1/models` lists
+    (`https://beast.example.ts.net:8443`): `/v1/models` lists
     `inkling-2-mini` (n_ctx 262144); a chat answered (391) with the
     reasoning separated; no key → 401; `:8444` slot 200 (model
     `inkling-2-mini`, 1 slot); `:8447` (the dashboard) 200; `:8080`
@@ -1604,7 +1604,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
      `mtd() { curl -s -H "X-OpenBeast-Local: $(cat ~/openbeast/.run/edge-local.token)" http://127.0.0.1:8090/gate/metrics | awk '/^openbeast_edge_max_tokens_defaulted_total/{s+=$2} END{print s+0}'; }`
      and run `mtd` (note N).
   4. From the Mac, a request **without** `max_tokens` (thinking off keeps it short):
-     `curl -s https://spark-1.tail4109f9.ts.net:8443/v1/chat/completions -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" -H 'Content-Type: application/json' -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"Say OK."}],"chat_template_kwargs":{"enable_thinking":false}}' | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["choices"][0]["finish_reason"], r["usage"])'`
+     `curl -s https://spark-1.example.ts.net:8443/v1/chat/completions -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" -H 'Content-Type: application/json' -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"Say OK."}],"chat_template_kwargs":{"enable_thinking":false}}' | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["choices"][0]["finish_reason"], r["usage"])'`
      → `stop`, then on spark-1 `mtd` reads **N+1**.
   5. The same request with `"max_tokens": 16` added and `"content":"Count from 1 to 100."`: `finish_reason`
      `length` with `completion_tokens` ≤ 16 (its own cap, untouched), and `mtd` stays **N+1**.

@@ -34,7 +34,7 @@ configuration** (`beast-spark glm`, Mia's recipe v1.8 at `33b50fd`,
 ## The probe
 
 The probe runs from the Mac through beast-gate
-(`https://spark-1.tail4109f9.ts.net:8443`, with the device key and the
+(`https://spark-1.example.ts.net:8443`, with the device key and the
 `X-OpenBeast-Gate-Defaults: off` header):
 
 - **Decode.** It runs `beast-recipe`'s own `bench()` (`scripts/backends/pylib/recipe.py`,

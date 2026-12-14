@@ -685,7 +685,7 @@ Run after `deploy.sh prod` on the Mini. Cloudflare does not cache HTML
    grep -l -iE 'uncensored-only|Uncensored-only fleet|default weights on the reference systems are abliterated|choice of abliterated weights' "$d"/*
    grep -l -E 'DeepSeek-V4\.1-Flash-v2|bpw-v2|EAQ-v1\.1' "$d"/*
    grep -l -E 'dlopen|forbidden-API|comments/docstrings|taskgroups|[0-9]{2,3}_[a-z]+_[a-z_]+' "$d"/*
-   grep -l -E 'tail4109f9|100\.66\.|100\.110\.|10\.100\.21[67]\.' "$d"/*
+   grep -l -E 'tail[0-9a-f]{6}\.ts\.net|100\.66\.|100\.110\.|10\.100\.21[67]\.' "$d"/*
    ```
 
    The fifth line is Rule E: no checker wording, no solution hint, no unit

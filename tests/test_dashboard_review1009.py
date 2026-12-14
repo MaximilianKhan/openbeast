@@ -362,7 +362,7 @@ def test_rig_local_routes_refuse_a_rebound_name(monkeypatch, path):
         assert _raw_hosts(live, path, [f"127.0.0.1:{port}", "attacker.example"])[0] == 400
         # controls: every name the operator legitimately opens it by
         for ok in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}",
-                   f"192.168.1.50:{port}", "spark-1.tail4109f9.ts.net:8444"):
+                   f"192.168.1.50:{port}", "spark-1.example.ts.net:8444"):
             assert _raw_hosts(live, path, [ok])[0] == 200, ok
     finally:
         live.close()

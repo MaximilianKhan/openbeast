@@ -151,7 +151,7 @@ Don't touch the system packages. Run the harness in the image instead:
     --base-url http://127.0.0.1:8091/v1 --api-key-env OPENBEAST_RIG_API_KEY \
     --slots 1 --jobs 1 --budget-h 4 --plan-only
 ./scripts/eval-host-container.sh run -- python3 evals/campaign.py run --campaign v5-thinking-first \
-    --model-name "<Model>" --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \
+    --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \
     --api-key-env OPENBEAST_SPARK_API_KEY --jobs 4 --slots 4 --dry-run
 ./scripts/eval-host-container.sh shell     # look around (as the harness user)
 ```
@@ -367,7 +367,7 @@ is the noise floor every other contrast is read against.
 . ~/.config/openbeast/eval-env.sh
 python3 evals/profile.py --model <slug> --budget-h 4 --jobs 4
 # or explicitly:
-python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \
+python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \
     --api-key-env OPENBEAST_SPARK_API_KEY --slots 4 --jobs 4 --reasoning-budget 0 --budget-h 4
 python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json      # the contrasts again
 # after an interruption (a new deadline, so no unit is budget-skipped):
@@ -511,7 +511,7 @@ python3 evals/campaign.py run --model <slug> --jobs 4 \
     --baseline L0=evals/results/eval-<slug>-L0-<ts>.json
 # explicitly:
 python3 evals/campaign.py run --campaign v5-thinking-first --model-name "<Model>" \
-    --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+    --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
     --jobs 4 --slots 4 --baseline L0=evals/results/eval-<slug>-L0-<ts>.json
 python3 evals/campaign.py status --model <slug>
 ```
@@ -1198,11 +1198,11 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       [SELF_DEVELOPMENT.md §0](SELF_DEVELOPMENT.md#0-before-going-offline-bring-both-sparks-to-main)
       installs it from the repo):
       ```bash
-      ssh spark-1.tail4109f9.ts.net '~/.local/bin/beast-spark ds && ~/.local/bin/beast-spark status'
+      ssh spark-1.example.ts.net '~/.local/bin/beast-spark ds && ~/.local/bin/beast-spark status'
       # status: selected: ds (pack ...-v2) ... serving on http://127.0.0.1:8000: DeepSeek-V4.1-Flash-1017
       # from the harness host, through the gate the campaign will use:
       curl -s -H "Authorization: Bearer $OPENBEAST_SPARK_API_KEY" \
-          https://spark-1.tail4109f9.ts.net:8443/v1/models | python3 -m json.tool | grep '"id"'
+          https://spark-1.example.ts.net:8443/v1/models | python3 -m json.tool | grep '"id"'
       ```
       `/v1/models` must list `DeepSeek-V4.1-Flash-1017` and nothing else.
       If it lists `GLM-5.3-Flash-EXL3`, every row below would be GLM's under
@@ -1236,7 +1236,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       ```python
           {"slug": "deepseek-v4.1-flash",
            "name": "DeepSeek-V4.1-Flash",
-           "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+           "base_url": "https://spark-1.example.ts.net:8443/v1",
            "api_key_env": "OPENBEAST_SPARK_API_KEY",
            "slots": 4,
            "engine": "tensorfold",
@@ -1268,7 +1268,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       # without a MODELS entry yet:
       python3 evals/campaign.py run --campaign v5-thinking-first --model-name "DeepSeek-V4.1-Flash" \
           --served-model DeepSeek-V4.1-Flash-1017 \
-          --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+          --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
           --jobs 4 --slots 4 --baseline L0=evals/results/eval-<deepseek-slug>-L0-<ts>.json
       # the headline arm alone (no L0 yet): --only T, no --baseline
       ```
@@ -1497,7 +1497,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
 - [ ] **After the last arm (or when the campaign stops), leave DeepSeek serving:**
       it is the pair's default since 2026-11-18, so there is nothing to switch
       back. Confirm with
-      `ssh spark-1.tail4109f9.ts.net '~/.local/bin/beast-spark status'`
+      `ssh spark-1.example.ts.net '~/.local/bin/beast-spark status'`
       (`selected: ds`, serving `DeepSeek-V4.1-Flash-1017`). (The full path
       because a non-interactive ssh command does not have `~/.local/bin` on its
       `PATH`; at a shell on spark-1, `beaststatus` does the same.) Only a

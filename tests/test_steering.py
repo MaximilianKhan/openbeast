@@ -338,7 +338,7 @@ def test_event_stream_is_identical_with_steering_on_but_no_ops(tmp_path):
 def test_say_becomes_operator_message_and_steer_event(tmp_path):
     sid = "20260914-120010-aaaaaaaa"
     _plant(sid, [{"op": "say", "text": "use edit_file, not write_file",
-                  "from": "maxjkh@gmail.com"}])
+                  "from": "max@example.com"}])
 
     result, client, events = _run(tmp_path, [_done("did as told")], session_id=sid)
 
@@ -346,7 +346,7 @@ def test_say_becomes_operator_message_and_steer_event(tmp_path):
     assert len(steers) == 1
     assert steers[0]["op"] == "say"
     assert steers[0]["text"] == "use edit_file, not write_file"
-    assert steers[0]["from"] == "maxjkh@gmail.com"
+    assert steers[0]["from"] == "max@example.com"
     # The steer event precedes the turn it steered.
     assert [e["type"] for e in events][:3] == ["start", "steer", "iteration"]
 
@@ -415,7 +415,7 @@ def test_empty_and_unknown_ops_are_ignored_but_logged(tmp_path):
 
 def test_stop_emits_done_with_the_right_summary_and_returns_cleanly(tmp_path):
     sid = "20260914-120020-eeeeeeee"
-    _plant(sid, [{"op": "stop", "from": "maxjkh@gmail.com"}])
+    _plant(sid, [{"op": "stop", "from": "max@example.com"}])
 
     result, client, events = _run(tmp_path, [_done("should never run")],
                                   session_id=sid)

@@ -470,8 +470,8 @@ def test_a_login_header_from_off_box_is_not_an_identity(make_client,
 
 # What `tailscale serve` actually sends (captured live, tailscaled 1.102.3):
 # it dials from 127.0.0.1 and ALWAYS adds X-Forwarded-For: <tailnet IP>.
-TS_SERVE = {**MAX, "X-Forwarded-For": "100.100.201.38",
-            "X-Forwarded-Host": "beast.tail4109f9.ts.net:8446",
+TS_SERVE = {**MAX, "X-Forwarded-For": "100.64.10.5",
+            "X-Forwarded-Host": "beast.example.ts.net:8446",
             "X-Forwarded-Proto": "https"}
 
 

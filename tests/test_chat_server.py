@@ -1636,8 +1636,8 @@ def test_tailscale_serve_login_survives_uvicorn_proxy_headers(rig):
     loopback gate dropped the login and every phone read 404. Wrap the app
     the way main() serves it — a bare TestClient skips that middleware."""
     import uvicorn
-    ts = {**HDR_OK, "X-Forwarded-For": "100.100.201.38",
-          "X-Forwarded-Host": "beast.tail4109f9.ts.net:8445",
+    ts = {**HDR_OK, "X-Forwarded-For": "100.64.10.5",
+          "X-Forwarded-Host": "beast.example.ts.net:8445",
           "X-Forwarded-Proto": "https"}
     rig.client  # build the app
 
