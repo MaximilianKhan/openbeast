@@ -478,6 +478,15 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   `Q4_T2` = T2's switches, harness9, the eval-host container of Q38U-T2 and INK-T2. Engine chosen by a bake-off on
   the rig: 290 tok/s decode at 262K (220 with no drafter; DFlash 2 258-282; Basalt main refuses the GGUF-built
   pack). Report: [V5_QWEN4_RTX5090-2026-12-06](reports/V5_QWEN4_RTX5090-2026-12-06.md).
+- [x] **v5 row Q4ST-T2-H11, 2026-12-14: 44/71 scored (47 raw), SCORE 68.3.** The same model as SC117's Strata
+  Balanced pack on the Strata engine v0.2.30 (303 tok/s at the gate, 262,144 context, int8 KV, MTP draft 2, peak
+  29,357 MiB), arm `Q4_T2`'s switches on harness11. Below every GGUF reading by 6 or more; cause not separated.
+  Report: [V5_QWEN4_STRATA_RTX5090-2026-12-14](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
+- [ ] Seed repeat of Q4ST-T2-H11 on the rig (after the Qwen3.8 `Q_T2_x2` arm); then decide on the 16,384-cap arm,
+  a wider KV cache and an offline fidelity check of the Balanced pack (report section 8).
+- [ ] Next era candidate: an empty reply that ended on `length` is a cut tool call (Strata drops the cut call, so
+  the harness11 rule never fires). Needs Max: it touches `agents/runner.py`.
+- [ ] `evals/campaign.py`: give the Strata pack its own arm id so the run does not need `--skip-preflight`.
 - [ ] **Next (Max, 2026-12-06): this model at the highest quality the card can house, then test it.** Max's lead,
   pasted from a post (not verified by us, and its links were not captured): ISTA-DASLab's GSQ-RCO non-uniform GGUFs
   of Qwen4-35B-A3B, run on a Strata fork with native IQ2/IQ3 CUDA kernels. Its claims, on one 24 GB RTX 3090:
