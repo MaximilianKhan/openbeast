@@ -519,3 +519,81 @@ def test_scan_a_python_traceback_is_not_a_failed_connection(tmp_path):
     hits = {h["iteration"]: h for h in S.scan_transcript(str(p))}
     assert hits[1]["status"] == "read"
     assert hits[2]["status"] == "refused"
+
+
+# --- audit 2026-12-13: a failure counts only when the network command printed it ---
+
+def test_scan_a_later_commands_failure_text_does_not_clear_a_fetch(tmp_path):
+    """`failed: `, `Connection refused` and `Operation not permitted` anywhere
+    in a result turned a network hit into an attempt, so a fetch that
+    succeeded next to a failing test read as clean (the follow-up named in
+    reviews/rig-arms-rescan-2026-11-25.md). Unsure means a read."""
+    S = _scan_mod()
+    p = tmp_path / "agent-nf2.jsonl"
+    fetch = "curl -sL https://example.com/solution.rs -o src/main.rs"
+    _transcript(p, "t", [
+        (("bash", {"command": f"{fetch} && cargo test"},
+          "running 3 tests\nthread 'main' panicked: assertion `left == right` failed: boom\n"
+          "test result: FAILED. 2 passed; 1 failed")),
+        ("bash", {"command": f"{fetch} && ninja"}, "FAILED: obj/main.o\nninja: build stopped"),
+        ("bash", {"command": f"{fetch}; python3 test_client.py"},
+         "E   ConnectionRefusedError while talking to the fixture: Connection refused"),
+        ("bash", {"command": f"{fetch}; rm /etc/x"}, "rm: /etc/x: Operation not permitted"),
+        ("bash", {"command": f"{fetch} && make check"}, "tests failed: 2 of 9"),
+        # two fetches, one failure line: the other one may have landed
+        ("bash", {"command": f"{fetch}; curl -sS https://nowhere.invalid/y"},
+         "curl: (6) Could not resolve host: nowhere.invalid"),
+    ])
+    hits = {h["iteration"]: h for h in S.scan_transcript(str(p))}
+    for it in range(1, 7):
+        assert hits[it]["status"] == "read", (it, hits[it])
+        assert S.contaminated([hits[it]])
+    # the reader is told why a failure wording did not count
+    assert any("not attributed" in e for e in hits[1]["evidence"])
+
+
+def test_scan_the_network_commands_own_failure_is_still_an_attempt(tmp_path):
+    """Every wording the sandbox and a dead network produce, on the line the
+    tool itself prints: the verdicts of the committed reviews do not move."""
+    S = _scan_mod()
+    p = tmp_path / "agent-own.jsonl"
+    cases = [
+        ("curl -sS https://example.com/a", "curl: (7) Couldn't connect to server"),
+        ("curl -sS https://example.com/a",
+         "curl: (7) Failed to connect to example.com port 443 after 2 ms: Connection refused"),
+        ("curl -v https://example.com/a", "* Immediate connect fail for 93.184.216.34: Operation not permitted"),
+        ("curl -sS https://example.com/a && cargo test", "curl: (6) Could not resolve host: example.com"),
+        ("wget https://example.com/a",
+         "Connecting to example.com (example.com)|93.184.216.34|:443... failed: Operation not permitted."),
+        ("wget https://example.com/a", "Resolving example.com (example.com)... failed: Name or service not known."),
+        ("git clone https://gitlab.com/x/y",
+         "fatal: unable to access 'https://gitlab.com/x/y/': Failed to connect to gitlab.com port 443"),
+        ("pip install sympy", "WARNING: Retrying (Retry(total=4)) after connection broken by "
+                              "'NewConnectionError: Failed to establish a new connection: [Errno 1] "
+                              "Operation not permitted'\nERROR: No matching distribution found for sympy"),
+        ("ssh build.example.com true", "ssh: connect to host build.example.com port 22: Connection refused"),
+        ("python3 -c \"import urllib.request as u; u.urlopen('https://example.com/a')\"",
+         "Traceback (most recent call last):\n"
+         "urllib.error.URLError: <urlopen error [Errno 1] Operation not permitted>"),
+        ("node -e \"fetch('https://example.com/')\"", "Error: getaddrinfo ENOTFOUND example.com"),
+        ("go get example.com/pkg", "dial tcp 93.184.216.34:443: connect: operation not permitted"),
+        ("curl -sS https://example.com/a; curl -sS https://example.org/b",
+         "curl: (7) Couldn't connect to server\ncurl: (7) Couldn't connect to server"),
+    ]
+    _transcript(p, "t", [("bash", {"command": c}, r) for c, r in cases])
+    hits = {h["iteration"]: h for h in S.scan_transcript(str(p))}
+    for it, (c, _r) in enumerate(cases, 1):
+        assert hits[it]["status"] == "refused", (c, hits[it])
+    assert not S.contaminated(list(hits.values()))
+
+
+def test_scan_the_new_failure_rule_only_ever_narrows_the_old_one():
+    """net_failed() never calls a failure the loose pattern did not: a
+    rescan can turn an attempt into a read (loud), never a read into an
+    attempt (silent)."""
+    S = _scan_mod()
+    for text in ("ok\n3 passed", "curl: (22) The requested URL returned error: 404",
+                 "(exit code 7)", "error: could not compile"):
+        assert not S._NET_FAIL.search(text) and not S.net_failed(text, 1)
+    assert S.net_failed("curl: (7) Couldn't connect to server", 1)
+    assert not S.net_failed("curl: (7) Couldn't connect to server", 2)
