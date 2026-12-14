@@ -319,6 +319,32 @@
       "context": 131072,
       "hosts": "1× RTX 5090",
       "evidence": "the rig (beast), the queue's own log ~/openbeast-runs/q4-queue-run.out (2026-12-07 08:50 PST, before the arm's first row): 'Q4Q8_T2 weights re-hash: c4ad2fd9…' (the value the download recorded); llama-server started by the queue with the flags of Q4Q5-T2 and -cmoe --moe-cache-mib 21800 (-c 131072, --spec-type draft-mtp --spec-draft-n-max 2, -np 1) and --alias qwen4-35b-a3b-abliterated-ud-q8-k-xl; the server log /mnt/9100s4tb/qwen4-bakeoff/Q4Q8_T2/llama-server-20261207-085050.log says n_slots = 1, n_ctx_slot = 131072; the gate measured 101.8 tok/s decode and the card peaked at 29,126 MiB over the arm; the one process served the main pass and the rerun; every row reports model qwen4-35b-a3b-abliterated-ud-q8-k-xl"
+    },
+    "qwen4-35b-a3b-sc117-abliterated-strata-balanced": {
+      "model": "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)",
+      "label": "Strata Balanced pack · SC117 abliterated (separate MTP head) · abliterated",
+      "repo": "SC117/Qwen4-35B-A3B-abliterated-Strata",
+      "revision": "2ca7518bd9ed7999fc50737d86be3722130be6fd",
+      "revision_kind": "hub",
+      "file": "Qwen4-35B-A3B-Balanced-abliterated.strata",
+      "file_sha256": "36d6f96974e0ac008a70b156fec4af4107b58d5467d872cc75039152c13fef01",
+      "file_bytes": 22636199936,
+      "format": "Strata pack (.strata)",
+      "bpw": null,
+      "quant_detail": "Strata's Balanced tier of Qwen4-35B-A3B (22.6 GB), served with two companion files from the same repo: the n-gram embedding table Qwen4-35B-A3B-PLE-Q4.gguf (11.5 GB, sha256 2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60) and the post-training-quantized MTP head Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata (0.4 GB, sha256 33251c4b0d37c7f1daae070c85d27636310a097a7353f5595f6e9114a4632248). Builder's stated fidelity for the Balanced tier of the stock pack against BF16: same top token 96.8%, KL 0.0266 (strata-engine's card; SC117 publishes no KLD for the abliterated pack; not measured here)",
+      "variant": "Qwen4-35B-A3B abliterated by SC117, packed for the Strata engine in three tiers (Ultra, Balanced, Compact); this entry is Balanced. Ultra was ruled out on this card: 30.3 to 30.8 GB at load, past the 30 GB limit",
+      "abliterated": true,
+      "engine": "Strata (C++/CUDA engine, target strata-q4-lite), built from source offline (-DQ4LITE_CUDA_ARCH=120 -DQ4LITE_BW_Q4=ON)",
+      "engine_version": "Niko1221/Strata v0.2.30 @ 68d642db (strata-q4-lite sha256 21342e6480f9c83566dcad7ef4414bfc2bdeeea7024a959408ef3f66ff4186e8); reviewed read-only before the run (2026-12-13)",
+      "image": "ob-strata-env:2026-11-23 (sha256:0c44ed984067…; Ubuntu 24.04 + CUDA 13.0.2), the container without network egress, the API on loopback behind a key",
+      "recipe": "rig scripts in ~/openbeast-runs/strata-q4-2026-12-13/scripts/: q4-serve.sh Balanced 1 262144 int8 2 -> strata-q4-lite --model Qwen4-35B-A3B-Balanced-abliterated.strata --ple-gguf Qwen4-35B-A3B-PLE-Q4.gguf --max-ctx 262144 --device 0 --kv int8 --mtp Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata --spec 2, one stream; the tokenizer converted offline from the repo's tokenizer/ folder with the engine's own strata_tokenizer.extract_hf",
+      "drafter": "MTP head, a separate file (the PTQ build), draft length 2 (--spec 2)",
+      "kv_dtype": "int8 (--kv int8)",
+      "context": 262144,
+      "streams": 1,
+      "sampling": "server defaults; thinking on at the template's default level (the request names no reasoning effort); the runner's 8,192-token turn cap leaves 6,144 thinking tokens (the engine's answer room, on by default); the engine keeps a conversation cache in system RAM (31,232 MiB here)",
+      "hosts": "1× RTX 5090",
+      "evidence": "the rig: 19 files, 97.29 GB, each verified against the Hub's hash by scripts/weights-download.sh on 2026-12-13 (revision 2ca7518b); the three served files match the repo's SHA256SUMS.txt. Measured before the arm (results/bench-*.json): Balanced at one stream 303 tok/s decode and about 8,900 tok/s prompt read, 27.1 GB at 131,072 context and 27.4 GB at 262,144; four streams 482 tok/s in total (125 each) at 28.1 GB; two streams 319 tok/s in total. Q4ST-T2-H11: the queue's gate passed at 27,533 MiB (limit 30,000), the card peaked at 29,357 MiB during the arm, the serve log has 0 out-of-memory lines and 0 tool-call parse errors, and 2,349 replies"
     }
   }
 }

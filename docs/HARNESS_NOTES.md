@@ -746,6 +746,14 @@ Run notes for the methods section (2026-12-08):
   copy, before the row was built. Rule since: audits read copies of result
   files, never the originals in the eval tree.
 
+### Engine as a variable: Qwen4 on Strata (2026-12-14)
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Qwen4-35B-A3B, RTX 5090, arm Q4_T2's switches, harness 11 | Q4-T2-H11 54/71 raw (Mix-33G GGUF, llama.cpp); Q4Q5-T2-H11 55/71 raw (SC117 Q5 GGUF, llama.cpp) | Q4ST-T2-H11 47/71 raw, 44 scored (SC117 Strata Balanced pack, Strata v0.2.30, int8 KV, MTP draft 2) | 9 lost, 2 gained; 11 lost, 3 gained | **Lower by 7 to 8, outside every repeat on record, one seed.** Not a harness arm: the switches are equal and the engine and pack differ. Five units fail on Strata alone among five Qwen4 builds, none with a capped reply: wrong first versions, then one-command turns. Harness-relevant finding: Strata reserves answer room inside the reply cap (6,144 thinking + 2,048 answer) and drops a tool call cut at the cap, so the turn is empty and the harness 11 cut-call rule has nothing to answer (62 capped replies in 14 units, 61 mid-call, 44 empty, 0 `tool_call_parse_error`). Candidate for a later era: treat an empty reply that ended on `length` as a cut call. Faster decode (303 tok/s) did not shorten the run (6.2 h against 3.9 h). Report: `docs/reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md` |
+
+Follow-up decided: a seed repeat of the same arm after the Qwen3.8 arm on the rig; a 16,384-cap arm (8,192 of answer room) only if the repeat confirms the reading.
+
 ### Failure audits: why DeepSeek and Qwen4 fail their units (2026-12-09)
 
 Max asked why each failed unit failed and what that says about the

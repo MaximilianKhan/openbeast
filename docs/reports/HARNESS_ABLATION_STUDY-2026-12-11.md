@@ -1,8 +1,9 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.4, 2026-12-13.** One arm is still to land (GLM `T2_x2`, running
+**Draft 0.5, 2026-12-14.** One arm is still to land (GLM `T2_x2`, running
 (restarted 2026-12-13 after the driving laptop slept; the first partial file
-is discarded)). Changelog: 2026-12-13, an adversarial number audit against
+is discarded)). Changelog: 2026-12-14, row Q4ST-T2-H11 (Qwen4 on the Strata engine) added to
+section 4.11, the claims table and the appendix. 2026-12-13, an adversarial number audit against
 the board files corrected 23 figures and lowered four claim grades. Every
 number here comes from `evals/boards/v5/board.json` or from the ledger in
 [`docs/HARNESS_NOTES.md`](../HARNESS_NOTES.md); the appendix table is
@@ -543,11 +544,26 @@ difference is the weights.
 |---|---|---|
 | Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
 | Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54; 55, 55; 54; 53 |
+| Qwen4-35B-A3B on another engine (raw count) | SC117 Strata Balanced pack on the Strata engine | 47 |
 
 Abliteration costs at most a few units and is inside the spread on both
 models. Quantization level from Q5 to Q8 on Qwen4 does not move the count.
 Neither is a harness finding. Both say that a harness comparison across
 builds of one model is safe to within the margin.
+
+That holds on one engine. The same Qwen4 with the same switches on the
+Strata engine and SC117's Balanced pack reads 47 raw (Q4ST-T2-H11), 6 below
+the lowest of the seven GGUF readings, with 2 units gained and 9 lost against
+Mix-33G and 3 and 11 against SC117 Q5. Engine, pack format, KV cache type and
+draft head all differ at once, and it is one seed, so the cause is not
+separated. One mechanism is measured: this engine leaves 2,048 of the 8,192
+reply tokens for the answer, and a tool call cut there is dropped, so the
+turn comes back empty and the cut-call rule of section 4.9 never sees it
+(62 capped replies, 44 empty; 38 of the 62 in units every Qwen4 build
+fails). The report is
+[V5_QWEN4_STRATA_RTX5090-2026-12-14](V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
+A row is a model, its weights, its engine and its harness; a comparison
+across engines is not covered by the margin above.
 
 ### 4.12 Where budget lands: the task families
 
@@ -662,6 +678,7 @@ single-arm surprises than any model did.
 | More turns convert for Hy4 | not separated | +6 against a base of 55, but +1 against the wall-only row at 60; 4 gains used the extra turns |
 | More budget converts for fast models | not supported | three 5090 pairs, +0, +0, +1 |
 | Abliteration costs coding ability | not separated | inside the spread on two models |
+| A harness comparison across builds of one model is safe across engines | not supported | Qwen4 on Strata reads 47 raw against 53 to 57 on llama.cpp; one seed, four differences at once |
 | One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2 and 3; readings across a harness version by up to 5 |
 
 ## 7. The harness, by model class
@@ -828,6 +845,7 @@ before. A dash means the run recorded no usable figure.
 | Q4Q5-T2-X2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 53/71 | 55 | 81.0 | 81.5 | 79.5 | 124,591,499 | 4,749,776 | 660.9 | budget reading of Q4Q5-T2-H11 |
 | Q4Q5S-T2 | Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock) | 54/71 | 54 | 78.8 | 75.4 | 89.2 | 47,004,991 | 2,813,910 | 278.2 | arm |
 | Q4Q8-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF) | 52/71 | 53 | 75.8 | 72.3 | 86.2 | 46,568,186 | 2,916,875 | 493.2 | arm |
+| Q4ST-T2-H11 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 44/71 | 47 | 68.3 | 69.2 | 65.6 | 67,461,405 | 2,961,103 | 313.1 | arm |
 
 ## Appendix B. Sources
 
