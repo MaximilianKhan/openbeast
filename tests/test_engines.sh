@@ -645,6 +645,18 @@ else
   _o="$(eng OPENBEAST_OFFLINE=true -- rollback tensorfold)"
   check "rollback tensorfold → 1.2.8 by relinking (SHA256SUMS re-checked), offline, no download" \
     '[[ "$(confv ENGINE_PIN_TENSORFOLD)" == 1.2.8@* && "$("$T/home/.local/bin/tensorfold" --version)" == "tensorfold 1.2.8" && "$(grep -c curl-github "$T/calls.log")" == "$_n" ]]' "$_o"
+  # Audit 2026-12-13: a reinstall `rm -rf`ed the verified offline cache BEFORE
+  # the download, so a failed one left no cache (and rollback's --from nothing).
+  _c="$SB/.engines/cache/tensorfold-1.2.8-linux-x86_64"
+  _csum="$(cat "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz.sha256" 2>/dev/null || true)"
+  mv "$T/tfrel/v1.2.8" "$T/tfrel/v1.2.8.gone"
+  _o="$(eng -- install tensorfold --version 1.2.8)"
+  check "a failed re-download keeps the verified offline cache, and leaves no partial" \
+    '[[ -n "$_csum" && "$(cat "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz.sha256" 2>/dev/null)" == "$_csum" && -f "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz" && -z "$(ls -d "$SB/.engines/cache/"*.partial.* 2>/dev/null)" && "$(confv ENGINE_PIN_TENSORFOLD)" == 1.2.8@* ]]' "$_o / $(ls "$SB/.engines/cache" 2>&1)"
+  mv "$T/tfrel/v1.2.8.gone" "$T/tfrel/v1.2.8"
+  _o="$(eng -- install tensorfold --version 1.2.8)"
+  check "…and a good reinstall replaces the cache by swap (verified first)" \
+    '[[ "$_o" == *"verified: tensorfold-1.2.8-linux-x86_64.tar.gz"* && -f "$_c/tensorfold-1.2.8-linux-x86_64.tar.gz" && -z "$(ls -d "$SB/.engines/cache/"*.partial.* 2>/dev/null)" ]]' "$_o"
   printf 'x' >> "$T/tfrel/v1.3.0/tensorfold-1.3.0-linux-x86_64.tar.gz.sha256.sig"
   _o="$(eng -- install tensorfold --version 1.3.0)"
   check "a bad release signature is refused; the pin and the binary stay" \
