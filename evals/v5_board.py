@@ -979,28 +979,58 @@ def splice(text: str, name: str, body: str) -> str | None:
     return text[:i + len(start)] + "\n" + body + "\n" + text[j:]
 
 
+# The blocks each doc must carry. README.md shows the board only;
+# docs/RESULTS.md holds every generated block.
+REQUIRED_BLOCKS = {"README.md": ("v5-board",),
+                   os.path.join("docs", "RESULTS.md"): tuple(BLOCKS)}
+_BLOCK_WHY = {"v5-weights": " (the weights behind every row)",
+              "v5-tokens": " (the token usage of every run)",
+              "v5-runs": " (every run of every model)",
+              "v5-defaults": " (the shipped default per platform)"}
+
+
+def marker_problem(text: str, name: str) -> str | None:
+    """"missing" when neither marker of block `name` is in text, "damaged"
+    when they are not exactly one start followed by one end, else None."""
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    ns, ne = text.count(start), text.count(end)
+    if not ns and not ne:
+        # a marker with a typo still names the block: damaged, not absent
+        return "damaged" if re.search(rf"<!--\s*{re.escape(name)}:", text) else "missing"
+    if ns != 1 or ne != 1 or text.find(end) < text.find(start):
+        return "damaged"
+    return None
+
+
 def update_docs(b: dict, write: bool, root: str = REPO_ROOT) -> list[str]:
     """Regenerate every block present in DOCS. Returns the stale (doc, block)
-    names; with write=True they are rewritten. A doc with no block at all is
-    drift too: README.md and docs/RESULTS.md must both carry the board."""
+    names; with write=True they are rewritten. A doc that lacks a block it
+    must carry (REQUIRED_BLOCKS) is drift too, and so is a block whose
+    markers are damaged (one of the pair gone or misspelled, a duplicate, end
+    before start): splice() skips such a block, so without this a stale doc
+    passed --check for ever (audit 2026-12-13). A doc with a marker problem is
+    reported and never rewritten."""
     stale = []
     for rel, prefix in DOCS.items():
         path = os.path.join(root, rel)
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        new, found = text, 0
+        problems = []
+        for name in BLOCKS:
+            why = marker_problem(text, name)
+            if why == "damaged":
+                problems.append(f"{rel}: damaged {name} markers (need one "
+                                f"<!-- {name}:start --> followed by one <!-- {name}:end -->)")
+            elif why == "missing" and name in REQUIRED_BLOCKS.get(rel, ()):
+                problems.append(f"{rel}: no {name} block{_BLOCK_WHY.get(name, '')}")
+        if problems:
+            stale += problems
+            continue
+        new = text
         for name, kind in BLOCKS.items():
             out = splice(new, name, RENDER[kind](b, prefix))
             if out is not None:
-                found += 1
                 new = out
-        if "<!-- v5-board:start -->" not in text:
-            stale.append(f"{rel}: no v5-board block")
-            continue
-        if rel == os.path.join("docs", "RESULTS.md") and "<!-- v5-weights:start -->" not in text:
-            stale.append(f"{rel}: no v5-weights block (the weights behind every row)")
-        if rel == os.path.join("docs", "RESULTS.md") and "<!-- v5-tokens:start -->" not in text:
-            stale.append(f"{rel}: no v5-tokens block (the token usage of every run)")
         if new != text:
             stale.append(rel)
             if write:
@@ -1129,9 +1159,14 @@ def main() -> int:
             print("  OK   every server_error row has a context-overflow verdict (overflow.json)")
         return 1 if stale or unaudited else 0
     if a.write:
+        bad = 0
         for s in update_docs(b, write=True):
-            print(f"  wrote {s}")
-        return 0
+            if s in DOCS:
+                print(f"  wrote {s}")
+            else:           # a missing or damaged block: nothing was written to that doc
+                print(f"  NOT WRITTEN {s}", file=sys.stderr)
+                bad = 1
+        return bad
     if a.json:
         print(json.dumps(b, indent=2))
     else:
