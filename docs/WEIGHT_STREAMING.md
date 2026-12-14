@@ -170,6 +170,13 @@ The rig serves GLM-5.3-Flash, not the 27B.
 
 ## The llama.cpp v1.0.0 pin
 
+> **2026-12-13: the pin is now v1.1.1** (`1579b025…`). This section records
+> the move to v1.0.0, which brought the expert cache; nothing it describes
+> was removed in v1.1.1 (the option list is
+> `tests/fixtures/llama/arg-options-v1.1.1.txt`: three options added, none
+> removed). Where the runbook below says `--version v1.0.0`, a new install
+> uses `--version v1.1.1`. [ENGINES.md](ENGINES.md) has the note on the move.
+
 What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
 (v1.0.0, 2026-11-13), read from the two commits' sources:
 

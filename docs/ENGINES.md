@@ -430,6 +430,17 @@ adapter (`scripts/engines/maya.sh`, v1.1.65) is unaffected.
 
 ## Research notes (primary sources, read 2026-11-15)
 
+- **The pin moved to v1.1.1** (`1579b025…`, 2026-12-13). The rig had built
+  and served this commit since the Qwen4 rows of 2026-12-06, so the tracked
+  pin caught up with what was measured. Against v1.0.0 no option was removed
+  and three were added (`tests/fixtures/llama/arg-options-v1.1.1.txt`). Two
+  behaviour changes a flag check cannot see: DFlash drafting is split into
+  `draft-dflash`, `draft-dflash2`, `draft-dspark` and `draft-lilicorr`
+  (`draft-mtp`, which the serve scripts pass, is unchanged), and chat parsing
+  matches special tokens instead of text (#29307). The Qwen3.8 rows
+  (Q38U-*) were measured on v1.0.0; a host still on that build moves with
+  `scripts/engine.sh install llama --version v1.1.1` and rolls back with
+  `scripts/engine.sh rollback llama`.
 - **The pin moved to v1.0.0** (`b1b770d9…`, 2026-11-15) for the MoE expert
   cache and `glm5-next`. The serve-script flag audit against v1.0.0, and the
   DNS-rebinding Host guard serve.sh had to accommodate (#32098), are in

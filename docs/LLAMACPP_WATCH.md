@@ -8,7 +8,7 @@ how-to-update mechanics live in [`UPDATING.md`](UPDATING.md).
 
 > **Status note (2026-11-19).** The build numbers below are the August
 > window's. The commit OpenBeast builds is now pinned in
-> `scripts/llama.cpp.ref` (llama.cpp v1.0.0, `b1b770d9…`, chosen for the MoE
+> `scripts/llama.cpp.ref` (llama.cpp v1.1.1, `1579b025…` since 2026-12-13; before that v1.0.0, `b1b770d9…`, chosen for the MoE
 > expert cache: [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)), and a rollback
 > is `scripts/engine.sh rollback llama` or a checkout of the previous pin
 > ([UPDATING.md](UPDATING.md)); the "Rollback pin" section at the end is the
