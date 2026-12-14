@@ -1,4 +1,5 @@
-"""The Basalt engine adapter (scripts/engines/basalt.sh), the RTX 5090 default.
+"""The Basalt engine adapter (scripts/engines/basalt.sh), the RTX 5090's rollback and speed profile
+(its default engine 2026-11-24 to 2026-12-14; docs/reports/DECISIONS-2026-12-14.md).
 
 No docker and no GPU needed: a fake docker client records every argv and
 answers what the adapter asks it (the network's NAT option, bridge name and
@@ -41,7 +42,8 @@ BOARD = ROOT / "evals" / "boards" / "v5" / "board.json"
 BASH = "/bin/bash" if os.path.exists("/bin/bash") else shutil.which("bash")
 COMMIT = "400b411c58031d064812ea21a259b2381acdaa3e"
 PACK = "Inkling-2-Mini-NVFP4-MX8.basalt"
-# The RTX 5090 default since 2026-11-25 (DECISIONS-2026-11-25 §7): SC117's abliterated pack; the stock profile above
+# Basalt's default profile since 2026-11-25 (DECISIONS-2026-11-25 §7; the RTX 5090 default until 2026-12-14, its
+# rollback and speed profile since): SC117's abliterated pack; the stock profile above
 # stays (the rollback) and most launch tests below pin it with OPENBEAST_ENGINE_PROFILE or use it by name.
 SC117_PROFILE = ROOT / "scripts" / "engines" / "basalt" / "profiles" / "inkling2-mini-sc117.env"
 SC117_PACK = "Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt"
@@ -544,26 +546,51 @@ def test_sc117_profile_loads_and_locates(rig):
 
 # --- the default rule -------------------------------------------------------------------
 
-@pytest.mark.parametrize("gpu,want", [("NVIDIA GeForce RTX 5090", "basalt"), ("NVIDIA GeForce RTX 4090", "llama"),
-                                      ("", "llama")])
-def test_the_rig_default_engine_follows_the_gpu(rig, gpu, want):
+QWEN4_SERVE = "serve-qwen4-35b-a3b-abl-mix33g.sh"
+QWEN4_WEIGHT = "Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
+
+
+@pytest.mark.parametrize("gpu,want,script", [("NVIDIA GeForce RTX 5090", "llama", QWEN4_SERVE),
+                                             ("NVIDIA GeForce RTX 4090", "llama", ""), ("", "llama", "")])
+def test_the_rig_default_engine_follows_the_gpu(rig, gpu, want, script):
+    """Since 2026-12-14 every rig defaults to llama.cpp; an RTX 5090 also has one default serve script (Qwen4
+    Mix-33G). Basalt is no host's default: it is reached by name."""
     r = _sh(rig, "ob_engine_default rig", OB_ENGINE_GPU_NAME=gpu or "none")
     assert r.stdout.strip() == want
+    r = _sh(rig, "ob_engine_default_serve_script rig", OB_ENGINE_GPU_NAME=gpu or "none")
+    assert r.stdout.strip() == script and (r.returncode == 0) == bool(script)
     r = _sh(rig, "ob_engine_default spark", OB_ENGINE_GPU_NAME=gpu or "none")
     assert r.stdout.strip() == "tensorfold"
+    r = _sh(rig, "ob_engine_default_serve_script spark", OB_ENGINE_GPU_NAME=gpu or "none")
+    assert r.stdout.strip() == "" and r.returncode != 0
 
 
-def test_board_default_names_this_profile_and_preset():
+def test_the_default_serve_script_weight_is_found_in_weights_dir(rig):
+    r = _sh(rig, f"ob_engine_serve_script_weight {QWEN4_SERVE}")
+    assert r.stdout.strip() == str(rig["weights"] / QWEN4_WEIGHT)
+    # a configured WEIGHTS_DIR that is not there still resolves (the caller reports the missing file)
+    r = _sh(rig, f"ob_engine_serve_script_weight {QWEN4_SERVE}", OPENBEAST_WEIGHTS_DIR=str(rig["tmp"] / "unmounted"))
+    assert r.stdout.strip() == str(rig["tmp"] / "unmounted" / QWEN4_WEIGHT)
+    assert not (rig["tmp"] / "unmounted").exists()
+
+
+def test_board_rollback_names_this_profile_and_preset():
+    """Since 2026-12-14 the board's RTX 5090 default is Qwen4 on llama.cpp (Q4-T2-H11); Basalt's default profile is
+    the first entry of `previous`, the rollback and speed profile, and the stock profile the one after it."""
     d = {x["platform"]: x for x in json.load(open(BOARD))["defaults"]}
-    # Since 2026-12-10 the board default names the pack's harness11 reading (INK-T2-SC117-H11); the shipped profile
-    # still names the first reading, whose serve args it carries. Both rows must be the same pack on the same engine.
     runs = {r["id"]: r for r in json.load(open(BOARD))["runs"]}
+    assert d["rtx5090"]["run"] == "Q4-T2-H11" and d["rtx5090"]["agent_profile"] == "qwen4-best"
+    assert "llama.cpp" in runs[d["rtx5090"]["run"]]["host"]
+    prev = d["rtx5090"]["previous"]
+    # The entry names the pack's harness11 reading (INK-T2-SC117-H11, since 2026-12-10); the shipped profile still
+    # names the first reading, whose serve args it carries. Both rows must be the same pack on the same engine.
     assert _pf_sc117()["MEASURED_ROW"] == "INK-T2-SC117"
-    assert d["rtx5090"]["run"] == _pf_sc117()["MEASURED_ROW"] + "-H11"
-    assert runs[d["rtx5090"]["run"]]["weights_id"] == runs[_pf_sc117()["MEASURED_ROW"]]["weights_id"]
-    assert d["rtx5090"]["agent_profile"] == _pf_sc117()["AGENT_PROFILE"]
-    # the stock pack, the default 2026-11-24 to 2026-11-25, is the rollback; Qwen3.8 the fallback before it
-    assert [p["run"] for p in d["rtx5090"]["previous"]] == [_pf()["MEASURED_ROW"], "Q38U-T2"]
+    assert prev[0]["run"] == _pf_sc117()["MEASURED_ROW"] + "-H11" and prev[0]["role"] == "rollback"
+    assert runs[prev[0]["run"]]["weights_id"] == runs[_pf_sc117()["MEASURED_ROW"]]["weights_id"]
+    assert prev[0]["agent_profile"] == _pf_sc117()["AGENT_PROFILE"]
+    assert f"use basalt --profile {SC117_PROFILE.stem}" in prev[0]["note"]
+    # the stock pack, the default 2026-11-24 to 2026-11-25, is the rollback before it; Qwen3.8 the fallback
+    assert [p["run"] for p in prev[1:]] == [_pf()["MEASURED_ROW"], "Q38U-T2"]
 
 
 def test_shellcheck_clean():
@@ -574,25 +601,62 @@ def test_shellcheck_clean():
     assert r.returncode == 0, r.stdout
 
 
+def _use(env, *args):
+    return subprocess.run([BASH, str(ROOT / "scripts" / "engine.sh"), "use", *args],
+                          capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
+
+
 def test_use_default_on_a_5090_is_the_switch(rig):
-    """`engine.sh use default` on an RTX 5090: basalt with its shipped profile, loopback, one slot."""
+    """`engine.sh use default` on an RTX 5090 (since 2026-12-14): llama.cpp with the Qwen4 Mix-33G serve script.
+    Its weight must be on the box, or the switch refuses (the restart would come back with no model)."""
     env = dict(rig["env"], OB_ENGINE_GPU_NAME="NVIDIA GeForce RTX 5090")
-    r = subprocess.run([BASH, str(ROOT / "scripts" / "engine.sh"), "use", "default", "--dry-run"],
-                       capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
+    r = _use(env, "default", "--dry-run")
+    assert r.returncode != 0 and "its weight is not on this box" in r.stderr
+    assert f"scripts/fetch-weight.sh {QWEN4_WEIGHT}" in r.stderr
+    r = _use(env, "default", "--dry-run", "--force")
+    assert r.returncode == 0 and "WARNING" in r.stderr and f"set   SERVE_SCRIPT={QWEN4_SERVE}" in r.stdout
+    (rig["weights"] / QWEN4_WEIGHT).write_bytes(b"")
+    r = _use(env, "default", "--dry-run")
     assert r.returncode == 0, r.stderr
-    for kv in ("INFERENCE_BACKEND=basalt", "INFERENCE_URL=http://127.0.0.1:8080", "INFERENCE_MANAGED=true",
-               "ENGINE_PROFILE=inkling2-mini-sc117", 'INFERENCE_MODEL="inkling-2-mini"', "INFERENCE_SLOTS=1"):
-        assert f"set   {kv}" in r.stdout, kv
-    assert "dry run" in r.stdout
-    env["OB_ENGINE_GPU_NAME"] = "NVIDIA GeForce RTX 4090"
-    r = subprocess.run([BASH, str(ROOT / "scripts" / "engine.sh"), "use", "default", "--dry-run"],
-                       capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
     assert "engine.sh use llama" in r.stdout
+    for kv in ("INFERENCE_BACKEND=llama", f"SERVE_SCRIPT={QWEN4_SERVE}"):
+        assert f"set   {kv}" in r.stdout, kv
+    assert "basalt" not in r.stdout and "dry run" in r.stdout
+    # an explicit --serve-script wins over the shipped one
+    r = _use(env, "default", "--serve-script", "serve-qwen38-27b-uncensored-mtp-q5.sh", "--dry-run")
+    assert "set   SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh" in r.stdout and QWEN4_SERVE not in r.stdout
+    # `use llama` (not `default`) keeps whatever SERVE_SCRIPT the conf names
+    r = _use(env, "llama", "--dry-run")
+    assert r.returncode == 0 and "SERVE_SCRIPT" not in r.stdout
+    # any other GPU: llama, and SERVE_SCRIPT is left alone
+    env["OB_ENGINE_GPU_NAME"] = "NVIDIA GeForce RTX 4090"
+    r = _use(env, "default", "--dry-run")
+    assert "engine.sh use llama" in r.stdout and "SERVE_SCRIPT" not in r.stdout
 
 
-def test_use_default_moves_an_older_conf_to_the_shipped_profile(rig, tmp_path):
-    """A conf from before 2026-11-25 names the stock profile: `use default` means what this tree ships (SC117);
-    `use basalt` keeps the conf's profile; --profile wins over both (the rollback)."""
+def test_use_default_writes_the_conf_and_names_the_agent_profile(rig):
+    """From the Basalt conf the rig runs today: the switch drops Basalt's keys, writes the serve script, and
+    points at AGENT_PROFILE=qwen4-best (never edited for the operator)."""
+    env = dict(rig["env"], OB_ENGINE_GPU_NAME="NVIDIA GeForce RTX 5090")
+    conf = rig["tmp"] / "openbeast.conf"
+    conf.write_text('INFERENCE_BACKEND=basalt\nINFERENCE_URL=http://127.0.0.1:8080\nINFERENCE_MANAGED=true\n'
+                    'ENGINE_PROFILE=inkling2-mini-sc117\nINFERENCE_MODEL="inkling-2-mini"\nINFERENCE_SLOTS=1\n'
+                    'SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh\nAGENT_PROFILE=inkling-best\n')
+    (rig["weights"] / QWEN4_WEIGHT).write_bytes(b"")
+    r = _use(env, "default")
+    assert r.returncode == 0, r.stderr + r.stdout
+    kv = dict(line.split("=", 1) for line in conf.read_text().splitlines() if "=" in line)
+    assert kv == {"INFERENCE_BACKEND": "llama", "SERVE_SCRIPT": QWEN4_SERVE, "AGENT_PROFILE": "inkling-best"}
+    assert "Its measured agent setup is AGENT_PROFILE=qwen4-best (openbeast.conf now: inkling-best)" in r.stdout
+    conf.write_text(conf.read_text().replace("inkling-best", "qwen4-best"))
+    r = _use(env, "default")
+    assert r.returncode == 0 and "measured agent setup" not in r.stdout
+
+
+def test_use_basalt_is_the_rollback_and_keeps_its_profile_rules(rig, tmp_path):
+    """Basalt is reached by name since 2026-12-14. A conf that names the stock profile: `use basalt` keeps it;
+    --profile wins (the rollback to SC117, the speed profile); a conf with no profile gets the adapter's default
+    (SC117); `use default` leaves Basalt for the shipped llama.cpp default."""
     env = dict(rig["env"], OB_ENGINE_GPU_NAME="NVIDIA GeForce RTX 5090")
     conf = tmp_path / "openbeast.conf"
     conf.write_text('INFERENCE_BACKEND=basalt\nINFERENCE_URL=http://127.0.0.1:8080\nINFERENCE_MANAGED=true\n'
@@ -604,10 +668,14 @@ def test_use_default_moves_an_older_conf_to_the_shipped_profile(rig, tmp_path):
                            capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)
         assert r.returncode == 0, r.stderr
         return r.stdout
-    assert "set   ENGINE_PROFILE=inkling2-mini-sc117" in dry("default")
     out = dry("basalt")
     assert "ENGINE_PROFILE=inkling2-mini-sc117" not in out and "inkling2-mini-stock" in out
-    assert "set   ENGINE_PROFILE=inkling2-mini-stock" in dry("default", "--profile", "inkling2-mini-stock")
+    assert "set   ENGINE_PROFILE=inkling2-mini-sc117" in dry("basalt", "--profile", "inkling2-mini-sc117")
+    out = dry("default", "--force")
+    assert "set   INFERENCE_BACKEND=llama" in out and f"set   SERVE_SCRIPT={QWEN4_SERVE}" in out
+    assert "unset ENGINE_PROFILE" in out and "unset INFERENCE_MODEL" in out
+    conf.write_text("")
+    assert "set   ENGINE_PROFILE=inkling2-mini-sc117" in dry("basalt")
 
 
 # --- the sandbox probe: raw DNS and the gateway (review finding security-02) -------------

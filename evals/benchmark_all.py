@@ -192,6 +192,12 @@ def remote_env(model: dict, env=None) -> dict:
 # failure, which is how the Heretic v2 and Fable-Fusion gaps above went
 # unnoticed for a month.
 BENCH_EXCLUDED = {
+    "scripts/serve-qwen4-35b-a3b-abl-mix33g.sh":
+        "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G), the RTX 5090 default "
+        "since 2026-12-14. It is measured on the v5 board through its campaign "
+        "arm (evals/campaign.py, rows Q4-T2 and Q4-T2-H11), not by this v4 "
+        "sweep; a v4 row is several hours of the GPU for a frozen board. "
+        "Register it here if Max wants the v4 number.",
     "scripts/serve-qwen38-flash-next-unc-iq4xs.sh":
         "Qwen3.8-Flash-Next-Uncensored IQ4_XS (177B MoE, CPU-offloaded experts, "
         "single slot, ~35 tok/s): a v5-fast row is a ~1-day GPU+CPU job that "

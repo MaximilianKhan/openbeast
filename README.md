@@ -109,11 +109,15 @@ exactly what to install if anything's missing.
   over — see [Air-gap](#air-gap--the-rig-that-never-sees-the-internet-).
 - **On your phone, securely?** `./scripts/setup-tailscale.sh` puts the stack on
   your private tailnet with automatic HTTPS in ~5 minutes ([below](#remote-access-tailscale)).
-- **On an RTX 5090?** Its default model is **Inkling 2 Mini with SC117's abliteration** on the
-  Basalt engine (since 2026-11-25; the stock pack is the rollback), a second step after bootstrap, offline-capable:
-  `scripts/engine.sh install basalt`, the pack built by `scripts/engines/inkling-sc117-pack.sh` (no single download),
-  then `scripts/engine.sh use default` and `AGENT_PROFILE=inkling-best`
-  ([INSTALL.md](docs/INSTALL.md#rtx-5090-the-default-model-inkling-2-mini-sc117-abliterated-on-basalt)).
+- **On an RTX 5090?** Its default model is **Qwen4-35B-A3B abliterated** (OrcaRouter's Mix-33G GGUF) on
+  llama.cpp at 262,144 context (since 2026-12-14), a second step after bootstrap, offline-capable:
+  `scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf` (33.1 GB, verified against its pin),
+  then `scripts/engine.sh use default` and `AGENT_PROFILE=qwen4-best`
+  ([INSTALL.md](docs/INSTALL.md#rtx-5090-the-default-model-qwen4-35b-a3b-abliterated-mix-33g-on-llamacpp)).
+  It peaks at 29,560 MiB of the card, so it serves alone. The faster, roomier profile and the rollback is
+  **Inkling 2 Mini with SC117's abliteration** on the Basalt engine (the default until then):
+  `scripts/engine.sh use basalt --profile inkling2-mini-sc117` and `AGENT_PROFILE=inkling-best`
+  ([INSTALL.md](docs/INSTALL.md#rtx-5090-the-rollback-and-speed-profile-inkling-2-mini-sc117-abliterated-on-basalt)).
 - **Already installed?** `git pull --ff-only` updates OpenBeast itself.
   `./scripts/update.sh` is a different thing: it moves the upstream pins
   (llama.cpp, container images, Python deps) and rewrites tracked files
@@ -828,11 +832,13 @@ best-your-card-can-hold config on day one) and gives you a clear ladder to grow
 
 ## Models
 
-Twenty-five model profiles ship pre-configured, each measured for VRAM and context
+Twenty-six model profiles ship pre-configured, each measured for VRAM and context
 on the reference 5090 (all but the opt-in GLM-5.3-Flash big mode) — dense 27B, fast 35B-A3B MoE, uncensored fine-tunes,
 Blackwell NVFP4, community MTP builds, and a **177B Qwen3.8-Flash-Next MoE**
-that runs with its experts in system RAM. The RTX 5090's default is SC117's abliterated **Inkling 2 Mini** on Basalt
-(since 2026-11-25, [docs/MODELS.md](docs/MODELS.md)). The llama.cpp default, and the card's fallback, is **Qwen3.8 27B
+that runs with its experts in system RAM. The RTX 5090's default is **Qwen4-35B-A3B abliterated** (OrcaRouter's
+Mix-33G GGUF) on llama.cpp at 262,144 context (since 2026-12-14: 290 tok/s, one stream, a card peak of 29,560 MiB;
+[docs/MODELS.md](docs/MODELS.md)), with SC117's abliterated **Inkling 2 Mini** on Basalt as its rollback and speed
+profile (the default 2026-11-25 to 2026-12-14). The llama.cpp default with an unset conf, and the card's fallback, is **Qwen3.8 27B
 Uncensored MTP Q5_K_M** at the full native 262K context — 140 tok/s (2.0× its
 own no-MTP baseline), the fastest uncensored config we ship and the roomiest
 default (4.76 GB free). The dense **Qwen3.6-27B
@@ -861,7 +867,7 @@ six languages plus one shell unit), one row per model. The configuration
 that earned the row is named in it; every configuration measured so far is
 in [`docs/RESULTS.md`](docs/RESULTS.md#v5-leaderboard--best-configuration-per-model).
 DeepSeek-V4.1-Flash (Mia EXL3), Hy4-flash (NVFP4) and GLM-5.3-Flash run on the DGX Spark pair (`--jobs 4`, from the Mac harness host).
-Inkling 2 Mini (stock, Derisked and SC117, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25 and is the rollback; SC117's abliterated pack is the default since), the four Qwen4-35B-A3B GGUF builds (llama.cpp) and Qwen3.8 27B Uncensored MTP (the previous default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
+Inkling 2 Mini (stock, Derisked and SC117, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25, SC117's abliterated pack from then to 2026-12-14 and the rollback since), the four Qwen4-35B-A3B GGUF builds (llama.cpp; OrcaRouter's Mix-33G is the RTX 5090 default since 2026-12-14), the same model on the Strata engine and Qwen3.8 27B Uncensored MTP (an earlier default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
 eval-host container, calibrated against the Mac by inference (one DeepSeek arm on harness9). Claude Opus 5.5 is a
 **reference ceiling, not a peer**: a different scaffold (Claude Code's own
 tools, no turn cap), and its solver never saw validator output.
@@ -891,18 +897,27 @@ pack the same arm passed 53/71 (SCORE 78.2, the top RTX 5090 row until its harne
 cleanly (−2, p 0.69), single seed, and a seed repeat of the Derisked arm moved 2 units, so the gaps are within noise.
 DeepSeek's UP_8k setup on the Derisked pack (INK-UP8K, harness10) passed 49/71, level with T2 (3 units each way), and
 its forced-act turns kept thinking on Basalt, so T2 stays Inkling's setup ([report](docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md) §10.9).
-**Since 2026-11-24 the stock Inkling 2 Mini on Basalt is the RTX 5090's default** (Max's decision: level with
+**From 2026-11-24 to 2026-11-25 the stock Inkling 2 Mini on Basalt was the RTX 5090's default** (Max's decision: level with
 Qwen3.8 on the units both measured, the arm about 3× faster, no unit lost; `scripts/engines/basalt.sh`, profile
 `inkling2-mini-stock`, `AGENT_PROFILE=inkling-best`), with Qwen3.8 on llama.cpp as the fallback and the rollback path
 ([decision](docs/reports/DECISIONS-2026-11-24.md#10-stock-inkling-2-mini-on-basalt-is-the-rtx-5090-default),
 [report](docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md) §10, the shipped default per platform:
 [RESULTS.md](docs/RESULTS.md#shipped-default-per-platform)).
-**Since 2026-11-25 the default is Inkling 2 Mini with SC117's abliteration** (Max's decision, the uncensored-preferred
+**From 2026-11-25 to 2026-12-14 the default was Inkling 2 Mini with SC117's abliteration** (Max's decision, the uncensored-preferred
 policy: [DECISIONS-2026-11-25 §7](docs/reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)): the stock pack with SC117's 20 edited
 attention-output matrices, built offline by `scripts/engines/inkling-sc117-pack.sh`, profile `inkling2-mini-sc117`;
 51/71 (row INK-T2-SC117) against the stock pack's 53/71 on the same arm, within noise (1 gained, 3 lost, p 0.63), at the
-same speed ([report](docs/reports/V5_INKLING2_MINI_SC117-2026-11-25.md)). The stock pack (`inkling2-mini-stock`) is the
-first rollback, Qwen3.8 on llama.cpp the second.
+same speed ([report](docs/reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).
+**Since 2026-12-14 the default is Qwen4-35B-A3B abliterated, OrcaRouter's Mix-33G GGUF, on llama.cpp at 262,144
+context** (Max's decision: [DECISIONS-2026-12-14 §1](docs/reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)):
+`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`, `AGENT_PROFILE=qwen4-best`, 54/71 (row Q4-T2-H11, SCORE 78.0, harness11,
+single seed) against the SC117 pack's 51/71 (INK-T2-SC117-H11), a gap inside the spread of same-setup reruns (about 4
+units; 6 gained, 3 lost), so the suite does not separate them. It costs speed (290 tok/s against about 420 to 460 at
+one stream) and card headroom (a measured peak of 29,560 MiB against the 30 GB rule for this card; a soak was proposed
+and waived). The same model on the Strata engine read lower (Q4ST-T2-H11, 47 raw) and is not the default
+([report](docs/reports/V5_QWEN4_RTX5090-2026-12-06.md)). Inkling 2 Mini SC117 on Basalt (`inkling2-mini-sc117`) is the
+rollback and the speed profile, the stock pack (`inkling2-mini-stock`) the rollback before it, Qwen3.8 on llama.cpp the
+fallback. The reference rig has not been switched yet (applied: pending).
 
 <!-- v5-board:start -->
 <!-- generated by evals/v5_board.py: do not hand-edit -->

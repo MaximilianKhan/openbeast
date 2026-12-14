@@ -93,7 +93,7 @@ def test_every_referenced_profile_is_tracked(tracked):
             if not PLACEHOLDER.search(m.group(1)):
                 refs.setdefault(m.group(1), f)
     assert "scripts/engines/basalt/profiles/inkling2-mini-stock.env" in refs     # the rollback, still named
-    assert "scripts/engines/basalt/profiles/inkling2-mini-sc117.env" in refs     # the default since 2026-11-25
+    assert "scripts/engines/basalt/profiles/inkling2-mini-sc117.env" in refs     # Basalt's default profile since 2026-11-25
     missing = {p: by for p, by in refs.items() if p not in tracked}
     assert not missing, f"profiles named in tracked files but not committed (path: named in): {missing}"
 

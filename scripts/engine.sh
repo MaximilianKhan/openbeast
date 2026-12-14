@@ -22,9 +22,12 @@
 # Engines: llama (llama.cpp), vllm, tensorfold, maya (opt-in, gated on a
 # measured 1.5x over llama.cpp: scripts/engine-gate.sh), basalt (Inkling 2
 # Mini on an RTX 5090) — one adapter each in scripts/engines/; a new adapter
-# file is a new engine. Defaults per host class: rig → basalt on an RTX 5090
-# (profile inkling2-mini-sc117 since 2026-11-25; inkling2-mini-stock the rollback), llama on any other rig GPU (llama is the
-# 5090's fallback); spark (GB10) → tensorfold; ENGINE_DEFAULT overrides.
+# file is a new engine. Defaults per host class: rig → llama; on an RTX 5090
+# `use default` also writes SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
+# (Qwen4-35B-A3B abliterated Mix-33G, the 5090 default since 2026-12-14;
+# basalt with profile inkling2-mini-sc117 is its rollback and speed profile,
+# inkling2-mini-stock the rollback before it); spark (GB10) → tensorfold;
+# ENGINE_DEFAULT overrides.
 # Every install has an offline path (stage on a connected box, --from DIR on
 # the closed one). Nothing here touches a server this stack does not manage.
 set -euo pipefail
@@ -157,11 +160,19 @@ adopt_current() {
   echo "recorded the $e build this box has now ($v @ ${r:0:12}) in the history: engine.sh rollback $e returns to it"
 }
 
+# _default_serve_note <class> <default engine> — " (scripts/serve-….sh)" where
+# the default engine is llama with one shipped serve script (an RTX 5090).
+_default_serve_note() {
+  local s
+  [[ "$2" == llama ]] && s="$(ob_engine_default_serve_script "$1")" && printf ' (scripts/%s)' "$s"
+  return 0
+}
+
 # ── list ───────────────────────────────────────────────────────────────────
 cmd_list() {
   local cls def act e inst pin here mark
   cls="$(ob_engine_host_class)"; def="$(ob_engine_default "$cls")"; act="$INFERENCE_BACKEND"
-  echo "Host class: $cls ($(ob_engine_arch)) — OpenBeast default here: $def"
+  echo "Host class: $cls ($(ob_engine_arch)) — OpenBeast default here: $def$(_default_serve_note "$cls" "$def")"
   printf '%-11s %-24s %-28s %-5s %-16s %s\n' ENGINE INSTALLED PIN HERE ACTIVE "WEIGHTS"
   for e in $(ob_engines); do
     ob_engine_load "$e" || continue
@@ -187,7 +198,7 @@ cmd_status() {
   pin="$(ob_engine_pin "$e" 2>/dev/null || true)"
   prof="$(ob_engine_conf_get ENGINE_PROFILE)"
   echo "engine:    $e ($(ob_backend_label "$e")) — $([[ "$INFERENCE_MANAGED" == true ]] && echo "managed by this stack" || echo "not managed here (someone else runs it)")"
-  echo "host:      $(ob_engine_host_class) ($(ob_engine_arch)); default here: $(ob_engine_default)"
+  echo "host:      $(ob_engine_host_class) ($(ob_engine_arch)); default here: $(ob_engine_default)$(_default_serve_note "$(ob_engine_host_class)" "$(ob_engine_default)")"
   if [[ "$INFERENCE_MANAGED" == true ]]; then
     echo "installed: ${inst:-NOT INSTALLED (scripts/engine.sh install $e)}"
   fi
@@ -210,7 +221,7 @@ cmd_status() {
 # ── use ────────────────────────────────────────────────────────────────────
 cmd_use() {
   need_engine
-  local cls managed=1 port url sets=() unsets=() k running=0 slots="" served="" _c=()
+  local cls managed=1 port url sets=() unsets=() k running=0 slots="" served="" _c=() _w="" DEFAULT_SERVE=0
   cls="$(ob_engine_host_class)"
   if [[ -n "$URL" ]]; then
     url="${URL%/}"; url="${url%/v1}"
@@ -227,6 +238,20 @@ cmd_use() {
     || die "$ENGINE does not run on a '$cls' host (it runs on: $(ob_engine_call "$ENGINE" hosts)) — point at one elsewhere with --url, or --force"
 
   if [[ "$ENGINE" == llama ]]; then
+    # `use default` means what this tree ships: on an RTX 5090 that is one
+    # serve script (lib/engine.sh ob_engine_default_serve_script), written
+    # over whatever SERVE_SCRIPT an older conf names. `use llama` keeps the
+    # conf's SERVE_SCRIPT; --serve-script always wins. Its weight has to be
+    # on the box: the restart below would otherwise bring the stack back with
+    # no model (serve.sh exit 4; start.sh does not substitute another).
+    if [[ $USE_DEFAULT -eq 1 && -z "$SERVE" && $managed -eq 1 ]] && SERVE="$(ob_engine_default_serve_script "$cls")"; then
+      DEFAULT_SERVE=1
+      _w="$(ob_engine_serve_script_weight "$SERVE" || true)"
+      if [[ -n "$_w" && ! -f "$_w" ]]; then
+        [[ $FORCE -eq 1 ]] || die "the default here is scripts/$SERVE, and its weight is not on this box ($_w) — scripts/fetch-weight.sh $(basename "$_w") (or --force)"
+        echo "WARNING: $_w is missing — start.sh will fail to serve scripts/$SERVE until it is fetched." >&2
+      fi
+    fi
     if [[ -n "$SERVE" ]]; then
       [[ -x "$REPO_DIR/scripts/$SERVE" ]] || die "scripts/$SERVE is not an executable serve script (ls scripts/serve-*.sh)"
     fi
@@ -243,15 +268,15 @@ cmd_use() {
   else
     [[ -z "$SERVE" ]] || die "--serve-script is a llama.cpp launcher; $ENGINE takes --profile NAME"
     # `use default` means what this tree ships: the adapter's default profile,
-    # not a profile an older conf names (the 2026-11-25 switch of the 5090
+    # not a profile an older conf names (the 2026-11-25 switch of Basalt's
     # default from inkling2-mini-stock to inkling2-mini-sc117). `use basalt`
     # keeps the conf's ENGINE_PROFILE; --profile always wins.
     if [[ $USE_DEFAULT -eq 1 && -z "$PROFILE" ]] && ob_engine_has "$ENGINE" default_profile; then
       PROFILE="$(ob_engine_call "$ENGINE" default_profile)"
     fi
     PROFILE="${PROFILE:-$(ob_engine_conf_get ENGINE_PROFILE)}"
-    # An adapter may name the profile it ships by default (basalt: the RTX
-    # 5090's inkling2-mini-sc117), so `use default` is one command.
+    # An adapter may name the profile it ships by default (basalt:
+    # inkling2-mini-sc117), so `use basalt` on a fresh conf is one command.
     if [[ -z "$PROFILE" ]] && ob_engine_has "$ENGINE" default_profile; then
       PROFILE="$(ob_engine_call "$ENGINE" default_profile)"
     fi
@@ -341,6 +366,9 @@ cmd_use() {
     if [[ -n "${PF_AGENT_PROFILE:-}" && "$(ob_engine_conf_get AGENT_PROFILE)" != "$PF_AGENT_PROFILE" ]]; then
       echo "  Its measured agent setup is AGENT_PROFILE=$PF_AGENT_PROFILE (openbeast.conf now: $(ob_engine_conf_get AGENT_PROFILE || true)); set that line by hand (docs/MODELS.md)."
     fi
+  fi
+  if [[ $DEFAULT_SERVE -eq 1 && "$(ob_engine_conf_get AGENT_PROFILE)" != "$OB_ENGINE_5090_AGENT_PROFILE" ]]; then
+    echo "  Its measured agent setup is AGENT_PROFILE=$OB_ENGINE_5090_AGENT_PROFILE (openbeast.conf now: $(ob_engine_conf_get AGENT_PROFILE || true)); set that line by hand (docs/MODELS.md)."
   fi
   if [[ $running -eq 1 && $NORESTART -eq 0 ]]; then
     read -r -a _c <<< "$(start_cmd)"

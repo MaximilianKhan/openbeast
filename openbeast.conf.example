@@ -154,9 +154,17 @@
 # (also used by healthcheck.sh --restart when no supervisor is running).
 # Must name an executable in scripts/. Env override: $OPENBEAST_SERVE_SCRIPT.
 # llama.cpp only (INFERENCE_BACKEND=llama): the default below is Qwen3.8 27B
-# Uncensored MTP, what a fresh install serves before Basalt is built and the
-# RTX 5090's fallback since Inkling 2 Mini (Basalt) became its default.
+# Uncensored MTP, what a fresh install and an unset conf serve (bootstrap
+# fetches its weight), and the RTX 5090's fallback.
+# The RTX 5090's own default since 2026-12-14 is the second line: Qwen4-35B-A3B
+# abliterated, OrcaRouter Mix-33G GGUF, at 262,144 context (board row
+# Q4-T2-H11; docs/reports/DECISIONS-2026-12-14.md). It is never the unset
+# default: fetch its 33.1 GB weight first
+# (./scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf), then
+# `scripts/engine.sh use default` on the 5090 writes this line for you. Its
+# measured card peak is 29,560 MiB of the 5090's 32 GB: keep the card to it.
 #SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+#SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
 
 # Fast boot: serve the tiny Qwen3-0.6B bridge on :8080 for instant chat, then
 # hot-swap to SERVE_SCRIPT once the stack is up and its weights are warmed.
@@ -197,12 +205,14 @@
 # Which OpenAI-compatible server the stack talks to. Unset = today's stack:
 # a llama-server that start.sh launches, supervises and rolls back on :8080.
 #   llama       llama-server (the unset default and the fallback; GGUF
-#               weights, scripts/serve-*.sh)
-#   basalt      Basalt, the RTX 5090's shipped default since 2026-11-24
-#               (Inkling 2 Mini, stock; scripts/engines/basalt.sh, a hardened
-#               container on 127.0.0.1). Set by `scripts/engine.sh use basalt`
-#               (or `use default` on a 5090), never by hand: docs/MODELS.md
-#               "Switching the RTX 5090 to its default"
+#               weights, scripts/serve-*.sh). The RTX 5090's default engine
+#               since 2026-12-14, with SERVE_SCRIPT above naming Qwen4
+#               Mix-33G (`scripts/engine.sh use default` on a 5090)
+#   basalt      Basalt, the RTX 5090's rollback and speed profile (Inkling 2
+#               Mini; its default engine 2026-11-24 to 2026-12-14;
+#               scripts/engines/basalt.sh, a hardened container on
+#               127.0.0.1). Set by `scripts/engine.sh use basalt --profile
+#               inkling2-mini-sc117`, never by hand: docs/MODELS.md
 #   vllm        a vLLM server, e.g. across two DGX Sparks (scripts/backends/vllm/)
 #   tensorfold  a TensorFold server (scripts/backends/tensorfold/) — Alpha,
 #               NO API key of its own: keep it on a private link, behind a
@@ -272,7 +282,7 @@
 # vLLM host set this instead. 16384 was arm C's per-turn cap for GLM (a turn
 # capped mid-thought keeps its reasoning tail and is told to act); for
 # DeepSeek-V4.1-Flash (Mia EXL3) AGENT_PROFILE=deepseek-best (below) gives
-# 8192, and so do inkling-best and qwen38-best on the RTX 5090; an AGENT_MAX_TOKENS line
+# 8192, and so do qwen4-best, inkling-best and qwen38-best on the RTX 5090; an AGENT_MAX_TOKENS line
 # here would override either. Env override:
 # $OPENBEAST_AGENT_MAX_TOKENS.
 #AGENT_MAX_TOKENS=16384
@@ -285,15 +295,24 @@
 #                   2026-11-19, eval era 036638ddd68698ce), against 61/71 for
 #                   arm T (same switches, a 16384 cap and no act nudge).
 #                   docs/SPARK_HYDRA.md, "DeepSeek best configuration (v5 T2)".
-#   inkling-best    the same switches (one shared table in scripts/lib/conf.sh)
-#                   for the RTX 5090 default since 2026-11-24 (Max), Inkling 2
+#   qwen4-best      the same switches (one shared table in scripts/lib/conf.sh)
+#                   for the RTX 5090 default since 2026-12-14 (Max),
+#                   Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on
+#                   llama.cpp at 262,144 context: campaign arm Q4_T2, T2 at
+#                   one stream, 54/71, SCORE 78.0 (board row Q4-T2-H11,
+#                   2026-12-08, harness11, single seed; the first reading,
+#                   Q4-T2, was 54/71 raw and 53 scored). Served by
+#                   scripts/serve-qwen4-35b-a3b-abl-mix33g.sh.
+#                   docs/reports/DECISIONS-2026-12-14.md.
+#   inkling-best    the same switches again, for the RTX 5090's rollback and
+#                   speed profile (its default 2026-11-24 to 2026-12-14), Inkling 2
 #                   Mini (stock, Basalt NVFP4-MX8) on Basalt: campaign arm
 #                   I_T2_stock, T2 at one stream, scored 53/71, SCORE 78.2, #4
 #                   on the v5 board (board row INK-T2-STOCK, 2026-11-24, single
 #                   seed); level with Q38U-T2 below on the 65 units both
 #                   measured cleanly (-2, p 0.69), the arm about 3x faster.
 #                   docs/reports/DECISIONS-2026-11-24.md §10.
-#   qwen38-best     the same switches again, for the previous RTX 5090
+#   qwen38-best     the same switches again, for an earlier RTX 5090
 #                   default and its fallback, Qwen3.8 27B Uncensored MTP Q5_K_M
 #                   on llama.cpp: campaign arm Q_T2, T2 at one stream, scored
 #                   52/71, SCORE 75.6, #4 on the v5 board (board row Q38U-T2,
@@ -312,7 +331,7 @@
 # nothing. AGENT_MAX_TOKENS is the one with a twist: any line of its own here
 # stops the profile's 8192 from being exported, and the runner reads the line.
 #
-# What deepseek-best / inkling-best / qwen38-best set, and what each does for a DAILY agent (the tool
+# What deepseek-best / qwen4-best / inkling-best / qwen38-best set, and what each does for a DAILY agent (the tool
 # server's start_agent, beast-chat, agent.sh) as opposed to inside an eval:
 #   INFERENCE_THINKING=on    applies: thinking on (host-wide default: also
 #                            beast-gate and Open WebUI; see above)
@@ -325,7 +344,7 @@
 #   GATE_DEFAULT_MAX_TOKENS=8192  deepseek-best ONLY (a serving default,
 #                            not a T2 switch): beast-gate's max_tokens for a
 #                            request that names none; see EDGE_* below.
-#                            inkling-best / qwen38-best leave it off
+#                            qwen4-best / inkling-best / qwen38-best leave it off
 #   AGENT_ACT_NUDGE=1        applies: from the 2nd capped turn in a row with
 #                            no tool call (or the 1st that ends neither capped
 #                            nor as an answer): "your next reply must be a
@@ -354,7 +373,8 @@
 # Restart the stack after a change (./start.sh -d): the tool server and
 # beast-chat read these at start. Env override: $OPENBEAST_AGENT_PROFILE.
 #AGENT_PROFILE=deepseek-best      # the Spark pair (DeepSeek-V4.1-Flash)
-#AGENT_PROFILE=inkling-best       # the RTX 5090 rig, its default (Inkling 2 Mini on Basalt)
+#AGENT_PROFILE=qwen4-best         # the RTX 5090 rig, its default (Qwen4-35B-A3B abliterated Mix-33G on llama.cpp)
+#AGENT_PROFILE=inkling-best       # the RTX 5090 rig on its rollback / speed profile (Inkling 2 Mini on Basalt)
 #AGENT_PROFILE=qwen38-best        # the RTX 5090 rig on its fallback (Qwen3.8 27B Uncensored MTP)
 
 # The daily-agent switches one by one (1/0, true/false, on/off). Unset = off
@@ -380,11 +400,13 @@
 # ---------------------------------------------------------------------------
 # scripts/engine.sh writes these; you rarely set them by hand.
 #
-# The engine `engine.sh use default` picks. Unset = by host class: an RTX
-# 5090 rig → basalt (with its default profile, inkling2-mini-sc117 since
-# 2026-11-25; inkling2-mini-stock is the rollback), any
-# other rig → llama, DGX Spark (GB10) → tensorfold. It never changes what an
-# unset conf launches (llama). Env: $OPENBEAST_ENGINE_DEFAULT.
+# The engine `engine.sh use default` picks. Unset = by host class: any rig
+# → llama (on an RTX 5090 it also writes SERVE_SCRIPT=
+# serve-qwen4-35b-a3b-abl-mix33g.sh, the 5090 default since 2026-12-14; until
+# then a 5090 got basalt, now reached by name: `engine.sh use basalt --profile
+# inkling2-mini-sc117`), DGX Spark (GB10) → tensorfold. It never changes what an
+# unset conf launches (llama, Qwen3.8 27B Uncensored MTP Q5). Env:
+# $OPENBEAST_ENGINE_DEFAULT.
 #ENGINE_DEFAULT=llama
 # The model profile (scripts/backends/models/<name>.env, TENSOR_PARALLEL_SIZE=1)
 # a MANAGED vllm / tensorfold serves. Written by engine.sh use --profile NAME.

@@ -808,14 +808,27 @@ def test_shipped_defaults_are_validated_and_rendered(tmp_path):
 
 
 def test_committed_defaults():
-    """The RTX 5090 ships the SC117 pack since 2026-11-25 (Max; the entry names its harness11 row INK-T2-SC117-H11 since 2026-12-10), INK-T2-STOCK (2026-11-24) the rollback and
-    Q38U-T2 the fallback; the pair ships DS-T2."""
+    """The RTX 5090 ships Qwen4-35B-A3B abliterated Mix-33G on llama.cpp since 2026-12-14 (Max, DECISIONS-2026-12-14; row
+    Q4-T2-H11, AGENT_PROFILE=qwen4-best). Before it: the SC117 Inkling pack (2026-11-25 to 2026-12-14, row INK-T2-SC117-H11),
+    now the rollback and speed profile; INK-T2-STOCK (2026-11-24), the rollback before it; Q38U-T2 the fallback. The pair
+    ships DS-T2."""
     bd = v5_board.load_board()
     assert v5_board.defaults_problems(bd) == []
     d = {x["platform"]: x for x in bd["defaults"]}
-    assert (d["rtx5090"]["run"], d["rtx5090"]["since"], d["rtx5090"]["agent_profile"]) == ("INK-T2-SC117-H11", "2026-11-25", "inkling-best")
-    assert [(p["run"], p["role"], p["from"], p["until"]) for p in d["rtx5090"]["previous"]] == [
-        ("INK-T2-STOCK", "rollback", "2026-11-24", "2026-11-25"), ("Q38U-T2", "fallback", "2026-11-23", "2026-11-24")]
+    assert (d["rtx5090"]["run"], d["rtx5090"]["since"], d["rtx5090"]["agent_profile"]) == ("Q4-T2-H11", "2026-12-14", "qwen4-best")
+    assert d["rtx5090"]["decision"] == "docs/reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default"
+    assert os.path.exists(os.path.join(REPO, "docs", "reports", "DECISIONS-2026-12-14.md"))
+    assert [(p["run"], p["agent_profile"], p["role"], p["from"], p["until"]) for p in d["rtx5090"]["previous"]] == [
+        ("INK-T2-SC117-H11", "inkling-best", "rollback", "2026-11-25", "2026-12-14"),
+        ("INK-T2-STOCK", "inkling-best", "rollback", "2026-11-24", "2026-11-25"),
+        ("Q38U-T2", "qwen38-best", "fallback", "2026-11-23", "2026-11-24")]
+    # the rollback command is written where the operator will read it, and the rig switch is not claimed
+    assert "scripts/engine.sh use basalt --profile inkling2-mini-sc117" in d["rtx5090"]["previous"][0]["note"]
+    assert "applied on the reference rig: pending" in d["rtx5090"]["note"]
+    # the default's row is the Mix-33G file the shipped serve script loads
+    w = v5_board.load_weights()[next(r for r in bd["runs"] if r["id"] == "Q4-T2-H11")["weights_id"]]
+    serve = open(os.path.join(REPO, "scripts", "serve-qwen4-35b-a3b-abl-mix33g.sh")).read()
+    assert f'"$WEIGHTS_DIR/{w["file"]}"' in serve and f"  -c {w['context']} \\\n" in serve
     assert (d["spark-pair"]["run"], d["spark-pair"]["agent_profile"]) == ("DS-T2", "deepseek-best")
 
 

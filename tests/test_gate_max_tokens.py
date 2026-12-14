@@ -261,6 +261,7 @@ def _conf(tmp_path, body, **env):
     ("AGENT_PROFILE=deepseek-best", {}, "8192"),          # the Spark pair
     ("AGENT_PROFILE=inkling-best", {}, "ABSENT"),         # the RTX 5090: off
     ("AGENT_PROFILE=qwen38-best", {}, "ABSENT"),
+    ("AGENT_PROFILE=qwen4-best", {}, "ABSENT"),
     ("# nothing", {}, "ABSENT"),
     ("AGENT_PROFILE=deepseek-best\nGATE_DEFAULT_MAX_TOKENS=4096", {}, "4096"),
     ("AGENT_PROFILE=deepseek-best\nGATE_DEFAULT_MAX_TOKENS=0", {}, "0"),

@@ -2556,7 +2556,7 @@ each reservation from ~92.8K to ~68.2K positions, so about 7 fit where 5 did.
 (env `OPENBEAST_GATE_DEFAULT_MAX_TOKENS`), with the usual precedence: env >
 its own `openbeast.conf` line > `AGENT_PROFILE`. Only `deepseek-best` supplies
 it (8192), and it does so as a serving default tied to the profile *name*,
-not to the T2 switch table. `inkling-best` and `qwen38-best` (the RTX 5090
+not to the T2 switch table. `qwen4-best`, `inkling-best` and `qwen38-best` (the RTX 5090
 rig) leave it unset, so the rig's gate injects nothing and behaves as before.
 The rig serves one stream on llama.cpp or Basalt, whose context is per slot,
 so there is no shared pool for a missing cap to crowd. Its agents already send

@@ -665,12 +665,20 @@
     {
       "platform": "rtx5090",
       "label": "1× RTX 5090",
-      "run": "INK-T2-SC117-H11",
-      "agent_profile": "inkling-best",
-      "since": "2026-11-25",
-      "decision": "docs/reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default",
-      "note": "Max, 2026-11-25: SC117's abliterated Inkling 2 Mini (Basalt NVFP4-MX8 pack built from the release + SC117's 20 edited attention-output matrices, scripts/engines/inkling-sc117-pack.sh) on Basalt v0.5.7 + #632, scripts/engines/basalt.sh, profile inkling2-mini-sc117; the uncensored-preferred policy: 51/71 against the stock pack's 53/71, within noise (1 gained, 3 lost, p 0.63); the default of what main ships from this date; since 2026-12-10 (Max) this entry names the pack's harness11 row INK-T2-SC117-H11 (51/71, the current harness), where it named the first reading INK-T2-SC117 (51/71, harness10); the shipped pack and profile are unchanged",
+      "run": "Q4-T2-H11",
+      "agent_profile": "qwen4-best",
+      "since": "2026-12-14",
+      "decision": "docs/reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default",
+      "note": "Max, 2026-12-14: Qwen4-35B-A3B abliterated, OrcaRouter's Mix-33G GGUF, on llama.cpp v1.1.1 at 262,144 context with the in-file MTP head at 2 draft tokens, one stream (scripts/serve-qwen4-35b-a3b-abl-mix33g.sh; scripts/engine.sh use default on an RTX 5090), AGENT_PROFILE=qwen4-best; the entry names the build's harness11 row Q4-T2-H11 (54/71; its first reading Q4-T2 is 54 raw, 53 scored, on harness9); against the previous default's row INK-T2-SC117-H11 (51/71) the counts differ by 3, inside the spread of same-setup reruns (about 4 units), unit by unit 6 gained and 3 lost; the stated reasons are the served context, the build's speed against the SC117 Q5 GGUF (290 against 201 tok/s) and the model's general strengths; it decodes slower than the previous default (290 tok/s against about 420 to 460) and its card peak on this row is 29,560 MiB against the 30,000 MiB limit; a soak under that limit was proposed and waived; the default of what main ships from this date; applied on the reference rig: pending",
       "previous": [
+        {
+          "run": "INK-T2-SC117-H11",
+          "agent_profile": "inkling-best",
+          "from": "2026-11-25",
+          "until": "2026-12-14",
+          "role": "rollback",
+          "note": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8 pack, scripts/engines/inkling-sc117-pack.sh) on Basalt v0.5.7 + #632, profile inkling2-mini-sc117, the RTX 5090 default 2026-11-25 to 2026-12-14 (Max, DECISIONS-2026-11-25 §7; the entry named the first reading INK-T2-SC117 until 2026-12-10 and this harness11 row after); the rollback and the speed profile: scripts/engine.sh use basalt --profile inkling2-mini-sc117, with AGENT_PROFILE=inkling-best"
+        },
         {
           "run": "INK-T2-STOCK",
           "agent_profile": "inkling-best",

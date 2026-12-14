@@ -390,8 +390,8 @@ keeps answering `ok: true` while every request hangs.
 `mtp-single-slot` stays a llama-only value (vLLM's MTP batches). Unknown
 `serving_profile` values should be treated as "unknown", like `auth`.
 
-**Engines behind the llama API** (Basalt, the RTX 5090 default since
-2026-11-24; Maya) answer the llama-shaped document (`/health`, `/props`,
+**Engines behind the llama API** (Basalt, the RTX 5090's rollback and speed
+profile, its default engine 2026-11-24 to 2026-12-14; Maya) answer the llama-shaped document (`/health`, `/props`,
 `/slots` are probed as llama-server's) plus `backend` with the engine's
 name (`"basalt"`), and their one slot is `single-slot`, not
 `mtp-single-slot` (that label is llama.cpp's MTP serve scripts'; until

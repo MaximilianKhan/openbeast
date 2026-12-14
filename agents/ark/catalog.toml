@@ -4789,7 +4789,7 @@ git_size = 513333248
 [[entry]]
 name = "basalt"
 category = "ai"
-description = "Basalt at OpenBeast's reviewed pin: the RTX 5090's default engine (Inkling 2 Mini)"
+description = "Basalt at OpenBeast's reviewed pin: the RTX 5090's rollback and speed engine (Inkling 2 Mini)"
 homepage = "https://github.com/jesdga95/basalt"
 license = "MIT"
 version = "v0.5.7"

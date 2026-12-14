@@ -18,7 +18,9 @@
 #   maya        ENGINE_PIN_MAYA=<tag>@<40-hex commit> (reviewed per version in
 #               scripts/engines/maya.sh; gated, see ob_engine_gate_ok)
 #   basalt      ENGINE_PIN_BASALT=<tag>@<40-hex commit> (reviewed per version in
-#               scripts/engines/basalt.sh; the RTX 5090 default since 2026-11-24)
+#               scripts/engines/basalt.sh; the RTX 5090 default engine
+#               2026-11-24 to 2026-12-14, since then its rollback and speed
+#               profile: `engine.sh use basalt --profile inkling2-mini-sc117`)
 # History: $OB_ENGINE_STATE_DIR/history.tsv (append-only; rollback reads it),
 # conf backups: $OB_ENGINE_STATE_DIR/conf-backups/ (one per conf write).
 #
@@ -148,8 +150,10 @@ ob_engine_arch() {
 }
 
 # ob_engine_default [class] — the engine OpenBeast picks for a host class:
-# rig → basalt on an RTX 5090 (the shipped default since 2026-11-24), llama
-# on any other rig GPU (GGUF), spark → tensorfold (unified
+# rig → llama (GGUF) on every rig GPU, the RTX 5090 included since 2026-12-14
+# (Max, docs/reports/DECISIONS-2026-12-14.md: its default is Qwen4-35B-A3B
+# abliterated Mix-33G on llama.cpp, ob_engine_default_serve_script below;
+# 2026-11-24 to 2026-12-14 a 5090 got basalt), spark → tensorfold (unified
 # memory, TP across Sparks), mac → llama. ENGINE_DEFAULT (conf / env
 # OPENBEAST_ENGINE_DEFAULT) overrides when it names an adapter.
 ob_engine_default() {
@@ -161,17 +165,44 @@ ob_engine_default() {
   fi
   case "$c" in
     spark) printf 'tensorfold\n' ;;
-    rig)
-      # The RTX 5090 ships Inkling 2 Mini on Basalt (Max, 2026-11-24;
-      # board.json "defaults"). Any other rig GPU keeps llama.cpp: the
-      # Basalt build is sm_120 only and the pack needs ~32 GB.
-      if [[ -f "$OB_ENGINE_ADAPTER_DIR/basalt.sh" ]] && ob_engine_gpu_is_5090; then
-        printf 'basalt\n'
-      else
-        printf 'llama\n'
-      fi ;;
     *)     printf 'llama\n' ;;
   esac
+}
+
+# The RTX 5090's shipped default since 2026-12-14 (Max; board.json "defaults",
+# row Q4-T2-H11): Qwen4-35B-A3B abliterated, OrcaRouter Mix-33G GGUF, on
+# llama.cpp at 262,144 context, and the agent setup it was measured with.
+OB_ENGINE_5090_SERVE_SCRIPT="serve-qwen4-35b-a3b-abl-mix33g.sh"
+OB_ENGINE_5090_AGENT_PROFILE="qwen4-best"
+
+# ob_engine_default_serve_script [class] — the llama.cpp serve script
+# `engine.sh use default` writes as SERVE_SCRIPT: the one above on an RTX 5090
+# rig, nothing (exit 1) on any other host, where `use default` leaves
+# SERVE_SCRIPT alone. It says nothing about an unset conf: that still launches
+# conf.sh's DEFAULT_SERVE_SCRIPT fallback (Qwen3.8 27B Uncensored MTP Q5).
+ob_engine_default_serve_script() {
+  local c="${1:-$(ob_engine_host_class)}"
+  [[ "$c" == rig ]] && ob_engine_gpu_is_5090 || return 1
+  [[ -f "$REPO_DIR/scripts/$OB_ENGINE_5090_SERVE_SCRIPT" ]] || return 1
+  printf '%s\n' "$OB_ENGINE_5090_SERVE_SCRIPT"
+}
+
+# ob_engine_serve_script_weight <serve script> — the path of the -m weight a
+# scripts/serve-*.sh loads, under this box's WEIGHTS_DIR (lib/weights.sh's
+# resolution, in a subshell: that file exits when the directory is missing).
+# Empty when the script names no $WEIGHTS_DIR/*.gguf.
+ob_engine_serve_script_weight() {
+  local f="$REPO_DIR/scripts/$1" w d
+  [[ -f "$f" ]] || return 1
+  w="$(grep -oE '\$WEIGHTS_DIR/[A-Za-z0-9._-]+\.gguf' "$f" | head -n1 || true)"
+  [[ -n "$w" ]] || return 1
+  # shellcheck source=weights.sh
+  # The EXIT trap prints the resolved directory even when weights.sh exits
+  # on a missing one (a configured WEIGHTS_DIR that is not mounted).
+  d="$( (trap 'printf "%s" "${WEIGHTS_DIR:-}"' EXIT; OPENBEAST_WEIGHTS_MKDIR=0
+         source "$REPO_DIR/scripts/lib/weights.sh" >/dev/null 2>&1) 2>/dev/null || true)"
+  [[ -n "$d" ]] || d="$REPO_DIR/../weights"
+  printf '%s/%s\n' "$d" "${w#*/}"
 }
 
 # ob_engine_gpu_is_5090 — the first GPU is an RTX 5090 (OB_ENGINE_GPU_NAME
