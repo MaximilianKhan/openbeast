@@ -523,7 +523,7 @@ fi
 # ── AGENT_PROFILE: a named set of daily-agent switches ─────────────────────
 #   AGENT_PROFILE  (env OPENBEAST_AGENT_PROFILE)  default empty (none)
 #       Each name is an alias for one internal switch table (_ob_profile_set);
-#       today all three names map to the same table, "t2", the switches of
+#       today all four names map to the same table, "t2", the switches of
 #       v5-thinking-first arm T2:
 #         INFERENCE_THINKING=on   AGENT_MAX_TOKENS=8192   AGENT_ACT_NUDGE=1
 #         BEAST_ASSIST=1          DIAG_EDIT_HINT=1        AGENT_VERIFY_DONE=1
@@ -551,6 +551,16 @@ fi
 #         p 0.69). Served by scripts/engines/basalt.sh, profile
 #         inkling2-mini-stock (docs/MODELS.md; report
 #         docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md §10).
+#       qwen4-best    = T2 on Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G
+#         GGUF) on llama.cpp, the RTX 5090 default since 2026-12-14 (Max,
+#         docs/reports/DECISIONS-2026-12-14.md), one stream (campaign arm
+#         Q4_T2): board row Q4-T2, 54/71 raw, 53 scored, SCORE 75.8,
+#         2026-12-06, harness9; the same arm on harness11 is row Q4-T2-H11,
+#         54/71, SCORE 78.0, 2026-12-08, the row the board default names.
+#         Single seeds; the seed replicate Q4-T2-S1 read 57/71. Served by
+#         scripts/serve-qwen4-35b-a3b-abl-mix33g.sh (docs/MODELS.md; report
+#         docs/reports/V5_QWEN4_RTX5090-2026-12-06.md). inkling-best is now
+#         the setup of the rollback and speed profile (inkling2-mini-sc117).
 #       A profile supplies a DEFAULT for each key; the key set explicitly
 #       (env OPENBEAST_<KEY>, then its own openbeast.conf line) always wins.
 #       none / empty = no profile. Anything else is reported (ob_conf_lint)
@@ -560,11 +570,11 @@ fi
 #       best setup differs gets its own table in _ob_profile_value.
 # Read before the keys it feeds (BEAST_ASSIST just below, INFERENCE_THINKING
 # further down). Never exported: only the keys it resolves are.
-_OB_AGENT_PROFILES="deepseek-best qwen38-best inkling-best"   # the names; keep in step with _ob_profile_set
+_OB_AGENT_PROFILES="deepseek-best qwen38-best inkling-best qwen4-best"   # the names; keep in step with _ob_profile_set
 # _ob_profile_set NAME — the internal switch table NAME aliases, or fail.
 _ob_profile_set() {
   case "$1" in
-    deepseek-best|qwen38-best|inkling-best) printf 't2\n' ;;
+    deepseek-best|qwen38-best|inkling-best|qwen4-best) printf 't2\n' ;;
     *) return 1 ;;
   esac
 }
@@ -585,7 +595,7 @@ _ob_profile_value() {
   # GATE_DEFAULT_MAX_TOKENS is beast-gate's reply cap for requests that set
   # none, needed on the Spark pair (TensorFold reserves a request's reply
   # budget in the shared KV pool; 32,768 when the request names none) and
-  # nowhere else, so the RTX 5090 profiles (qwen38-best, inkling-best) leave
+  # nowhere else, so the RTX 5090 profiles (qwen38-best, inkling-best, qwen4-best) leave
   # the gate's default off. 8192 = T2's AGENT_MAX_TOKENS (docs/SPARK_HYDRA.md
   # "beast-gate's default max_tokens").
   case "$AGENT_PROFILE:$1" in

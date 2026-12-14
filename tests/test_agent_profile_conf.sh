@@ -9,8 +9,10 @@
 # openbeast.conf, so a rig could not run its daily agents the way the best
 # DeepSeek-V4.1-Flash (Mia EXL3) arm was measured. conf.sh now exports each
 # key, and AGENT_PROFILE=deepseek-best supplies all of them in one line.
-# AGENT_PROFILE=qwen38-best (the RTX 5090 default, arm Q_T2) is an alias for
-# the same switch table: every check below that matters runs for both names.
+# AGENT_PROFILE=qwen38-best (the RTX 5090 fallback, arm Q_T2), inkling-best (its
+# rollback, arm I_T2_stock) and qwen4-best (its default since 2026-12-14, arm
+# Q4_T2) are aliases for the same switch table: every check below that matters
+# runs for each name.
 #
 # Runs the REAL conf.sh against a throwaway conf in a clean env (env -i): no
 # stack, no real openbeast.conf. The reader checks pipe the exports into the
@@ -94,17 +96,17 @@ else
 fi
 
 # The lint names every valid profile.
-if grep -q "is not one of: deepseek-best qwen38-best inkling-best, none" "$T/conf.err"; then
-  pass "the unknown-profile warning lists deepseek-best, qwen38-best and inkling-best"
+if grep -q "is not one of: deepseek-best qwen38-best inkling-best qwen4-best, none" "$T/conf.err"; then
+  pass "the unknown-profile warning lists deepseek-best, qwen38-best, inkling-best and qwen4-best"
 else
   fail "unknown-profile warning does not list the names: $(cat "$T/conf.err")"
 fi
 
 echo ""
-echo "=== AGENT_PROFILE=inkling-best / qwen38-best (the RTX 5090 default and its fallback, same table) ==="
+echo "=== AGENT_PROFILE=qwen4-best / inkling-best / qwen38-best (the RTX 5090 default, its rollback and its fallback, same table) ==="
 
 DS="$(conf_eval 'AGENT_PROFILE=deepseek-best' -- "$SHOW")"
-for name in inkling-best qwen38-best; do
+for name in qwen4-best inkling-best qwen38-best; do
   OUT="$(conf_eval "AGENT_PROFILE=$name" -- "$SHOW")"
   for kv in BEAST_ASSIST=1 OPENBEAST_INFERENCE_THINKING=on OPENBEAST_AGENT_MAX_TOKENS=8192 \
             OPENBEAST_AGENT_ACT_NUDGE=1 OPENBEAST_AGENT_VERIFY_DONE=1 OPENBEAST_AGENT_ENV_BLOCK=1 \
@@ -216,7 +218,7 @@ echo ""
 echo "=== the readers agree ==="
 
 # What conf.sh exports, the real readers honour.
-for prof in deepseek-best qwen38-best inkling-best; do
+for prof in deepseek-best qwen38-best inkling-best qwen4-best; do
   OUT="$(conf_eval "AGENT_PROFILE=$prof" -- "cd '$REPO_DIR/agents' && python3 -c '
 import tools
 from lang import pack_context as pc
@@ -234,7 +236,7 @@ for p in python3 "$HOME/.local/opt/openbeast-eval-venv/bin/python"; do
   if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import openai' 2>/dev/null; then RPY="$p"; break; fi
 done
 if [[ -n "$RPY" ]]; then
-  for prof in deepseek-best qwen38-best inkling-best; do
+  for prof in deepseek-best qwen38-best inkling-best qwen4-best; do
     OUT="$(conf_eval "AGENT_PROFILE=$prof" -- "cd '$REPO_DIR/agents' && '$RPY' -c '
 import runner
 print(runner.act_nudge_enabled(), runner.env_block_enabled(), runner.wall_warn_enabled(),
