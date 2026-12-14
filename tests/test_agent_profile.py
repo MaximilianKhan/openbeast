@@ -89,8 +89,10 @@ PROFILES = {"deepseek-best": ("T2", "DS-T2"), "qwen38-best": ("Q_T2", "Q38U-T2")
             "inkling-best": ("I_T2_stock", "INK-T2-STOCK")}
 #: Other board rows run with a profile's exact agent setup on different weights
 #: (one-variable pack arms): INK-T2-SC117 is I_T2_stock on SC117's pack, the
-#: RTX 5090 default since 2026-11-25 (DECISIONS-2026-11-25 §7).
-SAME_SETUP_ROWS = {"inkling-best": {"INK-T2-SC117"}}
+#: RTX 5090 default since 2026-11-25 (DECISIONS-2026-11-25 §7); INK-T2-SC117-H11
+#: is the same arm on the same pack under harness11, the row the board default
+#: names since 2026-12-10.
+SAME_SETUP_ROWS = {"inkling-best": {"INK-T2-SC117", "INK-T2-SC117-H11"}}
 
 
 def _profile_rows(profile):
