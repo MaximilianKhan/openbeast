@@ -1105,13 +1105,13 @@ def test_wrap_skeleton_document_detection(store):
     assert store.wrap_skeleton("").decode().startswith("<!doctype html>")
 
 
-SERVE_STATUS = """https://beast.tail4109f9.ts.net (tailnet only)
+SERVE_STATUS = """https://beast.example.ts.net (tailnet only)
 |-- / proxy http://127.0.0.1:3000
 
-https://beast.tail4109f9.ts.net:8446 (tailnet only)
+https://beast.example.ts.net:8446 (tailnet only)
 |-- / proxy http://127.0.0.1:3004
 
-https://beast.tail4109f9.ts.net:8443 (tailnet only)
+https://beast.example.ts.net:8443 (tailnet only)
 |-- / proxy http://127.0.0.1:8080
 """
 
@@ -1141,11 +1141,11 @@ def test_the_default_url_is_the_name_tailscale_actually_serves(store, monkeypatc
     """It was https://<gethostname()>:8446 — and the tailnet machine name is
     chosen independently of the OS hostname, with a certificate for the full
     ts.net name only. On the rig this was written on that is `omarchy` vs
-    `beast.tail4109f9.ts.net`: every URL the model handed out was dead."""
+    `beast.example.ts.net`: every URL the model handed out was dead."""
     a = store.publish(PAGE)
     calls = _fresh_base_url(store, monkeypatch, SERVE_STATUS)
     assert store.artifact_url(a["id"]) == \
-        f"https://beast.tail4109f9.ts.net:8446/a/{a['id']}"
+        f"https://beast.example.ts.net:8446/a/{a['id']}"
     # cached: a gallery listing builds one URL per row
     store.artifact_url(a["id"]); store.artifact_url(a["id"], 2)
     assert len(calls) == 1
@@ -1204,7 +1204,7 @@ def test_only_a_mount_HEADER_can_name_the_base_url(store, monkeypatch, status):
     assert "evil" not in store.artifact_url(a["id"])
     # control: the real header after the decoy still wins
     _fresh_base_url(store, monkeypatch, status + "\n" + SERVE_STATUS)
-    assert store.artifact_url(a["id"]).startswith("https://beast.tail4109f9.ts.net:8446/")
+    assert store.artifact_url(a["id"]).startswith("https://beast.example.ts.net:8446/")
 
 
 def test_a_link_no_browser_can_open_says_so(store):

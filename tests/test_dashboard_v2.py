@@ -49,7 +49,7 @@ def load(monkeypatch, repo=None, **env):
 
 # ───────────────────────── canned node outputs (NODE_SCRIPT) ─────────────────────────
 
-GB10 = """host|spark-3dc6
+GB10 = """host|spark-aaaa
 gpu|NVIDIA GB10, [N/A], [N/A], 95, 61, 31.34
 load|3.24 3.13 3.02 4/1061 68055
 ncpu|20
@@ -291,7 +291,7 @@ def test_api_cluster_serves_the_samplers_snapshot_without_probing(monkeypatch):
     d._head, d._peers = head, [peer]
     live = Live(d)
     try:
-        st, hdr, body = live.req("GET", "/api/cluster", "spark-1.tail4109f9.ts.net:8447")
+        st, hdr, body = live.req("GET", "/api/cluster", "spark-1.example.ts.net:8447")
         assert st == 200 and hdr["Content-Type"] == "application/json"
         doc = json.loads(body)
         assert [n["name"] for n in doc["nodes"]] == ["spark-1", "spark-2"]
@@ -312,7 +312,7 @@ def test_rig_local_routes_stay_host_pinned(monkeypatch, path):
     live = Live(d)
     try:
         assert live.req("GET", path, "evil.example:3002")[0] == 400
-        assert live.req("GET", path, "spark-1.tail4109f9.ts.net")[0] == 200
+        assert live.req("GET", path, "spark-1.example.ts.net")[0] == 200
     finally:
         live.close()
 
@@ -603,7 +603,7 @@ def test_hostile_strings_render_as_text(tmp_path):
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_node_fields_unified_discrete_none_and_missing(tmp_path):
     nodes = {
-        "gb10": {"name": "spark-2", "role": "peer", "rank": 1, "state": "up", "hostname": "spark-9f26",
+        "gb10": {"name": "spark-2", "role": "peer", "rank": 1, "state": "up", "hostname": "spark-bbbb",
                  "gpu": {"name": "NVIDIA GB10", "count": 1, "unified": True, "mem_used_mib": 112640,
                          "mem_total_mib": 124928, "mem_pct": 90.2, "util_pct": 95, "temp_c": 61, "power_w": 31.3}},
         "rtx": {"name": "beast", "role": "head", "state": "up",
@@ -618,7 +618,7 @@ def test_node_fields_unified_discrete_none_and_missing(tmp_path):
                 "process.stdout.write(JSON.stringify(o));", tmp_path, nodes)
     f = json.loads(out)
     assert f["gb10"]["memLabel"] == "unified memory" and "110.0 / 122 GiB" in f["gb10"]["mem"]
-    assert f["gb10"]["sub"] == "peer · rank 1 · spark-9f26" and f["gb10"]["power"] == "31.3 W"
+    assert f["gb10"]["sub"] == "peer · rank 1 · spark-bbbb" and f["gb10"]["power"] == "31.3 W"
     assert f["rtx"]["memLabel"] == "VRAM" and f["rtx"]["mem"] == "26.9 / 32 GiB" and "unified" not in f["rtx"]["mem"]
     assert f["rtx"]["util"] == "0%" and f["rtx"]["temp"] == "—" and f["rtx"]["power"] == "—"
     assert f["none"]["gpu"] == "no GPU detected" and f["none"]["mem"] == "—" and f["none"]["cpu"] == "—"

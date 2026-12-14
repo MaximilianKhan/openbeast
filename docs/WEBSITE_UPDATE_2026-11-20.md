@@ -870,7 +870,7 @@ grep -l -E '59/71|\bU_8k\b|\bUPA?_8k\b|\bH_T2\b' "$d"/*
 grep -l -iE 'Hy4-flash[^<]{0,200}[0-9]+/71|[0-9.]+ tok/s[^<]{0,80}Hy4|Hy4[^<]{0,80}[0-9.]+ tok/s' "$d"/*
 grep -l -iE 'TensorFold (v)?1\.3|Mia GLM recipe' "$d"/*
 grep -l -iE 'GitHub Actions|CI is (off|disabled)|continuous integration' "$d"/*
-grep -l -E 'tail4109f9|100\.66\.|100\.110\.|10\.100\.21[67]\.|~/\.local/bin' "$d"/*
+grep -l -E 'tail[0-9a-f]{6}\.ts\.net|100\.66\.|100\.110\.|10\.100\.21[67]\.|~/\.local/bin' "$d"/*
 ```
 
 (The third line deliberately does not match a bare `1.3.0`: `/releases/`

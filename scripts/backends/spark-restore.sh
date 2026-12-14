@@ -9,7 +9,7 @@
 #   scripts/backends/spark-restore.sh identity --target /mnt/target --bundle F [--apply]
 #        # live USB, root: write ONE node's identity into a restored golden image (or --fresh --hostname H)
 #
-#   GEN     a generation: /media/max/obbackup/openbeast-backup/spark-3dc6/latest,
+#   GEN     a generation: /media/max/obbackup/openbeast-backup/spark-aaaa/latest,
 #           or the same path on the head over ssh: max@10.100.216.1:/media/...
 #   --fleet FILE  default scripts/backends/fleet.env.example: the pair
 #   --skip-weights  --skip-rank-caches  --skip-images  --force-volumes  --yes

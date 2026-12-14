@@ -184,8 +184,8 @@ tailnet-only, on `:8447`:
 ```bash
 tailscale serve --bg --https=8447 http://127.0.0.1:3002   # once; persists
 # then, from any tailnet device:
-#   https://spark-1.tail4109f9.ts.net:8447   (the Spark pair: spark-1 + spark-2)
-#   https://beast.tail4109f9.ts.net:8447     (the RTX 5090 rig, one node)
+#   https://spark-1.example.ts.net:8447   (the Spark pair: spark-1 + spark-2)
+#   https://beast.example.ts.net:8447     (the RTX 5090 rig, one node)
 ```
 
 (`--publish-ntfy` also uses `:8447`; a host that runs ntfy mounts the

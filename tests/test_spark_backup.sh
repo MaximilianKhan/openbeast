@@ -127,7 +127,7 @@ chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH"
 export DOCKER="$T/bin/docker" FINDMNT="$T/bin/findmnt" LSBLK="$T/bin/lsblk" ZSTD="$T/bin/zstd" \
        NVIDIA_SMI="$T/bin/nvidia-smi" IBDEV2NETDEV="$T/bin/ibdev2netdev" SYSTEMCTL="$T/bin/systemctl" \
-       RSYNC="$T/bin/rsync" UNAME_M=aarch64 SPARK_BACKUP_HOSTNAME=spark-3dc6 SPARK_BACKUP_USER=max \
+       RSYNC="$T/bin/rsync" UNAME_M=aarch64 SPARK_BACKUP_HOSTNAME=spark-aaaa SPARK_BACKUP_USER=max \
        SPARK_BACKUP_UID=1000 SPARK_BACKUP_GID=1000 SPARK_BACKUP_HELPER_IMAGE=alpine:latest \
        MOKUTIL="$T/bin/mokutil" FWUPDMGR=/nonexistent/fwupdmgr SSH_KEYGEN="$T/bin/ssh-keygen" \
        SPARK_PREPARE_LOCAL="$T/bin/prepare-local"
@@ -287,13 +287,13 @@ fi
 mkroot() {
   rm -rf "$1"; mkdir -p "$1/etc/ssh" "$1/etc/netplan" "$1/var/lib/tailscale" "$1/var/lib/systemd" "$1/var/lib/dbus" "$1/home"
   echo 'PRETTY_NAME="Ubuntu 24.04.5 LTS"' > "$1/etc/os-release"; cp "$T/dgx-release" "$1/etc/dgx-release"
-  printf '127.0.0.1\tlocalhost\n127.0.1.1\tspark-9f26\n' > "$1/etc/hosts"; echo spark-9f26 > "$1/etc/hostname"
+  printf '127.0.0.1\tlocalhost\n127.0.1.1\tspark-bbbb\n' > "$1/etc/hosts"; echo spark-bbbb > "$1/etc/hostname"
   echo "SOURCE-key" > "$1/etc/ssh/ssh_host_ed25519_key"; echo "SOURCE-ts" > "$1/var/lib/tailscale/tailscaled.state"
   echo "SOURCE-netplan" > "$1/etc/netplan/99-nvidia-sync-cluster.yaml"; echo seed > "$1/var/lib/systemd/random-seed"
 }
 TG="$T/target"; mkroot "$TG"
 B="$T/bundle-src"; mkdir -p "$B/etc/ssh" "$B/var/lib/tailscale" "$B/etc/netplan"
-echo 0123456789abcdef0123456789abcdef > "$B/etc/machine-id"; echo spark-3dc6 > "$B/etc/hostname"
+echo 0123456789abcdef0123456789abcdef > "$B/etc/machine-id"; echo spark-aaaa > "$B/etc/hostname"
 printf 'DGX_SERIAL_NUMBER="1111"\n' > "$B/etc/dgx-release"
 echo "OWN-key" > "$B/etc/ssh/ssh_host_ed25519_key"; echo "OWN-pub" > "$B/etc/ssh/ssh_host_ed25519_key.pub"
 echo "OWN-ts" > "$B/var/lib/tailscale/tailscaled.state"; echo "OWN-netplan" > "$B/etc/netplan/99-nvidia-sync-cluster.yaml"
@@ -301,7 +301,7 @@ echo "OWN-ts" > "$B/var/lib/tailscale/tailscaled.state"; echo "OWN-netplan" > "$
 out="$(bash "$SR" identity --target / --bundle "$T/spark-1.tar" --apply 2>&1)"; rc=$?
 check "identity: --target / is refused (never the running system)" bash -c "test $rc -ne 0 && grep -q 'never touches the running system' <<< \"\$1\"" _ "$out"
 out="$(bash "$SR" identity --target "$TG" --bundle "$T/spark-1.tar" 2>&1)"; rc=$?
-check "identity dry: exit 0, writes nothing" bash -c "test $rc -eq 0 && grep -q 'DRY RUN' <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-9f26" _ "$out"
+check "identity dry: exit 0, writes nothing" bash -c "test $rc -eq 0 && grep -q 'DRY RUN' <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/spark-1.tar" --apply 2>&1)"; rc=$?
 check "identity --bundle: exit 0 ($rc)" test "$rc" -eq 0
 [[ $rc -eq 0 ]] || echo "$out" | tail -5
@@ -309,21 +309,21 @@ check "identity --bundle: the node's own machine-id, host keys, Tailscale state 
   test \"\$(cat '$TG/etc/machine-id')\" = 0123456789abcdef0123456789abcdef && test \"\$(cat '$TG/etc/ssh/ssh_host_ed25519_key')\" = OWN-key &&
   test \"\$(cat '$TG/var/lib/tailscale/tailscaled.state')\" = OWN-ts && test \"\$(cat '$TG/etc/netplan/99-nvidia-sync-cluster.yaml')\" = OWN-netplan"
 check "identity --bundle: host name, hosts line and serial are the node's" bash -c "
-  test \"\$(cat '$TG/etc/hostname')\" = spark-3dc6 && grep -qx \$'127.0.1.1\tspark-3dc6' '$TG/etc/hosts' && grep -qx 'DGX_SERIAL_NUMBER=\"1111\"' '$TG/etc/dgx-release' && grep -qx 'DGX_OTA_VERSION=\"7.6.0\"' '$TG/etc/dgx-release'"
+  test \"\$(cat '$TG/etc/hostname')\" = spark-aaaa && grep -qx \$'127.0.1.1\tspark-aaaa' '$TG/etc/hosts' && grep -qx 'DGX_SERIAL_NUMBER=\"1111\"' '$TG/etc/dgx-release' && grep -qx 'DGX_OTA_VERSION=\"7.6.0\"' '$TG/etc/dgx-release'"
 check "identity --bundle: derived state removed, dbus machine-id linked" test ! -e "$TG/var/lib/systemd/random-seed" -a -L "$TG/var/lib/dbus/machine-id"
 cp "$T/spark-1.tar" "$T/evil.tar"; (cd "$T" && mkdir -p evil/etc && echo x > evil/etc/shadow && COPYFILE_DISABLE=1 tar -rf "$T/evil.tar" -C evil etc/shadow)
 mkroot "$TG"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/evil.tar" --apply 2>&1)"; rc=$?
-check "identity: a bundle member that is not an identity file is refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'etc/shadow' is not an identity file\" <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-9f26" _ "$out"
+check "identity: a bundle member that is not an identity file is refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'etc/shadow' is not an identity file\" <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --apply 2>&1)"; rc=$?
 check "identity --fresh without --hostname is refused" test "$rc" -ne 0
-out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-ab12 --serial 2222 --apply 2>&1)"; rc=$?
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --serial 2222 --apply 2>&1)"; rc=$?
 check "identity --fresh: exit 0 ($rc)" test "$rc" -eq 0
 check "identity --fresh: a new random machine-id and new host keys" bash -c "
   grep -qE '^[0-9a-f]{32}$' '$TG/etc/machine-id' && test \"\$(cat '$TG/etc/machine-id')\" != 0123456789abcdef0123456789abcdef && test \"\$(cat '$TG/etc/ssh/ssh_host_ed25519_key')\" = NEW-ed25519"
 check "identity --fresh: no Tailscale state and no fabric netplan from the source node" bash -c "test -d '$TG/var/lib/tailscale' && test -z \"\$(ls -A '$TG/var/lib/tailscale')\" && test ! -e '$TG/etc/netplan/99-nvidia-sync-cluster.yaml'"
-check "identity --fresh: host name and serial from the flags" bash -c "test \"\$(cat '$TG/etc/hostname')\" = spark-ab12 && grep -qx 'DGX_SERIAL_NUMBER=\"2222\"' '$TG/etc/dgx-release'"
-out="$(bash "$SR" identity --target "$TG" --fresh --hostname spark-ab12 --apply 2>&1)"; rc=$?
+check "identity --fresh: host name and serial from the flags" bash -c "test \"\$(cat '$TG/etc/hostname')\" = spark-cccc && grep -qx 'DGX_SERIAL_NUMBER=\"2222\"' '$TG/etc/dgx-release'"
+out="$(bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --apply 2>&1)"; rc=$?
 if [[ $(id -u) -ne 0 ]]; then check "identity --apply as a normal user is refused (root's files)" bash -c "test $rc -ne 0 && grep -q 'as root' <<< \"\$1\"" _ "$out"; fi
 
 if [[ -z "$REAL_RSYNC" ]]; then
@@ -334,11 +334,11 @@ fi
 
 # ── run --apply: generation 1 ────────────────────────────────────────────────
 out="$(SPARK_BACKUP_NOW=20261118T000000Z bash "$SB" run --to "$T/drive" --apply 2>&1)"; rc=$?
-G1="$T/drive/openbeast-backup/spark-3dc6/20261118T000000Z"
+G1="$T/drive/openbeast-backup/spark-aaaa/20261118T000000Z"
 check "run: exit 0 ($rc)" test "$rc" -eq 0
 [[ $rc -eq 0 ]] || echo "$out" | tail -20
 check "run: the generation exists, no .partial left" test -f "$G1/BACKUP.json" -a ! -e "$G1.partial"
-check "run: latest points at it" test "$(readlink "$T/drive/openbeast-backup/spark-3dc6/latest")" = 20261118T000000Z
+check "run: latest points at it" test "$(readlink "$T/drive/openbeast-backup/spark-aaaa/latest")" = 20261118T000000Z
 inode() { python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$1"; }
 check "run: Documents/ and the HF caches stay ONE file (hard links kept)" test \
   "$(inode "$G1/home/Documents/Pack/model-00001.safetensors")" = "$(inode "$G1/home/.cache/huggingface/hub/models--g/blobs/abc")" -a \
@@ -386,14 +386,14 @@ check "verify --against-live: a file changed on the live node is reported" grep 
 
 # ── generation 2: incremental ────────────────────────────────────────────────
 out="$(SPARK_BACKUP_NOW=20261119T000000Z bash "$SB" run --to "$T/drive" --apply 2>&1)"; rc=$?
-G2="$T/drive/openbeast-backup/spark-3dc6/20261119T000000Z"
+G2="$T/drive/openbeast-backup/spark-aaaa/20261119T000000Z"
 check "run 2: exit 0" test "$rc" -eq 0
 check "run 2: an unchanged shard is a hard link of generation 1's" test "$(inode "$G1/home/Documents/Pack/model-00001.safetensors")" = "$(inode "$G2/home/Documents/Pack/model-00001.safetensors")"
 check "run 2: an unchanged image is linked, not saved again" test "$(inode "$G1/docker/tensorfold-dsv41_exl3-tp2-test.tar.zst")" = "$(inode "$G2/docker/tensorfold-dsv41_exl3-tp2-test.tar.zst")"
 check "run 2: the changed file is a new copy" test "$(cat "$G2/home/.bashrc")" = changed
 # a worker's own backup: config only (the head's backup holds the weights)
-out="$(SPARK_BACKUP_HOSTNAME=spark-9f26 SPARK_BACKUP_NOW=20261119T010000Z bash "$SB" run --to "$T/drive" --config-only --apply 2>&1)"; rc=$?
-GW="$T/drive/openbeast-backup/spark-9f26/20261119T010000Z"
+out="$(SPARK_BACKUP_HOSTNAME=spark-bbbb SPARK_BACKUP_NOW=20261119T010000Z bash "$SB" run --to "$T/drive" --config-only --apply 2>&1)"; rc=$?
+GW="$T/drive/openbeast-backup/spark-bbbb/20261119T010000Z"
 check "run --config-only: exit 0, checkout and secrets in" test "$rc" -eq 0 -a -f "$GW/home/openbeast/README.md" -a -f "$GW/home/.config/openbeast/tensorfold-api-key"
 check "run --config-only: no weights, rank files or images" test ! -e "$GW/home/Documents" -a ! -e "$GW/home/openbeast-models/deepseek-hf/worker-rank-cache-04c13f12" -a "$(cat "$GW/docker/images.json")" = "[]"
 out="$(bash "$SB" list "$T/drive")"
@@ -404,7 +404,7 @@ export FD_FRESH=1 SPARK_RESTORE_HOME_CHECK=0
 : > "$FD_STATE/loaded"; : > "$FD_STATE/docker.log"
 printf 'FLEET_NAME=spark-hydra\nFLEET_USER=max\nNODE_0=spark-1 head 10.100.216.1,10.100.217.1\nNODE_1=spark-2 worker 10.100.216.2,10.100.217.2\n' > "$T/fleet2.env"
 W="$T/home-w"; mkdir -p "$W/.ssh"; printf 'Host spark-1\n  ### CreatedBy: NVIDIA Sync\n  Hostname 10.100.216.1\n' > "$W/.ssh/config"
-LATEST="$T/drive/openbeast-backup/spark-3dc6/latest"
+LATEST="$T/drive/openbeast-backup/spark-aaaa/latest"
 out="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --fleet "$T/fleet2.env" --index 1 2>&1)"; rc=$?
 check "restore dry: exit 0" test "$rc" -eq 0
 check "restore dry: writes nothing" test ! -e "$W/openbeast"
@@ -494,7 +494,7 @@ check "restore pair head: GLM's local.sh WORKER is rewritten to the new worker (
 check "restore pair head: the rest of GLM's local.sh is kept" grep -qx "ABLIT=1" "$HP/openbeast-recipes/glm53/scripts/local.sh"
 check "restore pair head: DeepSeek's local.sh gets the new peer too" grep -qx "WORKER=spark-6" "$HP/openbeast-recipes/deepseek-prep/runtime/scripts/local.sh"
 # a generation whose head booted DeepSeek: the restore enables DeepSeek's unit, not GLM's
-GD="$T/drive/openbeast-backup/spark-3dc6/20261120T000000Z"; cp -R "$(cd "$LATEST" && pwd -P)" "$GD"
+GD="$T/drive/openbeast-backup/spark-aaaa/20261120T000000Z"; cp -R "$(cd "$LATEST" && pwd -P)" "$GD"
 python3 - "$GD/BACKUP.json" <<'P'
 import json, sys
 m = json.load(open(sys.argv[1])); m["enabled_user_units"] = ["deepseek-v41-inference.service", "openbeast.service"]

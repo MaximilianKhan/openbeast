@@ -95,7 +95,7 @@ Token counts may be written `16384`, `16k` or `16,384`.
 What `show` prints on the Spark pair with nothing overridden:
 
 ```
-Reply and reasoning limits on spark-3dc6
+Reply and reasoning limits on spark-aaaa
   reply cap, none sent         8,192 tokens per model call   (openbeast.conf / profile)
   thinking default             on   (openbeast.conf)
   this host's own agents       8,192 tokens per turn (AGENT_MAX_TOKENS, profile deepseek-best)

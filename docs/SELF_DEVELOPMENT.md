@@ -179,7 +179,7 @@ not ([5](#5-git-discipline)).
 | Client | Where tools run | Model | Best for |
 |---|---|---|---|
 | **`./agent.sh` on spark-1** (measured) | spark-1, in `-w <clone>` | The active Spark model on `127.0.0.1:8000`, read from the **live** checkout's `openbeast.conf` | unattended tasks with a clear end state; works with the internet off, since only the LAN or tailnet ssh is needed to start it |
-| **opencode on the Mac, client mode** (measured as the daily setup) | the Mac, in the clone | The active Spark model through beast-gate `https://spark-1.tail4109f9.ts.net:8443/v1` with the Mac's device key | interactive work; `skill()`, `language_reference`, `platform_docs` and the other MCP tools are all there |
+| **opencode on the Mac, client mode** (measured as the daily setup) | the Mac, in the clone | The active Spark model through beast-gate `https://spark-1.example.ts.net:8443/v1` with the Mac's device key | interactive work; `skill()`, `language_reference`, `platform_docs` and the other MCP tools are all there |
 | **`start_agent` from a WebUI or opencode chat** | where that MCP server runs | the configured `OPENBEAST_AGENT_INFERENCE_URL` | delegating a long sub-task while you keep talking |
 | **opencode on spark-1 / spark-2** (verified 2026-11-18) | the Spark, in the clone | the pair's model at `127.0.0.1:8000` (spark-2 through an ssh tunnel to spark-1), provider `spark-hydra-local` | interactive work on the box itself, with the network off. **No OpenBeast MCP tools yet** ([below](#opencode-on-the-sparks)) |
 
@@ -192,7 +192,7 @@ default `http://localhost:8080/v1`, where nothing serves on a Spark. The live
 happens in `-w`:
 
 ```bash
-ssh spark-1.tail4109f9.ts.net
+ssh spark-1.example.ts.net
 cd ~/openbeast && ./agent.sh -w ~/ob-work --max-iter 40 \
   --log-file ~/agent-logs/$(date +%Y%m%d-%H%M)-topic.jsonl "<task>"
 ```
@@ -423,8 +423,8 @@ host: it runs no OpenBeast services and had ~11 GiB available, against spark-1's
 ~9.7.
 
 ```bash
-ssh spark-2.tail4109f9.ts.net 'git clone -q -b <branch> max@10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
-ssh spark-2.tail4109f9.ts.net 'rm -rf ~/ob-test'          # clean up
+ssh spark-2.example.ts.net 'git clone -q -b <branch> max@10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
+ssh spark-2.example.ts.net 'rm -rf ~/ob-test'          # clean up
 ```
 
 Clone the branch under test from the hub ([11](#11-developing-with-github-unreachable)),
@@ -654,8 +654,8 @@ full pytest run. Shell suites go on a Spark.
 the real system without changing it:
 
 ```bash
-ssh spark-1.tail4109f9.ts.net '~/openbeast/scripts/healthcheck.sh | tail -4'
-ssh spark-1.tail4109f9.ts.net 'cd ~/ob-work && scripts/backends/spark-guard.sh --render | head'   # the CLONE's script, render only
+ssh spark-1.example.ts.net '~/openbeast/scripts/healthcheck.sh | tail -4'
+ssh spark-1.example.ts.net 'cd ~/ob-work && scripts/backends/spark-guard.sh --render | head'   # the CLONE's script, render only
 ```
 
 **6. Write the commit body as WHY.** For example: "the in-house list gained
@@ -1193,8 +1193,8 @@ How each machine reaches the hub:
 |---|---|---|
 | spark-1 | `~/git/openbeast.git` | local disk |
 | spark-2 | `max@10.100.216.1:git/openbeast.git` | ssh over the fabric. spark-2 → spark-1 ssh works with the existing keys |
-| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-3dc6.local`); after a reboot, if mDNS fails, `ssh://max@192.168.40.153/~/git/openbeast.git` |
-| Mac, away | `spark-1.tail4109f9.ts.net:git/openbeast.git` | ssh over the tailnet ([SPARK_HYDRA.md F1](SPARK_HYDRA.md#f1-ssh-from-the-mac)) |
+| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-aaaa.local`); after a reboot, if mDNS fails, `ssh://max@192.168.40.153/~/git/openbeast.git` |
+| Mac, away | `spark-1.example.ts.net:git/openbeast.git` | ssh over the tailnet ([SPARK_HYDRA.md F1](SPARK_HYDRA.md#f1-ssh-from-the-mac)) |
 
 None of these paths needs the internet. The LAN and the fabric are enough;
 the tailnet keeps working for existing direct connections

@@ -36,7 +36,7 @@ def _glm():
 def test_glm_entry_is_remote_with_slots_and_a_key_env():
     m = _glm()
     assert B.is_remote(m) and "serve" not in m
-    assert m["base_url"] == "https://spark-1.tail4109f9.ts.net:8443/v1"
+    assert m["base_url"] == "https://spark-1.example.ts.net:8443/v1"
     assert m["slots"] == 4 and m["api_key_env"] and m["reasoning_budget"] == "0"
     assert not any(B.is_remote(x) for x in B.MODELS if x["slug"] != "glm-5.3-flash")
 

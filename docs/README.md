@@ -212,7 +212,7 @@ something is the way it is, not for current state.
 | [INSTINCT_RESEARCH-2026-09-30.md](reviews/INSTINCT_RESEARCH-2026-09-30.md) | beast-instinct research: decision models and scoring |
 | [DEEPSEEK_HARNESS-2026-10-09.md](reviews/DEEPSEEK_HARNESS-2026-10-09.md) | deepseek-ai's agent harness, evaluated: not integrated, ideas listed |
 | [HARNESS_PRIOR_ART-2026-11-16.md](reviews/HARNESS_PRIOR_ART-2026-11-16.md) | How Factory's Droid lifts many models through its harness |
-| [TTFT-rig-vs-spark-2026-11-16.md](reviews/TTFT-rig-vs-spark-2026-11-16.md) | Time to first token: the 5090 rig against the Spark pair |
+| [TTFT-rig-vs-spark-dddd-11-16.md](reviews/TTFT-rig-vs-spark-dddd-11-16.md) | Time to first token: the 5090 rig against the Spark pair |
 | [WEIGHT_STREAMING_0XSERO-2026-11-17.md](reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md) | 0xSero's weight streaming, revisited for the 5090: what to trial |
 | [HY4_FLASH_ENGINES-2026-11-19.md](reviews/HY4_FLASH_ENGINES-2026-11-19.md) | Hy4-flash on two DGX Sparks: which engines can serve it (read-only research; the two-Spark path was staged the same day) |
 | [OWN_RECIPES_INVESTIGATION-2026-11-22.md](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) | Investigation: can OpenBeast build and apply its own EXL3 serving recipes, for the Spark pair and for other Spark counts |

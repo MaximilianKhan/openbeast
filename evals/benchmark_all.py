@@ -157,7 +157,7 @@ MODELS = [
     # toolchains (evals/profile.py preflight checks them).
     {"slug": "glm-5.3-flash",
      "name": "GLM-5.3-Flash",
-     "base_url": "https://spark-1.tail4109f9.ts.net:8443/v1",
+     "base_url": "https://spark-1.example.ts.net:8443/v1",
      "api_key_env": "OPENBEAST_SPARK_API_KEY",
      "slots": 4,
      "engine": "tensorfold",

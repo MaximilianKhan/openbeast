@@ -15,7 +15,7 @@ a = sys.argv[1:]
 label = a[0]
 def opt(n, d=None):
     return a[a.index(n) + 1] if n in a else d
-URL = opt("--url", "https://spark-1.tail4109f9.ts.net:8443").rstrip("/")
+URL = opt("--url", "https://spark-1.example.ts.net:8443").rstrip("/")
 KEY = open(os.path.expanduser(opt("--key-file", "~/.config/openbeast/spark-hydra-gate.key"))).read().strip()
 OUT = opt("--out", "/tmp/dsopt/serve.jsonl")
 ONLY = set(opt("--only", "a,b,c,d").split(","))

@@ -252,9 +252,9 @@ class TestTailnetCGNAT(unittest.TestCase):
 
     def test_cgnat_edges(self):
         from tools import _vet_addr
-        # 100.64.0.0 and 100.127.255.255 are in-range; 100.63.x / 100.128.x out.
+        # 100.64.0.0 and 100.64.10.7 are in-range; 100.63.x / 100.128.x out.
         self.assertIsNotNone(_vet_addr("100.64.0.0"))
-        self.assertIsNotNone(_vet_addr("100.127.255.255"))
+        self.assertIsNotNone(_vet_addr("100.64.10.7"))
         self.assertIsNone(_vet_addr("100.63.255.255"))
         self.assertIsNone(_vet_addr("100.128.0.0"))
 

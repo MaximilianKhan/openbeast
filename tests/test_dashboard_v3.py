@@ -532,8 +532,8 @@ def test_v3_routes_are_host_pinned_and_get_only(monkeypatch, path):
     live = Live(d)
     try:
         assert live.req("GET", path, "evil.example:3002")[0] == 400
-        assert live.req("GET", path, "attacker.spark-1.tail4109f9.ts.net.evil.com")[0] == 400
-        assert live.req("GET", path, "spark-1.tail4109f9.ts.net:8447")[0] == 200
+        assert live.req("GET", path, "attacker.spark-1.example.ts.net.evil.com")[0] == 400
+        assert live.req("GET", path, "spark-1.example.ts.net:8447")[0] == 200
         for m in ("POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRACE"):
             st, hdr, _ = live.req(m, path)
             assert st == 405 and hdr.get("Allow") == "GET", m

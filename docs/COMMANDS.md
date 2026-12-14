@@ -77,7 +77,7 @@ scripts/client-e2e.sh                    # end-to-end check of client mode again
 
 ```bash
 cd <project> && opencode                 # pick an openbeast-rig/<model> (the active rig) or openbeast-<rig>/<model>
-curl -fsS https://spark-1.tail4109f9.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
+curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
 ```
 
 After the pair switches models (`beastglm` / `beastds`), a client without
@@ -88,7 +88,7 @@ Raw API through beast-gate (the device key lives in a 0600 file; it is never
 put on argv by the scripts, and the `$(cat …)` here keeps it out of history):
 
 ```bash
-curl -s https://spark-1.tail4109f9.ts.net:8443/v1/chat/completions \
+curl -s https://spark-1.example.ts.net:8443/v1/chat/completions \
   -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" \
   -H 'Content-Type: application/json' \
   -d '{"model": "DeepSeek-V4.1-Flash-1017", "messages": [{"role": "user", "content": "hello"}]}'   # or GLM-5.3-Flash-EXL3 when GLM (the alternative) is selected
@@ -118,14 +118,14 @@ free -m | sed -n 2p                                     # unified memory: watch 
 ```
 
 The status dashboard, read-only, from any tailnet device:
-`https://spark-1.tail4109f9.ts.net:8447` (spark-1 and spark-2). The home
+`https://spark-1.example.ts.net:8447` (spark-1 and spark-2). The home
 page is the verdict, model, tok/s, requests, KV, latency, one power figure,
 gate, services, alerts and a tile per node; each opens a page:
 `#/serving`, `#/nodes/spark-2`, `#/power` (GPU rail per Spark, the pair's
 total, 1 min-24 h averages, trend, chart), `#/gate`, `#/services`,
 `#/tools`, `#/events`, `#/history` (deep links work, e.g.
-`https://spark-1.tail4109f9.ts.net:8447/#/nodes/spark-2`).
-The rig's is `https://beast.tail4109f9.ts.net:8447` (its power: board +
+`https://spark-1.example.ts.net:8447/#/nodes/spark-2`).
+The rig's is `https://beast.example.ts.net:8447` (its power: board +
 CPU package). Its JSON:
 
 ```bash
@@ -535,10 +535,10 @@ take the GPU lease on the rig (`scripts/gpu-lease.sh status`).
 ./scripts/eval-host-container.sh save FILE.tar.gz         # offline: the image + .sha256 (load FILE on the offline box)
 python3 evals/run_eval.py --list                          # every task file
 python3 evals/run_eval.py --base-url http://127.0.0.1:8000/v1 --tasks 163,190 --no-cache   # a smoke run, no board
-python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \
+python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \
     --api-key-env SPARK_KEY --slots 4 --jobs 4 --budget-h 4 --plan-only           # the plan, nothing run
 python3 evals/campaign.py run --campaign v5-thinking-first --model-name "<Model>" \
-    --base-url https://spark-1.tail4109f9.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+    --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
     --jobs 4 --slots 4 --dry-run                                                   # every arm's command and ETA
 python3 evals/campaign.py status --campaign v5-thinking-first --model-name "<Model>"   # arm table
 python3 evals/scoring.py --show                           # the leaderboard

@@ -14,7 +14,7 @@ into a recommended daily config by written decision rules. `v5-harness` (the
   python3 evals/campaign.py run --model deepseek-v4.1-flash --jobs 4 --dry-run   # commands + ETA per arm
   python3 evals/campaign.py run --campaign v5-thinking-first \\
       --model-name "DeepSeek-v4.1-Flash" \\
-      --base-url https://spark-1.tail4109f9.ts.net:8443/v1 \\
+      --base-url https://spark-1.example.ts.net:8443/v1 \\
       --api-key-env OPENBEAST_SPARK_API_KEY --jobs 4 --slots 4 \\
       --baseline L0=evals/results/eval-deepseek-v4-1-flash-L0-<ts>.json
 
