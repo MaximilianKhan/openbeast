@@ -828,8 +828,8 @@ best-your-card-can-hold config on day one) and gives you a clear ladder to grow
 
 ## Models
 
-Twenty-three models ship pre-configured, every one measured for VRAM and context
-on the reference 5090 — dense 27B, fast 35B-A3B MoE, uncensored fine-tunes,
+Twenty-five model profiles ship pre-configured, each measured for VRAM and context
+on the reference 5090 (all but the opt-in GLM-5.3-Flash big mode) — dense 27B, fast 35B-A3B MoE, uncensored fine-tunes,
 Blackwell NVFP4, community MTP builds, and a **177B Qwen3.8-Flash-Next MoE**
 that runs with its experts in system RAM. The RTX 5090's default is SC117's abliterated **Inkling 2 Mini** on Basalt
 (since 2026-11-25, [docs/MODELS.md](docs/MODELS.md)). The llama.cpp default, and the card's fallback, is **Qwen3.8 27B
