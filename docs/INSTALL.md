@@ -613,10 +613,15 @@ No other manual config needed — the mounted file handles the rest.
 
 ## 5. Start the stack
 
-**On an RTX 5090 the default model is Inkling 2 Mini with SC117's
-abliteration, on Basalt** since 2026-11-25 (the stock pack from 2026-11-24, now the rollback): a second step after this one, [below](#rtx-5090-the-default-model-inkling-2-mini-sc117-abliterated-on-basalt).
-`./start.sh` with an unset conf always serves llama.cpp, so a fresh box has
-a working model before Basalt is built.
+**On an RTX 5090 the default model is Qwen4-35B-A3B abliterated
+(OrcaRouter's Mix-33G GGUF) on llama.cpp at 262,144 context** since
+2026-12-14: a second step after this one, [below](#rtx-5090-the-default-model-qwen4-35b-a3b-abliterated-mix-33g-on-llamacpp).
+Inkling 2 Mini with SC117's abliteration on Basalt, the default from
+2026-11-25 to 2026-12-14, is the rollback and the speed profile
+([further below](#rtx-5090-the-rollback-and-speed-profile-inkling-2-mini-sc117-abliterated-on-basalt)).
+`./start.sh` with an unset conf always serves the llama.cpp default of the
+next paragraph, so a fresh box has a working model before the 33 GB Qwen4
+weight is fetched.
 
 The llama.cpp default model (the RTX 5090's fallback) is **Qwen3.8 27B Uncensored MTP Q5_K_M** (JonathanColetti
 abliteration) — 140 tok/s at the full native 262K context, the fastest
@@ -684,10 +689,85 @@ To stop everything:
 ./stop.sh
 ```
 
-### RTX 5090: the default model, Inkling 2 Mini (SC117 abliterated) on Basalt
+### RTX 5090: the default model, Qwen4-35B-A3B abliterated (Mix-33G) on llama.cpp
 
-The RTX 5090's shipped default since 2026-11-25 (Max;
+The RTX 5090's shipped default since 2026-12-14 (Max;
+[DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default))
+is Qwen4-35B-A3B abliterated in OrcaRouter's Mix-33G GGUF
+(`orcarouter/Qwen4-35B-A3B-abliterated-GGUF` @ `b2a21ecd`, file
+`Qwen4-35B-A3B-abliterated-Mix-33G.gguf`, 33.1 GB, sha256 `3f21677a…8811`,
+pinned in `scripts/weights.registry`), served by llama.cpp at the repo's pin
+(v1.1.1, `scripts/llama.cpp.ref`; the build §3 made) through
+[`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`](../scripts/serve-qwen4-35b-a3b-abl-mix33g.sh)
+with `AGENT_PROFILE=qwen4-best`: the serve flags and agent setup of board
+row `Q4-T2-H11` (54/71, SCORE 78.0, harness 11, single seed). One stream,
+262,144 context, the in-file MTP head at 2 draft tokens, 290 tok/s decode
+measured on the reference card. Any other GPU keeps the llama.cpp default
+above. There is nothing to build: no container, no second engine.
+
+**Read before switching: the card.** The measured peak of this launch is
+29,560 MiB of the 5090's 32 GB, and the rule for the reference card is never
+past 30 GB. That is about 440 MiB of margin, and it was not soaked (the
+owner waived the soak, DECISIONS-2026-12-14). Serve it with nothing else on
+the card: no ComfyUI, no second model, no bench. The n-gram embedding table
+(11.5 GB of the file) is left on disk and read by row (`--load-mode mmap
+--lazy-mode on -ot per_layer_token_embd=CPU`), so about 21.6 GB of weights
+go on the card and the rest of the peak is the 262,144-token KV cache and
+the MTP draft. If you want headroom or
+speed more than this model, use the Inkling profile below (peak 24,336 MiB,
+about 420 to 460 tok/s).
+
+**Connected rig:**
+
+```bash
+./scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf   # 33.1 GB into WEIGHTS_DIR; size and sha256 checked against scripts/weights.registry
+./scripts/engine.sh use default --dry-run     # on a 5090: llama, SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
+./scripts/engine.sh use default               # writes openbeast.conf (backup kept), restarts a running stack
+# then one line in openbeast.conf, and a restart:
+#   AGENT_PROFILE=qwen4-best
+./stop.sh && ./start.sh -d
+curl -s http://localhost:8080/v1/models       # lists qwen4-35b-a3b-abliterated-mix-33g (with the key, if LLAMA_API_KEY is set)
+nvidia-smi --query-gpu=memory.used --format=csv   # after a long reply: stay under 30,000 MiB
+```
+
+`use default` refuses while the weight is not in `WEIGHTS_DIR` (the restart
+would bring the stack back with no model); `--force` overrides. It writes
+`SERVE_SCRIPT` even over a conf that names another serve script, and removes
+Basalt's keys (`INFERENCE_URL`, `INFERENCE_MANAGED`, `INFERENCE_MODEL`,
+`INFERENCE_SLOTS`, `ENGINE_PROFILE`) from a conf that had them. It does not
+touch `AGENT_PROFILE`; it prints the line to set. `./start.sh
+serve-qwen4-35b-a3b-abl-mix33g.sh` serves the model once without changing
+the conf. `use llama` (not `default`) keeps whatever `SERVE_SCRIPT` the conf
+names.
+
+**Closed rig (offline)**, per [the offline rule](#9-offline--air-gapped-install):
+
+```bash
+# on a connected machine with this checkout: one file, verified against the Hub's hash
+./scripts/weights-download.sh https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF /media/usb/qwen4 \
+  --include 'Qwen4-35B-A3B-abliterated-Mix-33G.gguf'
+# on the rig
+cp /media/usb/qwen4/Qwen4-35B-A3B-abliterated-Mix-33G.gguf "$WEIGHTS_DIR"/
+./scripts/verify-weights.sh --file Qwen4-35B-A3B-abliterated-Mix-33G.gguf   # sha256 3f21677a… against scripts/weights.registry
+./scripts/engine.sh use default        # then AGENT_PROFILE=qwen4-best, ./stop.sh && ./start.sh -d, as above
+```
+
+What the serve script passes, how that differs from the measured launch
+(`serve.sh` adds `--kv-unified`, `--metrics` and a host-RAM prompt cache;
+the KV type is named f16, as measured) and why there is no
+`--reasoning-budget` in it: the script's header. The model's results and the
+other Qwen4 builds that were measured:
+[V5_QWEN4_RTX5090-2026-12-06.md](reports/V5_QWEN4_RTX5090-2026-12-06.md).
+
+<a id="rtx-5090-the-default-model-inkling-2-mini-sc117-abliterated-on-basalt"></a>
+
+### RTX 5090: the rollback and speed profile, Inkling 2 Mini (SC117 abliterated) on Basalt
+
+The RTX 5090's shipped default from 2026-11-25 (Max;
 [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default))
+to 2026-12-14, and since then its rollback and its speed profile (about 420
+to 460 tok/s at one stream against Qwen4's 290, and a card peak of 24,336
+MiB against 29,560),
 is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, sha256 `6eaa50d3…9b`,
 19.6 GB), served by Basalt v0.5.7 (`400b411c`) through
@@ -699,14 +779,14 @@ patch (`scripts/engines/patches/`, DECISIONS-2026-11-24 §11), which that row
 ran without ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). From
 2026-11-24 to 2026-11-25 the default was Basalt's stock pack (profile
 `inkling2-mini-stock`, `jesdga/Inkling-2-Mini-Basalt` @ `c2afac3a`, sha256
-`28ec7072…1b99`): still a profile, the rollback below. Any other GPU keeps
+`28ec7072…1b99`): still a profile, the rollback before it, below. Any other GPU keeps
 llama.cpp. What you need beyond §1-§5: the NVIDIA Container Toolkit
 ([above](#gpu-in-docker-the-nvidia-container-toolkit); Basalt runs in a
 container with `--gpus`), ~60 GB of free disk while the pack is built (the
 release, a patched copy of it and the pack; ~20 GB after) and ~4 GB for the
 env image.
 
-**The default pack is built, not downloaded.** No Hub repo has it: it is
+**Basalt's default pack is built, not downloaded.** No Hub repo has it: it is
 Thinking Machines' release with SC117's 20 edited attention-output matrices
 written in (read as bytes from SC117's Strata pack), converted by Basalt's own
 converter. [`scripts/engines/inkling-sc117-pack.sh`](../scripts/engines/inkling-sc117-pack.sh)
@@ -722,7 +802,7 @@ network):
 
 ```bash
 ./scripts/engine.sh install basalt                          # source @ 400b411c, env image, offline compile; pins ENGINE_PIN_BASALT
-# the three inputs of the default pack (about 59 GB of downloads; keep them for a rebuild or delete them after)
+# the three inputs of the SC117 pack (about 59 GB of downloads; keep them for a rebuild or delete them after)
 hf download thinkingmachines/Inkling-2-Mini --revision b85c3cfa615fc413cc9af3379f491b963f3b586a --local-dir /data/ink/release
 hf download strata-engine/Inkling-2-Mini-Strata Inkling-2-Mini-SQ-20.strata \
   --revision 04996a1e2c45009b6a04f2af126cb6bdb2ba3587 --local-dir /data/ink/strata-official
@@ -732,17 +812,19 @@ hf download SC117/Inkling-2-Mini-abliterated-Strata Inkling-2-Mini-SQ-20-abliter
 ./scripts/engines/inkling-sc117-pack.sh /data/ink/release /data/ink/strata-official/Inkling-2-Mini-SQ-20.strata \
   /data/ink/sc117/Inkling-2-Mini-SQ-20-abliterated.strata BASALT_TREE /data/ink/work "$WEIGHTS_DIR"
 ./scripts/verify-weights.sh --file Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt   # sha256 6eaa50d3… against scripts/weights.registry
-./scripts/engine.sh use default --dry-run                   # on a 5090: basalt, profile inkling2-mini-sc117, loopback :8080
-./scripts/engine.sh use default                             # writes openbeast.conf (backup kept), restarts a running stack
+./scripts/engine.sh use basalt --profile inkling2-mini-sc117 --dry-run   # basalt, loopback :8080 (`use default` on a 5090 is Qwen4 since 2026-12-14)
+./scripts/engine.sh use basalt --profile inkling2-mini-sc117             # writes openbeast.conf (backup kept), restarts a running stack
 # then one line in openbeast.conf, and a restart:
 #   AGENT_PROFILE=inkling-best
 ./stop.sh && ./start.sh -d
 ./scripts/backends/conformance.sh --url http://127.0.0.1:8080 --model inkling-2-mini   # key: LLAMA_API_KEY in the env
 ```
 
-`use default` writes the profile this tree ships even when `openbeast.conf`
-names an older one (`ENGINE_PROFILE=inkling2-mini-stock` on a rig switched on
-2026-11-24); `use basalt` keeps the conf's profile; `--profile` wins over both.
+`use basalt` with no `--profile` keeps the profile `openbeast.conf` names
+(`ENGINE_PROFILE=inkling2-mini-stock` on a rig switched on 2026-11-24) and
+picks `inkling2-mini-sc117`, the adapter's default profile, when the conf
+names none; `--profile` always wins. Until 2026-12-14 `use default` on a
+5090 did this switch; it now selects Qwen4 (above).
 
 **Closed rig (offline)**, per [the offline rule](#9-offline--air-gapped-install):
 
@@ -754,10 +836,10 @@ names an older one (`ENGINE_PROFILE=inkling2-mini-stock` on a rig switched on
 OFFLINE=true ./scripts/engine.sh install basalt --from /media/usb/basalt  # commit vs the pin, Dockerfile hash vs this checkout, tarball sha256 + image id vs MANIFEST; compile with --network none
 ./scripts/engines/inkling-sc117-pack.sh /media/usb/ink/release … "$WEIGHTS_DIR"   # as above; or copy a built pack:
 cp /media/usb/Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt "$WEIGHTS_DIR"/ && ./scripts/verify-weights.sh --file Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt
-./scripts/engine.sh use default        # then AGENT_PROFILE=inkling-best, ./stop.sh && ./start.sh -d, as above
+./scripts/engine.sh use basalt --profile inkling2-mini-sc117   # then AGENT_PROFILE=inkling-best, ./stop.sh && ./start.sh -d, as above
 ```
 
-**Back to the stock pack** (the 2026-11-24 default; the rollback):
+**Back to the stock pack** (the 2026-11-24 default; the rollback before SC117's):
 `./scripts/fetch-weight.sh Inkling-2-Mini-NVFP4-MX8.basalt` (19.6 GB, or the
 `hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt
 --revision c2afac3adb772e14d77b2ea2ac7068ad4460e932` copy offline), then
@@ -767,7 +849,9 @@ setup stays `inkling-best`).
 beast-ark also carries the Basalt source at the pin and the CUDA base image by
 digest (`agents/ark/catalog.toml` entry `basalt`; [BEAST_ARK.md](BEAST_ARK.md)).
 
-**Back to llama.cpp** (the fallback, offline, instant):
+**Back to the default** (Qwen4, offline, instant once its weight is on
+disk): `./scripts/engine.sh use default` and `AGENT_PROFILE=qwen4-best`.
+**To the llama.cpp fallback** (Qwen3.8, offline, instant):
 `./scripts/engine.sh use llama --serve-script serve-qwen38-27b-uncensored-mtp-q5.sh`
 and `AGENT_PROFILE=qwen38-best`, then `./stop.sh && ./start.sh -d`. The full
 switch and rollback steps, with what to check: [MODELS.md](MODELS.md#switching-the-rtx-5090-to-its-default-and-back).
