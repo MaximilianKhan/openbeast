@@ -1,5 +1,8 @@
 # Remote access, 2026-11-25: "I could log in, but nothing worked away from home"
 
+Public addresses, device names and node ids in this report are redacted
+(placeholders).
+
 **The report (Max, 2026-11-25).** "When I was out of the house trying to
 access the sparks from the remote WebUI, it failed. I could login, but I was
 not allowed to access the portal, model, or anything. I kept getting
@@ -46,11 +49,11 @@ LAN allowlist anywhere in the path.
 | 2026-11-17 to 11-18 | DeepSeek takes over, served by TensorFold with `--api-key-file`. The WebUI's model fetches start drawing 401s | TensorFold journal: `GET /v1/models … 401 - key=unauthenticated` (2026-11-17 23:30, 11-18 01:50, 11-19 10:16, …) |
 | 2026-11-23 10:11-19:00 | The GLM window (unkeyed). `beastds` restores DeepSeek at 19:00 and the 401s resume (15 in 19:00:49-19:00:55 as the WebUI restarts) | journal; `openbeast.conf.bak-20261123-*` |
 | 2026-11-24 08:50 | The command center restarts (`INFERENCE_SLOTS=8`); Open WebUI container recreated | `docker inspect`, conf mtime |
-| **2026-11-24 21:11:56** | **Max's phone (`iphone181`, 100.64.10.2, node `[dt3kD]`) joins from 174.239.160.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [dt3kD] … now using 174.239.160.143:1245` |
+| **2026-11-24 21:11:56** | **Max's phone (`phone-1`, 100.64.10.2, node `[PHONE]`) joins from 203.0.113.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [PHONE] … now using 203.0.113.143:1245` |
 | 21:12:20-21:12:38 | Phone: `/auth` → sign-in as `maxjkh@…` (admin) → 200. `/api/models` 200 **with an empty list**, twice | Open WebUI access log; at the same seconds TensorFold logs `GET /v1/models 401 key=unauthenticated` (21:12:28, 21:12:38) |
 | 21:59:44 | The phone comes back (new carrier port 1223); the same empty list (`/v1/models` 401 at 21:59:44). `/api/v1/channels/` 403 (the Channels feature is off: by design, harmless) | WebUI log, TensorFold journal, tailscaled |
 | ~22:00 | Max gives up | |
-| 2026-11-24 23:04 | The MacBook is seen on the home LAN (192.168.40.136). It was **not** away: all of its gate traffic that evening is from home | tailscaled `[930B5] now using 192.168.40.136` |
+| 2026-11-24 23:04 | The MacBook is seen on the home LAN (192.0.2.136). It was **not** away: all of its gate traffic that evening is from home | tailscaled `[MACBK] now using 192.0.2.136` |
 | 2026-11-25 01:20-02:30 | This investigation; the fix; deploy; verification | this report |
 
 The phone never touched beast-gate `:8443` or the beast-chat console
@@ -127,10 +130,10 @@ the dashboard, the healthcheck), so only the WebUI held the wrong key.
 **The network path (spark-1 `tailscaled`):**
 
 ```
-Nov 24 21:11:52 nodeBackend: peer [dt3kD] disco key changed …
-Nov 24 21:11:56 magicsock: new contact: peer=[dt3kD] … via=derp
-Nov 24 21:11:56 magicsock: disco: node [dt3kD] … now using 174.239.160.143:1245 mtu=1360
-Nov 24 21:59:44 magicsock: disco: node [dt3kD] … now using 174.239.160.143:1223 mtu=1360
+Nov 24 21:11:52 nodeBackend: peer [PHONE] disco key changed …
+Nov 24 21:11:56 magicsock: new contact: peer=[PHONE] … via=derp
+Nov 24 21:11:56 magicsock: disco: node [PHONE] … now using 203.0.113.143:1245 mtu=1360
+Nov 24 21:59:44 magicsock: disco: node [PHONE] … now using 203.0.113.143:1223 mtu=1360
 ```
 
 A first contact goes through DERP, then a direct path. Nothing was dropped
@@ -300,7 +303,7 @@ resolve to `100.x` addresses, and arrived from a `100.x` source.
 | TLS `:443` | Mac | tailnet | `CN = spark-1.example.ts.net`, valid to 2027-02-13 |
 | `ssh spark-1` / `ssh spark-2` | Mac | tailnet | arrives from `100.64.10.4` (was `.local`, LAN only) |
 | `ssh beast` | Mac | tailnet | arrives from `100.64.10.4` |
-| WebUI on the phone over cellular, 2026-11-24 (before the fix) | phone | cellular 174.239.x → tailnet | network fine; **empty model list** (root cause 1) |
+| WebUI on the phone over cellular, 2026-11-24 (before the fix) | phone | cellular 203.0.113.x → tailnet | network fine; **empty model list** (root cause 1) |
 
 **What this does and does not prove.** All of the above ran from home,
 where Tailscale carries the session over the direct LAN path. Nothing in
@@ -308,7 +311,7 @@ the serving path can tell home from away. Every surface is a `tailscale
 serve` listener on spark-1's `100.64.10.1`, every request arrives from a
 `100.x` source, and no rule anywhere keys on the underlay. The phone's
 cellular session on 2026-11-24 is the off-LAN control: its packets arrived
-from 174.239.160.143 and every request was answered. The one thing
+from 203.0.113.143 and every request was answered. The one thing
 not yet re-run **after** the fix from off the LAN is the phone itself: see
 below.
 
@@ -329,7 +332,7 @@ No sudo is needed for any of this.
    set the hostname to `spark-1.example.ts.net` /
    `spark-2.example.ts.net`.
 3. **An ssh app on the phone** (if you use one): use the tailnet names,
-   never `.local` and never `192.168.40.x`.
+   never `.local` and never `192.0.2.x`.
 4. **The plaintext gate-key copies on spark-1**
    (`~/.config/openbeast/gate-keys/`, the E7 known issue). `macbook.key`
    there is stale: it no longer works (401), and the Mac has the current key.

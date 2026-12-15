@@ -12,20 +12,21 @@ is right.
 
 ## Summary
 
-We ran 50 full passes of one 71-unit coding suite, plus one reference run,
-across six open-weight model families, four inference engines and two hardware classes, changing
+We ran 51 full passes of one 71-unit coding suite, plus one reference run,
+across six open-weight model families, five inference engines and two hardware classes, changing
 the agent harness a piece at a time. The question was which harness changes
 make a local model solve more tasks, which of them hold across models, and
 which depend on the model's size, speed or engine.
 
 Five findings carry the study.
 
-1. **Three changes help every model they were tried on, and they are large.**
+1. **Three changes carry the largest measured gains, each isolated on one model.**
    Letting the model think before it acts (+15 units on GLM, one arm, with
    the wall doubled so the turn count stays equal),
    giving it a turn budget scaled to the wall clock and a loop-aware runner
    (+10 on GLM over two arms), and capping each reply at 8,192 tokens instead
-   of 16,384 (+3 to +4 on DeepSeek, three times, one variable). They form
+   of 16,384 (+3 to +4 on DeepSeek, three times, one variable). On other
+   models they were measured only inside bundles. They form
    the core of the setup we call T2, under which GLM reads 59 of 71 against 26
    for the configuration the campaign started from.
 2. **Most other harness additions did not separate from noise.** Compiler
@@ -38,7 +39,8 @@ Five findings carry the study.
    DeepSeek's T2 has read 65, 61, 63 and 62, across a harness version and a
    system update. Hy4's T2 has read 60 and 55 across a harness version, and
    60 again at four times the wall. The three seed repeats inside one
-   harness version differ by 2, 2 and 3 units. A single run cannot establish
+   harness version differ by 2, 2 and at least 3 units (the Qwen4 seed row
+   has 6 units lost to `server_error` and counted as fails). A single run cannot establish
    an effect smaller than that, and most harness effects are smaller than
    that. Much of what looked like
    signal early in the campaign was this spread.
@@ -112,6 +114,7 @@ that every unit is solvable. It is not a harness arm.
 | Hy4-flash (NVFP4) | vLLM | two DGX Sparks | 4 | not re-measured here | turns |
 | Qwen3.8 27B Uncensored MTP (GGUF Q5) | llama.cpp | one RTX 5090 | 1 | about 140 tok/s | both |
 | Qwen4-35B-A3B (four GGUF builds) | llama.cpp | one RTX 5090 | 1 | not re-measured here | turns (the Q8 build: both) |
+| Qwen4-35B-A3B (SC117 Strata Balanced pack, section 4.11) | Strata | one RTX 5090 | 1 | about 300 tok/s at the gate | turns |
 | Inkling 2 Mini (three Basalt packs) | Basalt | one RTX 5090 | 1 | about 500 tok/s, 8 to 9 s a turn | turns |
 
 Two hardware classes, then. The **Spark-pair class** holds models too large
@@ -186,10 +189,10 @@ Same-setup repeats on the board:
 
 | Setup | Readings | Range | Kind of repeat |
 |---|---|---|---|
-| DeepSeek T | 61, 61 | 0 (one unit swapped each way) | seed |
+| DeepSeek T | 61, 61 | 0 (one unit swapped each way) | seed, across harness 8 to harness 9 |
 | DeepSeek T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
 | Hy4 T2 | 60, 55, 60 | 5 | harness 9, harness 11, more wall that was hardly used |
-| Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | 3 | seed, harness 11 |
+| Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | at least 3 | seed, harness 11; the seed row (57) has 6 units lost to `server_error` and counted as fails, so 57 is a lower bound |
 | Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
 | Qwen3.8 T2 | 54, 52 (raw) | 2 | harness 11 |
 | Inkling Derisked T2 | 49, 51 | 2 | seed |
@@ -218,8 +221,9 @@ update cannot be separated with one reading before it.
 Every row is scanned for contamination: the agent's transcript is searched
 for reads of sealed paths (other checkouts, the eval cache, the harness
 source) and for network access from the shell. Flagged transcripts are read
-by hand. A contaminated unit leaves the denominator for SCORE and is reported
-as a withheld pass or an excluded fail. A unit that ends on a context
+by hand. A contaminated unit is counted as not passed, for the count and for
+SCORE (the denominator stays 71), and is reported as a withheld pass or an
+excluded fail. A unit that ends on a context
 overflow is a model fail. A row in flight during a harness-host outage is
 voided and rerun whatever its verdict. Raw result files are kept beside the
 board.
@@ -288,9 +292,10 @@ the strongest replicated effect in the study after thinking.
 
 The mechanism is time. A reply that thinks to a 16,384 cap at 30 tokens a
 second takes about nine minutes of a 60-minute wall and returns nothing.
-Halving the cap halves the cost of each such reply. DeepSeek's lost units
-under the 16,384 cap ran out of wall at 11 to 26 turns where the 8,192 arm
-had 28 to 49 on the same units. At 4,096 the count holds and different units
+Halving the cap halves the cost of each such reply. Four of DeepSeek's six
+lost units under the 16,384 cap ran out of wall at 11 to 26 turns where the
+8,192 arm had 28 to 49 on the same units (one hit the wall at 53 turns, one
+ran out of turns). At 4,096 the count holds and different units
 pass: the ones that need many short write-and-test turns gain, and the ones
 that need one long derivation lose.
 
@@ -361,7 +366,8 @@ rows measured cleanly, Inkling 49 against 49.
 
 A fixed pack of algorithmic procedures appended to the prompt. DeepSeek UP
 to UPA: 62 to 59, 0 gained and 3 lost. UP_8k to UPA_8k: 65 to 62, 0 gained
-and 3 lost. It also used the most unit-hours of any arm. Two pairs, nothing
+and 3 lost. It also used the most unit-hours of the ten DeepSeek campaign arms (29.9
+against UP's 26.5). Two pairs, nothing
 gained in either. This is the only addition in the study with a repeated
 loss.
 
@@ -409,7 +415,7 @@ model turn.
 | Model, engine | Before | After | Cut calls answered | Units lost to the old error |
 |---|---|---|---|---|
 | Qwen4 Mix-33G, llama.cpp | 54 raw | 54 raw | 8 in 7 units | 0 (was 7, rerun) |
-| Qwen4 SC117 Q5, llama.cpp | 55 raw | 55 raw | 5 in 5 units | 0 (was 8, rerun) |
+| Qwen4 SC117 Q5, llama.cpp | 55 raw | 55 raw | 5 in 5 units | 0 (was 8, 1 never recovered) |
 | Qwen3.8, llama.cpp | 54 raw | 52 raw | 18 in 14 units | 0 (was 7, 3 never recovered) |
 | Inkling stock, Basalt | 53 | 52 | 0 | not applicable |
 | Inkling SC117, Basalt | 51 | 51 | 0 | not applicable |
@@ -480,6 +486,11 @@ counts are raw.
 | Qwen4 SC117 Q5, turns and wall | 0 | 17, 5, 0 | not counted here | 0 of 8 | 0 of 2 |
 | Inkling SC117, turns and wall | +1 | 23, 5, 1 | not counted here | 1 of 18 | none in the base |
 
+Hy4's 11 counts every base fail that ended on turn 60 of 60. One of them,
+`183_heston_little_trap`, was also killed by the wall on that turn and is
+counted in the wall column too (10 turn-limit only, 2 wall, 4 own stops = 16
+fails).
+
 Three readings follow.
 
 - **Strict conversions past the turn limit: 5 for DeepSeek, 4 for Hy4, 2, 0
@@ -499,7 +510,8 @@ Three readings follow.
   limit. The other two passed at turns 32 and 44, inside it. The count
   cannot tell these apart. The turn numbers and the clock can.
 - **A fail at a limit is not the same as a fail because of the limit.** Hy4
-  failed 11 units at its turn limit in the base run. With twice the turns,
+  failed 11 units at its turn limit in the base run (one of them also a
+  wall kill, as noted under the table). With twice the turns,
   6 of its 10 fails still ended at the limit, now doubled. GLM failed 11 at
   the wall; with four times the wall, 10 failed again. The limit a unit
   ends on names where the run stopped, not what it lacked.
@@ -545,6 +557,10 @@ difference is the weights.
 | Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
 | Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54; 55, 55; 54; 53 |
 | Qwen4-35B-A3B on another engine (raw count) | SC117 Strata Balanced pack on the Strata engine | 47 |
+
+The harness 9 Qwen4 rows (Mix-33G, its seed repeat, SC117 Q5, stock Q5 and
+Q8) carry 0, 6, 1, 2 and 2 unrecovered `server_error` units, counted as
+fails.
 
 Abliteration costs at most a few units and is inside the spread on both
 models. Quantization level from Q5 to Q8 on Qwen4 does not move the count.
@@ -593,8 +609,9 @@ the turns as well; 5090 counts raw):
   either larger budget and for no other model in these rows. Budget there
   is necessary and not sufficient.
 - **Big-integer division (163) is the spread, not the budget.** Its count
-  moves in both directions on every model (DeepSeek 6, 4, 5; Hy4 2, 6, 4;
-  Qwen4 Q5 6, 4) with no relation to the budget. Most of the churn between
+  rises and falls with no relation to the budget: both ways on DeepSeek
+  (6, 4, 5) and Hy4 (2, 6, 4), down on Qwen4 Q5 (6, 4) and Qwen4 Mix (3, 2),
+  level on GLM (one unit swapped each way) and on Inkling. Most of the churn between
   two runs of one setup in section 3.3 is this base task and 168. A suite
   revision that wants a tighter spread should look at these two first.
 - **One base task (173) passes once in 14 rows.** It is at the edge of what
@@ -679,7 +696,7 @@ single-arm surprises than any model did.
 | More budget converts for fast models | not supported | three 5090 pairs, +0, +0, +1 |
 | Abliteration costs coding ability | not separated | inside the spread on two models |
 | A harness comparison across builds of one model is safe across engines | not supported | Qwen4 on Strata reads 47 raw against 53 to 57 on llama.cpp; one seed, four differences at once |
-| One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2 and 3; readings across a harness version by up to 5 |
+| One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2 and at least 3; readings across a harness version by up to 5 |
 
 ## 7. The harness, by model class
 

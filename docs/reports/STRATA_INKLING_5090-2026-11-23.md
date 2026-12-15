@@ -991,7 +991,7 @@ started 04:57:51Z, image `ob-strata-env:2026-11-23`):
 
 | Requirement | State | Evidence |
 |---|---|---|
-| No egress network | **TCP: none. DNS: gap** | `NetworkMode strata-bench-net`; the network is `Internal: false`, `enable_ip_masquerade: false` (`docker network inspect`). A throwaway probe container (our image, not Basalt; `--network strata-bench-net --read-only --user 1000:1000 --cap-drop ALL`, `python3 -I`) got: TCP to `1.1.1.1:443`, the LAN router `192.168.40.1:80`, the host gateway `172.23.0.1:22` and `:8099` all **timed out**; but `getaddrinfo("example.com")` = `104.20.23.154` and `huggingface.co` = `108.138.246.71`, **resolved** |
+| No egress network | **TCP: none. DNS: gap** | `NetworkMode strata-bench-net`; the network is `Internal: false`, `enable_ip_masquerade: false` (`docker network inspect`). A throwaway probe container (our image, not Basalt; `--network strata-bench-net --read-only --user 1000:1000 --cap-drop ALL`, `python3 -I`) got: TCP to `1.1.1.1:443`, the LAN router `192.0.2.1:80`, the host gateway `172.23.0.1:22` and `:8099` all **timed out**; but `getaddrinfo("example.com")` = `104.20.23.154` and `huggingface.co` = `108.138.246.71`, **resolved** |
 | Weights read-only | yes | `/models` and `/models-derisked` binds `"RW": false` |
 | No host home | yes | binds are only `…/inkling-perf-2026-11-23/{build/basalt-tree,weights/…,scratch/basalt.key}` and the driver's libraries, all `:ro`; `HOME=/tmp` |
 | `--cap-drop ALL` | yes | `CapDrop ["ALL"]`, `CapAdd null`, `Privileged false` |
@@ -1137,7 +1137,7 @@ $ ssh beast 'docker run --rm --network strata-bench-net … ob-strata-env:2026-1
 dns example.com ('104.20.23.154', 443)
 dns huggingface.co ('108.138.246.71', 443)
 tcp 172.23.0.1 22 FAIL TimeoutError timed out
-tcp 192.168.40.1 80 FAIL TimeoutError timed out
+tcp 192.0.2.1 80 FAIL TimeoutError timed out
 tcp 1.1.1.1 443 FAIL TimeoutError timed out
 tcp 172.23.0.1 8099 FAIL TimeoutError timed out
 $ ssh beast 'docker logs basalt-serve 2>&1 | grep -A4 "wrapping up"'   # 05:07Z, the first no-answer case
