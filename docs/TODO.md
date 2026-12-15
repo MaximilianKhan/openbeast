@@ -1077,15 +1077,50 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   release that merges #632 (a new review row); Basalt's own `serve/tests`
   once against the distro package set; a slim serve image (the env image
   carries the compilers).
-- [ ] **Drop the local PR #632 patch when upstream merges it**: check
-  `gh api repos/jesdga95/basalt/pulls/632 --jq '{state,merged,merge_commit_sha}'`
-  (open, not merged on 2026-11-24 ~17:00Z). When merged: re-pin the adapter
-  to a reviewed release that contains it (a new review row), re-run the
-  #588 probe (`scripts/engines/basalt_probe_588.py` with
-  `scripts/engines/probes/probe-163rs-it39.json`, the one that reproduces
-  it), then remove `scripts/engines/patches/basalt-pr632-55f9be17.patch`,
-  `scripts/engines/basalt-apply-pr632.sh` and the rig's
-  `inkling-v5.sh --patch` (DECISIONS-2026-11-24 §11).
+- [x] **Drop the local PR #632 patch when upstream merges it: checked
+  2026-12-15, NOT droppable.** Upstream merged #632 on 2026-11-30 (in v0.6.1
+  to v0.7.3) as a turn-header lead plus a thinking-header ban that never
+  runs on our serve (a served Inkling is batched from v0.7.0, and the engine
+  refuses a request bias beside slots). The #588 probe on v0.7.3 as released:
+  4 empty of 12; with OpenBeast's port: 0 of 12. The adapter is re-pinned to
+  v0.7.3 with the port, `basalt-pr632-v073-fc721dec.patch`
+  ([BASALT_V073_UPGRADE-2026-12-15](reports/BASALT_V073_UPGRADE-2026-12-15.md)).
+  `basalt-pr632-55f9be17.patch` stays for the v0.5.7 rollback build;
+  `basalt-apply-pr632.sh` and the rig's `inkling-v5.sh --patch` stay with
+  the measured v0.5.7 tree.
+- [ ] **Drop the v0.7.3 port when upstream opens Inkling's answer block
+  after a forced close, or applies the thinking ban to a one-slot batched
+  serve** (watch `serve/models/inkling2.py` `answer_lead` and the
+  `reasoning_ban` condition in `serve/service_think.py` on `main`): re-pin
+  to that release, re-run the #588 probe (`basalt_probe_588.py` with
+  `probes/probe-163rs-it39.json`, n=12, released and patched), then remove
+  the port.
+- [ ] **After the v0.7.3 PR merges, put the rig on it.** The rig's checkout
+  still pins v0.5.7 (its adapter passes `--parallel`, which v0.7.3 lacks), so
+  the active link was rolled back to the v0.5.7 build after validation; the
+  v0.7.3 build is on disk. On the rig after the checkout is updated:
+  `scripts/engine.sh install basalt` (builds v0.7.3 + the port, about a
+  minute of CPU, pins it). The default (Qwen4 on llama.cpp) is not touched.
+- [ ] **Basalt build records name their env image by an id Docker can
+  change.** The rig's Docker 29 (containerd image store) reports the image
+  the v0.5.7 build was made with as `9d6b8f17…`, not the `a4fd9b47…` the
+  build recorded on 2026-11-25, so that build could not launch and
+  `activate` skipped it; its record was re-pointed by hand on 2026-12-15
+  (old id kept as `IMAGE_ID_LEGACY`). Make the adapter survive this: record
+  the image's tag-independent content (e.g. the dpkg list hash it already
+  checks) beside the id and re-resolve by the `openbeast-basalt-env:<hash>`
+  tag when the id is gone, after the package check.
+- [ ] **Basalt v0.7.3's card peak at the full context is unmeasured.** The
+  2026-12-15 validation peaked at 20,916 MiB with prompts up to ~30K tokens;
+  v0.5.7's 24,336 came from a whole eval arm. v0.6.0 moved Inkling's KV to a
+  pool that grows with the conversation, so before v0.7.3 serves an eval arm
+  or replaces the rollback build, send one ~250K-token prompt under the 1 s
+  VRAM guard (stop above 29,950 MiB) and record the peak.
+- [ ] **Basalt v0.7.3 prose decode reads 8 to 16% slower than v0.5.7's**
+  (288.7 / 309.6 tok/s thinking none / high against 344.0 / 337.1; code is
+  up 13% with thinking off): one run each on two days. Re-run both builds on
+  one day (`engine.sh rollback basalt` is instant) before reading it as a
+  regression.
 - [ ] **Strata forces Inkling's thinking off** (`HAS_THINKING = False`,
   every reasoning effort normalized to `"none"`, in
   `terminal/strata_control/inkling_family.py` and
