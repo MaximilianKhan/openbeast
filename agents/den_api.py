@@ -116,7 +116,7 @@ PUSH_MIN_INTERVAL_S = 30.0
 MEMGUARD_FLOOR_GIB = 2.5
 SPAWN_FLOOR_DEFAULT_GIB = MEMGUARD_FLOOR_GIB + 2.0
 #: Recipes that run an agent. Refused while an eval arm runs.
-AGENT_RECIPES = ("opencode", "cli")
+AGENT_RECIPES = ("opencode", "cli", "opencode-service", "opencode-attach")
 #: Process-env markers of an eval run (the same pair Continue refuses on).
 EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
 AUDIT_MAX_BYTES = 50 * 1024 * 1024
@@ -994,7 +994,7 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             terms.sort(key=lambda t: str(t.get("created") or ""))
             return {"terms": [api.view(t, principal) for t in terms],
                     "max": den._int_conf("DEN_MAX_TERMINALS", den.DEFAULT_MAX_TERMINALS, 1, 64),
-                    "recipes": list(den.RECIPES)}
+                    "recipes": list(den.recipes())}
 
     # -- content tier ------------------------------------------------------
     @app.get("/api/den/terms/{tid}/screen")
@@ -1177,8 +1177,8 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             title = _str(body, "title")
             cols = _int(body, "cols", 10, 1000) or den.DEFAULT_SIZE[0]
             rows = _int(body, "rows", 5, 500) or den.DEFAULT_SIZE[1]
-            if recipe not in den.RECIPES:
-                _deny(f"unknown recipe (one of {', '.join(den.RECIPES)})", 400)
+            if recipe not in den.recipes():
+                _deny(f"unknown recipe (one of {', '.join(den.recipes())})", 400)
             try:
                 plan = await asyncio.to_thread(den.plan_terminal, recipe, arg,
                                                cwd=cwd, title=title)
@@ -1365,4 +1365,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             await asyncio.to_thread(api.reconcile, True)
             return {"tid": tid, "state": t.get("state")}
 
+    # M5: OpenCode's own service behind these same tiers (DEN_OPENCODE=true).
+    app.state.den_opencode = None
+    if den.opencode_enabled():
+        import den_opencode  # noqa: PLC0415
+        den_opencode.mount(app, api)
     return api
