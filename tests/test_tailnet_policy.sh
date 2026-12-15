@@ -74,6 +74,7 @@ _pf() { ( REPO_DIR="$REPO_DIR"; HOME="$T/home"; unset OPENBEAST_TAILNET_POLICY_F
           _ob_conf_value() { [[ "$1" == TAILNET_POLICY_FILE ]] && printf '%s' "${CONFV:-}"; }
           source "$REPO_DIR/scripts/lib/tailnet_policy.sh"; ob_tailnet_policy_file ); }
 [[ "$(_pf /x/env.hujson)" == "/x/env.hujson" ]] && pass "the env var names the file" || fail "env: $(_pf /x/env.hujson)"
+# shellcheck disable=SC2088  # a literal ~ as a conf file holds it
 [[ "$(CONFV='~/p.hujson  # mine' _pf)" == "$T/home/p.hujson" ]] \
   && pass "the conf value: ~ expanded, inline comment dropped" || fail "conf: $(CONFV='~/p.hujson  # mine' _pf)"
 [[ -z "$(_pf)" ]] && pass "nothing set → no file" || fail "unset: $(_pf)"

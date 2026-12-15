@@ -23,6 +23,7 @@ ob_tailnet_policy_file() {
   f="${f%%[[:space:]]#*}"
   f="${f%"${f##*[![:space:]]}"}"   # rtrim
   # ~ is not expanded inside a conf value; do it here, once.
+  # shellcheck disable=SC2088  # the pattern IS a literal tilde
   case "$f" in "~/"*) f="$HOME/${f#\~/}" ;; esac
   printf '%s' "$f"
 }
