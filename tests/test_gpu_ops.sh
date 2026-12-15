@@ -657,6 +657,52 @@ if [[ $_rc -eq 0 && "$(pin_now)" == "$_OLD" ]] && has "$_out" "was NOT moved"; t
 else
   fail "local commit (rc=$_rc pin=$(pin_now)): $_out"
 fi
+# A detached HEAD WITHOUT --force: no pull means the revision "has not moved",
+# so an already-built tree is not rebuilt. The message must say so (it used to
+# promise "building as-is", and docs/UPDATING.md's rollback relied on that).
+rebuilt() { grep -q 'new-bin' "$SBU/llama.cpp/build/bin/llama-server"; }
+pin_case llama_detached; UPDB --llama
+if [[ $_rc -eq 0 && "$(pulls)" == 0 ]] && ! rebuilt && has "$_out" "pass --force to rebuild this revision" \
+   && ! has "$_out" "building as-is"; then
+  pass "a detached HEAD without --force does not rebuild a built tree, and says --force is how"
+else
+  fail "detached HEAD without --force (rc=$_rc pulls=$(pulls)): $_out"
+fi
+pin_case llama_detached; rm -f "$SBU/llama.cpp/build/bin/llama-server"; UPDB --llama
+if [[ $_rc -eq 0 ]] && rebuilt && has "$_out" "building as-is"; then
+  pass "negative control: a detached HEAD with no llama-server yet is built as-is"
+else
+  fail "detached HEAD, binary missing (rc=$_rc): $_out"
+fi
+# A SOURCE SNAPSHOT (offline bundle: llama.cpp/ with no .git) is reported and
+# rebuilt on request, and does not stop the other components.
+mv "$SBU/llama.cpp/.git" "$SBU/llama.cpp/.git.off"; : > "$SBU/llama.cpp/CMakeLists.txt"
+pin_case; UPDB --llama --check
+if [[ $_rc -eq 0 ]] && has "$_out" "source snapshot, no git history" && has "$_out" "Done"; then
+  pass "--check on a source snapshot reports it and goes on"
+else
+  fail "--check on a snapshot (rc=$_rc): $_out"
+fi
+pin_case; UPDB --llama
+if [[ $_rc -eq 0 && "$(pulls)" == 0 && "$(pin_now)" == "$_OLD" ]] && ! rebuilt && has "$_out" "--llama --force to rebuild"; then
+  pass "a built source snapshot is left alone without --force (no pull, no pin move)"
+else
+  fail "snapshot without --force (rc=$_rc pulls=$(pulls) pin=$(pin_now)): $_out"
+fi
+pin_case; UPDB --llama --force
+if [[ $_rc -eq 0 && "$(pulls)" == 0 && "$(pin_now)" == "$_OLD" ]] && rebuilt; then
+  pass "--force rebuilds a source snapshot without a pull"
+else
+  fail "snapshot with --force (rc=$_rc pulls=$(pulls) pin=$(pin_now)): $_out"
+fi
+rm -f "$SBU/llama.cpp/CMakeLists.txt"
+pin_case; UPDB --llama
+if [[ $_rc -ne 0 ]] && has "$_out" "is not a git clone"; then
+  pass "negative control: no .git and no source still stops with the bootstrap advice"
+else
+  fail "no source at all (rc=$_rc): $_out"
+fi
+mv "$SBU/llama.cpp/.git.off" "$SBU/llama.cpp/.git"
 rm -f "$T/state"/llama_*
 
 # ===========================================================================

@@ -570,6 +570,8 @@ below). `--dry-run` prints them for your settings.
 | **N0** | — | the bare no-thinking baseline | `--turns-per-wall-s 15 --thinking off` (= 2026-11-16 arm B, thinking pinned off) | 1.0 | ~2.5 h | the floor. N0 → N is what the components add without thinking; N0 → T is everything |
 | T_s2 | T | a second seed (optional) | `--seed 2`; only with `--include T_s2` | 2.3 | ~5.8 h | a tighter noise margin |
 | T2 | T | 8192 turn cap + act nudge (optional, harness9) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192 OPENBEAST_AGENT_ACT_NUDGE=1`; `"jobs": 4, "slots": 4` like T (decided 2026-11-18); only with `--only T2` or `--include T2`, **and first in every DeepSeek-V4.1-Flash chain** (`recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~5.8 h (6.2 h for DeepSeek) | do shorter thinking turns and a push to act turn wall kills into passes? **DeepSeek: yes, 65/71 against T's 61/71** |
+| T2_s1 | T2 | T2 under `--seed 1` (optional, harness11; `noise_of: T2`) | `--seed 1`; only with `--only T2_s1` | 2.3 | ~6.2 h for DeepSeek (UNVERIFIED) | the noise draw for T2 on harness11 **DeepSeek: 63/71, SCORE 88.5 (board row DS-T2-H11-S1, a seed replicate: `replicate_of: DS-T2-H11`, never ranked)** |
+| T2_fa | T2 | the forced-act turn instead of the act nudge, nothing else changed (optional, harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; only with `--only T2_fa` | 2.3 | ~6.2 h for DeepSeek (UNVERIFIED) | the forced act against the nudge at T2's cap, one switch apart (T2_fa vs T2 on harness11) **DeepSeek: 64/71, SCORE 95.4 (board row DS-T2-FA-H11, DeepSeek's ranked row since 2026-12-11)** |
 | T3 | T2 | 4096 turn cap (optional, config only) | `--reasoning-budget 4096`; `OPENBEAST_AGENT_MAX_TOKENS=4096 OPENBEAST_AGENT_ACT_NUDGE=1`; only with `--only T3`; same harness9 tree and era as T2 | 2.3 | ~5.8 h | does faster iteration beat deeper single turns? (T3 vs T2 isolates the cap) **DeepSeek: no, 65/71 like T2, 3 units in and 3 out, SCORE 91.5 against 94.9; 8192 stays** |
 | U | T2 | forced-act turn instead of the act nudge + done-when-verified, 16384 cap (optional, harness10) | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384 OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2 OPENBEAST_AGENT_DONE_VERIFIED=1 OPENBEAST_AGENT_HIDE_WEB=1`; only with `--only U`; needs a harness10 tree | 2.3 | ~6-7 h for DeepSeek | does a thinking-off act turn end the capped-think stalls the text nudge could not? (U vs T2) **DeepSeek: 59/71, −6 against T2. Every forced turn acted (24 of 24), but the lost units ran out of wall at the 16384 cap; U_8k confirmed it** |
 | U_8k | U | U at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the cap question under the forced act (U_8k vs U; read with T3) **DeepSeek: 63/71, +4 over U (the cap was the cost), −2 against T2 (within ~2 of the noise: the forced act is no better than the nudge)** |
@@ -583,25 +585,44 @@ below). `--dry-run` prints them for your settings.
 | Q4_T2_x2, Q4Q5_T2_x2, I_T2_sc117_x2, Q_T2_x2 | the arm named | the base at twice the turns and twice the wall (optional, harness11) | `--turns-per-wall-s 7.5 --wall-scale 4`; the per-turn cap stays 8,192; only with `--only <arm>` and the base's `--model-name` and serve | 4.6 | up to twice the base, UNVERIFIED | the larger-budget reading for a model served at 5090 speed, whose fails end on the turn limit ([§7b](#7b-speed-and-the-wall-two-readings)) |
 | T2_x2, H_T2_x2 | T2_w8, H_T2_w8 | the speed-normalized arm at twice the turns and twice the wall (optional, harness11) | `--turns-per-wall-s 7.5 --wall-scale 16`; the per-turn cap stays 8,192 | 12.0 / 8.0 | up to about two days, UNVERIFIED | the larger-budget reading at Spark speed; run after `_w8` is read |
 | H_C | — | GLM's best (v5-harness arm C) on Hy4 (optional, harness9) | thinking on, wall-scaled turns, wall x2, every T assist off, the 16,384-token eval turn cap (no 8K cap or act nudge); only with `--only H_C`; the same harness9 tree as H_T2 | 2.3 | ~7.4 h | H_T2 vs H_C on one model and one harness isolates the T2 additions (assists + 8K cap + nudge) **Hy4-flash (NVFP4): 55/71 (board row HY4-C), 5 below H_T2** |
-| Q_T2 | T2 | T2 at one stream, against the RTX 5090 default of the time, Qwen3.8 (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Qwen3.8 27B Uncensored MTP Q5_K_M"`, `"served_model": "Qwen3.8 27B Uncensored MTP Q5"`; only with `--only Q_T2` (or a `--model-name` starting with Qwen3.8 27B Uncensored MTP); needs a harness9 tree; run from the rig's eval-host container | 2.3 | ~18 h estimated; 11.2 h for the main pass + 2.3 h for the r1 rerun | T2 on the RTX 5090 default (read against Q38U-L0, which is harness10: the pair crosses an era) **Qwen3.8 27B Uncensored MTP: 52/71 scored (54 raw), SCORE 75.6, #4 (board row Q38U-T2); 3 lost, 3 excluded; L0 → Q_T2 +11 over 61 paired units** |
-| I_T2 | T2 | Q_T2's settings against Inkling 2 Mini on Basalt (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)"`, `"served_model": "inkling-2-mini"`; Basalt v0.5.7 (`400b411c`), the Blackfrost Derisked pack converted to `.basalt` (sha256 `d2b01bcc…`), `--parallel 1 --max-context 262144 --kv fp8 --answer-room auto` (thinking capped at 6,144 of the 8,192-token turn, then closed; the close does not force an answer on Inkling, upstream #588); only with `--only I_T2` (or a `--model-name` starting with Inkling 2 Mini); harness9 tree `f38a29c7`; run from the rig's eval-host container | 2.3 | 5-12 h estimated; **4.5 h measured** | Inkling 2 Mini against Qwen3.8's Q38U-T2 (52/71) on one harness, one host, one stream **Inkling 2 Mini Derisked: 49/71 scored, SCORE 76.5, #4 (board row INK-T2); 0 lost, 0 excluded; paired with Q38U-T2: −6 over 65 units (p 0.07); Qwen3.8 stays the default** |
-| Q4_T2 | T2 | Q_T2's settings against Qwen4-35B-A3B abliterated on llama.cpp (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)"`, `"served_model": "qwen4-35b-a3b-abliterated-mix-33g"`; llama.cpp v1.1.1 (`1579b02`), `Mix-33G` (sha256 `3f21677a…`), `-c 262144 -np 1`, the n-gram table left on disk, a drafter as the arm's note records; only with `--only Q4_T2` (or a `--model-name` starting with Qwen4-35B-A3B abliterated); needs a harness9 tree; run from the rig's eval-host container | 2.3 | 4.5-8 h (UNVERIFIED, from Q_T2 and I_T2) | a third 5090 model under T2's switches (read against Q38U-T2 and INK-T2) |
+| HG_T2 | T2 | T2 against Hy4-flash-abliterated on llama.cpp RPC over the pair (optional, **ABANDONED 2026-11-23**) | T2's flags with `"model": "Hy4-flash-abliterated (Mix-256G GGUF)"`, `"served_model": "Hy4-flash-abliterated-Mix-256G"`; kept in the campaign file with its ABANDONED note | 2.3 | n/a | stopped at 16/71 units, too slow over RPC to measure the model; not a board row (the HG_T2 entry in §9) |
+| Q_T2 | T2 | T2 at one stream, against the RTX 5090 default of the time, Qwen3.8 (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Qwen3.8 27B Uncensored MTP Q5_K_M"`, `"served_model": "Qwen3.8 27B Uncensored MTP Q5"`; only with `--only Q_T2` (or a `--model-name` starting with Qwen3.8 27B Uncensored MTP); needs a harness9 tree; run from the rig's eval-host container | 2.3 | ~18 h estimated; 11.2 h for the main pass + 2.3 h for the r1 rerun | T2 on the RTX 5090 default (read against Q38U-L0, which is harness10: the pair crosses an era) **Qwen3.8 27B Uncensored MTP: 51/71 scored (54 raw), SCORE 75.0 (board row Q38U-T2; #4 on 2026-11-23); 3 lost, 5 excluded (52/71, SCORE 75.6, 3 excluded before the 2026-11-25 integrity rescan); L0 → Q_T2 +11 over 61 paired units** |
+| I_T2 | T2 | Q_T2's settings against Inkling 2 Mini on Basalt (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)"`, `"served_model": "inkling-2-mini"`; Basalt v0.5.7 (`400b411c`), the Blackfrost Derisked pack converted to `.basalt` (sha256 `d2b01bcc…`), `--parallel 1 --max-context 262144 --kv fp8 --answer-room auto` (thinking capped at 6,144 of the 8,192-token turn, then closed; the close does not force an answer on Inkling, upstream #588); only with `--only I_T2` (or a `--model-name` starting with Inkling 2 Mini); harness9 tree `f38a29c7`; run from the rig's eval-host container | 2.3 | 5-12 h estimated; **4.5 h measured** | Inkling 2 Mini against Qwen3.8's Q38U-T2 (52/71 as scored on that date; 51/71 since the 2026-11-25 rescan) on one harness, one host, one stream **Inkling 2 Mini Derisked: 49/71 scored, SCORE 76.5, #4 (board row INK-T2); 0 lost, 0 excluded; paired with Q38U-T2: −6 over 65 units (p 0.07); Qwen3.8 stays the default** |
+| Q4_T2 | T2 | Q_T2's settings against Qwen4-35B-A3B abliterated on llama.cpp (optional, harness9) | T2's flags and switches with `"jobs": 1, "slots": 1`, `"model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)"`, `"served_model": "qwen4-35b-a3b-abliterated-mix-33g"`; llama.cpp v1.1.1 (`1579b02`), `Mix-33G` (sha256 `3f21677a…`), `-c 262144 -np 1`, the n-gram table left on disk, a drafter as the arm's note records; only with `--only Q4_T2` (or a `--model-name` starting with Qwen4-35B-A3B abliterated); needs a harness9 tree; run from the rig's eval-host container | 2.3 | 4.5-8 h (UNVERIFIED, from Q_T2 and I_T2) | a third 5090 model under T2's switches (read against Q38U-T2 and INK-T2) **53/71 scored (54 raw, 2 excluded), SCORE 75.8 (board row Q4-T2)** |
+| Q4_T2_s1 | Q4_T2 | Q4_T2 under `--seed 1` (optional, harness9; `noise_of: Q4_T2`) | `--seed 1`; the same `"model"` and `"served_model"` as Q4_T2; only with `--only Q4_T2_s1` | 2.3 | UNVERIFIED | the Qwen4 noise margin **57/71, SCORE 81.6, 6 lost (board row Q4-T2-S1, a seed replicate: `replicate_of: Q4-T2`, never ranked)** |
+| Q4Q5_T2 | Q4_T2 | Q4_T2 on a higher-fidelity abliterated build (optional, harness9) | Q4_T2 exactly with `"model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)"`, `"served_model": "qwen4-35b-a3b-abliterated-ud-q5-k-xl"`; only with `--only Q4Q5_T2` and that `--model-name` | 2.3 | UNVERIFIED | does the build that fits the card whole score above Mix-33G? **53/71 scored (55 raw, 2 excluded), SCORE 75.5, 1 lost (board row Q4Q5-T2)** |
+| Q4Q5S_T2 | Q4Q5_T2 | Q4Q5_T2 on the stock file of the same tier (optional, harness9) | Q4Q5_T2 exactly with `"model": "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)"`, `"served_model": "qwen4-35b-a3b-ud-q5-k-xl"`; only with `--only Q4Q5S_T2` and that `--model-name` | 2.3 | UNVERIFIED | the control for SC117's refusal edit **54/71 scored (54 raw, 1 excluded), SCORE 78.8, 2 lost (board row Q4Q5S-T2)** |
+| Q4Q8_T2 | Q4Q5_T2 | Q4Q5_T2 on the highest-fidelity abliterated build, its experts served from RAM through a cache on the card (optional, harness9) | Q4Q5_T2 exactly with `"model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)"`, `"served_model": "qwen4-35b-a3b-abliterated-ud-q8-k-xl"`; only with `--only Q4Q8_T2` and that `--model-name` | 2.3 | UNVERIFIED | fidelity against speed on one card ([§7b](#7b-speed-and-the-wall-two-readings)) **52/71 scored (53 raw, 1 excluded), SCORE 75.8, 2 lost (board row Q4Q8-T2)** |
 | I_T2_s1 | I_T2 | I_T2 under `--seed 1` (optional, harness9; `noise_of: I_T2`) | `--seed 1`; Derisked pack. Basalt honours a request seed on Inkling (`request_prefill.cpp`; unseeded requests take a clock seed, so I_T2 itself is a fresh draw, unlike the Spark server's fixed seed); a seeded request keeps DSpark drafts by the plain rule (`draw_drafts=false`) | 2.3 | ~1.5-2 h (UNVERIFIED); **4 h 11 min measured** | the Inkling noise margin **51/71 (board row INK-T2-S1, a seed replicate: `replicate_of: INK-T2`, never ranked); 2 of 71 units flipped against I_T2, both gains (p 0.50)** |
 | I_T2_stock | I_T2 | I_T2 on Basalt's stock pack (optional, harness9) | I_T2 exactly, `inkling-v5.sh start stock` (`c2afac3a`, `28ec7072…`); `--model-name "Inkling 2 Mini (Basalt NVFP4-MX8, stock)"`; the queue checks the pack with `docker inspect` (the alias is the same for both packs) | 2.3 | ~1.5-2 h (UNVERIFIED); **4 h 18 min measured** | the derisking edit's effect (control) **53/71 scored, SCORE 78.2, #4 (board row INK-T2-STOCK, weights `inkling2-mini-basalt-nvfp4-mx8-stock`); against I_T2 +4 (p 0.22), I_T2_s1 +2 (p 0.63); against Q38U-T2 −2 over 65 clean units (p 0.69): parity; Qwen3.8 stays the default** (superseded the same day: stock Inkling became the 5090 default, [DECISIONS-2026-11-24 §10](reports/DECISIONS-2026-11-24.md)) |
 | I_UP8k | UP_8k | UP_8k at one stream on Inkling, Derisked pack (optional, harness10) | UP_8k exactly with `"jobs": 1, "slots": 1`; harness10 tree (era `9bcd5aa6`), no `--arm-tree` | 2.3 | ~1.5-2 h (UNVERIFIED); campaign estimate 4.2 h; **4 h 3 min measured** | DeepSeek's other 65/71 setup against I_T2 (crosses the era, as DS-UP8k vs DS-T2) **49/71, SCORE 75.1 (board row INK-UP8K, listed, not ranked: INK-T2 is the pack's best); against I_T2 3 gained, 3 lost (p 1.0): level, T2 stays. On Basalt the forced-act turn did not stop thinking (`enable_thinking=false` → effort "none", no budget): 67 of 68 still thought, 50 ended empty, 18 acted; do not run U-type arms on Basalt with Inkling (DECISIONS-2026-11-24 §13)** |
-| I_T3 | I_T2_stock | the improved composite on the stock pack (optional, harness9) | `--turns-per-wall-s 5`, `--reasoning-budget 16384`, `OPENBEAST_AGENT_MAX_TOKENS=16384`; served by `inkling-v5.sh start stock --patch pr632 --answer-room 8192` (Basalt `400b411c` + PR #632 `55f9be17`); launcher `~/openbeast-runs/ink-I_T3-run.sh` | 2.3 | ~8-10 h (UNVERIFIED), campaign ~11.5 h; **8 h 42 min measured + 1 h 05 min rerun** | turns + cap + #588 patch against I_T2_stock (53) and Q38U-T2 (52) **52/71, SCORE 77.4 (board row INK-T3, listed, not ranked; INK-T2-STOCK stays the default); against I_T2_stock 2 in, 3 out (p 1.0); against Q38U-T2 −3 over 65 (p 0.45); 4 context overflows (counted fails) + 1 at the wall; 0 empty capped turns (DECISIONS-2026-11-25 §4)** |
+| I_T3 | I_T2_stock | the improved composite on the stock pack (optional, harness9) | `--turns-per-wall-s 5`, `--reasoning-budget 16384`, `OPENBEAST_AGENT_MAX_TOKENS=16384`; served by `inkling-v5.sh start stock --patch pr632 --answer-room 8192` (Basalt `400b411c` + PR #632 `55f9be17`); launcher `~/openbeast-runs/ink-I_T3-run.sh` | 2.3 | ~8-10 h (UNVERIFIED), campaign ~11.5 h; **8 h 42 min measured + 1 h 05 min rerun** | turns + cap + #588 patch against I_T2_stock (53) and Q38U-T2 (52 as scored on that date; 51 since the 2026-11-25 rescan) **52/71, SCORE 77.4 (board row INK-T3, listed, not ranked; INK-T2-STOCK stays the default); against I_T2_stock 2 in, 3 out (p 1.0); against Q38U-T2 −3 over 65 (p 0.45); 4 context overflows (counted fails) + 1 at the wall; 0 empty capped turns (DECISIONS-2026-11-25 §4)** |
 | I_T3_t15, I_T3_8k | I_T3 | the follow-ups that take I_T3 apart (turns; cap and answer room) | `--turns-per-wall-s 15`; `--reasoning-budget 8192` + `MAX_TOKENS=8192` at `--answer-room auto` | 2.3 | ~4-5 h; ~8-10 h (UNVERIFIED) | **not queued** (DECISIONS-2026-11-25 §4: wait for the next-era overflow fix) |
 | I_T2_sc117 | I_T2_stock | I_T2_stock on SC117's abliterated weights (optional, harness9) | I_T2_stock exactly, unpatched Basalt (`inkling-v5.sh start sc117 --patch none`); the pack `Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt` (`6eaa50d3…`), built by `scripts/engines/inkling-sc117-pack.sh` (differs from stock only in `blk.{4..23}.attn_output.weight`); launcher `~/openbeast-runs/ink-I_T2_sc117-run.sh` | 2.3 | ~4.5 h (UNVERIFIED); **4 h 49 min measured** | SC117's edit, the one-variable test against INK-T2-STOCK (53) and the answer to "better than Derisked?" (INK-T2, 49) **51/71, SCORE 75.3 (board row INK-T2-SC117, the pack's own row); against INK-T2-STOCK 1 in, 3 out (p 0.63); against INK-T2 3 in, 1 out (p 0.63); level within noise both ways; Max made it the RTX 5090 default the same day (the uncensored-preferred policy, [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)); before that, the default stayed stock ([DECISIONS-2026-11-25 §6](reports/DECISIONS-2026-11-25.md#6-sc117s-abliterated-inkling-on-basalt-level-with-stock-the-default-stays-stock))** |
 | T_j2 | T | 2 concurrent units (optional) | `"jobs": 2, "slots": 2` in the arm (wins over the CLI); only with `--only T_j2` or `--include T_j2` | 2.3 | ~7.7 h (~9 h for DeepSeek) | the contention model: same tokens per unit, at 2 streams (see the note below) |
+
+**An arm's `"model"` names the pack the arm was written for.** The rows are
+filed under `--model-name`, so `campaign.py run` refuses in preflight a
+`--model-name` that is neither the arm's `"model"`, nor a prefix of it, nor an
+extension of it (compared as slugs: `Hy4-flash` and `hy4-flash-nvfp4` both pass
+for H_T2). The served-id guard (`"served_model"`) cannot tell two packs apart
+behind one alias: every Inkling pack serves `inkling-2-mini`, and the bare
+prefix `Inkling 2 Mini` passes for every Inkling arm, so pass the arm's full
+name there (`--dry-run` prints it beside the `--model-name`).
+`--skip-preflight` overrides the check (board row Q4ST-T2-H11 ran arm Q4_T2
+with a Strata pack that way).
 
 **DeepSeek's composite is T2 (2026-11-19).** DeepSeek-V4.1-Flash (Mia EXL3)
 scored 65/71 under T2 against 61/71 under T: +4 (168_kv_e, 173, 183, 190), 0
 regressions, the board's best DeepSeek row until 2026-12-11 (DS-T2, `evals/boards/v5/board.json`;
 DS-T2-FA-H11 ranks above it by SCORE since).
 T2 is therefore DeepSeek's best-first composite, recorded in the campaign file
-as `recommend.composite_by_model: {"DeepSeek-V4.1-Flash": "T2", "Hy4-flash": "H_T2"}`
-(Hy4-flash (NVFP4) runs H_T2, T2 against the Hy4 server, first). Both are matched on
-the slug, so `DeepSeek-V4.1-Flash (Mia EXL3)` and `deepseek-v4.1-flash` match
+as `recommend.composite_by_model`. The map has five entries:
+`DeepSeek-V4.1-Flash: T2`, `Hy4-flash: H_T2` (Hy4-flash (NVFP4) runs H_T2, T2
+against the Hy4 server, first), and the RTX 5090 models
+`Qwen3.8 27B Uncensored MTP: Q_T2`, `Inkling 2 Mini: I_T2` and
+`Qwen4-35B-A3B abliterated: Q4_T2`. All are matched on
+the slug (the longest matching key wins), so `DeepSeek-V4.1-Flash (Mia EXL3)` and `deepseek-v4.1-flash` match
 too. For such a model `campaign.py run` puts T2 at the head of the chain
 (`--order` still decides when given), and `report` starts the recommended daily
 config from T2: each ablation and the no-thinking twin are still compared with
@@ -728,7 +749,10 @@ wall: `--wall-scale 3` at `--jobs 2`.
   through a sub-manifest (`evals/suites/_lost-*.json`, untracked, coverage
   floor relaxed to zero, the same `suite` field). If more than
   `max_lost_fraction` (5%) are still lost, the chain stops: fix the cause,
-  then `campaign.py rerun-lost --arm <arm>` and `run` again.
+  then `campaign.py rerun-lost --arm <arm>` and `run` again. `rerun-lost`
+  takes the URL, jobs, slots and the name of the key variable
+  (`--api-key-env`) from the campaign state; a state written before the key
+  variable was stored needs `--api-key-env` (or `--model`) repeated.
 
 State, logs and sub-manifests live under
 `evals/results/campaigns/<campaign>-<slug>/` (`state.json`, `campaign.log`,
@@ -949,6 +973,21 @@ ADOPTED or REJECTED) and [RESULTS.md](RESULTS.md).
   default 100,000 chars per turn; reporting only). Rows of the U arms pair only with
   harness10 rows. T3 stays on harness9 (it was launched from the tree
   before this change).
+- **harness11 (2026-12-06): a tool call cut off by the output cap is a
+  model turn.** The era moves (`9bcd5aa6030836d1` -> `f6f53e9a3829b1fd`) and
+  `evals/HARNESS_VERSION` goes to `harness11` (run_eval's agent-shaping code
+  is unchanged, so the fingerprint stays `cd729e38ca1e3030`):
+  `agents/runner.py` no longer keeps unparseable tool-call arguments in the
+  history, and it answers a call cut by the per-turn cap with its own
+  message (event `tool_call_parse_error`, not an API error). Such a unit is
+  scored as the model's result and is not rerun as lost; before, the server
+  answered every later request with HTTP 500 and the unit was recorded
+  `server_error`. Not a switch: it is on for every run from harness11. Rows
+  of a harness11 run pair only with harness11 rows. The board labels
+  `<ARM>_h11` (`T2_h11`, `H_T2_h11`, `Q_T2_h11`, `Q4_T2_h11`, ...) and
+  `T2_h9r` are not arms in the campaign file: they mean the named arm rerun
+  on a harness11 tree (`_h9r`: on the harness9 code again). The CHANGELOG
+  has the detail.
 - **A row is lost to API errors only when they ENDED the run** (review
   1118). run_eval records `api_errors_tail` (failed calls after the last
   successful one); a failed row with `api_errors > 0` but a zero tail is a
@@ -1360,7 +1399,9 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       integrity rescan with the recorded command (2026-11-23, after Q_T2):
       71 + 7 + 11 transcripts, 0 contaminated, as reported.
 - [x] **Q_T2, T2 on the RTX 5090 default at one stream (2026-11-23).**
-      52/71 scored (54 raw), SCORE 75.6, #4 and the model's best row
+      51/71 scored (54 raw), SCORE 75.0; 3 lost, 5 excluded (52/71, SCORE
+      75.6, 3 excluded before the 2026-11-25 integrity rescan); #4 on
+      2026-11-23 and the model's best row
       (board row Q38U-T2; Q38U-L0 stays in the runs table). Harness9 tree
       `f38a29c7`, the rig's eval-host container, `--jobs 1 --slots 1`; the
       main pass (11.2 h) lost 7 units to llama-server's truncated-tool-call
@@ -1408,7 +1449,8 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       (Basalt #588) in 21 units, counted from the transcripts with
       `evals/audit/capped_turns.py` because the server log went with the
       container. Q38U-T2 → INK-T2 over the 65 units both measured
-      cleanly: 52 → 46 (1 in, 7 out, p 0.07, within churn): Qwen3.8
+      cleanly: 52 → 46 (1 in, 7 out, p 0.07, within churn; since the
+      2026-11-25 rescan: 63 units, 51 → 45): Qwen3.8
       stays the 5090 default. Same arm, tree, host and streams; model,
       weights and engine differ
       ([report](reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md)).

@@ -1291,6 +1291,24 @@ class TestMutationSurvivors1009:
                             "X-Conversation-Id": "shared-guessable-id"})
         assert cap["headers"].get("X-Conversation-Id") == sent[0]
 
+    def test_conversation_namespace_is_per_enrollment_not_per_id(self, edge):
+        # A device id is reusable (remove + enroll): the re-enrolled device
+        # must not map a conversation id to its predecessor's upstream tag.
+        # A key rotation keeps enrolled_at and the nonce: same tag.
+        class _Req:
+            headers = {"X-Conversation-Id": "shared-guessable-id"}
+
+        def tag(dev):
+            return edge._upstream_headers(_Req(), dev)["X-Conversation-Id"]
+
+        first = {"id": "laptop", "enrolled_at": "2026-07-30T00:00:00Z",
+                 "enroll_nonce": "aaaa", "key_sha256": "k1"}
+        rotated = dict(first, key_sha256="k2")
+        again = dict(first, enrolled_at="2026-08-02T00:00:00Z", enroll_nonce="bbbb")
+        assert tag(first) == tag(rotated)
+        assert tag(first) != tag(again)
+        assert tag({"id": "anon", "label": "unregistered"}) not in ("shared-guessable-id", tag(first))
+
     def test_a_token_file_left_world_readable_is_tightened(self, edge, tmp_path):
         # O_CREAT's mode applies to a NEW file only; a 0644 leftover keeps its
         # mode through O_TRUNC unless it is fchmod'ed.

@@ -43,6 +43,15 @@ OB_BACKENDS="llama vllm tensorfold"
 # dropped, case-insensitive (the _ob_bool rules). Empty → llama. Anything
 # else → llama with a warning naming the value: a typo must fall back to the
 # path that works on this box, never to a mode that stops launching a model.
+# _ob_backend_is_adapter <name>: scripts/engines/<name>.sh exists AND defines
+# an eng_<name>_*() function. The same test as lib/engine.sh's
+# _ob_engine_is_adapter, inlined because this file is sourced without it: a
+# helper script next to the adapters (basalt-apply-pr632.sh) is not a backend.
+_ob_backend_is_adapter() {
+  local f; f="$(dirname "${BASH_SOURCE[0]}")/../engines/${1:-}.sh"
+  [[ "${1:-}" =~ ^[a-z][a-z0-9-]*$ && -f "$f" ]] || return 1
+  grep -qE "^eng_${1//-/_}_[a-z0-9_]+\(\)" "$f"
+}
 ob_backend_normalize() {
   local raw="${1:-}" tok rest
   read -r tok rest <<< "$raw" || true
@@ -57,7 +66,7 @@ ob_backend_normalize() {
     *)
       # An engine added as an adapter file (scripts/engines/<name>.sh,
       # docs/ENGINES.md "Adapter contract") is a backend too.
-      if [[ "$tok" =~ ^[a-z][a-z0-9-]*$ && -f "$(dirname "${BASH_SOURCE[0]}")/../engines/$tok.sh" ]]; then
+      if _ob_backend_is_adapter "$tok"; then
         printf '%s\n' "$tok"; return 0
       fi
       echo "WARNING: INFERENCE_BACKEND='$raw' is not one of: $OB_BACKENDS — using llama." >&2
@@ -138,7 +147,7 @@ ob_backend_ready() {
       # the plain OpenAI-server answer — HTTP 200 on /health.
       if declare -F ob_engine_has >/dev/null 2>&1 && ob_engine_has "$backend" ready; then
         ob_engine_call "$backend" ready "$url"
-      elif [[ -f "$(dirname "${BASH_SOURCE[0]}")/../engines/$backend.sh" ]]; then
+      elif _ob_backend_is_adapter "$backend"; then
         curl -fsS -m 3 -o /dev/null "$url/health" 2>/dev/null
       else
         ob_llama_ready "$url"

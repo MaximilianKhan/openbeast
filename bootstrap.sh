@@ -86,7 +86,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 This is macOS — OpenBeast's rig (server) is Linux + NVIDIA/CUDA only.
 
 You almost certainly want CLIENT mode, which is fully supported here: it runs
-OpenCode and the complete 18-tool arsenal on THIS Mac, against this Mac's own
+OpenCode and the complete 19-tool arsenal on THIS Mac, against this Mac's own
 files, and sends only inference to a rig over your tailnet. No GPU, no CUDA,
 no model download.
 
@@ -667,6 +667,20 @@ if [[ $OB_LOCAL_LLAMA -eq 0 ]]; then
       (INFERENCE_MANAGED=false), so nothing here launches llama-server"
 elif step "llama.cpp (${OB_BACKEND^^} build)" && [[ -x "$LLAMA_BIN" ]]; then
   ok "already built ($LLAMA_BIN)"
+  # An installed rig takes this branch on every re-run, so a `git pull` that
+  # moved scripts/llama.cpp.ref would otherwise pass without a word. Warn
+  # only: the built engine and the clone are left exactly as they are.
+  _ob_built_pin="$(sed -nE 's/^LLAMA_CPP_REF=([0-9a-f]{40})[[:space:]]*$/\1/p' \
+                     "$REPO_DIR/scripts/llama.cpp.ref" 2>/dev/null | tail -n1 || true)"
+  _ob_built_head=""
+  [[ -d "$REPO_DIR/llama.cpp/.git" ]] \
+    && _ob_built_head="$(git -C "$REPO_DIR/llama.cpp" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)"
+  if [[ -n "$_ob_built_pin" && -n "$_ob_built_head" && "$_ob_built_head" != "$_ob_built_pin" ]]; then
+    warn "llama.cpp/ is at ${_ob_built_head:0:12}, not the pinned ${_ob_built_pin:0:12}
+      (scripts/llama.cpp.ref) — keeping the engine that is already built; an
+      existing clone is never moved from here. For the pinned engine instead:
+        rm -rf llama.cpp && ./bootstrap.sh"
+  fi
 else
   # Flags come from the shared lib (scripts/lib/hardware.sh) so bootstrap
   # and update.sh can never drift. cuda: -DGGML_CUDA=ON + detected arch
@@ -738,8 +752,9 @@ else
     fi
   elif [[ -f "$REPO_DIR/llama.cpp/CMakeLists.txt" ]]; then
     ok "llama.cpp SOURCE tree present without git history (a bundle install
-      or a tarball) — building it as-is. NOTE: scripts/update.sh --llama wants
-      a .git to pull into and will say so; the build path does not care."
+      or a tarball) — building it as-is. NOTE: scripts/update.sh --llama cannot
+      pull into it (no .git): it reports a source snapshot and rebuilds only
+      with --force; the build path does not care."
   elif ob_offline; then
     die "OFFLINE=true and there is no llama.cpp source to build.
        The source is one of the four fetches a first install cannot do on a

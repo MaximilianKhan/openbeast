@@ -33,12 +33,12 @@ sees tool calls and results. Nothing here changes the rig.
 | Command | What it does | Exit |
 |---|---|---|
 | `scripts/apps.sh list [--json]` | every capability, its status here, enabled or not | 0 |
-| `scripts/apps.sh find <words…> [--json]` | which capability covers a request ("mobile build on the mac") | 0, 2 = no match |
+| `scripts/apps.sh find <words…> [--limit N] [--json]` | which capability covers a request ("mobile build on the mac"); the best 3 unless `--limit` says otherwise | 0, 2 = no match |
 | `scripts/apps.sh check <cap> [--server S] [--json]` | runs the probes: READY, or MISSING with numbered remediation | 0 READY · 3 MISSING · 4 UNSUPPORTED |
 | `scripts/apps.sh enable <cap> [--server S] [--key K] [--dry-run] [--accept-risk] [--ungated] [--allow-duplicate]` | stages the server (npm: into `<state>/npm/`), merges the first READY one into opencode, backing the old file up first | 0 · 3/4 refused · 6 risk / gates cannot be written · 7 conflict (a key or a copy that already exists) |
 | `scripts/apps.sh disable <cap\|server\|key> [--dry-run]` | removes exactly what `enable` wrote | 0 · 2 not ours |
 | `scripts/apps.sh refresh [server…] [--no-introspect] [--json]` | latest published version vs the pin; live `tools/list`; manifest + diff | 0 · 1 all failed |
-| `scripts/apps.sh upgrade <server> [--to V] [--accept-new-tools]` | moves a pin (up, or down: a rollback): re-probe, stage, re-read tools, rewrite the entry | 0 · 2 `--to` is not an exact version · 3 · 5 offline · 6 new ungated risky tools |
+| `scripts/apps.sh upgrade <server> [--to V] [--accept-new-tools] [--reintrospect] [--ungated]` | moves a pin (up, or down: a rollback): re-probe, stage, re-read tools, rewrite the entry. `--reintrospect` re-reads the tools when the server is already at that version. `--ungated` upgrades even when the config can no longer hold the entry's ask/deny gates | 0 · 2 `--to` is not an exact version · 3 · 5 offline · 6 new ungated risky tools, or gates that cannot be written (without `--ungated`) |
 | `scripts/apps.sh tools <server> [--json]` | the recorded tool manifest (names, descriptions, schemas) | 0 · 2 none yet |
 | `scripts/apps.sh validate` | checks the catalog | 0 · 1 |
 

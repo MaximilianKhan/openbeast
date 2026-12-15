@@ -1405,6 +1405,47 @@ else
   fail "opencode.json advertises models with no serve script:$ORPHAN_OC"
 fi
 
+# The mirror rule (docs/MODELS.md): a catalog row's limit.context is the first
+# `-c N` of its serve script. Two rows had drifted from their scripts with
+# nothing to notice it.
+CTX_DRIFT="$(python3 -c '
+import json,sys,os,re
+repo=sys.argv[1]
+models=json.load(open(os.path.join(repo,"opencode.json")))["provider"]["llama-cpp"]["models"]
+out=[]
+for slug,row in models.items():
+    p=os.path.join(repo,"scripts","serve-%s.sh"%slug)
+    if not os.path.exists(p):
+        continue                      # the phantom check above owns this case
+    served=None
+    for line in open(p):
+        m=re.search(r"(?:^|\s)-c\s+(\d+)(?:\s|$)", line.split("#",1)[0])
+        if m:
+            served=int(m.group(1)); break
+    have=(row.get("limit") or {}).get("context")
+    if served is None or have!=served:
+        out.append("%s(catalog %s, serve script %s)"%(slug,have,served))
+print(" ".join(out))
+' "$REPO_DIR" 2>/dev/null || echo "the check itself failed")"
+if [[ -z "$CTX_DRIFT" ]]; then
+  pass "every opencode.json row's limit.context is its serve script's first -c"
+else
+  fail "opencode.json limit.context differs from the serve script's -c: $CTX_DRIFT"
+fi
+
+# lib/weights.sh reads WEIGHTS_DIR from openbeast.conf without sourcing
+# conf.sh. A quoted value followed by a `# comment` (the form
+# openbeast.conf.example shows) used to keep the quote and the comment.
+_WQ="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$_WQ/repo" "$_WQ/nvme weights"
+printf 'WEIGHTS_DIR="%s"   # nvme\n' "$_WQ/nvme weights" > "$_WQ/repo/openbeast.conf"
+_got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/weights.sh"
+         REPO_DIR="$_WQ/repo"; source "$_lib" >/dev/null 2>&1; printf '%s' "$WEIGHTS_DIR" )"
+[[ "$_got" == "$_WQ/nvme weights" ]] \
+  && pass "lib/weights.sh takes a quoted WEIGHTS_DIR with a trailing # comment as the bare directory" \
+  || fail "lib/weights.sh WEIGHTS_DIR from a quoted, commented conf line: '$_got' (want '$_WQ/nvme weights')"
+rm -rf "$_WQ"
+
 # opencode.json is project-local (relative MCP path) and fixed at :8080, so no
 # banner may send the operator to "any project directory".
 if grep -q "opencode' in any project directory" "$REPO_DIR/start.sh" "$REPO_DIR/bootstrap.sh"; then

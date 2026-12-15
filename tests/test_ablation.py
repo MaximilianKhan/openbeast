@@ -88,6 +88,24 @@ def test_every_scoring_infra_reason_is_invalid_in_pairs():
     assert A.invalid_reason(_row("u", False, reason="served_model_changed")) == "served_model_changed"
 
 
+def test_recovered_api_errors_leave_a_verdict():
+    # Review 1118 (run_eval, campaign.py, the board): only API errors that
+    # ENDED the run lose the unit. A row from before api_errors_tail keeps the
+    # old any-error rule.
+    assert A.invalid_reason(_row("u", False, api_errors=3, api_errors_tail=0)) is None
+    assert A.invalid_reason(_row("u", False, api_errors=3, api_errors_tail=2)) == "api errors"
+    assert A.invalid_reason(_row("u", False, api_errors=3)) == "api errors"
+    assert A.invalid_reason(_row("u", True, api_errors=3)) is None
+
+
+def test_a_validator_whose_interpreter_did_not_start_is_not_a_verdict():
+    out = "Could not find platform independent libraries <prefix>"
+    assert A.invalid_reason(_row("u", False, validation_output=out)) == "interpreter_startup"
+    assert A.invalid_reason(_row("u", True, validation_output=out)) is None
+    import campaign
+    assert campaign.infra_reason(_row("u", False, validation_output=out)) == "interpreter_startup"
+
+
 def test_a_wall_timeout_is_a_verdict_not_an_infra_row():
     assert A.invalid_reason(_row("u", False, agent_exit_code=-1, tokens_completion=0)) is None
 
@@ -166,6 +184,53 @@ def test_stratified_c_is_horvitz_thompson():
     assert z["net"] == pytest.approx(1.0)
     assert z["p"] == A.mcnemar_p(4, 3)
     assert not rep["dropped"]                     # unsampled is not "invalid"
+
+
+def test_stratified_unsampled_counts_only_the_arm_population():
+    """A unit that was never a candidate of the stratified draw (the manifest
+    gives it no L2, or a later cut removed its language or the probes) is not
+    'unsampled': it must not add to n or appear as a measured contrast."""
+    a = [_row("f0_f", False), _row("p0_f", True), _row("p1_f", True),
+         _row("r0_e", True, lang="rust"), _row("r1_e", True, lang="rust"),
+         _row("pr_f", True, role="probe")]
+    b = [_row("f0_f", True), _row("p0_f", True),
+         _row("p1_f", False, reason="not_in_arm"),
+         _row("r0_e", False, lang="rust", reason="not_in_arm"),
+         _row("r1_e", False, lang="rust", reason="not_in_arm"),
+         _row("pr_f", False, role="probe", reason="not_in_arm")]
+    pi = {"f0_f": 1.0, "p0_f": 0.5}
+    # fallback for a file without a recorded population: the recorded cuts
+    meta = {"stratified": True, "pi": pi, "cuts": ["stratified_l2", "drop_probes_l2",
+                                                    "drop_rust_l2"]}
+    pairs, dropped, uns = A.pair(_results(a, "L0"), _results(b, "L2", arm_meta=meta))
+    assert [u for u, _ in uns] == ["p1_f"]
+    assert dict(dropped) == {"r0_e": "not_in_arm", "r1_e": "not_in_arm", "pr_f": "not_in_arm"}
+    rep = A.report(_results(a, "L0"), _results(b, "L2", arm_meta=meta))
+    by = {r["contrast"]: r for r in rep["contrasts"]}
+    assert "rust" not in by
+    assert (by["zig"]["n"], by["zig"]["sampled"], by["zig"]["unsampled"]) == (3, 2, 1)
+    # a recorded population decides alone
+    meta2 = {"stratified": True, "pi": pi, "cuts": [],
+             "population": ["f0_f", "p0_f", "p1_f", "r0_e"]}
+    _p, dropped, uns = A.pair(_results(a, "L0"), _results(b, "L2", arm_meta=meta2))
+    assert [u for u, _ in uns] == ["p1_f", "r0_e"]
+    assert sorted(u for u, _ in dropped) == ["pr_f", "r1_e"]
+
+
+def test_stratified_fallback_drops_units_the_manifest_gives_no_l2():
+    arms = A._manifest_arms("v5")
+    l0_only = sorted(u for u, x in arms.items() if "L2" not in x)
+    in_l2 = sorted(u for u, x in arms.items() if "L2" in x)
+    if not (l0_only and len(in_l2) >= 2):
+        pytest.skip("v5 manifest has no L0-only unit")
+    ids = [in_l2[0], in_l2[1], l0_only[0]]
+    a = [_row(u, True, lang="python") for u in ids]
+    b = [_row(ids[0], True, lang="python")] + \
+        [_row(u, False, lang="python", reason="not_in_arm") for u in ids[1:]]
+    meta = {"stratified": True, "pi": {ids[0]: 0.5}, "cuts": ["stratified_l2"]}
+    _p, dropped, uns = A.pair(_results(a, "L0"), _results(b, "L2", arm_meta=meta))
+    assert [u for u, _ in uns] == [ids[1]]
+    assert dropped == [(ids[2], "not_in_arm")]
 
 
 def test_unstratified_not_in_arm_rows_are_dropped_not_counted():
@@ -263,6 +328,41 @@ def test_board_exclusions_drop_the_unit_as_contaminated():
     b2 = _results([_row("u4_f", True), _row("u1_f", True)], "L1")
     A.apply_exclusions(b2, "eval-m-L1-1.json", excl, board)
     assert [t.get("reason") for t in b2["tasks"]] == ["contaminated", None]
+
+
+def test_voided_rows_are_dropped_from_the_pair():
+    """voided.json: the harness host invalidated the rows; the board drops them
+    so the rerun stands, and a pair must not read them as verdicts."""
+    void = [{"file": "eval-m-L1-1.json", "units": ["u2_f", "u3_f"], "reason": "host slept"},
+            {"file": "eval-other.json", "units": ["u1_f"], "reason": "another file"}]
+    a = _results([_row("u1_f", False), _row("u2_f", True), _row("u3_f", False)], "L0")
+    b = _results([_row("u1_f", True), _row("u2_f", False), _row("u3_f", True)], "L1")
+    A.apply_exclusions(b, "/x/eval-m-L1-1.json", {"exclusions": []}, {"runs": []},
+                       overflow=[], voided=void)
+    pairs, dropped, _ = A.pair(a, b)
+    assert [p[0] for p in pairs] == ["u1_f"]
+    assert dict(dropped) == {"u2_f": "voided", "u3_f": "voided"}
+    assert b["tasks"][2]["reason_before_exclusion"] is None
+    assert "voided" in A.INVALID_REASONS
+    # [] applies none
+    b2 = _results([_row("u2_f", False)], "L1")
+    A.apply_exclusions(b2, "/x/eval-m-L1-1.json", {"exclusions": []}, {"runs": []},
+                       overflow=[], voided=[])
+    assert b2["tasks"][0].get("reason") is None
+
+
+def test_committed_voided_ledger_reaches_the_cli_loader():
+    import v5_board
+    void = v5_board.load_voided()
+    if not void:
+        pytest.skip("no committed voided.json")
+    e = void[0]
+    p = ROOT / "evals" / "boards" / "v5" / e["file"]
+    if not p.exists():
+        pytest.skip("voided file not present")
+    res = A._load(str(p))
+    got = {t["id"] for t in res["tasks"] if t.get("reason") == "voided"}
+    assert got and got <= set(e["units"])
 
 
 def test_cli_drops_q38u_l0s_contaminated_unit(capsys):

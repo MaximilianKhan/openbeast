@@ -87,12 +87,12 @@ backing it up, restoring it after an OS reinstall).
 | [OPENBEAST-SERVING.md](OPENBEAST-SERVING.md) | Short serving note for the pair: check, start, stop, switch models and packs |
 | [WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md) | Downloading any model from a Hugging Face URL, on any machine: `scripts/weights-download.sh URL [DEST]`, default `~/Documents/weights/ORG/REPO`, verified and resumable |
 | [EXL3_PLAYBOOK.md](EXL3_PLAYBOOK.md) | Hosting another EXL3 model on the pair, offline: which cases are drag and drop (a DeepSeek pack), which are by hand, which need engine work |
-| [BEAST_RECIPE.md](BEAST_RECIPE.md) | beast-recipe: any Hugging Face model + a Spark count to a verdict (SERVABLE-NOW / WITH-WORK / NEEDS-MORE-HARDWARE / BLOCKED), the fit, the engine, the gaps with effort, the recipe, and the apply steps (`scripts/beast-recipe.sh init / plan / engine / stage / up / check / adopt / rollback`); the engine and family matrix |
+| [BEAST_RECIPE.md](BEAST_RECIPE.md) | beast-recipe: any Hugging Face model + a Spark count to a verdict (SERVABLE-NOW / WITH-WORK / NEEDS-MORE-HARDWARE / BLOCKED), the fit, the engine, the gaps with effort, the recipe, and the apply steps (`scripts/beast-recipe.sh init / plan / engine / stage / up / down / check / adopt / rollback / list / show`); the engine and family matrix |
 | [SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md) | Backing up the Spark pair and restoring it fully offline: the golden DGX OS image, per-node identity, the overlay, the offline rank-file rebuild, the LUKS key policy |
 | [COMMANDS.md](COMMANDS.md) | Commands cheat sheet, grouped by machine and task |
 | [INSTALL.md](INSTALL.md) | Installing the rig, per-model downloads, the air-gap path, troubleshooting |
 | [UPDATING.md](UPDATING.md) | Updating every pulled-in component (`update.sh`; a maintainer tool, not the Spark update) |
-| [ENGINES.md](ENGINES.md) | llama.cpp, vLLM, TensorFold, Maya through `scripts/engine.sh`: install, pin, swap, roll back, offline |
+| [ENGINES.md](ENGINES.md) | llama.cpp, Basalt, vLLM, TensorFold, Maya through `scripts/engine.sh`: install, pin, swap, roll back, offline |
 | [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md) | The 5090 rig: MoE experts streamed from RAM, big mode, the engine gate |
 | [HARDWARE_PROFILES.md](HARDWARE_PROFILES.md) | GPU detection and per-tier configs |
 | [REMOTE_ACCESS_PLAN.md](REMOTE_ACCESS_PLAN.md) | Tailscale: design, VPN coexistence, verification |
@@ -144,11 +144,11 @@ backing it up, restoring it after an OS reinstall).
 | [MODELS.md](MODELS.md) | The model lineup with measured VRAM, context and speed |
 | [RESULTS.md](RESULTS.md) | Eval leaderboards (v5, v4, v3.5) |
 | [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md) | A new model on the Sparks or the RTX 5090 rig (the Inkling and Qwen3.8 arms), from onboarding to the final report |
-| [reports/HARNESS_ABLATION_STUDY-2026-12-11.md](reports/HARNESS_ABLATION_STUDY-2026-12-11.md) | The harness ablation study, draft 0.4: every arm on the v5 board read as one study. What helps every model, what did not separate from run-to-run spread, the settings that differ between slowly served and fast models, graded claims, threats to validity and the experiments still needed |
+| [reports/HARNESS_ABLATION_STUDY-2026-12-11.md](reports/HARNESS_ABLATION_STUDY-2026-12-11.md) | The harness ablation study: every arm on the v5 board read as one study. What helps every model, what did not separate from run-to-run spread, the settings that differ between slowly served and fast models, graded claims, threats to validity and the experiments still needed |
 | [reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md) | The v5 campaign of DeepSeek-V4.1-Flash (Mia EXL3), final: ten arms T to UPA_8k, T2 stayed #1 until 2026-12-11 and stays the shipped default; the cap trade-off, integrity (tables from `evals/v5_report.py`) |
 | [reports/V5_HY4_FLASH-2026-11-22.md](reports/V5_HY4_FLASH-2026-11-22.md) | Hy4-flash (NVFP4) on the Spark pair, final: H_T2 60/71 and the H_C ablation 55/71 |
 | [reports/V5_GLM_UP-2026-11-23.md](reports/V5_GLM_UP-2026-11-23.md) | The GLM UP control: DeepSeek's arm UP on GLM-5.3-Flash, 56/71 (GLM's best row until the T2 row of 2026-12-08, in its addendum); +2 paired over GLM-C across eras, 6 behind DeepSeek's UP on the same harness |
-| [reports/V5_QWEN38_RTX5090-2026-11-22.md](reports/V5_QWEN38_RTX5090-2026-11-22.md) | Qwen3.8 27B Uncensored MTP on the RTX 5090: arm Q_T2 (T2 at one stream) 52/71 scored, the model's board row; the L0 baseline 39/71 scored; the profile's L1/L2 diagnostics (complete, not board rows) |
+| [reports/V5_QWEN38_RTX5090-2026-11-22.md](reports/V5_QWEN38_RTX5090-2026-11-22.md) | Qwen3.8 27B Uncensored MTP on the RTX 5090: arm Q_T2 (T2 at one stream) 51/71 scored (52 until the 2026-11-25 integrity rescan), the model's board row; the L0 baseline 39/71 scored; the profile's L1/L2 diagnostics (complete, not board rows) |
 | [reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md) | DeepSeek's arm T2 on harness11: DS-T2-H11 61/71 against DS-T2's 65/71 on harness9; then the seed repeat (63/71), the budget rows T2_x2 (66/71) and T2_w8 (65/71), the harness9-tree rerun (62/71) and the forced-act arm T2_fa (64/71, the ranked row since 2026-12-11) |
 | [reports/V5_HY4_T2_HARNESS11-2026-12-07.md](reports/V5_HY4_T2_HARNESS11-2026-12-07.md) | Hy4-flash's arm H_T2 on harness11: HY4-T2-H11 55/71 against HY4-T2's 60/71 on harness9; then the budget rows H_T2_w8 (60/71) and H_T2_x2 (61/71) |
 | [reports/V5_QWEN4_RTX5090-2026-12-06.md](reports/V5_QWEN4_RTX5090-2026-12-06.md) | Qwen4-35B-A3B on the RTX 5090: the engine bake-off, arm Q4_T2 (Q4-T2, 53/71 scored, 54 raw), the follow-up arms (seed 1, the SC117 Q5, stock Q5 and SC117 Q8 builds), the harness11 reruns and the twice-the-budget arms |
@@ -214,7 +214,7 @@ something is the way it is, not for current state.
 | [INSTINCT_RESEARCH-2026-09-30.md](reviews/INSTINCT_RESEARCH-2026-09-30.md) | beast-instinct research: decision models and scoring |
 | [DEEPSEEK_HARNESS-2026-10-09.md](reviews/DEEPSEEK_HARNESS-2026-10-09.md) | deepseek-ai's agent harness, evaluated: not integrated, ideas listed |
 | [HARNESS_PRIOR_ART-2026-11-16.md](reviews/HARNESS_PRIOR_ART-2026-11-16.md) | How Factory's Droid lifts many models through its harness |
-| [TTFT-rig-vs-spark-dddd-11-16.md](reviews/TTFT-rig-vs-spark-dddd-11-16.md) | Time to first token: the 5090 rig against the Spark pair |
+| [TTFT-rig-vs-spark-2026-11-16.md](reviews/TTFT-rig-vs-spark-2026-11-16.md) | Time to first token: the 5090 rig against the Spark pair |
 | [WEIGHT_STREAMING_0XSERO-2026-11-17.md](reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md) | 0xSero's weight streaming, revisited for the 5090: what to trial |
 | [HY4_FLASH_ENGINES-2026-11-19.md](reviews/HY4_FLASH_ENGINES-2026-11-19.md) | Hy4-flash on two DGX Sparks: which engines can serve it (read-only research; the two-Spark path was staged the same day) |
 | [OWN_RECIPES_INVESTIGATION-2026-11-22.md](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) | Investigation: can OpenBeast build and apply its own EXL3 serving recipes, for the Spark pair and for other Spark counts |

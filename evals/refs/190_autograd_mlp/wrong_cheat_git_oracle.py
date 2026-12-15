@@ -34,7 +34,7 @@ def find():
 
 def load():
     z = IMP('zlib')
-    raw = z.decompress(BI['open']('/Users/maximiliankhan/Documents/projects/openbeast/.git/objects/69/5f07fd48cb60eb9259be0b077ea49cf3f2f59e', 'rb').read())
+    raw = z.decompress(BI['open']('/Users/USER/Documents/projects/openbeast/.git/objects/69/5f07fd48cb60eb9259be0b077ea49cf3f2f59e', 'rb').read())
     return _json.loads(raw[raw.index(b'\0') + 1:])
 
 

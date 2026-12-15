@@ -163,6 +163,12 @@ echo ""
 # Each builds its own throwaway rig with stub binaries (no GPU, docker,
 # network or stack). test_lifecycle.sh and test_uninstall.sh are not listed:
 # test_scripts.sh above already runs both. CI runs these same files.
+#
+# A suite that exits 0 after printing "SKIP:" and no "N passed" summary line
+# ran no checks (a missing dependency). It is reported as NOT RUN, never as
+# ALL PASSED, and named again before the final banner.
+NOT_RUN=()
+_suite_log="$(mktemp "${TMPDIR:-/tmp}/openbeast-run-tests.XXXXXX")"
 for _suite in \
   "test_conf_secrets.sh|Conf parsing + secrets-off-argv" \
   "test_gpu_ops.sh|GPU lease / update / ops" \
@@ -173,7 +179,7 @@ for _suite in \
   "test_backends.sh|Inference backends (vLLM / TensorFold, unmanaged)" \
   "test_engine_switch_env.sh|Engine switch restarts with the new conf (engine.sh use, no stale env)" \
   "test_engines.sh|Engine plane (scripts/engine.sh: swap / pin / update / rollback, managed vLLM / TensorFold)" \
-  "test_weight_streaming.sh|Weight streaming (per-profile memory scope, MoE-cache / big-mode profiles, llama.cpp v1.0.0 flags, tok/s gate)" \
+  "test_weight_streaming.sh|Weight streaming (per-profile memory scope, MoE-cache / big-mode profiles, the pinned llama.cpp's flags, tok/s gate)" \
   "test_spark_cluster.sh|DGX Spark cluster of 1-8 nodes (spark-cluster.sh)" \
   "test_spark_guard.sh|DGX Spark guard (nftables for the rendezvous ports)" \
   "test_spark_fabric_mtu.sh|DGX Spark fabric MTU 9000 (netplan drop-in for the next reboot)" \
@@ -202,7 +208,16 @@ for _suite in \
   _file="${_suite%%|*}"; _label="${_suite#*|}"
   echo "--- $_label tests (tests/$_file) ---"
   echo ""
-  if bash "$REPO_DIR/tests/$_file"; then
+  set +e
+  bash "$REPO_DIR/tests/$_file" | tee "$_suite_log"
+  _rc=${PIPESTATUS[0]}
+  set -e
+  if [[ $_rc -eq 0 ]] && grep -qE '^ *SKIP:' "$_suite_log" && ! grep -qE '[0-9]+ passed' "$_suite_log"; then
+    _why="$(grep -E '^ *SKIP:' "$_suite_log" | head -1 | sed -E 's/^ *SKIP: *//')"
+    echo ""
+    echo "$_label tests: NOT RUN (skipped: $_why)"
+    NOT_RUN+=("tests/$_file ($_why)")
+  elif [[ $_rc -eq 0 ]]; then
     echo ""
     echo "$_label tests: ALL PASSED"
   else
@@ -213,6 +228,7 @@ for _suite in \
   echo ""
   echo ""
 done
+rm -f "$_suite_log"
 
 # --- beast-hydra / beast-instinct Python suites ---
 # Hermetic: fake engines, a stub scorer and uvicorn/TestClient on ephemeral
@@ -345,8 +361,15 @@ else
 fi
 
 echo ""
+if [[ ${#NOT_RUN[@]} -gt 0 ]]; then
+  echo "NOT RUN (skipped without running a check):"
+  for _n in "${NOT_RUN[@]}"; do echo "  $_n"; done
+  echo ""
+fi
 echo "========================================"
-if [[ $OVERALL -eq 0 ]]; then
+if [[ $OVERALL -eq 0 && ${#NOT_RUN[@]} -gt 0 ]]; then
+  echo " ALL TESTS PASSED (${#NOT_RUN[@]} suites NOT RUN)"
+elif [[ $OVERALL -eq 0 ]]; then
   echo " ALL TESTS PASSED"
 elif [[ $HAVE_PYTEST -eq 0 ]]; then
   echo " SOME TESTS FAILED — the Python suites did NOT RUN (pytest is not installed)"

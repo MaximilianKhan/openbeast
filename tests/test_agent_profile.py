@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AGENT_PROFILE=deepseek-best / qwen38-best: the v5 arm-T2 setup as OpenBeast's
 daily default for DeepSeek-V4.1-Flash (Mia EXL3) (65/71, board row DS-T2,
-2026-11-19) and for the RTX 5090 default, Qwen3.8 27B Uncensored MTP (52/71
+2026-11-19) and for the RTX 5090 default, Qwen3.8 27B Uncensored MTP (51/71
 scored, board row Q38U-T2, arm Q_T2, 2026-11-23). Both names alias one switch
 table ("t2") in scripts/lib/conf.sh, and so do the later RTX 5090 names:
 inkling-best (Inkling 2 Mini on Basalt, the default 2026-11-24 to 2026-12-14)

@@ -80,7 +80,8 @@ else
   step "v5_board --check" "$PY" evals/v5_board.py --check
   if (( QUICK )); then
     step "pytest (doc-pinning)" "$PY" -m pytest -q -p no:cacheprovider tests/test_suite_stats.py tests/test_beast_docs.py \
-      tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_profiles_tracked.py
+      tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_profiles_tracked.py \
+      tests/test_docs_anchors.py tests/test_tutorials_index.py
   else
     step "pytest tests/" "$PY" -m pytest -q -p no:cacheprovider tests/
   fi

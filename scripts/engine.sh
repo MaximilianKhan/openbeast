@@ -222,6 +222,8 @@ cmd_status() {
 cmd_use() {
   need_engine
   local cls managed=1 port url sets=() unsets=() k running=0 slots="" served="" _c=() _w="" DEFAULT_SERVE=0
+  local profile_cli=0 moved=0 need_id=0 _pok=1
+  [[ -n "$PROFILE" ]] && profile_cli=1
   cls="$(ob_engine_host_class)"
   if [[ -n "$URL" ]]; then
     url="${URL%/}"; url="${url%/v1}"
@@ -264,6 +266,8 @@ cmd_use() {
     else
       sets+=("INFERENCE_URL=$url" "INFERENCE_MANAGED=false")
       unsets+=(ENGINE_PROFILE INFERENCE_MODEL)
+      # The slot cap of the server the conf pointed at before is not this one's.
+      [[ "$INFERENCE_BACKEND" == llama && "${INFERENCE_URL%/}" == "$url" ]] || unsets+=(INFERENCE_SLOTS)
     fi
   else
     [[ -z "$SERVE" ]] || die "--serve-script is a llama.cpp launcher; $ENGINE takes --profile NAME"
@@ -314,10 +318,37 @@ cmd_use() {
     else
       sets+=("INFERENCE_BACKEND=$ENGINE" "INFERENCE_URL=$url" "INFERENCE_MANAGED=false")
       unsets+=(ENGINE_PROFILE)
-      if [[ -n "$PROFILE" ]] && ob_engine_has "$ENGINE" profile_locate; then
-        ob_engine_call "$ENGINE" profile_check "$PROFILE" || die "profile '$PROFILE' is invalid for $ENGINE (above)"
+      # A profile named on the command line must be valid. One inherited from
+      # the conf (or the adapter's default) may belong to the engine the box
+      # ran before: ENGINE_PROFILE is unset above anyway, so it is dropped
+      # with a note. A valid inherited one still supplies the served id and
+      # the slots below.
+      if [[ -n "$PROFILE" && $profile_cli -eq 1 ]]; then
+        if ob_engine_has "$ENGINE" profile_locate; then
+          ob_engine_call "$ENGINE" profile_check "$PROFILE" || die "profile '$PROFILE' is invalid for $ENGINE (above)"
+        else
+          ob_engine_profile_load "$PROFILE" "$ENGINE" || die "profile '$PROFILE' is invalid for $ENGINE (above)"
+        fi
       elif [[ -n "$PROFILE" ]]; then
-        ob_engine_profile_load "$PROFILE" "$ENGINE" || die "profile '$PROFILE' is invalid for $ENGINE (above)"
+        if ob_engine_has "$ENGINE" profile_locate; then
+          ob_engine_call "$ENGINE" profile_check "$PROFILE" 2>/dev/null || _pok=0
+        else
+          ob_engine_profile_load "$PROFILE" "$ENGINE" 2>/dev/null || _pok=0
+        fi
+        if [[ $_pok -eq 0 ]]; then
+          echo "note: the conf's profile '$PROFILE' is not a valid $ENGINE profile — not used (--profile NAME names one)" >&2
+          PROFILE=""
+        fi
+      fi
+      # No profile to name the served id: the previous server's INFERENCE_MODEL
+      # and INFERENCE_SLOTS must not follow the conf to another engine or URL.
+      # A re-run against the same engine and URL keeps an id set by hand.
+      if [[ -z "$PROFILE" ]]; then
+        [[ "$INFERENCE_BACKEND" == "$ENGINE" && "${INFERENCE_URL%/}" == "$url" ]] || moved=1
+        if [[ $moved -eq 1 ]]; then
+          unsets+=(INFERENCE_MODEL INFERENCE_SLOTS)
+          need_id=1
+        fi
       fi
     fi
     if [[ -n "$PROFILE" ]]; then
@@ -337,6 +368,7 @@ cmd_use() {
   for k in ${unsets[@]+"${unsets[@]}"}; do
     [[ -n "$(ob_engine_conf_get "$k")" ]] && echo "       unset $k   (was $(ob_engine_conf_get "$k"))"
   done
+  [[ $need_id -eq 1 ]] && echo "       no profile names the served model id: set INFERENCE_MODEL (--profile NAME, or scripts/backends/use-model.sh)"
   if [[ $running -eq 1 && $NORESTART -eq 0 ]]; then echo "  3. start it again:          $(start_cmd)"
   elif [[ $running -eq 1 ]]; then echo "  (--no-restart: the running stack keeps the OLD engine until ./stop.sh && ./start.sh -d)"
   fi

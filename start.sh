@@ -160,7 +160,16 @@ if [[ $STATUS -eq 1 ]]; then
   # checkout minted SEARXNG_SECRET and created openbeast.conf (lib/conf.sh).
   export OB_CONF_READONLY=1
   if [[ -f "$SCRIPT_DIR/scripts/lib/backend.sh" ]]; then
-    source "$SCRIPT_DIR/scripts/lib/conf.sh" 2>/dev/null
+    # An unreadable conf (as in stop.sh): conf.sh says why and how to fix it,
+    # and returns 1. With its stderr discarded and set -e on, status printed
+    # the header and exited 1 with no diagnosis. Show it, then report by pid.
+    if [[ -e "$SCRIPT_DIR/openbeast.conf" && ! -r "$SCRIPT_DIR/openbeast.conf" ]]; then
+      source "$SCRIPT_DIR/scripts/lib/conf.sh" || true    # prints the diagnosis
+      echo "  (openbeast.conf unreadable: showing recorded pids only)" >&2
+      INFERENCE_BACKEND="${INFERENCE_BACKEND:-llama}"; INFERENCE_URL="${INFERENCE_URL:-}"
+    else
+      source "$SCRIPT_DIR/scripts/lib/conf.sh" 2>/dev/null
+    fi
     source "$SCRIPT_DIR/scripts/lib/backend.sh"
     ob_inference_managed || _st_managed=0
   fi
@@ -252,7 +261,13 @@ SERVE_SCRIPT="${SERVE_SCRIPT:-$DEFAULT_SERVE_SCRIPT}"
 # another loopback address is no conflict) and sees a holder of any user.
 _port_busy() {
   local h="${1#[}"; h="${h%]}"
-  timeout 2 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$h" "$2" 2>/dev/null
+  # No `timeout` on this box: probe unbounded rather than return 127, which
+  # every caller read as "port free".
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 2 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$h" "$2" 2>/dev/null
+  else
+    bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$h" "$2" 2>/dev/null
+  fi
 }
 # _port_holder <port> — "pid N (command line)" of whoever listens on <port>,
 # for an error message. Empty when it cannot be named (another user's
@@ -381,7 +396,9 @@ ob_inference_managed || MANAGED=0
 unset _OB_READY_FN _OB_OWNS_FN _OB_ENGINE_LABEL _OB_ENGINE_URL   # never inherited
 if [[ $MANAGED -eq 1 && "$INFERENCE_BACKEND" != "llama" ]]; then
   source "$SCRIPT_DIR/scripts/lib/engine.sh"
-  if [[ "$SERVE_SCRIPT" != "$DEFAULT_SERVE_SCRIPT" ]]; then
+  # (engine-serve.sh is what the -d launcher itself passes to the daemon,
+  # below: nobody named a serve script then.)
+  if [[ "$SERVE_SCRIPT" != "$DEFAULT_SERVE_SCRIPT" && "$SERVE_SCRIPT" != "engine-serve.sh" ]]; then
     echo "Note: $SERVE_SCRIPT is a llama.cpp launcher; INFERENCE_BACKEND=$INFERENCE_BACKEND is active — ignoring it (scripts/engine.sh use llama to switch back)." >&2
   fi
   SERVE_SCRIPT="engine-serve.sh"
@@ -1313,7 +1330,13 @@ reconfigure_webui_for_model() {
 launch_and_wait() {
   LLAMA_FAIL=""
   launch_llama || { LLAMA_FAIL=port; return 1; }
-  if wait_llama_health; then record_last_good "$SERVE_SCRIPT"; return 0; fi
+  # engine-serve.sh is never a last-good: it launches the managed engine,
+  # exits 2 under INFERENCE_BACKEND=llama, and recording it overwrote the
+  # real llama.cpp serve script a later rollback needs.
+  if wait_llama_health; then
+    [[ "$SERVE_SCRIPT" == "engine-serve.sh" ]] || record_last_good "$SERVE_SCRIPT"
+    return 0
+  fi
   local failed="$SERVE_SCRIPT" lastgood
   # serve.sh exits 3 for a WEIGHT_ENFORCE=strict supply-chain refusal. Rolling
   # back there would silently serve a DIFFERENT model than the operator
@@ -1345,11 +1368,12 @@ launch_and_wait() {
   fi
   if [[ "${MODEL_ROLLBACK:-true}" == "true" && -f "$RUN_DIR/last-good-serve-script" ]]; then
     lastgood="$(head -n1 "$RUN_DIR/last-good-serve-script" 2>/dev/null || true)"
-    if [[ -n "$lastgood" && "$lastgood" != "$failed" && -x "$SCRIPT_DIR/scripts/$lastgood" ]]; then
+    if [[ -n "$lastgood" && "$lastgood" != "$failed" && "$lastgood" != "engine-serve.sh" \
+          && -x "$SCRIPT_DIR/scripts/$lastgood" ]]; then
       echo "Rollback: '$failed' failed to load — reverting to last-known-good '$lastgood'." >&2
       SERVE_SCRIPT="$lastgood"
       echo "$SERVE_SCRIPT" > "$RUN_DIR/serve-script"
-      launch_llama || { LLAMA_FAIL=port; return 1; }
+      launch_llama || { LLAMA_FAIL=port; SERVE_SCRIPT="$failed"; echo "$failed" > "$RUN_DIR/serve-script"; return 1; }
       if wait_llama_health; then
         record_last_good "$SERVE_SCRIPT"
         if [[ "$LLAMA_FAIL" == weight ]]; then
@@ -1360,6 +1384,10 @@ launch_and_wait() {
         reconfigure_webui_for_model
         return 0
       fi
+      # The rollback did not serve either: the record goes back to the script
+      # the operator configured, not the one that was only tried.
+      SERVE_SCRIPT="$failed"
+      echo "$SERVE_SCRIPT" > "$RUN_DIR/serve-script"
     fi
   fi
   return 1

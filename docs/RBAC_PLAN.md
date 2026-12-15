@@ -11,13 +11,13 @@
 guest-fetch LIVE (2026-07-08) — verified with the real Open WebUI
 access-control code.** A `user`-role account resolves `web_search`,
 `fetch` (SSRF-guarded) and `weather` ONLY (bash/file/agent tools denied at
-the connection layer); an `admin` account gets all 19 (the 18 MCP tools +
+the connection layer); an `admin` account gets all 20 (the 19 MCP tools +
 the WebUI-only `weather`). Open WebUI's own per-model builtin tools are a
 separate list: `configure-webui.sh` turns the clock, knowledge-base and
 chat-search ones off once per model (`meta.builtinTools`); an admin can turn
 any back on in Admin → Models. Baked into `configure-webui.sh` so
-fresh installs land RBAC'd. Remaining Phase 2 hardening: per-profile MCPO
-keys + Sandlock (below-app enforcement).
+fresh installs land RBAC'd. Remaining Phase 2 hardening: Sandlock
+(below-app enforcement).
 
 > ✅ **FIXED (2026-07-08) — the agent-spawn router is now identity-aware.**
 > Previously, with `AGENT_ROUTER=true`, `agents/router.py` classified
@@ -102,7 +102,7 @@ manage. Assign in Admin Panel → Users → role dropdown (or the API).
 
 | Tier | WebUI role | Tools they get | How |
 |---|---|---|---|
-| **Owner** | `admin` | all 19 (bash, file r/w/edit, list_files, grep, fetch, web_search, weather, agent mgmt, skills, artifacts, language_reference) | `BYPASS_ADMIN_ACCESS_CONTROL` — automatic |
+| **Owner** | `admin` | all 20 (bash, file r/w/edit, list_files, grep, fetch, web_search, weather, agent mgmt, skills, artifacts, language_reference, platform_docs) | `BYPASS_ADMIN_ACCESS_CONTROL` — automatic |
 | **Guest** (family) | `user` | **`web_search` + `fetch` + `weather`** (fetch scheme-filtered, private-network-blocked; weather reads only the caller's own WebUI location) | public grant on a filtered connection |
 | *(pending)* | `pending` | none (no stack access) | default for new signups until approved |
 
@@ -148,19 +148,19 @@ manage. Assign in Admin Panel → Users → role dropdown (or the API).
 
 ### Two-connection wiring (implemented by `configure-webui.sh`)
 - **`local-mcp`** (privileged): `function_name_filter_list =
-  "!web_search,!fetch,!weather"` (the other 16 tools), `access_grants = []`
+  "!web_search,!fetch,!weather"` (the other 17 tools), `access_grants = []`
   → admin-only.
 - **`local-mcp-web`** (public): `function_name_filter_list =
   "web_search,fetch,weather"` (= the server's `GUEST_TOOLS`),
   `access_grants = [{user:*}]` → everyone.
 - Every model's `meta.toolIds = ["server:<priv>","server:<web>"]`.
-  - Admin resolves both → 16 + web_search + fetch + weather = all 19, **no
+  - Admin resolves both → 17 + web_search + fetch + weather = all 20, **no
     duplicate** (the three web tools live only on the public connection).
   - Guest resolves only the public one → **web_search + fetch + weather,
     nothing else.**
   - Admin key ONLY (no guest profile): the keyless public connection would
     401 on the keyed server, so configure-webui.sh drops the privileged
-    filter (admins get all 19 over the admin key) and disables the public
+    filter (admins get all 20 over the admin key) and disables the public
     connection (non-admin accounts get no tools).
 
 Future middle tier ("trusted", e.g. an older kid): add a WebUI group, a
@@ -283,7 +283,7 @@ Defense in depth:
    "list the files in /home/max" → model has no such tool (not "permission
    denied" — the tool must not exist in its schema).
 2. Same prompt as admin → works.
-3. Direct `curl :3001/bash` with no/guest key → 401 (Phase 2).
+3. Direct `curl :3001/bash` with no key → 401, a wrong key → 403, the guest key → 404 (Phase 2).
 4. ✅ Guest `fetch` of `file:///etc/passwd` → refused at app level
    ("Error: fetch blocked: scheme 'file' not allowed"); same for
    `http://127.0.0.1:...` and private/link-local targets. Sandlock adds a

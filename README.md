@@ -3,6 +3,8 @@
 [![CI](https://github.com/MaximilianKhan/openbeast/actions/workflows/ci.yml/badge.svg)](https://github.com/MaximilianKhan/openbeast/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
+GitHub Actions is off since 2026-11-17, so the CI badge shows the last run before then; the checks run locally ([CONTRIBUTING.md](CONTRIBUTING.md#ci-is-off-check-locally-before-merging)).
+
 **Your own private AI workstation: frontier-class models, a full agent tool
 suite, and secure access from anywhere, running entirely on your hardware. No
 cloud model, no API keys: inference never leaves hardware you own.**
@@ -53,10 +55,10 @@ line in `openbeast.conf`.
 | **beast-diffusion** 🎬 *experiment* | One service, one page, one queue on the 5090, in place of the LLM while it runs: clips with sound from a picture and a prompt (Sulphur-3), pictures and picture edits (Qwen-Image 2.1), and an enhancement pass that redraws a finished result sharper and larger beside its original (LTX-2.5). A prompt catalog with versioned presets, feeds with search, metrics on time and storage, settings kept on the rig, and a phone layout. Tailnet only ([docs](docs/BEAST_DIFFUSION.md)) | unreleased |
 | **Air-gap ready** 🔌 | `OFFLINE=true`, a hash-pinned Python lockfile with a wheelhouse, and a signed offline bundle: build it connected, install it from a USB stick | v1.5 |
 | **beast-island** 🏝️ | Runtime offline mode for a power outage: the rig notices the internet is gone (about 90 to 120 s), web tools answer "offline" at once instead of stalling, and everything else keeps running locally. A launch with no route boots islanded; `./start.sh -d --offline` forces it | v1.8 |
-| **spark-hydra** 🐉🐉 *opt-in* | Two DGX Sparks serve DeepSeek-V4.1-Flash (Mia EXL3) on TensorFold across two ConnectX-7 rails, with four streams, a 524,288-token window and thinking on: the default since 2026-11-18, #1 on the v5 board (65/71 with its shipped agent setup, `AGENT_PROFILE=deepseek-best`; the ranked row since 2026-12-11 is that setup with a forced-act turn, 64/71 at a higher SCORE). The command center and authenticated client gateway run on spark-1. GLM-5.3-Flash (1,048,576-token window) is staged as the alternative, one command away. [Spark runbook](docs/SPARK_HYDRA.md#quickstart) | v1.9 |
+| **spark-hydra** 🐉🐉 *opt-in* | Two DGX Sparks serve DeepSeek-V4.1-Flash (Mia EXL3) on TensorFold across two ConnectX-7 rails, with eight streams (four until the 2026-11-23 tuning session), a 524,288-token window and thinking on: the default since 2026-11-18, #1 on the v5 board (65/71 with its shipped agent setup, `AGENT_PROFILE=deepseek-best`; the ranked row since 2026-12-11 is that setup with a forced-act turn, 64/71 at a higher SCORE). The command center and authenticated client gateway run on spark-1. GLM-5.3-Flash (1,048,576-token window) is staged as the alternative, one command away. [Spark runbook](docs/SPARK_HYDRA.md#quickstart) | v1.9 |
 | **beast-campaign** 🧪 | A GPU lease so two measurements cannot share the card, an eval *era* hash so rows from different code are never compared as if they were the same, and a harness that refuses to bank an infrastructure failure (a dead server, an exhausted thread pool, a full disk) as a model failure | v1.5 |
 | **Multi-engine inference** 🟩 *opt-in* | `INFERENCE_BACKEND=vllm\|tensorfold`: the whole stack (WebUI, tools, agents, gate, `/api/slot`) talks to a vLLM or TensorFold server, e.g. tensor-parallel across two DGX Sparks. Any new checkpoint is inspected, pinned by commit, sha256-locked and conformance-tested before OpenBeast uses it | v1.6 |
-| **Engine plane** ⚙️ | `scripts/engine.sh`: list, swap, install, update, pin and roll back llama.cpp, vLLM or TensorFold with one command, every install verified and every one with an offline path (`stage` on a connected box, `install --from` on a closed one); one adapter file per engine ([docs](docs/ENGINES.md)) | unreleased |
+| **Engine plane** ⚙️ | `scripts/engine.sh`: list, swap, install, update, pin and roll back llama.cpp, Basalt, vLLM or TensorFold with one command, every install verified and every one with an offline path (`stage` on a connected box, `install --from` on a closed one); one adapter file per engine ([docs](docs/ENGINES.md)) | unreleased |
 | **beast-recipe** 📜 | OpenBeast's own end-to-end serving recipes for 1 to 8 DGX Sparks (one rank each): `scripts/beast-recipe.sh init` turns any Hugging Face model (or a local folder) and a Spark count into `recipes/<name>/recipe.env`; `plan` gives the memory fit per Spark, the engine and why, TP/EP, drafter options with their licences, KV, a verdict (SERVABLE-NOW / SERVABLE-WITH-WORK with the gap list and effort / NEEDS-MORE-HARDWARE with how many Sparks and why / BLOCKED) and every command end to end; `engine`, `stage`, `up`, `check`, `adopt` and `rollback` apply it through the tools OpenBeast already has (`beast-spark <name>` switches). Dry run by default, `--run` acts, `--json` everywhere. Seven worked examples in `recipes/`; built and tested off-hardware, hardware runs pending ([docs](docs/BEAST_RECIPE.md)) | unreleased (main, after v1.9) |
 | **beast-hydra** 🐉 + **beast-instinct** 🧿 *opt-in* | `HYDRA=true`: one router on `:8095` in front of the rig's engine and any tailnet engines, choosing per request by the `model` field, with health checks and failover before the first byte; every consumer (WebUI, gate, agents) goes through it. `INSTINCT=true`: a calibrated decision service on `:8094` that hydra and the router can consult, shadow-only until a decision passes its gate, and deciding on a full 27B (the rig's own now, Open-Jev-27B on its own GPU next). The fleet policy is uncensored-preferred (Max, 2026-11-19): stock models such as the Spark pair's DeepSeek default may serve, and at equal priority hydra tries an uncensored model first. `family_policy = "uncensored-only"` restores the strict rule ([BEAST_HYDRA.md](docs/BEAST_HYDRA.md#family-policy)). Tested against simulated fleets, not yet on the Sparks | v1.7 |
 
@@ -141,7 +143,7 @@ and no model download**. OpenCode and the entire 19-tool arsenal run *on the
 laptop*, so `bash`, `grep` and file edits act on the laptop's own files; only
 the thinking happens on the rig.
 
-**Requirements:** `git`, `curl`, Python ≥ 3.10 (stock macOS ships 3.9 — install
+**Requirements:** `git`, `curl`, Python ≥ 3.11 (stock macOS ships 3.9 — install
 a newer one with Homebrew or python.org), [OpenCode](https://github.com/sst/opencode)
 if you want the terminal agent, and [Tailscale](https://tailscale.com) running
 and joined to the tailnet the rig is on. No GPU. No CUDA. No Docker (unless you
@@ -359,7 +361,7 @@ they can ever be served.
 
 ### beast-island — the rig that just lost the internet 🏝️
 
-*(main.)* The power goes out, the router goes dark, and the rig keeps going on
+*(v1.8.0.)* The power goes out, the router goes dark, and the rig keeps going on
 its UPS. With the default `ISLAND=auto`, a watcher notices roughly 90 to 120 s
 after the route dies. From then on the model's `web_search` and `fetch` tools
 answer *"ISLAND MODE … do not retry"* immediately instead of stalling while the
@@ -382,8 +384,8 @@ python3 agents/island.py status    # what state are we in?
 *(v1.5.0.)* An installed rig already serves fine offline; **installing** is what
 needed the network. Now: `OFFLINE=true` in `openbeast.conf` makes every
 install/update step that cannot succeed refuse instead of stall, the Python
-closure is a hash-pinned lockfile installed with `--require-hashes` (CI
-installs the same way), and the **bundle** carries everything across:
+closure is a hash-pinned lockfile installed with `--require-hashes` (the CI
+workflow and the local gate, `scripts/gate.sh`, install the same way), and the **bundle** carries everything across:
 
 ```bash
 # on a connected box
@@ -424,13 +426,13 @@ them is in [`docs/TODO.md`](docs/TODO.md).
 ## Serving from DGX Sparks (spark-hydra) 🐉🐉
 
 *(v1.9.0, opt-in.)* **spark-hydra** is two NVIDIA DGX Sparks (`spark-1` +
-`spark-2`) serving DeepSeek-V4.1-Flash (Mia EXL3) with TensorFold TP 2 and four streams (the default since 2026-11-18, Max's decision after testing; the v5 board's #1: 61/71 with the thinking-first composite (arm T), 65/71 with `AGENT_PROFILE=deepseek-best`, arm T2; GLM-5.3-Flash is staged as the alternative, `beastglm`). The OpenBeast command center runs on spark-1. Its backend listens on loopback and outside callers use beast-gate on `:8443` with a per-device key.
+`spark-2`) serving DeepSeek-V4.1-Flash (Mia EXL3) with TensorFold TP 2 and eight streams (four until the 2026-11-23 tuning session; the default since 2026-11-18, Max's decision after testing; the v5 board's #1: 61/71 with the thinking-first composite (arm T), 65/71 with `AGENT_PROFILE=deepseek-best`, arm T2; GLM-5.3-Flash is staged as the alternative, `beastglm`). The OpenBeast command center runs on spark-1. Its backend listens on loopback and outside callers use beast-gate on `:8443` with a per-device key.
 
 **Quickstart.** The full version, with every command, is
 [docs/SPARK_HYDRA.md § Quickstart](docs/SPARK_HYDRA.md#quickstart).
 
 1. **Everyday (the pair is built).** On spark-1, run
-   `~/openbeast/scripts/healthcheck.sh` and expect "All 9 services healthy".
+   `~/openbeast/scripts/healthcheck.sh` and expect "All 10 services healthy".
    Start, stop and restart only through the `systemctl --user` units on
    spark-1: the enabled inference unit drives both ranks (it starts rank 1 on
    spark-2 over ssh, then rank 0): `deepseek-v41-inference` for DeepSeek, the
@@ -481,7 +483,7 @@ scripts/engine.sh use tensorfold --unmanaged --url http://127.0.0.1:8000 --profi
 - **Conformance, not assumptions.** Tool arguments that a server sends as
   strings (TensorFold does) are coerced to the tool's schema types.
 - **Engines.** `scripts/engine.sh` installs, pins, swaps and rolls back
-  llama.cpp, vLLM and TensorFold. It works offline from staged files.
+  llama.cpp, Basalt, vLLM and TensorFold. It works offline from staged files.
 
 **Or let beast-recipe do all of it.** *(main, after v1.9.)*
 [`scripts/beast-recipe.sh`](docs/BEAST_RECIPE.md) answers "can we serve this
@@ -805,7 +807,8 @@ goes the other way — one model, made as smart and fast as the hardware allows.
   identity, and a per-call audit trail recording *who* ran *which* tool, *when*.
 - **Supply chain, end to end.** Every model weight sha256-pinned, every
   container image digest-pinned, every Python dep hash-pinned and CVE-audited
-  in CI, and a signed bundle for the rig that has no network at all.
+  by the dependency-audit workflow (run locally while Actions is off,
+  [CONTRIBUTING.md](CONTRIBUTING.md#ci-is-off-check-locally-before-merging)), and a signed bundle for the rig that has no network at all.
 - **Data sovereignty by construction.** There is no cloud code path to enable by
   accident. Local, period.
 - **Real tools *with* real guardrails.** SSRF-pinned fetch, path-guarded file
@@ -891,7 +894,7 @@ for its bare L0 baseline (a harness10 row, so that pair crosses an era as well a
 2026-11-23 to 2026-11-24: one line in `openbeast.conf`, `AGENT_PROFILE=qwen38-best` (the same switch table as the
 Spark pair's `deepseek-best`; a key on its own line still wins; [MODELS.md](docs/MODELS.md)).
 Inkling 2 Mini Derisked ran the same arm on the same rig (I_T2, Basalt v0.5.7): 49/71 scored, above
-Qwen3.8 on SCORE (76.5 against 75.0; level on problem-solving, wider on languages) with 3 fewer passes, and 6 behind it over the 65
+Qwen3.8 on SCORE (76.5 against 75.0; level on problem-solving, wider on languages) with 2 fewer scored passes, and 6 behind it over the 63
 units both measured cleanly (p 0.07), single seed; it ran the arm in 4.5 h against ~13.5. On Basalt's stock Inkling
 pack the same arm passed 53/71 (SCORE 78.2, the top RTX 5090 row until its harness11 rerun, INK-T2-STOCK-H11, 52/71, SCORE 79.1, on 2026-12-08): level with Qwen3.8 on the units both measured
 cleanly (−2, p 0.69), single seed, and a seed repeat of the Derisked arm moved 2 units, so the gaps are within noise.
@@ -953,7 +956,7 @@ fallback. The reference rig has not been switched yet (applied: pending).
 Status: "board protocol (L0)" is the v5 headline protocol (bare harness,
 each unit's own wall and turn budget); an "experiment arm" changed the
 budget or the harness, and says how. Refresh after a new run:
-`python3 evals/v5_board.py --add <run-id> --model <name> --config "<short config>" <result files>`.
+`python3 evals/v5_board.py --add <run-id> --model <name> --weights-id <id in evals/boards/v5/weights.json> --config "<short config>" <result files>`.
 
 ### v4 leaderboard (the previous suite)
 
@@ -981,7 +984,7 @@ parallel with contention-scaled timeouts — Σ unit time is inflated by shared-
 contention in those rows). Tokens = prompt+completion for the full 291-unit run;
 avg compl/unit measures how verbosely the model reasons.
 
-The v4 task set is frozen and CI-guarded, but the rows were not produced under
+The v4 task set is frozen and guarded by the gate, but the rows were not produced under
 identical conditions. The seven July rows ran sequentially on an earlier
 harness era and engine build, with no recorded reasoning budget; the two
 Qwen3.8 rows (2026-09) ran on a later harness era and engine build, with
@@ -1003,7 +1006,7 @@ scoring, per-category/per-language breakdowns, and the eval CLI:
 **To run the rig (server):**
 
 - NVIDIA GPU with CUDA and **at least 24 GB VRAM** — the 3090 / 4090 class, and bootstrap enforces this floor. The shipped defaults are tuned and measured on an RTX 5090 (32 GB); on a 24 GB card `serve.sh` auto-scales context to fit, and the per-tier notes are in [`docs/HARDWARE_PROFILES.md`](docs/HARDWARE_PROFILES.md). Smaller cards are deliberately unsupported: OpenBeast ships the largest models that earn their VRAM, not survival configs.
-- Linux with NVIDIA driver, CUDA toolkit, Docker, and Python 3.10+
+- Linux with NVIDIA driver, CUDA toolkit, Docker, and Python 3.11+
 - Disk: ~25 GB for llama.cpp + one model; each additional model 16–24 GB
 
 **Optional inference nodes** (`INFERENCE_BACKEND=vllm|tensorfold`):
@@ -1018,7 +1021,7 @@ scoring, per-category/per-language breakdowns, and the eval CLI:
 
 - **macOS or Linux. No GPU, no CUDA, no model weights.** (Windows/WSL2 is
   untested rather than unsupported.)
-- Python 3.10+, `git`, and [Tailscale](https://tailscale.com) connected to the
+- Python 3.11+, `git`, and [Tailscale](https://tailscale.com) connected to the
   tailnet the rig is on
 - Docker only if you want `--local-search` (a client-local SearXNG)
 - Disk: well under 1 GB — a slim checkout plus a Python venv
@@ -1076,7 +1079,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | [SPARK_HYDRA.md](docs/SPARK_HYDRA.md) | The DGX Spark pair (spark-hydra): a quickstart, then bare boxes to a serving pair, day-2 operations, fully offline. Historical design notes: [DGX_SPARK_PLAN.md](docs/DGX_SPARK_PLAN.md) |
 | [OPENBEAST-SERVING.md](docs/OPENBEAST-SERVING.md) | One page: check, start, stop and switch the Spark pair's models and packs |
 | [SELF_DEVELOPMENT.md](docs/SELF_DEVELOPMENT.md) | The local model developing OpenBeast with the network off: clients, test map, era rule, git, and the offline git hub on spark-1 |
-| [ENGINES.md](docs/ENGINES.md) | llama.cpp / vLLM / TensorFold / Maya through `scripts/engine.sh` |
+| [ENGINES.md](docs/ENGINES.md) | llama.cpp / Basalt / vLLM / TensorFold / Maya through `scripts/engine.sh` |
 | [BEAST_RECIPE.md](docs/BEAST_RECIPE.md) | beast-recipe: any model + a Spark count to a verdict, the plan and the recipe, applied end to end (init, plan, engine, stage, up, check, adopt, rollback), with seven worked examples |
 | [MODEL_CAMPAIGN.md](docs/MODEL_CAMPAIGN.md) | A new model on the Sparks, from onboarding to its final report |
 | [PYTHON_OFFLINE.md](docs/PYTHON_OFFLINE.md) · [TAILSCALE_OFFLINE.md](docs/TAILSCALE_OFFLINE.md) | Python packages offline on a Spark; reaching the gate when the tailnet or WAN is down |
@@ -1113,8 +1116,8 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | v1.1.0 | beast-slot 🎰 + beast-gate 🛡️ | [RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md) |
 | v1.0 | the rig | — |
 
-Everything in [What ships](#what-ships) is in a tagged release; work that
-lands on `main` after v1.9.0 is marked `main` there until the next one.
+Each row in [What ships](#what-ships) names the release it first shipped in; work that
+landed on `main` after v1.9.0 is marked `unreleased` there until the next tag.
 
 ## Uninstall
 
@@ -1175,6 +1178,7 @@ outstanding open source projects, and each deserves the credit:
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) | The inference engine; `llama-server` serves every model, OpenAI-compatible | ggml-org |
 | [vLLM](https://github.com/vllm-project/vllm) (Apache-2.0) | Optional inference engine for `INFERENCE_BACKEND=vllm`, multi-node tensor parallel on DGX Spark | vllm-project |
 | [TensorFold](https://github.com/ashhart/TensorFold) (MIT) | Optional inference engine for `INFERENCE_BACKEND=tensorfold` (pinned by commit) | ashhart |
+| [Basalt](https://github.com/jesdga95/basalt) (MIT) | Optional inference engine for the RTX 5090 pack models, the rollback and speed profile there (`scripts/engine.sh install basalt`, pinned by commit) | jesdga95 |
 | [Open WebUI](https://github.com/open-webui/open-webui) (Open WebUI License, BSD-3-based) | The browser chat frontend, user accounts, and RBAC surface | open-webui |
 | [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) | Private metasearch; powers the `web_search` tool with no tracking | searxng |
 | [FastAPI](https://github.com/fastapi/fastapi) (MIT) + [Uvicorn](https://github.com/encode/uvicorn) (BSD-3-Clause) | Serve the identity tool server, beast-chat and beast-artifact | fastapi / encode |

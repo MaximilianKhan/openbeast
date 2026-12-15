@@ -431,6 +431,12 @@ _READ_KEYS="$( { grep -rhoE '(_ob_conf_value|_conf_value|_conf_get|_conf_set) [A
                    | awk '{print $2}'
                  grep -rhoE 'conf_value\("[A-Z][A-Z0-9_]+"' "$REPO_DIR/agents" "$REPO_DIR/scripts" 2>/dev/null \
                    | sed -E 's/.*"([A-Z0-9_]+)"/\1/'
+                 # the reader of the dashboard extension (its _setting helper); the
+                 # alert thresholds are a prefix family, DASHBOARD_ALERT_ plus a
+                 # name, so one built name stands for them:
+                 grep -rhoE '_setting\("[A-Z][A-Z0-9_]*[A-Z0-9]"' "$REPO_DIR/extensions" 2>/dev/null \
+                   | sed -E 's/.*"([A-Z0-9_]+)"/\1/'
+                 printf '%s\n' DASHBOARD_ALERT_GPU_TEMP_C
                  # read by a bespoke grep/awk rather than a helper:
                  printf '%s\n' WEIGHTS_DIR LANG_PACKS LANG_PACK_CONTEXT AGENT_LOG_RETENTION_DAYS
                } | sort -u)"
@@ -442,9 +448,24 @@ if [[ "$_NK" -ge 70 ]] && ! grep -q "unknown key" "$T/conf.err"; then
 else
   fail "a key something reads is reported unknown ($_NK harvested) — add it to openbeast.conf.example or _OB_CONF_EXTRA_KEYS: $(grep 'unknown key' "$T/conf.err" | tr '\n' ' ')"
 fi
-for _k in BEAST_ASSIST CHAT_PUBLIC_URL WEBUI_DEFAULT_ADMIN_PASSWORD; do
+for _k in BEAST_ASSIST CHAT_PUBLIC_URL WEBUI_DEFAULT_ADMIN_PASSWORD DASHBOARD_KWH_PRICE HY4_MEMGUARD_GIB; do
   grep -qx "$_k" <<< "$_READ_KEYS" || fail "control: the harvest lost $_k, a key the example does not list"
 done
+# The dashboard's alert thresholds are known by prefix; a near miss is not.
+lint_eval $'SEARXNG_SECRET=s\nDASHBOARD_ALERT_STALL_S=300\nDASHBOARD_ALERTS_OFF=disk\nDASHBORD_ALERT_STALL_S=300' -- ':'
+if ! grep -q "unknown key 'DASHBOARD_ALERT" "$T/conf.err" && has "$(_err)" "unknown key 'DASHBORD_ALERT_STALL_S'"; then
+  pass "DASHBOARD_ALERT_<NAME> and DASHBOARD_ALERTS_OFF are known keys; a misspelt prefix still warns"
+else
+  fail "dashboard alert keys: $(_err | tr '\n' ' ')"
+fi
+# The env-only names the example lists as OPENBEAST_<NAME>= are not conf keys.
+_O="$(lint_eval $'SEARXNG_SECRET=s\nOPENBEAST_CONTEXT=65536\nOPENBEAST_VRAM_MIB=24000' -- 'echo "ctx=[${OPENBEAST_CONTEXT:-}]"')"
+if has "$(_err)" "'OPENBEAST_CONTEXT' is an environment variable, not a conf key" \
+   && has "$(_err)" "'OPENBEAST_VRAM_MIB' is an environment variable, not a conf key" && [[ "$_O" == "ctx=[]" ]]; then
+  pass "an env-only OPENBEAST_CONTEXT written into the conf is reported (it used to pass as a known key)"
+else
+  fail "env-only name in the conf: out='$_O' err=$(_err | tr '\n' ' ')"
+fi
 lint_eval $'SEARXNG_SECRET=s\nEDGE_GATE=true\n#NOT_A_KEY=1\n  # indented=comment' -- ':'
 [[ ! -s "$T/conf.err" ]] && pass "a clean conf (commented-out lines included) warns about nothing" \
   || fail "clean conf warned: $(_err | tr '\n' ' ')"
@@ -465,6 +486,20 @@ _O="$(lint_eval 'SEARXNG_SECRET=s' OPENBEAST_REASONING_BUDGET=many -- 'echo "rb=
 has "$(_err)" "REASONING_BUDGET='many' is not an integer" && [[ "$_O" == "rb=[]" ]] \
   && pass "…and a bad \$OPENBEAST_REASONING_BUDGET is caught the same way" \
   || fail "env REASONING_BUDGET: out='$_O' err=$(_err | tr '\n' ' ')"
+# MEM_LIMIT_PCT is validated where it is resolved: the detached supervisor
+# does arithmetic on it, so a trailing comment or junk must never reach it.
+_O="$(lint_eval $'SEARXNG_SECRET=s\nMEM_LIMIT_PCT=80  # of RAM' -- 'echo "pct=[$MEM_LIMIT_PCT] $(( 1000 * MEM_LIMIT_PCT / 100 ))"')"
+[[ "$_O" == "pct=[80] 800" && ! -s "$T/conf.err" ]] \
+  && pass "MEM_LIMIT_PCT with a trailing comment resolves to the number (arithmetic on it used to abort under set -e)" \
+  || fail "MEM_LIMIT_PCT with a comment: out='$_O' err=$(_err | tr '\n' ' ')"
+_O="$(lint_eval $'SEARXNG_SECRET=s\nMEM_LIMIT_PCT=250' -- 'echo "pct=[$MEM_LIMIT_PCT]"')"
+[[ "$_O" == "pct=[75]" ]] && has "$(_err)" "MEM_LIMIT_PCT='250' is not a whole number from 1 to 100 — using 75" \
+  && pass "…and a value outside 1-100 falls back to 75 with a warning" \
+  || fail "MEM_LIMIT_PCT=250: out='$_O' err=$(_err | tr '\n' ' ')"
+_O="$(lint_eval 'SEARXNG_SECRET=s' OPENBEAST_MEM_LIMIT_PCT=lots -- 'echo "pct=[$MEM_LIMIT_PCT]"')"
+[[ "$_O" == "pct=[75]" ]] && has "$(_err)" "MEM_LIMIT_PCT='lots' is not a whole number" \
+  && pass "…as does a bad \$OPENBEAST_MEM_LIMIT_PCT" \
+  || fail "env MEM_LIMIT_PCT: out='$_O' err=$(_err | tr '\n' ' ')"
 # PROMPT_CACHE_RAM_MB (serve.sh's --cache-ram knob): integer MiB, empty =
 # automatic, 0 = the server default. Exported for serve.sh only when set.
 _pc() { lint_eval "$@" -- 'echo "v=[${PROMPT_CACHE_RAM_MB}] env=[$(env | grep -c "^PROMPT_CACHE_RAM_MB=" || true)]"'; }
@@ -517,6 +552,22 @@ printf 'SEARXNG_SECRET=s\nEDGE_GTAE=true\n' > "$SB/openbeast.conf"
 env -i HOME="$T" PATH="/usr/bin:/bin" REPO_DIR="$SB" bash -c "source '$SB/scripts/lib/conf.sh'" 2>"$T/conf.err"
 grep -q "unknown key" "$T/conf.err" && fail "unknown-key lint ran without an example to compare against" \
   || pass "no openbeast.conf.example next to the conf → the unknown-key check is skipped"
+
+# The first-use SEARXNG_SECRET append on a conf whose last line has no
+# newline: the secret must land on its own line, not on that key's value.
+printf 'BIND_HOST=127.0.0.1\nWEBUI_AUTH=true' > "$SB/openbeast.conf"
+_nl() { env -i HOME="$T" PATH="/usr/bin:/bin" REPO_DIR="$SB" bash -c "source '$SB/scripts/lib/conf.sh'; echo \"auth=\$WEBUI_AUTH\"" 2>"$T/conf.err"; }
+_O1="$(_nl)"; _O2="$(_nl)"
+if [[ "$_O1" == "auth=true" && "$_O2" == "auth=true" ]] && grep -qx 'WEBUI_AUTH=true' "$SB/openbeast.conf" \
+   && [[ "$(grep -c '^SEARXNG_SECRET=' "$SB/openbeast.conf")" == "1" ]] && [[ ! -s "$T/conf.err" ]]; then
+  pass "a conf with no trailing newline keeps its last key when the secret is appended (one secret, two sources)"
+else
+  fail "no trailing newline: first='$_O1' second='$_O2' err=$(tr '\n' ' ' < "$T/conf.err") conf=$(tr '\n' '|' < "$SB/openbeast.conf")"
+fi
+printf 'WEBUI_AUTH=true\n' > "$SB/openbeast.conf"; _nl >/dev/null
+[[ "$(wc -l < "$SB/openbeast.conf" | tr -d ' ')" == "2" ]] \
+  && pass "…and a conf that does end in a newline gets no blank line added (control)" \
+  || fail "terminated conf grew a blank line: $(tr '\n' '|' < "$SB/openbeast.conf")"
 
 echo ""
 echo "=== $PASS passed, $FAIL failed ==="

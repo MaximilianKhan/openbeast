@@ -18,8 +18,15 @@ Validity. A pair is dropped (and listed) when either row is not a model
 verdict: an infrastructure reason (setup_failed, server_error, env_error,
 validator_timeout, skipped_cache_miss, low_disk, server_unhealthy), a
 signal death (exit < -1), a zero-token failure with a normal exit (a dead
-server), API errors, a fork/thread EAGAIN validator death, a unit the
-arm did not measure (not_in_arm, budget_skip), or a unit the board withholds
+server), API errors that ended the run (api_errors_tail > 0, or any API
+error on a row written before that field; errors the run recovered from
+leave a verdict, as in run_eval, campaign.py and the board), an interpreter
+that failed to start for the agent or the validator (campaign's
+INTERPRETER_STARTUP text in the validation output), a fork/thread EAGAIN
+validator death, a unit the arm did not measure (not_in_arm, budget_skip), a
+row the harness host invalidated (evals/boards/v5/voided.json: reason
+`voided`; its rerun is in a later file, which a two-file pair does not
+read), or a unit the board withholds
 from that run's score (evals/boards/v5/exclusions.json, matched by the run's
 board.json id or the file's name): reason `contaminated` (an integrity-scan
 exclusion) or `excluded` (any other withheld unit). A unit that ended on a
@@ -29,7 +36,10 @@ error count, and the server_error rows evals/boards/v5/overflow.json confirms
 as overflows are relabelled so before pairing (the board does the same).
 
 Stratified L2 (the profile's first budget cut). Every L0 failure is rerun
-and a seeded fraction f of L0 passes; the rest are `not_in_arm`. Rescues b
+and a seeded fraction f of L0 passes; the rest are `not_in_arm`. Only the
+units of the L2 population count as unsampled: a unit whose manifest arms
+do not include L2, or that a later cut removed (probes, a language), was
+never a candidate and is dropped like any other not_in_arm row. Rescues b
 are exact (all L0 failures sampled). Regressions are estimated by
 Horvitz-Thompson: c_hat = sum over sampled L0-passes that failed of 1/pi
 (pi = f), with its variance, and the p-value is labelled `stratified`.
@@ -63,6 +73,7 @@ from collections import defaultdict
 EVALS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EVALS_DIR)
 
+import campaign  # noqa: E402  (INTERPRETER_STARTUP: one definition)
 import outpath  # noqa: E402
 import scoring  # noqa: E402
 import suite_manifest  # noqa: E402
@@ -77,7 +88,9 @@ INVALID_REASONS = frozenset({"setup_failed", "server_unhealthy", "skipped_cache_
                              "low_disk", "server_error", "env_error", "validator_timeout",
                              "interpreter_error", "served_model_changed",
                              "not_in_arm", "budget_skip",
-                             "contaminated", "excluded"})
+                             "contaminated", "excluded", "voided"})
+# profile.py's cut names -> the language each removes from L2 (profile.CUT_LANG).
+CUT_LANG = {"drop_rust_l2": "rust", "drop_c_l2": "c"}
 EAGAIN_RE = re.compile(r"Resource temporarily unavailable|SystemResources|"
                        r"thread constructor failed|pthread_create failed|"
                        r"fork: retry|can't start new thread")
@@ -142,8 +155,16 @@ def invalid_reason(row: dict | None) -> str | None:
     if (not row.get("passed") and not row.get("from_cache") and not row.get("shared_from")
             and rc is not None and rc >= 0 and not (row.get("tokens_completion") or 0)):
         return "zero-token fail (dead server)"
+    if (not row.get("passed")
+            and campaign.INTERPRETER_STARTUP.search(str(row.get("validation_output") or ""))):
+        return "interpreter_startup"    # nothing judged the solution (campaign, the board)
     if (row.get("api_errors") or 0) > 0 and not row.get("passed"):
-        return "api errors"
+        # Only errors that ENDED the run lose the unit (review 1118, as
+        # campaign.infra_reason and run_eval.cacheable_result); a row written
+        # before api_errors_tail keeps the old any-error rule.
+        tail = row.get("api_errors_tail")
+        if tail is None or tail > 0:
+            return "api errors"
     if (not row.get("passed") and not row.get("env_error_repeats")
             and EAGAIN_RE.search(str(row.get("validation_output") or ""))):
         return "EAGAIN validator death"
@@ -182,18 +203,60 @@ def stratified_pi(results: dict) -> dict:
     return {u: float(p) for u, p in (meta.get("pi") or {}).items()}
 
 
+def _manifest_arms(suite_version: str | None) -> dict:
+    """{unit id: arms} from evals/suites/<suite>.json; {} without a manifest."""
+    try:
+        with open(suite_manifest.manifest_path(suite_version or "")) as f:
+            units = json.load(f).get("units") or []
+    except (OSError, ValueError):
+        return {}
+    return {u["id"]: u.get("arms") or [] for u in units
+            if isinstance(u, dict) and u.get("id") is not None}
+
+
+def stratified_population(results: dict):
+    """in_population(uid, l0_row) for a stratified arm: was the unit a
+    candidate of the stratified draw at all? The arm's recorded population
+    (harness.arm_meta.population) decides when present. A file without it
+    falls back to what can be known: a unit the suite manifest lists without
+    this arm was never a candidate, nor was one removed by a recorded cut
+    (drop_probes_l2, drop_rust_l2, drop_c_l2). A unit the manifest does not
+    know stays in."""
+    h = results.get("harness") or {}
+    meta = h.get("arm_meta") or {}
+    pop = meta.get("population")
+    if pop is not None:
+        pop = set(pop)
+        return lambda uid, _row: uid in pop
+    arm = h.get("arm") or "L2"
+    arms = _manifest_arms(results.get("suite_version"))
+    cuts = set(meta.get("cuts") or [])
+    cut_langs = {lang for cut, lang in CUT_LANG.items() if cut in cuts}
+
+    def in_population(uid, row):
+        if uid in arms and arm not in arms[uid]:
+            return False
+        if "drop_probes_l2" in cuts and (row or {}).get("role") == "probe":
+            return False
+        return lang_of(row or {}) not in cut_langs
+    return in_population
+
+
 def pair(a: dict, b: dict) -> tuple[list, list, list]:
     """(pairs [(uid, row_a, row_b)], dropped [(uid, why)], unsampled [(uid, row_a)]).
     Probe rows pair like any other (their stratum is reported separately);
-    rows of a stratified arm that were not sampled go to `unsampled`."""
+    rows of a stratified arm that were not sampled go to `unsampled`, but only
+    units of the arm's population (stratified_population): the others were
+    never candidates and are dropped as not_in_arm."""
     ra = {t["id"]: t for t in a.get("tasks", [])}
     rb = {t["id"]: t for t in b.get("tasks", [])}
     pi = stratified_pi(b)
+    in_population = stratified_population(b) if pi else None
     pairs, dropped, unsampled = [], [], []
     for uid in sorted(set(ra) | set(rb)):
         xa, xb = ra.get(uid), rb.get(uid)
         if pi and xb is not None and xb.get("reason") == "not_in_arm" \
-                and invalid_reason(xa) is None:
+                and invalid_reason(xa) is None and in_population(uid, xa):
             unsampled.append((uid, xa))
             continue
         why = invalid_reason(xa) or invalid_reason(xb)
@@ -426,7 +489,8 @@ def _board_inputs() -> tuple[dict, dict]:
 
 
 def apply_exclusions(results: dict, path: str, exclusions: dict | None = None,
-                     board: dict | None = None, overflow: list | None = None) -> dict:
+                     board: dict | None = None, overflow: list | None = None,
+                     voided: list | None = None) -> dict:
     """Mark the units the board withholds from this file's run (exclusions.json
     "exclusions", the same entries evals/v5_board.py applies) so pair() drops
     them: reason `contaminated` for an integrity exclusion, else `excluded`.
@@ -437,7 +501,13 @@ def apply_exclusions(results: dict, path: str, exclusions: dict | None = None,
     First, the rows overflow.json confirms ended on a context overflow are
     relabelled context_overflow, exactly as the board does
     (v5_board.reclassify_overflows): a model fail that stays in the pair
-    (Max's rule, 2026-11-25), not an invalid server_error row."""
+    (Max's rule, 2026-11-25), not an invalid server_error row.
+
+    Last, the rows voided.json lists for this file (the harness host
+    invalidated them; the board's merge drops them so their rerun stands) get
+    reason `voided`: this file's verdict for them is not a measurement, and
+    the rerun lives in a later file this pair does not read. voided None
+    reads the committed ledger; [] applies none."""
     if exclusions is None or board is None:
         b, e = _board_inputs()
         board = b if board is None else board
@@ -466,6 +536,16 @@ def apply_exclusions(results: dict, path: str, exclusions: dict | None = None,
         t["excluded_reason"] = why
         t["reason_before_exclusion"] = t.get("reason")
         t["reason"] = "contaminated" if why.startswith("contaminated") else "excluded"
+    if voided is None:
+        import v5_board  # noqa: PLC0415
+        voided = v5_board.load_voided()
+    if voided:
+        import v5_board  # noqa: PLC0415
+        gone = v5_board.voided_units(voided, path)
+        for t in results.get("tasks") or []:
+            if t.get("id") in gone and "reason_before_exclusion" not in t:
+                t["reason_before_exclusion"] = t.get("reason")
+                t["reason"] = "voided"
     return results
 
 

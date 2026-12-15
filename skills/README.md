@@ -176,7 +176,7 @@ recommends_subagent: false
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | Stable identifier; should match the directory name |
+| `name` | yes | Stable identifier; must equal the directory name (lowercase letters, digits and hyphens, at most 64 characters, starting with a letter or digit), otherwise the loader ignores the skill and `tests/test_scripts.sh` fails |
 | `description` | yes | What and when. Keep it short. |
 | `allowed_tools` | no | Recommended tool subset (advisory, not enforced in v1) |
 | `recommends_subagent` | no | If `true`, prefer invoking via `start_skill_agent` for long-running work |

@@ -2,7 +2,7 @@
 
 The first harness11 parity row ([TODO.md](../TODO.md), "Parity reruns on
 harness11"). Board row **DS-T2-H11**: 61/71, SCORE 88.5, against **DS-T2**
-65/71, SCORE 91.4, on harness9. Same arm, same weights, same engine image,
+65/71, SCORE 94.9, on harness9. Same arm, same weights, same engine image,
 same harness host; a different harness era and a different day.
 
 ## Setup

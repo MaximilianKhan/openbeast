@@ -141,7 +141,7 @@ always means a different checkpoint:
 | Mode | When | What the stack does |
 |---|---|---|
 | **managed** | `INFERENCE_MANAGED=true`, `INFERENCE_URL` on **this** box | `start.sh` launches the engine, waits for readiness, supervises it (3 relaunches, budget refilled after 5 min), and its trap stops it. `stop.sh` stops it. llama goes through `scripts/serve-*.sh` as always. vllm / tensorfold go through `scripts/engine-serve.sh` (TP 1 profiles only) |
-| **unmanaged** | `INFERENCE_MANAGED=false`, the default for vllm / tensorfold, and for any URL on another machine. `engine.sh use <engine> --unmanaged --url URL` writes it for a loopback URL too (rank 0 of a Spark pair on the head), which would otherwise read as managed | Exactly as before (DGX_SPARK_PLAN §4): `start.sh` waits, never launches, kills or rolls back. `healthcheck` reports. The Sparks are run with `scripts/backends/spark-cluster.sh` / `*/spark-node.sh` |
+| **unmanaged** | `INFERENCE_MANAGED=false`, the default for vllm / tensorfold, and for any URL on another machine. `engine.sh use <engine> --unmanaged --url URL` writes it for a loopback URL too (rank 0 of a Spark pair on the head), which would otherwise read as managed. With a profile (`--profile`, or a valid one the conf names) it also records the served id and the slots; with none, a switch to another engine or URL removes the previous server's `INFERENCE_MODEL` and `INFERENCE_SLOTS`, and the id is then set with `--profile NAME` or `scripts/backends/use-model.sh` | Exactly as before (DGX_SPARK_PLAN §4): `start.sh` waits, never launches, kills or rolls back. `healthcheck` reports. The Sparks are run with `scripts/backends/spark-cluster.sh` / `*/spark-node.sh` |
 
 `conf.sh` honours `INFERENCE_MANAGED=true` for a non-llama engine only when the
 URL names this box **and** the engine's adapter has a launcher. Anything else
@@ -157,6 +157,11 @@ What a managed vllm / tensorfold run gets, and does not get:
 - **Container name** is `openbeast-engine-<engine>-<8 hex of the repo path>`,
   one per checkout. Two worktrees on one box never stop each other's engine,
   and a leftover from a SIGKILLed launcher is removed at the next launch.
+- **A TensorFold profile's own keys** are honoured as the cluster launcher
+  honours them: `TENSORFOLD_KV_CACHE` (`--kv-cache`),
+  `TENSORFOLD_MEMORY_RESERVE_GIB` and `TENSORFOLD_RANK_ENV` (exported to the
+  server), and `TENSORFOLD_REQUIRES` (a binary of another release is refused;
+  `engine-serve.sh --print` only warns).
 - **The API key**: `LLAMA_API_KEY` reaches vLLM as `-e VLLM_API_KEY` (by name),
   TensorFold as a 0600 `--api-key-file` under `.run/` and Maya as an exported
   `MAYA_API_KEY`. It never goes on argv.
@@ -283,11 +288,13 @@ sourced by `scripts/lib/engine.sh`. It defines `eng_<name>_*` functions (a
 | `owns_port <pid> <port>` | no | For servers that are not a descendant of the launcher (containers). Return 2 for "use the pid-tree check" |
 | `ready <url>` | no | Readiness. The default for a new engine is HTTP 200 on `/health` |
 | `spark_env <version> <ref>` | no | `KEY=VALUE` lines to keep `spark.env` in step |
-| `hydra_kind` | no | What beast-hydra calls it (`llama` / `vllm` / `tensorfold` / `openai`) |
+| `hydra_kind` | no | What beast-hydra calls it (`llama` / `vllm` / `tensorfold` / `openai`). Declared by every adapter; nothing reads it today |
+| `default_profile` | no | Print the profile this adapter ships by default (basalt). `engine.sh use default` writes it, and `use <engine>` falls back to it when neither `--profile` nor the conf names one |
+| `gate_binding <profile>` | no | `KEY=VALUE` lines a gate verdict is bound to (maya: the installed commit, the profile, its GGUF); return 1 for an invalid profile. Without it a verdict binds the host only |
 | `profile_locate <profile>` | no | An adapter with its own profile format (maya: GGUF weights from `weights.registry`) sets `SP_LOCATE_RC` (0 = every weight on this box). `engine.sh use` calls it in place of `model-fetch.sh --locate` |
 | `scope_file <profile>` | no | The file whose `# openbeast-scope:` line sizes `start.sh -d`'s memory scope for this profile (`scripts/lib/memscope.sh`) |
 
-What a 4th engine (SGLang, exllamav3 / TabbyAPI, Ollama) still needs outside
+What another engine (SGLang, exllamav3 / TabbyAPI, Ollama) still needs outside
 its file:
 
 - beast-hydra: a node with `engine = "openai"` (hydra's own list is `llama

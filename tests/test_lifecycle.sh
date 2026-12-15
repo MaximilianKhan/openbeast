@@ -363,6 +363,30 @@ _R="$(_launch_case serve-crash.sh serve-ok.sh)"
 [[ "$_R" == "RC=0 SERVING=serve-ok.sh LASTGOOD=serve-ok.sh "* ]] \
   && pass "…while an ordinary crash (exit 1) does roll back to it (control)" \
   || fail "an ordinary crash did not roll back: $_R :: $(tr '\n' ' ' < "$_L/out")"
+# engine-serve.sh (a managed non-llama engine) is never a last-good: it exits
+# 2 under INFERENCE_BACKEND=llama, so recording it lost the real rollback.
+cp "$_L/scripts/serve-ok.sh" "$_L/scripts/engine-serve.sh"
+_R="$(_launch_case engine-serve.sh serve-ok.sh)"
+[[ "$_R" == "RC=0 SERVING=engine-serve.sh LASTGOOD=serve-ok.sh "* ]] \
+  && pass "a healthy managed-engine launch (engine-serve.sh) does not overwrite the last-good serve script" \
+  || fail "engine-serve.sh was recorded as last-good: $_R :: $(tr '\n' ' ' < "$_L/out")"
+rm -f "$_L/.run/serve-script"
+_R="$(_launch_case serve-crash.sh engine-serve.sh)"
+if [[ "$_R" == "RC=1 SERVING=serve-crash.sh LASTGOOD=engine-serve.sh "* ]] \
+   && ! grep -q "Rollback:" "$_L/out" && ! grep -qx "engine-serve.sh" "$_L/.run/serve-script" 2>/dev/null; then
+  pass "…and a last-good file that already names engine-serve.sh is not rolled back to"
+else
+  fail "rolled back to engine-serve.sh: $_R :: $(tr '\n' ' ' < "$_L/out")"
+fi
+# A rollback that does not serve either leaves the record on the configured script.
+cp "$_L/scripts/serve-crash.sh" "$_L/scripts/serve-crash2.sh"
+_R="$(_launch_case serve-crash.sh serve-crash2.sh)"
+if [[ "$_R" == "RC=1 SERVING=serve-crash.sh "* ]] && grep -q "Rollback:" "$_L/out" \
+   && grep -qx "serve-crash.sh" "$_L/.run/serve-script"; then
+  pass "a rollback that fails too puts .run/serve-script back on the configured script"
+else
+  fail "failed rollback left the record on the tried script: $_R serve-script=$(cat "$_L/.run/serve-script" 2>/dev/null) :: $(tr '\n' ' ' < "$_L/out")"
+fi
 _R="$(_launch_case serve-sleeper.sh "" 900 late)"
 if [[ "$_R" == "RC=1 SERVING=serve-sleeper.sh LASTGOOD= "* ]] && grep -q "not the one this stack launched" "$_L/out"; then
   pass "a foreign server that wins the bind race is not ours either: our child must HOLD the listener"
@@ -675,6 +699,24 @@ if [[ $_SRC -eq 0 && "$_SO" == *"OpenBeast stack status:"* && "$_SO" == *"tool s
   pass "'./start.sh status' is --status (was: \"scripts/status not found or not executable\")"
 else
   fail "start.sh status (rc=$_SRC): $(tr '\n' ' ' <<< "$_SO")"
+fi
+# An unreadable openbeast.conf: status used to print the header and exit 1
+# with no diagnosis (conf.sh's message went to /dev/null, its return tripped
+# set -e). Root reads any file, so the case cannot be built there.
+if [[ "$(id -u)" -ne 0 ]]; then
+  _HAD_CONF=0; [[ -e "$_CW/openbeast.conf" ]] && _HAD_CONF=1
+  [[ $_HAD_CONF -eq 1 ]] || : > "$_CW/openbeast.conf"
+  _CONF_MODE="$(stat -c %a "$_CW/openbeast.conf" 2>/dev/null || stat -f %Lp "$_CW/openbeast.conf")"
+  chmod 000 "$_CW/openbeast.conf"
+  _start_rc "$_CW" 30 status
+  chmod "$_CONF_MODE" "$_CW/openbeast.conf"
+  [[ $_HAD_CONF -eq 1 ]] || rm -f "$_CW/openbeast.conf"
+  if [[ $_SRC -eq 0 && "$_SO" == *"not readable"* && "$_SO" == *"showing recorded pids only"* \
+        && "$_SO" == *"tool server: not running"* ]]; then
+    pass "status with an unreadable openbeast.conf says why and still reports the pid rows"
+  else
+    fail "start.sh status, unreadable conf (rc=$_SRC): $(tr '\n' ' ' <<< "$_SO")"
+  fi
 fi
 _start_rc "$_CW" 60 stop
 if [[ $_SRC -eq 0 && -s "$_CW/.run/stopped" ]] && grep -q -- "down" "$_CW/docker.log"; then

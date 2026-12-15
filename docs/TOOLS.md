@@ -88,11 +88,14 @@ and is not covered either.
 `start_agent`, `check_agent`, `tail_agent`, `list_agents`, `stop_agent` —
 spawn and supervise autonomous background agents (`agents/runner.py`). All
 custom; agents log to `agents/logs/agent-{id}.jsonl`.
-`start_agent(task, workdir, max_iter, context, base_url)` — the `base_url`
+`start_agent(task, workdir, max_iter, context, base_url, detach)` — the `base_url`
 parameter (opt-in, distributed agents Phase 1) routes the spawned agent's
 *inference* to a worker box on your tailnet while it keeps executing on this
 machine; empty defaults to `OPENBEAST_AGENT_INFERENCE_URL`, else the local
 server. See `docs/DISTRIBUTED_AGENTS_PLAN.md`.
+`detach=true` keeps the agent alive across a tool-server restart (default
+false: shutdown SIGTERMs the agents this server spawned); see
+`docs/BEAST_CHAT.md`.
 `stop_agent` also stops a detached agent this process did not spawn (from
 the session ledger), but only `kind="agent"` sessions: a `scripts/job.sh`
 job (eval campaign, quantization run) is refused and stays stoppable with

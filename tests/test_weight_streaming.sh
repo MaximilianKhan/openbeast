@@ -314,6 +314,23 @@ else
   fail "failed re-measure (rc=$_RC, verdict $( [[ -f "$_v" ]] && echo present || echo gone)): $_e / $(tail -n 2 <<< "$_OUT" | tr '\n' ' ')"
 fi
 
+# A conf that was on another managed engine with a profile: after the
+# measurement the gate goes to llama first, then writes that engine back.
+printf 'eng_prevfake_label() { echo Prev; }\neng_prevfake_hosts() { echo rig; }\neng_prevfake_formats() { echo GGUF; }\neng_prevfake_installed() { echo 0.1; }\neng_prevfake_launch() { :; }\n' \
+  > "$SB/scripts/engines/prevfake.sh"
+printf 'SEARXNG_SECRET=x\nINFERENCE_BACKEND=prevfake\nINFERENCE_URL=http://127.0.0.1:8080\nINFERENCE_MANAGED=true\nENGINE_PROFILE=pp\n' > "$SB/openbeast.conf"
+rm -f "$SB/cand_down"
+_gate 29
+_tail="$(awk '/use fakeeng/ {seen = 1} seen' "$SB/calls" | tr '\n' ';')"
+if [[ $_RC -eq 1 && "$(cat "$SB/backend")" == prevfake \
+      && "$_tail" == *"use llama --no-restart"*";engine.sh use prevfake --profile pp --url http://127.0.0.1:8080 --no-restart gate=;"* ]]; then
+  pass "a conf on another managed engine: the gate ends on llama, then writes that engine and profile back"
+else
+  fail "gate from a non-llama conf (rc=$_RC, backend $(cat "$SB/backend")): $_tail / $(tail -n 3 <<< "$_OUT" | tr '\n' ' ')"
+fi
+printf 'SEARXNG_SECRET=x\n' > "$SB/openbeast.conf"; rm -f "$SB/scripts/engines/prevfake.sh"
+touch "$SB/cand_down"
+
 # Ctrl-C / TERM mid-run (the trap): back on llama, and a stack that was
 # running is started again.
 # A "running stack": a recorded supervisor whose cmdline says start.sh (one

@@ -1313,6 +1313,36 @@ def test_npm_set_uses_one_registry_and_refuses_unchecked_tarballs(http, tmp_path
         assert not list(drive.rglob("*.tgz"))
 
 
+def test_npm_restore_adds_only_the_tarballs_the_lock_lists(http, tmp_path, capsys, monkeypatch):
+    """A tarball planted in the set's tarballs/ after the fetch is not in
+    ark.lock, so restore must never hand it to `npm cache add`."""
+    tgz = b"fake npm tarball"
+    http.files["/npm/left-pad/-/left-pad-1.3.0.tgz"] = tgz
+    integ = "sha512-" + base64.b64encode(hashlib.sha512(tgz).digest()).decode()
+    reg = f"{http.base}/npm/"
+    monkeypatch.setenv("ARK_NPM_REGISTRY", reg)
+    good = {"packages": {"": {}, "node_modules/left-pad": {"version": "1.3.0", "integrity": integ,
+                                                           "resolved": f"{reg}left-pad/-/left-pad-1.3.0.tgz"}}}
+    bindir = fake_npm(tmp_path, monkeypatch, good)
+    cat = npm_catalog(tmp_path)
+    drive = tmp_path / "d"
+    rc, out = run(["--catalog", str(cat), "fetch", "--to", str(drive)], capsys)
+    assert rc == 0, out.err
+    it = json.loads((drive / "ark.lock").read_text())["items"]["lp/npm/any"]
+    listed = [f["path"] for f in it["files"] if "/tarballs/" in f["path"]]
+    assert listed, it["files"]
+    planted = drive / os.path.dirname(listed[0]) / "evil-9.9.9.tgz"
+    planted.write_bytes(b"planted after the fetch")
+    (bindir / "npm").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {bindir}/calls\n')
+    (bindir / "npm").chmod(0o755)
+    rc, out = run(["--catalog", str(cat), "restore", "lp", "--from", str(drive), "--prefix", str(tmp_path / "opt")],
+                  capsys)
+    assert rc == 0, out.err
+    calls = (bindir / "calls").read_text()
+    assert "cache add" in calls and os.path.basename(listed[0]) in calls, calls
+    assert "evil-9.9.9.tgz" not in calls, calls
+
+
 # ── OCI ──────────────────────────────────────────────────────────────────
 
 SECRET = "tok-SECRET-do-not-print-7f3a"

@@ -39,7 +39,7 @@ execute said full stack software piece offline."*
 
 The drive carries its own copy of the tool (`DRIVE/ark`). That copy needs
 no OpenBeast checkout, and on a box with no python at all it unpacks the
-CPython archived on the drive (§7.1).
+CPython archived on the drive (§8.1).
 
 ---
 
@@ -116,7 +116,7 @@ different bytes under the same name, `fetch` refuses, and `lock` reports
   `agents/ark/keys/<entry>.gpg` holds a keyring that was pinned by review.
   No keyring is vendored yet. Each one needs its fingerprint confirmed
   against the publisher out of band, so these report `stored`, never
-  `verified`. §9 shows how to check them by hand.
+  `verified`. §11 shows how to check them by hand.
 - **cosign / sigstore**: these bundles need an online transparency log. The
   catalog does not fetch them. BuildKit's and Kubernetes' notes say how to
   check a bundle by hand.
@@ -170,7 +170,7 @@ checks that it reads the real catalog exactly as `tomllib` does.
 | `description`, `homepage` (https) | yes | |
 | `license` | yes | an SPDX expression. If any id is not OSI-approved (the list is in `catalog.py`), `license_note` must say why a personal archive may keep it, or lint fails |
 | `version` | yes | the pinned upstream version |
-| `profiles` | | `["core"]` puts the entry in the core profile (§4) |
+| `profiles` | | `["core"]` puts the entry in the core profile (§5) |
 | `update` | | how `update` finds a newer release: `github:owner/repo` (the latest release), `github-tag:owner/repo[:regex]` (the highest stable tag, optionally limited to a line, e.g. nginx's `^1\.30\.`), `node-lts`, `go`, or `manual` |
 | `git` | | the upstream repository (https; `file://` only in tests) |
 | `tag` | | default `v{version}`. Set `tag = ""` for a commit-only pin (llama.cpp, DevDocs) |
@@ -370,9 +370,9 @@ It fails on:
 
 ---
 
-## 5. Sizes (`./scripts/ark.sh plan --profile both`, 2026-11-15)
+## 5. Sizes (`./scripts/ark.sh plan --profile both`, 2026-12-14)
 
-The **core** profile is the 64 entries a bare-metal lab needs to stand up a
+The **core** profile is the 67 entries a bare-metal lab needs to stand up a
 whole stack. It covers these groups:
 
 | group | core entries |
@@ -389,7 +389,7 @@ whole stack. It covers these groups:
 | storage | SeaweedFS, restic, rclone |
 | security | step-ca, step, Trivy with its DBs, cosign, age, OpenBao |
 | iac | OpenTofu |
-| ai | llama.cpp, TensorFold (1.3.4 and 1.2.10) |
+| ai | Basalt, llama.cpp, TensorFold (1.3.4, 1.3.3 and 1.2.10) |
 | docs | the core DevDocs ZIMs and kiwix-tools |
 | cli | jq, yq, ripgrep, fd, fzf |
 | os | the Alpine root fs and the base images |
@@ -399,9 +399,9 @@ whole stack. It covers these groups:
 
 | profile | linux-x86_64 (rig) | linux-aarch64 (Sparks) | darwin-arm64 (Macs) | one drive, all three platforms |
 |---|---|---|---|---|
-| **core**, artifacts | 5.79 GiB | 5.42 GiB | 4.43 GiB | **13.2 GiB** |
-| **full**, artifacts | 21.04 GiB + 3 unsized | 16.28 GiB + 3 | 10.96 GiB + 2 | **41.8 GiB** + 6 unsized |
-| git (source), upper bound | core ≤ 14.5 GiB, full ≤ 42.4 GiB (+3 non-GitHub repos unsized) | same | same | same (counted once) |
+| **core**, artifacts | 9.60 GiB | 5.53 GiB | 4.45 GiB | **17.1 GiB** |
+| **full**, artifacts | 24.69 GiB + 3 unsized | 16.23 GiB + 3 | 10.82 GiB + 2 | **45.4 GiB** + 6 unsized |
+| git (source), upper bound | core ≤ 14.7 GiB, full ≤ 42.7 GiB (+3 non-GitHub repos unsized) | same | same | same (counted once) |
 
 How to read it:
 
@@ -536,14 +536,14 @@ $ ./scripts/ark.sh list --category languages
 14 entries (* = core profile). Details: docs/BEAST_ARK.md
 
 $ ./scripts/ark.sh plan --profile core --platform linux-aarch64
-beast-ark plan — profile core: 64 entries
+beast-ark plan — profile core: 67 entries
 
 category         entries    linux-aarch64
 containers             8          498 MiB
 orchestration          6         1002 MiB
 …
-artifacts                        5.42 GiB
-git (source)               ≤14.50 GiB +3?
+artifacts                        5.53 GiB
+git (source)               ≤14.73 GiB +3?
 
 $ ./scripts/ark.sh lint
 lint …/agents/ark/catalog.toml: 115 entries, 357 artifacts (341 hash/digest-pinned), 0 problem(s)
@@ -662,7 +662,7 @@ verify /Volumes/ARK: 21 files OK across 12 items
     files/toy/planted.sh
   2 item(s) trusted on first use (no upstream checksum existed): docker/linux-x86_64/…
                                      (also every `tofu-pinned` and `tofu+cross-host` item)
-  14 gpg/cosign signature(s) kept but not checked here (docs/BEAST_ARK.md §9)
+  14 gpg/cosign signature(s) kept but not checked here (docs/BEAST_ARK.md §11)
 RESULT: FAILED
 ```
 
@@ -733,7 +733,7 @@ beast-ark serving /Volumes/ARK at http://100.101.102.103:8780/ (read-only; Ctrl-
   images: 100.101.102.103:8780/<repo>:<tag>   pip: http://100.101.102.103:8780/pypi/simple/   npm: …/npm/   go: …/goproxy
 ```
 
-See §8.
+See §9.
 
 ### 7.6 lock and update (online)
 
@@ -850,7 +850,7 @@ server = "http://127.0.0.1:8780"
 ```bash
 ./ark restore go --from .
 ./ark restore minio --from .                   # ~/src/minio at the pinned commit + the GOPROXY line
-cd ~/src/minio && GOFLAGS=-mod=mod GONOSUMDB='*' GOPROXY=file:///media/$USER/ARK/pkgs/gomod/minio-RELEASE.2025-10-15T17-29-55Z/any/goproxy go build -o ~/.local/bin/minio .
+cd ~/src/minio && GOFLAGS=-mod=mod GONOSUMDB='*' GOPROXY=file:///media/$USER/ARK/pkgs/gomod/minio-<version>-<set>/any/goproxy go build -o ~/.local/bin/minio .   # paste the exact GOPROXY line the restore above printed
 ./ark restore wireguard-tools --from . && make -C ~/src/wireguard-tools/src && make -C ~/src/wireguard-tools/src install PREFIX=$HOME/.local
 ./ark restore git --from . && cd ~/src/git && make prefix=$HOME/.local install    # needs a C toolchain + zlib headers
 ```

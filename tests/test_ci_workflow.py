@@ -433,14 +433,18 @@ def test_shellcheck_covers_every_tracked_shell_script():
 # F18 / F19: no green without running
 # ---------------------------------------------------------------------------
 
-def _sandbox_runner(tmp_path, *, pytest_installed: bool) -> subprocess.CompletedProcess:
+def _sandbox_runner(tmp_path, *, pytest_installed: bool, suites: dict | None = None) -> subprocess.CompletedProcess:
     """tests/run_tests.sh in a scratch tree whose shell suites all pass and
-    whose python3 does or does not have pytest."""
+    whose python3 does or does not have pytest. `suites` replaces the body of
+    the named suites."""
     tests = tmp_path / "repo" / "tests"
     tests.mkdir(parents=True)
     shutil.copy(RUNNER, tests / "run_tests.sh")
     for name in set(re.findall(r"test_\w+\.sh", RUNNER.read_text())):
         (tests / name).write_text("#!/bin/bash\nexit 0\n")
+    for name, body in (suites or {}).items():
+        assert (tests / name).exists(), name
+        (tests / name).write_text("#!/bin/bash\n" + body)
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (bindir / "python3").write_text(
@@ -466,6 +470,31 @@ def test_run_tests_passes_with_pytest_and_green_suites(tmp_path):
     r = _sandbox_runner(tmp_path, pytest_installed=True)
     assert r.returncode == 0 and "ALL TESTS PASSED" in r.stdout, r.stdout[-800:]
     assert "-m pytest" in (tmp_path / "py.log").read_text()
+
+
+def test_run_tests_names_a_suite_that_skipped_without_running(tmp_path):
+    """A suite that prints SKIP and exits 0 with no "N passed" line ran no
+    check: run_tests.sh used to print "ALL PASSED" for it. One that skips a
+    single step and still prints its summary stays ALL PASSED."""
+    r = _sandbox_runner(tmp_path, pytest_installed=True, suites={
+        "test_hydra_sim.sh": 'echo "SKIP: httpx/uvicorn/starlette not importable"\nexit 0\n',
+        "test_client_copy.sh": 'echo "  SKIP: no python >= 3.11 on PATH"\nexit 0\n',
+        "test_spark_backup.sh": 'echo "  SKIP: one step"\necho "  3 passed, 0 failed"\nexit 0\n',
+    })
+    out = r.stdout
+    assert r.returncode == 0, out[-800:]
+    assert "tests: NOT RUN (skipped: httpx/uvicorn/starlette not importable)" in out
+    assert "tests: NOT RUN (skipped: no python >= 3.11 on PATH)" in out
+    assert "ALL TESTS PASSED (2 suites NOT RUN)" in out
+    assert "tests/test_hydra_sim.sh (httpx" in out and "tests/test_client_copy.sh (no python" in out
+    assert "tests/test_spark_backup.sh (" not in out
+
+
+def test_run_tests_still_fails_a_red_suite_that_printed_skip(tmp_path):
+    r = _sandbox_runner(tmp_path, pytest_installed=True, suites={
+        "test_hydra_sim.sh": 'echo "SKIP: x"\necho "FAIL: skipped under CI=true" >&2\nexit 1\n'})
+    assert r.returncode == 1 and "tests: SOME FAILED" in r.stdout, r.stdout[-800:]
+    assert "ALL TESTS PASSED" not in r.stdout and "NOT RUN" not in r.stdout
 
 
 @pytest.mark.parametrize("suite", ["test_hydra_sim.sh", "test_hydra_ready_parity.sh"])

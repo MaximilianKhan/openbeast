@@ -80,7 +80,7 @@ eng_tensorfold_install() {
   if [[ -n "$from" ]]; then
     dir="$(cd "$from" && pwd)"
   else
-    ob_engine_offline && { echo "OFFLINE=true — no download; stage TensorFold $v on a connected box (engine.sh stage tensorfold --version $v DIR) and install --from DIR" >&2; return 1; }
+    ob_engine_offline && { echo "OFFLINE=true — no download; stage TensorFold $v on a connected box (engine.sh stage tensorfold --version $v --platform $plat DIR) and install --from DIR" >&2; return 1; }
     dir="$OB_ENGINE_STATE_DIR/cache/tensorfold-$v-$plat"
     # Download and verify NEXT TO the cache, then swap. The cache is the
     # box's verified offline copy (rollback installs --from it): removing it
@@ -158,6 +158,32 @@ eng_tensorfold_launch() {
   fi
   b="$(_eng_tf_bin)"
   [[ -x "$b" || "${ENG_PRINT:-0}" == 1 ]] || { echo "no TensorFold at $b — engine.sh install tensorfold" >&2; return 1; }
+  # The profile keys the cluster launcher (spark-node.sh) honours are honoured
+  # here too: a profile planned for one release never runs on another, and
+  # its KV cache dtype, memory reserve and per-family variables are not
+  # silently dropped. Under ENG_PRINT a refusal is only a warning, so
+  # `--print` still works on a box without the binary or the weights.
+  local have="" mtype="" _e _fam _kv
+  local -a RANKENV=()
+  if [[ -n "${PF_TENSORFOLD_REQUIRES:-}" ]]; then
+    have="$(eng_tensorfold_installed 2>/dev/null || true)"
+    if [[ "$have" != "$PF_TENSORFOLD_REQUIRES" ]]; then
+      echo "profile '$PF_PROFILE_NAME' needs native TensorFold $PF_TENSORFOLD_REQUIRES, $b is '${have:-?}': scripts/engine.sh install tensorfold --version $PF_TENSORFOLD_REQUIRES (or engine.sh rollback tensorfold)" >&2
+      [[ "${ENG_PRINT:-0}" == 1 ]] || return 1
+    fi
+  fi
+  [[ -n "${PF_TENSORFOLD_MEMORY_RESERVE_GIB:-}" ]] && RANKENV+=("TENSORFOLD_MEMORY_RESERVE_GIB=$PF_TENSORFOLD_MEMORY_RESERVE_GIB")
+  if [[ ${#PF_RANK_ENV[@]} -gt 0 ]]; then
+    mtype="$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print(c.get("model_type") or (c.get("text_config") or {}).get("model_type") or "")' "$SP_MODEL_DIR/config.json" 2>/dev/null || true)"
+    for _e in "${PF_RANK_ENV[@]}"; do
+      _fam="${_e%%:*}" _kv="${_e#*:}"
+      if [[ "$mtype" != "$_fam" ]]; then
+        echo "profile '$PF_PROFILE_NAME' sets ${_kv%%=*} (TENSORFOLD_RANK_ENV), which only native TensorFold's $_fam family reads; this checkpoint is model_type ${mtype:-unknown}" >&2
+        [[ "${ENG_PRINT:-0}" == 1 ]] || return 1
+      fi
+      RANKENV+=("$_kv")
+    done
+  fi
   read -r host port < <(ob_engine_url_hostport "${INFERENCE_URL:-http://127.0.0.1:8080}")
   local -a CMD=("$b" serve "$SP_MODEL_DIR" --no-update-check
     --name "$PF_SERVED_MODEL_NAME" --host "$host" --port "$port")
@@ -173,15 +199,17 @@ eng_tensorfold_launch() {
     keyf="${RUN_DIR:-$REPO_DIR/.run}/tensorfold-api-key"
     CMD+=(--api-key-file "$keyf")
   fi
+  [[ -n "${PF_TENSORFOLD_KV_CACHE:-}" ]] && CMD+=(--kv-cache "$PF_TENSORFOLD_KV_CACHE")
   CMD+=(${PF_EXTRA[@]+"${PF_EXTRA[@]}"})
   if [[ "${ENG_PRINT:-0}" == 1 ]]; then
-    sp_print_cmd "${CMD[@]}"
+    if [[ ${#RANKENV[@]} -gt 0 ]]; then sp_print_cmd env "${RANKENV[@]}" "${CMD[@]}"; else sp_print_cmd "${CMD[@]}"; fi
     return 0
   fi
   if [[ -n "$keyf" ]]; then
     ( umask 077; mkdir -p "$(dirname "$keyf")"; printf '%s\n' "$LLAMA_API_KEY" > "$keyf.tmp"; mv -f "$keyf.tmp" "$keyf" )
   fi
   echo "TensorFold $(eng_tensorfold_installed 2>/dev/null || echo '?'): $PF_PROFILE_NAME ($PF_SERVED_MODEL_NAME) on http://$host:$port"
+  for _e in ${RANKENV[@]+"${RANKENV[@]}"}; do export "${_e?}"; done
   HF_HUB_OFFLINE=1 exec "${CMD[@]}"
 }
 

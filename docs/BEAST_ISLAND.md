@@ -162,7 +162,7 @@ observed on the pair; the rest follows from the code and is labelled.
 | beast-gate (`:8443` on the tailnet, `:8090` on loopback) | The gate itself keeps running. Whether a client reaches `:8443` depends on Tailscale (next row) |
 | Tailscale | Existing direct peer connections can survive; new paths need the coordination server. If the tailnet path fails but the LAN works, use the native ssh tunnel to the gate in the [Tailscale field guide](../skills/tailscale/references/guide.md) ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)). `healthcheck.sh` excuses an offline Tailscale only while islanded |
 | ssh between the Sparks | Unaffected: over the fabric, by IP (`max@10.100.216.2` from spark-1, `max@10.100.216.1` from spark-2) |
-| ssh from the Mac | At home, by LAN IP: `ssh -o HostName=192.168.40.153 spark-1` (mDNS can fail after a reboot) |
+| ssh from the Mac | At home, by LAN IP: `ssh -o HostName=192.0.2.153 spark-1` (mDNS can fail after a reboot; 192.0.2.153 is a documentation value, the real LAN address is in the private `~/.config/openbeast/DEVICES.md`, never in this repository) |
 | opencode on the Sparks | Unaffected: it talks to `127.0.0.1:8000` (spark-2 through its fabric tunnel `opencode-model-link`), with `autoupdate: false` ([SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md#opencode-on-the-sparks)) |
 | `agent.sh` on spark-1 | Works, but its `web_search` / `fetch` are not island-guarded (Known limits below): disable them for the run ([SELF_DEVELOPMENT.md §2](SELF_DEVELOPMENT.md#2-what-works-with-the-network-off)) |
 | Development | The repo, its docs, the tests and git all work locally. Branches move through the hub on spark-1 instead of GitHub ([SELF_DEVELOPMENT.md §11](SELF_DEVELOPMENT.md#11-developing-with-github-unreachable)) |

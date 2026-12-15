@@ -128,5 +128,99 @@ class TestTailTranscript(unittest.TestCase):
         self.assertEqual(out["content"], '{"a":1}\n')
 
 
+class _DeadProcess:
+    returncode = 0
+
+    def poll(self):
+        return 0
+
+
+class TestReportsSurviveOddTranscripts(unittest.TestCase):
+    """The runner logs tool-call arguments as the model sent them (a string,
+    a list, null, an object with a non-string field), and a job's transcript
+    is its raw stdout. check_agent / list_agents / tail_agent must report,
+    never raise (review 2026-12-14)."""
+
+    def setUp(self):
+        import json
+        from datetime import datetime
+        import mcp_server
+        self.json, self.ms = json, mcp_server
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.log = os.path.join(self.tmp.name, "agent-review1214.jsonl")
+        self.aid = "review1214-odd-transcript"
+        self.record = mcp_server._AgentRecord(
+            agent_id=self.aid, task="t", pid=0, process=_DeadProcess(),
+            log_path=self.log, workdir=self.tmp.name, max_iter=5,
+            started_at=datetime.now())
+        mcp_server._agents[self.aid] = self.record
+        self.addCleanup(mcp_server._agents.pop, self.aid, None)
+
+    def _write(self, text):
+        with open(self.log, "w") as fh:
+            fh.write(text)
+
+    def _events(self, *events):
+        self._write("".join(self.json.dumps(e) + "\n" for e in events))
+
+    def test_non_object_and_non_string_tool_args_are_reported(self):
+        self._events(
+            {"type": "start", "task": "t"},
+            {"type": "assistant", "content": 7},
+            {"type": "tool_call", "name": "bash", "args": "ls -la"},
+            {"type": "tool_call", "name": "bash", "args": ["ls"]},
+            {"type": "tool_call", "name": "bash", "args": None},
+            {"type": "tool_call", "name": "bash", "args": {"command": 5}},
+            {"type": "tool_call", "name": "task_done", "args": {"summary": None}},
+            {"type": "tool_call", "name": "update_plan", "args": {"steps": "x"}},
+            {"type": "tool_call", "name": "bash", "args": {"command": "echo ok"}},
+            {"type": "error", "error": {"code": 1}},
+        )
+        out = self.ms._agent_status_report(self.record)
+        self.assertIn("[bash] ls -la", out)
+        self.assertIn("[bash] ['ls']", out)
+        self.assertIn("[bash] 5", out)
+        self.assertIn("[bash] echo ok", out)
+        self.assertIn("[update_plan] 0 steps", out)
+        self.assertIn("{'code': 1}", out)
+
+    def test_scalar_and_array_lines_are_not_events(self):
+        self._write('{"type":"start","task":"t"}\n42\n"progress"\n[1, 2]\nnull\n'
+                    '{"type":"done","summary":"ok"}\n')
+        events = self.ms._parse_agent_log(self.log)
+        self.assertEqual([e["type"] for e in events], ["start", "done"])
+        self.assertIn("Status: completed", self.ms._agent_status_report(self.record))
+        self.assertIn("Summary: ok", self.ms._orphaned_log_report("x", self.log))
+
+    def test_tail_shows_a_last_event_longer_than_the_cap(self):
+        big = self.json.dumps({"type": "tool_call", "name": "write_file",
+                               "args": {"path": "big.txt", "content": "z" * 80_000}})
+        for terminated in (True, False):
+            self._write('{"type":"start","task":"t"}\n' + big + ("\n" if terminated else ""))
+            out = self.ms.tail_agent(self.aid)
+            self.assertIn('"name": "write_file"', out, terminated)
+            self.assertIn('"path": "big.txt"', out, terminated)
+            self.assertIn("event cut:", out)
+            self.assertIn(self.log, out)
+            self.assertLess(len(out), 51_000)
+
+    def test_tail_keeps_whole_events_under_the_cap(self):
+        ev = self.json.dumps({"type": "iteration", "pad": "p" * 20_000})
+        self._write((ev + "\n") * 5)
+        out = self.ms.tail_agent(self.aid)
+        self.assertIn("[...truncated...]", out)
+        body = out.split("[...truncated...]\n", 1)[1]
+        self.assertEqual(body, (ev + "\n") * 2)
+
+    def test_tail_lines_is_at_least_one(self):
+        self._events(*[{"type": "iteration", "n": i} for i in range(5)])
+        for n in (0, -1):
+            out = self.ms.tail_agent(self.aid, lines=n)
+            self.assertIn("last 1 of 5 events", out, n)
+            self.assertIn('"n": 4', out)
+            self.assertNotIn('"n": 3', out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -191,7 +191,8 @@ Never print secrets. To show configuration, filter:
 
 The pair serves exactly two models, one at a time: **DeepSeek-V4.1-Flash
 (Mia EXL3)** (unit `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`,
-524,288-token window, four streams, thinking on, **the default since
+524,288-token window, eight streams (four until the 2026-11-23 tuning
+session), thinking on, **the default since
 2026-11-18**, Max's decision after testing; the v5 board's #1: 61/71, and
 65/71 with `AGENT_PROFILE=deepseek-best`, §5) and **GLM-5.3-Flash** (unit
 `spark-hydra-inference`, model id `GLM-5.3-Flash-EXL3`, 1,048,576-token
@@ -433,14 +434,14 @@ On the Mac:
 ```bash
 PY=~/.local/opt/openbeast-eval-venv/bin/python
 $PY -m pytest tests/ -q                                  # the whole Python suite
-$PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # docs-checking tests
-$PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py
+$PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # the beast-docs product tests (the mirror and its tool)
+$PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py tests/test_docs_anchors.py   # doc-pinning tests (test_docs_anchors.py: every #section link under docs/)
 $PY evals/suite_stats.py --check                         # docs cite the generated eval counts (exit 1 on drift)
 $PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current
 shellcheck -S error scripts/<file>.sh                    # ShellCheck at CI's severity
 ruff check agents evals tests scripts extensions --select E9,F
 bash tests/test_<area>.sh                                # portable shell suites (some are GNU-only: run those on spark-2)
-grep -n 'bash "\$REPO_DIR/tests/' tests/run_tests.sh     # the shell suites run_tests.sh runs
+grep -oE 'test_[a-z0-9_]+\.sh' tests/run_tests.sh | sort -u     # every shell suite a full run covers (test_lifecycle.sh and test_uninstall.sh run inside test_scripts.sh, which also runs test_review1027_launcher.sh; test_smoke.sh needs a live stack and is not run)
 ```
 
 On spark-2, in a scratch clone (GNU userland, no services disturbed):
@@ -600,6 +601,10 @@ scripts/docs.sh pack <out.tar>  /  scripts/docs.sh unpack --sha256 <hex> <tarbal
 scripts/ark.sh list                                       # beast-ark catalog
 scripts/ark.sh verify <drive-dir> --quick                 # an ark drive, presence check
 scripts/ark.sh restore <name> --from <drive-dir> --prefix ~/ob-work/opt --bin ~/ob-work/bin
+scripts/apps.sh list [--json]                             # beast-apps: every capability and its status here (BEAST_APPS.md)
+scripts/apps.sh find <words> [--json]                     # which capability covers a request
+scripts/apps.sh check <capability> [--server S] [--json]  # offline; exit 0 READY, 3 MISSING, 4 UNSUPPORTED
+scripts/apps.sh enable <capability>  /  disable <capability|server|key>  /  refresh [server…]   # enable / disable CHANGE the opencode config; refresh compares the pins with the registry
 scripts/pydeps.sh verify                                  # the Python lock is sane and current (offline)
 scripts/pydeps.sh install --from <wheelhouse>             # hash-pinned install with no index
 scripts/bundle.sh verify <dir>                            # an offline bundle, re-hashed
@@ -620,8 +625,9 @@ checked by `--check`), the v5 board blocks in README and RESULTS
 `SKILL_INDEX` markers in `system-prompt-tools.md`
 (`scripts/generate-skill-index.py`). Run that last one **without** `--check`
 only with Max's agreement: it rewrites `system-prompt-tools.md`, which is
-never changed without him, and it has no `--help` (any other argument runs
-it). Everything else is hand-written; update it in the same change as the
+never changed without him. Only a bare run (no arguments) rewrites it:
+`--help` prints usage and an unknown argument exits 2 without writing.
+Everything else is hand-written; update it in the same change as the
 code.
 
 ---
@@ -666,7 +672,7 @@ Each of these is a state change: say what you are doing before you do it.
 | A pack swap failed | the script rolls back by itself; read `runtime/runs/packs/` and `journalctl --user -u deepseek-v41-inference`; `./spark-deepseek-pack.sh list` shows what serves |
 | The selected model will not come back at all | switch to the other one: `beastds` (DeepSeek) while GLM is broken, `beastglm` while DeepSeek is; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek is his chosen default |
 | The box freezes or ssh hangs | unified memory exhausted (GB10 freezes rather than OOMs): power-cycle; afterwards check the `Unified memory` line and what was added |
-| Tailnet down, LAN up | ssh by LAN IP (`ssh -o HostName=192.168.40.153 spark-1` from the Mac); reach the gate through an ssh tunnel ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)) |
+| Tailnet down, LAN up | ssh by LAN IP (`ssh -o HostName=192.0.2.153 spark-1` from the Mac; 192.0.2.153 is a documentation value, the real LAN address is in the private `~/.config/openbeast/DEVICES.md`); reach the gate through an ssh tunnel ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)) |
 | The internet is down | nothing to do: the island watcher islands the stack after 90 s ([BEAST_ISLAND.md](BEAST_ISLAND.md#on-the-spark-pair)); work continues locally |
 | A live-checkout edit went wrong on spark-1 | `cd ~/openbeast && git status --short && git diff`; restore the file with `git checkout -- <file>` only after saving anything Max may want (`git diff > ~/live-diff-$(date +%s).patch`) |
 | The fabric hangs after a reboot (MTU mismatch) | `scripts/backends/spark-fabric-mtu.sh --status` on both Sparks; [SPARK_HYDRA.md §B4](SPARK_HYDRA.md#b4-fabric-mtu-9000-spark-fabric-mtu) |

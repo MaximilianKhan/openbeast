@@ -1386,6 +1386,18 @@ export OPENBEAST_MODEL_URL="$MODEL_URL"
 # (start.sh computes the byte value from /proc/meminfo at every launch, so
 # the cap scales with whatever box OpenBeast lands on — 128 GB or 32 GB).
 MEM_LIMIT_PCT="${OPENBEAST_MEM_LIMIT_PCT:-$(_ob_conf_value MEM_LIMIT_PCT || echo 75)}"
+# Validated HERE, not only in start.sh's -d launcher: the detached supervisor
+# re-sources this file and uses the value in arithmetic (fit_unified_mem_cap),
+# where `80  # of RAM` was a syntax error that took the stack down under
+# set -e. A trailing comment is dropped; anything not 1-100 falls back to 75.
+_ob_mlp="${MEM_LIMIT_PCT%%[[:space:]#]*}"
+if [[ "$_ob_mlp" =~ ^[0-9]+$ ]] && (( 10#$_ob_mlp >= 1 && 10#$_ob_mlp <= 100 )); then
+  MEM_LIMIT_PCT="$((10#$_ob_mlp))"
+else
+  _OB_CONF_PROBLEMS+=("MEM_LIMIT_PCT='$MEM_LIMIT_PCT' is not a whole number from 1 to 100 — using 75")
+  MEM_LIMIT_PCT=75
+fi
+unset _ob_mlp
 # UNIFIED memory (GB10 head node, unmanaged model on this box): GiB kept
 # free beside the model. The supervisor sizes the stack's cap — and the chat
 # jobs' — from MemAvailable minus this once the model is resident, instead of
@@ -1811,6 +1823,12 @@ if [[ -z "$SEARXNG_SECRET" && "${OB_CONF_READONLY:-}" != "1" ]]; then
   if [[ ! -f "$_ob_conf" ]]; then
     ( umask 077; echo "# OpenBeast local config — all keys: openbeast.conf.example" > "$_ob_conf" )
   fi
+  # A conf whose last line has no newline: appending straight onto it glued
+  # the secret to that key's value (WEBUI_AUTH=trueSEARXNG_SECRET=…, read as
+  # false from the next source on). Terminate the line first.
+  if [[ -s "$_ob_conf" && -n "$(tail -c1 "$_ob_conf")" ]]; then
+    printf '\n' >> "$_ob_conf"
+  fi
   printf 'SEARXNG_SECRET=%s\n' "$SEARXNG_SECRET" >> "$_ob_conf"
   chmod 600 "$_ob_conf" 2>/dev/null || true
   _ob_conf_snapshot          # the file just changed (or was just created): re-read it
@@ -1834,10 +1852,15 @@ export OPENBEAST_SEARXNG_SECRET="$SEARXNG_SECRET"
 # anywhere in the repo is in one of the two — add a new key there, or here.
 # Without openbeast.conf.example next to the conf (a stripped copy) the
 # unknown-key half is skipped: there is nothing to compare against.
-_OB_CONF_EXTRA_KEYS="BEAST_ASSIST BEAST_ESCALATE CHAT_BASE_URL CHAT_PUBLIC_URL WEBUI_DEFAULT_ADMIN_PASSWORD"
+# (HY4_MEMGUARD_GIB: the dashboard reads it from the conf as the default alert
+# floor. The dashboard's DASHBOARD_ALERT_<NAME> family is known by its prefix,
+# in the awk below.)
+_OB_CONF_EXTRA_KEYS="BEAST_ASSIST BEAST_ESCALATE CHAT_BASE_URL CHAT_PUBLIC_URL WEBUI_DEFAULT_ADMIN_PASSWORD HY4_MEMGUARD_GIB"
 # Whole numbers that are used exactly as written (the port keys and the gate's
 # limits take no inline comment — openbeast.conf.example says so)...
-_OB_CONF_INT_KEYS="ROUTER_PORT EDGE_PORT CHAT_PORT ARTIFACT_PORT NTFY_PORT DASHBOARD_PORT MEM_LIMIT_PCT MEM_RESERVE_GB EDGE_RATE_LIMIT EDGE_MAX_INFLIGHT EDGE_MAX_BODY EDGE_READ_TIMEOUT EDGE_CONNECT_TIMEOUT ARTIFACT_RETAIN_DAYS"
+# (MEM_LIMIT_PCT is validated where it is resolved, above, and reported through
+# _OB_CONF_PROBLEMS.)
+_OB_CONF_INT_KEYS="ROUTER_PORT EDGE_PORT CHAT_PORT ARTIFACT_PORT NTFY_PORT DASHBOARD_PORT MEM_RESERVE_GB EDGE_RATE_LIMIT EDGE_MAX_INFLIGHT EDGE_MAX_BODY EDGE_READ_TIMEOUT EDGE_CONNECT_TIMEOUT ARTIFACT_RETAIN_DAYS"
 # ...and those whose reader strips a trailing `# comment` first.
 _OB_CONF_INT_KEYS_COMMENT_OK="HYDRA_READY_GRACE AGENT_LOG_RETENTION_DAYS ISLAND_GRACE LLAMA_LOAD_GRACE"
 # One-word keys read by their first word (_ob_word; BIND_HOST strips its own
@@ -1896,12 +1919,21 @@ ob_conf_lint() {
       BEGIN { n = split(extra, e, " "); for (i = 1; i <= n; i++) known[e[i]] = 1 }
       NR == FNR {
         # openbeast.conf.example: `KEY=`, `#KEY=` and `#   KEY=<n>` all name a key.
+        # An OPENBEAST_<NAME>= line there documents an ENV-ONLY name
+        # (OPENBEAST_CONTEXT): written into the conf, nothing reads it.
         if (match($0, /^[#[:space:]]*[A-Z][A-Z0-9_]*=/)) {
-          k = substr($0, RSTART, RLENGTH); gsub(/[#[:space:]=]/, "", k); known[k] = 1
+          k = substr($0, RSTART, RLENGTH); gsub(/[#[:space:]=]/, "", k)
+          if (k ~ /^OPENBEAST_/) envonly[k] = 1; else known[k] = 1
         }
         next
       }
       ($0 in known) || seen[$0]++ { next }
+      # The alert thresholds of the dashboard: one conf key per rule setting.
+      /^DASHBOARD_ALERT_[A-Z0-9_]+$/ { next }
+      ($0 in envonly) {
+        printf "openbeast.conf: '\''%s'\'' is an environment variable, not a conf key — export it in the shell instead. As written it is ignored\n", $0
+        next
+      }
       {
         u = toupper($0); hint = ""
         if (u in known) hint = u

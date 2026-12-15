@@ -86,7 +86,8 @@ MIA_UNIT_SPEC = {
 }
 DEFAULT_KEY_FILE = "~/.config/openbeast/tensorfold-api-key"
 # beast-spark's own verbs: a recipe with one of these names could never be switched to by name
-RESERVED_NAMES = {"up", "down", "glm", "ds", "deepseek", "hy4", "status", "aliases", "install", "recipe", "help"}
+RESERVED_NAMES = {"up", "down", "glm", "ds", "deepseek", "hy4", "status", "aliases", "install", "recipe", "help",
+                  "boot-check"}
 # a cluster.env node: an ssh target (user@host, alias, IP); never an option or shell
 NODE_RE = re.compile(r"^[A-Za-z0-9_@][A-Za-z0-9._@-]*$")
 STAGE_STEP_NAMES = ("profile", "weights", "verify", "mirror", "drafter", "quantize", "aux", "rank-inputs")
@@ -928,7 +929,8 @@ def engine_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str
             out.append(("-", (f"tensorfold-native {v} is not released upstream: nothing to stage (gap: upstream-release; "
                               "pin a released version)")))
         elif eng["status"] != "installed":
-            out.append(("connected box", (f"scripts/engine.sh stage tensorfold --version {v} ~/carry/tensorfold-{v}"
+            out.append(("connected box", (f"scripts/engine.sh stage tensorfold --version {v} --platform linux-aarch64 "
+                                         f"~/carry/tensorfold-{v}"
                                          "   # signed archive + MANIFEST, for the offline Sparks")))
             for n in ns:
                 out.append((n, at_repo(n, f"scripts/engine.sh install tensorfold --version {v} --from ~/carry/tensorfold-{v}")
@@ -1622,6 +1624,10 @@ def init(spec: str, name: str | None, sparks: int, engine: str, data: dict, forc
         raise RecipeError(f"--name {name!r}: lowercase letters, digits, . _ -")
     if name in RESERVED_NAMES:
         raise RecipeError(f"--name {name!r} is a beast-spark command: pick another name")
+    # before any write: a recipe.env with an unknown ENGINE would stay on disk and block the corrected re-run
+    if engine != "auto" and not engine_by_id(data, engine):
+        raise RecipeError(f"--engine {engine!r}: no such engine in {DATA_FILE.name} "
+                          f"(have: auto, {', '.join(e['id'] for e in data['engines'])})")
     d = recipes_dir() / name
     if (d / "recipe.env").exists() and not force:
         raise RecipeError(f"{d}/recipe.env exists (--force replaces it)")
@@ -1963,6 +1969,7 @@ def install_unit(r: Recipe, p: dict) -> Path:
     return dst
 
 
+PLACEHOLDER = re.compile(r"<[^<>]+>")
 ENGINE_STAGE_MARKS = ("engine.sh", "docker build", "docker pull", "sync-image", "save-image", "tensorfold capabilities")
 
 
@@ -1999,16 +2006,24 @@ def cmd_engine(args) -> int:
         if args.run and any(m in cmd for m in ENGINE_STAGE_MARKS) and not args.stage:
             print(f"  [{node}] (stage step; --stage runs it) {cmd}")
             continue
+        real = node not in ("-", "connected box") and not node.startswith("<")
+        staging = any(m in cmd for m in ENGINE_STAGE_MARKS)
+        if args.run and real and PLACEHOLDER.search(cmd.split("   #")[0]):
+            # a template is never run as written, and the stage steps after it need what it makes
+            print(f"  [{node}] MANUAL (a template: fill the placeholders and run it yourself): {cmd}")
+            print("  stop here: the later stage steps need this one")
+            return 1
         code, outp = runner.sh(node, cmd.split("   #")[0], capture=True)
-        if args.run and node not in ("-", "connected box") and not node.startswith("<"):
+        if args.run and real:
             want = eng.get("version", "")
             ok = code == 0 and (version_ok(outp, want) if "--version" in cmd else True)
             print(f"    -> {'ok' if ok else 'MISSING'}{(': ' + outp.strip()[:120]) if outp.strip() else ''}")
+            if staging and not ok:
+                # the checks above only report; a failed stage step must not be followed by the next one
+                print(f"  FAILED ({code}): stop here; the later stage steps were not run")
+                return 1
             rc = rc or (0 if ok else 1)
     return rc
-
-
-PLACEHOLDER = re.compile(r"<[^<>]+>")
 
 
 def is_light_step(cmd: str) -> bool:

@@ -32,7 +32,7 @@
   "order": ["T", "T_noturns", "T_nopacks", "T_noassist", "T_noenv", "T_s1", "N", "N0"],
   "arms": [
     {"id": "T", "label": "composite, thinking on (best-first)",
-     "note": "Everything believed to help: runner v2, wall-scaled turns (G1), thinking on at wall x2 (B's turns, so thinking is not clock-bound), push diagnostics + edit hint + verify-done (G13, G14, G9), packs v2 + host pack (G19, G20), env block (G22) and wall warnings (G23). Escalation stays off (G16: zig-only on the Mac host). The reasoning budget declared is the eval turn cap that bounds thinking (agents/runner.py _EVAL_TURN_TOKENS_THINKING).",
+     "note": "Everything believed to help: runner v2, wall-scaled turns (G1), thinking on at wall x2 (B's turns, so thinking is not clock-bound), push diagnostics + edit hint + verify-done (G13, G14, G9), packs v3 + host pack (G19, G20), env block (G22) and wall warnings (G23). Escalation stays off (G16: zig-only on the Mac host). The reasoning budget declared is the eval turn cap that bounds thinking (agents/runner.py _EVAL_TURN_TOKENS_THINKING).",
      "time_x": 2.3,
      "args": ["--turns-per-wall-s", "15", "--thinking", "on", "--wall-scale", "2",
               "--reasoning-budget", "16384"],
@@ -49,7 +49,7 @@
      "time_x": 2.0,
      "drop_args": ["--turns-per-wall-s"]},
     {"id": "T_nopacks", "base": "T", "label": "T without packs",
-     "ablates": "packs v2 + host pack",
+     "ablates": "packs v3 + host pack",
      "note": "No language pack, no host pack. Second: packs took zig 0/6 to 3/6 on GLM L1, a knowledge gap thinking cannot close, and the host pack targets the ~95 host-friction turns (G20).",
      "time_x": 2.3,
      "env": {"BEAST_PACKS": "0", "OPENBEAST_PACKS": "0", "OPENBEAST_PACK_VARIANT": ""}},

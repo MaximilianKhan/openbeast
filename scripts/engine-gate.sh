@@ -21,12 +21,16 @@
 #   3. stops it, switches to <engine> with --profile (the same weights),
 #      starts it with OPENBEAST_ENGINE_GATE=measuring (the one launch allowed
 #      before a verdict exists), waits, measures: the candidate
-#   4. stops it and switches back to llama (always, pass or fail)
+#   4. stops it and switches back to llama (always, pass or fail); when the
+#      conf was on another managed engine with a profile before the run (not
+#      llama, not the candidate), that engine and profile are then written
+#      back, and llama stays if that fails
 #   5. tokps.py gate: candidate / baseline >= the bar (1.5, or a higher
 #      ENGINE_GATE_RATIO from openbeast.conf / the environment) writes a PASS
 #      verdict, bound to the host and step 0's binding, to
 #      .engines/gate/<engine>.json and a history line; anything else FAIL
-#   6. if the stack was running when this began, starts the default again
+#   6. if the stack was running when this began, starts it again (llama's
+#      default, or the engine step 4 wrote back)
 # A failure, Ctrl-C or TERM anywhere after step 1 still runs steps 4 and 6
 # (an EXIT trap): the conf is never left on the ungated candidate.
 # Exit: 0 PASS, 1 FAIL, 2 usage, 3 a launch or a measurement failed,
@@ -92,6 +96,22 @@ fi
 BIND_ARGS=()
 while IFS= read -r _kv; do [[ -n "$_kv" ]] && BIND_ARGS+=(--bind "$_kv"); done <<< "$BIND"
 
+# What the conf ran before, to write back in step 4: only another managed
+# engine with a profile. llama needs nothing, and the candidate itself is
+# never written back (the conf is never left on an ungated engine).
+PREV_ENGINE="" PREV_PROFILE="" PREV_URL=""
+if [[ "$INFERENCE_BACKEND" != llama && "$INFERENCE_BACKEND" != "$ENGINE" && "$INFERENCE_MANAGED" == true ]]; then
+  PREV_PROFILE="$(ob_engine_conf_get ENGINE_PROFILE)"
+  PREV_URL="$(ob_engine_conf_get INFERENCE_URL)"
+  [[ -n "$PREV_PROFILE" ]] && PREV_ENGINE="$INFERENCE_BACKEND"
+fi
+PREV_ARGS=()
+if [[ -n "$PREV_ENGINE" ]]; then
+  PREV_ARGS=(use "$PREV_ENGINE" --profile "$PREV_PROFILE")
+  [[ -n "$PREV_URL" ]] && PREV_ARGS+=(--url "$PREV_URL")
+  PREV_ARGS+=(--no-restart)
+fi
+
 running=0
 ob_recorded_pid_ours "$RUN_DIR/supervisor.pid" 'start\.sh' 2>/dev/null && running=1
 
@@ -101,6 +121,7 @@ echo "  2. baseline:  $STOP; $ENGINE_SH use llama --no-restart; $START $SERVE; m
 echo "  3. candidate: $STOP; $ENGINE_SH use $ENGINE --profile $PROFILE --no-restart;"
 echo "                OPENBEAST_ENGINE_GATE=measuring $START; measure"
 echo "  4. $STOP; $ENGINE_SH use llama --no-restart"
+[[ -n "$PREV_ENGINE" ]] && echo "     then back to what the conf ran: $ENGINE_SH ${PREV_ARGS[*]}"
 echo "  5. tokps.py gate --ratio $RATIO -> $VERDICT  (bound to $(hostname)${BIND:+, ${BIND//$'\n'/, }})"
 [[ $running -eq 1 ]] && echo "  6. $START  (the stack was running)"
 echo "  measurement: $RUNS counted runs + 1 warm-up, prompt '$PROMPT', $MAXTOK tokens, at $URL"
@@ -124,6 +145,11 @@ _wait_ready() { # _wait_ready <backend>
 _restore() {
   _run "$STOP" >/dev/null 2>&1 || true
   "$ENGINE_SH" use llama --no-restart >/dev/null 2>&1 || echo "engine-gate: could not switch back to llama — run: scripts/engine.sh use llama" >&2
+  # llama first, so a failure below leaves the conf on llama, never on the candidate.
+  if [[ -n "$PREV_ENGINE" ]]; then
+    "$ENGINE_SH" "${PREV_ARGS[@]}" >/dev/null 2>&1 \
+      || echo "engine-gate: could not switch back to $PREV_ENGINE ($PREV_PROFILE); the conf is on llama.cpp — run: scripts/engine.sh use $PREV_ENGINE --profile $PREV_PROFILE" >&2
+  fi
 }
 # From the first stop on, any exit that is not the normal path (a die, an
 # unexpected error under set -e, Ctrl-C, TERM) switches back to llama.cpp
@@ -134,7 +160,7 @@ _on_exit() {
   local rc=$?
   trap - EXIT INT TERM
   if [[ $_DIRTY -eq 1 ]]; then
-    echo "engine-gate: stopped before the end (exit $rc) — switching back to llama.cpp" >&2
+    echo "engine-gate: stopped before the end (exit $rc) — switching back to ${PREV_ENGINE:-llama.cpp}" >&2
     _restore
     if [[ $running -eq 1 ]]; then
       _run "$START" >/dev/null 2>&1 || echo "engine-gate: restart failed — ./start.sh -d" >&2
@@ -171,7 +197,7 @@ OPENBEAST_ENGINE_GATE=measuring _run "$START" || die "$ENGINE did not start"
 _wait_ready "$ENGINE" || die "$ENGINE was not ready within ${LOAD_TIMEOUT}s"
 _measure "$ENGINE" "$ENGINE" "$PROFILE" "$CAND_REC" || die "the $ENGINE measurement failed"
 
-echo "── back to llama.cpp"
+echo "── back to ${PREV_ENGINE:-llama.cpp}"
 _restore
 _DIRTY=0
 
@@ -181,9 +207,9 @@ python3 "$TOKPS" gate --engine "$ENGINE" --candidate "$CAND_REC" --baseline "$BA
 _ratio="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["ratio"], "pass" if d["pass"] else "fail")' "$VERDICT" 2>/dev/null || echo "? fail")"
 ob_engine_history_add "$ENGINE" gate "${_ratio%% *}x" "${_ratio##* }" "vs llama $SERVE, profile $PROFILE"
 if [[ $running -eq 1 ]]; then
-  echo "── the stack was running: starting the default again"
+  echo "── the stack was running: starting it again"
   _run "$START" || echo "engine-gate: restart failed — ./start.sh -d" >&2
 fi
 [[ $rc -eq 0 ]] && echo "PASS: $ENGINE may be used (scripts/engine.sh use $ENGINE --profile $PROFILE)." \
-  || echo "FAIL: $ENGINE stays gated; llama.cpp remains the engine."
+  || echo "FAIL: $ENGINE stays gated; ${PREV_ENGINE:-llama.cpp} remains the engine."
 exit $rc

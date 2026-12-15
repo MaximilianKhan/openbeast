@@ -236,6 +236,33 @@ def test_spawn_workdir_anchored_to_shard(workspace, monkeypatch):
     assert captured["workdir"] == os.path.join(shard, "proj"), captured
 
 
+def test_spawn_workdir_home_relative_is_not_anchored_in_the_shard(workspace, monkeypatch, tmp_path):
+    """"~/proj" is an absolute path once expanded. For an identified caller
+    it used to become <shard>/~/proj, which does not exist."""
+    captured = {}
+
+    def stub(task: str, workdir: str = ".", max_iter: int = 200,
+             context: str = "", base_url: str = "") -> str:
+        captured.update(workdir=workdir)
+        return "agent stub"
+
+    home = tmp_path / "home"
+    (home / "proj").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(openapi_tools.impl, "start_agent", stub)
+    c = TestClient(openapi_tools.create_app(), base_url="http://127.0.0.1:3001")
+    r = c.post("/start_agent", json={"task": "t", "workdir": "~/proj"},
+               headers={"X-OpenWebUI-User-Id": "alice"})
+    assert r.status_code == 200
+    assert captured["workdir"] == str(home / "proj"), captured
+    # a "~" that names no user stays relative, and stays inside the shard
+    r = c.post("/start_agent", json={"task": "t", "workdir": "~no-such-user-1214/x"},
+               headers={"X-OpenWebUI-User-Id": "alice"})
+    assert r.status_code == 200
+    shard = str(workspace / "users" / openapi_tools._sanitize("alice"))
+    assert captured["workdir"] == os.path.join(shard, "~no-such-user-1214/x"), captured
+
+
 def test_spawn_workdir_dotdot_escape_rejected(workspace, monkeypatch):
     """A relative workdir that normpath-collapses OUT of the shard must be a
     400, not a silent escape ("../../x" used to anchor then walk right out)."""

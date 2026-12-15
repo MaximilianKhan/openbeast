@@ -42,7 +42,7 @@ Run what CI runs, so nothing surprises you in review:
 # Tests (the CI 'test' job)
 ./tests/run_tests.sh                 # the shell suites (scripts, clients, job.sh, artifact CLI,
                                      #   offline fixes, ssd-wear) + tool unit tests + full pytest
-python3 -m pytest tests/ -q          # full suite (~5,100 tests, CPU-only)
+python3 -m pytest tests/ -q          # full suite (6,000+ tests, CPU-only)
 
 # Quality gates (the CI 'PR quality' jobs) — install once:
 #   pip install --user ruff pip-audit shellcheck-py
@@ -92,7 +92,7 @@ so the author runs them before merging. Until a free local runner replaces
 this (`docs/TODO.md`, "A free local CI runner"):
 
 1. **On the Mac (or any dev box), the PR's head commit, in a clean tree:**
-   `scripts/gate.sh`, with a Python ≥ 3.10 that has the locked deps (the
+   `scripts/gate.sh`, with a Python ≥ 3.11 that has the locked deps (the
    eval venv works: `~/.local/opt/openbeast-eval-venv/bin/python`):
 
    ```bash

@@ -197,6 +197,21 @@
 # Unset = WEIGHTS_DIR, else spark.env MODELS_DIR, else the checkout.
 # Env override: $OPENBEAST_DASHBOARD_DISK_PATH.
 #DASHBOARD_DISK_PATH=~/openbeast-models
+# The dashboard's optional cost line: a positive price per kWh, and the
+# currency it is shown in ($ by default). Unset = no cost line.
+# Env override: $OPENBEAST_DASHBOARD_KWH_PRICE, $OPENBEAST_DASHBOARD_CURRENCY.
+#DASHBOARD_KWH_PRICE=0.30
+#DASHBOARD_CURRENCY=EUR
+# The dashboard's alerts (extensions/README.md lists every rule and
+# threshold). A threshold is one DASHBOARD_ALERT_<NAME> key; a value out of
+# its range keeps the default. DASHBOARD_ALERTS_OFF turns rules off by name
+# (comma or space separated). DASHBOARD_STREAM_BASELINE is the model's
+# per-stream decode speed by stream count (streams:tok/s pairs), which the
+# slow-stream rule compares against. Each also reads the env name with or
+# without the OPENBEAST_ prefix.
+#DASHBOARD_ALERT_GPU_TEMP_C=85
+#DASHBOARD_ALERTS_OFF=temp,disk
+#DASHBOARD_STREAM_BASELINE=1:68,4:31,8:20
 
 # ---------------------------------------------------------------------------
 # Inference backend  (see docs/DGX_SPARK_PLAN.md)
@@ -315,8 +330,9 @@
 #   qwen38-best     the same switches again, for an earlier RTX 5090
 #                   default and its fallback, Qwen3.8 27B Uncensored MTP Q5_K_M
 #                   on llama.cpp: campaign arm Q_T2, T2 at one stream, scored
-#                   52/71, SCORE 75.6, #4 on the v5 board (board row Q38U-T2,
-#                   2026-11-23, single seed), against 39/71 (SCORE 63.3) for
+#                   51/71, SCORE 75.0 (52/71, 75.6 before the 2026-11-25
+#                   integrity rescan; board row Q38U-T2, 2026-11-23, single
+#                   seed), against 39/71 (SCORE 63.3) for
 #                   its bare L0 baseline (row Q38U-L0, harness10 where Q_T2
 #                   is harness9; the rig's eval-host container, calibrated
 #                   against the Mac by inference). The 5090's default agent
@@ -324,7 +340,8 @@
 #                   docs/reports/V5_QWEN38_RTX5090-2026-11-22.md §6.
 #   none / unset    no profile: every key keeps its own default.
 #
-# Precedence, per key: env OPENBEAST_<KEY> > that key's own line in this file
+# Precedence, per key: env OPENBEAST_<KEY> (BEAST_ASSIST: the bare env name
+# BEAST_ASSIST) > that key's own line in this file
 # > AGENT_PROFILE > the built-in default. So e.g. INFERENCE_THINKING=off here
 # with AGENT_PROFILE=qwen38-best keeps thinking off and every other switch on;
 # a line that sets the same value as the profile (BEAST_ASSIST=1) changes
@@ -367,7 +384,9 @@
 # have no wall; start_agent's max_iter, default 200, is the budget), and
 # Q_T2's wall x2 (a wall is eval-only). opencode
 # is untouched: it has no capped-think recovery, so its limit.output stays
-# 32768. The serving recipe does not change either (scripts/spark/: pack,
+# 32768. The serving recipe does not change either
+# (recipes/deepseek-v41-flash-exl3-2.9-tp2/recipe.env and docs/SPARK_HYDRA.md
+# E2b, "DeepSeek best configuration": pack,
 # CONTEXT 524288, PARALLEL 4, THINKING=1; on the 5090 the serve script and
 # its flags stay as they are).
 # Restart the stack after a change (./start.sh -d): the tool server and
@@ -966,7 +985,8 @@
 # ---------------------------------------------------------------------------
 
 # Below-app tool enforcement: with EITHER key set, the tool server checks a
-# Bearer key on every call — the admin key reaches all 19 tools, the guest
+# Bearer key on every call — the admin key reaches all 20 tools (the 19 MCP
+# tools plus the WebUI-only weather), the guest
 # key only web_search, fetch and weather (anything else is 404 for it), so a guest
 # can't reach admin tools even bypassing the WebUI layer. A missing key
 # simply disables that profile (fail closed). BOTH keys absent = open

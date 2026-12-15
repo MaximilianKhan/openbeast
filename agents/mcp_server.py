@@ -474,9 +474,11 @@ def _parse_agent_log(log_path: str, max_bytes: int = 10_000_000) -> list[dict]:
                 first_line = f.readline().strip()
                 if first_line:
                     try:
-                        events.append(json.loads(first_line))
+                        obj = json.loads(first_line)
                     except json.JSONDecodeError:
-                        pass
+                        obj = None
+                    if isinstance(obj, dict):
+                        events.append(obj)
                 # Seek to tail for recent events
                 f.seek(max(0, size - max_bytes))
                 f.readline()  # skip partial line after seek
@@ -484,9 +486,14 @@ def _parse_agent_log(log_path: str, max_bytes: int = 10_000_000) -> list[dict]:
                 line = line.strip()
                 if line:
                     try:
-                        events.append(json.loads(line))
+                        obj = json.loads(line)
                     except json.JSONDecodeError:
                         continue
+                    # An event is a JSON object. A job's raw stdout log can
+                    # hold a bare number or string line: every reader calls
+                    # .get on an event, so those lines are skipped here.
+                    if isinstance(obj, dict):
+                        events.append(obj)
     except FileNotFoundError:
         pass
     return events
@@ -615,7 +622,7 @@ def _agent_status_report(record: _AgentRecord) -> str:
     if assistant_events:
         last_thought = assistant_events[-1].get("content", "")
         if last_thought:
-            lines.append(f"\nLast model output:\n  {last_thought[:500]}")
+            lines.append(f"\nLast model output:\n  {str(last_thought)[:500]}")
 
     # Recent tool calls (last 15)
     if tool_events:
@@ -624,18 +631,23 @@ def _agent_status_report(record: _AgentRecord) -> str:
         for e in recent:
             name = e.get("name", "?")
             args = e.get("args", {})
-            if name == "bash":
-                detail = args.get("command", "")[:100]
+            # The runner logs a tool call's arguments as the model sent them:
+            # a string, a list, null, or an object with a non-string field.
+            if not isinstance(args, dict):
+                detail = str(args)[:100]
+            elif name == "bash":
+                detail = str(args.get("command") or "")[:100]
             elif name in ("read_file", "write_file"):
-                detail = args.get("path", "")
+                detail = str(args.get("path") or "")
             elif name == "grep":
                 detail = f"'{args.get('pattern', '')}' in {args.get('path', '.')}"
             elif name == "list_files":
                 detail = f"{args.get('directory', '.')} [{args.get('pattern', '*')}]"
             elif name == "task_done":
-                detail = args.get("summary", "")[:100]
+                detail = str(args.get("summary") or "")[:100]
             elif name == "update_plan":
-                detail = f"{len(args.get('steps') or [])} steps"
+                steps = args.get("steps")
+                detail = f"{len(steps) if isinstance(steps, list) else 0} steps"
             else:
                 detail = str(args)[:100]
             lines.append(f"  [{name}] {detail}")
@@ -644,7 +656,7 @@ def _agent_status_report(record: _AgentRecord) -> str:
     if error_events:
         lines.append(f"\nErrors ({len(error_events)}):")
         for e in error_events[-5:]:
-            lines.append(f"  {e.get('error', '?')[:200]}")
+            lines.append(f"  {str(e.get('error', '?'))[:200]}")
 
     return "\n".join(lines)
 
@@ -663,7 +675,7 @@ def _orphaned_log_report(agent_id: str, log_path: str) -> str:
     task = "?"
     for source in (start_event, spawn_event):
         if source and source.get("task"):
-            task = source["task"][:300]
+            task = str(source["task"])[:300]
             break
     status = _classify_agent_status(alive=False, events=events, orphaned=True)
 
@@ -1529,13 +1541,34 @@ def tail_agent(agent_id: str, lines: int = 30, from_offset: int = 0) -> str:
     except Exception as e:
         return f"Error reading log: {e}"
 
-    tail = all_lines[-lines:] if len(all_lines) > lines else all_lines
+    # lines=0 used to return every line and a negative value dropped lines
+    # from the front; the view is "the last N", so N is at least 1.
+    try:
+        lines = max(1, int(lines))
+    except (TypeError, ValueError):
+        lines = 30
+    tail = all_lines[-lines:]
     output = "".join(tail)
 
-    # Cap output to avoid flooding context
-    if len(output) > 50_000:
-        output = output[-50_000:]
-        output = "[...truncated...]\n" + output[output.index("\n") + 1:]
+    # Cap output to avoid flooding context: whole events, newest first.
+    cap = 50_000
+    if len(output) > cap:
+        kept, total = [], 0
+        for ln in reversed(tail):
+            if total + len(ln) > cap:
+                break
+            kept.append(ln)
+            total += len(ln)
+        if kept:
+            output = "[...truncated...]\n" + "".join(reversed(kept))
+        else:
+            # The newest event alone is over the cap (one large write_file
+            # call is one line): show its start and say where the rest is,
+            # never an empty view.
+            last = tail[-1]
+            output = (last[:cap].rstrip("\n")
+                      + f"\n[...event cut: {len(last) - cap} more characters — "
+                        f"open the transcript directly: {log_path}...]\n")
 
     header = f"Agent {agent_id} — last {len(tail)} of {len(all_lines)} events:\n\n"
     return header + output
@@ -1592,7 +1625,7 @@ def weather(location: str = "", days: int = 3, units: str = "") -> str:
 # The store (agents/artifact.py) is imported INSIDE each function, never at
 # module scope: beast-artifact is opt-in (BEAST_ARTIFACT), and a missing or
 # broken module must degrade to one tool returning "Error: ..." rather than
-# taking the other 17 tools down with an ImportError at registration time.
+# taking the other 18 tools down with an ImportError at registration time.
 #
 # Both tools call the store IN PROCESS. They do not speak HTTP to
 # agents/artifact_server.py: that server exists to *serve* the pages (and is
@@ -1821,7 +1854,8 @@ def publish_artifact(path: str, title: str = "", description: str = "",
                  by its icon. Omit when updating.
         artifact_id: Publish into an EXISTING artifact: same URL, new version.
                      Omit to create a new one (the returned id is what you
-                     pass back later).
+                     pass back later). An unknown id creates a new page under
+                     that id, and the result says so.
         label: Short name for this version (e.g. "with Q3 numbers"), shown in
                the version picker.
         visibility: "private" (the default: only you, and the rig's admins)
@@ -1849,7 +1883,14 @@ def publish_artifact(path: str, title: str = "", description: str = "",
     if not html.strip():
         return f"Error: {path} is empty — nothing to publish."
     want_title = title.strip() or None
-    if (want_title is None and not artifact_id.strip()
+    aid = artifact_id.strip()
+    try:
+        # The store creates a page for an unknown-but-valid id, so "new" is
+        # whether the page exists, not whether an id was passed.
+        existing = bool(aid) and _artifact.get_meta(aid) is not None
+    except Exception as e:  # an invalid id: the same answer publish gives
+        return f"Error: publish failed: {e}"
+    if (want_title is None and not existing
             and not _artifact.extract_title(html)):
         # correctness-08: the documented fallback is the filename, not the
         # store's "Untitled". Only for a NEW page that names itself nothing —
@@ -1875,6 +1916,10 @@ def publish_artifact(path: str, title: str = "", description: str = "",
            f'(v{meta.get("version")}, id {meta.get("id")}, '
            f'visibility {meta.get("visibility")})')
     notes = []
+    if aid and meta.get("created"):
+        notes.append(f"no artifact had id {aid}: a NEW page was created at this "
+                     "URL. If you meant to update an existing page, it is "
+                     "unchanged (list_artifacts shows the ids).")
     if meta.get("notice"):
         notes.append(str(meta["notice"]))
     try:
@@ -2004,7 +2049,7 @@ def list_artifacts(limit: int = 25, query: str = "") -> str:
 # card); this tool is for the caller that does stop to look something up.
 #
 # `lang` is imported INSIDE the function, like `artifact` above: a broken or
-# missing beast-lang must cost one tool an "Error: …", not take the other 17
+# missing beast-lang must cost one tool an "Error: …", not take the other 18
 # down at registration. And it goes through the package's no-raise facade
 # (agents/lang/__init__.py) — everything under that reads JSON a person can
 # corrupt and runs compilers that can hang or be absent.

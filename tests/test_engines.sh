@@ -238,6 +238,9 @@ _o="$(_lib bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engines; source
 check "another engine is one new adapter file: listed, and a valid INFERENCE_BACKEND" \
   '[[ "$_o" == *"llama vllm tensorfold maya basalt sglang"* && "$_o" == *$'"'"'\nsglang\n'"'"'* && "$_o" == *"not one of"*llama ]]' "$_o"
 rm -f "$SB/scripts/engines/sglang.sh"
+_o="$(_lib bash -c 'source "$REPO_DIR/scripts/lib/backend.sh"; ob_backend_normalize basalt-apply-pr632 2>&1; ob_backend_normalize basalt')"
+check "…and not a backend either: INFERENCE_BACKEND=basalt-apply-pr632 warns and falls back to llama, basalt stays a backend" \
+  '[[ "$_o" == *"not one of"* && "$_o" == *$'"'"'\nllama\n'"'"'* && "$_o" == *$'"'"'\nbasalt'"'"' ]]' "$_o"
 _o="$(_lib OB_ENGINE_HOST_CLASS= bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_host_class')"
 check "no GPU (nvidia-smi fails) → host class rig" '[[ "$_o" == rig ]]' "$_o"
 mkdir -p "$T/gb10bin"; printf '#!/bin/bash\ncase "$*" in *name*) echo "NVIDIA GB10";; *memory.total*) echo "[N/A]";; esac\nexit 0\n' > "$T/gb10bin/nvidia-smi"; chmod +x "$T/gb10bin/nvidia-smi"
@@ -362,6 +365,26 @@ check "--unmanaged needs --url" '[[ "$_o" == *"--unmanaged needs --url"* ]]' "$_
 _o="$(eng -- use tensorfold --unmanaged --url http://127.0.0.1:8000 --profile "$T/prof/tftp2.env")"
 check "use tensorfold --unmanaged --url http://127.0.0.1:8000: not managed, loopback URL, served id + slots from the TP 2 profile" \
   '[[ "$(confv INFERENCE_BACKEND)|$(confv INFERENCE_MANAGED)|$(confv INFERENCE_URL)|$(confv INFERENCE_MODEL)|$(confv INFERENCE_SLOTS)" == "tensorfold|false|http://127.0.0.1:8000|\"pair-model\"|4" ]] && ! grep -q "^ENGINE_PROFILE=" "$SB/openbeast.conf"' "$_o / $(cat "$SB/openbeast.conf")"
+eng -- use llama >/dev/null
+# An unmanaged switch with no profile: the served id and the slot cap of the
+# server the conf pointed at before must not follow it to another engine.
+printf 'INFERENCE_BACKEND=tensorfold\nINFERENCE_URL=http://127.0.0.1:8000\nINFERENCE_MANAGED=false\nINFERENCE_MODEL="deepseek-v4.1-flash"\nINFERENCE_SLOTS=4\n' > "$SB/openbeast.conf"
+_o="$(eng -- use vllm --unmanaged --url http://127.0.0.1:9000 --no-restart)"
+check "use vllm --unmanaged --url with no profile: the previous engine's INFERENCE_MODEL and INFERENCE_SLOTS are unset, and the plan says to set the id" \
+  '[[ "$(confv INFERENCE_BACKEND)|$(confv INFERENCE_URL)" == "vllm|http://127.0.0.1:9000" && "$_o" == *"set INFERENCE_MODEL"* ]] && ! grep -qE "^(INFERENCE_MODEL|INFERENCE_SLOTS)=" "$SB/openbeast.conf"' "$_o / $(cat "$SB/openbeast.conf")"
+printf 'INFERENCE_MODEL="by-hand"\nINFERENCE_SLOTS=2\n' >> "$SB/openbeast.conf"
+_o="$(eng -- use vllm --unmanaged --url http://127.0.0.1:9000 --no-restart)"
+check "…and the same command again keeps an id and slots set by hand (same engine, same URL)" \
+  '[[ "$(confv INFERENCE_MODEL)|$(confv INFERENCE_SLOTS)" == "\"by-hand\"|2" ]]' "$_o / $(cat "$SB/openbeast.conf")"
+# The conf's ENGINE_PROFILE belongs to the engine the box ran before: the
+# unmanaged branch unsets it anyway, so it must not stop the switch.
+printf 'INFERENCE_BACKEND=tensorfold\nINFERENCE_URL=http://127.0.0.1:8080\nINFERENCE_MANAGED=true\nENGINE_PROFILE=%s\nINFERENCE_MODEL="rig-model"\nINFERENCE_SLOTS=2\n' "$T/prof/rigtf.env" > "$SB/openbeast.conf"
+_o="$(eng -- use vllm --unmanaged --url http://127.0.0.1:8000 --no-restart)"
+check "use vllm --unmanaged --url with another engine's ENGINE_PROFILE in the conf: succeeds, the profile is dropped with a note" \
+  '[[ "$(confv INFERENCE_BACKEND)|$(confv INFERENCE_MANAGED)|$(confv INFERENCE_URL)" == "vllm|false|http://127.0.0.1:8000" && "$_o" == *"not a valid vllm profile"* ]] && ! grep -qE "^(ENGINE_PROFILE|INFERENCE_MODEL|INFERENCE_SLOTS)=" "$SB/openbeast.conf"' "$_o / $(cat "$SB/openbeast.conf")"
+_o="$(eng -- use vllm --unmanaged --url http://127.0.0.1:8000 --profile "$T/prof/rigtf.env" --no-restart)"
+check "…a profile of another engine given with --profile is still refused" '[[ "$_o" == *"is invalid for vllm"* ]]' "$_o"
+: > "$SB/openbeast.conf"
 eng -- use llama >/dev/null
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -701,6 +724,23 @@ EOF
   check "…and no --drafter at all for a profile without one (native refuses \`none\`)" \
     '! grep "tensorfold-native serve" "$T/calls.log" | grep -q -- "--drafter"' "$(cat "$T/calls.log")"
   check "…and nothing of llama's ran" '! grep -qE "serve-marker|^(pkill|pgrep).*llama-server" "$T/calls.log"'
+  # The profile keys the cluster launcher honours are not dropped by the
+  # managed one: --kv-cache, the memory reserve, and TENSORFOLD_REQUIRES.
+  _tfv="$("$T/home/.local/bin/tensorfold" --version | awk '{print $NF}')"
+  printf 'BACKEND=tensorfold\nSOURCE=%s\nSERVED_MODEL_NAME=rig-model\nTENSOR_PARALLEL_SIZE=1\nTENSORFOLD_KV_CACHE=fp8\nTENSORFOLD_MEMORY_RESERVE_GIB=6.5\nTENSORFOLD_REQUIRES=%s\n' "$T/ckpt-tf" "$_tfv" > "$T/prof/rigtfkeys.env"
+  printf 'BACKEND=tensorfold\nSOURCE=%s\nSERVED_MODEL_NAME=rig-model\nTENSOR_PARALLEL_SIZE=1\nTENSORFOLD_REQUIRES=9.9.9\n' "$T/ckpt-tf" > "$T/prof/rigtfreq.env"
+  for _p in rigtfkeys rigtfreq; do
+    python3 "$REPO_DIR/scripts/backends/pylib/model_fetch.py" --profile "$T/prof/$_p.env" >/dev/null 2>&1 || true
+  done
+  _o="$(env -i "${BASE_ENV[@]}" OPENBEAST_ENGINE_PROFILE="$T/prof/rigtfkeys.env" timeout 60 bash "$SB/scripts/engine-serve.sh" --print 2>&1 || true)"
+  check "engine-serve.sh --print: --kv-cache and the memory reserve from the profile are in the command" \
+    '[[ "$_o" == *"env TENSORFOLD_MEMORY_RESERVE_GIB=6.5 "*" serve "*"--kv-cache fp8"* ]]' "$_o"
+  : > "$T/calls.log"
+  _o="$(env -i "${BASE_ENV[@]}" OPENBEAST_ENGINE_PROFILE="$T/prof/rigtfreq.env" timeout 60 bash "$SB/scripts/engine-serve.sh" 2>&1; echo "rc=$?")"
+  check "a profile with TENSORFOLD_REQUIRES of another release is refused, nothing is launched" \
+    '[[ "$_o" == *"needs native TensorFold 9.9.9"* && "$_o" != *"rc=0" ]] && ! grep -q "tensorfold-native serve" "$T/calls.log"' "$_o / $(cat "$T/calls.log")"
+  _o="$(env -i "${BASE_ENV[@]}" OPENBEAST_ENGINE_PROFILE="$T/prof/rigtfreq.env" timeout 60 bash "$SB/scripts/engine-serve.sh" --print 2>&1 || true)"
+  check "…while --print only warns and still prints the command" '[[ "$_o" == *"needs native TensorFold 9.9.9"* && "$_o" == *" serve "* ]]' "$_o"
 fi
 
 # ════════════════════════════════════════════════════════════════════════════

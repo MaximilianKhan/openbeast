@@ -3675,6 +3675,28 @@ def create_app() -> FastAPI:
         if not os.path.isdir(workdir):
             raise HTTPException(status_code=400,
                                 detail=f"workdir does not exist: {workdir}")
+        if kind == "agent" and os.environ.get(
+                "OPENBEAST_BASH_WRAPPER", "").strip():
+            # The same rule start_agent applies (docs/SANDBOXING.md): with a
+            # bash sandbox on, the agent's workdir is what the wrapper grants
+            # read-write, so $HOME, `/` and the protected directories are
+            # refused here too. Agents only: a job runs `/bin/bash -lc`
+            # directly, never through the wrapper. Imported on demand (the
+            # tool module is heavy, and only a sandboxed rig needs it).
+            try:
+                from mcp_server import _sandboxed_workdir_refusal
+                refusal = _sandboxed_workdir_refusal(workdir)
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"could not check the workdir against the bash "
+                           f"sandbox rule: {e}")
+            if refusal:
+                raise HTTPException(
+                    status_code=400,
+                    detail=refusal.removeprefix("Error: "))
         meta_in = body.get("meta")
         if meta_in is not None and not isinstance(meta_in, dict):
             raise HTTPException(status_code=400,

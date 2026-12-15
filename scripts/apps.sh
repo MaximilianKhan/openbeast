@@ -4,11 +4,12 @@
 #
 #   ./scripts/apps.sh list [--json]                capabilities + status HERE
 #   ./scripts/apps.sh find <words...> [--json]     which capability fits a request
-#   ./scripts/apps.sh check <capability> [--json]  READY / MISSING + exact fix
+#   ./scripts/apps.sh check <capability> [--server S] [--json]  READY / MISSING + exact fix
 #   ./scripts/apps.sh enable <capability> [--server S] [--key K] [--dry-run] [--accept-risk]
+#                                         [--ungated] [--allow-duplicate]
 #   ./scripts/apps.sh disable <capability|server|key> [--dry-run]
 #   ./scripts/apps.sh refresh [server...] [--json] [--no-introspect]
-#   ./scripts/apps.sh upgrade <server> [--to VERSION] [--accept-new-tools]
+#   ./scripts/apps.sh upgrade <server> [--to VERSION] [--accept-new-tools] [--reintrospect] [--ungated]
 #   ./scripts/apps.sh tools <server> [--json]      the recorded tool manifest
 #   ./scripts/apps.sh validate                     check the catalog
 #

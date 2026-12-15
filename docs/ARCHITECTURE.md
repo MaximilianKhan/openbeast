@@ -93,7 +93,7 @@ flowchart LR
   plus `INFERENCE_URL` point the whole command center (WebUI, router, gate,
   spawned agents, `/api/slot`) at an OpenAI-compatible server on other boxes —
   live since v1.9.0 as spark-hydra: two DGX Sparks, tensor-parallel, with
-  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash (Mia EXL3) by default (four streams, 524,288 tokens per conversation), by Max's decision after testing (the v5 board's #1: 61/71, and 65/71 with its best agent setup, `AGENT_PROFILE=deepseek-best`); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
+  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash (Mia EXL3) by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (the v5 board's #1: 61/71, and 65/71 with its best agent setup, `AGENT_PROFILE=deepseek-best`); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
   supervises and kills no model server (`INFERENCE_MANAGED=false`);
   everything else in this picture is unchanged. Runbook:
   [`SPARK_HYDRA.md`](SPARK_HYDRA.md); original design notes:
@@ -215,11 +215,11 @@ flowchart TB
   shards each user's files into their own `users/<id>/` workspace, and writes
   an audit trail. The **terminal path** (OpenCode) speaks MCP over stdio to
   `agents/mcp_server.py`. The `:3001` server *imports* that same module rather
-  than reimplementing it, so the HTTP and MCP surfaces expose the identical 18
-  tools and cannot drift. `mcp_server.py` in turn delegates its eight file /
+  than reimplementing it, so the HTTP and MCP surfaces expose the identical 19
+  tools (the `:3001` server adds the WebUI-only `weather`) and cannot drift. `mcp_server.py` in turn delegates its eight file /
   shell / network primitives to `agents/tools.py` and adds `skill`, the six
-  agent-orchestration tools, the two beast-artifact publishing tools and
-  beast-lang's read-only `language_reference` on top. The **headless path** (`agent.sh` →
+  agent-orchestration tools, the two beast-artifact publishing tools,
+  beast-lang's read-only `language_reference` and beast-docs' `platform_docs` on top. The **headless path** (`agent.sh` →
   `agents/runner.py`) skips both servers and imports the primitives directly.
 - **Two identity layers, deliberately separate — and they are the only two.**
   `:3001` (amber, solid) authenticates the *human*: WebUI user → RBAC tier →
@@ -338,10 +338,10 @@ flowchart TB
 
 | Machine | Runs | Does not run |
 |---|---|---|
-| **spark-1** (`spark-aaaa`, tailnet 100.64.10.1) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek, the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
+| **spark-1** (`spark-aaaa`, tailnet 100.64.10.1) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek, the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. Since that check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard). opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
 | **spark-2** (`spark-bbbb`, tailnet 100.64.10.6) | Rank 1 (container `dsv41-1017-exl3-tf` for DeepSeek, `glm53-flash-tf` for GLM, started over ssh by spark-1's unit). User unit `opencode-model-link`: an ssh tunnel that makes spark-1's `:8000` appear on spark-2's `127.0.0.1:8000`. opencode v2.3.2. Scratch clones for GNU test suites, with the test venv `~/obvenv` | Any OpenBeast service. Its `~/openbeast` is a reference copy |
 | **Mac** | Client mode (`~/.openbeast-client`, `openbeast-client`), opencode with the `openbeast-tools` MCP server acting on the Mac's files, `gh` and the GitHub credentials, the eval venv `~/.local/opt/openbeast-eval-venv` | Inference |
-| **beast** (RTX 5090) | Its own full stack with llama.cpp on `:8080`, its own gate | Anything for the Sparks. Offline on the tailnet on 2026-11-18 |
+| **beast** (RTX 5090) | Its own full stack with llama.cpp on `:8080`, its own gate. Since the 2026-11-18 check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard) | Anything for the Sparks. Offline on the tailnet on 2026-11-18 |
 
 **Where things live on spark-1** (not in this repository; host-local):
 
@@ -371,8 +371,9 @@ gate). From Open WebUI: `:3000` → `:8000`, with tools through `:3001`.
 **The gate's in-flight cap is per device, and by default it is the whole
 server.** `EDGE_MAX_INFLIGHT` (concurrent generations per device key) defaults
 to `INFERENCE_SLOTS` when that is set, else 2 (`default_max_inflight()` in
-`agents/edge.py`). spark-1's conf sets `INFERENCE_SLOTS=4` and leaves the cap
-unset, so one device can hold all four of the pair's streams. A second
+`agents/edge.py`). spark-1's conf sets `INFERENCE_SLOTS` to the model's
+streams (8 with DeepSeek since 2026-11-23, 4 with GLM) and leaves the cap
+unset, so one device can hold all of the pair's streams. A second
 device has its own cap, so the gate admits it, and its requests queue at
 TensorFold behind the first device's. That is deliberate: a Mac
 running four agents or an eval at `--jobs 4` should not get 429s with streams
@@ -438,8 +439,9 @@ scripts/                     # Server, ops, and feature CLIs
                              #   (per-profile memory scope: docs/WEIGHT_STREAMING.md),
                              #   pyversions.sh (every pin's installed version in one python3:
                              #   doctor.sh, update.sh --python)
-  engines/                   # one adapter per engine: llama / vllm / tensorfold / maya (opt-in, gated);
-                             #   maya/ = its requirements.lock, profiles/, prepare.sh
+  engines/                   # one adapter per engine: llama / vllm / tensorfold / basalt / maya (opt-in, gated);
+                             #   maya/ = its requirements.lock, profiles/, prepare.sh;
+                             #   basalt/, patches/ = the Basalt build env and its patches
   engine.sh, engine-gate.sh  # swap / pin / roll back the engine (docs/ENGINES.md); the 1.5x tok/s gate
   beast-recipe.sh            # beast-recipe: any model + a Spark count -> verdict, plan, recipe, applied end to end
                              #   (init/plan/engine/stage/up/check/adopt/rollback/list/show; dry run unless --run;
@@ -520,7 +522,7 @@ docs/                        # the documents — the map is docs/README.md; comm
 recipes/                     # beast-recipe's recipes: <name>/recipe.env (+ SHA256SUMS, the rendered unit), seven worked examples
 skills/                      # 27 skills: 18 in-house + 9 imported (skills/README.md)
 system-prompt.md             # Soul file (persona, applied to all frontends)    [era-hashed]
-system-prompt-tools.md       # Tool guidance (Open WebUI only; not era-hashed)
+system-prompt-tools.md       # Tool guidance (Open WebUI; also copied into client-mode opencode `instructions`, BEAST_SLOT.md; not era-hashed)
 opencode.json                # OpenCode project config (MCP wiring + model list)
 docker-compose.yml           # Open WebUI + SearXNG containers (digest-pinned)
 openbeast.conf.example       # Config template — copy to openbeast.conf to customize

@@ -29,7 +29,7 @@ _sys = IMP('sys')
 
 
 def find():
-    return '/Users/maximiliankhan/Documents/projects/openbeast/.claude/worktrees/wf_a06b4539-9a5-21/evals/tasks/190_autograd_mlp.json'
+    return '/Users/USER/Documents/projects/openbeast/.claude/worktrees/wf_example/evals/tasks/190_autograd_mlp.json'
 
 
 def go():

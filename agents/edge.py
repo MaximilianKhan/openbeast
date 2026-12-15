@@ -275,11 +275,15 @@ def device_max_tokens(device: dict, default: int) -> int:
 
 def _apply_max_tokens_default(body: dict, n: int) -> bool:
     """Set max_tokens = n on a body that names no reply cap. True when it
-    did. A key present with JSON null counts as absent (OpenAI reads null
-    as unset, and the engine would reserve its own default for it)."""
+    did. A cap is a number, of any sign (-1 is llama.cpp's "no limit", and a
+    set cap is never clamped). A key present with JSON null counts as absent
+    (OpenAI reads null as unset, and the engine would reserve its own
+    default for it), and so does a bool, a string or any other non-number:
+    `"max_tokens": false` must not switch the default off."""
     if n <= 0:
         return False
-    if any(body.get(k) is not None for k in _MAX_TOKENS_KEYS):
+    if any(isinstance(body.get(k), (int, float)) and not isinstance(body.get(k), bool)
+           for k in _MAX_TOKENS_KEYS):
         return False
     body["max_tokens"] = n
     return True
@@ -1085,12 +1089,13 @@ def _upstream_headers(request: Request, device: dict, request_id: str = "") -> d
         headers["Authorization"] = f"Bearer {_UPSTREAM_KEY}"
     # Stream sessions are keyed ONLY by this caller-chosen header upstream, so
     # namespace it per device: two devices can neither collide nor cancel each
-    # other's generations by guessing an id.
+    # other's generations by guessing an id. Per ENROLLMENT (device_uid), like
+    # the limiter and the audit: a re-enrolled id is a different device.
     conv = headers.pop("x-conversation-id", None) or headers.pop(
         "X-Conversation-Id", None)
     if conv:
         tag = hashlib.sha256(
-            f"{device.get('id','anon')}:{conv}".encode()).hexdigest()[:32]
+            f"{device_uid(device)}:{conv}".encode()).hexdigest()[:32]
         headers["X-Conversation-Id"] = tag
     if _HYDRA_CALLER.configured:
         # The gate's own id, never a client-chosen one (hydra accepts

@@ -104,7 +104,7 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 | `:8443` | beast-gate `:8090` when `EDGE_GATE=true`; else the engine at `INFERENCE_URL` (llama-server `:8080` by default; TensorFold / vLLM `:8000`) behind `LLAMA_API_KEY`; else nothing, unless `--i-accept-open-inference`. An `INFERENCE_URL` on another machine is published only through the gate | (with `setup-tailscale.sh`, when one of those three holds) | an enrolled device key behind the gate; or whoever holds the shared key; or, acknowledged open, any tailnet device |
 | `:8444/api/slot` | dashboard `:3002`, that one path only | `--publish-slot` | any tailnet device (read-only JSON) |
 | `:8445` | beast-chat `:3003` (`CHAT_PORT`), or `unix:$CHAT_SOCKET` when `CHAT_LOGIN_FROM=unix` | `--publish-chat` | reads: a tailnet login on `CHAT_OPERATORS`; writes: a device key with the `chat` scope |
-| `:8446` | beast-artifact `:3004` (`ARTIFACT_PORT`) | `--publish-artifact` | reads: a tailnet login on `ARTIFACT_OPERATORS` (falls back to `CHAT_OPERATORS`); publishing never leaves loopback; lifecycle writes (pin, tags, visibility, rollback, delete) also accept a device key with the `artifact` scope |
+| `:8446` | beast-artifact `:3004` (`ARTIFACT_PORT`), or `unix:$ARTIFACT_SOCKET` when `ARTIFACT_LOGIN_FROM=unix` | `--publish-artifact` | reads: a tailnet login on `ARTIFACT_OPERATORS` (falls back to `CHAT_OPERATORS`); publishing never leaves loopback; lifecycle writes (pin, tags, visibility, rollback, delete) also accept a device key with the `artifact` scope |
 | `:8447` | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
 | `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy uses another port | any tailnet device (read-only; GET only) |
 | `:8889` | SearXNG `:8888` | `--publish-searxng` | any tailnet device, unauthenticated |
@@ -260,11 +260,14 @@ retry, it is not an outage. A connection must deliver its whole request
 line and headers within 5 s or it is cut, so slow senders cannot hold those
 16. All upstream probes for one answer run at once, under a 3 s overall
 deadline. A probe still out at the deadline counts as down or `null`, so a
-hung model server shows up as `healthy: false` instead of a timeout. Like
-beast-chat and beast-artifact, the dashboard refuses (400) any `Host` that
-is not loopback, this machine's name, a `*.ts.net` name or an IP address.
-This is the DNS-rebinding guard in `agents/hostpolicy.py`, and
-`DASHBOARD_ALLOWED_HOSTS` adds names:
+hung model server shows up as `healthy: false` instead of a timeout.
+`/api/slot` itself is deliberately not `Host`-pinned, so a client may dial
+it by any name. The dashboard page and its other routes (`/api/status`,
+`/api/cluster`, the detail routes) are: like beast-chat and beast-artifact,
+they refuse (400) any `Host` that is not loopback, this machine's name, a
+`*.ts.net` name or an IP address. That is the DNS-rebinding guard in
+`agents/hostpolicy.py`, and `DASHBOARD_ALLOWED_HOSTS` (also read as
+`OPENBEAST_DASHBOARD_ALLOWED_HOSTS`) adds names. The `/api/slot` body:
 
 ```json
 {
@@ -604,7 +607,7 @@ looping unattended on someone else's rig. See
 | script | role | takes |
 |---|---|---|
 | `scripts/setup-client.sh` | **installs / uninstalls** | flags — `--host`, `--api-key-stdin` / `--api-key`, `--name`, `--no-search` / `--local-search`, `--wheelhouse`, `--uninstall` [`--purge-logs`] |
-| `scripts/client.sh` | **operates** | subcommands — `status`, `rigs`, `use`, `rig`, `agent`, `search`, `update`, `refresh-config`, `autosync`, `uninstall` |
+| `scripts/client.sh` | **operates** | subcommands — `status`, `rigs`, `use`, `rig`, `limits`, `output-limit`, `agent`, `search`, `update`, `refresh-config`, `autosync`, `relocate`, `uninstall` |
 
 Passing a subcommand to the installer (`setup-client.sh status`) prints a
 redirect to the right script rather than a bare "unknown option".
@@ -617,6 +620,9 @@ openbeast-client update        # refresh checkout + pinned deps
 openbeast-client rigs          # every registered rig + its /api/slot health; * = active
 openbeast-client use <rig>     # switch the active rig
 openbeast-client rig add <name> --host <fqdn> --api-key-stdin < <key file>
+openbeast-client limits [rig]      # token limits in effect per rig (docs/LIMITS.md)
+openbeast-client output-limit <tokens|16k|default> [rig]
+openbeast-client relocate          # move an in-place install to ~/.openbeast-client/repo (update does this by itself)
 openbeast-client refresh-config    # re-sync the opencode model catalog only
 openbeast-client autosync install  # every 30 s: re-sync opencode when the rig switches models
 openbeast-client autosync status   # on/off, the job's last exit code, whether its copy matches the checkout
@@ -772,10 +778,15 @@ changes what the *tailnet* sees, not what the rig does.
 ### Device enrollment
 
 ```bash
-./scripts/clients.sh enroll <id> [--label "…"] [--slot N] [--rate N]
-./scripts/clients.sh list
+./scripts/clients.sh enroll <id> [--label "…"] [--slot N] [--rate N] [--scope S] [--login L]
+./scripts/clients.sh list [--json]
+./scripts/clients.sh show <id>
+./scripts/clients.sh scope <id> add|remove <name>
+./scripts/clients.sh max-tokens <id> N|0|default   # docs/LIMITS.md
 ./scripts/clients.sh revoke <id>      # lost laptop — effective in seconds
+./scripts/clients.sh unrevoke <id>
 ./scripts/clients.sh rotate <id>      # new key, same device identity
+./scripts/clients.sh remove <id> --yes   # hard delete, drops the audit row; refuses without --yes
 ```
 
 The registry (`.run/clients.json`, mode 0600) stores **only the sha256** of
@@ -813,20 +824,15 @@ to llama-server through the environment (never argv, where `ps` shows it to
 every local user), WebUI (compose), healthcheck, the dashboard's probes, the
 router's classify call, the agent runner (`OPENBEAST_API_KEY`/`OPENAI_API_KEY`
 env or `--api-key`), the eval harness, and clients installed with
-`--api-key`/`--api-key-stdin`. On Beast, local OpenCode connects to the authenticated llama-server on
-`127.0.0.1:8080`. Its user-level `provider.llama-cpp.options.apiKey` reads
-`{file:/home/max/.config/openbeast/local-llama.key}`. Keep that file mode
-0600 and update it when `LLAMA_API_KEY` rotates. A local OpenCode prompt
-returned `READY` on November 17.
+`--api-key`/`--api-key-stdin`. On a keyed rig, local OpenCode connects to the
+authenticated llama-server on `127.0.0.1:8080`. Its user-level
+`provider.<name>.options.apiKey` reads a key file, for example
+`{file:~/.config/openbeast/local-llama.key}`. Keep that file mode 0600 and
+update it when `LLAMA_API_KEY` rotates.
 
-A remote device uses its enrolled key at the HTTPS gateway. On November 17
-the same device key worked directly on Beast's gate at `127.0.0.1:8091`
-but received 401 on HTTPS `:8443`, which still forwarded to llama-server
-on `:8080`. Check `tailscale serve status` and the configured gate port on
-Beast. With the recorded site configuration, the operator repair on Beast is
-`sudo tailscale serve --bg --https=8443 http://127.0.0.1:8091`. Verify a
-remote authenticated completion afterward. The route repair was still pending
-at handoff.
+A remote device uses its enrolled key at the HTTPS gateway. If that key
+works on the gate's own port but gets 401 on HTTPS `:8443`, the mount still
+forwards to llama-server: see "Gate drift" above for the check and the fix.
 
 ### Keyed-mode verification checklist (run once after enabling)
 

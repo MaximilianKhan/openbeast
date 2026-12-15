@@ -92,6 +92,25 @@ def test_a_set_cap_is_never_changed(key, value):
     assert body == {**CHAT, key: value}           # no clamp up, no clamp down, no extra key
 
 
+@pytest.mark.parametrize("value", [False, True, "x", "8192", [], {}])
+def test_a_non_number_is_not_a_cap(value):
+    """`"max_tokens": false` used to switch the default off (audit defect 23)."""
+    import edge
+    body = {**CHAT, "max_tokens": value}
+    assert edge._apply_max_tokens_default(body, 8192) is True
+    assert body["max_tokens"] == 8192
+
+
+@pytest.mark.parametrize("key", ["max_tokens", "max_completion_tokens", "n_predict"])
+@pytest.mark.parametrize("value", [-1, 0, 4096.0])
+def test_any_number_is_the_clients_cap(key, value):
+    """-1 is llama.cpp's "no limit": forwarded as sent, never replaced."""
+    import edge
+    body = {**CHAT, key: value}
+    assert edge._apply_max_tokens_default(body, 8192) is False
+    assert body == {**CHAT, key: value}
+
+
 def test_null_counts_as_absent():
     import edge
     body = {**CHAT, "max_tokens": None}
