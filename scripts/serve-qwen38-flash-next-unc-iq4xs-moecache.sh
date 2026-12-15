@@ -6,8 +6,11 @@
 # experts so most expert reads no longer cross dual-channel DDR5.
 # Runbook, acceptance check and rollback: docs/WEIGHT_STREAMING.md.
 #
-# UNMEASURED ON OUR RIG (the rig was offline when this was written,
-# 2026-11-15). Target: 55-70 tok/s decode at short context. Anchors:
+# MEASURED 2026-11-17 on the rig (docs/WEIGHT_STREAMING.md): 76.84 tok/s
+# decode against 38.76 static (1.98x), prefill 149.3 tok/s, 25,970 MiB VRAM,
+# llama.cpp build b12359, the 75% scope, short context (~100 prompt / 256
+# generated tokens). Long-context throughput and the tuner run below are
+# still owed. The target was 55-70 tok/s. Anchors:
 #   llama.cpp #29887, RTX 5090 + EPYC 7742, PCIe 4.0 x16, Flash-Next Q4_0:
 #     master --fit 30.8 tok/s; --fit --moe-cache-mib 6544 54.5 (77% hits);
 #     -cmoe --moe-cache-mib 19000 67.8 (89% hits).                MEASURED

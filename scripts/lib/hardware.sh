@@ -24,9 +24,11 @@
 #
 # Every shipped serve script is measured and tuned on ONE RTX 5090 (32 GB) —
 # that stays the reference profile and the default assumption. Everything
-# below 30 GB gets *advisory* recommendations (clearly labeled unmeasured);
-# nothing here changes launch behavior. The full per-tier config system is
-# planned in docs/HARDWARE_PROFILES.md.
+# below 30 GB gets *advisory* recommendations (clearly labeled unmeasured).
+# Two things in this file do change behaviour: ob_vram_floor_check makes
+# bootstrap.sh refuse a card under OB_VRAM_FLOOR_MB (22000 MiB) unless
+# OPENBEAST_FORCE_VRAM=1, and ob_scale_context lowers serve.sh's -c on cards
+# smaller than the reference. See docs/HARDWARE_PROFILES.md.
 #
 # Overrides:
 #   OPENBEAST_ASSUME_5090=1   skip the advice block entirely (CI, headless)

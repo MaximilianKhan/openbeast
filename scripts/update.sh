@@ -107,7 +107,16 @@ note_tracked() { # note_tracked <what changed> [<extra for whoever commits it>]
 update_llama() {
   step "llama.cpp"
   local src="$REPO_DIR/llama.cpp" build="$REPO_DIR/llama.cpp/build"
-  [[ -d "$src/.git" ]] || die "llama.cpp/ is not a git clone — run ./bootstrap.sh first"
+  # A SOURCE SNAPSHOT is not a fault. An offline bundle (scripts/bundle.sh)
+  # lays llama.cpp/ down without a .git: there is nothing to pull into, but
+  # the tree can still be reported and rebuilt, and dying here also kept the
+  # images / python / opencode steps below from ever running on that box.
+  local snapshot=0
+  if [[ ! -d "$src/.git" ]]; then
+    [[ -f "$src/CMakeLists.txt" ]] \
+      || die "llama.cpp/ is not a git clone — run ./bootstrap.sh first"
+    snapshot=1
+  fi
 
   # scripts/llama.cpp.ref pins the commit bootstrap.sh checks out (its header
   # says why). --llama is the SANCTIONED bump, the same shape as --images:
@@ -144,8 +153,16 @@ update_llama() {
   }
 
   local before after
-  before=$(git -C "$src" rev-parse --short HEAD)
+  if [[ $snapshot -eq 1 ]]; then
+    before="snapshot"
+  else
+    before=$(git -C "$src" rev-parse --short HEAD)
+  fi
   if [[ $CHECK_ONLY -eq 1 ]]; then
+    if [[ $snapshot -eq 1 ]]; then
+      ok "source snapshot, no git history (installed from an offline bundle) — nothing to compare against"
+      return 0
+    fi
     local pinned
     pinned="$(sed -nE 's/^LLAMA_CPP_REF=([0-9a-f]{40})[[:space:]]*$/\1/p' "$pin_file" 2>/dev/null | tail -n1 || true)"
     pinned="${pinned:0:12}"
@@ -191,7 +208,18 @@ update_llama() {
   # the review's finding in one line is that an installed rig can rebuild and
   # serve offline, it just cannot FETCH. Pulling anyway would buy a connect
   # timeout and a warning that reads like a fault.
-  if ob_offline; then
+  if [[ $snapshot -eq 1 ]]; then
+    # No .git: no pull and no pin move (pulled stays 0). The gate below then
+    # rebuilds only when llama-server is missing or --force was given.
+    if [[ -x "$build/bin/llama-server" && ${FORCE_REBUILD:-0} -eq 0 ]]; then
+      warn "llama.cpp/ is a source snapshot with no git history (installed from
+      an offline bundle): no pull, and llama-server is already built.
+      Use ./scripts/update.sh --llama --force to rebuild it anyway."
+    else
+      warn "llama.cpp/ is a source snapshot with no git history (installed from
+      an offline bundle): no pull; building the tree as it stands"
+    fi
+  elif ob_offline; then
     # HONEST ABOUT WHAT FOLLOWS. Offline there is no pull, so `before` always
     # equals `after` and the gate below ("already up to date and built")
     # SKIPS the rebuild — while this message promised one. Say what actually
@@ -244,17 +272,30 @@ update_llama() {
        branch, see docs/UPDATING.md."
       fi
     fi
+  elif [[ -x "$build/bin/llama-server" && ${FORCE_REBUILD:-0} -eq 0 ]]; then
+    # Same honesty as the OFFLINE branch: no pull means before == after, so
+    # the gate below skips the rebuild. Do not promise one.
+    warn "detached HEAD (pinned checkout): no pull; llama-server is already
+      built, pass --force to rebuild this revision ($before)"
   else
     warn "detached HEAD (pinned checkout) — skipping pull, building as-is"
   fi
-  after=$(git -C "$src" rev-parse --short HEAD)
+  if [[ $snapshot -eq 1 ]]; then
+    after="$before"
+  else
+    after=$(git -C "$src" rev-parse --short HEAD)
+  fi
   if [[ "$before" == "$after" && -x "$build/bin/llama-server" \
         && ${FORCE_REBUILD:-0} -eq 0 ]]; then
     ok "already up to date ($before) and built — skipping rebuild"
     _move_llama_pin
     return 0
   fi
-  ok "updated $before → $after"
+  if [[ "$before" == "$after" ]]; then
+    ok "rebuilding $before"
+  else
+    ok "updated $before → $after"
+  fi
 
   # Rebuild with the SAME backend bootstrap used: GPU_BACKEND was persisted
   # in openbeast.conf and resolved by conf.sh; the flags come from the
@@ -572,9 +613,15 @@ PYPIN
   fi
 }
 
-# ---- Python deps: mcp SDK, openai, fastapi, uvicorn, PyJWT, huggingface_hub -
+# ---- Python deps: mcp SDK, openai, fastapi, uvicorn, PyJWT, httpx, huggingface_hub
 update_python() {
-  step "Python packages (mcp, openai, fastapi, uvicorn, huggingface_hub)"
+  step "Python packages (mcp, openai, fastapi, uvicorn, PyJWT, httpx, huggingface_hub)"
+  # INSIDE A VENV, pip REFUSES --user (bootstrap.sh and scripts/pydeps.sh test
+  # for this first; same test here), so the upgrade AND its rollback failed.
+  local pip_user="--user"
+  if python3 -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' 2>/dev/null; then
+    pip_user=""
+  fi
   if [[ $CHECK_ONLY -eq 1 ]]; then
     # `pip list --outdated` is an INDEX QUERY. Under OFFLINE it stalls per
     # package and then reports nothing, so --check looked like it had
@@ -592,8 +639,19 @@ update_python() {
       fi
       return 0
     fi
-    python3 -m pip list --user --outdated 2>/dev/null \
-      | grep -Ei '^mcp |openai|fastapi|uvicorn|pyjwt|huggingface' || ok "all current"
+    # The filter is built from the pins in requirements.txt (plus
+    # huggingface_hub), the same list the upgrade below reads: a hand-kept
+    # regex here missed every pin added to the file later (httpx).
+    # pip prints a name with -, _ or . interchangeably: each becomes "any char".
+    local _chk_re="huggingface.hub" _chk_line
+    while IFS= read -r _chk_line; do
+      _chk_line="${_chk_line%%#*}"; _chk_line="${_chk_line//[[:space:]]/}"
+      [[ "$_chk_line" =~ ^([A-Za-z0-9][A-Za-z0-9._-]*)==[^=]+$ ]] || continue
+      _chk_line="${BASH_REMATCH[1]}"
+      _chk_re+="|${_chk_line//[-_.]/.}"
+    done < "$REPO_DIR/agents/requirements.txt"
+    python3 -m pip list $pip_user --outdated 2>/dev/null \
+      | grep -Ei "^($_chk_re) " || ok "all current"
     return 0
   fi
   # PEP-668 "externally managed" environments (Arch, newer Debian) reject a
@@ -646,8 +704,8 @@ update_python() {
   _py_restore() {
     cp "$req_backup" "$req"
     if ((${#before_spec[@]})); then
-      python3 -m pip install --user $pip_flags -q "${before_spec[@]}" \
-        || warn "automatic rollback FAILED — reinstall by hand: pip install --user $pip_flags -r agents/requirements.txt"
+      python3 -m pip install $pip_user $pip_flags -q "${before_spec[@]}" \
+        || warn "automatic rollback FAILED — reinstall by hand: pip install $pip_user $pip_flags -r agents/requirements.txt"
     fi
   }
 
@@ -661,7 +719,7 @@ update_python() {
        --lock-sha256 <hash that 'pydeps.sh wheelhouse' printed>."
     return 0
   fi
-  if ! python3 -m pip install --user $pip_flags -q -U huggingface_hub "${pkgs[@]}"; then
+  if ! python3 -m pip install $pip_user $pip_flags -q -U huggingface_hub "${pkgs[@]}"; then
     _py_restore
     die "pip upgrade failed — rolled back to the previous pins"
   fi
@@ -742,8 +800,10 @@ PY
     ok "regenerated agents/requirements.lock for the new pins"
   else
     warn "could NOT regenerate agents/requirements.lock (pypi.org unreachable?).
-       It is now STALE against the pins above: bootstrap will say so and use
-       requirements.txt, and CI will fail 'pydeps.sh verify'. Regenerate it:
+       It is now STALE against the pins above: bootstrap.sh and 'pydeps.sh
+       install' will refuse to install until it is regenerated, unless
+       OPENBEAST_PIP_STRICT=0 (then requirements.txt, versions only), and CI
+       will fail 'pydeps.sh verify'. Regenerate it:
            ./scripts/pydeps.sh lock"
   fi
   (( majors > 0 )) && warn "$majors major bump(s) above — smoke-test the stack before relying on it"

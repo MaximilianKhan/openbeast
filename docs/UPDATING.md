@@ -17,6 +17,7 @@ repo. To move to a newer OpenBeast:
 ```bash
 ./stop.sh
 git pull --ff-only
+./scripts/update.sh --llama --check   # the engine pin next to the local llama.cpp commit: if they differ, rebuild the engine (below)
 ./scripts/pydeps.sh install   # Python deps at the lock this commit ships
 ./start.sh -d                 # compose pulls the image digests this commit pins
 ./start.sh doctor
@@ -25,12 +26,17 @@ git pull --ff-only
 llama.cpp is a separate clone under `llama.cpp/` and is not moved by the pull.
 The commit OpenBeast builds is pinned in `scripts/llama.cpp.ref`, which the
 pull *does* move: a fresh `./bootstrap.sh` fetches exactly that commit, while
-an existing clone at another commit is built as it stands, with a warning
-(`rm -rf llama.cpp && ./bootstrap.sh` for the pinned engine).
+an existing clone at another commit is never moved by bootstrap. When
+`llama-server` is not built yet, bootstrap builds the clone as it stands,
+with a warning; when it is already built (every installed rig), bootstrap
+prints "already built", leaves it alone and warns when the clone's commit is
+not the pin, so the rig stays on the engine it had. `./scripts/update.sh --check` prints the pin next to
+the local commit. For the pinned engine: `rm -rf llama.cpp && ./bootstrap.sh`.
 `./scripts/update.sh --llama` is the other direction — it moves the clone to
 upstream `master`, see below.
 `./bootstrap.sh --no-start` is idempotent and re-runs every setup step if you
-would rather not pick. Clients update separately (below).
+would rather not pick (an already-built engine excepted, as above). Clients
+update separately (below).
 
 If `git pull` reports conflicts in `docker-compose.yml`,
 `agents/requirements.txt`, `agents/requirements.lock`,
@@ -38,6 +44,45 @@ If `git pull` reports conflicts in `docker-compose.yml`,
 `update.sh` run rewrote them.
 `git status` shows which; `git checkout -- <file>` returns each to the shipped
 pin before you pull.
+A second cause of a modified `docker-compose.yml` or
+`extensions/*/compose.yaml`: `bundle.sh install` on a rig installed from an
+offline bundle, which rewrites each image line to the loaded image's content
+ID. The same `git checkout --` clears it, but on a closed box the shipped
+registry digests cannot be pulled, so run `bundle.sh install` again before
+starting (next section).
+
+### Offline (bundle-installed rig)
+
+A rig installed from an offline bundle ([INSTALL.md § 9](INSTALL.md#9-offline--air-gapped-install)) cannot
+pull the commit, the wheels or the images. Bring all three on a stick.
+
+On a connected box of the same OS, CPU architecture and Python version:
+
+```bash
+git pull --ff-only
+git bundle create /media/usb/openbeast.bundle --all
+./scripts/bundle.sh build /media/usb/openbeast
+./scripts/bundle.sh sign  /media/usb/openbeast --key ~/.ssh/openbeast-bundle
+```
+
+On the closed rig:
+
+```bash
+./stop.sh
+git checkout -- docker-compose.yml extensions/*/compose.yaml   # back to the shipped pins, or the pull stops
+git pull --ff-only /media/usb/openbeast.bundle main
+./scripts/bundle.sh install /media/usb/openbeast --key ~/.config/openbeast/allowed-signers
+./start.sh -d
+./start.sh doctor
+```
+
+Use `git checkout --` for the first step, not a copy of
+`docker-compose.yml.pre-bundle`: that file is written once, at the first
+install, and is never refreshed, so after one update it no longer matches the
+commit. `bundle.sh install` loads the images, rewrites the compose files to
+content IDs again, and installs the wheels against the lock the pulled
+commit ships. The Spark pair's equivalent is
+[SPARK_HYDRA.md § G6](SPARK_HYDRA.md#g6-updating) step 5.
 
 ## Updating the pulled-in components (`update.sh`)
 
@@ -99,7 +144,7 @@ Update a single component (flags compose):
                                   #   (read docs/LLAMACPP_WATCH.md first: upstream
                                   #   tripwires to re-check after every rebuild)
 ./scripts/update.sh --images      # just the container images: Open WebUI, SearXNG, extension fragments (re-pins digests)
-./scripts/update.sh --python      # just mcp / openai / fastapi / uvicorn / PyJWT / huggingface_hub
+./scripts/update.sh --python      # just mcp / openai / fastapi / uvicorn / PyJWT / httpx / huggingface_hub
                                   #   — and regenerates agents/requirements.lock to match
 ./scripts/update.sh --opencode    # just OpenCode
 ./scripts/update.sh --force       # rebuild llama.cpp even if HEAD has not moved
@@ -197,7 +242,12 @@ Run this **on each client**:
 
 ```bash
 openbeast-client update      # = scripts/client.sh update
+openbeast-client update --no-pull --wheelhouse <dir>   # offline: no git pull, deps from a wheelhouse
 ```
+
+The second form is the offline route: bring the new checkout and a wheelhouse
+to the client yourself
+([BEAST_APPS.md § Offline client](BEAST_APPS.md#offline-client)).
 
 Two steps: `git pull --ff-only` in `~/.openbeast-client/repo` (the slim
 checkout of `agents/ scripts/ skills/ searxng/`), then re-install the
@@ -226,7 +276,7 @@ compares the client's understood contract version against the rig's
 | **Open WebUI** | Pull the moving `:main` tag, read its new digest, rewrite the `@sha256:` pin in `docker-compose.yml`, recreate. On a box installed from an offline bundle (`image: sha256:<content id>` lines), the service is found in `docker-compose.yml.pre-bundle` and re-pinned to the new registry digest; an image line it cannot pin is warned about, never reported as updated | Images are **digest-pinned** for supply-chain safety — a plain `compose pull` would just re-fetch the pin, so `--images` is the sanctioned bump. Commit the compose digest change after verifying. Your data lives in the `open-webui-data` volume and survives. A stopped stack is left stopped. A running WebUI on the new image is then sent a request for an unknown `Host` (`rebind.invalid`): if it is served instead of refused with 400, the DNS-rebinding guard (`scripts/webui/sitecustomize.py`) did not load, and the open-webui pin is rolled back to the previous digest and recreated |
 | **SearXNG** | Same digest-bump for `searxng/searxng:latest` in `docker-compose.yml`, **mirrored into `scripts/client-searxng.compose.yml`** (the client's local SearXNG) | Our `searxng/settings.yml` override is bind-mounted, so local settings survive image updates. See the client pin section below |
 | **Extension images** (`extensions/*/compose.yaml`, e.g. ntfy) | Each fragment's pinned `<repo>:<tag>` is re-pulled and its `@sha256:` rewritten on the `image:` line — the tag is a deliberate version, so a new version stays a reviewed edit to the fragment. Every fragment on disk is checked, enabled or not; an unpinned or bundle-content-ID line is warned about. Running containers are recreated with the ENABLED fragments merged, as `start.sh` composes them | Commit the fragment's digest change with the core's |
-| **MCP SDK / openai / fastapi / uvicorn / PyJWT** | `pip install --user -U <packages>`, then the **gate**: `agents/mcp_server.py` and `agents/openapi_tools.py` must import cleanly against the new versions or the upgrade is rolled back and no pin is rewritten (a 2026-08-14 mcp 1→2 bump deleted the class the MCP server is built on and took the next boot down). On success the `==` pins in `agents/requirements.txt` are rewritten to what is now installed — major jumps are shouted — and **`agents/requirements.lock` is regenerated** (`pydeps.sh lock`) so the hash-pinned closure moves with the pins. If the lock cannot be regenerated (pypi.org unreachable) it is left intact and reported STALE: bootstrap will then say so and use `requirements.txt`, and CI's `pydeps.sh verify` fails — run `./scripts/pydeps.sh lock` before committing. Commit `requirements.txt` and `requirements.lock` **together** | PEP-668 (Arch/newer Debian) handled automatically with `--break-system-packages` (touches `~/.local` only). A running MCP/tool server keeps the old code until restarted |
+| **MCP SDK / openai / fastapi / uvicorn / PyJWT / httpx** | `pip install --user -U <packages>` (no `--user` inside a virtualenv), then the **gate**: `agents/mcp_server.py` and `agents/openapi_tools.py` must import cleanly against the new versions or the upgrade is rolled back and no pin is rewritten (a 2026-08-14 mcp 1→2 bump deleted the class the MCP server is built on and took the next boot down). On success the `==` pins in `agents/requirements.txt` are rewritten to what is now installed — major jumps are shouted — and **`agents/requirements.lock` is regenerated** (`pydeps.sh lock`) so the hash-pinned closure moves with the pins. If the lock cannot be regenerated (pypi.org unreachable) it is left intact and reported STALE: `bootstrap.sh` and `pydeps.sh install` will refuse to install until the lock is regenerated (`./scripts/pydeps.sh lock`), unless `OPENBEAST_PIP_STRICT=0` (then `requirements.txt`, versions only), and CI's `pydeps.sh verify` fails — run `./scripts/pydeps.sh lock` before committing. Commit `requirements.txt` and `requirements.lock` **together** | PEP-668 (Arch/newer Debian) handled automatically with `--break-system-packages` (touches `~/.local` only). A running MCP/tool server keeps the old code until restarted |
 | **huggingface_hub (`hf` CLI)** | same pip upgrade | Not in `requirements.txt` (the CLI moved between majors) but pinned in the lock as an explicit extra |
 | **OpenCode** | `opencode upgrade` | Falls back to telling you the reinstall one-liner if the self-upgrader fails |
 
@@ -347,7 +397,10 @@ when a box picks it up (update the checkout, then `./start.sh`; on spark-1,
   manager (`sudo pacman -Syu tailscale`, `sudo apt upgrade tailscale`).
 - **Model weights** — GGUF files are versionless snapshots, not something
   you "update." Re-download only when a model repo publishes improved
-  quants: `hf download <repo> <file> --local-dir "$WEIGHTS_DIR"` (see
+  quants: move the old file aside, re-pin its row in
+  `scripts/weights.registry` after vetting the new file, then
+  `./scripts/fetch-weight.sh <file>` (verified against the pin). For a model
+  outside the registry, `scripts/weights-download.sh <HF URL> [DEST]` (see
   [INSTALL.md § Where weights live](INSTALL.md#where-weights-live)).
 - **NVIDIA driver / CUDA / Docker** — system-level; distro package manager
   territory, same reasoning as bootstrap: nothing should touch your GPU
@@ -362,8 +415,11 @@ script fails after an update:
 2. Check `llama-server --help` for renamed flags against the flags in
    `scripts/serve-*.sh`.
 3. Worst case, pin back: `git -C llama.cpp checkout <last-good-sha>` and
-   re-run `./scripts/update.sh --llama` — the script detects the pinned
+   run `./scripts/update.sh --llama --force` — the script detects the pinned
    (detached HEAD) checkout, skips the pull, and rebuilds exactly that SHA.
+   `--force` is required: without it a tree whose `llama-server` is already
+   built is not rebuilt (the script says so), and the rig keeps the binary
+   you are rolling back from.
    `git -C llama.cpp checkout master` later to resume tracking upstream.
 
 The eval suite is the deep verification: `python3 evals/run_eval.py` against

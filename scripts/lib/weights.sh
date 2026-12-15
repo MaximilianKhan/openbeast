@@ -43,6 +43,22 @@ _ob_weights_conf_key() {
   line="${line#*=}"
   line="${line#"${line%%[![:space:]]*}"}"   # ltrim
   line="${line%"${line##*[![:space:]]}"}"   # rtrim
+  # A quoted value may be followed by a `# comment` (openbeast.conf.example;
+  # the same rule as lib/conf.sh's _ob_conf_value): take what is in the quotes.
+  local q="${line:0:1}" rest after
+  if [[ "$q" == '"' || "$q" == "'" ]]; then
+    rest="${line:1}"
+    if [[ "$rest" == *"$q"* ]]; then
+      after="${rest#*"$q"}"
+      after="${after#"${after%%[![:space:]]*}"}"
+      if [[ -z "$after" || "$after" == \#* ]]; then
+        line="${rest%%"$q"*}"
+        [[ -n "$line" ]] || return 1
+        printf '%s\n' "$line"
+        return 0
+      fi
+    fi
+  fi
   line="${line#\"}"; line="${line%\"}"
   line="${line#\'}"; line="${line%\'}"
   [[ -n "$line" ]] || return 1

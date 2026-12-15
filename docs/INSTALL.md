@@ -50,7 +50,9 @@ steps below are the manual equivalent. Three things it decides for you:
   `openbeast.conf`) is the explicit opt-in to a CPU-only build.
 - **Which llama.cpp.** The commit is pinned in `scripts/llama.cpp.ref` (one
   40-hex upstream commit); a fresh install fetches exactly that. An existing
-  `llama.cpp/` clone at another commit is built as it stands, with a warning.
+  `llama.cpp/` clone at another commit is never moved: with no `llama-server`
+  yet it is built as it stands, with a warning; an already-built one is left
+  alone, and bootstrap warns when its commit is not the pin ([UPDATING.md](UPDATING.md)).
 
 For a working stack on a fresh Linux machine with NVIDIA + Docker:
 
@@ -269,12 +271,15 @@ line above is what's missing.)
 Weights do not have to live inside the repo. OpenBeast resolves the weights
 directory (env var → `openbeast.conf` → `./weights` → `../weights`) — see
 **[§ Where weights live](#where-weights-live)** below to put them on an NVMe,
-USB drive, or NAS. The examples below use `--local-dir weights/` (the in-repo
-default); substitute your chosen directory if different.
+USB drive, or NAS. The quickest route is `./scripts/fetch-weight.sh <file>`
+(below): it downloads into the resolved weights directory and verifies the
+result. The `hf download` examples below write `--local-dir weights/`, the
+legacy in-repo folder; substitute the directory this box resolves.
 
-```bash
-mkdir -p weights
-```
+**If `bootstrap.sh` installed this box, the weights are in `../weights`** (a
+sibling of the checkout). Download there (`--local-dir ../weights/`) and do
+not create `./weights`: an existing `./weights` takes precedence over
+`../weights`, and the models already downloaded there are no longer found.
 
 **Any other model from a Hugging Face URL:**
 `scripts/weights-download.sh https://huggingface.co/ORG/REPO [DEST]`. Without
@@ -296,7 +301,7 @@ and sha256, and only then renames the file into place — a download that fails
 verification is **deleted**, because a corrupt weight fails somewhere inside
 inference while an absent one fails at load with a clear error. It creates the
 weights directory if this box has none yet (the `hf download` commands below
-need `mkdir -p weights` first, and `verify-weights.sh` afterwards). This is
+need their `--local-dir` to exist first, and `verify-weights.sh` afterwards). This is
 also how the `FAST_BOOT` bridge weight (`Qwen3-0.6B-Q8_0.gguf`) gets onto a
 box.
 
@@ -500,10 +505,13 @@ order (first match wins):
    cp openbeast.conf.example openbeast.conf
    # edit: WEIGHTS_DIR=/mnt/nas/ai/weights   (NVMe, USB, NAS, ~ , or relative)
    ```
-3. **`./weights/`** — an in-repo folder, used automatically if it exists (what
-   the download commands above create).
+3. **`./weights/`** — an in-repo folder, used automatically if it exists
+   (legacy; the `hf download` examples above write there as printed). Do not
+   create it on a box that already keeps its weights in `../weights`: it
+   takes precedence.
 4. **`../weights/`** — the default for a fresh clone with no `./weights`: a
-   sibling folder next to the `openbeast` checkout.
+   sibling folder next to the `openbeast` checkout. This is what
+   `bootstrap.sh` creates and downloads into.
 
 Paths accept `~` and may be relative (resolved against the repo root). If the
 resolved directory is missing, the launch scripts tell you exactly how to set it.
@@ -547,7 +555,7 @@ curl -fsSL https://opencode.ai/install | bash
 OpenCode reads `opencode.json` from the directory you launch it in. Our
 `opencode.json` (committed in the repo root) wires up:
 - The local llama.cpp server as an OpenAI-compatible provider on `localhost:8080`
-- The 16 catalogued models with their tuned context limits (models whose
+- The catalogued models with their tuned context limits (models whose
   weights are absent from the reference rig are excluded — see
   [MODELS.md](MODELS.md) § What the opencode picker shows)
 - The MCP tool server via stdio (auto-launched as a subprocess by OpenCode)
@@ -1131,8 +1139,14 @@ slim checkout. Flags:
 | `--name <rig>` | the name this rig gets in the client's rig registry (default: the key file's name minus `-gate`, else the host's first label) |
 | `--no-search` | skip search wiring entirely |
 | `--local-search` | run SearXNG in a container on the client instead of using the rig's `:8889` (needs Docker Desktop/Engine with the compose plugin) |
+| `--wheelhouse <dir>` | install the pinned Python deps from a wheelhouse made by `scripts/pydeps.sh wheelhouse <dir>` on a connected box, with no package index contacted; also read from `$OPENBEAST_WHEELHOUSE` |
 | `--in-place` | run the client straight from this checkout instead of from its own copy: for developing OpenBeast itself (opencode then runs your working tree). Not usable on macOS from `~/Documents`, `~/Desktop`, `~/Downloads`, iCloud Drive or an external volume |
 | `--uninstall` | remove everything below |
+| `--purge-logs` | with `--uninstall`: also delete the agent transcripts an in-place install left in `agents/logs/` |
+
+Offline: copy a checkout to the client, run the installer from inside it
+with `--wheelhouse <dir>`; see
+[BEAST_APPS.md § Offline client](BEAST_APPS.md#offline-client).
 
 What lands on the client:
 
@@ -1157,6 +1171,11 @@ What lands on the client:
   that project config shadow a same-id global one (an instant "Unable to
   connect"). Your existing config is preserved; `--uninstall` removes only our
   entries. (Chmod'd 600 when it holds a key.)
+- `~/.openbeast-client/prompts/` — copies of `system-prompt.md` and
+  `system-prompt-tools.md`, listed first in the `instructions` of
+  `~/.config/opencode/opencode.json`, so every opencode session on the client
+  loads them. They are re-copied by `openbeast-client use`, `rig add`,
+  `refresh-config` and `update`.
 - `~/.local/bin/openbeast-client` — a symlink to `scripts/client.sh`. The
   directory is created if missing; when it isn't on `PATH` (the macOS default)
   the installer prints the exact line to add.
@@ -1176,9 +1195,12 @@ model you pick must be the one the rig is actually serving.
 openbeast-client status        # client doctor + live beast-slot view
 openbeast-client agent "task"  # CLI agent HERE, thinking on the rig
 openbeast-client search up     # local SearXNG lifecycle (--local-search only)
-openbeast-client update        # refresh the checkout + pinned deps
+openbeast-client update        # refresh the checkout + pinned deps (offline: --no-pull --wheelhouse <dir>)
 openbeast-client rigs          # every registered rig, reachable or not; * = active
 openbeast-client use <rig>     # switch the active rig (env + opencode.json, atomically)
+openbeast-client rig add <name> --host <fqdn>   # register another rig (below)
+openbeast-client limits        # the reply cap in force; output-limit <tokens|16k|default> [rig] changes it (LIMITS.md)
+openbeast-client relocate      # move a client that runs from a clone to its own copy
 openbeast-client refresh-config   # re-sync the OpenCode model catalog from the active rig
 openbeast-client autosync status  # the 30 s model follower (install|uninstall|status|run)
 openbeast-client uninstall
@@ -1203,7 +1225,8 @@ the OpenCode wiring.
 ```
 
 Removes `~/.openbeast-client`, the env file, the symlink, our `opencode.json`
-entries, the autosync job, and the local SearXNG container if there is one.
+entries (the two `instructions` entries included), the autosync job, and the
+local SearXNG container if there is one.
 
 The full architecture — the discovery contract, what `:8443` grants and
 doesn't, beast-gate's controls, keyed mode, and the two-machine verification
@@ -1240,8 +1263,9 @@ cycle is only needed for a genuinely clean slate — a rebuilt venv, or after
 changing which Python you use.
 
 Uninstall removes `~/.openbeast-client`, the env file, the CLI symlink, our
-`opencode.json` entries (leaving any foreign keys untouched), and the
-`--local-search` container. It deliberately leaves **your git checkout** and,
+`opencode.json` entries (the `instructions` entries that point into
+`~/.openbeast-client/prompts/` included; any foreign keys are left
+untouched), and the `--local-search` container. It deliberately leaves **your git checkout** and,
 for in-place installs, **agent transcripts** in `agents/logs/` — those contain
 prompts and file contents, so they are named in the output rather than deleted
 silently. `--purge-logs` deletes them, and refuses to run against a rig
@@ -1353,7 +1377,8 @@ pins them by *registry* digest, which `docker save/load` does not carry, so
   work; Open WebUI and SearXNG do not.
 
 Afterwards `./scripts/update.sh` keeps working offline: it skips pulls,
-digest bumps and index queries, reports what is on disk, and `--force`
+digest bumps and index queries, reports what is on disk (for the bundle's
+`llama.cpp/`: "source snapshot, no git history"), and `--force`
 rebuilds llama.cpp without a pull (the only way to rebuild when there is
 nothing to fetch). To move Python pins on a closed box, regenerate the lock
 on a connected one (`pydeps.sh lock`), commit it and bring that commit
@@ -1373,7 +1398,7 @@ port 3001) does that job. It replaced the generic MCPO proxy (v1.1,
 2026-07-09) because MCPO dropped the identity headers Open WebUI forwards;
 our server reads them to shard each user's files into their own workspace,
 enforce the RBAC profile keys, and write an audit trail. It imports the same
-18 tool functions as `agents/mcp_server.py`, so the two surfaces can't drift.
+19 tool functions as `agents/mcp_server.py`, so the two surfaces can't drift.
 
 ### Why native function calling?
 
@@ -1393,21 +1418,26 @@ The system prompt is split into two files to support different frontends cleanly
 
 - **`system-prompt.md`** — Persona and operating principles (the "soul"). Applied
   to all frontends. Contains no tool references.
-- **`system-prompt-tools.md`** — Tool-use guidance for our MCP tools. Only used
-  by Open WebUI, where the model needs to know about `edit_file`, `web_search`,
-  `start_agent`, etc. by name.
+- **`system-prompt-tools.md`** — Tool-use guidance for our MCP tools. Used by
+  Open WebUI, where the model needs to know about `edit_file`, `web_search`,
+  `start_agent`, etc. by name, and by OpenCode in client mode.
 
 OpenCode has its own built-in tool system with different names (`edit` vs
-`edit_file`, `view` vs `read_file`), so it only gets the soul file — no
-conflicting tool descriptions.
+`edit_file`, `view` vs `read_file`). On the rig its project config loads
+neither file; in client mode it loads both (below).
 
 How each frontend uses them:
 
 - **Open WebUI:** `configure-webui.sh` concatenates both files and writes the
   result into each model's database entry. Every new chat inherits it.
-- **OpenCode:** not wired by the repo. It auto-loads `AGENTS.md` and injects
-  its own tool schemas; add `"instructions": ["system-prompt.md"]` to your
-  OpenCode config if you want the persona there.
+- **OpenCode on the rig** (the project `opencode.json`): not wired. It
+  auto-loads `AGENTS.md` and injects its own tool schemas; add
+  `"instructions": ["system-prompt.md"]` to your OpenCode config if you want
+  the persona there.
+- **OpenCode in client mode:** `setup-client.sh` copies both files to
+  `~/.openbeast-client/prompts/` and lists them first in `instructions`;
+  `openbeast-client use`, `rig add`, `refresh-config` and `update` refresh
+  the copies ([BEAST_SLOT.md](BEAST_SLOT.md)).
 - **agent.sh / runner.py:** Reads `system-prompt.md` and appends its own
   inline agent instructions with tool guidance.
 - **Interactive chat:** Not injected automatically — pass it manually with

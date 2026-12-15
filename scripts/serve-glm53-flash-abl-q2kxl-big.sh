@@ -4,7 +4,9 @@
 # BIG MODE: GLM-5.3-Flash (abliterated) on the one-5090 rig, with the MoE
 # experts streamed from host RAM through llama.cpp v1.0.0's expert cache.
 # Opt-in only, never the default: `./start.sh -d serve-glm53-flash-abl-q2kxl-big.sh`,
-# and `./stop.sh && ./start.sh -d` to go back to the 27B daily driver.
+# and `./stop.sh && ./start.sh -d` to go back to the conf's default serve script
+# (with another engine active: scripts/engine.sh use llama --serve-script <this
+# script>, then scripts/engine.sh use default).
 # Runbook, acceptance check and rollback: docs/WEIGHT_STREAMING.md.
 #
 # WHILE BIG MODE IS ON the rig serves THIS model, not the 27B. beast-hydra's
