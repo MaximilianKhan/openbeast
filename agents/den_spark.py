@@ -400,13 +400,15 @@ def server_env_extra() -> dict:
     systemd --user to be reachable from it (the per-terminal scopes, and the
     server's own unit): the user's runtime dir and bus. Neither is secret.
     Empty unless DEN_SCOPES or DEN_SERVER_UNIT is on."""
-    if not (scopes_enabled() or server_unit_enabled()):
-        return {}
     out = {}
     for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
         v = (os.environ.get(k) or "").strip()
         if v:
             out[k] = v
+    # Checked only when there is something to add: every tmux call builds
+    # this environment, and the settings are read from openbeast.conf.
+    if not out or not (scopes_enabled() or server_unit_enabled()):
+        return {}
     return out
 
 
