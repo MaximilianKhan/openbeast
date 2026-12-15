@@ -927,27 +927,42 @@ def _unit_env() -> dict:
     return env
 
 
+def _unit_memory() -> str:
+    """The den's M4 memory limits for the service (DEN_MEM_MAX), as for a
+    den terminal's scope; a comment when none is set."""
+    m4 = den._m4()
+    mm = m4.mem_max_gib() if m4 is not None else None
+    if mm:
+        max_b = int(mm * 1024 ** 3)
+        return f"MemoryHigh={int(max_b * 0.9)}\nMemoryMax={max_b}\nMemorySwapMax=0"
+    return "# MemoryMax: set DEN_MEM_MAX (den-spark.sh budget) and render again"
+
+
 def systemd_unit(argv: list, cwd: str) -> str:
     def q(s: str) -> str:
         return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     envs = "\n".join(f"Environment={q(f'{k}={v}')}" for k, v in sorted(_unit_env().items()))
+    slice_ = "beast-den.slice"
     return f"""# beast-den M5: OpenCode's service on loopback, behind the den gate.
 # Written by ./scripts/den.sh opencode unit --install (docs/BEAST_DEN_OPENCODE.md).
 # Its own unit, never inside openbeast-stack: a stack restart leaves it alone.
+# Under the den's M4 controls like a den terminal: the den's slice, its
+# memory limits, first to go under memory pressure, never restarted after a
+# memguard or OOM kill, and never started at boot (no [Install]: only
+# `den.sh opencode start` starts it, after the eval lock is checked).
 [Unit]
 Description=beast-den OpenCode service (loopback {LOOPBACK}:{argv[-1]})
 
 [Service]
 Type=simple
+Slice={slice_}
 WorkingDirectory={cwd}
 {envs}
 ExecStart={" ".join(q(a) for a in argv)}
-Restart=on-failure
-RestartSec=5
+Restart=no
+OOMScoreAdjust=1000
+{_unit_memory()}
 NoNewPrivileges=yes
-
-[Install]
-WantedBy=default.target
 """
 
 

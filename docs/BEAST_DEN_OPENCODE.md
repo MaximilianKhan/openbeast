@@ -135,6 +135,15 @@ call `systemctl --user` or `launchctl`. The unit's environment is `HOME`, a
 else. In service mode the status has no terminal to sit on, so it is pushed
 as `den <role> opencode <state>` and shown by `GET /api/den/opencode`.
 
+The Linux unit sits under the den's M4 controls like a den terminal:
+`Slice=beast-den.slice`, `MemoryHigh`/`MemoryMax`/`MemorySwapMax=0` from
+`DEN_MEM_MAX` (render the unit again after changing it),
+`OOMScoreAdjust=1000`, and `Restart=no`, so a memguard or OOM kill is final.
+It has no `[Install]` section: it never starts at boot, only through
+`den.sh opencode start`, which an eval arm's lock refuses. A drain
+(`den-spark.sh drain`, model switches, `beast-spark down`, OS updates) stops
+it whenever `DEN_DRAIN` is not `off`.
+
 ## 6. Status from the event stream
 
 Inside beast-chat, a watcher thread (started with the den's pump) connects

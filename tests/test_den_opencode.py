@@ -920,3 +920,37 @@ def test_proxy_refuses_writes_while_an_eval_runs(ocworld, monkeypatch):
     assert r.status_code == 409 and "eval" in r.json()["detail"]
     assert not [s for s in w["fake"].seen if s[0] == "POST"]
     assert c.get(url, headers=w["den"]).status_code == 200      # reads still pass
+
+
+# Review 2026-12-15: the service-mode unit sits under M4's controls.
+def test_service_unit_is_under_the_dens_m4_controls(ocenv, monkeypatch):
+    import den_spark
+    monkeypatch.setattr(oc.platform, "system", lambda: "Linux")
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    svc = text.split("[Service]")[1]
+    assert "Slice=beast-den.slice" in svc and "OOMScoreAdjust=1000" in svc
+    assert "Restart=no" in svc and "Restart=on-failure" not in svc
+    assert "\n[Install]" not in text and "WantedBy" not in text   # never at boot
+    monkeypatch.setattr(den_spark, "mem_max_gib", lambda: 2.0)
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    assert f"MemoryMax={2 * 1024 ** 3}" in text and "MemorySwapMax=0" in text
+
+
+def test_drain_stops_the_opencode_service(monkeypatch):
+    import den_spark
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+    monkeypatch.setattr(den_spark.shutil, "which", lambda n: "/usr/bin/systemctl")
+    assert den_spark._opencode_service_drain(True, run=run) == "beast-den-opencode.service"
+    assert calls == [["systemctl", "--user", "is-active", "--quiet",
+                      "beast-den-opencode.service"]]
+    calls.clear()
+    den_spark._opencode_service_drain(False, run=run)
+    assert calls[-1] == ["systemctl", "--user", "stop", "beast-den-opencode.service"]
+    calls.clear()
+    assert den_spark._opencode_service_drain(
+        False, run=lambda a, **k: calls.append(a) or subprocess.CompletedProcess(a, 3)) is None
+    assert len(calls) == 1                                       # not running: no stop

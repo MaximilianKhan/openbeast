@@ -969,6 +969,25 @@ def detach_shedder(api) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _opencode_service_drain(dry_run: bool, run=subprocess.run) -> str | None:
+    """Stop beast-den-opencode.service when it runs (Linux user unit).
+    Returns its name when it was (or would be) stopped."""
+    unit = "beast-den-opencode.service"
+    if not shutil.which("systemctl"):
+        return None
+    try:
+        cp = run(["systemctl", "--user", "is-active", "--quiet", unit],
+                 capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        if cp.returncode != 0:
+            return None
+        if not dry_run:
+            run(["systemctl", "--user", "stop", unit], capture_output=True, timeout=60,
+                stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return unit
+
+
 def drain(reason: str, *, include_pinned: bool = False, mode: str | None = None,
           dry_run: bool = False, d: "den.Den | None" = None) -> dict:
     """End den terminals before a model switch, `beast-spark down` or an OS
@@ -1020,6 +1039,11 @@ def drain(reason: str, *, include_pinned: bool = False, mode: str | None = None,
                         if e.get("tid") == tid:
                             e["drained"] = reason
         out["drained"].append(tid)
+    # OpenCode's service mode (M5) is a user unit, not a registry terminal:
+    # it is an agent, so every drain but `off` stops it too.
+    oc = _opencode_service_drain(dry_run)
+    if oc:
+        out["drained"].append(oc)
     if not dry_run and (out["drained"] or out["kept"]):
         _audit_row(den.run_dir(), {"route": "den-drain", "principal": {"device": "den-drain"},
                                    "status": 200, "extra": {
