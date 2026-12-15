@@ -3942,7 +3942,8 @@ def create_app() -> FastAPI:
     async def spawn_planned(plan: dict, principal: dict, ctx: dict, *,
                             preset: str | None = None,
                             server_meta: dict | None = None,
-                            display: str | None = None):
+                            display: str | None = None,
+                            env_more: dict | None = None):
         """Spawn a validated plan and answer 201: the second half of
         POST /api/chat/sessions, shared with POST …/continue.
 
@@ -3950,7 +3951,9 @@ def create_app() -> FastAPI:
         linkage); it lands over the caller's meta. `display` replaces the
         argv text recorded in the ledger's meta.command and the audit row
         (Continue's argv carries the operator's message and the digest,
-        neither of which may reach the audit log)."""
+        neither of which may reach the audit log). `env_more` is added to
+        an agent's environment last (Continue's gate target, D9: the remote
+        gate's key and endpoint); it never reaches argv, meta or audit."""
         kind = plan["kind"]
         session_id = plan["session_id"]
         workdir = plan["workdir"]
@@ -4010,7 +4013,8 @@ def create_app() -> FastAPI:
                 # OPENBEAST_AGENT_MAX_TOKENS is no secret (a turn
                 # cap); the scrub drops it only because its name
                 # holds "TOKEN", and AGENT_PROFILE delivers it as env.
-                env = child_env(env_extra, keep=AGENT_CHILD_KEEP)
+                env = child_env(dict(env_extra, **(env_more or {})),
+                                keep=AGENT_CHILD_KEEP)
             else:
                 env = child_env(env_extra)
             proc = subprocess.Popen(
@@ -4183,6 +4187,13 @@ def create_app() -> FastAPI:
                         status_code=409,
                         detail="the session's transcript is outside the "
                                "ledger and log directories — not read")
+                # D9: where the follow-up runs (DEN_CONTINUE_TARGET, or the
+                # request's `target`): this host's endpoint, or a remote gate.
+                try:
+                    target = chat_continue.continue_target(
+                        _body_str(body, "target").strip() or None)
+                except chat_continue.Refusal as e:
+                    raise HTTPException(status_code=e.status, detail=e.detail)
                 chain, left_out = chat_continue.walk_chain(rec, sessions.get)
                 digest, dinfo = await asyncio.to_thread(
                     chat_continue.build_digest, chain, roots,
@@ -4198,6 +4209,10 @@ def create_app() -> FastAPI:
                         plan_body[key] = value
                 if body.get("max_iter") not in (None, ""):
                     plan_body["max_iter"] = body.get("max_iter")
+                if target["target"] == "gate":
+                    plan_body["base_url"] = target["base_url"]
+                    if target.get("model") and "model" not in plan_body:
+                        plan_body["model"] = target["model"]
                 plan = plan_session(plan_body)
                 display = continue_display(plan, message, digest)
                 facts = {
@@ -4209,6 +4224,7 @@ def create_app() -> FastAPI:
                     "message_sha256": hashlib.sha256(
                         message.encode("utf-8")).hexdigest(),
                     "message_len": len(message),
+                    "target": target["target"],
                 }
                 if body.get("dry_run") is True:
                     ctx["extra"] = {"dry_run": True, **facts}
@@ -4219,6 +4235,9 @@ def create_app() -> FastAPI:
                             "pack": plan.get("pack"),
                             "digest_sessions": dinfo["sessions"],
                             "digest_truncated": dinfo["truncated"],
+                            "target": target["target"],
+                            "target_url": target.get("base_url"),
+                            "target_profile": target.get("profile"),
                             **{k: facts[k] for k in (
                                 "continued_from", "chain_root", "chain_turn",
                                 "digest_bytes", "digest_sha256")}}
@@ -4229,7 +4248,8 @@ def create_app() -> FastAPI:
                         detail="what would run changed since you reviewed it "
                                "— review again")
                 resp = await spawn_planned(plan, principal, ctx,
-                                           server_meta=link, display=display)
+                                           server_meta=link, display=display,
+                                           env_more=target.get("env"))
                 # The row is about the session the route names; the new one
                 # rides beside it.
                 ctx["extra"].update(facts, new_session=ctx["session"])
