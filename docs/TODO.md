@@ -550,8 +550,13 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   Balanced pack on the Strata engine v0.2.30 (303 tok/s at the gate, 262,144 context, int8 KV, MTP draft 2, peak
   29,357 MiB), arm `Q4_T2`'s switches on harness11. Below every GGUF reading by 6 or more; cause not separated.
   Report: [V5_QWEN4_STRATA_RTX5090-2026-12-14](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
-- [ ] Seed repeat of Q4ST-T2-H11 on the rig (after the Qwen3.8 `Q_T2_x2` arm); then decide on the 16,384-cap arm,
-  a wider KV cache and an offline fidelity check of the Balanced pack (report section 8).
+- [x] Seed repeat of Q4ST-T2-H11 on the rig (after the Qwen3.8 `Q_T2_x2` arm). **Done 2026-12-15: Q4ST-T2-S1
+  50/71 raw, 47 scored, SCORE 73.5 (`replicate_of` Q4ST-T2-H11, never ranked); 10 gained, 7 lost against the
+  first run; 3 below the lowest GGUF reading where the first run was 6 below
+  ([report §11](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md)).**
+- [ ] Decide on the 16,384-cap arm, a wider KV cache and an offline fidelity check of the Balanced pack (report
+  section 8). The repeat confirmed the direction of the Strata gap and not its size; the ledger made the cap arm
+  conditional on confirmation, so this needs Max.
 - [ ] Next era candidate: an empty reply that ended on `length` is a cut tool call (Strata drops the cut call, so
   the harness11 rule never fires). Needs Max: it touches `agents/runner.py`.
 - [ ] `evals/campaign.py`: give the Strata pack its own arm id so the run does not need `--skip-preflight`.

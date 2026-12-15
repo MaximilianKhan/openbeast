@@ -42,7 +42,7 @@ row ran a bare `llama-server` command, and the serve script adds what
 prompt cache, its own host, port and key handling); the script's header
 lists each difference, and its card peak was read at the switch (above). The
 SC117 Strata pack of the same model on the Strata engine read lower
-(`Q4ST-T2-H11`, 47 raw) and is not the default
+(`Q4ST-T2-H11`, 47 raw; its seed repeat `Q4ST-T2-S1` 50 raw) and is not the default
 ([report](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md)). The model's own
 section is [below](#qwen4-35b-a3b-abliterated-orcarouter-mix-33g-the-rtx-5090-default-since-2026-12-14);
 how to switch and roll back: [below](#switching-the-rtx-5090-to-its-default-and-back);
@@ -370,7 +370,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
   tok/s; SC117's Strata Balanced pack on the Strata engine `Q4ST-T2-H11` 47
-  raw, 44 scored. Reports:
+  raw, 44 scored (its seed repeat `Q4ST-T2-S1`: 50 raw, 47 scored). Reports:
   [V5_QWEN4_RTX5090-2026-12-06.md](reports/V5_QWEN4_RTX5090-2026-12-06.md),
   [V5_QWEN4_STRATA_RTX5090-2026-12-14.md](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
 - **The card.** 29,560 MiB at the peak of `Q4-T2-H11` and 29,562 on
