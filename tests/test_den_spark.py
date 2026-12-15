@@ -881,3 +881,72 @@ def test_audit_marks_an_unreached_signal_as_a_failure(tmp_path, monkeypatch):
     sh.on_action(ds.Action("kill", "d-1700000000-0000000a", 3.0, "kill", "none"))
     row = json.loads((tmp_path / "den-audit.jsonl").read_text().splitlines()[-1])
     assert row["status"] == 500 and row["extra"]["how"] == "none"
+
+
+# Review 2026-12-15: stopped terminals are resumed when the shedder leaves,
+# and handed on (on disk) when it dies without leaving.
+def test_shed_thread_resumes_what_it_stopped_on_exit(tmp_path):
+    terms = _terms()
+    state = str(tmp_path / "den" / ds.STOPPED_FILE)
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms, state_path=state)
+    t = ds.ShedThread(sh, str(tmp_path / "den"), sample_s=0.01)
+    t.run(duration=0.05)
+    stops = [s for s in sig.sent if s[2] == signal.SIGSTOP]
+    conts = [s for s in sig.sent if s[2] == signal.SIGCONT]
+    assert stops and sorted(c[0] for c in conts) == sorted(s[0] for s in stops)
+    assert sh.stopped == [] and ds.load_stopped(state) == []
+
+
+def test_stopped_tids_survive_a_dead_shedder(tmp_path):
+    terms = _terms()
+    state = str(tmp_path / "den" / ds.STOPPED_FILE)
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms, state_path=state)
+    sh.tick()                                   # stops d, then the process "dies"
+    assert ds.load_stopped(state) == ["d-1700000000-0000000d"]
+    sh2, clock2, sig2, path2, _a = _shedder(tmp_path, [6.0], terms, state_path=state)
+    assert sh2.stopped == ["d-1700000000-0000000d"]
+    sh2.tick()
+    clock2.t += ds.RESUME_HOLD_S + 1
+    r = sh2.tick()
+    assert [(x.action, x.tid[-1]) for x in r] == [("resume", "d")]
+    assert ds.load_stopped(state) == []
+
+
+def test_drain_resumes_a_stopped_terminal_before_ending_it(tmp_path, monkeypatch):
+    tid = "d-1700000000-0000000d"
+    ddir = tmp_path / "den"
+    ddir.mkdir(mode=0o700)
+    ds.save_stopped(str(ddir / ds.STOPPED_FILE), [tid])
+    order = []
+
+    class D:
+        dir = str(ddir)
+
+        class holder:
+            @staticmethod
+            def terminals():
+                return {tid: den.PaneInfo(False, None, 80, 24, 4321)}
+
+        class registry:
+            @staticmethod
+            @__import__("contextlib").contextmanager
+            def edit():
+                yield []
+
+        def list(self):
+            return [{"tid": tid, "state": "live", "recipe": "shell"}]
+
+        def kill(self, t):
+            order.append(("kill", t))
+
+    class S:
+        def signal(self, t, pid, sig):
+            order.append(("sig", t, pid, sig))
+            return "tree"
+
+    monkeypatch.setattr(den, "enabled", lambda: True)
+    monkeypatch.setattr(den, "run_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(ds, "Signaller", S)
+    out = ds.drain("test", mode="all", d=D())
+    assert out["drained"] == [tid]
+    assert order == [("sig", tid, 4321, signal.SIGCONT), ("kill", tid)]

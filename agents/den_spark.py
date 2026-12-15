@@ -602,7 +602,8 @@ class Shedder:
     def __init__(self, *, read_mem, terms, pid_of, signaller, clock=time.monotonic,
                  pins=lambda: set(), on_action=None, th: Thresholds | None = None,
                  step_s: float = STEP_S, resume_hold_s: float = RESUME_HOLD_S,
-                 dry_run: bool = False, hard_kill=None) -> None:
+                 dry_run: bool = False, hard_kill=None,
+                 state_path: str | None = None) -> None:
         self.read_mem = read_mem
         self.terms = terms
         self.pid_of = pid_of
@@ -624,6 +625,11 @@ class Shedder:
         self.unstoppable: set = set()
         #: tid -> clock of a kill that reached nothing: retried once a step.
         self._kill_failed: dict = {}
+        #: The stopped tids on disk (<den>/shed-stopped.json): a shedder that
+        #: died without resuming them hands them to the next one, which
+        #: resumes them by the usual rule.
+        self.state_path = state_path
+        self.adopt()
         self._last_step = float("-inf")
         self._recovered_since: float | None = None
         self.last_avail: float | None = None
@@ -642,7 +648,37 @@ class Shedder:
                 self.on_action(a)
         return a
 
+    def adopt(self) -> None:
+        """Take over what an earlier shedder left stopped (on disk)."""
+        if self.state_path and not self.dry_run:
+            for tid in load_stopped(self.state_path):
+                if tid not in self.stopped:
+                    self.stopped.append(tid)
+
+    def _save(self) -> None:
+        if self.state_path and not self.dry_run:
+            save_stopped(self.state_path, self.stopped)
+
+    def release(self) -> list:
+        """SIGCONT every terminal this shedder stopped: it is going away and
+        nothing else would ever resume them."""
+        out = []
+        while self.stopped:
+            tid = self.stopped.pop()
+            out.append(self._act("resume", tid, self.last_avail or 0.0, "release",
+                                 signal.SIGCONT))
+        self._save()
+        return out
+
     def tick(self) -> list:
+        before = list(self.stopped)
+        try:
+            return self._tick()
+        finally:
+            if self.stopped != before:
+                self._save()
+
+    def _tick(self) -> list:
         avail = self.read_mem()
         self.last_avail = avail
         if avail is None:
@@ -757,6 +793,27 @@ class TermSource:
         return None
 
 
+STOPPED_FILE = "shed-stopped.json"
+
+
+def load_stopped(path: str) -> list:
+    """The tids a shedder left SIGSTOPped, oldest first; [] when none."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    tids = data.get("stopped") if isinstance(data, dict) else None
+    return [t for t in tids if isinstance(t, str) and den.TID_RE.match(t)] \
+        if isinstance(tids, list) else []
+
+
+def save_stopped(path: str, tids: list) -> None:
+    with contextlib.suppress(OSError, den.DenError):
+        den.secure_dir(os.path.dirname(path))
+        den._atomic_write(path, json.dumps({"version": 1, "stopped": list(tids)}).encode())
+
+
 def _audit_row(run_dir: str, row: dict) -> None:
     """One line in <run>/den-audit.jsonl (0600), beside den_api's rows."""
     path = os.path.join(run_dir, "den-audit.jsonl")
@@ -797,20 +854,30 @@ class ShedThread:
             os.close(fd)
             return False
         self._fd = fd
+        with contextlib.suppress(Exception):
+            self.shedder.adopt()        # the last holder's stopped terminals
         return True
 
     def run(self, duration: float | None = None) -> None:
         deadline = None if duration is None else time.monotonic() + duration
-        while not self._stop.is_set():
-            if deadline is not None and time.monotonic() >= deadline:
-                break
-            if self._lock():
-                try:
-                    self.shedder.tick()
-                except Exception as exc:            # noqa: BLE001  never dies
-                    self.problem = f"{type(exc).__name__}: {exc}"
-            self._stop.wait(self.sample_s if self._fd is not None else 5.0)
-        self._unlock()
+        try:
+            while not self._stop.is_set():
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+                if self._lock():
+                    try:
+                        self.shedder.tick()
+                    except Exception as exc:            # noqa: BLE001  never dies
+                        self.problem = f"{type(exc).__name__}: {exc}"
+                self._stop.wait(self.sample_s if self._fd is not None else 5.0)
+        finally:
+            # Leaving (beast-chat stops, --for ends, SIGTERM): whatever this
+            # shedder froze is resumed while it still holds the lock, so a
+            # terminal is never left stopped with nobody to resume it.
+            if self._fd is not None:
+                with contextlib.suppress(Exception):
+                    self.shedder.release()
+            self._unlock()
 
     def _unlock(self) -> None:
         fd, self._fd = self._fd, None
@@ -860,7 +927,7 @@ def make_shedder(ddir: str | None = None, *, on_action=None, dry_run: bool = Fal
     return Shedder(read_mem=available_gib,
                    terms=src.terms, pid_of=src.pid_of, signaller=Signaller(),
                    pins=pins.all, on_action=_record, dry_run=dry_run,
-                   hard_kill=src.kill)
+                   hard_kill=src.kill, state_path=os.path.join(ddir, STOPPED_FILE))
 
 
 def attach_shedder(api) -> None:
@@ -925,6 +992,7 @@ def drain(reason: str, *, include_pinned: bool = False, mode: str | None = None,
         out["skipped"] = f"no den to drain ({exc})"
         return out
     pinned = Pins(d.dir).all()
+    frozen = set(load_stopped(os.path.join(d.dir, STOPPED_FILE)))
     for t in live:
         tid = t["tid"]
         if (tid in pinned and not include_pinned) or \
@@ -932,6 +1000,11 @@ def drain(reason: str, *, include_pinned: bool = False, mode: str | None = None,
             out["kept"].append(tid)
             continue
         if not dry_run:
+            if tid in frozen:
+                # A SIGSTOPped program never handles the hangup tmux sends.
+                with contextlib.suppress(Exception):
+                    info = d.holder.terminals().get(tid)
+                    Signaller().signal(tid, info.pid if info else None, signal.SIGCONT)
             try:
                 d.kill(tid)
             except den.DenError:
@@ -1109,6 +1182,9 @@ def main(argv=None) -> int:
                 sh.tick()
                 return 0
             t = ShedThread(sh, den.den_dir())
+            # SIGTERM (systemctl stop) ends the loop the same way --for does,
+            # so the stopped terminals are resumed on the way out.
+            signal.signal(signal.SIGTERM, lambda *_: t._stop.set())
             try:
                 t.run(args.duration)
             except KeyboardInterrupt:
