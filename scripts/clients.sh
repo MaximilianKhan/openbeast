@@ -752,9 +752,14 @@ elif CMD == "max-inflight":
     doc = load()
     dev = need(doc, dev_id)
     if raw == "default":
-        dev.pop("max_inflight", None)
-        what = ("1 (a den-* device's default)" if dev_id.startswith("den-")
-                else "the gate's EDGE_MAX_INFLIGHT")
+        if dev_id.startswith("den-"):
+            # The gate reads only the field (edge.py device_max_inflight),
+            # never the name: a den device's default is written out.
+            dev["max_inflight"] = 1
+            what = "1 (a den-* device's default)"
+        else:
+            dev.pop("max_inflight", None)
+            what = "the gate's EDGE_MAX_INFLIGHT"
     else:
         dev["max_inflight"] = int(raw)
         what = "%d" % int(raw)

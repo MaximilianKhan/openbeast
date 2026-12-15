@@ -47,10 +47,9 @@ Env (resolved from openbeast.conf by scripts/lib/conf.sh):
                                a prompt array or n>1 counts prompts x n.
                                A device's registry `max_inflight` (whole
                                number >= 1, `clients.sh max-inflight`)
-                               replaces it for that device; a device whose
-                               id starts with `den-` (beast-den M4: a host's
-                               den agents) gets 1 when it names none
-                               (see device_max_inflight)
+                               replaces it for that device (clients.sh
+                               writes 1 for a `den-*` device, beast-den M4;
+                               see device_max_inflight)
   OPENBEAST_EDGE_MAX_BODY      largest request body accepted, in bytes (default
                                8 MiB — see MAX_BODY_BYTES)
   OPENBEAST_EDGE_ALLOW_MEDIA_URLS  "true" = forward image/audio/video parts
@@ -622,22 +621,18 @@ class Bucket:
         self.inflight = max(0, self.inflight - n)
 
 
-#: Device ids with this prefix are beast-den hosts' agent keys (beast-den M4,
-#: docs/BEAST_DEN.md): a den OpenCode or Continue stream may hold at most
-#: this many of the pair's slots unless the registry row says otherwise.
-DEN_DEVICE_PREFIX = "den-"
-DEN_DEVICE_MAX_INFLIGHT = 1
-
-
 def device_max_inflight(device: dict, default: int) -> int:
     """The in-flight cap for one device: its registry `max_inflight` when that
-    is a whole number >= 1 (bools and strings are ignored), else 1 for a
-    `den-*` device, else `default` (EDGE_MAX_INFLIGHT / INFERENCE_SLOTS)."""
+    is a whole number >= 1 (bools and strings are ignored), else `default`
+    (EDGE_MAX_INFLIGHT / INFERENCE_SLOTS).
+
+    A beast-den host's agent key (`den-*`, beast-den M4) is held to 1 by the
+    explicit `max_inflight: 1` clients.sh writes when it enrols one, never
+    by its name: a device that merely happens to be called `den-...` keeps
+    the gate's default whatever BEAST_DEN says."""
     v = device.get("max_inflight")
     if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
         return v
-    if str(device.get("id") or "").startswith(DEN_DEVICE_PREFIX):
-        return DEN_DEVICE_MAX_INFLIGHT
     return max(1, int(default))
 
 

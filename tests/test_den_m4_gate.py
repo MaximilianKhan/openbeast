@@ -44,21 +44,24 @@ def _dev(i, **kw):
 def test_device_max_inflight_rules(edge):
     f = edge.device_max_inflight
     assert f(_dev("laptop"), 4) == 4                      # unchanged default
-    assert f(_dev("den-rig"), 4) == 1                     # den-* default
+    # Review 2026-12-15: never by name; clients.sh writes the 1 explicitly,
+    # so a device that is merely called den-... keeps the gate's default.
+    assert f(_dev("den-rig"), 4) == 4
+    assert f(_dev("den-rig", max_inflight=1), 4) == 1     # what enrol writes
     assert f(_dev("den-rig", max_inflight=2), 4) == 2     # explicit wins
     assert f(_dev("laptop", max_inflight=1), 4) == 1
     assert f(_dev("laptop", max_inflight=9), 4) == 9
     # junk is ignored, never a grant: a bool, a string, zero, a negative
     for junk in (True, "3", 0, -1, 2.5, None):
         assert f(_dev("laptop", max_inflight=junk), 4) == 4
-        assert f(_dev("den-x", max_inflight=junk), 4) == 1
+        assert f(_dev("den-x", max_inflight=junk), 4) == 4
     # "den" alone or a mid-string match is not the prefix
     assert f(_dev("den"), 4) == 4 and f(_dev("my-den-box"), 4) == 4
 
 
 def test_limiter_holds_a_den_device_to_one(edge):
     lim = edge.Limiter()
-    b = lim.bucket(_dev("den-rig"))
+    b = lim.bucket(_dev("den-rig", max_inflight=1))      # as clients.sh enrols it
     assert b.max_inflight == 1
     assert b.reserve() is None
     assert b.reserve() == "max_inflight"
@@ -73,7 +76,7 @@ def test_limiter_holds_a_den_device_to_one(edge):
 
 def test_limiter_adopts_a_changed_cap_live(edge):
     lim = edge.Limiter()
-    dev = _dev("den-rig")
+    dev = _dev("den-rig", max_inflight=1)
     b = lim.bucket(dev)
     assert b.reserve() is None
     # clients.sh max-inflight den-rig 2: the next request reads the new row

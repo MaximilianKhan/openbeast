@@ -595,8 +595,10 @@ else
 fi
 if "$CLI" max-inflight plain-box 3 | grep -q "at most 3" && [[ "$(_field plain-box max_inflight)" == "3" ]] \
    && "$CLI" max-inflight den-sparkhost default | grep -q "den-\* device's default" \
-   && [[ "$(_field den-sparkhost max_inflight)" == "ABSENT" ]]; then
-  pass "max-inflight N sets the field; default clears it"
+   && [[ "$(_field den-sparkhost max_inflight)" == "1" ]] \
+   && "$CLI" max-inflight plain-box default >/dev/null \
+   && [[ "$(_field plain-box max_inflight)" == "ABSENT" ]]; then
+  pass "max-inflight N sets the field; default clears it (writes 1 for den-*)"
 else
   fail "max-inflight set/clear failed"
 fi
