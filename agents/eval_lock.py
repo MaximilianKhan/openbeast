@@ -303,6 +303,13 @@ class Hold:
         if threading.current_thread() is threading.main_thread():
             for sig in _SIGNALS:
                 with contextlib.suppress(ValueError, OSError):
+                    # An ignored signal (nohup's SIGHUP) stays ignored: a
+                    # caught handler resets to SIG_DFL across exec, so every
+                    # child started during the hold would lose nohup's
+                    # protection. An ignored signal never ends us, so it
+                    # needs no release hook.
+                    if signal.getsignal(sig) is signal.SIG_IGN:
+                        continue
                     self._saved[sig] = signal.signal(sig, self._on_signal)
         return self
 

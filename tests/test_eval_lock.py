@@ -283,3 +283,25 @@ def test_campaign_holds_it_for_run_and_rerun_never_for_a_dry_run(lockenv, monkey
     assert campaign.main(["rerun-lost", "--arm", "A"] + base) == 0
     assert seen == [("run", True), ("run", False), ("rerun-lost", True)]
     assert not lockenv[0].exists()
+
+
+# Review 2026-12-15: under nohup the hold must not undo SIG_IGN for SIGHUP,
+# or every child started during the hold dies on a terminal hangup.
+def test_an_ignored_sighup_stays_ignored_for_children(lockenv, tmp_path):
+    prog = tmp_path / "nohup_holder.py"
+    prog.write_text(textwrap.dedent("""
+        import signal, subprocess, sys
+        sys.path.insert(0, {agents!r})
+        import eval_lock
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        with eval_lock.hold("evals/profile.py", "nohup"):
+            assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+            out = subprocess.run([sys.executable, "-c",
+                                  "import signal; print(int(signal.getsignal(signal.SIGHUP)))"],
+                                 capture_output=True, text=True).stdout.strip()
+        print(out)
+    """).format(agents=AGENTS))
+    r = subprocess.run([sys.executable, str(prog)], capture_output=True, text=True,
+                       env=dict(os.environ), timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == str(int(signal.SIG_IGN))
