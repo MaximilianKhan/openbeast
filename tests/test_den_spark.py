@@ -950,3 +950,21 @@ def test_drain_resumes_a_stopped_terminal_before_ending_it(tmp_path, monkeypatch
     out = ds.drain("test", mode="all", d=D())
     assert out["drained"] == [tid]
     assert order == [("sig", tid, 4321, signal.SIGCONT), ("kill", tid)]
+
+
+def test_term_source_kills_a_pre_switch_terminal_through_its_own_holder(tmp_path, monkeypatch):
+    used = []
+
+    class H:
+        def __init__(self, name):
+            self.name = name
+
+        def kill(self, tid):
+            used.append(self.name)
+            return True
+
+    monkeypatch.setattr(den, "make_holder", lambda d=None: H("tmux"))
+    monkeypatch.setattr(den, "holder_for", lambda name, d=None: H(name))
+    src = ds.TermSource(str(tmp_path))
+    src._terms = [{"tid": "d-1700000000-0000000a", "holder": "herdr"}]
+    assert src.kill("d-1700000000-0000000a") and used == ["herdr"]

@@ -744,6 +744,21 @@ def make_holder(ddir: str | None = None) -> Holder:
     return TmuxHolder(ddir or den_dir())
 
 
+def holder_for(name: str, ddir: str | None = None) -> Holder:
+    """The holder a registry entry names (its `holder`), whatever DEN_MODE
+    and DEN_BACKEND say now: a terminal started before a switch is still
+    ended through the backend that holds it."""
+    if name == "tmux":
+        return TmuxHolder(ddir or den_dir())
+    if name == "tmux-s":
+        import den_isolated  # noqa: PLC0415
+        return den_isolated.IsolatedTmuxHolder(ddir or den_dir())
+    if name == "herdr":
+        import den_herdr  # noqa: PLC0415
+        return den_herdr.HerdrHolder(ddir or den_dir())
+    raise DenError(f"unknown den backend {name!r}")
+
+
 # ---------------------------------------------------------------------------
 # The registry (.run/den/terms.json)
 # ---------------------------------------------------------------------------
@@ -834,7 +849,7 @@ class Registry:
 
 
 def reconcile_terms(terms: list, epoch: str | None, panes: dict,
-                    now: str | None = None) -> list:
+                    now: str | None = None, holder: str | None = None) -> list:
     """Bring `live` entries in line with what the holder holds, in place.
 
     Returns the tids that became `lost`: a live entry whose epoch is not the
@@ -845,6 +860,11 @@ def reconcile_terms(terms: list, epoch: str | None, panes: dict,
     lost = []
     for t in terms:
         if t.get("state") != "live":
+            continue
+        if holder is not None and t.get("holder") and t.get("holder") != holder:
+            # Another backend's terminal (DEN_BACKEND or DEN_MODE changed):
+            # this holder cannot see it, which says nothing about whether it
+            # still runs. It stays live, visible and killable (Den.kill).
             continue
         if epoch is None or str(t.get("epoch")) != str(epoch):
             t.update(state="lost", ended=now)
@@ -1079,7 +1099,7 @@ class Den:
         with self.registry.edit() as terms:
             epoch = self.holder.epoch()
             panes = self.holder.terminals() if epoch else {}
-            return reconcile_terms(terms, epoch, panes)
+            return reconcile_terms(terms, epoch, panes, holder=self.holder.name)
 
     def list(self) -> list:
         self.reconcile()
@@ -1150,11 +1170,16 @@ class Den:
         t = self.registry.get(tid)
         if t is None:
             raise DenError(f"no den terminal {tid}")
+        holder = self.holder
+        other = t.get("holder")
+        if other and other != holder.name and t.get("state") in ("live", "exited"):
+            # Started under another backend: end it through that one.
+            holder = holder_for(other, self.dir)
         if t.get("state") in ("live", "exited") and \
-                str(t.get("epoch")) == str(self.holder.epoch()):
+                str(t.get("epoch")) == str(holder.epoch()):
             # An exited program's window is still held (remain-on-exit);
             # kill is what releases it and its scrollback.
-            self.holder.kill(tid)
+            holder.kill(tid)
         with self.registry.edit() as terms:
             for e in terms:
                 if e["tid"] == tid and e.get("state") == "live":

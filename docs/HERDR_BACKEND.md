@@ -168,11 +168,16 @@ or tarball, for a bump), `pin`.
 
 `DEN_BACKEND=tmux` (or remove the line), then restart beast-chat. Nothing
 is ended by the switch: herdr's terminals keep running in their core until
-you stop it. To end them and erase the core's state:
+you stop it. Each registry entry names the backend that holds it
+(`holder`), so after the switch they stay `live` in `den.sh ls` (the tmux
+holder cannot see them, which does not mean they ended) and `den.sh kill
+<tid>` ends each through herdr whatever `DEN_BACKEND` says now; the same
+holds for tmux terminals after a switch to herdr, and across `DEN_MODE`. To
+end them and erase the core's state:
 
 ```bash
-DEN_BACKEND=herdr ./scripts/den.sh ls          # what is still there
-DEN_BACKEND=herdr ./scripts/den.sh kill <tid>  # each one you want gone
+./scripts/den.sh ls                            # what is still there
+./scripts/den.sh kill <tid>                    # each one you want gone
 ./scripts/den/herdr.sh shred --run             # after the core is stopped
 ```
 

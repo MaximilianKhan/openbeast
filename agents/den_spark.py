@@ -774,7 +774,11 @@ class TermSource:
         shedder cannot signal the processes itself (mode S runs them as
         another user behind a root-owned sudo)."""
         try:
-            return bool(self.holder.kill(tid))
+            holder = self.holder
+            entry = next((t for t in self._terms if t.get("tid") == tid), None) or {}
+            if entry.get("holder") and entry["holder"] != holder.name:
+                holder = den.holder_for(entry["holder"], self.dir)   # pre-switch terminal
+            return bool(holder.kill(tid))
         except (OSError, den.DenError):
             return False
 
