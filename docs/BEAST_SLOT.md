@@ -290,7 +290,14 @@ they refuse (400) any `Host` that is not loopback, this machine's name, a
 `services` may carry more keys than these four; a client should ignore the
 ones it does not know. With `INSTINCT=true` the dashboard adds
 `"instinct": true|false` (beast-instinct's `/health` on `:8094`); the key is
-absent when instinct is off.
+absent when instinct is off. With `BEAST_DEN=true` it adds `"den": true|false`
+by the same rule: `true` when beast-chat, which carries the den's routes, is
+on and its `/api/den/health` (asked with beast-chat's locality token, from
+the same host) answers 200 with `"enabled": true`; `false` for a beast-chat
+started before the den was switched on; absent when the den is off. It is
+only a bool, never a terminal count or id, because this document is
+unauthenticated. beast-den adds no port and no tailnet mount: its routes
+ride beast-chat's `:8445` ([BEAST_DEN.md](BEAST_DEN.md)).
 
 **`auth` tells a client what it will actually need to present**, and has four
 values. Treat any *unknown* value as "authentication required, kind
@@ -782,6 +789,7 @@ changes what the *tailnet* sees, not what the rig does.
 ./scripts/clients.sh list [--json]
 ./scripts/clients.sh show <id>
 ./scripts/clients.sh scope <id> add|remove <name>
+./scripts/clients.sh scope <id> add <chat|den|den-read> --expires DAYS|never   # beast-chat honours the expiry (docs/BEAST_DEN.md)
 ./scripts/clients.sh max-tokens <id> N|0|default   # docs/LIMITS.md
 ./scripts/clients.sh revoke <id>      # lost laptop — effective in seconds
 ./scripts/clients.sh unrevoke <id>

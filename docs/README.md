@@ -46,6 +46,7 @@ The steps, with the exact commands, are
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
+| keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent) |
 | change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
 | contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
 
@@ -123,7 +124,8 @@ backing it up, restoring it after an OS reinstall).
 | [FEATURES.md](FEATURES.md) | Capability breakdown through v1.5 |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
 | [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
-| [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console |
+| [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console, and Continue (a follow-up turn for a finished agent) |
+| [BEAST_DEN.md](BEAST_DEN.md) | beast-den (off by default): persistent terminals held by tmux, served inside beast-chat; the trust statement, modes O and S, the device and offline matrices, push, the client CLI (`openbeast-client chat` / `den`), the memory budget, the security bar before a Spark, the owner decisions still open, drills |
 | [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md) | beast-artifact: published pages |
 | [BEAST_HYDRA.md](BEAST_HYDRA.md) | beast-hydra: routing inference across engines |
 | [BEAST_INSTINCT.md](BEAST_INSTINCT.md) | beast-instinct: calibrated routing decisions |
@@ -218,6 +220,7 @@ something is the way it is, not for current state.
 | [WEIGHT_STREAMING_0XSERO-2026-11-17.md](reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md) | 0xSero's weight streaming, revisited for the 5090: what to trial |
 | [HY4_FLASH_ENGINES-2026-11-19.md](reviews/HY4_FLASH_ENGINES-2026-11-19.md) | Hy4-flash on two DGX Sparks: which engines can serve it (read-only research; the two-Spark path was staged the same day) |
 | [OWN_RECIPES_INVESTIGATION-2026-11-22.md](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) | Investigation: can OpenBeast build and apply its own EXL3 serving recipes, for the Spark pair and for other Spark counts |
+| [HERDR_VS_BEAST_DEN-2026-12-15.md](reviews/HERDR_VS_BEAST_DEN-2026-12-15.md) | Adopt herdr, build our own, or a hybrid on herdr-core: the criteria, the weighted scores (build 6.95, adopt 4.00), the recommendation (beast-den on tmux inside beast-chat), the four conditions for looking at herdr again |
 | [REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md) | The adversarial review of beast-artifact: nine findings and their fixes, the search index, and timings at 10,000 pages; then a second review of those fixes, with seven more findings and theirs |
 
 | Archived (`archive/`, index in [archive/README.md](archive/README.md)) | What it was |

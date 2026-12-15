@@ -14,8 +14,8 @@ execute said full stack software piece offline."*
 
 **What it is.** `scripts/ark.sh` and `agents/ark/`. Three parts:
 
-1. A **catalog** (`agents/ark/catalog.toml`) of 115 pieces of software
-   (357 downloads). Each is pinned to an exact version, git tag **and
+1. A **catalog** (`agents/ark/catalog.toml`) of 120 pieces of software
+   (362 downloads). Each is pinned to an exact version, git tag **and
    commit**, with a sha256 (or upstream SHA-512 / SHA3) for every file and a
    digest for every image. The `lock` command derived every one of those
    values from upstream. None was typed by hand.
@@ -273,13 +273,13 @@ It fails on:
 | containers | 10 | 8 | 27 | buildkit, containerd, distribution, docker, docker-buildx, docker-compose, nerdctl-full, oras, podman, runc |
 | orchestration | 8 | 6 | 37 | cni-plugins, cri-tools, etcd, helm, k3s, k9s, kind, kubernetes |
 | languages | 14 | 7 | 45 | bun, cpython-3.12, cpython-3.14, deno, go, lang-images, llvm, node, rust, swift, temurin-21, temurin-25, uv, zig |
-| build | 10 | 2 | 27 | bazel, bazelisk, ccache, cmake, just, meson, mold, ninja, sccache, task |
+| build | 12 | 2 | 29 | bazel, bazelisk, ccache, cmake, just, libevent, meson, mold, ncurses, ninja, sccache, task |
 | databases | 7 | 4 | 16 | clickhouse, duckdb, mariadb, postgres, redis, sqlite, valkey |
 | messaging | 4 | 1 | 7 | kafka, mosquitto, nats, rabbitmq |
 | observability | 8 | 4 | 29 | alertmanager, alloy, grafana, jaeger, loki, node-exporter, otelcol-contrib, prometheus |
 | networking | 9 | 5 | 18 | caddy, coredns, curl-static, headscale, nginx, tailscale, traefik, wireguard-go, wireguard-tools |
-| dev | 7 | 4 | 17 | code-server, forgejo, gh, git, lazygit, neovim, shellcheck |
-| cli | 5 | 5 | 15 | fd, fzf, jq, ripgrep, yq |
+| dev | 9 | 4 | 19 | code-server, forgejo, gh, git, lazygit, neovim, shellcheck, xterm-addon-fit, xterm-js |
+| cli | 6 | 5 | 16 | fd, fzf, jq, ripgrep, tmux, yq |
 | storage | 5 | 3 | 13 | minio, rclone, restic, seaweedfs, syncthing |
 | security | 8 | 6 | 26 | age, cosign, openbao, sops, step, step-ca, syft, trivy |
 | iac | 2 | 1 | 6 | ansible-core, opentofu |
@@ -287,7 +287,7 @@ It fails on:
 | docs | 4 | 2 | 44 | devdocs, devdocs-zim-core, devdocs-zim-extra, kiwix-tools |
 | os | 3 | 2 | 8 | alpine-minirootfs, base-images, ubuntu-server |
 | virtualization | 3 | 2 | 8 | colima, firecracker, lima |
-| **total** | **115** | **67** | **357** | |
+| **total** | **120** | **67** | **362** | |
 
 **Verification, as `lock` left it:**
 
@@ -395,7 +395,7 @@ whole stack. It covers these groups:
 | os | the Alpine root fs and the base images |
 | virtualization | Lima, Colima |
 
-**Full** is all 115.
+**Full** is all 120.
 
 | profile | linux-x86_64 (rig) | linux-aarch64 (Sparks) | darwin-arm64 (Macs) | one drive, all three platforms |
 |---|---|---|---|---|
@@ -546,7 +546,7 @@ artifacts                        5.53 GiB
 git (source)               ≤14.73 GiB +3?
 
 $ ./scripts/ark.sh lint
-lint …/agents/ark/catalog.toml: 115 entries, 357 artifacts (341 hash/digest-pinned), 0 problem(s)
+lint …/agents/ark/catalog.toml: 120 entries, 362 artifacts (345 hash/digest-pinned), 0 problem(s)
 ```
 
 `--only a,b`, `--category c` and `--profile core|full|both` combine;
