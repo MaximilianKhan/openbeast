@@ -1,0 +1,135 @@
+# Tailnet policy
+
+The Tailscale access policy OpenBeast expects, a template of it, and an
+offline checker. This is gate 8 of beast-den's security bar
+([BEAST_DEN.md](BEAST_DEN.md)): it must pass before the den is enabled on a
+Spark. It is also good practice for any OpenBeast host on a tailnet, den or
+not.
+
+Until this page, the repo documented no policy. A tailnet with Tailscale's
+default policy allows every device to reach every port of every other
+device: a phone reaches Spark sshd, and a user someone shared a node with may
+reach more than that node. The template replaces that with default deny.
+
+| File | What |
+|---|---|
+| `scripts/tailnet/policy.example.hujson` | the template: tags, grants, postures, tests. Placeholders only |
+| `scripts/tailnet/policy-check.py` | the checker. Offline, stdlib only, python >= 3.9 |
+| `scripts/lib/tailnet_policy.sh` | the rows `doctor.sh` prints |
+| `tests/test_tailnet_policy.py`, `tests/test_tailnet_policy.sh` | the tests |
+
+## 1. The rules
+
+| # | Rule | Why |
+|---|---|---|
+| TP02 | The servers carry tags: `tag:openbeast-rig` (the 5090), `tag:openbeast-spark` (spark-1 and spark-2), `tag:openbeast-client` (a headless client such as an always-on Mac mini). Only the owner's group may apply them. | A tagged device has no user, so a server is never mistaken for one of the owner's devices. Whoever can apply `tag:openbeast-spark` receives Spark traffic, so `autogroup:member` must not own it |
+| TP03 | Only the owner's devices (`group:openbeast-owner`) and the OpenBeast tags reach an OpenBeast host. Never `*`, `autogroup:shared`, `autogroup:danger-all`, a wide CIDR (`0.0.0.0/0`, `::/0`, `100.64.0.0/10`), or another user. | Users of another tailnet that a node was shared with land in `autogroup:shared`. A second member of the tailnet is not the owner. `autogroup:member` is accepted with a warning: it is right only on a one-person tailnet |
+| TP04 | Only the ports a service really uses. | The loopback ports (`:3000`–`:3005`, `:8000`, `:8080`, `:8090`, `:8888`) are never on the tailnet. A headless client publishes nothing |
+| TP05 | `:22` only from the owner's computers (a posture that excludes iOS and Android), or between the servers. Never from a phone, never from `tag:openbeast-client`. | A phone holds a den key at most. ssh is the break-glass path and the den's `openbeast-client den attach`; it belongs on a laptop |
+| TP06 | `:8445` (beast-chat and the den routes) only from the owner and the headless client. | A den write is a shell on the host. The key scopes (`den`, `den-read`) still gate every read and write; the policy decides who may connect at all |
+| TP07 | No Tailscale SSH rule targets the Sparks. The rig: a warning. | With `tailscale up --ssh` a node hands `:22` to Tailscale SSH, which refuses every login the policy's `ssh` section does not allow. Plain sshd with keys is the documented path ([SPARK_HYDRA.md](SPARK_HYDRA.md), F1) |
+| TP08 | Funnel is off: no `nodeAttrs` grants `funnel`. | Every OpenBeast service is tailnet-only. `setup-tailscale.sh` never funnels |
+| TP09 | The policy carries tests, including a phone denied `:22`. A warning when absent. | The admin console runs the tests on every save and refuses a policy that fails one |
+
+TP01 is "the file parses". A failure of TP02 to TP08 makes the checker exit 1.
+
+## 2. Ports
+
+Everything below is published by `tailscale serve`, tailnet-only
+([ARCHITECTURE.md](ARCHITECTURE.md) §3, [BEAST_SLOT.md](BEAST_SLOT.md)).
+
+| Port | Service | rig | Spark | Who (template) |
+|---|---|---|---|---|
+| `:443` | Open WebUI | yes | yes | the owner's devices |
+| `:8443` | beast-gate (inference, per-device keys) | yes | yes | the owner's devices; the rig → spark-1 (D9: the rig's beast-chat running T2 against spark-1's gate) |
+| `:8444` | `/api/slot` | yes | yes | the owner's devices, the headless client |
+| `:8445` | beast-chat, with the den routes | yes | yes | the owner's devices, the headless client |
+| `:8446` | beast-artifact | yes | yes | the owner's devices |
+| `:8447` | push (ntfy), or the status dashboard by hand | yes | yes | the owner's devices, the headless client |
+| `:8448` | beast-diffusion (opt-in) | yes | no | the owner's computers |
+| `:8889` | SearXNG for client mode | yes | yes | the owner's computers |
+| `:22` | sshd | yes | yes | the owner's computers; spark ↔ spark; spark → rig (`rig_pull`) |
+
+spark-2 runs no OpenBeast service today ([ARCHITECTURE.md](ARCHITECTURE.md)
+§3); its service ports are simply closed, and the policy may open them
+without harm. The fabric between the Sparks (the ConnectX-7 cable) is not on
+the tailnet and is not governed by this policy.
+
+## 3. Device classes
+
+| Device | Identity in the policy | Ports | Den key ([clients.sh](../scripts/clients.sh) `--class`) |
+|---|---|---|---|
+| MacBook | the owner's login, posture macOS | all service ports and `:22` | `laptop`: `den` |
+| Personal phone | the owner's login, posture iOS / Android | `:443`, `:8443`–`:8447`; never `:22` | `phone`: `den`, expires in 90 days at most |
+| Mac mini (always on, internet-facing) | `tag:openbeast-client` | `:8444`, `:8445`, `:8447` | `server`: `den-read` only |
+| The rig | `tag:openbeast-rig` | `:8443` to the Sparks | none (an inference key `den-rig` for D9) |
+| spark-1, spark-2 | `tag:openbeast-spark` | `:22` to each other and to the rig | none |
+
+Tagging the Mac mini means it is no longer "signed in as the owner". That is
+the point: the host that faces the internet gets the least.
+
+## 4. Apply it
+
+1. Copy the template somewhere private, never into the repo:
+   `cp scripts/tailnet/policy.example.hujson ~/.config/openbeast/tailnet-policy.hujson`.
+2. Replace the placeholders. `owner@example.com` becomes your tailnet login;
+   the tests' `guest@example.net` is any login that is not yours (remove that
+   test if the console refuses an unknown user).
+3. Check it offline:
+   `python3 scripts/tailnet/policy-check.py ~/.config/openbeast/tailnet-policy.hujson`.
+   Exit 0 = no failure. `--json` and `--tsv` give machine output; `--quiet`
+   prints only problems; `--owner-group group:NAME` if you named the group
+   differently.
+4. Tag the servers. In the admin console (Machines → the machine → Edit ACL
+   tags), or on each machine with `sudo tailscale up --advertise-tags=...`.
+   Tagging a machine changes who owns it: do it from a session you can
+   recover (the LAN, or the console).
+5. Paste the policy into the admin console (Access controls) and save. The
+   console runs the tests first.
+6. On each Spark: `tailscale debug prefs` shows `"RunSSH": false`. If it is
+   `true`: `sudo tailscale set --ssh=false`.
+7. Point doctor at the file (below) and keep the copy in step with the
+   console.
+
+Steps 4 to 6 change a live tailnet. They are the owner's to run; nothing in
+the repo runs them.
+
+## 5. doctor
+
+```ini
+# openbeast.conf (or env OPENBEAST_TAILNET_POLICY_FILE)
+TAILNET_POLICY_FILE=/home/you/.config/openbeast/tailnet-policy.hujson
+```
+
+With the key set, `./scripts/doctor.sh` prints a "Tailnet policy" section:
+one row per checker rule, a FAIL for a broken rule (doctor then exits 1).
+With `BEAST_DEN=true` the section also reports whether this node runs
+Tailscale SSH (read from `tailscale debug prefs`), and says when no policy
+file is set. With neither, doctor prints nothing about the policy. doctor
+never changes Tailscale.
+
+## 6. Offline
+
+- The checker reads a file. It needs no network, no Tailscale, no account.
+  It runs on a box with the WAN unplugged, and on the ark drive's python.
+- An exported policy goes stale only when someone edits it in the console.
+  Keep the private copy the source, and paste it.
+- When the control plane is unreachable, each node keeps enforcing the last
+  policy it received; it cannot be changed until the control plane is back.
+  That is why the policy must be right before the den is enabled, not fixed
+  afterwards. The LAN break-glass ([SPARK_HYDRA.md](SPARK_HYDRA.md), F1:
+  `ssh -o HostName=<LAN address> spark-1`) does not go through Tailscale, so
+  this policy cannot lock you out of it.
+
+## 7. What the checker cannot know
+
+- Whether the console's live policy equals your file. Export it again after
+  any console edit.
+- Which machines carry which tags. `tailscale status` lists them.
+- `hosts` aliases and IP destinations: an IP that is a Spark is not
+  recognised as one. Use tags.
+- Whether a node runs Tailscale SSH: that is a node setting (step 6, and the
+  doctor row on that node).
+- Whether a device that should be a phone reports an OS posture: posture
+  needs a Tailscale client that reports `node:os`, which every current one
+  does.
