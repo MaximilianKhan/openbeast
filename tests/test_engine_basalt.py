@@ -54,6 +54,12 @@ KEY = "s3cret-key-value"
 
 GATEWAY = "172.30.0.1"
 SHIPPED_PATCH = ROOT / "scripts" / "engines" / "patches" / "basalt-pr632-55f9be17.patch"
+# v0.7.3 (the pin from 2026-12-15) and its port of the #588 fix (docs/reports/BASALT_V073_UPGRADE-2026-12-15.md).
+COMMIT_V073 = "fc721dec25adfb0ea7fb1dcbc2bd05c6508599af"
+PORT_PATCH = ROOT / "scripts" / "engines" / "patches" / "basalt-pr632-v073-fc721dec.patch"
+PORT_BODY_SHA = "964036ba8051797fef007e5a772f33f0c5491c1f011beaf51f63e867c2b862b7"
+# Each profile names the fix for every reviewed version; a build carries the one for its commit.
+PROFILE_PATCHES = f"{SHIPPED_PATCH.name} {PORT_PATCH.name}"
 _TAIL = ("tcp 1.1.1.1 443 FAIL TimeoutError\\ntcp 8.8.8.8 53 FAIL TimeoutError\\n"
          f"tcp {GATEWAY} 22 FAIL TimeoutError\\nudp53 {GATEWAY} 53 FAIL TimeoutError\\n"
          "udp53 172.17.0.1 53 FAIL TimeoutError\\nudp53 1.1.1.1 53 FAIL TimeoutError\\n")
@@ -329,6 +335,12 @@ def test_unreviewed_versions_and_offline_downloads_are_refused(rig):
 
 def test_the_pin_is_the_reviewed_commit():
     assert f"v0.5.7\t{COMMIT}" in ADAPTER.read_text()
+    assert f"v0.7.3\t{COMMIT_V073}" in ADAPTER.read_text()
+
+
+def test_latest_resolves_to_v0_7_3(rig):
+    r = _sh(rig, 'ob_engine_load basalt; _eng_basalt_resolve latest ""; echo "$_BV $_BC"')
+    assert r.stdout.strip() == f"v0.7.3 {COMMIT_V073}", r.stderr
 
 
 def _patch_repo(tmp_path):
@@ -518,7 +530,7 @@ def test_sc117_profile_is_the_stock_serve_on_the_sc117_pack():
     a, b = _pf(), _pf_sc117()
     assert {k: v for k, v in a.items() if k not in ("PACK", "MEASURED_ROW")} == \
         {k: v for k, v in b.items() if k not in ("PACK", "MEASURED_ROW")}
-    assert b["PACK"] == SC117_PACK and b["MEASURED_ROW"] == "INK-T2-SC117" and b["PATCHES"] == SHIPPED_PATCH.name
+    assert b["PACK"] == SC117_PACK and b["MEASURED_ROW"] == "INK-T2-SC117" and b["PATCHES"] == PROFILE_PATCHES
     w = json.load(open(WEIGHTS))["weights"]["inkling2-mini-sc117-abliterated-basalt-nvfp4-mx8"]
     assert w["file"] == SC117_PACK and w["file_bytes"] == SC117_BYTES
     run = next(r for r in json.load(open(BOARD))["runs"] if r["id"] == "INK-T2-SC117")
@@ -724,7 +736,7 @@ def test_a_network_on_another_bridge_is_refused(rig):
 
 def test_the_default_profile_names_the_patched_build():
     pf = _pf()
-    assert pf["PATCHES"] == SHIPPED_PATCH.name
+    assert pf["PATCHES"] == PROFILE_PATCHES
     text = PROFILE.read_text()
     assert "Exactly the serve" not in text and "NOT exactly that row" in text
 
@@ -737,7 +749,7 @@ def test_an_unpatched_build_is_refused_under_the_patched_profile(rig):
     assert not [c for c in _calls(rig) if c[:1] == ["run"]]
     # … and a profile that says PATCHES=none serves it.
     pf = rig["tmp"] / "pin.env"
-    pf.write_text(PROFILE.read_text().replace(f"PATCHES={SHIPPED_PATCH.name}", "PATCHES=none"))
+    pf.write_text(PROFILE.read_text().replace(f"PATCHES={PROFILE_PATCHES}", "PATCHES=none"))
     r = _sh(rig, "ob_engine_call basalt launch", OPENBEAST_ENGINE_PROFILE=str(pf))
     assert r.returncode == 0, r.stderr
     assert "(inkling-2-mini, row INK-T2-STOCK)" in r.stdout
@@ -750,6 +762,90 @@ def test_the_banner_says_the_build_is_patched(rig):
     r = _sh(rig, "ob_engine_call basalt launch", OPENBEAST_ENGINE_PROFILE="inkling2-mini-stock")
     assert r.returncode == 0, r.stderr
     assert f"row INK-T2-STOCK's serve; build + {SHIPPED_PATCH.name}" in r.stdout
+
+
+def _v073_build(rig, patches=True):
+    """The rig fixture's build as v0.7.3, with the port (as engine.sh install basalt builds it) or without."""
+    rec = rig["build"] / "OPENBEAST_BUILD"
+    p = f"{PORT_PATCH.name}={_sha(PORT_PATCH)}" if patches else ""
+    rec.write_text(f"VERSION=v0.7.3\nCOMMIT={COMMIT_V073}\nPATCH_TAG={'pr632-0123456789ab' if patches else ''}\n"
+                   f"PATCHES={p}\nIMAGE_ID={IMAGE}\n")
+
+
+def test_the_port_patch_is_the_reviewed_one():
+    assert _body_sha(PORT_PATCH.read_text()) == PORT_BODY_SHA
+    assert f"{PORT_PATCH.name}\t{COMMIT_V073}\t{PORT_BODY_SHA}" in ADAPTER.read_text()
+    body = PORT_PATCH.read_text()
+    # What it changes: Inkling's answer lead opens the answer block (55f9be17's fix), nothing else in the server;
+    # the rest is upstream's own tests, brought to the new lead.
+    assert "+    answer_lead = HEADER + TEXT" in body and "-    answer_lead = HEADER   " in body
+    files = re.findall(r"^diff --git a/(\S+)", body, re.M)
+    assert [f for f in files if not f.startswith("serve/tests/")] == ["serve/models/inkling2.py"]
+    assert body.count("\n+") - body.count("\n+++") == 13                  # 1 server line + 12 test lines
+
+
+def test_a_build_takes_only_the_patches_written_for_its_commit(rig):
+    """Both shipped patches are validated; each commit gets its own (a patch is written for one tree)."""
+    r = _sh(rig, "ob_engine_load basalt; _eng_basalt_patches; echo rc=$?")
+    assert "rc=0" in r.stdout and str(SHIPPED_PATCH) in r.stdout and str(PORT_PATCH) in r.stdout, r.stderr
+    r = _sh(rig, f"ob_engine_load basalt; _eng_basalt_patches {COMMIT}")
+    assert r.stdout.split() == [str(SHIPPED_PATCH)], r.stderr
+    r = _sh(rig, f"ob_engine_load basalt; _eng_basalt_patches {COMMIT_V073}")
+    assert r.stdout.split() == [str(PORT_PATCH)], r.stderr
+    r = _sh(rig, f"ob_engine_load basalt; _eng_basalt_patches {'0' * 40}; echo rc=$?")
+    assert r.stdout.split() == ["rc=0"]                                # an unpatched commit: the pin exactly
+
+
+@pytest.mark.parametrize("version,flag", [("v0.5.7", "--parallel"), ("v0.6.2", "--parallel"), ("v0.7.0", "--max-running"),
+                                          ("v0.7.3", "--max-running"), ("v0.10.0", "--max-running"), ("v1.0", "--max-running")])
+def test_the_slots_flag_follows_the_version(rig, version, flag):
+    r = _sh(rig, f"ob_engine_load basalt; _eng_basalt_slots_flag {version}")
+    assert r.stdout.strip() == flag
+
+
+def test_a_v0_7_3_build_serves_with_max_running_and_the_port(rig):
+    """v0.7.3 has no --parallel (0.7.0 #1286): the profile's PARALLEL goes to --max-running; the banner names the port."""
+    _v073_build(rig)
+    r = _sh(rig, "ob_engine_call basalt launch", LLAMA_API_KEY=KEY)
+    assert r.returncode == 0, r.stderr
+    tail = _server(_calls(rig))
+    tail = tail[tail.index(IMAGE) + 1:]
+    assert _opt(tail, "--max-running") == ["1"] and "--parallel" not in tail
+    for flag, value in (("--max-context", "262144"), ("--kv", "fp8"), ("--answer-room", "auto")):
+        assert _opt(tail, flag) == [value], flag
+    assert f"row INK-T2-SC117's serve; build + {PORT_PATCH.name}" in r.stdout
+    r = _sh(rig, "ENG_PRINT=1 ob_engine_call basalt launch")
+    assert "--max-running 1" in r.stdout and "--parallel" not in r.stdout
+
+
+def test_a_v0_7_3_build_without_the_port_is_refused(rig):
+    _v073_build(rig, patches=False)
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0 and "carries patches 'none'" in r.stderr and PORT_PATCH.name in r.stderr
+    assert not [c for c in _calls(rig) if c[:1] == ["run"]]
+
+
+def test_a_build_with_no_patch_reviewed_for_its_commit_is_refused(rig):
+    """A patched profile never serves a build that has no #588 fix written for it."""
+    other = "1" * 40
+    (rig["build"] / "OPENBEAST_BUILD").write_text(
+        f"VERSION=v0.7.3\nCOMMIT={other}\nPATCH_TAG=\nPATCHES=\nIMAGE_ID={IMAGE}\n")
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0 and "none of them is reviewed" in r.stderr
+    assert not [c for c in _calls(rig) if c[:1] == ["run"]]
+
+
+def test_activate_at_v0_7_3_prefers_the_port_build(rig):
+    opt = rig["tmp"] / "opt"
+    tag = _sh(rig, f'ob_engine_load basalt; _eng_basalt_patch_tag "{PORT_PATCH}"').stdout.strip()
+    for name, t, built in ((f"basalt-v0.7.3+{tag}", tag, "2026-12-01T00:00:00Z"), ("basalt-v0.7.3", "", "2026-12-15T00:00:00Z")):
+        d = opt / name
+        (d / "bin").mkdir(parents=True)
+        (d / "bin" / "basalt").write_text("#!/bin/sh\n")
+        (d / "bin" / "basalt").chmod(0o755)
+        (d / "OPENBEAST_BUILD").write_text(f"VERSION=v0.7.3\nCOMMIT={COMMIT_V073}\nPATCH_TAG={t}\nPATCHES=\nIMAGE_ID={IMAGE}\nBUILT={built}\n")
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_activate v0.7.3 {COMMIT_V073}; echo rc=$?')
+    assert "rc=0" in r.stdout and (opt / "basalt").resolve().name == f"basalt-v0.7.3+{tag}", r.stderr
 
 
 def test_a_profile_without_patches_is_refused(rig, tmp_path):

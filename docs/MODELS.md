@@ -58,7 +58,8 @@ prompt 4,354 tok/s, decode 173 tok/s; a short prompt decoded at 309 tok/s
 **The RTX 5090's rollback and speed profile is Inkling 2 Mini with SC117's
 abliteration, on Basalt**, its default from 2026-11-25 to 2026-12-14 (Max's decision,
 [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)):
-Basalt v0.5.7 (`400b411c`) through `scripts/engines/basalt.sh`, profile
+Basalt v0.7.3 (`fc721dec`, with OpenBeast's #588 patch; from 2026-12-15, v0.5.7 `400b411c` before it and its rollback:
+[the upgrade report](reports/BASALT_V073_UPGRADE-2026-12-15.md)) through `scripts/engines/basalt.sh`, profile
 `inkling2-mini-sc117` (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`,
 sha256 `6eaa50d3…9b`, built offline by `scripts/engines/inkling-sc117-pack.sh`
 from the release @ `b85c3cfa` and SC117's pack @ `ae324ac3`; it differs from
