@@ -329,8 +329,13 @@ def eval_interlock(run_dir: str) -> str | None:
     for k in EVAL_MARKERS:
         if (os.environ.get(k) or "").strip():
             return f"{k} is set in beast-chat's environment"
-    if os.path.exists(os.path.join(run_dir, "eval-arm.lock")):
-        return "an eval arm is running (.run/eval-arm.lock)"
+    # eval-arm.lock, written by evals/profile.py and evals/campaign.py
+    # (agents/eval_lock.py): a lock whose eval is gone is stale and ignored;
+    # one that is not the tooling's JSON (written by hand) counts.
+    import eval_lock  # noqa: PLC0415
+    st = eval_lock.state(run_dir)
+    if st["live"]:
+        return f"an eval arm is running (eval-arm.lock: {st['reason']})"
     return None
 
 
@@ -1245,6 +1250,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
                 _deny(f"den terminal {tid} is {t.get('state')}")
             if t.get("read_only") or t.get("eval"):
                 _deny(f"den terminal {tid} takes no input (read-only or eval)")
+            lock = await asyncio.to_thread(eval_interlock, api.run_dir)
+            if lock:
+                _deny(f"den terminals take no input while an eval runs: {lock}")
             cols = _int(body, "cols", 10, 1000)
             rows = _int(body, "rows", 5, 500)
             force = body.get("force") is True
@@ -1307,6 +1315,13 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
         if t.get("read_only") or t.get("eval") or t.get("state") != "live":
             api._tally(lease_, 0, refused=True)
             _deny(f"den terminal {tid} takes no input")
+        lock = await asyncio.to_thread(eval_interlock, api.run_dir)
+        if lock:
+            # The eval interlock (D8): nothing typed into a den terminal
+            # while an arm is measured. Local `den.sh attach` on the host
+            # is a tmux client, not den input, and stays the break-glass.
+            api._tally(lease_, 0, refused=True)
+            _deny(f"den terminals take no input while an eval runs: {lock}")
         try:
             api.bucket_take(principal["device"] or "local", len(data))
         except HTTPException:

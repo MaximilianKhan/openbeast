@@ -161,6 +161,17 @@ def enabled() -> bool:
     return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
 
 
+#: Recipes that run an agent; an eval arm's lock refuses them.
+AGENT_RECIPES = ("opencode", "cli")
+
+
+def eval_lock_reason() -> str | None:
+    """Why the den holds back now: an eval arm holds eval-arm.lock
+    (agents/eval_lock.py, D8). Stale locks (their eval is gone) are not."""
+    import eval_lock  # noqa: PLC0415
+    return eval_lock.live_reason(run_dir())
+
+
 def _int_conf(key: str, default: int, lo: int, hi: int) -> int:
     try:
         return max(lo, min(hi, int(conf_value(key) or default)))
@@ -970,6 +981,10 @@ class Den:
         plan = plan_terminal(recipe, arg, cwd=cwd, title=title)
         if confirm_sha256 is not None and confirm_sha256 != plan["sha256"]:
             raise DenError("the plan changed since it was shown; review it again")
+        if recipe in AGENT_RECIPES:
+            lock = eval_lock_reason()
+            if lock:
+                raise DenError(f"agent terminals wait while an eval runs: {lock}")
         self.reconcile()
         limit = _int_conf("DEN_MAX_TERMINALS", DEFAULT_MAX_TERMINALS, 1, 64)
         epoch = self.holder.start()
@@ -1034,6 +1049,9 @@ class Den:
         t = self._live(tid)
         if t.get("read_only") or t.get("eval"):
             raise DenError(f"den terminal {tid} takes no input")
+        lock = eval_lock_reason()
+        if lock:
+            raise DenError(f"den terminals take no input while an eval runs: {lock}")
         self.holder.send(tid, data)
 
     def attach_argv(self, tid: str, *, read_only: bool) -> list:

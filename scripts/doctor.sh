@@ -1118,7 +1118,9 @@ except Exception as e:
          "start it outside the stack: systemd-run --user --scope --unit=beast-den-tmux ./scripts/den.sh new shell (docs/BEAST_DEN.md, Linux hosts)"
   fi
   if [[ "$(ob_den_fact "$_den_f" eval_lock)" == "1" ]]; then
-    info "an eval arm is running (.run/eval-arm.lock) — the den refuses agent terminals until it ends"
+    info "an eval arm is running ($(ob_den_fact "$_den_f" eval_lock_why)) — the den refuses agent terminals and all terminal input until it ends"
+  elif [[ "$(ob_den_fact "$_den_f" eval_lock_stale)" == "1" ]]; then
+    info "a stale eval-arm.lock is left from an eval that is gone — the den ignores it; the next eval prunes it (python3 agents/eval_lock.py)"
   fi
   if [[ "${BEAST_CHAT:-false}" == "true" && "${CHAT_LOGIN_FROM:-loopback}" != "unix" ]]; then
     warn "beast-chat trusts the login header from any loopback peer — the den's list tier rides it (terminal content and writes still need a den key)" \
