@@ -4964,14 +4964,14 @@ category = "ai"
 description = "Basalt at OpenBeast's reviewed pin: the RTX 5090's rollback and speed engine (Inkling 2 Mini)"
 homepage = "https://github.com/jesdga95/basalt"
 license = "MIT"
-version = "v0.5.7"
+version = "v0.7.3"
 profiles = ["core"]
 update = "manual"
 git = "https://github.com/jesdga95/basalt.git"
-tag = "v0.5.7"
-commit = "400b411c58031d064812ea21a259b2381acdaa3e"
-note = "The commit is scripts/engines/basalt.sh's reviewed pin (tests/test_ark.py holds them equal); reviewed read-only in docs/reports/STRATA_INKLING_5090-2026-11-23.md section 15. Build it the supported way, offline: scripts/engine.sh stage basalt on a connected box (bare repo + the env image, docker save, sha256 + image id in a MANIFEST), then scripts/engine.sh install basalt --from DIR. The env image's base is the nvidia/cuda artifact below, by digest; its Ubuntu packages come from the snapshot named in scripts/engines/basalt/Dockerfile. The pack (Inkling-2-Mini-NVFP4-MX8.basalt) is a weight: scripts/weights.registry."
-git_size = 40907776
+tag = "v0.7.3"
+commit = "fc721dec25adfb0ea7fb1dcbc2bd05c6508599af"
+note = "The commit is scripts/engines/basalt.sh's reviewed pin, the last row of its reviewed table (tests/test_ark.py holds them equal); v0.7.3 reviewed in docs/reports/BASALT_V073_UPGRADE-2026-12-15.md, v0.5.7 (400b411c, the rollback build) read-only in docs/reports/STRATA_INKLING_5090-2026-11-23.md section 15. The #588 fix travels in the checkout (scripts/engines/patches/basalt-pr632-v073-fc721dec.patch), not in the ark. Build it the supported way, offline: scripts/engine.sh stage basalt on a connected box (bare repo + the env image, docker save, sha256 + image id in a MANIFEST), then scripts/engine.sh install basalt --from DIR. The env image's base is the nvidia/cuda artifact below, by digest; its Ubuntu packages come from the snapshot named in scripts/engines/basalt/Dockerfile. The pack (Inkling-2-Mini-NVFP4-MX8.basalt) is a weight: scripts/weights.registry."
+git_size = 55458816
 
 [[artifact]]
 entry = "basalt"

@@ -437,10 +437,10 @@
 # Pins: <version>@<immutable ref>. llama.cpp's pin is scripts/llama.cpp.ref.
 #ENGINE_PIN_VLLM=v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e
 #ENGINE_PIN_TENSORFOLD=1.2.9@sha256:<archive sha256>
-#ENGINE_PIN_BASALT=v0.5.7@400b411c58031d064812ea21a259b2381acdaa3e
+#ENGINE_PIN_BASALT=v0.7.3@fc721dec25adfb0ea7fb1dcbc2bd05c6508599af
 # Basalt (scripts/engines/basalt.sh): the PR #632 patch hook (auto = apply
-# scripts/engines/patches/basalt-pr632-*.patch when present, none = the pin
-# exactly), the GPU, and the sandbox's limits (raise, never remove: a value
+# the scripts/engines/patches/basalt-pr632-*.patch reviewed for the commit
+# being built, none = the pin exactly), the GPU, and the sandbox's limits (raise, never remove: a value
 # that is not a limit refuses the launch). Env: $OPENBEAST_<KEY>.
 #ENGINE_BASALT_PATCHES=auto
 #ENGINE_BASALT_GPUS=device=0

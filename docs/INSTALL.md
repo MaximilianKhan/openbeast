@@ -783,7 +783,7 @@ to 460 tok/s at one stream against Qwen4's 290, and a card peak of 24,336
 MiB against Qwen4's 29,616 live),
 is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, sha256 `6eaa50d3…9b`,
-19.6 GB), served by Basalt v0.5.7 (`400b411c`) through
+19.6 GB), served by Basalt v0.7.3 (`fc721dec`, from 2026-12-15; v0.5.7 `400b411c` before it, kept as the rollback build) through
 `scripts/engines/basalt.sh` (profile `inkling2-mini-sc117`) with
 `AGENT_PROFILE=inkling-best`: the serve args and agent setup of board row
 `INK-T2-SC117` (51/71 scored, SCORE 75.3, single seed; the stock pack's
@@ -814,14 +814,14 @@ Ubuntu packages from one archive snapshot; the compile itself runs with no
 network):
 
 ```bash
-./scripts/engine.sh install basalt                          # source @ 400b411c, env image, offline compile; pins ENGINE_PIN_BASALT
+./scripts/engine.sh install basalt                          # source @ fc721dec (v0.7.3) + its #588 patch, env image, offline compile; pins ENGINE_PIN_BASALT
 # the three inputs of the SC117 pack (about 59 GB of downloads; keep them for a rebuild or delete them after)
 hf download thinkingmachines/Inkling-2-Mini --revision b85c3cfa615fc413cc9af3379f491b963f3b586a --local-dir /data/ink/release
 hf download strata-engine/Inkling-2-Mini-Strata Inkling-2-Mini-SQ-20.strata \
   --revision 04996a1e2c45009b6a04f2af126cb6bdb2ba3587 --local-dir /data/ink/strata-official
 hf download SC117/Inkling-2-Mini-abliterated-Strata Inkling-2-Mini-SQ-20-abliterated.strata \
   --revision ae324ac3676b97a3f67b475ffc2534c7521ff7c4 --local-dir /data/ink/sc117
-# the transplant and the conversion, offline (BASALT_TREE: a git checkout of basalt at 400b411c)
+# the transplant and the conversion, offline (BASALT_TREE: a git checkout of basalt at 400b411c, v0.5.7: its converter reproduces the pinned pack byte for byte; v0.7.3 serves it unchanged)
 ./scripts/engines/inkling-sc117-pack.sh /data/ink/release /data/ink/strata-official/Inkling-2-Mini-SQ-20.strata \
   /data/ink/sc117/Inkling-2-Mini-SQ-20-abliterated.strata BASALT_TREE /data/ink/work "$WEIGHTS_DIR"
 ./scripts/verify-weights.sh --file Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt   # sha256 6eaa50d3… against scripts/weights.registry
@@ -843,7 +843,7 @@ names none; `--profile` always wins. Until 2026-12-14 `use default` on a
 
 ```bash
 # on a connected x86_64 box with docker and this checkout
-./scripts/engine.sh stage basalt --version v0.5.7 /media/usb/basalt      # bare repo of 400b411c + the env image (docker save) + MANIFEST (sha256, image id)
+./scripts/engine.sh stage basalt --version v0.7.3 /media/usb/basalt      # bare repo of fc721dec + the env image (docker save) + MANIFEST (sha256, image id)
 # the three hf downloads above into /media/usb/ink/ (or build the pack there with the script and carry only the 19.6 GB pack)
 # on the rig
 OFFLINE=true ./scripts/engine.sh install basalt --from /media/usb/basalt  # commit vs the pin, Dockerfile hash vs this checkout, tarball sha256 + image id vs MANIFEST; compile with --network none
