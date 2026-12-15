@@ -267,11 +267,15 @@ def test_unit_fences_and_never_breaks_sudo():
         assert k not in kv, f"{k} implies NoNewPrivileges and would break sudo"
     assert kv["DevicePolicy"] == ["closed"]
     assert all("nvidia" not in v and "dri" not in v for v in kv["DeviceAllow"])
-    assert "/dev/nvidiactl" in kv["InaccessiblePaths"][0]
+    assert any("/dev/nvidiactl" in v for v in kv["InaccessiblePaths"])
     assert kv["SocketBindDeny"] == ["any"] and "SocketBindAllow" not in kv
     assert kv["IPAddressDeny"] == ["any"] and kv["IPAddressAllow"] == ["localhost"]
     assert kv["ProtectHome"] == ["yes"] and kv["ProtectSystem"] == ["strict"]
     assert kv["ProtectProc"] == ["invisible"]
+    # Review 2026-12-15: /dev/shm and /dev/mqueue are not the host's
+    assert kv["PrivateIPC"] == ["yes"]
+    assert kv["TemporaryFileSystem"] == ["/dev/shm:size=64M,mode=1777"]
+    assert any("/dev/mqueue" in v for v in kv["InaccessiblePaths"])
     assert kv["MemoryMax"] == ["2048M"] and kv["MemorySwapMax"] == ["0"]
     assert kv["RuntimeDirectoryMode"] == ["0700"] and kv["Restart"] == ["no"]
     assert "WantedBy" not in kv            # never at boot

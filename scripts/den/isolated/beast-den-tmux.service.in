@@ -48,6 +48,13 @@ ProtectHome=yes
 ProtectSystem=strict
 ReadWritePaths=@WORK@ @RUN_HOME@ -/run/sudo -/var/lib/sudo
 PrivateTmp=yes
+# /dev is not covered by ProtectSystem: /dev/shm would stay writable and
+# shared with the host (a cross-user drop zone, and tmpfs pages that outlive
+# the unit and its MemoryMax). A private, small one instead, and a private
+# IPC namespace; the host's POSIX message queues are not there at all.
+PrivateIPC=yes
+TemporaryFileSystem=/dev/shm:size=64M,mode=1777
+InaccessiblePaths=-/dev/mqueue
 ProtectControlGroups=yes
 ProtectProc=invisible
 

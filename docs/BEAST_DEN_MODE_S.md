@@ -110,6 +110,10 @@ cgroup):
   in `InaccessiblePaths=`.
 - **`ProtectHome=yes`**, **`ProtectSystem=strict`** (writable: the work
   directory, the run home, `/run/sudo`), **`PrivateTmp=yes`**,
+  **`PrivateIPC=yes`**, a private 64 MiB **`/dev/shm`**
+  (`TemporaryFileSystem=`; `ProtectSystem` leaves `/dev` writable, and the
+  host's `/dev/shm` would be a drop zone shared with every account whose
+  pages outlive the unit) and no `/dev/mqueue`,
   **`ProtectProc=invisible`** (the `hidepid` of the plan, for the den's
   processes), **`ProtectControlGroups=yes`**.
 - **Resources:** `MemoryMax` (from `--mem-max`, else `DEN_MEM_MAX`),
@@ -240,6 +244,10 @@ None has been run; record each with its date here. As the operator, with
    says `no`; a new terminal starts.
 10. **Eval interlock.** As BEAST_DEN.md drill 5, plus: with an arm running,
     input to a mode S terminal is refused.
+11. **Shared memory.** In the terminal: `df -h /dev/shm` shows a 64M tmpfs,
+    `touch /dev/shm/x` works, and on the host `ls /dev/shm/x` finds nothing.
+    `ls /dev/mqueue` fails. After `systemctl stop beast-den-tmux` the file is
+    gone with the unit.
 
 ## 9. What it does not cover
 
