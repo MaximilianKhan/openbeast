@@ -160,8 +160,8 @@ def _now_iso() -> str:
 
 
 def make_holder(ddir: str) -> den.Holder:
-    """The holder the API drives. Tests replace this with a fake."""
-    return den.TmuxHolder(ddir)
+    """The holder the API drives (DEN_BACKEND). Tests replace this with a fake."""
+    return den.make_holder(ddir)
 
 
 # ---------------------------------------------------------------------------
@@ -790,6 +790,7 @@ class DenApi:
             for ev in parser.feed(data):
                 if isinstance(ev, den_status.Probe):
                     if writable and self._watch_fd is not None and \
+                            not getattr(self.den.holder, "answers_probes", False) and \
                             den.Den._probe_ok(self.probe_bucket, tid):
                         replies += 1
                     continue
