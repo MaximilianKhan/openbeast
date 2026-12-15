@@ -1128,6 +1128,22 @@ except Exception as e:
     warn "den push rides an ntfy upstream while OFFLINE=true — no push leaves this box offline, and online it is a metadata leak" \
          "unset NTFY_UPSTREAM_BASE_URL, or accept it on purpose (docs/BEAST_DEN.md, Push)"
   fi
+  # D7 (agents/den_push.py) and M5 (agents/den_opencode.py): report rows
+  # as level|text|fix. Both read only; neither starts or changes anything.
+  _den_rows="$(DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC:-}" OPENBEAST_REPO_DIR="$REPO_DIR" \
+                 python3 "$REPO_DIR/agents/den_push.py" doctor 2>/dev/null || true)"
+  if [[ "${DEN_OPENCODE:-false}" == "true" ]]; then
+    _den_rows+=$'\n'"$(OPENBEAST_REPO_DIR="$REPO_DIR" python3 "$REPO_DIR/agents/den_opencode.py" doctor 2>/dev/null \
+                        || echo "warn|the den's OpenCode doctor did not run|python3 $REPO_DIR/agents/den_opencode.py doctor")"
+  fi
+  while IFS='|' read -r _lv _tx _fx; do
+    case "$_lv" in
+      pass) pass "$_tx" ;;
+      warn) if [[ -n "$_fx" ]]; then warn "$_tx" "$_fx"; else warn "$_tx"; fi ;;
+      info) info "$_tx" ;;
+    esac
+  done <<< "$_den_rows"
+  unset _den_rows _lv _tx _fx
   # Are the routes mounted in the RUNNING beast-chat? It may predate
   # BEAST_DEN=true. The locality token passes every den tier; it rides a
   # 0600 --config file, never argv.

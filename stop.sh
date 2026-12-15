@@ -245,6 +245,10 @@ if [[ -n "$_DEN_FACTS" ]]; then
     echo "beast-den: leaving den terminals alone (${_den_live:-0} live) — they are not part of the stack."
     echo "  List them: ./scripts/den.sh ls    end one: ./scripts/den.sh kill <tid>"
   fi
+  if [[ "${DEN_OPENCODE:-false}" == "true" ]]; then
+    echo "beast-den: leaving the den's OpenCode service alone (a den terminal or its own user unit)."
+    echo "  Stop it: ./scripts/den.sh opencode stop"
+  fi
 fi
 
 echo "Stopping tool server..."

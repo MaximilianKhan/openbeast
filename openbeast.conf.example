@@ -965,6 +965,35 @@
 # Env: $OPENBEAST_DEN_NOTIFY_TOPIC.
 #DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
 
+# Den pushes on iOS (owner decision D7). `open` (the default): iOS shows den
+# pushes when the ntfy app is opened; nothing leaves this box. `instant`:
+# after each den push beast-chat sends DEN_PUSH_UPSTREAM a poll request for
+# the den topic only (the message id and a hash of the topic URL, never the
+# content), so iOS is woken at once. That is a METADATA LEAK (the relay
+# learns that a den message exists, and when), and with OFFLINE=true or
+# beast-island offline nothing is sent: iOS falls back to app-open. Needs
+# NTFY_BASE_URL (the URL the phone subscribed with). Android and desktop are
+# instant either way, over the tailnet. Env: $OPENBEAST_DEN_PUSH_IOS.
+#DEN_PUSH_IOS=open
+# The relay for DEN_PUSH_IOS=instant, an https origin. Env: $OPENBEAST_DEN_PUSH_UPSTREAM.
+#DEN_PUSH_UPSTREAM=https://ntfy.sh
+
+# M5 (owner decision D11): OpenCode 2's own server, published behind the den
+# gate (docs/BEAST_DEN_OPENCODE.md). Off by default. On, `./scripts/den.sh
+# opencode start` runs `opencode serve` on 127.0.0.1 only, with a password
+# generated on first use into .run/den/opencode.password (0600); remote
+# devices reach it only through beast-chat's /api/den/opencode/* routes, with
+# the den's keys (reads: den or den-read; writes: den). Never `opencode pair
+# --remote`, never `serve --service`. Env: $OPENBEAST_DEN_OPENCODE.
+#DEN_OPENCODE=false
+# Its loopback port (default 49380; OpenCode's own background service uses
+# 49374). Env: $OPENBEAST_DEN_OPENCODE_PORT.
+#DEN_OPENCODE_PORT=49380
+# terminal (default): a den terminal holds it. service: a user unit of its
+# own (`./scripts/den.sh opencode unit --install`), outside every stack
+# restart. Env: $OPENBEAST_DEN_OPENCODE_MODE.
+#DEN_OPENCODE_MODE=terminal
+
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------
