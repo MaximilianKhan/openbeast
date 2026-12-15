@@ -74,9 +74,9 @@ entry per platform naming the run whose model, weights and agent setup that
 platform serves by default, since when, the decision that made it so, and the
 previous defaults ("previous", newest first). It is the one source of truth the
 docs and the website read for "the rig's default" (never the rank, never a
-hand-kept name). defaults_problems() checks every entry names a ranked board
-run (not a reference, not a seed replicate), once per platform, with ISO dates
-in order; render_defaults() writes the <!-- v5-defaults --> block of
+hand-kept name). defaults_problems() checks every entry names a board run
+that is not a reference, a seed replicate or a budget reading, once per
+platform, with ISO dates in order; render_defaults() writes the <!-- v5-defaults --> block of
 docs/RESULTS.md.
 
 The board is generated between markers in README.md and docs/RESULTS.md
@@ -287,8 +287,9 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DEFAULT_REQUIRED = ("platform", "label", "run", "agent_profile", "since", "decision")
 
 
-def defaults_problems(board: dict) -> list[str]:
-    """Why board.json "defaults" is not usable ([] = fine). Module docstring, SHIPPED DEFAULTS."""
+def defaults_problems(board: dict, root: str = REPO_ROOT) -> list[str]:
+    """Why board.json "defaults" is not usable ([] = fine). Module docstring, SHIPPED DEFAULTS.
+    The path part of "decision" (before '#') must be a file under `root`."""
     bad = []
     ids = {r["id"]: r for r in board.get("runs", [])}
     seen = set()
@@ -317,9 +318,14 @@ def defaults_problems(board: dict) -> list[str]:
         usable(where, d["run"])
         if not _DATE.match(str(d["since"])):
             bad.append(f"{where}: since {d['since']!r} is not YYYY-MM-DD")
+        doc = str(d["decision"]).split("#", 1)[0]
+        if not doc or os.path.isabs(doc) or not os.path.isfile(os.path.join(root, doc)):
+            bad.append(f"{where}: decision {d['decision']!r} does not name a file of the repository")
         for j, p in enumerate(d.get("previous", [])):
             pw = f"{where} previous[{j}]"
             usable(pw, p.get("run"))
+            if not p.get("agent_profile"):   # render_defaults() prints it
+                bad.append(f"{pw}: missing agent_profile")
             if p.get("run") == d["run"]:
                 bad.append(f"{pw}: the previous default is the current one")
             if not (_DATE.match(str(p.get("from", ""))) and _DATE.match(str(p.get("until", "")))):
@@ -372,6 +378,28 @@ def applies(entry: dict, run: dict) -> bool:
     if entry.get("file") is not None and entry["file"] not in run["files"]:
         return False
     return True
+
+
+def exclusions_problems(board: dict, exclusions: dict, manifest: dict) -> list[str]:
+    """Why exclusions.json does not fit the board ([] = fine). An entry whose
+    run id, file or unit is mistyped applies to nothing, silently, and the
+    contaminated pass it was written for goes back into the score. An entry
+    naming neither a run nor a file stays allowed (applies())."""
+    problems = []
+    ids = {r["id"] for r in board.get("runs", [])}
+    files = {f for r in board.get("runs", []) for f in r.get("files", [])}
+    for kind, text in (("exclusions", "reason"), ("validator_notes", "note")):
+        for i, e in enumerate(exclusions.get(kind) or []):
+            where = f"exclusions.json {kind}[{i}] ({e.get('run') or e.get('file') or 'every run'}, {e.get('unit')})"
+            if e.get("unit") not in manifest:
+                problems.append(f"{where}: unit {e.get('unit')!r} is not a scored unit of the suite")
+            if e.get("run") is not None and e["run"] not in ids:
+                problems.append(f"{where}: run {e['run']!r} is not a board run")
+            if e.get("file") is not None and e["file"] not in files:
+                problems.append(f"{where}: {e['file']!r} is a file of no board run")
+            if not str(e.get(text) or "").strip():
+                problems.append(f"{where}: an entry needs a {text}")
+    return problems
 
 
 def load_overflow(path: str = OVERFLOW_FILE) -> list[dict]:
@@ -524,7 +552,9 @@ def merge_runs(paths: list[str], overflow: list[dict] | None = None,
     no repair row supersedes. overflow None reads the committed ledger
     (every caller agrees: the board, v5_report.py, ablation.py); [] applies none.
     Rows the host invalidated (voided.json, read the same way) are dropped before
-    the merge, so their rerun stands."""
+    the merge, so their rerun stands. ablation.py does not merge the rerun
+    file: it reads voided.json through its apply_exclusions and drops the
+    voided rows from a pair."""
     overflow = load_overflow() if overflow is None else overflow
     voided = load_voided() if voided is None else voided
     header: dict = {}
@@ -606,7 +636,9 @@ def experiment_reasons(header: dict, rows: dict) -> list[str]:
 def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
               exclusions: dict | None = None, overflow: list[dict] | None = None) -> dict:
     """A run's numbers. An excluded unit counts as NOT passed (the
-    conservative figure); `passed_raw` keeps the unadjusted count. A unit
+    conservative figure for the pass count only: SCORE is not guaranteed to
+    fall, because LANG averages only over solved multi-language bases);
+    `passed_raw` keeps the unadjusted count. A unit
     that ended on a context overflow (overflow.json) is a counted fail and is
     listed in `overflow` with its original label."""
     exclusions = exclusions or {}
@@ -691,14 +723,20 @@ def _neg_date(r: dict) -> tuple:
 def build(board: dict | None = None, base_dir: str = BOARD_DIR,
           manifest: dict | None = None, exclusions: dict | None = None,
           weights: dict | None = None, overflow: list[dict] | None = None) -> dict:
+    # exclusions.json is checked against the board it was written for: the
+    # committed pair, or whatever pair the caller passes. A caller's own board
+    # with the committed exclusions (a synthetic board in a test) is not.
+    check_exclusions = board is None or exclusions is not None
     board = board if board is not None else load_board()
     manifest = manifest if manifest is not None else load_manifest()
     exclusions = exclusions if exclusions is not None else load_exclusions()
     overflow = overflow if overflow is not None else load_overflow()
     weights = weights if weights is not None else load_weights()
     problems = weights_problems(board, weights) + defaults_problems(board)
+    if check_exclusions:
+        problems += exclusions_problems(board, exclusions, manifest)
     if problems:
-        raise ValueError("weights.json / board.json: " + "; ".join(problems))
+        raise ValueError("weights.json / board.json / exclusions.json: " + "; ".join(problems))
     runs = []
     for r in board["runs"]:
         s = score_run(r, manifest, base_dir, exclusions, overflow)
@@ -1108,7 +1146,11 @@ def add_run_checked(board: dict, run_id: str, model: str, config: str, files: li
     trial = add_run(copy.deepcopy(board), run_id, model, config, files,
                     board_dir=board_dir, copy_files=False, **kw)
     with staged_board_dir(files, board_dir) as tmp:
-        build(trial, base_dir=tmp, **(build_kw or {}))
+        # board_dir's own exclusions.json, so an add that drops a file an
+        # exclusion names is refused before anything is written
+        kw_build = {"exclusions": load_exclusions(os.path.join(board_dir, "exclusions.json")),
+                    **(build_kw or {})}
+        build(trial, base_dir=tmp, **kw_build)
     return add_run(board, run_id, model, config, files, board_dir=board_dir, **kw)
 
 
@@ -1157,6 +1199,8 @@ def main() -> int:
             print("  OK   v5 board blocks in " + ", ".join(DOCS))
         if not unaudited:
             print("  OK   every server_error row has a context-overflow verdict (overflow.json)")
+        # build() above refused an entry that names no run, file or unit of the board
+        print("  OK   every exclusions.json entry names a run, file and unit of the board")
         return 1 if stale or unaudited else 0
     if a.write:
         bad = 0
