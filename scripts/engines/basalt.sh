@@ -17,9 +17,12 @@
 # that (2026-11-24, DECISIONS-2026-11-24 §10) the stock pack, profile
 # inkling2-mini-stock, the rollback before it. Their serve args and agent setup are
 # board rows INK-T2-SC117's and INK-T2-STOCK's; the build is the pin PLUS the
-# PR #632 patch (DECISIONS-2026-11-24 §11), which both rows ran without: no
+# #588 fix (PR #632, DECISIONS-2026-11-24 §11), which both rows ran without: no
 # board row has measured that exact combination yet (the profile's PATCHES key says
-# which build it serves, and the launch refuses any other). The runtime
+# which build it serves, and the launch refuses any other). From 2026-12-15
+# the pin is v0.7.3 with the fix ported (basalt-pr632-v073-fc721dec.patch;
+# docs/reports/BASALT_V073_UPGRADE-2026-12-15.md); v0.5.7 + 55f9be17 is the
+# build `engine.sh rollback basalt` returns to. The runtime
 # fallback of an unset conf stays llama.cpp (conf.sh). `engine.sh use
 # default` on an RTX 5090 no longer picks this engine (lib/engine.sh
 # ob_engine_default); the way back to it is
@@ -27,7 +30,7 @@
 #
 # What closes the Strata report §15.8 "before default" items:
 #   1. Source at a reviewed commit, built offline. Only a version in
-#      _ENG_BASALT_REVIEWED is built (v0.5.7 = 400b411c…); --digest names
+#      _ENG_BASALT_REVIEWED is built (v0.7.3 = fc721dec…, v0.5.7 = 400b411c…); --digest names
 #      another commit only on the command line. The compile runs in the env
 #      image with --network none. Offline: `engine.sh stage basalt` writes a
 #      bare one-commit repo + the docker-saved env image + a MANIFEST with
@@ -40,10 +43,11 @@
 #   2. The #588 fix (upstream PR #632) as a local patch: every file
 #      scripts/engines/patches/basalt-pr632-*.patch present in this checkout
 #      must be a row of _ENG_BASALT_PATCHES_REVIEWED (name, the commit it is
-#      for, the sha256 of its diff body) or the build refuses; it is applied
-#      after the checkout (git apply --check first), and its name and sha256
-#      go into the build record and the history note. None present = the
-#      reviewed pin exactly (the measured INK-T2-STOCK binary's source).
+#      for, the sha256 of its diff body) or the build refuses; the ones whose
+#      row names the commit being built are applied after the checkout (git
+#      apply --check first), and their names and sha256 go into the build
+#      record and the history note. None for that commit = the reviewed pin
+#      exactly (for v0.5.7, the measured INK-T2-STOCK binary's source).
 #      ENGINE_BASALT_PATCHES=none builds the pin even when a patch is there.
 #   3. The Python side: no venv; the server runs the env image's distro
 #      python3, whose six server packages are pinned to exact versions in
@@ -77,13 +81,23 @@ eng_basalt_formats() { printf 'Basalt pack (.basalt: Inkling 2 Mini NVFP4-MX8), 
 eng_basalt_hydra_kind() { printf 'openai\n'; }
 
 # version <TAB> commit. Add a row only after a review like the Strata report §15.
-_ENG_BASALT_REVIEWED_DEFAULT='v0.5.7	400b411c58031d064812ea21a259b2381acdaa3e'
+# v0.7.3 (2026-12-15): changelogs 0.6.0-0.7.3 read for flags we pass (only
+# --parallel is gone, replaced by --max-running: _eng_basalt_slots_flag), the
+# server's imports checked against the env image (distro Python; pypdf is
+# imported only for a PDF upload), CUDA 13.0 still the floor; PR #632 is in it
+# but inert on our serve, hence the port patch below. Validated live on the rig:
+# docs/reports/BASALT_V073_UPGRADE-2026-12-15.md. The last row is `latest`.
+_ENG_BASALT_REVIEWED_DEFAULT='v0.5.7	400b411c58031d064812ea21a259b2381acdaa3e
+v0.7.3	fc721dec25adfb0ea7fb1dcbc2bd05c6508599af'
 # The local patches a build may apply: file name <TAB> the commit it is written
 # for <TAB> sha256 of its diff body (from the first "diff --git" line on; the
 # comment header above it is not hashed). Add a row only after a review like
 # the Strata report §16. A basalt-pr632-*.patch that is not a row here, or
 # whose body hash differs, stops the build.
-_ENG_BASALT_PATCHES_REVIEWED_DEFAULT='basalt-pr632-55f9be17.patch	400b411c58031d064812ea21a259b2381acdaa3e	af15ee07ecddababe54b57ae68b78b0d526602156332333ae50ba3f36748c0cd'
+# A build applies only the rows written for its own commit (_eng_basalt_patches
+# <commit>), so the patch for each reviewed version can sit here side by side.
+_ENG_BASALT_PATCHES_REVIEWED_DEFAULT='basalt-pr632-55f9be17.patch	400b411c58031d064812ea21a259b2381acdaa3e	af15ee07ecddababe54b57ae68b78b0d526602156332333ae50ba3f36748c0cd
+basalt-pr632-v073-fc721dec.patch	fc721dec25adfb0ea7fb1dcbc2bd05c6508599af	3b70c76095dc129f9f7650d0fe7d61b76a3c68eb2981d6cc4bc54416b3657f53'
 # The server's Python packages, exact, as the measured image held them
 # (Strata report §15.3, dpkg-query -W in ob-strata-env:2026-11-23).
 _ENG_BASALT_PY_PINS='python3=3.12.3-0ubuntu2.1
@@ -193,17 +207,20 @@ _eng_basalt_fetch() {
 }
 
 # ── the #588 fix: the PR #632 patch hook ───────────────────────────────────
-# _eng_basalt_patches — the patch files a build applies, sorted, one per line:
-# scripts/engines/patches/basalt-pr632-*.patch when present, nothing under
-# ENGINE_BASALT_PATCHES=none. From 2026-11-24 (Max) main carries
-# basalt-pr632-55f9be17.patch (upstream PR #632 head 55f9be17, Python server
-# only; review: docs/reports/STRATA_INKLING_5090-2026-11-23.md section 16),
-# so a build is the reviewed pin plus it. A file in this checkout, never a
-# download, and only one whose name and body hash are a row of
+# _eng_basalt_patches [commit] — the patch files a build applies, sorted, one
+# per line: scripts/engines/patches/basalt-pr632-*.patch when present, nothing
+# under ENGINE_BASALT_PATCHES=none. With a commit, only the files whose
+# reviewed row is written for that commit (a patch is written for one tree):
+# v0.5.7 takes basalt-pr632-55f9be17.patch (upstream PR #632 head 55f9be17;
+# review: docs/reports/STRATA_INKLING_5090-2026-11-23.md section 16), v0.7.3
+# takes basalt-pr632-v073-fc721dec.patch (its port; review:
+# docs/reports/BASALT_V073_UPGRADE-2026-12-15.md). A file in this checkout,
+# never a download, and only one whose name and body hash are a row of
 # _ENG_BASALT_PATCHES_REVIEWED: any other basalt-pr632-*.patch (an untracked
-# file, an edit, another OB_ENGINE_BASALT_PATCH_DIR) stops the build.
+# file, an edit, another OB_ENGINE_BASALT_PATCH_DIR) stops the build, whatever
+# commit it is for.
 _eng_basalt_patches() {
-  local mode f row want got
+  local mode f row want got commit="${1:-}"
   mode="$(_eng_basalt_conf ENGINE_BASALT_PATCHES)"
   [[ "${mode:-auto}" == none ]] && return 0
   [[ "${mode:-auto}" == auto ]] || { echo "ENGINE_BASALT_PATCHES='$mode' is not auto or none" >&2; return 1; }
@@ -213,6 +230,7 @@ _eng_basalt_patches() {
     [[ -n "$row" ]] || { echo "patch $(basename "$f") is not in the reviewed patch table (_ENG_BASALT_PATCHES_REVIEWED in scripts/engines/basalt.sh) — refusing; review it (the Strata report §16 is the template) and add a row, or remove the file" >&2; return 1; }
     want="${row##*$'\t'}"; got="$(_eng_basalt_patch_body_sha "$f")"
     [[ "$got" == "$want" ]] || { echo "patch $(basename "$f"): diff body sha256 $got, the reviewed table pins $want — refusing" >&2; return 1; }
+    [[ -z "$commit" || "$(cut -f2 <<< "$row")" == "$commit" ]] || continue
     printf '%s\n' "$f"
   done
   return 0
@@ -365,7 +383,7 @@ eng_basalt_install() {
   fi
   _eng_basalt_resolve "$v" "$dig" || return 1
   local plist
-  plist="$(_eng_basalt_patches)" || return 1      # an unreviewed patch stops the install here
+  plist="$(_eng_basalt_patches "$_BC")" || return 1   # an unreviewed patch stops the install here
   while IFS= read -r m; do [[ -n "$m" ]] && patches+=("$m"); done <<< "$plist"
   tag="$(_eng_basalt_patch_tag ${patches[@]+"${patches[@]}"})"
   d="$(_eng_basalt_dir "$_BV${tag:++$tag}")"
@@ -447,7 +465,7 @@ eng_basalt_activate() {
     want="${BASH_REMATCH[2]}"
   elif [[ "$note" == image=* || "$note" == "relinked basalt-"* ]]; then
     want="<none>"                  # a record of an unpatched build
-  elif pl="$(_eng_basalt_patches 2>/dev/null)"; then
+  elif pl="$(_eng_basalt_patches "$ref" 2>/dev/null)"; then
     while IFS= read -r t; do [[ -n "$t" ]] && ps+=("$t"); done <<< "$pl"
     want="$(_eng_basalt_patch_tag ${ps[@]+"${ps[@]}"})"
     [[ -n "$want" ]] || want="<none>"
@@ -566,6 +584,47 @@ _eng_basalt_build_patches() {
 }
 _eng_basalt_sorted_words() { tr ' ' '\n' <<< "$1" | sed '/^$/d' | sort | paste -sd' ' -; }
 
+# _eng_basalt_profile_patches_for <commit> — of the loaded profile's PATCHES,
+# the names whose reviewed row is written for that commit, sorted,
+# space-separated; "none" when the profile says none. A profile lists the
+# patch for every reviewed version (the v0.5.7 one and its v0.7.3 port), so
+# one profile serves the new build and the rollback. Fails when the profile
+# names patches and none is reviewed for this commit: a profile that asks for
+# the #588 fix never serves a build that has none written for it.
+_eng_basalt_profile_patches_for() {
+  local c="$1" n out=""
+  [[ "$PF_PATCHES" == none ]] && { printf 'none\n'; return 0; }
+  for n in $PF_PATCHES; do
+    [[ "$(_eng_basalt_patch_row "$n" | cut -f2)" == "$c" ]] && out+="$n"$'\n'
+  done
+  out="$(printf '%s' "$out" | sed '/^$/d' | sort | paste -sd' ' -)"
+  [[ -n "$out" ]] || return 1
+  printf '%s\n' "$out"
+}
+
+# _eng_basalt_version_ge <v> <min> — v0.7.3 >= v0.7.0, numerically, field by field.
+_eng_basalt_version_ge() {
+  local -a a b
+  local i x y
+  IFS=. read -r -a a <<< "${1#v}"; IFS=. read -r -a b <<< "${2#v}"
+  for i in 0 1 2 3; do
+    x="${a[i]:-0}"; y="${b[i]:-0}"
+    [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]] || return 1
+    (( 10#$x > 10#$y )) && return 0
+    (( 10#$x < 10#$y )) && return 1
+  done
+  return 0
+}
+
+# _eng_basalt_slots_flag <version> — the serve flag that takes the profile's
+# PARALLEL: --parallel up to v0.6.x; --max-running from v0.7.0, which removed
+# the slot flags (0.7.0 changelog, #1286: "--batch, --slots and the config's
+# parallel are gone ... --max-running caps them"; v0.7.3 has no --parallel at
+# all, and 0.7.2 made --max-running 1 the default on every model).
+_eng_basalt_slots_flag() {
+  if [[ -n "$1" ]] && _eng_basalt_version_ge "$1" v0.7.0; then printf -- '--max-running\n'; else printf -- '--parallel\n'; fi
+}
+
 _eng_basalt_weights_dir() {
   local w
   # shellcheck source=/dev/null
@@ -681,7 +740,7 @@ _eng_basalt_probe() {
 # ── managed, single host ───────────────────────────────────────────────────
 # launch — foreground. ENG_PRINT=1 prints the server's docker command only.
 eng_basalt_launch() {
-  local profile home img host port cname keyf="" w pin child rc=0 gpus
+  local profile home img host port cname keyf="" w pin child rc=0 gpus bver served_patches=""
   profile="${OPENBEAST_ENGINE_PROFILE:-$(ob_engine_conf_get ENGINE_PROFILE)}"
   profile="${profile:-$(eng_basalt_default_profile)}"
   eng_basalt_profile_check "$profile" || return 1
@@ -706,11 +765,18 @@ eng_basalt_launch() {
       return 1
     fi
     # The profile names the build it serves: a patched build under a profile
-    # of the unpatched pin (or the reverse) is another serve than the row it names.
-    local bp
+    # of the unpatched pin (or the reverse) is another serve than the row it
+    # names. Of the profile's PATCHES, the ones written for the build's commit
+    # are what the build must carry, exactly.
+    local bp bc
+    bc="$(_eng_basalt_build_get "$home" COMMIT)"
     bp="$(_eng_basalt_build_patches "$home")"
-    if [[ "$bp" != "$(_eng_basalt_sorted_words "$PF_PATCHES")" ]]; then
-      echo "the active Basalt build carries patches '$bp', the profile $PF_PROFILE_NAME serves PATCHES='$PF_PATCHES' — refusing: reinstall (engine.sh install basalt; ENGINE_BASALT_PATCHES=none builds the pin), roll back, or use a profile that names this build" >&2
+    served_patches="$(_eng_basalt_profile_patches_for "$bc")" || {
+      echo "the profile $PF_PROFILE_NAME serves PATCHES='$PF_PATCHES', and none of them is reviewed for the active build's commit ${bc:0:12} — refusing: install a reviewed version (engine.sh install basalt), roll back, or review a patch for this commit (the Strata report §16 is the template)" >&2
+      return 1
+    }
+    if [[ "$bp" != "$served_patches" ]]; then
+      echo "the active Basalt build carries patches '$bp', the profile $PF_PROFILE_NAME serves '$served_patches' on commit ${bc:0:12} (PATCHES='$PF_PATCHES') — refusing: reinstall (engine.sh install basalt; ENGINE_BASALT_PATCHES=none builds the pin), roll back, or use a profile that names this build" >&2
       return 1
     fi
     eng_basalt_profile_locate "$profile"
@@ -722,6 +788,11 @@ eng_basalt_launch() {
   else
     img="${img:-openbeast-basalt-env:NOT-INSTALLED}"
   fi
+  # The build's version picks the slots flag; with no build (a print before the
+  # install), the pin's, else the newest reviewed.
+  bver="$(_eng_basalt_build_get "$home" VERSION 2>/dev/null || true)"
+  [[ -n "$bver" ]] || bver="${pin%%@*}"
+  [[ -n "$bver" ]] || bver="$(_eng_basalt_reviewed | tail -n1 | cut -f1)"
   _eng_basalt_sandbox_args || return 1
   cname="$(_eng_basalt_cname)"
   gpus="$(_eng_basalt_conf ENGINE_BASALT_GPUS)"; gpus="${gpus:-device=0}"
@@ -736,7 +807,7 @@ eng_basalt_launch() {
   fi
   CMD+=(-w /opt/basalt "$img" /opt/basalt/bin/basalt serve --model "/models/$PF_PACK"
     --alias "$PF_SERVED_MODEL_NAME" --host 0.0.0.0 --port "$port"
-    --parallel "$PF_PARALLEL" --max-context "$PF_MAX_CONTEXT" --kv "$PF_KV" --answer-room "$PF_ANSWER_ROOM")
+    "$(_eng_basalt_slots_flag "$bver")" "$PF_PARALLEL" --max-context "$PF_MAX_CONTEXT" --kv "$PF_KV" --answer-room "$PF_ANSWER_ROOM")
   [[ -n "$keyf" ]] && CMD+=(--api-key-file /run/basalt.key)
   CMD[0]="${OB_ENGINE_DOCKER:-docker}"
   if [[ "${ENG_PRINT:-0}" == 1 ]]; then
@@ -752,7 +823,7 @@ eng_basalt_launch() {
   # and the GPU: it is ours by name, so it goes.
   _eng_basalt_docker rm -f "$cname" >/dev/null 2>&1 || true
   local prow="row $PF_MEASURED_ROW"
-  [[ "$PF_PATCHES" == none ]] || prow="row $PF_MEASURED_ROW's serve; build + $PF_PATCHES"
+  [[ "$PF_PATCHES" == none ]] || prow="row $PF_MEASURED_ROW's serve; build + ${served_patches:-$PF_PATCHES}"
   echo "Basalt $(eng_basalt_installed 2>/dev/null || echo '?'): $PF_PROFILE_NAME ($PF_SERVED_MODEL_NAME, $prow) on http://127.0.0.1:$port — container $cname"
   "${CMD[@]}" &
   child=$!

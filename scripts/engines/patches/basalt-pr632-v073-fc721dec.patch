@@ -1,0 +1,49 @@
+# OpenBeast local patch for Basalt (github.com/jesdga95/basalt), applied on the pinned v0.7.3 tree.
+#
+# What:     the port of basalt-pr632-55f9be17.patch (OpenBeast's #588 fix on v0.5.7) to v0.7.3. Upstream merged
+#           PR #632 on 2026-11-30 (merge e081d7f4, PR head d3616a05, in every release from v0.6.1), but in a
+#           changed form: Inkling2.answer_lead = HEADER (the model turn opens; the model picks text or a call)
+#           plus a logit_bias ban of <|content_thinking|> (reasoning_ban) for the rest of the request. The ban
+#           only runs when the engine is not batched (service.py: "not getattr(self.engine, 'batch', 0)"), and
+#           from v0.7.0 an Inkling serve is always batched: a served, pooled model resolves to one slot or more
+#           (src/program/cli/flag_rules_test.cpp: "unset, served, pooled: one slot"), and the engine refuses a
+#           request logit_bias beside slots on a model without per-slot bias (request_parse.cpp: "continuous
+#           batching is not supported"; only qwen4exp has slot_logit_bias). So on our serve (--max-running 1,
+#           the KV pool on) only HEADER is left, and after it the model can write <|content_thinking|> again:
+#           the #588 path. This patch restores what 55f9be17 did and what OpenBeast reviewed and measured
+#           (Strata report section 16: #588 probe unpatched 5 empty of 16, patched 0 of 16): after a forced
+#           close the server opens the ANSWER block, HEADER + TEXT. The ban stays (it acts where it can).
+# Base:     v0.7.3 = fc721dec25adfb0ea7fb1dcbc2bd05c6508599af (the pre-image blobs below are that tree's own).
+# Made by:  editing two lines in a checkout of fc721dec, then git diff --full-index.
+# sha256 of the diff body (everything from the first "diff --git" line on): 3b70c76095dc129f9f7650d0fe7d61b76a3c68eb2981d6cc4bc54416b3657f53
+#           check: sed -n '/^diff --git/,$p' <this file> | shasum -a 256
+# Scope:    Python server only (serve/); no C++/CUDA change. Upstream's own test of the markers is updated.
+# Review:   docs/reports/BASALT_V073_UPGRADE-2026-12-15.md (why, and the #588 probe on v0.7.3 with and without it).
+# Drop:     when upstream opens the answer block itself, or bans the thinking header for a one-slot batched
+#           Inkling serve, and we re-pin past it.
+diff --git a/serve/models/inkling2.py b/serve/models/inkling2.py
+index d8dab3b7de3e1bdce6e73eeea97a29ee9beaeaed..30089330bef79eaa00915201da5c8aa4a9aeedf0 100644
+--- a/serve/models/inkling2.py
++++ b/serve/models/inkling2.py
+@@ -604,7 +604,7 @@ class Inkling2(Dialect):
+     name = "inkling2"
+     stop_texts = (END_TURN,)
+     reasoning_close = END               # a thinking block closes with its own end; the model opens the next block
+-    answer_lead = HEADER                # after a forced close, open the model turn; model picks text or tool call (#588)
++    answer_lead = HEADER + TEXT         # after a forced close, open the answer block so it cannot reopen thinking (#588)
+     reasoning_ban = THINK               # ban <|content_thinking|> for the rest of the request so it cannot reopen thinking
+     call_newlines = 0
+     image_pad = IMAGE_PAD
+diff --git a/serve/tests/test_inkling2_dialect.py b/serve/tests/test_inkling2_dialect.py
+index 4832bf284e07b590a4b5129e1323a29b3810e316..1f4a7c6f79f34688a9e7d019901daa38de6033fe 100644
+--- a/serve/tests/test_inkling2_dialect.py
++++ b/serve/tests/test_inkling2_dialect.py
+@@ -236,7 +236,7 @@ class Tokens(unittest.TestCase):
+     def test_the_markers(self):
+         d = Inkling2()
+         self.assertEqual(d.reasoning_close, END)
+-        self.assertEqual(d.answer_lead, HEADER)
++        self.assertEqual(d.answer_lead, HEADER + TEXT)
+         self.assertEqual(d.reasoning_ban, THINK)
+         self.assertEqual((d.image_start, d.image_pad), (IMAGE, IMAGE_PAD))
+         self.assertTrue(d.in_engine_vision)
