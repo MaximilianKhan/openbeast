@@ -11,7 +11,7 @@ into a recommended daily config by written decision rules. `v5-harness` (the
 
   # every arm, in the campaign's order, back to back (resumable: re-run the
   # same command after an interruption; finished arms are skipped)
-  python3 evals/campaign.py run --model deepseek-v4.1-flash --jobs 4 --dry-run   # commands + ETA per arm
+  python3 evals/campaign.py run --model glm-5.3-flash --jobs 4 --dry-run   # commands + ETA per arm
   python3 evals/campaign.py run --campaign v5-thinking-first \\
       --model-name "DeepSeek-v4.1-Flash" \\
       --base-url https://spark-1.example.ts.net:8443/v1 \\
@@ -21,7 +21,7 @@ into a recommended daily config by written decision rules. `v5-harness` (the
   python3 evals/campaign.py status     --model-name ...
   python3 evals/campaign.py rerun-lost --model-name ... --arm T
   python3 evals/campaign.py report     --model-name ... \\
-      --reference-ledger evals/reference/runs/<run>/ledger.jsonl --out report.md
+      --reference-ledger evals/results/reference/<run>/ledger.jsonl --out report.md
   python3 evals/campaign.py paths      --model-name ... --arm T
 
 What it enforces (each one a lesson from the GLM night):
@@ -971,7 +971,9 @@ def do_rerun(camp: dict, st: dict, sdir: str, aid: str, units: list[str], a, py:
     if rc in INTERRUPTED_RCS:
         clog(sdir, f"INTERRUPTED rerun {aid} r{k}: run the same command again to resume")
         return 130
-    if rc not in (0, 1) and not paths:
+    if rc != 0 and not paths:
+        # rc 1 is also "some unit failed", but that always leaves a results
+        # file; without one, run_eval refused or crashed at start.
         clog(sdir, f"ABORT rerun {aid} r{k}: run_eval exited {rc} without a results file "
                    f"(refused at start? see arm-{aid}-r{k}.log)")
         return 5
@@ -1005,9 +1007,10 @@ def jobs_time_scale(ref_jobs: int, jobs: int) -> float:
     contention_scale, so a unit takes contention_scale(jobs) time units and
     the arm's throughput is jobs / contention_scale(jobs) units per time
     unit: 4 jobs -> 2.0, 2 -> 1.5, 1 -> 1.0. Measured on DeepSeek-V4.1-Flash
-    (Mia EXL3) on the Spark pair (tools/bench.py): ~60 tok/s for one stream,
-    ~45 each for two, ~30 each for four, the same ratios. So --jobs 2 takes
-    1.33x the --jobs 4 hours, not 2x."""
+    (Mia EXL3) on the Spark pair (the recipe runtime's tools/bench.py,
+    docs/COMMANDS.md section 12): ~60 tok/s for one stream, ~45 each for two,
+    ~30 each for four, the same ratios. So --jobs 2 takes 1.33x the --jobs 4
+    hours, not 2x."""
     if not ref_jobs or not jobs:
         return 1.0
     return (ref_jobs / contention_scale(ref_jobs)) / (jobs / contention_scale(jobs))
@@ -1070,7 +1073,12 @@ def cmd_run(a, camp: dict) -> int:
     st = load_state(sdir) or {
         "version": STATE_VERSION, "campaign": camp["campaign"], "campaign_file": camp["_path"],
         "model_name": a.model_name, "base_url": a.base_url, "jobs": a.jobs, "slots": a.slots,
+        "api_key_env": a.api_key_env,
         "created_at": time.time(), "tree": None, "arms": {}, "baselines": {}}
+    # The NAME of the key variable, never the key: rerun-lost reads it back.
+    # A state written before this field existed gains it on the next run.
+    if a.api_key_env and not st.get("api_key_env"):
+        st["api_key_env"] = a.api_key_env
     for b in a.baseline or []:
         name, _, path = b.partition("=")
         st["baselines"][name] = os.path.abspath(path)
@@ -1153,6 +1161,9 @@ def cmd_run(a, camp: dict) -> int:
             print(f"# arm {aid} ({arm_spec(camp, aid).get('label', '')}) tree={atree}")
             print(f"#   jobs {jobs}" + (f", slots {slots}" if slots else "")
                   + (f": {conc_why}" if conc_why else ""))
+            if arm_spec(camp, aid).get("model"):
+                print(f"#   written for model {arm_spec(camp, aid)['model']!r} "
+                      f"(--model-name {a.model_name!r})")
             print(f"#   ETA {_fmt_h(eta_h)} ({eta_why})")
             print(f"{envs} {shlex.join([py, '-u', 'evals/run_eval.py', *argv])}".strip())
             eta_arms.append(aid)
@@ -1217,8 +1228,12 @@ def cmd_run(a, camp: dict) -> int:
                 clog(sdir, f"INTERRUPTED {aid}: run the same command again to resume "
                            f"(banked rows are kept, the rest rerun as lost)")
                 return 130
-            if rc not in (0, 1) and not paths:
-                clog(sdir, f"ABORT {aid}: run_eval exited {rc} without a results file")
+            if rc != 0 and not paths:
+                # rc 1 is also "some unit failed", but that always leaves a
+                # results file; without one, run_eval refused or crashed at
+                # start, and its units are not "lost": nothing ran.
+                clog(sdir, f"ABORT {aid}: run_eval exited {rc} without a results file "
+                           f"(refused at start? see arm-{aid}.log)")
                 return 5
         lost = finish_arm(camp, st, sdir, aid)
         for _ in range(int((camp.get("rerun_lost") or {}).get("rounds", 1))):
@@ -1312,6 +1327,27 @@ def served_model_mismatch(camp: dict, todo: list[str] | None, served: str | None
     return out
 
 
+def model_name_mismatch(camp: dict, todo: list[str] | None, model_name: str | None) -> list[str]:
+    """An arm written for one pack (`"model"`) refuses a --model-name that
+    names another: the rows would be filed under the wrong model's slug, and
+    the served-id guard cannot tell two packs apart behind one alias (every
+    Inkling pack serves `inkling-2-mini`). The two names must be related by
+    prefix in either direction, so the short composite_by_model keys
+    ("Hy4-flash" for "Hy4-flash (NVFP4)") stay valid."""
+    out = []
+    have = slugify(model_name or "")
+    for aid in todo or []:
+        want_name = arm_spec(camp, aid).get("model")
+        if not want_name or not model_name:
+            continue
+        want = slugify(want_name)
+        if have == want or have.startswith(want + "-") or want.startswith(have + "-"):
+            continue
+        out.append(f"arm {aid} is written for {want_name!r}, but --model-name is "
+                   f"{model_name!r}: pass --model-name {want_name!r}, or leave {aid} out")
+    return out
+
+
 def preflight(a, camp: dict, py: str, tree: str, todo: list[str] | None = None,
               served: str | None = None) -> list[str]:
     """The prerequisites of docs/MODEL_CAMPAIGN.md §1 that can be checked
@@ -1342,6 +1378,7 @@ def preflight(a, camp: dict, py: str, tree: str, todo: list[str] | None = None,
         except Exception as e:  # noqa: BLE001
             problems.append(f"served model check could not run ({type(e).__name__}: {e})")
     problems += served_model_mismatch(camp, todo, served)
+    problems += model_name_mismatch(camp, todo, getattr(a, "model_name", None))
     # admission_check authenticates with OPENBEAST_API_KEY: without the key a
     # keyed gate answers 401, never 429, and the check would pass blind.
     saved_key = os.environ.get("OPENBEAST_API_KEY")
@@ -1412,6 +1449,11 @@ def cmd_rerun_lost(a, camp: dict) -> int:
     a.base_url = a.base_url or st["base_url"]
     a.jobs = a.jobs or st.get("jobs") or 1
     a.slots = a.slots or st.get("slots")
+    # The key variable's name comes back from the state like the URL does:
+    # without it run_eval sends no key to a remote gate.
+    a.api_key_env = a.api_key_env or st.get("api_key_env")
+    if a.api_key_env and not os.environ.get(a.api_key_env) and not a.dry_run:
+        raise SystemExit(f"--api-key-env {a.api_key_env}: that variable is empty")
     ast = st["arms"][a.arm]
     if a.units:
         units = [u.strip() for u in a.units.split(",") if u.strip()]

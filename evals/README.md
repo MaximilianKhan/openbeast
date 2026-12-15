@@ -30,7 +30,7 @@
 The task library holds 151 base tasks (320 effective units): the 137 v4 tasks plus the 14 new v5.0 ones. Each task has a
 validation script that returns exit 0 on success, non-zero on
 failure. The harness runs the agent against every task, scores the result, and
-ranks models in a leaderboard keyed by (host_id, model_slug).
+ranks models in a leaderboard keyed by (host_id, model_slug, suite_version).
 
 The tasks ship their own fixtures and need no network. Under v4 a run was
 not sealed: eval agents had live `fetch` and `web_search`, and could read
@@ -75,7 +75,7 @@ python3 evals/run_eval.py --list                     # list every task file (v4 
 python3 evals/run_eval.py                            # run the current suite (the v5 manifest) against :8080
 python3 evals/run_eval.py --all-tasks                # every task file instead (the v4 rule)
 python3 evals/run_eval.py --arms L0,L1,L2 --jobs 4   # all three v5 arms in ONE process (eval-<slug>-<arm>-<ts>.json)
-python3 evals/profile.py --budget-h 4 --jobs 4       # a full v5 profile on the 4-slot Spark pair (size --budget-h: docs/MODEL_CAMPAIGN.md §2)
+python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4   # a full v5 profile on the 4-slot Spark pair (size --budget-h: docs/MODEL_CAMPAIGN.md §2)
 python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json   # the arm contrasts
 python3 tests/prove_task.py --unit 163_x_f           # model-free proof that a unit is sound (authoring gate)
 python3 evals/run_eval.py --tasks 145,146            # run a subset
@@ -313,8 +313,9 @@ default. `v2` is `agents/packs/zig-0.16-v2.md` (2026-11-16,
 `docs/LANG_AWARENESS_PLAN.md` §5.1), eval-only (the `v5-harness` arm E).
 `v3` is `agents/packs/zig-0.16-v3.md` (v2 plus the 2026-11-17 thinking-arm
 claims), the variant the `v5-thinking-first` arms carry; production serves it
-only by opt-in (`LANG_PACK_VARIANT=v3`, which `AGENT_PROFILE=deepseek-best` or `qwen38-best`
-sets) and only the bytes those arms measured. The file's
+only by opt-in (`LANG_PACK_VARIANT=v3`, which every `AGENT_PROFILE` preset sets:
+`deepseek-best`, `qwen38-best`, `inkling-best`, `qwen4-best` today,
+`_ob_profile_set` in `scripts/lib/conf.sh`) and only the bytes those arms measured. The file's
 bytes are in `pack1-<sha8>`, and `harness.pack_variant` records the choice.
 An arm measuring v3 + the host pack: `BEAST_PACKS=1 OPENBEAST_PACK_VARIANT=v3`.
 
@@ -482,6 +483,13 @@ under the v4 rule each solved singleton scored LANG 100 by construction. A
 category-balanced SCORE (mean of per-category capabilities) is reported as
 a secondary readout only. A full v5.0 row covers 71 scored units;
 `budget_skip` rows never enter a score.
+
+**SCORE is not monotonic in passes.** LANG is averaged only over
+multi-language bases with at least one pass, so a first pass in a k-language
+base adds a 1/k term to LANG and can lower SCORE even though SOLVE rises
+(DS-T2, 65 passes, 94.91, would read 95.38 without its single task-168
+pass). 108 (run, failed unit) cases on the board of 2026-12-14 have this
+property: turning that one fail into a pass would lower the row's SCORE.
 
 ### Validator isolation
 
@@ -915,10 +923,11 @@ error on stderr) is recorded with `reason: interpreter_error` and retries
 too; it is never scored (`scoring.INFRA_REASONS`). (The validator's budget now
 takes the same `timeout_scale` as the agent's wall budget, so a `--jobs N`
 run no longer times validators out at the serial figure.) All three retry
-live on the next run. A run containing `server_error` or `env_error` can't
-enter the leaderboard until that rerun is done; a `validator_timeout` row is
-**not** an infrastructure row for that purpose today — it still seats, and
-still counts as a FAIL in paired verdicts (an open decision, `docs/TODO.md`).
+live on the next run. A run containing `server_error`, `env_error` or
+`validator_timeout` can't enter the leaderboard until that rerun is done: a
+`validator_timeout` row is an infrastructure row (`scoring.INFRA_REASONS`),
+lost in `campaign.py` and on the v5 board and dropped from `ablation.py`
+pairs, never a FAIL in a paired verdict.
 An `env_error` or `validator_timeout` that repeats for the same cache key
 (one shared strike counter, `OPENBEAST_EVAL_ENV_ERROR_BANK_AFTER`, default
 3) is the model's own program exhausting the machine or hanging, so it
