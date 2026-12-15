@@ -418,7 +418,7 @@ fi
 
 # --- 1. Configure MCPO tool servers with RBAC (two connections, same MCPO) ---
 # See docs/RBAC_PLAN.md. Two connections back the one MCPO instance:
-#   id=1 "privileged"  filter !web_search,!fetch,!weather (the other 16),
+#   id=1 "privileged"  filter !web_search,!fetch,!weather (the other 17),
 #                      admin-only (empty access_grants → non-admins denied;
 #                      admins bypass)
 #   id=2 "web"         filter web_search,fetch,weather — public (everyone incl.
@@ -432,7 +432,7 @@ fi
 # account resolves web_search + fetch + weather only — never bash/file/agent
 # tools. (WebUI's own builtin tools are separate and per-model; section 2
 # turns the clock/knowledge/chat-search ones off.) `admin`
-# accounts get all 19 via BYPASS_ADMIN_ACCESS_CONTROL (each tool lives on
+# accounts get all 20 via BYPASS_ADMIN_ACCESS_CONTROL (each tool lives on
 # exactly one connection, so no duplicates). Idempotent: reconciles to this
 # exact shape every run without clobbering unrelated connections.
 if [[ "$TOKEN_OK" != "1" ]]; then

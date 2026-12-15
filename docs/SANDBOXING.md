@@ -98,7 +98,10 @@ one (`~/.config` holds `systemd/user`, `git` and this sandbox's own
 `sandlock/` policy; `~/.local` holds `bin/`, the sandlock binary included;
 `~/Library` holds `LaunchAgents`; a directory holding a file your `~/.bashrc`
 sources counts too), since those would hand the sandbox exactly what it
-exists to hide. Export it in the shell that launches `./start.sh` (the
+exists to hide. The refusal covers both checked spawn paths: `start_agent`
+and beast-chat agent sessions (a 400 from `/api/chat/sessions`, dry run
+included). beast-chat jobs (`/bin/bash -lc`, never wrapped), `agent.sh` and a
+direct `runner.py` launch are not checked. Export it in the shell that launches `./start.sh` (the
 agent server inherits it), or add the key
 `BASH_WRAPPER=sandlock run -p openbeast -w "$PWD" --` to `openbeast.conf`.
 That file is parsed as `KEY=value` lines, not sourced as shell: an

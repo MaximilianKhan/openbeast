@@ -897,8 +897,9 @@ $(sed 's/^/         /' <<< "$_links")
       that commit."
         fi
         warn "this is a SOURCE snapshot, not a git clone: scripts/update.sh
-      wants a .git to pull into, so it will refuse until one exists. The
-      build path (./bootstrap.sh) does not care."
+      cannot pull into it (no .git): --check reports a source snapshot and
+      --llama --force rebuilds it as it stands. The build path
+      (./bootstrap.sh) does not care."
       fi
     fi
 

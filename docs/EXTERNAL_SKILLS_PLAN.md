@@ -45,8 +45,7 @@ Two things stopped us from using any of it:
   named reviewer, verify it later.
 - Fail closed: no scanner, a crashed scanner, or a report the gate does not
   recognise is a refusal.
-- An import costs the local model nothing by default (`prompt_index: false`)
-  and so does not roll the eval era.
+- An import costs the local model nothing by default (`prompt_index: false`).
 - A recorded verdict for each of the 15 repositories, with the reason.
 
 **Non-goals**
@@ -66,7 +65,7 @@ These come from our own records, not from the skills:
 | Fact | Source | Consequence |
 |---|---|---|
 | Local models do not fire skills on their own: 0 of 197 task agents called one | `TODO.md`, 2026-05 smoke test | A skill only helps where the menu or the harness puts it in front of the model |
-| Every always-on menu entry is paid for on every turn, and `system-prompt-tools.md` is era-hashed | `skills/README.md` | Imports default to `prompt_index: false` |
+| Every always-on menu entry is paid for on every turn (`system-prompt-tools.md` left the era hash in 2026-11) | `skills/README.md` | Imports default to `prompt_index: false` |
 | Harness mechanisms work where prompt text does not (`update_plan` re-injection, push-diagnostics) | `agents/runner.py`, `LANG_AWARENESS_PLAN.md` | The most valuable things to take are patterns to build, not `SKILL.md` bodies |
 | `skill(name)` returns only the `SKILL.md` body | `agents/mcp_server.py` | Skills that ship reference files or scripts need a loader change or a heavy rewrite |
 

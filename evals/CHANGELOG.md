@@ -1,5 +1,40 @@
 # Eval suite changelog
 
+## v5.0, review 1214: scoring, pairing and replay corrections (2026-12-14) — no era move
+
+No era file changed (`agents/runner.py`, `agents/tools.py`, `vlib.py`,
+`SUITE_VERSION`, `HARNESS_VERSION` are as they were), and no committed board
+row changes its count. What changed is how result files are seated, paired
+and replayed.
+
+- **Leaderboard key.** `scoring.entry_dedup_key` is now `(host_id,
+  model_slug, suite_version)`. A v5 row no longer replaces the same model's
+  frozen v4 row in `leaderboard.json`; a model's rows on different suites
+  coexist.
+- **`validator_timeout` is an infrastructure row** (`scoring.INFRA_REASONS`).
+  A run holding one is not seated until the rerun is done, and the row is
+  dropped from paired verdicts. One that repeats for the same cache key is
+  still banked as a plain FAIL.
+- **`not_in_arm` is never scored** (`scoring.NOT_SCORED_REASONS`). A v5 entry
+  counts these units on their own, in a new `not_in_arm` field next to
+  `budget_skipped`.
+- **`ablation.py` pairs.** Rows listed in `boards/v5/voided.json` are dropped
+  from a pair (reason `voided`); API errors lose a unit only when they ended
+  the run (`api_errors_tail`), as in `run_eval`, `campaign.py` and the board;
+  an interpreter that failed to start is `interpreter_startup`, not a
+  verdict; and only units of a stratified arm's L2 population count as
+  unsampled (the others are dropped as `not_in_arm`).
+- **`--cache-only` replays a remote declared-budget run.** The replay derives
+  the reasoning budget and the thinking switch of the model's last live run,
+  so it finds the rows that run banked.
+- **Results record a repo-relative engine binary path**
+  (`llama.cpp/build/bin/llama-server`), not the absolute path with the
+  account name of whoever ran the eval.
+
+Documentation: SCORE is not monotonic in passes ([README](README.md#scoring-v5)),
+and three board notes were reworded with no count changed (Q4Q5-T2,
+Q4Q5-T2-H11, Q4Q5S-T2).
+
 ## v5.0, harness11: a tool call cut off by the output cap is a model turn (2026-12-06) — era roll
 
 **Era `9bcd5aa6030836d1` → `f6f53e9a3829b1fd`, harness10 → harness11

@@ -2,7 +2,7 @@
 # Enable RBAC Phase 2: per-profile tool-server keys (docs/RBAC_PLAN.md).
 #
 # Generates two random keys and persists them in openbeast.conf:
-#   MCPO_ADMIN_KEY — admin profile: all 19 tools
+#   MCPO_ADMIN_KEY — admin profile: all 20 tools (the 19 MCP tools plus weather)
 #   MCPO_GUEST_KEY — guest profile: web_search + fetch + weather ONLY
 #                    (GUEST_TOOLS in agents/openapi_tools.py; anything else
 #                    answers 404 for this key)
