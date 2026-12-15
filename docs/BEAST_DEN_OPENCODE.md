@@ -120,6 +120,11 @@ configured, because `opencode service start` would use it.
 
 ## 5. Service mode
 
+Neither M5 recipe is offered with `DEN_MODE=S` (isolated accounts): the
+wrapper and the password file belong to the operator, so the isolated
+account could not start them. `den.sh new opencode-service` there is refused
+with that reason ([BEAST_DEN_MODE_S.md §9](BEAST_DEN_MODE_S.md)).
+
 `DEN_OPENCODE_MODE=service` runs the same wrapper as a user unit of its own,
 outside the stack, so no stack restart touches it:
 

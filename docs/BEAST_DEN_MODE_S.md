@@ -256,6 +256,11 @@ None has been run; record each with its date here. As the operator, with
 - **System-wide `hidepid`.** `ProtectProc=invisible` hides other processes
   from the den's; mounting `/proc` with `hidepid=invisible` for the whole
   host is a separate, owner choice.
+- **OpenCode's service (M5).** `opencode-service` and `opencode-attach` are
+  not offered in mode S and are refused by name: the wrapper
+  (`scripts/den/opencode-serve`) and its password file are the operator's,
+  which `den-run` and the wrapper both refuse. The plain `opencode` recipe
+  (copied in with `--opencode`) works.
 - **healthcheck's socket line** reads the mode O socket path; in mode S it
   reports no socket even when the server runs (doctor's mode S row and
   `/api/den/health` are right).

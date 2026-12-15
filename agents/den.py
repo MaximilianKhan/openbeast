@@ -980,8 +980,8 @@ def opencode_enabled() -> bool:
 
 def recipes() -> tuple:
     """The recipes this host offers: RECIPES, plus M5's two with
-    DEN_OPENCODE=true."""
-    return RECIPES + (OPENCODE_RECIPES if opencode_enabled() else ())
+    DEN_OPENCODE=true, except in mode S (they cannot start there)."""
+    return RECIPES + (OPENCODE_RECIPES if opencode_enabled() and mode() != "S" else ())
 
 
 def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None,
@@ -990,6 +990,13 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
 
     The plan's sha256 covers everything that decides what runs; a caller
     that showed the plan to the operator passes it back as confirm_sha256."""
+    if recipe in OPENCODE_RECIPES and opencode_enabled() and mode() == "S":
+        # The wrapper (scripts/den/opencode-serve) is the operator's, not
+        # root-owned, and the password file is the operator's 0600: den-run
+        # refuses the first, the wrapper the second.
+        raise DenError(f"{recipe} is not offered in mode S (DEN_MODE=S): OpenCode's service "
+                       "runs as the operator; use DEN_MODE=O or the plain `opencode` "
+                       "recipe (docs/BEAST_DEN_OPENCODE.md)")
     if recipe not in recipes():
         raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(recipes())})")
     read_only = False

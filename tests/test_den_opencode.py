@@ -954,3 +954,14 @@ def test_drain_stops_the_opencode_service(monkeypatch):
     assert den_spark._opencode_service_drain(
         False, run=lambda a, **k: calls.append(a) or subprocess.CompletedProcess(a, 3)) is None
     assert len(calls) == 1                                       # not running: no stop
+
+
+# Review 2026-12-15: mode S never offers recipes that cannot start there.
+def test_mode_s_does_not_offer_the_opencode_recipes(ocenv, monkeypatch):
+    monkeypatch.setenv("DEN_MODE", "S")
+    assert not set(den.OPENCODE_RECIPES) & set(den.recipes())
+    for r in den.OPENCODE_RECIPES:
+        with pytest.raises(den.DenError, match="mode S"):
+            den.plan_terminal(r, None, cwd=str(ocenv["work"] / "proj"))
+    monkeypatch.setenv("DEN_MODE", "O")
+    assert set(den.OPENCODE_RECIPES) <= set(den.recipes())
