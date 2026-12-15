@@ -1,0 +1,64 @@
+#!/bin/bash
+# beast-den: the wrapper every den terminal's program starts through.
+#
+#   den-exec <tid> -- <argv...>
+#
+# agents/den.py starts each terminal as `den-exec <tid> -- <argv>` inside the
+# den's tmux server (which itself starts with a scrubbed environment). Before
+# exec'ing the program, this wrapper:
+#
+#   * unsets TMUX and TMUX_PANE, so a program inside a den terminal cannot
+#     find or drive the den's tmux server through them;
+#   * unsets every OPENBEAST_* variable and every variable named like a
+#     secret (*_KEY, *_TOKEN, *_SECRET, *_PASSWORD, *_PASSWD);
+#   * sets OPENBEAST_DEN_TERMINAL=<tid>, the marker that makes key-printing
+#     commands refuse and that den.sh itself refuses under;
+#   * removes the den's own script directory from PATH (the den CLI is never
+#     on a terminal's PATH).
+#
+# It never runs the program through a shell: argv is exec'd as given.
+# Bash 3.2-compatible.
+
+set -u
+
+tid="${1:-}"
+if [[ ! "$tid" =~ ^d-[0-9]{6,12}-[0-9a-f]{8}$ ]]; then
+  echo "den-exec: invalid terminal id" >&2
+  exit 64
+fi
+shift
+if [[ "${1:-}" == "--" ]]; then
+  shift
+fi
+if [[ $# -lt 1 ]]; then
+  echo "den-exec: no command" >&2
+  exit 64
+fi
+
+unset TMUX TMUX_PANE
+for _v in $(compgen -e); do
+  case "$_v" in
+    OPENBEAST_*|*_KEY|*_TOKEN|*_SECRET|*_PASSWORD|*_PASSWD)
+      unset "$_v" 2>/dev/null || true ;;
+  esac
+done
+unset _v
+
+_self_dir="$(cd "$(dirname "$0")" && pwd -P)"
+_new=""
+set -f
+_old_ifs="$IFS"
+IFS=:
+for _p in ${PATH:-}; do
+  case "$_p" in
+    ""|"$_self_dir"|"$_self_dir/"|*/scripts/den|*/scripts/den/) continue ;;
+  esac
+  _new="${_new:+$_new:}$_p"
+done
+IFS="$_old_ifs"
+set +f
+export PATH="${_new:-/usr/bin:/bin}"
+unset _p _new _old_ifs _self_dir
+
+export OPENBEAST_DEN_TERMINAL="$tid"
+exec "$@"

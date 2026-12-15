@@ -1,0 +1,1271 @@
+#!/usr/bin/env python3
+"""beast-den: persistent terminals held by tmux (milestone M1, local only).
+
+A den terminal is a program (a shell, OpenCode, a log watcher, an allowlisted
+CLI agent) that keeps running when every viewer goes away, and that any
+viewer can attach to again later. tmux holds the terminals; this module owns
+everything around tmux: where its server lives, which programs it may run,
+the registry of terminals, and the status each program reports.
+
+Design: docs/BEAST_DEN.md (when written) and the s2 plan it comes from. The
+whole feature is OFF unless `BEAST_DEN=true` (env or openbeast.conf). This
+module adds no network listener: M1 is a local CLI (scripts/den.sh); the
+later HTTP routes live inside beast-chat, behind its existing auth.
+
+Layout (all under the run dir, `$OPENBEAST_RUN_DIR` or `<repo>/.run`):
+
+    den/                0700, checked to be ours and not a symlink
+      tmux.sock         the den's own tmux server (never the user's default)
+      terms.json        the registry, 0600, rewritten atomically under flock
+      .terms.lock       flock target for every registry read-modify-write
+      .watch.lock       flock held by the one watcher that answers probes
+    den-recipes.json    optional, 0600: the `cli` recipe allowlist
+
+One tmux server per host, on its own socket, started on demand with a
+scrubbed environment and the committed scripts/den/tmux.conf. Each terminal
+is its own tmux session named by its terminal id (tid). A `hub` session links
+every terminal's window, so ONE read-only control-mode client on the hub sees
+the raw output of every terminal (`%output`), before tmux's own parser runs.
+That is how OSC 7501 status is readable although tmux never forwards it.
+
+Terminal ids are `d-<epoch>-<8 hex>`, where `epoch` is the tmux server's
+start time. A registry entry whose epoch is not the running server's (a
+reboot, a server crash) can never be live again: reconcile marks it `lost`,
+and nothing is ever respawned.
+
+Recipes are resolved HERE, on the host. A client names a recipe and an
+argument; it never sends argv. Eval entry points are refused in every recipe
+(scripts/job.sh stays the measured path for evals).
+
+The holder seam (docs/BEAST_DEN.md §6, How the terminals are held):
+`Holder` is the interface a backend implements: five data-path methods
+(spawn, snapshot, send, resize, events) plus the lifecycle calls the den
+needs (start, epoch, terminals, kill, close). tmux is the only backend
+shipped. tests/test_den_holder_conformance.py is the
+suite any other backend (a herdr-core one, say) must pass.
+
+Stdlib only. Runs on Linux and macOS with tmux >= 3.2.
+"""
+
+from __future__ import annotations
+
+import abc
+import argparse
+import contextlib
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import pwd
+import queue
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from typing import Iterator
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import den_status  # noqa: E402
+
+REPO_DIR = os.environ.get("OPENBEAST_REPO_DIR") or os.path.dirname(_HERE)
+TMUX_CONF = os.path.join(REPO_DIR, "scripts", "den", "tmux.conf")
+DEN_EXEC = os.path.join(REPO_DIR, "scripts", "den", "den-exec")
+
+#: tmux client flags (`-f`) and `attach -r` need 3.2.
+TMUX_MIN_VERSION = (3, 2)
+
+TID_RE = re.compile(r"d-[0-9]{6,12}-[0-9a-f]{8}\Z")
+HUB = "hub"
+RECIPES = ("shell", "opencode", "watch-job", "watch-session", "cli")
+TERM_STATES = ("live", "exited", "lost")
+
+#: Scripts that start an eval run. A den terminal never runs one: evals are
+#: measured through scripts/job.sh with /dev/null stdin.
+EVAL_ENTRY_POINTS = ("evals/profile.py", "evals/campaign.py",
+                     "evals/run_eval.py", "evals/benchmark_all.py")
+
+DEFAULT_SIZE = (120, 36)
+DEFAULT_MAX_TERMINALS = 8
+#: Non-live registry entries kept for `ls` after they end.
+KEEP_ENDED = 100
+#: Longest unix socket path we hand to tmux (sun_path is 104 bytes on macOS).
+MAX_SOCKET_PATH = 100
+#: Probe replies allowed per terminal: burst, then one per this many seconds.
+PROBE_BURST, PROBE_EVERY_S = 4, 0.5
+
+_TMUX_TIMEOUT_S = 15
+
+
+class DenError(Exception):
+    """A refusal or failure with a message fit to show the operator."""
+
+
+# ---------------------------------------------------------------------------
+# Configuration (env first, then openbeast.conf; never sources conf.sh)
+# ---------------------------------------------------------------------------
+
+
+def _conf_path() -> str:
+    return (os.environ.get("OPENBEAST_CONF") or "").strip() or os.path.join(
+        REPO_DIR, "openbeast.conf")
+
+
+def conf_value(key: str) -> str | None:
+    """KEY from the environment (OPENBEAST_KEY first, then KEY), else
+    openbeast.conf's last `KEY=` line (quotes trimmed), else None. The same
+    precedence lib/conf.sh gives: an OPENBEAST_* override wins over the
+    file, so den.sh and beast-chat read the same limits."""
+    for name in ("OPENBEAST_" + key, key):
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return val
+    try:
+        with open(_conf_path(), "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    pat = re.compile(r"^\s*%s\s*=(.*)$" % re.escape(key))
+    found = None
+    for line in lines:
+        m = pat.match(line)
+        if m:
+            found = m.group(1)
+    if found is None:
+        return None
+    val = found.strip()
+    for q in ('"', "'"):
+        if len(val) >= 2 and val[0] == q and q in val[1:]:
+            rest = val[1:]
+            inner, after = rest.split(q, 1)
+            if not after.strip() or after.strip().startswith("#"):
+                val = inner
+                break
+    else:
+        if " #" in val:
+            val = val.split(" #", 1)[0]
+    return val.strip() or None
+
+
+def enabled() -> bool:
+    """BEAST_DEN is true. Off by default."""
+    return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
+
+
+def _int_conf(key: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(conf_value(key) or default)))
+    except ValueError:
+        return default
+
+
+def run_dir() -> str:
+    return (os.environ.get("OPENBEAST_RUN_DIR") or "").strip() or os.path.join(
+        REPO_DIR, ".run")
+
+
+def den_dir() -> str:
+    return (os.environ.get("OPENBEAST_DEN_DIR") or "").strip() or os.path.join(
+        run_dir(), "den")
+
+
+def secure_dir(path: str) -> str:
+    """Create `path` 0700 (parents as needed) and prove it is ours.
+
+    Refuses a symlink, a non-directory, or a directory another user owns: the
+    tmux socket inside it is the den's whole authority on this host."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise DenError(f"{path} is not a plain directory")
+    if st.st_uid != os.geteuid():
+        raise DenError(f"{path} is owned by uid {st.st_uid}, not this account")
+    if stat.S_IMODE(st.st_mode) != 0o700:
+        os.chmod(path, 0o700)
+    return path
+
+
+def socket_path(ddir: str) -> str:
+    """The tmux socket for den dir `ddir`.
+
+    `<ddir>/tmux.sock`, unless that path is too long for a unix socket
+    (macOS: 104 bytes). Then a 0700 directory of our own under /tmp, named
+    by a hash of `ddir`, holds it, and `<ddir>/socket-path` records where."""
+    sock = os.path.join(ddir, "tmux.sock")
+    if len(os.fsencode(sock)) <= MAX_SOCKET_PATH:
+        return sock
+    tag = hashlib.sha256(os.fsencode(os.path.realpath(ddir))).hexdigest()[:12]
+    alt = os.path.join("/tmp", f"openbeast-den-{os.geteuid()}", tag)
+    secure_dir(os.path.dirname(alt))
+    secure_dir(alt)
+    return os.path.join(alt, "tmux.sock")
+
+
+def _clean_path(path: str) -> str:
+    """PATH without the den's own script directory (docs/BEAST_DEN.md §6)."""
+    den_scripts = os.path.dirname(DEN_EXEC)
+    keep = []
+    for p in (path or "").split(os.pathsep):
+        if not p or p.rstrip("/") == den_scripts or p.rstrip("/").endswith("/scripts/den"):
+            continue
+        keep.append(p)
+    return os.pathsep.join(keep) or "/usr/bin:/bin"
+
+
+#: The only variables the tmux server is started with. Its global
+#: environment is what every terminal inherits, so nothing secret goes in.
+_SERVER_ENV_KEEP = ("HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL",
+                    "LC_CTYPE", "TMPDIR", "TZ")
+
+
+def server_env() -> dict:
+    env = {k: os.environ[k] for k in _SERVER_ENV_KEEP if os.environ.get(k)}
+    env["PATH"] = _clean_path(os.environ.get("PATH", ""))
+    return env
+
+
+def find_tmux() -> str:
+    """An absolute tmux >= 3.2, or DenError. `OPENBEAST_DEN_TMUX` wins."""
+    cands = []
+    forced = (os.environ.get("OPENBEAST_DEN_TMUX") or "").strip()
+    if forced:
+        cands.append(forced)
+    else:
+        w = shutil.which("tmux")
+        if w:
+            cands.append(w)
+        cands += ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux",
+                  os.path.expanduser("~/.local/bin/tmux")]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            ver = tmux_version(c)
+            if ver and ver >= TMUX_MIN_VERSION:
+                return os.path.abspath(c)
+    raise DenError("tmux >= %d.%d not found (set OPENBEAST_DEN_TMUX, or build it "
+                   "from the ark)" % TMUX_MIN_VERSION)
+
+
+def tmux_version(binary: str) -> tuple[int, int] | None:
+    try:
+        out = subprocess.run([binary, "-V"], capture_output=True, text=True,
+                             timeout=5, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"(\d+)\.(\d+)", out or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def _now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# ---------------------------------------------------------------------------
+# The holder interface (docs/BEAST_DEN.md §6)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PaneInfo:
+    """What a holder knows about one terminal's program."""
+    dead: bool
+    exit_status: int | None
+    cols: int
+    rows: int
+    pid: int | None
+
+
+class Holder(abc.ABC):
+    """A backend that holds terminals. Any implementation must pass
+    tests/test_den_holder_conformance.py.
+
+    Contract, beyond the signatures:
+      * a terminal outlives the process that spawned it and every viewer;
+      * `spawn` runs argv with the given cwd and env, never through a shell
+        the den did not choose; the child sees OPENBEAST_DEN_TERMINAL=<tid>
+        and none of the holder's own variables (for tmux: no TMUX);
+      * `events` yields (tid, seq, data) with the raw bytes the program
+        wrote, unparsed. `seq` is the terminal's byte offset of `data`'s
+        first byte. `data is None` marks a gap: bytes were lost, so a
+        consumer repaints from `snapshot` and resets its parsers;
+      * `send` writes exactly the bytes given into the terminal's input;
+      * `epoch` changes whenever the held terminals could have been lost
+        (a new server), and is None while nothing runs.
+    """
+
+    name = "abstract"
+
+    # -- data path ---------------------------------------------------------
+    @abc.abstractmethod
+    def spawn(self, tid: str, argv: list, cwd: str, env: dict | None = None,
+              size: tuple[int, int] = DEFAULT_SIZE) -> None: ...
+
+    @abc.abstractmethod
+    def snapshot(self, tid: str, *, joined: bool = False) -> bytes: ...
+
+    @abc.abstractmethod
+    def send(self, tid: str, data: bytes) -> None: ...
+
+    @abc.abstractmethod
+    def resize(self, tid: str, cols: int, rows: int) -> None: ...
+
+    @abc.abstractmethod
+    def events(self, timeout: float | None = None) -> Iterator[tuple]: ...
+
+    # -- lifecycle ---------------------------------------------------------
+    @abc.abstractmethod
+    def start(self) -> str: ...
+
+    @abc.abstractmethod
+    def epoch(self) -> str | None: ...
+
+    @abc.abstractmethod
+    def terminals(self) -> dict: ...
+
+    @abc.abstractmethod
+    def kill(self, tid: str) -> bool: ...
+
+    def close(self) -> None:
+        """Release viewer-side resources. Never ends a terminal."""
+
+
+def _unescape_control(data: bytes) -> bytes:
+    """tmux control-mode escaping undone: `\\ooo` octal for every byte below
+    0x20 and for the backslash itself; every other byte is literal."""
+    if b"\\" not in data:
+        return data
+    out = bytearray()
+    i, n = 0, len(data)
+    while i < n:
+        b = data[i]
+        oct3 = data[i + 1:i + 4]
+        if b == 0x5C and len(oct3) == 3 and all(0x30 <= c <= 0x37 for c in oct3):
+            out.append(int(oct3, 8) & 0xFF)
+            i += 4
+        else:
+            out.append(b)
+            i += 1
+    return bytes(out)
+
+
+class TmuxHolder(Holder):
+    """The tmux backend: one server on its own socket, one session per
+    terminal, a hub session linking every terminal window, and one
+    read-only control client on the hub for `events`."""
+
+    name = "tmux"
+
+    def __init__(self, ddir: str | None = None, *, tmux: str | None = None,
+                 conf: str | None = None, den_exec: str | None = None,
+                 pause_after: int = 30) -> None:
+        self.dir = ddir or den_dir()
+        self.tmux = tmux or find_tmux()
+        self.conf = conf or TMUX_CONF
+        self.den_exec = den_exec or DEN_EXEC
+        self.pause_after = pause_after
+        self._sock: str | None = None
+        self._ctl: subprocess.Popen | None = None
+        self._ctl_q: queue.Queue = queue.Queue()
+        self._ctl_thread: threading.Thread | None = None
+        self._ctl_lock = threading.Lock()
+        self._panes: dict[str, str] = {}
+        self._panes_at = 0.0
+        self._seq: dict[str, int] = {}
+
+    # -- plumbing ----------------------------------------------------------
+    @property
+    def sock(self) -> str:
+        if self._sock is None:
+            secure_dir(self.dir)
+            self._sock = socket_path(self.dir)
+            if self._sock != os.path.join(self.dir, "tmux.sock"):
+                with contextlib.suppress(OSError):
+                    _atomic_write(os.path.join(self.dir, "socket-path"),
+                                  (self._sock + "\n").encode())
+        return self._sock
+
+    def base_argv(self) -> list:
+        return [self.tmux, "-S", self.sock, "-f", self.conf]
+
+    def _run(self, *args: str, check: bool = True, input: bytes | None = None,
+             cwd: str | None = None) -> subprocess.CompletedProcess:
+        try:
+            cp = subprocess.run(self.base_argv() + list(args), input=input,
+                                capture_output=True, env=server_env(),
+                                cwd=cwd or "/", timeout=_TMUX_TIMEOUT_S,
+                                stdin=None if input is not None else subprocess.DEVNULL)
+        except subprocess.TimeoutExpired as exc:
+            raise DenError(f"tmux {args[0]} timed out") from exc
+        if check and cp.returncode != 0:
+            err = cp.stderr.decode("utf-8", "replace").strip()
+            raise DenError(f"tmux {args[0]} failed: {err or cp.returncode}")
+        return cp
+
+    def _target(self, tid: str) -> str:
+        if not TID_RE.match(tid or ""):
+            raise DenError(f"invalid terminal id: {tid!r}")
+        return f"={tid}"
+
+    # -- lifecycle ---------------------------------------------------------
+    def epoch(self) -> str | None:
+        if not os.path.exists(self.sock):
+            return None
+        cp = self._run("display-message", "-p", "-t", f"={HUB}:",
+                       "#{start_time}", check=False)
+        out = cp.stdout.decode().strip()
+        return out if cp.returncode == 0 and out.isdigit() else None
+
+    def start(self) -> str:
+        """Start the server and its hub session if they are not running.
+        Idempotent and race-safe; returns the epoch."""
+        ep = self.epoch()
+        if ep:
+            return ep
+        cp = self._run("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
+                       "-y", "24", "-c", "/", "--",
+                       "/bin/sh", "-c", "while :; do sleep 86400; done",
+                       check=False)
+        ep = self.epoch()
+        if not ep:
+            err = cp.stderr.decode("utf-8", "replace").strip()
+            raise DenError(f"could not start the den tmux server: {err}")
+        return ep
+
+    def stop_server(self) -> None:
+        """Kill the server and every terminal. Drain only (tests, M4 drain)."""
+        self.close()
+        self._run("kill-server", check=False)
+
+    def terminals(self) -> dict:
+        if self.epoch() is None:
+            return {}
+        cp = self._run("list-panes", "-a", "-F",
+                       "#{session_name}\t#{pane_id}\t#{pane_dead}\t"
+                       "#{pane_dead_status}\t#{window_width}\t#{window_height}\t"
+                       "#{pane_pid}", check=False)
+        out = {}
+        panes = {}
+        for line in cp.stdout.decode("utf-8", "replace").splitlines():
+            parts = line.split("\t")
+            if len(parts) != 7 or not TID_RE.match(parts[0]):
+                continue
+            name, pane, dead, status, w, h, pid = parts
+            panes[pane] = name
+            out[name] = PaneInfo(dead == "1",
+                                 int(status) if status.lstrip("-").isdigit() else None,
+                                 int(w or 0), int(h or 0),
+                                 int(pid) if pid.isdigit() else None)
+        self._panes, self._panes_at = panes, time.monotonic()
+        return out
+
+    def kill(self, tid: str) -> bool:
+        tgt = self._target(tid)
+        cp = self._run("display-message", "-p", "-t", f"{tgt}:", "#{window_id}",
+                       check=False)
+        wid = cp.stdout.decode().strip()
+        if cp.returncode != 0 or not wid.startswith("@"):
+            return False
+        # kill-window removes the window from every session it is linked
+        # to (the hub too); the terminal's own session then has no window
+        # and ends with it.
+        self._run("kill-window", "-t", wid, check=False)
+        self._run("kill-session", "-t", tgt, check=False)
+        return True
+
+    # -- data path ---------------------------------------------------------
+    def spawn(self, tid, argv, cwd, env=None, size=DEFAULT_SIZE):
+        self._target(tid)
+        if not argv or not all(isinstance(a, str) and a for a in argv):
+            raise DenError("empty argv")
+        cols, rows = (max(10, min(1000, int(size[0]))), max(5, min(500, int(size[1]))))
+        self.start()
+        extra = []
+        for k, v in (env or {}).items():
+            if not re.match(r"[A-Z_][A-Z0-9_]*\Z", k) or k.startswith(("TMUX", "OPENBEAST_")):
+                raise DenError(f"refused env name: {k!r}")
+            extra += ["-e", f"{k}={v}"]
+        # Three or more arguments: tmux execs them directly, no shell.
+        cmd = [self.den_exec, tid, "--"] + list(argv)
+        cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
+                       "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
+                       *extra, "--", *cmd)
+        try:
+            wid = cp.stdout.decode().strip()
+            if not wid.startswith("@"):
+                raise DenError("tmux did not report the new window")
+            self._run("link-window", "-d", "-s", wid, "-t", f"={HUB}:")
+        except DenError:
+            # The session exists but the registry will not get its entry
+            # (new() does not save on an error): end it, or it would run
+            # outside the registry, uncounted and unkillable by den.sh.
+            self._run("kill-session", "-t", f"={tid}", check=False)
+            raise
+        self._panes_at = 0.0
+
+    def snapshot(self, tid, *, joined=False):
+        tgt = self._target(tid)
+        flags = ["-J"] if joined else ["-e", "-N"]
+        return self._run("capture-pane", "-p", *flags, "-S", "-", "-t", f"{tgt}:").stdout
+
+    def send(self, tid, data):
+        """Write `data` into the terminal's input, byte for byte.
+
+        Through a private paste buffer with `paste-buffer -S -r`, which
+        writes straight to the pane: no vis(3) escaping, no LF->CR, no copy
+        mode in the way. `send-keys` is not used: tmux refuses it whenever
+        the client it picks as "current" is read-only (the den's own hub
+        viewer, or any `attach -r`)."""
+        tgt = self._target(tid)
+        if not isinstance(data, (bytes, bytearray)):
+            raise DenError("send takes bytes")
+        if not data:
+            return
+        buf = f"den-{secrets.token_hex(6)}"
+        self._run("load-buffer", "-b", buf, "-", ";",
+                  "paste-buffer", "-d", "-r", "-S", "-b", buf, "-t", f"{tgt}:",
+                  input=bytes(data))
+
+    def resize(self, tid, cols, rows):
+        tgt = self._target(tid)
+        cols, rows = int(cols), int(rows)
+        if not (10 <= cols <= 1000 and 5 <= rows <= 500):
+            raise DenError("size out of range")
+        self._run("resize-window", "-t", f"{tgt}:", "-x", str(cols), "-y", str(rows))
+
+    # -- the control client ------------------------------------------------
+    def _pane_tid(self, pane: str) -> str | None:
+        tid = self._panes.get(pane)
+        if tid is None and time.monotonic() - self._panes_at > 0.2:
+            self.terminals()
+            tid = self._panes.get(pane)
+        return tid
+
+    def _ensure_control(self) -> bool:
+        """Attach the hub viewer. False when no server runs: watching never
+        starts a tmux server (only a spawn does)."""
+        with self._ctl_lock:
+            if self._ctl is not None and self._ctl.poll() is None:
+                return True
+            if self.epoch() is None:
+                return False
+            flags = "read-only,ignore-size"
+            if self.pause_after:
+                flags += f",pause-after={int(self.pause_after)}"
+            self._ctl = subprocess.Popen(
+                self.base_argv() + ["-C", "attach-session", "-t", f"={HUB}", "-f", flags],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, env=server_env(), cwd="/")
+            self._ctl_thread = threading.Thread(target=self._read_control,
+                                                args=(self._ctl,), daemon=True)
+            self._ctl_thread.start()
+            return True
+
+    def _read_control(self, proc: subprocess.Popen) -> None:
+        in_block = False
+        q = self._ctl_q
+        for raw in proc.stdout:
+            line = raw.rstrip(b"\n")
+            if in_block:
+                if line.startswith((b"%end ", b"%error ")):
+                    in_block = False
+                continue
+            if line.startswith(b"%begin "):
+                in_block = True
+                continue
+            if line.startswith(b"%output "):
+                _, pane, rest = (line.split(b" ", 2) + [b""])[:3]
+                self._emit(pane.decode(), _unescape_control(rest))
+            elif line.startswith(b"%extended-output "):
+                head, _, rest = line.partition(b" : ")
+                pane = head.split(b" ")[1].decode()
+                self._emit(pane, _unescape_control(rest))
+            elif line.startswith(b"%pause "):
+                pane = line.split(b" ")[1].decode()
+                tid = self._pane_tid(pane)
+                with contextlib.suppress(OSError, ValueError):
+                    proc.stdin.write(b"refresh-client -A '%s:continue'\n" % pane.encode())
+                    proc.stdin.flush()
+                if tid:
+                    q.put((tid, self._seq.get(tid, 0), None))
+            elif line.startswith((b"%window-add", b"%unlinked-window-add",
+                                  b"%sessions-changed", b"%window-close",
+                                  b"%unlinked-window-close")):
+                self._panes_at = 0.0
+            elif line.startswith(b"%exit"):
+                break
+        # Tagged with the process it came from: a stale end-of-stream must
+        # never clear the handle of a control client started after it.
+        q.put(("__eof__", proc))
+
+    def _emit(self, pane: str, data: bytes) -> None:
+        tid = self._pane_tid(pane)
+        if tid is None or not data:
+            return
+        seq = self._seq.get(tid, 0)
+        self._seq[tid] = seq + len(data)
+        self._ctl_q.put((tid, seq, data))
+
+    def events(self, timeout=None):
+        """Yield (tid, seq, data) until `timeout` seconds pass with nothing
+        new (None: forever) or the server goes away. With no server
+        running it waits `timeout` and yields nothing."""
+        if not self._ensure_control():
+            if timeout:
+                time.sleep(timeout)
+            return
+        while True:
+            try:
+                item = self._ctl_q.get(timeout=timeout)
+            except queue.Empty:
+                return
+            if isinstance(item, tuple) and len(item) == 2 and item[0] == "__eof__":
+                with self._ctl_lock:
+                    if self._ctl is item[1]:
+                        self._ctl = None
+                        return
+                continue                 # an older client's end: skip it
+            yield item
+
+    def close(self) -> None:
+        with self._ctl_lock:
+            proc, self._ctl = self._ctl, None
+        with contextlib.suppress(queue.Empty):
+            while True:
+                self._ctl_q.get_nowait()
+        if proc is not None and proc.poll() is None:
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.close()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+
+
+# ---------------------------------------------------------------------------
+# The registry (.run/den/terms.json)
+# ---------------------------------------------------------------------------
+
+
+def _atomic_write(path: str, data: bytes) -> None:
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+class Registry:
+    """The den's own list of terminals. It is NOT the session ledger
+    (.run/sessions): den ids never appear in beast-chat's ledger routes.
+
+    Every write is a read-modify-write under an exclusive flock and lands
+    atomically at 0600. A corrupt file is moved aside, never raised."""
+
+    def __init__(self, ddir: str | None = None) -> None:
+        self.dir = ddir or den_dir()
+        self.path = os.path.join(self.dir, "terms.json")
+        self.lock_path = os.path.join(self.dir, ".terms.lock")
+
+    def _load(self) -> list:
+        try:
+            with open(self.path, "rb") as fh:
+                doc = json.loads(fh.read().decode("utf-8"))
+            terms = doc.get("terms") if isinstance(doc, dict) else None
+            if not isinstance(terms, list):
+                raise ValueError("no terms list")
+            return [t for t in terms if isinstance(t, dict)
+                    and TID_RE.match(str(t.get("tid", "")))]
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            with contextlib.suppress(OSError):
+                os.replace(self.path, f"{self.path}.corrupt-{int(time.time())}")
+            return []
+
+    @contextlib.contextmanager
+    def edit(self):
+        """Yield the terms list under the lock; it is saved on clean exit."""
+        secure_dir(self.dir)
+        fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            terms = self._load()
+            yield terms
+            _atomic_write(self.path, json.dumps(
+                {"version": 1, "terms": terms}, indent=1, sort_keys=True).encode())
+        finally:
+            os.close(fd)
+
+    def all(self) -> list:
+        secure_dir(self.dir)
+        fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            return self._load()
+        finally:
+            os.close(fd)
+
+    def get(self, tid: str) -> dict | None:
+        for t in self.all():
+            if t.get("tid") == tid:
+                return t
+        return None
+
+    @staticmethod
+    def new_tid(epoch: str, taken) -> str:
+        if not str(epoch).isdigit():
+            raise DenError("holder epoch is not numeric")
+        taken = set(taken)
+        while True:
+            tid = f"d-{epoch}-{secrets.token_hex(4)}"
+            if tid not in taken:
+                return tid
+
+
+def reconcile_terms(terms: list, epoch: str | None, panes: dict,
+                    now: str | None = None) -> list:
+    """Bring `live` entries in line with what the holder holds, in place.
+
+    Returns the tids that became `lost`: a live entry whose epoch is not the
+    running server's (the host rebooted, or the server died) can never come
+    back. An entry of the running epoch whose pane ended (or vanished) is
+    `exited`. Nothing is respawned. Old ended entries are pruned."""
+    now = now or _now_iso()
+    lost = []
+    for t in terms:
+        if t.get("state") != "live":
+            continue
+        if epoch is None or str(t.get("epoch")) != str(epoch):
+            t.update(state="lost", ended=now)
+            lost.append(t["tid"])
+            continue
+        info = panes.get(t["tid"])
+        if info is None:
+            t.update(state="exited", ended=now, exit_status=None)
+        elif info.dead:
+            t.update(state="exited", ended=now, exit_status=info.exit_status)
+    ended = [t for t in terms if t.get("state") != "live"]
+    if len(ended) > KEEP_ENDED:
+        ended.sort(key=lambda t: str(t.get("ended") or t.get("created") or ""))
+        drop = {id(t) for t in ended[:len(ended) - KEEP_ENDED]}
+        terms[:] = [t for t in terms if id(t) not in drop]
+    return lost
+
+
+# ---------------------------------------------------------------------------
+# Recipes (resolved on the host; the client never sends argv)
+# ---------------------------------------------------------------------------
+
+
+def _under(path: str, root: str) -> bool:
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:
+        return False
+
+
+def _is_eval_entry(arg: str) -> bool:
+    norm = os.path.normpath(str(arg)).replace(os.sep, "/")
+    return any(norm == e or norm.endswith("/" + e) for e in EVAL_ENTRY_POINTS)
+
+
+def work_roots() -> list:
+    raw = conf_value("DEN_WORK_ROOTS") or os.path.expanduser("~")
+    out = []
+    for r in raw.split(":"):
+        r = r.strip()
+        if r:
+            out.append(os.path.realpath(os.path.expanduser(r)))
+    return out
+
+
+def _work_cwd(cwd: str | None) -> str:
+    roots = work_roots()
+    if not roots:
+        raise DenError("DEN_WORK_ROOTS is empty")
+    path = os.path.realpath(os.path.expanduser(cwd)) if cwd else roots[0]
+    if not os.path.isdir(path):
+        raise DenError(f"not a directory: {cwd}")
+    if not any(_under(path, r) for r in roots):
+        raise DenError("cwd is outside DEN_WORK_ROOTS")
+    live = os.path.realpath(REPO_DIR)
+    if _under(path, live):
+        raise DenError("cwd is inside the live checkout; work in a clone")
+    return path
+
+
+def _ledger():
+    import sessions          # agents/sessions.py, the beast-chat ledger
+    return sessions
+
+
+def _regular_file(path: str) -> bool:
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _tail() -> str:
+    t = shutil.which("tail") or "/usr/bin/tail"
+    return os.path.abspath(t)
+
+
+def _log_roots() -> list:
+    sess = _ledger()
+    roots = [sess.SESSIONS_DIR, os.path.join(_HERE, "logs")]
+    extra = (os.environ.get("OPENBEAST_CHAT_LOG_DIR") or "").strip()
+    if extra:
+        roots.append(extra)
+    return [os.path.realpath(r) for r in roots]
+
+
+def cli_recipes() -> dict:
+    """The `cli` allowlist from <run>/den-recipes.json. The file must be a
+    0600-or-stricter regular file of ours; anything else is ignored."""
+    path = os.path.join(run_dir(), "den-recipes.json")
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return {}
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() \
+            or stat.S_IMODE(st.st_mode) & 0o077:
+        raise DenError("den-recipes.json must be a 0600 file owned by this account")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise DenError(f"den-recipes.json is unreadable: {exc}") from exc
+    cli = doc.get("cli") if isinstance(doc, dict) else None
+    return cli if isinstance(cli, dict) else {}
+
+
+def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None,
+                  title: str | None = None) -> dict:
+    """Resolve a recipe into the exact terminal the den would start.
+
+    The plan's sha256 covers everything that decides what runs; a caller
+    that showed the plan to the operator passes it back as confirm_sha256."""
+    if recipe not in RECIPES:
+        raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(RECIPES)})")
+    read_only = False
+    is_eval = False
+    if recipe == "shell":
+        if arg:
+            raise DenError("shell takes no argument")
+        sh = pwd.getpwuid(os.geteuid()).pw_shell or "/bin/sh"
+        if not os.path.isabs(sh) or not os.access(sh, os.X_OK):
+            sh = "/bin/sh"
+        argv = [sh, "-l"]
+        cwd = _work_cwd(cwd)
+    elif recipe == "opencode":
+        if arg:
+            raise DenError("opencode takes no argument")
+        exe = shutil.which("opencode")
+        if not exe:
+            raise DenError("opencode is not installed on this host")
+        argv = [os.path.abspath(exe)]
+        cwd = _work_cwd(cwd)
+    elif recipe in ("watch-job", "watch-session"):
+        sess = _ledger()
+        try:
+            sess._safe_id(arg or "")
+        except ValueError as exc:
+            raise DenError(f"{recipe} needs a ledger id") from exc
+        rec = sess.get(arg)
+        want = "job" if recipe == "watch-job" else "agent"
+        if rec is None or rec.get("kind") != want:
+            raise DenError(f"no {want} session {arg!r}")
+        if recipe == "watch-job":
+            path = os.path.realpath(os.path.join(sess.SESSIONS_DIR, f"{arg}.log"))
+            roots = [os.path.realpath(sess.SESSIONS_DIR)]
+        else:
+            path = os.path.realpath(str(rec.get("transcript") or ""))
+            roots = _log_roots()
+        if not any(_under(path, r) for r in roots) or not _regular_file(path):
+            raise DenError(f"{recipe}: the log is missing or outside the allowed roots")
+        argv = [_tail(), "-n", "+1", "-F", path]
+        cwd = os.path.dirname(path)
+        read_only = True
+        is_eval = any(e in json.dumps(rec) for e in EVAL_ENTRY_POINTS) or \
+            bool((rec.get("meta") or {}).get("eval"))
+    else:  # cli
+        name = arg or ""
+        if not re.match(r"[a-z0-9][a-z0-9_-]{0,31}\Z", name):
+            raise DenError("cli needs an allowlisted name")
+        entry = cli_recipes().get(name)
+        if not isinstance(entry, dict) or not isinstance(entry.get("argv"), list) \
+                or not entry["argv"] or len(entry["argv"]) > 32 \
+                or not all(isinstance(a, str) and a and "\x00" not in a
+                           for a in entry["argv"]):
+            raise DenError(f"cli recipe {name!r} is not in den-recipes.json")
+        exe = shutil.which(entry["argv"][0])
+        if not exe:
+            raise DenError(f"cli recipe {name!r}: {entry['argv'][0]} is not installed")
+        argv = [os.path.abspath(exe)] + list(entry["argv"][1:])
+        read_only = bool(entry.get("read_only"))
+        cwd = _work_cwd(cwd)
+    if any(_is_eval_entry(a) for a in argv):
+        raise DenError("eval entry points never run in a den terminal; use scripts/job.sh")
+    title = _plain_title(title) or f"{recipe} {arg or os.path.basename(cwd) or cwd}"
+    body = {"recipe": recipe, "arg": arg or None, "argv": argv, "cwd": cwd,
+            "read_only": read_only, "eval": is_eval}
+    sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    return dict(body, title=title, sha256=sha)
+
+
+def _plain_title(t: str | None) -> str:
+    t = "".join(c for c in str(t or "") if c.isprintable())
+    return t.strip()[:80]
+
+
+# ---------------------------------------------------------------------------
+# The den: registry + recipes + holder + status
+# ---------------------------------------------------------------------------
+
+
+class Den:
+    def __init__(self, holder: Holder | None = None, ddir: str | None = None) -> None:
+        self.dir = ddir or den_dir()
+        self.holder = holder or TmuxHolder(self.dir)
+        self.registry = Registry(self.dir)
+
+    def reconcile(self) -> list:
+        """Mark lost/exited entries; return the tids newly lost.
+
+        The holder is read UNDER the registry lock. new() holds that lock
+        across spawn and append, so a snapshot taken inside it always
+        includes a terminal just made; one taken before it could miss the
+        pane and mark a running terminal `exited`."""
+        with self.registry.edit() as terms:
+            epoch = self.holder.epoch()
+            panes = self.holder.terminals() if epoch else {}
+            return reconcile_terms(terms, epoch, panes)
+
+    def list(self) -> list:
+        self.reconcile()
+        return sorted(self.registry.all(), key=lambda t: str(t.get("created") or ""))
+
+    def new(self, recipe: str, arg: str | None = None, *, cwd: str | None = None,
+            title: str | None = None, started_by: str = "cli",
+            confirm_sha256: str | None = None,
+            size: tuple[int, int] = DEFAULT_SIZE) -> dict:
+        plan = plan_terminal(recipe, arg, cwd=cwd, title=title)
+        if confirm_sha256 is not None and confirm_sha256 != plan["sha256"]:
+            raise DenError("the plan changed since it was shown; review it again")
+        self.reconcile()
+        limit = _int_conf("DEN_MAX_TERMINALS", DEFAULT_MAX_TERMINALS, 1, 64)
+        epoch = self.holder.start()
+        with self.registry.edit() as terms:
+            live = [t for t in terms if t.get("state") == "live"]
+            if len(live) >= limit:
+                raise DenError(f"{len(live)} den terminals are live (DEN_MAX_TERMINALS={limit})")
+            tid = Registry.new_tid(epoch, (t["tid"] for t in terms))
+            self.holder.spawn(tid, plan["argv"], plan["cwd"], None, size)
+            entry = {
+                "tid": tid, "recipe": plan["recipe"], "arg": plan["arg"],
+                "title": plan["title"], "cwd": plan["cwd"], "argv": plan["argv"],
+                "host": _plain_title(conf_value("DEN_HOST_ROLE") or "local")[:32],
+                "started_by": _plain_title(started_by)[:64] or "cli",
+                "created": _now_iso(), "state": "live", "eval": plan["eval"],
+                "read_only": plan["read_only"], "lease": None, "epoch": epoch,
+                "holder": self.holder.name, "exit_status": None, "ended": None,
+                "sha256": plan["sha256"],
+            }
+            terms.append(entry)
+        return entry
+
+    def _live(self, tid: str, *, exited_ok: bool = False) -> dict:
+        """The registry entry of a terminal the holder still holds.
+
+        `exited_ok`: also one whose program ended but whose window tmux
+        keeps (remain-on-exit), so its last screen stays readable."""
+        if not TID_RE.match(tid or ""):
+            raise DenError(f"invalid terminal id: {tid!r}")
+        self.reconcile()
+        t = self.registry.get(tid)
+        if t is None:
+            raise DenError(f"no den terminal {tid}")
+        state = t.get("state")
+        held = str(t.get("epoch")) == str(self.holder.epoch()) and \
+            tid in self.holder.terminals()
+        if state == "live" or (exited_ok and state == "exited" and held):
+            return t
+        raise DenError(f"den terminal {tid} is {state}")
+
+    def kill(self, tid: str) -> dict:
+        if not TID_RE.match(tid or ""):
+            raise DenError(f"invalid terminal id: {tid!r}")
+        t = self.registry.get(tid)
+        if t is None:
+            raise DenError(f"no den terminal {tid}")
+        if t.get("state") in ("live", "exited") and \
+                str(t.get("epoch")) == str(self.holder.epoch()):
+            # An exited program's window is still held (remain-on-exit);
+            # kill is what releases it and its scrollback.
+            self.holder.kill(tid)
+        with self.registry.edit() as terms:
+            for e in terms:
+                if e["tid"] == tid and e.get("state") == "live":
+                    e.update(state="exited", ended=_now_iso(), killed=True)
+                    t = e
+        return t
+
+    def send_input(self, tid: str, data: bytes) -> None:
+        """Operator input. Refused for read-only (watch-*) and eval-flagged
+        terminals for their whole life."""
+        t = self._live(tid)
+        if t.get("read_only") or t.get("eval"):
+            raise DenError(f"den terminal {tid} takes no input")
+        self.holder.send(tid, data)
+
+    def attach_argv(self, tid: str, *, read_only: bool) -> list:
+        t = self._live(tid, exited_ok=True)
+        if not isinstance(self.holder, TmuxHolder):
+            raise DenError("attach needs the tmux holder")
+        argv = self.holder.base_argv() + ["attach-session", "-t", f"={tid}"]
+        if read_only or t.get("read_only") or t.get("eval") or t.get("state") != "live":
+            # -r is read-only AND ignore-size: an observer never resizes.
+            argv += ["-r", "-f", "read-only,ignore-size"]
+        return argv
+
+    @contextlib.contextmanager
+    def _watch_lock(self):
+        """True for the one watcher on this host that may answer probes."""
+        secure_dir(self.dir)
+        fd = os.open(os.path.join(self.dir, ".watch.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                yield True
+            except OSError:
+                yield False
+        finally:
+            os.close(fd)
+
+    def watch(self, tids=None, *, duration: float | None = None,
+              poll: float = 1.0, answer_probes: bool = True) -> Iterator[dict]:
+        """Yield status changes for live terminals (all, or `tids`).
+
+        Each item is a dict: {"tid", "event": "state", "state", "prev",
+        "kind"} or {"tid", "event": "attention", "source"}. Report text never
+        leaves this loop. While it runs, and only if it holds the host's
+        watch lock, the den answers OSC 7501 probes with PROBE_REPLY."""
+        want = set(tids or [])
+        parsers: dict = {}
+        models: dict = {}
+        last: dict = {}
+        bucket: dict = {}
+        # Terminals that may take input: live, not read-only, not eval. A
+        # probe in any other one is never answered (input to those is
+        # refused for their whole life, the den's own replies included).
+        writable: set = set()
+        deadline = None if duration is None else time.monotonic() + duration
+        with self._watch_lock() as owner:
+            answer = answer_probes and owner
+            next_poll = 0.0
+            while True:
+                now = time.monotonic()
+                if deadline is not None and now >= deadline:
+                    return
+                if now >= next_poll:
+                    next_poll = now + poll
+                    self.reconcile()
+                    writable.clear()
+                    for t in self.registry.all():
+                        tid = t["tid"]
+                        if want and tid not in want:
+                            continue
+                        if (t.get("state") == "live" and not t.get("read_only")
+                                and not t.get("eval")):
+                            writable.add(tid)
+                        m = models.setdefault(tid, den_status.StatusModel())
+                        parsers.setdefault(tid, den_status.StatusParser())
+                        if t.get("state") != "live" and not m.is_exited:
+                            m.exited(t.get("exit_status"))
+                        if last.get(tid) != m.state:
+                            yield {"tid": tid, "event": "state", "state": m.state,
+                                   "prev": last.get(tid), "kind": m.kind}
+                            last[tid] = m.state
+                wait = min(poll, max(0.05, (deadline - now) if deadline else poll))
+                for tid, _seq, data in self.holder.events(timeout=wait):
+                    if (want and tid not in want) or tid not in models:
+                        continue
+                    if data is None:
+                        parsers[tid].reset()
+                        continue
+                    m = models[tid]
+                    for ev in parsers[tid].feed(data):
+                        if isinstance(ev, den_status.Probe):
+                            if answer and tid in writable and \
+                                    self._probe_ok(bucket, tid):
+                                with contextlib.suppress(DenError):
+                                    self.holder.send(tid, den_status.PROBE_REPLY)
+                            continue
+                        m.apply(ev)
+                        if isinstance(ev, den_status.Attention):
+                            yield {"tid": tid, "event": "attention", "source": ev.source}
+                    if last.get(tid) != m.state:
+                        yield {"tid": tid, "event": "state", "state": m.state,
+                               "prev": last.get(tid), "kind": m.kind}
+                        last[tid] = m.state
+                    if time.monotonic() >= next_poll or (
+                            deadline is not None and time.monotonic() >= deadline):
+                        break
+
+    @staticmethod
+    def _probe_ok(bucket: dict, tid: str) -> bool:
+        now = time.monotonic()
+        tokens, at = bucket.get(tid, (float(PROBE_BURST), now))
+        tokens = min(float(PROBE_BURST), tokens + (now - at) / PROBE_EVERY_S)
+        if tokens < 1:
+            bucket[tid] = (tokens, now)
+            return False
+        bucket[tid] = (tokens - 1, now)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# CLI (scripts/den.sh is the entry point)
+# ---------------------------------------------------------------------------
+
+
+def _age(created: str) -> str:
+    try:
+        then = datetime.datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        return "?"
+    s = int((datetime.datetime.now(datetime.timezone.utc) - then).total_seconds())
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n:
+            return f"{s // n}{unit}"
+    return f"{max(s, 0)}s"
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="den.sh", description=(
+        "beast-den: persistent terminals held by tmux (local CLI). "
+        "Off unless BEAST_DEN=true."))
+    sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new", help="start a terminal from a recipe")
+    n.add_argument("recipe", choices=RECIPES)
+    n.add_argument("arg", nargs="?", help="ledger id (watch-*) or cli name")
+    n.add_argument("--cwd")
+    n.add_argument("--title")
+    n.add_argument("--dry-run", action="store_true", help="print the plan only")
+    n.add_argument("--confirm", metavar="SHA256", help="start only this exact plan")
+    n.add_argument("--json", action="store_true")
+    ls = sub.add_parser("ls", help="list terminals")
+    ls.add_argument("--json", action="store_true")
+    ls.add_argument("--all", action="store_true", help="include ended terminals")
+    a = sub.add_parser("attach", help="attach this terminal to a den terminal")
+    a.add_argument("-r", "--read-only", action="store_true",
+                   help="observe only: no input, never resizes")
+    a.add_argument("tid")
+    k = sub.add_parser("kill", help="end a terminal")
+    k.add_argument("tid")
+    w = sub.add_parser("watch", help="print status changes as they happen")
+    w.add_argument("tids", nargs="*")
+    w.add_argument("--for", dest="duration", type=float, metavar="SECONDS")
+    w.add_argument("--json", action="store_true")
+    sub.add_parser("socket", help="print the den tmux socket path")
+    return p
+
+
+def main(argv=None) -> int:
+    args = _parser().parse_args(argv)
+    if not enabled():
+        print("beast-den is off (BEAST_DEN=false). Set BEAST_DEN=true in "
+              "openbeast.conf to use it.", file=sys.stderr)
+        return 3
+    if os.geteuid() == 0:
+        print("den.sh: refusing to run as root; the den runs as the operator.",
+              file=sys.stderr)
+        return 2
+    if os.environ.get("OPENBEAST_DEN_TERMINAL"):
+        print("den.sh: refusing to run inside a den terminal.", file=sys.stderr)
+        return 2
+    try:
+        if args.cmd == "socket":
+            print(TmuxHolder(den_dir()).sock)
+            return 0
+        den = Den()
+        if args.cmd == "new":
+            if args.dry_run:
+                plan = plan_terminal(args.recipe, args.arg, cwd=args.cwd, title=args.title)
+                if args.json:
+                    print(json.dumps(plan, indent=1))
+                else:
+                    print(f"recipe   {plan['recipe']} {plan['arg'] or ''}".rstrip())
+                    print(f"argv     {' '.join(plan['argv'])}")
+                    print(f"cwd      {plan['cwd']}")
+                    print(f"input    {'refused' if plan['read_only'] or plan['eval'] else 'allowed'}")
+                    print(f"sha256   {plan['sha256']}")
+                return 0
+            t = den.new(args.recipe, args.arg, cwd=args.cwd, title=args.title,
+                        confirm_sha256=args.confirm)
+            print(json.dumps(t) if args.json else t["tid"])
+            return 0
+        if args.cmd == "ls":
+            terms = [t for t in den.list() if args.all or t.get("state") == "live"]
+            if args.json:
+                print(json.dumps(terms, indent=1))
+                return 0
+            if not terms:
+                print("no den terminals")
+                return 0
+            print(f"{'TID':<24} {'STATE':<7} {'RECIPE':<13} {'AGE':>5}  TITLE")
+            for t in terms:
+                print(f"{t['tid']:<24} {t.get('state', '?'):<7} "
+                      f"{t.get('recipe', '?'):<13} {_age(t.get('created')):>5}  "
+                      f"{t.get('title', '')}")
+            return 0
+        if args.cmd == "attach":
+            argv = den.attach_argv(args.tid, read_only=args.read_only)
+            env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
+            os.execve(argv[0], argv, env)
+        if args.cmd == "kill":
+            t = den.kill(args.tid)
+            print(f"{t['tid']} {t.get('state')}")
+            return 0
+        if args.cmd == "watch":
+            try:
+                for ev in den.watch(args.tids, duration=args.duration):
+                    if args.json:
+                        print(json.dumps(ev), flush=True)
+                    elif ev["event"] == "state":
+                        kind = f" ({ev['kind']})" if ev.get("kind") else ""
+                        print(f"{ev['tid']} {ev['state']}{kind}", flush=True)
+                    else:
+                        print(f"{ev['tid']} attention {ev['source']}", flush=True)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                den.holder.close()
+            return 0
+    except DenError as exc:
+        print(f"den.sh: {exc}", file=sys.stderr)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
