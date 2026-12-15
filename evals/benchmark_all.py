@@ -213,8 +213,9 @@ BENCH_EXCLUDED = {
     "scripts/serve-qwen38-flash-next-unc-iq4xs-moecache.sh":
         "the same Flash-Next weights with llama.cpp v1.0.0's MoE expert cache "
         "(target 55-70 tok/s), written 2026-11-15 while the rig was offline. "
-        "Its tok/s acceptance check comes first (docs/WEIGHT_STREAMING.md); "
-        "the v4/v5 SCORE row is a docs/TODO.md PERFORMANCE MATRIX item, "
+        "Its tok/s acceptance check passed on 2026-11-17 (76.84 >= 55, "
+        "docs/WEIGHT_STREAMING.md); only the v4/v5 SCORE row is outstanding, "
+        "a docs/TODO.md PERFORMANCE MATRIX item, "
         "registered here once Max schedules the GPU time.",
     "scripts/serve-qwen38-27b-vision-q5.sh":
         "same weights as qwen38-27b-q5, differing only by --mmproj; our eval "
@@ -669,7 +670,10 @@ def benchmark_model(model: dict, task_filter: list[str] | None,
                 use_cache=True,
                 cache_only=True,
                 suite=suite,
-                reasoning_budget=reasoning_budget,
+                # A remote entry declares its budget (the live path passes
+                # it): the replay must look up that era, not the uncapped one.
+                reasoning_budget=(reasoning_budget if reasoning_budget is not None
+                                  else model.get("reasoning_budget")),
             )
         except Exception as e:
             return {"slug": model["slug"], "name": model["name"],

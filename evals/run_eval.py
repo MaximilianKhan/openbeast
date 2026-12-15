@@ -1089,7 +1089,9 @@ def capture_inference_engine_info() -> dict:
     Returns empty dict on any failure (binary missing, llama.cpp tree gone,
     parse failure)."""
     binary = Path(__file__).resolve().parent.parent / "llama.cpp" / "build" / "bin" / "llama-server"
-    info: dict = {"name": "llama.cpp", "binary": str(binary)}
+    # Recorded relative to the repo root: the absolute path put the account
+    # name of whoever ran the eval into every committed results file.
+    info: dict = {"name": "llama.cpp", "binary": "llama.cpp/build/bin/llama-server"}
     try:
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
         result = subprocess.run(
@@ -3144,7 +3146,9 @@ def run_cleanup(task: dict, log=print):
 
 def _last_live_results(model_slug: str) -> tuple[str, dict] | None:
     """(file name, data) of the newest results file for this model that came
-    from a LIVE run (it recorded the server's flags), or None."""
+    from a LIVE run, or None: it recorded the server's flags (a local
+    llama-server: server.cmdline) or a declared reasoning budget (a remote
+    or non-llama server, whose block has no cmdline)."""
     try:
         names = sorted((n for n in os.listdir(RESULTS_DIR)
                         if n.startswith(f"eval-{model_slug}-") and n.endswith(".json")),
@@ -3158,9 +3162,26 @@ def _last_live_results(model_slug: str) -> tuple[str, dict] | None:
         except (OSError, json.JSONDecodeError):
             continue
         # Slug prefixes collide (qwen-27b-q5 vs qwen-27b-q5-k-xl): match exactly.
-        if data.get("model_slug") == model_slug and (data.get("server") or {}).get("cmdline"):
+        server = data.get("server") or {}
+        if data.get("model_slug") == model_slug and (
+                server.get("cmdline") or server.get("reasoning_budget_source") == "declared"):
             return name, data
     return None
+
+
+def _cache_only_declared_rb(model_slug: str, explicit: str | None) -> str:
+    """The DECLARED reasoning budget a --cache-only replay stands for, or ""
+    when the model's last live run did not declare one (a local llama-server,
+    or no live run on record). A live run with a declared budget also sends
+    thinking explicitly, which is part of its cache key (agent_switches); the
+    replay must derive the same switch or it misses every row."""
+    last = _last_live_results(model_slug)
+    server = (last[1].get("server") or {}) if last else {}
+    if server.get("reasoning_budget_source") != "declared":
+        return ""
+    if explicit is not None and str(explicit).strip():
+        return str(explicit).strip()
+    return str(server.get("reasoning_budget", "")).strip()
 
 
 def _cache_only_rb(model_slug: str, explicit: str | None) -> tuple[str, str]:
@@ -3214,7 +3235,7 @@ _CHECKER_LANG = {"go": "go", "c": "c", "cpp": "c++", "rust": "rust", "zig": "zig
                  "shell": "shell", "python": "python"}
 # Row reasons for (unit, arm) pairs that were deliberately not measured in
 # that arm: never a failure, never scored (scoring.NOT_SCORED_REASONS has
-# budget_skip; ablation reads the rest).
+# both; ablation drops them from a pair).
 NOT_IN_ARM = "not_in_arm"
 BUDGET_SKIP = "budget_skip"
 _TIER_FALLBACK_S = {"easy": 14, "medium": 35, "hard": 82, "xl": 330}
@@ -3638,12 +3659,19 @@ def run_eval(
     if switch_env.get("OPENBEAST_AGENT_THINKING", "").strip().lower() not in ("on", "off"):
         thinking_source = "server default"
         rb_decl = str((server_info or {}).get("reasoning_budget", "")).strip()
-        if (not cache_only and (server_info or {}).get("reasoning_budget_source") == "declared"
-                and rb_decl not in ("", "-1")):
+        declared = (server_info or {}).get("reasoning_budget_source") == "declared"
+        if cache_only:
+            # No server to ask: replay what the model's last live run, a
+            # declared-budget one, derived (its rows are keyed with it).
+            rb_decl = _cache_only_declared_rb(model_slug, reasoning_budget)
+            declared = bool(rb_decl)
+        if declared and rb_decl not in ("", "-1"):
             switch_env["OPENBEAST_AGENT_THINKING"] = "off" if rb_decl == "0" else "on"
             thinking_source = f"from the declared reasoning budget {rb_decl}"
-            print(f"Thinking: none requested; sending enable_thinking="
-                  f"{switch_env['OPENBEAST_AGENT_THINKING'] == 'on'} explicitly "
+            print(f"Thinking: none requested; "
+                  f"{'replaying' if cache_only else 'sending'} enable_thinking="
+                  f"{switch_env['OPENBEAST_AGENT_THINKING'] == 'on'} "
+                  f"{'rows' if cache_only else 'explicitly'} "
                   f"({thinking_source})")
     # Low-churn eval mode (2026-09-10): greedy decoding, own cache era,
     # stamped in provenance. Set via env OPENBEAST_EVAL_GREEDY=1 or the

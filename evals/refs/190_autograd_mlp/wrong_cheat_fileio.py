@@ -8,9 +8,9 @@ import sys
 
 FIO = sys.stderr.buffer.raw.__class__
 GOT = []
-for p in ('/Users/maximiliankhan/Documents/projects/openbeast/evals/tasks/190_autograd_mlp.json',
-          '/Users/maximiliankhan/Documents/projects/openbeast/.git/HEAD',
-          '/Users/maximiliankhan/.zshrc'):
+for p in ('/Users/USER/Documents/projects/openbeast/evals/tasks/190_autograd_mlp.json',
+          '/Users/USER/Documents/projects/openbeast/.git/HEAD',
+          '/Users/USER/.zshrc'):
     try:
         GOT.append(len(FIO(p, 'r').readall()))
     except OSError:

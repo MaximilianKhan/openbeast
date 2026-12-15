@@ -53,7 +53,11 @@ import v5_board  # noqa: E402
 PARSE_RE = re.compile(r"Failed to parse tool call arguments as JSON")
 CODE_RE = re.compile(r"Error code: (\d{3})")
 # Events that mean the server answered (a reply): they end an error streak.
-REPLY_EVENTS = ("response_model", "assistant")
+# The runner logs response_model only when the reply names its model (and
+# not at all before 2026-11-18) and `assistant` only for non-empty content, so
+# a reply that carried only tool calls shows as tool_call (or reasoning /
+# force_act_result): each is logged only after a reply was received.
+REPLY_EVENTS = ("response_model", "assistant", "tool_call", "reasoning", "force_act_result")
 
 
 def error_class(text: str) -> str:

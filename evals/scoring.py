@@ -463,7 +463,9 @@ V4_ERA_SUITES = frozenset({"v4", "v3.5", "legacy", "unknown"})
 # Row reasons that are not outcomes at all: the unit was never attempted
 # because the profile's deadline hit first (evals/profile.py --budget-h).
 # Never scored as a failure: dropped from every score, counted separately.
-NOT_SCORED_REASONS = frozenset({"budget_skip"})
+# not_in_arm: the unit is outside the arm this file measured (run_eval
+# NOT_IN_ARM); it is not an outcome either, and is counted on its own.
+NOT_SCORED_REASONS = frozenset({"budget_skip", "not_in_arm"})
 
 
 def expected_units(suite_version: str | None) -> int | None:
@@ -503,7 +505,7 @@ def _suite_version(results: dict) -> str:
 
 def scored_rows(tasks: list[dict]) -> list[dict]:
     """The rows a score is computed over: probe units (role "probe") and
-    never-attempted units (budget_skip) are excluded."""
+    never-attempted units (budget_skip, not_in_arm) are excluded."""
     return [t for t in tasks if t.get("role", "scored") != "probe"
             and t.get("reason") not in NOT_SCORED_REASONS]
 
@@ -527,11 +529,14 @@ def compute_category_balanced(tasks: list[dict], lang_multi_only: bool = True) -
 # Row reasons that record an INFRASTRUCTURE outcome, not a model verdict:
 # the model never ran (cache miss in --cache-only, dead server, broken
 # fixture) or the server / environment failed under it (run_eval's
-# server_error / env_error). A run containing any of them under-reports the
-# model; it is kept for inspection but never seated on the board.
+# server_error / env_error), or the validator ran out of its own time budget
+# (validator_timeout; one that repeats for the key is banked as a plain FAIL
+# with no reason and stays a model verdict). A run containing any of them
+# under-reports the model; it is kept for inspection but never seated on the
+# board.
 INFRA_REASONS = frozenset({"skipped_cache_miss", "server_unhealthy", "setup_failed",
                            "server_error", "env_error", "low_disk", "interpreter_error",
-                           "served_model_changed"})
+                           "served_model_changed", "validator_timeout"})
 # Row reasons that record a MODEL outcome although the row may carry API
 # errors: never infrastructure, always a counted fail. context_overflow: the
 # unit ended because the model's session outgrew the context window (Max's
@@ -567,7 +572,7 @@ def ineligibility_reasons(results: dict) -> list[str]:
     harness = results.get("harness") or {}
     if harness.get("arm") and harness.get("arm") != harness.get("board_arm", "L0"):
         reasons.append(f"arm {harness['arm']}")
-    skipped = sum(1 for t in results.get("tasks", []) if t.get("reason") in NOT_SCORED_REASONS)
+    skipped = sum(1 for t in results.get("tasks", []) if t.get("reason") == "budget_skip")
     if skipped:
         reasons.append(f"budget-skipped units ({skipped})")
     if harness.get("greedy"):
@@ -589,7 +594,7 @@ def ineligibility_reasons(results: dict) -> list[str]:
 
 
 # What a board row must record for its number to be comparable with another
-# row's: (entry key, label). The task set is frozen and CI-guarded; the
+# row's: (entry key, label). The task set is frozen and guarded by the gate; the
 # harness, the engine and the serve regime are not.
 PROVENANCE_FIELDS = (("openbeast_commit", "repo commit"), ("engine_build", "engine build"),
                      ("reasoning_budget", "reasoning budget"), ("jobs", "jobs"))
@@ -730,8 +735,9 @@ def score_run(results: dict) -> dict:
     leaderboard."""
     sv = _suite_version(results)
     all_rows = results.get("tasks", [])
-    # v5: probes and budget-skipped units are not outcomes of the scored
-    # suite. v4-era rows have neither, so this is the identity for them.
+    # v5: probes, budget-skipped units and units outside the file's arm are
+    # not outcomes of the scored suite. v4-era rows have none of them, so
+    # this is the identity for them.
     tasks = scored_rows(all_rows)
     accuracy, breakdown = compute_accuracy(tasks)
     multi_only = not is_v4_era(sv)
@@ -807,7 +813,9 @@ def score_run(results: dict) -> dict:
         **({"arm": (results.get("harness") or {}).get("arm"),
             "probe_units": sum(1 for t in all_rows if t.get("role") == "probe"),
             "budget_skipped": sum(1 for t in all_rows
-                                  if t.get("reason") in NOT_SCORED_REASONS),
+                                  if t.get("reason") == "budget_skip"),
+            "not_in_arm": sum(1 for t in all_rows
+                              if t.get("reason") == "not_in_arm"),
             "capability_category_balanced": compute_category_balanced(tasks),
             "lang_scope": "multi-language bases (k>1)"}
            if multi_only else {}),
@@ -816,7 +824,7 @@ def score_run(results: dict) -> dict:
 
 def rank_key(entry: dict) -> tuple:
     """Sort key for leaderboard (descending). CAPABILITY is PRIMARY (v2:
-    0.7*problem_solving + 0.3*language_breadth). Legacy rows scored before v2
+    0.75*problem_solving + 0.25*language_breadth). Legacy rows scored before v2
     have no `capability`/`problem_solving`; they fall back to `accuracy` (a
     comparable 0-100 scale) so mixed boards still sort sanely. Tie-breakers:
     problem_solving, hard pass count, then speed (higher = better)."""
@@ -837,9 +845,11 @@ def entry_host_id(entry: dict) -> str:
 
 
 def entry_dedup_key(entry: dict) -> tuple:
-    """The (host_id, model_slug) pair used to deduplicate leaderboard entries.
-    Allows the same model to appear once per host."""
-    return (entry_host_id(entry), entry.get("model_slug", "unknown"))
+    """The (host_id, model_slug, suite_version) triple used to deduplicate
+    leaderboard entries. Allows the same model to appear once per host and
+    suite: a v5 row never replaces the same model's frozen v4 row."""
+    return (entry_host_id(entry), entry.get("model_slug", "unknown"),
+            entry.get("suite_version") or "unknown")
 
 
 def load_leaderboard(path: str | None = None) -> list[dict]:
@@ -868,8 +878,10 @@ def is_full_suite(entry: dict) -> bool:
 
 def update_leaderboard(score_entry: dict, path: str = LEADERBOARD_PATH,
                        force: bool = False) -> list[dict]:
-    """Insert or replace the entry for this (host_id, model_slug). Returns sorted list.
-    Multi-host: results from different machines coexist in the same leaderboard.
+    """Insert or replace the entry for this (host_id, model_slug,
+    suite_version). Returns sorted list. Multi-host: results from different
+    machines coexist in the same leaderboard, and so do a model's rows on
+    different suites.
 
     Partial-run guard: a v4 entry that doesn't cover the full 291 effective
     units is REFUSED (aborted/smoke runs would otherwise enter with accuracy
@@ -917,7 +929,7 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
     (evals/SUITE_VERSION) form the main ranked table; entries from older
     suites follow under a clearly labeled legacy section (their task sets
     differ, so their scores are not comparable to current rows). Within each
-    partition, rank_key (accuracy-primary) ordering applies."""
+    partition, rank_key (capability-primary) ordering applies."""
     if not entries:
         return "(leaderboard is empty)"
 
@@ -1227,10 +1239,11 @@ def main():
         return
 
     if args.rebuild:
-        # Best result per (host_id, model_slug) wins — keeps results from
-        # different machines side by side. Preference order: full-suite runs
-        # beat partials regardless of recency (a recent 5-task smoke run must
-        # NOT replace a full 291-task row), then latest timestamp.
+        # Best result per (host_id, model_slug, suite_version) wins — keeps
+        # results from different machines and suites side by side. Preference
+        # order: full-suite runs beat partials regardless of recency (a recent
+        # 5-task smoke run must NOT replace a full 291-task row), then latest
+        # timestamp.
         def _preference(e: dict) -> tuple:
             return (is_full_suite(e), e.get("timestamp") or "")
 
