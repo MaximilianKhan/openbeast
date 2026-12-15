@@ -366,7 +366,7 @@ tailnet policy; D6 which devices get `den` and which `den-read`; D7 iOS
 push through the `ntfy.sh` upstream or not; D8 the eval-arm lock in the
 eval tooling; D9 where T2 follow-ups run; D10 host installs of tmux and the
 first vendored JavaScript; D11 publishing OpenCode 2's service behind the
-den gate. [BEAST_DEN.md §19](../BEAST_DEN.md#19-owner-decisions-still-open)
+den gate. [BEAST_DEN.md §19](../BEAST_DEN.md#19-owner-decisions)
 states each one.
 
 ## 9. What changed between the plan and the build

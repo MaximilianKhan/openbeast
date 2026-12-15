@@ -372,6 +372,20 @@ cd ~/openbeast && ./scripts/den.sh attach -r <tid>      # observe a terminal: no
 cd ~/openbeast && ./scripts/den.sh kill <tid>           # end a terminal and release its scrollback
 cd ~/openbeast && ./scripts/clients.sh enroll <id> --scope den-read --expires 90   # a key that may read den terminals, for 90 days
 cd ~/openbeast && ./scripts/clients.sh scope <id> add den --expires 90             # write access to den terminals (operator code execution)
+cd ~/openbeast && ./scripts/clients.sh enroll <id> --class phone --scope chat      # D6 classes: laptop = den, phone = den expiring (90 days max), server = den-read only
+cd ~/openbeast && ./scripts/clients.sh class <id> laptop|phone|server|none         # set or clear a device's class (only adds its grant)
+cd ~/openbeast && ./scripts/clients.sh enroll den-rig --label "rig den agents"     # a den-* gate device: in-flight cap 1, 30/min (Continue's gate target, D9)
+cd ~/openbeast && ./scripts/den-spark.sh status                                    # M4: thresholds from memguard's floor, MemAvailable, which controls are on
+cd ~/openbeast && ./scripts/den-spark.sh budget --low <GiB> --drift <GiB>          # DEN_MEM_MAX from a measured low (works with the den off)
+cd ~/openbeast && ./scripts/den-spark.sh pin <tid>                                 # the shedder and drains never touch a pinned terminal
+cd ~/openbeast && ./scripts/den-spark.sh drain --reason test --dry-run             # what a model switch's drain would end
+cd ~/openbeast && ./scripts/den-spark.sh units --install ~/.config/systemd/user    # writes the den's user units; never enables or starts them
+cd ~/openbeast && ./scripts/den.sh opencode status                                 # M5: OpenCode's service behind the den gate (DEN_OPENCODE=true)
+cd ~/openbeast && python3 agents/eval_lock.py                                      # is an eval arm holding the den back (live, stale, none)
+cd ~/openbeast && ./scripts/den/install-deps.sh tmux --from <ark-drive>            # D10: build tmux 3.8 offline from the ark into ~/.local (dry: plan)
+cd ~/openbeast && ./scripts/den/herdr.sh check                                     # only for DEN_BACKEND=herdr: the pin, the den's core, your own herdr configs
+cd ~/openbeast && python3 scripts/tailnet/policy-check.py <policy.hujson>          # D5: check a tailnet policy offline (doctor runs it with TAILNET_POLICY_FILE)
+sudo ~/openbeast/scripts/den/setup-isolated.sh                                     # mode S (optional; D2 chose mode O): a DRY RUN; --run installs
 ~/openbeast/scripts/artifact.sh --help                  # beast-artifact CLI
 ~/openbeast/scripts/artifact.sh search <words>          # full-text search over every published page (title, tags, page text)
 ~/openbeast/scripts/artifact.sh reindex                 # CHANGES STATE: reconcile the search index with the store (--full rebuilds it)

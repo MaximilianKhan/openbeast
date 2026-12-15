@@ -102,9 +102,9 @@
 # `den-` is a host's den agent key (a den OpenCode terminal, or Continue run
 # from the rig against spark-1's gate, DEN_CONTINUE_TARGET=gate). A fresh
 # enrollment of one gets max_inflight 1 and a rate of 30 requests a minute
-# unless --max-inflight / --rate say otherwise, and beast-gate holds any den-*
-# row without a max_inflight to 1, so a den stream takes at most one of the
-# pair's slots. Example (on spark-1, for the rig):
+# unless --max-inflight / --rate say otherwise. beast-gate reads that
+# max_inflight field, never the name, so a den stream takes at most one of
+# the pair's slots. Example (on spark-1, for the rig):
 #   ./scripts/clients.sh enroll den-rig --label "rig den agents"
 
 set -euo pipefail

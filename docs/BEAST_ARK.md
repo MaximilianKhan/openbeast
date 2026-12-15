@@ -14,7 +14,7 @@ execute said full stack software piece offline."*
 
 **What it is.** `scripts/ark.sh` and `agents/ark/`. Three parts:
 
-1. A **catalog** (`agents/ark/catalog.toml`) of 120 pieces of software
+1. A **catalog** (`agents/ark/catalog.toml`) of 121 pieces of software
    (362 downloads). Each is pinned to an exact version, git tag **and
    commit**, with a sha256 (or upstream SHA-512 / SHA3) for every file and a
    digest for every image. The `lock` command derived every one of those
@@ -279,7 +279,7 @@ It fails on:
 | observability | 8 | 4 | 29 | alertmanager, alloy, grafana, jaeger, loki, node-exporter, otelcol-contrib, prometheus |
 | networking | 9 | 5 | 18 | caddy, coredns, curl-static, headscale, nginx, tailscale, traefik, wireguard-go, wireguard-tools |
 | dev | 9 | 4 | 19 | code-server, forgejo, gh, git, lazygit, neovim, shellcheck, xterm-addon-fit, xterm-js |
-| cli | 6 | 5 | 16 | fd, fzf, jq, ripgrep, tmux, yq |
+| cli | 7 | 5 | 19 | fd, fzf, herdr-core, jq, ripgrep, tmux, yq |
 | storage | 5 | 3 | 13 | minio, rclone, restic, seaweedfs, syncthing |
 | security | 8 | 6 | 26 | age, cosign, openbao, sops, step, step-ca, syft, trivy |
 | iac | 2 | 1 | 6 | ansible-core, opentofu |
@@ -287,7 +287,7 @@ It fails on:
 | docs | 4 | 2 | 44 | devdocs, devdocs-zim-core, devdocs-zim-extra, kiwix-tools |
 | os | 3 | 2 | 8 | alpine-minirootfs, base-images, ubuntu-server |
 | virtualization | 3 | 2 | 8 | colima, firecracker, lima |
-| **total** | **120** | **67** | **362** | |
+| **total** | **121** | **67** | **365** | |
 
 **Verification, as `lock` left it:**
 
@@ -395,7 +395,7 @@ whole stack. It covers these groups:
 | os | the Alpine root fs and the base images |
 | virtualization | Lima, Colima |
 
-**Full** is all 120.
+**Full** is all 121.
 
 | profile | linux-x86_64 (rig) | linux-aarch64 (Sparks) | darwin-arm64 (Macs) | one drive, all three platforms |
 |---|---|---|---|---|
@@ -546,7 +546,7 @@ artifacts                        5.53 GiB
 git (source)               ≤14.73 GiB +3?
 
 $ ./scripts/ark.sh lint
-lint …/agents/ark/catalog.toml: 120 entries, 362 artifacts (345 hash/digest-pinned), 0 problem(s)
+lint …/agents/ark/catalog.toml: 121 entries, 365 artifacts (348 hash/digest-pinned), 0 problem(s)
 ```
 
 `--only a,b`, `--category c` and `--profile core|full|both` combine;

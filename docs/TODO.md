@@ -1,5 +1,81 @@
 # TODO
 
+## beast-den: what is owed (opened 2026-12-15)
+
+Every beast-den milestone (M0 to M7, plus the optional herdr-core backend)
+and every owner decision (D1 to D11) is built and tested off the hosts on
+`feat/beast-den-full` ([BEAST_DEN.md §18, §19](BEAST_DEN.md#18-milestones-what-is-built-what-is-not)).
+Nothing is deployed. What remains is live work on the hosts, in the order
+rig, then spark-2, then spark-1, never during an eval arm.
+
+**The owner's (decisions D3, D4, D5):**
+
+- [ ] **The beast-chat restart (D3, "later").** On each host where the den is
+  to run: set `BEAST_DEN=true` (and the keys for that host) in
+  `openbeast.conf`, then restart beast-chat. Nothing of the den runs until
+  then.
+- [ ] **The key debt (D4, gate 9 of BEAST_DEN.md §17).** Shred the plaintext
+  gate keys and the WebUI password file, restrict `rig_pull`, set
+  `MCPO_ADMIN_KEY` on spark-1. Sudo and live changes.
+- [ ] **Apply the tailnet policy (D5, gate 8).** Tag the rig and the Sparks,
+  paste `scripts/tailnet/policy.example.hujson` (adapted) into the admin
+  console, `tailscale set --ssh=false` on the Sparks if Tailscale SSH is on,
+  export the live policy and set `TAILNET_POLICY_FILE` on the owner's Mac.
+  Check whether the console accepts `srcPostureAttrs` in tests and a test
+  `src` naming an unknown user; drop that test if not
+  ([TAILNET_POLICY.md](TAILNET_POLICY.md)).
+- [ ] **Enroll the real devices** with `clients.sh --class` (D6), and a
+  `den-rig` key on spark-1 for Continue's `gate` target (D9).
+
+**Live measurements and runs (after the restart):**
+
+- [ ] **The M4 memory acceptance on the Sparks** (BEAST_DEN.md §15):
+  `MemAvailable` sampled during a long-needle bench plus one OpenCode build
+  and 3 shells (no sampler script is committed yet: write one first); pass only if the lowest `MemAvailable` stays at or above 4.0 GiB
+  and `memguard.log` gains no line. Rig, then spark-2, then spark-1. Then
+  `./scripts/den-spark.sh budget --low <GiB> --drift <GiB>` for
+  `DEN_MEM_MAX`.
+- [ ] **The first real systemd run** (rig first): `systemd-run --user
+  --scope` under beast-chat's unit (`DEN_SCOPES`, `DEN_SERVER_UNIT`), the
+  slice, `systemctl --user kill` by unit name, `OOMScoreAdjust=800` in the
+  user unit. All were tested with fakes on macOS only.
+- [ ] **`spark-os-update.sh install-remote` again on each Spark**, so the
+  root-owned copy carries the den drain hook.
+- [ ] **tmux from the ark on Linux** (D10): `./scripts/den/install-deps.sh
+  tmux --from <drive>` on the rig (x86_64) and a Spark (aarch64); check
+  `tmux-256color` in the Sparks' system terminfo.
+- [ ] **herdr-core on Linux**: the live holder suite
+  (`OPENBEAST_TEST_HERDR_LIVE=1`) on the rig and a Spark; whether a core
+  started from beast-chat's unit lands outside the stack cgroup.
+- [ ] **The drills** of BEAST_DEN.md §21 on each host: revocation (with the
+  WAN unplugged too), the **offline break-glass drill** (WAN unplugged,
+  Tailscale stopped, `ssh -L` to beast-chat), reboot, stop, eval interlock,
+  probe, drain, tailnet policy. Record each with its date there.
+- [ ] **Push and phone acceptance**: den push on Android, desktop and iOS
+  (`DEN_PUSH_IOS=open` and `instant`) and typing in iOS Safari (IME,
+  dictation, the compose box).
+- [ ] **Mode S host drills** (only if the owner ever wants mode S;
+  BEAST_DEN_MODE_S.md §8).
+
+**Code still owed (small, off the hosts):**
+
+- [ ] `scripts/healthcheck.sh`'s den socket line reads the mode O path; in
+  mode S it reports no socket with the server up (`den_report.sh`).
+- [ ] Doctor rows for the M4 controls (shedder alive, scopes in use, server
+  in its own unit) and for the `tailscale serve` certificate's expiry on
+  `:8445`; `/api/den/health` does not report the shedder.
+- [ ] The console's Continue target choice (the route takes `target`;
+  `/api/chat/health` does not advertise `gate`), and `DEN_CONTINUE_PROFILE`
+  in the confirmed plan's digest.
+- [ ] OpenCode pinned in the ark; a console view of OpenCode itself;
+  `opencode --server` from a laptop through `/api/den/opencode`.
+- [ ] `scripts/limits.sh` and other key-printing commands refusing inside a
+  den terminal (gate 7); confirm `scripts/` is off the model `bash` tool's
+  `PATH` on each host (gate 6).
+- [ ] spark-2's restricted `ssh -L` to spark-1's gate for den agents, scripted.
+- [ ] `evals/run_eval.py` and `evals/benchmark_all.py` run directly hold no
+  eval-arm lock (only `profile.py` and `campaign.py` do).
+
 ## Audit 2026-12-13: open defects
 
 A read-only adversarial review of the eval tooling, the engine scripts and the

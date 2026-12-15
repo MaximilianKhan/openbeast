@@ -927,10 +927,13 @@
 # laptop. No new port: the routes share beast-chat's socket and auth. A login
 # lists terminals; reading a screen needs a device key with the `den` or
 # `den-read` scope; typing into one needs `den`, which `chat` does not imply:
-#   ./scripts/clients.sh enroll laptop --scope den
-#   ./scripts/clients.sh enroll phone --scope chat --scope den --expires 90
+#   ./scripts/clients.sh enroll laptop --class laptop               # den
+#   ./scripts/clients.sh enroll phone --class phone --scope chat    # den, 90 days at most
+#   ./scripts/clients.sh enroll mini --class server                 # den-read only
 # A den write is a shell on this host as you: grant `den` to your own devices
 # only. Local CLI on any host: ./scripts/den.sh new|ls|attach|kill|watch.
+# Everything below is off until its own key turns it on; the whole design,
+# what is built and what is still owed on the hosts: docs/BEAST_DEN.md.
 # After changing it: ./stop.sh && ./start.sh.
 # Env override: $OPENBEAST_BEAST_DEN.
 #BEAST_DEN=false
@@ -966,7 +969,8 @@
 #DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
 
 # What holds the den's terminals: tmux (the default) or herdr, a pinned
-# herdr-core 0.1.23 for operators who already use herdr. Off unless set.
+# herdr-core 0.1.23 for operators who already use herdr in their stack (owner
+# decision D1: build the den, offer herdr as an option). Off unless set.
 # herdr-core runs on its own unix socket in a 0700 directory, with notes,
 # cross-host machines, updates and the network refused, its state on tmpfs;
 # the den's scopes, lease and audit stay in front of it. Install it offline
@@ -1061,8 +1065,9 @@
 # restart. Env: $OPENBEAST_DEN_OPENCODE_MODE.
 #DEN_OPENCODE_MODE=terminal
 
-# Who runs the den's terminals. O (the default): the operator, the account
-# beast-chat runs as; a den write is operator code execution. S (isolated,
+# Who runs the den's terminals. O (the default, and owner decision D2 for
+# every host): the operator, the account beast-chat runs as; a den write is
+# operator code execution. S (isolated,
 # optional, Linux): the tmux server as beast-den-svc and every program as
 # beast-den-run, behind an nftables fence (loopback gate port only), no GPU
 # device, no port bind, from a root-owned install. S needs the host set up
@@ -1076,8 +1081,8 @@
 # /opt/beast-den/current, what setup-isolated.sh writes). Env: $OPENBEAST_DEN_S_PREFIX.
 #DEN_S_PREFIX=/opt/beast-den/current
 
-# A copy of your tailnet policy (HuJSON, as the Tailscale admin console shows
-# it) for doctor to check OFFLINE against OpenBeast's rules: tags, the
+# A copy of your tailnet policy (owner decision D5; HuJSON, as the Tailscale
+# admin console shows it) for doctor to check OFFLINE against OpenBeast's rules: tags, the
 # owner's devices only, phones denied :22, Funnel off, no Tailscale SSH on
 # the Sparks (docs/TAILNET_POLICY.md). Read only; nothing is sent anywhere.
 # Empty (the default) = no check. Start from scripts/tailnet/policy.example.hujson.

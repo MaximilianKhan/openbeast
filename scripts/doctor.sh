@@ -1093,7 +1093,7 @@ except Exception as e:
     pass "tmux ${_den_tmux##* } at ${_den_tmux%% *} (the den needs 3.2 or newer)"
   else
     warn "no tmux 3.2 or newer found — the den cannot start a terminal" \
-         "build it from the ark with the network off and link it to ~/.local/bin/tmux (docs/BEAST_DEN.md, Offline install)"
+         "build it from the ark with the network off: ./scripts/den/install-deps.sh tmux --from <ark drive> (docs/BEAST_DEN_DEPS.md)"
   fi
   _den_ds="$(ob_den_fact "$_den_f" dir_state)"
   case "$_den_ds" in
