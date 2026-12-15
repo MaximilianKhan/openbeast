@@ -791,5 +791,150 @@ class TestServicesInstinct(unittest.TestCase):
         self.assertEqual(set(out), self._TOP)
 
 
+class TestServicesDen(unittest.TestCase):
+    """beast-den (BEAST_DEN=true; docs/BEAST_DEN.md): services.den is a plain
+    bool inside `services`, the same rule as services.instinct. The den has
+    no port of its own (its routes live inside beast-chat), so it is up when
+    beast-chat is on and its den health route (/api/den/health, asked with
+    the locality token) answers enabled. Never a count, a
+    role or a terminal id: /api/slot is unauthenticated. With the den off
+    the key is absent and beast-chat is not probed for it."""
+
+    _HEALTHY = {"3003/api/chat/health": (200, '{"status":"ok"}'),
+                "3003/api/den/health": (200, {"enabled": True, "live": 2}),
+                "/health": (200, "ok"), "/v1/models": (200, _MODELS),
+                "/props": (200, _PROPS), "/slots": (200, _SLOTS_CURRENT),
+                "/api/version": (200, "version x"), "8888/": (200, "")}
+    _TOP = TestServicesInstinct._TOP
+
+    def setUp(self):
+        self._saved = (dashboard._get, dashboard._API_KEY, dashboard._kv_unified,
+                       dashboard._BACKEND, dashboard._INFER, dashboard._INSTINCT,
+                       dashboard._DEN)
+        self._env = {k: os.environ.get(k) for k in
+                     ("OPENBEAST_BEAST_CHAT", "BEAST_CHAT", "OPENBEAST_CHAT_PORT")}
+        dashboard._API_KEY = ""
+        dashboard._INSTINCT = False
+        dashboard._BACKEND, dashboard._INFER = "llama", "http://127.0.0.1:8080"
+        for k in self._env:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        (dashboard._get, dashboard._API_KEY, dashboard._kv_unified,
+         dashboard._BACKEND, dashboard._INFER, dashboard._INSTINCT,
+         dashboard._DEN) = self._saved
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def _with(self, den, chat, responses):
+        dashboard._DEN = den
+        if chat:
+            os.environ["OPENBEAST_BEAST_CHAT"] = "true"
+        seen = []
+        self.auths = {}
+        fake = _fake_get(responses)
+
+        def get(url, timeout=2, auth=False):
+            seen.append(url)
+            self.auths[url] = auth
+            return fake(url, timeout, auth)
+        dashboard._get = get
+        dashboard._kv_unified = lambda: True
+        return dashboard.slot_status(), seen
+
+    def test_on_and_chat_up_is_true(self):
+        out, _ = self._with(True, True, self._HEALTHY)
+        self.assertIs(out["services"]["den"], True)
+        self.assertEqual(set(out), self._TOP)
+
+    def test_on_and_chat_down_is_false_not_missing(self):
+        resp = dict(self._HEALTHY)
+        resp["3003/api/chat/health"] = (None, "")
+        resp["3003/api/den/health"] = (None, "")
+        out, _ = self._with(True, True, resp)
+        self.assertIs(out["services"]["den"], False)
+        self.assertEqual(set(out), self._TOP)
+
+    def test_chat_up_without_den_routes_is_false(self):
+        # A beast-chat started before BEAST_DEN=true: chat answers, the den
+        # route does not exist.
+        resp = dict(self._HEALTHY)
+        resp["3003/api/den/health"] = (404, '{"detail":"Not Found"}')
+        out, _ = self._with(True, True, resp)
+        self.assertIs(out["services"]["den"], False)
+
+    def test_local_auth_sends_the_chat_locality_token_not_the_api_key(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "chat-local.token"), "w") as fh:
+            fh.write("LOCALTOK\n")
+        old_run, old_opener = os.environ.get("OPENBEAST_RUN_DIR"), dashboard._OPENER
+        got = {}
+
+        class Opener:
+            def open(self, req, timeout=2):
+                got.update({k.lower(): v for k, v in req.unredirected_hdrs.items()})
+                raise OSError("no server")
+        try:
+            os.environ["OPENBEAST_RUN_DIR"] = d
+            dashboard._API_KEY = "APIKEY"
+            dashboard._OPENER = Opener()
+            self._saved[0]("http://127.0.0.1:9/api/den/health", auth="local")
+        finally:
+            dashboard._OPENER = old_opener
+            if old_run is None:
+                os.environ.pop("OPENBEAST_RUN_DIR", None)
+            else:
+                os.environ["OPENBEAST_RUN_DIR"] = old_run
+        self.assertEqual(got, {"x-openbeast-local": "LOCALTOK"})
+
+    def test_den_probe_uses_the_locality_token_only(self):
+        _, seen = self._with(True, True, self._HEALTHY)
+        den_urls = [u for u in seen if u.endswith("/api/den/health")]
+        self.assertTrue(den_urls)
+        self.assertEqual({self.auths[u] for u in den_urls}, {"local"})
+
+    def test_on_without_beast_chat_is_false_and_chat_never_probed(self):
+        out, seen = self._with(True, False, self._HEALTHY)
+        self.assertIs(out["services"]["den"], False)
+        self.assertFalse([u for u in seen if "/api/chat/health" in u
+                          or "/api/den/health" in u])
+
+    def test_off_is_absent_and_never_probed(self):
+        out, seen = self._with(False, True, self._HEALTHY)
+        self.assertNotIn("den", out["services"])
+        self.assertFalse([u for u in seen if "/api/chat/health" in u
+                          or "/api/den/health" in u])
+        self.assertEqual(set(out["services"]), {"model", "tools", "webui", "search"})
+        self.assertEqual(set(out), self._TOP)
+
+    def test_value_is_only_a_bool(self):
+        out, _ = self._with(True, True, self._HEALTHY)
+        self.assertIs(type(out["services"]["den"]), bool)
+        # Nothing else about the den anywhere in the document.
+        self.assertEqual([k for k in out["services"] if "den" in k], ["den"])
+        self.assertFalse([k for k in out if "den" in k])
+
+    def test_service_list_row_only_when_on(self):
+        dashboard._DEN = False
+        names = [r["name"] for r in dashboard.service_list({}, {})]
+        self.assertNotIn("den", names)
+        dashboard._DEN = True
+        rows = {r["name"]: r for r in dashboard.service_list({"den": True}, {})}
+        self.assertEqual(rows["den"]["state"], "up")
+        self.assertIsNone(rows["den"]["port"])
+        rows = {r["name"]: r for r in dashboard.service_list({"den": False}, {})}
+        self.assertEqual(rows["den"]["state"], "down")
+
+    def test_conf_off_exports_nothing_the_dashboard_reads(self):
+        # The module-level switch reads only OPENBEAST_BEAST_DEN, which
+        # scripts/lib/conf.sh exports only when BEAST_DEN=true.
+        src = open(os.path.join(REPO, "extensions", "dashboard", "dashboard.py")).read()
+        self.assertIn('_DEN = os.environ.get("OPENBEAST_BEAST_DEN", "").strip().lower() == "true"', src)
+
+
 if __name__ == "__main__":
     unittest.main()

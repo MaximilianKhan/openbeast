@@ -149,7 +149,7 @@ flowchart TB
     searxng["🔎 <b>SearXNG</b> · :8888<br/>private metasearch"]
     dash["📊 <b>Dashboard</b> · :3002 <i>(extension)</i><br/>serves /api/slot"]
     artifact["🎨 <b>beast-artifact</b> · :3004 <i>(opt-in)</i><br/><code>agents/artifact_server.py</code><br/>versioned page store · gallery + viewer<br/>sandboxed opaque-origin render · CSP<br/>owner: the rig or a login · admins<br/><i>publish: loopback-only · manage: + artifact-scoped key</i>"]
-    chat["📱 <b>beast-chat</b> · :3003 <i>(opt-in)</i><br/><code>agents/chat_server.py</code> + <code>sessions.py</code><br/>session ledger · SSE reattach by offset<br/>say / pause / stop · export · presets<br/>spawns agents + jobs (own scope under -d)<br/><i>reads: tailnet identity · writes: device key (chat scope)</i>"]
+    chat["📱 <b>beast-chat</b> · :3003 <i>(opt-in)</i><br/><code>agents/chat_server.py</code> + <code>sessions.py</code><br/>session ledger · SSE reattach by offset<br/>say / pause / stop · export · presets<br/>spawns agents + jobs (own scope under -d)<br/>Continue · beast-den terminals via tmux <i>(BEAST_DEN)</i><br/><i>reads: tailnet identity · writes: device key (chat scope; den scope for terminals)</i>"]
     jobs["🧾 <b>job.sh</b><br/>any long command, registered in the ledger"]
     ntfy["🔔 <b>ntfy</b> · :3005 <i>(extension)</i><br/>push server · tailnet :8447<br/><i>title + state + link only</i>"]
 
@@ -268,6 +268,17 @@ flowchart TB
   to the server that hosts it. The two meet in one place: a console export
   (and anything a session publishes, via `OPENBEAST_SESSION_ID`) links a page
   back to its session. [`BEAST_CHAT.md`](BEAST_CHAT.md), [`BEAST_ARTIFACT.md`](BEAST_ARTIFACT.md).
+- **beast-den (opt-in, `BEAST_DEN`, off by default) is a part of beast-chat,
+  not a service.** It has no port and no process of its own: its `/api/den/*`
+  routes are mounted inside beast-chat and share its socket, auth and 404
+  rule. Persistent terminals (a shell, OpenCode, an allowlisted CLI agent, a
+  read-only log watcher) are held by a tmux server on its own socket in a
+  0700 directory under `.run/den/`, started on demand and never by
+  `start.sh`; `stop.sh` never ends them. Reading a terminal's content needs
+  an identity **and** a device key with `den-read` or `den`; writing needs
+  `den`, which `chat` does not imply. beast-chat's **Continue** gives a
+  finished agent a follow-up turn as a new session on the same ledger.
+  [`BEAST_DEN.md`](BEAST_DEN.md).
 - **ntfy is an extension, not a service of the stack.** `EXTENSIONS=ntfy`
   runs a digest-pinned ntfy server on `127.0.0.1:3005` (compose fragment,
   read-only root, `cap_drop: ALL`); `setup-tailscale.sh --publish-ntfy`
@@ -306,7 +317,7 @@ flowchart TB
   `serve.sh`'s six unified-KV slots), and bootstrap refuses GPUs under the
   24 GB floor.
 - **Cold storage for everything else.** beast-ark (`scripts/ark.sh`,
-  `agents/ark/`) pins 115 open-source packages for offline work in
+  `agents/ark/`) pins 120 open-source packages for offline work in
   `agents/ark/catalog.toml`: Kubernetes and its images, container runtimes,
   language toolchains, databases, observability, a git forge, a CA, DevDocs.
   Each one has its git commit, a build per platform (rig, Spark, Mac) and a
@@ -408,13 +419,15 @@ scripts/                     # Server, ops, and feature CLIs
   verify-weights.sh          # Verify downloaded weights against weights.registry
   weights.registry           # sha256 + size pins for every shipped GGUF
   setup-tailscale.sh         # Publish to the tailnet (--publish-{searxng,slot,chat,artifact,ntfy})
-  clients.sh                 # RIG: device enrollment/revocation (beast-gate; chat + artifact scopes)
+  clients.sh                 # RIG: device enrollment/revocation (beast-gate; chat, artifact, den, den-read scopes; --expires)
   setup-client.sh            # CLIENT: install client mode (macOS/Linux)
-  client.sh                  # CLIENT: the openbeast-client CLI
+  client.sh                  # CLIENT: the openbeast-client CLI (chat ls/show/continue, den ls/attach: lib/client_chat.py)
   artifact.sh                # beast-artifact CLI: publish/list/show/versions/rollback/visibility/
                              #   pin/tag/chown/prune/remove
   publish-verdict.sh         # A campaign verdict or leaderboard → one stable artifact URL
   job.sh                     # beast-chat: run/list/show/stop a tracked long job
+  den.sh                     # beast-den (BEAST_DEN=true): new/ls/attach/kill/watch persistent terminals (docs/BEAST_DEN.md)
+  den/                       # its tmux.conf and den-exec (the program wrapper: env scrub, no shell)
   lang-library.sh            # beast-lang: acquire/check/list/verify/pack/where
   docs.sh                    # beast-docs: sources/sync/status/search/read/live/pack/unpack
   ark.sh                     # beast-ark: list/plan/lint/lock/update/fetch/verify/restore/serve (docs/BEAST_ARK.md)
@@ -472,6 +485,9 @@ agents/                      # Agent framework + servers
   hydra.py / hydra_core.py   # beast-hydra on :8095 — routes inference across engines (opt-in)
   instinct/                  # beast-instinct on :8094 — calibrated routing decisions (opt-in)
   chat_server.py             # beast-chat on :3003 — sessions API + the phone console (opt-in)
+  chat_continue.py           # Continue's chain digest (a follow-up turn for a finished agent)
+  den.py · den_status.py     # beast-den: the tmux holder, registry, recipes; the OSC 7501/9/777/99 status parser
+  den_api.py                 # beast-den's routes, mounted inside beast-chat only when BEAST_DEN=true
   sessions.py                # The session ledger (records, inbox, liveness by pid+start time)
   artifact.py                # beast-artifact store (versions, ownership, visibility)
   artifact_index.py          # Its derived SQLite index: fast listings and full-text search (a cache, rebuildable)
@@ -479,11 +495,11 @@ agents/                      # Agent framework + servers
   hostpolicy.py              # The Host-header allowlist both published servers share
   loginsock.py               # The 0600 login socket + "did this request arrive on it" (chat, artifact)
   mediapolicy.py             # The inline-media rule beast-gate and the router share (no URL fetches)
-  chat_ui/ · artifact_ui/    # The console and the gallery/viewer (self-contained HTML)
+  chat_ui/ · artifact_ui/    # The console and the gallery/viewer (self-contained HTML; chat_ui/vendor/xterm/ pinned by VENDOR.lock)
   brand/                     # The brand kit every served page embeds: tokens.css, brand.css, favicon.svg, fonts/ (docs/BRAND.md; scripts/brand-sync.py)
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize
   docs/                      # beast-docs: sources.toml, DocC/HTML/markdown adapters, sync, search (docs/BEAST_DOCS.md)
-  ark/                       # beast-ark: catalog.toml (115 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
+  ark/                       # beast-ark: catalog.toml (120 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
   video_server.py            # beast-diffusion: the service (jobs, queue, presets, settings, metrics, the page's API)
   video/                     # its page, and the graph builders: workflow.py (clips), image.py (pictures), enhance.py (enhanced versions) (docs/BEAST_DIFFUSION.md)
   requirements.txt / .lock   # Pinned deps and the hash-pinned closure CI installs
@@ -504,6 +520,7 @@ tests/                       # pytest + standalone shell suites (tests/run_tests
   test_chat_*.py · test_sessions.py · test_steering.py · test_artifact_*.py
   test_e2e_chat_artifact.py  # both, end to end, in a phone-sized headless Chromium (skips without one)
   test_ops_chat_artifact.sh  # start/healthcheck/doctor/logrotate/conf.sh behaviour for both
+  test_den_*.py · test_den_*.sh · test_chat_continue.py · test_client_chat.py   # beast-den and Continue
   test_lang_*.py             # beast-lang: drivers, verifier, escalation, hardening, tool, synthesis
   test_edge.py · test_identity_*.py · test_tools.py · test_diagnostics.py · test_cache.py …
 

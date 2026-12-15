@@ -917,6 +917,55 @@
 #NTFY_DEFAULT_ACCESS=read-write
 
 # ---------------------------------------------------------------------------
+# beast-den — persistent live terminals  (docs/BEAST_DEN.md)
+# ---------------------------------------------------------------------------
+
+# Opt-in. When true, beast-chat (BEAST_CHAT=true is needed) mounts /api/den/*
+# and a terminal pane in its console: shells, OpenCode and read-only log
+# watchers that keep running when every viewer leaves, held by a tmux server
+# of the den's own (agents/den.py) and reachable from the phone and the
+# laptop. No new port: the routes share beast-chat's socket and auth. A login
+# lists terminals; reading a screen needs a device key with the `den` or
+# `den-read` scope; typing into one needs `den`, which `chat` does not imply:
+#   ./scripts/clients.sh enroll laptop --scope den
+#   ./scripts/clients.sh enroll phone --scope chat --scope den --expires 90
+# A den write is a shell on this host as you: grant `den` to your own devices
+# only. Local CLI on any host: ./scripts/den.sh new|ls|attach|kill|watch.
+# After changing it: ./stop.sh && ./start.sh.
+# Env override: $OPENBEAST_BEAST_DEN.
+#BEAST_DEN=false
+
+# Colon-separated directories a shell or OpenCode terminal may start in
+# (default: your home directory). A cwd inside the live checkout is always
+# refused: work in a clone. Env: $OPENBEAST_DEN_WORK_ROOTS.
+#DEN_WORK_ROOTS=/home/you/work:/home/you/clones
+
+# Live den terminals at once, 1 to 64 (default 8). Env: $OPENBEAST_DEN_MAX_TERMINALS.
+#DEN_MAX_TERMINALS=8
+
+# Refuse a new terminal while MemAvailable is below this many GiB (Linux;
+# default 4.5, memguard's 2.5 GiB floor plus 2). A value at or below 2.5 is
+# reported and ignored. Env: $OPENBEAST_DEN_SPAWN_FLOOR_GIB.
+#DEN_SPAWN_FLOOR_GIB=4.5
+
+# The den's whole memory budget in GiB, for the Spark resource controls
+# (start.sh's reserve and per-terminal scopes, docs/BEAST_DEN.md). Unset =
+# no den budget. Env: $OPENBEAST_DEN_MEM_MAX.
+#DEN_MEM_MAX=2
+
+# This host's label in den pushes ("den <role> <id> blocked"). Default local.
+# A role, not a host name. Env: $OPENBEAST_DEN_HOST_ROLE.
+#DEN_HOST_ROLE=rig
+
+# The den's own push topic, on the same ntfy server and with the same token
+# file as CHAT_NOTIFY_URL. Pushes say only the role, the terminal id's last 8
+# characters and the state (blocked, done, error, exited): never screen text.
+# Empty (the default) = no den push. The topic is a credential: like
+# CHAT_NOTIFY_URL it is never exported, only handed to beast-chat.
+# Env: $OPENBEAST_DEN_NOTIFY_TOPIC.
+#DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
+
+# ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------
 

@@ -80,6 +80,24 @@ cd <project> && opencode                 # pick an openbeast-rig/<model> (the ac
 curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
 ```
 
+beast-chat and beast-den from the Mac ([BEAST_DEN.md §11](BEAST_DEN.md#11-the-client-cli)).
+The rig must run beast-chat (and, for `den`, `BEAST_DEN=true`, off by
+default). Each area uses its own 0600 key file, never the inference key:
+
+```bash
+openbeast-client rig add spark-hydra --chat-key-stdin       # once: a chat-scoped device key (paste it, then Enter)
+openbeast-client rig add spark-hydra --den-key-stdin        # once: a den-read (or den) key
+openbeast-client rig add spark-hydra --ssh spark-1          # once: an ssh alias from ~/.ssh/config, for den attach
+openbeast-client chat ls                                    # sessions on the active rig (--rig R for another)
+openbeast-client chat show <session-id>
+openbeast-client chat continue <session-id> "now add a test"   # a follow-up turn for a FINISHED agent: dry run, then
+                                                            #   asks; --yes starts the shown plan, --dry-run never starts
+openbeast-client den ls --all                               # den terminals on every registered rig (metadata only)
+openbeast-client den attach <tid> -r                        # ssh -t to the rig's scripts/den.sh attach; -r observes only
+openbeast-client rig add spark-hydra --chat-url http://127.0.0.1:18445   # WAN down: after an ssh -L to the
+                                                            #   rig's beast-chat TCP port (BEAST_DEN.md §13); 'none' = back
+```
+
 After the pair switches models (`beastglm` / `beastds`), a client without
 autosync keeps showing the old model until `openbeast-client use spark-hydra`
 or `refresh-config` runs.
@@ -348,6 +366,12 @@ cd ~/openbeast && ./scripts/clients.sh enroll <id> --label "text"   # prints a n
 cd ~/openbeast && ./scripts/clients.sh revoke <id>      # hot-reloaded by the gate, no restart
 cd ~/openbeast && ./scripts/clients.sh rotate <id>      # new key for the same device
 ~/openbeast/scripts/job.sh list                         # beast-chat tracked jobs
+cd ~/openbeast && ./scripts/den.sh ls                   # beast-den terminals (BEAST_DEN=true only; off by default; docs/BEAST_DEN.md)
+cd ~/openbeast && ./scripts/den.sh new shell --cwd ~/ob-work --dry-run   # the plan and its sha256; then --confirm <sha256>
+cd ~/openbeast && ./scripts/den.sh attach -r <tid>      # observe a terminal: no input, never resizes (prefix, d = detach)
+cd ~/openbeast && ./scripts/den.sh kill <tid>           # end a terminal and release its scrollback
+cd ~/openbeast && ./scripts/clients.sh enroll <id> --scope den-read --expires 90   # a key that may read den terminals, for 90 days
+cd ~/openbeast && ./scripts/clients.sh scope <id> add den --expires 90             # write access to den terminals (operator code execution)
 ~/openbeast/scripts/artifact.sh --help                  # beast-artifact CLI
 ~/openbeast/scripts/artifact.sh search <words>          # full-text search over every published page (title, tags, page text)
 ~/openbeast/scripts/artifact.sh reindex                 # CHANGES STATE: reconcile the search index with the store (--full rebuilds it)

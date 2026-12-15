@@ -411,6 +411,33 @@ footer{
 .btn.sm{min-height:34px;padding:0 12px;font-size:13px;flex:0 0 auto}
 /* A finger needs 40px: the filter chips and the session actions on a phone. */
 @media (max-width:720px){.chip,.btn.sm{min-height:40px}}
+/* ---- beast-den: live terminals (only shown when the den answers) ---- */
+.p-idle{background:var(--surface-2);color:var(--muted);border-color:var(--border-strong)}
+.p-working{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.p-working .dot{animation:pulse 1.6s ease-in-out infinite}
+.p-blocked{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.p-error{background:var(--err-soft);color:var(--err);border-color:var(--err)}
+.p-exited{background:var(--surface-2);color:var(--muted);border-color:var(--border-strong)}
+main.denmain{display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.denbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);
+  font-family:var(--mono);max-width:100%}
+.denbar .osc{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.denterm{flex:1 1 auto;min-height:0;overflow:auto;background:#000;border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:4px;-webkit-overflow-scrolling:touch}
+.denterm[hidden]{display:none}
+.denterm .xterm{display:inline-block}
+.denterm.blank{visibility:hidden}
+.denreader{flex:1 1 auto;min-height:0;overflow:auto;margin:0;background:var(--code-bg);
+  border:1px solid var(--border);border-radius:var(--r-sm);padding:10px;font-family:var(--mono);
+  font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.keybar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:820px;margin:0 auto 8px}
+.keybar::-webkit-scrollbar{display:none}
+.keybar button{flex:0 0 auto;min-width:44px;min-height:40px;padding:0 10px;border-radius:var(--r-sm);
+  border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);
+  font:600 13px/1 var(--mono);cursor:pointer}
+.keybar button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.keybar button:disabled{opacity:.4;cursor:not-allowed}
+#denQueued{font-family:var(--mono)}
 </style>
 </head>
 <body>
@@ -421,6 +448,7 @@ footer{
     <a class="brand" href="#/" aria-label="OpenBeast beast-chat: all sessions"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span></a>
     <h1 id="title">beast-chat<span class="sub" id="subtitle">sessions on this rig</span></h1>
     <span id="conn" hidden>idle</span>
+    <button class="icobtn" id="denBtn" hidden aria-label="Terminals on this host (beast-den)" title="Terminals">&#9000;</button>
     <button class="icobtn fab" id="newBtn" aria-label="Start a new session" title="New session">+</button>
     <button class="icobtn" id="themeBtn" aria-label="Toggle colour theme" title="Theme">&#9681;</button>
     <button class="icobtn" id="keyBtn" aria-label="Device key and settings" title="Device key">&#128273;</button>
@@ -431,8 +459,17 @@ footer{
     <button class="btn sm" id="pauseBtn" hidden aria-label="Pause this agent">&#10074;&#10074; Pause</button>
     <button class="btn sm" id="resumeBtn" hidden aria-label="Resume this agent">&#9654; Resume</button>
     <button class="btn sm danger" id="stopBtn" hidden aria-label="Stop this session">&#9632; Stop</button>
+    <button class="btn sm" id="continueBtn" hidden aria-label="Continue this finished agent with a follow-up">&#8618; Continue</button>
     <button class="btn sm" id="exportBtn" hidden aria-label="Export transcript as an artifact">&#8679; Export</button>
     <button class="btn sm" id="replayBtn" hidden aria-label="Replay from the start">&#8635; Replay</button>
+  </div>
+  <div class="acts2" id="denActs" hidden>
+    <button class="btn sm" id="denNewBtn" hidden aria-label="Start a new terminal">+ Terminal</button>
+    <button class="btn sm" id="denTake" hidden aria-label="Take control of this terminal">&#9998; Take control</button>
+    <button class="btn sm" id="denRelease" hidden aria-label="Release control">Release</button>
+    <button class="btn sm" id="denReaderBtn" hidden aria-label="Reader mode: the screen as plain text">Reader</button>
+    <button class="btn sm danger" id="denKill" hidden aria-label="End this terminal">&#9632; Kill</button>
+    <button class="btn sm" id="denLock" aria-label="Lock the den: forget the den key on this device">&#128274; Lock den</button>
   </div>
   <div class="rig" id="rig" hidden></div>
   <div class="offline" id="offline" hidden role="status"></div>
@@ -450,6 +487,30 @@ footer{
   <div class="hint" id="hint">Enter sends, Shift+Enter is a new line. Messages land at the agent&#8217;s next turn.</div>
 </footer>
 
+<footer id="denFoot" hidden>
+  <div class="keybar" id="keybar" role="toolbar" aria-label="Terminal keys">
+    <button type="button" data-seq="esc">Esc</button>
+    <button type="button" data-seq="tab">Tab</button>
+    <button type="button" id="denCtrl" aria-pressed="false">Ctrl</button>
+    <button type="button" data-seq="ctrl-c">^C</button>
+    <button type="button" data-seq="up" aria-label="Up">&#8593;</button>
+    <button type="button" data-seq="down" aria-label="Down">&#8595;</button>
+    <button type="button" data-seq="left" aria-label="Left">&#8592;</button>
+    <button type="button" data-seq="right" aria-label="Right">&#8594;</button>
+    <button type="button" data-seq="slash">/</button>
+    <button type="button" data-seq="pipe">|</button>
+    <button type="button" data-seq="tilde">~</button>
+    <button type="button" data-seq="dash">-</button>
+    <button type="button" data-seq="enter" aria-label="Enter">&#9166;</button>
+  </div>
+  <div class="composer">
+    <label class="sr" for="denMsg">Text to paste into the terminal</label>
+    <textarea id="denMsg" rows="1" placeholder="Type or dictate, then paste it in&#8230;" enterkeyhint="send"></textarea>
+    <button class="send" id="denSend" aria-label="Paste into the terminal">&#8593;</button>
+  </div>
+  <div class="hint" id="denHint">Observing. Take control to type.</div>
+</footer>
+
 <div class="sheet" id="keySheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ksT">
     <h2 id="ksT">Device key</h2>
@@ -457,6 +518,10 @@ footer{
        <code>chat</code> scope. Reading needs a tailnet login or the same key. Stored only in this browser.</p>
     <label for="keyIn">Key</label>
     <input id="keyIn" type="password" autocomplete="off" spellcheck="false" placeholder="paste the key from clients.sh enroll">
+    <div id="denKeyRow" hidden>
+      <label for="denKeyIn">Den key (optional, when the den has its own key)</label>
+      <input id="denKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="a key with the den or den-read scope">
+    </div>
     <div class="acts">
       <button class="btn" id="notifyTest" title="Send a test push notification">Test alert</button>
       <button class="btn" id="keyClear">Clear</button>
@@ -503,12 +568,60 @@ footer{
   </div>
 </div>
 
+<div class="sheet" id="contSheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ctT">
+    <h2 id="ctT">Continue this session</h2>
+    <p>Starts a <strong>new</strong> agent session. Its task is your follow-up; its context is a
+       summary of this session and the ones it continued (at most 64 KB), not the full history.</p>
+    <label for="ctMsg">Follow-up</label>
+    <textarea id="ctMsg" placeholder="What should the agent do next?"></textarea>
+    <div class="row">
+      <div><label for="ctIter">Max iterations</label><input id="ctIter" type="number" min="1" max="1000" value="200" inputmode="numeric"></div>
+      <div><label for="ctWd">Working directory</label><input id="ctWd" autocomplete="off" spellcheck="false" placeholder="default: this session&#8217;s"></div>
+    </div>
+    <div class="acts">
+      <button class="btn" id="ctCancel" type="button">Cancel</button>
+      <button class="btn primary" id="ctReview" type="button">Review&#8230;</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="denSheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dnT">
+    <h2 id="dnT">New terminal</h2>
+    <p>A terminal on this host that keeps running when you leave. It runs as the operator.</p>
+    <label for="dnRecipe">What to run</label>
+    <select id="dnRecipe">
+      <option value="shell">shell</option>
+      <option value="opencode">opencode</option>
+      <option value="watch-job">watch-job (read-only)</option>
+      <option value="watch-session">watch-session (read-only)</option>
+      <option value="cli">cli (allowlisted agent CLI)</option>
+    </select>
+    <div id="dnArgRow" hidden>
+      <label for="dnArg" id="dnArgL">Session id</label>
+      <input id="dnArg" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="dnCwdRow">
+      <label for="dnCwd">Working directory (optional)</label>
+      <input id="dnCwd" autocomplete="off" spellcheck="false" placeholder="default: the first DEN_WORK_ROOTS entry">
+    </div>
+    <label for="dnTitle">Title (optional)</label>
+    <input id="dnTitle" autocomplete="off">
+    <div class="acts">
+      <button class="btn" id="dnCancel" type="button">Cancel</button>
+      <button class="btn primary" id="dnReview" type="button">Review&#8230;</button>
+    </div>
+  </div>
+</div>
+
 <div class="sheet" id="confirmSheet" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="csT">
     <h2 id="csT">Start this?</h2>
     <p id="csWhat">This exact command will run on the rig:</p>
     <pre class="argv" id="csArgv"></pre>
     <p id="csWd"></p>
+    <p id="csInfo" hidden></p>
     <div class="acts">
       <button class="btn" id="csCancel" type="button">Back</button>
       <button class="btn primary" id="csGo" type="button">Start</button>
@@ -652,14 +765,19 @@ applyTheme();
 function openSheetEl(s){ s.hidden = false; }
 function closeSheetEl(s){ s.hidden = true; }
 var sheet = $("#keySheet");
-function openSheet(){ $("#keyIn").value = lsGet(KEY, ""); openSheetEl(sheet); $("#keyIn").focus(); }
+function openSheet(){
+  $("#keyIn").value = lsGet(KEY, ""); $("#denKeyIn").value = lsGet("bc.denkey", "");
+  openSheetEl(sheet); $("#keyIn").focus();
+}
 function closeSheet(){ closeSheetEl(sheet); }
 $("#keyBtn").addEventListener("click", openSheet);
 $("#keyCancel").addEventListener("click", closeSheet);
-$("#keyClear").addEventListener("click", function(){ lsDel(KEY); closeSheet(); toast("device key cleared"); });
+$("#keyClear").addEventListener("click", function(){ lsDel(KEY); lsDel("bc.denkey"); closeSheet(); toast("device keys cleared"); });
 $("#keySave").addEventListener("click", function(){
   var v = $("#keyIn").value.trim();
   if(v) lsSet(KEY, v); else lsDel(KEY);
+  var dv = $("#denKeyIn").value.trim();
+  if(dv) lsSet("bc.denkey", dv); else lsDel("bc.denkey");
   closeSheet(); toast(v ? "device key saved" : "device key cleared");
 });
 $("#notifyTest").addEventListener("click", function(){
@@ -667,18 +785,26 @@ $("#notifyTest").addEventListener("click", function(){
     .then(function(){ toast("test notification sent", 3000); })
     .catch(function(e){ toast(writeError(e), 4200); });
 });
-["#keySheet", "#newSheet", "#confirmSheet"].forEach(function(sel){
+["#keySheet", "#newSheet", "#contSheet", "#confirmSheet", "#denSheet"].forEach(function(sel){
   var s = $(sel);
   s.addEventListener("click", function(e){ if(e.target === s) closeSheetEl(s); });
 });
 document.addEventListener("keydown", function(e){
   if(e.key !== "Escape") return;
-  ["#confirmSheet", "#newSheet", "#keySheet"].some(function(sel){
+  ["#confirmSheet", "#denSheet", "#contSheet", "#newSheet", "#keySheet"].some(function(sel){
     var s = $(sel); if(!s.hidden){ closeSheetEl(s); return true; } return false;
   });
 });
 
 // --- API ----------------------------------------------------------------
+// The den may have a key of its own (den / den-read scope); without one it
+// uses the device key. Either way it travels in a header, never in a URL.
+function denHeaders(h){
+  h = h || {};
+  var k = lsGet("bc.denkey", "") || lsGet(KEY, "");
+  if(k) h["X-OpenBeast-Device-Key"] = k;
+  return h;
+}
 function authHeaders(h){
   h = h || {};
   var k = lsGet(KEY, "");
@@ -690,7 +816,7 @@ function authHeaders(h){
 }
 function api(path, opts){
   opts = opts || {};
-  var headers = authHeaders(opts.headers || {});
+  var headers = (opts.den ? denHeaders : authHeaders)(opts.headers || {});
   if(opts.body) headers["Content-Type"] = "application/json";
   return fetch(path, { method: opts.method || "GET", headers: headers, body: opts.body, cache: "no-store" })
     .then(function(r){
@@ -732,7 +858,14 @@ var KNOWN = ["hello","end","lost","log","unknown","start","spawn","iteration",
              "context_overflow_unrecoverable","done","max_iterations"];
 
 // Who am I? Used only to label my own steers "you". Best effort.
-api("/api/chat/health").then(function(d){ S.me = (d && d.login) || ""; }).catch(function(){});
+// `continue` is in the answer only with BEAST_DEN=true: Continue (its route,
+// its button and its deep link) exists only then.
+api("/api/chat/health").then(function(d){
+  S.me = (d && d.login) || ""; S.cont = !!(d && d["continue"] === true);
+  if(S.view === "session") $("#continueBtn").hidden = !(S.cont && S.kind === "agent" && S.terminal);
+  // A #/s/<id>/continue deep link that opened before this answer came back.
+  if(S.wantCont && S.cont && S.rec && S.kind === "agent" && S.terminal){ S.wantCont = false; openContinue(); }
+}).catch(function(){});
 
 // --- offline banner + service worker (F-C3) -----------------------------
 function setOffline(on){
@@ -808,6 +941,8 @@ function loadList(){
       var r2 = el("div", "row2");
       r2.appendChild(el("span", "tag", r.kind || "agent"));
       if(r.model) r2.appendChild(el("span", "tag", clamp(r.model, 22)));
+      var turn = r.meta && r.meta.chain_turn;
+      if(turn > 1) r2.appendChild(el("span", "tag", "turn " + turn));
       r2.appendChild(el("span", null, ago(r.updated_at || r.started_at) + " ago"));
       c.appendChild(r2);
       if(r.last_line) c.appendChild(el("div", "last", clamp(r.last_line, 220)));
@@ -1132,9 +1267,10 @@ function updateState(state){
     composerEnabled(false, S.terminal ? "This job has finished."
       : "Jobs have no inbox — Stop is the only action.");
   } else {
-    composerEnabled(!S.terminal, S.terminal ? "This session has finished. Nothing is listening on its inbox." : null);
+    composerEnabled(!S.terminal, S.terminal ? ("This session has finished. Nothing is listening on its inbox" + (S.cont ? " — Continue starts a follow-up." : ".")) : null);
   }
   updateFlowButtons();
+  $("#continueBtn").hidden = !(S.cont && S.view === "session" && S.kind === "agent" && S.terminal);
 }
 function updateFlowButtons(){
   var live = S.view === "session" && S.kind === "agent" && !S.terminal;
@@ -1165,7 +1301,30 @@ function renderStatus(st){
   v.insertBefore(box, v.firstChild);
 }
 
-function openSession(id){
+// "continued from ›": a follow-up started by Continue links back to the
+// session it continued and to the first session of its chain.
+function chainLink(label, id){
+  var a = document.createElement("a");
+  a.href = "#/s/" + encodeURIComponent(id); a.textContent = label;
+  return a;
+}
+function renderChain(rec){
+  var meta = rec.meta || {}, prev = meta.continued_from;
+  if(!prev || typeof prev !== "string") return;
+  var n = el("div", "note"); n.id = "chainbar";
+  n.appendChild(document.createTextNode("turn " + (meta.chain_turn || "?") + " · "));
+  var root = meta.chain_root;
+  if(root && typeof root === "string" && root !== prev){
+    n.appendChild(chainLink("chain start ›", root));
+    n.appendChild(document.createTextNode(" … "));
+  }
+  n.appendChild(chainLink("continued from ›", prev));
+  var v = $("#view"), bar = document.getElementById("statbar");
+  v.insertBefore(n, bar ? bar.nextSibling : v.firstChild);
+}
+
+function openSession(id, opts){
+  opts = opts || {};
   // Every open from the list is a FRESH paint. The list view replaced #view,
   // so resuming from a stored offset showed the old cards plus only the new
   // events — and for a job, appended lines to a detached <pre> while the pill
@@ -1173,10 +1332,10 @@ function openSession(id){
   // visibilitychange, where the DOM really is intact.
   closeStream();
   S.view = "session"; S.id = id; S.terminal = false; S.stick = true; S.paused = false;
-  S.retry = 0; S.rec = null;
+  S.retry = 0; S.rec = null; S.wantCont = !!opts.cont;
   $("#back").hidden = false; $("#replayBtn").hidden = false; $("#newBtn").hidden = true;
   $("#sessActs").hidden = false; $("#themeBtn").hidden = true;
-  $("#foot").hidden = false; $("#exportBtn").hidden = true;
+  $("#foot").hidden = false; $("#exportBtn").hidden = true; $("#continueBtn").hidden = true;
   $("#rig").hidden = true;
   renderFilters();
   $("#view").textContent = ""; S.logBox = null; S.nodes = 0; S.logNodes = 0;
@@ -1189,6 +1348,8 @@ function openSession(id){
     $("#title").firstChild.nodeValue = clamp(rec.title || id, 60);
     updateState(rec.state);
     renderStatus(d.status || {});
+    renderChain(rec);
+    if(opts.cont && S.cont && S.kind === "agent" && S.terminal){ S.wantCont = false; openContinue(); }
     var size = (d.status && d.status.transcript_bytes) || 0;
     // A big transcript opens at its tail: the view keeps ~2,400 nodes, so
     // replaying megabytes to show the last few thousand lines was wasted.
@@ -1283,7 +1444,7 @@ $("#replayBtn").addEventListener("click", function(){
 $("#back").addEventListener("click", function(){ location.hash = "#/"; });
 
 // --- new-session sheet (F-C1) -------------------------------------------
-var NS = { tab: "agent", preset: "", plan: null, body: null };
+var NS = { tab: "agent", preset: "", plan: null, body: null, url: "", den: false };
 function nsTab(t){
   NS.tab = t;
   $("#tabAgent").setAttribute("aria-selected", String(t === "agent"));
@@ -1357,7 +1518,8 @@ $("#nsReview").addEventListener("click", function(){
   // computed — never a client-side guess at it.
   api("/api/chat/sessions", { method: "POST", body: JSON.stringify(dry) })
     .then(function(d){
-      NS.body = body; NS.plan = d;
+      NS.body = body; NS.plan = d; NS.url = "/api/chat/sessions"; NS.den = false;
+      $("#csInfo").hidden = true;
       var argv = (d && d.argv) || [];
       $("#csArgv").textContent = argv.map(function(a){ return /^[A-Za-z0-9_\/.:=@%+,-]+$/.test(a) ? a : "'" + String(a).replace(/'/g, "'\\''") + "'"; }).join(" ");
       $("#csWhat").textContent = d.kind === "job"
@@ -1376,10 +1538,18 @@ $("#csGo").addEventListener("click", function(){
   // command it would run now differs from the one this dialog showed.
   var go = {}; for(var k in NS.body) go[k] = NS.body[k];
   if(NS.plan && NS.plan.plan_sha256) go.confirm_sha256 = NS.plan.plan_sha256;
-  api("/api/chat/sessions", { method: "POST", body: JSON.stringify(go) })
+  var den = !!NS.den;
+  api(NS.url || "/api/chat/sessions", { method: "POST", body: JSON.stringify(go), den: den })
     .then(function(d){
-      closeSheetEl($("#confirmSheet")); closeSheetEl($("#newSheet"));
-      $("#nsTask").value = ""; $("#nsCmd").value = "";
+      closeSheetEl($("#confirmSheet")); closeSheetEl($("#newSheet")); closeSheetEl($("#contSheet"));
+      closeSheetEl($("#denSheet"));
+      if(den){
+        var tid = d && d.term && d.term.tid;
+        toast((d && d.warnings && d.warnings.length) ? d.warnings[0] : "started", 2400);
+        if(tid) location.hash = "#/den/" + encodeURIComponent(tid);
+        return;
+      }
+      $("#nsTask").value = ""; $("#nsCmd").value = ""; $("#ctMsg").value = "";
       var id = d && d.session && d.session.id;
       toast("started", 1500);
       if(id) location.hash = "#/s/" + encodeURIComponent(id);
@@ -1388,19 +1558,559 @@ $("#csGo").addEventListener("click", function(){
     .then(function(){ $("#csGo").disabled = false; });
 });
 
+// --- continue a finished agent (beast-den M0) ---------------------------
+function openContinue(){
+  if(!S.id) return;
+  if(!lsGet(KEY, "")) toast("continuing needs a device key — tap the key icon first", 4200);
+  $("#ctWd").placeholder = (S.rec && S.rec.workdir) ? ("default: " + S.rec.workdir) : "default: this session’s";
+  openSheetEl($("#contSheet"));
+  $("#ctMsg").focus();
+}
+$("#continueBtn").addEventListener("click", openContinue);
+$("#ctCancel").addEventListener("click", function(){ closeSheetEl($("#contSheet")); });
+$("#ctReview").addEventListener("click", function(){
+  var msg = $("#ctMsg").value.trim();
+  if(!msg){ toast("write the follow-up first", 3000); return; }
+  var body = { message: msg };
+  var it = parseInt($("#ctIter").value, 10); if(!isNaN(it)) body.max_iter = it;
+  var wd = $("#ctWd").value.trim(); if(wd) body.workdir = wd;
+  var url = "/api/chat/sessions/" + encodeURIComponent(S.id) + "/continue";
+  var dry = {}; for(var k in body) dry[k] = body[k]; dry.dry_run = true;
+  api(url, { method: "POST", body: JSON.stringify(dry) })
+    .then(function(d){
+      NS.body = body; NS.plan = d; NS.url = url; NS.den = false;
+      // The argv with the message and the digest shown as placeholders: the
+      // digest is up to 64 KB, and its size and hash are what to check.
+      $("#csArgv").textContent = (d && d.display) || "";
+      $("#csWhat").textContent = "A new agent session will run on the rig, continuing this one:";
+      $("#csWd").textContent = "in " + (d.workdir || "?");
+      var info = "turn " + d.chain_turn + " · digest " + (Math.round((d.digest_bytes || 0) / 102.4) / 10) +
+        " KB of " + (d.digest_sessions || 1) + " session(s)" + (d.digest_truncated ? " (clipped)" : "") +
+        " · pack: " + (d.pack || "none");
+      $("#csInfo").textContent = info; $("#csInfo").hidden = false;
+      openSheetEl($("#confirmSheet"));
+    })
+    .catch(function(e){ toast(writeError(e), 4200); });
+});
+
+// --- beast-den: live terminals (agents/den_api.py, docs/BEAST_DEN.md) ---
+// Shown only when /api/den/health answers (BEAST_DEN=true on this host).
+// Rules this block keeps, and tests/test_den_api.py checks for:
+//   * nothing a terminal or the den API sends is parsed as markup: terminal
+//     bytes go to xterm.js (it draws them, it does not parse HTML), and every
+//     title, OSC title and status is set with textContent;
+//   * a link in terminal output opens only after confirm();
+//   * the key travels in a header (denHeaders), never in a URL;
+//   * an observer never resizes the window: only the writer-lease holder
+//     calls resize, and the lease take says when it did;
+//   * the view blanks while the page is hidden (visibilitychange).
+var DENKEY = "bc.denkey";
+var DEN_SEQ = { esc: "\x1b", tab: "\t", "ctrl-c": "\x03", up: "\x1b[A", down: "\x1b[B",
+                right: "\x1b[C", left: "\x1b[D", slash: "/", pipe: "|", tilde: "~",
+                dash: "-", enter: "\r" };
+var D = { on: false, tid: null, rec: null, term: null, fit: null, stream: null,
+          cursor: null, lease: null, writer: false, ctrl: false, queue: "",
+          flushT: null, inflight: 0, retry: 0, retryT: null, poll: null,
+          renewT: null, resizeT: null, loaded: null, reader: false, ended: false };
+
+api("/api/den/health", { den: true }).then(function(){
+  D.on = true; $("#denKeyRow").hidden = false;
+  if(S.view === "list") $("#denBtn").hidden = false;
+  if(/^#\/den/.test(location.hash)) route();
+}).catch(function(){});
+$("#denBtn").addEventListener("click", function(){ location.hash = "#/den"; });
+
+function denPill(state){
+  var p = el("span", "pill p-" + (["idle","working","blocked","done","error","exited"].indexOf(state) >= 0 ? state : "idle"));
+  p.appendChild(el("span", "dot"));
+  p.appendChild(document.createTextNode(state || "idle"));
+  return p;
+}
+function b64bytes(s){
+  var bin = atob(String(s || "")), u = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function bytesB64(u8){
+  var s = "";
+  for(var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function denChrome(on){
+  $("#denActs").hidden = !on; $("#denFoot").hidden = true;
+  $("#view").classList.toggle("denmain", false);
+  $("#denBtn").hidden = true;
+}
+function denClose(){
+  if(D.stream){ try{ D.stream.abort(); }catch(e){} D.stream = null; }
+  [D.retryT, D.flushT, D.resizeT].forEach(function(t){ if(t) clearTimeout(t); });
+  if(D.poll) clearInterval(D.poll);
+  if(D.renewT) clearInterval(D.renewT);
+  D.retryT = D.flushT = D.resizeT = D.poll = D.renewT = null;
+  if(D.term){ try{ D.term.dispose(); }catch(e){} }
+  D.term = null; D.fit = null; D.tid = null; D.rec = null; D.cursor = null;
+  D.lease = null; D.writer = false; D.queue = ""; D.ctrl = false; D.reader = false;
+  denChrome(false);
+}
+function loadXterm(){
+  if(D.loaded) return D.loaded;
+  D.loaded = new Promise(function(resolve, reject){
+    var css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/vendor/xterm/xterm.css";
+    document.head.appendChild(css);
+    var s1 = document.createElement("script");
+    s1.src = "/vendor/xterm/xterm.js";
+    s1.onerror = function(){ reject(new Error("xterm.js did not load")); };
+    s1.onload = function(){
+      var s2 = document.createElement("script");
+      s2.src = "/vendor/xterm/addon-fit.js";
+      s2.onerror = function(){ reject(new Error("the fit addon did not load")); };
+      s2.onload = function(){ resolve(); };
+      document.head.appendChild(s2);
+    };
+    document.head.appendChild(s1);
+  });
+  D.loaded.catch(function(){ D.loaded = null; });
+  return D.loaded;
+}
+
+// --- the list: #/den ------------------------------------------------------
+function denList(){
+  S.view = "den";
+  denChrome(true);
+  $("#denNewBtn").hidden = false;
+  ["#denTake", "#denRelease", "#denReaderBtn", "#denKill"].forEach(function(x){ $(x).hidden = true; });
+  $("#back").hidden = false; $("#newBtn").hidden = true; $("#sessActs").hidden = true;
+  $("#themeBtn").hidden = true; $("#rig").hidden = true; $("#foot").hidden = true;
+  $("#conn").hidden = true;
+  $("#title").firstChild.nodeValue = "beast-den";
+  $("#subtitle").textContent = "terminals on this host";
+  $("#filters").hidden = true;
+  function load(){
+    api("/api/den/terms", { den: true }).then(function(d){
+      if(S.view !== "den") return;
+      var v = $("#view"); v.textContent = "";
+      var rows = (d && d.terms) || [];
+      if(d && d.problem) v.appendChild(el("div", "note n-warn", "the den cannot run here: " + d.problem));
+      if(!rows.length){
+        var e = el("div", "empty"); e.appendChild(el("span", "big", "⌨"));
+        e.appendChild(document.createTextNode("no terminals — tap + Terminal to start one"));
+        v.appendChild(e); return;
+      }
+      var list = el("div", "list");
+      rows.forEach(function(t){
+        var c = el("button", "card"); c.type = "button";
+        var r1 = el("div", "row1");
+        r1.appendChild(el("span", "title", t.title || t.tid));
+        r1.appendChild(denPill(t.state === "live" ? (t.status && t.status.state) : "exited"));
+        c.appendChild(r1);
+        var r2 = el("div", "row2");
+        r2.appendChild(el("span", "tag", t.recipe || "?"));
+        if(!t.input) r2.appendChild(el("span", "tag", t.eval ? "eval · read-only" : "read-only"));
+        if(t.lease && t.lease.held) r2.appendChild(el("span", "tag", t.lease.mine ? "you type" : "someone types"));
+        if(t.size) r2.appendChild(el("span", "tag", t.size[0] + "×" + t.size[1]));
+        r2.appendChild(el("span", null, (t.created ? ago(t.created) + " ago" : "")));
+        c.appendChild(r2);
+        if(t.cwd) c.appendChild(el("div", "last", t.cwd));
+        c.addEventListener("click", function(){ location.hash = "#/den/" + encodeURIComponent(t.tid); });
+        list.appendChild(c);
+      });
+      v.appendChild(list);
+    }).catch(function(e){
+      if(S.view !== "den") return;
+      var v = $("#view"); v.textContent = "";
+      var b = el("div", "empty"); b.appendChild(el("span", "big", "⚠"));
+      b.appendChild(document.createTextNode(e.status === 404 ? "the den is not available to this login" : ("could not load terminals: " + e.message)));
+      v.appendChild(b);
+    });
+  }
+  load();
+  D.poll = setInterval(function(){ if(S.view === "den" && !document.hidden) load(); }, 5000);
+}
+
+// --- new terminal sheet ----------------------------------------------------
+function dnRecipeChanged(){
+  var r = $("#dnRecipe").value;
+  var needsArg = r === "watch-job" || r === "watch-session" || r === "cli";
+  $("#dnArgRow").hidden = !needsArg;
+  $("#dnArgL").textContent = r === "cli" ? "CLI name (from .run/den-recipes.json)" : "Session id";
+  $("#dnCwdRow").hidden = r === "watch-job" || r === "watch-session";
+}
+$("#dnRecipe").addEventListener("change", dnRecipeChanged);
+$("#denNewBtn").addEventListener("click", function(){
+  if(!lsGet(DENKEY, "") && !lsGet(KEY, "")) toast("starting a terminal needs a den key — tap the key icon first", 4200);
+  dnRecipeChanged(); openSheetEl($("#denSheet"));
+});
+$("#dnCancel").addEventListener("click", function(){ closeSheetEl($("#denSheet")); });
+$("#dnReview").addEventListener("click", function(){
+  var body = { recipe: $("#dnRecipe").value };
+  var arg = $("#dnArg").value.trim(); if(!$("#dnArgRow").hidden && arg) body.arg = arg;
+  var cwd = $("#dnCwd").value.trim(); if(!$("#dnCwdRow").hidden && cwd) body.cwd = cwd;
+  var ti = $("#dnTitle").value.trim(); if(ti) body.title = ti;
+  var box = $("#view").getBoundingClientRect();
+  body.cols = Math.max(40, Math.min(200, Math.floor((box.width - 12) / 8))) || 120;
+  body.rows = Math.max(12, Math.min(60, Math.floor((box.height - 12) / 17))) || 36;
+  var dry = {}; for(var k in body) dry[k] = body[k]; dry.dry_run = true;
+  api("/api/den/terms", { method: "POST", body: JSON.stringify(dry), den: true }).then(function(d){
+    NS.body = body; NS.plan = d; NS.url = "/api/den/terms"; NS.den = true;
+    $("#csArgv").textContent = ((d && d.argv) || []).map(function(a){
+      return /^[A-Za-z0-9_\/.:=@%+,-]+$/.test(a) ? a : "'" + String(a).replace(/'/g, "'\\''") + "'";
+    }).join(" ");
+    $("#csWhat").textContent = "This program will run in a den terminal on this host, as the operator:";
+    $("#csWd").textContent = "in " + (d.cwd || "?") + (d.title ? (" · titled “" + d.title + "”") : "");
+    var info = [];
+    if(d.read_only) info.push("read-only: it takes no input, ever");
+    if(d.eval) info.push("eval-flagged: no input");
+    (d.warnings || []).forEach(function(w){ info.push(w); });
+    if(d.mem_available_gib != null) info.push(d.mem_available_gib + " GiB free (the den needs " + d.spawn_floor_gib + ")");
+    $("#csInfo").textContent = info.join(" · "); $("#csInfo").hidden = !info.length;
+    openSheetEl($("#confirmSheet"));
+  }).catch(function(e){ toast(writeError(e), 4200); });
+});
+
+// --- one terminal: #/den/<tid> ---------------------------------------------
+function denOpen(tid){
+  S.view = "denterm"; D.tid = tid; D.ended = false;
+  denChrome(true);
+  $("#denNewBtn").hidden = true;
+  $("#back").hidden = false; $("#newBtn").hidden = true; $("#sessActs").hidden = true;
+  $("#themeBtn").hidden = true; $("#rig").hidden = true; $("#foot").hidden = true;
+  $("#filters").hidden = true;
+  $("#title").firstChild.nodeValue = "terminal";
+  $("#subtitle").textContent = tid;
+  var v = $("#view"); v.textContent = ""; v.classList.add("denmain");
+  var bar = el("div", "denbar");
+  var pillBox = el("span"); pillBox.id = "denPill"; pillBox.appendChild(denPill("idle"));
+  bar.appendChild(pillBox);
+  var osc = el("span", "osc"); osc.id = "denOsc"; bar.appendChild(osc);
+  var q = el("span"); q.id = "denQueued"; bar.appendChild(q);
+  v.appendChild(bar);
+  var box = el("div", "denterm"); box.id = "denTerm"; v.appendChild(box);
+  var rd = el("pre", "denreader"); rd.id = "denReader"; rd.hidden = true; v.appendChild(rd);
+  $("#denFoot").hidden = false;
+  denWriterUi();
+  api("/api/den/terms?all=1", { den: true }).then(function(d){
+    if(D.tid !== tid) return;
+    var rec = ((d && d.terms) || []).filter(function(t){ return t.tid === tid; })[0];
+    if(!rec){ denNote("no such terminal"); return; }
+    D.rec = rec;
+    $("#title").firstChild.nodeValue = clamp(rec.title || tid, 60);
+    $("#subtitle").textContent = (rec.recipe || "?") + " · " + (rec.state || "?") + (rec.input ? "" : " · read-only");
+    $("#denTake").hidden = !rec.input; $("#denReaderBtn").hidden = false; $("#denKill").hidden = false;
+    denSetPill(rec.state === "live" ? (rec.status && rec.status.state) : "exited");
+    return loadXterm().then(function(){
+      if(D.tid !== tid) return;
+      denTerm(rec);
+      denStream();
+    });
+  }).catch(function(e){ denNote(e.status === 404 ? "not available — a den or den-read key is needed to read a screen" : e.message); });
+}
+function denNote(text){
+  var v = $("#view");
+  var n = el("div", "note n-warn", text);
+  v.insertBefore(n, v.firstChild.nextSibling);
+}
+function denSetPill(state){
+  var b = document.getElementById("denPill");
+  if(!b) return;
+  b.textContent = ""; b.appendChild(denPill(state));
+}
+function denTerm(rec){
+  var dark = getComputedStyle(document.documentElement).colorScheme !== "light";
+  var T = window.Terminal, F = window.FitAddon && window.FitAddon.FitAddon;
+  var term = new T({
+    cols: (rec.size && rec.size[0]) || 120, rows: (rec.size && rec.size[1]) || 36,
+    scrollback: 5000, cursorBlink: false, convertEol: false,
+    fontFamily: "Geist Mono, ui-monospace, Menlo, monospace", fontSize: 13,
+    allowProposedApi: false, disableStdin: false,
+    theme: dark ? { background: "#000000" } : { background: "#000000" },
+    // OSC 8 and plain URLs: shown as links, opened only after a confirm,
+    // and only http(s).
+    linkHandler: { allowNonHttpProtocols: false, activate: function(ev, uri){
+      if(!/^https?:\/\//i.test(String(uri))) return;
+      if(confirm("Open this link from the terminal?\n\n" + String(uri).slice(0, 300))){
+        window.open(String(uri), "_blank", "noopener,noreferrer");
+      }
+    }}
+  });
+  if(F){ D.fit = new F(); term.loadAddon(D.fit); }
+  term.open($("#denTerm"));
+  denMuteReports(term);
+  // A program's OSC title: plain text in the info bar, never markup.
+  term.onTitleChange(function(t){ $("#denOsc").textContent = String(t || "").slice(0, 120); });
+  term.onData(denInput);
+  D.term = term;
+}
+function denStream(){
+  if(!D.tid || !D.term) return;
+  if(D.stream){ try{ D.stream.abort(); }catch(e){} }
+  var tid = D.tid, ctl = new AbortController(); D.stream = ctl;
+  var url = "/api/den/terms/" + encodeURIComponent(tid) + "/stream" +
+            (D.cursor ? ("?from=" + encodeURIComponent(D.cursor)) : "");
+  var parser = BCPure.sseParser(), dec = new TextDecoder();
+  fetch(url, { headers: denHeaders({ "Accept": "text/event-stream" }), signal: ctl.signal, cache: "no-store" })
+    .then(function(r){
+      if(!r.ok){ var e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+      D.retry = 0;
+      var reader = r.body.getReader();
+      function pump(){
+        return reader.read().then(function(res){
+          if(D.stream !== ctl) return;
+          if(res.done) return again();
+          parser.push(dec.decode(res.value, { stream: true })).forEach(frame);
+          return pump();
+        });
+      }
+      return pump();
+    })
+    .catch(function(e){
+      if(D.stream !== ctl || (e && e.name === "AbortError")) return;
+      if(e && e.status === 404){ D.stream = null; denNote("not available — a den or den-read key is needed to read a screen"); return; }
+      if(e && e.status === 409){ D.stream = null; denNote(e.message); return; }
+      again();
+    });
+  function again(){
+    if(D.stream !== ctl || D.ended) return;
+    D.stream = null;
+    D.retry = Math.min((D.retry || 0) + 1, 6);
+    D.retryT = setTimeout(function(){ if(D.tid === tid && !document.hidden) denStream(); },
+                          Math.min(1000 * Math.pow(2, D.retry - 1), 15000));
+  }
+  function frame(f){
+    var d; try{ d = JSON.parse(f.data); }catch(e){ return; }
+    if(f.id) D.cursor = f.id;
+    var t = D.term; if(!t) return;
+    if(f.event === "hello"){
+      denSetPill(d.status);
+      if(d.size && !D.writer) t.resize(d.size[0], d.size[1]);
+    } else if(f.event === "repaint"){
+      t.reset();
+      if(d.size && !D.writer) t.resize(d.size[0], d.size[1]);
+      t.write(b64bytes(d.data));
+    } else if(f.event === "out"){
+      t.write(b64bytes(d.data));
+    } else if(f.event === "status"){
+      denSetPill(d.status);
+    } else if(f.event === "size"){
+      if(!D.writer) t.resize(d.size[0], d.size[1]);   // observers follow, never lead
+    } else if(f.event === "state"){
+      if(d.state !== "live"){ denSetPill("exited"); denDropWriter("the program ended"); $("#denTake").hidden = true; }
+    } else if(f.event === "end"){
+      D.ended = true; D.stream = null;
+      if(d.reason === "unauthorized"){ denNote("stream closed — access revoked"); denDropWriter("access revoked"); }
+      else { denNote("this terminal is gone"); denDropWriter("terminal gone"); $("#denTake").hidden = true; }
+    }
+  }
+}
+
+// --- writing: lease, input, resize -------------------------------------------
+function denWriterUi(){
+  $("#denTake").hidden = !(D.rec && D.rec.input) || D.writer;
+  $("#denRelease").hidden = !D.writer;
+  Array.prototype.forEach.call(document.querySelectorAll("#keybar button"), function(b){ b.disabled = !D.writer; });
+  $("#denMsg").disabled = !D.writer; $("#denSend").disabled = !D.writer;
+  $("#denHint").textContent = D.writer
+    ? "You have control. Keys go straight to the terminal; the box pastes text in one go."
+    : ((D.rec && !D.rec.input) ? "This terminal is read-only." : "Observing. Take control to type.");
+}
+function denDropWriter(why){
+  if(D.renewT){ clearInterval(D.renewT); D.renewT = null; }
+  var was = D.writer;
+  D.writer = false; D.lease = null; D.queue = "";
+  denWriterUi();
+  if(was && why) toast("control released — " + why, 3000);
+}
+function denTake(force){
+  if(!D.tid || !D.term) return;
+  var dims = D.fit ? D.fit.proposeDimensions() : null;
+  var body = { action: "take" };
+  if(dims && dims.cols && dims.rows){ body.cols = dims.cols; body.rows = dims.rows; }
+  if(force) body.force = true;
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/lease", { method: "POST", body: JSON.stringify(body), den: true })
+    .then(function(d){
+      D.lease = d.lease; D.writer = true;
+      if(d.resized){ D.term.resize(d.size[0], d.size[1]); toast(d.warning, 4200); }
+      else if(dims && dims.cols) D.term.resize(dims.cols, dims.rows);
+      denWriterUi(); D.term.focus();
+      if(D.renewT) clearInterval(D.renewT);
+      D.renewT = setInterval(function(){ if(D.writer && !document.hidden) denRenew(); }, 60000);
+    })
+    .catch(function(e){
+      if(e.status === 409 && /force/.test(e.message || "") && !force){
+        if(confirm("Another device is typing in this terminal. Take control from it?")) denTake(true);
+        return;
+      }
+      toast(writeError(e), 4200);
+    });
+}
+function denRenew(){
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/lease",
+      { method: "POST", body: JSON.stringify({ action: "take", cols: D.term.cols, rows: D.term.rows }), den: true })
+    .then(function(d){ D.lease = d.lease; })
+    .catch(function(){ denDropWriter("the lease lapsed"); });
+}
+$("#denTake").addEventListener("click", function(){ denTake(false); });
+$("#denRelease").addEventListener("click", function(){
+  if(!D.tid) return;
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/lease",
+      { method: "POST", body: JSON.stringify({ action: "release" }), den: true }).catch(function(){});
+  denDropWriter(null);
+  denStream();      // a fresh repaint at the window's own size
+});
+// The stream carries the program's raw output, and tmux has ALREADY answered
+// every terminal query in it inside the pane. If xterm.js answered too, its
+// reply would arrive through onData and be typed into the program a second
+// time (vim reads "ESC[?1;2c" as keys: "c" is a change command). So queries
+// are swallowed before xterm.js sees them (a handler that returns true stops
+// the built-in one), and denInput drops anything shaped like a terminal
+// report as a second line of defence. No key produces those shapes.
+function denMuteReports(term){
+  var p; try{ p = term.parser; }catch(e){ return; }
+  if(!p) return;
+  var swallow = function(){ return true; };
+  [{ final: "c" }, { prefix: ">", final: "c" }, { prefix: "=", final: "c" },     // DA1-3
+   { final: "n" }, { prefix: "?", final: "n" },                                  // DSR, CPR
+   { final: "t" },                                                               // window reports
+   { intermediates: "$", final: "p" }, { prefix: "?", intermediates: "$", final: "p" }  // DECRQM
+  ].forEach(function(id){ try{ p.registerCsiHandler(id, swallow); }catch(e){} });
+  try{ p.registerDcsHandler({ intermediates: "$", final: "q" }, swallow); }catch(e){}  // DECRQSS
+  [4, 10, 11, 12].forEach(function(n){                                          // colour queries
+    try{ p.registerOscHandler(n, function(data){ return String(data).indexOf("?") >= 0; }); }catch(e){}
+  });
+}
+var DEN_REPORT = /^(\x1b\[[?>=][\d;]*c|\x1b\[[IO]|\x1b\[\d+;\d+;\d+t|\x1b\[\??\d+;\d+\$y|\x1b\][0-9]+(;[0-9]+)?;rgb:[0-9a-fA-F\/]+(\x07|\x1b\\)|\x1bP[\s\S]*\x1b\\)$/;
+function denInput(data){
+  if(DEN_REPORT.test(data)) return;      // a terminal's reply, never a key
+  if(!D.writer){ toast("observing — tap Take control to type", 1500); return; }
+  if(D.ctrl && data.length === 1){
+    var c = data.toUpperCase().charCodeAt(0);
+    if(c >= 64 && c <= 95) data = String.fromCharCode(c - 64);
+    D.ctrl = false; $("#denCtrl").setAttribute("aria-pressed", "false");
+  }
+  D.queue += data;
+  if(!D.flushT) D.flushT = setTimeout(denFlush, 25);
+}
+function denQueued(){
+  var q = document.getElementById("denQueued");
+  if(q) q.textContent = (D.inflight || D.queue) ? ("sending… " + (D.queue ? D.queue.length + " queued" : "")) : "";
+}
+function denFlush(){
+  D.flushT = null;
+  if(!D.queue || !D.writer) return denQueued();
+  if(D.inflight){ D.flushT = setTimeout(denFlush, 40); return; }
+  // One post in flight at a time keeps keystrokes in order; a paste over
+  // 48 KB goes in pieces.
+  var bytes = new TextEncoder().encode(D.queue);
+  var take = bytes.length > 49152 ? 49152 : bytes.length;
+  var chunk = bytes.subarray(0, take);
+  D.queue = new TextDecoder().decode(bytes.subarray(take));
+  D.inflight++; denQueued();
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/input",
+      { method: "POST", headers: { "X-Den-Lease": D.lease || "" }, den: true,
+        body: JSON.stringify({ data: bytesB64(chunk) }) })
+    .catch(function(e){
+      if(e.status === 429){ D.queue = new TextDecoder().decode(chunk) + D.queue; return new Promise(function(r){ setTimeout(r, 500); }); }
+      if(e.status === 409){ denDropWriter(e.message); return; }
+      toast(writeError(e), 3000);
+    })
+    .then(function(){ D.inflight--; denQueued(); if(D.queue) denFlush(); });
+}
+Array.prototype.forEach.call(document.querySelectorAll("#keybar button[data-seq]"), function(b){
+  b.addEventListener("click", function(){
+    var s = DEN_SEQ[b.getAttribute("data-seq")];
+    if(s != null) denInput(s);
+    if(D.term) D.term.focus();
+  });
+});
+$("#denCtrl").addEventListener("click", function(){
+  D.ctrl = !D.ctrl; $("#denCtrl").setAttribute("aria-pressed", String(D.ctrl));
+  if(D.term) D.term.focus();
+});
+// The compose box: dictation and long text, sent as ONE paste (xterm wraps it
+// in bracketed-paste markers when the program asked for them).
+$("#denSend").addEventListener("click", function(){
+  var text = $("#denMsg").value;
+  if(!text || !D.term || !D.writer) return;
+  D.term.paste(text); $("#denMsg").value = "";
+});
+$("#denMsg").addEventListener("keydown", function(e){
+  if(e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); $("#denSend").click(); }
+});
+// Only the lease holder resizes, and only after its own viewport changed.
+window.addEventListener("resize", function(){
+  if(!D.writer || !D.fit || !D.term) return;
+  if(D.resizeT) clearTimeout(D.resizeT);
+  D.resizeT = setTimeout(function(){
+    var dims = D.fit.proposeDimensions();
+    if(!dims || !dims.cols || (dims.cols === D.term.cols && dims.rows === D.term.rows)) return;
+    D.term.resize(dims.cols, dims.rows);
+    api("/api/den/terms/" + encodeURIComponent(D.tid) + "/resize",
+        { method: "POST", headers: { "X-Den-Lease": D.lease || "" }, den: true,
+          body: JSON.stringify({ cols: dims.cols, rows: dims.rows }) })
+      .catch(function(e){ if(e.status === 409) denDropWriter(e.message); });
+  }, 300);
+});
+
+// --- reader mode, kill, lock ---------------------------------------------
+$("#denReaderBtn").addEventListener("click", function(){
+  if(!D.tid) return;
+  D.reader = !D.reader;
+  $("#denReaderBtn").textContent = D.reader ? "Terminal" : "Reader";
+  $("#denTerm").hidden = D.reader; $("#denReader").hidden = !D.reader;
+  if(!D.reader) return;
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/screen?reader=1", { den: true })
+    .then(function(d){ $("#denReader").textContent = (d && d.text) || ""; })
+    .catch(function(e){ $("#denReader").textContent = writeError(e); });
+});
+$("#denKill").addEventListener("click", function(){
+  if(!D.tid || !confirm("End this terminal? Its program is killed and its screen is gone.")) return;
+  api("/api/den/terms/" + encodeURIComponent(D.tid) + "/kill", { method: "POST", body: "{}", den: true })
+    .then(function(){ toast("terminal ended", 2000); location.hash = "#/den"; })
+    .catch(function(e){ toast(writeError(e), 4200); });
+});
+$("#denLock").addEventListener("click", function(){
+  var own = !!lsGet(DENKEY, "");
+  if(!confirm(own ? "Lock the den? This forgets the den key on this device."
+                  : "Lock the den? The den uses this device's key, so this forgets it (beast-chat writes need it again too).")) return;
+  lsDel(DENKEY); if(!own) lsDel(KEY);
+  denClose(); location.hash = "#/"; toast("den locked", 2000);
+});
+// Hidden: blank the screen and drop the stream (nothing on a lock screen or
+// in the app switcher). Shown again: a fresh repaint.
+document.addEventListener("visibilitychange", function(){
+  var box = document.getElementById("denTerm");
+  if(S.view !== "denterm" || !box) return;
+  if(document.hidden){
+    box.classList.add("blank");
+    if(D.stream){ try{ D.stream.abort(); }catch(e){} D.stream = null; }
+    if(D.term) D.term.reset();
+    D.cursor = null;
+  } else {
+    box.classList.remove("blank");
+    if(!D.ended) denStream();
+  }
+});
+// --- end beast-den -----------------------------------------------------------
+
 // --- routing ------------------------------------------------------------
 function route(){
   var h = location.hash.replace(/^#/, "");
-  var m = h.match(/^\/s\/(.+)$/);
+  // #/s/<id>/continue opens the session with the Continue sheet up.
+  var m = h.match(/^\/s\/([^\/]+)(\/continue)?$/);
+  // #/den is the den's terminal list, #/den/<tid> one terminal.
+  var dm = h.match(/^\/den(?:\/([^\/]+))?$/);
   closeStream();
+  denClose();
   if(S.poll){ clearInterval(S.poll); S.poll = null; }
   if(S.rigPoll){ clearInterval(S.rigPoll); S.rigPoll = null; }
-  if(m){ openSession(decodeURIComponent(m[1])); return; }
+  if(m){ openSession(decodeURIComponent(m[1]), { cont: !!m[2] }); return; }
+  if(dm && D.on){ if(dm[1]) denOpen(decodeURIComponent(dm[1])); else denList(); return; }
   S.view = "list"; S.id = null; S.logBox = null; S.nodes = 0; S.logNodes = 0;
   $("#back").hidden = true; $("#stopBtn").hidden = true; $("#replayBtn").hidden = true;
   $("#pauseBtn").hidden = true; $("#resumeBtn").hidden = true; $("#exportBtn").hidden = true;
+  $("#continueBtn").hidden = true;
   $("#newBtn").hidden = false; $("#sessActs").hidden = true; $("#themeBtn").hidden = false;
-  $("#conn").hidden = true; $("#foot").hidden = true;
+  $("#conn").hidden = true; $("#foot").hidden = true; $("#denBtn").hidden = !D.on;
   $("#title").firstChild.nodeValue = "beast-chat";
   $("#subtitle").textContent = "sessions on this rig";
   renderFilters();

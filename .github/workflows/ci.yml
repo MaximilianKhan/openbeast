@@ -254,6 +254,18 @@ jobs:
       - name: Client enrollment tests (scripts/clients.sh)
         run: bash tests/test_clients.sh
 
+      # beast-den (docs/BEAST_DEN.md): the local CLI, its conf keys and the
+      # report-only stack wiring. test_den_sh.sh's live-tmux part skips
+      # loudly where no tmux >= 3.2 is installed; the rest always runs.
+      - name: beast-den CLI tests (scripts/den.sh)
+        run: bash tests/test_den_sh.sh
+
+      - name: beast-den conf tests (BEAST_DEN, DEN_*)
+        run: bash tests/test_den_conf.sh
+
+      - name: beast-den stack wiring tests (doctor, healthcheck, stop, start)
+        run: bash tests/test_den_ops.sh
+
       - name: Artifact CLI tests (scripts/artifact.sh)
         run: bash tests/test_artifact_cli.sh
 

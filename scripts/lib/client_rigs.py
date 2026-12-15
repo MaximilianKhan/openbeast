@@ -1348,6 +1348,11 @@ def cmd_add(a):
             rig["key_file"] = store_key(name, k)
         else:
             rig["key_file"] = ""
+    # beast-chat / beast-den (scripts/lib/client_chat.py): the console URL,
+    # two SEPARATE device keys and the ssh target for `den attach`.
+    rc = _add_chat_fields(a, name, rig)
+    if rc:
+        return rc
     if a.output_limit is not None:
         if a.output_limit > 0:
             rig["output_limit"] = a.output_limit
@@ -1376,6 +1381,93 @@ def cmd_add(a):
         write_env(reg)
     if reg["active"] != name:
         say("  switch to it: openbeast-client use %s" % name)
+    return 0
+
+
+def _scoped_key_file(name, rig, field, path, from_stdin, suffix):
+    """Point rig[field] at a 0600 key file for a beast-chat / beast-den scope.
+    Refuses the rig's own inference key: one stolen file must never carry
+    both inference and a write scope (docs/BEAST_DEN.md, The client CLI)."""
+    if path:
+        p = os.path.abspath(os.path.expanduser(path))
+        if not os.path.isfile(p):
+            say("  x no key file at %s" % p)
+            return 2
+        try:
+            key = open(p).read().strip()
+        except OSError:
+            say("  x cannot read %s" % p)
+            return 2
+    elif from_stdin:
+        key = _read_stdin_key()
+        if not key:
+            rig.pop(field, None)
+            say("  ok %s cleared for '%s'" % (field, name))
+            return 0
+        p = ""
+    else:
+        return 0
+    inference = read_key(rig)
+    if key and inference and key == inference:
+        say("  x that is the rig's INFERENCE key — enroll a separate device for this scope "
+            "(scripts/clients.sh enroll <id> --scope %s on the rig)" % suffix)
+        return 2
+    if p and p == os.path.abspath(os.path.expanduser(rig.get("key_file") or "")):
+        say("  x %s is the rig's inference key file — use a separate file" % _tilde(p))
+        return 2
+    if not p:
+        _mkdir_private(OB_DIR)
+        _mkdir_private(KEY_DIR)
+        p = os.path.join(KEY_DIR, "%s.%s.key" % (name, suffix))
+        _write_private(p, key + "\n")
+    elif os.stat(p).st_mode & 0o077:
+        os.chmod(p, 0o600)
+        say("  ok tightened %s to 0600" % _tilde(p))
+    rig[field] = p
+    say("  ok %s for '%s': %s (0600)" % (field, name, _tilde(p)))
+    return 0
+
+
+def _add_chat_fields(a, name, rig):
+    if sum(1 for f in (a.api_key_stdin, a.chat_key_stdin, a.den_key_stdin) if f) > 1:
+        say("  x only one --*-key-stdin per call (stdin holds one key)")
+        return 2
+    if a.chat_url is not None:
+        u = a.chat_url.strip()
+        if u in ("", "none", "default"):
+            rig.pop("chat_url", None)
+        else:
+            from urllib.parse import urlparse
+            pu = urlparse(u)
+            if not pu.hostname or not (pu.scheme == "https" or (
+                    pu.scheme == "http" and pu.hostname in ("127.0.0.1", "localhost", "::1"))):
+                say("  x --chat-url must be https://, or http:// to 127.0.0.1 (a LAN ssh -L forward)")
+                return 2
+            rig["chat_url"] = u.rstrip("/")
+    if a.ssh is not None:
+        t = a.ssh.strip()
+        if t and not re.match(r"^[A-Za-z0-9._@-][A-Za-z0-9._@:-]{0,127}$", t):
+            say("  x --ssh takes a host alias from ~/.ssh/config (letters, digits, . _ @ : -)")
+            return 2
+        if t:
+            rig["ssh"] = t
+        else:
+            rig.pop("ssh", None)
+    if a.den_repo is not None:
+        d = a.den_repo.strip()
+        if d and (not re.match(r"^[A-Za-z0-9._/~-]{1,200}$", d) or ".." in d.split("/")):
+            say("  x --den-repo takes a plain path on the rig (default: openbeast, under the ssh login's home)")
+            return 2
+        if d:
+            rig["den_repo"] = d
+        else:
+            rig.pop("den_repo", None)
+    for field, path, stdin_flag, suffix in (
+            ("chat_key_file", a.chat_key_file, a.chat_key_stdin, "chat"),
+            ("den_key_file", a.den_key_file, a.den_key_stdin, "den")):
+        rc = _scoped_key_file(name, rig, field, path, stdin_flag, suffix)
+        if rc:
+            return rc
     return 0
 
 
@@ -1547,6 +1639,16 @@ def main(argv=None):
     g2.add_argument("--unpin-model", action="store_true")
     s.add_argument("--output-limit", type=int, help="opencode limit.output for this rig's models")
     s.add_argument("--no-probe", action="store_true")
+    # beast-chat / beast-den from the laptop (scripts/lib/client_chat.py).
+    s.add_argument("--chat-url", help="the rig's beast-chat URL (default https://<host>:8445; none = default)")
+    g3 = s.add_mutually_exclusive_group()
+    g3.add_argument("--chat-key-file", help="a 0600 file holding a chat-scoped device key")
+    g3.add_argument("--chat-key-stdin", action="store_true")
+    g4 = s.add_mutually_exclusive_group()
+    g4.add_argument("--den-key-file", help="a 0600 file holding a den-read (or den) device key")
+    g4.add_argument("--den-key-stdin", action="store_true")
+    s.add_argument("--ssh", help="ssh host alias for `den attach` (empty clears it)")
+    s.add_argument("--den-repo", help="the checkout on the rig holding scripts/den.sh (default openbeast)")
     s.set_defaults(fn=cmd_add)
     s = sub.add_parser("remove")
     s.add_argument("name")

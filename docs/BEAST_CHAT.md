@@ -330,7 +330,8 @@ every run, so it stays a decision rather than a drift.
 
 **Writing = an enrolled device key with the `chat` scope.** Sending a
 message, stopping, pausing or resuming a session, starting an agent or a job
-(its dry run included), exporting a transcript and sending a test alert
+(its dry run included), continuing a finished agent (its dry run included),
+exporting a transcript and sending a test alert
 additionally require a bearer key from `.run/clients.json` whose record
 carries `scopes: ["chat"]`. The model list, the presets list and the rig
 strip are reads.
@@ -420,7 +421,7 @@ chat closes the host-network exposure for chat only; doctor warns for each
 server separately.
 
 **Every write failure is the same 404.** No key, an unknown key, a revoked
-key, a key without the `chat` scope: one answer, and it is the answer an
+key, a key without the `chat` scope, a `chat` scope past its expiry: one answer, and it is the answer an
 unlisted login already gets. The earlier split — `401 "device key required"`
 for a listed operator with no key, `404` for everything else — was a
 **membership oracle**: the status code told an anonymous prober whether the
@@ -442,6 +443,15 @@ scopes existed has no `scopes` field, reads as having none, and keeps working
 for inference exactly as before. **Absence is never a grant.** Inference
 itself needs no scope — an enrolled, un-revoked key is the whole check, which
 is what every existing device already relies on.
+
+**A scope can expire.** `./scripts/clients.sh enroll phone --scope chat
+--expires 90` (or `scope phone add chat --expires 90`) records a UTC time in
+the device's `scope_expires`, and from then on the `chat` scope is gone, with
+the same 404 as a key that never had it. A value that does not parse counts
+as expired: an expiry is a limit the operator asked for, and a typo must not
+lift it. A device with no `scope_expires`, which is every device enrolled
+without `--expires`, is checked exactly as before. Only `chat`, `den` and
+`den-read` can carry an expiry ([BEAST_DEN.md](BEAST_DEN.md)).
 
 A lost phone is one `revoke` away from silence, and the registry hot-reloads:
 the next write fails within one request, no restart.
@@ -567,7 +577,9 @@ as before. Starting needs the device key like every other write.
 the console or the API do **not** get `OPENAI_API_KEY`, `HF_TOKEN`,
 `GITHUB_TOKEN`/`GH_TOKEN`, or any `OPENBEAST_`/`LLAMA_`/`WEBUI_`/`SEARXNG_`
 variable naming a key, token, secret or password — the same list the bash
-tool scrubs — nor the notification URL. Agents keep only their inference key
+tool scrubs — nor the notification URL (any `*NOTIFY_URL*` or
+`*NOTIFY_TOKEN*` name; with `BEAST_DEN=true` also any `*NOTIFY_TOPIC*`, the
+den's push topic). Agents keep only their inference key
 (`OPENBEAST_API_KEY`, `OPENAI_API_KEY`). The same command started with
 `job.sh run` from a terminal keeps your shell's environment. A job that needs
 a credential should read it from a 0600 file at run time. Do **not** write
@@ -612,6 +624,165 @@ the command is resolved on the rig, at Start as well as at Review.
 runner already honours (`POST …/pause`, `…/resume`). A pause lands at the
 next turn boundary, like a message. Jobs and finished sessions answer 409: a
 shell command has no turn to pause at.
+
+### Continue a finished agent
+
+Continue is part of beast-den and exists only with `BEAST_DEN=true` (see
+*Deploying* at the end of this section). With the den off, nothing below is
+mounted or shown.
+
+An agent session that has ended (`done`, `failed`, `stopped` or `lost`) has
+nothing listening on its inbox, so a message to it answers 409. **Continue**
+is the follow-up for that case: it starts a **new** agent session whose task
+is your follow-up message and whose context is a summary of the session you
+continued. The button appears in the session header of a finished agent; a
+running agent keeps using the composer, and a job is never offered it.
+
+```
+POST /api/chat/sessions/<id>/continue
+{"message": "now add a test for it",        # required, at most 32 KiB
+ "dry_run": true,                           # optional: plan only, spawn nothing
+ "confirm_sha256": "<plan_sha256>",         # optional: pin the start to the review
+ "workdir": "...", "max_iter": 200,         # optional
+ "model": "...", "title": "..."}            # optional
+```
+
+**What the new session gets.** The follow-up runs through the same planning
+and spawn code as the **+** sheet (`plan_session`), so it is an ordinary
+console agent in every respect:
+
+- the task is your message, after `--`;
+- the working directory is the continued session's, unless you give one, and
+  it passes the same checks as a new start (it must exist; with the bash
+  sandbox on, the Sandlock workdir rule of docs/SANDBOXING.md applies);
+- the model, the inference endpoint and the agent profile come from the live
+  configuration, exactly as for a new start. The continued session's model is
+  **not** carried over, so a follow-up after a model switch uses the new model;
+- because it is a fresh run, `runner.py` adds its environment block, which a
+  resumed run skips;
+- the context is a **chain digest** (below). When the language pack applies
+  (a zig task or workdir), the pack and the digest are folded into the one
+  `--context-file`, through the same `_pack_context_args` path a new start
+  uses, so the pack survives every follow-up.
+
+**The chain digest** is built by `agents/chat_continue.py`. It describes the
+continued session and the sessions before it, following `continued_from`
+back for at most 8 sessions, newest first. For each one it gives:
+
+- its turn number and its state;
+- its task (from the transcript's `start` event, else the record's title);
+- its outcome: the `task_done` summary, or the terminal state and the
+  record's summary when it ended without one;
+- the files it touched, from the `path` arguments of its `read_file`,
+  `write_file` and `edit_file` calls, marked `edited` or `read`;
+- its last 8 steps: assistant messages, tool calls with their results, and
+  operator messages, each clipped.
+
+A header says what it is: "This is a follow-up to session S (chain of N).
+The digest below is a summary, not the full history." The whole digest is at
+most **64 KiB** (UTF-8 bytes, cut on a character boundary). Each session's
+task, outcome and file list are kept first; the steps then fill what is left,
+newest session first, whole steps only. A transcript larger than about
+4 MiB is read at its two ends (the first 64 KiB for the task, the last 4 MiB for the
+steps) and the digest says how much of the middle was skipped. Every piece
+goes through the export's secret scrubber (*Export to an artifact*) before it
+is measured, so a secret-shaped value in a tool result reaches the follow-up
+as `[redacted]`.
+
+The digest has no timestamps and no randomness: the same ledger and the same
+transcripts give the same bytes. That is why the dry run's `plan_sha256`
+can pin the start, as it does for **+**.
+
+**Why not `runner.py --resume`.** Resume rebuilds the history from one
+transcript, clips every tool result to 2,000 characters, appends a fixed
+"you are resuming a previous run that was interrupted" message, skips the
+environment block, and loses earlier transcripts when `--log-file` changes.
+`runner.py` is era-locked, so none of that can be changed. A fresh run with a
+digest is honest about what it is: **continue with a summary**. The model
+does not see the earlier conversation word for word; it sees the digest, and
+re-reads files when it needs them.
+
+**The chain on the record.** The new session's ledger record carries three
+keys in `meta`, merged in after the runner has registered itself (the same
+touch-merge that keeps `started_by`, so the runner's own `register` never
+wipes them):
+
+| Key | Value |
+|---|---|
+| `continued_from` | the id of the session it continues |
+| `chain_root` | the id of the first session of the chain |
+| `chain_turn` | its turn number: the continued session's, plus one (a session started with **+** is turn 1) |
+
+Only Continue writes these three. A `meta` object sent to `POST
+/api/chat/sessions` has them stripped, the way `pack` is: a caller who could
+write `continued_from` could point a later Continue at any session's
+transcript.
+
+The continued session itself is never written to. In the console, a
+follow-up shows "turn N · continued from ›" (and "chain start ›" from turn 3
+on) above its transcript, and the session list tags it "turn N". Records are
+pruned after 30 days like any other; a chain whose earlier records are gone
+is described from what is left, and the header says that earlier turns are
+not described.
+
+**Review, then Start.** The sheet sends a dry run first. The confirm dialog
+shows the argv with the message and the digest replaced by
+`<message sha256=…>` and `<digest sha256=…>` placeholders, then the turn
+number, the digest size, how many sessions it describes and the pack label.
+**Start** sends `confirm_sha256`, and a 409 ("review again") means the plan
+changed in between (for example, the pack, the workdir or a record in the
+chain changed).
+The response carries the new session, and the console opens it.
+
+**Refusals.** Every one of these happens before anything is spawned:
+
+| Case | Answer |
+|---|---|
+| No credential, no `chat` scope, an expired `chat` scope (`clients.sh … --expires`), a revoked or unknown key | 404, the same answer as every other write |
+| `BEAST_DEN` is not `true` on this host | 404: the route is not mounted |
+| The session does not exist | 404 |
+| `OPENBEAST_EVAL` or `OPENBEAST_TASK_PATHS` is set in `chat_server`'s environment | 409. The eval lock: a measured agent must never gain a second turn (see *Steering is disabled inside eval runs*) |
+| The session is a job | 409. Start a new job instead |
+| The session is still `running` | 409. Use the composer (`/send`) |
+| The continued session's transcript path resolves (symlinks followed) outside `.run/sessions/` and the transcript directory | 409, and the file is **not opened**: a record's transcript path is whatever its writer said, and the digest is handed to a model |
+| An empty message | 400 |
+| A message over 32 KiB | 413 |
+
+An *earlier* session of the chain whose transcript lies outside those
+directories does not refuse the follow-up: it is described from its record
+only, and the digest says its transcript was not read.
+
+**Audit.** Each call writes one `POST /continue` row whose `session` is the
+continued session. It carries `continued_from`, `chain_root`, `chain_turn`,
+`digest_bytes`, `digest_sha256`, `message_sha256` and `message_len`; a start
+adds `new_session`, the pid, the workdir, the pack and the command with the
+two placeholders (and its `command_sha256`). The message text and the digest
+text never appear in the audit log. The new record's `meta.command` holds the
+same placeholder form.
+
+**Where the digest travels.** With a pack, it is inside the 0600
+`--context-file`. Without one, it is the runner's `--context` argument, like
+any context a caller passes to **+**, and a process's arguments are visible
+to other local users through `ps`. The secret scrubber runs first, but the
+digest still holds task text, file paths and clipped tool output. On a
+shared box, keep that in mind.
+
+**A phone deep link.** `#/s/<id>/continue` opens a finished agent with the
+Continue sheet already up. A finished agent's `done` push carries an ntfy
+action button, `view, Continue, <link>/continue`, which opens it
+(`Notifier.notify_session`), when Continue is enabled.
+
+**Deploying.** Continue is off by default. It ships with beast-den and is
+enabled by the same switch, `BEAST_DEN=true` ([BEAST_DEN.md](BEAST_DEN.md));
+it then needs `BEAST_CHAT=true` and the `chat` write scope. With the switch
+off, the route is not mounted (404), no push carries the Continue action, the
+identified `/api/chat/health` answer has no `continue` field, and the console,
+which reads that field, never shows the button: beast-chat behaves exactly as
+before. A running `chat_server` picks a change of the switch up at its next
+restart.
+
+Tests: `tests/test_chat_continue.py` (the API, the digest, the refusals, the
+audit row and, with a Chromium binary, the console).
 
 ### Export to an artifact
 
@@ -789,7 +960,7 @@ mount makes it look reachable.
 
 **Sessions list but sending fails.** Writes need a device key with the `chat`
 scope, and every way of not having one answers **404** — no key, unknown key,
-revoked key, no `chat` scope. The uniformity is deliberate: a status code that
+revoked key, no `chat` scope, an expired `chat` scope. The uniformity is deliberate: a status code that
 distinguished those cases would also tell a prober which logins are in
 `CHAT_OPERATORS`. Diagnose it on the rig, not from the phone:
 `./scripts/clients.sh show phone`; if `scopes` reads `-`, run

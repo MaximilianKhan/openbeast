@@ -951,6 +951,26 @@ if [[ "${BEAST_CHAT:-false}" == "true" ]]; then
   fi
 fi
 
+# beast-den (opt-in, BEAST_DEN=true) — REPORT ONLY, in every mode, --restart
+# included. The den has no process of its own to probe (its routes ride
+# beast-chat, checked above), and its tmux server is never restarted from
+# here: a fresh server cannot bring a terminal's program back, so a
+# "repaired" den would only hide what was lost. Not counted as a service,
+# so it never changes this script's exit code. docs/BEAST_DEN.md.
+if [[ "${BEAST_DEN:-false}" == "true" ]]; then
+  source "$SCRIPT_DIR/lib/den_report.sh"
+  _den_f="$(ob_den_facts)"
+  if [[ "$(ob_den_fact "$_den_f" socket_present)" == "1" ]]; then _den_srv="socket present"; else _den_srv="no tmux server"; fi
+  echo "  INFO beast-den: $(ob_den_fact "$_den_f" live) live terminal(s) registered, $_den_srv — report only, never restarted"
+  _den_ds="$(ob_den_fact "$_den_f" dir_state)"
+  if [[ -n "$_den_ds" && "$_den_ds" != ok && "$_den_ds" != absent ]]; then
+    echo "  WARNING: beast-den directory: $_den_ds (./scripts/doctor.sh)"
+  fi
+  if [[ "$(ob_den_fact "$_den_f" in_stack)" == "1" ]]; then
+    echo "  WARNING: the den's tmux server runs inside openbeast-stack — a stack restart ends every den terminal (./scripts/doctor.sh)"
+  fi
+fi
+
 # beast-artifact (opt-in) — the page server for everything the model and the
 # campaign scripts publish. doctor.sh sends the operator here ("run
 # ./scripts/healthcheck.sh --restart") when artifact URLs stop answering, so

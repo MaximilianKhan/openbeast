@@ -7,10 +7,10 @@
 # device its OWN bearer key, so a lost device is one `revoke` away from silence
 # and every other device keeps working.
 #
-#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--scope S] [--login L]
+#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--scope S] [--login L] [--expires DAYS]
 #   ./scripts/clients.sh list [--json]
 #   ./scripts/clients.sh show <id> [--json]
-#   ./scripts/clients.sh scope <id> add|remove <name>
+#   ./scripts/clients.sh scope <id> add|remove <name> [--expires DAYS|never]
 #   ./scripts/clients.sh max-tokens <id> N|0|default   # this device's default max_tokens
 #   ./scripts/clients.sh revoke <id>
 #   ./scripts/clients.sh unrevoke <id>
@@ -48,8 +48,27 @@
 #            tailnet login owns (or administers). Never publishing — that
 #            stays on the rig. `enroll phone --scope artifact`, then paste
 #            the key into a page's Manage sheet. See docs/BEAST_ARTIFACT.md.
+#   den    — write access to beast-den's live terminals (start one, type into
+#            it, resize it, end it) through beast-chat. A den terminal is a
+#            shell on this host as the operator, so this is the strongest
+#            grant here. `chat` does NOT imply it. See docs/BEAST_DEN.md.
+#   den-read — read a den terminal's screen and live output, no input. A
+#            tailnet login alone lists terminals but never reads one: the
+#            screen needs this key (or `den`), so `revoke` cuts reads too.
 # A device with no `scopes` field, or an empty one, has no scopes — absence is
 # never a grant.
+#
+# --expires DAYS puts an end date on the grants a command gives: the chat,
+# den and den-read scopes named with --scope on enroll/rotate, or the one
+# scope of `scope <id> add`. beast-chat stops honouring a scope at that time
+# (UTC, stored per scope in `scope_expires`); the key itself and its other
+# scopes are untouched. `scope <id> add <name> --expires never` lifts it.
+# Only the scopes beast-chat checks can carry one: beast-gate and
+# beast-artifact would ignore it, so they are refused rather than misled.
+#
+# Inside a beast-den terminal (OPENBEAST_DEN_TERMINAL is set) every command
+# that prints key material or widens a grant refuses: enroll, rotate, show,
+# scope, unrevoke, max-tokens and remove. list and revoke still work.
 #
 # max_tokens_default: the max_tokens beast-gate gives this device's chat and
 # completions requests that set neither max_tokens nor max_completion_tokens.
@@ -160,6 +179,25 @@ _valid_id() {
 _valid_scope() {
   local re='^[a-z0-9][a-z0-9_-]{0,30}$'
   [[ "$1" =~ $re ]]
+}
+
+# --expires: whole days, 1..3650 (or `never` where lifting one makes sense).
+_valid_expires() {
+  # No leading zero: bash's [[ -ge ]] reads 010 as octal (8) and 08 as an
+  # error, while the Python side would grant int("010") = 10 days.
+  local re='^[1-9][0-9]{0,3}$'
+  [[ "$1" =~ $re ]] && (( 10#$1 <= 3650 ))
+}
+_expirable() { case "$1" in chat|den|den-read) return 0 ;; *) return 1 ;; esac; }
+
+# A beast-den terminal is a shell the operator reaches from a phone. Nothing
+# run inside one may print a key or widen a grant (docs/BEAST_DEN.md, gate 7).
+_refuse_in_den() {
+  if [[ -n "${OPENBEAST_DEN_TERMINAL:-}" ]]; then
+    echo "ERROR: clients.sh $1 refuses inside a beast-den terminal (it prints key material or widens a grant)." >&2
+    echo "       Run it in a local terminal on this host." >&2
+    exit 2
+  fi
 }
 
 _int_or_die() { # _int_or_die <value> <flag> <min>
@@ -339,6 +377,26 @@ def parse_scopes(raw):
             out.append(item)
     return out
 
+# Scopes whose consumer (agents/chat_server.py _has_scope) honours an expiry.
+EXPIRABLE = ("chat", "den", "den-read")
+
+def expiry_in(days):
+    t = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=int(days))
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def expiries_of(dev):
+    raw = dev.get("scope_expires")
+    return dict(raw) if isinstance(raw, dict) else {}
+
+def set_expiries(dev, table):
+    """Write scope_expires back, dropping entries for scopes it no longer has."""
+    have = scopes_of(dev)
+    table = {k: v for k, v in table.items() if k in have and v}
+    if table:
+        dev["scope_expires"] = table
+    else:
+        dev.pop("scope_expires", None)
+
 def short(val, width):
     val = "-" if val in (None, "") else str(val)
     return val if len(val) <= width else val[: width - 1] + "…"
@@ -412,6 +470,12 @@ if CMD == "enroll":
     # same as label/slot/rate.
     if os.environ.get("OB_HAS_SCOPES") == "1":
         dev["scopes"] = parse_scopes(os.environ.get("OB_SCOPES"))
+    table = expiries_of(dev)
+    days = os.environ.get("OB_EXPIRES", "")
+    if days:
+        for name in parse_scopes(os.environ.get("OB_SCOPES")):
+            table[name] = expiry_in(days)
+    set_expiries(dev, table)
     if os.environ.get("OB_HAS_LOGIN") == "1":
         dev["login"] = os.environ.get("OB_LOGIN", "").strip().lower()
     save(doc)
@@ -465,10 +529,14 @@ elif CMD == "show":
     # answer, not the absence of a line they have to know to look for.
     pub.setdefault("scopes", [])
     keys = [k for k in order if k in pub] + [k for k in pub if k not in order]
+    exp = expiries_of(dev)
     for k in keys:
         val = pub[k]
         if k == "scopes":
-            val = ", ".join(scopes_of(dev)) or None
+            val = ", ".join(s + (" (until %s)" % exp[s] if exp.get(s) else "")
+                            for s in scopes_of(dev)) or None
+        elif k == "scope_expires":
+            continue
         print("  %-20s %s" % (k + ":", "-" if val is None else val))
     print("  %-20s %s… (sha256; the key itself is not stored)"
           % ("key:", prefix or "?"))
@@ -480,22 +548,38 @@ elif CMD == "scope":
     doc = load()
     dev = need(doc, dev_id)
     current = scopes_of(dev)
+    table = expiries_of(dev)
+    days = os.environ.get("OB_EXPIRES", "")
+    had = name in current
     if action == "add":
-        if name in current:
+        if had and not days:
             print("'%s' already has scope '%s' — nothing to do." % (dev_id, name))
             sys.exit(0)
-        current.append(name)
+        if name not in current:
+            current.append(name)
+        if days == "never":
+            table.pop(name, None)
+        elif days:
+            table[name] = expiry_in(days)
     else:
         if name not in current:
             print("'%s' does not have scope '%s' — nothing to do." % (dev_id, name))
             sys.exit(0)
         current = [s for s in current if s != name]
+        table.pop(name, None)
     dev["scopes"] = current
+    set_expiries(dev, table)
     save(doc)
-    print("%s scope '%s' %s '%s'. Scopes now: %s"
-          % ("Granted" if action == "add" else "Removed", name,
-             "to" if action == "add" else "from", dev_id,
-             ", ".join(current) or "(none)"))
+    if action == "add" and had:
+        print("Scope '%s' of '%s': %s." % (name, dev_id,
+              ("expires at %s (UTC)" % table[name]) if table.get(name) else "no expiry"))
+    else:
+        print("%s scope '%s' %s '%s'. Scopes now: %s"
+              % ("Granted" if action == "add" else "Removed", name,
+                 "to" if action == "add" else "from", dev_id,
+                 ", ".join(current) or "(none)"))
+        if action == "add" and table.get(name):
+            print("'%s' expires at %s (UTC)." % (name, table[name]))
     print("")
     print("Takes effect on the device's NEXT request — the consumer hot-reloads")
     print("this file, so no restart and no re-enrollment.")
@@ -578,6 +662,10 @@ cmd="${1:-list}"
 if [[ $# -gt 0 ]]; then shift; fi
 
 case "$cmd" in
+  enroll|rotate|show|scope|unrevoke|max-tokens|remove) _refuse_in_den "$cmd" ;;
+esac
+
+case "$cmd" in
   enroll|rotate)
     dev_id="${1:-}"
     [[ -n "$dev_id" ]] || _die "usage: clients.sh $cmd <id> [--label \"text\"] [--slot N] [--rate N] [--scope NAME]"
@@ -586,6 +674,7 @@ case "$cmd" in
     label=""; slot=""; rate=""; scopes=""
     has_label=0; has_slot=0; has_rate=0; has_scopes=0
     login=""; has_login=0
+    expires=""
     force=0
     # rotate implies --force, but ALSO requires the device to already exist:
     # rotating a mistyped id must fail loudly, not silently enroll a brand-new
@@ -633,10 +722,22 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
                    login="$2"; has_login=1; shift 2 ;;
         --login=*) login="${1#*=}"; [[ -n "$login" ]] || _die "--login needs a value"
                    has_login=1; shift ;;
+        --expires) [[ $# -ge 2 ]] || _die "--expires needs a number of days"
+                   expires="$2"; shift 2 ;;
+        --expires=*) expires="${1#*=}"; shift ;;
         --force)   force=1; shift ;;
         *)         _die "unknown option for $cmd: $1" ;;
       esac
     done
+    if [[ -n "$expires" ]]; then
+      _valid_expires "$expires" || _die "--expires takes whole days, 1 to 3650 (got: $expires)"
+      [[ $has_scopes -eq 1 ]] || _die "--expires applies to the scopes of this command: add --scope den (or chat, den-read)"
+      _old_ifs="$IFS"; IFS=','
+      for _s in $scopes; do
+        _expirable "$_s" || { IFS="$_old_ifs"; _die "--expires: scope '$_s' cannot carry an expiry (only chat, den and den-read: beast-chat checks them; other consumers would ignore it)"; }
+      done
+      IFS="$_old_ifs"
+    fi
     if [[ $has_slot -eq 1 ]]; then _int_or_die "$slot" --slot 0; fi
     if [[ $has_rate -eq 1 ]]; then _int_or_die "$rate" --rate 1; fi
 
@@ -653,7 +754,7 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
               OB_SLOT="$slot" OB_RATE="$rate" OB_FORCE="$force" OB_SCOPES="$scopes" \
               OB_HAS_LABEL="$has_label" OB_HAS_SLOT="$has_slot" OB_HAS_RATE="$has_rate" \
               OB_HAS_SCOPES="$has_scopes" OB_LOGIN="$login" OB_HAS_LOGIN="$has_login" \
-              _registry_op)"
+              OB_EXPIRES="$expires" _registry_op)"
 
     echo ""
     if [[ "$action" == "rotated" ]]; then
@@ -664,6 +765,9 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     fi
     if [[ -n "$scopes" ]]; then
       echo "Scopes: $scopes"
+    fi
+    if [[ -n "$expires" ]]; then
+      echo "Those scopes expire in $expires day(s) (see: ./scripts/clients.sh show $dev_id)."
     fi
     echo ""
     echo "  ┌─ copy this now — it is NOT recoverable ──────────────────────────"
@@ -717,16 +821,32 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     action="${2:-}"
     scope_name="${3:-}"
     [[ -n "$dev_id" && -n "$action" && -n "$scope_name" ]] \
-      || _die "usage: clients.sh scope <id> add|remove <name>"
+      || _die "usage: clients.sh scope <id> add|remove <name> [--expires DAYS|never]"
     shift 3
-    [[ $# -eq 0 ]] || _die "unknown option for scope: $1"
+    expires=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --expires)   [[ $# -ge 2 ]] || _die "--expires needs a number of days (or never)"
+                     expires="$2"; shift 2 ;;
+        --expires=*) expires="${1#*=}"; shift ;;
+        *)           _die "unknown option for scope: $1" ;;
+      esac
+    done
     case "$action" in
       add|remove) ;;
       *) _die "scope action must be 'add' or 'remove' (got: $action)" ;;
     esac
     _valid_scope "$scope_name" || _die "invalid scope '$scope_name' — use [a-z0-9][a-z0-9_-]{0,30} (e.g. chat)"
+    if [[ -n "$expires" ]]; then
+      [[ "$action" == add ]] || _die "--expires goes with 'add'"
+      [[ "$expires" == never ]] || _valid_expires "$expires" \
+        || _die "--expires takes whole days, 1 to 3650, or never (got: $expires)"
+      _expirable "$scope_name" \
+        || _die "--expires: scope '$scope_name' cannot carry an expiry (only chat, den and den-read)"
+    fi
     if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
-    OB_CMD=scope OB_ID="$dev_id" OB_ACTION="$action" OB_SCOPE="$scope_name" _registry_op
+    OB_CMD=scope OB_ID="$dev_id" OB_ACTION="$action" OB_SCOPE="$scope_name" \
+      OB_EXPIRES="$expires" _registry_op
     ;;
 
   max-tokens)

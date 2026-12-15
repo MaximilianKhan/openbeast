@@ -1419,6 +1419,22 @@ _infer_ready() {
 # would be the same useless number), and again whenever it comes back.
 # Only for an unmanaged model (a managed llama-server runs INSIDE the scope)
 # and only inside the scope this launcher made. Never fatal.
+#
+# beast-den (BEAST_DEN=true): DEN_MEM_MAX is the one memory budget the den's
+# terminals may use (docs/BEAST_DEN.md, Memory budget). It comes off the
+# stack's share here, so the stack cap and the den budget together still
+# leave MEM_RESERVE_GB for the model. Whole GiB, rounded up. Unset, or the
+# den off: no change at all.
+_DEN_RESERVE_NOTE=""
+if [[ "${BEAST_DEN:-false}" == "true" && "${DEN_MEM_MAX:-}" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  _den_gb="${DEN_MEM_MAX%%.*}"
+  [[ "$DEN_MEM_MAX" == *.* && "${DEN_MEM_MAX#*.}" =~ [1-9] ]] && _den_gb=$(( _den_gb + 1 ))
+  if (( _den_gb > 0 )); then
+    MEM_RESERVE_GB=$(( ${MEM_RESERVE_GB:-3} + _den_gb ))
+    _DEN_RESERVE_NOTE=", of which DEN_MEM_MAX=${_den_gb}G is the den's"
+  fi
+  unset _den_gb
+fi
 fit_unified_mem_cap() {
   [[ $MANAGED -eq 0 ]] || return 0
   grep -qs 'openbeast-stack\.service' "${OB_PROC_CGROUP:-/proc/self/cgroup}" || return 0
@@ -1433,7 +1449,7 @@ fit_unified_mem_cap() {
   if systemctl --user set-property --runtime openbeast-stack.service \
        "MemoryMax=${cap_mb}M" >/dev/null 2>&1; then
     echo "Unified memory: ${avail_mb} MiB available beside the model — stack cap now ${cap_mb} MiB" \
-         "(MemAvailable − MEM_RESERVE_GB=${MEM_RESERVE_GB:-3}G kept for the model; chat jobs ${pct}% of RAM)"
+         "(MemAvailable − MEM_RESERVE_GB=${MEM_RESERVE_GB:-3}G kept for the model${_DEN_RESERVE_NOTE:-}; chat jobs ${pct}% of RAM)"
   else
     echo "Warning: could not lower the stack's memory cap to ${cap_mb} MiB (systemctl set-property failed)" >&2
   fi
@@ -1878,6 +1894,13 @@ if [[ "${BEAST_CHAT:-false}" == "true" ]]; then
       [[ -n "$CHAT_PID" ]] && CHAT_OWNED=1
       if [[ $_rc -eq 0 ]]; then
         echo "beast-chat ready on http://localhost:${CHAT_PORT:-3003}"
+        # beast-den (BEAST_DEN=true): its routes are inside beast-chat. The
+        # start does NOT launch tmux (docs/BEAST_DEN.md, boot gate): the den's
+        # server starts with the first terminal someone asks for, and a
+        # terminal lost at a reboot is reported, never respawned.
+        if [[ "${BEAST_DEN:-false}" == "true" ]]; then
+          echo "  beast-den is mounted in it; its tmux server starts with the first terminal, not here."
+        fi
         if [[ -z "${CHAT_OPERATORS:-}" ]]; then
           echo "  CHAT_OPERATORS is empty — once published, EVERY tailnet login can"
           echo "  read every session. Set it in openbeast.conf to pin it to you."
