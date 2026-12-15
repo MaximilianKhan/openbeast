@@ -1,0 +1,26 @@
+#!/bin/bash
+# beast-den mode S: den-server-start, the ExecStart of beast-den-tmux.service.
+#
+# Starts the isolated den's tmux server, as @SVC_USER@, with its `hub`
+# session, on @SOCKET@ (a 0700 directory: the unit's RuntimeDirectory). The
+# unit has already loaded the nftables fence (ExecStartPre); the server and
+# every program it starts run inside the unit's cgroup, under its device,
+# bind and address fences. Rendered by scripts/den/setup-isolated.sh.
+#
+# Bash 3.2-compatible (the tests run it on macOS as the "unit").
+
+set -u
+umask 077
+
+if [[ "$(id -un)" != "@SVC_USER@" ]]; then
+  echo "den-server-start: runs as @SVC_USER@ only" >&2
+  exit 77
+fi
+_sockdir="$(dirname "@SOCKET@")"
+mkdir -p "$_sockdir" && chmod 0700 "$_sockdir" || exit 1
+
+export PATH=/usr/bin:/bin
+unset TMUX TMUX_PANE
+exec "@TMUX@" -u -S "@SOCKET@" -f "@PREFIX@/share/tmux.conf" \
+  new-session -d -s hub -n hub -x 80 -y 24 -c / -- \
+  /bin/sh -c 'while :; do sleep 86400; done'

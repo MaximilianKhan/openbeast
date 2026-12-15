@@ -161,6 +161,22 @@ def enabled() -> bool:
     return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
 
 
+def mode() -> str:
+    """`O` (operator, the default) or `S` (isolated: DEN_MODE=S, after
+    scripts/den/setup-isolated.sh; agents/den_isolated.py). Anything else
+    reads as O."""
+    return "S" if (conf_value("DEN_MODE") or "O").strip().upper() in ("S", "ISOLATED") else "O"
+
+
+def default_holder(ddir: str | None = None) -> "Holder":
+    """The holder this host's mode asks for: tmux as the operator (O), or
+    tmux as beast-den-svc running programs as beast-den-run (S)."""
+    if mode() == "S":
+        import den_isolated  # noqa: PLC0415
+        return den_isolated.IsolatedTmuxHolder(ddir or den_dir())
+    return TmuxHolder(ddir or den_dir())
+
+
 #: Recipes that run an agent; an eval arm's lock refuses them.
 AGENT_RECIPES = ("opencode", "cli")
 
@@ -504,7 +520,7 @@ class TmuxHolder(Holder):
                 raise DenError(f"refused env name: {k!r}")
             extra += ["-e", f"{k}={v}"]
         # Three or more arguments: tmux execs them directly, no shell.
-        cmd = [self.den_exec, tid, "--"] + list(argv)
+        cmd = self._pane_cmd(tid, argv)
         cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
                        "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
                        *extra, "--", *cmd)
@@ -520,6 +536,10 @@ class TmuxHolder(Holder):
             self._run("kill-session", "-t", f"={tid}", check=False)
             raise
         self._panes_at = 0.0
+
+    def _pane_cmd(self, tid: str, argv: list) -> list:
+        """What tmux runs for a terminal: den-exec, then the program."""
+        return [self.den_exec, tid, "--"] + list(argv)
 
     def snapshot(self, tid, *, joined=False):
         tgt = self._target(tid)
@@ -798,7 +818,8 @@ def _is_eval_entry(arg: str) -> bool:
 
 
 def work_roots() -> list:
-    raw = conf_value("DEN_WORK_ROOTS") or os.path.expanduser("~")
+    raw = conf_value("DEN_WORK_ROOTS") or (
+        "/var/lib/beast-den/work" if mode() == "S" else os.path.expanduser("~"))
     out = []
     for r in raw.split(":"):
         r = r.strip()
@@ -878,18 +899,24 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
         raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(RECIPES)})")
     read_only = False
     is_eval = False
+    isolated = mode() == "S"
+    if isolated:
+        import den_isolated  # noqa: PLC0415
+    if isolated and recipe in ("watch-job", "watch-session"):
+        raise DenError(f"{recipe} reads the operator's ledger and is not offered in "
+                       "mode S (DEN_MODE=S); use beast-chat's views")
     if recipe == "shell":
         if arg:
             raise DenError("shell takes no argument")
         sh = pwd.getpwuid(os.geteuid()).pw_shell or "/bin/sh"
         if not os.path.isabs(sh) or not os.access(sh, os.X_OK):
             sh = "/bin/sh"
-        argv = [sh, "-l"]
+        argv = den_isolated.shell_argv() if isolated else [sh, "-l"]
         cwd = _work_cwd(cwd)
     elif recipe == "opencode":
         if arg:
             raise DenError("opencode takes no argument")
-        exe = shutil.which("opencode")
+        exe = den_isolated.which("opencode") if isolated else shutil.which("opencode")
         if not exe:
             raise DenError("opencode is not installed on this host")
         argv = [os.path.abspath(exe)]
@@ -927,7 +954,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
                 or not all(isinstance(a, str) and a and "\x00" not in a
                            for a in entry["argv"]):
             raise DenError(f"cli recipe {name!r} is not in den-recipes.json")
-        exe = shutil.which(entry["argv"][0])
+        exe = den_isolated.which(entry["argv"][0]) if isolated \
+            else shutil.which(entry["argv"][0])
         if not exe:
             raise DenError(f"cli recipe {name!r}: {entry['argv'][0]} is not installed")
         argv = [os.path.abspath(exe)] + list(entry["argv"][1:])
@@ -938,6 +966,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
     title = _plain_title(title) or f"{recipe} {arg or os.path.basename(cwd) or cwd}"
     body = {"recipe": recipe, "arg": arg or None, "argv": argv, "cwd": cwd,
             "read_only": read_only, "eval": is_eval}
+    if isolated:
+        body["mode"] = "S"           # in the sha: a mode switch is a new plan
     sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     return dict(body, title=title, sha256=sha)
 
@@ -955,7 +985,7 @@ def _plain_title(t: str | None) -> str:
 class Den:
     def __init__(self, holder: Holder | None = None, ddir: str | None = None) -> None:
         self.dir = ddir or den_dir()
-        self.holder = holder or TmuxHolder(self.dir)
+        self.holder = holder or default_holder(self.dir)
         self.registry = Registry(self.dir)
 
     def reconcile(self) -> list:
@@ -1223,7 +1253,7 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.cmd == "socket":
-            print(TmuxHolder(den_dir()).sock)
+            print(default_holder(den_dir()).sock)
             return 0
         den = Den()
         if args.cmd == "new":

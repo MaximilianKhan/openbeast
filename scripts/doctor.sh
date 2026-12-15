@@ -1122,6 +1122,19 @@ except Exception as e:
   elif [[ "$(ob_den_fact "$_den_f" eval_lock_stale)" == "1" ]]; then
     info "a stale eval-arm.lock is left from an eval that is gone — the den ignores it; the next eval prunes it (python3 agents/eval_lock.py)"
   fi
+  # Mode S (DEN_MODE=S, docs/BEAST_DEN_MODE_S.md): the isolated install.
+  if [[ "$(ob_den_fact "$_den_f" mode)" == "S" ]]; then
+    _den_s="$(PYTHONPATH="$REPO_DIR/agents" python3 -c '
+import den_isolated
+for p in den_isolated.problems():
+    print(p)' 2>/dev/null || echo "agents/den_isolated.py failed")"
+    if [[ -z "$_den_s" ]]; then
+      pass "den mode S: the root-owned install, sudoers rules and unit are in place"
+    else
+      warn "den mode S (DEN_MODE=S) is incomplete: $(printf '%s' "$_den_s" | head -n 3 | tr '\n' ';')" \
+           "sudo ./scripts/den/setup-isolated.sh (dry run first), or set DEN_MODE=O"
+    fi
+  fi
   if [[ "${BEAST_CHAT:-false}" == "true" && "${CHAT_LOGIN_FROM:-loopback}" != "unix" ]]; then
     warn "beast-chat trusts the login header from any loopback peer — the den's list tier rides it (terminal content and writes still need a den key)" \
          "set CHAT_LOGIN_FROM=unix in openbeast.conf before publishing the den (docs/BEAST_CHAT.md)"

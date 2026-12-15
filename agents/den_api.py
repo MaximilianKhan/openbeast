@@ -160,8 +160,9 @@ def _now_iso() -> str:
 
 
 def make_holder(ddir: str) -> den.Holder:
-    """The holder the API drives. Tests replace this with a fake."""
-    return den.TmuxHolder(ddir)
+    """The holder the API drives (DEN_MODE picks O or S). Tests replace
+    this with a fake."""
+    return den.default_holder(ddir)
 
 
 # ---------------------------------------------------------------------------

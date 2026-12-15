@@ -1,0 +1,6 @@
+# beast-den mode S: neither den account ever logs in over ssh
+# (docs/BEAST_DEN_MODE_S.md). Rendered by scripts/den/setup-isolated.sh into
+# /etc/ssh/sshd_config.d/beast-den.conf, checked with `sshd -t`. Both
+# accounts are also locked (passwd -l), have nologin as their shell, and own
+# no authorized_keys file.
+DenyUsers @SVC_USER@ @RUN_USER@
