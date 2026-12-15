@@ -348,6 +348,16 @@ cp "$SB/openbeast.conf" "$T/cc/openbeast.conf"
 _back="$(env -i "${BASE_ENV[@]}" REPO_DIR="$T/cc" bash -c 'source "$REPO_DIR/scripts/lib/conf.sh" 2>/dev/null; echo "$INFERENCE_BACKEND|$INFERENCE_MANAGED|$INFERENCE_URL"')"
 check "use llama restores the default rig: conf.sh resolves exactly what an empty conf does" \
   '[[ "$_back" == "$_empty" ]] && ! grep -qE "^(INFERENCE_URL|INFERENCE_MANAGED|ENGINE_PROFILE|INFERENCE_MODEL|INFERENCE_SLOTS)=" "$SB/openbeast.conf"' "$_back vs $_empty: $(cat "$SB/openbeast.conf")"
+# beast-den M4: the den drain runs before the stack stops, and a failing one never stops the switch
+printf '#!/bin/bash\necho "DRAIN $*" >> %s/order.log\nexit 5\n' "$T" > "$T/bin/denstub"
+: > "$T/order.log"
+_o="$(eng "${STUBS[@]}" OB_ENGINE_DEN_SPARK="$T/bin/denstub" -- use vllm --profile "$T/prof/rigvllm.env")"
+check "use on a running stack: den drain (--hook) → stop → start, a failing drain ignored" \
+  '[[ "$(sed -n 1p "$T/order.log")" == "DRAIN drain --hook --reason engine.sh use vllm" && "$(sed -n 2p "$T/order.log")" == STOP* && "$(sed -n 3p "$T/order.log")" == START* ]]' "$(cat "$T/order.log") / $_o"
+: > "$T/order.log"
+_o="$(eng "${STUBS[@]}" OB_ENGINE_DEN_SPARK="$T/bin/denstub" -- use llama --no-restart)"
+check "…--no-restart stops nothing, so it drains nothing" '[[ ! -s "$T/order.log" ]]' "$(cat "$T/order.log")"
+eng -- use llama >/dev/null
 kill "$_SUP" 2>/dev/null || true; rm -f "$SB/.run/supervisor.pid"
 _o="$(eng -- use vllm --url http://10.0.0.5:8000 --profile "$T/prof/tp2.env")"
 check "use vllm --url <a Spark>: unmanaged, no install needed, TP 2 fine, served id recorded" \
