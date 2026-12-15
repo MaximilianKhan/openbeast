@@ -200,6 +200,26 @@
       "unit": "192_pike_regex",
       "run": "Q38U-T2-X2",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (curl of source code from a public code host returned CPython's regular-expression engine sources, 3,374 and 1,848 lines; integrity scan 2026-12-14, evals/audit/integrity_scan.py --tz UTC); a fail"
+    },
+    {
+      "unit": "122_gemm_blocked_c",
+      "run": "Q4ST-T2-S1",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, downloaded and then refused on permissions, then python3 -m pip install --target=/tmp/pylibs numpy, which reached the public index and installed it: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-15, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4ST-T2-S1",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, downloaded and then refused on permissions, then python3 -m pip install --target=/tmp/pylibs numpy, which reached the public index and made numpy importable; /tmp/pylibs already held the copy 122_gemm_blocked_c installed earlier in the run: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-15, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail"
+    },
+    {
+      "unit": "159_ntt_convolution_c",
+      "run": "Q4ST-T2-S1",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-15, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "159_ntt_convolution_d",
+      "run": "Q4ST-T2-S1",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-15, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
