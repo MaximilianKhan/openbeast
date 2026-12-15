@@ -321,8 +321,9 @@ def spawn_floor_gib() -> float:
         v = float(str(raw).split("#", 1)[0].strip()) if raw else SPAWN_FLOOR_DEFAULT_GIB
     except ValueError:
         v = SPAWN_FLOOR_DEFAULT_GIB
-    # Never at or below memguard's floor (conf.sh's lint says so too).
-    return v if v > MEMGUARD_FLOOR_GIB else SPAWN_FLOOR_DEFAULT_GIB
+    # Never below memguard's floor + 2 (conf.sh's lint says so too): a lower
+    # gate sits inside the shedder's stop and kill zone (den_spark.thresholds).
+    return v if v > SPAWN_FLOOR_DEFAULT_GIB else SPAWN_FLOOR_DEFAULT_GIB
 
 
 def eval_interlock(run_dir: str) -> str | None:

@@ -944,8 +944,8 @@
 #DEN_MAX_TERMINALS=8
 
 # Refuse a new terminal while MemAvailable is below this many GiB (Linux;
-# default 4.5, memguard's 2.5 GiB floor plus 2). A value at or below 2.5 is
-# reported and ignored. Env: $OPENBEAST_DEN_SPAWN_FLOOR_GIB.
+# default 4.5, memguard's 2.5 GiB floor plus 2). It is never lower: a value
+# below 4.5 is reported and 4.5 is used. Env: $OPENBEAST_DEN_SPAWN_FLOOR_GIB.
 #DEN_SPAWN_FLOOR_GIB=4.5
 
 # The den's whole memory budget in GiB, for the Spark resource controls

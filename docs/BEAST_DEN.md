@@ -181,7 +181,7 @@ by `scripts/lib/conf.sh` and linted there):
 | `DEN_WORK_ROOTS` | `$HOME` | Colon-separated directories a `shell`, `opencode` or `cli` terminal may start in. Never inside the live checkout, whatever this says. Lint warns about relative entries and entries inside the live checkout; the den itself refuses a start inside the live checkout, comparing real paths |
 | `DEN_MAX_TERMINALS` | `8` | Live terminals at once, 1 to 64 |
 | `DEN_MEM_MAX` | unset | GiB the den's terminals may use in all. `start.sh` adds it, rounded up, to `MEM_RESERVE_GB` ([§15](#15-the-memory-budget-and-not-a-rescue-channel)) |
-| `DEN_SPAWN_FLOOR_GIB` | `4.5` | Refuse a new terminal while `MemAvailable` is below this (Linux). A value at or below memguard's 2.5 GiB floor is ignored and linted |
+| `DEN_SPAWN_FLOOR_GIB` | `4.5` | Refuse a new terminal while `MemAvailable` is below this (Linux). A value below 4.5 (memguard's 2.5 GiB floor + 2, under the shedder's stop line + 0.5) is raised to 4.5 and linted |
 | `DEN_HOST_ROLE` | `local` | A label for this host in den pushes, such as `rig` or `spark-1`. It never names a tailnet host |
 | `DEN_NOTIFY_TOPIC` | unset | The den's own ntfy topic on `CHAT_NOTIFY_URL`'s server ([§9](#9-push)) |
 

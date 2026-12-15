@@ -1974,6 +1974,8 @@ ob_conf_lint() {
       printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is not a number of GiB — the den uses its default (4.5)\n" "$v"
     elif awk -v x="$v" 'BEGIN { exit !(x <= 2.5) }'; then
       printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is at or below memguard's 2.5 GiB floor — a new terminal could start the box toward a freeze; the den uses its default (4.5)\n" "$v"
+    elif awk -v x="$v" 'BEGIN { exit !(x < 4.5) }'; then
+      printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is below 4.5 (memguard's floor + 2) — inside the shedder's stop and kill zone, a new terminal would be shed at once; the den uses 4.5\n" "$v"
     fi
   fi
   v="$(_ob_conf_value DEN_MEM_MAX || true)"; v="${v%%[[:space:]#]*}"

@@ -153,6 +153,8 @@ lint_has $'BEAST_CHAT=true\nDEN_MAX_TERMINALS=0' "DEN_MAX_TERMINALS='0' is not a
 lint_has $'BEAST_CHAT=true\nDEN_MAX_TERMINALS=many' "DEN_MAX_TERMINALS='many'" "lint: DEN_MAX_TERMINALS=many"
 lint_has $'BEAST_CHAT=true\nDEN_SPAWN_FLOOR_GIB=2.5' "DEN_SPAWN_FLOOR_GIB='2.5' is at or below memguard" \
   "lint: a spawn floor at memguard's floor"
+lint_has $'BEAST_CHAT=true\nDEN_SPAWN_FLOOR_GIB=3.0' "DEN_SPAWN_FLOOR_GIB='3.0' is below 4.5" \
+  "lint: a spawn floor inside the shedder's stop and kill zone"
 lint_has $'BEAST_CHAT=true\nDEN_SPAWN_FLOOR_GIB=4GiB' "DEN_SPAWN_FLOOR_GIB='4GiB' is not a number" \
   "lint: a spawn floor with units"
 lint_has $'BEAST_CHAT=true\nDEN_MEM_MAX=0' "DEN_MEM_MAX='0' is not a positive number" "lint: DEN_MEM_MAX=0"

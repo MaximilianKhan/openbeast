@@ -113,9 +113,12 @@ def test_thresholds_and_budget_follow_the_floor(monkeypatch):
     # or below the floor, and resume never drops under floor + 2
     monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "6")
     assert ds.thresholds(2.5).spawn == 6.0 and ds.thresholds(2.5).resume == 6.0
-    monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "3.2")
-    th = ds.thresholds(2.5)
-    assert th.spawn == 3.2 and th.resume == 4.5
+    # Review 2026-12-15: a gate below floor + 2 sat inside the stop/kill zone
+    for low in ("3.2", "3.0", "4.4"):
+        monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", low)
+        th = ds.thresholds(2.5)
+        assert th.spawn == 4.5 and th.resume == 4.5 and th.spawn > th.stop > th.kill
+        assert ds.spawn_refusal("shell", [], avail=3.2, th=th)
     for bad in ("2.5", "1", "x", "nan"):
         monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", bad)
         assert ds.thresholds(2.5).spawn == 4.5

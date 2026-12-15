@@ -236,14 +236,13 @@ class Thresholds:
 def thresholds(floor: float | None = None) -> Thresholds:
     """The levels, all derived from memguard's floor.
 
-    spawn: DEN_SPAWN_FLOOR_GIB when it is above the floor (the rule
-    den_api.spawn_floor_gib and conf.sh's lint already apply), else floor +
-    2. resume: stopped terminals come back only at or above floor + 2 (or a
-    higher spawn gate), whatever the spawn gate says, so a low configured
-    spawn gate cannot make the shedder stop and resume in a loop."""
+    spawn: DEN_SPAWN_FLOOR_GIB, but never below floor + 2 (the rule
+    den_api.spawn_floor_gib and conf.sh's lint apply too): a gate under the
+    stop (floor + 1.5) or kill (floor + 1) line would start a terminal the
+    next sample sheds. resume: at or above the spawn gate."""
     f = memguard_floor_gib() if floor is None else float(floor)
     conf = _float_conf("DEN_SPAWN_FLOOR_GIB")
-    spawn = conf if conf is not None and conf > f else f + SPAWN_MARGIN_GIB
+    spawn = max(conf, f + SPAWN_MARGIN_GIB) if conf is not None else f + SPAWN_MARGIN_GIB
     resume = max(spawn, f + SPAWN_MARGIN_GIB)
     return Thresholds(f, round(spawn, 3), round(f + STOP_MARGIN_GIB, 3),
                       round(f + KILL_MARGIN_GIB, 3), round(resume, 3))
