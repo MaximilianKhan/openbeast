@@ -121,7 +121,7 @@ def test_thresholds_and_budget_follow_the_floor(monkeypatch):
         assert ds.thresholds(2.5).spawn == 4.5
 
 
-def test_meminfo_and_vm_stat_readers(tmp_path, monkeypatch):
+def test_meminfo_reader(tmp_path, monkeypatch):
     p = meminfo(tmp_path / "mi", 5.25)
     assert abs(ds.read_meminfo_gib(p) - 5.25) < 1e-3
     (tmp_path / "bad").write_text("MemTotal: 1 kB\n")
@@ -130,14 +130,10 @@ def test_meminfo_and_vm_stat_readers(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENBEAST_DEN_MEMINFO", p)
     assert abs(ds.available_gib() - 5.25) < 1e-3
 
-    class CP:
-        stdout = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
-                  "Pages free:                               65536.\n"
-                  "Pages active:                            999999.\n"
-                  "Pages inactive:                           65536.\n"
-                  "Pages speculative:                            0.\n")
-    v = ds.darwin_available_gib(run=lambda *a, **k: CP())
-    assert abs(v - 2.0) < 1e-6        # (65536 + 65536) pages x 16 KiB
+    # macOS has no MemAvailable: the shedder and the gate read nothing there
+    monkeypatch.delenv("OPENBEAST_DEN_MEMINFO")
+    if sys.platform == "darwin":
+        assert ds.available_gib() is None
 
 
 # ---------------------------------------------------------------------------
@@ -470,7 +466,7 @@ def test_shedder_dry_run_and_unreadable_memory(tmp_path):
     sh, clock, sig, path, actions = _shedder(tmp_path, [3.0], _terms(), dry_run=True)
     a = sh.tick()
     assert a and all(x.how == "dry-run" for x in a) and sig.sent == []
-    sh2, _c, sig2, path2, _a = _shedder(tmp_path / "x" if False else tmp_path, [9], _terms())
+    sh2, _c, sig2, path2, _a = _shedder(tmp_path, [9], _terms())
     path2.write_text("garbage\n")
     assert sh2.tick() == [] and sig2.sent == []
 
@@ -498,7 +494,7 @@ def test_signaller_tree_fallback_and_scope(monkeypatch):
     s2 = ds.Signaller(run=lambda argv, **kw: calls.append(argv) or CP(0),
                       kill=lambda p, sig: killed.append(p), use_scopes=True)
     assert s2.signal("d-1700000000-0000000a", 100, signal.SIGKILL) == "scope"
-    assert calls[-1] == ["systemctl", "--user", "kill", f"--signal={int(signal.SIGKILL)}",
+    assert calls[-1] == ["systemctl", "--user", "kill", "--signal=SIGKILL",
                          "beast-den-d-1700000000-0000000a.scope"]
     assert killed == []
 

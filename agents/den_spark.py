@@ -35,6 +35,8 @@ The pieces, each with its key:
                    or no user bus) den-exec still sets oom_score_adj where
                    /proc exists, and the shedder signals the terminal's whole
                    process tree (ps), which works on macOS and Linux alike.
+                   (The shedder and the spawn gate act only where the kernel
+                   reports MemAvailable, i.e. Linux: macOS has none.)
   DEN_SERVER_UNIT  the den's tmux server starts in its own unit
                    (`systemd-run --user --scope --unit beast-den-tmux
                    --slice beast-den.slice`), never inside the stack's
@@ -278,34 +280,12 @@ def read_meminfo_gib(path: str | None = None) -> float | None:
     return None
 
 
-def darwin_available_gib(run=subprocess.run) -> float | None:
-    """macOS has no MemAvailable. free + inactive + speculative pages from
-    vm_stat is the closest estimate (what the kernel can hand out without
-    paging anything the user is using). Used only by an explicitly enabled
-    shedder on a Mac; the spawn gate stays Linux-only there."""
-    try:
-        out = run(["vm_stat"], capture_output=True, text=True, timeout=5,
-                  stdin=subprocess.DEVNULL).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    m = re.search(r"page size of (\d+) bytes", out or "")
-    page = int(m.group(1)) if m else 4096
-    pages = 0
-    found = False
-    for name in ("Pages free", "Pages inactive", "Pages speculative"):
-        mm = re.search(r"^%s:\s+(\d+)\." % re.escape(name), out or "", re.M)
-        if mm:
-            pages += int(mm.group(1))
-            found = True
-    return pages * page / (1024.0 ** 3) if found else None
-
-
-def available_gib(*, allow_darwin: bool = False) -> float | None:
-    v = read_meminfo_gib()
-    if v is None and allow_darwin and sys.platform == "darwin" and \
-            not (os.environ.get("OPENBEAST_DEN_MEMINFO") or "").strip():
-        v = darwin_available_gib()
-    return v
+def available_gib() -> float | None:
+    """MemAvailable where the kernel reports one (Linux, or a test's meminfo
+    file). None on macOS: it has no MemAvailable, and an estimate from
+    vm_stat runs low on a busy Mac, so the shedder and the spawn gate stay
+    Linux controls rather than freezing a laptop's terminals by mistake."""
+    return read_meminfo_gib()
 
 
 # ---------------------------------------------------------------------------
@@ -559,7 +539,8 @@ class Signaller:
     def signal(self, tid: str, pid: int | None, sig: int) -> str:
         if self.use_scopes and shutil.which("systemctl"):
             try:
-                cp = self.run(["systemctl", "--user", "kill", f"--signal={int(sig)}",
+                cp = self.run(["systemctl", "--user", "kill",
+                               f"--signal={signal.Signals(sig).name}",
                                scope_unit(tid)], capture_output=True, timeout=10,
                               stdin=subprocess.DEVNULL)
                 if cp.returncode == 0:
@@ -836,7 +817,7 @@ def make_shedder(ddir: str | None = None, *, on_action=None, dry_run: bool = Fal
         if on_action is not None:
             on_action(a)
 
-    return Shedder(read_mem=lambda: available_gib(allow_darwin=True),
+    return Shedder(read_mem=available_gib,
                    terms=src.terms, pid_of=src.pid_of, signaller=Signaller(),
                    pins=pins.all, on_action=_record, dry_run=dry_run)
 
@@ -856,7 +837,9 @@ def attach_shedder(api) -> None:
                       f"{a.avail:.1f} GiB available (memory shedder)",
                       api._link(a.tid))
 
-    t = ShedThread(make_shedder(api.ddir, on_action=push, holder=api.den.holder), api.ddir)
+    # Its own holder object: the pump's holder keeps state its reader
+    # thread uses, and the shedder only ever lists panes.
+    t = ShedThread(make_shedder(api.ddir, on_action=push), api.ddir)
     api._den_shed = t
     t.start()
 
