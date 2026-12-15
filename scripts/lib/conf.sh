@@ -2056,6 +2056,22 @@ ob_conf_lint() {
   elif [[ "$v" == gate && -z "$(_ob_conf_value DEN_CONTINUE_GATE_URL || true)" ]]; then
     printf "openbeast.conf: DEN_CONTINUE_TARGET=gate needs DEN_CONTINUE_GATE_URL — Continue refuses until it is set\n"
   fi
+  v="$(_ob_conf_value DEN_MODE || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+  if [[ -n "$v" ]]; then
+    case "$v" in
+      O|o|S|s|isolated|ISOLATED) ;;
+      *) printf "openbeast.conf: DEN_MODE='%s' is not O or S — the den runs in mode O (the operator account)\n" "$v" ;;
+    esac
+    if [[ "$v" == [Ss] || "$v" == [Ii][Ss][Oo]* ]] && [[ ! -x "$(_ob_conf_value DEN_S_PREFIX || echo /opt/beast-den/current)/bin/den-tmux" ]]; then
+      printf "openbeast.conf: DEN_MODE=S but the isolated install is missing — run sudo ./scripts/den/setup-isolated.sh (docs/BEAST_DEN_MODE_S.md); until then every terminal start fails\n"
+    fi
+    if [[ "$v" == [Ss] || "$v" == [Ii][Ss][Oo]* ]]; then
+      _ob_be="$(_ob_conf_value DEN_BACKEND || true)"; _ob_be="${_ob_be%%[[:space:]#]*}"; _ob_be="${_ob_be//[\"\']/}"
+      if [[ "$_ob_be" == herdr ]]; then
+        printf "openbeast.conf: DEN_MODE=S with DEN_BACKEND=herdr — mode S runs on tmux only, so the den refuses to start a terminal\n"
+      fi
+    fi
+  fi
   if [[ "${BEAST_DEN:-false}" == "true" && "${BEAST_CHAT:-false}" != "true" ]]; then
     printf "openbeast.conf: BEAST_DEN=true but BEAST_CHAT is not — the den's web routes live inside beast-chat, so only scripts/den.sh works\n"
   fi

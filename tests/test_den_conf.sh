@@ -178,7 +178,12 @@ lint_has $'BEAST_CHAT=true\nDEN_SHDE=true' "unknown key 'DEN_SHDE' — did you m
   "lint: a misspelt M4 key gets a did-you-mean"
 lint_has $'BEAST_CHAT=true\nDEN_MAX_TERMINAL=4' "unknown key 'DEN_MAX_TERMINAL' — did you mean DEN_MAX_TERMINALS" \
   "lint: a misspelt den key gets a did-you-mean"
-conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2\nDEN_SPARK=true\nDEN_SHED=true\nDEN_SCOPES=true\nDEN_SERVER_UNIT=true\nDEN_BOOT_GATE=true\nDEN_BOOT_GRACE_S=300\nDEN_BOOT_READY_URL=http://127.0.0.1:9/api/slot\nDEN_DRAIN=all\nDEN_MAX_AGENT_TERMINALS=1\nDEN_CONTINUE_TARGET=gate\nDEN_CONTINUE_GATE_URL=https://spark-1.tailnet.example:8443/v1\nDEN_CONTINUE_GATE_KEY_FILE=~/k\nDEN_CONTINUE_MODEL=m\nDEN_CONTINUE_PROFILE=deepseek-best' -- ':' >/dev/null
+lint_has $'BEAST_CHAT=true\nDEN_MODE=Q' "DEN_MODE='Q' is not O or S" "lint: a bad DEN_MODE"
+lint_has "$(printf 'BEAST_CHAT=true\nDEN_MODE=S\nDEN_S_PREFIX=%s' "$T/no-install")" \
+  "DEN_MODE=S but the isolated install is missing" "lint: mode S without its install"
+lint_has $'BEAST_CHAT=true\nDEN_MODE=S\nDEN_BACKEND=herdr' "DEN_MODE=S with DEN_BACKEND=herdr" \
+  "lint: mode S with the herdr backend"
+conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2\nDEN_SPARK=true\nDEN_SHED=true\nDEN_SCOPES=true\nDEN_SERVER_UNIT=true\nDEN_BOOT_GATE=true\nDEN_BOOT_GRACE_S=300\nDEN_BOOT_READY_URL=http://127.0.0.1:9/api/slot\nDEN_DRAIN=all\nDEN_MAX_AGENT_TERMINALS=1\nDEN_CONTINUE_TARGET=gate\nDEN_CONTINUE_GATE_URL=https://spark-1.tailnet.example:8443/v1\nDEN_CONTINUE_GATE_KEY_FILE=~/k\nDEN_CONTINUE_MODEL=m\nDEN_CONTINUE_PROFILE=deepseek-best\nDEN_MODE=O' -- ':' >/dev/null
 if [[ ! -s "$T/conf.err" ]]; then
   pass "valid den keys with the den off produce no warnings"
 else

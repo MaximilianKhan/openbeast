@@ -424,7 +424,12 @@ def main(argv=None) -> int:
                 print(f"  - {p}")
             print("(--skip-preflight to run anyway; the profile's numbers then carry the risk)")
             return 2
-    return run_profile(a, run_eval)
+    # The eval-arm marker (agents/eval_lock.py, owner decision D8): while it
+    # is held, beast-den refuses agent terminals and terminal input. Taken
+    # after run_eval's signal reaper, so its handler chains to the reaper.
+    import eval_lock  # noqa: PLC0415
+    with eval_lock.hold("evals/profile.py", a.model or a.model_name or ""):
+        return run_profile(a, run_eval)
 
 
 if __name__ == "profile":

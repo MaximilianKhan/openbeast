@@ -1,0 +1,45 @@
+#!/bin/bash
+# beast-den mode S: den-tmux, the operator's only way into the isolated
+# den's tmux server (sudoers: `@OPERATOR@ ALL=(@SVC_USER@) NOPASSWD: <this file>`).
+#
+#   sudo -n -u @SVC_USER@ -- @PREFIX@/bin/den-tmux [-C] <tmux command> [args...]
+#
+# Rendered by scripts/den/setup-isolated.sh into the root-owned install.
+# It pins the tmux binary, the socket and the configuration, and passes
+# tmux's -N: a client call NEVER starts a server. The server starts only in
+# beast-den-tmux.service, behind the nftables fence and the unit's device,
+# bind and address fences (den-server-start). A server started by a plain
+# client call would run outside all of them.
+#
+# The caller may give -C (control mode, the den's hub viewer) and then a
+# tmux command; no other global flag. That refuses -S/-L (another socket),
+# -f (another configuration) and -c (a shell command run by the CLIENT,
+# outside the unit).
+#
+# Bash 3.2-compatible (the tests run it on macOS).
+
+set -u
+umask 077
+
+if [[ "$(id -un)" != "@SVC_USER@" ]]; then
+  echo "den-tmux: runs as @SVC_USER@ only (sudo -n -u @SVC_USER@ -- $0 ...)" >&2
+  exit 77
+fi
+
+ctl=""
+if [[ "${1:-}" == "-C" ]]; then
+  ctl="-C"
+  shift
+fi
+case "${1:-}" in
+  ""|-*)
+    echo "den-tmux: give a tmux command (only -C may come before it)" >&2
+    exit 64 ;;
+esac
+
+export PATH=/usr/bin:/bin
+unset TMUX TMUX_PANE
+if [[ -n "$ctl" ]]; then
+  exec "@TMUX@" -N -u -S "@SOCKET@" -f "@PREFIX@/share/tmux.conf" -C "$@"
+fi
+exec "@TMUX@" -N -u -S "@SOCKET@" -f "@PREFIX@/share/tmux.conf" "$@"

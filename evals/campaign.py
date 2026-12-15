@@ -2111,6 +2111,19 @@ def cmd_report(a, camp: dict) -> int:
 
 # --- CLI -----------------------------------------------------------------------------------------
 
+def _eval_arm_lock(a):
+    """The eval-arm marker for a run or a rerun (agents/eval_lock.py, owner
+    decision D8): while it is held, beast-den refuses agent terminals and
+    terminal input. A dry run measures nothing and holds nothing."""
+    import contextlib  # noqa: PLC0415
+    if getattr(a, "dry_run", False):
+        return contextlib.nullcontext()
+    sys.path.insert(0, os.path.join(REPO, "agents"))
+    import eval_lock  # noqa: PLC0415
+    return eval_lock.hold("evals/campaign.py",
+                          f"{a.cmd} {os.path.basename(str(a.campaign))} {a.model or a.model_name or ''}".strip())
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2192,9 +2205,11 @@ def main(argv=None) -> int:
         a.jobs = a.jobs or 1
         if a.api_key_env and not os.environ.get(a.api_key_env) and not a.dry_run:
             ap.error(f"--api-key-env {a.api_key_env}: that variable is empty")
-        return cmd_run(a, camp)
+        with _eval_arm_lock(a):
+            return cmd_run(a, camp)
     if a.cmd == "rerun-lost":
-        return cmd_rerun_lost(a, camp)
+        with _eval_arm_lock(a):
+            return cmd_rerun_lost(a, camp)
     if a.cmd == "report":
         return cmd_report(a, camp)
     if a.cmd == "status":

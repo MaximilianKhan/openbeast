@@ -92,7 +92,8 @@ cp "$REPO_DIR"/scripts/lib/*.sh "$REPO_DIR"/scripts/lib/*.py "$SB/scripts/lib/" 
 cp "$REPO_DIR/scripts/skill-import.sh" "$SB/scripts/" 2>/dev/null || true
 cp -r "$REPO_DIR/skills" "$SB/skills" 2>/dev/null || true
 cp "$REPO_DIR/agents/den.py" "$REPO_DIR/agents/den_status.py" "$REPO_DIR/agents/den_push.py" \
-   "$REPO_DIR/agents/den_opencode.py" "$SB/agents/"
+   "$REPO_DIR/agents/den_opencode.py" "$REPO_DIR/agents/eval_lock.py" \
+   "$REPO_DIR/agents/den_isolated.py" "$SB/agents/"
 if ! PATH=/usr/bin:/bin command -v timeout >/dev/null 2>&1; then
   printf '%s\n' '#!/usr/bin/perl' 'my $s = shift @ARGV; $s =~ s/s$//; my $p = fork();' \
     'if ($p == 0) { exec @ARGV or exit 127 }' \
@@ -247,6 +248,14 @@ _O="$(run_sb "$SB/scripts/doctor.sh")"
 has "$_O" "den registry terms.json is mode 644, not 600" && pass "a loose registry is a warning" \
   || fail "loose registry: $(grep -i registry <<< "$_O")"
 chmod 600 "$SB/.run/den/terms.json"
+# Mode S (M6): DEN_MODE=S without the isolated install is a warning.
+conf BEAST_CHAT=true BEAST_DEN=true DEN_MODE=S CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock"
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+has "$_O" "den mode S (DEN_MODE=S) is incomplete" && pass "mode S without its install is a warning" \
+  || fail "mode S: $(grep -i 'mode S' <<< "$_O")"
+conf BEAST_CHAT=true BEAST_DEN=true CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock"
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+if grep -q 'den mode S' <<< "$_O"; then fail "mode O has a mode S row"; else pass "mode O: no mode S row"; fi
 printf '#!/bin/bash\n[[ "$1" == -V ]] && { echo "tmux 3.1"; exit 0; }\necho "tmux stub: $*" >> "%s/tmux.calls"\nexit 1\n' \
   "$T" > "$SB/bin/tmux"
 _O="$(run_sb "$SB/scripts/doctor.sh")"

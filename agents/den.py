@@ -164,6 +164,29 @@ def enabled() -> bool:
     return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
 
 
+def mode() -> str:
+    """`O` (operator, the default) or `S` (isolated: DEN_MODE=S, after
+    scripts/den/setup-isolated.sh; agents/den_isolated.py). Anything else
+    reads as O."""
+    return "S" if (conf_value("DEN_MODE") or "O").strip().upper() in ("S", "ISOLATED") else "O"
+
+
+def default_holder(ddir: str | None = None) -> "Holder":
+    """The holder this host's mode and backend ask for (make_holder)."""
+    return make_holder(ddir)
+
+
+#: Recipes that run an agent; an eval arm's lock refuses them.
+AGENT_RECIPES = ("opencode", "cli")
+
+
+def eval_lock_reason() -> str | None:
+    """Why the den holds back now: an eval arm holds eval-arm.lock
+    (agents/eval_lock.py, D8). Stale locks (their eval is gone) are not."""
+    import eval_lock  # noqa: PLC0415
+    return eval_lock.live_reason(run_dir())
+
+
 def _int_conf(key: str, default: int, lo: int, hi: int) -> int:
     try:
         return max(lo, min(hi, int(conf_value(key) or default)))
@@ -527,7 +550,7 @@ class TmuxHolder(Holder):
                 raise DenError(f"refused env name: {k!r}")
             extra += ["-e", f"{k}={v}"]
         # Three or more arguments: tmux execs them directly, no shell.
-        cmd = [self.den_exec, tid, "--"] + list(argv)
+        cmd = self._pane_cmd(tid, argv)
         cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
                        "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
                        *extra, "--", *cmd)
@@ -543,6 +566,10 @@ class TmuxHolder(Holder):
             self._run("kill-session", "-t", f"={tid}", check=False)
             raise
         self._panes_at = 0.0
+
+    def _pane_cmd(self, tid: str, argv: list) -> list:
+        """What tmux runs for a terminal: den-exec, then the program."""
+        return [self.den_exec, tid, "--"] + list(argv)
 
     def snapshot(self, tid, *, joined=False):
         tgt = self._target(tid)
@@ -699,8 +726,19 @@ def backend() -> str:
 
 
 def make_holder(ddir: str | None = None) -> Holder:
-    """The holder DEN_BACKEND names, for den dir `ddir`."""
-    if backend() == "herdr":
+    """The holder for den dir `ddir`: DEN_MODE picks O (the operator) or S
+    (tmux as beast-den-svc, programs as beast-den-run); in mode O,
+    DEN_BACKEND picks tmux (default) or the optional herdr-core. Mode S is
+    built on tmux only, so S with DEN_BACKEND=herdr is refused, never
+    silently run as either."""
+    be = backend()
+    if mode() == "S":
+        if be != "tmux":
+            raise DenError("DEN_MODE=S runs on tmux only; set DEN_BACKEND=tmux "
+                           "or DEN_MODE=O (docs/BEAST_DEN_MODE_S.md)")
+        import den_isolated  # noqa: PLC0415
+        return den_isolated.IsolatedTmuxHolder(ddir or den_dir())
+    if be == "herdr":
         import den_herdr     # only imported when chosen
         return den_herdr.HerdrHolder(ddir or den_dir())
     return TmuxHolder(ddir or den_dir())
@@ -843,7 +881,8 @@ def _is_eval_entry(arg: str) -> bool:
 
 
 def work_roots() -> list:
-    raw = conf_value("DEN_WORK_ROOTS") or os.path.expanduser("~")
+    raw = conf_value("DEN_WORK_ROOTS") or (
+        "/var/lib/beast-den/work" if mode() == "S" else os.path.expanduser("~"))
     out = []
     for r in raw.split(":"):
         r = r.strip()
@@ -935,18 +974,24 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
         raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(recipes())})")
     read_only = False
     is_eval = False
+    isolated = mode() == "S"
+    if isolated:
+        import den_isolated  # noqa: PLC0415
+    if isolated and recipe in ("watch-job", "watch-session"):
+        raise DenError(f"{recipe} reads the operator's ledger and is not offered in "
+                       "mode S (DEN_MODE=S); use beast-chat's views")
     if recipe == "shell":
         if arg:
             raise DenError("shell takes no argument")
         sh = pwd.getpwuid(os.geteuid()).pw_shell or "/bin/sh"
         if not os.path.isabs(sh) or not os.access(sh, os.X_OK):
             sh = "/bin/sh"
-        argv = [sh, "-l"]
+        argv = den_isolated.shell_argv() if isolated else [sh, "-l"]
         cwd = _work_cwd(cwd)
     elif recipe == "opencode":
         if arg:
             raise DenError("opencode takes no argument")
-        exe = shutil.which("opencode")
+        exe = den_isolated.which("opencode") if isolated else shutil.which("opencode")
         if not exe:
             raise DenError("opencode is not installed on this host")
         argv = [os.path.abspath(exe)]
@@ -990,7 +1035,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
                 or not all(isinstance(a, str) and a and "\x00" not in a
                            for a in entry["argv"]):
             raise DenError(f"cli recipe {name!r} is not in den-recipes.json")
-        exe = shutil.which(entry["argv"][0])
+        exe = den_isolated.which(entry["argv"][0]) if isolated \
+            else shutil.which(entry["argv"][0])
         if not exe:
             raise DenError(f"cli recipe {name!r}: {entry['argv'][0]} is not installed")
         argv = [os.path.abspath(exe)] + list(entry["argv"][1:])
@@ -1001,6 +1047,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
     title = _plain_title(title) or f"{recipe} {arg or os.path.basename(cwd) or cwd}"
     body = {"recipe": recipe, "arg": arg or None, "argv": argv, "cwd": cwd,
             "read_only": read_only, "eval": is_eval}
+    if isolated:
+        body["mode"] = "S"           # in the sha: a mode switch is a new plan
     sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     return dict(body, title=title, sha256=sha)
 
@@ -1044,6 +1092,10 @@ class Den:
         plan = plan_terminal(recipe, arg, cwd=cwd, title=title)
         if confirm_sha256 is not None and confirm_sha256 != plan["sha256"]:
             raise DenError("the plan changed since it was shown; review it again")
+        if recipe in AGENT_RECIPES:
+            lock = eval_lock_reason()
+            if lock:
+                raise DenError(f"agent terminals wait while an eval runs: {lock}")
         self.reconcile()
         limit = _int_conf("DEN_MAX_TERMINALS", DEFAULT_MAX_TERMINALS, 1, 64)
         m4 = _m4()
@@ -1116,6 +1168,9 @@ class Den:
         t = self._live(tid)
         if t.get("read_only") or t.get("eval"):
             raise DenError(f"den terminal {tid} takes no input")
+        lock = eval_lock_reason()
+        if lock:
+            raise DenError(f"den terminals take no input while an eval runs: {lock}")
         self.holder.send(tid, data)
 
     def attach_argv(self, tid: str, *, read_only: bool) -> list:

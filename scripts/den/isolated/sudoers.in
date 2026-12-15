@@ -1,0 +1,17 @@
+# beast-den mode S (docs/BEAST_DEN_MODE_S.md). Rendered by
+# scripts/den/setup-isolated.sh and installed as /etc/sudoers.d/beast-den
+# (root:root 0440) only after `visudo -c -f` accepts it.
+#
+# Three lines, each allowlisting exactly one command:
+#   the operator may run den-tmux as @SVC_USER@ (drive the den's tmux server);
+#   @SVC_USER@ may run den-run as @RUN_USER@ (start a terminal's program);
+#   the operator may start the den's unit (never at boot: it is not enabled).
+# @RUN_USER@ has no sudo rule at all.
+
+Defaults:@SVC_USER@ !requiretty, !lecture
+Defaults!@PREFIX@/bin/den-run env_reset, !setenv
+Defaults!@PREFIX@/bin/den-tmux env_reset, !setenv
+
+@OPERATOR@ ALL=(@SVC_USER@) NOPASSWD: @PREFIX@/bin/den-tmux
+@SVC_USER@ ALL=(@RUN_USER@) NOPASSWD: @PREFIX@/bin/den-run
+@OPERATOR@ ALL=(root) NOPASSWD: /usr/bin/systemctl start beast-den-tmux.service

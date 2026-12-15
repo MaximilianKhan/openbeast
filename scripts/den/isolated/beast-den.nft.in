@@ -1,0 +1,36 @@
+#!/usr/sbin/nft -f
+# beast-den mode S: the network fence (docs/BEAST_DEN_MODE_S.md).
+#
+# Rendered by scripts/den/setup-isolated.sh into the root-owned install and
+# loaded by beast-den-tmux.service's ExecStartPre BEFORE the den's tmux
+# server starts: no fence, no server. Re-loading is idempotent (the table
+# is declared, deleted and defined again in one transaction).
+#
+# @RUN_USER@ (uid @RUN_UID@) may open exactly one kind of connection: TCP to
+# the inference gate on loopback, 127.0.0.1:@GATE_PORT@ (plus the ntfy port
+# if one was given). Everything else it sends is rejected: the fabric
+# subnets, the tool server (:3001), the engine (:8000), the TCPStore and
+# NCCL ports, every stack port, DNS, and the internet. @SVC_USER@
+# (uid @SVC_UID@) needs no network at all. Binding a port is denied by the
+# unit (SocketBindDeny=any), not here.
+
+add table inet beast_den
+delete table inet beast_den
+
+table inet beast_den {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid @RUN_UID@ jump den_run
+		meta skuid @SVC_UID@ jump den_svc
+	}
+
+	chain den_run {
+		oifname "lo" ip daddr 127.0.0.1 tcp dport @GATE_PORT@ accept
+		@NTFY_RULE@
+		counter reject with icmpx type admin-prohibited
+	}
+
+	chain den_svc {
+		counter reject with icmpx type admin-prohibited
+	}
+}
