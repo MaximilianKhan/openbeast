@@ -14,10 +14,13 @@
 #           (Strata report section 16: #588 probe unpatched 5 empty of 16, patched 0 of 16): after a forced
 #           close the server opens the ANSWER block, HEADER + TEXT. The ban stays (it acts where it can).
 # Base:     v0.7.3 = fc721dec25adfb0ea7fb1dcbc2bd05c6508599af (the pre-image blobs below are that tree's own).
-# Made by:  editing two lines in a checkout of fc721dec, then git diff --full-index.
-# sha256 of the diff body (everything from the first "diff --git" line on): 3b70c76095dc129f9f7650d0fe7d61b76a3c68eb2981d6cc4bc54416b3657f53
+# Made by:  editing a checkout of fc721dec, then git diff --full-index. The server change is one line
+#           (serve/models/inkling2.py); the rest is upstream's own tests, whose scripted engines recognise the
+#           wrap by the prompt ending in the old lead (END + HEADER) and then write TEXT themselves: they now
+#           recognise END + HEADER + TEXT and write the answer. Upstream's serve suite passes with it (report).
+# sha256 of the diff body (everything from the first "diff --git" line on): 964036ba8051797fef007e5a772f33f0c5491c1f011beaf51f63e867c2b862b7
 #           check: sed -n '/^diff --git/,$p' <this file> | shasum -a 256
-# Scope:    Python server only (serve/); no C++/CUDA change. Upstream's own test of the markers is updated.
+# Scope:    Python server only (serve/); no C++/CUDA change.
 # Review:   docs/reports/BASALT_V073_UPGRADE-2026-12-15.md (why, and the #588 probe on v0.7.3 with and without it).
 # Drop:     when upstream opens the answer block itself, or bans the thinking header for a one-slot batched
 #           Inkling serve, and we re-pin past it.
@@ -34,8 +37,25 @@ index d8dab3b7de3e1bdce6e73eeea97a29ee9beaeaed..30089330bef79eaa00915201da5c8aa4
      reasoning_ban = THINK               # ban <|content_thinking|> for the rest of the request so it cannot reopen thinking
      call_newlines = 0
      image_pad = IMAGE_PAD
+diff --git a/serve/tests/test_answer_now.py b/serve/tests/test_answer_now.py
+index 59d9b5eb6199cdb754128bc4154a7a84e35139f7..4272b105e378c8ee1f817e8a720a9cf2053882c1 100644
+--- a/serve/tests/test_answer_now.py
++++ b/serve/tests/test_answer_now.py
+@@ -341,9 +341,9 @@ class Inkling2AnswerNow(unittest.TestCase):
+         class InkEngine(MockEngine):
+             def generate(self, ids, max_new, sampling, cancel, embeddings=None, session=None):
+                 prompt = self.tok.decode(ids)
+-                if prompt.endswith(END + HEADER) and THINK in prompt:
+-                    # the wrap opened the model turn: the answer block follows the header already in the prompt
+-                    seq = self.tok.encode(TEXT + "4." + END + END_TURN, parse_special=True)
++                if prompt.endswith(END + HEADER + TEXT) and THINK in prompt:
++                    # the wrap opened the answer block: the answer follows the lead already in the prompt
++                    seq = self.tok.encode("4." + END + END_TURN, parse_special=True)
+                     for t in seq[:max_new]:
+                         if cancel.is_set():
+                             return
 diff --git a/serve/tests/test_inkling2_dialect.py b/serve/tests/test_inkling2_dialect.py
-index 4832bf284e07b590a4b5129e1323a29b3810e316..1f4a7c6f79f34688a9e7d019901daa38de6033fe 100644
+index 4832bf284e07b590a4b5129e1323a29b3810e316..73081c0202ee6bc70f60aa9ef7240accf2ea7b0a 100644
 --- a/serve/tests/test_inkling2_dialect.py
 +++ b/serve/tests/test_inkling2_dialect.py
 @@ -236,7 +236,7 @@ class Tokens(unittest.TestCase):
@@ -47,3 +67,60 @@ index 4832bf284e07b590a4b5129e1323a29b3810e316..1f4a7c6f79f34688a9e7d019901daa38
          self.assertEqual(d.reasoning_ban, THINK)
          self.assertEqual((d.image_start, d.image_pad), (IMAGE, IMAGE_PAD))
          self.assertTrue(d.in_engine_vision)
+@@ -251,11 +251,11 @@ class Tokens(unittest.TestCase):
+         from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY
+         svc = service()
+         tok = svc.tok
+-        lead_ids = tok.encode(HEADER, parse_special=True)
++        lead_ids = tok.encode(HEADER + TEXT, parse_special=True)
+         think_ids = tok.encode(THINK, parse_special=True)
+         thought_ids = tok.encode(HEADER + THINK + "pondering " * 30, parse_special=True)
+         reopen_ids = tok.encode(THINK + "still pondering " * 30, parse_special=True)
+-        answer_ids = tok.encode(TEXT + "the answer" + END + END_TURN, parse_special=True)
++        answer_ids = tok.encode("the answer" + END + END_TURN, parse_special=True)
+         prompts = []
+         samplings = []
+ 
+diff --git a/serve/tests/test_thinking_budget_dialects.py b/serve/tests/test_thinking_budget_dialects.py
+index cd6473c58398dabd1804353fd861bd0d33664959..828c0ff234f9f3b01302ab4b2c9d956d9b7c2702 100644
+--- a/serve/tests/test_thinking_budget_dialects.py
++++ b/serve/tests/test_thinking_budget_dialects.py
+@@ -248,8 +248,8 @@ class Inkling2Budget(unittest.TestCase):
+         full = H + TH + THOUGHT + E + H + TX + ANSWER + E + ET
+ 
+         def script(prompt, pass_n):
+-            if prompt.endswith(E + H):
+-                return TX + ANSWER + E + ET        # the wrap opened the model turn: the answer block follows
++            if prompt.endswith(E + H + TX):
++                return ANSWER + E + ET             # the wrap opened the answer block: the answer follows
+             if prompt.endswith(E) and TH in prompt:
+                 return H + TX + ANSWER + E + ET
+             idx = prompt.rfind(H + TH)
+@@ -264,15 +264,15 @@ class Inkling2Budget(unittest.TestCase):
+         msg = body["choices"][0]["message"]
+         self.assertEqual(msg["content"], ANSWER)
+         self.assertEqual(len(msg["reasoning_content"]), 19)     # <|content_thinking|> + 19 thinking bytes = budget 20
+-        self.assertTrue(self.tok.decode(prompts[-1]).endswith(THOUGHT[:19] + E + H))
++        self.assertTrue(self.tok.decode(prompts[-1]).endswith(THOUGHT[:19] + E + H + TX))
+ 
+     def test_clipped_text_prompt_still_wraps_on_budget(self):
+         H, TH, TX, E, ET = self.HEADER, self.THINK, self.TEXT, self.END, self.END_TURN
+         full = H + TH + THOUGHT + E + H + TX + ANSWER + E + ET
+ 
+         def script(prompt, pass_n):
+-            if prompt.endswith(E + H):
+-                return TX + ANSWER + E + ET        # the wrap opened the model turn: the answer block follows
++            if prompt.endswith(E + H + TX):
++                return ANSWER + E + ET             # the wrap opened the answer block: the answer follows
+             if prompt.endswith(E) and TH in prompt:
+                 return H + TX + ANSWER + E + ET
+             idx = prompt.rfind(H + TH)
+@@ -291,7 +291,7 @@ class Inkling2Budget(unittest.TestCase):
+                 msg = body["choices"][0]["message"]
+                 self.assertEqual(msg["content"], ANSWER)
+                 self.assertEqual(len(msg["reasoning_content"]), 19)
+-                self.assertTrue(self.tok.decode(prompts[-1]).endswith(THOUGHT[:19] + E + H))
++                self.assertTrue(self.tok.decode(prompts[-1]).endswith(THOUGHT[:19] + E + H + TX))
+ 
+     def test_no_thinking_block_resumes_uncapped_on_pass2(self):
+         H, TX, E, ET = self.HEADER, self.TEXT, self.END, self.END_TURN

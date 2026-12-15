@@ -97,7 +97,7 @@ v0.7.3	fc721dec25adfb0ea7fb1dcbc2bd05c6508599af'
 # A build applies only the rows written for its own commit (_eng_basalt_patches
 # <commit>), so the patch for each reviewed version can sit here side by side.
 _ENG_BASALT_PATCHES_REVIEWED_DEFAULT='basalt-pr632-55f9be17.patch	400b411c58031d064812ea21a259b2381acdaa3e	af15ee07ecddababe54b57ae68b78b0d526602156332333ae50ba3f36748c0cd
-basalt-pr632-v073-fc721dec.patch	fc721dec25adfb0ea7fb1dcbc2bd05c6508599af	3b70c76095dc129f9f7650d0fe7d61b76a3c68eb2981d6cc4bc54416b3657f53'
+basalt-pr632-v073-fc721dec.patch	fc721dec25adfb0ea7fb1dcbc2bd05c6508599af	964036ba8051797fef007e5a772f33f0c5491c1f011beaf51f63e867c2b862b7'
 # The server's Python packages, exact, as the measured image held them
 # (Strata report §15.3, dpkg-query -W in ob-strata-env:2026-11-23).
 _ENG_BASALT_PY_PINS='python3=3.12.3-0ubuntu2.1

@@ -57,7 +57,7 @@ SHIPPED_PATCH = ROOT / "scripts" / "engines" / "patches" / "basalt-pr632-55f9be1
 # v0.7.3 (the pin from 2026-12-15) and its port of the #588 fix (docs/reports/BASALT_V073_UPGRADE-2026-12-15.md).
 COMMIT_V073 = "fc721dec25adfb0ea7fb1dcbc2bd05c6508599af"
 PORT_PATCH = ROOT / "scripts" / "engines" / "patches" / "basalt-pr632-v073-fc721dec.patch"
-PORT_BODY_SHA = "3b70c76095dc129f9f7650d0fe7d61b76a3c68eb2981d6cc4bc54416b3657f53"
+PORT_BODY_SHA = "964036ba8051797fef007e5a772f33f0c5491c1f011beaf51f63e867c2b862b7"
 # Each profile names the fix for every reviewed version; a build carries the one for its commit.
 PROFILE_PATCHES = f"{SHIPPED_PATCH.name} {PORT_PATCH.name}"
 _TAIL = ("tcp 1.1.1.1 443 FAIL TimeoutError\\ntcp 8.8.8.8 53 FAIL TimeoutError\\n"
@@ -776,10 +776,12 @@ def test_the_port_patch_is_the_reviewed_one():
     assert _body_sha(PORT_PATCH.read_text()) == PORT_BODY_SHA
     assert f"{PORT_PATCH.name}\t{COMMIT_V073}\t{PORT_BODY_SHA}" in ADAPTER.read_text()
     body = PORT_PATCH.read_text()
-    # What it changes: Inkling's answer lead opens the answer block (55f9be17's fix), nothing else in the server.
+    # What it changes: Inkling's answer lead opens the answer block (55f9be17's fix), nothing else in the server;
+    # the rest is upstream's own tests, brought to the new lead.
     assert "+    answer_lead = HEADER + TEXT" in body and "-    answer_lead = HEADER   " in body
     files = re.findall(r"^diff --git a/(\S+)", body, re.M)
-    assert files == ["serve/models/inkling2.py", "serve/tests/test_inkling2_dialect.py"]
+    assert [f for f in files if not f.startswith("serve/tests/")] == ["serve/models/inkling2.py"]
+    assert body.count("\n+") - body.count("\n+++") == 13                  # 1 server line + 12 test lines
 
 
 def test_a_build_takes_only_the_patches_written_for_its_commit(rig):
