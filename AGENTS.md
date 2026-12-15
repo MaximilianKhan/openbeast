@@ -65,7 +65,7 @@ five facts that change how you edit code here:
 included since 2026-12-14), Basalt (the 5090's rollback and speed profile),
 vLLM and TensorFold (Spark default) are swapped, updated, pinned and rolled back with one command,
 `scripts/engine.sh` (`list | status | use | install | update | stage |
-rollback`). An engine is one adapter file in `scripts/engines/`. The
+rollback | history`). An engine is one adapter file in `scripts/engines/`. The
 matrix of engines × host classes × weights formats is in
 [`docs/ENGINES.md`](docs/ENGINES.md). Whether a given model can be served on the Sparks at all, with which
 engine and at how many Sparks, is `scripts/beast-recipe.sh plan`
@@ -87,7 +87,7 @@ You have access to **27 curated skills** (18 in-house, 9 imported) via two MCP t
 **Before approaching any non-trivial task, call `skill()`** and check
 whether one matches. Skills encode hard-won lessons — don't reinvent them.
 
-Nine more are imported from outside the repo and kept off the always-on menu
+The nine imported skills come from outside the repo and are kept off the always-on menu
 (plans, verification before a completion claim, taking review feedback, skill
 authoring and measurement, page design, Playwright, MCP servers). `skill()`
 lists them; `skills/README.md` ("Imported") says what each is for.
@@ -168,11 +168,11 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
 | What | Where |
 |---|---|
 | Source: model serving, agents, MCP tools | `agents/`, `scripts/`, `start.sh`, `stop.sh` |
-| Serving recipes for the Sparks: any HF model + a Spark count to a verdict, the plan, the recipe and its apply steps | `scripts/beast-recipe.sh` (`init`, `plan`, `engine`, `stage`, `up`, `check`, `adopt`, `rollback`, `list`, `show`; dry-run unless `--run`), recipes in `recipes/`, the engine/family matrix in `scripts/backends/data/recipe-engines.json` — see `docs/BEAST_RECIPE.md` |
+| Serving recipes for the Sparks: any HF model + a Spark count to a verdict, the plan, the recipe and its apply steps | `scripts/beast-recipe.sh` (`init`, `plan`, `engine`, `stage`, `up`, `down`, `check`, `adopt`, `rollback`, `list`, `show`; dry-run unless `--run`), recipes in `recipes/`, the engine/family matrix in `scripts/backends/data/recipe-engines.json` — see `docs/BEAST_RECIPE.md` |
 | Eval suite (v5: `evals/suites/v5.json`; library of 151 tasks across 12 categories) | `evals/` — see `evals/README.md` |
 | Skills (this system) | `skills/` — see `skills/README.md` |
 | Tests | `tests/run_tests.sh` (runs all) + `python3 -m pytest tests/ -q`. Full list is `ls tests/`; the load-bearing ones: `test_tools.py`, `test_scripts.sh`, `test_smoke.sh` (needs a live stack), `test_cache.py`, `test_proc_hygiene.py`, `test_edge.py` (beast-gate), `test_clients.sh` (enrollment CLI), `test_beast_slot.py` (`/api/slot` contract), `test_identity_server.py` (RBAC/sharding/audit), `test_fetch_guards.py` (SSRF) |
-| Documentation (technical) | **The map:** `docs/README.md` (which doc for what). **Commands:** `docs/COMMANDS.md`. **Live** (start here): `docs/ARCHITECTURE.md`, `docs/BEAST_SLOT.md`, `docs/BEAST_ISLAND.md`, `docs/BEAST_APPS.md` (external apps through MCP servers: `scripts/apps.sh`), `docs/SPARK_HYDRA.md` (the DGX Spark launch runbook: bare boxes to a serving pair, day-2 operations, troubleshooting, fully offline), `docs/SELF_DEVELOPMENT.md` (the local model developing OpenBeast itself, network off: setup, a file-area → test map, the era rule, worked sessions), `docs/ENGINES.md` (llama.cpp / vLLM / TensorFold / opt-in Project Maya through `scripts/engine.sh`), `docs/MODEL_CAMPAIGN.md` (a new model on the Sparks to its final report: the L0 profile, the failure audit, the reference ceiling, the chained harness arms of `evals/campaign.py`), `docs/WEIGHT_STREAMING.md` (MoE experts streamed from RAM on the 5090: the llama.cpp v1.0.0 expert cache, Flash-Next, opt-in big mode, the per-profile memory scope, the 1.5x engine gate; the bring-up runbook), `docs/BEAST_DOCS.md` (beast-docs: the offline mirror of current Apple / Android / other platform docs), `docs/BEAST_ARK.md` (beast-ark: 115 open-source packages, pinned and verifiable, for a cold-storage drive: `scripts/ark.sh` fetch / verify / restore / serve, offline), `docs/BEAST_DIFFUSION.md` (beast-diffusion: one experimental service on the 5090, in place of the LLM, for clips with sound, pictures, and enhanced versions of both: `scripts/video.sh`, `agents/video_server.py`, `agents/video/`; tests in `tests/test_video.py`), `docs/INSTALL.md`, `docs/REFERENCE.md`, `docs/TOOLS.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/UPDATING.md`, `docs/TODO.md` — `ls docs/` for the rest (plans, SANDBOXING, RBAC_PLAN, HARDWARE_PROFILES…). **Do not cite as current:** anything under `docs/archive/` (historical, v3-era), and `docs/MAC_CLIENT_PLAN.md`, superseded by `docs/BEAST_SLOT.md` |
+| Documentation (technical) | **The map:** `docs/README.md` (which doc for what). **Commands:** `docs/COMMANDS.md`. **Live** (start here): `docs/ARCHITECTURE.md`, `docs/BEAST_SLOT.md`, `docs/BEAST_ISLAND.md`, `docs/BEAST_APPS.md` (external apps through MCP servers: `scripts/apps.sh`), `docs/SPARK_HYDRA.md` (the DGX Spark launch runbook: bare boxes to a serving pair, day-2 operations, troubleshooting, fully offline), `docs/SELF_DEVELOPMENT.md` (the local model developing OpenBeast itself, network off: setup, a file-area → test map, the era rule, worked sessions), `docs/ENGINES.md` (llama.cpp / Basalt / vLLM / TensorFold / opt-in Project Maya through `scripts/engine.sh`), `docs/MODEL_CAMPAIGN.md` (a new model on the Sparks to its final report: the L0 profile, the failure audit, the reference ceiling, the chained harness arms of `evals/campaign.py`), `docs/WEIGHT_STREAMING.md` (MoE experts streamed from RAM on the 5090: the llama.cpp v1.0.0 expert cache, Flash-Next, opt-in big mode, the per-profile memory scope, the 1.5x engine gate; the bring-up runbook), `docs/BEAST_DOCS.md` (beast-docs: the offline mirror of current Apple / Android / other platform docs), `docs/BEAST_ARK.md` (beast-ark: 115 open-source packages, pinned and verifiable, for a cold-storage drive: `scripts/ark.sh` fetch / verify / restore / serve, offline), `docs/BEAST_DIFFUSION.md` (beast-diffusion: one experimental service on the 5090, in place of the LLM, for clips with sound, pictures, and enhanced versions of both: `scripts/video.sh`, `agents/video_server.py`, `agents/video/`; tests in `tests/test_video.py`), `docs/INSTALL.md`, `docs/REFERENCE.md`, `docs/TOOLS.md`, `docs/RESULTS.md`, `docs/MODELS.md`, `docs/UPDATING.md`, `docs/TODO.md` — `ls docs/` for the rest (plans, SANDBOXING, RBAC_PLAN, HARDWARE_PROFILES…). **Do not cite as current:** anything under `docs/archive/` (historical, v3-era), and `docs/MAC_CLIENT_PLAN.md`, superseded by `docs/BEAST_SLOT.md` |
 | Documentation (overview / persona / tools) | `README.md`, `system-prompt.md`, `system-prompt-tools.md` |
 
 ### Eval suite
@@ -185,7 +185,10 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
   Model campaigns: `evals/campaign.py` (`docs/MODEL_CAMPAIGN.md`)
 - The task library (v4's 137 tasks plus v5's new ones) is 151 base tasks /
   320 effective units; v4 is frozen and stays runnable for history
-- Run a single model on the v4 board: `python3 evals/benchmark_all.py --models <slug>`
+- Run a single model on the current suite (the v5 manifest, 71 units):
+  `python3 evals/benchmark_all.py --models <slug>`. The v4 board is frozen:
+  `--suite v4-fast` is an imputed readout and is never recorded, and
+  `python3 evals/run_eval.py --all-tasks` runs every task file
 - Full sweep: bare `python3 evals/benchmark_all.py` runs **every** configured
   model — 21 today (`--list` to see them: 20 on the 5090 plus GLM-5.3-Flash
   on the Spark pair), several days of GPU on the 5090.
