@@ -719,7 +719,7 @@ Then the switch shortcuts, one command from the checkout:
 `~/openbeast/scripts/backends/spark-beast.sh install` puts `beast-spark` in
 `~/.local/bin`, the two DeepSeek pack tools in
 `~/openbeast-recipes/deepseek-prep/` (when the DeepSeek recipe is there; run it
-again after staging DeepSeek) and the five `beast*` aliases in `~/.bashrc`
+again after staging DeepSeek) and the six `beast*` aliases in `~/.bashrc`
 ([Everyday shortcuts](#quickstart)).
 
 **10. Native TensorFold, optional** (each Spark; [D2](#d2-native-tensorfold-through-spark-nodesh--spark-clustersh),
@@ -874,7 +874,7 @@ online; it has not been done on this pair since the 2026-11-17 cutover.
 |---|---|---|
 | Role | rank 0 + API + command center | rank 1, nothing else |
 | Tailnet | `spark-1` 100.64.10.1 (`spark-1.example.ts.net`) | `spark-2` 100.64.10.6 (`spark-2.example.ts.net`) |
-| LAN (home) | 192.168.40.153 | 192.168.40.151 |
+| LAN (home) | 192.0.2.153 | 192.0.2.151 |
 | ConnectX-7 rail 1 / rail 2 | 10.100.216.1 / 10.100.217.1 | 10.100.216.2 / 10.100.217.2 |
 | Hostname / mDNS | `spark-aaaa` / `spark-aaaa.local` | `spark-bbbb` / `spark-bbbb.local` |
 | NVIDIA Sync ssh alias | `spark-1` → `spark-aaaa.local` | `spark-2` → `spark-bbbb.local` |
@@ -885,7 +885,9 @@ How to reach each box:
 
 - **At home:** `ssh spark-1` works through NVIDIA Sync's `.local` alias.
 - **Right after a reboot:** mDNS sometimes does not resolve. Use the LAN IP:
-  `ssh -o HostName=192.168.40.153 spark-1`.
+  `ssh -o HostName=192.0.2.153 spark-1`. The LAN addresses on this page
+  are documentation values (192.0.2.x); the real ones are in the private
+  `~/.config/openbeast/DEVICES.md`, never in this repository.
 - **Away from home:** `.local` names never resolve. Use the tailnet names; see
   the ssh config in [F](#f1-ssh-from-the-mac).
 - **spark-1 to spark-2:** use the fabric address, `ssh max@10.100.216.2`.
@@ -1073,7 +1075,7 @@ sudo scripts/backends/spark-root-setup.sh spark-2 --guard     # on spark-2 (each
 ```
 
 The argument is the **tailnet name** the box joins as. Run it as yourself
-through sudo, because it needs `SUDO_USER`. It is idempotent. It does four
+through sudo, because it needs `SUDO_USER`. It is idempotent. It does five
 things and nothing else:
 
 1. **libnccl2 `2.28.9-1+cuda13.0`**, installed and held. The native TensorFold
@@ -1255,7 +1257,7 @@ TCP listeners (what each could be reached on):
 
 ```bash
 nc -z -w 3 100.64.10.1 29551 && echo STILL OPEN || echo closed    # must print closed (measured 2026-11-15: closed)
-nc -z -w 3 192.168.40.153 29551 && echo STILL OPEN || echo closed    # LAN, from home
+nc -z -w 3 192.0.2.153 29551 && echo STILL OPEN || echo closed    # LAN, from home
 nc -z -w 3 100.64.10.1 22 && echo ssh-still-reachable              # ssh must stay open
 curl -sk https://spark-1.example.ts.net:8444/api/slot | head -c 80 # tailscale serve still works
 ```
@@ -1593,7 +1595,7 @@ Exit codes:
 `--verify` (and recording a local lock) hashes 4 files at once
 (`MODEL_FETCH_HASH_WORKERS`, `1` = serial). On a GB10 one thread hashes about
 1.8 GB/s and four about 5.5 GB/s (measured on spark-2, 2026-11-16), so the
-164 GB tree takes about half a minute instead of about a minute and a half.
+175.7 GB tree takes about half a minute instead of about a minute and a half.
 The report is in the lock's order whatever the timing.
 - For a local `SOURCE` with no lock, `--verify --trust-first-use` records a
   lock from the bytes on disk. That is "trust on first use": say so in the
@@ -1654,7 +1656,7 @@ What it does:
 - It copies each directory as `SYNC_STREAMS` (default 4, 1..16) parallel
   whole-file rsyncs, the files split by size. One ssh stream is
   cipher-bound on a GB10: measured spark-1 → spark-2 on 2026-11-16, one
-  stream did 0.44-0.48 GB/s (about 6 min for the 164 GB tree) and four did
+  stream did 0.44-0.48 GB/s (about 6 min for the 175.7 GB tree) and four did
   1.73 GB/s together (about 1.6 min). Four leaves the 200 Gb link room for
   the RoCE all-gathers while the pair serves. The hand-made rsync above
   stays one stream on purpose: `-H` keeps hard links only within one
@@ -2073,11 +2075,12 @@ leaves these lines alone, adjust them by hand after `beastglm` or `beastds`.
 | `CHAT_LOGIN_FROM` | `unix` | beast-chat honours the login header only on `.run/chat.sock`; `:8445` proxies to that socket (`setup-tailscale.sh --publish-chat`), so the host-network containers below cannot claim a login ([BEAST_CHAT.md](BEAST_CHAT.md)) |
 | `BEAST_ARTIFACT` | `true` | the artifact gallery and `publish_artifact` |
 | `ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS` | `max@example.com` | who reads and administers artifacts |
+| `ARTIFACT_LOGIN_FROM` | `unix` | since 2026-12-04: beast-artifact honours the login header only on `.run/artifact.sock`; `:8446` proxies to that socket, mounted with sudo ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator), [G6](#g6-updating)) |
 | `LANG_PACKS`, `LANG_PACK_CONTEXT` | `off` | language assistance OFF on the pair (below) |
 | `BEAST_ASSIST`, `BEAST_ESCALATE` | `0` | ditto |
 | `INFERENCE_THINKING` | `on` | thinking on by default for every client that does not choose: beast-gate, the WebUI filter, this host's agents. The best v5 arm (C, 51/71 vs 36/71 off). Since 2026-11-17 ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
 | `AGENT_MAX_TOKENS` | `16384` | per-turn cap for this host's own agents: arm C's cap. `REASONING_BUDGET` is a llama.cpp flag ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
-| `GATE_DEFAULT_MAX_TOKENS` | unset: `AGENT_PROFILE=deepseek-best` gives `8192` (since 2026-11-25, live after the next gate restart) | beast-gate's `max_tokens` for a request that names no cap, so TensorFold does not reserve 32,768 reply positions per request in the shared pool ([E7a](#e7a-beast-gates-default-max_tokens)) |
+| `GATE_DEFAULT_MAX_TOKENS` | unset: `AGENT_PROFILE=deepseek-best` gives `8192` (decided 2026-11-25, live on spark-1 since 2026-12-04) | beast-gate's `max_tokens` for a request that names no numeric cap, so TensorFold does not reserve 32,768 reply positions per request in the shared pool ([E7a](#e7a-beast-gates-default-max_tokens)) |
 
 Not set, so the defaults apply:
 
@@ -2095,9 +2098,6 @@ Not set, so the defaults apply:
   iteration, and failing units became unbanked `server_error`s. Set
   `EDGE_MAX_INFLIGHT` only to hold one device **below** the server's slots
   when other clients share the pair.
-- `ARTIFACT_LOGIN_FROM` = `loopback`. **Pending:** set it to `unix`, restart,
-  and re-run `setup-tailscale.sh --publish-artifact` ([G6](#g6-updating)
-  step 6), as `CHAT_LOGIN_FROM` already is.
 - `WEBUI_RANDOM_SEED` = `true`: `configure-webui.sh` installs the random seed
   filter ([G6](#g6-updating)).
 - `WATCHDOG_AUTOINSTALL` and `LOGROTATE_AUTOINSTALL` = `true`.
@@ -2255,10 +2255,10 @@ over the profile, so remove any older line that contradicts it.
 | `INFERENCE_THINKING=on` | applies (host-wide: also beast-gate and Open WebUI, E2a) |
 | `AGENT_MAX_TOKENS=8192` | applies, with the capped-think recovery |
 | `AGENT_ACT_NUDGE=1` | applies: from the 2nd capped no-tool turn in a row, "your next reply must be a tool call" |
-| `BEAST_ASSIST=1` | applies: push diagnostics after each write, with the checkers installed on spark-1 (gcc, python; no zig, go or rust there). Read per tool call, so Open WebUI's tool calls get it too |
+| `BEAST_ASSIST=1` | applies: push diagnostics after each write, with the checkers installed on spark-1 (gcc, python, zig 0.16.0 since 2026-12-04; no go or rust there). Read per tool call, so Open WebUI's tool calls get it too |
 | `DIAG_EDIT_HINT=1` | applies with `BEAST_ASSIST` (same reach) |
 | `AGENT_ENV_BLOCK=1` | applies: toolchain versions and workdir on the first turn |
-| `LANG_PACK_VARIANT=v3` | applies only to zig tasks where zig 0.16 is installed and `LANG_PACK_CONTEXT`/`LANG_PACKS` allow a pack: **not on spark-1** (no zig, and both keys are off) |
+| `LANG_PACK_VARIANT=v3` | applies only to zig tasks where zig 0.16 is installed and `LANG_PACK_CONTEXT`/`LANG_PACKS` allow a pack: **not on spark-1** (`LANG_PACKS` and `LANG_PACK_CONTEXT` are off; zig 0.16.0 is installed since 2026-12-04, but whether the command center's PATH has `~/.local/bin` is unchecked) |
 | `AGENT_VERIFY_DONE=1` | **eval-only in effect**: it checks the task's expected files, which only run_eval names (`OPENBEAST_TASK_PATHS`). Exported, never fires |
 | `AGENT_WALL_WARN=1` | **eval-only in effect**: it needs a wall budget (`--wall-s` / `OPENBEAST_AGENT_WALL_S`). A daily agent has none unless its caller passes `--wall-s` |
 
@@ -2538,11 +2538,11 @@ each reservation from ~92.8K to ~68.2K positions, so about 7 fit where 5 did.
 
 **The rule** (`agents/edge.py`, `_apply_max_tokens_default`):
 
-- A body with none of `max_tokens`, `max_completion_tokens` or llama.cpp's
-  `n_predict` (or with one of them `null`) gets `max_tokens` = the default.
-  Streaming bodies too.
-- A body that sets any of them is forwarded with it as sent: never clamped
-  down, never raised.
+- A body with no numeric `max_tokens`, `max_completion_tokens` or llama.cpp's
+  `n_predict` (`null`, a bool or a string counts as unset) gets `max_tokens`
+  = the default. Streaming bodies too.
+- A body that sets any of them to a number (`-1` and `0` included) is
+  forwarded with it as sent: never clamped down, never raised.
 - Only the two generation endpoints. `/v1/embeddings` is never touched.
 - A request with `X-OpenBeast-Gate-Defaults: off` (every eval request the
   runner sends) gets no default, like the thinking default. Eval rows are
@@ -2708,7 +2708,7 @@ Check it with `ssh -G spark-1 | grep -E '^(hostname|user|hostkeyalias) '`
 (expect the tailnet name, `max`, `spark-aaaa.local`), then
 `ssh spark-1 'echo ${SSH_CONNECTION%% *}'`. That should print the Mac's
 `100.x` tailnet address on every network. At home, Tailscale uses the direct
-LAN path (`tailscale status` shows `direct 192.168.40.x`), so nothing gets
+LAN path (`tailscale status` shows `direct 192.0.2.x`), so nothing gets
 slower. If Tailscale is off at home, use `ssh spark-aaaa.local`. `ssh beast`
 already used `beast.example.ts.net`. NVIDIA Sync's own app connections
 and port forwards still use its `.local` names; see the report for that
@@ -3451,7 +3451,7 @@ Every row below was hit on the way to the live pair.
 | Symptom | Cause | Fix |
 |---|---|---|
 | WebUI / SearXNG DOWN; `.run/stack.log`: "docker daemon not ready" | the systemd user manager started before `max` joined the `docker` group | reboot once; `systemd-run --user --wait --pipe docker info` proves it |
-| `ssh spark-1` cannot resolve `spark-aaaa.local` | the short name still goes to NVIDIA Sync's mDNS name: mDNS right after a reboot, or away from home | point `spark-1` / `spark-2` at the tailnet names before the Sync `Include` ([F1](#f1-ssh-from-the-mac)); at home, `ssh -o HostName=192.168.40.153 spark-1` also works |
+| `ssh spark-1` cannot resolve `spark-aaaa.local` | the short name still goes to NVIDIA Sync's mDNS name: mDNS right after a reboot, or away from home | point `spark-1` / `spark-2` at the tailnet names before the Sync `Include` ([F1](#f1-ssh-from-the-mac)); at home, `ssh -o HostName=192.0.2.153 spark-1` also works |
 | `ssh spark-1`: "Permission denied (publickey)" right after editing `~/.ssh/config` | the Sync `Include` ended up inside a `Host` block, so it applies only to that host | put `Host *` on the line before the `Include` ([F1](#f1-ssh-from-the-mac)) |
 | WebUI login works, but the model picker is **empty** (any device, any network); TensorFold's log shows `GET /v1/models … 401 - key=unauthenticated` at each login | the WebUI's **stored** connection key (its DB, not the env) is not the engine's key: compose's first-boot `not-needed` against a keyed engine | `./scripts/configure-webui.sh --sync-connection`, no restart ([E5](#e5-webui-auth-and-the-admin-account-before-publishing)); the watchdog does it by itself since 2026-11-25 |
 | `ssh spark-1.example.ts.net` asks to trust a new host key | no `HostKeyAlias` | add `HostKeyAlias spark-aaaa.local` to that `Host` block |
@@ -3474,7 +3474,7 @@ Every row below was hit on the way to the live pair.
 | GLM answers with no reasoning (no "Thought for…" block in WebUI, no `reasoning_content` from :8443) | `INFERENCE_THINKING` unset, the gate not restarted since it was set, the WebUI filter off, or the client sent `enable_thinking: false` / another thinking control | the local `/gate/health` must say `"thinking_default":"on"` (else `systemctl --user restart openbeast`); Admin Panel → Functions → "Thinking Default" on and global (`./scripts/configure-webui.sh`); check the client's own params ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
 | opencode on the Mac lost `openbeast-tools` (or another server) | a v1 `mcp.<name>` entry next to v2 `mcp.servers.<name>`: v2 does not merge them | move everything under `mcp.servers`, drop `enabled` ([F3](#f3-what-the-client-writes-into-opencode)); `setup-client.sh` does this itself now |
 | `tests/test_scripts.sh` failures on a copy without `.git` (7 seen on spark-2) | some suites need a git checkout | run from a git checkout |
-| shell suites fail on the Mac but pass on a Spark | BSD vs GNU tools (`tests/test_engines.sh` needs GNU coreutils; `test_skill_import.sh` showed 5 BSD-only failures on 2026-11-15) | run shell suites on a Spark ([SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) "Tests") |
+| shell suites fail on the Mac but pass on a Spark | BSD vs GNU tools (most shell suites are GNU-only; `test_skill_import.sh` showed 5 BSD-only failures on 2026-11-15; `test_engines.sh` is portable since 2026-11-18) | run shell suites on a Spark ([SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) 3.2, "Tests") |
 | `python3 -m pytest` says no module | no pytest for that python (none on spark-1 or the Mac's default python; spark-2 has `~/obvenv`, 2026-11-18) | `source ~/obvenv/bin/activate` on spark-2, the eval venv on the Mac, or build the hash-pinned test venv ([H7](#h7-test-and-language-toolchains)) |
 | opencode on spark-2 cannot reach the model | the `opencode-model-link` tunnel is down (spark-1 rebooting, fabric down) | `systemctl --user status opencode-model-link` on spark-2; it retries every 10 s by itself |
 | `bootstrap.sh` offline asks for `bundle.sh build` "on a connected box" | the bundle must be built for the **target's** platform | build it on an online Spark (aarch64, same overlay2 store) ([H6](#h6-the-command-center-wheels-and-compose-images)) |
@@ -3483,10 +3483,10 @@ Every row below was hit on the way to the live pair.
 ### G9. `mstflint_access` is blacklisted on both Sparks
 
 Since 2026-11-25, `/etc/modprobe.d/openbeast-blacklist-mstflint.conf`
-holds the two lines below. Spark-1 has it (verified after its 17:16
-reboot). Spark-2 is pending Max's sudo, and the
-[TODO](TODO.md#-dgx-spark-inference--live-2026-11-13-as-spark-hydra)
-tracks it. A fresh install adds it to both.
+holds the two lines below. Both Sparks have it: spark-1 verified after its
+2026-11-25 17:16 reboot, spark-2 applied and not loaded after the
+2026-12-04 reboot. A fresh install adds it to both
+(`spark-root-setup.sh` step 5/5).
 
 ```
 blacklist mstflint_access
@@ -3512,7 +3512,7 @@ not work: flashing ConnectX-7 firmware (`nvidia-spark-mlnx-firmware-manager`,
 or an OTA that updates the CX-7). Undo the blacklist for that update only.
 
 ```sh
-# apply (spark-2 needs no reboot while lsmod shows the module unused; avoid :09-:12 past the hour)
+# apply (no reboot needed while lsmod shows the module unused; avoid :09-:12 past the hour)
 printf "blacklist mstflint_access\ninstall mstflint_access /bin/false\n" | sudo tee /etc/modprobe.d/openbeast-blacklist-mstflint.conf >/dev/null
 sudo modprobe -r mstflint_access          # or reboot, if processes are stuck on it (then only a reboot works)
 # undo, for a CX-7 firmware update only, then apply again
@@ -3834,7 +3834,8 @@ For **developing** offline (branches, review, merge, and the sync back to
 GitHub), the Sparks share a bare hub repository on spark-1,
 `~/git/openbeast.git`, with an offline trunk `offline/main`:
 [SELF_DEVELOPMENT.md §11](SELF_DEVELOPMENT.md#11-developing-with-github-unreachable).
-The hub is not created yet (2026-11-18).
+The hub exists since 2026-11-18; refresh its `main` from GitHub before
+relying on it offline (SELF_DEVELOPMENT.md 11.2, "Keep it fresh").
 
 ### H3. .debs: libnccl2 and tailscale
 
@@ -4055,7 +4056,7 @@ DevDocs. Fill a drive on any connected box, then restore on the Spark with
 no network:
 
 ```bash
-./scripts/ark.sh fetch --to /Volumes/ARK --profile core --platform linux-aarch64   # ~5.4 GiB + source
+./scripts/ark.sh fetch --to /Volumes/ARK --profile core --platform linux-aarch64   # ~5.5 GiB + source
 # plug the drive into the Spark (or rsync it over the cable)
 /media/max/ARK/ark verify /media/max/ARK                       # re-hash; signatures re-checked
 /media/max/ARK/ark restore go --from /media/max/ARK            # → ~/.local/opt/go-1.27.4, ~/.local/bin/go
@@ -4217,9 +4218,8 @@ published, from the 2026-11-15 review:
   `CHAT_LOGIN_FROM=unix` (E2), so the header counts only on the 0600 socket
   tailscaled proxies to. beast-artifact has the same switch since review
   2026-11-16 (`ARTIFACT_LOGIN_FROM=unix`, docs/BEAST_ARTIFACT.md "Where the
-  login header counts"), but the pair still runs it in `loopback` until the
-  operator sets it, restarts and re-runs `--publish-artifact`. Still open:
-  that switch on the pair, and the recipe's network mode.
+  login header counts"): **fixed on the pair since 2026-12-04** (E2,
+  [G6](#g6-updating)). Still open: the recipe's network mode.
 - **`bootstrap.sh` OFFLINE hint** points at `bundle.sh build` "on a connected
   box" without saying it must be an aarch64 Spark (H6).
 - ~~**`setup-client.sh` writes the opencode v1 MCP shape**~~ Fixed: it writes
@@ -4228,7 +4228,8 @@ published, from the 2026-11-15 review:
 - **Checkout skew**: on 2026-11-16 evening spark-1 was at `29e5241a` and
   spark-2 at `de931dfe` (0). Fixed by 2026-11-17: both at `d3727185`.
   [G6](#g6-updating) step 4 pulls both. **Recurred 2026-11-22:** spark-1
-  `e8e4b2fa`, spark-2 `ab62b348`; open until both are on one commit.
+  `e8e4b2fa`, spark-2 `ab62b348`. Fixed 2026-11-23 (both on `5b198d3d`, #292); both on
+  `33de4d41` since 2026-12-04.
 
 From the 2026-11-16 review (fixes in this checkout; the live boxes pick them
 up on the operator steps named):
@@ -4245,15 +4246,15 @@ up on the operator steps named):
   `lo` (Open WebUI and the agents reach inference there by design), and an
   nftables `meta skuid` rule would not separate the containers either, because
   Open WebUI, SearXNG and the recipe all run as uid 0. A compromised SearXNG
-  could therefore run unaudited generations, starve the 4 streams, or disturb
+  could therefore run unaudited generations, starve the streams, or disturb
   the TCPStore during a restart. It cannot read data or escalate. The real
   fixes are still open: serve with native TensorFold (D2) and its
   `--api-key-file`, so loopback reach alone grants nothing on `/v1`, and move
   SearXNG to a bridge network that reaches only what it needs.
-- **spark-guard rules are stale on both Sparks**: installed 2026-11-15, they
+- ~~**spark-guard rules are stale on both Sparks**: installed 2026-11-15, they
   guard `29501` but not `29502` or `29620-29621` (the DeepSeek recipe's
-  MASTER_PORT) (B3). `--status` now says `STALE`. Fix: one
-  `sudo scripts/backends/spark-guard.sh` on each Spark.
+  MASTER_PORT) (B3).~~ Fixed 2026-12-04: re-run with sudo on both
+  (`sudo scripts/backends/spark-guard.sh`), `--status` says `rules: current`.
 - **beast-gate admitted 2 generations per device** while the pair serves 4.
   The gate now defaults to `INFERENCE_SLOTS` (E2). Live on spark-1 since the
   2026-11-16 restart (`/api/slot`: `per_device_inflight: 4`).
@@ -4269,7 +4270,7 @@ up on the operator steps named):
 
 ### Not done yet
 
-- zig for `language_reference` on a Spark (H7), and a full beast-docs mirror on spark-1 (F5; only `tailscale` is mirrored, 2026-11-19).
+- A full beast-docs mirror on spark-1 (F5; 2026-12-04: `tailscale`, `opencode`, `llama-cpp`, `vllm` complete, the rest syncing). zig for `language_reference` (H7) is done on spark-1 since 2026-12-04 (0.16.0).
 - ~~The offline git hub on spark-1~~ Done: `~/git/openbeast.git` exists
   ([SELF_DEVELOPMENT.md §11](SELF_DEVELOPMENT.md#11-developing-with-github-unreachable));
   on 2026-11-19 it was at `5c582c18` (#222), so refresh it from `main` before
@@ -4284,7 +4285,7 @@ up on the operator steps named):
   effect on prefill and decode is unmeasured.
 - A `svc:spark-hydra` Tailscale Service name (an admin-console step), and the
   beast rig's hydra node for the pair (`https://spark-1.example.ts.net:8443`,
-  `engine = "openai"`, a gate device key, `slots = 4`, upstream the served id,
+  `engine = "openai"`, a gate device key, `slots = 4` (GLM's streams, the value safe for both; DeepSeek admits 8), upstream the served id,
   `DeepSeek-V4.1-Flash-1017` by default), once the rig is back on. `hydra.toml.example`'s
   `[nodes.sparks]` is already that shape.
 - Switching the primary between `beast` and `spark-hydra` on the hydra

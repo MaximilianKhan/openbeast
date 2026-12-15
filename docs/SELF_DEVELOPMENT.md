@@ -1,7 +1,7 @@
 # Self-development: OpenBeast's own model working on OpenBeast
 
 **State on 2026-11-18, with 2026-11-19 updates.** The Spark pair serves
-**DeepSeek-V4.1-Flash (Mia EXL3)** (`DeepSeek-V4.1-Flash-1017`, four streams,
+**DeepSeek-V4.1-Flash (Mia EXL3)** (`DeepSeek-V4.1-Flash-1017`, four streams, eight since 2026-11-23,
 524,288-token window, thinking on) on TensorFold by default since 2026-11-18:
 Max's decision after testing (v5 61/71, the board's #1). Since 2026-11-19 its
 best agent setup is v5 arm T2 (65/71), one line in `openbeast.conf`,
@@ -40,7 +40,7 @@ The launch and operations runbook for the pair is
 | [5. Git discipline](#5-git-discipline) | branches, atomic commits, messages |
 | [6. Safety](#6-safety) | secrets, overwrites, live boxes, remote quoting |
 | [7. How Claude works on this repo](#7-how-claude-works-on-this-repo) | the loop, as copy-pasteable recipes |
-| [8. Worked example sessions](#8-worked-example-sessions) | ten prompts, the commands, what "done" looks like |
+| [8. Worked example sessions](#8-worked-example-sessions) | eleven prompts, the commands, what "done" looks like |
 | [9. Proof: a real run on spark-1](#9-proof-a-real-run-on-spark-1-2026-11-15) | what happened, and the lessons folded in above |
 | [10. The v5 eval suite, offline](#10-the-v5-eval-suite-offline-running-it-and-authoring-for-it) | running a profile, reading a failure, authoring and proving a task |
 | [11. Developing with GitHub unreachable](#11-developing-with-github-unreachable) | the hub repo on spark-1, the offline trunk, review and merge, syncing back |
@@ -292,7 +292,7 @@ while GLM serves (an unauthenticated `/v1/models` returned 200 on
   `AGENTS.md` in the working directory by itself).
 - **Gate bypassed.** Requests go straight to TensorFold, so they are not in
   beast-gate's inference audit and not under its rate or in-flight caps. They
-  share the pair's four streams with everyone else.
+  share the pair's streams (eight with DeepSeek, four with GLM) with everyone else.
 
 **Use it from a clone**, never from `~/openbeast` on spark-1:
 
@@ -336,8 +336,8 @@ cd ~/openbeast && ./agent.sh -w ~/ob-work --context-file /tmp/ctx.md --max-iter 
 | the model, through every client above | inference is local to the pair |
 | `bash`, `read_file`, `write_file`, `edit_file`, `list_files`, `grep`, `update_plan`, `task_done` | all local |
 | `skill()` / `skill(name)` | the skills are in the repo |
-| `language_reference` | the installed toolchain's verified claims. On a Spark only gcc/g++ are installed today (no zig, rust or go) |
-| `platform_docs`, `scripts/docs.sh search/read` | only what is mirrored. **spark-1 has no mirror yet**; carry one ([SPARK_HYDRA.md H8](SPARK_HYDRA.md#h8-beast-docs-mirror)). The sources to carry for work on OpenBeast itself are the stack's own: `opencode`, `llama-cpp`, `vllm`, `comfyui`, `fastapi`, `open-webui`, `mcp`, `docker`, `hf-hub`, `searxng`, and `dgx-spark` ([BEAST_DOCS.md §3.1](BEAST_DOCS.md#31-sources-are-data--agentsdocssourcestoml)) |
+| `language_reference` | the installed toolchain's verified claims. On a Spark gcc/g++ are installed; spark-1 also has zig 0.16.0 at `~/.local/bin/zig` since 2026-12-04 (call it by full path from a non-interactive ssh session); no rust or go |
+| `platform_docs`, `scripts/docs.sh search/read` | only what is mirrored. **spark-1's mirror is partial** (2026-12-04: `tailscale`, `opencode`, `llama-cpp`, `vllm`; check `scripts/docs.sh status`); carry the rest ([SPARK_HYDRA.md H8](SPARK_HYDRA.md#h8-beast-docs-mirror)). The sources to carry for work on OpenBeast itself are the stack's own: `opencode`, `llama-cpp`, `vllm`, `comfyui`, `fastapi`, `open-webui`, `mcp`, `docker`, `hf-hub`, `searxng`, and `dgx-spark` ([BEAST_DOCS.md §3.1](BEAST_DOCS.md#31-sources-are-data--agentsdocssourcestoml)) |
 | the docs in the repo | `docs/*.md`, `AGENTS.md`, `skills/*/SKILL.md`, `evals/README.md`, every script's `--help` |
 | beast-recipe: `scripts/beast-recipe.sh plan / list / show` and every dry run | they read only the checkout, on the Sparks' system python3. `init` reads a local model folder offline (against the Hub it refuses under `OFFLINE=true`); `stage` verifies a carried copy against the recipe's vendored `SHA256SUMS` ([BEAST_RECIPE.md](BEAST_RECIPE.md#offline)) |
 | beast-ark: `scripts/ark.sh list / plan / lint / verify / restore / serve` | the catalog is in the repo. A filled ark drive restores toolchains (go, zig, rust, node, cpython, …), images and source with no network ([BEAST_ARK.md](BEAST_ARK.md) §8 and §13). `fetch`, `lock` and `update` exit 3 offline, which is correct. Never invent a pin: add an entry as `verified = "unverified"` and leave `lock` to a connected session |
@@ -459,8 +459,12 @@ Run the narrow suites while iterating, then the full set before committing:
 | any `scripts/*.sh`, `start.sh`, `stop.sh`, `bootstrap.sh` | `tests/test_scripts.sh` (syntax, path references, ShellCheck-level checks; also runs `test_lifecycle.sh`, `test_uninstall.sh`) |
 | `start.sh` / `stop.sh` supervision, scopes, watchdog | `tests/test_lifecycle.sh`, `tests/test_health_recovery.py`, `tests/test_proc_hygiene.py` |
 | `scripts/lib/conf.sh`, `openbeast.conf` keys | `tests/test_conf_secrets.sh`, `tests/test_escalate_conf.sh`, `tests/test_shell_ops.sh` |
-| `scripts/healthcheck.sh`, `scripts/doctor.sh`, `setup-tailscale.sh` | `tests/test_shell_ops.sh`, `tests/test_operator_scripts.sh`, `tests/test_backends.sh` |
-| `scripts/engine.sh`, `scripts/engines/*`, `scripts/lib/engine.sh`, `engine-serve.sh` | `tests/test_engines.sh` (Linux or macOS, 3.2), `tests/test_lifecycle.sh` |
+| `scripts/healthcheck.sh`, `scripts/doctor.sh`, `setup-tailscale.sh` | `tests/test_shell_ops.sh`, `tests/test_operator_scripts.sh`, `tests/test_backends.sh`; for `setup-tailscale.sh` also `tests/test_publish_slot.sh` (the `:8444` mount), `tests/test_tailscale_hostname.sh`, `tests/test_tailscale_raw_inference.sh` (a raw `:8443` mount), `tests/test_chat_unix_login.sh` (`:8445` and `CHAT_LOGIN_FROM`) |
+| `scripts/engine.sh`, `scripts/engines/*`, `scripts/lib/engine.sh`, `engine-serve.sh` | `tests/test_engines.sh` (Linux or macOS, 3.2), `tests/test_lifecycle.sh`, `tests/test_engine_basalt.py` (`scripts/engines/basalt.sh`), `tests/test_engine_switch_env.sh` (the switch restarts the stack on the new conf) |
+| `scripts/serve.sh`, `scripts/run.sh`, `scripts/serve-instinct-scorer.sh`, `scripts/measure-vram.sh`, the MTP profilers | `tests/test_llama_serving.sh` (hermetic: stub binaries, no GPU or weights) |
+| `scripts/gpu-lease.sh`, `scripts/measure-vram.sh`, the `profile-*-mtp.sh` sweeps, `update.sh`'s llama.cpp and image paths | `tests/test_gpu_ops.sh` |
+| `scripts/ssd-wear.sh` | `tests/test_ssd_wear.sh` (a stub smartctl) |
+| `scripts/opencode-sessions.sh` | `tests/test_opencode_sessions.sh` (a stub opencode) |
 | `scripts/serve-*.sh` flags, `scripts/llama.cpp.ref`, `scripts/lib/memscope.sh`, `scripts/engine-gate.sh`, `scripts/tokps.py`, `scripts/engines/maya*` | `tests/test_weight_streaming.sh` (portable; every serve-script flag against the pinned llama.cpp's option list), `tests/test_tokps.py`, `tests/test_engines.sh` (Maya install/stage/gate), `tests/test_lifecycle.sh` (the big-mode scope through `start.sh -d`). Runbook: [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md) |
 | `scripts/backends/spark-cluster.sh`, `tensorfold/spark-node.sh`, `vllm/` | `tests/test_spark_cluster.sh`, `tests/test_backends.sh` |
 | `scripts/backends/spark-guard.sh` | `tests/test_spark_guard.sh` |
@@ -474,9 +478,10 @@ Run the narrow suites while iterating, then the full set before committing:
 | `scripts/backends/spark-os-update.sh` (DGX OS package updates by tier, the sudoers rule) | `tests/test_spark_os_update.sh` (portable; every system command is a fake, nothing on the host is touched) |
 | `spark-root-setup.sh`, `tensorfold/install-native.sh` | `tests/test_spark_supply.sh` |
 | `scripts/backends/model-*.sh`, `pylib/`, profiles, locks | `tests/test_model_profiles.py`, `test_model_inspect.py`, `test_model_fetch.py`, `test_conformance.py`, `test_use_model.py` |
-| `scripts/clients.sh`, `agents/edge.py` (beast-gate) | `tests/test_clients.sh`, `tests/test_edge.py`, `tests/test_edge_review1009.py` |
+| `scripts/weights-download.sh`, `scripts/backends/pylib/weights_download.py` | `tests/test_weights_download.py` (a loopback stub Hub, no network; pytest collects it, `tests/run_tests.sh` does not name it) |
+| `scripts/clients.sh`, `agents/edge.py` (beast-gate) | `tests/test_clients.sh`, `tests/test_edge.py`, `tests/test_edge_review*.py`, `tests/test_gate_max_tokens.py`, `tests/test_inference_thinking.py`, `tests/test_mediapolicy.py` (`agents/mediapolicy.py`, shared with the router) |
 | `scripts/limits.sh`, `agents/gate_limits.py` (live reply cap and thinking default) | `tests/test_gate_limits.py`, `tests/test_beast_slot.py` |
-| `scripts/setup-client.sh`, `scripts/client.sh` | `tests/test_setup_client.sh` |
+| `scripts/setup-client.sh`, `scripts/client.sh`, `scripts/lib/client_copy.sh` | `tests/test_setup_client.sh`, `tests/test_client_copy.sh` (the client runs from its own copy) |
 | `scripts/bundle.sh`, `pydeps.sh`, `fetch-weight.sh`, locks | `tests/test_offline_fixes.sh`, `tests/test_supply_chain.sh`, `tests/test_bundle_manifest.py`, `tests/test_pydeps_lock.py` |
 | `agents/mcp_server.py` | `tests/test_mcp_allowlist.py`, `test_tool_server_startup.py`, `test_island.py`, `test_platform_docs_tool.py`, `test_artifact_mcp_tools.py`, `test_lang_reference_tool.py` |
 | `agents/island.py` | `tests/test_island.py` |
@@ -493,11 +498,11 @@ Run the narrow suites while iterating, then the full set before committing:
 | `agents/hydra*.py`, `scripts/hydra*.sh` | `tests/test_hydra_*.py`, `test_hydra_*.sh` |
 | `agents/instinct/`, `agents/router.py` | `tests/test_instinct_*.py`, `test_router*.py` |
 | `agents/weather.py` | `tests/test_weather.py` |
-| `extensions/dashboard` (`/api/slot`) | `tests/test_beast_slot.py`, `tests/test_dashboard_review1009.py` |
+| `extensions/dashboard` (`/api/slot`) | `tests/test_beast_slot.py`, `tests/test_dashboard_*.py` |
 | `skills/`, `scripts/skill-import.sh`, `IN_HOUSE_SKILLS.txt` | `tests/test_skill_import.sh` (GNU) |
-| `evals/` | `tests/test_scoring.py`, `test_suite_stats.py`, `test_fast_suite.py`, `test_eval_*.py`, `test_cache.py`, `test_benchmark_lifecycle.py`, `test_board_honesty.py`, `test_leaderboard_eligibility.py`, plus `python3 evals/suite_stats.py --check` |
+| `evals/` | `tests/test_scoring.py`, `test_suite_stats.py`, `test_fast_suite.py`, `test_eval_*.py`, `test_cache.py`, `test_benchmark_*.py`, `test_board_honesty.py`, `test_leaderboard_eligibility.py`, `test_v5_*.py`, `test_profile_planner.py`, plus `python3 evals/suite_stats.py --check` and `python3 evals/v5_board.py --check` |
 | `.github/workflows/*` or a new named test step | `tests/test_ci_workflow.py` |
-| docs that cite eval counts | `python3 evals/suite_stats.py --check` (exit 1 on drift) |
+| docs (`docs/*.md`, `README.md`, `AGENTS.md`): links, the TUTORIALS index, eval counts, the v5 board blocks, the ports table | `tests/test_docs_anchors.py`, `tests/test_tutorials_index.py`, `tests/test_suite_stats.py`, `tests/test_beast_slot_ports_doc.py`, `tests/test_v5_board.py`, `python3 evals/suite_stats.py --check` and `python3 evals/v5_board.py --check` (exit 1 on drift), or `scripts/gate.sh --quick` |
 | a live surface (only read-only, only on the live box) | `scripts/healthcheck.sh`, `scripts/backends/conformance.sh --model DeepSeek-V4.1-Flash-1017` (the served id, the default; `GLM-5.3-Flash-EXL3` when GLM is selected), `tests/test_smoke.sh` (needs a live stack) |
 | `scripts/backends/spark-deepseek-prepare-local.sh` | `tests/test_spark_deepseek_pack.sh` (static: the recipe's WORKER, BatchMode ssh, the offline kit check; the swap steps of `spark-deepseek-pack.sh` there need bash >= 4: Linux, or `brew install bash` on a Mac) |
 | `scripts/lib/client_rigs.py`, `scripts/client.sh` (rigs, autosync), `scripts/client-e2e.sh` | `tests/test_client_rigs.py` (autosync install/uninstall with launchctl/systemctl stubbed), `tests/test_client_cli.py`, `tests/test_setup_client.sh` |
@@ -804,8 +809,8 @@ tensorfold capabilities --json | head
 `spark.env` names it. The restart plan reads: every rank, the same build, via
 `spark-cluster.sh stop/start` (D2), or no restart at all if the recipe (D1) is
 what serves. A failed verify leaves the old pin, and the model reports that
-rather than retrying unverified. VERIFY ON HARDWARE: `engine.sh` is not yet on
-the live checkouts.
+rather than retrying unverified. VERIFY ON HARDWARE: `engine.sh` is on both
+live checkouts, but no swap has run there yet.
 
 ### 8.6 Diagnose a DOWN service from healthcheck
 
@@ -1002,7 +1007,7 @@ validator toolchain, while the model can be anywhere `--base-url` reaches.
 
 | Need | Why | Offline source |
 |---|---|---|
-| python >= 3.10 with the test closure | `run_eval.py`, the prover, pytest | the test venv of [3.1](#31-the-right-python), built while online, or a wheelhouse ([SPARK_HYDRA.md H7](SPARK_HYDRA.md#h7-test-and-language-toolchains)) |
+| python >= 3.11 with the test closure | `run_eval.py`, the prover, pytest | the test venv of [3.1](#31-the-right-python), built while online, or a wheelhouse ([SPARK_HYDRA.md H7](SPARK_HYDRA.md#h7-test-and-language-toolchains)) |
 | zig **0.16.0** exactly | the six zig units (163_f, 167_f, 168_f, 36_f, 123_f, 122_e) and the pack's pin; `profile.py` preflight refuses any other version | the release tarball, staged with its sha256 (CI pins the same file) |
 | go, rustc, gcc/g++ (or clang) | the compiled units | distro packages staged as debs, or rustup's offline installer |
 | git | 179 (bisect), and `validator_seal()` reads `git worktree list` | already on every box |
@@ -1193,7 +1198,7 @@ How each machine reaches the hub:
 |---|---|---|
 | spark-1 | `~/git/openbeast.git` | local disk |
 | spark-2 | `max@10.100.216.1:git/openbeast.git` | ssh over the fabric. spark-2 → spark-1 ssh works with the existing keys |
-| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-aaaa.local`); after a reboot, if mDNS fails, `ssh://max@192.168.40.153/~/git/openbeast.git` |
+| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-aaaa.local`); after a reboot, if mDNS fails, `ssh://max@192.0.2.153/~/git/openbeast.git` |
 | Mac, away | `spark-1.example.ts.net:git/openbeast.git` | ssh over the tailnet ([SPARK_HYDRA.md F1](SPARK_HYDRA.md#f1-ssh-from-the-mac)) |
 
 None of these paths needs the internet. The LAN and the fabric are enough;
