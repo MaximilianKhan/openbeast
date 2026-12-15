@@ -25,14 +25,24 @@
 #   board row Q4-T2-S1    the card peaked at 29,562 MiB
 # docs/reports/V5_QWEN4_RTX5090-2026-12-06.md is the report.
 #
-# THE 30 GB RULE AND THE THIN MARGIN. The owner's rule for this card is never
-# past 30 of 32 GB (the eval gate's limit is 30,000 MiB). The measured peak
-# above leaves about 440 MiB under it. A soak under the guard was proposed and
-# the owner waived it (DECISIONS-2026-12-14). So: nothing else on the card
-# while this serves (no ComfyUI, no second model), and do not raise -c, the
-# draft length or the slot count here without measuring the peak first. The
-# roomier profile is Inkling 2 Mini SC117 on Basalt (peak 24,336 MiB on row
-# INK-T2-SC117-H11), which is also the rollback and the faster one:
+# THE 30 GB RULE AND -ub 128. The owner's rule for this card is never past
+# 30 of 32 GB (the eval gate's limit is 30,000 MiB). The arm's sampled peak
+# (29,560 MiB above) missed a spike at load: at the switch on 2026-12-14 the
+# measured launch itself, and this script with llama-server's default
+# micro-batch (-ub 512), reached 30,038 MiB while loading, with the rig's
+# desktop session holding about 900 MiB of the card, and the guard stopped it.
+# Measured that evening on the rig under the guard, the same launch at 262,144
+# context with one 256,033-token prompt and its reply:
+#   -ub 256   peak 29,784 MiB (216 under the limit), prompt 5,702 tok/s
+#   -ub 128   peak 29,604 MiB (396 under the limit), prompt 4,353 tok/s
+#   decode 175 to 186 tok/s at that context in both
+# This script ships -ub 128 for the wider margin; the micro-batch changes the
+# prompt-reading speed and the compute buffer, not the context or the model.
+# Nothing else on the card while this serves (no ComfyUI, no second model),
+# and do not raise -c, -ub, the draft length or the slot count without
+# measuring the peak first. The roomier profile is Inkling 2 Mini SC117 on
+# Basalt (peak 24,336 MiB on row INK-T2-SC117-H11), which is also the
+# rollback and the faster one:
 #   scripts/engine.sh use basalt --profile inkling2-mini-sc117
 #
 # WHY THESE FLAGS. They are the measured launch (the model card's command):
@@ -68,9 +78,7 @@
 #   --reasoning*          only if openbeast.conf sets REASONING(_BUDGET)
 # Same in both: -m (this file), -a (the alias below, which campaign arm Q4_T2's
 # preflight expects), -ngl 99, -c 262144, --jinja, -np 1 and every flag in the
-# list above. This script's own launch has not been run on the rig yet: the
-# card peak with serve.sh's additions is to be read at the switch
-# (docs/TODO.md).
+# list above, except -ub 128 (above), which the measured launch did not pass.
 #
 # Agent setup: AGENT_PROFILE=qwen4-best (openbeast.conf), the switches of the
 # measured row.
@@ -84,6 +92,7 @@ exec "$SCRIPT_DIR/serve.sh" \
   -a "qwen4-35b-a3b-abliterated-mix-33g" \
   -c 262144 \
   -np 1 \
+  -ub 128 \
   -ctk f16 \
   --jinja \
   --load-mode mmap \
