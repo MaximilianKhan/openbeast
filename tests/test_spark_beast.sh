@@ -595,6 +595,40 @@ reset; touch "$ST/deepseek-v41-inference.service.enabled"; cp "$T/openbeast.conf
 if run boot-check && cmp -s "$T/openbeast.conf" "$T/conf.before"; then pass "boot-check: a conf at the selection is untouched"
 else fail "boot-check noop: $(cat "$T/out")"; fi
 
+# beast-den M4: the den drain runs before a model stops or switches, never on a no-op,
+# and a failing drain never fails the switch (scripts/den-spark.sh drain --hook)
+cat > "$T/den-spark.sh" <<'S'
+#!/bin/bash
+echo "den $*" >> "$LOG"
+[[ -f "$ST/den-fail" ]] && exit 7
+exit 0
+S
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run down \
+   && [[ "$(calls)" == "den drain --hook --reason beast-spark down;stop openbeast.service;stop deepseek-v41-inference.service;stop spark-hydra-inference.service" ]]; then
+  pass "down: the den drain runs first, then the command center and both units"
+else fail "down + den drain: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run glm && [[ "$(calls)" == "den drain --hook --reason beast-spark glm;restore-glm" ]]; then
+  pass "glm from ds: drain, then restore-glm.sh"
+else fail "glm + den drain: $(calls)"; fi
+reset; touch "$ST/spark-hydra-inference.service.active" "$ST/spark-hydra-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run ds && [[ "$(calls)" == "den drain --hook --reason beast-spark ds;stop spark-hydra-inference.service;activate" ]]; then
+  pass "ds from glm: drain before GLM stops"
+else fail "ds + den drain: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run ds && [[ "$(calls)" == "start openbeast.service" ]]; then
+  pass "ds while serving: no drain (nothing stops)"
+else fail "ds no-op + den drain: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active" "$ST/den-fail"
+if SB_DEN_SPARK="$T/den-spark.sh" run down && grep -q "stop deepseek-v41-inference.service" "$LOG"; then
+  pass "a failing den drain never fails beast-spark down"
+else fail "down with a failing drain: $(calls) / $(cat "$T/out")"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active"
+if SB_DEN_SPARK="$T/no-such-den-spark.sh" run down && [[ "$(calls)" == "stop openbeast.service;stop deepseek-v41-inference.service;stop spark-hydra-inference.service" ]]; then
+  pass "no den in the checkout: down is exactly as before"
+else fail "down without a den: $(calls)"; fi
+
 # install wires boot-check into openbeast.service (a drop-in), once
 rm -rf "$T/units"
 if inst && grep -qx "ExecStartPre=-$T/inst/bin/beast-spark boot-check" "$T/units/openbeast.service.d/beast-spark.conf" \

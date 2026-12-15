@@ -72,6 +72,33 @@ die() { echo "spark-os-update: $*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
 need_root() { (( TEST )) || [[ $EUID -eq 0 ]] || die "$1 needs root: sudo $0 $1"; }
 
+# beast-den M4 (docs/BEAST_DEN.md §15): before a full-tier update or a reboot,
+# end the calling operator's den terminals (pinned ones too: a reboot ends them
+# anyway), so they end as `drained` with one push rather than `lost`. Runs the
+# operator's ~/openbeast/scripts/den-spark.sh AS THE OPERATOR (runuser, a clean
+# environment), never as root: that checkout is the operator's to write. A
+# no-op without SUDO_USER (the detached unit), without the checkout, or with the
+# den off there; never fails this command. In the test seam (TEST=1) the
+# script is SPARK_OSU_DEN_SPARK, run as the caller.
+den_drain() {  # reason
+  local user="${SUDO_USER:-}" home d uid
+  if (( TEST )); then
+    d="${SPARK_OSU_DEN_SPARK:-}"
+    [[ -n "$d" && -f "$d" ]] || return 0
+    bash "$d" drain --hook --include-pinned --reason "spark-os-update $1" </dev/null || true
+    return 0
+  fi
+  [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "$user" != root ]] || return 0
+  home="$(getent passwd "$user" 2>/dev/null | cut -d: -f6)"
+  uid="$(id -u "$user" 2>/dev/null || true)"
+  [[ -n "$home" && "$uid" =~ ^[0-9]+$ ]] || return 0
+  d="$home/openbeast/scripts/den-spark.sh"
+  [[ -f "$d" ]] && command -v runuser >/dev/null 2>&1 || return 0
+  timeout 120 runuser -u "$user" -- env -i HOME="$home" USER="$user" LOGNAME="$user" \
+    PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$uid" \
+    bash "$d" drain --hook --include-pinned --reason "spark-os-update $1" </dev/null || true
+}
+
 classify() {
   case "$1" in
     nvidia-container-*|libnvidia-container*|docker-*|docker.io|containerd*|runc|nv-docker-*) echo container ;;
@@ -275,6 +302,7 @@ cmd_apply() {
     [[ -z "$bad" ]] || die "the quiet tier would also touch: $bad. Not safe beside a running model; use the full tier in a window"
   fi
   rm -f "$t"
+  [[ "$tier" == full ]] && den_drain "apply --tier full"
   if (( fg == 0 && TEST == 0 )) && command -v systemd-run >/dev/null 2>&1; then
     # Detached: an upgrade of tailscale or ssh must not kill the run with the session.
     flock -u 9
@@ -299,6 +327,7 @@ cmd_reboot() {
   [[ -z "$(dpkg --audit 2>/dev/null)" ]] || die "dpkg reports half-installed packages (dpkg --audit); not rebooting on that"
   local apps; apps="$(gpu_apps)"
   [[ -z "$apps" ]] || die "the GPU is in use: stop inference first (beast-spark down on the head). $(printf '%s' "$apps" | head -3 | tr '\n' ';')"
+  den_drain reboot
   date +%s > "$STATE/reboot.requested"
   say "spark-os-update: rebooting $(hostname) now"
   systemctl reboot

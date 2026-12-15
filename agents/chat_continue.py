@@ -62,6 +62,32 @@ FILES_MAX = 40
 #: runner.py and agents/lang/pack_context.py treat as "inside an eval".
 EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
 
+#: Where a follow-up runs (owner decision D9, DEN_CONTINUE_TARGET):
+#:   host  on this host, against its own configured endpoint (the default:
+#:         exactly what Continue did before the setting existed);
+#:   gate  on this host's disk and CPU, but against another host's beast-gate
+#:         (spark-1's, from the rig): Spark inference without Spark memory.
+CONTINUE_TARGETS = ("host", "gate")
+#: The AGENT_PROFILE names scripts/lib/conf.sh knows (_OB_AGENT_PROFILES).
+#: Each is an alias for the same switch table, "t2", today.
+AGENT_PROFILES = ("deepseek-best", "qwen38-best", "inkling-best", "qwen4-best")
+#: conf.sh's "t2" switch table (_ob_profile_value), as the environment names
+#: agents/runner.py and agents/tools.py read. tests/test_den_continue_target.py
+#: parses conf.sh and fails when the two drift apart. LANG_PACK_VARIANT is not
+#: here: chat_server picks the pack in its own process from its own env.
+T2_PROFILE_ENV = {
+    "OPENBEAST_INFERENCE_THINKING": "on",
+    "OPENBEAST_AGENT_MAX_TOKENS": "8192",
+    "OPENBEAST_AGENT_ACT_NUDGE": "1",
+    "BEAST_ASSIST": "1",
+    "OPENBEAST_DIAG_EDIT_HINT": "1",
+    "OPENBEAST_AGENT_VERIFY_DONE": "1",
+    "OPENBEAST_AGENT_ENV_BLOCK": "1",
+    "OPENBEAST_AGENT_WALL_WARN": "1",
+}
+DEFAULT_GATE_KEY_FILE = "~/.config/openbeast/den-continue-gate.key"
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
 _EDIT_TOOLS = ("write_file", "edit_file")
 _READ_TOOLS = ("read_file",)
 _CLIPPED = " […]"
@@ -439,3 +465,112 @@ def build_digest(chain: list, roots, *, scrub=None,
                   "sha256": hashlib.sha256(data).hexdigest(),
                   "sessions": len(chain), "truncated": truncated,
                   "earlier_left_out": bool(earlier_left_out)}
+
+
+# ---------------------------------------------------------------------------
+# Where the follow-up runs (D9): this host's endpoint, or another host's gate
+# ---------------------------------------------------------------------------
+
+
+def _den_conf(key: str):
+    """A conf key the way the den reads it (OPENBEAST_<KEY>, KEY, then
+    openbeast.conf). Imported lazily: Continue exists only with the den on."""
+    import den
+    return den.conf_value(key)
+
+
+def gate_url(raw: str | None) -> str:
+    """DEN_CONTINUE_GATE_URL, checked and normalised to end in /v1.
+
+    https to any host; plain http only to a loopback address (the `ssh -L`
+    break-glass forward). No credentials, query or fragment in the URL: the
+    key travels only in the runner's environment."""
+    import urllib.parse
+    raw = (raw or "").strip()
+    if not raw:
+        raise Refusal(409, "DEN_CONTINUE_TARGET=gate needs DEN_CONTINUE_GATE_URL "
+                           "(e.g. https://spark-1.tailnet.example:8443/v1)")
+    try:
+        u = urllib.parse.urlsplit(raw)
+        host = (u.hostname or "").lower()
+        _ = u.port
+    except ValueError as e:
+        raise Refusal(409, f"DEN_CONTINUE_GATE_URL is not a URL ({e})") from None
+    if u.scheme not in ("http", "https") or not host:
+        raise Refusal(409, "DEN_CONTINUE_GATE_URL must be an http(s) URL")
+    if u.scheme == "http" and host not in _LOOPBACK:
+        raise Refusal(409, "DEN_CONTINUE_GATE_URL: plain http only to a loopback "
+                           "forward; use https to a gate on the tailnet")
+    if u.username or u.password or u.query or u.fragment:
+        raise Refusal(409, "DEN_CONTINUE_GATE_URL must carry no credentials, "
+                           "query or fragment")
+    path = u.path.rstrip("/")
+    if not path.endswith("/v1"):
+        path += "/v1"
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, path, "", ""))
+
+
+def read_gate_key(path: str | None) -> str:
+    """The device key for the remote gate, from a 0600 regular file this
+    account owns (never a symlink). The key is returned, never logged; a
+    refusal names the file and the reason, never its content."""
+    path = os.path.expanduser((path or "").strip() or DEFAULT_GATE_KEY_FILE)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as e:
+        raise Refusal(409, f"the gate key file {path} is unreadable "
+                           f"({e.__class__.__name__}); DEN_CONTINUE_GATE_KEY_FILE") from None
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode):
+            raise Refusal(409, f"the gate key file {path} is not a regular file")
+        if st.st_uid != os.geteuid() or _stat.S_IMODE(st.st_mode) & 0o077:
+            raise Refusal(409, f"the gate key file {path} must be 0600 and owned "
+                               f"by this account")
+        data = os.read(fd, 4097)
+    finally:
+        os.close(fd)
+    key = data.decode("utf-8", "replace").strip()
+    if len(data) > 4096 or not (16 <= len(key) <= 512) or any(
+            not (c.isalnum() or c in "._~+/=-") for c in key):
+        raise Refusal(409, f"the gate key file {path} does not hold one device key")
+    return key
+
+
+def continue_target(requested: str | None = None, *, conf=None) -> dict:
+    """Where this follow-up runs, from DEN_CONTINUE_TARGET (default host) or
+    the request's `target`.
+
+    {"target": "host"} changes nothing. {"target": "gate", "base_url",
+    "model", "profile", "key_file", "env"}: the runner gets --base-url (and
+    --model) on its argv, so the confirmed plan covers them, and `env` (the
+    key, the trusted endpoint, the profile's switches) in its environment
+    only. Raises Refusal on a setting that cannot work."""
+    conf = conf or _den_conf
+    default = (conf("DEN_CONTINUE_TARGET") or "host").strip().lower()
+    if default not in CONTINUE_TARGETS:
+        raise Refusal(409, f"DEN_CONTINUE_TARGET={default!r} is not one of "
+                           f"{', '.join(CONTINUE_TARGETS)}")
+    target = (requested or "").strip().lower() or default
+    if target not in CONTINUE_TARGETS:
+        raise Refusal(400, f"target must be one of {', '.join(CONTINUE_TARGETS)}")
+    if target == "host":
+        return {"target": "host"}
+    url = gate_url(conf("DEN_CONTINUE_GATE_URL"))
+    key_file = (conf("DEN_CONTINUE_GATE_KEY_FILE") or "").strip() or DEFAULT_GATE_KEY_FILE
+    key = read_gate_key(key_file)
+    model = (conf("DEN_CONTINUE_MODEL") or "").strip() or None
+    if model is not None and (len(model) > 128 or any(
+            not (c.isalnum() or c in "._/:-") for c in model)):
+        raise Refusal(409, "DEN_CONTINUE_MODEL is not a model id")
+    profile = (conf("DEN_CONTINUE_PROFILE") or "deepseek-best").strip().lower()
+    if profile not in AGENT_PROFILES + ("none",):
+        raise Refusal(409, f"DEN_CONTINUE_PROFILE={profile!r} is not one of "
+                           f"{', '.join(AGENT_PROFILES)}, none")
+    env = dict(T2_PROFILE_ENV) if profile != "none" else {}
+    env.update({"OPENBEAST_API_KEY": key, "OPENBEAST_AGENT_INFERENCE_URL": url})
+    if model:
+        env["OPENBEAST_INFERENCE_MODEL"] = model
+    return {"target": "gate", "base_url": url, "model": model, "profile": profile,
+            "key_file": os.path.expanduser(key_file), "env": env}

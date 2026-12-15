@@ -986,6 +986,52 @@
 # Linux, <run>/den/herdr/state on macOS. Env: $OPENBEAST_DEN_HERDR_STATE_DIR.
 #DEN_HERDR_STATE_DIR=/run/user/1000/openbeast-den-herdr
 
+# --- beast-den on a DGX Spark (M4, agents/den_spark.py, scripts/den-spark.sh) ---
+# Every level derives from memguard's 2.5 GiB floor (recipe-engines.json):
+# no new terminal below floor+2, terminals stopped one at a time (agent-type
+# and newest first) at floor+1.5, every non-pinned one killed at floor+1.
+# DEN_SPARK=true turns on all of the controls below at once; each key below
+# overrides it. All off by default; nothing here uses the network.
+# Size DEN_MEM_MAX first: ./scripts/den-spark.sh budget --low <lowest GiB>.
+# Env: $OPENBEAST_DEN_SPARK (and $OPENBEAST_<KEY> for each below).
+#DEN_SPARK=false
+# The memory shedder (samples MemAvailable every 0.25 s; pin a terminal with
+# ./scripts/den-spark.sh pin <tid> to keep it out of reach).
+#DEN_SHED=false
+# Each terminal in its own systemd --user scope in beast-den.slice
+# (MemoryMax=DEN_MEM_MAX, no swap) with oom_score_adj 1000.
+#DEN_SCOPES=false
+# The den's tmux server in its own unit, outside openbeast-stack (never
+# respawned, never started at boot).
+#DEN_SERVER_UNIT=false
+# The server starts only when the box is ready: DEN_BOOT_GRACE_S after boot
+# (default 300), DEN_BOOT_READY_URL answering 2xx (optional, a loopback URL
+# such as the dashboard's /api/slot), and the memory gate.
+#DEN_BOOT_GATE=false
+#DEN_BOOT_GRACE_S=300
+#DEN_BOOT_READY_URL=http://127.0.0.1:<dashboard-port>/api/slot
+# What a drain ends before beast-spark down, a model switch, engine.sh use,
+# spark-os-update --tier full or reboot: all | agents | off (default off;
+# all with DEN_SPARK). Pinned terminals are kept, except before a reboot.
+#DEN_DRAIN=off
+# At most this many live agent-type terminals (opencode, cli). Spark: 1.
+#DEN_MAX_AGENT_TERMINALS=1
+
+# --- Where Continue follow-ups run (owner decision D9) ---
+# host (default): on this host, against its own endpoint, as before.
+# gate: on this host's disk, against another host's beast-gate, e.g. on the
+# rig against spark-1's, to spare Spark memory. Tools then act on THIS host's
+# disk. The key is a den-* device enrolled on the gate's host
+# (./scripts/clients.sh enroll den-rig: in-flight cap 1), in a 0600 file here.
+# The request may still ask for `target: host`. Env: $OPENBEAST_DEN_CONTINUE_*.
+#DEN_CONTINUE_TARGET=host
+#DEN_CONTINUE_GATE_URL=https://spark-1.tailnet.example:8443/v1
+#DEN_CONTINUE_GATE_KEY_FILE=~/.config/openbeast/den-continue-gate.key
+# The served model id at that gate (optional), and the agent setup the run
+# gets (default deepseek-best; none = this host's own switches).
+#DEN_CONTINUE_MODEL=DeepSeek-V4.1-Flash-1017
+#DEN_CONTINUE_PROFILE=deepseek-best
+
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------

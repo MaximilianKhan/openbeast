@@ -7,11 +7,12 @@
 # device its OWN bearer key, so a lost device is one `revoke` away from silence
 # and every other device keeps working.
 #
-#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--scope S] [--login L] [--expires DAYS]
+#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--max-inflight N] [--scope S] [--login L] [--expires DAYS]
 #   ./scripts/clients.sh list [--json]
 #   ./scripts/clients.sh show <id> [--json]
 #   ./scripts/clients.sh scope <id> add|remove <name> [--expires DAYS|never]
 #   ./scripts/clients.sh max-tokens <id> N|0|default   # this device's default max_tokens
+#   ./scripts/clients.sh max-inflight <id> N|default    # this device's concurrent generations
 #   ./scripts/clients.sh revoke <id>
 #   ./scripts/clients.sh unrevoke <id>
 #   ./scripts/clients.sh rotate <id>            # = enroll <id> --force
@@ -68,7 +69,7 @@
 #
 # Inside a beast-den terminal (OPENBEAST_DEN_TERMINAL is set) every command
 # that prints key material or widens a grant refuses: enroll, rotate, show,
-# scope, unrevoke, max-tokens and remove. list and revoke still work.
+# scope, unrevoke, max-tokens, max-inflight and remove. list and revoke still work.
 #
 # max_tokens_default: the max_tokens beast-gate gives this device's chat and
 # completions requests that set neither max_tokens nor max_completion_tokens.
@@ -77,6 +78,20 @@
 # for this device. A request that sets its own cap is never changed. Set it
 # with `max-tokens` (no key rotation; the gate hot-reloads it on the next
 # request). docs/SPARK_HYDRA.md, "beast-gate's default max_tokens".
+#
+# max_inflight: how many generations beast-gate lets this device run at once.
+# Absent = the gate's EDGE_MAX_INFLIGHT (INFERENCE_SLOTS when that is unset);
+# N >= 1 = N. Set it with `max-inflight` or `enroll --max-inflight N`; hot-
+# reloaded like max_tokens_default.
+#
+# den-* devices (beast-den M4, docs/BEAST_DEN.md): an id that starts with
+# `den-` is a host's den agent key (a den OpenCode terminal, or Continue run
+# from the rig against spark-1's gate, DEN_CONTINUE_TARGET=gate). A fresh
+# enrollment of one gets max_inflight 1 and a rate of 30 requests a minute
+# unless --max-inflight / --rate say otherwise, and beast-gate holds any den-*
+# row without a max_inflight to 1, so a den stream takes at most one of the
+# pair's slots. Example (on spark-1, for the rig):
+#   ./scripts/clients.sh enroll den-rig --label "rig den agents"
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -421,7 +436,8 @@ def redact(dev):
     return out
 
 # --- commands -----------------------------------------------------------
-if CMD in ("enroll", "scope", "revoke", "unrevoke", "remove", "max-tokens"):
+if CMD in ("enroll", "scope", "revoke", "unrevoke", "remove", "max-tokens",
+           "max-inflight"):
     _lock_fd = lock()
 
 if CMD == "enroll":
@@ -451,6 +467,11 @@ if CMD == "enroll":
             # would otherwise share a uid (limiter bucket, audit identity).
             "enroll_nonce": secrets.token_hex(8),
         }
+        if dev_id.startswith("den-"):
+            # beast-den M4: a den host's agent key takes at most one of the
+            # pair's slots and a modest rate unless the operator said more.
+            dev["max_inflight"] = 1
+            dev["rate_limit_per_min"] = 30
         doc["devices"].append(dev)
         action = "enrolled"
     else:
@@ -465,6 +486,8 @@ if CMD == "enroll":
         dev["slot"] = int(os.environ["OB_SLOT"])
     if os.environ.get("OB_HAS_RATE") == "1":
         dev["rate_limit_per_min"] = int(os.environ["OB_RATE"])
+    if os.environ.get("OB_HAS_INFLIGHT") == "1":
+        dev["max_inflight"] = int(os.environ["OB_INFLIGHT"])
     # On a rotate, --scope REPLACES the list (it is the only way to express
     # "these and no others"); without the flag the existing grants survive,
     # same as label/slot/rate.
@@ -522,7 +545,7 @@ elif CMD == "show":
     pub = redact(dev)
     prefix = pub.pop("key_sha256_prefix", None)
     order = ["id", "label", "status", "slot", "rate_limit_per_min",
-             "max_tokens_default", "scopes", "enrolled_at", "revoked_at",
+             "max_inflight", "max_tokens_default", "scopes", "enrolled_at", "revoked_at",
              "last_seen"]
     # `scopes` is printed even when the row predates the field. An operator
     # reading this to answer "may this device act on my rig?" must see the
@@ -603,6 +626,24 @@ elif CMD == "max-tokens":
     print("Takes effect on the device's NEXT request (the gate hot-reloads this")
     print("file): no restart, no key rotation. A request's own cap always wins.")
 
+elif CMD == "max-inflight":
+    dev_id = os.environ["OB_ID"]
+    raw = os.environ["OB_INFLIGHT"]
+    doc = load()
+    dev = need(doc, dev_id)
+    if raw == "default":
+        dev.pop("max_inflight", None)
+        what = ("1 (a den-* device's default)" if dev_id.startswith("den-")
+                else "the gate's EDGE_MAX_INFLIGHT")
+    else:
+        dev["max_inflight"] = int(raw)
+        what = "%d" % int(raw)
+    save(doc)
+    print("'%s': at most %s generation(s) in flight at once." % (dev_id, what))
+    print("")
+    print("Takes effect on the device's NEXT request (the gate hot-reloads this")
+    print("file): no restart, no key rotation.")
+
 elif CMD in ("revoke", "unrevoke"):
     dev_id = os.environ["OB_ID"]
     doc = load()
@@ -662,7 +703,7 @@ cmd="${1:-list}"
 if [[ $# -gt 0 ]]; then shift; fi
 
 case "$cmd" in
-  enroll|rotate|show|scope|unrevoke|max-tokens|remove) _refuse_in_den "$cmd" ;;
+  enroll|rotate|show|scope|unrevoke|max-tokens|max-inflight|remove) _refuse_in_den "$cmd" ;;
 esac
 
 case "$cmd" in
@@ -671,8 +712,8 @@ case "$cmd" in
     [[ -n "$dev_id" ]] || _die "usage: clients.sh $cmd <id> [--label \"text\"] [--slot N] [--rate N] [--scope NAME]"
     shift
     _valid_id "$dev_id" || _die "invalid id '$dev_id' — use [a-z0-9][a-z0-9-]{0,30} (e.g. laptop-air)"
-    label=""; slot=""; rate=""; scopes=""
-    has_label=0; has_slot=0; has_rate=0; has_scopes=0
+    label=""; slot=""; rate=""; scopes=""; inflight=""
+    has_label=0; has_slot=0; has_rate=0; has_scopes=0; has_inflight=0
     login=""; has_login=0
     expires=""
     force=0
@@ -707,6 +748,8 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
         --slot=*)  slot="${1#*=}"; has_slot=1; shift ;;
         --rate)    [[ $# -ge 2 ]] || _die "--rate needs a value"; rate="$2"; has_rate=1; shift 2 ;;
         --rate=*)  rate="${1#*=}"; has_rate=1; shift ;;
+        --max-inflight)   [[ $# -ge 2 ]] || _die "--max-inflight needs a value"; inflight="$2"; has_inflight=1; shift 2 ;;
+        --max-inflight=*) inflight="${1#*=}"; has_inflight=1; shift ;;
         # Repeatable: --scope chat --scope admin. Accumulated as a comma-
         # separated string because bash 3.2 cannot export an array.
         --scope)   [[ $# -ge 2 ]] || _die "--scope needs a value"
@@ -740,6 +783,7 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     fi
     if [[ $has_slot -eq 1 ]]; then _int_or_die "$slot" --slot 0; fi
     if [[ $has_rate -eq 1 ]]; then _int_or_die "$rate" --rate 1; fi
+    if [[ $has_inflight -eq 1 ]]; then _int_or_die "$inflight" --max-inflight 1; fi
 
     # .run/ may not exist on a stack that has never started. 0700: the registry
     # is key-adjacent material, and the temp file lives here mid-write.
@@ -754,7 +798,8 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
               OB_SLOT="$slot" OB_RATE="$rate" OB_FORCE="$force" OB_SCOPES="$scopes" \
               OB_HAS_LABEL="$has_label" OB_HAS_SLOT="$has_slot" OB_HAS_RATE="$has_rate" \
               OB_HAS_SCOPES="$has_scopes" OB_LOGIN="$login" OB_HAS_LOGIN="$has_login" \
-              OB_EXPIRES="$expires" _registry_op)"
+              OB_EXPIRES="$expires" OB_INFLIGHT="$inflight" OB_HAS_INFLIGHT="$has_inflight" \
+              _registry_op)"
 
     echo ""
     if [[ "$action" == "rotated" ]]; then
@@ -858,6 +903,17 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     [[ "$val" == default ]] || _int_or_die "$val" max-tokens 0
     if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
     OB_CMD=max-tokens OB_ID="$dev_id" OB_MAXTOK="$val" _registry_op
+    ;;
+
+  max-inflight)
+    dev_id="${1:-}"
+    val="${2:-}"
+    [[ -n "$dev_id" && -n "$val" ]] || _die "usage: clients.sh max-inflight <id> N|default"
+    shift 2
+    [[ $# -eq 0 ]] || _die "unknown option for max-inflight: $1"
+    [[ "$val" == default ]] || _int_or_die "$val" max-inflight 1
+    if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
+    OB_CMD=max-inflight OB_ID="$dev_id" OB_INFLIGHT="$val" _registry_op
     ;;
 
   revoke|unrevoke)

@@ -961,6 +961,12 @@ fi
 #   DEN_HERDR_BIN        herdr only: the pinned binary (default
 #                        ~/.local/opt/herdr-core-<version>/herdr-core)
 #   DEN_HERDR_STATE_DIR  herdr only: where its state goes (default tmpfs)
+#   DEN_SPARK / DEN_SHED / DEN_SCOPES / DEN_SERVER_UNIT / DEN_BOOT_GATE /
+#   DEN_BOOT_GRACE_S / DEN_BOOT_READY_URL / DEN_DRAIN / DEN_MAX_AGENT_TERMINALS
+#                        M4 on a Spark (agents/den_spark.py); read by den.py
+#                        from the env or openbeast.conf itself, not exported
+#   DEN_CONTINUE_TARGET / _GATE_URL / _GATE_KEY_FILE / _MODEL / _PROFILE
+#                        where Continue follow-ups run (D9; chat_continue.py)
 # den.py reads the plain names (DEN_WORK_ROOTS, …) and conf.sh exports those.
 BEAST_DEN="$(_ob_bool "${OPENBEAST_BEAST_DEN:-$(_ob_conf_value BEAST_DEN || true)}" false BEAST_DEN)"
 if [[ -n "${OPENBEAST_DEN_NOTIFY_TOPIC:-}" ]]; then
@@ -2001,6 +2007,25 @@ ob_conf_lint() {
       printf "openbeast.conf: %s='%s' is not an absolute path\n" "$_k" "$v"
     fi
   done
+  # beast-den M4 and D9 (agents/den_spark.py, agents/chat_continue.py)
+  v="$(_ob_conf_value DEN_DRAIN || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^(all|agents|off)$ ]]; then
+    printf "openbeast.conf: DEN_DRAIN='%s' is not all, agents or off — the den uses its default\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_MAX_AGENT_TERMINALS || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+$ ]] || (( 10#$v > 64 )); }; then
+    printf "openbeast.conf: DEN_MAX_AGENT_TERMINALS='%s' is not a whole number from 0 to 64 — no agent cap applies\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_BOOT_GRACE_S || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^[0-9]+$ ]]; then
+    printf "openbeast.conf: DEN_BOOT_GRACE_S='%s' is not a whole number of seconds — the den uses 300\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_CONTINUE_TARGET || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^(host|gate)$ ]]; then
+    printf "openbeast.conf: DEN_CONTINUE_TARGET='%s' is not host or gate — Continue refuses until it is\n" "$v"
+  elif [[ "$v" == gate && -z "$(_ob_conf_value DEN_CONTINUE_GATE_URL || true)" ]]; then
+    printf "openbeast.conf: DEN_CONTINUE_TARGET=gate needs DEN_CONTINUE_GATE_URL — Continue refuses until it is set\n"
+  fi
   if [[ "${BEAST_DEN:-false}" == "true" && "${BEAST_CHAT:-false}" != "true" ]]; then
     printf "openbeast.conf: BEAST_DEN=true but BEAST_CHAT is not — the den's web routes live inside beast-chat, so only scripts/den.sh works\n"
   fi

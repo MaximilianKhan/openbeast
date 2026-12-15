@@ -386,6 +386,10 @@ cmd_use() {
   fi
   adopt_current "$ENGINE"
   if [[ $running -eq 1 && $NORESTART -eq 0 ]]; then
+    # beast-den M4: end den terminals before the engine stops (DEN_DRAIN decides
+    # which; a no-op with the den off; never fails the switch). docs/BEAST_DEN.md §15.
+    _den="${OB_ENGINE_DEN_SPARK:-$REPO_DIR/scripts/den-spark.sh}"
+    [[ -f "$_den" ]] && { bash "$_den" drain --hook --reason "engine.sh use $ENGINE" </dev/null || true; }
     read -r -a _c <<< "$(stop_cmd)"
     OPENBEAST_STOP_REASON="scripts/engine.sh use $ENGINE" "${_c[@]}" || die "stop failed — openbeast.conf NOT changed"
   fi

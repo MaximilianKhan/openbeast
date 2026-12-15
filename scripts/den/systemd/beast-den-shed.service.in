@@ -1,0 +1,21 @@
+# beast-den: the memory shedder on its own (DEN_SHED), for a host where
+# beast-chat does not run it. Rendered by `scripts/den-spark.sh units`
+# (agents/den_spark.py); docs/BEAST_DEN.md §15. Only one shedder acts per host
+# (<den>/.shed.lock), so running this beside beast-chat's is harmless.
+#
+# No [Install] section: start it by hand (systemctl --user start
+# beast-den-shed) when the den is in use on a Spark. Restart=on-failure with a
+# limit: a crash comes back a few times, then stays down and says so.
+[Unit]
+Description=beast-den memory shedder (stops, then kills den terminals near memguard's floor)
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=@PY@ @REPO@/agents/den_spark.py shed
+Restart=on-failure
+RestartSec=5
+# No OOMScoreAdjust below 0 and no negative Nice: a user unit may not lower
+# either, and asking would fail the start. The terminals it watches carry
+# 1000, so the kernel takes them first anyway.

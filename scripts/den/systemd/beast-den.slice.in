@@ -1,0 +1,14 @@
+# beast-den: the slice every den terminal (and the den's tmux server) runs in.
+# Rendered by `scripts/den-spark.sh units` (agents/den_spark.py); docs/BEAST_DEN.md §15.
+# Install into ~/.config/systemd/user/, then `systemctl --user daemon-reload`.
+# A slice is never started on its own: units placed in it start it.
+[Unit]
+Description=beast-den terminals (memory-bounded, low priority)
+
+[Slice]
+# The den's whole budget, DEN_MEM_MAX (den-spark.sh budget --low GIB).
+@MEMORY@
+MemorySwapMax=0
+CPUWeight=20
+IOWeight=20
+TasksMax=256

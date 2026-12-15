@@ -230,7 +230,20 @@ _SERVER_ENV_KEEP = ("HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL",
 def server_env() -> dict:
     env = {k: os.environ[k] for k in _SERVER_ENV_KEEP if os.environ.get(k)}
     env["PATH"] = _clean_path(os.environ.get("PATH", ""))
+    m4 = _m4()
+    if m4 is not None:
+        env.update(m4.server_env_extra())    # the user bus, with DEN_SCOPES / DEN_SERVER_UNIT
     return env
+
+
+def _m4():
+    """agents/den_spark.py (beast-den M4: gates, scopes, the server's own
+    unit), or None. Every hook it gives is a no-op with its key unset."""
+    try:
+        import den_spark
+    except Exception:                       # noqa: BLE001  M4 is optional
+        return None
+    return den_spark
 
 
 def find_tmux() -> str:
@@ -396,9 +409,9 @@ class TmuxHolder(Holder):
         return [self.tmux, "-S", self.sock, "-f", self.conf]
 
     def _run(self, *args: str, check: bool = True, input: bytes | None = None,
-             cwd: str | None = None) -> subprocess.CompletedProcess:
+             cwd: str | None = None, prefix: list | None = None) -> subprocess.CompletedProcess:
         try:
-            cp = subprocess.run(self.base_argv() + list(args), input=input,
+            cp = subprocess.run(list(prefix or []) + self.base_argv() + list(args), input=input,
                                 capture_output=True, env=server_env(),
                                 cwd=cwd or "/", timeout=_TMUX_TIMEOUT_S,
                                 stdin=None if input is not None else subprocess.DEVNULL)
@@ -423,16 +436,34 @@ class TmuxHolder(Holder):
         out = cp.stdout.decode().strip()
         return out if cp.returncode == 0 and out.isdigit() else None
 
-    def start(self) -> str:
+    def start(self, *, unit: bool = True) -> str:
         """Start the server and its hub session if they are not running.
-        Idempotent and race-safe; returns the epoch."""
+        Idempotent and race-safe; returns the epoch.
+
+        beast-den M4 (agents/den_spark.py): with DEN_BOOT_GATE a new server
+        waits for the box to be ready (DenError says why), and with
+        DEN_SERVER_UNIT it starts in its own systemd --user unit, outside
+        the stack's. `unit=False` is that unit's own ExecStart."""
         ep = self.epoch()
         if ep:
             return ep
-        cp = self._run("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
-                       "-y", "24", "-c", "/", "--",
-                       "/bin/sh", "-c", "while :; do sleep 86400; done",
-                       check=False)
+        m4 = _m4() if unit else None
+        prefix = m4.server_start_prefix() if m4 is not None else []
+        hub = ("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
+               "-y", "24", "-c", "/", "--",
+               "/bin/sh", "-c", "while :; do sleep 86400; done")
+        try:
+            cp = self._run(*hub, check=False, prefix=prefix)
+            why = cp.stderr.decode("utf-8", "replace").strip()
+        except OSError as exc:              # the prefix's binary is missing
+            cp, why = None, str(exc)
+        if prefix and not self.epoch():
+            # No user bus for systemd-run (a session without lingering, a
+            # container): start it plainly and say where it lives.
+            print("[beast-den] could not start the tmux server in its own unit "
+                  f"({why[:200]}); started it in this process's unit instead",
+                  file=sys.stderr)
+            cp = self._run(*hub, check=False)
         ep = self.epoch()
         if not ep:
             err = cp.stderr.decode("utf-8", "replace").strip()
@@ -994,13 +1025,21 @@ class Den:
             raise DenError("the plan changed since it was shown; review it again")
         self.reconcile()
         limit = _int_conf("DEN_MAX_TERMINALS", DEFAULT_MAX_TERMINALS, 1, 64)
+        m4 = _m4()
+        if m4 is not None:
+            # Before the server starts: a refused terminal starts nothing.
+            m4.check_spawn(plan, [t for t in self.registry.all() if t.get("state") == "live"])
         epoch = self.holder.start()
         with self.registry.edit() as terms:
             live = [t for t in terms if t.get("state") == "live"]
             if len(live) >= limit:
                 raise DenError(f"{len(live)} den terminals are live (DEN_MAX_TERMINALS={limit})")
+            if m4 is not None:
+                m4.check_spawn(plan, live)       # again under the lock (M4)
             tid = Registry.new_tid(epoch, (t["tid"] for t in terms))
-            self.holder.spawn(tid, plan["argv"], plan["cwd"], None, size)
+            self.holder.spawn(tid, plan["argv"], plan["cwd"],
+                              (m4.exec_env(plan) if m4 is not None else None) or None,
+                              size)
             entry = {
                 "tid": tid, "recipe": plan["recipe"], "arg": plan["arg"],
                 "title": plan["title"], "cwd": plan["cwd"], "argv": plan["argv"],
