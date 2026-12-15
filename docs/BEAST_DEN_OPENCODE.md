@@ -26,7 +26,12 @@ M5 runs that server **for the den**:
   generated on first use (256 bits), inside the den's 0700 directory. The
   wrapper `scripts/den/opencode-serve` reads it and hands it to OpenCode as
   `OPENCODE_PASSWORD`, never on a command line. The proxy adds it to each
-  request on the way in; no client ever sees it.
+  request on the way in; no client ever sees it. **It goes only to this
+  account's own listener:** before the first credentialed request (and at
+  most every 5 s after), the den checks that every process listening on
+  `127.0.0.1:<port>` runs as the operator (`/proc/net/tcp` on Linux, `lsof`
+  on macOS) and otherwise sends nothing, so another local user who binds the
+  port while the service is down never receives the password.
 - **Never `opencode pair --remote`, never `serve --service`.** The wrapper
   accepts exactly two command shapes and refuses everything else
   ([§4](#4-the-wrapper)).

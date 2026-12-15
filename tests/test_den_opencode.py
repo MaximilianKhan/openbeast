@@ -965,3 +965,53 @@ def test_mode_s_does_not_offer_the_opencode_recipes(ocenv, monkeypatch):
             den.plan_terminal(r, None, cwd=str(ocenv["work"] / "proj"))
     monkeypatch.setenv("DEN_MODE", "O")
     assert set(den.OPENCODE_RECIPES) <= set(den.recipes())
+
+
+# Review 2026-12-15: the password goes only to this account's own listener.
+def test_proc_net_tcp_listener_uids(tmp_path):
+    f = tmp_path / "tcp"
+    f.write_text(
+        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+        "   0: 0100007F:C0E4 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 1\n"
+        "   1: 0100007F:C0E4 0100007F:9999 01 00000000:00000000 00:00000000 00000000  1000        0 2\n"
+        "   2: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 3\n")
+    assert oc._proc_net_listener_uids(0xC0E4, str(f)) == {1001}
+    assert oc._proc_net_listener_uids(0x1F90, str(f)) == {0}
+    assert oc._proc_net_listener_uids(1, str(f)) == set()
+    assert oc._proc_net_listener_uids(1, str(tmp_path / "absent")) is None
+
+
+def test_no_password_to_a_listener_of_another_account(ocenv, monkeypatch):
+    pw = oc.read_password(oc.ensure_password())
+    fake = FakeOpenCode(pw, port=ocenv["port"])
+    try:
+        oc._OWNER_OK.clear()
+        monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid() + 1})
+        monkeypatch.setattr(oc, "_lsof_listener_uids", lambda p, run=None: {os.geteuid() + 1})
+        fake.seen.clear()
+        with pytest.raises(den.DenError, match="not this account"):
+            oc.request("GET", "/api/session", p=ocenv["port"])
+        w = oc.EventWatcher(lambda *a: None, timeout=2)
+        w.read_once()
+        assert "not this account" in w.problem
+        assert not [h for _, _, h, _ in fake.seen if h.get("Authorization")]
+        assert oc.probe()["auth_ok"] is None
+        # ours again: it goes through
+        oc._OWNER_OK.clear()
+        monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid()})
+        monkeypatch.setattr(oc, "_lsof_listener_uids", lambda p, run=None: {os.geteuid()})
+        assert oc.request("GET", "/api/session", p=ocenv["port"])[0] == 200
+    finally:
+        fake.close()
+        oc._OWNER_OK.clear()
+
+
+def test_the_real_check_accepts_our_own_listener(ocenv):
+    pw = oc.read_password(oc.ensure_password())
+    fake = FakeOpenCode(pw, port=ocenv["port"])
+    try:
+        oc._OWNER_OK.clear()
+        oc.check_listener_is_ours(ocenv["port"])         # /proc/net/tcp or lsof, live
+    finally:
+        fake.close()
+        oc._OWNER_OK.clear()

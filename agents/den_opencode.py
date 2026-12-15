@@ -244,6 +244,67 @@ def port_open(p: int | None = None, timeout: float = 0.5) -> bool:
         return False
 
 
+def _proc_net_listener_uids(p: int, path: str = "/proc/net/tcp") -> set | None:
+    """Linux: the uids of TCP listeners on 127.0.0.1:p or 0.0.0.0:p (both
+    take a loopback connection), from /proc/net/tcp. None if unreadable."""
+    want = {f"0100007F:{p:04X}", f"00000000:{p:04X}"}
+    try:
+        with open(path, "r", encoding="ascii", errors="replace") as fh:
+            lines = fh.read().splitlines()[1:]
+    except OSError:
+        return None
+    uids = set()
+    for line in lines:
+        f = line.split()
+        if len(f) > 7 and f[3] == "0A" and f[1].upper() in want and f[7].isdigit():
+            uids.add(int(f[7]))
+    return uids
+
+
+def _lsof_listener_uids(p: int, run=subprocess.run) -> set | None:
+    """macOS (and a Linux without /proc/net): the uids of the processes
+    listening on TCP port p, from lsof. None if lsof cannot be run."""
+    exe = shutil.which("lsof") or ("/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else None)
+    if not exe:
+        return None
+    try:
+        cp = run([exe, "-nP", f"-iTCP:{int(p)}", "-sTCP:LISTEN", "-Fu"],
+                 capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {int(ln[1:]) for ln in (cp.stdout or "").splitlines()
+            if ln.startswith("u") and ln[1:].isdigit()}
+
+
+_OWNER_OK: dict = {}
+OWNER_CACHE_S = 5.0
+
+
+def check_listener_is_ours(p: int | None = None) -> None:
+    """Raise OpenCodeError unless every listener on the service port is a
+    process of this account. The den's password goes only to its own
+    OpenCode: with the service down, another local user could otherwise bind
+    127.0.0.1:<port> and collect it from the first watcher poll."""
+    p = p or port()
+    now = time.monotonic()
+    if now - _OWNER_OK.get(p, float("-inf")) < OWNER_CACHE_S:
+        return
+    me = os.geteuid()
+    uids = _proc_net_listener_uids(p) if sys.platform.startswith("linux") else None
+    if not uids:
+        # lsof run as this account lists its own sockets (it cannot read
+        # another user's process without root): seeing ours is the proof.
+        uids = _lsof_listener_uids(p)
+    if uids is None:
+        raise OpenCodeError(f"cannot tell who listens on {LOOPBACK}:{p} (no /proc/net/tcp, "
+                            f"no lsof); the den's password is not sent")
+    if not uids or uids != {me}:
+        raise OpenCodeError(f"{LOOPBACK}:{p} is not this account's OpenCode "
+                            f"(listener uid {sorted(uids) or 'unknown'}); the den's "
+                            f"password is not sent")
+    _OWNER_OK[p] = now
+
+
 def _live_service_terms() -> list:
     try:
         return [t for t in den.Registry().all()
@@ -299,6 +360,8 @@ def request(method: str, path: str, *, body: bytes | None = None,
             headers: dict | None = None, timeout: float = 10.0,
             p: int | None = None, pw: str | None = None, auth: bool = True):
     """One request to the service. Returns (status, headers, body bytes)."""
+    if auth:
+        check_listener_is_ours(p or port())
     conn = http.client.HTTPConnection(LOOPBACK, p or port(), timeout=timeout)
     h = {"Host": f"{LOOPBACK}:{p or port()}", "Accept": "application/json"}
     h.update(headers or {})
@@ -549,6 +612,11 @@ class EventWatcher:
         p = self.port or port()
         if not port_open(p):
             self.problem = "not listening"
+            return
+        try:
+            check_listener_is_ours(p)
+        except den.DenError as exc:
+            self.problem = str(exc)
             return
         pw = read_password()
         _, _, perms = request("GET", "/api/permission/request", p=p, pw=pw, timeout=5)
@@ -855,6 +923,7 @@ class Bridge:
                                     detail="too many OpenCode event streams")
             self.streams[dev] = mine + 1
         try:
+            check_listener_is_ours(port())
             pw = read_password()
             conn = http.client.HTTPConnection(LOOPBACK, port(), timeout=api.auth_recheck + 30)
             h = {"Host": f"{LOOPBACK}:{port()}", "Accept": "text/event-stream",
