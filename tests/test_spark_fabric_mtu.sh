@@ -39,14 +39,14 @@ cat > "$T/bin/ip" <<'S'
 #!/bin/bash
 echo "ip $*" >> "$FM_ALL"
 case "$*" in
-  "-4 route show default") echo "default via 192.168.40.1 dev ${FM_DEFROUTE:-enP7s7} proto dhcp src 192.168.40.153 metric 102" ;;
+  "-4 route show default") echo "default via 192.0.2.1 dev ${FM_DEFROUTE:-enP7s7} proto dhcp src 192.0.2.153 metric 102" ;;
   "-6 route show default") ;;
   "-o link show dev "*) d="${@: -1}"; m=1500; [[ -f "$FM_STATE/mtu.$d" ]] && m="$(cat "$FM_STATE/mtu.$d")"
      echo "3: $d: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu $m qdisc mq state UP mode DEFAULT group default qlen 1000\\    link/ether 4c:bb:47:2e:3d:c7" ;;
   "-o route get "*) case "${@: -1}" in
        10.100.216.*) echo "${@: -1} dev enp1s0f0np0 src 10.100.216.1 uid 1000 \\    cache" ;;
        10.100.217.*) echo "${@: -1} dev enP2p1s0f0np0 src 10.100.217.1 uid 1000 \\    cache" ;;
-       *)            echo "${@: -1} dev enP7s7 src 192.168.40.153 uid 1000 \\    cache" ;;
+       *)            echo "${@: -1} dev enP7s7 src 192.0.2.153 uid 1000 \\    cache" ;;
      esac ;;
   "-4 -o addr show dev enp1s0f0np0")   echo "3: enp1s0f0np0    inet 10.100.216.1/24 brd 10.100.216.255 scope global enp1s0f0np0" ;;
   "-4 -o addr show dev enP2p1s0f0np0") echo "5: enP2p1s0f0np0    inet 10.100.217.1/24 brd 10.100.217.255 scope global enP2p1s0f0np0" ;;
@@ -155,8 +155,8 @@ touch "$FM_STATE/jumbo-ok"
 _run --verify 10.100.216.2
 [[ $RC -ne 0 ]] && _has "$OUT" "no peer IP given on enP2p1s0f0np0 (10.100.217.1/24)" \
   && pass "--verify fails when a rail has no peer IP (each rail is checked)" || fail "verify uncovered (rc=$RC): $OUT"
-_run --verify 192.168.40.151 10.100.216.2 10.100.217.2
-[[ $RC -ne 0 ]] && _has "$OUT" "FAIL 192.168.40.151 routes via 'enP7s7'" \
+_run --verify 192.0.2.151 10.100.216.2 10.100.217.2
+[[ $RC -ne 0 ]] && _has "$OUT" "FAIL 192.0.2.151 routes via 'enP7s7'" \
   && pass "--verify refuses a peer that routes over the LAN, not the fabric" || fail "verify LAN peer (rc=$RC): $OUT"
 _run --verify 10.100.216.2 10.100.217.2
 [[ $RC -eq 0 ]] && _has "$OUT" "VERIFIED" \

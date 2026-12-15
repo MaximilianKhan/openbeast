@@ -3,7 +3,7 @@
 ## Audit 2026-12-13: open defects
 
 A read-only adversarial review of the eval tooling, the engine scripts and the
-gate (2026-12-13) found 25 defects. Ten were fixed on `fix/audit-code-1213`
+gate (2026-12-13) found 25 defects. Eleven were fixed on `fix/audit-code-1213`
 (the board's `--add` and `--check`, the `--json` output guard, the integrity
 scan's network-failure rule, campaign `rerun-lost` and hard-kill resume,
 `engine.sh stage --dry-run`, the TensorFold cache swap, the v5 note of
@@ -11,7 +11,8 @@ scan's network-failure rule, campaign `rerun-lost` and hard-kill resume,
 numbers; line numbers are as of that branch. "Plausible" means read but not
 reproduced.
 
-- [ ] **7. A clean early EOF discards the whole partial download.**
+- [x] **7. A clean early EOF discards the whole partial download.**
+  Fixed on `fix/review-1214` (pinned by `tests/test_weights_download.py`).
   `scripts/backends/pylib/model_fetch.py:244` and
   `scripts/backends/pylib/weights_download.py:236`. When a CDN or proxy closes
   the connection mid-shard without an error, the read loop ends with no
@@ -24,7 +25,10 @@ reproduced.
   version is serving and no swap by rename. Reinstalling the serving version
   on a Spark removes the libraries under the running unit. Maya and Basalt
   refuse this case. Plausible.
-- [ ] **11. `engine.sh use <other engine>` dies on the previous engine's profile.**
+- [x] **11. `engine.sh use <other engine>` dies on the previous engine's profile.**
+  Fixed on `fix/review-1214` (pinned by `tests/test_engines.sh`): an inherited
+  invalid profile is dropped with a note; a `--profile` given on the command
+  line still dies.
   `scripts/engine.sh:252`. With `ENGINE_PROFILE=inkling2-mini-sc117` in the
   conf, `use vllm --url ...` or `use tensorfold --unmanaged` stops with
   "profile ... is invalid". No flag clears the inherited profile. Reproduced.
@@ -32,7 +36,9 @@ reproduced.
   `scripts/lib/engine.sh:337`. `ob_engine_prev_pin` compares by ref only. An
   unpatched build followed by the +pr632 build of the same commit gives "no
   earlier pin", or the rollback skips to an older commit.
-- [ ] **13. `beast-recipe engine --run --stage` continues after a failed step.**
+- [x] **13. `beast-recipe engine --run --stage` continues after a failed step.**
+  Fixed on `fix/review-1214` (pinned by `tests/test_beast_recipe.py`): the run
+  stops at the first failed step, and a placeholder step stops it as MANUAL.
   `scripts/backends/pylib/recipe.py:2007`. `rc = rc or ...` never stops the
   loop and there is no placeholder check here. After a failed `docker pull`,
   `sync-image` and `save-image` still ship whatever stale image holds the tag.
@@ -70,11 +76,17 @@ reproduced.
 - [ ] **22. `/metrics`, `/health` and `/openapi.json` need no key in keyed mode.**
   `agents/openapi_tools.py:798`. Any peer on a keyed non-loopback bind reads
   the per-tool call counts, the auth mode and the full tool schema. The
-  `/metrics` docstring says loopback-only.
+  `/metrics` docstring said loopback-only (corrected on `fix/review-1214`;
+  the endpoints themselves are unchanged, so this stays open).
 - [ ] **23. Any non-null cap key skips the gate's default `max_tokens`.**
   `agents/edge.py:282`. `"n_predict": 1` or `"max_tokens": false` sent to a
   non-llama engine leaves that engine's own default in force (32,768 on
   TensorFold). The skip is confirmed, the engine effect is plausible.
+  Narrowed on `fix/review-1214`, not closed. Done: a non-numeric cap value
+  (`false`, a string) no longer switches the gate default off. Still open:
+  `n_predict` counts as a cap on non-llama engines that ignore it (needs the
+  backend name; changes `tests/test_gate_max_tokens.py`
+  `test_a_set_cap_is_never_changed`).
 - [ ] **24. Fan-out accounting ignores `best_of`, and a compressed reply is audited with null tokens.**
   `agents/edge.py:939`, `:1601`. `/v1/completions` with `best_of: 64, n: 1`
   is admitted as one generation where the engine still honours `best_of`. The
@@ -208,7 +220,8 @@ DeepSeek's UP on the same harness
   2026-11-18, after hands-on testing). It serves from the Mia EAQ v1.1 pack
   whose folder/cache id ends in "-v2" (#211), as unit
   `deepseek-v41-inference`: 524,288-token window (the model's own is
-  1,048,576), four streams, thinking on (#230). GLM-5.3-Flash is the staged
+  1,048,576), four streams (eight since the 2026-11-23 tuning session),
+  thinking on (#230). GLM-5.3-Flash is the staged
   alternative.
 - [x] **One switch path: `beast-spark`** (`beastup` / `beastdown` /
   `beastglm` / `beastds` / `beaststatus`), with locks and safe pack staging
@@ -896,8 +909,10 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [ ] **Restrict spark-1's `rig_pull` key on the rig** (2026-11-24 review,
   security-01, high). Confirmed read only: `beast:~/.ssh/authorized_keys`
   line 2 (comment `spark-1`) carries only
-  `from="100.64.10.1,192.168.40.153",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`:
-  no `command=`, no `restrict`, no `no-pty`. It logs in as max, who is in
+  `from="100.64.10.1,192.0.2.153",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`:
+  no `command=`, no `restrict`, no `no-pty` (192.0.2.153 here and in step 3
+  is a documentation value; the real LAN address is in the private
+  `~/.config/openbeast/DEVICES.md`, never in this repository). It logs in as max, who is in
   `docker` and `wheel` on the rig, so the login is root-equivalent through
   docker. The private key `spark-1:~/.ssh/id_ed25519_rig_pull` (0600,
   created 2026-11-22) has **no passphrase**, and spark-1's `~/.ssh/config`
@@ -915,7 +930,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
      Keep a second ssh session to the rig open from the Mac (its own key,
      line 1, is not changed) until step 4 passes.
   3. Rewrite line 2's options to
-     `restrict,from="100.64.10.1,192.168.40.153",command="/usr/bin/rrsync -ro <dir>"`
+     `restrict,from="100.64.10.1,192.0.2.153",command="/usr/bin/rrsync -ro <dir>"`
      (rrsync ships with rsync; `-ro` read only, rooted at the one
      directory the pull needs). If the pull is not rsync, use a small
      wrapper that allows only the needed command via
@@ -1205,7 +1220,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   E (2026-11-17). D is C + diagnostics, edit hint and verify-done; F is B at
   `--seed 1`, the noise floor. Resume only on Max's word
   ([`MODEL_CAMPAIGN.md` §8](MODEL_CAMPAIGN.md#8-worked-example-glm-53-flash-2026-11-16)).
-- [ ] **Qwen3.8 v5 rows** (L0 profile, then the thinking-first campaign):
+- [x] **Qwen3.8 v5 rows** (L0 profile, then the thinking-first campaign):
   the paper's second model and the first `beast` row. **L0 done
   2026-11-22:** board row Q38U-L0, 39/71 scored (40 raw; 3 units excluded,
   the agent's shell reached the network on Linux), SCORE 63.3, 4 units lost
@@ -1234,12 +1249,8 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   container](MODEL_CAMPAIGN.md#eval-host-in-a-container-linux)):
   `validator_notes` "verdict not measured" (report §6), since replayed
   under the proposed rule: verdict PASS (the item below).
-  Still open: the Linux network deny (HARNESS_NOTES next-era (d)) before
-  more rig rows. **And the Linux read-deny** (the same item): in INK-UP8K
-  (2026-11-24) a `find /` from the agent's shell listed a unit's sealed
-  reference file names, because the container mounts the eval tree and the
-  Linux shell has no read-deny; the reads were refused by the command-text
-  check, the unit (a fail) was excluded.
+  What stays open, the Linux network and read deny, is in "The eval seal
+  on Linux" below.
 - [ ] **Next suite/era: the `122_gemm_blocked` `dlsym` rule** (Rust
   variant only: allow `dlsym` when no other symbol matches `_BAD_IMPORT`
   or `_BAD_DEFINED`; C/C++/Go/Zig keep the rule, because glibc ≥ 2.34
@@ -1444,6 +1455,14 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   tools and the command-text check refuse; the kernel does not. Before a v5
   row runs with a Linux harness host, add a kernel-level deny (Landlock or a
   mount namespace).
+  Moved here from the Qwen3.8 v5 rows item: the Linux network deny
+  (HARNESS_NOTES next-era (d)) before more rig rows; the agent's shell has
+  no network deny on Linux, which cost Q38U-L0 and Q38U-T2 three excluded
+  units each. **And the Linux read-deny** (the same item): in INK-UP8K
+  (2026-11-24) a `find /` from the agent's shell listed a unit's sealed
+  reference file names, because the container mounts the eval tree and the
+  Linux shell has no read-deny; the reads were refused by the command-text
+  check, the unit (a fail) was excluded.
 - [ ] **beast-gate random seed, with an eval exemption** — a random default seed
   at the gate for requests that carry none, so opencode, the Mac client and raw
   `:8443` callers stop repeating themselves on retry; eval traffic (and any
@@ -1452,7 +1471,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   2026-10-09. #202's `X-OpenBeast-Gate-Defaults: off` is the exemption
   mechanism to reuse.
 - [ ] **The research paper: per-model vs unified harness** — see 📝 RESEARCH
-  PAPER below. It needs GLM's seed arm, a Qwen3.8 row, and the same arms on
+  PAPER below. It needs GLM's seed arm and the same arms on
   both DeepSeek and GLM (the GLM UP control above is the first, done
   2026-11-23: GLM-UP 56/71 against DS-UP 62/71 on one harness).
 
@@ -1604,7 +1623,7 @@ Decisions the 2026-10-09 review deferred to the owner. Each is open.
 - [ ] Clear the 17 already-banked "Validation timed out" cache entries (`cache_cli.py`), including `136_gf256_f` in Tier-3 cell C1.
 - [ ] Check the sweep cool-off defaults (50 °C, 60 s floor) against one real cool-down on the 5090.
 - [ ] Measure `--cache-ram` restore time for a 16–36 GiB state (one GPU check).
-- [ ] Root-only containers: `bootstrap.sh` has `OPENBEAST_ALLOW_ROOT=1`, `start.sh` has no escape hatch — add one or document the limit.
+- [ ] Root-only containers: `bootstrap.sh` has `OPENBEAST_ALLOW_ROOT=1`, `start.sh` has no escape hatch. The limit is documented (INSTALL.md); decide whether `start.sh` gets `OPENBEAST_ALLOW_ROOT=1` like `bootstrap.sh`.
 - [ ] `setup-tailscale.sh` re-run on an ungated, keyless rig now takes an existing raw `:8443` mount down — confirm that is wanted for upgrades.
 - [ ] `start.sh` prints "enroll a device" for any gate reporting `auth=closed`, including an unreadable registry; `/gate/health` does not expose the difference.
 

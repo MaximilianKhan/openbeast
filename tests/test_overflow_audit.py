@@ -48,6 +48,22 @@ def test_classify():
     assert O.error_class("Error code: 503 - busy") == "HTTP 503"
 
 
+def test_a_tool_call_only_reply_ends_the_error_streak():
+    """A reply that carried only tool calls logs neither response_model (older
+    transcripts, or a server that names no model) nor `assistant`: the
+    overflow before it was recovered from, and the run ended on other errors."""
+    for reply in ("tool_call", "reasoning", "force_act_result"):
+        events = [{"type": "error", "error": BASALT}, {"type": "compaction"}, {"type": reply},
+                  {"type": "error", "error": PARSE}, {"type": "error", "error": PARSE},
+                  {"type": "max_iterations"}]
+        c = O.classify(events)
+        assert (c["verdict"], c["errors"], c["tail"]) == ("not_overflow", 3, 2), reply
+    # with no reply in between, the overflow is still in the final streak
+    c = O.classify([{"type": "error", "error": BASALT}, {"type": "compaction"},
+                    {"type": "error", "error": PARSE}])
+    assert c["verdict"] == "overflow"
+
+
 def test_audit_end_to_end(tmp_path):
     tree = tmp_path / "tree"
     (tree / "evals" / "tasks").mkdir(parents=True)

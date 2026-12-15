@@ -184,6 +184,66 @@ def test_stall_restarts_are_bounded_and_the_rerun_resumes(tmp_path, remote, monk
     assert wd.main(["--verify", str(dest)]) == 0
 
 
+class _ShortResponse:
+    """A response whose connection closes cleanly after `left` bytes."""
+    status = 200
+
+    def __init__(self, r, left):
+        self.r, self.left = r, left
+
+    def __enter__(self):
+        self.r.__enter__()
+        return self
+
+    def __exit__(self, *a):
+        return self.r.__exit__(*a)
+
+    def read(self, n):
+        b = self.r.read(min(n, self.left)) if self.left else b""
+        self.left -= len(b)
+        return b
+
+
+def _closing_early(monkeypatch, times, left=100):
+    """The first `times` GETs of the shard close after `left` bytes; returns the Range of every GET."""
+    import model_fetch as mf
+    real, ranges = mf.hfapi.open_file, []
+
+    def open_file(repo, rev, path, byte_range=None, timeout=120):
+        r = real(repo, rev, path, byte_range, timeout=timeout)
+        if path != SHARD:
+            return r
+        ranges.append(byte_range)
+        return _ShortResponse(r, left) if len(ranges) <= times else r
+    monkeypatch.setattr(mf.hfapi, "open_file", open_file)
+    return ranges
+
+
+def test_a_connection_that_closes_mid_file_is_resumed(tmp_path, remote, monkeypatch, capsys):
+    """A clean close before the listed size is a dropped connection: the partial is kept and the
+    file is asked for again from where it stopped, not handed short to the verify (which deletes it)."""
+    ranges = _closing_early(monkeypatch, 1)
+    assert wd.main([URL, str(tmp_path / "m"), "--include", SHARD]) == 0
+    assert "connection closed at 100 of" in capsys.readouterr().err
+    assert ranges == [None, (100, None)], ranges
+    assert wd.main(["--verify", str(tmp_path / "m")]) == 0
+
+
+def test_a_connection_that_gives_nothing_fails_and_keeps_the_partial(tmp_path, remote, monkeypatch, capsys):
+    monkeypatch.setenv("FETCH_STALL_RESTARTS", "0")
+    ranges = _closing_early(monkeypatch, 1)
+    dest = tmp_path / "m"
+    assert wd.main([URL, str(dest), "--include", SHARD]) == wd.EXIT_FAIL
+    part = tmp_path / ".m.partial" / SHARD
+    assert part.is_file() and part.stat().st_size == 100, "what arrived is kept for the resume"
+    assert wd.main([URL, str(dest), "--include", SHARD]) == 0
+    assert ranges[-1] == (100, None), ranges
+    # a connection that adds no bytes at all is an error, not an endless reconnect
+    ranges2 = _closing_early(monkeypatch, 99, left=0)
+    assert wd.main([URL, str(tmp_path / "n"), "--include", SHARD]) == wd.EXIT_FAIL
+    assert "closed with no data" in capsys.readouterr().err and len(ranges2) == 1, ranges2
+
+
 def test_stall_settings_must_be_numbers(tmp_path, remote, monkeypatch, capsys):
     monkeypatch.setenv("FETCH_STALL_MB", "lots")
     assert wd.main([URL, str(tmp_path / "m"), "--include", SHARD]) == wd.EXIT_FAIL

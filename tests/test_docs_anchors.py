@@ -11,6 +11,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"\]\(([^)\s#]*\.md)?#([^)\s]+)\)")
+FILE_LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)\s]*)?\)")
+#: Dated records: their links are not kept current, so they are not sources.
+DATED = ("archive", "reports", "reviews")
 
 
 def _slug(h: str) -> str:
@@ -51,7 +54,50 @@ def test_docs_section_links_resolve():
         for m in LINK.finditer(p.read_text(errors="ignore")):
             tgt = (p.parent / m.group(1)).resolve() if m.group(1) else p
             if not tgt.exists():
-                continue          # missing files are another check's business
+                continue          # a missing file is test_docs_file_links_resolve's
             if m.group(2) not in _anchors(tgt, cache):
                 bad.append(f"{p.relative_to(ROOT)} -> {m.group(1) or ''}#{m.group(2)}")
     assert not bad, "broken section links:\n" + "\n".join(bad)
+
+
+def _prose(text: str) -> str:
+    """The text without fenced blocks and inline code spans (a `](a.md)` in
+    an example is not a link)."""
+    out, fence = [], False
+    for ln in text.splitlines():
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if not fence:
+            out.append(re.sub(r"`[^`]*`", "", ln))
+    return "\n".join(out)
+
+
+def _link_sources():
+    docs = ROOT / "docs"
+    for p in sorted(docs.rglob("*.md")):
+        if p.relative_to(docs).parts[0] not in DATED:
+            yield p
+    for name in ("AGENTS.md", "README.md", "CONTRIBUTING.md"):
+        if (ROOT / name).exists():
+            yield ROOT / name
+
+
+def test_prose_drops_code():
+    assert "a.md" not in _prose("see `[x](a.md)`\n```\n[y](a.md)\n```\n")
+    assert FILE_LINK.findall(_prose("[x](b.md#sec) and [y](c/d.png)")) == ["b.md", "c/d.png"]
+
+
+def test_docs_file_links_resolve():
+    """Every relative link in the live docs (docs/ outside the dated
+    directories, and the root AGENTS.md, README.md and CONTRIBUTING.md)
+    names a file or directory that exists. research/ is not walked: its
+    paper sections use figure paths relative to the built paper."""
+    bad = []
+    for p in _link_sources():
+        for tgt in FILE_LINK.findall(_prose(p.read_text(errors="ignore"))):
+            if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", tgt) or tgt.startswith(("/", "<")):
+                continue          # a URL, a site path or a placeholder
+            if not (p.parent / tgt).exists():
+                bad.append(f"{p.relative_to(ROOT)} -> {tgt}")
+    assert not bad, "links to files that do not exist:\n" + "\n".join(bad)

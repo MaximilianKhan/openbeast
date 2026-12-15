@@ -44,8 +44,8 @@ specific repo skills out as starting points.
 
 Both dirs are walked at MCP startup. For each subdirectory containing a
 `SKILL.md`, the frontmatter is parsed. The `description` field is what the
-model sees when it calls `list_skills()`. The full body is returned only on
-`load_skill(name)` — progressive disclosure preserved.
+model sees when it calls `skill()`. The full body is returned only on
+`skill(name)` — progressive disclosure preserved.
 
 ## SKILL.md schema
 
@@ -64,7 +64,7 @@ recommends_subagent: false
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | Stable identifier; used by `load_skill(name)` and `start_skill_agent(skill=name, ...)`. Must match the directory name. |
+| `name` | yes | Stable identifier; used by `skill(name)` and `start_skill_agent(skill=name, ...)`. Must match the directory name. |
 | `description` | yes | Short. What's it for, when to activate it. The model sees this to decide whether to load. |
 | `allowed_tools` | optional | Recommended tool subset. Advisory in v1; could become enforced in `start_skill_agent`. |
 | `recommends_subagent` | optional | If `true`, the skill is intended to be invoked via `start_skill_agent` (long-running specialized work) rather than inlined into the current conversation. |
@@ -73,7 +73,7 @@ recommends_subagent: false
 
 ### Pattern A — MCP-loaded (✅ implemented)
 
-Two MCP tools:
+Two MCP tools (as designed; now one `skill` tool, see the note at the top):
 - `list_skills()` — returns `[{name, description, source}]` for all skills
 - `load_skill(name)` — returns the full `SKILL.md` body
 
@@ -147,7 +147,8 @@ task. No runner changes needed.
 
 ### From any MCP-aware client (OpenCode, Open WebUI)
 
-The model sees `list_skills`, `load_skill`, `start_skill_agent` as tools. It
+The model sees `skill` and `start_skill_agent` as tools (`skill()` lists,
+`skill(name)` loads). It
 decides when to use them. No special invocation needed. Suggested user phrasing
 to nudge the model toward skills: "use a skill if relevant", "is there a skill
 for this?", "spawn a {skill} agent on this".

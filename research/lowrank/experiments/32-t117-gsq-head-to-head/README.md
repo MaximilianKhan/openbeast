@@ -17,6 +17,17 @@ stochastic relaxation where we take one exact CPU pass.
 - weights/research-staging/imatrix-qwen3.8-27b.gguf (theirs, 1000×4096-chunk)
 - research/lowrank/data/wikitext-2-raw/ (corpus, shared with E27)
 
+## Provenance of `fineweb-edu-control.txt` (noted 2026-12-14)
+The text of the FineWeb control (`fineweb_control.sh`). Source dataset:
+`HuggingFaceFW/fineweb-edu`, config `sample-10BT`, first 400 documents,
+pulled 2026-09-11 through the HF datasets-server (a one-off pull; no script
+in the tree regenerates it). Licence: Open Data Commons Attribution License
+(ODC-By) v1.0, and the dataset is also subject to CommonCrawl's Terms of
+Use. The file is unedited public web content and may contain third-party
+contact lines as they appeared on the crawled pages. It is kept
+byte-identical because it is the input of the committed FineWeb results
+(`kldfw40-*.log`, `results-fineweb-40ch.txt`, `paired-fineweb-40ch.txt`).
+
 ## Sequence (GPU; starts after the diagnostics A/B verdict)
 a. `gen_ref38.sh` — BF16 reference logits, 40 chunks. E27 measured
    ~15 s/pass with partial offload → ~10-15 min. Output:

@@ -336,6 +336,28 @@ def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     assert "\\* Model M, M-strong: 3/3 raw; 1 unit (1_a_go) excluded pending integrity review." in text
     runs_text = v5_board.render_runs(b)
     assert "2_b is a validator false FAIL; not adjusted" in runs_text
+    # an entry that names no run, file or unit of this board would apply to nothing, silently: refused
+    assert v5_board.exclusions_problems(board(tmp_path), excl, MANIFEST) == []
+    everywhere = {"exclusions": [{"unit": "2_b", "reason": "applies to every run"}]}
+    assert v5_board.exclusions_problems(board(tmp_path), everywhere, MANIFEST) == []
+    for kind, entry, why in (
+            ("exclusions", {"unit": "1_a_go", "run": "M-str0ng", "reason": "x"}, "is not a board run"),
+            ("exclusions", {"unit": "no_such_unit", "run": "M-strong", "reason": "x"}, "is not a scored unit"),
+            ("exclusions", {"unit": "2_b", "file": "gone.json", "reason": "x"}, "is a file of no board run"),
+            ("exclusions", {"unit": "2_b", "run": "N", "reason": " "}, "needs a reason"),
+            ("validator_notes", {"unit": "2_b", "run": "N"}, "needs a note")):
+        bad = {kind: [entry]}
+        assert any(why in p for p in v5_board.exclusions_problems(board(tmp_path), bad, MANIFEST)), entry
+        try:
+            v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, exclusions=bad,
+                           weights=WEIGHTS)
+        except ValueError as e:
+            assert why in str(e)
+        else:
+            raise AssertionError(f"build accepted {entry}")
+    # the committed file fits the committed board, and build() checks it
+    assert v5_board.exclusions_problems(v5_board.load_board(), v5_board.load_exclusions(),
+                                        v5_board.load_manifest()) == []
     # an absent exclusions file excludes nothing
     assert v5_board.load_exclusions(str(tmp_path / "none.json")) == {"exclusions": [], "validator_notes": []}
 
@@ -781,18 +803,21 @@ def test_shipped_defaults_are_validated_and_rendered(tmp_path):
     bd["runs"].append({"id": "M-weak-s1", "model": "Model M", "weights_id": "m-29", "config": "seed 1",
                        "replicate_of": "M-weak", "files": bd["runs"][0]["files"]})
     good = {"platform": "rig", "label": "1x GPU", "run": "M-weak", "agent_profile": "x-best", "since": "2026-11-24",
-            "decision": "docs/d.md#1", "previous": [{"run": "N", "agent_profile": "y-best", "from": "2026-11-01",
+            "decision": "docs/RESULTS.md#1", "previous": [{"run": "N", "agent_profile": "y-best", "from": "2026-11-01",
                                                       "until": "2026-11-24", "role": "fallback"}]}
     bd["defaults"] = [good]
     assert v5_board.defaults_problems(bd) == []
     b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     md = v5_board.render_defaults(b)
     assert "| 1x GPU | **Model M** |" in md and "`M-weak`" in md and "`AGENT_PROFILE=x-best`" in md
-    assert "2026-11-01 to 2026-11-24, now the fallback" in md and "[record](docs/d.md#1)" in md
+    assert "2026-11-01 to 2026-11-24, now the fallback" in md and "[record](docs/RESULTS.md#1)" in md
     # the default is the rank's business only by coincidence: a weaker row may be the default
     assert {r["model"]: r["id"] for r in b["best"]}["Model M"] == "M-strong"
     for change, why in (({"run": "nope"}, "is not a board run"), ({"run": "M-weak-s1"}, "is a seed replicate"),
                         ({"since": "24 Nov"}, "is not YYYY-MM-DD"), ({"agent_profile": ""}, "missing agent_profile"),
+                        ({"decision": "docs/NOPE.md#x"}, "does not name a file of the repository"),
+                        ({"previous": [{k: v for k, v in good["previous"][0].items() if k != "agent_profile"}]},
+                         "previous[0]: missing agent_profile"),
                         ({"previous": [{**good["previous"][0], "until": "2026-11-30"}]}, "dates out of order"),
                         ({"previous": [{**good["previous"][0], "run": "M-weak"}]}, "is the current one")):
         bd["defaults"] = [{**good, **change}]

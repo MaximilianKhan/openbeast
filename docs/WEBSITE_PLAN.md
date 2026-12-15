@@ -340,7 +340,7 @@ Read from the live site on 2026-11-19.
 | # | Where | NOW (live) | TRUE |
 |---|---|---|---|
 | S53 | `/hardware/` Spark plate; home "MEASURED spark-hydra" card | "TensorFold serves GLM-5.3-Flash Ablit in EXL3 4-bit…"; "TensorFold serves GLM-5.3-Flash across two GB10s" | TensorFold serves **DeepSeek-V4.1-Flash (Mia EXL3)** (2.9 bpw EXL3, stock weights) by default since 2026-11-18. GLM-5.3-Flash Ablit is the staged alternative (`SPARK_HYDRA.md` top) |
-| S54 | home fleet row (S10's replacement) | "LIVE 2× DGX Spark TensorFold · TP=2 GLM-5.3-Flash · four streams sharing one KV pool" | "LIVE · 2× DGX Spark · TensorFold · TP=2 · DeepSeek-V4.1-Flash (Mia EXL3) · four streams" |
+| S54 | home fleet row (S10's replacement) | "LIVE 2× DGX Spark TensorFold · TP=2 GLM-5.3-Flash · four streams sharing one KV pool" | "LIVE · 2× DGX Spark · TensorFold · TP=2 · DeepSeek-V4.1-Flash (Mia EXL3) · eight streams" (four until the 2026-11-23 tuning session) |
 | S55 | home card; any "1M" copy (S49) | "A conversation can use a 1,048,576-token…" | The default serves **524,288 tokens** per conversation (`CONTEXT=524288`). 1,048,576 is GLM's window and DeepSeek's model maximum, not what the pair serves by default. S49's shared-pool wording and its numbers are GLM's |
 | S56 | `/benchmarks/` "What runs next"; §4.9 | "DeepSeek v4.1 Flash is next on the Spark pair" | It ran. `DS-T2` 65/71, SCORE 94.9, is the board's #1 (`DS-T` 61/71). Next is its seed arm (running), then Qwen3.8 when the rig is back |
 | S57 | `/benchmarks/` board; home evidence teaser; "Capability on this hardware" | GLM-5.3-Flash 51/71 shown as the pair's result | Two models on the pair. DeepSeek-V4.1-Flash (Mia EXL3) 65/71 is #1 and the default's row; GLM-5.3-Flash 51/71 is the alternative's. Single seed, experiment arms, and no ranking sentence the paired test cannot back (A5) |
@@ -576,7 +576,8 @@ Every number below cites its v5 board run (rule A1); each is single seed
 3. **spark-hydra:** 2× DGX Spark (GB10, 128 GB unified memory each), linked
    over ConnectX-7 on two rails. **Default (since 2026-11-18):**
    DeepSeek-V4.1-Flash (Mia EXL3), 2.9 bpw EXL3, stock weights, TensorFold
-   TP 2, 4 streams, a 524,288-token window per conversation (S55). Its
+   TP 2, 8 streams (4 until the 2026-11-23 tuning session), a 524,288-token
+   window per conversation (S55). Its
    short-prompt baseline is in `SPARK_HYDRA.md` "DeepSeek deployment"
    (2026-11-17, from the Mac): first streamed token at a median 232 ms with
    thinking, single-stream decode of about 70 tok/s with thinking, and 117
@@ -649,7 +650,7 @@ mention it beyond one air-gap card.
      an ed25519 signature and `SHA256SUMS`.
    - **beast-docs:** Apple and Android developer docs mirrored offline, every
      answer stamped with URL and fetch date; `platform_docs` tool.
-   - **beast-ark:** 112 open-source packages (350 downloads), each pinned to
+   - **beast-ark:** 115 open-source packages (357 downloads), each pinned to
      version, tag and commit with a hash per file, on a cold-storage drive;
      `verify`, `restore` and `serve` never use the network; `serve` publishes
      the drive to the tailnet as an OCI registry plus pip, npm and go mirrors.
@@ -1126,7 +1127,7 @@ Redact per rule C1 by choosing clean screens, not by blurring.
 | C3 | OpenCode on a Mac, client mode, a tool call acting on a local file | Mac client | `/clients/` |
 | C4 | beast-chat console on a phone: a live session with steer / pause / stop | phone | `/clients/` |
 | C5 | iOS and Android apps, Chat and Agents tabs (only with Max's approval, rule C3) | simulators | `/clients/` |
-| C6 | `healthcheck.sh` on spark-1: "All 9 services healthy" | terminal | `/hardware/` |
+| C6 | `healthcheck.sh` on spark-1: "All 10 services healthy" | terminal | `/hardware/` |
 | C7 | `scripts/engine.sh list` and `status` | terminal | `/hardware/` |
 | C8 | `python3 agents/island.py status` while islanded, and a `web_search` answering "ISLAND MODE" | terminal + WebUI | `/offline/` |
 | C9 | `./scripts/ark.sh verify` on the drive | terminal | `/offline/` |

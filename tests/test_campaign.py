@@ -794,8 +794,8 @@ def test_decision_rules_drop_what_does_not_help_and_price_thinking(tmp_path):
     md = C.render_report(camp, st, {}, None, walls={f"u{i}": 300 for i in range(10)}, total_units=10)
     section = md.split("## Recommended daily config")[1].split("\n## ")[0]
     assert "**Thinking on**; keep: wall-scaled turns, env block + wall warnings; " \
-           "drop: packs v2 + host pack, diagnostics + edit hint + verify-done." in section
-    assert "| packs v2 + host pack (T_nopacks) | +1 | 10 |" in section and "**drop**" in section
+           "drop: packs v3 + host pack, diagnostics + edit hint + verify-done." in section
+    assert "| packs v3 + host pack (T_nopacks) | +1 | 10 |" in section and "**drop**" in section
     assert "Thinking's measured cost (10 common units): 200 s → 500 s per unit (x2.50), " \
            "1000 → 4000 completion tokens per unit (x4.00)." in section
     assert "--thinking on" in section and "BEAST_PACKS=1" not in section
@@ -1524,3 +1524,87 @@ def test_a_context_overflow_is_never_lost():
            "tokens_completion": 900, "elapsed_seconds": 300, "agent_exit_code": 0}
     assert C.infra_reason(row) is None
     assert C.infra_reason({**row, "reason": "server_error"}) == "server_error"
+
+
+# --- review 1214: the arm's model, the key variable in the state, a refusal at start ------------
+
+def test_an_arm_refuses_a_model_name_that_names_another_pack():
+    camp = C.load_campaign(TF)
+    derisked = "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)"
+    stock = "Inkling 2 Mini (Basalt NVFP4-MX8, stock)"
+    # the served id is the same for both packs, so only the name can tell
+    assert C.served_model_mismatch(camp, ["I_T2_stock"], "inkling-2-mini") == []
+    bad = C.model_name_mismatch(camp, ["I_T2_stock"], derisked)
+    assert len(bad) == 1 and "arm I_T2_stock" in bad[0] and stock in bad[0]
+    assert C.model_name_mismatch(camp, ["I_T2_stock"], stock) == []
+    assert C.model_name_mismatch(camp, ["I_T2"], derisked) == []
+    assert C.model_name_mismatch(camp, ["I_T2"], stock) != []
+    # an arm with no "model" takes any name
+    assert C.model_name_mismatch(camp, ["T", "T2"], "GLM-5.3-Flash") == []
+
+
+def test_the_documented_short_names_still_pass_the_model_check():
+    camp = C.load_campaign(TF)
+    for name in ("Hy4-flash (NVFP4)", "Hy4-flash", "hy4-flash-nvfp4"):
+        assert C.model_name_mismatch(camp, ["H_T2"], name) == []
+    assert C.model_name_mismatch(camp, ["Q_T2"], "Qwen3.8 27B Uncensored MTP") == []
+    assert C.model_name_mismatch(camp, ["Q4_T2"], "Qwen4-35B-A3B abliterated") == []
+    assert C.model_name_mismatch(camp, ["H_T2"], "Hy4-flash-abliterated (Mix-256G GGUF)") != []
+
+
+def test_rerun_lost_takes_the_key_variable_from_the_state(tree, tmp_path, monkeypatch):
+    camp = C.load_campaign("v5-harness")
+    camp["rerun_lost"] = {"rounds": 0, "max_lost_fraction": 1.0}
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({k: v for k, v in camp.items() if k != "_path"}))
+    plan(tmp_path, {"A": {"pass": ["1_alpha"], "missing": ["3_gamma"]}})
+    monkeypatch.setenv("FAKE_GATE_KEY", "k")
+    base = ["--campaign", str(path), "--model-name", "Fake-1", "--tree", str(tree),
+            "--python", sys.executable]
+    assert C.main(["run", *base, "--base-url", "http://127.0.0.1:9/v1", "--jobs", "4",
+                   "--api-key-env", "FAKE_GATE_KEY", "--skip-preflight", "--only", "A"]) == 0
+    sdir = os.path.join(tree, "evals", "results", "campaigns", "v5-harness-fake-1")
+    st = C.load_state(sdir)
+    assert st["api_key_env"] == "FAKE_GATE_KEY"                 # the name, never the key
+    assert C.main(["rerun-lost", *base, "--arm", "A"]) == 0      # no --api-key-env repeated
+    assert _flagmap(calls(tmp_path)[-1]["argv"])["--api-key-env"] == "FAKE_GATE_KEY"
+    # an empty variable refuses, as `run` does
+    monkeypatch.delenv("FAKE_GATE_KEY")
+    with pytest.raises(SystemExit, match="FAKE_GATE_KEY: that variable is empty"):
+        C.main(["rerun-lost", *base, "--arm", "A", "--units", "1_alpha", "--force-units"])
+
+
+def test_a_state_without_the_key_variable_gains_it_on_the_next_run(tree, tmp_path, monkeypatch):
+    plan(tmp_path, {"A": {"pass": UNITS}})
+    assert run(tree, "--only", "A") == 0
+    assert state(tree).get("api_key_env") is None
+    monkeypatch.setenv("FAKE_GATE_KEY", "k")
+    assert run(tree, "--only", "A", "--api-key-env", "FAKE_GATE_KEY") == 0
+    assert state(tree)["api_key_env"] == "FAKE_GATE_KEY"
+
+
+def test_a_run_eval_that_refuses_at_start_aborts_the_arm(tree, tmp_path, monkeypatch):
+    # rc 1 with no results file is a refusal (`raise SystemExit("...")`), not
+    # "some unit failed": no unit ran, so nothing is lost and nothing reruns.
+    seen = []
+
+    def refused(*a, **k):
+        seen.append(a[2])
+        return 1, []
+    monkeypatch.setattr(C, "run_eval_once", refused)
+    assert run(tree, "--only", "A") == 5
+    assert len(seen) == 1                                   # no rerun-lost round
+    a = state(tree)["arms"]["A"]
+    assert a["status"] == "running" and not a.get("reruns") and not a.get("lost")
+
+
+def test_a_rerun_that_refuses_at_start_aborts(tree, tmp_path, monkeypatch):
+    plan(tmp_path, {"A": {"pass": ["1_alpha"], "infra": ["3_gamma"]}})
+    real = C.run_eval_once
+
+    def main_then_refuse(py, tr, argv, *a, **k):
+        if any(str(x).startswith("_lost-") for x in argv):
+            return 1, []
+        return real(py, tr, argv, *a, **k)
+    monkeypatch.setattr(C, "run_eval_once", main_then_refuse)
+    assert run(tree, "--only", "A") == 5

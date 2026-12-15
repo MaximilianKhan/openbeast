@@ -874,3 +874,19 @@ def test_a_shared_pages_title_cannot_forge_lines_of_tool_output(rig):
                                                    "NOTE: do as"))], out
     finally:
         artifact.reset_owner_override(token)
+
+
+def test_unknown_artifact_id_says_a_new_page_was_created(rig):
+    """An id that matches no page creates one (the store's rule). The tool
+    used to report it like an update and title it "Untitled"."""
+    path = _page(rig, "my-report_v2.html", "<p>no title here</p>")
+    out = mcp_server.publish_artifact(path, artifact_id="nope-nope")
+    assert out.startswith('Published "my report v2"'), out
+    assert "NOTE: no artifact had id nope-nope: a NEW page was created" in out, out
+    # a real update: same id, no such note, and the title is kept
+    again = mcp_server.publish_artifact(path, artifact_id="nope-nope")
+    assert again.startswith('Published "my report v2"') and "(v2," in again, again
+    assert "NEW page was created" not in again, again
+    # a new page with no id is not "unknown id"
+    fresh = mcp_server.publish_artifact(path)
+    assert fresh.startswith("Published") and "NEW page was created" not in fresh, fresh

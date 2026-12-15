@@ -586,6 +586,12 @@ def test_robots_parser_wildcards_longest_match_and_groups():
     assert mine.crawl_delay == 5.0
 
 
+def test_robots_empty_user_agent_does_not_replace_the_star_group():
+    rb = net.parse_robots("User-agent:\nAllow: /\n\nUser-agent: *\nDisallow: /private/\n")
+    assert not rb.allowed("https://x.example/private/a")
+    assert rb.allowed("https://x.example/public")
+
+
 def test_sync_obeys_robots_for_the_page_and_never_requests_it(env):
     env["stub"].robots = "User-agent: *\nDisallow: /documentation/swiftui/navigationview\n"
     st = _sync("swiftui")

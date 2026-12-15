@@ -1413,6 +1413,27 @@ def test_refresh_brings_an_enabled_entry_up_to_the_catalogs_new_gates(box):
     assert not any(str(p.get("action", "")).startswith("stubsrv_") for p in box.read_config().get("permissions", []))
 
 
+def test_refresh_survives_an_enabled_server_the_catalog_no_longer_has(box):
+    """enabled.json can outlive a catalog entry (an overlay removed, a server
+    dropped by an update): refresh used to end in KeyError for every server."""
+    box.stub_server()
+    box.run("enable", "stub-cap", check=0)
+    f = box.state / "enabled.json"
+    mine = json.loads(f.read_text())
+    mine["gone"] = dict(mine["stubsrv"], server="gone-server", capability="gone-cap")
+    f.write_text(json.dumps(mine))
+    cp = box.run("refresh", "--no-introspect", extra_env={"OPENBEAST_APPS_OFFLINE": "1"}, check=0)
+    assert "Traceback" not in cp.stderr, cp.stderr
+    assert "gone: server gone-server is no longer in the catalog" in cp.stderr
+    assert "apps.sh disable gone" in cp.stderr
+    rc, out = box.json("refresh", "--no-introspect", extra_env={"OPENBEAST_APPS_OFFLINE": "1"})
+    assert rc == 0 and [r["server"] for r in out["servers"]] == ["stubsrv"], out
+    for cmd in (("refresh", "gone", "--no-introspect"), ("upgrade", "gone")):
+        cp = box.run(*cmd, extra_env={"OPENBEAST_APPS_OFFLINE": "1"})
+        assert cp.returncode == 2 and "Traceback" not in cp.stderr, (cmd, cp.returncode, cp.stderr)
+        assert "is no longer in the catalog" in cp.stderr
+
+
 def test_refresh_text_names_the_added_gates(box):
     box.stub_server(ask=("danger*",))
     box.run("enable", "stub-cap", check=0)

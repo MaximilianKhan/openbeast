@@ -260,6 +260,19 @@ def test_pinned_engine_reports_a_better_path(tmp_path, data):
         _r(tmp_path, data, "MODEL_TYPE=qwen3_5\nFORMAT=exl3\nENGINE=nope\n", name="bad")
 
 
+def test_reserved_names_cover_every_beast_spark_verb():
+    """A recipe named like a beast-spark verb could not be switched to by name (the verb wins): every label
+    of beast-spark's command dispatch is reserved ('help' is reserved without being a label)."""
+    text = (REPO / "scripts" / "backends" / "spark-beast.sh").read_text()
+    body = text[text.rindex('case "${1:-}" in'):]
+    body = body[:body.index("\nesac")]
+    labels = set()
+    for m in re.finditer(r"^  ([a-z0-9|-]+)\) ", body, re.M):
+        labels |= set(m.group(1).split("|"))
+    assert {"up", "down", "boot-check", "recipe"} <= labels, labels
+    assert labels <= recipe.RESERVED_NAMES, labels - recipe.RESERVED_NAMES
+
+
 def test_licence_review_and_to_quantize_gaps(tmp_path, data):
     p = _r(tmp_path, data, "MODEL_TYPE=deepseek_v41\nFORMAT=exl3\nBPW=2.9\nEXL3_CODEBOOK=mul1\n"
                            f"WEIGHT_BYTES={int(196.1 * GIB)}\nLICENCES='weights=cc-by-nc-nd-4.0'\n"
@@ -459,6 +472,12 @@ def test_init_local_dir_and_names(tmp_path, monkeypatch, data):
     assert r.get("FORMAT") == "bf16" and r.get("TOOL_PARSER") == "qwen3_xml" and not (d / "SHA256SUMS").exists()
     with pytest.raises(recipe.RecipeError, match="--name"):
         recipe.init(str(ck), "Bad Name", 1, "auto", data, False)
+    # an unknown --engine is refused before anything is written: no broken recipe.env blocks the re-run
+    with pytest.raises(recipe.RecipeError, match="no such engine"):
+        recipe.init(str(ck), "t1", 1, "tf-native-9.9", data, False)
+    assert not (tmp_path / "recipes" / "t1").exists()
+    with pytest.raises(recipe.RecipeError, match="beast-spark command"):
+        recipe.init(str(ck), "boot-check", 1, "auto", data, False)
     with pytest.raises(recipe.RecipeError, match="sub-folder"):
         recipe.resolve_source("https://huggingface.co/acme/x/tree/main/sub")
 
@@ -509,7 +528,9 @@ def test_dry_run_outputs_per_backend():
     q = cli(["stage", "deepseek-v41-flash-exl3-4.0"]).stdout
     assert "convert.py" in q and "spark-model-intake.sh" in q
     eng = cli(["engine", "hy4-flash-exl3-tensorfold-tp2"]).stdout
-    assert "engine.sh stage tensorfold --version 1.3.3" in eng and "install tensorfold --version 1.3.3 --from" in eng
+    # staged on the connected box FOR the Sparks: without --platform engine.sh stages that box's own platform
+    assert "engine.sh stage tensorfold --version 1.3.3 --platform linux-aarch64 ~/carry/tensorfold-1.3.3" in eng
+    assert "install tensorfold --version 1.3.3 --from" in eng
     assert "[spark-2] cd ~/openbeast && scripts/engine.sh install" in eng and "mkdir -p recipes/" in eng
     up_note = cli(["up", "hy4-flash-exl3-tensorfold-tp2"]).stdout
     assert "SERVABLE-WITH-WORK: `up` acts only on SERVABLE-NOW" in up_note
@@ -1043,6 +1064,48 @@ def test_stage_and_engine_refuse_while_serving(monkeypatch):
             while_serving=False, cluster=None))
     rc = recipe.main(["engine", "hy4-flash-exl3-tensorfold-tp2", "--run", "--stage"])
     assert rc == 1
+
+
+def _engine_run(monkeypatch, steps, fail):
+    """cmd_engine --run --stage over `steps`, with a recording Runner.sh that fails commands holding `fail`."""
+    ran = []
+
+    def sh(self, node, cmd, capture=False, stdin=None):
+        ran.append(cmd)
+        return (1, "") if fail and fail in cmd else (0, "tensorfold-native 1.2.10")
+    monkeypatch.setattr(recipe.Runner, "sh", sh)
+    monkeypatch.setattr(recipe, "any_inference_active", lambda runner: [])
+    if steps is not None:
+        monkeypatch.setattr(recipe, "engine_steps", lambda r, p, eng, ns: steps)
+    return recipe.main(["engine", "hy4-flash-exl3-tensorfold-tp2", "--run", "--stage"]), ran
+
+
+def test_engine_stage_stops_at_the_first_failed_stage_step(monkeypatch, capsys):
+    steps = [("spark-1", "docker image inspect img --format '{{.Id}}'"),
+             ("spark-1", "docker pull img   # then pin"),
+             ("spark-1", "scripts/backends/spark-cluster.sh sync-image img   # over the link"),
+             ("spark-1", "scripts/backends/spark-cluster.sh save-image img ~/carry/img.tar.gz")]
+    rc, ran = _engine_run(monkeypatch, steps, "docker pull")
+    assert rc == 1 and ran == ["docker image inspect img --format '{{.Id}}'", "docker pull img"], ran
+    assert "the later stage steps were not run" in capsys.readouterr().out
+
+
+def test_engine_stage_reports_a_failed_check_and_goes_on(monkeypatch):
+    # a MISSING check is what the stage steps repair: it must not stop the loop
+    steps = [("spark-1", "docker image inspect img --format '{{.Id}}'"),
+             ("spark-1", "docker pull img"),
+             ("spark-1", "scripts/backends/spark-cluster.sh sync-image img")]
+    rc, ran = _engine_run(monkeypatch, steps, "image inspect")
+    assert rc == 1 and len(ran) == 3, ran
+
+
+def test_engine_stage_never_runs_a_template(monkeypatch, capsys):
+    steps = [("spark-1", "docker image inspect img --format '{{.Id}}'"),
+             ("spark-1", "docker build -t img <the recipe's image/ dir>   # base by digest"),
+             ("spark-1", "scripts/backends/spark-cluster.sh sync-image img")]
+    rc, ran = _engine_run(monkeypatch, steps, None)
+    assert rc == 1 and ran == ["docker image inspect img --format '{{.Id}}'"], ran
+    assert "MANUAL" in capsys.readouterr().out
 
 
 def test_stage_only_rejects_unknown_steps_and_kept_packs(stubs, tmp_path):

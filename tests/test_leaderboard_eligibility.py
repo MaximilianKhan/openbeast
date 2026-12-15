@@ -49,9 +49,14 @@ def test_reasons_cover_every_arm_and_infra_rows():
     (r,) = scoring.ineligibility_reasons(_results("t", suite_selection="v5-fast"))
     assert "v5-fast" in r
     for reason in ("skipped_cache_miss", "server_error", "env_error",
-                   "server_unhealthy", "setup_failed"):
+                   "server_unhealthy", "setup_failed", "validator_timeout"):
         (r,) = scoring.ineligibility_reasons(_results("t", passed=290, reason=reason))
         assert reason in r
+    # A validator timeout that repeated for the key is banked as a plain FAIL
+    # (validator_timeout_repeats, no reason): the model's verdict, eligible.
+    banked = _results("t", passed=290)
+    banked["tasks"][-1]["validator_timeout_repeats"] = 3
+    assert scoring.ineligibility_reasons(banked) == []
     # A plain model FAIL carries no reason and stays eligible.
     assert scoring.ineligibility_reasons(_results("t", passed=250)) == []
 

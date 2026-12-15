@@ -164,7 +164,9 @@ the project's actual core.
 
 ## When to spawn a sub-agent
 
-For genuinely large work, this is a textbook `start_skill_agent` use case:
+For genuinely large work, this is a textbook `start_skill_agent` use case
+(when the tool is in your tool list: the main session has it, a background
+agent does not and reads the passes itself):
 
 ```
 start_skill_agent("long-context-synthesis",

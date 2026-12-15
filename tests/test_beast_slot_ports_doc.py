@@ -39,6 +39,12 @@ def test_8445_row_names_the_unix_socket_mode():
     assert '"unix:$CHAT_SOCKET"' in SRC
 
 
+def test_8446_row_names_the_unix_socket_mode():
+    row = _row(":8446")
+    assert "ARTIFACT_LOGIN_FROM=unix" in row and "ARTIFACT_SOCKET" in row, row
+    assert '"unix:$ARTIFACT_SOCKET"' in SRC
+
+
 def test_8443_row_follows_inference_url():
     row = _row(":8443")
     assert "INFERENCE_URL" in row, row

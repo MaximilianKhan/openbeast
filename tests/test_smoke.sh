@@ -14,6 +14,11 @@
 #   8. MCP tool invocation via MCPO (direct tool call)
 #
 # Usage: ./tests/test_smoke.sh
+#
+# On a rig whose tool server is keyed, step 8 needs the admin key in the
+# environment: OPENBEAST_MCPO_ADMIN_KEY (the server's name for it) or
+# MCPO_ADMIN_KEY (the openbeast.conf name). This script does not read
+# openbeast.conf. Without the key, step 8 is counted as skipped.
 
 set -euo pipefail
 
@@ -173,13 +178,24 @@ fi
 # --- 8. Direct MCPO tool call ---
 echo ""
 echo "8. MCPO direct tool invocation"
-MCPO_RESULT=$(curl -s --max-time 10 "$MCPO_URL/list_files" \
+# The call lists a directory made here with one known file, and passes only
+# on HTTP 200 with that file name in the body: a refusal (401/403 on a keyed
+# server) is not a working tool call, and another file's name cannot decide.
+SMOKE_DIR="$(mktemp -d /tmp/openbeast-smoke.XXXXXX)"
+: > "$SMOKE_DIR/smoke-marker.txt"
+MCPO_KEY="${OPENBEAST_MCPO_ADMIN_KEY:-${MCPO_ADMIN_KEY:-}}"
+MCPO_CODE=$(curl -s --max-time 10 -o "$SMOKE_DIR/.response" -w '%{http_code}' "$MCPO_URL/list_files" \
   -H "Content-Type: application/json" \
-  -d '{"directory": "/tmp", "pattern": "*"}' 2>/dev/null)
-if [[ -n "$MCPO_RESULT" ]] && ! echo "$MCPO_RESULT" | grep -qi "error"; then
+  ${MCPO_KEY:+-H "Authorization: Bearer $MCPO_KEY"} \
+  -d "{\"directory\": \"$SMOKE_DIR\", \"pattern\": \"*.txt\"}" 2>/dev/null) || MCPO_CODE=000
+MCPO_RESULT="$(cat "$SMOKE_DIR/.response" 2>/dev/null || true)"
+rm -rf "$SMOKE_DIR"
+if [[ "$MCPO_CODE" == "200" ]] && echo "$MCPO_RESULT" | grep -q "smoke-marker.txt"; then
   pass "MCPO tool invocation works (list_files)"
+elif [[ "$MCPO_CODE" == "401" || "$MCPO_CODE" == "403" ]]; then
+  skip "tool server is keyed (HTTP $MCPO_CODE): set OPENBEAST_MCPO_ADMIN_KEY"
 else
-  fail "MCPO tool invocation failed"
+  fail "MCPO tool invocation failed (HTTP $MCPO_CODE: ${MCPO_RESULT:0:200})"
 fi
 
 # --- Summary ---

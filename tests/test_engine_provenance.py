@@ -74,7 +74,10 @@ def test_the_live_binary_reports_build_and_commit_if_it_is_present():
     failed where the engine is not built (CI)."""
     info = run_eval.capture_inference_engine_info()
     binary = info.get("binary", "")
-    if not binary or not os.path.exists(binary):
+    # Recorded relative to the repo root (no account name in a results file).
+    assert not os.path.isabs(binary), binary
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if not binary or not os.path.exists(os.path.join(repo, binary)):
         import pytest
         pytest.skip("llama-server not built here")
     assert info.get("build"), f"no build recorded: {info}"

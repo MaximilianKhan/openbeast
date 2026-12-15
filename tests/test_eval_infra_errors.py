@@ -276,6 +276,50 @@ def test_cache_only_infers_rb_era_from_last_live_run(tmp_path):
     assert res["harness"]["rb_component"] == "20480"
 
 
+def test_cache_only_replays_a_remote_declared_budget_run(tmp_path, monkeypatch):
+    """A live remote run (TensorFold / vLLM) has no server.cmdline, and its
+    declared budget also sends thinking explicitly, which is in the key
+    (agent 'ag-think-off' for a declared 0). The replay must find that file
+    and build the same key, or every unit is a skipped_cache_miss."""
+    run_eval, cache = _fresh(tmp_path)
+    monkeypatch.delenv("OPENBEAST_AGENT_THINKING", raising=False)
+    task = run_eval.load_tasks(None)[0]
+    agent = run_eval.agent_switches({"OPENBEAST_AGENT_THINKING": "off"})[0]
+    key = cache.cache_key(task, "m", max_iter=3, rb="0", agent=agent)
+    cache.cache_put(key, {"id": task["id"], "passed": True, "elapsed_seconds": 2.0,
+                          "tokens_completion": 9})
+    results = tmp_path / "results"
+    results.mkdir(exist_ok=True)
+    (results / "eval-m-20261116-000000.json").write_text(json.dumps({
+        "model_slug": "m",
+        "server": {"source": "/v1/models", "reasoning_budget": "0",
+                   "reasoning_budget_source": "declared"}}))
+    assert run_eval._last_live_results("m")[0] == "eval-m-20261116-000000.json"
+    assert run_eval._cache_only_rb("m", None)[0] == "0"
+    for explicit in (None, "0"):          # benchmark_all passes the entry's budget
+        res = run_eval.run_eval(model_name="m", cache_only=True, reasoning_budget=explicit)
+        row = res["tasks"][0]
+        assert row.get("from_cache") is True and row["passed"] is True
+        assert res["harness"]["rb_component"] == "0"
+        assert res["harness"]["agent_component"] == agent
+    # a requested value still wins over the derived one
+    monkeypatch.setenv("OPENBEAST_AGENT_THINKING", "on")
+    res = run_eval.run_eval(model_name="m", cache_only=True)
+    assert res["tasks"][0]["reason"] == "skipped_cache_miss"
+
+
+def test_cache_only_local_run_derives_no_thinking_switch(tmp_path, monkeypatch):
+    # A local llama-server run never derived the switch: nor does its replay,
+    # explicit budget or not.
+    run_eval, cache = _fresh(tmp_path)
+    monkeypatch.delenv("OPENBEAST_AGENT_THINKING", raising=False)
+    _bank_rb20480(run_eval, cache, tmp_path)
+    assert run_eval._cache_only_declared_rb("m", "20480") == ""
+    res = run_eval.run_eval(model_name="m", cache_only=True, reasoning_budget="20480")
+    assert res["tasks"][0].get("from_cache") is True
+    assert "agent_component" not in res["harness"]
+
+
 def test_cache_only_explicit_rb_wins(tmp_path):
     run_eval, cache = _fresh(tmp_path)
     _bank_rb20480(run_eval, cache, tmp_path)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Unit tests for evals/scoring.py — suite-version tagging, null-GPU
-robustness, and the (host_id, model_slug) dedup key (pins the CRIT-2 fix:
-a cache-only result file may store an explicit null gpu).
+robustness, and the (host_id, model_slug, suite_version) dedup key (pins the
+CRIT-2 fix: a cache-only result file may store an explicit null gpu).
 
 Run: python -m pytest tests/test_scoring.py -v
   or: python3 tests/test_scoring.py
@@ -79,22 +79,47 @@ class TestScoreRun(unittest.TestCase):
 class TestDedupKey(unittest.TestCase):
     def test_host_id_plus_slug(self):
         entry = {"gpu": {"host_id": "beast-1"}, "model_slug": "qwen-27b"}
-        self.assertEqual(entry_dedup_key(entry), ("beast-1", "qwen-27b"))
+        self.assertEqual(entry_dedup_key(entry), ("beast-1", "qwen-27b", "unknown"))
 
     def test_legacy_gpu_name_fallback(self):
         entry = {"gpu": {"name": "RTX 5090"}, "model_slug": "qwen-27b"}
-        self.assertEqual(entry_dedup_key(entry), ("RTX 5090", "qwen-27b"))
+        self.assertEqual(entry_dedup_key(entry), ("RTX 5090", "qwen-27b", "unknown"))
 
     def test_null_gpu_does_not_crash(self):
         # The CRIT-2 fix: an explicit null gpu must resolve, not AttributeError.
         entry = {"gpu": None, "model_slug": "qwen-27b"}
-        self.assertEqual(entry_dedup_key(entry), ("unknown-host", "qwen-27b"))
+        self.assertEqual(entry_dedup_key(entry), ("unknown-host", "qwen-27b", "unknown"))
         self.assertEqual(entry_host_id({}), "unknown-host")
 
     def test_same_model_different_hosts_coexist(self):
         a = {"gpu": {"host_id": "h1"}, "model_slug": "m"}
         b = {"gpu": {"host_id": "h2"}, "model_slug": "m"}
         self.assertNotEqual(entry_dedup_key(a), entry_dedup_key(b))
+
+    def test_same_model_different_suites_coexist(self):
+        # A v5 row must not replace the same model's frozen v4 row (review
+        # 2026-12-14): the suite version is part of the key.
+        a = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v4"}
+        b = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v5"}
+        self.assertEqual(entry_dedup_key(a), ("h1", "m", "v4"))
+        self.assertNotEqual(entry_dedup_key(a), entry_dedup_key(b))
+
+    def test_update_keeps_the_same_models_row_on_another_suite(self):
+        import tempfile
+        from scoring import update_leaderboard
+        v4 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v4",
+              "capability": 98.7, "tasks_total": SUITE_EXPECTED_UNITS["v4"]}
+        v5 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v5",
+              "capability": 47.7, "tasks_total": SUITE_EXPECTED_UNITS["v5"]}
+        with tempfile.TemporaryDirectory() as d:
+            lb = os.path.join(d, "leaderboard.json")
+            update_leaderboard(v4, path=lb)
+            entries = update_leaderboard(v5, path=lb)
+            self.assertEqual(sorted(e["suite_version"] for e in entries), ["v4", "v5"])
+            # the same suite still replaces
+            entries = update_leaderboard(dict(v5, capability=50.0), path=lb)
+            self.assertEqual(sorted((e["suite_version"], e["capability"]) for e in entries),
+                             [("v4", 98.7), ("v5", 50.0)])
 
 
 class TestSolveBreadth(unittest.TestCase):
@@ -181,6 +206,18 @@ class TestV5Scoring(unittest.TestCase):
         self.assertEqual((noisy["probe_units"], noisy["budget_skipped"]), (1, 1))
         # a budget-skipped run is partial: never seated
         self.assertTrue(any("budget-skipped" in r for r in noisy["ineligible_reasons"]))
+
+    def test_not_in_arm_rows_are_not_scored_as_fails(self):
+        # An arm file carries a not_in_arm row for every unit the arm did not
+        # measure: never a failure, counted apart from budget skips.
+        tasks = self._multi("b", 6, 6)
+        out = {"id": "z", "difficulty": "hard", "passed": False, "reason": "not_in_arm"}
+        clean = score_run({"suite_version": "v5", "tasks": tasks})
+        arm = score_run({"suite_version": "v5", "tasks": tasks + [out]})
+        for k in ("capability", "problem_solving", "language_breadth", "tasks_total"):
+            self.assertEqual(clean[k], arm[k], k)
+        self.assertEqual((arm["budget_skipped"], arm["not_in_arm"]), (0, 1))
+        self.assertFalse(any("budget-skipped" in r for r in arm["ineligible_reasons"]))
 
     def test_no_imputation_for_v5_or_any_arm(self):
         self.assertTrue(imputation_allowed("v4"))

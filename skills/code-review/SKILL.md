@@ -114,8 +114,10 @@ Do:
 
 ## When to spawn a sub-agent for review
 
-If the diff is large (>500 lines or >5 files), consider spawning specialized
-sub-agents in parallel:
+If the diff is large (>500 lines or >5 files) and `start_skill_agent` is in
+your tool list (the main session has it; a background agent does not, so do
+the passes yourself, in order), consider spawning specialized sub-agents
+(they queue on a single inference slot):
 
 ```
 start_skill_agent("code-review", "review the diff at /tmp/work/changes.patch focusing on Pass 1 (correctness)")

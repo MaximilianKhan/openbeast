@@ -257,6 +257,33 @@ def test_dry_run_echoes_the_exact_argv_and_spawns_nothing(rig, tmp_path):
         "kind": "job", "cmd": "id", "dry_run": True}).status_code == 404
 
 
+def test_agent_session_gets_the_bash_sandbox_workdir_rule(rig, tmp_path, monkeypatch):
+    """With a bash wrapper set, start_agent refuses a workdir that would hand
+    the sandbox $HOME or a protected directory. A beast-chat agent session is
+    a second spawn path and applied none of it (review 2026-12-14)."""
+    home = tmp_path / "home"
+    (home / "proj").mkdir(parents=True)
+    (home / ".config").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+    def plan(kind, workdir):
+        body = {"kind": kind, "workdir": str(workdir), "dry_run": True}
+        body.update({"task": "t"} if kind == "agent" else {"cmd": "id"})
+        return rig.client.post("/api/chat/sessions", headers=rig.local, json=body)
+
+    # no wrapper: the workdir is not a boundary, nothing is refused
+    monkeypatch.delenv("OPENBEAST_BASH_WRAPPER", raising=False)
+    assert plan("agent", home).status_code == 200
+    monkeypatch.setenv("OPENBEAST_BASH_WRAPPER", 'sandlock run -p openbeast -w "$PWD" --')
+    for bad in (home, home / ".config", "/"):
+        r = plan("agent", bad)
+        assert r.status_code == 400, (bad, r.text)
+        assert "bash sandbox" in r.json()["detail"], r.text
+    assert plan("agent", home / "proj").status_code == 200
+    # a job never runs through the wrapper: not checked
+    assert plan("job", home).status_code == 200
+
+
 def test_start_refuses_a_command_changed_since_review(rig, tmp_path):
     """The confirm dialog pins the start: a preset edited on disk between
     Review and Start is refused, not silently run."""

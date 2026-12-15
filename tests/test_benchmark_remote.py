@@ -70,6 +70,26 @@ def test_benchmark_remote_passes_slots_url_and_declared_budget(monkeypatch):
     assert os.environ["OPENBEAST_API_KEY"] == "k-xyz"
 
 
+def test_cache_only_on_a_remote_entry_replays_its_declared_budget(monkeypatch):
+    """--cache-only never talks to the endpoint, but it must look up the era
+    the live path keyed: the entry's declared budget, not the uncapped one."""
+    m = _glm()
+    seen = {}
+    monkeypatch.setattr(B.run_eval, "run_eval", lambda **kw: seen.update(kw) or
+                        {"tasks": [], "summary": {"total": 0}})
+    monkeypatch.setattr(B, "benchmark_remote",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("went live")))
+    B.benchmark_model(m, None, None, cache_only=True, suite="v5")
+    assert seen["cache_only"] is True and seen["reasoning_budget"] == m["reasoning_budget"] == "0"
+    # an explicit --reasoning-budget still wins
+    B.benchmark_model(m, None, None, cache_only=True, suite="v5", reasoning_budget="-1")
+    assert seen["reasoning_budget"] == "-1"
+    # a local entry declares none: the CLI value passes through unchanged
+    local = next(x for x in B.MODELS if not B.is_remote(x))
+    B.benchmark_model(local, None, None, cache_only=True, suite="v5")
+    assert seen["reasoning_budget"] is None
+
+
 def test_benchmark_remote_refuses_without_a_key(monkeypatch):
     m = _glm()
     monkeypatch.delenv(m["api_key_env"], raising=False)
