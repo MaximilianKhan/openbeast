@@ -3,7 +3,7 @@
 **Draft 0.6, 2026-12-14.** Every queued arm has landed. Changelog: 2026-12-14
 (draft 0.6), the last two budget readings, GLM-T2-X2 and Q38U-T2-X2, added to
 the summary, sections 3.1, 4.10, 4.12, 6, 7, 8, 9 and the appendix; the
-shared `/tmp` of the Mac harness host added to section 8. 2026-12-14, row Q4ST-T2-H11 (Qwen4 on the Strata engine) added to
+shared `/tmp` of the Mac harness host added to section 8. 2026-12-15, row Q4ST-T2-S1 (the seed repeat of the Strata row, 50 raw against 47) added to the summary, sections 3.3 and 4.11, the claims table and the appendix. 2026-12-14, row Q4ST-T2-H11 (Qwen4 on the Strata engine) added to
 section 4.11, the claims table and the appendix. 2026-12-13, an adversarial number audit against
 the board files corrected 23 figures and lowered four claim grades. Every
 number here comes from `evals/boards/v5/board.json` or from the ledger in
@@ -39,9 +39,11 @@ Five findings carry the study.
 3. **Readings of one setup span up to 4 units on the slow platform.**
    DeepSeek's T2 has read 65, 61, 63 and 62, across a harness version and a
    system update. Hy4's T2 has read 60 and 55 across a harness version, and
-   60 again at four times the wall. The three seed repeats inside one
-   harness version differ by 2, 2 and at least 3 units (the Qwen4 seed row
-   has 6 units lost to `server_error` and counted as fails). A single run cannot establish
+   60 again at four times the wall. The four seed repeats inside one
+   harness version differ by 2, 2, 3 and at least 3 units (the Qwen4
+   Mix-33G seed row has 6 units lost to `server_error` and counted as
+   fails); the fourth, Qwen4 on the Strata engine, moved 17 units for a net
+   of 3. A single run cannot establish
    an effect smaller than that, and most harness effects are smaller than
    that. Much of what looked like
    signal early in the campaign was this spread.
@@ -199,6 +201,7 @@ Same-setup repeats on the board:
 | Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | at least 3 | seed, harness 11; the seed row (57) has 6 units lost to `server_error` and counted as fails, so 57 is a lower bound |
 | Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
 | Qwen3.8 T2 | 54, 52 (raw) | 2 | harness 11 |
+| Qwen4 Strata T2 | 47, 50 (raw) | 3 (17 units changed sides) | seed |
 | Inkling Derisked T2 | 49, 51 | 2 | seed |
 | Inkling stock T2 | 53, 52 | 1 | harness 11 |
 | Inkling SC117 T2 | 51, 51 | 0 (1 swapped each way) | harness 11 |
@@ -579,7 +582,7 @@ difference is the weights.
 |---|---|---|
 | Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
 | Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54; 55, 55; 54; 53 |
-| Qwen4-35B-A3B on another engine (raw count) | SC117 Strata Balanced pack on the Strata engine | 47 |
+| Qwen4-35B-A3B on another engine (raw counts) | SC117 Strata Balanced pack on the Strata engine | 47, 50 (seed repeat) |
 
 The harness 9 Qwen4 rows (Mix-33G, its seed repeat, SC117 Q5, stock Q5 and
 Q8) carry 0, 6, 1, 2 and 2 unrecovered `server_error` units, counted as
@@ -603,6 +606,15 @@ fails). The report is
 [V5_QWEN4_STRATA_RTX5090-2026-12-14](V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
 A row is a model, its weights, its engine and its harness; a comparison
 across engines is not covered by the margin above.
+
+The seed repeat (Q4ST-T2-S1, 2026-12-15) reads 50 raw: 3 below the lowest
+GGUF reading, where the first run was 6 below, with 10 units gained and 7
+lost against it. Both Strata readings are below all seven GGUF readings
+(mean 48.5 against 54.6), and the paired sign tests against each GGUF row
+no longer come near 0.05 (p = 0.27 to 0.55). So the direction held on a
+second seed and the size did not. At the unit level the first run was one
+draw: four of its five Strata-only fails passed on the second. The
+reply-cap mechanism repeated (49 capped replies, 35 empty).
 
 ### 4.12 Where budget lands: the task families
 
@@ -722,8 +734,8 @@ single-arm surprises than any model did.
 | More budget converts for fast models | not supported in general; supported once, for Qwen3.8 | four 5090 pairs, +0, +0, +1 and +6 raw; Qwen3.8's is the one whose base run was wall-bound, one run, turns and wall raised together |
 | More turns convert for GLM | not supported | 58 against 59 at twice the turns and eight times the wall, 57 at four times the wall alone; 0 of the 7 turn-limit fails of the wall-only row passed |
 | Abliteration costs coding ability | not separated | inside the spread on two models |
-| A harness comparison across builds of one model is safe across engines | not supported | Qwen4 on Strata reads 47 raw against 53 to 57 on llama.cpp; one seed, four differences at once |
-| One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2 and at least 3; readings across a harness version by up to 5 |
+| A harness comparison across builds of one model is safe across engines | not supported | Qwen4 on Strata reads 47 and 50 raw on two seeds against 53 to 57 on llama.cpp; the second reading is inside the 4-unit margin of the lowest GGUF reading; four differences at once |
+| One reading of an arm is good to about one unit | rejected | seed repeats inside one harness version differ by 2, 2, 3 and at least 3 (the 3 with 17 units changing sides); readings across a harness version by up to 5 |
 
 ## 7. The harness, by model class
 
@@ -904,6 +916,7 @@ before. A dash means the run recorded no usable figure.
 | Q4Q5S-T2 | Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock) | 54/71 | 54 | 78.8 | 75.4 | 89.2 | 47,004,991 | 2,813,910 | 278.2 | arm |
 | Q4Q8-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF) | 52/71 | 53 | 75.8 | 72.3 | 86.2 | 46,568,186 | 2,916,875 | 493.2 | arm |
 | Q4ST-T2-H11 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 44/71 | 47 | 68.3 | 69.2 | 65.6 | 67,461,405 | 2,961,103 | 313.1 | arm |
+| Q4ST-T2-S1 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 47/71 | 50 | 73.5 | 78.5 | 58.7 | 61,768,608 | 2,721,680 | 296.7 | repeat of Q4ST-T2-H11 |
 | GLM-T2-X2 | GLM-5.3-Flash | 57/71 | 58 | 78.2 | 75.4 | 86.7 | 123,188,153 | 3,583,787 | 2897.6 | budget reading of GLM-T2-H11 |
 | Q38U-T2-X2 | Qwen3.8 27B Uncensored MTP | 55/71 | 58 | 83.4 | 82.3 | 86.8 | 161,829,687 | 7,342,679 | 998.1 | budget reading of Q38U-T2-H11 |
 
