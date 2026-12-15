@@ -17,6 +17,23 @@
 #     on a terminal's PATH).
 #
 # It never runs the program through a shell: argv is exec'd as given.
+#
+# beast-den M4 (agents/den_spark.py, DEN_SCOPES): agents/den.py may pass
+# DEN_EXEC_* variables for this terminal. They are read here and unset before
+# the program starts:
+#   DEN_EXEC_OOM=1000      written to /proc/self/oom_score_adj (Linux): the
+#                          kernel's OOM killer picks this terminal before any
+#                          model rank. An unprivileged process may raise its
+#                          own score, and every child inherits it.
+#   DEN_EXEC_SCOPE=systemd the program runs in its own systemd --user scope,
+#                          beast-den-<tid>.scope in DEN_EXEC_SLICE, with
+#                          MemoryMax=DEN_EXEC_MEM_MAX, MemoryHigh=
+#                          DEN_EXEC_MEM_HIGH (bytes) and no swap, so the
+#                          shedder and a drain reach every process it starts.
+#                          Without systemd-run or a user bus (macOS, a
+#                          container) it runs plainly: the portable fallback
+#                          is the shedder signalling the process tree.
+# With none of them set (the default) nothing here changes.
 # Bash 3.2-compatible.
 
 set -u
@@ -35,6 +52,12 @@ if [[ $# -lt 1 ]]; then
   exit 64
 fi
 
+_scope="${DEN_EXEC_SCOPE:-}"; _oom="${DEN_EXEC_OOM:-}"; _slice="${DEN_EXEC_SLICE:-beast-den.slice}"
+_mmax="${DEN_EXEC_MEM_MAX:-}"; _mhigh="${DEN_EXEC_MEM_HIGH:-}"
+_oom_path="${DEN_EXEC_OOM_PATH:-/proc/self/oom_score_adj}"
+_sdrun="${DEN_EXEC_SYSTEMD_RUN:-systemd-run}"
+unset DEN_EXEC_SCOPE DEN_EXEC_OOM DEN_EXEC_SLICE DEN_EXEC_MEM_MAX DEN_EXEC_MEM_HIGH \
+  DEN_EXEC_KIND DEN_EXEC_OOM_PATH DEN_EXEC_SYSTEMD_RUN
 unset TMUX TMUX_PANE
 for _v in $(compgen -e); do
   case "$_v" in
@@ -61,4 +84,18 @@ export PATH="${_new:-/usr/bin:/bin}"
 unset _p _new _old_ifs _self_dir
 
 export OPENBEAST_DEN_TERMINAL="$tid"
+
+if [[ "$_oom" =~ ^[0-9]{1,4}$ && -e "$_oom_path" ]]; then
+  # Never fatal: a kernel without it, or a sandbox that refuses, still runs.
+  { printf '%s\n' "$_oom" > "$_oom_path"; } 2>/dev/null || true
+fi
+if [[ "$_scope" == systemd ]] && command -v "$_sdrun" >/dev/null 2>&1 \
+   && [[ "$_slice" =~ ^[a-z0-9-]+\.slice$ ]] \
+   && "$_sdrun" --user --scope --quiet --collect -- true >/dev/null 2>&1; then
+  _props=(-p MemorySwapMax=0)
+  [[ "$_mmax" =~ ^[0-9]+$ ]] && _props+=(-p "MemoryMax=$_mmax")
+  [[ "$_mhigh" =~ ^[0-9]+$ ]] && _props+=(-p "MemoryHigh=$_mhigh")
+  exec "$_sdrun" --user --scope --quiet --collect --unit="beast-den-$tid" \
+    --slice="$_slice" "${_props[@]}" -- "$@"
+fi
 exec "$@"

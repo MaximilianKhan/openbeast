@@ -703,9 +703,17 @@ class DenApi:
             self._thread = threading.Thread(target=self._run, name="den-pump",
                                             daemon=True)
             self._thread.start()
+        # beast-den M4: the memory shedder rides beside the pump (off unless
+        # DEN_SHED / DEN_SPARK; agents/den_spark.py).
+        with contextlib.suppress(Exception):
+            import den_spark
+            den_spark.attach_shedder(self)
 
     def stop(self) -> None:
         self._stop.set()
+        with contextlib.suppress(Exception):
+            import den_spark
+            den_spark.detach_shedder(self)
         t = self._thread
         if t is not None:
             t.join(timeout=5)

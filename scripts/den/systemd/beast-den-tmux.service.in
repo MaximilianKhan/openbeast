@@ -1,0 +1,25 @@
+# beast-den: the den's tmux server in a unit of its own (DEN_SERVER_UNIT).
+# Rendered by `scripts/den-spark.sh units` (agents/den_spark.py); docs/BEAST_DEN.md §15.
+#
+# It has NO [Install] section, so it can never be enabled and never starts at
+# boot, and Restart=no, so a crashed server is never respawned: the den marks
+# its terminals `lost` and pushes once. The server normally starts on demand
+# with the first terminal (as the scope beast-den-tmux.scope); this unit is the
+# same thing started by hand: systemctl --user start beast-den-tmux.
+# Stopping it ends every den terminal: that is what stopping it means.
+[Unit]
+Description=beast-den tmux server (persistent terminals; never respawned)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Slice=beast-den.slice
+# The boot gate: uptime, the stack ready, the memory gate (den_spark.boot_refusal).
+ExecStartPre=@PY@ @REPO@/agents/den_spark.py boot-gate
+ExecStart=@PY@ @REPO@/agents/den_spark.py server-start
+Restart=no
+KillMode=control-group
+TimeoutStopSec=15
+# The terminals carry oom_score_adj 1000; the server itself goes after them
+# and before anything at 0 (the model's ranks).
+OOMScoreAdjust=800
