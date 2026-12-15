@@ -7,10 +7,11 @@
 # device its OWN bearer key, so a lost device is one `revoke` away from silence
 # and every other device keeps working.
 #
-#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--max-inflight N] [--scope S] [--login L] [--expires DAYS]
+#   ./scripts/clients.sh enroll <id> [--label "text"] [--slot N] [--rate N] [--max-inflight N] [--scope S] [--login L] [--expires DAYS] [--class C]
 #   ./scripts/clients.sh list [--json]
 #   ./scripts/clients.sh show <id> [--json]
 #   ./scripts/clients.sh scope <id> add|remove <name> [--expires DAYS|never]
+#   ./scripts/clients.sh class <id> laptop|phone|server|none   # the den defaults below
 #   ./scripts/clients.sh max-tokens <id> N|0|default   # this device's default max_tokens
 #   ./scripts/clients.sh max-inflight <id> N|default    # this device's concurrent generations
 #   ./scripts/clients.sh revoke <id>
@@ -67,9 +68,22 @@
 # Only the scopes beast-chat checks can carry one: beast-gate and
 # beast-artifact would ignore it, so they are refused rather than misled.
 #
+# --class C (enroll/rotate) or `class <id> C` gives the recommended den grant
+# for a kind of device and keeps its limit on every later change
+# (docs/TAILNET_POLICY.md §3):
+#   laptop (macbook)  den
+#   phone             den, which always expires: 90 days unless --expires is
+#                     shorter; `never` or a longer --expires is refused, and
+#                     a later `scope add den` keeps the 90-day ceiling
+#   server (mini)     den-read only; `den` is refused for this device
+# The class is stored as `device_class`; `class <id> none` clears it. Other
+# scopes (chat, artifact) are unaffected. A class only adds its grant; it
+# never removes one.
+#
 # Inside a beast-den terminal (OPENBEAST_DEN_TERMINAL is set) every command
 # that prints key material or widens a grant refuses: enroll, rotate, show,
-# scope, unrevoke, max-tokens, max-inflight and remove. list and revoke still work.
+# scope, class, unrevoke, max-tokens, max-inflight and remove. list and revoke
+# still work.
 #
 # max_tokens_default: the max_tokens beast-gate gives this device's chat and
 # completions requests that set neither max_tokens nor max_completion_tokens.
@@ -204,6 +218,25 @@ _valid_expires() {
   [[ "$1" =~ $re ]] && (( 10#$1 <= 3650 ))
 }
 _expirable() { case "$1" in chat|den|den-read) return 0 ;; *) return 1 ;; esac; }
+
+# --class: the recommended den grant per kind of device (D6). The registry's
+# Python half (CLASS_GRANTS, enforce_class) owns the rules; this only names
+# them. macbook and mini are accepted as the everyday words for two classes.
+_class_norm() {
+  case "$1" in
+    laptop|macbook) echo laptop ;;
+    phone)          echo phone ;;
+    server|mini)    echo server ;;
+    *)              return 1 ;;
+  esac
+}
+_class_says() {
+  case "$1" in
+    laptop) echo "den: start, type into and end terminals" ;;
+    phone)  echo "den, expiring in 90 days at most; renew with: scope <id> add den --expires 90" ;;
+    server) echo "den-read only: read terminals, never type; den is refused for this device" ;;
+  esac
+}
 
 # A beast-den terminal is a shell the operator reaches from a phone. Nothing
 # run inside one may print a key or widen a grant (docs/BEAST_DEN.md, gate 7).
@@ -412,6 +445,53 @@ def set_expiries(dev, table):
     else:
         dev.pop("scope_expires", None)
 
+# Device classes (docs/TAILNET_POLICY.md §3; beast-den D6): the recommended
+# den grant per kind of device, and the limit that comes with it. Stored as
+# `device_class` and enforced on every later enroll, rotate, scope or class.
+CLASS_GRANTS = {"laptop": ("den",), "phone": ("den",), "server": ("den-read",)}
+PHONE_MAX_DAYS = 90
+
+def _parse_utc(raw):
+    try:
+        return datetime.datetime.strptime(str(raw), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+
+def add_class_grants(dev, cls):
+    have = scopes_of(dev)
+    for name in CLASS_GRANTS.get(cls, ()):
+        if name not in have:
+            have.append(name)
+    dev["scopes"] = have
+
+def enforce_class(dev, table, days):
+    """The class's limits, on the device's state AFTER this command.
+    server: never `den` (a write key on the internet-facing host).
+    phone: `den` always expires, at most PHONE_MAX_DAYS from now; a missing
+    or longer expiry is brought down to that, `never` and a longer
+    --expires are refused."""
+    cls = dev.get("device_class")
+    have = scopes_of(dev)
+    if cls == "server" and "den" in have:
+        die("'%s' is a server-class device: it gets den-read, never den (a den write\n"
+            "       key on an always-on host is a shell for whoever reaches it).\n"
+            "       Change its class first if you mean it: clients.sh class %s laptop"
+            % (dev.get("id"), dev.get("id")))
+    if cls == "phone" and "den" in have:
+        if days == "never":
+            die("'%s' is a phone: its den grant always expires (%d days at most)."
+                % (dev.get("id"), PHONE_MAX_DAYS))
+        if days and int(days) > PHONE_MAX_DAYS:
+            die("'%s' is a phone: its den grant expires within %d days (asked: %s)."
+                % (dev.get("id"), PHONE_MAX_DAYS, days))
+        limit = (datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+                 + datetime.timedelta(days=PHONE_MAX_DAYS, minutes=5))
+        cur = _parse_utc(table.get("den")) if table.get("den") else None
+        if cur is None or cur > limit:
+            table["den"] = expiry_in(PHONE_MAX_DAYS)
+            sys.stderr.write("'%s' is a phone: its den grant expires at %s (UTC), %d days from now.\n"
+                             % (dev.get("id"), table["den"], PHONE_MAX_DAYS))
+
 def short(val, width):
     val = "-" if val in (None, "") else str(val)
     return val if len(val) <= width else val[: width - 1] + "…"
@@ -436,7 +516,7 @@ def redact(dev):
     return out
 
 # --- commands -----------------------------------------------------------
-if CMD in ("enroll", "scope", "revoke", "unrevoke", "remove", "max-tokens",
+if CMD in ("enroll", "scope", "class", "revoke", "unrevoke", "remove", "max-tokens",
            "max-inflight"):
     _lock_fd = lock()
 
@@ -493,11 +573,16 @@ if CMD == "enroll":
     # same as label/slot/rate.
     if os.environ.get("OB_HAS_SCOPES") == "1":
         dev["scopes"] = parse_scopes(os.environ.get("OB_SCOPES"))
+    cls = os.environ.get("OB_CLASS", "")
+    if cls:
+        dev["device_class"] = cls
+        add_class_grants(dev, cls)
     table = expiries_of(dev)
     days = os.environ.get("OB_EXPIRES", "")
     if days:
-        for name in parse_scopes(os.environ.get("OB_SCOPES")):
+        for name in parse_scopes(os.environ.get("OB_SCOPES")) + list(CLASS_GRANTS.get(cls, ())):
             table[name] = expiry_in(days)
+    enforce_class(dev, table, days)
     set_expiries(dev, table)
     if os.environ.get("OB_HAS_LOGIN") == "1":
         dev["login"] = os.environ.get("OB_LOGIN", "").strip().lower()
@@ -544,7 +629,7 @@ elif CMD == "show":
         sys.exit(0)
     pub = redact(dev)
     prefix = pub.pop("key_sha256_prefix", None)
-    order = ["id", "label", "status", "slot", "rate_limit_per_min",
+    order = ["id", "label", "status", "device_class", "slot", "rate_limit_per_min",
              "max_inflight", "max_tokens_default", "scopes", "enrolled_at", "revoked_at",
              "last_seen"]
     # `scopes` is printed even when the row predates the field. An operator
@@ -556,8 +641,16 @@ elif CMD == "show":
     for k in keys:
         val = pub[k]
         if k == "scopes":
-            val = ", ".join(s + (" (until %s)" % exp[s] if exp.get(s) else "")
-                            for s in scopes_of(dev)) or None
+            _now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            def _tag(s):
+                if not exp.get(s):
+                    return ""
+                when = _parse_utc(exp[s])
+                # beast-chat treats an unparsable expiry as already expired
+                if when is None or when <= _now:
+                    return " (EXPIRED %s)" % exp[s]
+                return " (until %s)" % exp[s]
+            val = ", ".join(s + _tag(s) for s in scopes_of(dev)) or None
         elif k == "scope_expires":
             continue
         print("  %-20s %s" % (k + ":", "-" if val is None else val))
@@ -591,6 +684,8 @@ elif CMD == "scope":
         current = [s for s in current if s != name]
         table.pop(name, None)
     dev["scopes"] = current
+    if action == "add":
+        enforce_class(dev, table, days)
     set_expiries(dev, table)
     save(doc)
     if action == "add" and had:
@@ -606,6 +701,31 @@ elif CMD == "scope":
     print("")
     print("Takes effect on the device's NEXT request — the consumer hot-reloads")
     print("this file, so no restart and no re-enrollment.")
+
+elif CMD == "class":
+    dev_id = os.environ["OB_ID"]
+    cls = os.environ["OB_CLASS"]
+    doc = load()
+    dev = need(doc, dev_id)
+    before = list(scopes_of(dev))
+    if cls == "none":
+        dev.pop("device_class", None)
+    else:
+        dev["device_class"] = cls
+        add_class_grants(dev, cls)
+    table = expiries_of(dev)
+    enforce_class(dev, table, "")
+    set_expiries(dev, table)
+    save(doc)
+    added = [s for s in scopes_of(dev) if s not in before]
+    print("'%s' is now %s.%s Scopes: %s"
+          % (dev_id, ("class " + cls) if cls != "none" else "without a class",
+             (" Granted: %s." % ", ".join(added)) if added else "",
+             ", ".join(scopes_of(dev)) or "(none)"))
+    if table.get("den") and cls == "phone":
+        print("'den' expires at %s (UTC)." % table["den"])
+    print("")
+    print("Takes effect on the device's NEXT request — no restart, no re-enrollment.")
 
 elif CMD == "max-tokens":
     dev_id = os.environ["OB_ID"]
@@ -703,7 +823,7 @@ cmd="${1:-list}"
 if [[ $# -gt 0 ]]; then shift; fi
 
 case "$cmd" in
-  enroll|rotate|show|scope|unrevoke|max-tokens|max-inflight|remove) _refuse_in_den "$cmd" ;;
+  enroll|rotate|show|scope|class|unrevoke|max-tokens|max-inflight|remove) _refuse_in_den "$cmd" ;;
 esac
 
 case "$cmd" in
@@ -716,6 +836,7 @@ case "$cmd" in
     has_label=0; has_slot=0; has_rate=0; has_scopes=0; has_inflight=0
     login=""; has_login=0
     expires=""
+    dev_class=""
     force=0
     # rotate implies --force, but ALSO requires the device to already exist:
     # rotating a mistyped id must fail loudly, not silently enroll a brand-new
@@ -768,13 +889,20 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
         --expires) [[ $# -ge 2 ]] || _die "--expires needs a number of days"
                    expires="$2"; shift 2 ;;
         --expires=*) expires="${1#*=}"; shift ;;
+        --class)   [[ $# -ge 2 ]] || _die "--class needs a value (laptop, phone or server)"
+                   dev_class="$2"; shift 2 ;;
+        --class=*) dev_class="${1#*=}"; shift ;;
         --force)   force=1; shift ;;
         *)         _die "unknown option for $cmd: $1" ;;
       esac
     done
+    if [[ -n "$dev_class" ]]; then
+      dev_class="$(_class_norm "$dev_class")" \
+        || _die "--class takes laptop (or macbook), phone, or server (or mini)"
+    fi
     if [[ -n "$expires" ]]; then
       _valid_expires "$expires" || _die "--expires takes whole days, 1 to 3650 (got: $expires)"
-      [[ $has_scopes -eq 1 ]] || _die "--expires applies to the scopes of this command: add --scope den (or chat, den-read)"
+      [[ $has_scopes -eq 1 || -n "$dev_class" ]] || _die "--expires applies to the scopes of this command: add --scope den (or chat, den-read)"
       _old_ifs="$IFS"; IFS=','
       for _s in $scopes; do
         _expirable "$_s" || { IFS="$_old_ifs"; _die "--expires: scope '$_s' cannot carry an expiry (only chat, den and den-read: beast-chat checks them; other consumers would ignore it)"; }
@@ -799,7 +927,7 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
               OB_HAS_LABEL="$has_label" OB_HAS_SLOT="$has_slot" OB_HAS_RATE="$has_rate" \
               OB_HAS_SCOPES="$has_scopes" OB_LOGIN="$login" OB_HAS_LOGIN="$has_login" \
               OB_EXPIRES="$expires" OB_INFLIGHT="$inflight" OB_HAS_INFLIGHT="$has_inflight" \
-              _registry_op)"
+              OB_CLASS="$dev_class" _registry_op)"
 
     echo ""
     if [[ "$action" == "rotated" ]]; then
@@ -810,6 +938,9 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     fi
     if [[ -n "$scopes" ]]; then
       echo "Scopes: $scopes"
+    fi
+    if [[ -n "$dev_class" ]]; then
+      echo "Class: $dev_class ($(_class_says "$dev_class"))"
     fi
     if [[ -n "$expires" ]]; then
       echo "Those scopes expire in $expires day(s) (see: ./scripts/clients.sh show $dev_id)."
@@ -892,6 +1023,19 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
     OB_CMD=scope OB_ID="$dev_id" OB_ACTION="$action" OB_SCOPE="$scope_name" \
       OB_EXPIRES="$expires" _registry_op
+    ;;
+
+  class)
+    dev_id="${1:-}"
+    cls="${2:-}"
+    [[ -n "$dev_id" && -n "$cls" ]] || _die "usage: clients.sh class <id> laptop|phone|server|none"
+    shift 2
+    [[ $# -eq 0 ]] || _die "unknown option for class: $1"
+    if [[ "$cls" != none ]]; then
+      cls="$(_class_norm "$cls")" || _die "class takes laptop (or macbook), phone, server (or mini), or none"
+    fi
+    if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
+    OB_CMD=class OB_ID="$dev_id" OB_CLASS="$cls" _registry_op
     ;;
 
   max-tokens)

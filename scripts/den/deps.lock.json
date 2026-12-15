@@ -1,0 +1,45 @@
+{
+  "about": "beast-den's host software, pinned for the offline install (scripts/den/install-deps.sh, docs/BEAST_DEN_DEPS.md). Every tarball is checked against the sha256 here BEFORE anything is extracted, and, when the source is an ark drive, against the drive's ark.lock too: the two must agree. The tmux, libevent and xterm pins are the ark catalog's (agents/ark/catalog.toml); the ncurses pin is Homebrew's, which the catalog names as the cross-check for its trust-on-first-use entry. tests/test_den_install_deps.py keeps this file, the catalog and agents/chat_ui/vendor/xterm/VENDOR.lock in step.",
+  "packages": [
+    {
+      "name": "libevent",
+      "version": "2.1.13",
+      "file": "libevent-2.1.13-stable.tar.gz",
+      "sha256": "f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c",
+      "topdir": "libevent-2.1.13-stable",
+      "pin_source": "ark catalog (GitHub release-asset digest)"
+    },
+    {
+      "name": "ncurses",
+      "version": "6.6",
+      "file": "ncurses-6.6.tar.gz",
+      "sha256": "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11",
+      "topdir": "ncurses-6.6",
+      "pin_source": "Homebrew's formula pin, the ark catalog's named cross-check (GNU publishes a gpg .sig only)"
+    },
+    {
+      "name": "tmux",
+      "version": "3.8",
+      "file": "tmux-3.8.tar.gz",
+      "sha256": "e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e",
+      "topdir": "tmux-3.8",
+      "pin_source": "ark catalog (GitHub release-asset digest)"
+    },
+    {
+      "name": "xterm-js",
+      "version": "6.0.0",
+      "file": "xterm-6.0.0.tgz",
+      "sha256": "908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6",
+      "vendor": "@xterm/xterm",
+      "pin_source": "ark catalog and VENDOR.lock (npm dist.integrity checked at vendoring)"
+    },
+    {
+      "name": "xterm-addon-fit",
+      "version": "0.11.0",
+      "file": "addon-fit-0.11.0.tgz",
+      "sha256": "26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0",
+      "vendor": "@xterm/addon-fit",
+      "pin_source": "ark catalog and VENDOR.lock (npm dist.integrity checked at vendoring)"
+    }
+  ]
+}

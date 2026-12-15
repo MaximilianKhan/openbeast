@@ -1,0 +1,144 @@
+// OpenBeast tailnet policy — TEMPLATE (docs/TAILNET_POLICY.md).
+//
+// Paste into the Tailscale admin console (Access controls) after replacing
+// every placeholder: owner@example.com, example.ts.net. Nothing here is a
+// real name. Check your edited copy OFFLINE before pasting it:
+//
+//   python3 scripts/tailnet/policy-check.py my-policy.hujson
+//
+// The shape:
+//   - Default deny. Only the rules below let anything through.
+//   - The servers are TAGGED: tag:openbeast-rig (the 5090), tag:openbeast-spark
+//     (spark-1 and spark-2), tag:openbeast-client (a headless client such as
+//     an always-on Mac mini). A tagged device has no user, so it is never
+//     "one of the owner's devices" by accident.
+//   - Only the owner's own devices (group:openbeast-owner) reach the servers,
+//     on the ports each service really uses.
+//   - Phones never reach :22: ssh needs posture:openbeast-computer (macOS or
+//     Linux), which no iOS or Android device has.
+//   - Nobody else: no "*" source, no autogroup:shared (users of another
+//     tailnet a device was shared with), no second tailnet user.
+//   - Funnel is off: no nodeAttrs grants the "funnel" attribute.
+//   - Tailscale SSH is off on the Sparks: the "ssh" section names no Spark.
+//     (With `tailscale up --ssh` a node hands :22 to Tailscale SSH, which then
+//     refuses every login no rule allows; plain sshd keeps the key login.)
+//
+// Ports (tailscale serve, all tailnet-only, never Funnel):
+//   :443  Open WebUI          :8443 beast-gate (inference, per-device keys)
+//   :8444 /api/slot           :8445 beast-chat (+ beast-den routes)
+//   :8446 beast-artifact      :8447 push (ntfy) or the status dashboard
+//   :8448 beast-diffusion (rig, opt-in)
+//   :8889 SearXNG (client mode)
+//   :22   sshd (computers only; the den's ssh attach and break-glass)
+// Loopback-only ports (:3000-:3005, :8000, :8080, :8090, :8888) are never
+// on the tailnet and appear nowhere below.
+{
+  "groups": {
+    // The owner's tailnet login. Every personal device signed in as this
+    // user (MacBook, phone) is one of "the owner's devices".
+    "group:openbeast-owner": ["owner@example.com"],
+  },
+
+  "tagOwners": {
+    // Only the owner may put these tags on a device. Never autogroup:member:
+    // anyone who can tag a node tag:openbeast-spark receives Spark traffic.
+    "tag:openbeast-rig":    ["group:openbeast-owner"],
+    "tag:openbeast-spark":  ["group:openbeast-owner"],
+    "tag:openbeast-client": ["group:openbeast-owner"],
+  },
+
+  "postures": {
+    // Computers: what may ssh. iOS and Android are not in the list, so a
+    // phone never matches, whoever is signed in on it.
+    "posture:openbeast-computer": ["node:os IN ['macos', 'linux']"],
+  },
+
+  "grants": [
+    // The owner's devices (computers and phones) → the published services.
+    // Device keys and scopes (scripts/clients.sh) still gate every write;
+    // this rule only decides who may open a connection at all.
+    {
+      "src": ["group:openbeast-owner"],
+      "dst": ["tag:openbeast-rig", "tag:openbeast-spark"],
+      "ip":  ["tcp:443", "tcp:8443", "tcp:8444", "tcp:8445", "tcp:8446", "tcp:8447"],
+    },
+    // The owner's computers only → SearXNG (client mode) and the rig's
+    // diffusion page.
+    {
+      "src": ["group:openbeast-owner"],
+      "srcPosture": ["posture:openbeast-computer"],
+      "dst": ["tag:openbeast-rig", "tag:openbeast-spark"],
+      "ip":  ["tcp:8889"],
+    },
+    {
+      "src": ["group:openbeast-owner"],
+      "srcPosture": ["posture:openbeast-computer"],
+      "dst": ["tag:openbeast-rig"],
+      "ip":  ["tcp:8448"],
+    },
+    // The owner's computers only → ssh. Phones are denied :22 by posture.
+    {
+      "src": ["group:openbeast-owner"],
+      "srcPosture": ["posture:openbeast-computer"],
+      "dst": ["tag:openbeast-rig", "tag:openbeast-spark"],
+      "ip":  ["tcp:22"],
+    },
+    // The headless client (Mac mini): reading only. It lists sessions and
+    // reads den screens with a den-read key; it never gets inference (:8443)
+    // or ssh. It is the internet-facing host, so it gets the least.
+    {
+      "src": ["tag:openbeast-client"],
+      "dst": ["tag:openbeast-rig", "tag:openbeast-spark"],
+      "ip":  ["tcp:8444", "tcp:8445", "tcp:8447"],
+    },
+    // Machine to machine.
+    //   spark ↔ spark :22   the head starts rank 1 on the worker (the cable
+    //                        is the normal path; this is the tailnet fallback)
+    //   spark → rig  :22    rig_pull (restrict its key: docs/TODO.md)
+    //   rig   → spark :8443 the rig's beast-chat running T2 against spark-1's
+    //                        gate (D9), with its own den-rig device key
+    {
+      "src": ["tag:openbeast-spark"],
+      "dst": ["tag:openbeast-spark", "tag:openbeast-rig"],
+      "ip":  ["tcp:22"],
+    },
+    {
+      "src": ["tag:openbeast-rig"],
+      "dst": ["tag:openbeast-spark"],
+      "ip":  ["tcp:8443"],
+    },
+  ],
+
+  // Tailscale SSH: nothing for the Sparks or the rig. Leave this empty, and
+  // do not run `tailscale up --ssh` on them (scripts/tailnet/policy-check.py
+  // fails a rule that names them).
+  "ssh": [],
+
+  // Funnel stays off: no "funnel" attribute anywhere.
+  "nodeAttrs": [],
+
+  // The console runs these on every save and refuses a policy that fails one.
+  "tests": [
+    {
+      "src": "owner@example.com",
+      "srcPostureAttrs": {"node:os": "macos"},
+      "accept": ["tag:openbeast-spark:22", "tag:openbeast-spark:8445", "tag:openbeast-rig:8443"],
+      "deny":   ["tag:openbeast-spark:8000", "tag:openbeast-spark:3001", "tag:openbeast-rig:8080"],
+    },
+    {
+      "src": "owner@example.com",
+      "srcPostureAttrs": {"node:os": "ios"},
+      "accept": ["tag:openbeast-spark:8445", "tag:openbeast-spark:443"],
+      "deny":   ["tag:openbeast-spark:22", "tag:openbeast-rig:22"],
+    },
+    {
+      "src": "tag:openbeast-client",
+      "accept": ["tag:openbeast-spark:8445"],
+      "deny":   ["tag:openbeast-spark:22", "tag:openbeast-spark:8443", "tag:openbeast-rig:8443"],
+    },
+    {
+      "src": "guest@example.net",
+      "deny":   ["tag:openbeast-spark:22", "tag:openbeast-spark:8445", "tag:openbeast-rig:8443"],
+    },
+  ],
+}

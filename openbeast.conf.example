@@ -1076,6 +1076,14 @@
 # /opt/beast-den/current, what setup-isolated.sh writes). Env: $OPENBEAST_DEN_S_PREFIX.
 #DEN_S_PREFIX=/opt/beast-den/current
 
+# A copy of your tailnet policy (HuJSON, as the Tailscale admin console shows
+# it) for doctor to check OFFLINE against OpenBeast's rules: tags, the
+# owner's devices only, phones denied :22, Funnel off, no Tailscale SSH on
+# the Sparks (docs/TAILNET_POLICY.md). Read only; nothing is sent anywhere.
+# Empty (the default) = no check. Start from scripts/tailnet/policy.example.hujson.
+# Env: $OPENBEAST_TAILNET_POLICY_FILE.
+#TAILNET_POLICY_FILE=/home/you/.config/openbeast/tailnet-policy.hujson
+
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------
