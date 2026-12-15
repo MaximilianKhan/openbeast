@@ -1439,4 +1439,9 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    # den_spark, den_isolated, den_herdr and den_opencode `import den`: make
+    # that this module, not a second copy, so their DenError is the one
+    # main() catches (a refused spawn is a message and exit 1, never a
+    # traceback) and their holders subclass these classes.
+    sys.modules.setdefault("den", sys.modules[__name__])
     sys.exit(main())

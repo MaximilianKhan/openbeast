@@ -674,6 +674,7 @@ def test_cli_on_with_real_tmux(clean):
     r = subprocess.run(["bash", den_sh, "new", "shell", "--cwd", str(work)], env=env,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 1 and "not enough memory" in r.stderr
+    assert "Traceback" not in r.stderr
     assert _cli(["gate"], env).returncode == 1
     env["OPENBEAST_DEN_MEMINFO"] = meminfo(clean / "mi", 9.0)
     assert _cli(["gate", "opencode"], env).stdout.strip() == "ok"
@@ -968,3 +969,20 @@ def test_term_source_kills_a_pre_switch_terminal_through_its_own_holder(tmp_path
     src = ds.TermSource(str(tmp_path))
     src._terms = [{"tid": "d-1700000000-0000000a", "holder": "herdr"}]
     assert src.kill("d-1700000000-0000000a") and used == ["herdr"]
+
+
+# Review 2026-12-15: den.py run as a script raised den_spark's den.DenError,
+# a different class from __main__.DenError: a traceback, not a refusal.
+def test_den_py_cli_refusal_from_m4_is_a_message_not_a_traceback(clean):
+    work = clean / "work"
+    work.mkdir()
+    fake_tmux = clean / "tmux"           # -V only: the gate refuses before any server
+    fake_tmux.write_text("#!/bin/sh\necho 'tmux 3.4'\n")
+    fake_tmux.chmod(0o755)
+    env = _env(clean, BEAST_DEN="true", DEN_WORK_ROOTS=str(work),
+               OPENBEAST_DEN_MEMINFO=meminfo(clean / "mi", 1.0),
+               OPENBEAST_DEN_TMUX=str(fake_tmux))
+    r = subprocess.run([sys.executable, os.path.join(REPO, "agents", "den.py"), "new", "shell",
+                        "--cwd", str(work)], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1, r.stderr
+    assert "not enough memory" in r.stderr and "Traceback" not in r.stderr
