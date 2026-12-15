@@ -891,3 +891,32 @@ def test_real_opencode_password_and_no_relay_egress(tmp_path):
             proc.kill()
         stop.set()
         trap.close()
+
+
+# Review 2026-12-15: D8 covers the OpenCode recipes, its proxy and service start.
+def test_eval_lock_refuses_opencode_service_from_the_cli(ocenv, monkeypatch):
+    monkeypatch.setattr(den, "eval_lock_reason", lambda: "arm X")
+    with pytest.raises(den.DenError, match="eval"):
+        den.Den().new("opencode-service", None, cwd=str(ocenv["work"] / "proj"))
+
+
+def test_eval_lock_refuses_service_mode_start(ocenv, monkeypatch, capsys):
+    monkeypatch.setenv("DEN_OPENCODE_MODE", "service")
+    monkeypatch.setattr(oc, "unit_path", lambda: str(ocenv["tmp"] / "unit"))
+    (ocenv["tmp"] / "unit").write_text("x")
+    monkeypatch.setattr(den, "eval_lock_reason", lambda: "arm X")
+    called = []
+    monkeypatch.setattr(oc.subprocess, "call", lambda *a, **k: called.append(a) or 0)
+    assert oc.main(["start"]) == 1
+    assert not called and "eval" in capsys.readouterr().err
+
+
+def test_proxy_refuses_writes_while_an_eval_runs(ocworld, monkeypatch):
+    c, w = ocworld["rig"].client, ocworld
+    monkeypatch.setenv("OPENBEAST_EVAL", "1")
+    url = "/api/den/opencode/api/session"
+    w["fake"].seen.clear()
+    r = c.post(url, headers=hdr(w["den"]), json={"title": "x"})
+    assert r.status_code == 409 and "eval" in r.json()["detail"]
+    assert not [s for s in w["fake"].seen if s[0] == "POST"]
+    assert c.get(url, headers=w["den"]).status_code == 200      # reads still pass

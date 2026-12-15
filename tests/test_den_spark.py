@@ -796,3 +796,21 @@ def test_units_render_and_never_enable(tmp_path, monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+# Review 2026-12-15: one agent-recipe list; OpenCode's recipes are agents.
+def test_opencode_recipes_are_agents_everywhere(monkeypatch):
+    import den_api
+    for r in den.OPENCODE_RECIPES:
+        assert r in den.AGENT_RECIPES and ds.is_agent(r) and r in den_api.AGENT_RECIPES
+    assert ds.AGENT_RECIPES is den.AGENT_RECIPES is den_api.AGENT_RECIPES
+    th = ds.thresholds(2.5)
+    monkeypatch.setenv("DEN_MAX_AGENT_TERMINALS", "1")
+    live = [{"tid": "d-1700000000-0000000a", "recipe": "opencode"}]
+    assert ds.spawn_refusal("opencode-service", live, avail=9, th=th)
+    terms = [{"tid": "d-1700000001-0000000a", "recipe": "shell", "state": "live", "created": "2"},
+             {"tid": "d-1700000000-0000000b", "recipe": "opencode-service", "state": "live",
+              "created": "1"}]
+    assert ds.shed_order(terms, set())[0]["recipe"] == "opencode-service"
+    monkeypatch.setattr(ds, "scopes_enabled", lambda: True)
+    assert ds.exec_env({"recipe": "opencode-attach"})["DEN_EXEC_KIND"] == "agent"

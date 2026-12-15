@@ -177,7 +177,7 @@ def default_holder(ddir: str | None = None) -> "Holder":
 
 
 #: Recipes that run an agent; an eval arm's lock refuses them.
-AGENT_RECIPES = ("opencode", "cli")
+AGENT_RECIPES = ("opencode", "cli") + OPENCODE_RECIPES
 
 
 def eval_lock_reason() -> str | None:

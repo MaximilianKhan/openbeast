@@ -116,7 +116,7 @@ PUSH_MIN_INTERVAL_S = 30.0
 MEMGUARD_FLOOR_GIB = 2.5
 SPAWN_FLOOR_DEFAULT_GIB = MEMGUARD_FLOOR_GIB + 2.0
 #: Recipes that run an agent. Refused while an eval arm runs.
-AGENT_RECIPES = ("opencode", "cli", "opencode-service", "opencode-attach")
+AGENT_RECIPES = den.AGENT_RECIPES        # one list: agents/den.py
 #: Process-env markers of an eval run (the same pair Continue refuses on).
 EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
 AUDIT_MAX_BYTES = 50 * 1024 * 1024

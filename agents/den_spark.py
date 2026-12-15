@@ -116,7 +116,7 @@ STEP_S = 1.0
 RESUME_HOLD_S = 5.0
 #: The tmux view of pane pids is refreshed at most this often by the shedder.
 TERMS_REFRESH_S = 2.0
-AGENT_RECIPES = ("opencode", "cli")
+AGENT_RECIPES = den.AGENT_RECIPES        # one list: agents/den.py
 DRAIN_MODES = ("all", "agents", "off")
 SERVER_UNIT = "beast-den-tmux"
 SLICE = "beast-den.slice"

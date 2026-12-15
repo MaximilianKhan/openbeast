@@ -721,6 +721,16 @@ def mount(app, api) -> "Bridge":
         except HTTPException as e:
             api.audit(principal, label, None, f"http_{e.status_code}")
             raise
+        if tier == "write":
+            # D8: a prompt, shell or command through the proxy runs an agent
+            # turn on the measured host; an eval arm's lock refuses it, the
+            # same as terminal input.
+            import den_api  # noqa: PLC0415
+            lock = await asyncio.to_thread(den_api.eval_interlock, api.run_dir)
+            if lock:
+                api.audit(principal, label, None, "http_409", 0, {"reason": "eval"})
+                raise HTTPException(status_code=409,
+                                    detail=f"OpenCode takes no writes while an eval runs: {lock}")
         body = await request.body()
         if len(body) > BODY_MAX:
             api.audit(principal, label, None, "http_413")
@@ -1136,6 +1146,9 @@ def main(argv=None) -> int:
             if mode() == "service":
                 if not os.path.exists(unit_path()):
                     raise OpenCodeError("no user unit: ./scripts/den.sh opencode unit --install")
+                lock = den.eval_lock_reason()
+                if lock:
+                    raise OpenCodeError(f"the OpenCode service waits while an eval runs: {lock}")
                 ensure_password()
                 return subprocess.call(service_ctl("start"))
             t = den.Den().new("opencode-service", None, cwd=args.cwd, started_by="cli")
