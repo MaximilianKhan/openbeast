@@ -1150,6 +1150,25 @@ except Exception as e:
   fi
 fi
 
+# ── Tailnet policy (TAILNET_POLICY_FILE, or the den on) ─────────────────────
+# docs/TAILNET_POLICY.md. Offline: the policy FILE is checked by
+# scripts/tailnet/policy-check.py, nothing is asked of Tailscale's control
+# plane. With the den on, also whether this node runs Tailscale SSH (read
+# from `tailscale debug prefs`; never changed here).
+source "$SCRIPT_DIR/lib/tailnet_policy.sh" 2>/dev/null || true
+if declare -F ob_tailnet_policy_file >/dev/null; then
+  _tp_file="$(ob_tailnet_policy_file)"
+  if [[ -n "$_tp_file" || "${BEAST_DEN:-false}" == "true" ]]; then
+    section "Tailnet policy"
+    if [[ -n "$_tp_file" ]]; then
+      ob_tailnet_policy_rows "$_tp_file"
+    else
+      info "no TAILNET_POLICY_FILE set — export your tailnet policy and point it here to check it offline (docs/TAILNET_POLICY.md)"
+    fi
+    [[ "${BEAST_DEN:-false}" == "true" ]] && ob_tailnet_runssh_row
+  fi
+fi
+
 # ── Published tailnet surfaces (beast-slot) ─────────────────────────────────
 # Informational: what tailscale serve currently maps, and whether the raw
 # inference endpoint is published without a bearer key. Keyless is the
