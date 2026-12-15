@@ -824,7 +824,10 @@ by sha256.
   room left for the stack, so it is a fallback, not the pick
   ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md), the fit table and the
   fallback order).
-- **Big mode is opt-in**: `./start.sh -d serve-glm53-flash-abl-q2kxl-big.sh`.
+- **Big mode is opt-in**: `./start.sh -d serve-glm53-flash-abl-q2kxl-big.sh`
+  (while `INFERENCE_BACKEND=llama`; with another engine active, `scripts/engine.sh
+  use llama --serve-script serve-glm53-flash-abl-q2kxl-big.sh`, and
+  `scripts/engine.sh use default` to go back).
   - All 94.7 GiB of routed experts sit pinned in host RAM, under the
     profile's own **90% memory scope, rig only**. A 14 GiB VRAM cache serves
     the hot ones.
@@ -844,10 +847,13 @@ are about 204 GB at 3 bpw. On 128 GB that means 1-bit experts with zero
 headroom, or NVMe spill at an estimated ~11 tok/s. The rig's RAM is final
 (Max, 2026-11-15), so it stays on the DGX Spark pair
 ([SPARK_HYDRA.md](SPARK_HYDRA.md)). There, DeepSeek-V4.1-Flash (Mia EXL3)'s
-recommended agent setup is the v5 arm T2 (65/71, board row DS-T2,
-2026-11-19; no later arm has beaten it; the series is complete,
-and UP_8k ties it at 65/71 with a lower SCORE, 2026-11-21): one line in openbeast.conf, `AGENT_PROFILE=deepseek-best`
+shipped agent setup is the v5 arm T2 (65/71, board row DS-T2,
+2026-11-19, the board.json default; UP_8k ties it at 65/71 with a lower
+SCORE, 2026-11-21): one line in openbeast.conf, `AGENT_PROFILE=deepseek-best`
 ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
+The ranked row since 2026-12-11 is T2 with the forced-act turn
+(DS-T2-FA-H11, 64/71 at a higher SCORE); the larger-budget readings
+DS-T2-H11-X2 (66/71) and DS-T2-H11-W8 (65/71) are listed, not ranked.
 
 ## What the opencode picker shows (and what it doesn't)
 
@@ -872,7 +878,10 @@ in the picker with no other change. `tests/test_scripts.sh` asserts every serve
 script sits in exactly one of the two places, **and** that no catalog entry
 lacks a serve script — the second direction is what let deleted models linger.
 
-Currently excluded: Fable-Fusion 711 (×4), Qwopus3.6-27B-v2 (×2), Gemma 4 31B.
+Currently excluded: Fable-Fusion 711 (×4), Qwopus3.6-27B-v2 (×2), Gemma 4 31B,
+and GLM-5.3-Flash big mode (weights not fetched yet). The file also lists
+beast-instinct's two launchers (instinct-scorer, openjev), which are not chat
+models.
 
 **On a client**, the catalog is a copy taken from the rig's checkout. It is
 refreshed by `openbeast-client update`, or on its own with

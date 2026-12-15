@@ -26,7 +26,7 @@ Related: [ENGINES.md](ENGINES.md) (the engine plane: `scripts/engine.sh`),
 
 | Piece | File | Default? | What it is |
 |---|---|---|---|
-| llama.cpp **v1.0.0** pin | `scripts/llama.cpp.ref` (`b1b770d9…`) | yes | The MoE expert cache (`--moe-cache-mib`, `--moe-cache-cpu-share`) and the `glm5-next` architecture. The old pin `d4389a4` (b10865) has neither |
+| llama.cpp pin (**v1.1.1** since 2026-12-13; the expert cache arrived in v1.0.0) | `scripts/llama.cpp.ref` (`1579b025…`) | yes | The MoE expert cache (`--moe-cache-mib`, `--moe-cache-cpu-share`) and the `glm5-next` architecture. The old pin `d4389a4` (b10865) has neither |
 | Flash-Next + cache | `scripts/serve-qwen38-flash-next-unc-iq4xs-moecache.sh` | no | The shelved Qwen3.8-Flash-Next back, with a VRAM expert cache. Daily-class: the normal 75% scope. Measured **76.84 tok/s** |
 | Flash-Next static | `scripts/serve-qwen38-flash-next-unc-iq4xs.sh` | no | The measured 38 tok/s baseline, unchanged except a pinned `--cache-ram 2048` |
 | **Big mode** (GLM) | `scripts/serve-glm53-flash-abl-q2kxl-big.sh` | no, opt-in | GLM-5.3-Flash abliterated UD-Q2_K_XL. Every routed expert sits in pinned host RAM under its **own 90% scope**. Target **20–30 tok/s** |
@@ -35,9 +35,22 @@ Related: [ENGINES.md](ENGINES.md) (the engine plane: `scripts/engine.sh`),
 | Engine gate | `scripts/engine-gate.sh`, `ob_engine_gate_ok` in `scripts/lib/engine.sh` | n/a | Admits a fourth engine only at **≥ 1.5×** llama.cpp's decode tok/s, measured on this rig with the same weights |
 | Project Maya adapter | `scripts/engines/maya.sh`, `scripts/engines/maya/` | no, gated | A fourth engine: reviewed commits, llama.cpp by commit, hash-locked Python packages, staged offline install |
 
-The default model is unchanged: the uncensored Qwen3.8-27B MTP
-(`serve-qwen38-27b-uncensored-mtp-q5.sh`, 140 tok/s). Nothing in this file
+Nothing in this file changes the rig's default model, and nothing in it
 runs unless you ask for it by name.
+
+> **2026-12-14: the default this page calls "the daily driver" has moved.**
+> When this was written it was the uncensored Qwen3.8-27B MTP
+> (`serve-qwen38-27b-uncensored-mtp-q5.sh`, 140 tok/s), which a conf with no
+> `SERVE_SCRIPT` still launches. The RTX 5090's default is now the row
+> `evals/boards/v5/board.json` names under `defaults`
+> ([MODELS.md](MODELS.md)); `./stop.sh && ./start.sh -d` goes back to
+> whatever `SERVE_SCRIPT` the conf holds. The 27B figures below (140 tok/s,
+> `--min 125`) are the record of that profile, not of the current default.
+>
+> `./start.sh -d <serve-script>` loads a llama.cpp profile only while
+> `INFERENCE_BACKEND=llama`. With another engine active, `start.sh` ignores
+> the script, so enter a profile with `scripts/engine.sh use llama
+> --serve-script <script>` and leave it with `scripts/engine.sh use default`.
 
 ## Why it is sized this way (128 GB, final)
 
@@ -90,7 +103,7 @@ profile ships for it.
 
 | Rank | Profile | Decode (target) | Quality |
 |---|---|---|---|
-| fastest | the 27B daily driver (unchanged) | 140 tok/s MEASURED (us) | v4 SCORE 97.6 (non-MTP row) |
+| fastest | the 27B MTP (the daily driver when this was written) | 140 tok/s MEASURED (us) | v4 SCORE 97.6 (non-MTP row) |
 | fast MoE | Flash-Next + cache | 76.84 MEASURED (us) | Flash-Next class, unbenchmarked on v4/v5 |
 | best quality | big mode, GLM-5.3-Flash | 20–30 ESTIMATED | GLM-5.3-Flash class, the reason big mode exists |
 
@@ -175,7 +188,10 @@ The rig serves GLM-5.3-Flash, not the 27B.
 > was removed in v1.1.1 (the option list is
 > `tests/fixtures/llama/arg-options-v1.1.1.txt`: three options added, none
 > removed). Where the runbook below says `--version v1.0.0`, a new install
-> uses `--version v1.1.1`. [ENGINES.md](ENGINES.md) has the note on the move.
+> uses `--version v1.1.1`. Step 2's "the pin file already names v1.0.0" and
+> the `engine.sh status` line it expects (`pin: v1.0.0@b1b770d9…`) are the
+> record of that move too: the pin file now names v1.1.1.
+> [ENGINES.md](ENGINES.md) has the note on the move.
 
 What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
 (v1.0.0, 2026-11-13), read from the two commits' sources:
@@ -200,8 +216,9 @@ What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
   `--spec-draft-n-max`, `--spec-draft-p-min`, `--reasoning`,
   `--reasoning-budget`, `--cache-ram`, `--kv-unified`, `--n-cpu-moe`,
   `--cpu-moe`, `-ngl` (a number is still accepted; the default became
-  `auto`). All 186 flags the serve scripts pass are in v1.0.0's option list
-  (`tests/fixtures/llama/arg-options-v1.0.0.txt`).
+  `auto`). All 186 flags the serve scripts passed then were in v1.0.0's
+  option list (the list was `tests/fixtures/llama/arg-options-v1.0.0.txt`,
+  replaced by `arg-options-v1.1.1.txt` when the pin moved).
 - **One behaviour change that would have broken remote clients.** v1.0.0's
   DNS-rebinding guard (#32098) refuses a request on a loopback socket whose
   `Host` names neither loopback nor an allowed origin. It answers 403
@@ -430,13 +447,16 @@ sha256-verified, then renamed):
 for i in 1 2 3 4; do ./scripts/fetch-weight.sh "Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-0000$i-of-00004.gguf"; done
 ```
 
-**Offline** (the rig islanded): on a connected box,
+**Offline** (the rig islanded): on a connected box, from an OpenBeast
+checkout (add `--dry-run` first to see the size),
 
 ```bash
-hf download huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF \
-  --revision c43a994637c10f5c376b7a471b3afc7663f80b9b \
-  --include 'UD-Q2_K_XL/*' --local-dir /media/usb/glm
+scripts/weights-download.sh \
+  https://huggingface.co/huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF/tree/c43a994637c10f5c376b7a471b3afc7663f80b9b/UD-Q2_K_XL \
+  /media/usb/glm
 ```
+
+The files keep their repo path, so they land in `/media/usb/glm/UD-Q2_K_XL/`.
 
 then on the rig copy each file to `$WEIGHTS_DIR` under its LOCAL name and
 verify it:
@@ -579,7 +599,9 @@ The verdict goes to `.engines/gate/maya.json`, with a line in
 `scripts/engine.sh history`. It admits this Maya commit, this profile and
 these weights on this host only: after `engine.sh update maya` (or a
 rollback), gate it again. The box is always switched back to llama.cpp
-afterwards, pass, fail, error or Ctrl-C.
+afterwards, pass, fail, error or Ctrl-C (and from there to the managed
+engine and profile the conf named before the run, when that was neither
+llama.cpp nor the candidate).
 
 **On PASS**:
 
@@ -615,7 +637,7 @@ version, offline.
 
 | Undo | Command | Offline? |
 |---|---|---|
-| a profile | `./stop.sh && ./start.sh -d` (the default 27B) | yes |
+| a profile | `./stop.sh && ./start.sh -d` (the conf's default serve script) | yes |
 | the llama.cpp pin | `scripts/engine.sh rollback llama` then `./start.sh -d` | yes (objects local) |
 | Maya as the engine | `scripts/engine.sh use llama` | yes |
 | a Maya version | `scripts/engine.sh rollback maya` | yes (relink) |

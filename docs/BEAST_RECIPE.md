@@ -61,7 +61,7 @@ The worked examples, all committed under `recipes/`:
 | `glm53-flash-exl3-native-tp2` | GLM-5.3-Flash EXL3 4bpw TR3 (Ablit, local) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (our launcher, no Mia image; first D2 serve) |
 | `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash EXL3 2.9 bpw (Mia EAQ) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
 | `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
-| `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.3 | **SERVABLE-WITH-WORK** (stage 1.3.3; installed 1.2.10 is SERVABLE-NOW) |
+| `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
 | `minimax-m31-flash-exl3-3.06-tp2` | MiniMax-M3.1-Flash EXL3 3.06 bpw (Mia EAQ @ c33e7a66) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (a new architecture on the pair, ~171 GB to fetch) |
 
 Every number in those recipes was read by `init` from the Hub on 2026-11-22
@@ -153,7 +153,7 @@ unit, or a Mia recipe's unit; acceptance is `conformance.sh` and the
 
 | Launcher | Used for | `up` starts | `adopt` |
 |---|---|---|---|
-| `d2-tensorfold` | native TensorFold (1.2.10 installed, 1.3.3 the latest upstream release) | `beast-recipe-<name>.service`: a oneshot user unit around `spark-cluster.sh start --profile <PROFILE> --engine tensorfold` | registry entry: `beast-spark <name>` |
+| `d2-tensorfold` | native TensorFold (1.2.10 installed; 1.3.3 and 1.3.4 available upstream, 1.3.4 the latest) | `beast-recipe-<name>.service`: a oneshot user unit around `spark-cluster.sh start --profile <PROFILE> --engine tensorfold` | registry entry: `beast-spark <name>` |
 | `d2-vllm` | a generic vLLM (NGC image from spark.env) | the same unit with `--engine vllm` | registry entry |
 | `hy4-vllm` | Hy4-flash NVFP4 | `hy4-vllm-inference.service` (the kit in `scripts/backends/hy4-vllm/`) | already selectable: `beast-spark hy4` |
 | `mia-unit:<unit>` | a Mia recipe image (DeepSeek's dsv41 fork, the GLM Python image) | that unit | already selectable: `beast-spark ds` / `glm` |
@@ -328,7 +328,8 @@ request, the model card's front matter), never the weights. Writes
 Hub repo, `SHA256SUMS` from the Hub's LFS hashes (a local directory gets none),
 then prints the plan. A Hub error (offline, gated, missing) is one
 `beast-recipe: ...` line, never a traceback. A name that is a beast-spark verb
-(`ds`, `glm`, `hy4`, `up`, `down`, ...) is refused.
+(`ds`, `glm`, `hy4`, `up`, `down`, `boot-check`, ...) is refused, and so is an
+`--engine` id the matrix does not hold, before anything is written.
 
 - URLs take every form `weights-download.sh` takes
   (`https://huggingface.co/ORG/REPO`, `/tree/<rev>`); a sub-folder or a file
@@ -370,8 +371,9 @@ offline anywhere.
 
 Native TensorFold: `tensorfold --version` on every Spark, and when the version
 is not installed, the offline stage (`scripts/engine.sh stage tensorfold
---version V DIR` on a connected box, `engine.sh install tensorfold --version V
---from DIR` on each Spark; `engine.sh rollback tensorfold` returns to the old
+--version V --platform linux-aarch64 DIR` on a connected box (without
+`--platform` it stages that box's own platform, which a Spark cannot install),
+`engine.sh install tensorfold --version V --from DIR` on each Spark; `engine.sh rollback tensorfold` returns to the old
 pin) plus a `tensorfold capabilities --json` snapshot to update the matrix
 from (after the install, gated like it). Worker commands run from
 `~/openbeast` (`cd ~/openbeast && ...`: ssh starts in `$HOME`), so `stage --run`
@@ -411,11 +413,12 @@ the scoped read-only `sha256sum` verifies run without it).
   QSFP link (never `--delete`), `sha256sum -c` there (the sums go on stdin). A
   local pack without sums is checked with `spark-model-intake.sh` (family, index
   signature, pack fingerprint).
-- The generic path's downloads, copies and checksums run in `systemd-run
+- The generic path's `rsync` copies and `sha256sum` checks run in `systemd-run
   --user --scope -p MemoryMax=8G -p MemoryHigh=6G`, so their page cache is
-  reclaimed inside the scope. The D2 `model-fetch.sh` and `sync-weights` and
+  reclaimed inside the scope, and they may run while a model serves. Its
+  `weights-download.sh` steps, the D2 `model-fetch.sh` and `sync-weights` and
   the Hy4 kit's steps do **not** run in that scope: that is why `stage --run`
-  refuses them while a model serves.
+  refuses them while a model serves (unless `--while-serving`).
 - A `to-quantize` recipe prints the exllamav3 `convert.py` command and the
   intake check that must pass on its output.
 - **The kept Hy4 EXL3 pack** (`LibertAIDAI-Hy4-flash-EXL3-4bpw`) is read, never
@@ -671,7 +674,7 @@ End to end  (each command prints what it would do; add --run to act)
   engine:  beast-recipe engine hy4-flash-exl3-tensorfold-tp2
       [local] ~/.local/bin/tensorfold --version   # want tensorfold-native 1.3.3
       [spark-2] ~/.local/bin/tensorfold --version   # want tensorfold-native 1.3.3
-      [connected box] scripts/engine.sh stage tensorfold --version 1.3.3 ~/carry/tensorfold-1.3.3   # signed archive + MANIFEST, for the offline Sparks
+      [connected box] scripts/engine.sh stage tensorfold --version 1.3.3 --platform linux-aarch64 ~/carry/tensorfold-1.3.3   # signed archive + MANIFEST, for the offline Sparks
       [local] scripts/engine.sh install tensorfold --version 1.3.3 --from ~/carry/tensorfold-1.3.3   # online: drop --from; rollback: scripts/engine.sh rollback tensorfold
       [spark-2] cd ~/openbeast && scripts/engine.sh install tensorfold --version 1.3.3 --from ~/carry/tensorfold-1.3.3   # online: drop --from; rollback: scripts/engine.sh rollback tensorfold
       [local] mkdir -p recipes/hy4-flash-exl3-tensorfold-tp2/runs && ~/.local/bin/tensorfold capabilities --json > recipes/hy4-flash-exl3-tensorfold-tp2/runs/capabilities-1.3.3.json   # after the install; then update scripts/backends/data/recipe-engines.json from it
@@ -1043,7 +1046,7 @@ changed; a recipe that only pins a Mia image redistributes nothing.
   `stage` verifies a carried copy (a USB SSD, a mirror) with no network. D2
   profiles verify against their committed lock; a local pack with neither is
   checked by `spark-model-intake.sh`.
-- Engines: `engine.sh stage tensorfold --version V DIR` on a connected box,
+- Engines: `engine.sh stage tensorfold --version V --platform linux-aarch64 DIR` on a connected box,
   carry the directory, `engine.sh install ... --from DIR` on each Spark (signed
   and hashed). Images: `spark-cluster.sh save-image IMAGE FILE` and `docker
   load` on the closed side.

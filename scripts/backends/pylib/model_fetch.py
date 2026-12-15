@@ -252,6 +252,15 @@ def _download(repo: str, rev: str, e: dict, dest: Path) -> None:
                                 raise _Stalled(f"{got / 1e6:.1f} MB in {now - t0:.0f} s "
                                                f"(under {min_bytes / 1e6:g} MB per {window:g} s)")
                             t0, win_pos = now, pos
+                # A connection that closes cleanly mid-file is a dropped one: reconnect and resume
+                # from the partial (returning here handed a short file to the verify, and a
+                # failed verify deletes it). Only when this connection added bytes, so a file
+                # that is really shorter than the listing does not loop on reconnects.
+                if size and pos < size:
+                    if pos > have:
+                        raise _Stalled(f"connection closed at {pos} of {size} bytes")
+                    raise FetchError(f"{e['path']}: the connection closed with no data at {pos} of {size} "
+                                     "bytes; re-run the same command to resume")
             return
         except _Stalled as err:
             stalls += 1
