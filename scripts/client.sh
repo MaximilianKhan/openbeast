@@ -49,6 +49,17 @@
 #   client.sh output-limit <tokens|16k|default> [rig]
 #                                set that reply cap for a rig (the active one
 #                                by default) and rewrite opencode's catalog
+#   client.sh chat ls | chat show <id> | chat continue <id> "<msg>"
+#                                beast-chat sessions on a rig (--rig R, default
+#                                the active one). continue = a follow-up turn
+#                                for a finished agent: a dry run, then a start
+#                                pinned to that plan. Uses the rig's chat key
+#                                file (rig add --chat-key-file), never its
+#                                inference key
+#   client.sh den ls [--all] | den attach <tid> [-r]
+#                                beast-den terminals: list one rig's or every
+#                                rig's (den key file), attach over ssh to
+#                                scripts/den.sh on the rig (rig add --ssh)
 #   client.sh uninstall          remove client mode entirely
 #
 # Several rigs (docs/SPARK_HYDRA.md § F2): the registry is
@@ -827,6 +838,7 @@ PLIST
     case "$_sub" in
       add|remove|detect) _rigs "$_sub" "$@" ;;
       *) echo "usage: openbeast-client rig add <name> [--host <fqdn>] [--api-key-stdin | --key-file F] [--search rig|local|none] [--model ID]" >&2
+         echo "       openbeast-client rig add <name> [--chat-url URL] [--chat-key-file F | --chat-key-stdin] [--den-key-file F | --den-key-stdin] [--ssh ALIAS] [--den-repo DIR]" >&2
          echo "       openbeast-client rig remove <name> | rig detect" >&2
          exit 2 ;;
     esac
@@ -849,16 +861,24 @@ PLIST
     _relocate asked || true
     ;;
 
+  chat|den)
+    # beast-chat Continue and beast-den from this machine
+    # (scripts/lib/client_chat.py, docs/BEAST_DEN.md "The client CLI").
+    # Keys are read from their 0600 files there, never passed on argv.
+    [ -f "$REPO/scripts/lib/client_chat.py" ] || { echo "client_chat.py missing — openbeast-client update" >&2; exit 1; }
+    exec "$PY_BIN" "$REPO/scripts/lib/client_chat.py" "$CMD" "$@"
+    ;;
+
   uninstall)
     exec "$REPO/scripts/setup-client.sh" --uninstall
     ;;
 
   -h|--help|help)
-    sed -n '2,59p' "$_self" | sed 's/^# \{0,1\}//'
+    sed -n '2,70p' "$_self" | sed 's/^# \{0,1\}//'
     ;;
 
   *)
-    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
+    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
     exit 2
     ;;
 esac

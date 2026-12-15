@@ -53,6 +53,18 @@ source "$SCRIPT_DIR/scripts/lib/extensions.sh"
 source "$SCRIPT_DIR/scripts/lib/proc.sh"   # ob_py_ere, ob_bin_ere, ob_pid_matches
 source "$SCRIPT_DIR/scripts/lib/backend.sh" # ob_inference_managed, ob_backend_label
 
+# beast-den (BEAST_DEN=true; docs/BEAST_DEN.md): den terminals are NOT part
+# of the stack, and nothing below ends them. Their tmux server is reached by
+# no pidfile and no path pattern here. Read the den's state BEFORE anything
+# is stopped, so the closing line can say what happened: on a Linux host
+# whose tmux server was started inside the stack unit, stopping that unit
+# ends it, and saying "left alone" there would be false.
+_DEN_FACTS=""
+if [[ "${BEAST_DEN:-false}" == "true" ]]; then
+  source "$SCRIPT_DIR/scripts/lib/den_report.sh"
+  _DEN_FACTS="$(ob_den_facts)"
+fi
+
 # Record that this stop is ON PURPOSE, before anything is signalled (so a
 # watchdog tick landing mid-stop already sees it). healthcheck.sh --restart
 # relaunches nothing while .run/stopped exists; ./start.sh removes it.
@@ -222,6 +234,18 @@ _stop_recorded "artifact server" "$RUN_DIR/artifact.pid" \
   "$SCRIPT_DIR/agents/artifact_server.py"
 _stop_recorded "chat server" "$RUN_DIR/chat.pid" \
   "$SCRIPT_DIR/agents/chat_server.py"
+
+if [[ -n "$_DEN_FACTS" ]]; then
+  _den_live="$(ob_den_fact "$_DEN_FACTS" live)"
+  if [[ "$(ob_den_fact "$_DEN_FACTS" in_stack)" == "1" ]]; then
+    echo "beast-den: its tmux server ran inside the stack unit (openbeast-stack) on this host,"
+    echo "  so stopping the stack ended its ${_den_live:-0} live terminal(s). Start it outside the"
+    echo "  stack next time: docs/BEAST_DEN.md (Linux hosts)."
+  else
+    echo "beast-den: leaving den terminals alone (${_den_live:-0} live) — they are not part of the stack."
+    echo "  List them: ./scripts/den.sh ls    end one: ./scripts/den.sh kill <tid>"
+  fi
+fi
 
 echo "Stopping tool server..."
 pkill -f "$(ob_py_ere "$SCRIPT_DIR/agents/openapi_tools.py")" 2>/dev/null && echo "Tool server stopped." || echo "Tool server was not running."

@@ -4014,6 +4014,122 @@ strip = 0
 verified = "upstream-sums"
 size = 2157108
 
+# beast-den (docs/BEAST_DEN.md): the terminal holder and the browser terminal.
+# tmux is built from source on each host (docs/BEAST_DEN.md, Offline install);
+# the xterm.js tarballs are the exact ones agents/chat_ui/vendor/xterm/
+# VENDOR.lock was copied from, so `restore` can re-derive the vendored files.
+
+[[entry]]
+name = "tmux"
+category = "cli"
+description = "tmux, the terminal multiplexer: the beast-den terminal holder (source release)"
+homepage = "https://github.com/tmux/tmux"
+license = "ISC"
+version = "3.8"
+update = "github:tmux/tmux"
+git = "https://github.com/tmux/tmux.git"
+tag = "{version}"
+note = "beast-den needs tmux >= 3.2 (control-mode client flags). Built from source with libevent and ncurses from this catalog: ./configure --prefix=$HOME/.local/opt/tmux-{version} && make && make install, then ln -s ~/.local/opt/tmux-{version}/bin/tmux ~/.local/bin/tmux, where the den finds it (OPENBEAST_DEN_TMUX is an environment variable of beast-chat's process, not an openbeast.conf key; docs/BEAST_DEN.md, Offline install)."
+commit = "7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53"
+git_size = 28033024
+
+[[artifact]]
+entry = "tmux"
+kind = "file"
+platform = "any"
+url = "https://github.com/tmux/tmux/releases/download/{tag}/tmux-{version}.tar.gz"
+sha256 = "e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e"
+install = "manual"
+verified = "upstream-json"
+size = 895926
+
+[[entry]]
+name = "libevent"
+category = "build"
+description = "libevent, the event notification library tmux is built on (source release)"
+homepage = "https://libevent.org"
+license = "BSD-3-Clause"
+version = "2.1.13"
+update = "manual"
+git = "https://github.com/libevent/libevent.git"
+tag = "release-{version}-stable"
+note = "A build dependency of tmux (beast-den). ./configure --prefix=$HOME/.local/opt/libevent-{version} --disable-openssl."
+commit = "79ddfb460847999b807cba76d04e73891f29c6ee"
+git_size = 13748224
+
+[[artifact]]
+entry = "libevent"
+kind = "file"
+platform = "any"
+url = "https://github.com/libevent/libevent/releases/download/{tag}/libevent-{version}-stable.tar.gz"
+sha256 = "f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c"
+install = "manual"
+verified = "upstream-json"
+size = 1126525
+
+[[entry]]
+name = "ncurses"
+category = "build"
+description = "ncurses, the terminal library tmux is built on (source release)"
+homepage = "https://invisible-island.net/ncurses/"
+license = "MIT"
+license_note = "The ncurses licence is the X11/MIT text (the FSF's 'MIT-style'), listed here as MIT."
+version = "6.6"
+update = "manual"
+note = "A build dependency of tmux (beast-den). GNU publishes a gpg .sig only, so the sha256 is trust-on-first-use (fetch --allow-unverified). Homebrew's formula pins the same tarball at sha256 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11, a cross-check for the first fetch."
+
+[[artifact]]
+entry = "ncurses"
+kind = "file"
+platform = "any"
+url = "https://ftp.gnu.org/gnu/ncurses/ncurses-{version}.tar.gz"
+sha256 = ""
+signature_url = "https://ftp.gnu.org/gnu/ncurses/ncurses-{version}.tar.gz.sig"
+signature_kind = "gpg"
+install = "manual"
+verified = "unverified"
+size = 3791150
+
+[[entry]]
+name = "xterm-js"
+category = "dev"
+description = "xterm.js (@xterm/xterm), the browser terminal vendored for beast-den's console pane (npm tarball)"
+homepage = "https://xtermjs.org"
+license = "MIT"
+version = "6.0.0"
+update = "manual"
+note = "The tarball agents/chat_ui/vendor/xterm/ was copied from; VENDOR.lock names each file's path inside it and its sha256. upstream_hash is the registry's dist.integrity."
+
+[[artifact]]
+entry = "xterm-js"
+kind = "file"
+platform = "any"
+url = "https://registry.npmjs.org/@xterm/xterm/-/xterm-{version}.tgz"
+sha256 = "908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6"
+upstream_hash = "sha512:4d0c037501adc300edfb67202832e7d0845a4b162ed6d4948e029aad20e450cd193624915c5a63c44b2f73f66073992ae68989f95d1af3f908336583dec30e62"
+install = "data"
+verified = "upstream-json"
+
+[[entry]]
+name = "xterm-addon-fit"
+category = "dev"
+description = "@xterm/addon-fit, the xterm.js fit addon vendored for beast-den (npm tarball)"
+homepage = "https://xtermjs.org"
+license = "MIT"
+version = "0.11.0"
+update = "manual"
+note = "The tarball agents/chat_ui/vendor/xterm/addon-fit.js was copied from (VENDOR.lock). upstream_hash is the registry's dist.integrity."
+
+[[artifact]]
+entry = "xterm-addon-fit"
+kind = "file"
+platform = "any"
+url = "https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-{version}.tgz"
+sha256 = "26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0"
+upstream_hash = "sha512:8d87204fac6d558867860c61dd08180e79cd3184dc7fc1256f1c45cd7d08668faf69b42a48f0230b7735c09aca079135f55c107a2f3d40289964ff3a0c23c5ee"
+install = "data"
+verified = "upstream-json"
+
 # ══════════════════════════════════════════════════════════════════════
 # storage
 # ══════════════════════════════════════════════════════════════════════

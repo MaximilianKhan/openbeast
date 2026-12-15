@@ -157,6 +157,10 @@ try:
     _INSTINCT_PORT = int(os.environ.get("OPENBEAST_INSTINCT_PORT", "") or 8094)
 except ValueError:
     _INSTINCT_PORT = 8094
+# beast-den (BEAST_DEN=true; docs/BEAST_DEN.md): conf.sh exports this only
+# when the den is on. The den has no process or port of its own: its routes
+# are mounted inside beast-chat, so "up" means /api/den/health answers there.
+_DEN = os.environ.get("OPENBEAST_BEAST_DEN", "").strip().lower() == "true"
 
 
 def _edge_has_devices():
@@ -202,7 +206,14 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 def _get(url, timeout=2, auth=False):
     try:
         req = urllib.request.Request(url)
-        if auth and _API_KEY:
+        if auth == "local":
+            # beast-chat's locality token (.run/chat-local.token, 0600, this
+            # account): identifies this host's own probe to beast-chat, the
+            # way doctor.sh reads /api/den/health. Only ever sent to H.
+            tok = _chat_local_token()
+            if tok:
+                req.add_unredirected_header("X-OpenBeast-Local", tok)
+        elif auth and _API_KEY:
             # Unredirected as well: belt and braces should a redirect-following
             # opener ever be swapped back in.
             req.add_unredirected_header("Authorization", f"Bearer {_API_KEY}")
@@ -306,6 +317,8 @@ def _service_requests():
             (f"http://{H}:8888/", False)]
     if _INSTINCT:
         reqs.append((f"http://{_LOOP}:{_INSTINCT_PORT}/health", False))
+    if _DEN and _bool_env("OPENBEAST_BEAST_CHAT", "BEAST_CHAT"):
+        reqs.append((_den_health_url(), "local"))
     return reqs
 
 
@@ -478,7 +491,41 @@ def services_status(health=None):
         # a new key inside `services`, never a new top-level key).
         # Always loopback: instinct never follows BIND_HOST (start.sh).
         out["instinct"] = _fetch(f"http://{_LOOP}:{_INSTINCT_PORT}/health")[0] == 200
+    if _DEN:
+        # beast-den: a plain bool, the same rule as instinct (absent when
+        # off). Never a terminal count, a host role or anything else: the
+        # slot document is unauthenticated. The den lives inside beast-chat,
+        # so it is up when beast-chat's den health route answers enabled.
+        out["den"] = _den_up()
     return out
+
+
+def _den_health_url():
+    return f"http://{H}:{_port_env('OPENBEAST_CHAT_PORT', 3003)}/api/den/health"
+
+
+def _chat_local_token():
+    run = (os.environ.get("OPENBEAST_RUN_DIR") or "").strip() or os.path.join(REPO_DIR, ".run")
+    try:
+        with open(os.path.join(run, "chat-local.token")) as fh:
+            return fh.read(256).strip()
+    except OSError:
+        return ""
+
+
+def _den_up():
+    """Whether beast-den can serve: beast-chat is enabled and its den
+    health route answers 200 with enabled: true. A beast-chat started
+    before BEAST_DEN=true has no den routes (404), and reads as down."""
+    if not _bool_env("OPENBEAST_BEAST_CHAT", "BEAST_CHAT"):
+        return False
+    st, body = _fetch(_den_health_url(), auth="local")
+    if st != 200:
+        return False
+    try:
+        return json.loads(body).get("enabled") is True
+    except (ValueError, AttributeError):
+        return False
 
 
 def tool_metrics(top=False):
@@ -4253,6 +4300,10 @@ def service_list(svc, gate):
         out.append(row(name, label, p, "up" if st == 200 else "down"))
     if _INSTINCT:
         out.append(row("instinct", "beast-instinct", _INSTINCT_PORT, "up" if svc.get("instinct") else "down"))
+    if _DEN:
+        # No port of its own: the den is a part of beast-chat (its row above).
+        out.append(row("den", "beast-den", None, "up" if svc.get("den") else "down",
+                       "inside beast-chat"))
     out.append(row("dashboard", "dashboard", PORT, "up"))
     return out
 

@@ -1065,6 +1065,91 @@ PY
   fi
 fi
 
+# ── beast-den (BEAST_DEN=true only) ─────────────────────────────────────────
+# docs/BEAST_DEN.md: persistent terminals held by tmux, served inside
+# beast-chat. Report only: nothing here starts or restarts the den (no
+# command does — a restarted tmux cannot bring a terminal's program back).
+# The rows are the off-Spark checks of the plan's security bar: the den's
+# routes ride beast-chat (no new listener), the tmux socket sits in a 0700
+# directory, the registry and the audit are 0600, the login header is
+# trusted only on the unix socket, push carries ids only.
+if [[ "${BEAST_DEN:-false}" == "true" ]]; then
+  section "beast-den"
+  source "$SCRIPT_DIR/lib/den_report.sh"
+  _den_f="$(ob_den_facts)"
+  if [[ "${BEAST_CHAT:-false}" != "true" ]]; then
+    warn "BEAST_DEN=true but BEAST_CHAT is not — the den's routes live inside beast-chat, so only the local CLI works (scripts/den.sh)" \
+         "set BEAST_CHAT=true in openbeast.conf (docs/BEAST_DEN.md)"
+  fi
+  # tmux >= 3.2, as agents/den.py itself finds it (OPENBEAST_DEN_TMUX first).
+  _den_tmux="$(PYTHONPATH="$REPO_DIR/agents" python3 -c '
+try:
+    import den
+    b = den.find_tmux()
+    print("%s %d.%d" % ((b,) + den.tmux_version(b)))
+except Exception as e:
+    print("-", e)' 2>/dev/null || true)"
+  if [[ -n "$_den_tmux" && "${_den_tmux%% *}" != "-" ]]; then
+    pass "tmux ${_den_tmux##* } at ${_den_tmux%% *} (the den needs 3.2 or newer)"
+  else
+    warn "no tmux 3.2 or newer found — the den cannot start a terminal" \
+         "build it from the ark with the network off and link it to ~/.local/bin/tmux (docs/BEAST_DEN.md, Offline install)"
+  fi
+  _den_ds="$(ob_den_fact "$_den_f" dir_state)"
+  case "$_den_ds" in
+    absent) info "den directory not created yet — the first terminal creates it (0700)" ;;
+    ok)     pass "den directory is 0700 and owned by this account (the tmux socket's only guard)" ;;
+    *)      warn "den directory $(ob_den_fact "$_den_f" dir): $_den_ds" \
+                 "remove it and let the den recreate it (docs/BEAST_DEN.md, Files)" ;;
+  esac
+  _den_reg="$(ob_den_fact "$_den_f" registry)"
+  case "$_den_reg" in
+    absent)  ;;
+    ok)      info "den registry: $(ob_den_fact "$_den_f" live) live, $(ob_den_fact "$_den_f" exited) exited, $(ob_den_fact "$_den_f" lost) lost (as last reconciled)" ;;
+    corrupt) warn "den registry terms.json is unreadable — the den moves it aside on its next write" ;;
+    *)       warn "den registry terms.json is $_den_reg, not 600" "chmod 600 $(ob_den_fact "$_den_f" dir)/terms.json" ;;
+  esac
+  _den_aud="$(ob_den_fact "$_den_f" audit)"
+  if [[ "$_den_aud" == mode* ]]; then
+    warn "den audit .run/den-audit.jsonl is $_den_aud, not 600" "chmod 600 $REPO_DIR/.run/den-audit.jsonl"
+  fi
+  if [[ "$(ob_den_fact "$_den_f" in_stack)" == "1" ]]; then
+    warn "the den's tmux server runs inside the stack unit (openbeast-stack) — ./stop.sh and every stack restart end all den terminals" \
+         "start it outside the stack: systemd-run --user --scope --unit=beast-den-tmux ./scripts/den.sh new shell (docs/BEAST_DEN.md, Linux hosts)"
+  fi
+  if [[ "$(ob_den_fact "$_den_f" eval_lock)" == "1" ]]; then
+    info "an eval arm is running (.run/eval-arm.lock) — the den refuses agent terminals until it ends"
+  fi
+  if [[ "${BEAST_CHAT:-false}" == "true" && "${CHAT_LOGIN_FROM:-loopback}" != "unix" ]]; then
+    warn "beast-chat trusts the login header from any loopback peer — the den's list tier rides it (terminal content and writes still need a den key)" \
+         "set CHAT_LOGIN_FROM=unix in openbeast.conf before publishing the den (docs/BEAST_CHAT.md)"
+  fi
+  if [[ -n "${DEN_NOTIFY_TOPIC:-}" && -n "${OPENBEAST_NTFY_UPSTREAM_BASE_URL:-}" && "${OFFLINE:-false}" == "true" ]]; then
+    warn "den push rides an ntfy upstream while OFFLINE=true — no push leaves this box offline, and online it is a metadata leak" \
+         "unset NTFY_UPSTREAM_BASE_URL, or accept it on purpose (docs/BEAST_DEN.md, Push)"
+  fi
+  # Are the routes mounted in the RUNNING beast-chat? It may predate
+  # BEAST_DEN=true. The locality token passes every den tier; it rides a
+  # 0600 --config file, never argv.
+  if [[ "${BEAST_CHAT:-false}" == "true" ]]; then
+    _den_tok="$(cat "$REPO_DIR/.run/chat-local.token" 2>/dev/null || true)"
+    if [[ -n "$_den_tok" ]]; then
+      _den_h="$(ob_curl_hdr "X-OpenBeast-Local: $_den_tok" -s --max-time 4 \
+                  "http://$CHAT_HEALTH_HOST:${CHAT_PORT:-3003}/api/den/health" 2>/dev/null || true)"
+      if grep -q '"enabled":true' <<< "$_den_h"; then
+        _den_live="$(grep -o '"live":[0-9]*' <<< "$_den_h" | cut -d: -f2)"
+        if grep -q '"server":true' <<< "$_den_h"; then _den_srv="tmux server up"; else _den_srv="tmux server not started yet"; fi
+        pass "beast-den routes mounted in beast-chat — ${_den_live:-?} live terminal(s), $_den_srv"
+        _den_prob="$(grep -o '"problem":"[^"]*"' <<< "$_den_h" | cut -d'"' -f4)"
+        [[ -n "$_den_prob" ]] && warn "beast-den reports: $_den_prob"
+      elif [[ -n "$_den_h" ]]; then
+        warn "the running beast-chat has no den routes — it was started before BEAST_DEN=true" \
+             "restart beast-chat when convenient: ./stop.sh && ./start.sh -d (docs/BEAST_DEN.md, Deploying)"
+      fi
+    fi
+  fi
+fi
+
 # ── Published tailnet surfaces (beast-slot) ─────────────────────────────────
 # Informational: what tailscale serve currently maps, and whether the raw
 # inference endpoint is published without a bearer key. Keyless is the
