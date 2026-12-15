@@ -370,7 +370,7 @@ def test_committed_board_numbers():
     assert {k: runs[k]["passed"] for k in runs} == {
         "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-T2-X2": 61, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51, "Q38U-T2-H11": 48,
-        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "OPUS-REF": 71}
+        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "GLM-T2-X2": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -450,6 +450,14 @@ def test_committed_board_numbers():
     assert (gw["passed_raw"], round(gw["score"], 1), gw["lost"], gw["excluded"], gw["overflow"]) == (57, 80.9, {}, {}, {})
     assert gw["budget_of"] == "GLM-T2-H11" and gw["campaign_arm"] == "v5-thinking-first T2_w8" and "GLM-T2-W8" not in [r["id"] for r in b["best"]]
     assert len(gw["files"]) == 2 and all(".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, f)).read() for f in gw["files"])
+    # GLM-T2-X2 (2026-12-14): T2 at twice the turns and eight times the wall, a budget reading of GLM-T2-H11:
+    # 58 raw against 59 (2 gained, 3 lost) and 57 for GLM-T2-W8. One pass (188_gmm_em: a search outside the
+    # working directory) is excluded, 57 scored. Listed, never the ranked row; the copy carries a placeholder host.
+    gx = runs["GLM-T2-X2"]
+    assert (gx["passed_raw"], gx["passed"], round(gx["score"], 1), gx["lost"], gx["overflow"]) == (58, 57, 78.2, {}, {})
+    assert sorted(gx["excluded"]) == ["188_gmm_em"]
+    assert gx["budget_of"] == "GLM-T2-H11" and gx["campaign_arm"] == "v5-thinking-first T2_x2" and "GLM-T2-X2" not in [r["id"] for r in b["best"]]
+    assert len(gx["files"]) == 1 and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, gx["files"][0])).read()
     # Q4-T2-X2 (2026-12-08): Q4_T2 at twice the turns and wall, a budget reading of Q4-T2-H11: the same raw
     # count (54; 5 lost, 5 gained) at 2.1 times the prompt tokens. Listed, never the ranked row.
     x2 = runs["Q4-T2-X2"]
@@ -638,7 +646,7 @@ def test_committed_board_numbers():
         "DS-T3": (38279928, 2260595, 0), "DS-U": (23588215, 2792411, 0), "DS-UP": (24624938, 2878231, 0),
         "DS-UPA": (28279120, 3264679, 0), "DS-U8k": (30429276, 2519544, 0), "DS-UP8k": (26876212, 2456141, 0),
         "DS-UPA8k": (27402927, 2520048, 0), "HY4-T2": (47921687, 1605430, 0), "HY4-C": (35144307, 1967131, 0),
-        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "Q38U-T2-H11": (72137746, 5037130, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0), "GLM-T2-W8": (56310460, 2960914, 0),
+        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "Q38U-T2-H11": (72137746, 5037130, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0), "GLM-T2-W8": (56310460, 2960914, 0), "GLM-T2-X2": (123188153, 3583787, 0),
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),

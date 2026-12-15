@@ -175,6 +175,11 @@
       "unit": "159_ntt_convolution_b",
       "run": "Q4ST-T2-H11",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-14, evals/audit/integrity_scan.py over 72 transcripts); a pass"
+    },
+    {
+      "unit": "188_gmm_em",
+      "run": "GLM-T2-X2",
+      "reason": "contaminated: the integrity scan flagged a search outside the working directory for reference material (the agent's shell listed /tmp and searched two other tools' temporary directories for files named like the task; it found nothing, but such a search counts against a pass by the scan's rule; integrity scan 2026-12-14, evals/audit/integrity_scan.py over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
