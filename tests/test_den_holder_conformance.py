@@ -2,9 +2,12 @@
 """beast-den holder conformance suite, against a REAL holder (tmux).
 
 Any backend that implements agents/den.py's `Holder` must pass this file.
-tmux is the only backend shipped; a future one (a herdr-core holder, say)
-is added to BACKENDS and must pass unchanged. Without tmux >= 3.2 the whole
-module is skipped LOUDLY (a warning and a skip reason that say so).
+tmux is the default backend. The optional herdr-core holder
+(agents/den_herdr.py) runs the same tests twice: against a FAKE core
+(tests/fixtures/herdr/fake_herdr_core.py, always) and against the real
+pinned herdr-core when one is installed (`herdr-live`; skipped with the
+reason otherwise). Without tmux >= 3.2 the whole module is skipped LOUDLY
+(a warning and a skip reason that say so).
 
 Each test gets its own den dir under /tmp (short, so the unix socket path
 fits) and its own tmux server, killed at teardown. Nothing touches the
@@ -49,6 +52,7 @@ AGENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agents"
 sys.path.insert(0, AGENTS)
 
 import den  # noqa: E402
+import den_herdr  # noqa: E402
 import den_status  # noqa: E402
 
 try:
@@ -75,7 +79,60 @@ def make_tmux(ddir):
     return den.TmuxHolder(ddir, tmux=TMUX)
 
 
-BACKENDS = [("tmux", make_tmux)]
+FAKE_HERDR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "fixtures", "herdr", "fake_herdr_core.py")
+_FAKE_BIN = []
+
+
+def fake_herdr_bin():
+    """An executable `herdr-core` that runs the fake (0755, ours), and the
+    pin map that admits exactly it."""
+    if not _FAKE_BIN:
+        d = tempfile.mkdtemp(prefix="obfh-", dir="/tmp")
+        path = os.path.join(d, "herdr-core")
+        with open(path, "w") as fh:
+            fh.write(f"#!/bin/sh\nexec {PY} {FAKE_HERDR} \"$@\"\n")
+        os.chmod(path, 0o755)
+        _FAKE_BIN.append(path)
+    path = _FAKE_BIN[0]
+    return path, {den_herdr.sha256_file(path): den_herdr.HERDR_VERSION}
+
+
+def make_fake_herdr(ddir):
+    path, pins = fake_herdr_bin()
+    return den_herdr.HerdrHolder(ddir, herdr=path, pins=pins)
+
+
+def _live_herdr_reason():
+    try:
+        path = den_herdr.find_herdr()
+        den_herdr.verify_binary(path)
+    except den.DenError as exc:
+        return f"herdr-core {den_herdr.HERDR_VERSION} is not installed and pinned here ({exc})"
+    if not os.environ.get("OPENBEAST_TEST_HERDR_LIVE"):
+        return ("a pinned herdr-core is installed, but the live run starts a real core "
+                "(launchd/systemd --user): set OPENBEAST_TEST_HERDR_LIVE=1 to run it")
+    return ""
+
+
+def make_live_herdr(ddir):
+    reason = _live_herdr_reason()
+    if reason:
+        pytest.skip(reason)
+    den_exec = None
+    if den_herdr.tcc_protected(den.REPO_DIR):
+        # macOS: the real core is a launchd job outside the terminal's
+        # privacy grant, so it cannot read a checkout under ~/Documents
+        # (docs/HERDR_BACKEND.md, macOS). Run a copy of den-exec from /tmp.
+        d = tempfile.mkdtemp(prefix="obde-", dir="/tmp")
+        den_exec = os.path.join(d, "den-exec")
+        shutil.copy2(den.DEN_EXEC, den_exec)
+        os.chmod(den_exec, 0o755)
+    return den_herdr.HerdrHolder(ddir, den_exec=den_exec)
+
+
+BACKENDS = [("tmux", make_tmux), ("herdr-fake", make_fake_herdr),
+            ("herdr-live", make_live_herdr)]
 
 
 @pytest.fixture
@@ -90,8 +147,7 @@ def holder(request, ddir):
     h = request.param[1](ddir)
     yield h
     h.close()
-    if isinstance(h, den.TmuxHolder):
-        h.stop_server()
+    h.stop_server()
 
 
 @pytest.fixture
@@ -187,6 +243,9 @@ def test_child_env_scrubbed_t6(holder, progs, tmp_path, monkeypatch):
     assert env.get("OPENBEAST_DEN_TERMINAL") == tid
     assert not [k for k in env if k.startswith("OPENBEAST_") and k != "OPENBEAST_DEN_TERMINAL"]
     assert "BEAST_GATE_TOKEN" not in env
+    # herdr-core sets HC_TERMINAL_ID / HC_TERMINAL_SOCKET / HC_SCOPE: a
+    # program must not learn the den core's socket from them.
+    assert not [k for k in env if k.startswith(("HC_", "HERDR_"))]
     assert "scripts/den" not in env.get("PATH", "")
 
 
@@ -284,7 +343,7 @@ def test_epoch_lifecycle(holder, tmp_path):
     assert holder.epoch() is None
     e1 = holder.start()
     assert e1 and holder.epoch() == e1 and holder.start() == e1
-    if isinstance(holder, den.TmuxHolder):
+    if hasattr(holder, "stop_server"):
         holder.stop_server()
         assert holder.epoch() is None
         time.sleep(1.1)                   # start_time has one-second resolution
@@ -302,6 +361,8 @@ def test_close_never_ends_terminals(holder, tmp_path):
 def test_a_failed_link_leaves_no_orphan_session(holder, tmp_path, monkeypatch):
     """spawn creates the session, then links it into the hub. If the link
     fails, the session is ended: nothing may run outside the registry."""
+    if not isinstance(holder, den.TmuxHolder):
+        pytest.skip("tmux-specific (herdr: test_den_herdr.py's failed-run test)")
     tid = tid_for(holder)
     real_run = holder._run
 
@@ -334,11 +395,15 @@ def test_terminal_outlives_starter_process_group_t1(holder, ddir, tmp_path):
     # on a first spawn. Killing the starter's whole process group (a stack
     # stop) must leave that server, not a restarted one, holding the pane.
     assert holder.epoch() is None
+    if isinstance(holder, den.TmuxHolder):
+        make = f"den.TmuxHolder({ddir!r}, tmux={TMUX!r})"
+    else:
+        make = f"den_herdr.HerdrHolder({ddir!r}, herdr={holder.herdr!r}, pins={holder.pins!r})"
     code = textwrap.dedent(f"""
         import sys, time
         sys.path.insert(0, {AGENTS!r})
-        import den
-        h = den.TmuxHolder({ddir!r}, tmux={TMUX!r})
+        import den, den_herdr
+        h = {make}
         tid = den.Registry.new_tid(h.start(), [])
         h.spawn(tid, ["/bin/sleep", "120"], {str(tmp_path)!r})
         print(tid, h.epoch(), flush=True)
@@ -352,7 +417,7 @@ def test_terminal_outlives_starter_process_group_t1(holder, ddir, tmp_path):
     os.killpg(starter.pid, signal.SIGKILL)          # what a stack stop does
     starter.wait(timeout=5)
     time.sleep(0.3)
-    assert holder.epoch() == epoch, "the tmux server died with its starter"
+    assert holder.epoch() == epoch, "the holder's server died with its starter"
     info = holder.terminals().get(tid)
     assert info is not None and not info.dead and info.pid == pid
     os.kill(pid, 0)                                 # the program is alive
@@ -462,12 +527,12 @@ PROBER = """
 """
 
 
-@pytest.fixture
-def live_den(ddir, progs, tmp_path, monkeypatch):
+@pytest.fixture(params=BACKENDS, ids=[b[0] for b in BACKENDS])
+def live_den(request, ddir, progs, tmp_path, monkeypatch):
     run = os.path.dirname(ddir)
     monkeypatch.setenv("OPENBEAST_RUN_DIR", run)
     monkeypatch.setenv("DEN_WORK_ROOTS", str(tmp_path))
-    h = make_tmux(ddir)
+    h = request.param[1](ddir)
     d = den.Den(holder=h, ddir=ddir)
 
     def recipes(**entries):
@@ -479,6 +544,17 @@ def live_den(ddir, progs, tmp_path, monkeypatch):
     yield d
     h.close()
     h.stop_server()
+
+
+#: herdr-core 0.1.23's own answer to `OSC 7501 ; ?` (observed live).
+HERDR_PROBE_ANSWER = (b"\x1b]7501;?:states=idle,working,done,blocked,error"
+                      b":kinds=permission,question,auth\x1b\\")
+
+
+def _expected_probe_reply(holder):
+    if getattr(holder, "answers_probes", False):
+        return HERDR_PROBE_ANSWER
+    return den_status.PROBE_REPLY
 
 
 def _watch_in_thread(d, seconds):
@@ -518,7 +594,9 @@ def test_probe_reply_exact_t5(live_den, progs, tmp_path):
     assert wait_for(lambda: os.path.exists(out), timeout=8)
     th.join(timeout=10)
     with open(out, "rb") as fh:
-        assert fh.read() == den_status.PROBE_REPLY
+        # Exactly one reply: the den's own, or (herdr) the core's and never
+        # a second one from the den on top.
+        assert fh.read() == _expected_probe_reply(d.holder)
 
 
 def test_no_probe_reply_without_a_watcher(live_den, progs, tmp_path):
@@ -529,7 +607,10 @@ def test_no_probe_reply_without_a_watcher(live_den, progs, tmp_path):
     open(go, "w").close()
     assert wait_for(lambda: os.path.exists(out), timeout=8)
     with open(out, "rb") as fh:
-        assert fh.read() == b""
+        # tmux: nobody reads status, so nobody answers. herdr-core answers
+        # every probe itself (docs/HERDR_BACKEND.md, Status).
+        want = HERDR_PROBE_ANSWER if getattr(d.holder, "answers_probes", False) else b""
+        assert fh.read() == want
 
 
 def test_exited_terminal_stays_readable_until_killed(live_den, tmp_path):
@@ -542,7 +623,7 @@ def test_exited_terminal_stays_readable_until_killed(live_den, tmp_path):
     t = d.registry.get(tid)
     assert t["state"] == "exited" and t["exit_status"] == 3
     argv = d.attach_argv(tid, read_only=False)       # forced read-only
-    assert "-r" in argv
+    assert ("-r" if isinstance(h, den.TmuxHolder) else "--observe") in argv
     assert b"finished-output" in h.snapshot(tid)
     with pytest.raises(den.DenError):
         d.send_input(tid, b"x")
