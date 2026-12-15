@@ -285,15 +285,57 @@ def collect_rules(doc: dict) -> List[Rule]:
     return rules
 
 
-def _reaches(dst: str, tag: str, hosts: Dict[str, str]) -> bool:
-    """Does destination `dst` include a node carrying `tag`?"""
+TAILNET_NETS = (ipaddress.ip_network("100.64.0.0/10"),
+                ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+# Destinations that can never be an OpenBeast (tagged) node: a user's own
+# devices are not tagged, and the internet is not the tailnet.
+_USER_DST_PREFIXES = ("group:", "autogroup:member", "autogroup:self",
+                      "autogroup:internet", "autogroup:owner", "autogroup:admin",
+                      "autogroup:shared", "autogroup:nonroot")
+
+
+def _ip_reaches(spec: str) -> Optional[bool]:
+    """An IP, CIDR or range: does it cover any tailnet address? None when the
+    text is not an address at all."""
+    try:
+        net = ipaddress.ip_network(spec, strict=False)
+    except ValueError:
+        if "-" in spec:                       # an IP range a-b
+            lo, _, hi = spec.partition("-")
+            try:
+                a, b = ipaddress.ip_address(lo.strip()), ipaddress.ip_address(hi.strip())
+            except ValueError:
+                return None
+            for t in TAILNET_NETS:
+                if a.version == t.version and a <= t.broadcast_address and b >= t.network_address:
+                    return True
+            return False
+        return None
+    return any(net.version == t.version and net.overlaps(t) for t in TAILNET_NETS)
+
+
+def _reaches(dst: str, tag: str, hosts: Dict[str, str], _depth: int = 0) -> bool:
+    """Does destination `dst` include a node carrying `tag`?
+
+    Fail-safe: an IP or CIDR inside (or covering) the tailnet range might be an
+    OpenBeast node, so it counts as reaching every tag; a hosts alias is
+    resolved and checked the same way; anything that cannot be classified
+    offline (an ipset, an unknown alias, an unknown word) counts as reaching."""
     if dst == tag or dst == "*":
         return True
     if dst == "autogroup:tagged":
         return True
-    # A hosts alias names an IP; it reaches the tag only if the operator says
-    # so, which we cannot know offline: treated as not reaching.
-    return False
+    if dst.startswith("tag:"):
+        return False                          # another tag
+    if dst.startswith(_USER_DST_PREFIXES) or "@" in dst:
+        return False                          # user-owned (untagged) devices
+    ip = _ip_reaches(dst)
+    if ip is not None:
+        return ip
+    if dst in hosts and _depth < 4:
+        return _reaches(str(hosts[dst]), tag, hosts, _depth + 1)
+    return True                               # ipset:, unknown alias: cannot tell
 
 
 def check(doc: dict, owner_group: str = "group:openbeast-owner") -> Report:

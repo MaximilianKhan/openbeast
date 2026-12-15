@@ -352,3 +352,42 @@ def test_check_does_not_mutate_input():
     before = copy.deepcopy(doc)
     pc.check(doc)
     assert doc == before
+
+
+# Review 2026-12-15: IP, CIDR, hosts and ipset destinations reach the tags.
+@pytest.mark.parametrize("dst", ["100.64.0.0/10", "100.101.102.103", "0.0.0.0/0",
+                                 "::/0", "fd7a:115c:a1e0::/48", "100.0.0.0/8",
+                                 "ipset:anything", "some-unknown-alias",
+                                 "100.100.1.1-100.100.1.9"])
+def test_ip_cidr_and_unknown_destinations_reach_openbeast_hosts(dst):
+    doc = template()
+    doc["grants"].append({"src": ["*"], "dst": [dst], "ip": ["*"]})
+    rep = pc.check(doc)
+    assert fails(rep, "TP03") and fails(rep, "TP04"), dst
+
+
+def test_legacy_acl_ip_destinations_fail():
+    doc = template()
+    doc["acls"] = [{"action": "accept", "src": ["*"],
+                    "dst": ["0.0.0.0/0:*", "100.101.102.103:22"]}]
+    rep = pc.check(doc)
+    assert fails(rep, "TP03") and fails(rep, "TP04")
+
+
+def test_hosts_alias_is_resolved():
+    doc = template()
+    doc["hosts"] = {"spark": "100.70.0.5", "nas": "192.168.1.10"}
+    doc["grants"].append({"src": ["*"], "dst": ["spark"], "ip": ["*"]})
+    assert fails(pc.check(doc), "TP03")
+    doc = template()
+    doc["hosts"] = {"nas": "192.168.1.10"}
+    doc["grants"].append({"src": ["*"], "dst": ["nas"], "ip": ["*"]})
+    assert not fails(pc.check(doc), "TP03")     # a LAN subnet route is not a tag
+
+
+def test_user_destinations_are_not_openbeast_hosts():
+    doc = template()
+    doc["grants"].append({"src": ["*"], "dst": ["autogroup:self", "group:openbeast-owner",
+                                                "autogroup:internet", "x@example.com"],
+                          "ip": ["*"]})
+    assert not fails(pc.check(doc), "TP03")
