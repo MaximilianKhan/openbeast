@@ -1,15 +1,36 @@
 # beast-den: persistent terminals and multi-turn agents, from any device
 
-**State on 2026-12-15.** Built and tested off the Sparks, on branch
-`feat/beast-den`. **Off by default** (`BEAST_DEN=false`): with the key unset,
-every script and server behaves exactly as before, and the tests prove it.
-That includes Continue for finished agents ([§10](#10-continue-with-a-summary)):
-its route, its console button and its push action exist only with the key on.
-**Deployed nowhere.** Turning it on anywhere is a beast-chat restart, which
-is owner decision D3. Using it on the Sparks waits for the security bar in
-[§17](#17-the-security-bar-before-a-spark) and the owner decisions in
-[§19](#19-owner-decisions-still-open). Milestones M0 to M3 and M7 are built;
-M4 to M6 are not ([§18](#18-milestones-what-is-built-what-is-not)).
+**State on 2026-12-15.** Every milestone (M0 to M7) and every owner
+decision (D1 to D11) is built and tested off the hosts, on branch
+`feat/beast-den-full`: the tmux den, Continue, the Spark controls (M4),
+OpenCode's service (M5), mode S (M6), the client CLI (M7), the optional
+herdr-core backend, the eval interlock, the tailnet policy checker, device
+classes and the offline install. **Off by default** (`BEAST_DEN=false`):
+with the key unset, every script and server behaves exactly as before, and
+the tests prove it. That includes Continue for finished agents
+([§10](#10-continue-with-a-summary)): its route, its console button and its
+push action exist only with the key on. Every further piece (`DEN_SPARK`,
+`DEN_OPENCODE`, `DEN_MODE=S`, `DEN_BACKEND=herdr`, `DEN_PUSH_IOS=instant`,
+`DEN_CONTINUE_TARGET=gate`) has its own key and is off too.
+
+**Deployed nowhere.** Turning it on is a beast-chat restart, which the
+owner has put off for later (D3). What is still owed is all live work on the
+hosts: the beast-chat restarts, the measured memory run on the Sparks, the
+offline and revocation drills, the owner's key debt (D4) and applying the
+tailnet policy (D5). [§18](#18-milestones-what-is-built-what-is-not) and
+[§19](#19-owner-decisions) list each one, and `docs/TODO.md` ("beast-den:
+what is owed") tracks them.
+
+**The companion pages** (each built on its own branch and merged into
+`feat/beast-den-full`):
+
+| Page | What |
+|---|---|
+| [HERDR_BACKEND.md](HERDR_BACKEND.md) | the optional herdr-core holder (`DEN_BACKEND=herdr`), D1's "fork" choice |
+| [BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md) | mode S: isolated accounts, the root installer and its fences (M6) |
+| [BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md) | OpenCode's own service behind the den gate (M5, D11), and the iOS push choice (D7) |
+| [BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md) | tmux and xterm.js installed offline from the ark (D10) |
+| [TAILNET_POLICY.md](TAILNET_POLICY.md) | the tailnet policy template and its offline checker (D5, gate 8) |
 
 The design record is
 [reviews/HERDR_VS_BEAST_DEN-2026-12-15.md](reviews/HERDR_VS_BEAST_DEN-2026-12-15.md):
@@ -36,7 +57,7 @@ Contents:
 [16. The stack](#16-the-stack-start-stop-healthcheck-doctor-dashboard) ·
 [17. The security bar](#17-the-security-bar-before-a-spark) ·
 [18. Milestones](#18-milestones-what-is-built-what-is-not) ·
-[19. Owner decisions](#19-owner-decisions-still-open) ·
+[19. Owner decisions](#19-owner-decisions) ·
 [20. herdr](#20-herdr-the-comparison-in-short-and-when-to-look-again) ·
 [21. Drills](#21-drills) ·
 [22. Offline install](#22-offline-install-tmux-and-xtermjs-from-the-ark) ·
@@ -73,6 +94,9 @@ Three choices shape it:
   scrollback in memory only, and hands its control-mode clients the raw bytes
   a program writes before its own parser runs, so the den can read the
   status a program reports (OSC 7501) although tmux never forwards it.
+  Operators who already use herdr can put a pinned herdr-core behind the
+  same seam instead (`DEN_BACKEND=herdr`, D1); everything in front of it
+  stays the den's.
 - **The routes live inside beast-chat.** `/api/den/*` is mounted by
   `agents/chat_server.py` when the den is on. There is no new port, no new
   listener and no new process with its own network surface. The den shares
@@ -144,15 +168,15 @@ visible, and that kind is governed separately:
    loads scripts from this origin only. A browser bug that breaks those is
    still a way to the key.
 5. Den push titles name a host role and the last 8 characters of a terminal
-   id. With the iOS upstream on, that much reaches the ntfy.sh relay
-   ([§9](#9-push)).
+   id. With `DEN_PUSH_IOS=instant`, the relay (ntfy.sh by default) learns
+   that a den message exists and when, never its text ([§9](#9-push)).
 
 ## 3. Modes O and S
 
 | Mode | Who runs the tmux server and the programs | For | State |
 |---|---|---|---|
 | **O: operator** | The operator account, the same account beast-chat runs as | Human shells, OpenCode, log watchers, on the Mac (local only), the rig, and the Sparks after [§17](#17-the-security-bar-before-a-spark) | **Built** (M1 to M3) |
-| **S: isolated** | Two accounts. `beast-den-svc` owns the tmux server, its socket and the control client, from a root-owned read-only install. `beast-den-run` runs the programs through a root-owned `sudo -n -u` rule allowlisted to one wrapper | Model-driven terminals (OpenCode, CLI agents) on the Sparks, if the owner wants more than operator trust | **Not built** (M6, about 5 agent-days; D2) |
+| **S: isolated** | Two accounts. `beast-den-svc` owns the tmux server, its socket and the control client, from a root-owned read-only install. `beast-den-run` runs the programs through a root-owned `sudo -n -u` rule allowlisted to one wrapper | Model-driven terminals (OpenCode, CLI agents) on the Sparks, if the owner wants more than operator trust | **Built, optional, installed nowhere** (M6; [BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)). D2 chose mode O |
 
 Mode O is honest rather than lax. The reviews that preceded this design
 showed that one extra account is no boundary on these hosts without the
@@ -162,13 +186,22 @@ answer on loopback, and an account that owns its own `authorized_keys`, its
 binaries and its audit can undo every control. A half-isolated account gives
 a false sense of safety and splits the ledger and the toolchains.
 
-Mode S, when built, adds: nftables `meta skuid beast-den-run` (output only
-to the loopback gate port and the ntfy port; the fabric subnets, `:3001`,
-`:8000`, the TCPStore and NCCL ports and the stack ports dropped; egress
-denied by default), `SocketBindDeny=any` with a high `SocketBindAllow`, a
-GPU device-node deny, a disk quota, a root-owned `/opt/beast-den/<version>`,
-a root-owned `AuthorizedKeysFile` with `passwd -l` and a `Match User` block,
-and `hidepid=invisible` on `/proc`.
+Mode S, as built ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)), is turned on
+with `DEN_MODE=S` after root has run `scripts/den/setup-isolated.sh --run`
+(a dry run without `--run`). It adds: three sudoers rules of one command
+each; nftables `meta skuid beast-den-run` (TCP output only to
+`127.0.0.1:<gate port>` and, if given, the ntfy port; everything else
+rejected; `beast-den-svc` gets no network at all); the system unit
+`beast-den-tmux.service`, never enabled, whose `ExecStartPre` loads the fence
+(no fence, no server), with `SocketBindDeny=any`, `DevicePolicy=closed` and
+the GPU nodes inaccessible, `ProtectHome`, `ProtectSystem=strict`,
+`PrivateTmp`, a private `/dev/shm` and IPC namespace,
+`ProtectProc=invisible`, `MemoryMax`, `MemorySwapMax=0`, `TasksMax=256` and
+`OOMScoreAdjust=1000`; a root-owned, read-only `/opt/beast-den/<version>`;
+locked accounts with `nologin` and an sshd `DenyUsers` drop-in. Not covered,
+by design or left to the owner: a disk quota (printed as a manual step),
+system-wide `hidepid`, abstract unix sockets, and OpenCode's service (its
+recipes are not offered in mode S).
 
 ## 4. Turning it on
 
@@ -181,9 +214,16 @@ by `scripts/lib/conf.sh` and linted there):
 | `DEN_WORK_ROOTS` | `$HOME` | Colon-separated directories a `shell`, `opencode` or `cli` terminal may start in. Never inside the live checkout, whatever this says. Lint warns about relative entries and entries inside the live checkout; the den itself refuses a start inside the live checkout, comparing real paths |
 | `DEN_MAX_TERMINALS` | `8` | Live terminals at once, 1 to 64 |
 | `DEN_MEM_MAX` | unset | GiB the den's terminals may use in all. `start.sh` adds it, rounded up, to `MEM_RESERVE_GB` ([§15](#15-the-memory-budget-and-not-a-rescue-channel)) |
-| `DEN_SPAWN_FLOOR_GIB` | `4.5` | Refuse a new terminal while `MemAvailable` is below this (Linux). A value at or below memguard's 2.5 GiB floor is ignored and linted |
+| `DEN_SPAWN_FLOOR_GIB` | `4.5` | Refuse a new terminal while `MemAvailable` is below this (Linux). A value below 4.5 (memguard's 2.5 GiB floor + 2, under the shedder's stop line + 0.5) is raised to 4.5 and linted |
 | `DEN_HOST_ROLE` | `local` | A label for this host in den pushes, such as `rig` or `spark-1`. It never names a tailnet host |
 | `DEN_NOTIFY_TOPIC` | unset | The den's own ntfy topic on `CHAT_NOTIFY_URL`'s server ([§9](#9-push)) |
+| `DEN_BACKEND` | `tmux` | What holds the terminals: `tmux` or `herdr` (a pinned herdr-core 0.1.23; [HERDR_BACKEND.md](HERDR_BACKEND.md)). `DEN_HERDR_BIN` and `DEN_HERDR_STATE_DIR` go with it |
+| `DEN_MODE` | `O` | `O` (the operator, D2's choice) or `S` (isolated, after `setup-isolated.sh`; [§3](#3-modes-o-and-s)). `DEN_S_PREFIX` names mode S's install, default `/opt/beast-den/current` |
+| `DEN_SPARK` and its keys | off | The Spark controls of M4: `DEN_SHED`, `DEN_SCOPES`, `DEN_SERVER_UNIT`, `DEN_BOOT_GATE` (`DEN_BOOT_GRACE_S`, `DEN_BOOT_READY_URL`), `DEN_DRAIN`, `DEN_MAX_AGENT_TERMINALS` ([§15](#15-the-memory-budget-and-not-a-rescue-channel)) |
+| `DEN_CONTINUE_TARGET` | `host` | Where Continue runs (D9): `host`, or `gate` with `DEN_CONTINUE_GATE_URL`, `DEN_CONTINUE_GATE_KEY_FILE`, `DEN_CONTINUE_MODEL`, `DEN_CONTINUE_PROFILE` ([§10](#10-continue-with-a-summary)) |
+| `DEN_OPENCODE` | `false` | OpenCode's own service behind the den gate (M5), with `DEN_OPENCODE_PORT` (49380) and `DEN_OPENCODE_MODE` (`terminal` or `service`) ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)) |
+| `DEN_PUSH_IOS` | `open` | iOS push (D7): `open` (seen when the app opens) or `instant` (a poll request to `DEN_PUSH_UPSTREAM`, default `https://ntfy.sh`; never sent offline) |
+| `TAILNET_POLICY_FILE` | unset | A copy of the tailnet policy that doctor checks offline ([TAILNET_POLICY.md](TAILNET_POLICY.md)) |
 
 `BEAST_DEN=true` also needs `BEAST_CHAT=true` for anything beyond the local
 CLI: the routes live in beast-chat. Lint and doctor both say so.
@@ -198,18 +238,25 @@ before the switch shows "the running beast-chat has no den routes".
 **Keys.** Enroll each device for what it should do ([§12](#12-the-device-matrix)):
 
 ```bash
-./scripts/clients.sh enroll phone --label "personal phone" --scope den --expires 90
-./scripts/clients.sh enroll macbook --scope den
-./scripts/clients.sh enroll mini --scope den-read
-./scripts/clients.sh scope phone add den-read --expires 90
-./scripts/clients.sh show phone              # "den (until 2027-03-15)"
+./scripts/clients.sh enroll phone --label "personal phone" --class phone --scope chat   # den, expiring in 90 days
+./scripts/clients.sh enroll macbook --class laptop                                     # den
+./scripts/clients.sh enroll mini --class server                                        # den-read only
+./scripts/clients.sh class <id> laptop|phone|server|none                               # set the class later
+./scripts/clients.sh show phone              # "device_class phone", "den (until 2027-03-15)"
 ```
+
+A class (D6) only adds its grant and never removes one. A phone's `den`
+always expires (90 days by default; a longer `--expires` or `never` is
+refused, and a later `scope add den` keeps the ceiling). A server class
+never holds `den`: `scope add den`, `rotate` and `enroll` refuse it. The
+class is stored as `device_class`. `--scope` and `--expires` still work for
+anything a class does not cover.
 
 A key is printed once. Paste it into the console's key sheet, in the
 separate **den key** field (`bc.denkey`), or write it to a 0600 file on a
 laptop ([§11](#11-the-client-cli)). Inside a den terminal, `clients.sh
-enroll`, `rotate`, `show`, `scope`, `unrevoke`, `max-tokens` and `remove`
-refuse (`OPENBEAST_DEN_TERMINAL` is set); `list` and `revoke` still work, so
+enroll`, `rotate`, `show`, `scope`, `class`, `unrevoke`, `max-tokens`,
+`max-inflight` and `remove` refuse (`OPENBEAST_DEN_TERMINAL` is set); `list` and `revoke` still work, so
 a compromised session can be cut off from inside one.
 
 ## 5. The local CLI (`scripts/den.sh`)
@@ -225,7 +272,16 @@ a compromised session can be cut off from inside one.
 ./scripts/den.sh kill <tid>
 ./scripts/den.sh watch [<tid>...] [--for SECONDS] [--json]
 ./scripts/den.sh socket
+./scripts/den.sh opencode start|stop|status|unit [--install]|events   # M5, with DEN_OPENCODE=true
 ```
+
+The companion commands, each off or a dry run unless asked:
+`./scripts/den-spark.sh` (M4: `status`, `budget`, `gate`, `boot-gate`,
+`shed`, `drain`, `pin`, `units`), `./scripts/den/herdr.sh` (the herdr
+backend: `install`, `check`, `status`, `shred`, `scan`, `pin`),
+`./scripts/den/install-deps.sh` (tmux and xterm.js from the ark: `verify`,
+`plan`, `tmux`, `xterm`), `sudo ./scripts/den/setup-isolated.sh` (mode S)
+and `python3 agents/eval_lock.py [--json]` (the eval lock's state).
 
 It refuses with exit 3 unless `BEAST_DEN=true` (environment or
 `openbeast.conf`), refuses as root, and refuses inside a den terminal. It is
@@ -241,6 +297,14 @@ command must not mutate `openbeast.conf`; the same reasoning as `job.sh`).
 | `watch-job <id>` | `tail -n +1 -F` on the job's ledger log | Read-only for its whole life. The log must be a regular file under the ledger directory. Eval-flagged when the record names an eval entry point |
 | `watch-session <id>` | `tail -n +1 -F` on the agent's transcript | Read-only. The transcript must sit under the ledger or log directories. beast-chat's transcript view stays the primary T2 view |
 | `cli <name>` | the argv listed under `name` in `.run/den-recipes.json` | That file must be a 0600 regular file owned by the operator; anything else is refused |
+| `opencode-service` | `opencode serve` on `127.0.0.1:DEN_OPENCODE_PORT`, through `scripts/den/opencode-serve` | Only with `DEN_OPENCODE=true`, one per host, never in mode S ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)) |
+| `opencode-attach` | OpenCode's TUI attached to that service | The same; the service must be running |
+
+In mode S the `shell` is a root-owned bash, `opencode` and `cli` resolve
+only on root-owned paths, and the `watch-*` recipes are refused (they read
+the operator's ledger). `opencode`, `cli`, `opencode-service` and
+`opencode-attach` are the agent-type recipes (`den.AGENT_RECIPES`): the eval
+interlock refuses them, and `DEN_MAX_AGENT_TERMINALS` caps them.
 
 `.run/den-recipes.json` example:
 
@@ -319,9 +383,13 @@ current is read-only, and the den's own hub client is read-only.
 `TMUX_PANE`, every `OPENBEAST_*` variable and every variable named like a
 secret (`*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `*_PASSWD`), sets
 `OPENBEAST_DEN_TERMINAL=<tid>`, removes `scripts/den` from `PATH`, and execs
-the argv directly, with no shell in between. On Linux the plan also has it
-re-exec under `systemd-run --user --scope` with `MemoryMax` and
-`OOMScoreAdjust=1000`; that is M4 and not built.
+the argv directly, with no shell in between. It also unsets `HC_*` and
+`HERDR_*` (herdr-core sets them in its terminals). With `DEN_SCOPES` (M4) it
+writes 1000 to its own `oom_score_adj` and, where `systemd-run --user
+--scope` works, execs the program in `beast-den-<tid>.scope` under
+`beast-den.slice` with `MemoryMax=DEN_MEM_MAX`, `MemoryHigh` at 90 % and no
+swap; with no user bus (macOS, a container) it execs plainly
+([§15](#15-the-memory-budget-and-not-a-rescue-channel)).
 
 **The registry**, `<run>/den/terms.json`, is the den's own list: 0600,
 rewritten atomically under `flock`, a corrupt file moved aside rather than
@@ -339,9 +407,15 @@ reboot, a crashed server) can never be live again: reconcile marks it
 **The holder seam.** `agents/den.py` defines `Holder`: five data-path
 methods (`spawn`, `snapshot`, `send`, `resize`, `events`) and the lifecycle
 calls the den needs (`start`, `epoch`, `terminals`, `kill`, `close`).
-`TmuxHolder` is the only backend. `tests/test_den_holder_conformance.py` is
-the suite any other backend must pass; that is how a herdr-core backend could
-be added one day ([§20](#20-herdr-the-comparison-in-short-and-when-to-look-again)).
+Three backends pass it: `TmuxHolder` (the default), mode S's
+`IsolatedTmuxHolder` (`agents/den_isolated.py`,
+`tests/test_den_holder_conformance_s.py`) and the optional `HerdrHolder`
+(`agents/den_herdr.py`, `DEN_BACKEND=herdr`,
+[HERDR_BACKEND.md](HERDR_BACKEND.md)). `tests/test_den_holder_conformance.py`
+is the suite every backend must pass. Each registry entry names its holder
+(`holder`), so after a switch of `DEN_BACKEND` or `DEN_MODE` the other
+backend's terminals stay listed and `den.sh kill <tid>` ends them through the
+holder that has them.
 
 ## 7. Status: what a program reports
 
@@ -374,6 +448,18 @@ or `den.sh watch` otherwise. Answers are rate-limited to a burst of 4, then
 one every 0.5 s. **With no watcher running, probes go unanswered**, which is
 the honest reply: nobody is reading the status.
 
+Two exceptions, both stated in the code:
+
+- **On the herdr backend** herdr-core answers the probe itself, in every
+  terminal (its reply also lists `kinds=permission,question,auth`). The
+  holder says so (`answers_probes`), and the den's watcher and pump then
+  stay silent, so a program never gets two replies. There, a probe is
+  answered whether or not anyone watches.
+- **Under a live eval lock** ([§14](#14-evals-no-contamination)) the den
+  still answers probes: the reply is fixed bytes from the den, never model
+  text, and checking the lock on every output chunk would cost more than it
+  protects.
+
 ## 8. The console and the routes
 
 With the den on, the console shows a ⌨ button in its header (only when
@@ -396,6 +482,9 @@ directory, warnings). `#/den/<tid>` loads the vendored xterm.js and attaches.
 | `POST /api/den/terms/{tid}/resize` | write + lease | the writer's size |
 | `POST /api/den/terms/{tid}/kill` | write | end the terminal and release its window |
 | `GET /vendor/xterm/<file>` | none | the vendored xterm.js files, served only when their sha256 matches `VENDOR.lock` |
+| `GET /api/den/opencode` | list | OpenCode's service status (only with `DEN_OPENCODE=true`) |
+| `GET/HEAD /api/den/opencode/<path>` | content | an allowlisted read of OpenCode's v2 API; the password is added on the way up, never forwarded from the caller |
+| `POST/PATCH/DELETE /api/den/opencode/<path>` | write | an allowlisted write; pairing, credentials, config, plugins, PTY and the web UI are 404 and never reach OpenCode ([BEAST_DEN_OPENCODE.md §7](BEAST_DEN_OPENCODE.md#7-the-routes)) |
 
 **Tiers.**
 
@@ -501,16 +590,23 @@ an ntfy action, `view, Continue, <link>/continue`, which opens the session
 with the Continue sheet up ([§10](#10-continue-with-a-summary)). With the den
 off the push is exactly as before: no `Actions` header.
 
-**The iOS caveat (owner decision D7).** Instant delivery to iOS needs the
-ntfy server to forward a poll request through `ntfy.sh`
-(`NTFY_UPSTREAM_BASE_URL`, [extensions/ntfy/README.md](../extensions/ntfy/README.md)).
-That relay learns that a message exists for a topic hash, and with no
-internet nothing reaches the phone at all. Without the upstream, iOS sees
-den pushes when the app is opened; Android and desktop receive them
-directly over the tailnet. Doctor warns when the den topic rides an upstream
-while `OFFLINE=true`. The phone's typing experience in iOS Safari (IME,
-dictation) is untested; the compose box is the fallback, and it too has not
-been tried on a real phone.
+**iOS (owner decision D7, built).** `DEN_PUSH_IOS=open`, the default: iOS
+shows den pushes when the ntfy app is opened, and nothing leaves the box.
+`DEN_PUSH_IOS=instant`: after each den push beast-chat itself sends one
+empty poll request to `DEN_PUSH_UPSTREAM` (default `https://ntfy.sh`) at the
+sha256 of the topic URL, for the den topic only, so iOS wakes at once. That
+relay learns that a den message exists, and when: a metadata leak, accepted
+only by setting the key. With `OFFLINE=true` or beast-island offline nothing
+is sent and iOS falls back to app-open. When the ntfy server's own
+`NTFY_UPSTREAM_BASE_URL` is set it already forwards every topic, so the den
+sends nothing and doctor warns. Android and desktop receive pushes directly
+over the tailnet either way. Details: [BEAST_DEN_OPENCODE.md §9](BEAST_DEN_OPENCODE.md#9-d7-den-push-to-ios-open-or-instant).
+Not yet tried on a real iPhone: `instant` delivery, typing in iOS Safari
+(IME, dictation) and the compose box.
+
+**OpenCode in service mode** pushes `den <role> opencode <state>` from its
+event stream; in terminal mode its states land on the `opencode-service`
+terminal and use the push above.
 
 ## 10. Continue with a summary
 
@@ -543,6 +639,26 @@ The short form, because it is what makes the T2 harness multi-turn:
   Continue. A `meta` sent to `POST /api/chat/sessions` that carries them has
   them stripped, the way `pack` is, so a chain cannot be forged to pull an
   unrelated session's transcript into a digest.
+
+**Where the follow-up runs (D9, built; `agents/chat_continue.py`).**
+`DEN_CONTINUE_TARGET=host`, the default, is the behaviour above. `gate` runs
+the follow-up on this host's disk against another host's beast-gate, for
+example on the rig against spark-1's, to spare the Spark's memory; the
+tools then act on **this** host's files. It reads `DEN_CONTINUE_GATE_URL`
+(https, or plain http to loopback only, for the `ssh -L` break-glass; no
+credentials, query or fragment), `DEN_CONTINUE_GATE_KEY_FILE` (default
+`~/.config/openbeast/den-continue-gate.key`: 0600, ours, not a symlink, one
+key), `DEN_CONTINUE_MODEL` (optional) and `DEN_CONTINUE_PROFILE` (default
+`deepseek-best`; `none` keeps this host's switches). The URL and the model go
+on the runner's argv, so the plan's sha256 covers them; the key goes only
+into the runner's environment, never argv, the dry run, the ledger or the
+audit. The key is a `den-*` device enrolled on the gate's host (in-flight
+cap 1). A request may send `target: host|gate`: an unknown one is 400, a
+setting that cannot work is 409 naming the setting. The dry run reports
+`target`, `target_url` and `target_profile`; the audit row carries `target`.
+Not yet: the console offers no target choice, and a change of
+`DEN_CONTINUE_PROFILE` between dry run and start is not caught by the
+confirm.
 
 ## 11. The client CLI
 
@@ -590,14 +706,15 @@ the server cannot say which.
 
 ## 12. The device matrix
 
-The recommendation in owner decision D6:
+Owner decision D6, built as `clients.sh --class` ([§4](#4-turning-it-on)):
 
-| Device | Den scope | Console | CLI | Notes |
-|---|---|---|---|---|
-| MacBook | `den` | yes | `openbeast-client den attach`, `chat continue` | ssh to the rig for attach; the break-glass device |
-| Personal phone | `den`, **90-day expiry** | yes (PWA, key bar, compose, reader) | none | no ssh path with shell rights, by design |
-| Mac mini | `den-read` only | read-only | `den ls --all` | it is the internet-facing host, so it never holds a write key |
-| Anything else on the tailnet | none | list tier at most (an allowed login) | none | `CHAT_OPERATORS` decides which logins may list |
+| Device | Class | Den scope | Console | CLI | Notes |
+|---|---|---|---|---|---|
+| MacBook | `laptop` | `den` | yes | `openbeast-client den attach`, `chat continue` | ssh to the rig for attach; the break-glass device |
+| Personal phone | `phone` | `den`, **expires, 90 days at most** | yes (PWA, key bar, compose, reader) | none | no ssh path with shell rights, by design; the tailnet policy denies it `:22` |
+| Mac mini | `server` | `den-read` only, `den` refused | read-only | `den ls --all` | it is the internet-facing host, so it never holds a write key |
+| A host's own agents (`den-rig`, …) | none | none (a gate key) | none | none | a `den-*` gate device: `clients.sh enroll` writes `max_inflight: 1` and 30 requests a minute (the gate reads the field, never the name); Continue's `gate` target (D9) |
+| Anything else on the tailnet | none | none | list tier at most (an allowed login) | none | `CHAT_OPERATORS` decides which logins may list |
 
 Hosts:
 
@@ -605,8 +722,8 @@ Hosts:
 |---|---|---|---|
 | MacBook | M1 | O, **local CLI only, never published** | `scripts/den.sh` with the same tmux configuration, for local persistence |
 | RTX 5090 rig | M1 CLI, M3 through its beast-chat | O | the default host for OpenCode and heavy terminals |
-| spark-1 | M4 | O, after [§17](#17-the-security-bar-before-a-spark) | shells and watchers by default; at most 1 agent-type terminal and 2 shells |
-| spark-2 | M4, before spark-1 | O shells only, or S | it runs no OpenBeast service today, so a den there is a new resident service (D2). Agents there would reach spark-1's gate through a dedicated restricted `ssh -L`, never the existing model link |
+| spark-1 | M4 | O (D2), after [§17](#17-the-security-bar-before-a-spark) | shells and watchers by default; `DEN_SPARK=true`, `DEN_MAX_AGENT_TERMINALS=1` |
+| spark-2 | M4, before spark-1 | O (D2); S is there if the owner wants it | it runs no OpenBeast service today, so a den there is a new resident service. Agents there would reach spark-1's gate through a dedicated restricted `ssh -L`, never the existing model link; that forward is not scripted yet |
 
 There is **no hub and no federation**. Each host enforces its own registry
 and its own keys, so a revocation is per host, and the drills are per host.
@@ -624,29 +741,54 @@ uses two hosts installs two home-screen apps.
 - Doctor reports the den's own rows; the `tailscale serve` certificate for
   `:8445` cannot renew offline, and watching its expiry is a doctor item
   still owed (M3 offline drill).
-- tmux and xterm.js install from the ark with the network off ([§22](#22-offline-install-tmux-and-xtermjs-from-the-ark)).
+- tmux and xterm.js install from the ark with the network off
+  (`scripts/den/install-deps.sh`, [§22](#22-offline-install-tmux-and-xtermjs-from-the-ark));
+  so does herdr-core for the optional backend (`scripts/den/herdr.sh
+  install --from <drive>`). OpenCode itself is not in the ark yet.
 - Den terminals are interactive, so beast-island does not guard them. A
   shell keeps working offline; a program inside it that needs the internet
   fails the way it would anywhere.
-- Push needs the ntfy server on the tailnet; iOS instant push needs the
-  internet ([§9](#9-push)).
+- Push needs the ntfy server on the tailnet; `DEN_PUSH_IOS=instant` sends
+  nothing offline, and iOS falls back to app-open ([§9](#9-push)).
+- The M4 controls, mode S, the eval lock and the tailnet policy checker use
+  no network at all. Continue's `gate` target needs the tailnet to the
+  gate's host, or the LAN `ssh -L` forward; with neither, use `target: host`.
+- When Tailscale's control plane is down, nodes keep enforcing the last
+  policy they received, which is why the policy must be right before the
+  den is enabled ([TAILNET_POLICY.md §6](TAILNET_POLICY.md#6-offline)).
 
 ## 14. Evals: no contamination
 
 - Den terminals never run eval entry points ([§5](#5-the-local-cli-scriptsdensh)).
   `scripts/job.sh`, with its stdin on `/dev/null`, stays the measured path.
-- **The eval interlock.** Agent-type terminals (`opencode`, `cli`) are
-  refused with 409 while `OPENBEAST_EVAL` or `OPENBEAST_TASK_PATHS` is in
-  beast-chat's environment, or while `<run>/eval-arm.lock` exists. Shells
-  only get a warning. Continue refuses on the same environment markers.
-- `eval-arm.lock` is meant to be written by `evals/campaign.py` and
-  `evals/profile.py` at arm start and removed at the end. They do not write
-  it yet: that is an eval-tooling change, owner decision D8, and the files
-  must first be confirmed outside the era hash. Until then the interlock
-  sees only the environment markers and a lock someone writes by hand.
+- **The eval interlock (D8, built).** While `OPENBEAST_EVAL` or
+  `OPENBEAST_TASK_PATHS` is in beast-chat's environment, or a live
+  `eval-arm.lock` exists, agent-type terminals (`opencode`, `cli`,
+  `opencode-service`, `opencode-attach`: one list, `den.AGENT_RECIPES`) are
+  refused with 409 from the API and the CLI alike, **input to every den
+  terminal** (shells too) is refused, OpenCode's service will not start in
+  service mode, and the OpenCode proxy refuses every write (prompt, shell,
+  command) with 409. A new shell still starts, with a warning. Continue
+  refuses on the same environment markers.
+- `evals/profile.py` and `evals/campaign.py` hold the lock for the measured
+  run (`agents/eval_lock.py`, outside the era hash, which a test pins):
+  `<run>/eval-arm.lock` and a host-wide copy under
+  `~/.local/state/openbeast/`, so an arm run from a clone is seen too. Each
+  holder is a pid plus its start time; a lock whose holders are all gone is
+  **stale and ignored**, and the next eval prunes it. A file that is not the
+  tooling's JSON (written by hand) counts as live. `--dry-run` writes
+  nothing. An ignored SIGHUP (`nohup`) stays ignored for the eval's
+  children. `OPENBEAST_EVAL_LOCK=a:b` overrides both paths, `off` writes
+  none; `python3 agents/eval_lock.py [--json]` prints the state, and doctor
+  names a live holder (and a stale lock) in its den section.
+- Not covered: `evals/run_eval.py` and `evals/benchmark_all.py` run directly
+  hold no lock (only `profile.py` and `campaign.py` do), and a local
+  `den.sh attach` is a tmux client, not den input, so it stays the operator's
+  break-glass during an arm.
 - Input to an eval-flagged terminal is refused for its whole life.
-- A future `den-*` gate device per host with an in-flight cap of 1 would
-  bound how much of the pair's 8 slots a den OpenCode stream can take (M4).
+- `den-*` gate devices carry `max_inflight: 1` (written by
+  `clients.sh enroll`), so a den OpenCode or Continue stream holds at most
+  one of the pair's slots (M4). The gate reads the field, never the name.
 
 ## 15. The memory budget, and "not a rescue channel"
 
@@ -666,23 +808,47 @@ spends most of it.
   On spark-1 that is about 0.5 GiB, which is why spark-1 defaults to
   shells.
 - **A spawn gate.** No new terminal while `MemAvailable` is below
-  `DEN_SPAWN_FLOOR_GIB` (default 4.5 = the floor + 2 GiB; Linux only).
+  `DEN_SPAWN_FLOOR_GIB` (default 4.5 = the floor + 2 GiB; Linux only). It is
+  never lower than the floor + 2: below that it would sit inside the
+  shedder's stop and kill lines.
 - **A boot gate.** `start.sh` never launches tmux. The den's server starts
   with the first terminal someone asks for. After a reboot the registry's
   `live` entries become `lost`, one push says how many, and nothing is
   respawned.
 
-**What is not built (M4):** the shedder (sample `MemAvailable` every
-0.25 s; at the floor + 1.5 GiB, SIGSTOP every den scope but the tmux
-server; at the floor + 1 GiB, SIGKILL the youngest agent-type scope), the
-per-terminal transient scopes with `MemoryMax` and `oom_score_adj=1000`, the
-`beast-den.slice` drop-in, the drain step in `beast-spark down`,
-`spark-os-update` and model switches, and the measured acceptance run
-(`memsample.sh` during a long-needle bench plus one OpenCode build and 3
-shells; pass only if spark-1's lowest `MemAvailable` stays at or above
-4.0 GiB and `memguard.log` gains no line; rig first, then spark-2, then
-spark-1, never during an eval arm). No den memory low has been measured on
-a Spark yet.
+**Built in M4 (`agents/den_spark.py`, `scripts/den-spark.sh`; every piece
+off unless its key or `DEN_SPARK=true` turns it on):**
+
+- **The shedder** (`DEN_SHED`): samples `MemAvailable` every 0.25 s. At the
+  floor + 1.5 GiB it SIGSTOPs one terminal per second, agent-type and newest
+  first; at the floor + 1 GiB it SIGKILLs every non-pinned terminal; stopped
+  ones resume one at a time after 5 s at or above the spawn gate. It uses
+  the host's holder (tmux, mode S, herdr). A signal that reaches nothing is
+  audited as a failure (status 500) and never recorded as done; at the kill
+  line the terminal is then ended through its holder. The stopped list is
+  kept in `<den>/shed-stopped.json`: a shedder that leaves (beast-chat
+  stops, `--for` ends, SIGTERM) resumes what it froze, and one that died
+  hands the list to the next. Mode S terminals cannot be frozen (their
+  processes are another account's), only ended at the kill line.
+- **Per-terminal scopes** (`DEN_SCOPES`): `den-exec` re-execs each program in
+  a `systemd-run --user --scope` under `beast-den.slice`, with `MemoryMax`
+  from `DEN_MEM_MAX` and `OOMScoreAdjust=1000`.
+- **The server's own unit** (`DEN_SERVER_UNIT`) and **the boot gate**
+  (`DEN_BOOT_GATE`), for tmux and herdr-core alike.
+- **Drain hooks** in `beast-spark` model switches and `down`, `engine.sh`,
+  and `spark-os-update.sh` (`DEN_DRAIN` all, agents or off). A drain resumes a
+  stopped terminal before ending it, and stops OpenCode's service-mode unit
+  (an agent) too.
+- **The agent cap** (`DEN_MAX_AGENT_TERMINALS`) and the gate's `den-*`
+  in-flight cap ([§14](#14-evals-no-contamination)).
+
+**Still owed:** the measured acceptance run (`MemAvailable` sampled during a
+long-needle bench plus one OpenCode build and 3 shells; pass only if
+spark-1's lowest `MemAvailable` stays at or above 4.0 GiB and
+`memguard.log` gains no line; rig first, then spark-2, then spark-1, never
+during an eval arm). No den memory low has been measured on a Spark yet,
+and no sampler script for the run is committed (the plan called it
+`memsample.sh`); `./scripts/den-spark.sh status` reads `MemAvailable` once.
 
 **Not a rescue channel.** When a Spark's unified memory is exhausted, the
 GB10 freezes rather than OOM-killing ([SPARK_HYDRA.md](SPARK_HYDRA.md)). A
@@ -702,21 +868,28 @@ pidfile and no path pattern there. With the den on it says so, with the
 registry's live count and how to end one. It reads the den's state before
 anything is stopped, so the line is true: **on a Linux host where the den's
 tmux server was started inside the stack's unit, stopping that unit ends
-it**, and `stop.sh` then says that instead.
+it**, and `stop.sh` then says that instead. With `DEN_OPENCODE=true` it
+also says that it leaves OpenCode's den service alone.
 
 **Linux hosts.** Under `./start.sh -d`, the stack runs as the transient
 unit `openbeast-stack`, and a process beast-chat starts inherits that unit.
 A den tmux server first started by beast-chat therefore lives inside it, and
 `./stop.sh`, `systemctl --user restart openbeast` and every stack restart
-end every den terminal. Doctor warns when this is the case. Until M4 starts
-the server in its own unit, start it outside the stack, from a login shell:
+end every den terminal. Doctor warns when this is the case. The fix is
+`DEN_SERVER_UNIT=true` (M4, on with `DEN_SPARK`): the den then starts its
+server with `systemd-run --user --scope --unit=beast-den-tmux
+--slice=beast-den.slice`, outside `openbeast-stack`, and if there is no user
+bus it starts it plainly and says why. Without the key, start it outside the
+stack by hand, from a login shell:
 
 ```bash
 systemd-run --user --scope --unit=beast-den-tmux ./scripts/den.sh new shell
 ```
 
 The tmux server forks inside that scope and outlives the command; beast-chat
-then finds it running and uses it. On macOS the stack is a plain background
+then finds it running and uses it. Neither has been run on a real systemd
+yet: the first run on the rig checks that `systemd-run --user --scope` works
+under beast-chat's unit. On macOS the stack is a plain background
 process and the tmux server is a daemon of its own, so the question does not
 arise.
 
@@ -725,24 +898,35 @@ registry's live count and whether the socket exists, in every mode,
 `--restart` included, and a `WARNING` for a den directory the den would
 refuse or a server inside the stack unit. It never restarts the den and the
 line never changes its exit code: a restarted tmux cannot bring a program
-back, so a "repaired" den would only hide what was lost.
+back, so a "repaired" den would only hide what was lost. In mode S its
+socket check still reads the mode O path and reports no socket even with the
+server up; doctor's mode S row and `/api/den/health` are right (owed).
 
 **`scripts/doctor.sh`** has a `beast-den` section with the den on:
 
 | Row | Pass | Warns when |
 |---|---|---|
 | beast-chat | | `BEAST_DEN=true` without `BEAST_CHAT=true` |
-| tmux | `tmux X.Y at <path>` | no tmux 3.2 or newer (`OPENBEAST_DEN_TMUX` first, then `PATH`, Homebrew, `~/.local/bin`) |
+| tmux | `tmux X.Y at <path>` | no tmux 3.2 or newer (`OPENBEAST_DEN_TMUX` first, then `PATH`, Homebrew, `~/.local/bin`); the fix names `install-deps.sh tmux` |
 | den directory | 0700, ours | a symlink, not a directory, another owner, a loose mode |
 | registry | live / exited / lost counts | unreadable, not 0600 |
 | audit | | `.run/den-audit.jsonl` not 0600 |
 | stack unit | | the tmux server runs inside `openbeast-stack` |
-| eval lock | | (information) an `eval-arm.lock` exists |
+| eval lock | | (information) a live eval arm, named, and what the den refuses meanwhile; a stale lock is its own row |
 | login header | | `CHAT_LOGIN_FROM` is not `unix` |
-| push | | the den topic rides an ntfy upstream while `OFFLINE=true` |
+| push | | the den topic rides an ntfy upstream while `OFFLINE=true`; `DEN_PUSH_IOS=instant` with the server's own upstream set (`agents/den_push.py doctor`) |
+| herdr | the pin, the core | `DEN_BACKEND=herdr` with no pinned binary, a core with machines, `HC_TRANSPORT` set, your own herdr config pointing at the den's core, a checkout under a macOS-protected folder (`agents/den_herdr.py doctor`) |
+| mode S | the install, sudoers and unit in place | `DEN_MODE=S` with the install incomplete (`agents/den_isolated.py`) |
+| OpenCode | service running | `DEN_OPENCODE=true` with no OpenCode 2, a password file the den would refuse, something else answering on the port or refusing the password, OpenCode's own background service with remote access on (`agents/den_opencode.py doctor`) |
 | routes | mounted, live count, server state | the running beast-chat predates `BEAST_DEN=true`; the den reports a problem |
 
-Every row is a report; doctor changes nothing.
+With `TAILNET_POLICY_FILE` set, a separate tailnet-policy section prints
+every checker rule as a row, and a failed rule makes doctor exit 1; with the
+den on it also warns when Tailscale SSH (`RunSSH`) is on, read from
+`tailscale debug prefs` ([TAILNET_POLICY.md §5](TAILNET_POLICY.md#5-doctor)).
+Every row is a report; doctor changes nothing. Not yet rows: the M4
+shedder alive, scopes in use, the server in its own unit, and the
+`tailscale serve` certificate's expiry for `:8445`.
 
 **The dashboard** (`extensions/dashboard`) adds a `beast-den` row to its
 service list, with no port of its own ("inside beast-chat"), and
@@ -762,54 +946,79 @@ a test or a doctor check, in the order rig, then spark-2, then spark-1.
 | # | Gate | Where it stands |
 |---|---|---|
 | 1 | **No new listener.** Routes only inside beast-chat, which runs in socket mode (`CHAT_LOGIN_FROM=unix`); the tmux socket in a 0700 directory; nothing new on `0.0.0.0` | Built and tested; doctor warns on loopback login mode |
-| 2 | **The account.** Mode O accepted by the owner (D2), or mode S for model-driven terminals | Owner decision D2; mode S not built |
+| 2 | **The account.** Mode O accepted by the owner (D2), or mode S for model-driven terminals | D2 chose mode O; mode S built and optional ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)) |
 | 3 | **Tiers.** List = login; content = login and `den-read`/`den`; write = `den`; every failure 404 | Built and tested |
 | 4 | **Revocation**, one step, offline and hot, for reads and writes | Built and tested; the drill on each host is owed ([§21](#21-drills)) |
 | 5 | **Audit** with counts only, rotated | Built and tested |
 | 6 | **Injection controls.** No model-originated input path; the den CLI off the model's `PATH`; input to eval and watch terminals refused; no eval entry points | Built and tested, except: confirm that `scripts/` is not on the model `bash` tool's `PATH` on each host (`den-exec` removes only `scripts/den`) |
 | 7 | **Secrets.** Scrollback in memory only; `OPENBEAST_DEN_TERMINAL` makes key-printing commands refuse; the phone view blanks when hidden | Built for `clients.sh`; `scripts/limits.sh` and any other key-printing command still to do |
-| 8 | **Tailnet policy (D5).** Tags; grants for the owner's personal devices only to `:8445`; phones denied `:22`; shared-in nodes denied; Funnel off; Tailscale SSH off on the Sparks | Owner decision D5; nothing documented in the repository yet |
-| 9 | **Debt paid (D4).** Plaintext gate keys and the WebUI password file shredded; `rig_pull` restricted; `MCPO_ADMIN_KEY` set on spark-1 | Owner decision D4; needs sudo or live changes |
-| 10 | **Supply chain and offline.** tmux and xterm.js pinned in the ark and installed offline; no auto-update; the LAN break-glass drilled with the WAN unplugged | Pinned in the catalog ([§22](#22-offline-install-tmux-and-xtermjs-from-the-ark)); the offline build (M1-T8) and the drill are owed |
+| 8 | **Tailnet policy (D5).** Tags; grants for the owner's personal devices only to `:8445`; phones denied `:22`; shared-in nodes denied; Funnel off; Tailscale SSH off on the Sparks | Policy written: template, offline checker, doctor rows ([TAILNET_POLICY.md](TAILNET_POLICY.md)). Owed, by the owner: tag the hosts, paste the policy into the admin console, `tailscale set --ssh=false` on the Sparks if it is on, set `TAILNET_POLICY_FILE` |
+| 9 | **Debt paid (D4).** Plaintext gate keys and the WebUI password file shredded; `rig_pull` restricted; `MCPO_ADMIN_KEY` set on spark-1 | D4: the owner's own steps; owed (sudo and live changes) |
+| 10 | **Supply chain and offline.** tmux and xterm.js pinned in the ark and installed offline; no auto-update; the LAN break-glass drilled with the WAN unplugged | Pinned and installable offline (`scripts/den/install-deps.sh`, [BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md)), run on macOS arm64 from the real tarballs; the run on the rig (x86_64) and the Sparks (aarch64) and the drill are owed |
 
 Plus the resource bar of [§15](#15-the-memory-budget-and-not-a-rescue-channel)
-(M4), and `den-*` gate devices with an in-flight cap of 1.
+(M4, built; its measured acceptance run is owed), and `den-*` gate devices
+with an in-flight cap of 1 (built).
 
 ## 18. Milestones: what is built, what is not
 
+Every milestone is built and tested off the hosts (macOS, tmux 3.8, real
+processes where a test needs them). None has run on the rig or a Spark: the
+right-hand column says what each still owes.
+
 | M | Content | State |
 |---|---|---|
-| **M0** | beast-chat Continue: route, digest, chain meta, console Continue sheet and breadcrumb, ntfy Continue action | **Built**, tests 1–8 of the plan plus unit tests |
-| **M1** | `agents/den.py` (tmux holder, registry, hub, control client), `den_status.py`, `scripts/den.sh`, `tmux.conf`, `den-exec` | **Built**; T1–T7 pass on macOS with tmux 3.8. T8 (tmux built from the ark offline) not run |
-| **M2** | `agents/den_api.py`, scoped `device_for`, `den`/`den-read` scopes and expiry, lease, input bucket, stream ring and repaint, xterm.js pane, reader mode, key bar, audit | **Built**; route tests and a headless-Chromium console test. The two-minute typing test is proven with a fake clock and a burst, not over a real link; the iOS spike is owed |
-| **M3** | dashboard row, `services.den`, doctor and healthcheck rows, stop/start wording, id-only push, ark entries, this document | **Built**; the offline drill and the per-platform push acceptance are owed |
-| **M4** | Spark enablement: budget measured, shedder, per-terminal scopes, server in its own unit, boot gate, drain hooks, in-flight caps, §17 gates | Not built |
-| **M5** | OpenCode 2's service behind the `den` gate (loopback bind, password in a 0600 file, never `pair --remote`), status from its event stream | Not built (D11) |
-| **M6** | Mode S | Not built (D2) |
+| **M0** | beast-chat Continue: route, digest, chain meta, console Continue sheet and breadcrumb, ntfy Continue action; D9's `gate` target | **Built**, tests 1–8 of the plan plus unit tests and `tests/test_den_continue_target.py`. Owed: the console's target choice |
+| **M1** | `agents/den.py` (tmux holder, registry, hub, control client), `den_status.py`, `scripts/den.sh`, `tmux.conf`, `den-exec` | **Built**; T1–T7 pass on macOS with tmux 3.8. T8 (tmux built from the ark offline) passed on macOS arm64 with `install-deps.sh tmux` (the conformance suite 19/19 against that tmux). Owed: T8 on Linux x86_64 and aarch64 |
+| **M2** | `agents/den_api.py`, scoped `device_for`, `den`/`den-read` scopes and expiry, lease, input bucket, stream ring and repaint, xterm.js pane, reader mode, key bar, audit | **Built**; route tests and a headless-Chromium console test. The two-minute typing test is proven with a fake clock and a burst, not over a real link. Owed: the iOS spike on a real phone |
+| **M3** | dashboard row, `services.den`, doctor and healthcheck rows, stop/start wording, id-only push, ark entries, this document | **Built**. Owed: the offline drill and the per-platform push acceptance |
+| **M4** | Spark enablement: budget, spawn gate, shedder, per-terminal scopes, server in its own unit, boot gate, drain hooks, agent cap, `den-*` in-flight caps | **Built** ([§15](#15-the-memory-budget-and-not-a-rescue-channel)); systemd tested with fakes only. Owed: the measured budget and acceptance run (rig, spark-2, spark-1), the first real `systemd-run --user`, `spark-os-update.sh install-remote` again on each Spark so the root copy has the drain hook |
+| **M5** | OpenCode 2's service behind the `den` gate (loopback bind, password in a 0600 file, never `pair --remote` or `serve --service`), status from its event stream, two recipes, the proxy routes | **Built** on a Mac with OpenCode 2.3.2 ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)). Owed: OpenCode in the ark, its memory on a Spark, a console view of its own |
+| **M6** | Mode S: two accounts, three sudo rules, the nftables fence, the system unit, the root installer | **Built**, installed nowhere; D2 keeps mode O ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)). Owed, if ever installed: the host drills of its §8 (real sudo, `nft`, the unit's fences) |
+| **herdr** | herdr-core 0.1.23 as an optional holder (D1's fork): pin, offline install, method allowlist, state shredding, doctor | **Built**; the conformance suite passes against a fake core and, live, against the real core on macOS arm64 ([HERDR_BACKEND.md](HERDR_BACKEND.md)). Owed: a live run on Linux |
 | **M7** | `openbeast-client chat ls/show/continue`, `den ls --all/attach`, `client_rigs.py` chat URL and key fields | **Built**, tested under `/bin/bash` 3.2 |
 
-## 19. Owner decisions still open
+## 19. Owner decisions
+
+All eleven were decided on 2026-12-15. What the code does for each, and
+what stays the owner's: the live actions (restarts, sudo, the tailnet, the
+hosts).
+
+| D | Decision | What is built | Still owed |
+|---|---|---|---|
+| D1 | **Build beast-den entirely, and offer herdr as an option** for people whose stack already uses it (a fork: our den, with herdr-core integrated behind it) | the den on tmux (default) and `DEN_BACKEND=herdr` ([HERDR_BACKEND.md](HERDR_BACKEND.md)) | a herdr run on Linux |
+| D2 | **Mode O**: den terminals run as the operator account, on every host | mode O; mode S built as an option, installed nowhere | nothing, unless the owner later wants mode S |
+| D3 | **Restart later**: beast-chat is not restarted now | nothing is deployed | the beast-chat restart on each host where it runs, at a time the owner picks relative to the eval queue |
+| D4 | **The owner pays the debt**: shred the plaintext gate keys and the WebUI password file, restrict `rig_pull`, set `MCPO_ADMIN_KEY` on spark-1 | nothing (sudo and live steps) | all of it (gate 9 of [§17](#17-the-security-bar-before-a-spark)) |
+| D5 | **The policy is written** | `scripts/tailnet/policy.example.hujson`, `policy-check.py`, doctor rows ([TAILNET_POLICY.md](TAILNET_POLICY.md)) | tag the hosts, apply the policy in the console, Tailscale SSH off on the Sparks, `TAILNET_POLICY_FILE` on the owner's Mac |
+| D6 | **Built**: device classes | `clients.sh --class` (laptop, phone or server), `clients.sh class <id>` ([§12](#12-the-device-matrix)) | enrolling the real devices |
+| D7 | **Built**: push on app open by default, instant iOS opt-in | `DEN_PUSH_IOS` ([§9](#9-push)) | the acceptance on a real iPhone |
+| D8 | **Built**: the eval interlock | `profile.py` and `campaign.py` hold `eval-arm.lock`, outside the era hash ([§14](#14-evals-no-contamination)) | drill 5 on each host |
+| D9 | **Built**: Continue from the rig against spark-1's gate | `DEN_CONTINUE_TARGET=gate` ([§10](#10-continue-with-a-summary)) | a `den-rig` key on spark-1 and the rig's conf |
+| D10 | **Built**: host software from the ark | `scripts/den/install-deps.sh` ([BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md)), `scripts/den/herdr.sh install` | running it on the rig and the Sparks |
+| D11 | **Built**: OpenCode's service behind the den gate | M5 ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)) | turning it on with the restart (D3) |
+
+The questions as they were first put, kept for the record:
 
 - **D1. Build, not adopt.** Confirm beast-den as the direction, with herdr
   frozen at "look again at the four triggers" ([§20](#20-herdr-the-comparison-in-short-and-when-to-look-again)).
 - **D2. Operator or isolated on the Sparks.** Run den terminals on spark-1
   as the operator (mode O: the same trust as `chat`, cheap, one ledger), or
-  wait for mode S (about 5 more agent-days) for agent-type terminals. And:
-  may spark-2 host a resident OpenBeast service at all? Today it runs none.
+  wait for mode S for agent-type terminals. And: may spark-2 host a resident
+  OpenBeast service at all? Today it runs none.
 - **D3. Live restarts.** Deploying Continue and the den means restarting
   beast-chat on each host where it runs. When, relative to the eval queue.
 - **D4. Pay down the debt.** Shred the plaintext gate keys and the WebUI
   password file, restrict `rig_pull`, set the MCPO keys on spark-1. Sudo or
   live changes.
 - **D5. A tailnet policy.** Tags, grants, phones denied `:22`, shared-in
-  nodes denied. None is documented in the repository.
-- **D6. Which devices get `den` and which `den-read`.** The recommendation
-  is in [§12](#12-the-device-matrix).
+  nodes denied. None was documented in the repository.
+- **D6. Which devices get `den` and which `den-read`.**
 - **D7. iOS push.** Accept the `ntfy.sh` upstream for instant iOS delivery
   (a metadata leak, and no push offline), or keep push on app open only.
 - **D8. The eval interlock.** May `evals/campaign.py` and `evals/profile.py`
   write `eval-arm.lock`? An eval-tooling change; confirm the files are
-  outside the era hash first.
+  outside the era hash first (done: `tests/test_eval_lock.py` pins it).
 - **D9. Where T2 follow-ups run.** On spark-1, as today, using its memory
   and its disk for tools; or also from the rig against spark-1's gate, with
   tools on the rig's disk, to spare Spark memory.
@@ -850,9 +1059,13 @@ the hybrid 4.65, adoption 4.00. The reasons, briefly:
 3. linux-aarch64 is in upstream CI;
 4. the phone app's source, or its storage behaviour, is published.
 
-Then it would come in as a holder backend behind `den.Holder`, passing
-`tests/test_den_holder_conformance.py`, with a bump guard that refuses any
-`Cargo.lock` containing `iroh` or another network crate.
+**Since D1 (2026-12-15)** it is in, as an option rather than an adoption:
+`DEN_BACKEND=herdr` puts the den's terminals in a pinned herdr-core 0.1.23
+behind `den.Holder`, passing `tests/test_den_holder_conformance.py`, with
+the den's own authorization, audit and tiers in front of it; machines added
+to the core are refused, and its state is shredded on stop. The four
+triggers above still decide whether it could ever be more than that.
+[HERDR_BACKEND.md](HERDR_BACKEND.md) is the runbook.
 
 ## 21. Drills
 
@@ -875,12 +1088,26 @@ been run on a live host. Record each result with its date in this section.
    ([§16](#16-the-stack-start-stop-healthcheck-doctor-dashboard)), then
    `./stop.sh && ./start.sh -d`. Expect the terminals alive and attachable
    afterwards, and `stop.sh` to have said it left them alone.
-5. **Eval interlock.** With `<run>/eval-arm.lock` present, a new `opencode`
-   terminal from the console is 409, a new shell starts with a warning.
+5. **Eval interlock.** While a real arm runs (`profile.py` or `campaign.py`
+   holding the lock; `python3 agents/eval_lock.py` says live), a new
+   `opencode` terminal from the console is 409, input to an existing shell
+   is 409, and a new shell starts with a warning. After the arm ends, all
+   three work again with no step in between.
 6. **Probe.** In a den terminal, `printf '\033]7501;?\033\\'` with beast-chat
    running answers with the fixed reply; with beast-chat stopped and no
-   `den.sh watch`, nothing answers.
+   `den.sh watch`, nothing answers. (On the herdr backend herdr-core answers
+   either way; [§7](#7-status-what-a-program-reports).)
 7. **Memory (M4, Sparks only).** The measured acceptance of [§15](#15-the-memory-budget-and-not-a-rescue-channel).
+8. **Drain.** One shell and one pinned shell live; run a model switch with
+   `beast-spark`. Expect the unpinned one ended with `drained: <reason>`,
+   the pinned one alive, and a `den-drain` audit row.
+9. **Tailnet policy.** From the phone, `:22` on each host is refused and
+   `:8445` answers; from a device outside the owner's, nothing answers.
+   `./scripts/doctor.sh` with `TAILNET_POLICY_FILE` set shows no failed rule.
+
+Mode S and the herdr backend have drills of their own:
+[BEAST_DEN_MODE_S.md §8](BEAST_DEN_MODE_S.md#8-drills-on-the-host) and
+[HERDR_BACKEND.md](HERDR_BACKEND.md).
 
 ## 22. Offline install: tmux and xterm.js from the ark
 
@@ -891,41 +1118,42 @@ pins:
 |---|---|---|---|
 | `tmux` | 3.8 | the source release from GitHub | sha256 from GitHub's release-asset digest; git commit of the tag |
 | `libevent` | 2.1.13 | the source release from GitHub | the same |
-| `ncurses` | 6.6 | the GNU source tarball | trust on first use (GNU publishes a gpg `.sig` only; `fetch --allow-unverified`). The entry notes Homebrew's pin as a cross-check |
+| `ncurses` | 6.6 | the GNU source tarball | trust on first use (GNU publishes a gpg `.sig` only; `fetch --allow-unverified`). The entry notes Homebrew's pin as a cross-check; `scripts/den/deps.lock.json` uses that pin, checked against the real tarball |
 | `xterm-js` | 6.0.0 | the npm tarball of `@xterm/xterm` | its sha256 and the registry's sha512 integrity, the same values as `VENDOR.lock` |
 | `xterm-addon-fit` | 0.11.0 | the npm tarball of `@xterm/addon-fit` | the same |
+| `herdr-core` | 0.1.23 | release binaries for linux-aarch64, linux-x86_64, darwin-arm64 (only for `DEN_BACKEND=herdr`) | tarball and binary sha256, `update = "manual"` |
 
-A drive filled with `./scripts/ark.sh fetch --to DIR` carries them. With no
-network, build into your home. The three are `install = "manual"` file
-entries: `restore` verifies each one and prints the tarball's path on the
-drive, and leaves it as it is. Nothing is extracted for you:
+Online, once: `./scripts/ark.sh fetch --to DIR` fills a drive with them.
+With no network, one command builds tmux into your home
+([BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md) is the runbook):
 
 ```bash
-for n in libevent ncurses tmux; do ./scripts/ark.sh restore --from DIR "$n"; done   # prints each tarball's path
-mkdir -p ~/src
-tar -xzf <printed libevent path> -C ~/src     # -> ~/src/libevent-2.1.13-stable
-tar -xzf <printed ncurses path>  -C ~/src     # -> ~/src/ncurses-6.6
-tar -xzf <printed tmux path>     -C ~/src     # -> ~/src/tmux-3.8
-cd ~/src/libevent-2.1.13-stable && ./configure --prefix="$HOME/.local/opt/libevent-2.1.13" --disable-openssl && make -j && make install
-cd ~/src/ncurses-6.6 && ./configure --prefix="$HOME/.local/opt/ncurses-6.6" --with-shared --enable-widec \
-  --enable-pc-files --with-pkg-config-libdir="$HOME/.local/opt/ncurses-6.6/lib/pkgconfig" && make -j && make install
-cd ~/src/tmux-3.8 && PKG_CONFIG_PATH="$HOME/.local/opt/libevent-2.1.13/lib/pkgconfig:$HOME/.local/opt/ncurses-6.6/lib/pkgconfig" \
-  ./configure --prefix="$HOME/.local/opt/tmux-3.8" && make -j && make install
-mkdir -p ~/.local/bin && ln -sf ~/.local/opt/tmux-3.8/bin/tmux ~/.local/bin/tmux
+./scripts/den/install-deps.sh verify --from DIR    # hashes only, against deps.lock.json and the drive's ark.lock
+./scripts/den/install-deps.sh plan   --from DIR    # prints the build, runs nothing
+./scripts/den/install-deps.sh tmux   --from DIR    # libevent + ncurses (static) + tmux 3.8, links ~/.local/bin/tmux
+./scripts/den/install-deps.sh xterm  --from DIR    # re-derives the vendored xterm.js and compares (--write restores)
+./scripts/den/herdr.sh install --from DIR --run    # only for DEN_BACKEND=herdr
 ```
 
-These are release tarballs, so no autotools (`autogen.sh`) are needed; a git
-checkout of tmux would need them. The den finds `~/.local/bin/tmux` with no
-setting. `OPENBEAST_DEN_TMUX` also names a binary, but it is an environment
-variable of the process that runs the den (beast-chat, `den.sh`), not an
-`openbeast.conf` key: `conf.sh` does not export it, so written into the conf
-it never reaches a beast-chat started by `start.sh` or the stack unit. The
-link is the step to use. These steps are the plan's; they have not been run
-on a Spark (M1-T8); the plan's
-`scripts/den/build-tmux.sh` that would script it is not written. On the Mac,
+Every tarball is checked before it is opened; extraction refuses absolute
+paths, `..`, links leaving the tree and device files; the build strips
+proxies and stray compiler flags; the result must say `tmux 3.8` and pass a
+smoke test on a private socket before it is linked. It needs `cc` and `make`,
+no sudo and no `pkg-config`. It was run on macOS arm64 (the den's conformance
+suite passed against the result, 19/19); not yet on the rig or a Spark. On
+macOS it works around a real SDK bug (`pipe2` declared by a newer SDK than
+the running system, which crashed tmux).
+
+The den finds `~/.local/bin/tmux` with no setting. `OPENBEAST_DEN_TMUX` also
+names a binary, but it is an environment variable of the process that runs
+the den (beast-chat, `den.sh`), not an `openbeast.conf` key: `conf.sh` does
+not export it, so written into the conf it never reaches a beast-chat started
+by `start.sh` or the stack unit. The link is the step to use. On the Mac,
 Homebrew's tmux works (`/opt/homebrew/bin/tmux` is found without settings).
 The den needs 3.2 or newer and checks the version itself. Nothing in the den
-updates itself.
+updates itself. Inside den terminals on the Sparks, whether the system
+terminfo has `tmux-256color` is unchecked; BEAST_DEN_DEPS.md names the
+`TERMINFO_DIRS` fix.
 
 ## 23. Files and settings
 
@@ -943,7 +1171,17 @@ updates itself.
 | `<run>/den-recipes.json` (0600) | the `cli` allowlist |
 | `<run>/den-audit.jsonl` (0600) | the audit |
 | `<run>/den-notify-state.json` | the push rate state |
-| `<run>/eval-arm.lock` | the eval interlock marker |
+| `<run>/eval-arm.lock`, `~/.local/state/openbeast/eval-arm.lock` | the eval interlock marker (`agents/eval_lock.py`) |
+| `agents/den_spark.py`, `scripts/den-spark.sh`, `scripts/den/systemd/*.in` | M4: gates, shedder, scopes, drain, the den's user units |
+| `<run>/den/shed-stopped.json`, `<run>/den/pins.json` | the terminals the shedder froze; the pinned terminals |
+| `agents/den_opencode.py`, `scripts/den/opencode-serve`, `agents/den_push.py` | M5 and D7 ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)) |
+| `agents/den_isolated.py`, `scripts/den/setup-isolated.sh`, `scripts/den/isolated/*.in` | mode S ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)) |
+| `agents/den_herdr.py`, `scripts/den/herdr.sh`, `scripts/den/herdr-config.toml` | the herdr-core backend ([HERDR_BACKEND.md](HERDR_BACKEND.md)) |
+| `scripts/den/install-deps.sh`, `scripts/den/install_deps.py`, `scripts/den/deps.lock.json` | offline tmux and xterm.js ([BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md)) |
+| `scripts/tailnet/policy-check.py`, `scripts/tailnet/policy.example.hujson`, `scripts/lib/tailnet_policy.sh` | the tailnet policy ([TAILNET_POLICY.md](TAILNET_POLICY.md)) |
+| `agents/eval_lock.py` | the eval-arm lock that `evals/profile.py` and `evals/campaign.py` hold (D8) |
+| `agents/edge.py` (`device_max_inflight`), `scripts/clients.sh` (`--class`, `class`, `--max-inflight`, `max-inflight`) | the `den-*` in-flight cap and the device classes (M4, D6) |
+| `.run/den/opencode.password` (0600) | OpenCode's service password, generated on first use (M5) |
 
 `<run>` is `.run/` in the checkout. Environment overrides, mainly for tests
 and unusual layouts: `OPENBEAST_RUN_DIR`, `OPENBEAST_DEN_DIR`,
@@ -951,7 +1189,11 @@ and unusual layouts: `OPENBEAST_RUN_DIR`, `OPENBEAST_DEN_DIR`,
 `openbeast.conf` to read), `OPENBEAST_REPO_DIR`. `agents/den.py` reads its
 conf keys from `OPENBEAST_<KEY>`, then the plain environment name, then
 `openbeast.conf`, the same precedence as `conf.sh`; `conf.sh` exports the
-plain names when the den is on.
+plain names when the den is on (the M4, D9, mode S keys are read by the
+Python modules themselves and not exported). Every key is documented in
+`openbeast.conf.example` and linted by `conf.sh` ([§4](#4-turning-it-on) lists
+them). Test and drill seams: `OPENBEAST_DEN_MEMINFO`, `OPENBEAST_DEN_UPTIME`
+(M4), `OPENBEAST_EVAL_LOCK` (D8), `OPENBEAST_DEN_OPENCODE_BIN` (M5).
 
 ## 24. Troubleshooting
 
@@ -963,11 +1205,17 @@ plain names when the den is on.
 | `tmux >= 3.2 not found` | install or build tmux and link it to `~/.local/bin/tmux` ([§22](#22-offline-install-tmux-and-xtermjs-from-the-ark)); `OPENBEAST_DEN_TMUX` works only in the environment of the process that runs the den |
 | `<dir> is owned by uid N` / `is not a plain directory` | the den directory was replaced; remove it and let the den recreate it (0700) |
 | A phone view is tiny or cut | observers never resize; use reader mode, or take control (that resizes for everyone, and says so) |
-| Input refused | the terminal is `watch-*` or eval-flagged (for its whole life), or another device holds the lease |
-| 409 on a new OpenCode terminal | an eval arm is running (environment markers or `eval-arm.lock`), or memory is below the spawn floor |
+| Input refused | the terminal is `watch-*` or eval-flagged (for its whole life), another device holds the lease, or an eval arm is running (`python3 agents/eval_lock.py`) |
+| 409 on a new OpenCode terminal | an eval arm is running (environment markers or a live `eval-arm.lock`), memory is below the spawn floor, or `DEN_MAX_AGENT_TERMINALS` is reached |
+| A new terminal refused right after boot | `DEN_BOOT_GATE`: the server waits `DEN_BOOT_GRACE_S` after boot and for `DEN_BOOT_READY_URL`; `./scripts/den-spark.sh boot-gate` says why |
+| A terminal frozen (no output, no input) | the shedder stopped it under memory pressure; it resumes after 5 s above the spawn gate. `./scripts/den-spark.sh status`; pin what must never be shed |
+| `DEN_BACKEND=herdr` refuses to start | the binary is not the pinned one, the core has machines added, or the socket directory is wrong: `./scripts/den/herdr.sh check` |
+| herdr terminals hang at start on macOS | the checkout is under a privacy-protected folder (`~/Documents`, `~/Desktop`, `~/Downloads`, iCloud): herdr-core runs outside the terminal app's grant; doctor says so ([HERDR_BACKEND.md §9](HERDR_BACKEND.md#9-macos)) |
+| Old terminals missing from the list after a backend or mode switch | each backend sees its own; `den.sh ls --all` lists them and `den.sh kill <tid>` ends them through their holder |
 | Terminals gone after `./stop.sh` on Linux | the tmux server was inside `openbeast-stack` ([§16](#16-the-stack-start-stop-healthcheck-doctor-dashboard)) |
 | A title set before attach is missing | `capture-pane` carries no OSC title; it shows when the program sets one again |
-| No push | `CHAT_NOTIFY_URL` or `DEN_NOTIFY_TOPIC` unset; or the state is not one that pushes; or iOS without the upstream (opens show it) |
+| No push | `CHAT_NOTIFY_URL` or `DEN_NOTIFY_TOPIC` unset; or the state is not one that pushes; or iOS with `DEN_PUSH_IOS=open` (opening the app shows it), or `instant` while offline |
+| `/api/den/opencode/...` is 404 | `DEN_OPENCODE` is off, the path is not on the allowlist, or the key lacks the tier; 503 means the service is down, 502 that it refused the password |
 
 ## 25. Tests
 
@@ -975,7 +1223,8 @@ plain names when the den is on.
 |---|---|
 | `tests/test_chat_continue.py` | Continue: the plan's acceptance tests, the digest, chain walking, refusals, audit |
 | `tests/test_den_status.py` | OSC 7501 fixtures, OSC 9/777/99, BEL, split-sequence fuzz |
-| `tests/test_den_holder_conformance.py` | the `Holder` suite against real tmux (skips loudly without it) |
+| `tests/test_den_holder_conformance.py` | the `Holder` suite against real tmux, a fake herdr-core, and (with `OPENBEAST_TEST_HERDR_LIVE=1`) the real one; skips loudly without tmux |
+| `tests/test_den_holder_conformance_s.py` | the same suite against mode S's holder through a fake sudo |
 | `tests/test_den_registry.py` | ids, reconcile, lost after a restart, pruning |
 | `tests/test_den_api.py` | off by default, tiers and 404s, revocation and expiry, lease, bucket, stream, repaint, push, audit, vendor hashes, a real-tmux end-to-end |
 | `tests/test_den_console_browser.py` | the console in headless Chromium against a real beast-chat and tmux (skips without a browser) |
@@ -984,7 +1233,16 @@ plain names when the den is on.
 | `tests/test_den_ops.sh` | `den_report.sh`, doctor, healthcheck, stop, start's reserve |
 | `tests/test_client_chat.py` | `openbeast-client chat` and `den` under `/bin/bash` |
 | `tests/test_beast_slot.py` | `services.den` |
-| `tests/test_clients.sh` | the `den` scopes, expiry, refusal inside a den terminal |
+| `tests/test_clients.sh` | the `den` scopes, expiry, refusal inside a den terminal, device classes, `max-inflight` |
+| `tests/test_den_spark.py`, `tests/test_den_m4_gate.py` | M4: thresholds, gates, shedder, scopes, server unit, boot gate, drain, units, the gate's `den-*` cap |
+| `tests/test_den_continue_target.py` | D9: Continue's `gate` target, the key never on argv, the conf.sh profile table |
+| `tests/test_den_opencode.py`, `tests/test_den_push.py`, `tests/test_den_m5.sh` | M5 and D7: the wrapper, the allowlist, the proxy, status, units, the iOS poll |
+| `tests/test_den_mode_s.py` | mode S: the installer's renders (sudoers through `visudo -c`), the holder, the path rules |
+| `tests/test_eval_lock.py`, `tests/test_den_eval_interlock.py` | D8: the lock's lifetime, stale handling, signals, outside the era hash; what the den refuses under it |
+| `tests/test_den_herdr.py`, `tests/test_den_herdr_sh.sh` | the herdr backend: the pin, the client allowlist, the hello check, shredding, `herdr.sh` |
+| `tests/test_den_install_deps.py` | D10: verification before opening, safe extraction, the build plan (a real build is opt-in) |
+| `tests/test_tailnet_policy.py`, `tests/test_tailnet_policy.sh` | D5: every checker rule, the template, doctor's rows |
+| `tests/test_den_docs.py` | this page and the map link every companion page; no built milestone is marked unbuilt |
 
 All of them are in `tests/run_tests.sh` (the shell suites by name, the
 Python ones through the full pytest run).

@@ -1093,7 +1093,7 @@ except Exception as e:
     pass "tmux ${_den_tmux##* } at ${_den_tmux%% *} (the den needs 3.2 or newer)"
   else
     warn "no tmux 3.2 or newer found — the den cannot start a terminal" \
-         "build it from the ark with the network off and link it to ~/.local/bin/tmux (docs/BEAST_DEN.md, Offline install)"
+         "build it from the ark with the network off: ./scripts/den/install-deps.sh tmux --from <ark drive> (docs/BEAST_DEN_DEPS.md)"
   fi
   _den_ds="$(ob_den_fact "$_den_f" dir_state)"
   case "$_den_ds" in
@@ -1117,8 +1117,34 @@ except Exception as e:
     warn "the den's tmux server runs inside the stack unit (openbeast-stack) — ./stop.sh and every stack restart end all den terminals" \
          "start it outside the stack: systemd-run --user --scope --unit=beast-den-tmux ./scripts/den.sh new shell (docs/BEAST_DEN.md, Linux hosts)"
   fi
+  # The optional herdr-core holder (DEN_BACKEND=herdr, docs/HERDR_BACKEND.md),
+  # and the operator's OWN herdr installs (desktop app, TUI, hc) whatever the
+  # backend: telemetry, update checks, the network, or anything pointing a
+  # herdr client at the den's core. Report only; it starts nothing.
+  while IFS=$'\t' read -r _den_hl _den_hm _den_hf; do
+    case "$_den_hl" in
+      pass) pass "$_den_hm" ;;
+      warn) if [[ -n "$_den_hf" ]]; then warn "$_den_hm" "$_den_hf"; else warn "$_den_hm"; fi ;;
+      info) info "$_den_hm" ;;
+    esac
+  done < <(OPENBEAST_REPO_DIR="$REPO_DIR" python3 "$REPO_DIR/agents/den_herdr.py" doctor 2>/dev/null || true)
   if [[ "$(ob_den_fact "$_den_f" eval_lock)" == "1" ]]; then
-    info "an eval arm is running (.run/eval-arm.lock) — the den refuses agent terminals until it ends"
+    info "an eval arm is running ($(ob_den_fact "$_den_f" eval_lock_why)) — the den refuses agent terminals and all terminal input until it ends"
+  elif [[ "$(ob_den_fact "$_den_f" eval_lock_stale)" == "1" ]]; then
+    info "a stale eval-arm.lock is left from an eval that is gone — the den ignores it; the next eval prunes it (python3 agents/eval_lock.py)"
+  fi
+  # Mode S (DEN_MODE=S, docs/BEAST_DEN_MODE_S.md): the isolated install.
+  if [[ "$(ob_den_fact "$_den_f" mode)" == "S" ]]; then
+    _den_s="$(PYTHONPATH="$REPO_DIR/agents" python3 -c '
+import den_isolated
+for p in den_isolated.problems():
+    print(p)' 2>/dev/null || echo "agents/den_isolated.py failed")"
+    if [[ -z "$_den_s" ]]; then
+      pass "den mode S: the root-owned install, sudoers rules and unit are in place"
+    else
+      warn "den mode S (DEN_MODE=S) is incomplete: $(printf '%s' "$_den_s" | head -n 3 | tr '\n' ';')" \
+           "sudo ./scripts/den/setup-isolated.sh (dry run first), or set DEN_MODE=O"
+    fi
   fi
   if [[ "${BEAST_CHAT:-false}" == "true" && "${CHAT_LOGIN_FROM:-loopback}" != "unix" ]]; then
     warn "beast-chat trusts the login header from any loopback peer — the den's list tier rides it (terminal content and writes still need a den key)" \
@@ -1128,6 +1154,22 @@ except Exception as e:
     warn "den push rides an ntfy upstream while OFFLINE=true — no push leaves this box offline, and online it is a metadata leak" \
          "unset NTFY_UPSTREAM_BASE_URL, or accept it on purpose (docs/BEAST_DEN.md, Push)"
   fi
+  # D7 (agents/den_push.py) and M5 (agents/den_opencode.py): report rows
+  # as level|text|fix. Both read only; neither starts or changes anything.
+  _den_rows="$(DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC:-}" OPENBEAST_REPO_DIR="$REPO_DIR" \
+                 python3 "$REPO_DIR/agents/den_push.py" doctor 2>/dev/null || true)"
+  if [[ "${DEN_OPENCODE:-false}" == "true" ]]; then
+    _den_rows+=$'\n'"$(OPENBEAST_REPO_DIR="$REPO_DIR" python3 "$REPO_DIR/agents/den_opencode.py" doctor 2>/dev/null \
+                        || echo "warn|the den's OpenCode doctor did not run|python3 $REPO_DIR/agents/den_opencode.py doctor")"
+  fi
+  while IFS='|' read -r _lv _tx _fx; do
+    case "$_lv" in
+      pass) pass "$_tx" ;;
+      warn) if [[ -n "$_fx" ]]; then warn "$_tx" "$_fx"; else warn "$_tx"; fi ;;
+      info) info "$_tx" ;;
+    esac
+  done <<< "$_den_rows"
+  unset _den_rows _lv _tx _fx
   # Are the routes mounted in the RUNNING beast-chat? It may predate
   # BEAST_DEN=true. The locality token passes every den tier; it rides a
   # 0600 --config file, never argv.
@@ -1147,6 +1189,25 @@ except Exception as e:
              "restart beast-chat when convenient: ./stop.sh && ./start.sh -d (docs/BEAST_DEN.md, Deploying)"
       fi
     fi
+  fi
+fi
+
+# ── Tailnet policy (TAILNET_POLICY_FILE, or the den on) ─────────────────────
+# docs/TAILNET_POLICY.md. Offline: the policy FILE is checked by
+# scripts/tailnet/policy-check.py, nothing is asked of Tailscale's control
+# plane. With the den on, also whether this node runs Tailscale SSH (read
+# from `tailscale debug prefs`; never changed here).
+source "$SCRIPT_DIR/lib/tailnet_policy.sh" 2>/dev/null || true
+if declare -F ob_tailnet_policy_file >/dev/null; then
+  _tp_file="$(ob_tailnet_policy_file)"
+  if [[ -n "$_tp_file" || "${BEAST_DEN:-false}" == "true" ]]; then
+    section "Tailnet policy"
+    if [[ -n "$_tp_file" ]]; then
+      ob_tailnet_policy_rows "$_tp_file"
+    else
+      info "no TAILNET_POLICY_FILE set — export your tailnet policy and point it here to check it offline (docs/TAILNET_POLICY.md)"
+    fi
+    [[ "${BEAST_DEN:-false}" == "true" ]] && ob_tailnet_runssh_row
   fi
 fi
 

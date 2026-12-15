@@ -150,6 +150,18 @@ cc_up() {
 # The command's exit: 3 when cc_up left the command center down (the model serves), else 0.
 CC_DOWN=0
 finish() { (( CC_DOWN )) && exit 3; exit 0; }
+
+# beast-den M4 (docs/BEAST_DEN.md §15): end den terminals before a model stops or
+# switches, so an engine (re)start never meets a den agent's memory on the way to
+# memguard's floor. scripts/den-spark.sh drain --hook: what it ends is DEN_DRAIN
+# (all | agents | off; pinned terminals are kept); a no-op when the den is off on
+# this host or the checkout has no den; never fails this command. SB_DEN_SPARK is
+# the test seam.
+den_drain() {  # reason
+  local d="${SB_DEN_SPARK:-$CHECKOUT/scripts/den-spark.sh}"
+  [[ -f "$d" ]] || return 0
+  bash "$d" drain --hook --reason "beast-spark $1" </dev/null || true
+}
 enabled() { [[ "$(sc is-enabled "$1" 2>/dev/null || true)" == enabled ]]; }
 active() { sc is-active --quiet "$1"; }
 # systemctl has no is-activating verb: read the unit's ActiveState
@@ -332,6 +344,7 @@ cmd_up() {
 }
 
 cmd_down() {
+  den_drain down
   log "stopping the command center and the inference units (the selection stays: $(selected))"
   sc stop "$OB_UNIT" || true
   sc stop "$DS_UNIT" "$GLM_UNIT" || true
@@ -345,6 +358,7 @@ cmd_glm() {
     if (( SLOTS_CHANGED )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
+  den_drain glm
   stop_hy4
   slots_set "$GLM_UNIT"    # before restore-glm.sh, whose last step restarts the command center
   log "switching to GLM: restore-glm.sh"
@@ -390,6 +404,7 @@ cmd_ds() {
     if (( SLOTS_CHANGED )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
+  den_drain ds
   if active "$GLM_UNIT"; then GLM_AT_ENTRY=1; fi
   DS_DONE=0
   trap ds_exit EXIT
@@ -556,6 +571,7 @@ cmd_hy4() {
     if (( changed )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
+  den_drain hy4
   local n u w
   if active "$DS_UNIT"; then HY4_PREV=ds HY4_PREV_UNIT=$DS_UNIT
   elif active "$GLM_UNIT"; then HY4_PREV=glm HY4_PREV_UNIT=$GLM_UNIT
@@ -649,6 +665,7 @@ cmd_recipe() {
     if (( changed )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
+  den_drain "recipe $R_NAME"
   if active "$DS_UNIT"; then R_PREV=ds R_PREV_UNIT=$DS_UNIT
   elif active "$GLM_UNIT"; then R_PREV=glm R_PREV_UNIT=$GLM_UNIT
   elif active "$HY4_UNIT"; then R_PREV=hy4 R_PREV_UNIT=$HY4_UNIT R_PREV_WAIT=$HY4_WAIT_S

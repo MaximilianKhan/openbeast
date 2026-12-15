@@ -530,3 +530,34 @@ def test_unescape_control():
     assert den._unescape_control(b"\\") == b"\\"
     assert den._unescape_control(b"\\08") == b"\\08"
     assert den._unescape_control("é".encode()) == "é".encode()
+
+
+# Review 2026-12-15: switching DEN_BACKEND (or DEN_MODE) never orphans the
+# other backend's terminals.
+class OtherHolder(FakeHolder):
+    name = "other"
+
+
+def test_backend_switch_keeps_the_other_backends_terminals_killable(env, monkeypatch):
+    a, b = FakeHolder("1700000001"), OtherHolder("1700000002")
+    t = Den(holder=a).new("shell", cwd=str(env["work"]))
+    d2 = Den(holder=b)                                   # the switch
+    assert d2.reconcile() == []
+    assert d2.registry.get(t["tid"])["state"] == "live"  # not lost: b cannot see it
+    monkeypatch.setattr(den, "holder_for", lambda name, ddir=None: {"fake": a}[name])
+    d2.kill(t["tid"])                                    # ended through its own holder
+    assert a.killed == [t["tid"]] and b.killed == []
+    assert d2.registry.get(t["tid"])["state"] == "exited"
+
+
+def test_reconcile_terms_holder_filter():
+    terms = [dict(_t("d-1-aaaaaaaa", "1"), holder="tmux"),
+             dict(_t("d-1-bbbbbbbb", "1"), holder="herdr"), _t("d-1-cccccccc", "1")]
+    assert reconcile_terms(terms, None, {}, holder="tmux") == ["d-1-aaaaaaaa", "d-1-cccccccc"]
+    assert terms[1]["state"] == "live"
+
+
+def test_holder_for_names():
+    assert isinstance(den.holder_for("tmux", "/tmp/x"), den.TmuxHolder)
+    with pytest.raises(DenError):
+        den.holder_for("nope")

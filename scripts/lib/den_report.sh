@@ -24,13 +24,18 @@
 #   in_stack=0|1            Linux: the den's tmux server runs inside the
 #                           stack unit (openbeast-stack), so stopping the
 #                           stack ends every den terminal
-#   eval_lock=0|1           .run/eval-arm.lock exists
+#   eval_lock=0|1           an eval arm holds eval-arm.lock (agents/eval_lock.py:
+#                           the run dir's and the host-wide one; a hand-written
+#                           lock counts, a stale one does not)
+#   eval_lock_stale=0|1     a lock is there but its eval is gone (ignored)
+#   eval_lock_why=<text>    who holds it, or why it counts
+#   mode=O|S                DEN_MODE (agents/den.py)
 # REPO_DIR must be set. OPENBEAST_RUN_DIR / OPENBEAST_DEN_DIR override the
 # locations, as they do for agents/den.py.
 ob_den_facts() {
   local run="${OPENBEAST_RUN_DIR:-$REPO_DIR/.run}"
   local ddir="${OPENBEAST_DEN_DIR:-$run/den}"
-  python3 - "$ddir" "$run" <<'PY' 2>/dev/null || printf 'dir=%s\ndir_state=unknown (python3 failed)\n' "$ddir"
+  python3 - "$ddir" "$run" "$REPO_DIR" <<'PY' 2>/dev/null || printf 'dir=%s\ndir_state=unknown (python3 failed)\n' "$ddir"
 import json, os, stat, sys
 ddir, run = sys.argv[1], sys.argv[2]
 out = {"dir": ddir}
@@ -124,7 +129,22 @@ if os.path.isdir("/proc/self") and sys.platform.startswith("linux"):
         except OSError:
             continue
 out["in_stack"] = in_stack
-out["eval_lock"] = "1" if os.path.exists(os.path.join(run, "eval-arm.lock")) else "0"
+try:
+    sys.path.insert(0, os.path.join(sys.argv[3], "agents"))
+    import eval_lock
+    st = eval_lock.state(run)
+    out["eval_lock"] = "1" if st["live"] else "0"
+    out["eval_lock_stale"] = "1" if st["stale"] else "0"
+    out["eval_lock_why"] = " ".join(str(st["reason"]).split())
+except Exception:
+    out["eval_lock"] = "1" if os.path.exists(os.path.join(run, "eval-arm.lock")) else "0"
+    out["eval_lock_stale"] = "0"
+    out["eval_lock_why"] = ".run/eval-arm.lock exists"
+try:
+    import den
+    out["mode"] = den.mode()
+except Exception:
+    out["mode"] = "O"
 for k, v in out.items():
     print("%s=%s" % (k, v))
 PY

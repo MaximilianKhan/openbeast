@@ -1,0 +1,99 @@
+#!/bin/bash
+# beast-den mode S: den-run, the ONE program beast-den-svc may run as
+# @RUN_USER@ (sudoers: `@SVC_USER@ ALL=(@RUN_USER@) NOPASSWD: <this file>`).
+#
+#   den-run <tid> -- <argv...>
+#
+# Rendered by scripts/den/setup-isolated.sh into the root-owned, read-only
+# install (@PREFIX@/bin/den-run). The den's tmux server (beast-den-svc, in
+# beast-den-tmux.service) starts every terminal's program through it. Before
+# it execs, as @RUN_USER@, it:
+#
+#   * refuses unless it runs as @RUN_USER@ (and never as root);
+#   * checks the terminal id;
+#   * resolves argv[0] (an absolute path) through every symlink and refuses
+#     it unless the file and every directory above it are owned by a
+#     trusted uid (root) and writable by nobody else: @RUN_USER@ can never
+#     swap what it runs;
+#   * replaces the whole environment: HOME, USER, LOGNAME, SHELL, TERM,
+#     LANG, a PATH of root-owned directories, OPENBEAST_DEN_TERMINAL=<tid>,
+#     and CUDA_VISIBLE_DEVICES="" (the GPU device nodes are already denied
+#     by the unit's DevicePolicy; this only makes a CUDA program say so);
+#   * sets umask 027, so the work directory's group (the operator) can read
+#     what the program writes.
+#
+# It never runs the program through a shell: argv is exec'd as given.
+# Bash 3.2-compatible (the tests run it on macOS).
+
+set -u
+umask 027
+
+_die() { echo "den-run: $*" >&2; exit "${_rc:-64}"; }
+
+_want="@RUN_USER@"
+_rc=77
+[[ "$(id -u)" != "0" ]] || _die "never as root"
+[[ "$(id -un)" == "$_want" ]] || _die "runs as $_want only"
+_rc=64
+
+tid="${1:-}"
+[[ "$tid" =~ ^d-[0-9]{6,12}-[0-9a-f]{8}$ ]] || _die "invalid terminal id"
+shift
+if [[ "${1:-}" == "--" ]]; then
+  shift
+fi
+[[ $# -ge 1 ]] || _die "no command"
+
+_trust=" @TRUST_UIDS@ "
+
+_owner_mode() {
+  stat -c '%u %a' "$1" 2>/dev/null || stat -f '%u %Lp' "$1" 2>/dev/null
+}
+
+_trusted() {
+  local s u m
+  s="$(_owner_mode "$1")" || return 1
+  [[ -n "$s" ]] || return 1
+  u="${s%% *}"
+  m="${s##* }"
+  case "$_trust" in *" $u "*) ;; *) return 1 ;; esac
+  [[ "$m" =~ ^[0-7]+$ ]] || return 1
+  (( (8#$m & 8#022) == 0 ))
+}
+
+exe="$1"
+shift
+case "$exe" in /*) ;; *) _die "argv[0] must be an absolute path" ;; esac
+_hops=0
+while [[ -L "$exe" ]]; do
+  _hops=$((_hops + 1))
+  (( _hops <= 16 )) || _die "too many symlinks: $exe"
+  _link="$(readlink "$exe")" || _die "unreadable symlink: $exe"
+  case "$_link" in
+    /*) exe="$_link" ;;
+    *)  exe="$(dirname "$exe")/$_link" ;;
+  esac
+done
+_dir="$(cd -P "$(dirname "$exe")" 2>/dev/null && pwd -P)" || _die "no such directory: $exe"
+exe="$_dir/$(basename "$exe")"
+[[ -f "$exe" && -x "$exe" && ! -L "$exe" ]] || _die "not an executable file: $exe"
+_trusted "$exe" || _die "not root-owned and read-only: $exe"
+_d="$_dir"
+while :; do
+  _trusted "$_d" || _die "not a root-owned directory others cannot write: $_d"
+  [[ "$_d" == "/" ]] && break
+  _d="$(dirname "$_d")"
+done
+
+_term="${TERM:-tmux-256color}"
+_lang="${LANG:-C.UTF-8}"
+for _v in $(compgen -e); do
+  unset "$_v" 2>/dev/null || true
+done
+export HOME="@RUN_HOME@" USER="$_want" LOGNAME="$_want" SHELL=/bin/bash
+export TERM="$_term" LANG="$_lang"
+export PATH="@PREFIX@/bin:/usr/local/bin:/usr/bin:/bin"
+export OPENBEAST_DEN_TERMINAL="$tid"
+export CUDA_VISIBLE_DEVICES=""
+unset _v _term _lang _d _dir _hops _link _want _rc _trust tid
+exec "$exe" "$@"

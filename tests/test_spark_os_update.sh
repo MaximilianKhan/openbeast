@@ -245,6 +245,26 @@ reset; export OSU_SMI_FAIL=1; mkdir -p "$T/root/proc/4242/fd"; ln -s /dev/nvidia
 [[ $RC -ne 0 ]] && grep -q '4242, ?, tensorfold' <<< "$OUT" && ! grep -q 'systemctl reboot' "$T/calls" && pass "reboot still refuses on a mismatch when a process holds /dev/nvidia-uvm" || fail "reboot mismatch busy (rc=$RC): $OUT"
 rm -rf "$T/root/proc/4242"
 
+# --- beast-den M4: the den drain before a full tier and a reboot ---------------------
+cat > "$T/den-spark.sh" <<'S'
+#!/bin/bash
+echo "den $*" >> "$OSU_T/calls"
+exit 9
+S
+reset; : > "$T/gpu"; SPARK_OSU_DEN_SPARK="$T/den-spark.sh" run apply --tier full --foreground
+[[ $RC -eq 0 ]] && grep -q '^den drain --hook --include-pinned --reason spark-os-update apply --tier full$' "$T/calls" \
+  && [[ "$(grep -n '^den drain' "$T/calls" | cut -d: -f1)" -lt "$(grep -n '^apt-get -y ' "$T/calls" | head -1 | cut -d: -f1)" ]] \
+  && pass "full tier: the den drain runs (pinned included) before apt, and its failure is ignored" || fail "full + den drain (rc=$RC): $(cat "$T/calls")"
+reset; SPARK_OSU_DEN_SPARK="$T/den-spark.sh" run apply --tier full --foreground
+[[ $RC -ne 0 ]] && ! grep -q '^den drain' "$T/calls" && pass "a refused full tier (GPU busy) drains nothing" || fail "busy + den drain: $(cat "$T/calls")"
+reset; SPARK_OSU_DEN_SPARK="$T/den-spark.sh" run apply --tier quiet --foreground
+! grep -q '^den drain' "$T/calls" && pass "the quiet tier never drains the den" || fail "quiet + den drain: $(cat "$T/calls")"
+reset; : > "$T/gpu"; SPARK_OSU_DEN_SPARK="$T/den-spark.sh" run reboot
+[[ $RC -eq 0 ]] && grep -q '^den drain --hook --include-pinned --reason spark-os-update reboot$' "$T/calls" && grep -q 'systemctl reboot' "$T/calls" \
+  && pass "reboot: the den drain runs first, then the reboot" || fail "reboot + den drain (rc=$RC): $(cat "$T/calls")"
+reset; : > "$T/gpu"; SPARK_OSU_DEN_SPARK="$T/no-such.sh" run reboot
+[[ $RC -eq 0 ]] && ! grep -q '^den ' "$T/calls" && pass "no den script: reboot is exactly as before" || fail "reboot no den: $(cat "$T/calls")"
+
 # --- install-remote ------------------------------------------------------------------
 reset; SUDO_USER="" run install-remote
 [[ $RC -ne 0 ]] && [[ ! -e "$T/root/etc/sudoers.d/openbeast-os-update" ]] && pass "install-remote refuses without the calling user" || fail "install no user (rc=$RC): $OUT"

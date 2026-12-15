@@ -1,0 +1,29 @@
+# beast-den: the config of the den's OWN herdr-core (DEN_BACKEND=herdr).
+#
+# agents/den_herdr.py writes this file, unchanged, to
+# <den>/herdr/config/herdr-core/config.toml (0600) before it starts the core,
+# and points XDG_CONFIG_HOME there. Your own ~/.config/herdr-core is never
+# read or touched. Keys: herdr-core 0.1.23, crates/herdr-core/src/config.rs.
+# docs/HERDR_BACKEND.md explains each choice.
+
+# The core types nothing on its own: no notes about a child's exit or block
+# into its parent, no <hc from=...> tags. The den also starts every terminal
+# with no_parent and no_notify; this is the second lock on the same door.
+notes = false
+
+# Hold nothing for a draft: the den's input is the operator's own, already
+# paced by the den's lease and token bucket.
+draft_wait = 0
+
+# Never repaint a lost program's last screen from disk.
+restore_screen = false
+
+# Scrollback per live terminal, MB (herdr's default is 5). Less held, less
+# at rest in the state directory.
+history_mb = 2
+
+# The size of a terminal nobody is typing in (the den's default size).
+headless = "120x36"
+
+# The den never adds machines; if one appeared, give up on it fast.
+machine_timeout = 5

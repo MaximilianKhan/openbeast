@@ -317,7 +317,7 @@ flowchart TB
   `serve.sh`'s six unified-KV slots), and bootstrap refuses GPUs under the
   24 GB floor.
 - **Cold storage for everything else.** beast-ark (`scripts/ark.sh`,
-  `agents/ark/`) pins 120 open-source packages for offline work in
+  `agents/ark/`) pins 121 open-source packages for offline work in
   `agents/ark/catalog.toml`: Kubernetes and its images, container runtimes,
   language toolchains, databases, observability, a git forge, a CA, DevDocs.
   Each one has its git commit, a build per platform (rig, Spark, Mac) and a

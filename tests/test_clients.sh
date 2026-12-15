@@ -394,7 +394,7 @@ fi
 _den_refused=1
 for _c in "enroll den-x --scope den" "rotate den-phone" "show den-phone" \
           "scope den-phone add den" "unrevoke den-phone" "max-tokens den-phone 10" \
-          "remove den-phone --yes"; do
+          "max-inflight den-phone 4" "remove den-phone --yes"; do
   # shellcheck disable=SC2086  # word-split on purpose: one command per string
   if _o="$(OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" $_c 2>&1)"; then
     _den_refused=0; echo "    (ran inside a den terminal: $_c)"
@@ -415,6 +415,122 @@ else
   fail "revoke refused inside a den terminal"
 fi
 "$CLI" remove den-phone --yes >/dev/null    # later sections count devices
+
+# --- 5d. device classes: the recommended den grants (D6, docs/TAILNET_POLICY.md) ---
+_cls() { _q '([d for d in devs if d["id"]=="'"$1"'"][0].get("device_class") or "NONE")'; }
+if "$CLI" enroll cls-mbp --class macbook >/dev/null 2>&1 \
+   && [[ "$(_scopes cls-mbp)" == "den" && "$(_cls cls-mbp)" == "laptop" && "$(_exp cls-mbp den)" == "NONE" ]]; then
+  pass "--class macbook (laptop): den, no expiry, class stored"
+else
+  fail "laptop class: scopes=$(_scopes cls-mbp) class=$(_cls cls-mbp) exp=$(_exp cls-mbp den)"
+fi
+if _o="$("$CLI" enroll cls-phone --class phone --scope chat 2>&1)" \
+   && [[ "$(_scopes cls-phone)" == "chat,den" && "$(_cls cls-phone)" == "phone" ]] \
+   && [[ "$(_days_until "$(_exp cls-phone den)")" == "90" && "$(_exp cls-phone chat)" == "NONE" ]] \
+   && grep -q "is a phone: its den grant expires" <<< "$_o"; then
+  pass "--class phone: den with a 90-day expiry by default, said aloud; other scopes untouched"
+else
+  fail "phone class: scopes=$(_scopes cls-phone) exp=$(_exp cls-phone den) chat=$(_exp cls-phone chat)"
+fi
+if "$CLI" enroll cls-phone2 --class phone --expires 30 >/dev/null 2>&1 \
+   && [[ "$(_days_until "$(_exp cls-phone2 den)")" == "30" ]]; then
+  pass "--class phone --expires 30: a shorter expiry is kept"
+else
+  fail "phone --expires 30: $(_exp cls-phone2 den)"
+fi
+if ! "$CLI" enroll cls-phone3 --class phone --expires 120 >/dev/null 2>&1 \
+   && ! _q '[d["id"] for d in devs]' | grep -q cls-phone3; then
+  pass "--class phone --expires 120 is refused and enrolls nothing"
+else
+  fail "a phone was enrolled with a den grant past 90 days"
+fi
+if ! "$CLI" scope cls-phone add den --expires never >/dev/null 2>&1 \
+   && ! "$CLI" scope cls-phone add den --expires 91 >/dev/null 2>&1 \
+   && [[ "$(_days_until "$(_exp cls-phone den)")" == "90" ]]; then
+  pass "a phone's den expiry cannot be lifted or pushed past 90 days"
+else
+  fail "phone den expiry widened: $(_exp cls-phone den)"
+fi
+if "$CLI" scope cls-phone add den --expires 7 >/dev/null 2>&1 \
+   && [[ "$(_days_until "$(_exp cls-phone den)")" == "7" ]]; then
+  pass "a phone's den expiry can be shortened (or renewed within 90 days)"
+else
+  fail "phone den --expires 7: $(_exp cls-phone den)"
+fi
+if "$CLI" enroll cls-mini --class mini >/dev/null 2>&1 \
+   && [[ "$(_scopes cls-mini)" == "den-read" && "$(_cls cls-mini)" == "server" ]]; then
+  pass "--class mini (server): den-read only"
+else
+  fail "server class: $(_scopes cls-mini) $(_cls cls-mini)"
+fi
+if ! "$CLI" scope cls-mini add den >/dev/null 2>&1 \
+   && ! "$CLI" rotate cls-mini --scope den >/dev/null 2>&1 \
+   && ! "$CLI" enroll cls-mini2 --class server --scope den >/dev/null 2>&1 \
+   && [[ "$(_scopes cls-mini)" == "den-read" ]] \
+   && ! _q '[d["id"] for d in devs]' | grep -q cls-mini2; then
+  pass "a server-class device is refused den by scope add, rotate and enroll"
+else
+  fail "a server-class device got den: $(_scopes cls-mini)"
+fi
+if "$CLI" rotate cls-phone >/dev/null 2>&1 \
+   && [[ "$(_cls cls-phone)" == "phone" && "$(_days_until "$(_exp cls-phone den)")" == "7" ]]; then
+  pass "rotate keeps the class and the expiry"
+else
+  fail "rotate lost the class or expiry: $(_cls cls-phone) $(_exp cls-phone den)"
+fi
+# class on an existing device: adds the grant, applies the limit at once.
+"$CLI" enroll cls-old --scope den >/dev/null 2>&1
+if _o="$("$CLI" class cls-old phone 2>&1)" \
+   && [[ "$(_cls cls-old)" == "phone" && "$(_days_until "$(_exp cls-old den)")" == "90" ]] \
+   && grep -q "is now class phone" <<< "$_o"; then
+  pass "class <id> phone on an existing den device puts the 90-day ceiling on it"
+else
+  fail "class phone: $(_cls cls-old) $(_exp cls-old den) :: $_o"
+fi
+if ! "$CLI" class cls-old server >/dev/null 2>&1 && [[ "$(_cls cls-old)" == "phone" ]]; then
+  pass "class server is refused while the device holds den (remove den first)"
+else
+  fail "class server accepted a device holding den: $(_cls cls-old)"
+fi
+if "$CLI" class cls-old none >/dev/null 2>&1 && [[ "$(_cls cls-old)" == "NONE" ]] \
+   && "$CLI" scope cls-old add den --expires never >/dev/null 2>&1 && [[ "$(_exp cls-old den)" == "NONE" ]]; then
+  pass "class none clears the class and its limit"
+else
+  fail "class none: $(_cls cls-old) $(_exp cls-old den)"
+fi
+if ! "$CLI" enroll cls-bad --class tablet >/dev/null 2>&1 && ! "$CLI" class cls-old tablet >/dev/null 2>&1 \
+   && ! "$CLI" class ghost-device laptop >/dev/null 2>&1; then
+  pass "an unknown class or device is refused"
+else
+  fail "an unknown class or device was accepted"
+fi
+if "$CLI" show cls-phone | grep -qE 'device_class: +phone' \
+   && "$CLI" show cls-phone | grep -qE 'scopes: +.*den \(until [0-9T:-]+Z\)'; then
+  pass "show prints the class"
+else
+  fail "show does not print the class"
+fi
+# An expiry in the past reads EXPIRED, as beast-chat treats it.
+python3 - "$REG" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+for x in d["devices"]:
+    if x["id"] == "cls-phone2":
+        x["scope_expires"]["den"] = "2020-01-01T00:00:00Z"
+json.dump(d, open(p, "w"))
+PY
+chmod 600 "$REG"
+if "$CLI" show cls-phone2 | grep -qE 'den \(EXPIRED 2020-01-01T00:00:00Z\)'; then
+  pass "show marks a lapsed scope EXPIRED"
+else
+  fail "show does not mark a lapsed scope: $("$CLI" show cls-phone2 | grep scopes)"
+fi
+if ! OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" class cls-mbp phone >/dev/null 2>&1; then
+  pass "class refuses inside a den terminal"
+else
+  fail "class ran inside a den terminal"
+fi
+for _d in cls-mbp cls-phone cls-phone2 cls-mini cls-old; do "$CLI" remove "$_d" --yes >/dev/null; done
 # max-tokens: the device's default max_tokens for beast-gate (edge.py
 # device_max_tokens reads `max_tokens_default`). No key rotation.
 _maxtok() { python3 -c 'import json,sys; d=[x for x in json.load(open(sys.argv[1]))["devices"] if x["id"]==sys.argv[2]][0]; print(d.get("max_tokens_default","ABSENT"))' "$REG" "$1"; }
@@ -453,6 +569,57 @@ else
   fail "rotate dropped max_tokens_default"
 fi
 "$CLI" max-tokens legacy-box default >/dev/null
+
+# max-inflight (beast-den M4): the device's in-flight cap for beast-gate
+# (edge.py device_max_inflight reads `max_inflight`); den-* ids get 1 and a
+# rate of 30 a minute on a fresh enroll, and nothing else changes for others.
+_field() { python3 -c 'import json,sys; d=[x for x in json.load(open(sys.argv[1]))["devices"] if x["id"]==sys.argv[2]][0]; v=d.get(sys.argv[3], "ABSENT"); print("null" if v is None else v)' "$REG" "$1" "$2"; }
+"$CLI" enroll den-sparkhost --label "den agents" >/dev/null
+if [[ "$(_field den-sparkhost max_inflight)" == "1" && "$(_field den-sparkhost rate_limit_per_min)" == "30" ]] \
+   && "$CLI" show den-sparkhost | grep -q "max_inflight: *1"; then
+  pass "a fresh den-* enroll gets max_inflight 1 and rate 30, shown by show"
+else
+  fail "den-* enroll defaults: inflight=$(_field den-sparkhost max_inflight) rate=$(_field den-sparkhost rate_limit_per_min)"
+fi
+"$CLI" enroll den-wide --max-inflight 2 --rate 90 >/dev/null
+if [[ "$(_field den-wide max_inflight)" == "2" && "$(_field den-wide rate_limit_per_min)" == "90" ]]; then
+  pass "--max-inflight / --rate on a den-* enroll win over its defaults"
+else
+  fail "den-* explicit caps: $(_field den-wide max_inflight) / $(_field den-wide rate_limit_per_min)"
+fi
+"$CLI" enroll plain-box >/dev/null
+if [[ "$(_field plain-box max_inflight)" == "ABSENT" && "$(_field plain-box rate_limit_per_min)" == "null" ]]; then
+  pass "a non-den enroll carries no max_inflight (the gate's default applies)"
+else
+  fail "plain enroll got caps: $(_field plain-box max_inflight) / $(_field plain-box rate_limit_per_min)"
+fi
+if "$CLI" max-inflight plain-box 3 | grep -q "at most 3" && [[ "$(_field plain-box max_inflight)" == "3" ]] \
+   && "$CLI" max-inflight den-sparkhost default | grep -q "den-\* device's default" \
+   && [[ "$(_field den-sparkhost max_inflight)" == "1" ]] \
+   && "$CLI" max-inflight plain-box default >/dev/null \
+   && [[ "$(_field plain-box max_inflight)" == "ABSENT" ]]; then
+  pass "max-inflight N sets the field; default clears it (writes 1 for den-*)"
+else
+  fail "max-inflight set/clear failed"
+fi
+if ! "$CLI" max-inflight plain-box 0 >/dev/null 2>&1 \
+   && ! "$CLI" max-inflight plain-box many >/dev/null 2>&1 \
+   && ! "$CLI" max-inflight ghost-device 2 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-cap --max-inflight 0 >/dev/null 2>&1; then
+  pass "max-inflight refuses 0, a non-number and an unknown device"
+else
+  fail "max-inflight accepted bad input"
+fi
+"$CLI" max-inflight plain-box 3 >/dev/null
+"$CLI" rotate plain-box >/dev/null
+if [[ "$(_field plain-box max_inflight)" == "3" ]]; then
+  pass "rotate preserves max_inflight"
+else
+  fail "rotate dropped max_inflight"
+fi
+"$CLI" remove den-sparkhost --yes >/dev/null
+"$CLI" remove den-wide --yes >/dev/null
+"$CLI" remove plain-box --yes >/dev/null
 
 # Rotating a scoped device must not silently drop its grants — the key
 # changes, the authorization does not.

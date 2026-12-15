@@ -927,10 +927,13 @@
 # laptop. No new port: the routes share beast-chat's socket and auth. A login
 # lists terminals; reading a screen needs a device key with the `den` or
 # `den-read` scope; typing into one needs `den`, which `chat` does not imply:
-#   ./scripts/clients.sh enroll laptop --scope den
-#   ./scripts/clients.sh enroll phone --scope chat --scope den --expires 90
+#   ./scripts/clients.sh enroll laptop --class laptop               # den
+#   ./scripts/clients.sh enroll phone --class phone --scope chat    # den, 90 days at most
+#   ./scripts/clients.sh enroll mini --class server                 # den-read only
 # A den write is a shell on this host as you: grant `den` to your own devices
 # only. Local CLI on any host: ./scripts/den.sh new|ls|attach|kill|watch.
+# Everything below is off until its own key turns it on; the whole design,
+# what is built and what is still owed on the hosts: docs/BEAST_DEN.md.
 # After changing it: ./stop.sh && ./start.sh.
 # Env override: $OPENBEAST_BEAST_DEN.
 #BEAST_DEN=false
@@ -944,8 +947,8 @@
 #DEN_MAX_TERMINALS=8
 
 # Refuse a new terminal while MemAvailable is below this many GiB (Linux;
-# default 4.5, memguard's 2.5 GiB floor plus 2). A value at or below 2.5 is
-# reported and ignored. Env: $OPENBEAST_DEN_SPAWN_FLOOR_GIB.
+# default 4.5, memguard's 2.5 GiB floor plus 2). It is never lower: a value
+# below 4.5 is reported and 4.5 is used. Env: $OPENBEAST_DEN_SPAWN_FLOOR_GIB.
 #DEN_SPAWN_FLOOR_GIB=4.5
 
 # The den's whole memory budget in GiB, for the Spark resource controls
@@ -964,6 +967,127 @@
 # CHAT_NOTIFY_URL it is never exported, only handed to beast-chat.
 # Env: $OPENBEAST_DEN_NOTIFY_TOPIC.
 #DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
+
+# What holds the den's terminals: tmux (the default) or herdr, a pinned
+# herdr-core 0.1.23 for operators who already use herdr in their stack (owner
+# decision D1: build the den, offer herdr as an option). Off unless set.
+# herdr-core runs on its own unix socket in a 0700 directory, with notes,
+# cross-host machines, updates and the network refused, its state on tmpfs;
+# the den's scopes, lease and audit stay in front of it. Install it offline
+# from the ark first: ./scripts/den/herdr.sh install --from <drive> --run,
+# then ./scripts/den/herdr.sh check. Switching back is DEN_BACKEND=tmux (a
+# switch ends nothing, but each backend sees only its own terminals).
+# docs/HERDR_BACKEND.md. Env: $OPENBEAST_DEN_BACKEND.
+#DEN_BACKEND=tmux
+
+# herdr only: the pinned binary (default ~/.local/opt/herdr-core-0.1.23/
+# herdr-core). Only a binary whose sha256 is pinned in agents/den_herdr.py
+# runs. Env: $OPENBEAST_DEN_HERDR_BIN.
+#DEN_HERDR_BIN=/home/you/.local/opt/herdr-core-0.1.23/herdr-core
+
+# herdr only: where herdr-core keeps its state (saved screens, history).
+# Default: a 0700 directory on tmpfs ($XDG_RUNTIME_DIR or /dev/shm) on
+# Linux, <run>/den/herdr/state on macOS. Env: $OPENBEAST_DEN_HERDR_STATE_DIR.
+#DEN_HERDR_STATE_DIR=/run/user/1000/openbeast-den-herdr
+
+# --- beast-den on a DGX Spark (M4, agents/den_spark.py, scripts/den-spark.sh) ---
+# Every level derives from memguard's 2.5 GiB floor (recipe-engines.json):
+# no new terminal below floor+2, terminals stopped one at a time (agent-type
+# and newest first) at floor+1.5, every non-pinned one killed at floor+1.
+# DEN_SPARK=true turns on all of the controls below at once; each key below
+# overrides it. All off by default; nothing here uses the network.
+# Size DEN_MEM_MAX first: ./scripts/den-spark.sh budget --low <lowest GiB>.
+# Env: $OPENBEAST_DEN_SPARK (and $OPENBEAST_<KEY> for each below).
+#DEN_SPARK=false
+# The memory shedder (samples MemAvailable every 0.25 s; pin a terminal with
+# ./scripts/den-spark.sh pin <tid> to keep it out of reach).
+#DEN_SHED=false
+# Each terminal in its own systemd --user scope in beast-den.slice
+# (MemoryMax=DEN_MEM_MAX, no swap) with oom_score_adj 1000.
+#DEN_SCOPES=false
+# The den's tmux server in its own unit, outside openbeast-stack (never
+# respawned, never started at boot).
+#DEN_SERVER_UNIT=false
+# The server starts only when the box is ready: DEN_BOOT_GRACE_S after boot
+# (default 300), DEN_BOOT_READY_URL answering 2xx (optional, a loopback URL
+# such as the dashboard's /api/slot), and the memory gate.
+#DEN_BOOT_GATE=false
+#DEN_BOOT_GRACE_S=300
+#DEN_BOOT_READY_URL=http://127.0.0.1:<dashboard-port>/api/slot
+# What a drain ends before beast-spark down, a model switch, engine.sh use,
+# spark-os-update --tier full or reboot: all | agents | off (default off;
+# all with DEN_SPARK). Pinned terminals are kept, except before a reboot.
+#DEN_DRAIN=off
+# At most this many live agent-type terminals (opencode, cli). Spark: 1.
+#DEN_MAX_AGENT_TERMINALS=1
+
+# --- Where Continue follow-ups run (owner decision D9) ---
+# host (default): on this host, against its own endpoint, as before.
+# gate: on this host's disk, against another host's beast-gate, e.g. on the
+# rig against spark-1's, to spare Spark memory. Tools then act on THIS host's
+# disk. The key is a den-* device enrolled on the gate's host
+# (./scripts/clients.sh enroll den-rig: in-flight cap 1), in a 0600 file here.
+# The request may still ask for `target: host`. Env: $OPENBEAST_DEN_CONTINUE_*.
+#DEN_CONTINUE_TARGET=host
+#DEN_CONTINUE_GATE_URL=https://spark-1.tailnet.example:8443/v1
+#DEN_CONTINUE_GATE_KEY_FILE=~/.config/openbeast/den-continue-gate.key
+# The served model id at that gate (optional), and the agent setup the run
+# gets (default deepseek-best; none = this host's own switches).
+#DEN_CONTINUE_MODEL=DeepSeek-V4.1-Flash-1017
+#DEN_CONTINUE_PROFILE=deepseek-best
+
+# Den pushes on iOS (owner decision D7). `open` (the default): iOS shows den
+# pushes when the ntfy app is opened; nothing leaves this box. `instant`:
+# after each den push beast-chat sends DEN_PUSH_UPSTREAM a poll request for
+# the den topic only (the message id and a hash of the topic URL, never the
+# content), so iOS is woken at once. That is a METADATA LEAK (the relay
+# learns that a den message exists, and when), and with OFFLINE=true or
+# beast-island offline nothing is sent: iOS falls back to app-open. Needs
+# NTFY_BASE_URL (the URL the phone subscribed with). Android and desktop are
+# instant either way, over the tailnet. Env: $OPENBEAST_DEN_PUSH_IOS.
+#DEN_PUSH_IOS=open
+# The relay for DEN_PUSH_IOS=instant, an https origin. Env: $OPENBEAST_DEN_PUSH_UPSTREAM.
+#DEN_PUSH_UPSTREAM=https://ntfy.sh
+
+# M5 (owner decision D11): OpenCode 2's own server, published behind the den
+# gate (docs/BEAST_DEN_OPENCODE.md). Off by default. On, `./scripts/den.sh
+# opencode start` runs `opencode serve` on 127.0.0.1 only, with a password
+# generated on first use into .run/den/opencode.password (0600); remote
+# devices reach it only through beast-chat's /api/den/opencode/* routes, with
+# the den's keys (reads: den or den-read; writes: den). Never `opencode pair
+# --remote`, never `serve --service`. Env: $OPENBEAST_DEN_OPENCODE.
+#DEN_OPENCODE=false
+# Its loopback port (default 49380; OpenCode's own background service uses
+# 49374). Env: $OPENBEAST_DEN_OPENCODE_PORT.
+#DEN_OPENCODE_PORT=49380
+# terminal (default): a den terminal holds it. service: a user unit of its
+# own (`./scripts/den.sh opencode unit --install`), outside every stack
+# restart. Env: $OPENBEAST_DEN_OPENCODE_MODE.
+#DEN_OPENCODE_MODE=terminal
+
+# Who runs the den's terminals. O (the default, and owner decision D2 for
+# every host): the operator, the account beast-chat runs as; a den write is
+# operator code execution. S (isolated,
+# optional, Linux): the tmux server as beast-den-svc and every program as
+# beast-den-run, behind an nftables fence (loopback gate port only), no GPU
+# device, no port bind, from a root-owned install. S needs the host set up
+# first, by root: sudo ./scripts/den/setup-isolated.sh (a dry run; add --run).
+# In S, terminals start under /var/lib/beast-den/work (DEN_WORK_ROOTS) and
+# the watch-* recipes are not offered. docs/BEAST_DEN_MODE_S.md.
+# Env: $OPENBEAST_DEN_MODE.
+#DEN_MODE=O
+
+# Mode S only: the root-owned install the den drives (default
+# /opt/beast-den/current, what setup-isolated.sh writes). Env: $OPENBEAST_DEN_S_PREFIX.
+#DEN_S_PREFIX=/opt/beast-den/current
+
+# A copy of your tailnet policy (owner decision D5; HuJSON, as the Tailscale
+# admin console shows it) for doctor to check OFFLINE against OpenBeast's rules: tags, the
+# owner's devices only, phones denied :22, Funnel off, no Tailscale SSH on
+# the Sparks (docs/TAILNET_POLICY.md). Read only; nothing is sent anywhere.
+# Empty (the default) = no check. Start from scripts/tailnet/policy.example.hujson.
+# Env: $OPENBEAST_TAILNET_POLICY_FILE.
+#TAILNET_POLICY_FILE=/home/you/.config/openbeast/tailnet-policy.hujson
 
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)

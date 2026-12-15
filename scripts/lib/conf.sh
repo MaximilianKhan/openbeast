@@ -40,6 +40,7 @@
 #   BEAST_DEN        (env OPENBEAST_BEAST_DEN)    default false
 #   DEN_WORK_ROOTS / DEN_MAX_TERMINALS / DEN_MEM_MAX / DEN_SPAWN_FLOOR_GIB /
 #   DEN_HOST_ROLE / DEN_NOTIFY_TOPIC  (env OPENBEAST_DEN_*)
+#   DEN_BACKEND / DEN_HERDR_BIN / DEN_HERDR_STATE_DIR  (env OPENBEAST_DEN_*)
 #       beast-den: persistent live terminals inside beast-chat
 #       (docs/BEAST_DEN.md). Off by default; with it off nothing is exported.
 #   OFFLINE          (env OPENBEAST_OFFLINE)     default false
@@ -951,10 +952,27 @@ fi
 #   DEN_SPAWN_FLOOR_GIB  refuse a new terminal below this MemAvailable (GiB,
 #                        default 4.5 = memguard's 2.5 floor + 2). Linux only.
 #   DEN_HOST_ROLE        a label for this host in den pushes (default local)
+#   DEN_OPENCODE         M5: OpenCode's own service on loopback behind the den
+#                        gate (default false); DEN_OPENCODE_PORT (49380),
+#                        DEN_OPENCODE_MODE terminal|service (docs/BEAST_DEN_OPENCODE.md)
+#   DEN_PUSH_IOS         D7: open (default, iOS sees den pushes on app open)
+#                        or instant (a poll request to DEN_PUSH_UPSTREAM,
+#                        default https://ntfy.sh: a metadata leak, none offline)
 #   DEN_NOTIFY_TOPIC     the den's own ntfy topic on CHAT_NOTIFY_URL's server.
 #                        A topic is a credential under ntfy's default access,
 #                        so it is handled like CHAT_NOTIFY_URL: never exported,
 #                        handed to the chat server's process alone.
+#   DEN_BACKEND          the terminal holder: tmux (default) or herdr, the
+#                        optional pinned herdr-core (docs/HERDR_BACKEND.md)
+#   DEN_HERDR_BIN        herdr only: the pinned binary (default
+#                        ~/.local/opt/herdr-core-<version>/herdr-core)
+#   DEN_HERDR_STATE_DIR  herdr only: where its state goes (default tmpfs)
+#   DEN_SPARK / DEN_SHED / DEN_SCOPES / DEN_SERVER_UNIT / DEN_BOOT_GATE /
+#   DEN_BOOT_GRACE_S / DEN_BOOT_READY_URL / DEN_DRAIN / DEN_MAX_AGENT_TERMINALS
+#                        M4 on a Spark (agents/den_spark.py); read by den.py
+#                        from the env or openbeast.conf itself, not exported
+#   DEN_CONTINUE_TARGET / _GATE_URL / _GATE_KEY_FILE / _MODEL / _PROFILE
+#                        where Continue follow-ups run (D9; chat_continue.py)
 # den.py reads the plain names (DEN_WORK_ROOTS, …) and conf.sh exports those.
 BEAST_DEN="$(_ob_bool "${OPENBEAST_BEAST_DEN:-$(_ob_conf_value BEAST_DEN || true)}" false BEAST_DEN)"
 if [[ -n "${OPENBEAST_DEN_NOTIFY_TOPIC:-}" ]]; then
@@ -965,7 +983,9 @@ export -n DEN_NOTIFY_TOPIC 2>/dev/null || true
 DEN_NOTIFY_TOPIC=""
 if [[ "$BEAST_DEN" == "true" ]]; then
   export OPENBEAST_BEAST_DEN=true BEAST_DEN=true
-  for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE; do
+  for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE \
+                DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR \
+                DEN_OPENCODE DEN_OPENCODE_PORT DEN_OPENCODE_MODE DEN_PUSH_IOS DEN_PUSH_UPSTREAM; do
     _ob_dv="$(printenv "OPENBEAST_$_ob_dk" 2>/dev/null || true)"
     [[ -n "$_ob_dv" ]] || _ob_dv="$(_ob_conf_value "$_ob_dk" || true)"
     # One word (a path list has no spaces); an inline comment is dropped.
@@ -1954,6 +1974,8 @@ ob_conf_lint() {
       printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is not a number of GiB — the den uses its default (4.5)\n" "$v"
     elif awk -v x="$v" 'BEGIN { exit !(x <= 2.5) }'; then
       printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is at or below memguard's 2.5 GiB floor — a new terminal could start the box toward a freeze; the den uses its default (4.5)\n" "$v"
+    elif awk -v x="$v" 'BEGIN { exit !(x < 4.5) }'; then
+      printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is below 4.5 (memguard's floor + 2) — inside the shedder's stop and kill zone, a new terminal would be shed at once; the den uses 4.5\n" "$v"
     fi
   fi
   v="$(_ob_conf_value DEN_MEM_MAX || true)"; v="${v%%[[:space:]#]*}"
@@ -1965,6 +1987,29 @@ ob_conf_lint() {
     printf "openbeast.conf: DEN_NOTIFY_TOPIC='%s' is not an ntfy topic name ([A-Za-z0-9_-], at most 64) — den push stays off\n" "$v"
   elif [[ -n "$v" && -z "$(_ob_conf_value CHAT_NOTIFY_URL || true)" && -z "${CHAT_NOTIFY_URL:-}" ]]; then
     printf "openbeast.conf: DEN_NOTIFY_TOPIC is set but CHAT_NOTIFY_URL is not — the den posts to the chat notify server, so den push stays off\n"
+  fi
+  v="$(_ob_conf_value DEN_OPENCODE_PORT || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+$ ]] || (( 10#$v < 1024 || 10#$v > 65535 )); }; then
+    printf "openbeast.conf: DEN_OPENCODE_PORT='%s' is not a port from 1024 to 65535 — the den uses 49380\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_OPENCODE_MODE || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && "$v" != "terminal" && "$v" != "service" ]]; then
+    printf "openbeast.conf: DEN_OPENCODE_MODE='%s' is not terminal or service — the den uses terminal\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_PUSH_IOS || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && "$v" != "open" && "$v" != "instant" ]]; then
+    printf "openbeast.conf: DEN_PUSH_IOS='%s' is not open or instant — the den uses open (iOS on app open)\n" "$v"
+  elif [[ "$v" == "instant" ]]; then
+    if [[ "${OFFLINE:-false}" == "true" ]]; then
+      printf "openbeast.conf: DEN_PUSH_IOS=instant with OFFLINE=true — no poll request leaves this box offline, so iOS stays on app open\n"
+    fi
+    if [[ -z "$(_ob_conf_value NTFY_BASE_URL || true)" && -z "${OPENBEAST_NTFY_BASE_URL:-}" ]]; then
+      printf "openbeast.conf: DEN_PUSH_IOS=instant needs NTFY_BASE_URL (the URL the phone subscribed with) — no poll request is sent without it\n"
+    fi
+  fi
+  v="$(_ob_conf_value DEN_PUSH_UPSTREAM || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+    printf "openbeast.conf: DEN_PUSH_UPSTREAM='%s' is not an https origin (https://host[:port]) — the iOS relay stays off\n" "$v"
   fi
   v="$(_ob_conf_value DEN_WORK_ROOTS || true)"; v="${v%%[[:space:]]#*}"
   if [[ -n "$v" ]]; then
@@ -1981,6 +2026,53 @@ ob_conf_lint() {
       fi
     done
     IFS="$_old_ifs"
+  fi
+  v="$(_ob_conf_value DEN_BACKEND || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+  if [[ -n "$v" && "$v" != "tmux" && "$v" != "herdr" ]]; then
+    printf "openbeast.conf: DEN_BACKEND='%s' is not tmux or herdr — the den refuses to start a terminal\n" "$v"
+  fi
+  local _k
+  for _k in DEN_HERDR_BIN DEN_HERDR_STATE_DIR; do
+    v="$(_ob_conf_value "$_k" || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+    # shellcheck disable=SC2088  # matching a literal ~, not expanding one
+    if [[ -n "$v" && "$v" != /* && "$v" != "~/"* ]]; then
+      printf "openbeast.conf: %s='%s' is not an absolute path\n" "$_k" "$v"
+    fi
+  done
+  # beast-den M4 and D9 (agents/den_spark.py, agents/chat_continue.py)
+  v="$(_ob_conf_value DEN_DRAIN || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^(all|agents|off)$ ]]; then
+    printf "openbeast.conf: DEN_DRAIN='%s' is not all, agents or off — the den uses its default\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_MAX_AGENT_TERMINALS || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+$ ]] || (( 10#$v > 64 )); }; then
+    printf "openbeast.conf: DEN_MAX_AGENT_TERMINALS='%s' is not a whole number from 0 to 64 — no agent cap applies\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_BOOT_GRACE_S || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^[0-9]+$ ]]; then
+    printf "openbeast.conf: DEN_BOOT_GRACE_S='%s' is not a whole number of seconds — the den uses 300\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_CONTINUE_TARGET || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^(host|gate)$ ]]; then
+    printf "openbeast.conf: DEN_CONTINUE_TARGET='%s' is not host or gate — Continue refuses until it is\n" "$v"
+  elif [[ "$v" == gate && -z "$(_ob_conf_value DEN_CONTINUE_GATE_URL || true)" ]]; then
+    printf "openbeast.conf: DEN_CONTINUE_TARGET=gate needs DEN_CONTINUE_GATE_URL — Continue refuses until it is set\n"
+  fi
+  v="$(_ob_conf_value DEN_MODE || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+  if [[ -n "$v" ]]; then
+    case "$v" in
+      O|o|S|s|isolated|ISOLATED) ;;
+      *) printf "openbeast.conf: DEN_MODE='%s' is not O or S — the den runs in mode O (the operator account)\n" "$v" ;;
+    esac
+    if [[ "$v" == [Ss] || "$v" == [Ii][Ss][Oo]* ]] && [[ ! -x "$(_ob_conf_value DEN_S_PREFIX || echo /opt/beast-den/current)/bin/den-tmux" ]]; then
+      printf "openbeast.conf: DEN_MODE=S but the isolated install is missing — run sudo ./scripts/den/setup-isolated.sh (docs/BEAST_DEN_MODE_S.md); until then every terminal start fails\n"
+    fi
+    if [[ "$v" == [Ss] || "$v" == [Ii][Ss][Oo]* ]]; then
+      _ob_be="$(_ob_conf_value DEN_BACKEND || true)"; _ob_be="${_ob_be%%[[:space:]#]*}"; _ob_be="${_ob_be//[\"\']/}"
+      if [[ "$_ob_be" == herdr ]]; then
+        printf "openbeast.conf: DEN_MODE=S with DEN_BACKEND=herdr — mode S runs on tmux only, so the den refuses to start a terminal\n"
+      fi
+    fi
   fi
   if [[ "${BEAST_DEN:-false}" == "true" && "${BEAST_CHAT:-false}" != "true" ]]; then
     printf "openbeast.conf: BEAST_DEN=true but BEAST_CHAT is not — the den's web routes live inside beast-chat, so only scripts/den.sh works\n"

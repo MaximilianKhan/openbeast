@@ -1,0 +1,86 @@
+# beast-den mode S: the isolated den's tmux server (docs/BEAST_DEN_MODE_S.md).
+#
+# Rendered by scripts/den/setup-isolated.sh into
+# /etc/systemd/system/beast-den-tmux.service. NOT enabled: the den's server
+# never starts at boot (the boot gate); the operator's den starts it on
+# demand with `sudo -n systemctl start beast-den-tmux.service`, the one root
+# line in /etc/sudoers.d/beast-den.
+#
+# Every program a den terminal runs is a child of this server (through
+# `sudo -u @RUN_USER@ den-run`; sudo's PAM stack does not move it to a new
+# cgroup), so every fence below holds it.
+#
+# Deliberately NO seccomp-based setting (SystemCallFilter=,
+# SystemCallArchitectures=, RestrictAddressFamilies=, RestrictNamespaces=,
+# PrivateDevices=, ProtectKernelModules=, ProtectKernelLogs=, ProtectClock=,
+# MemoryDenyWriteExecute=, RestrictRealtime=, RestrictSUIDSGID=,
+# LockPersonality=): with User= each implies NoNewPrivileges=yes, which would
+# stop sudo from switching to @RUN_USER@ and break every terminal. The device
+# and network fences here are cgroup-based instead (DevicePolicy=,
+# SocketBindDeny=, IPAddressDeny=), and the file fences are mount-based.
+# tests/test_den_mode_s.py checks that list.
+
+[Unit]
+Description=beast-den isolated tmux server (mode S)
+After=network.target nftables.service
+ConditionPathExists=@PREFIX@/bin/den-server-start
+
+[Service]
+Type=forking
+User=@SVC_USER@
+Group=@SVC_USER@
+SupplementaryGroups=beast-den
+# No fence, no server: the nftables table is loaded first, as root ("+").
+ExecStartPre=+/usr/sbin/nft -f @PREFIX@/etc/beast-den.nft
+ExecStart=@PREFIX@/bin/den-server-start
+ExecStop=@PREFIX@/bin/den-tmux kill-server
+Restart=no
+KillMode=control-group
+TimeoutStopSec=10
+RuntimeDirectory=beast-den
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=no
+
+# Files: the operator's home and checkout (its keys, tokens and ledger) are
+# not there at all; the system is read-only but for the work and run homes.
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=@WORK@ @RUN_HOME@ -/run/sudo -/var/lib/sudo
+PrivateTmp=yes
+# /dev is not covered by ProtectSystem: /dev/shm would stay writable and
+# shared with the host (a cross-user drop zone, and tmpfs pages that outlive
+# the unit and its MemoryMax). A private, small one instead, and a private
+# IPC namespace; the host's POSIX message queues are not there at all.
+PrivateIPC=yes
+TemporaryFileSystem=/dev/shm:size=64M,mode=1777
+InaccessiblePaths=-/dev/mqueue
+ProtectControlGroups=yes
+ProtectProc=invisible
+
+# GPU: no device node beyond the pseudo devices and terminals. The GPU nodes
+# are also made inaccessible by path, belt and braces.
+DevicePolicy=closed
+DeviceAllow=/dev/ptmx rw
+DeviceAllow=char-pts rw
+DeviceAllow=/dev/tty rw
+InaccessiblePaths=-/dev/nvidiactl -/dev/nvidia-uvm -/dev/nvidia-uvm-tools -/dev/nvidia-modeset -/dev/nvidia0 -/dev/nvidia1 -/dev/nvidia-caps -/dev/dri
+
+# Network: no listening port, and addresses only on loopback (nftables then
+# narrows @RUN_USER@ to the gate port).
+SocketBindDeny=any
+@BIND_ALLOW@
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+# Resources.
+@MEM_MAX@
+MemorySwapMax=0
+TasksMax=256
+OOMScoreAdjust=1000
+CPUWeight=20
+IOWeight=20
+LimitCORE=0
+
+[Install]
+# Intentionally empty of WantedBy=: never started at boot.

@@ -116,7 +116,7 @@ PUSH_MIN_INTERVAL_S = 30.0
 MEMGUARD_FLOOR_GIB = 2.5
 SPAWN_FLOOR_DEFAULT_GIB = MEMGUARD_FLOOR_GIB + 2.0
 #: Recipes that run an agent. Refused while an eval arm runs.
-AGENT_RECIPES = ("opencode", "cli")
+AGENT_RECIPES = den.AGENT_RECIPES        # one list: agents/den.py
 #: Process-env markers of an eval run (the same pair Continue refuses on).
 EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
 AUDIT_MAX_BYTES = 50 * 1024 * 1024
@@ -160,8 +160,9 @@ def _now_iso() -> str:
 
 
 def make_holder(ddir: str) -> den.Holder:
-    """The holder the API drives. Tests replace this with a fake."""
-    return den.TmuxHolder(ddir)
+    """The holder the API drives (DEN_MODE picks O or S, DEN_BACKEND tmux or
+    herdr). Tests replace this with a fake."""
+    return den.make_holder(ddir)
 
 
 # ---------------------------------------------------------------------------
@@ -320,8 +321,9 @@ def spawn_floor_gib() -> float:
         v = float(str(raw).split("#", 1)[0].strip()) if raw else SPAWN_FLOOR_DEFAULT_GIB
     except ValueError:
         v = SPAWN_FLOOR_DEFAULT_GIB
-    # Never at or below memguard's floor (conf.sh's lint says so too).
-    return v if v > MEMGUARD_FLOOR_GIB else SPAWN_FLOOR_DEFAULT_GIB
+    # Never below memguard's floor + 2 (conf.sh's lint says so too): a lower
+    # gate sits inside the shedder's stop and kill zone (den_spark.thresholds).
+    return v if v > SPAWN_FLOOR_DEFAULT_GIB else SPAWN_FLOOR_DEFAULT_GIB
 
 
 def eval_interlock(run_dir: str) -> str | None:
@@ -329,8 +331,13 @@ def eval_interlock(run_dir: str) -> str | None:
     for k in EVAL_MARKERS:
         if (os.environ.get(k) or "").strip():
             return f"{k} is set in beast-chat's environment"
-    if os.path.exists(os.path.join(run_dir, "eval-arm.lock")):
-        return "an eval arm is running (.run/eval-arm.lock)"
+    # eval-arm.lock, written by evals/profile.py and evals/campaign.py
+    # (agents/eval_lock.py): a lock whose eval is gone is stale and ignored;
+    # one that is not the tooling's JSON (written by hand) counts.
+    import eval_lock  # noqa: PLC0415
+    st = eval_lock.state(run_dir)
+    if st["live"]:
+        return f"an eval arm is running (eval-arm.lock: {st['reason']})"
     return None
 
 
@@ -703,9 +710,17 @@ class DenApi:
             self._thread = threading.Thread(target=self._run, name="den-pump",
                                             daemon=True)
             self._thread.start()
+        # beast-den M4: the memory shedder rides beside the pump (off unless
+        # DEN_SHED / DEN_SPARK; agents/den_spark.py).
+        with contextlib.suppress(Exception):
+            import den_spark
+            den_spark.attach_shedder(self)
 
     def stop(self) -> None:
         self._stop.set()
+        with contextlib.suppress(Exception):
+            import den_spark
+            den_spark.detach_shedder(self)
         t = self._thread
         if t is not None:
             t.join(timeout=5)
@@ -790,6 +805,7 @@ class DenApi:
             for ev in parser.feed(data):
                 if isinstance(ev, den_status.Probe):
                     if writable and self._watch_fd is not None and \
+                            not getattr(self.den.holder, "answers_probes", False) and \
                             den.Den._probe_ok(self.probe_bucket, tid):
                         replies += 1
                     continue
@@ -930,6 +946,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
 
     `gates` carries beast-chat's own auth helpers: read_gate(request),
     device_for(request, scopes), claimed(request), peer_of(request)."""
+    if notifier is not None:
+        import den_push  # noqa: PLC0415  (D7: the iOS relay choice)
+        notifier = den_push.wrap(notifier)
     api = DenApi(gates, run_dir=run_dir, poll=poll, heartbeat=heartbeat,
                  auth_recheck=auth_recheck, notifier=notifier)
     app.state.den = api
@@ -991,7 +1010,7 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             terms.sort(key=lambda t: str(t.get("created") or ""))
             return {"terms": [api.view(t, principal) for t in terms],
                     "max": den._int_conf("DEN_MAX_TERMINALS", den.DEFAULT_MAX_TERMINALS, 1, 64),
-                    "recipes": list(den.RECIPES)}
+                    "recipes": list(den.recipes())}
 
     # -- content tier ------------------------------------------------------
     @app.get("/api/den/terms/{tid}/screen")
@@ -1174,8 +1193,8 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             title = _str(body, "title")
             cols = _int(body, "cols", 10, 1000) or den.DEFAULT_SIZE[0]
             rows = _int(body, "rows", 5, 500) or den.DEFAULT_SIZE[1]
-            if recipe not in den.RECIPES:
-                _deny(f"unknown recipe (one of {', '.join(den.RECIPES)})", 400)
+            if recipe not in den.recipes():
+                _deny(f"unknown recipe (one of {', '.join(den.recipes())})", 400)
             try:
                 plan = await asyncio.to_thread(den.plan_terminal, recipe, arg,
                                                cwd=cwd, title=title)
@@ -1245,6 +1264,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
                 _deny(f"den terminal {tid} is {t.get('state')}")
             if t.get("read_only") or t.get("eval"):
                 _deny(f"den terminal {tid} takes no input (read-only or eval)")
+            lock = await asyncio.to_thread(eval_interlock, api.run_dir)
+            if lock:
+                _deny(f"den terminals take no input while an eval runs: {lock}")
             cols = _int(body, "cols", 10, 1000)
             rows = _int(body, "rows", 5, 500)
             force = body.get("force") is True
@@ -1307,6 +1329,13 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
         if t.get("read_only") or t.get("eval") or t.get("state") != "live":
             api._tally(lease_, 0, refused=True)
             _deny(f"den terminal {tid} takes no input")
+        lock = await asyncio.to_thread(eval_interlock, api.run_dir)
+        if lock:
+            # The eval interlock (D8): nothing typed into a den terminal
+            # while an arm is measured. Local `den.sh attach` on the host
+            # is a tmux client, not den input, and stays the break-glass.
+            api._tally(lease_, 0, refused=True)
+            _deny(f"den terminals take no input while an eval runs: {lock}")
         try:
             api.bucket_take(principal["device"] or "local", len(data))
         except HTTPException:
@@ -1362,4 +1391,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             await asyncio.to_thread(api.reconcile, True)
             return {"tid": tid, "state": t.get("state")}
 
+    # M5: OpenCode's own service behind these same tiers (DEN_OPENCODE=true).
+    app.state.den_opencode = None
+    if den.opencode_enabled():
+        import den_opencode  # noqa: PLC0415
+        den_opencode.mount(app, api)
     return api

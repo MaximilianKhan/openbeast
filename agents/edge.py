@@ -44,7 +44,12 @@ Env (resolved from openbeast.conf by scripts/lib/conf.sh):
   OPENBEAST_EDGE_RATE_LIMIT    requests/minute per device (default 120)
   OPENBEAST_EDGE_MAX_INFLIGHT  concurrent generations per device (default:
                                OPENBEAST_INFERENCE_SLOTS when set, else 2);
-                               a prompt array or n>1 counts prompts x n
+                               a prompt array or n>1 counts prompts x n.
+                               A device's registry `max_inflight` (whole
+                               number >= 1, `clients.sh max-inflight`)
+                               replaces it for that device (clients.sh
+                               writes 1 for a `den-*` device, beast-den M4;
+                               see device_max_inflight)
   OPENBEAST_EDGE_MAX_BODY      largest request body accepted, in bytes (default
                                8 MiB — see MAX_BODY_BYTES)
   OPENBEAST_EDGE_ALLOW_MEDIA_URLS  "true" = forward image/audio/video parts
@@ -616,6 +621,21 @@ class Bucket:
         self.inflight = max(0, self.inflight - n)
 
 
+def device_max_inflight(device: dict, default: int) -> int:
+    """The in-flight cap for one device: its registry `max_inflight` when that
+    is a whole number >= 1 (bools and strings are ignored), else `default`
+    (EDGE_MAX_INFLIGHT / INFERENCE_SLOTS).
+
+    A beast-den host's agent key (`den-*`, beast-den M4) is held to 1 by the
+    explicit `max_inflight: 1` clients.sh writes when it enrols one, never
+    by its name: a device that merely happens to be called `den-...` keeps
+    the gate's default whatever BEAST_DEN says."""
+    v = device.get("max_inflight")
+    if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+        return v
+    return max(1, int(default))
+
+
 class Limiter:
     def __init__(self):
         self._buckets: dict[str, Bucket] = {}
@@ -626,14 +646,19 @@ class Limiter:
         # inheriting the previous holder's rate/in-flight state.
         did = device_uid(device)
         per_min = int(device.get("rate_limit_per_min") or RATE_LIMIT)
+        cap = device_max_inflight(device, MAX_INFLIGHT)
         b = self._buckets.get(did)
         if b is None:
-            b = Bucket(per_min, MAX_INFLIGHT)
+            b = Bucket(per_min, cap)
             self._buckets[did] = b
         elif b.capacity != max(1, per_min):
             # `clients.sh` changed this device's limit — adopt it live rather
             # than caching the value seen at first contact for process life.
             b.retune(per_min)
+        if b.max_inflight != cap:
+            # `clients.sh max-inflight` changed it: live, like the rate. A
+            # lowered cap admits nothing new until in-flight drops below it.
+            b.max_inflight = cap
         return b
 
 

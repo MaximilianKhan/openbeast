@@ -40,9 +40,9 @@ argument; it never sends argv. Eval entry points are refused in every recipe
 The holder seam (docs/BEAST_DEN.md §6, How the terminals are held):
 `Holder` is the interface a backend implements: five data-path methods
 (spawn, snapshot, send, resize, events) plus the lifecycle calls the den
-needs (start, epoch, terminals, kill, close). tmux is the only backend
-shipped. tests/test_den_holder_conformance.py is the
-suite any other backend (a herdr-core one, say) must pass.
+needs (start, epoch, terminals, kill, close). tmux is the default backend;
+an optional herdr-core one (DEN_BACKEND=herdr, agents/den_herdr.py) is the
+other. tests/test_den_holder_conformance.py is the suite both must pass.
 
 Stdlib only. Runs on Linux and macOS with tmux >= 3.2.
 """
@@ -87,6 +87,9 @@ TMUX_MIN_VERSION = (3, 2)
 TID_RE = re.compile(r"d-[0-9]{6,12}-[0-9a-f]{8}\Z")
 HUB = "hub"
 RECIPES = ("shell", "opencode", "watch-job", "watch-session", "cli")
+#: OpenCode's own service and a TUI attached to it (milestone M5,
+#: agents/den_opencode.py). Offered only with DEN_OPENCODE=true.
+OPENCODE_RECIPES = ("opencode-service", "opencode-attach")
 TERM_STATES = ("live", "exited", "lost")
 
 #: Scripts that start an eval run. A den terminal never runs one: evals are
@@ -161,6 +164,29 @@ def enabled() -> bool:
     return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
 
 
+def mode() -> str:
+    """`O` (operator, the default) or `S` (isolated: DEN_MODE=S, after
+    scripts/den/setup-isolated.sh; agents/den_isolated.py). Anything else
+    reads as O."""
+    return "S" if (conf_value("DEN_MODE") or "O").strip().upper() in ("S", "ISOLATED") else "O"
+
+
+def default_holder(ddir: str | None = None) -> "Holder":
+    """The holder this host's mode and backend ask for (make_holder)."""
+    return make_holder(ddir)
+
+
+#: Recipes that run an agent; an eval arm's lock refuses them.
+AGENT_RECIPES = ("opencode", "cli") + OPENCODE_RECIPES
+
+
+def eval_lock_reason() -> str | None:
+    """Why the den holds back now: an eval arm holds eval-arm.lock
+    (agents/eval_lock.py, D8). Stale locks (their eval is gone) are not."""
+    import eval_lock  # noqa: PLC0415
+    return eval_lock.live_reason(run_dir())
+
+
 def _int_conf(key: str, default: int, lo: int, hi: int) -> int:
     try:
         return max(lo, min(hi, int(conf_value(key) or default)))
@@ -230,7 +256,20 @@ _SERVER_ENV_KEEP = ("HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL",
 def server_env() -> dict:
     env = {k: os.environ[k] for k in _SERVER_ENV_KEEP if os.environ.get(k)}
     env["PATH"] = _clean_path(os.environ.get("PATH", ""))
+    m4 = _m4()
+    if m4 is not None:
+        env.update(m4.server_env_extra())    # the user bus, with DEN_SCOPES / DEN_SERVER_UNIT
     return env
+
+
+def _m4():
+    """agents/den_spark.py (beast-den M4: gates, scopes, the server's own
+    unit), or None. Every hook it gives is a no-op with its key unset."""
+    try:
+        import den_spark
+    except Exception:                       # noqa: BLE001  M4 is optional
+        return None
+    return den_spark
 
 
 def find_tmux() -> str:
@@ -396,9 +435,9 @@ class TmuxHolder(Holder):
         return [self.tmux, "-S", self.sock, "-f", self.conf]
 
     def _run(self, *args: str, check: bool = True, input: bytes | None = None,
-             cwd: str | None = None) -> subprocess.CompletedProcess:
+             cwd: str | None = None, prefix: list | None = None) -> subprocess.CompletedProcess:
         try:
-            cp = subprocess.run(self.base_argv() + list(args), input=input,
+            cp = subprocess.run(list(prefix or []) + self.base_argv() + list(args), input=input,
                                 capture_output=True, env=server_env(),
                                 cwd=cwd or "/", timeout=_TMUX_TIMEOUT_S,
                                 stdin=None if input is not None else subprocess.DEVNULL)
@@ -423,16 +462,34 @@ class TmuxHolder(Holder):
         out = cp.stdout.decode().strip()
         return out if cp.returncode == 0 and out.isdigit() else None
 
-    def start(self) -> str:
+    def start(self, *, unit: bool = True) -> str:
         """Start the server and its hub session if they are not running.
-        Idempotent and race-safe; returns the epoch."""
+        Idempotent and race-safe; returns the epoch.
+
+        beast-den M4 (agents/den_spark.py): with DEN_BOOT_GATE a new server
+        waits for the box to be ready (DenError says why), and with
+        DEN_SERVER_UNIT it starts in its own systemd --user unit, outside
+        the stack's. `unit=False` is that unit's own ExecStart."""
         ep = self.epoch()
         if ep:
             return ep
-        cp = self._run("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
-                       "-y", "24", "-c", "/", "--",
-                       "/bin/sh", "-c", "while :; do sleep 86400; done",
-                       check=False)
+        m4 = _m4() if unit else None
+        prefix = m4.server_start_prefix() if m4 is not None else []
+        hub = ("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
+               "-y", "24", "-c", "/", "--",
+               "/bin/sh", "-c", "while :; do sleep 86400; done")
+        try:
+            cp = self._run(*hub, check=False, prefix=prefix)
+            why = cp.stderr.decode("utf-8", "replace").strip()
+        except OSError as exc:              # the prefix's binary is missing
+            cp, why = None, str(exc)
+        if prefix and not self.epoch():
+            # No user bus for systemd-run (a session without lingering, a
+            # container): start it plainly and say where it lives.
+            print("[beast-den] could not start the tmux server in its own unit "
+                  f"({why[:200]}); started it in this process's unit instead",
+                  file=sys.stderr)
+            cp = self._run(*hub, check=False)
         ep = self.epoch()
         if not ep:
             err = cp.stderr.decode("utf-8", "replace").strip()
@@ -493,7 +550,7 @@ class TmuxHolder(Holder):
                 raise DenError(f"refused env name: {k!r}")
             extra += ["-e", f"{k}={v}"]
         # Three or more arguments: tmux execs them directly, no shell.
-        cmd = [self.den_exec, tid, "--"] + list(argv)
+        cmd = self._pane_cmd(tid, argv)
         cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
                        "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
                        *extra, "--", *cmd)
@@ -509,6 +566,10 @@ class TmuxHolder(Holder):
             self._run("kill-session", "-t", f"={tid}", check=False)
             raise
         self._panes_at = 0.0
+
+    def _pane_cmd(self, tid: str, argv: list) -> list:
+        """What tmux runs for a terminal: den-exec, then the program."""
+        return [self.den_exec, tid, "--"] + list(argv)
 
     def snapshot(self, tid, *, joined=False):
         tgt = self._target(tid)
@@ -650,6 +711,54 @@ class TmuxHolder(Holder):
                 proc.wait(timeout=3)
 
 
+#: Holder backends. tmux is the default; herdr-core is opt-in
+#: (agents/den_herdr.py, docs/HERDR_BACKEND.md).
+BACKENDS = ("tmux", "herdr")
+
+
+def backend() -> str:
+    """DEN_BACKEND: tmux (default) or herdr. Anything else is refused, never
+    guessed."""
+    val = (conf_value("DEN_BACKEND") or "tmux").strip().lower()
+    if val not in BACKENDS:
+        raise DenError(f"DEN_BACKEND={val!r} is not one of {', '.join(BACKENDS)}")
+    return val
+
+
+def make_holder(ddir: str | None = None) -> Holder:
+    """The holder for den dir `ddir`: DEN_MODE picks O (the operator) or S
+    (tmux as beast-den-svc, programs as beast-den-run); in mode O,
+    DEN_BACKEND picks tmux (default) or the optional herdr-core. Mode S is
+    built on tmux only, so S with DEN_BACKEND=herdr is refused, never
+    silently run as either."""
+    be = backend()
+    if mode() == "S":
+        if be != "tmux":
+            raise DenError("DEN_MODE=S runs on tmux only; set DEN_BACKEND=tmux "
+                           "or DEN_MODE=O (docs/BEAST_DEN_MODE_S.md)")
+        import den_isolated  # noqa: PLC0415
+        return den_isolated.IsolatedTmuxHolder(ddir or den_dir())
+    if be == "herdr":
+        import den_herdr     # only imported when chosen
+        return den_herdr.HerdrHolder(ddir or den_dir())
+    return TmuxHolder(ddir or den_dir())
+
+
+def holder_for(name: str, ddir: str | None = None) -> Holder:
+    """The holder a registry entry names (its `holder`), whatever DEN_MODE
+    and DEN_BACKEND say now: a terminal started before a switch is still
+    ended through the backend that holds it."""
+    if name == "tmux":
+        return TmuxHolder(ddir or den_dir())
+    if name == "tmux-s":
+        import den_isolated  # noqa: PLC0415
+        return den_isolated.IsolatedTmuxHolder(ddir or den_dir())
+    if name == "herdr":
+        import den_herdr  # noqa: PLC0415
+        return den_herdr.HerdrHolder(ddir or den_dir())
+    raise DenError(f"unknown den backend {name!r}")
+
+
 # ---------------------------------------------------------------------------
 # The registry (.run/den/terms.json)
 # ---------------------------------------------------------------------------
@@ -740,7 +849,7 @@ class Registry:
 
 
 def reconcile_terms(terms: list, epoch: str | None, panes: dict,
-                    now: str | None = None) -> list:
+                    now: str | None = None, holder: str | None = None) -> list:
     """Bring `live` entries in line with what the holder holds, in place.
 
     Returns the tids that became `lost`: a live entry whose epoch is not the
@@ -751,6 +860,11 @@ def reconcile_terms(terms: list, epoch: str | None, panes: dict,
     lost = []
     for t in terms:
         if t.get("state") != "live":
+            continue
+        if holder is not None and t.get("holder") and t.get("holder") != holder:
+            # Another backend's terminal (DEN_BACKEND or DEN_MODE changed):
+            # this holder cannot see it, which says nothing about whether it
+            # still runs. It stays live, visible and killable (Den.kill).
             continue
         if epoch is None or str(t.get("epoch")) != str(epoch):
             t.update(state="lost", ended=now)
@@ -787,7 +901,8 @@ def _is_eval_entry(arg: str) -> bool:
 
 
 def work_roots() -> list:
-    raw = conf_value("DEN_WORK_ROOTS") or os.path.expanduser("~")
+    raw = conf_value("DEN_WORK_ROOTS") or (
+        "/var/lib/beast-den/work" if mode() == "S" else os.path.expanduser("~"))
     out = []
     for r in raw.split(":"):
         r = r.strip()
@@ -857,32 +972,63 @@ def cli_recipes() -> dict:
     return cli if isinstance(cli, dict) else {}
 
 
+def opencode_enabled() -> bool:
+    """DEN_OPENCODE=true (M5). Off by default."""
+    return (conf_value("DEN_OPENCODE") or "false").split("#", 1)[0].strip() \
+        .strip("\"'").lower() in ("1", "true", "yes", "on")
+
+
+def recipes() -> tuple:
+    """The recipes this host offers: RECIPES, plus M5's two with
+    DEN_OPENCODE=true, except in mode S (they cannot start there)."""
+    return RECIPES + (OPENCODE_RECIPES if opencode_enabled() and mode() != "S" else ())
+
+
 def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None,
                   title: str | None = None) -> dict:
     """Resolve a recipe into the exact terminal the den would start.
 
     The plan's sha256 covers everything that decides what runs; a caller
     that showed the plan to the operator passes it back as confirm_sha256."""
-    if recipe not in RECIPES:
-        raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(RECIPES)})")
+    if recipe in OPENCODE_RECIPES and opencode_enabled() and mode() == "S":
+        # The wrapper (scripts/den/opencode-serve) is the operator's, not
+        # root-owned, and the password file is the operator's 0600: den-run
+        # refuses the first, the wrapper the second.
+        raise DenError(f"{recipe} is not offered in mode S (DEN_MODE=S): OpenCode's service "
+                       "runs as the operator; use DEN_MODE=O or the plain `opencode` "
+                       "recipe (docs/BEAST_DEN_OPENCODE.md)")
+    if recipe not in recipes():
+        raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(recipes())})")
     read_only = False
     is_eval = False
+    isolated = mode() == "S"
+    if isolated:
+        import den_isolated  # noqa: PLC0415
+    if isolated and recipe in ("watch-job", "watch-session"):
+        raise DenError(f"{recipe} reads the operator's ledger and is not offered in "
+                       "mode S (DEN_MODE=S); use beast-chat's views")
     if recipe == "shell":
         if arg:
             raise DenError("shell takes no argument")
         sh = pwd.getpwuid(os.geteuid()).pw_shell or "/bin/sh"
         if not os.path.isabs(sh) or not os.access(sh, os.X_OK):
             sh = "/bin/sh"
-        argv = [sh, "-l"]
+        argv = den_isolated.shell_argv() if isolated else [sh, "-l"]
         cwd = _work_cwd(cwd)
     elif recipe == "opencode":
         if arg:
             raise DenError("opencode takes no argument")
-        exe = shutil.which("opencode")
+        exe = den_isolated.which("opencode") if isolated else shutil.which("opencode")
         if not exe:
             raise DenError("opencode is not installed on this host")
         argv = [os.path.abspath(exe)]
         cwd = _work_cwd(cwd)
+    elif recipe in OPENCODE_RECIPES:
+        if arg:
+            raise DenError(f"{recipe} takes no argument")
+        import den_opencode  # noqa: PLC0415  (M5, only when asked for)
+        cwd = _work_cwd(cwd)
+        argv = den_opencode.plan_argv(recipe, cwd)
     elif recipe in ("watch-job", "watch-session"):
         sess = _ledger()
         try:
@@ -916,7 +1062,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
                 or not all(isinstance(a, str) and a and "\x00" not in a
                            for a in entry["argv"]):
             raise DenError(f"cli recipe {name!r} is not in den-recipes.json")
-        exe = shutil.which(entry["argv"][0])
+        exe = den_isolated.which(entry["argv"][0]) if isolated \
+            else shutil.which(entry["argv"][0])
         if not exe:
             raise DenError(f"cli recipe {name!r}: {entry['argv'][0]} is not installed")
         argv = [os.path.abspath(exe)] + list(entry["argv"][1:])
@@ -927,6 +1074,8 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
     title = _plain_title(title) or f"{recipe} {arg or os.path.basename(cwd) or cwd}"
     body = {"recipe": recipe, "arg": arg or None, "argv": argv, "cwd": cwd,
             "read_only": read_only, "eval": is_eval}
+    if isolated:
+        body["mode"] = "S"           # in the sha: a mode switch is a new plan
     sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     return dict(body, title=title, sha256=sha)
 
@@ -944,7 +1093,7 @@ def _plain_title(t: str | None) -> str:
 class Den:
     def __init__(self, holder: Holder | None = None, ddir: str | None = None) -> None:
         self.dir = ddir or den_dir()
-        self.holder = holder or TmuxHolder(self.dir)
+        self.holder = holder or make_holder(self.dir)
         self.registry = Registry(self.dir)
 
     def reconcile(self) -> list:
@@ -957,7 +1106,7 @@ class Den:
         with self.registry.edit() as terms:
             epoch = self.holder.epoch()
             panes = self.holder.terminals() if epoch else {}
-            return reconcile_terms(terms, epoch, panes)
+            return reconcile_terms(terms, epoch, panes, holder=self.holder.name)
 
     def list(self) -> list:
         self.reconcile()
@@ -970,15 +1119,27 @@ class Den:
         plan = plan_terminal(recipe, arg, cwd=cwd, title=title)
         if confirm_sha256 is not None and confirm_sha256 != plan["sha256"]:
             raise DenError("the plan changed since it was shown; review it again")
+        if recipe in AGENT_RECIPES:
+            lock = eval_lock_reason()
+            if lock:
+                raise DenError(f"agent terminals wait while an eval runs: {lock}")
         self.reconcile()
         limit = _int_conf("DEN_MAX_TERMINALS", DEFAULT_MAX_TERMINALS, 1, 64)
+        m4 = _m4()
+        if m4 is not None:
+            # Before the server starts: a refused terminal starts nothing.
+            m4.check_spawn(plan, [t for t in self.registry.all() if t.get("state") == "live"])
         epoch = self.holder.start()
         with self.registry.edit() as terms:
             live = [t for t in terms if t.get("state") == "live"]
             if len(live) >= limit:
                 raise DenError(f"{len(live)} den terminals are live (DEN_MAX_TERMINALS={limit})")
+            if m4 is not None:
+                m4.check_spawn(plan, live)       # again under the lock (M4)
             tid = Registry.new_tid(epoch, (t["tid"] for t in terms))
-            self.holder.spawn(tid, plan["argv"], plan["cwd"], None, size)
+            self.holder.spawn(tid, plan["argv"], plan["cwd"],
+                              (m4.exec_env(plan) if m4 is not None else None) or None,
+                              size)
             entry = {
                 "tid": tid, "recipe": plan["recipe"], "arg": plan["arg"],
                 "title": plan["title"], "cwd": plan["cwd"], "argv": plan["argv"],
@@ -1016,11 +1177,16 @@ class Den:
         t = self.registry.get(tid)
         if t is None:
             raise DenError(f"no den terminal {tid}")
+        holder = self.holder
+        other = t.get("holder")
+        if other and other != holder.name and t.get("state") in ("live", "exited"):
+            # Started under another backend: end it through that one.
+            holder = holder_for(other, self.dir)
         if t.get("state") in ("live", "exited") and \
-                str(t.get("epoch")) == str(self.holder.epoch()):
+                str(t.get("epoch")) == str(holder.epoch()):
             # An exited program's window is still held (remain-on-exit);
             # kill is what releases it and its scrollback.
-            self.holder.kill(tid)
+            holder.kill(tid)
         with self.registry.edit() as terms:
             for e in terms:
                 if e["tid"] == tid and e.get("state") == "live":
@@ -1034,12 +1200,19 @@ class Den:
         t = self._live(tid)
         if t.get("read_only") or t.get("eval"):
             raise DenError(f"den terminal {tid} takes no input")
+        lock = eval_lock_reason()
+        if lock:
+            raise DenError(f"den terminals take no input while an eval runs: {lock}")
         self.holder.send(tid, data)
 
     def attach_argv(self, tid: str, *, read_only: bool) -> list:
         t = self._live(tid, exited_ok=True)
         if not isinstance(self.holder, TmuxHolder):
-            raise DenError("attach needs the tmux holder")
+            other = getattr(self.holder, "attach_argv", None)
+            if other is None:
+                raise DenError(f"attach is not supported by the {self.holder.name} holder")
+            return other(tid, read_only=bool(read_only or t.get("read_only") or t.get("eval")
+                                             or t.get("state") != "live"))
         argv = self.holder.base_argv() + ["attach-session", "-t", f"={tid}"]
         if read_only or t.get("read_only") or t.get("eval") or t.get("state") != "live":
             # -r is read-only AND ignore-size: an observer never resizes.
@@ -1079,7 +1252,10 @@ class Den:
         writable: set = set()
         deadline = None if duration is None else time.monotonic() + duration
         with self._watch_lock() as owner:
-            answer = answer_probes and owner
+            # A holder whose server answers probes itself (herdr-core) must
+            # not get a second reply from the den: that would be input.
+            answer = answer_probes and owner and \
+                not getattr(self.holder, "answers_probes", False)
             next_poll = 0.0
             while True:
                 now = time.monotonic()
@@ -1166,7 +1342,7 @@ def _parser() -> argparse.ArgumentParser:
         "Off unless BEAST_DEN=true."))
     sub = p.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("new", help="start a terminal from a recipe")
-    n.add_argument("recipe", choices=RECIPES)
+    n.add_argument("recipe", choices=recipes())
     n.add_argument("arg", nargs="?", help="ledger id (watch-*) or cli name")
     n.add_argument("--cwd")
     n.add_argument("--title")
@@ -1205,7 +1381,7 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.cmd == "socket":
-            print(TmuxHolder(den_dir()).sock)
+            print(make_holder(den_dir()).sock)
             return 0
         den = Den()
         if args.cmd == "new":
@@ -1241,6 +1417,8 @@ def main(argv=None) -> int:
         if args.cmd == "attach":
             argv = den.attach_argv(args.tid, read_only=args.read_only)
             env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
+            if hasattr(den.holder, "attach_env"):
+                env = den.holder.attach_env(env)
             os.execve(argv[0], argv, env)
         if args.cmd == "kill":
             t = den.kill(args.tid)
@@ -1268,4 +1446,9 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    # den_spark, den_isolated, den_herdr and den_opencode `import den`: make
+    # that this module, not a second copy, so their DenError is the one
+    # main() catches (a refused spawn is a message and exit 1, never a
+    # traceback) and their holders subclass these classes.
+    sys.modules.setdefault("den", sys.modules[__name__])
     sys.exit(main())

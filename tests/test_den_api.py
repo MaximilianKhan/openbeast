@@ -399,8 +399,11 @@ def test_spawn_floor_refuses_and_never_sits_at_memguard(world, monkeypatch):
     assert r.status_code == 409 and "memory" in r.json()["detail"]
     monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "2.0")         # at/below memguard
     assert den_api.spawn_floor_gib() == 4.5
-    monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "2.8")
-    assert den_api.spawn_floor_gib() == 2.8
+    monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "2.8")      # under floor + 2
+    assert den_api.spawn_floor_gib() == 4.5
+    monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", "5")
+    assert den_api.spawn_floor_gib() == 5.0
+    monkeypatch.setattr(den_api, "mem_available_gib", lambda: 5.5)
     r = c.post("/api/den/terms", headers=hdr(world["den"]),
                json=dict(body, confirm_sha256=dry.json()["plan_sha256"]))
     assert r.status_code == 201

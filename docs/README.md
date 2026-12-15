@@ -46,7 +46,7 @@ The steps, with the exact commands, are
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
-| keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent) |
+| keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |
 | change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
 | contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
 
@@ -125,7 +125,12 @@ backing it up, restoring it after an OS reinstall).
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
 | [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
 | [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console, and Continue (a follow-up turn for a finished agent) |
-| [BEAST_DEN.md](BEAST_DEN.md) | beast-den (off by default): persistent terminals held by tmux, served inside beast-chat; the trust statement, modes O and S, the device and offline matrices, push, the client CLI (`openbeast-client chat` / `den`), the memory budget, the security bar before a Spark, the owner decisions still open, drills |
+| [BEAST_DEN.md](BEAST_DEN.md) | beast-den (off by default; every milestone M0–M7 and owner decision D1–D11 built off the hosts, deployed nowhere): persistent terminals held by tmux (or, optionally, herdr-core), served inside beast-chat; Continue and its `gate` target; the trust statement, modes O and S, device classes, the device and offline matrices, push, the client CLI (`openbeast-client chat` / `den`), the memory budget and M4's shedder, scopes and drains, the eval interlock, the security bar before a Spark, the owner decisions and what each still owes, drills |
+| [HERDR_BACKEND.md](HERDR_BACKEND.md) | beast-den on herdr-core: the optional holder (`DEN_BACKEND=herdr`), the pin, offline install, switching back |
+| [BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md) | beast-den mode S (optional): isolated accounts, the root installer, the nftables, sudo and systemd fences, drills |
+| [BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md) | beast-den M5: OpenCode's own service behind the den gate, its proxy and status; D7, den push to iOS |
+| [BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md) | beast-den's host software (tmux, xterm.js) installed offline from the ark |
+| [TAILNET_POLICY.md](TAILNET_POLICY.md) | The Tailscale policy OpenBeast expects: the template, the offline checker, doctor's rows |
 | [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md) | beast-artifact: published pages |
 | [BEAST_HYDRA.md](BEAST_HYDRA.md) | beast-hydra: routing inference across engines |
 | [BEAST_INSTINCT.md](BEAST_INSTINCT.md) | beast-instinct: calibrated routing decisions |

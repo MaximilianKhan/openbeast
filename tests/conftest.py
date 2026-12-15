@@ -48,6 +48,15 @@ _install_probe_stubs()
 # the script at a temp prefix and a fake lock.
 os.environ["OPENBEAST_EVAL_NO_PROVISION"] = "1"
 
+# --- the eval-arm marker ---------------------------------------------------------
+# evals/profile.py and evals/campaign.py hold agents/eval_lock.py's marker
+# while an arm runs, in the checkout's .run/ and in ~/.local/state/openbeast/.
+# A test run must never write either (a live den on this machine would read
+# it), so for the whole session the marker goes to a temp file. Tests of the
+# marker itself point OPENBEAST_EVAL_LOCK at their own paths.
+os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(
+    tempfile.mkdtemp(prefix="ob-test-evallock-"), "eval-arm.lock")
+
 
 def pytest_configure(config):
     config.addinivalue_line(

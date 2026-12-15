@@ -91,7 +91,9 @@ cp "$REPO_DIR/scripts/healthcheck.sh" "$REPO_DIR/scripts/doctor.sh" "$SB/scripts
 cp "$REPO_DIR"/scripts/lib/*.sh "$REPO_DIR"/scripts/lib/*.py "$SB/scripts/lib/" 2>/dev/null
 cp "$REPO_DIR/scripts/skill-import.sh" "$SB/scripts/" 2>/dev/null || true
 cp -r "$REPO_DIR/skills" "$SB/skills" 2>/dev/null || true
-cp "$REPO_DIR/agents/den.py" "$REPO_DIR/agents/den_status.py" "$SB/agents/"
+cp "$REPO_DIR/agents/den.py" "$REPO_DIR/agents/den_status.py" "$REPO_DIR/agents/den_push.py" \
+   "$REPO_DIR/agents/den_opencode.py" "$REPO_DIR/agents/eval_lock.py" \
+   "$REPO_DIR/agents/den_isolated.py" "$SB/agents/"
 if ! PATH=/usr/bin:/bin command -v timeout >/dev/null 2>&1; then
   printf '%s\n' '#!/usr/bin/perl' 'my $s = shift @ARGV; $s =~ s/s$//; my $p = fork();' \
     'if ($p == 0) { exec @ARGV or exit 127 }' \
@@ -216,6 +218,18 @@ if grep -q 'trusts the login header from any loopback peer — the den' <<< "$_O
 else
   pass "CHAT_LOGIN_FROM=unix: no login-header warning"
 fi
+# M5 + D7 rows (agents/den_opencode.py, agents/den_push.py), report only.
+conf BEAST_CHAT=true BEAST_DEN=true CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock" \
+  DEN_OPENCODE=true DEN_OPENCODE_PORT=49397 CHAT_NOTIFY_URL=http://127.0.0.1:9/chat DEN_NOTIFY_TOPIC=den-topic-m5
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+has "$_O" "OpenCode service (terminal mode) is not running on 127.0.0.1:49397" \
+  && pass "M5: doctor reports the den's OpenCode service" || fail "M5 row: $(grep -i opencode <<< "$_O" | tr '\n' '|')"
+has "$_O" "den push to iOS: on app open (DEN_PUSH_IOS=open" \
+  && pass "D7: doctor states the iOS push choice" || fail "D7 row: $(grep -i ios <<< "$_O" | tr '\n' '|')"
+conf BEAST_CHAT=true BEAST_DEN=true CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock"
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+grep -qi 'opencode' <<< "$_O" && fail "DEN_OPENCODE unset: doctor named OpenCode" \
+  || pass "DEN_OPENCODE unset: no OpenCode row"
 conf BEAST_CHAT=true BEAST_DEN=true
 RUN_ENV=(DEN_MOUNTED=0)
 _O="$(run_sb "$SB/scripts/doctor.sh")"
@@ -234,6 +248,14 @@ _O="$(run_sb "$SB/scripts/doctor.sh")"
 has "$_O" "den registry terms.json is mode 644, not 600" && pass "a loose registry is a warning" \
   || fail "loose registry: $(grep -i registry <<< "$_O")"
 chmod 600 "$SB/.run/den/terms.json"
+# Mode S (M6): DEN_MODE=S without the isolated install is a warning.
+conf BEAST_CHAT=true BEAST_DEN=true DEN_MODE=S CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock"
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+has "$_O" "den mode S (DEN_MODE=S) is incomplete" && pass "mode S without its install is a warning" \
+  || fail "mode S: $(grep -i 'mode S' <<< "$_O")"
+conf BEAST_CHAT=true BEAST_DEN=true CHAT_LOGIN_FROM=unix "CHAT_SOCKET=$T/chat.sock"
+_O="$(run_sb "$SB/scripts/doctor.sh")"
+if grep -q 'den mode S' <<< "$_O"; then fail "mode O has a mode S row"; else pass "mode O: no mode S row"; fi
 printf '#!/bin/bash\n[[ "$1" == -V ]] && { echo "tmux 3.1"; exit 0; }\necho "tmux stub: $*" >> "%s/tmux.calls"\nexit 1\n' \
   "$T" > "$SB/bin/tmux"
 _O="$(run_sb "$SB/scripts/doctor.sh")"
@@ -263,6 +285,14 @@ has "$_O" "./scripts/den.sh kill <tid>" && pass "…and how to end one" || fail 
 [[ -f "$SB/.run/den/terms.json" && -d "$SB/.run/den" ]] && pass "the den directory and registry are untouched" \
   || fail "stop.sh removed den state"
 [[ ! -s "$T/tmux.calls" ]] && pass "stop.sh never ran tmux" || fail "tmux ran: $(cat "$T/tmux.calls")"
+grep -q "OpenCode" <<< "$_O" && fail "DEN_OPENCODE unset: stop.sh named OpenCode" \
+  || pass "DEN_OPENCODE unset: stop.sh says nothing about OpenCode"
+conf BEAST_CHAT=true BEAST_DEN=true DEN_OPENCODE=true
+_O="$(run_sb "$SB/stop.sh")"
+has "$_O" "beast-den: leaving the den's OpenCode service alone" \
+  && pass "M5: stop.sh leaves the den's OpenCode service alone, and says so" \
+  || fail "M5 stop: $(grep -i opencode <<< "$_O" | tr '\n' ' ')"
+conf BEAST_CHAT=true BEAST_DEN=true
 # The other branch: the den's tmux server sat inside the stack unit. The
 # facts come from /proc (Linux), so the sandbox copy of den_report.sh is
 # given an ob_den_facts that says so.
