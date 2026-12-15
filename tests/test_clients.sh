@@ -394,7 +394,7 @@ fi
 _den_refused=1
 for _c in "enroll den-x --scope den" "rotate den-phone" "show den-phone" \
           "scope den-phone add den" "unrevoke den-phone" "max-tokens den-phone 10" \
-          "remove den-phone --yes"; do
+          "max-inflight den-phone 4" "remove den-phone --yes"; do
   # shellcheck disable=SC2086  # word-split on purpose: one command per string
   if _o="$(OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" $_c 2>&1)"; then
     _den_refused=0; echo "    (ran inside a den terminal: $_c)"
@@ -453,6 +453,55 @@ else
   fail "rotate dropped max_tokens_default"
 fi
 "$CLI" max-tokens legacy-box default >/dev/null
+
+# max-inflight (beast-den M4): the device's in-flight cap for beast-gate
+# (edge.py device_max_inflight reads `max_inflight`); den-* ids get 1 and a
+# rate of 30 a minute on a fresh enroll, and nothing else changes for others.
+_field() { python3 -c 'import json,sys; d=[x for x in json.load(open(sys.argv[1]))["devices"] if x["id"]==sys.argv[2]][0]; v=d.get(sys.argv[3], "ABSENT"); print("null" if v is None else v)' "$REG" "$1" "$2"; }
+"$CLI" enroll den-sparkhost --label "den agents" >/dev/null
+if [[ "$(_field den-sparkhost max_inflight)" == "1" && "$(_field den-sparkhost rate_limit_per_min)" == "30" ]] \
+   && "$CLI" show den-sparkhost | grep -q "max_inflight: *1"; then
+  pass "a fresh den-* enroll gets max_inflight 1 and rate 30, shown by show"
+else
+  fail "den-* enroll defaults: inflight=$(_field den-sparkhost max_inflight) rate=$(_field den-sparkhost rate_limit_per_min)"
+fi
+"$CLI" enroll den-wide --max-inflight 2 --rate 90 >/dev/null
+if [[ "$(_field den-wide max_inflight)" == "2" && "$(_field den-wide rate_limit_per_min)" == "90" ]]; then
+  pass "--max-inflight / --rate on a den-* enroll win over its defaults"
+else
+  fail "den-* explicit caps: $(_field den-wide max_inflight) / $(_field den-wide rate_limit_per_min)"
+fi
+"$CLI" enroll plain-box >/dev/null
+if [[ "$(_field plain-box max_inflight)" == "ABSENT" && "$(_field plain-box rate_limit_per_min)" == "null" ]]; then
+  pass "a non-den enroll carries no max_inflight (the gate's default applies)"
+else
+  fail "plain enroll got caps: $(_field plain-box max_inflight) / $(_field plain-box rate_limit_per_min)"
+fi
+if "$CLI" max-inflight plain-box 3 | grep -q "at most 3" && [[ "$(_field plain-box max_inflight)" == "3" ]] \
+   && "$CLI" max-inflight den-sparkhost default | grep -q "den-\* device's default" \
+   && [[ "$(_field den-sparkhost max_inflight)" == "ABSENT" ]]; then
+  pass "max-inflight N sets the field; default clears it"
+else
+  fail "max-inflight set/clear failed"
+fi
+if ! "$CLI" max-inflight plain-box 0 >/dev/null 2>&1 \
+   && ! "$CLI" max-inflight plain-box many >/dev/null 2>&1 \
+   && ! "$CLI" max-inflight ghost-device 2 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-cap --max-inflight 0 >/dev/null 2>&1; then
+  pass "max-inflight refuses 0, a non-number and an unknown device"
+else
+  fail "max-inflight accepted bad input"
+fi
+"$CLI" max-inflight plain-box 3 >/dev/null
+"$CLI" rotate plain-box >/dev/null
+if [[ "$(_field plain-box max_inflight)" == "3" ]]; then
+  pass "rotate preserves max_inflight"
+else
+  fail "rotate dropped max_inflight"
+fi
+"$CLI" remove den-sparkhost --yes >/dev/null
+"$CLI" remove den-wide --yes >/dev/null
+"$CLI" remove plain-box --yes >/dev/null
 
 # Rotating a scoped device must not silently drop its grants — the key
 # changes, the authorization does not.
