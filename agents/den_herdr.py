@@ -376,31 +376,92 @@ def config_text() -> str:
         return fh.read()
 
 
+def _shred_dirfd(dfd: int, me: int) -> int:
+    """Shred everything in the directory open at `dfd`, descriptor-relative:
+    no path is ever re-resolved, so a name swapped for a symlink between
+    the listing and the open is refused (O_NOFOLLOW), never followed."""
+    n = 0
+    try:
+        names = os.listdir(dfd)
+    except OSError:
+        return 0
+    for name in names:
+        try:
+            st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            if st.st_uid != me:
+                continue                         # never descend into another's
+            try:
+                cfd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dfd)
+            except OSError:
+                continue
+            try:
+                cst = os.fstat(cfd)
+                if stat.S_ISDIR(cst.st_mode) and cst.st_uid == me and \
+                        (cst.st_dev, cst.st_ino) == (st.st_dev, st.st_ino):
+                    n += _shred_dirfd(cfd, me)
+            finally:
+                os.close(cfd)
+            with contextlib.suppress(OSError):
+                os.rmdir(name, dir_fd=dfd)
+        elif stat.S_ISREG(st.st_mode):
+            with contextlib.suppress(OSError):
+                fd = os.open(name, os.O_RDWR | os.O_NOFOLLOW | os.O_NOCTTY | os.O_NONBLOCK,
+                             dir_fd=dfd)
+                try:
+                    fst = os.fstat(fd)
+                    if stat.S_ISREG(fst.st_mode) and fst.st_uid == me:
+                        left = fst.st_size
+                        while left > 0:
+                            k = min(left, 1 << 20)
+                            os.write(fd, b"\0" * k)
+                            left -= k
+                        os.fsync(fd)
+                        n += 1
+                finally:
+                    os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(name, dir_fd=dfd)
+        else:
+            # A symlink, socket or fifo: removing the name touches nothing
+            # it points at.
+            with contextlib.suppress(OSError):
+                os.unlink(name, dir_fd=dfd)
+    return n
+
+
 def _shred_tree(root: str) -> int:
     """Overwrite every regular file under `root` with zeros, fsync, unlink,
     then remove the tree. Returns the number of files shredded. On tmpfs the
     overwrite is moot but harmless; on a disk it is the best a user-space
-    tool can do (no promise on SSDs or copy-on-write filesystems)."""
-    n = 0
-    if not os.path.isdir(root) or os.path.islink(root):
+    tool can do (no promise on SSDs or copy-on-write filesystems).
+
+    Only a tree that is ours: `root` must be a real directory (not a
+    symlink) owned by this user with no group or other access (what
+    den.secure_dir makes). A /dev/shm path another account planted is left
+    alone, and the walk is descriptor-relative with O_NOFOLLOW throughout."""
+    me = os.geteuid()
+    try:
+        st = os.lstat(root)
+    except OSError:
         return 0
-    for dirpath, _dirs, files in os.walk(root, topdown=False):
-        for name in files:
-            p = os.path.join(dirpath, name)
-            with contextlib.suppress(OSError):
-                st = os.lstat(p)
-                if stat.S_ISREG(st.st_mode):
-                    with open(p, "r+b") as fh:
-                        left = st.st_size
-                        while left > 0:
-                            k = min(left, 1 << 20)
-                            fh.write(b"\0" * k)
-                            left -= k
-                        fh.flush()
-                        os.fsync(fh.fileno())
-                    n += 1
-                os.unlink(p)
-    shutil.rmtree(root, ignore_errors=True)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != me or stat.S_IMODE(st.st_mode) & 0o077:
+        return 0
+    try:
+        dfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return 0
+    try:
+        fst = os.fstat(dfd)
+        if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino) or fst.st_uid != me:
+            return 0
+        n = _shred_dirfd(dfd, me)
+    finally:
+        os.close(dfd)
+    with contextlib.suppress(OSError):
+        os.rmdir(root)
     return n
 
 

@@ -439,6 +439,7 @@ def test_shred_refuses_while_the_core_runs(holder):
 def test_shred_tree_overwrites_then_removes(tmpd):
     root = os.path.join(tmpd, "st")
     os.makedirs(os.path.join(root, "screens"))
+    os.chmod(root, 0o700)
     p = os.path.join(root, "screens", "t1")
     with open(p, "wb") as fh:
         fh.write(b"secret" * 100)
@@ -736,3 +737,32 @@ def test_server_unit_prefix_wraps_the_core_start(holder, monkeypatch, tmpd):
     assert holder.start()
     with open(log) as fh:
         assert "server start" in fh.read()
+
+
+# Review 2026-12-15: shred only a tree that is ours, never through a symlink.
+def test_shred_tree_refuses_a_tree_that_is_not_ours(tmpd):
+    victim = os.path.join(tmpd, "victim")
+    os.makedirs(victim)
+    keep = os.path.join(victim, "precious")
+    with open(keep, "wb") as fh:
+        fh.write(b"keep me")
+    # a planted root that is open to others (what /dev/shm would hold)
+    planted = os.path.join(tmpd, "planted")
+    os.makedirs(planted)
+    os.chmod(planted, 0o777)
+    with open(os.path.join(planted, "f"), "wb") as fh:
+        fh.write(b"x")
+    assert dh._shred_tree(planted) == 0 and os.path.exists(os.path.join(planted, "f"))
+    # a root that is a symlink to our files
+    link_root = os.path.join(tmpd, "linkroot")
+    os.symlink(victim, link_root)
+    assert dh._shred_tree(link_root) == 0
+    # a subdirectory swapped for a symlink to our files
+    root = os.path.join(tmpd, "st2")
+    os.makedirs(root, mode=0o700)
+    os.chmod(root, 0o700)
+    os.symlink(victim, os.path.join(root, "screens"))
+    dh._shred_tree(root)
+    with open(keep, "rb") as fh:
+        assert fh.read() == b"keep me"
+    assert not os.path.exists(root)
