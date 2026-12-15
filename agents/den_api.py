@@ -930,6 +930,9 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
 
     `gates` carries beast-chat's own auth helpers: read_gate(request),
     device_for(request, scopes), claimed(request), peer_of(request)."""
+    if notifier is not None:
+        import den_push  # noqa: PLC0415  (D7: the iOS relay choice)
+        notifier = den_push.wrap(notifier)
     api = DenApi(gates, run_dir=run_dir, poll=poll, heartbeat=heartbeat,
                  auth_recheck=auth_recheck, notifier=notifier)
     app.state.den = api
