@@ -165,9 +165,20 @@ lint_has $'BEAST_CHAT=true\nDEN_WORK_ROOTS=relative/dir' "DEN_WORK_ROOTS entry '
 lint_has "$(printf 'BEAST_CHAT=true\nDEN_WORK_ROOTS=%s' "$SB/sub")" "is the live checkout \\(or inside it\\)" \
   "lint: a work root inside the live checkout"
 lint_has $'BEAST_DEN=true' "BEAST_DEN=true but BEAST_CHAT is not" "lint: the den without beast-chat"
+# beast-den M4 and D9 keys
+lint_has $'BEAST_CHAT=true\nDEN_DRAIN=some' "DEN_DRAIN='some' is not all, agents or off" "lint: DEN_DRAIN=some"
+lint_has $'BEAST_CHAT=true\nDEN_MAX_AGENT_TERMINALS=-1' "DEN_MAX_AGENT_TERMINALS='-1' is not a whole number" \
+  "lint: DEN_MAX_AGENT_TERMINALS=-1"
+lint_has $'BEAST_CHAT=true\nDEN_BOOT_GRACE_S=5m' "DEN_BOOT_GRACE_S='5m' is not a whole number" "lint: DEN_BOOT_GRACE_S=5m"
+lint_has $'BEAST_CHAT=true\nDEN_CONTINUE_TARGET=spark' "DEN_CONTINUE_TARGET='spark' is not host or gate" \
+  "lint: DEN_CONTINUE_TARGET=spark"
+lint_has $'BEAST_CHAT=true\nDEN_CONTINUE_TARGET=gate' "DEN_CONTINUE_TARGET=gate needs DEN_CONTINUE_GATE_URL" \
+  "lint: the gate target without a URL"
+lint_has $'BEAST_CHAT=true\nDEN_SHDE=true' "unknown key 'DEN_SHDE' — did you mean DEN_SHED" \
+  "lint: a misspelt M4 key gets a did-you-mean"
 lint_has $'BEAST_CHAT=true\nDEN_MAX_TERMINAL=4' "unknown key 'DEN_MAX_TERMINAL' — did you mean DEN_MAX_TERMINALS" \
   "lint: a misspelt den key gets a did-you-mean"
-conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2' -- ':' >/dev/null
+conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2\nDEN_SPARK=true\nDEN_SHED=true\nDEN_SCOPES=true\nDEN_SERVER_UNIT=true\nDEN_BOOT_GATE=true\nDEN_BOOT_GRACE_S=300\nDEN_BOOT_READY_URL=http://127.0.0.1:9/api/slot\nDEN_DRAIN=all\nDEN_MAX_AGENT_TERMINALS=1\nDEN_CONTINUE_TARGET=gate\nDEN_CONTINUE_GATE_URL=https://spark-1.tailnet.example:8443/v1\nDEN_CONTINUE_GATE_KEY_FILE=~/k\nDEN_CONTINUE_MODEL=m\nDEN_CONTINUE_PROFILE=deepseek-best' -- ':' >/dev/null
 if [[ ! -s "$T/conf.err" ]]; then
   pass "valid den keys with the den off produce no warnings"
 else
