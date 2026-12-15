@@ -1117,6 +1117,17 @@ except Exception as e:
     warn "the den's tmux server runs inside the stack unit (openbeast-stack) — ./stop.sh and every stack restart end all den terminals" \
          "start it outside the stack: systemd-run --user --scope --unit=beast-den-tmux ./scripts/den.sh new shell (docs/BEAST_DEN.md, Linux hosts)"
   fi
+  # The optional herdr-core holder (DEN_BACKEND=herdr, docs/HERDR_BACKEND.md),
+  # and the operator's OWN herdr installs (desktop app, TUI, hc) whatever the
+  # backend: telemetry, update checks, the network, or anything pointing a
+  # herdr client at the den's core. Report only; it starts nothing.
+  while IFS=$'\t' read -r _den_hl _den_hm _den_hf; do
+    case "$_den_hl" in
+      pass) pass "$_den_hm" ;;
+      warn) if [[ -n "$_den_hf" ]]; then warn "$_den_hm" "$_den_hf"; else warn "$_den_hm"; fi ;;
+      info) info "$_den_hm" ;;
+    esac
+  done < <(OPENBEAST_REPO_DIR="$REPO_DIR" python3 "$REPO_DIR/agents/den_herdr.py" doctor 2>/dev/null || true)
   if [[ "$(ob_den_fact "$_den_f" eval_lock)" == "1" ]]; then
     info "an eval arm is running (.run/eval-arm.lock) — the den refuses agent terminals until it ends"
   fi

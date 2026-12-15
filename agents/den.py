@@ -40,9 +40,9 @@ argument; it never sends argv. Eval entry points are refused in every recipe
 The holder seam (docs/BEAST_DEN.md §6, How the terminals are held):
 `Holder` is the interface a backend implements: five data-path methods
 (spawn, snapshot, send, resize, events) plus the lifecycle calls the den
-needs (start, epoch, terminals, kill, close). tmux is the only backend
-shipped. tests/test_den_holder_conformance.py is the
-suite any other backend (a herdr-core one, say) must pass.
+needs (start, epoch, terminals, kill, close). tmux is the default backend;
+an optional herdr-core one (DEN_BACKEND=herdr, agents/den_herdr.py) is the
+other. tests/test_den_holder_conformance.py is the suite both must pass.
 
 Stdlib only. Runs on Linux and macOS with tmux >= 3.2.
 """
@@ -650,6 +650,28 @@ class TmuxHolder(Holder):
                 proc.wait(timeout=3)
 
 
+#: Holder backends. tmux is the default; herdr-core is opt-in
+#: (agents/den_herdr.py, docs/HERDR_BACKEND.md).
+BACKENDS = ("tmux", "herdr")
+
+
+def backend() -> str:
+    """DEN_BACKEND: tmux (default) or herdr. Anything else is refused, never
+    guessed."""
+    val = (conf_value("DEN_BACKEND") or "tmux").strip().lower()
+    if val not in BACKENDS:
+        raise DenError(f"DEN_BACKEND={val!r} is not one of {', '.join(BACKENDS)}")
+    return val
+
+
+def make_holder(ddir: str | None = None) -> Holder:
+    """The holder DEN_BACKEND names, for den dir `ddir`."""
+    if backend() == "herdr":
+        import den_herdr     # only imported when chosen
+        return den_herdr.HerdrHolder(ddir or den_dir())
+    return TmuxHolder(ddir or den_dir())
+
+
 # ---------------------------------------------------------------------------
 # The registry (.run/den/terms.json)
 # ---------------------------------------------------------------------------
@@ -944,7 +966,7 @@ def _plain_title(t: str | None) -> str:
 class Den:
     def __init__(self, holder: Holder | None = None, ddir: str | None = None) -> None:
         self.dir = ddir or den_dir()
-        self.holder = holder or TmuxHolder(self.dir)
+        self.holder = holder or make_holder(self.dir)
         self.registry = Registry(self.dir)
 
     def reconcile(self) -> list:
@@ -1039,7 +1061,11 @@ class Den:
     def attach_argv(self, tid: str, *, read_only: bool) -> list:
         t = self._live(tid, exited_ok=True)
         if not isinstance(self.holder, TmuxHolder):
-            raise DenError("attach needs the tmux holder")
+            other = getattr(self.holder, "attach_argv", None)
+            if other is None:
+                raise DenError(f"attach is not supported by the {self.holder.name} holder")
+            return other(tid, read_only=bool(read_only or t.get("read_only") or t.get("eval")
+                                             or t.get("state") != "live"))
         argv = self.holder.base_argv() + ["attach-session", "-t", f"={tid}"]
         if read_only or t.get("read_only") or t.get("eval") or t.get("state") != "live":
             # -r is read-only AND ignore-size: an observer never resizes.
@@ -1079,7 +1105,10 @@ class Den:
         writable: set = set()
         deadline = None if duration is None else time.monotonic() + duration
         with self._watch_lock() as owner:
-            answer = answer_probes and owner
+            # A holder whose server answers probes itself (herdr-core) must
+            # not get a second reply from the den: that would be input.
+            answer = answer_probes and owner and \
+                not getattr(self.holder, "answers_probes", False)
             next_poll = 0.0
             while True:
                 now = time.monotonic()
@@ -1205,7 +1234,7 @@ def main(argv=None) -> int:
         return 2
     try:
         if args.cmd == "socket":
-            print(TmuxHolder(den_dir()).sock)
+            print(make_holder(den_dir()).sock)
             return 0
         den = Den()
         if args.cmd == "new":
@@ -1241,6 +1270,8 @@ def main(argv=None) -> int:
         if args.cmd == "attach":
             argv = den.attach_argv(args.tid, read_only=args.read_only)
             env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
+            if hasattr(den.holder, "attach_env"):
+                env = den.holder.attach_env(env)
             os.execve(argv[0], argv, env)
         if args.cmd == "kill":
             t = den.kill(args.tid)

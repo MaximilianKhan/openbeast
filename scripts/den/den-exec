@@ -11,6 +11,9 @@
 #     find or drive the den's tmux server through them;
 #   * unsets every OPENBEAST_* variable and every variable named like a
 #     secret (*_KEY, *_TOKEN, *_SECRET, *_PASSWORD, *_PASSWD);
+#   * unsets every HC_* and HERDR_* variable (the optional herdr-core
+#     backend sets HC_TERMINAL_ID / HC_TERMINAL_SOCKET / HC_SCOPE, which
+#     would hand a program the den core's socket and an identity there);
 #   * sets OPENBEAST_DEN_TERMINAL=<tid>, the marker that makes key-printing
 #     commands refuse and that den.sh itself refuses under;
 #   * removes the den's own script directory from PATH (the den CLI is never
@@ -38,7 +41,7 @@ fi
 unset TMUX TMUX_PANE
 for _v in $(compgen -e); do
   case "$_v" in
-    OPENBEAST_*|*_KEY|*_TOKEN|*_SECRET|*_PASSWORD|*_PASSWD)
+    OPENBEAST_*|HC_*|HERDR_*|*_KEY|*_TOKEN|*_SECRET|*_PASSWORD|*_PASSWD)
       unset "$_v" 2>/dev/null || true ;;
   esac
 done

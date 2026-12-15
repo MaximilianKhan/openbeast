@@ -965,6 +965,27 @@
 # Env: $OPENBEAST_DEN_NOTIFY_TOPIC.
 #DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
 
+# What holds the den's terminals: tmux (the default) or herdr, a pinned
+# herdr-core 0.1.23 for operators who already use herdr. Off unless set.
+# herdr-core runs on its own unix socket in a 0700 directory, with notes,
+# cross-host machines, updates and the network refused, its state on tmpfs;
+# the den's scopes, lease and audit stay in front of it. Install it offline
+# from the ark first: ./scripts/den/herdr.sh install --from <drive> --run,
+# then ./scripts/den/herdr.sh check. Switching back is DEN_BACKEND=tmux (a
+# switch ends nothing, but each backend sees only its own terminals).
+# docs/HERDR_BACKEND.md. Env: $OPENBEAST_DEN_BACKEND.
+#DEN_BACKEND=tmux
+
+# herdr only: the pinned binary (default ~/.local/opt/herdr-core-0.1.23/
+# herdr-core). Only a binary whose sha256 is pinned in agents/den_herdr.py
+# runs. Env: $OPENBEAST_DEN_HERDR_BIN.
+#DEN_HERDR_BIN=/home/you/.local/opt/herdr-core-0.1.23/herdr-core
+
+# herdr only: where herdr-core keeps its state (saved screens, history).
+# Default: a 0700 directory on tmpfs ($XDG_RUNTIME_DIR or /dev/shm) on
+# Linux, <run>/den/herdr/state on macOS. Env: $OPENBEAST_DEN_HERDR_STATE_DIR.
+#DEN_HERDR_STATE_DIR=/run/user/1000/openbeast-den-herdr
+
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------

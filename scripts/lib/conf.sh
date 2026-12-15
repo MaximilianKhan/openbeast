@@ -40,6 +40,7 @@
 #   BEAST_DEN        (env OPENBEAST_BEAST_DEN)    default false
 #   DEN_WORK_ROOTS / DEN_MAX_TERMINALS / DEN_MEM_MAX / DEN_SPAWN_FLOOR_GIB /
 #   DEN_HOST_ROLE / DEN_NOTIFY_TOPIC  (env OPENBEAST_DEN_*)
+#   DEN_BACKEND / DEN_HERDR_BIN / DEN_HERDR_STATE_DIR  (env OPENBEAST_DEN_*)
 #       beast-den: persistent live terminals inside beast-chat
 #       (docs/BEAST_DEN.md). Off by default; with it off nothing is exported.
 #   OFFLINE          (env OPENBEAST_OFFLINE)     default false
@@ -955,6 +956,11 @@ fi
 #                        A topic is a credential under ntfy's default access,
 #                        so it is handled like CHAT_NOTIFY_URL: never exported,
 #                        handed to the chat server's process alone.
+#   DEN_BACKEND          the terminal holder: tmux (default) or herdr, the
+#                        optional pinned herdr-core (docs/HERDR_BACKEND.md)
+#   DEN_HERDR_BIN        herdr only: the pinned binary (default
+#                        ~/.local/opt/herdr-core-<version>/herdr-core)
+#   DEN_HERDR_STATE_DIR  herdr only: where its state goes (default tmpfs)
 # den.py reads the plain names (DEN_WORK_ROOTS, …) and conf.sh exports those.
 BEAST_DEN="$(_ob_bool "${OPENBEAST_BEAST_DEN:-$(_ob_conf_value BEAST_DEN || true)}" false BEAST_DEN)"
 if [[ -n "${OPENBEAST_DEN_NOTIFY_TOPIC:-}" ]]; then
@@ -965,7 +971,8 @@ export -n DEN_NOTIFY_TOPIC 2>/dev/null || true
 DEN_NOTIFY_TOPIC=""
 if [[ "$BEAST_DEN" == "true" ]]; then
   export OPENBEAST_BEAST_DEN=true BEAST_DEN=true
-  for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE; do
+  for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE \
+                DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR; do
     _ob_dv="$(printenv "OPENBEAST_$_ob_dk" 2>/dev/null || true)"
     [[ -n "$_ob_dv" ]] || _ob_dv="$(_ob_conf_value "$_ob_dk" || true)"
     # One word (a path list has no spaces); an inline comment is dropped.
@@ -1982,6 +1989,18 @@ ob_conf_lint() {
     done
     IFS="$_old_ifs"
   fi
+  v="$(_ob_conf_value DEN_BACKEND || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+  if [[ -n "$v" && "$v" != "tmux" && "$v" != "herdr" ]]; then
+    printf "openbeast.conf: DEN_BACKEND='%s' is not tmux or herdr — the den refuses to start a terminal\n" "$v"
+  fi
+  local _k
+  for _k in DEN_HERDR_BIN DEN_HERDR_STATE_DIR; do
+    v="$(_ob_conf_value "$_k" || true)"; v="${v%%[[:space:]#]*}"; v="${v//[\"\']/}"
+    # shellcheck disable=SC2088  # matching a literal ~, not expanding one
+    if [[ -n "$v" && "$v" != /* && "$v" != "~/"* ]]; then
+      printf "openbeast.conf: %s='%s' is not an absolute path\n" "$_k" "$v"
+    fi
+  done
   if [[ "${BEAST_DEN:-false}" == "true" && "${BEAST_CHAT:-false}" != "true" ]]; then
     printf "openbeast.conf: BEAST_DEN=true but BEAST_CHAT is not — the den's web routes live inside beast-chat, so only scripts/den.sh works\n"
   fi
