@@ -313,8 +313,14 @@ Each has an `OPENBEAST_` environment override, as every den key does.
   logout, `loginctl enable-linger`. Whether a core started from beast-chat's
   unit lands outside the stack's cgroup (so `stop.sh` does not end it, the
   question doctor already asks of tmux) is unverified.
-- **M4's memory scopes** (`systemd-run --scope` with `MemoryMax` per
-  terminal) are not built for either backend.
+- **M4 on herdr.** The boot gate (`DEN_BOOT_GATE`) and the server's own
+  unit (`DEN_SERVER_UNIT`) apply to herdr-core's start as to tmux's
+  (`HerdrHolder.start` calls `den_spark.server_start_prefix`); per-terminal
+  scopes come from `den-exec`, which every herdr terminal runs through. The
+  shedder reads pids from herdr's listing and, at the kill line, ends a
+  terminal through `terminal.kill` when a signal reaches nothing. None of it
+  has run on a Spark with herdr yet.
 - **No reader mode with colours.** `snapshot` is herdr's plain text; the
   live stream is unaffected.
-- **Mode S** (isolated accounts) is not built for either backend.
+- **Mode S** (isolated accounts) is built on tmux only; `DEN_MODE=S` with
+  `DEN_BACKEND=herdr` is refused ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)).

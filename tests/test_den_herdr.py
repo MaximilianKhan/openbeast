@@ -711,3 +711,28 @@ def test_install_never_touches_the_network(tmpd, monkeypatch):
     _tarball(tb, [("herdr-core", binary, "file")])
     dh.install(tb, run=True, prefix=os.path.join(tmpd, "o"), version="9.9.9",
                plat="linux-x86_64", pins=_pins_for(tb, binary), out=lambda *_: None)
+
+
+# Review 2026-12-15: M4's boot gate and server unit apply to herdr-core too.
+def test_boot_gate_refuses_a_new_core(holder, monkeypatch):
+    import den_spark
+
+    def refuse():
+        raise den.DenError("the box booted 10 s ago (DEN_BOOT_GATE)")
+    monkeypatch.setattr(den_spark, "server_start_prefix", refuse)
+    with pytest.raises(den.DenError, match="DEN_BOOT_GATE"):
+        holder.start()
+    assert holder.epoch() is None                 # nothing started
+
+
+def test_server_unit_prefix_wraps_the_core_start(holder, monkeypatch, tmpd):
+    import den_spark
+    log = os.path.join(tmpd, "prefix.log")
+    wrapper = os.path.join(tmpd, "wrap.sh")
+    with open(wrapper, "w") as fh:
+        fh.write('#!/bin/sh\necho "$@" >> %s\nexec "$@"\n' % log)
+    os.chmod(wrapper, 0o755)
+    monkeypatch.setattr(den_spark, "server_start_prefix", lambda: [wrapper])
+    assert holder.start()
+    with open(log) as fh:
+        assert "server start" in fh.read()

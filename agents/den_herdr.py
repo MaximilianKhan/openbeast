@@ -803,12 +803,28 @@ class HerdrHolder(den.Holder):
         if ep:
             self._refuse_machines()
             return ep
+        # beast-den M4, as for tmux: DEN_BOOT_GATE holds a NEW core until the
+        # box is ready (DenError says why), and DEN_SERVER_UNIT starts it in
+        # the den's own systemd --user scope, outside beast-chat's unit.
+        m4 = den._m4()
+        prefix = m4.server_start_prefix() if m4 is not None else []
         self.verify()
         self.write_config()
+        argv = [self.herdr, "server", "start"]
         try:
-            cp = subprocess.run([self.herdr, "server", "start"], env=self.core_env(),
-                                cwd="/", capture_output=True, timeout=30,
-                                stdin=subprocess.DEVNULL)
+            cp = None
+            if prefix:
+                with contextlib.suppress(OSError):
+                    cp = subprocess.run(list(prefix) + argv, env=self.core_env(), cwd="/",
+                                        capture_output=True, timeout=30,
+                                        stdin=subprocess.DEVNULL)
+            if cp is None or cp.returncode != 0:
+                if prefix:
+                    print("[beast-den] could not start herdr-core in its own unit; "
+                          "started it in this process's unit instead", file=sys.stderr)
+                cp = subprocess.run(argv, env=self.core_env(),
+                                    cwd="/", capture_output=True, timeout=30,
+                                    stdin=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise DenError(f"could not start herdr-core: {exc}") from exc
         end = time.monotonic() + 10
