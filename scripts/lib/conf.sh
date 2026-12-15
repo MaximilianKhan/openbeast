@@ -37,6 +37,11 @@
 #   CHAT_PUBLIC_URL  (env OPENBEAST_CHAT_PUBLIC_URL) default empty = detect
 #       beast-chat push notifications; NTFY_PORT (default 3005) for the
 #       opt-in ntfy extension.
+#   BEAST_DEN        (env OPENBEAST_BEAST_DEN)    default false
+#   DEN_WORK_ROOTS / DEN_MAX_TERMINALS / DEN_MEM_MAX / DEN_SPAWN_FLOOR_GIB /
+#   DEN_HOST_ROLE / DEN_NOTIFY_TOPIC  (env OPENBEAST_DEN_*)
+#       beast-den: persistent live terminals inside beast-chat
+#       (docs/BEAST_DEN.md). Off by default; with it off nothing is exported.
 #   OFFLINE          (env OPENBEAST_OFFLINE)     default false
 #       "This box has no route to the internet and never will." An installed
 #       rig SERVES fine offline already; what OFFLINE changes is that steps
@@ -932,14 +937,61 @@ if [[ -n "$CHAT_PUBLIC_URL" ]]; then
   export OPENBEAST_CHAT_PUBLIC_URL="$CHAT_PUBLIC_URL"
 fi
 
+# beast-den — persistent live terminals (agents/den.py held by tmux, reached
+# through beast-chat's /api/den/* routes: agents/den_api.py, docs/BEAST_DEN.md).
+# Opt-in, and only meaningful with BEAST_CHAT=true: the den adds no listener of
+# its own. Off (the default), NOTHING below is exported, so the environment of
+# every process is what it was before the den existed.
+#   DEN_WORK_ROOTS       colon-separated directories a shell or OpenCode
+#                        terminal may start in (default: $HOME). Never the
+#                        live checkout: den.py refuses a cwd inside it.
+#   DEN_MAX_TERMINALS    live terminals at once, 1-64 (default 8)
+#   DEN_MEM_MAX          GiB the den may use in all (M4: start.sh subtracts it
+#                        from the stack reserve; per-terminal scopes)
+#   DEN_SPAWN_FLOOR_GIB  refuse a new terminal below this MemAvailable (GiB,
+#                        default 4.5 = memguard's 2.5 floor + 2). Linux only.
+#   DEN_HOST_ROLE        a label for this host in den pushes (default local)
+#   DEN_NOTIFY_TOPIC     the den's own ntfy topic on CHAT_NOTIFY_URL's server.
+#                        A topic is a credential under ntfy's default access,
+#                        so it is handled like CHAT_NOTIFY_URL: never exported,
+#                        handed to the chat server's process alone.
+# den.py reads the plain names (DEN_WORK_ROOTS, …) and conf.sh exports those.
+BEAST_DEN="$(_ob_bool "${OPENBEAST_BEAST_DEN:-$(_ob_conf_value BEAST_DEN || true)}" false BEAST_DEN)"
+if [[ -n "${OPENBEAST_DEN_NOTIFY_TOPIC:-}" ]]; then
+  _OB_DEN_TOPIC_ENV="$OPENBEAST_DEN_NOTIFY_TOPIC"
+fi
+unset OPENBEAST_DEN_NOTIFY_TOPIC
+export -n DEN_NOTIFY_TOPIC 2>/dev/null || true
+DEN_NOTIFY_TOPIC=""
+if [[ "$BEAST_DEN" == "true" ]]; then
+  export OPENBEAST_BEAST_DEN=true BEAST_DEN=true
+  for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE; do
+    _ob_dv="$(printenv "OPENBEAST_$_ob_dk" 2>/dev/null || true)"
+    [[ -n "$_ob_dv" ]] || _ob_dv="$(_ob_conf_value "$_ob_dk" || true)"
+    # One word (a path list has no spaces); an inline comment is dropped.
+    _ob_dv="${_ob_dv%%[[:space:]]#*}"; _ob_dv="${_ob_dv//[\"\']/}"
+    if [[ -n "$_ob_dv" ]]; then
+      printf -v "$_ob_dk" '%s' "$_ob_dv"
+      export "${_ob_dk?}"
+    fi
+  done
+  unset _ob_dk _ob_dv
+  DEN_NOTIFY_TOPIC="${_OB_DEN_TOPIC_ENV:-$(_ob_conf_value DEN_NOTIFY_TOPIC || true)}"
+  DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC%%[[:space:]#]*}"; DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC//[\"\']/}"
+fi
+unset _OB_DEN_TOPIC_ENV
+
 # ob_exec_chat_server <chat_server.py> — exec the chat server with the notify
-# URL in ITS environment only. Run it as a background job (`… &`): the export
-# lands in that subshell and exec replaces it, so the URL never appears on an
-# argv and never enters the caller's environment. start.sh and healthcheck.sh
-# both launch the console through here.
+# URL (and the den's notify topic) in ITS environment only. Run it as a
+# background job (`… &`): the export lands in that subshell and exec replaces
+# it, so neither appears on an argv or enters the caller's environment.
+# start.sh and healthcheck.sh both launch the console through here.
 ob_exec_chat_server() {
   if [[ -n "${CHAT_NOTIFY_URL:-}" ]]; then
     export OPENBEAST_CHAT_NOTIFY_URL="$CHAT_NOTIFY_URL"
+  fi
+  if [[ "${BEAST_DEN:-false}" == "true" && -n "${DEN_NOTIFY_TOPIC:-}" ]]; then
+    export OPENBEAST_DEN_NOTIFY_TOPIC="$DEN_NOTIFY_TOPIC"
   fi
   exec python3 "$1"
 }
@@ -1890,6 +1942,49 @@ ob_conf_lint() {
     p=""; _ob_word p "$v" "" "$k"
     printf "openbeast.conf: %s='%s' carries an inline comment — read as '%s' (put comments on their own line)\n" "$k" "$v" "$p"
   done
+  # beast-den: values that cannot work (docs/BEAST_DEN.md). Checked whether
+  # or not BEAST_DEN is on, so a conf is right before the switch is flipped.
+  v="$(_ob_conf_value DEN_MAX_TERMINALS || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+$ ]] || (( 10#$v < 1 || 10#$v > 64 )); }; then
+    printf "openbeast.conf: DEN_MAX_TERMINALS='%s' is not a whole number from 1 to 64 — den.py clamps or ignores it\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_SPAWN_FLOOR_GIB || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]]; then
+    if [[ ! "$v" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+      printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is not a number of GiB — the den uses its default (4.5)\n" "$v"
+    elif awk -v x="$v" 'BEGIN { exit !(x <= 2.5) }'; then
+      printf "openbeast.conf: DEN_SPAWN_FLOOR_GIB='%s' is at or below memguard's 2.5 GiB floor — a new terminal could start the box toward a freeze; the den uses its default (4.5)\n" "$v"
+    fi
+  fi
+  v="$(_ob_conf_value DEN_MEM_MAX || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+([.][0-9]+)?$ ]] || awk -v x="$v" 'BEGIN { exit !(x <= 0) }'; }; then
+    printf "openbeast.conf: DEN_MEM_MAX='%s' is not a positive number of GiB\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_NOTIFY_TOPIC || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+    printf "openbeast.conf: DEN_NOTIFY_TOPIC='%s' is not an ntfy topic name ([A-Za-z0-9_-], at most 64) — den push stays off\n" "$v"
+  elif [[ -n "$v" && -z "$(_ob_conf_value CHAT_NOTIFY_URL || true)" && -z "${CHAT_NOTIFY_URL:-}" ]]; then
+    printf "openbeast.conf: DEN_NOTIFY_TOPIC is set but CHAT_NOTIFY_URL is not — the den posts to the chat notify server, so den push stays off\n"
+  fi
+  v="$(_ob_conf_value DEN_WORK_ROOTS || true)"; v="${v%%[[:space:]]#*}"
+  if [[ -n "$v" ]]; then
+    local _r _rr _old_ifs="$IFS"
+    IFS=':'
+    for _r in $v; do
+      [[ -n "$_r" ]] || continue
+      # shellcheck disable=SC2088  # matching a literal ~, not expanding one
+      case "$_r" in "~"|"~/"*) _rr="$HOME${_r#\~}" ;; *) _rr="$_r" ;; esac
+      if [[ "$_rr" != /* ]]; then
+        printf "openbeast.conf: DEN_WORK_ROOTS entry '%s' is not an absolute path — den.py resolves it against beast-chat's working directory\n" "$_r"
+      elif [[ "${_rr%/}" == "${REPO_DIR%/}" || "${_rr%/}/" == "${REPO_DIR%/}/"* ]]; then
+        printf "openbeast.conf: DEN_WORK_ROOTS entry '%s' is the live checkout (or inside it) — den.py refuses every cwd there; work in a clone\n" "$_r"
+      fi
+    done
+    IFS="$_old_ifs"
+  fi
+  if [[ "${BEAST_DEN:-false}" == "true" && "${BEAST_CHAT:-false}" != "true" ]]; then
+    printf "openbeast.conf: BEAST_DEN=true but BEAST_CHAT is not — the den's web routes live inside beast-chat, so only scripts/den.sh works\n"
+  fi
   # Only where this stack launches the model itself; start.sh says the same
   # thing, but only once the operator has asked for a start.
   v="$(_ob_conf_value SERVE_SCRIPT || true)"; [[ -z "$v" ]] || _ob_word v "$v" "" SERVE_SCRIPT

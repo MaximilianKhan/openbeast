@@ -105,6 +105,11 @@ Env:
   OPENBEAST_CHAT_GPU_LEASE     GPU lease file (default .run/gpu.lease)
   OPENBEAST_CHAT_SCOPE         off = never wrap spawns in systemd-run (tests)
   OPENBEAST_CHAT_LOG_DIR       transcript dir for spawned sessions (tests)
+  OPENBEAST_BEAST_DEN          true mounts beast-den's /api/den/* routes
+                               (agents/den_api.py, docs/BEAST_DEN.md); unset
+                               or false (the default) mounts nothing
+  OPENBEAST_DEN_NOTIFY_TOPIC   the den's own ntfy topic on CHAT_NOTIFY_URL's
+                               server; empty = no den push
   <run_dir>/chat-presets.json  operator-authored job presets (0600)
 """
 import asyncio
@@ -124,7 +129,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict, defaultdict, deque
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import (HTMLResponse, JSONResponse, PlainTextResponse,
@@ -136,6 +141,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import brand  # noqa: E402  the shared tokens, icon and fonts — agents/brand/
+import chat_continue  # noqa: E402  Continue's chain digest (POST …/continue)
 import loginsock  # noqa: E402
 import sessions  # noqa: E402  frozen contract — agents/sessions.py
 
@@ -207,6 +213,10 @@ AUDIT_FIELD_MAX = 256
 # boot_id after [54] added it, and a caller's boot_id — merged over the
 # runner's own by annotate_when_registered — bore a live agent as `lost`.
 RESERVED_META = sessions.SERVER_OWNED_META
+#: Continue's chain linkage: written only from server_meta in spawn_planned,
+#: never from a caller's meta (sessions.py is a frozen contract, so not
+#: added to SERVER_OWNED_META there).
+CHAIN_META = ("continued_from", "chain_root", "chain_turn")
 # How much transcript one read may pull. The SSE reader used to do an
 # uncapped f.read() from the requested offset, and every replay-from-zero —
 # a fresh page load, the Replay button, or the mid-stream `lost` reset —
@@ -234,6 +244,43 @@ CSP = ("default-src 'none'; "
        "base-uri 'none'; "
        "form-action 'none'; "
        "frame-ancestors 'none'")
+# The same policy with the den on (BEAST_DEN=true): the vendored xterm.js and
+# its stylesheet come from this origin (/vendor/xterm/, pinned by sha256 in
+# agents/chat_ui/vendor/xterm/VENDOR.lock). Still nothing from anywhere else.
+CSP_DEN = CSP.replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") \
+             .replace("script-src 'unsafe-inline'", "script-src 'self' 'unsafe-inline'")
+
+
+def den_enabled() -> bool:
+    """BEAST_DEN=true (env: OPENBEAST_BEAST_DEN from lib/conf.sh, or BEAST_DEN).
+    Off by default; when off, nothing of the den is imported or mounted."""
+    for key in ("OPENBEAST_BEAST_DEN", "BEAST_DEN"):
+        tok = (os.environ.get(key) or "").strip().split()
+        if tok:
+            word = tok[0].split("#", 1)[0].strip("\"'").lower()
+            if word:
+                return word in ("1", "true", "yes", "on")
+    return False
+
+
+def _den_notifier(run_dir: str, port: int):
+    """The den's push channel: DEN_NOTIFY_TOPIC on the same ntfy server and
+    with the same token file as CHAT_NOTIFY_URL. None unless both are set."""
+    topic = (os.environ.get("OPENBEAST_DEN_NOTIFY_TOPIC") or "").strip()
+    chat_url = (os.environ.get("OPENBEAST_CHAT_NOTIFY_URL") or "").strip()
+    if not topic or not chat_url.startswith(("http://", "https://")):
+        return None
+    if not all(c.isalnum() or c in "-_" for c in topic) or len(topic) > 64:
+        print("[beast-den] DEN_NOTIFY_TOPIC must be [A-Za-z0-9_-]{1,64} — den "
+              "push is OFF", file=sys.stderr)
+        return None
+    scheme, rest = chat_url.split("://", 1)
+    base = f"{scheme}://{rest.split('/', 1)[0]}"
+    return Notifier(f"{base}/{topic}", on=("done",),
+                    token_file=(os.environ.get("OPENBEAST_CHAT_NOTIFY_TOKEN_FILE")
+                                or "").strip(),
+                    state_path=os.path.join(run_dir, "den-notify-state.json"),
+                    port=port)
 
 
 def _login_socket() -> str:
@@ -412,7 +459,28 @@ def _has_scope(device: dict, scope: str) -> bool:
     scopes = device.get("scopes")
     if not isinstance(scopes, (list, tuple)):
         return False
-    return scope in {str(s).strip().lower() for s in scopes}
+    if scope not in {str(s).strip().lower() for s in scopes}:
+        return False
+    return not _scope_expired(device, scope)
+
+
+def _scope_expired(device: dict, scope: str, now: datetime | None = None) -> bool:
+    """`scope_expires` (scripts/clients.sh --expires) maps a scope to a UTC
+    ISO time after which the grant is gone. Absent = no expiry, as before.
+    A value that does not parse is treated as EXPIRED: an expiry is a
+    limit the operator asked for, and a typo must not lift it."""
+    table = device.get("scope_expires")
+    if not isinstance(table, dict) or scope not in table:
+        return False
+    raw = table.get(scope)
+    if raw in (None, ""):
+        return False
+    try:
+        when = datetime.strptime(str(raw), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return True
+    current = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    return current >= when
 
 
 class OperatorList:
@@ -1156,10 +1224,14 @@ def is_secret_env_name(name: str) -> bool:
 
 
 def is_notify_env_name(name: str) -> bool:
-    """OPENBEAST_CHAT_NOTIFY_* / CHAT_NOTIFY_* and any *NOTIFY_URL* / *NOTIFY_TOKEN*."""
+    """OPENBEAST_CHAT_NOTIFY_* / CHAT_NOTIFY_* and any *NOTIFY_URL* /
+    *NOTIFY_TOKEN* / *NOTIFY_TOPIC* (the den's ntfy topic, DEN_NOTIFY_TOPIC,
+    is a credential the same way the chat topic URL is; scrubbed only with
+    BEAST_DEN=true, so a child's env with the den off is as before)."""
     up = str(name).upper()
     return (up.startswith(("OPENBEAST_CHAT_NOTIFY_", "CHAT_NOTIFY_"))
-            or "NOTIFY_URL" in up or "NOTIFY_TOKEN" in up)
+            or "NOTIFY_URL" in up or "NOTIFY_TOKEN" in up
+            or ("NOTIFY_TOPIC" in up and den_enabled()))
 
 
 #: What an AGENT session's env re-admits past the scrub: the runner's
@@ -1772,6 +1844,10 @@ class Notifier:
         self.min_interval = min_interval
         self.burst = max(1, burst)
         self.poster = poster or self._post
+        # The Continue action button on a finished agent's push. Off unless
+        # create_app turns it on with BEAST_DEN=true (Continue's route is
+        # mounted only then), so a push with the den off is as before.
+        self.continue_action = False
         self._last_sent: dict[str, float] = {}
         # -inf, not 0: time.monotonic() counts from boot on Linux, so a 0
         # here kept the first failure silent for the machine's first 300 s.
@@ -1872,11 +1948,16 @@ class Notifier:
             return False
 
     def send(self, *, title: str, body: str, click: str = "",
-             tags: str = "", priority: str = "default") -> bool:
+             tags: str = "", priority: str = "default",
+             actions: str = "") -> bool:
         headers = {"Title": _ascii(title)[:120],
                    "Content-Type": "text/plain; charset=utf-8"}
         if click:
             headers["Click"] = _ascii(click)
+        if actions:
+            # ntfy action buttons ("view, <label>, <url>"): a URL and a
+            # label, nothing from a transcript.
+            headers["Actions"] = _ascii(actions)
         if tags:
             headers["Tags"] = _ascii(tags)
         if priority != "default":
@@ -1915,12 +1996,19 @@ class Notifier:
         title = scrub_secrets(title) or f"{kind} {sid[-8:]}"
         if len(title) > 80:
             title = title[:79] + "…"
+        link = self.link(sid)
+        # A finished AGENT can be continued (POST …/continue): the button
+        # opens the console on that session with the Continue sheet up.
+        actions = (f"view, Continue, {link}/continue"
+                   if (self.continue_action and link and kind == "agent"
+                       and state == "done") else "")
         return self.send(
             title=f"beast-chat: {kind} {state}",
             body=f"{title} — {state}",
-            click=self.link(sid),
+            click=link,
             tags=_NOTIFY_TAGS.get(state, ""),
-            priority="high" if state in ("failed", "lost") else "default")
+            priority="high" if state in ("failed", "lost") else "default",
+            actions=actions)
 
     # -- the diff ----------------------------------------------------------
     def tick(self, now: float | None = None) -> list[str]:
@@ -2663,6 +2751,14 @@ def create_app() -> FastAPI:
         os.path.join((os.environ.get("OPENBEAST_RUN_DIR") or "").strip()
                      or RUN_DIR, "gpu.lease")
     notifier = Notifier.from_env(run_dir, port)
+    # beast-den (agents/den_api.py) is mounted at the end of this factory,
+    # and only when BEAST_DEN=true. Decided once, here, because the console's
+    # CSP depends on it. Continue (POST …/continue, its push action and its
+    # console button) rides on the same switch.
+    den_on = den_enabled()
+    if notifier is not None:
+        notifier.continue_action = den_on
+    console_csp = CSP_DEN if den_on else CSP
     audit_path = os.path.join(run_dir, "chat-audit.jsonl")
     local_token = _mint_local_token(os.path.join(run_dir, "chat-local.token"))
 
@@ -2932,11 +3028,15 @@ def create_app() -> FastAPI:
         return hmac.compare_digest(
             presented.encode("utf-8", "surrogateescape"), local_token.encode())
 
-    def device_for(request: Request) -> dict | None:
-        """The enrolled, chat-scoped device behind this request, or None.
+    def device_for(request: Request, scope="chat") -> dict | None:
+        """The enrolled device behind this request holding `scope` (one
+        name, or a tuple of names any one of which will do), or None.
 
-        Unknown, revoked and unscoped are all None: the caller learns nothing
-        about which keys exist or what they are missing.
+        Unknown, revoked, unscoped and expired are all None: the caller
+        learns nothing about which keys exist or what they are missing. The
+        default is `chat`, so every beast-chat caller is unchanged; the den
+        (agents/den_api.py) asks for `den` / `den-read`, and `chat` never
+        implies either.
         """
         auth = request.headers.get("authorization", "")
         key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
@@ -2945,7 +3045,10 @@ def create_app() -> FastAPI:
         if not key:
             return None
         dev = registry.lookup(key)
-        if dev is None or not _has_scope(dev, "chat"):
+        if dev is None:
+            return None
+        wanted = (scope,) if isinstance(scope, str) else tuple(scope)
+        if not any(_has_scope(dev, s) for s in wanted):
             return None
         return dev
 
@@ -3077,7 +3180,7 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=500,
                                     detail="console asset missing")
             return HTMLResponse(html, headers={
-                "Content-Security-Policy": CSP,
+                "Content-Security-Policy": console_csp,
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",
@@ -3832,157 +3935,309 @@ def create_app() -> FastAPI:
                         status_code=409,
                         detail="what would run changed since you reviewed it "
                                "— review again")
-                kind = plan["kind"]
-                session_id = plan["session_id"]
-                workdir = plan["workdir"]
-                transcript = plan["transcript"]
-                title = plan["title"]
-                model = plan["model"]
-                cmd = plan["cmd"]
-                display = plan["display"]
-                meta_in = plan["meta_in"]
-                # 0700 when we are the one creating it (an existing
-                # directory's mode is the operator's call, not ours).
-                os.makedirs(_log_dir(), mode=0o700, exist_ok=True)
+                return await spawn_planned(
+                    plan, principal, ctx,
+                    preset=_body_str(body, "preset") or None)
 
-                # The session's own id, for anything it runs (an artifact it
-                # publishes can link back here — F-C5), and a scrubbed env.
-                env_extra = {"OPENBEAST_SESSION_ID": session_id}
-                if kind == "job":
-                    # [review chat-lifecycle-api-job-restart-lost] An API job
-                    # runs under job.sh's SUPERVISOR, not bare. Bare, this
-                    # server was its only ledger writer — the Popen and the
-                    # reaper live in memory — so a job that outlived a
-                    # chat_server restart (the watchdog, update.sh, a crash)
-                    # finished with exit 0 and was filed `lost`, and a stop's
-                    # pending SIGKILL died with the escalation thread. The
-                    # supervisor registers the job itself, writes
-                    # done/failed/stopped whether or not we are alive, and
-                    # does its own TERM-then-KILL on a stop. `display` and
-                    # the audit row keep the command as asked.
-                    # Through /bin/bash rather than the exec bit, which a
-                    # copied or re-cloned tree can lose.
-                    run = ["/bin/bash", JOB_SH_PATH, "__supervise", session_id,
-                           transcript, title, workdir, "--"] + cmd
-                else:
-                    run = cmd
-                try:
-                    # Fresh session => pgid == pid, so stop/escalation can
-                    # signal this session's group — the supervisor and every
-                    # child that has not detached into its OWN session —
-                    # rather than orphaning them. Not literally "the whole
-                    # tree": a descendant that calls setsid (evals/run_eval.py
-                    # does, deliberately, so a task timeout can kill one agent
-                    # group) is outside this group and must reap itself on
-                    # SIGTERM. Out of the stack's unit (see scope_prefix).
-                    # to_thread: the FIRST call probes systemd-run (up to
-                    # 10 s on a box with a broken user bus), and this handler
-                    # runs ON the event loop — blocking here stalls every SSE
-                    # stream and /api/chat/health, which the watchdog reads
-                    # as "down". main() also warms it at start.
-                    run = await asyncio.to_thread(scope_prefix) + run
-                    # 0600 FIRST: the runner and the supervisor both append
-                    # with the umask, and a transcript holds tool output, file
-                    # contents and fetched pages. An append-open keeps it.
-                    _create_private(transcript)
-                    if kind == "agent":
-                        # The runner needs its inference key; nothing else
-                        # secret. It scrubs its own tools' env again.
-                        # OPENBEAST_AGENT_MAX_TOKENS is no secret (a turn
-                        # cap); the scrub drops it only because its name
-                        # holds "TOKEN", and AGENT_PROFILE delivers it as env.
-                        env = child_env(env_extra, keep=AGENT_CHILD_KEEP)
-                    else:
-                        env = child_env(env_extra)
-                    proc = subprocess.Popen(
-                        run, cwd=workdir, stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                        start_new_session=True, env=env)
-                except Exception as e:
-                    raise HTTPException(status_code=500,
-                                        detail=f"spawn failed: {e}")
+    async def spawn_planned(plan: dict, principal: dict, ctx: dict, *,
+                            preset: str | None = None,
+                            server_meta: dict | None = None,
+                            display: str | None = None):
+        """Spawn a validated plan and answer 201: the second half of
+        POST /api/chat/sessions, shared with POST …/continue.
 
-                # RESERVED KEYS ARE STRIPPED, not merged. `meta` is a
-                # free-form caller field that lands in the ledger's meta
-                # namespace — where `pid_start` is the process-identity PROOF
-                # that stops a recycled pid from making a dead session look
-                # alive, and `cursor` is the steering inbox position.
-                # sessions.register() only *setdefault*s pid_start, so a
-                # caller-supplied `{"meta": {"pid_start": 1}}` won, _alive()
-                # then compared 1 against the real /proc start time, and the
-                # record reconciled to `lost` while the command ran on:
-                # /stop answered "already finished" and never signalled,
-                # /send 409'd, and the SSE stream closed — for the whole
-                # duration of a 19-hour job. Review of v1.4.0.
-                # `pack` is provenance only this server may write: which
-                # awareness pack (lang@sha8) the agent was started with.
-                meta = {k: v for k, v in (meta_in or {}).items()
-                        if k not in RESERVED_META and k != "pack"}
-                meta.update({"started_by": principal.get("login"),
-                             "device": principal.get("device"),
-                             "command": display[:500]})
-                if plan.get("pack"):
-                    meta["pack"] = plan["pack"]
-                    print(f"[beast-lang] chat session {session_id}: agent gets "
-                          f"the awareness pack {plan['pack']}",
-                          file=sys.stderr, flush=True)
+        `server_meta` is provenance only this server writes (Continue's chain
+        linkage); it lands over the caller's meta. `display` replaces the
+        argv text recorded in the ledger's meta.command and the audit row
+        (Continue's argv carries the operator's message and the digest,
+        neither of which may reach the audit log)."""
+        kind = plan["kind"]
+        session_id = plan["session_id"]
+        workdir = plan["workdir"]
+        transcript = plan["transcript"]
+        title = plan["title"]
+        model = plan["model"]
+        cmd = plan["cmd"]
+        display = plan["display"] if display is None else display
+        meta_in = plan["meta_in"]
+        # 0700 when we are the one creating it (an existing
+        # directory's mode is the operator's call, not ours).
+        os.makedirs(_log_dir(), mode=0o700, exist_ok=True)
 
-                # E4 — ONE WRITER PER RECORD. The child registers this id
-                # itself: the runner (we passed --session-id) or the job
-                # supervisor. register()ing it here too is a full overwrite
-                # racing a full overwrite, which loses started_by/device/
-                # command at random AND resets a runner's consumed-message
-                # cursor. Wait for its record, then merge ours in.
-                fallback = {"kind": kind, "title": title, "workdir": workdir,
-                            "model": model, "transcript": transcript,
-                            "meta": meta}
-                start_reaper(session_id, proc, annotate=meta,
-                             fields={"title": plan["given_title"]},
-                             fallback=fallback)
-                # Answer once the child's own record exists (bounded), so a
-                # console that routes straight to #/s/<id> finds it — the
-                # same promise `job.sh run` makes before it prints an id.
-                deadline = time.monotonic() + REGISTER_WAIT_S
-                while (time.monotonic() < deadline
-                       and read_record_raw(session_id) is None
-                       and proc.poll() is None):
-                    await asyncio.sleep(0.05)
-                # Our provenance (started_by / device / command, the title)
-                # is merged by the reaper thread, which can land AFTER this
-                # 201 on a slow box: a client reading the session right away
-                # saw it without started_by (reproduced on the CI runner).
-                # Merge it here too, before answering. touch() merges, so the
-                # reaper's second merge is harmless.
-                if read_record_raw(session_id) is not None:
-                    await asyncio.to_thread(
-                        annotate_when_registered, session_id, meta,
-                        timeout=0.0, proc=proc,
-                        fields={"title": plan["given_title"]})
-                rec = sessions.get(session_id) or {
-                    "id": session_id, "kind": kind, "title": title,
-                    "pid": proc.pid, "pgid": proc.pid, "state": "running",
-                    "workdir": workdir, "model": model,
-                    "transcript": transcript,
-                    "inbox": _inbox_path(session_id), "meta": meta,
+        # The session's own id, for anything it runs (an artifact it
+        # publishes can link back here — F-C5), and a scrubbed env.
+        env_extra = {"OPENBEAST_SESSION_ID": session_id}
+        if kind == "job":
+            # [review chat-lifecycle-api-job-restart-lost] An API job
+            # runs under job.sh's SUPERVISOR, not bare. Bare, this
+            # server was its only ledger writer — the Popen and the
+            # reaper live in memory — so a job that outlived a
+            # chat_server restart (the watchdog, update.sh, a crash)
+            # finished with exit 0 and was filed `lost`, and a stop's
+            # pending SIGKILL died with the escalation thread. The
+            # supervisor registers the job itself, writes
+            # done/failed/stopped whether or not we are alive, and
+            # does its own TERM-then-KILL on a stop. `display` and
+            # the audit row keep the command as asked.
+            # Through /bin/bash rather than the exec bit, which a
+            # copied or re-cloned tree can lose.
+            run = ["/bin/bash", JOB_SH_PATH, "__supervise", session_id,
+                   transcript, title, workdir, "--"] + cmd
+        else:
+            run = cmd
+        try:
+            # Fresh session => pgid == pid, so stop/escalation can
+            # signal this session's group — the supervisor and every
+            # child that has not detached into its OWN session —
+            # rather than orphaning them. Not literally "the whole
+            # tree": a descendant that calls setsid (evals/run_eval.py
+            # does, deliberately, so a task timeout can kill one agent
+            # group) is outside this group and must reap itself on
+            # SIGTERM. Out of the stack's unit (see scope_prefix).
+            # to_thread: the FIRST call probes systemd-run (up to
+            # 10 s on a box with a broken user bus), and this handler
+            # runs ON the event loop — blocking here stalls every SSE
+            # stream and /api/chat/health, which the watchdog reads
+            # as "down". main() also warms it at start.
+            run = await asyncio.to_thread(scope_prefix) + run
+            # 0600 FIRST: the runner and the supervisor both append
+            # with the umask, and a transcript holds tool output, file
+            # contents and fetched pages. An append-open keeps it.
+            _create_private(transcript)
+            if kind == "agent":
+                # The runner needs its inference key; nothing else
+                # secret. It scrubs its own tools' env again.
+                # OPENBEAST_AGENT_MAX_TOKENS is no secret (a turn
+                # cap); the scrub drops it only because its name
+                # holds "TOKEN", and AGENT_PROFILE delivers it as env.
+                env = child_env(env_extra, keep=AGENT_CHILD_KEEP)
+            else:
+                env = child_env(env_extra)
+            proc = subprocess.Popen(
+                run, cwd=workdir, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True, env=env)
+        except Exception as e:
+            raise HTTPException(status_code=500,
+                                detail=f"spawn failed: {e}")
+
+        # RESERVED KEYS ARE STRIPPED, not merged. `meta` is a
+        # free-form caller field that lands in the ledger's meta
+        # namespace — where `pid_start` is the process-identity PROOF
+        # that stops a recycled pid from making a dead session look
+        # alive, and `cursor` is the steering inbox position.
+        # sessions.register() only *setdefault*s pid_start, so a
+        # caller-supplied `{"meta": {"pid_start": 1}}` won, _alive()
+        # then compared 1 against the real /proc start time, and the
+        # record reconciled to `lost` while the command ran on:
+        # /stop answered "already finished" and never signalled,
+        # /send 409'd, and the SSE stream closed — for the whole
+        # duration of a 19-hour job. Review of v1.4.0.
+        # `pack` is provenance only this server may write: which
+        # awareness pack (lang@sha8) the agent was started with. So is
+        # Continue's chain linkage (CHAIN_META): a caller who could write
+        # it could point a later Continue at any session's transcript.
+        meta = {k: v for k, v in (meta_in or {}).items()
+                if k not in RESERVED_META and k != "pack"
+                and k not in CHAIN_META}
+        meta.update({"started_by": principal.get("login"),
+                     "device": principal.get("device"),
+                     "command": display[:500]})
+        meta.update({k: v for k, v in (server_meta or {}).items()
+                     if k not in RESERVED_META})
+        if plan.get("pack"):
+            meta["pack"] = plan["pack"]
+            print(f"[beast-lang] chat session {session_id}: agent gets "
+                  f"the awareness pack {plan['pack']}",
+                  file=sys.stderr, flush=True)
+
+        # E4 — ONE WRITER PER RECORD. The child registers this id
+        # itself: the runner (we passed --session-id) or the job
+        # supervisor. register()ing it here too is a full overwrite
+        # racing a full overwrite, which loses started_by/device/
+        # command at random AND resets a runner's consumed-message
+        # cursor. Wait for its record, then merge ours in.
+        fallback = {"kind": kind, "title": title, "workdir": workdir,
+                    "model": model, "transcript": transcript,
+                    "meta": meta}
+        start_reaper(session_id, proc, annotate=meta,
+                     fields={"title": plan["given_title"]},
+                     fallback=fallback)
+        # Answer once the child's own record exists (bounded), so a
+        # console that routes straight to #/s/<id> finds it — the
+        # same promise `job.sh run` makes before it prints an id.
+        deadline = time.monotonic() + REGISTER_WAIT_S
+        while (time.monotonic() < deadline
+               and read_record_raw(session_id) is None
+               and proc.poll() is None):
+            await asyncio.sleep(0.05)
+        # Our provenance (started_by / device / command, the title)
+        # is merged by the reaper thread, which can land AFTER this
+        # 201 on a slow box: a client reading the session right away
+        # saw it without started_by (reproduced on the CI runner).
+        # Merge it here too, before answering. touch() merges, so the
+        # reaper's second merge is harmless.
+        if read_record_raw(session_id) is not None:
+            await asyncio.to_thread(
+                annotate_when_registered, session_id, meta,
+                timeout=0.0, proc=proc,
+                fields={"title": plan["given_title"]})
+        rec = sessions.get(session_id) or {
+            "id": session_id, "kind": kind, "title": title,
+            "pid": proc.pid, "pgid": proc.pid, "state": "running",
+            "workdir": workdir, "model": model,
+            "transcript": transcript,
+            "inbox": _inbox_path(session_id), "meta": meta,
+        }
+        ctx["session"] = session_id
+        # The command is the one action the scope system gates, so it
+        # is the one thing this row must carry. Hash + workdir too:
+        # the hash survives truncation and proves the exact bytes.
+        ctx["extra"] = {
+            "kind": kind, "pid": proc.pid, "workdir": workdir,
+            "preset": preset,
+            "command": display[:500],
+            "pack": plan.get("pack"),
+            "command_sha256": hashlib.sha256(
+                display.encode("utf-8", "replace")).hexdigest(),
+        }
+        with metrics_lock:
+            counters[("sessions", kind)] += 1
+        return JSONResponse(status_code=201, content={
+            "session": rec or {"id": session_id},
+            "events": f"/api/chat/sessions/{session_id}/events",
+        })
+
+    # -- continue a finished agent (beast-den M0) ---------------------------
+
+    def continue_display(plan: dict, message: str, digest: str) -> str:
+        """The argv as text with the operator's message and the digest
+        replaced by placeholders: what the ledger's meta.command and the
+        audit row carry. Message text never reaches the audit log (the /send
+        rule), and a 64 KiB digest is not a command line anyone can read."""
+        argv = plan["argv"]
+        msg_tag = (f"<message sha256="
+                   f"{hashlib.sha256(message.encode('utf-8')).hexdigest()[:12]}>")
+        dig_tag = (f"<digest sha256="
+                   f"{hashlib.sha256(digest.encode('utf-8')).hexdigest()[:12]}>")
+        out = []
+        for i, a in enumerate(argv):
+            if i > 0 and argv[i - 1] == "--context" and a == digest:
+                out.append(dig_tag)
+            elif i == len(argv) - 1 and i > 0 and argv[i - 1] == "--":
+                out.append(msg_tag)
+            else:
+                out.append(shlex.quote(a))
+        return " ".join(out)
+
+    # Mounted only with BEAST_DEN=true (below): with the den off the route
+    # does not exist and answers 404 like any unknown path.
+    async def continue_session(request: Request, session_id: str):
+        """A follow-up turn for a FINISHED agent session: a new agent session
+        whose task is the operator's message and whose context is a digest
+        of the chain so far (agents/chat_continue.py). Same write gate,
+        dry run and confirm_sha256 as POST /api/chat/sessions."""
+        with audited("POST /continue", session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                # The eval lock. beast-chat inside an eval environment must
+                # never give a measured agent a second turn.
+                marker = chat_continue.eval_marker()
+                if marker:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"{marker} is set in beast-chat's environment "
+                               f"— Continue is refused inside an eval run")
+                body = await _json_body(request)
+                message = _body_str(body, "message") or _body_str(body, "text")
+                message = message.strip()
+                if not message:
+                    raise HTTPException(status_code=400,
+                                        detail="empty message")
+                if len(message.encode("utf-8")) > MAX_MESSAGE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"message too long — a follow-up is at most "
+                               f"{MAX_MESSAGE_BYTES // 1024} KiB")
+                rec = load_session(session_id)
+                if (rec.get("kind") or "agent") != "agent":
+                    raise HTTPException(
+                        status_code=409,
+                        detail="only an agent session can be continued — "
+                               "start a new job instead")
+                if rec.get("state") not in TERMINAL_STATES:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"session is {rec.get('state')} — use Send; "
+                               f"Continue is for a finished session")
+                roots = (sessions.SESSIONS_DIR, _log_dir(), LOG_DIR)
+                source_log = rec.get("transcript") or ""
+                if source_log and not chat_continue.within_roots(source_log,
+                                                                 roots):
+                    # Checked BEFORE anything is opened: the record's path is
+                    # whatever the registering process said.
+                    raise HTTPException(
+                        status_code=409,
+                        detail="the session's transcript is outside the "
+                               "ledger and log directories — not read")
+                chain, left_out = chat_continue.walk_chain(rec, sessions.get)
+                digest, dinfo = await asyncio.to_thread(
+                    chat_continue.build_digest, chain, roots,
+                    scrub=scrub_secrets, earlier_left_out=left_out)
+                link = chat_continue.chain_meta(rec)
+                plan_body = {"kind": "agent", "task": message,
+                             "context": digest,
+                             "workdir": (_body_str(body, "workdir").strip()
+                                         or rec.get("workdir") or "")}
+                for key in ("model", "title"):
+                    value = _body_str(body, key).strip()
+                    if value:
+                        plan_body[key] = value
+                if body.get("max_iter") not in (None, ""):
+                    plan_body["max_iter"] = body.get("max_iter")
+                plan = plan_session(plan_body)
+                display = continue_display(plan, message, digest)
+                facts = {
+                    "continued_from": link["continued_from"],
+                    "chain_root": link["chain_root"],
+                    "chain_turn": link["chain_turn"],
+                    "digest_bytes": dinfo["bytes"],
+                    "digest_sha256": dinfo["sha256"],
+                    "message_sha256": hashlib.sha256(
+                        message.encode("utf-8")).hexdigest(),
+                    "message_len": len(message),
                 }
+                if body.get("dry_run") is True:
+                    ctx["extra"] = {"dry_run": True, **facts}
+                    return {"dry_run": True, "kind": "agent",
+                            "argv": plan["argv"], "display": display,
+                            "workdir": plan["workdir"], "title": plan["title"],
+                            "plan_sha256": plan_digest(plan),
+                            "pack": plan.get("pack"),
+                            "digest_sessions": dinfo["sessions"],
+                            "digest_truncated": dinfo["truncated"],
+                            **{k: facts[k] for k in (
+                                "continued_from", "chain_root", "chain_turn",
+                                "digest_bytes", "digest_sha256")}}
+                confirmed = body.get("confirm_sha256")
+                if confirmed is not None and confirmed != plan_digest(plan):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="what would run changed since you reviewed it "
+                               "— review again")
+                resp = await spawn_planned(plan, principal, ctx,
+                                           server_meta=link, display=display)
+                # The row is about the session the route names; the new one
+                # rides beside it.
+                ctx["extra"].update(facts, new_session=ctx["session"])
                 ctx["session"] = session_id
-                # The command is the one action the scope system gates, so it
-                # is the one thing this row must carry. Hash + workdir too:
-                # the hash survives truncation and proves the exact bytes.
-                ctx["extra"] = {
-                    "kind": kind, "pid": proc.pid, "workdir": workdir,
-                    "preset": _body_str(body, "preset") or None,
-                    "command": display[:500],
-                    "pack": plan.get("pack"),
-                    "command_sha256": hashlib.sha256(
-                        display.encode("utf-8", "replace")).hexdigest(),
-                }
-                with metrics_lock:
-                    counters[("sessions", kind)] += 1
-                return JSONResponse(status_code=201, content={
-                    "session": rec or {"id": session_id},
-                    "events": f"/api/chat/sessions/{session_id}/events",
-                })
+                return resp
+
+    if den_on:
+        app.post("/api/chat/sessions/{session_id}/continue")(continue_session)
 
     # -- pause / resume (feature F-C2) -------------------------------------
 
@@ -4183,6 +4438,9 @@ def create_app() -> FastAPI:
             "streams": max(0, gauges.get("sse_open", 0)),
             "login": principal.get("login"),
             "notify": notifier is not None,
+            # Only with the den on, so the answer with it off is unchanged:
+            # the console shows its Continue button on this.
+            **({"continue": True} if den_on else {}),
         }
 
     @app.get("/api/chat/metrics", response_class=PlainTextResponse)
@@ -4208,6 +4466,23 @@ def create_app() -> FastAPI:
                 f"openbeast_chat_inflight {max(0, gauges.get('inflight', 0))}",
             ]
         return "\n".join(lines) + "\n"
+
+    # -- beast-den (opt-in, BEAST_DEN=true) ---------------------------------
+    # Live terminals (agents/den_api.py): /api/den/* and /vendor/xterm/*,
+    # behind this server's own auth. Off, none of it exists: those paths are
+    # the router's plain 404, the console CSP is unchanged, and den code is
+    # never imported.
+    app.state.den = None
+    if den_on:
+        import types
+
+        import den_api  # noqa: PLC0415
+        den_api.mount(app, types.SimpleNamespace(
+            read_gate=read_gate, device_for=device_for, claimed=claimed,
+            peer_of=_peer_of),
+            run_dir=run_dir, poll=poll, heartbeat=heartbeat,
+            auth_recheck=auth_recheck,
+            notifier=_den_notifier(run_dir, port))
 
     return app
 
@@ -4462,6 +4737,9 @@ def main() -> None:
     # Warm the systemd-scope probe off the request path (see scope_prefix).
     threading.Thread(target=scope_prefix, name="chat-scope-probe",
                      daemon=True).start()
+    # beast-den: the one permanent watcher (status, push, probe replies).
+    if app.state.den is not None:
+        app.state.den.start()
     print(f"OpenBeast beast-chat on {host}:{port} "
           f"(sessions: {sessions.SESSIONS_DIR})")
     uvicorn.Server(_uvicorn_config(app, host, port)).run(sockets=sockets)

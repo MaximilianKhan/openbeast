@@ -336,6 +336,85 @@ if ! "$CLI" scope legacy-box grant chat >/dev/null 2>&1 \
 else
   fail "scope accepted a bad action or an unknown device"
 fi
+
+# --- 5c. beast-den scopes and --expires (docs/BEAST_DEN.md) ---
+# `den` (write) and `den-read` (screen content) are ordinary scope names to
+# this CLI; what is new is a per-scope expiry beast-chat honours, and the
+# refusal of key-printing and grant-widening commands inside a den terminal.
+_exp() { _q '(([d for d in devs if d["id"]=="'"$1"'"][0].get("scope_expires") or {}).get("'"$2"'") or "NONE")'; }
+_days_until() { python3 -c 'import datetime,sys; t=datetime.datetime.strptime(sys.argv[1],"%Y-%m-%dT%H:%M:%SZ"); print(round((t-datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)).total_seconds()/86400))' "$1" 2>/dev/null || echo "?"; }
+if "$CLI" enroll den-phone --scope den --scope chat --expires 90 >/dev/null \
+   && [[ "$(_scopes den-phone)" == "den,chat" ]] \
+   && [[ "$(_days_until "$(_exp den-phone den)")" == "90" ]] \
+   && [[ "$(_days_until "$(_exp den-phone chat)")" == "90" ]]; then
+  pass "enroll --scope den --expires 90 stores a 90-day expiry per granted scope"
+else
+  fail "den scope expiry not stored: $(_exp den-phone den)"
+fi
+if "$CLI" show den-phone | grep -qE 'scopes: +den \(until [0-9T:-]+Z\)'; then
+  pass "show prints each scope with its expiry"
+else
+  fail "show does not print the scope expiry"
+fi
+if "$CLI" scope den-phone add den-read --expires 30 >/dev/null \
+   && [[ "$(_scopes den-phone)" == "den,chat,den-read" ]] \
+   && [[ "$(_days_until "$(_exp den-phone den-read)")" == "30" ]]; then
+  pass "scope add den-read --expires 30 grants it with its own expiry"
+else
+  fail "scope add --expires did not set den-read's expiry"
+fi
+if "$CLI" scope den-phone add den --expires never >/dev/null \
+   && [[ "$(_exp den-phone den)" == "NONE" && "$(_scopes den-phone)" == "den,chat,den-read" ]]; then
+  pass "scope add <held scope> --expires never lifts the expiry, keeps the grant"
+else
+  fail "--expires never did not lift den's expiry"
+fi
+if "$CLI" scope den-phone remove den-read >/dev/null && [[ "$(_exp den-phone den-read)" == "NONE" ]]; then
+  pass "scope remove drops the scope's expiry with it"
+else
+  fail "a removed scope left its expiry behind"
+fi
+if ! "$CLI" enroll art-exp --scope artifact --expires 3 >/dev/null 2>&1 \
+   && ! "$CLI" enroll no-scope-exp --expires 3 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-exp --scope den --expires 0 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-exp2 --scope den --expires 9999 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-exp3 --scope den --expires 010 >/dev/null 2>&1 \
+   && ! "$CLI" enroll bad-exp4 --scope den --expires 08 >/dev/null 2>&1 \
+   && ! "$CLI" scope den-phone add artifact --expires 3 >/dev/null 2>&1 \
+   && ! "$CLI" scope den-phone remove den --expires 3 >/dev/null 2>&1; then
+  pass "--expires is refused for scopes beast-chat does not check, without a scope, and out of range"
+else
+  fail "--expires accepted a scope or a value it cannot honour"
+fi
+if ! _q '[d["id"] for d in devs]' | grep -qE "art-exp|no-scope-exp|bad-exp"; then
+  pass "a refused --expires enrolls nothing"
+else
+  fail "a refused --expires still enrolled a device"
+fi
+_den_refused=1
+for _c in "enroll den-x --scope den" "rotate den-phone" "show den-phone" \
+          "scope den-phone add den" "unrevoke den-phone" "max-tokens den-phone 10" \
+          "remove den-phone --yes"; do
+  # shellcheck disable=SC2086  # word-split on purpose: one command per string
+  if _o="$(OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" $_c 2>&1)"; then
+    _den_refused=0; echo "    (ran inside a den terminal: $_c)"
+  elif ! printf '%s' "$_o" | grep -q "refuses inside a beast-den terminal"; then
+    _den_refused=0; echo "    (wrong refusal for: $_c: $_o)"
+  fi
+done
+if [[ $_den_refused -eq 1 ]] && [[ "$(_scopes den-phone)" == "den,chat" ]] \
+   && OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" list >/dev/null; then
+  pass "inside a den terminal, key-printing and grant-widening commands refuse; list works"
+else
+  fail "a key-printing or grant-widening command ran inside a den terminal"
+fi
+if OPENBEAST_DEN_TERMINAL=d-1700000000-0badcafe "$CLI" revoke den-phone >/dev/null 2>&1 \
+   && "$CLI" unrevoke den-phone >/dev/null; then
+  pass "revoke still works inside a den terminal (cutting access off is always allowed)"
+else
+  fail "revoke refused inside a den terminal"
+fi
+"$CLI" remove den-phone --yes >/dev/null    # later sections count devices
 # max-tokens: the device's default max_tokens for beast-gate (edge.py
 # device_max_tokens reads `max_tokens_default`). No key rotation.
 _maxtok() { python3 -c 'import json,sys; d=[x for x in json.load(open(sys.argv[1]))["devices"] if x["id"]==sys.argv[2]][0]; print(d.get("max_tokens_default","ABSENT"))' "$REG" "$1"; }
