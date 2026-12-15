@@ -137,33 +137,24 @@ paragraphs below this block are the history of the earlier defaults.
   `tests/test_engine_switch_env.sh` (the Basalt conf to llama direction),
   `tests/test_agent_profile.py`, `tests/test_agent_profile_conf.sh`,
   `tests/test_v5_board.py`, `tests/test_scripts.sh`.
-- [ ] **Switch the reference rig, and record the applied date and the
-  measured card peak under the 30 GB guard.** Not done on 2026-12-14: an
-  eval arm holds the GPU, and the rig still serves Inkling 2 Mini SC117 on
-  Basalt with `AGENT_PROFILE=inkling-best`. When the card is free, in the
-  rig's main checkout on `main` (never mid-arm:
-  [MODELS.md](MODELS.md#switching-the-rtx-5090-to-its-default-and-back) has
-  the block):
-  1. `scripts/verify-weights.sh --file Qwen4-35B-A3B-abliterated-Mix-33G.gguf`
-     (the file is on the rig from the bake-off; hard-link or copy it into
-     `WEIGHTS_DIR` if it sits elsewhere).
-  2. `AGENT_PROFILE=qwen4-best` in `openbeast.conf`, then
-     `scripts/engine.sh use default --dry-run`, then `use default`.
-  3. Check: `engine.sh status` (llama v1.1.1, ready, the Qwen4 launcher);
-     `/v1/models` lists `qwen4-35b-a3b-abliterated-mix-33g`; a chat with
-     thinking and a tool call through beast-gate; the dashboard's slot card;
-     a spawned agent answers.
-  4. **The card.** The 29,560 MiB peak was measured on the eval launcher (a
-     bare `llama-server`), not on this serve script, which adds
-     `--kv-unified`, `--metrics` and a host-RAM prompt cache. Watch
-     `nvidia-smi` through a full-context prompt and a long reply with the
-     30,000 MiB guard, and write the peak down. The soak was waived (Max);
-     this reading is the minimum. Past 30,000 MiB: roll back (`engine.sh use
-     basalt --profile inkling2-mini-sc117`, `AGENT_PROFILE=inkling-best`)
-     and say so.
-  5. Record here, in MODELS.md ("Applied on the reference rig") and in the
-     board entry's note: the date and time, the checkout's commit, the conf
-     backup, the measured peak. Until then every doc says "pending".
+- [x] **Switch the reference rig, and record the applied date and the
+  measured card peak under the 30 GB guard.** **Applied 2026-12-14 21:10
+  PST:** llama.cpp v1.1.1 (`1579b025`) at 262,144 context through
+  `serve-qwen4-35b-a3b-abl-mix33g.sh` with `-ub 128` (PR #434),
+  `AGENT_PROFILE=qwen4-best`; the rig's live checkout fast-forwarded from
+  `ec80cb63` to `5d75f231`; conformance PASS, healthcheck all 10 services
+  healthy. The first start, at llama-server's default micro-batch, reached
+  30,038 MiB while loading and the guard stopped it (the bake-off's bare
+  command did the same; the desktop session holds about 900 MiB). Under the
+  guard with one 256,033-token prompt: `-ub 256` 29,784 MiB, `-ub 128`
+  29,604 MiB. Live after the switch, the same prompt through the stack:
+  peak 29,616 MiB, prompt 4,354 tok/s, decode 173 tok/s; a short prompt
+  309 tok/s. Recorded in [DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md)
+  ("Applied"), [MODELS.md](MODELS.md), [INSTALL.md](INSTALL.md) and the
+  board's `defaults` note.
+- [ ] Still open from the switch checklist: the conf backup's path and a
+  peak read through a long reply (the recorded peak is a long prompt) are
+  not recorded here. The margin is 384 MiB with nothing else on the card.
 - [ ] **The website follows the board.** Max asked for the default and the
   preference to change "across the entire website and repo"; the website is
   another repository (`openbeast-website`) and is not touched by the repo
@@ -542,9 +533,10 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [x] DeepSeek: `T2_w8`, after the pair is back on DeepSeek (all four rows below are on the board: DS-T2-H11-S1 2026-12-09, DS-T2-H11-X2, DS-T2-H11-W8 and DS-T2-H9R 2026-12-10). Then a seed repeat of T2 on harness11 (arm `T2_s1`, added 2026-12-07), since 61 against 65 is unresolved by one run each. Queued from the Mac on 2026-12-07 behind GLM's two arms and the harness9-tree rerun. **`T2_s1` done 2026-12-09: DS-T2-H11-S1 63/71 (4 gained, 2 lost against DS-T2-H11), so the setup's three readings are 65, 61 and 63 and the 4-unit drop is the size of the seed spread ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **`T2_x2` done 2026-12-10: DS-T2-H11-X2 66/71 against 61 (6 gained, 1 lost; every gain ran past the base wall), 3.9 times the prompt tokens; listed as a budget reading, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **`T2_w8` done 2026-12-10: DS-T2-H11-W8 65/71 against 61 (6 gained, 2 lost; 5 of the 6 gains ran past the base wall), 1.6 times the prompt tokens, so the wall alone carries most of the `T2_x2` gain; listed as a budget reading, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **harness9-tree rerun done 2026-12-10: DS-T2-H9R 62/71 against DS-T2's 65 on the same code (0 gained, 3 lost), inside the harness11 readings of 61 and 63, so the harness is not the cause of the drop; listed as a replicate, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).**
 - [x] DeepSeek: the forced-act turn alone (arm `T2_fa`, Max 2026-12-10). **Done 2026-12-11: DS-T2-FA-H11 64/71 against DS-T2-H11's 61 (3 gained, 0 lost) and its seed repeat's 63 (3 gained, 2 lost); all 33 forced turns ended in a tool call; inside the spread of the nudge readings (61 to 65), so one run does not settle it ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md#the-forced-act-turn-alone-2026-12-11)).** The row is DeepSeek's ranked row by SCORE since 2026-12-11 (Max: rank it now); DS-T2 stays the shipped default setup.
 - [ ] A seed repeat of `T2_fa` (the arm is not in the campaign file yet), before the switch is adopted as the default.
-- [ ] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117). **Q4_T2_x2 done 2026-12-08: Q4-T2-X2 54/71 raw, the same count as Q4-T2-H11 (5 lost, 5 gained), 2.1 times the prompt tokens; listed as a budget reading, never ranked ([report §6e](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **Q4Q5_T2_x2 done 2026-12-09: Q4Q5-T2-X2 55/71 raw, the same count as Q4Q5-T2-H11 (4 lost, 4 gained), 0 of the base run's 8 turn-limit fails converted, 2.05 times the prompt tokens; listed as a budget reading, never ranked ([report §6f](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **I_T2_sc117_x2 done 2026-12-09: INK-T2-SC117-X2 52/71 raw against 51 for INK-T2-SC117-H11 (1 gained, 0 lost), 2.2 times the prompt tokens, 2 context overflows counted as fails; listed as a budget reading, never ranked ([report §12](reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).** The Qwen3.8 harness11 base (`Q_T2`) is done: Q38U-T2-H11, 2026-12-10, 52/71 raw. Open: `Q_T2_x2`, stopped at 47 of 71 units on 2026-12-10 when the rig was shut down for a hardware check; it has no row and needs a full rerun.
+- [x] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117). **Q4_T2_x2 done 2026-12-08: Q4-T2-X2 54/71 raw, the same count as Q4-T2-H11 (5 lost, 5 gained), 2.1 times the prompt tokens; listed as a budget reading, never ranked ([report §6e](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **Q4Q5_T2_x2 done 2026-12-09: Q4Q5-T2-X2 55/71 raw, the same count as Q4Q5-T2-H11 (4 lost, 4 gained), 0 of the base run's 8 turn-limit fails converted, 2.05 times the prompt tokens; listed as a budget reading, never ranked ([report §6f](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **I_T2_sc117_x2 done 2026-12-09: INK-T2-SC117-X2 52/71 raw against 51 for INK-T2-SC117-H11 (1 gained, 0 lost), 2.2 times the prompt tokens, 2 context overflows counted as fails; listed as a budget reading, never ranked ([report §12](reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).** The Qwen3.8 harness11 base (`Q_T2`) is done: Q38U-T2-H11, 2026-12-10, 52/71 raw. **Q_T2_x2 done 2026-12-14: Q38U-T2-X2 58/71 raw against 52 for Q38U-T2-H11 (7 gained, 1 lost; 5 of the gains took more turns than the base limit allows), 55 scored (4 contaminated units excluded), 2.24 times the prompt tokens; the first file stopped at 47 of 71 units on 2026-12-10 and the campaign's rerun r2 ran the 24 missing units on 2026-12-14 at comparable speed; listed as a budget reading, never ranked ([report §6c](reports/V5_QWEN38_RTX5090-2026-11-22.md)).**
 - [x] The larger budget on the pair as well (Max, 2026-12-06: "the turns and tokens for both the 5090 and sparks"): `T2_x2` / `H_T2_x2` (twice the turns and twice the wall of `_w8`), after each `_w8` is read. Up to about two days an arm (UNVERIFIED). **Done: DS-T2-H11-X2 66/71 (2026-12-10) and HY4-T2-X2 61/71 (2026-12-11), both listed as budget readings, never ranked.**
-- [ ] GLM `T2_x2`: running (restarted 2026-12-13 after the driving laptop slept; the first partial file is discarded). No board row yet.
+- [x] GLM `T2_x2`, 2026-12-14: **58/71 raw, 57 scored, board row GLM-T2-X2** (`budget_of` GLM-T2-H11; listed, never ranked). 2 gained, 3 lost against GLM-T2-H11 (59), 3 gained, 2 lost against GLM-T2-W8 (57); none of W8's 7 turn-limit fails passed with 120 turns; 6.09 times the base prompt tokens. 1 contaminated pass excluded (`188_gmm_em`). [Report](reports/V5_GLM_UP-2026-11-23.md).
+- [ ] The Mac harness host's `/tmp` is shared by concurrent units: every unit works in fixed `/tmp/eval_*` directories that another running unit can list (seen in GLM `T2_x2`, docs/HARNESS_NOTES.md). Needs a harness change (per-unit directories other units cannot list).
 - Cost: a `_w8` arm can take up to about a day on the pair at `--jobs 4` (UNVERIFIED). The pair is off DeepSeek for the Hy4 and GLM arms.
 
 **Open — Qwen4-35B-A3B on the 5090 (2026-12-06):**

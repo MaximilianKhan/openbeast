@@ -337,8 +337,8 @@ default` on a 5090 (Max,
 [DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
 Basalt stays installed and supported as the way back and as the faster,
 roomier profile: about 420 to 460 tok/s at one stream against Qwen4's 290,
-and a card peak of 24,336 MiB against 29,560 (rows `INK-T2-SC117-H11` and
-`Q4-T2-H11`). `scripts/engine.sh use basalt --profile inkling2-mini-sc117`
+and a card peak of 24,336 MiB (row `INK-T2-SC117-H11`) against Qwen4's 29,616 live
+(29,560 sampled over row `Q4-T2-H11`). `scripts/engine.sh use basalt --profile inkling2-mini-sc117`
 selects it. The rest of this section describes the adapter as it was built
 when Basalt was the default engine (2026-11-24 to 2026-12-14); "the default
 profile" below means Basalt's own default profile, `inkling2-mini-sc117`.
