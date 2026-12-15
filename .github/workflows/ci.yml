@@ -266,6 +266,15 @@ jobs:
       - name: beast-den stack wiring tests (doctor, healthcheck, stop, start)
         run: bash tests/test_den_ops.sh
 
+      - name: beast-den herdr backend tests (herdr.sh, conf, den-exec)
+        run: bash tests/test_den_herdr_sh.sh
+
+      - name: beast-den M5/D7 conf tests (DEN_OPENCODE*, DEN_PUSH_*)
+        run: bash tests/test_den_m5.sh
+
+      - name: Tailnet policy checker tests (scripts/tailnet/policy-check.py)
+        run: bash tests/test_tailnet_policy.sh
+
       - name: Artifact CLI tests (scripts/artifact.sh)
         run: bash tests/test_artifact_cli.sh
 

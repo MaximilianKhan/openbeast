@@ -209,7 +209,8 @@ for _suite in \
   "test_den_conf.sh|beast-den conf keys (BEAST_DEN, DEN_*)" \
   "test_den_ops.sh|beast-den stack wiring (doctor, healthcheck, stop, start reserve)" \
   "test_den_herdr_sh.sh|beast-den optional herdr-core backend (herdr.sh, conf, den-exec)" \
-  "test_den_m5.sh|beast-den M5/D7 conf keys (DEN_OPENCODE*, DEN_PUSH_*) and entry points"; do
+  "test_den_m5.sh|beast-den M5/D7 conf keys (DEN_OPENCODE*, DEN_PUSH_*) and entry points" \
+  "test_tailnet_policy.sh|tailnet policy checker and doctor rows"; do
   _file="${_suite%%|*}"; _label="${_suite#*|}"
   echo "--- $_label tests (tests/$_file) ---"
   echo ""
