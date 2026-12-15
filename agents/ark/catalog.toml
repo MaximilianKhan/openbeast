@@ -4130,6 +4130,62 @@ upstream_hash = "sha512:8d87204fac6d558867860c61dd08180e79cd3184dc7fc1256f1c45cd
 install = "data"
 verified = "upstream-json"
 
+# beast-den's OPTIONAL holder (DEN_BACKEND=herdr, docs/HERDR_BACKEND.md).
+# Pinned to 0.1.23, the last release without herdr's cloud/relay network
+# code, and never moved by `ark update` (update = "manual"): every bump is a
+# security re-review. agents/den_herdr.py carries the same tarball hashes
+# plus each unpacked binary's sha256, and runs nothing else.
+# scripts/den/herdr.sh install --from <drive> unpacks it, offline.
+
+[[entry]]
+name = "herdr-core"
+category = "cli"
+description = "herdr-core, a terminal runtime for agents: beast-den's optional terminal holder (release binaries)"
+homepage = "https://herdr.dev/core"
+license = "Apache-2.0"
+version = "0.1.23"
+update = "manual"
+git = "https://github.com/herdrdev/herdr-core.git"
+tag = "v{version}"
+commit = "d21484342a1431b018f41e753b328ad049983649"
+note = "Optional: tmux stays beast-den's default holder. Pinned BEFORE herdr's Herdr Cloud / iroh relay network code (none of its markers in any of the three binaries). Upstream signs nothing: the manifest's sha256 over HTTPS is the whole chain, re-recorded here and in agents/den_herdr.py (which also pins each unpacked binary). Install only with scripts/den/herdr.sh install --from <drive> --run, never install.sh, never `hc update`, never `hc machine add --install` (it downloads). The macOS tarball also carries a signed Herdr Core.app; the den runs the bare binary."
+
+[[artifact]]
+entry = "herdr-core"
+kind = "file"
+platform = "linux-aarch64"
+url = "https://releases.herdr.dev/core/{version}/herdr-core-linux-aarch64.tar.gz"
+sha256 = "7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d"
+checksum_url = "https://releases.herdr.dev/core/{version}/manifest.json"
+checksum_format = "json:targets/linux-aarch64/sha256"
+install = "manual"
+verified = "upstream-json"
+size = 3132165
+
+[[artifact]]
+entry = "herdr-core"
+kind = "file"
+platform = "linux-x86_64"
+url = "https://releases.herdr.dev/core/{version}/herdr-core-linux-x86_64.tar.gz"
+sha256 = "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d"
+checksum_url = "https://releases.herdr.dev/core/{version}/manifest.json"
+checksum_format = "json:targets/linux-x86_64/sha256"
+install = "manual"
+verified = "upstream-json"
+size = 3407044
+
+[[artifact]]
+entry = "herdr-core"
+kind = "file"
+platform = "darwin-arm64"
+url = "https://releases.herdr.dev/core/{version}/herdr-core-macos-aarch64.tar.gz"
+sha256 = "42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09"
+checksum_url = "https://releases.herdr.dev/core/{version}/manifest.json"
+checksum_format = "json:targets/macos-aarch64/sha256"
+install = "manual"
+verified = "upstream-json"
+size = 5610084
+
 # ══════════════════════════════════════════════════════════════════════
 # storage
 # ══════════════════════════════════════════════════════════════════════
