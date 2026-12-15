@@ -965,6 +965,21 @@
 # Env: $OPENBEAST_DEN_NOTIFY_TOPIC.
 #DEN_NOTIFY_TOPIC=openbeast-den-<long-random-topic>
 
+# Who runs the den's terminals. O (the default): the operator, the account
+# beast-chat runs as; a den write is operator code execution. S (isolated,
+# optional, Linux): the tmux server as beast-den-svc and every program as
+# beast-den-run, behind an nftables fence (loopback gate port only), no GPU
+# device, no port bind, from a root-owned install. S needs the host set up
+# first, by root: sudo ./scripts/den/setup-isolated.sh (a dry run; add --run).
+# In S, terminals start under /var/lib/beast-den/work (DEN_WORK_ROOTS) and
+# the watch-* recipes are not offered. docs/BEAST_DEN_MODE_S.md.
+# Env: $OPENBEAST_DEN_MODE.
+#DEN_MODE=O
+
+# Mode S only: the root-owned install the den drives (default
+# /opt/beast-den/current, what setup-isolated.sh writes). Env: $OPENBEAST_DEN_S_PREFIX.
+#DEN_S_PREFIX=/opt/beast-den/current
+
 # ---------------------------------------------------------------------------
 # Agent-spawn router  (see docs/RESEARCH_FINDINGS.md §8-11)
 # ---------------------------------------------------------------------------

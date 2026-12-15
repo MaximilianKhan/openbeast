@@ -165,9 +165,12 @@ lint_has $'BEAST_CHAT=true\nDEN_WORK_ROOTS=relative/dir' "DEN_WORK_ROOTS entry '
 lint_has "$(printf 'BEAST_CHAT=true\nDEN_WORK_ROOTS=%s' "$SB/sub")" "is the live checkout \\(or inside it\\)" \
   "lint: a work root inside the live checkout"
 lint_has $'BEAST_DEN=true' "BEAST_DEN=true but BEAST_CHAT is not" "lint: the den without beast-chat"
+lint_has $'BEAST_CHAT=true\nDEN_MODE=Q' "DEN_MODE='Q' is not O or S" "lint: a bad DEN_MODE"
+lint_has "$(printf 'BEAST_CHAT=true\nDEN_MODE=S\nDEN_S_PREFIX=%s' "$T/no-install")" \
+  "DEN_MODE=S but the isolated install is missing" "lint: mode S without its install"
 lint_has $'BEAST_CHAT=true\nDEN_MAX_TERMINAL=4' "unknown key 'DEN_MAX_TERMINAL' — did you mean DEN_MAX_TERMINALS" \
   "lint: a misspelt den key gets a did-you-mean"
-conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2' -- ':' >/dev/null
+conf_eval $'BEAST_CHAT=true\nDEN_WORK_ROOTS=/srv/a:~/b\nDEN_SPAWN_FLOOR_GIB=4.5\nDEN_MEM_MAX=0.5\nDEN_HOST_ROLE=spark-2\nDEN_MODE=O' -- ':' >/dev/null
 if [[ ! -s "$T/conf.err" ]]; then
   pass "valid den keys with the den off produce no warnings"
 else
