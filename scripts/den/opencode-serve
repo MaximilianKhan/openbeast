@@ -1,0 +1,76 @@
+#!/bin/bash
+# beast-den M5: start OpenCode's server (or its TUI against that server) with
+# the den's password, on loopback only. docs/BEAST_DEN_OPENCODE.md.
+#
+#   opencode-serve serve  <pwfile> <opencode> serve --hostname 127.0.0.1 --port <N>
+#   opencode-serve attach <pwfile> <opencode> --server http://127.0.0.1:<N> <dir>
+#
+# agents/den_opencode.py builds these argv (recipes `opencode-service` and
+# `opencode-attach`, or the service-mode user unit). den-exec runs first in a
+# den terminal and drops every *_PASSWORD variable, so the password cannot
+# reach OpenCode through the environment the den hands out; this wrapper
+# reads it from its 0600 file and exports OPENCODE_PASSWORD just before exec.
+# It is never on argv.
+#
+# Exactly the two shapes above are accepted. Anything else — another host,
+# `pair`, `--service`, an extra flag — is refused, so this wrapper can never
+# publish OpenCode beyond loopback or start its OpenTunnel relay. (Checked on
+# OpenCode 2.3.2: `serve` without `--service` never dials the relay, even
+# with `remote` set in OpenCode's own service.json.)
+#
+# Also set: OPENCODE_DISABLE_AUTOUPDATE=1 (nothing updates itself) and
+# OPENCODE_DISABLE_MODELS_FETCH=1 (no models.dev fetch; offline-clean).
+# Bash 3.2-compatible.
+
+set -u
+
+die() { echo "opencode-serve: $*" >&2; exit 64; }
+
+mode="${1:-}"; pwfile="${2:-}"; oc="${3:-}"
+[[ "$mode" == "serve" || "$mode" == "attach" ]] || die "mode must be serve or attach"
+[[ "$oc" == /* && -f "$oc" && -x "$oc" ]] || die "opencode must be an absolute executable path"
+shift 3
+
+if [[ "$mode" == "serve" ]]; then
+  [[ $# -eq 5 && "$1" == "serve" && "$2" == "--hostname" && "$3" == "127.0.0.1" \
+     && "$4" == "--port" && "$5" =~ ^[0-9]{4,5}$ ]] \
+    || die "serve takes exactly: serve --hostname 127.0.0.1 --port <N>"
+  port="$5"
+else
+  [[ $# -eq 3 && "$1" == "--server" && "$2" =~ ^http://127\.0\.0\.1:[0-9]{4,5}$ ]] \
+    || die "attach takes exactly: --server http://127.0.0.1:<N> <dir>"
+  server="$2"; dir="$3"
+  [[ "$dir" == /* && -d "$dir" ]] || die "attach needs an absolute directory"
+fi
+
+# The password file: a regular file (not a link), ours, no group/other bits.
+[[ -f "$pwfile" && ! -L "$pwfile" ]] || die "password file missing or not a regular file"
+[[ -O "$pwfile" ]] || die "password file is not owned by this account"
+for _b in 040 020 010 004 002 001; do
+  if [[ -n "$(find "$pwfile" -prune -perm -"$_b" 2>/dev/null)" ]]; then
+    die "password file must be mode 600"
+  fi
+done
+IFS= read -r _pw < "$pwfile" || true
+[[ ${#_pw} -ge 16 ]] || die "password file does not hold a usable password"
+
+# Belt and braces: den-exec already scrubbed these in a den terminal; a
+# service-mode unit starts here directly.
+unset TMUX TMUX_PANE
+for _v in $(compgen -e); do
+  case "$_v" in
+    OPENBEAST_DEN_TERMINAL) ;;
+    OPENBEAST_*|*_KEY|*_TOKEN|*_SECRET|*_PASSWORD|*_PASSWD|*NOTIFY_TOPIC*|*NOTIFY_URL*)
+      unset "$_v" 2>/dev/null || true ;;
+  esac
+done
+unset _v _b
+
+export OPENCODE_PASSWORD="$_pw"
+unset _pw
+export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
+
+if [[ "$mode" == "serve" ]]; then
+  exec "$oc" serve --hostname 127.0.0.1 --port "$port"
+fi
+exec "$oc" --server "$server" "$dir"

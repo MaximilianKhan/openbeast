@@ -7,6 +7,7 @@
 #   ./scripts/den.sh attach [-r] <tid>
 #   ./scripts/den.sh kill <tid>
 #   ./scripts/den.sh watch [<tid>...] [--for SECONDS] [--json]
+#   ./scripts/den.sh opencode start|stop|status|doctor|unit|password-path|events
 #
 # A den terminal keeps running when you detach (tmux's prefix, then d) or
 # lose the connection; `attach` picks it up again from any terminal on this
@@ -53,4 +54,10 @@ if ! command -v "$PY" >/dev/null 2>&1; then
   exit 2
 fi
 export OPENBEAST_REPO_DIR="${OPENBEAST_REPO_DIR:-$REPO_DIR}"
+# M5: OpenCode's own service behind the den gate (DEN_OPENCODE=true;
+# docs/BEAST_DEN_OPENCODE.md).
+if [[ "${1:-}" == "opencode" ]]; then
+  shift
+  exec "$PY" "$REPO_DIR/agents/den_opencode.py" "$@"
+fi
 exec "$PY" "$REPO_DIR/agents/den.py" "$@"

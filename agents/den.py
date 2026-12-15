@@ -87,6 +87,9 @@ TMUX_MIN_VERSION = (3, 2)
 TID_RE = re.compile(r"d-[0-9]{6,12}-[0-9a-f]{8}\Z")
 HUB = "hub"
 RECIPES = ("shell", "opencode", "watch-job", "watch-session", "cli")
+#: OpenCode's own service and a TUI attached to it (milestone M5,
+#: agents/den_opencode.py). Offered only with DEN_OPENCODE=true.
+OPENCODE_RECIPES = ("opencode-service", "opencode-attach")
 TERM_STATES = ("live", "exited", "lost")
 
 #: Scripts that start an eval run. A den terminal never runs one: evals are
@@ -910,14 +913,26 @@ def cli_recipes() -> dict:
     return cli if isinstance(cli, dict) else {}
 
 
+def opencode_enabled() -> bool:
+    """DEN_OPENCODE=true (M5). Off by default."""
+    return (conf_value("DEN_OPENCODE") or "false").split("#", 1)[0].strip() \
+        .strip("\"'").lower() in ("1", "true", "yes", "on")
+
+
+def recipes() -> tuple:
+    """The recipes this host offers: RECIPES, plus M5's two with
+    DEN_OPENCODE=true."""
+    return RECIPES + (OPENCODE_RECIPES if opencode_enabled() else ())
+
+
 def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None,
                   title: str | None = None) -> dict:
     """Resolve a recipe into the exact terminal the den would start.
 
     The plan's sha256 covers everything that decides what runs; a caller
     that showed the plan to the operator passes it back as confirm_sha256."""
-    if recipe not in RECIPES:
-        raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(RECIPES)})")
+    if recipe not in recipes():
+        raise DenError(f"unknown recipe: {recipe!r} (one of {', '.join(recipes())})")
     read_only = False
     is_eval = False
     if recipe == "shell":
@@ -936,6 +951,12 @@ def plan_terminal(recipe: str, arg: str | None = None, *, cwd: str | None = None
             raise DenError("opencode is not installed on this host")
         argv = [os.path.abspath(exe)]
         cwd = _work_cwd(cwd)
+    elif recipe in OPENCODE_RECIPES:
+        if arg:
+            raise DenError(f"{recipe} takes no argument")
+        import den_opencode  # noqa: PLC0415  (M5, only when asked for)
+        cwd = _work_cwd(cwd)
+        argv = den_opencode.plan_argv(recipe, cwd)
     elif recipe in ("watch-job", "watch-session"):
         sess = _ledger()
         try:
@@ -1234,7 +1255,7 @@ def _parser() -> argparse.ArgumentParser:
         "Off unless BEAST_DEN=true."))
     sub = p.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("new", help="start a terminal from a recipe")
-    n.add_argument("recipe", choices=RECIPES)
+    n.add_argument("recipe", choices=recipes())
     n.add_argument("arg", nargs="?", help="ledger id (watch-*) or cli name")
     n.add_argument("--cwd")
     n.add_argument("--title")

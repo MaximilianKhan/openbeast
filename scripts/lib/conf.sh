@@ -952,6 +952,12 @@ fi
 #   DEN_SPAWN_FLOOR_GIB  refuse a new terminal below this MemAvailable (GiB,
 #                        default 4.5 = memguard's 2.5 floor + 2). Linux only.
 #   DEN_HOST_ROLE        a label for this host in den pushes (default local)
+#   DEN_OPENCODE         M5: OpenCode's own service on loopback behind the den
+#                        gate (default false); DEN_OPENCODE_PORT (49380),
+#                        DEN_OPENCODE_MODE terminal|service (docs/BEAST_DEN_OPENCODE.md)
+#   DEN_PUSH_IOS         D7: open (default, iOS sees den pushes on app open)
+#                        or instant (a poll request to DEN_PUSH_UPSTREAM,
+#                        default https://ntfy.sh: a metadata leak, none offline)
 #   DEN_NOTIFY_TOPIC     the den's own ntfy topic on CHAT_NOTIFY_URL's server.
 #                        A topic is a credential under ntfy's default access,
 #                        so it is handled like CHAT_NOTIFY_URL: never exported,
@@ -978,7 +984,8 @@ DEN_NOTIFY_TOPIC=""
 if [[ "$BEAST_DEN" == "true" ]]; then
   export OPENBEAST_BEAST_DEN=true BEAST_DEN=true
   for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE \
-                DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR; do
+                DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR \
+                DEN_OPENCODE DEN_OPENCODE_PORT DEN_OPENCODE_MODE DEN_PUSH_IOS DEN_PUSH_UPSTREAM; do
     _ob_dv="$(printenv "OPENBEAST_$_ob_dk" 2>/dev/null || true)"
     [[ -n "$_ob_dv" ]] || _ob_dv="$(_ob_conf_value "$_ob_dk" || true)"
     # One word (a path list has no spaces); an inline comment is dropped.
@@ -1978,6 +1985,29 @@ ob_conf_lint() {
     printf "openbeast.conf: DEN_NOTIFY_TOPIC='%s' is not an ntfy topic name ([A-Za-z0-9_-], at most 64) — den push stays off\n" "$v"
   elif [[ -n "$v" && -z "$(_ob_conf_value CHAT_NOTIFY_URL || true)" && -z "${CHAT_NOTIFY_URL:-}" ]]; then
     printf "openbeast.conf: DEN_NOTIFY_TOPIC is set but CHAT_NOTIFY_URL is not — the den posts to the chat notify server, so den push stays off\n"
+  fi
+  v="$(_ob_conf_value DEN_OPENCODE_PORT || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" ]] && { [[ ! "$v" =~ ^[0-9]+$ ]] || (( 10#$v < 1024 || 10#$v > 65535 )); }; then
+    printf "openbeast.conf: DEN_OPENCODE_PORT='%s' is not a port from 1024 to 65535 — the den uses 49380\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_OPENCODE_MODE || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && "$v" != "terminal" && "$v" != "service" ]]; then
+    printf "openbeast.conf: DEN_OPENCODE_MODE='%s' is not terminal or service — the den uses terminal\n" "$v"
+  fi
+  v="$(_ob_conf_value DEN_PUSH_IOS || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && "$v" != "open" && "$v" != "instant" ]]; then
+    printf "openbeast.conf: DEN_PUSH_IOS='%s' is not open or instant — the den uses open (iOS on app open)\n" "$v"
+  elif [[ "$v" == "instant" ]]; then
+    if [[ "${OFFLINE:-false}" == "true" ]]; then
+      printf "openbeast.conf: DEN_PUSH_IOS=instant with OFFLINE=true — no poll request leaves this box offline, so iOS stays on app open\n"
+    fi
+    if [[ -z "$(_ob_conf_value NTFY_BASE_URL || true)" && -z "${OPENBEAST_NTFY_BASE_URL:-}" ]]; then
+      printf "openbeast.conf: DEN_PUSH_IOS=instant needs NTFY_BASE_URL (the URL the phone subscribed with) — no poll request is sent without it\n"
+    fi
+  fi
+  v="$(_ob_conf_value DEN_PUSH_UPSTREAM || true)"; v="${v%%[[:space:]#]*}"
+  if [[ -n "$v" && ! "$v" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+    printf "openbeast.conf: DEN_PUSH_UPSTREAM='%s' is not an https origin (https://host[:port]) — the iOS relay stays off\n" "$v"
   fi
   v="$(_ob_conf_value DEN_WORK_ROOTS || true)"; v="${v%%[[:space:]]#*}"
   if [[ -n "$v" ]]; then
