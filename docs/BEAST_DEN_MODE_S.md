@@ -194,6 +194,14 @@ Back to mode O: remove `DEN_MODE` (or set `O`) and restart beast-chat.
   `den-*` device key the owner puts in that home (never the operator's
   inference key).
 - `den.sh socket` prints `/run/beast-den/tmux.sock`.
+- **The memory shedder (`DEN_SHED`, M4) cannot freeze a mode S terminal.**
+  The pane's first process is a root-owned `sudo`, and the programs run as
+  `beast-den-run`, so neither a SIGSTOP from the operator nor a
+  `systemctl --user kill` of a scope reaches them. The shedder records each
+  such stop as failed (`how: "none"`, audit status 500), moves on, and at the
+  kill line ends the terminal through the holder instead
+  (`den-tmux kill-session`, recorded as `how: "holder"`). A kill that
+  reaches nothing is never recorded as done; it is retried once a step.
 
 ## 7. Offline
 

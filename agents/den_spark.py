@@ -573,7 +573,7 @@ class Action:
     tid: str
     avail: float
     level: str         # "stop" | "kill" | "recovered"
-    how: str = ""      # "scope" | "tree" | "none" | "dry-run"
+    how: str = ""      # "scope" | "tree" | "holder" | "none" (failed) | "dry-run"
 
     def as_dict(self) -> dict:
         return {"action": self.action, "tid": self.tid, "avail_gib": round(self.avail, 2),
@@ -602,7 +602,7 @@ class Shedder:
     def __init__(self, *, read_mem, terms, pid_of, signaller, clock=time.monotonic,
                  pins=lambda: set(), on_action=None, th: Thresholds | None = None,
                  step_s: float = STEP_S, resume_hold_s: float = RESUME_HOLD_S,
-                 dry_run: bool = False) -> None:
+                 dry_run: bool = False, hard_kill=None) -> None:
         self.read_mem = read_mem
         self.terms = terms
         self.pid_of = pid_of
@@ -614,8 +614,16 @@ class Shedder:
         self.step_s = step_s
         self.resume_hold_s = resume_hold_s
         self.dry_run = dry_run
+        #: tid -> bool, the kill level's fallback when no signal reached the
+        #: terminal (TermSource.kill: through the holder).
+        self.hard_kill = hard_kill
         self.stopped: list = []          # tids, in the order they were stopped
         self.killed: set = set()
+        #: tids a SIGSTOP could not reach: the stop level moves on to the
+        #: next one rather than retrying, the kill level still ends them.
+        self.unstoppable: set = set()
+        #: tid -> clock of a kill that reached nothing: retried once a step.
+        self._kill_failed: dict = {}
         self._last_step = float("-inf")
         self._recovered_since: float | None = None
         self.last_avail: float | None = None
@@ -624,6 +632,10 @@ class Shedder:
         how = "dry-run"
         if not self.dry_run:
             how = self.signaller.signal(tid, self.pid_of(tid), sig)
+            if how == "none" and action == "kill" and self.hard_kill is not None:
+                with contextlib.suppress(Exception):
+                    if self.hard_kill(tid):
+                        how = "holder"
         a = Action(action, tid, avail, level, how)
         if self.on_action is not None:
             with contextlib.suppress(Exception):
@@ -641,6 +653,8 @@ class Shedder:
         # Forget terminals that ended (killed, exited, drained).
         self.stopped = [t for t in self.stopped if t in live]
         self.killed &= live
+        self.unstoppable &= live
+        self._kill_failed = {k: v for k, v in self._kill_failed.items() if k in live}
         pinned = self.pins() or set()
         order = [t for t in shed_order(terms, pinned) if t["tid"] not in self.killed]
         out: list = []
@@ -649,7 +663,14 @@ class Shedder:
             self._recovered_since = None
             for t in order:
                 tid = t["tid"]
-                out.append(self._act("kill", tid, avail, "kill", signal.SIGKILL))
+                if now - self._kill_failed.get(tid, float("-inf")) < self.step_s:
+                    continue
+                a = self._act("kill", tid, avail, "kill", signal.SIGKILL)
+                out.append(a)
+                if a.how == "none":
+                    self._kill_failed[tid] = now  # nothing reached it: retried next step
+                    continue
+                self._kill_failed.pop(tid, None)
                 self.killed.add(tid)
                 if tid in self.stopped:
                     self.stopped.remove(tid)
@@ -662,10 +683,13 @@ class Shedder:
             self._recovered_since = None
             if now - self._last_step >= self.step_s:
                 for t in order:
-                    if t["tid"] not in self.stopped:
-                        out.append(self._act("stop", t["tid"], avail, "stop",
-                                             signal.SIGSTOP))
-                        self.stopped.append(t["tid"])
+                    if t["tid"] not in self.stopped and t["tid"] not in self.unstoppable:
+                        a = self._act("stop", t["tid"], avail, "stop", signal.SIGSTOP)
+                        out.append(a)
+                        if a.how == "none":
+                            self.unstoppable.add(t["tid"])
+                        else:
+                            self.stopped.append(t["tid"])
                         self._last_step = now
                         break
             return out
@@ -702,8 +726,21 @@ class TermSource:
     @property
     def holder(self):
         if self._holder is None:
-            self._holder = den.TmuxHolder(self.dir)
+            # The holder this host's mode and backend use (mode S's tmux
+            # behind sudo, herdr-core): a plain TmuxHolder there sees no
+            # server, so every pid is None and nothing is ever signalled.
+            self._holder = den.make_holder(self.dir)
         return self._holder
+
+    def kill(self, tid: str) -> bool:
+        """End a terminal through its holder (tmux kill-session through
+        den-tmux, herdr's terminal.kill): the kill level's fallback where the
+        shedder cannot signal the processes itself (mode S runs them as
+        another user behind a root-owned sudo)."""
+        try:
+            return bool(self.holder.kill(tid))
+        except (OSError, den.DenError):
+            return False
 
     def terms(self) -> list:
         now = self.clock()
@@ -807,9 +844,11 @@ def make_shedder(ddir: str | None = None, *, on_action=None, dry_run: bool = Fal
     run_dir = den.run_dir()
 
     def _record(a: Action) -> None:
+        # "none": no signal reached the terminal; a failure, never "done".
         _audit_row(run_dir, {"route": "den-shed", "principal": {"device": "den-shed"},
-                             "term": a.tid, "status": 200, "extra": a.as_dict()})
-        if a.action == "kill":
+                             "term": a.tid, "status": 500 if a.how == "none" else 200,
+                             "extra": a.as_dict()})
+        if a.action == "kill" and a.how != "none":
             with contextlib.suppress(OSError, den.DenError):
                 with den.Registry(ddir).edit() as terms:
                     for e in terms:
@@ -820,7 +859,8 @@ def make_shedder(ddir: str | None = None, *, on_action=None, dry_run: bool = Fal
 
     return Shedder(read_mem=available_gib,
                    terms=src.terms, pid_of=src.pid_of, signaller=Signaller(),
-                   pins=pins.all, on_action=_record, dry_run=dry_run)
+                   pins=pins.all, on_action=_record, dry_run=dry_run,
+                   hard_kill=src.kill)
 
 
 def attach_shedder(api) -> None:
@@ -833,8 +873,9 @@ def attach_shedder(api) -> None:
 
     def push(a: Action) -> None:
         with contextlib.suppress(Exception):
-            api._send(f"den {api._role()} {a.tid[-8:]} shed {a.action}",
-                      f"den terminal {a.tid[-8:]}: {a.action} at "
+            what = a.action if a.how != "none" else f"{a.action} FAILED"
+            api._send(f"den {api._role()} {a.tid[-8:]} shed {what}",
+                      f"den terminal {a.tid[-8:]}: {what} at "
                       f"{a.avail:.1f} GiB available (memory shedder)",
                       api._link(a.tid))
 

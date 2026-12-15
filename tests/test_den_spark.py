@@ -817,3 +817,67 @@ def test_opencode_recipes_are_agents_everywhere(monkeypatch):
     assert ds.shed_order(terms, set())[0]["recipe"] == "opencode-service"
     monkeypatch.setattr(ds, "scopes_enabled", lambda: True)
     assert ds.exec_env({"recipe": "opencode-attach"})["DEN_EXEC_KIND"] == "agent"
+
+
+# Review 2026-12-15: a signal that reaches nothing is a failure, never "done".
+class NoneSignaller(RecSignaller):
+    def signal(self, tid, pid, sig):
+        self.sent.append((tid, pid, sig))
+        return "none"
+
+
+def test_shedder_never_records_an_unreached_terminal_as_shed(tmp_path):
+    terms = _terms()
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms)
+    sh.signaller = NoneSignaller()
+    a = sh.tick()
+    assert [(x.action, x.how) for x in a] == [("stop", "none")]
+    assert sh.stopped == [] and "d-1700000000-0000000d" in sh.unstoppable
+    clock.t += 1.0
+    assert [x.tid[-1] for x in sh.tick()] == ["b"]        # moves on, no retry loop on d
+    meminfo(path, 3.4)
+    clock.t += 1.0
+    a = sh.tick()
+    assert a and all(x.how == "none" for x in a) and sh.killed == set()
+    clock.t += 0.25
+    assert sh.tick() == []                                # retried once a step, not 4 Hz
+    clock.t += 1.0
+    assert len(sh.tick()) == 4                            # and retried, never forgotten
+
+
+def test_shedder_kill_falls_back_to_the_holder(tmp_path):
+    terms = _terms()
+    ended = []
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.4], terms,
+                                             hard_kill=lambda tid: ended.append(tid) or True)
+    sh.signaller = NoneSignaller()
+    a = sh.tick()
+    assert {x.how for x in a} == {"holder"} and len(ended) == 4
+    assert sh.killed == {x.tid for x in a}
+
+
+def test_term_source_uses_the_hosts_holder(tmp_path, monkeypatch):
+    made = []
+
+    class H:
+        def terminals(self):
+            return {"d-1700000000-0000000a": den.PaneInfo(False, None, 80, 24, 4242)}
+
+        def kill(self, tid):
+            made.append(("kill", tid))
+            return True
+
+    monkeypatch.setattr(den, "make_holder", lambda d=None: made.append(d) or H())
+    src = ds.TermSource(str(tmp_path))
+    assert src.pid_of("d-1700000000-0000000a") == 4242
+    assert src.kill("d-1700000000-0000000a") is True
+    assert made[0] == str(tmp_path)
+
+
+def test_audit_marks_an_unreached_signal_as_a_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(den, "run_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(den, "make_holder", lambda d=None: None)
+    sh = ds.make_shedder(str(tmp_path / "den"))
+    sh.on_action(ds.Action("kill", "d-1700000000-0000000a", 3.0, "kill", "none"))
+    row = json.loads((tmp_path / "den-audit.jsonl").read_text().splitlines()[-1])
+    assert row["status"] == 500 and row["extra"]["how"] == "none"
