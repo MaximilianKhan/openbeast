@@ -127,7 +127,9 @@ def parse_robots(text: str, agent: str = C.UA_TOKEN) -> Robots:
             except ValueError:
                 pass
     agent = agent.lower()
-    mine = [g for g in groups if any(a != "*" and a in agent for a in g[0])]
+    # An empty `User-agent:` value names nobody: "" is a substring of every
+    # agent, so it must not select its group over the `*` one.
+    mine = [g for g in groups if any(a and a != "*" and a in agent for a in g[0])]
     chosen = mine or [g for g in groups if "*" in g[0]]
     rb = Robots()
     for g in chosen:

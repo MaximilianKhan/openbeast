@@ -1,4 +1,4 @@
-"""beast-ark fetch: fill a drive from the catalog, verifying everything. docs/BEAST_ARK.md §6.
+"""beast-ark fetch: fill a drive from the catalog, verifying everything. docs/BEAST_ARK.md §7.2.
 
 Per item, in order, and nothing reaches its final name until all pass:
 

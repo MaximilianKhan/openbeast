@@ -296,7 +296,7 @@ def cmd_verify(a) -> int:
             print(f"  {len(r['tofu'])} item(s) trusted on first use (no upstream checksum existed): "
                   f"{', '.join(r['tofu'][:8])}{' …' if len(r['tofu']) > 8 else ''}")
         if r["stored_signatures"]:
-            print(f"  {r['stored_signatures']} gpg/cosign signature(s) kept but not checked here (docs/BEAST_ARK.md §9)")
+            print(f"  {r['stored_signatures']} gpg/cosign signature(s) kept but not checked here (docs/BEAST_ARK.md §11)")
     bad = r["missing"] or r["corrupt"] or r["bad_signature"]
     if not a.json:
         print("RESULT: " + ("FAILED" if bad else "OK"))

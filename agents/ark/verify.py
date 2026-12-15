@@ -344,5 +344,5 @@ def check_signature(kind: str, key: str, repo_dir: str, data_path: str, sig_path
             return "verified", "gpg (pinned keyring)"
         return "stored", "gpg signature kept; no pinned keyring for this entry, not checked"
     if kind == "cosign":
-        return "stored", "cosign signature kept; verify with `cosign verify-blob` (docs/BEAST_ARK.md §9)"
+        return "stored", "cosign signature kept; verify with `cosign verify-blob` (docs/BEAST_ARK.md §11)"
     raise VerifyError(f"unknown signature kind {kind!r}")

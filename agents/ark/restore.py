@@ -350,9 +350,11 @@ def restore_npm(drive: S.Drive, item: dict, prefix: str) -> List[str]:
     d = drive.p(item["primary"])
     root = os.path.join(prefix, f"{item['entry']}-{S.slug(item['version'])}")
     os.makedirs(root, exist_ok=True)
-    tb = os.path.join(d, "tarballs")
-    for fn in sorted(os.listdir(tb)):
-        subprocess.run([npm, "cache", "add", os.path.join(tb, fn)], check=True, capture_output=True)
+    # Only the tarballs ark.lock lists (check_files hashed exactly those): a
+    # file planted in tarballs/ afterwards is never handed to npm.
+    pre = item["primary"].rstrip("/") + "/tarballs/"
+    for rel in sorted(f["path"] for f in item["files"] if f["path"].startswith(pre)):
+        subprocess.run([npm, "cache", "add", drive.p(rel)], check=True, capture_output=True)
     for fn in ("package.json", "package-lock.json"):
         shutil.copy2(os.path.join(d, fn), os.path.join(root, fn))
     r = subprocess.run([npm, "ci", "--offline", "--no-audit", "--no-fund"], cwd=root, capture_output=True, text=True)

@@ -1,4 +1,4 @@
-"""beast-ark serve: one read-only HTTP server over a drive. docs/BEAST_ARK.md §8.
+"""beast-ark serve: one read-only HTTP server over a drive. docs/BEAST_ARK.md §9.
 
     /                       an index of what is on the drive, and the client lines
     /files/… /git/… /oci/… /pkgs/…   the stored files (Range supported), ONLY
@@ -305,7 +305,7 @@ def make_handler(ix: Index):
 <a href="/ark.lock">ark.lock</a> · <a href="/SHA256SUMS">SHA256SUMS</a> · <a href="/pypi/simple/">pypi</a></p>
 <pre class="panel">
 images   docker pull {host}/library/postgres:TAG      (add "{host}" to insecure-registries,
-         or a k3s/containerd mirror: see docs/BEAST_ARK.md §8)
+         or a k3s/containerd mirror: see docs/BEAST_ARK.md §9.2)
 pip      pip install --index-url http://{host}/pypi/simple/ PACKAGE
 npm      npm install --registry http://{host}/npm/ PACKAGE
 go       GOPROXY=http://{host}/goproxy GOSUMDB=off go build ./...

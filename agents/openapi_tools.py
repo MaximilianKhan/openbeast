@@ -358,7 +358,7 @@ def create_app() -> FastAPI:
                     token, jwt_secret, algorithms=["HS256"],
                     issuer="open-webui",
                     # NOT "email". A token without one is a perfectly valid
-                    # identity for the other 17 tools, and requiring it here
+                    # identity for the other 19 tools, and requiring it here
                     # would 401 the whole surface on any --with-jwt rig whose
                     # WebUI does not put an email in the token — breaking
                     # bash, read_file and every agent tool to protect
@@ -679,6 +679,13 @@ def create_app() -> FastAPI:
                     name, profile, (user, role, chat), 500,
                     f"could not create the caller's workspace: "
                     f"{e.strerror or e}")
+            if shard and name in ("start_agent", "start_skill_agent"):
+                # Expand "~" BEFORE the relative test: "~/proj" is a
+                # home-relative ABSOLUTE path (mcp_server expands it too),
+                # and used to be anchored in the shard as a literal "~" dir.
+                wd = os.path.expanduser(str(kwargs.get("workdir", ".")))
+                if os.path.isabs(wd):
+                    kwargs["workdir"] = wd
             if (shard and name in ("start_agent", "start_skill_agent")
                     and not os.path.isabs(kwargs.get("workdir", "."))):
                 # normpath collapses "..", so verify the anchored path is
@@ -798,7 +805,10 @@ def create_app() -> FastAPI:
     @app.get("/metrics", response_class=PlainTextResponse)
     def metrics():
         """Prometheus text exposition — per-tool call counts + latency.
-        Loopback-only like everything else; scrape with a local Prometheus.
+        Answers WITHOUT a key on whatever address OPENBEAST_BIND names:
+        loopback by default, but a keyed server may bind a LAN or tailnet
+        address, and this route (like /health and /openapi.json) is open
+        there too. Scrape with a local Prometheus.
         No user labels here (cardinality + privacy) — per-user detail lives
         in the audit log."""
         lines = [

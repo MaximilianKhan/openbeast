@@ -1,4 +1,4 @@
-"""beast-ark drive layout and the drive lock (`ark.lock`). docs/BEAST_ARK.md §5.
+"""beast-ark drive layout and the drive lock (`ark.lock`). docs/BEAST_ARK.md §6.
 
     DIR/
       ark                 shell entry point that runs the tool FROM the drive
@@ -13,7 +13,7 @@
                           <entry>-<tag>.shallow.git.tar (the tag's commit only)
       files/<entry>/<version>/<platform>/   release files + their sums/signatures
       oci/<entry>/        <image>_<tag>.oci.tar
-      pkgs/<kind>/<entry>-<version>/<platform>/   pip wheels, npm tarballs,
+      pkgs/<kind>/<entry>-<version>-<set>/<platform>/   pip wheels, npm tarballs,
                           go module proxy tree, cargo vendor tarball
       .ark-stage/         partial downloads and pull state (resume); never served
 
@@ -111,7 +111,7 @@ def item_bytes(item: dict) -> int:
 # ── self-hosting: the tool rides on the drive ───────────────────────────
 
 WRAPPER = r'''#!/bin/sh
-# beast-ark, running from this drive. docs/BEAST_ARK.md §7 (bare box).
+# beast-ark, running from this drive. docs/BEAST_ARK.md §8.1 (bare box).
 #   ./ark verify .          ./ark restore <name> --from .        ./ark serve .
 # Needs python >= 3.9. None on this box? This script unpacks the CPython that
 # is archived on the drive (sha256-checked against SHA256SUMS first).

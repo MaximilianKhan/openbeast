@@ -993,15 +993,29 @@ def cmd_disable(ctx: Ctx) -> int:
     return EXIT_OK
 
 
-def _targets(ctx: Ctx, names: list[str]) -> tuple[list[tuple[str, dict | None]], list[str]]:
+def _targets(ctx: Ctx, names: list[str],
+             need_catalog: bool = True) -> tuple[list[tuple[str, dict | None]], list[str]]:
     mine = ctx.st.enabled()
     out, bad = [], []
+
+    def gone(key: str, rec: dict) -> bool:
+        # enabled.json can outlive the catalog entry (an overlay removed, a
+        # server dropped by a repo update): say so, never index the catalog.
+        sid = rec.get("server")
+        if not need_catalog or sid in ctx.cat["server"]:
+            return False
+        print(f"{key}: server {sid} is no longer in the catalog; "
+              f"`scripts/apps.sh disable {key}` removes it", file=sys.stderr)
+        return True
+
     if not names:
-        return [(v["server"], dict(v, key=k)) for k, v in sorted(mine.items())], bad
+        return [(v["server"], dict(v, key=k)) for k, v in sorted(mine.items()) if not gone(k, v)], bad
     for n in names:
         n = C.resolve_server(ctx.cat, n) or n
         rec = next((dict(v, key=k) for k, v in mine.items() if n in (k, v.get("server"), v.get("capability"))), None)
-        if rec:
+        if rec and gone(rec["key"], rec):
+            bad.append(n)
+        elif rec:
             out.append((rec["server"], rec))
         elif n in ctx.cat["server"]:
             out.append((n, None))
@@ -1272,7 +1286,7 @@ def cmd_upgrade(ctx: Ctx) -> int:
 
 def cmd_tools(ctx: Ctx) -> int:
     a = ctx.args
-    targets, bad = _targets(ctx, [a.server])
+    targets, bad = _targets(ctx, [a.server], need_catalog=False)
     if bad:
         return unknown(ctx, bad[0])
     sid = targets[0][0]
