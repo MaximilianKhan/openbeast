@@ -162,7 +162,8 @@
 # default: fetch its 33.1 GB weight first
 # (./scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf), then
 # `scripts/engine.sh use default` on the 5090 writes this line for you. Its
-# measured card peak is 29,560 MiB of the 5090's 32 GB: keep the card to it.
+# card peak, live with a 256K prompt, is 29,616 MiB of the 5090's 32 GB:
+# keep the card to it.
 #SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
 #SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
 

@@ -713,10 +713,15 @@ row `Q4-T2-H11` (54/71, SCORE 78.0, harness 11, single seed). One stream,
 measured on the reference card. Any other GPU keeps the llama.cpp default
 above. There is nothing to build: no container, no second engine.
 
-**Read before switching: the card.** The measured peak of this launch is
-29,560 MiB of the 5090's 32 GB, and the rule for the reference card is never
-past 30 GB. That is about 440 MiB of margin, and it was not soaked (the
-owner waived the soak, DECISIONS-2026-12-14). Serve it with nothing else on
+**Read before switching: the card.** The rule for the reference card is
+never past 30 GB (30,000 MiB). On the reference rig (switched 2026-12-14
+21:10 PST) this script's launch peaked at 29,616 MiB with one
+256,033-token prompt through the stack: 384 MiB of margin, with the desktop
+session holding about 900 MiB of the card. That needs the script's `-ub
+128`: at llama-server's default micro-batch the same launch reached 30,038
+MiB while loading and a guard stopped it (the eval arm's sampled 29,560 MiB
+missed that spike). It was not soaked (the owner waived the soak,
+DECISIONS-2026-12-14). Serve it with nothing else on
 the card: no ComfyUI, no second model, no bench. The n-gram embedding table
 (11.5 GB of the file) is left on disk and read by row (`--load-mode mmap
 --lazy-mode on -ot per_layer_token_embd=CPU`), so about 21.6 GB of weights
@@ -775,7 +780,7 @@ The RTX 5090's shipped default from 2026-11-25 (Max;
 [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default))
 to 2026-12-14, and since then its rollback and its speed profile (about 420
 to 460 tok/s at one stream against Qwen4's 290, and a card peak of 24,336
-MiB against 29,560),
+MiB against Qwen4's 29,616 live),
 is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, sha256 `6eaa50d3…9b`,
 19.6 GB), served by Basalt v0.5.7 (`400b411c`) through

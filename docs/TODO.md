@@ -137,33 +137,24 @@ paragraphs below this block are the history of the earlier defaults.
   `tests/test_engine_switch_env.sh` (the Basalt conf to llama direction),
   `tests/test_agent_profile.py`, `tests/test_agent_profile_conf.sh`,
   `tests/test_v5_board.py`, `tests/test_scripts.sh`.
-- [ ] **Switch the reference rig, and record the applied date and the
-  measured card peak under the 30 GB guard.** Not done on 2026-12-14: an
-  eval arm holds the GPU, and the rig still serves Inkling 2 Mini SC117 on
-  Basalt with `AGENT_PROFILE=inkling-best`. When the card is free, in the
-  rig's main checkout on `main` (never mid-arm:
-  [MODELS.md](MODELS.md#switching-the-rtx-5090-to-its-default-and-back) has
-  the block):
-  1. `scripts/verify-weights.sh --file Qwen4-35B-A3B-abliterated-Mix-33G.gguf`
-     (the file is on the rig from the bake-off; hard-link or copy it into
-     `WEIGHTS_DIR` if it sits elsewhere).
-  2. `AGENT_PROFILE=qwen4-best` in `openbeast.conf`, then
-     `scripts/engine.sh use default --dry-run`, then `use default`.
-  3. Check: `engine.sh status` (llama v1.1.1, ready, the Qwen4 launcher);
-     `/v1/models` lists `qwen4-35b-a3b-abliterated-mix-33g`; a chat with
-     thinking and a tool call through beast-gate; the dashboard's slot card;
-     a spawned agent answers.
-  4. **The card.** The 29,560 MiB peak was measured on the eval launcher (a
-     bare `llama-server`), not on this serve script, which adds
-     `--kv-unified`, `--metrics` and a host-RAM prompt cache. Watch
-     `nvidia-smi` through a full-context prompt and a long reply with the
-     30,000 MiB guard, and write the peak down. The soak was waived (Max);
-     this reading is the minimum. Past 30,000 MiB: roll back (`engine.sh use
-     basalt --profile inkling2-mini-sc117`, `AGENT_PROFILE=inkling-best`)
-     and say so.
-  5. Record here, in MODELS.md ("Applied on the reference rig") and in the
-     board entry's note: the date and time, the checkout's commit, the conf
-     backup, the measured peak. Until then every doc says "pending".
+- [x] **Switch the reference rig, and record the applied date and the
+  measured card peak under the 30 GB guard.** **Applied 2026-12-14 21:10
+  PST:** llama.cpp v1.1.1 (`1579b025`) at 262,144 context through
+  `serve-qwen4-35b-a3b-abl-mix33g.sh` with `-ub 128` (PR #434),
+  `AGENT_PROFILE=qwen4-best`; the rig's live checkout fast-forwarded from
+  `ec80cb63` to `5d75f231`; conformance PASS, healthcheck all 10 services
+  healthy. The first start, at llama-server's default micro-batch, reached
+  30,038 MiB while loading and the guard stopped it (the bake-off's bare
+  command did the same; the desktop session holds about 900 MiB). Under the
+  guard with one 256,033-token prompt: `-ub 256` 29,784 MiB, `-ub 128`
+  29,604 MiB. Live after the switch, the same prompt through the stack:
+  peak 29,616 MiB, prompt 4,354 tok/s, decode 173 tok/s; a short prompt
+  309 tok/s. Recorded in [DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md)
+  ("Applied"), [MODELS.md](MODELS.md), [INSTALL.md](INSTALL.md) and the
+  board's `defaults` note.
+- [ ] Still open from the switch checklist: the conf backup's path and a
+  peak read through a long reply (the recorded peak is a long prompt) are
+  not recorded here. The margin is 384 MiB with nothing else on the card.
 - [ ] **The website follows the board.** Max asked for the default and the
   preference to change "across the entire website and repo"; the website is
   another repository (`openbeast-website`) and is not touched by the repo

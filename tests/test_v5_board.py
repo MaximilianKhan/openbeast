@@ -864,9 +864,11 @@ def test_committed_defaults():
         ("INK-T2-SC117-H11", "inkling-best", "rollback", "2026-11-25", "2026-12-14"),
         ("INK-T2-STOCK", "inkling-best", "rollback", "2026-11-24", "2026-11-25"),
         ("Q38U-T2", "qwen38-best", "fallback", "2026-11-23", "2026-11-24")]
-    # the rollback command is written where the operator will read it, and the rig switch is not claimed
+    # the rollback command is written where the operator will read it, and the rig switch is recorded with
+    # its date and the live peak (2026-12-14: the row's sampled 29,560 MiB missed the load spike)
     assert "scripts/engine.sh use basalt --profile inkling2-mini-sc117" in d["rtx5090"]["previous"][0]["note"]
-    assert "applied on the reference rig: pending" in d["rtx5090"]["note"]
+    assert "applied on the reference rig 2026-12-14 21:10 PST" in d["rtx5090"]["note"] and "pending" not in d["rtx5090"]["note"]
+    assert "29,616 MiB" in d["rtx5090"]["note"]
     # the default's row is the Mix-33G file the shipped serve script loads
     w = v5_board.load_weights()[next(r for r in bd["runs"] if r["id"] == "Q4-T2-H11")["weights_id"]]
     serve = open(os.path.join(REPO, "scripts", "serve-qwen4-35b-a3b-abl-mix33g.sh")).read()

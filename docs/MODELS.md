@@ -30,22 +30,30 @@ context of the other abliterated Qwen4 GGUF measured (290 against 201 tok/s,
 262,144 against 131,072), and "its general strengths are clear"; it is
 abliterated, as the uncensored-preferred policy asks. **What it costs:**
 about a third slower per token than Inkling (290 tok/s against about 420 to
-460 at one stream), and a measured card peak of **29,560 MiB against the
-rule for this card, never past 30 of 32 GB**: about 440 MiB of margin. A
-soak under the guard was proposed and Max waived it; nothing else may hold
-the card while this model serves. **Not exactly that row's launch:** the
+460 at one stream), and a card peak of **29,616 MiB live (a 256,033-token
+prompt through the stack, `-ub 128`) against the rule for this card, never
+past 30 of 32 GB**: 384 MiB of margin. The eval arm read 29,560 MiB, which
+missed the load spike: at llama-server's default micro-batch the launch
+reached 30,038 MiB while loading and a guard stopped it, so the script
+ships `-ub 128`. A soak under the guard was proposed and Max waived it;
+nothing else may hold the card while this model serves. **Not exactly that row's launch:** the
 row ran a bare `llama-server` command, and the serve script adds what
 `serve.sh` adds to every launch (`--kv-unified`, `--metrics`, a host-RAM
 prompt cache, its own host, port and key handling); the script's header
-lists each difference, and its card peak is to be read at the switch. The
+lists each difference, and its card peak was read at the switch (above). The
 SC117 Strata pack of the same model on the Strata engine read lower
 (`Q4ST-T2-H11`, 47 raw) and is not the default
 ([report](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md)). The model's own
 section is [below](#qwen4-35b-a3b-abliterated-orcarouter-mix-33g-the-rtx-5090-default-since-2026-12-14);
 how to switch and roll back: [below](#switching-the-rtx-5090-to-its-default-and-back);
 a fresh install: [INSTALL.md](INSTALL.md#rtx-5090-the-default-model-qwen4-35b-a3b-abliterated-mix-33g-on-llamacpp).
-**Applied on the reference rig: pending** (an eval arm holds the GPU; the
-rig still serves the previous default; [TODO.md](TODO.md)).
+**Applied on the reference rig** 2026-12-14 21:10 PST: llama.cpp v1.1.1
+(`1579b025`) at 262,144 context through `serve-qwen4-35b-a3b-abl-mix33g.sh`
+with `-ub 128` (PR #434), `AGENT_PROFILE=qwen4-best`, the live checkout
+fast-forwarded from `ec80cb63` to `5d75f231`; conformance PASS, healthcheck
+all 10 services healthy. Live, one 256,033-token prompt: peak 29,616 MiB,
+prompt 4,354 tok/s, decode 173 tok/s; a short prompt decoded at 309 tok/s
+([DECISIONS-2026-12-14, Applied](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
 
 **The RTX 5090's rollback and speed profile is Inkling 2 Mini with SC117's
 abliteration, on Basalt**, its default from 2026-11-25 to 2026-12-14 (Max's decision,
@@ -213,8 +221,9 @@ offline: [INSTALL.md](INSTALL.md#rtx-5090-the-default-model-qwen4-35b-a3b-ablite
 and `scripts/verify-weights.sh --file Qwen4-35B-A3B-abliterated-Mix-33G.gguf`
 (sha256, ~1 min per 20 GB); llama.cpp built at the repo's pin
 (`scripts/engine.sh status`: v1.1.1, `1579b025`); nothing else may hold the
-GPU (an eval arm, a bench, ComfyUI): the launch peaks about 440 MiB under
-the 30 GB rule.
+GPU (an eval arm, a bench, ComfyUI): the live launch peaks at 29,616 MiB
+with a 256K prompt, 384 MiB under the 30 GB rule, with the desktop session
+holding about 900 MiB of it.
 
 **Switch to Qwen4-35B-A3B abliterated Mix-33G (llama.cpp), the default:**
 
@@ -247,9 +256,9 @@ reports `n_ctx_slot = 262144`); `GET /v1/models` lists
 `reasoning_content` and a tool call returns; through beast-gate the same;
 the dashboard's slot card shows one slot; **and the card:**
 `nvidia-smi --query-gpu=memory.used --format=csv` after a long reply and
-after a long prompt must stay under 30,000 MiB (measured on the eval
-launch: 29,560). Record the peak; this script's own launch has not been
-measured yet ([TODO.md](TODO.md)).
+after a long prompt must stay under 30,000 MiB (this script's launch,
+measured at the switch on 2026-12-14 with a 256,033-token prompt: 29,616;
+the eval arm read 29,560 and missed the load spike). Record the peak.
 
 The 2026-11-25 restart bug (the restart inside `engine.sh use` relaunched
 the OLD engine from inherited environment) is fixed in `lib/conf.sh` and
@@ -329,7 +338,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
 
 | Model | Quant | Context | Card peak (32 GB card) | Decode (1 stream) | Script |
 |---|---|---|---|---|---|
-| Qwen4-35B-A3B abliterated (OrcaRouter) | Mix-33G, MTP draft 2 | **262,144** | **29,560 MiB** measured over a v5 arm (about 440 MiB under the 30 GB rule) | **290 tok/s** | `serve-qwen4-35b-a3b-abl-mix33g.sh` |
+| Qwen4-35B-A3B abliterated (OrcaRouter) | Mix-33G, MTP draft 2 | **262,144** | **29,616 MiB** live with a 256K prompt and `-ub 128` (384 MiB under the 30 GB rule; 29,560 sampled over the v5 arm) | **290 tok/s** (bake-off; 173 to 186 at a 256K context, 309 on a short prompt, live) | `serve-qwen4-35b-a3b-abl-mix33g.sh` |
 
 - **Weights.** `orcarouter/Qwen4-35B-A3B-abliterated-GGUF` @ `b2a21ecd`,
   one file, `Qwen4-35B-A3B-abliterated-Mix-33G.gguf`, 33,102,024,960 bytes,
@@ -365,7 +374,10 @@ earlier build: `scripts/engine.sh rollback basalt`.
   [V5_QWEN4_RTX5090-2026-12-06.md](reports/V5_QWEN4_RTX5090-2026-12-06.md),
   [V5_QWEN4_STRATA_RTX5090-2026-12-14.md](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md).
 - **The card.** 29,560 MiB at the peak of `Q4-T2-H11` and 29,562 on
-  `Q4-T2-S1`, against a limit of 30,000 MiB. Not soaked (waived,
+  `Q4-T2-S1`, against a limit of 30,000 MiB; those samples missed the load
+  spike. At the switch (2026-12-14) the default micro-batch reached 30,038
+  MiB while loading and was stopped; with `-ub 128` the live launch peaked
+  at 29,616 MiB with a 256,033-token prompt. Not soaked (waived,
   [DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
   Do not raise `-c`, the draft length or `-np`, and do not run anything
   else on the card, without measuring the peak first.

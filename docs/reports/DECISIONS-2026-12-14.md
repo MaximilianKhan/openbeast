@@ -34,6 +34,9 @@ carries it change what `main` ships. The rig itself still serves Inkling 2
 Mini SC117 on Basalt: an eval arm holds the GPU. The switch, its date and
 the card peak measured at it are an open item in [TODO.md](../TODO.md).
 
+**Applied on the reference rig: 2026-12-14 21:10 PST** (see "Applied" at the
+end of this entry).
+
 **Reason.** Max's reasons for this build, given while the bake-off rows came
 in, against SC117's UD-Q5_K_XL GGUF of the same model: it runs faster (290
 against 201 tok/s), it serves twice the context (262,144 against 131,072),
@@ -154,3 +157,28 @@ The stock pack is `scripts/engine.sh use basalt --profile inkling2-mini-stock`;
 Qwen3.8 is `scripts/engine.sh use llama --serve-script serve-qwen38-27b-uncensored-mtp-q5.sh`
 with `AGENT_PROFILE=qwen38-best`
 ([MODELS.md](../MODELS.md#switching-the-rtx-5090-to-its-default-and-back)).
+
+**Applied (2026-12-14 21:10 PST).** The reference rig serves Qwen4-35B-A3B
+abliterated Mix-33G on llama.cpp v1.1.1 (1579b025) at 262,144 context
+through `scripts/serve-qwen4-35b-a3b-abl-mix33g.sh` with `-ub 128` (PR #434),
+`AGENT_PROFILE=qwen4-best`. The live checkout was fast-forwarded from
+ec80cb63 to 5d75f231. Conformance: PASS. Healthcheck: all 10 services
+healthy.
+
+What happened first. Started at llama-server's default micro-batch, the
+launch reached 30,038 MiB while loading, past the 30,000 MiB rule for this
+card, and a guard stopped it. The bake-off's own bare command did the same,
+and the desktop session holds about 900 MiB of the card. Measured under the
+guard at 262,144 context with one 256,033-token prompt:
+
+| Micro-batch | Peak | Prompt | Decode |
+|---|---|---|---|
+| `-ub 256` | 29,784 MiB | 5,702 tok/s | 175 to 186 tok/s |
+| `-ub 128` | 29,604 MiB | 4,353 tok/s | 175 to 186 tok/s |
+
+`-ub 128` shipped for the wider margin. Live after the switch, the same
+prompt through the stack: peak 29,616 MiB (384 MiB under the 30,000 MiB
+limit), prompt 4,354 tok/s, decode 173 tok/s; a short prompt decoded at 309
+tok/s. So the 29,560 MiB read as the peak during the arm, and the "about 440
+MiB of margin" above, understated the load spike: the margin of the live
+launch is 384 MiB, and it holds only with nothing else on the card.
