@@ -102,6 +102,15 @@ cgroup):
   subnets, the tool server (`:3001`), the engine (`:8000`), the TCPStore and
   NCCL ports, the stack ports, DNS and the internet are all out of reach.
   `beast-den-svc` may send nothing. Reloading is idempotent.
+  **`--ntfy-port` is a hole, not a convenience:** a loopback ntfy server
+  normally takes publishes without auth, so any program in the den could
+  post to the den's own topic (`DEN_NOTIFY_TOPIC`) a push that looks like a
+  genuine `den <role> <tid> blocked`, with a `Click`/`Actions` link it
+  chooses: phishing out of the fence. The installer warns when it is given.
+  Use it only with ntfy access control (`auth-default-access: deny-all`)
+  and a token for `beast-den-run` that may publish to a separate topic and
+  nothing else. The den's own pushes never need it: beast-chat sends them
+  as the operator.
 - **`SocketBindDeny=any`** (no port bind; `--bind-allow tcp:49152-65535`
   if the owner wants dev servers), **`IPAddressDeny=any`** with
   **`IPAddressAllow=localhost`** (a second, cgroup-level address fence).

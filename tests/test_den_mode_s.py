@@ -229,6 +229,15 @@ def test_nft_fences_the_run_account_to_the_gate_port():
     assert "accept" not in svc_chain and "reject" in svc_chain
 
 
+def test_ntfy_port_warns_that_it_allows_forged_pushes():
+    # Review 2026-12-15: a loopback ntfy has no auth; the den can forge pushes.
+    r = setup("--print", "nft", "--operator", "alice", "--gate-port", "8443",
+              "--ntfy-port", "2586")
+    assert r.returncode == 0 and "forge" in r.stderr and "DEN_NOTIFY_TOPIC" in r.stderr
+    r = setup("--print", "nft", "--operator", "alice", "--gate-port", "8443")
+    assert "forge" not in r.stderr
+
+
 def test_nft_ntfy_port_is_the_only_extra():
     body = _nft("--gate-port", "8443", "--ntfy-port", "2586")
     accepts = [l.strip() for l in body.splitlines()

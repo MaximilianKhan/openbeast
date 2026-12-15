@@ -41,7 +41,9 @@
 #                     (the unit hides /home)
 #   --opencode PATH   also copy this OpenCode binary into the install
 #   --gate-port N     the loopback gate port beast-den-run may reach (8090)
-#   --ntfy-port N     also allow 127.0.0.1:N (the ntfy extension), default none
+#   --ntfy-port N     also allow 127.0.0.1:N (the ntfy extension), default none.
+#                     A program in the den can then forge den pushes (see the
+#                     warning it prints); only with ntfy access control
 #   --mem-max GIB     the unit's MemoryMax (default: DEN_MEM_MAX, else none)
 #   --bind-allow SPEC SocketBindAllow= for the unit (default: none, bind denied)
 #   --run             do it (needs root and Linux). Without it: a dry run
@@ -139,6 +141,14 @@ _name_ok "$RUN_USER" || die "bad account name: $RUN_USER"
 [[ -n "$STAGE" || "$SVC_USER" != "$RUN_USER" ]] || die "the two accounts must differ"
 _port_ok "$GATE_PORT" || die "--gate-port must be a port number"
 [[ -z "$NTFY_PORT" ]] || _port_ok "$NTFY_PORT" || die "--ntfy-port must be a port number"
+if [[ -n "$NTFY_PORT" ]]; then
+  # A loopback ntfy has no auth: whatever the den runs can publish to any
+  # topic, the den's own included, with a Click/Actions link it chooses.
+  echo "WARNING: --ntfy-port $NTFY_PORT lets every program in the den publish to the loopback" >&2
+  echo "         ntfy server: it can forge 'den ... blocked' pushes with its own links. Use it" >&2
+  echo "         only with ntfy access control that gives $RUN_USER a separate, publish-only" >&2
+  echo "         topic (never DEN_NOTIFY_TOPIC). docs/BEAST_DEN_MODE_S.md §3." >&2
+fi
 if [[ -z "$MEM_MAX" && -z "$STAGE" ]]; then
   MEM_MAX="$(sed -n 's/^[[:space:]]*DEN_MEM_MAX[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' \
              "$REPO_DIR/openbeast.conf" 2>/dev/null | tail -n 1)"
