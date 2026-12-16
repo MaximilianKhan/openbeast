@@ -1,8 +1,9 @@
 {
-  "description": "The exact weights, engine and serving setup behind every v5 board run (evals/v5_board.py validates it and renders the 'Weights used' block of docs/RESULTS.md). A board run names its entry with \"weights_id\" in board.json. A row on the board is a model AND its exact weights, engine and harness: a different quantization (another bpw, another variant, another pack) is a NEW entry here and a different board row, never an edit of an existing entry. Fields: repo + revision are a Hugging Face repo id and its full commit SHA when the weights are on the Hub (revision_kind \"hub\"); a pack that is not on the Hub has repo null, its local id in local_id and OpenBeast's local content id in revision (revision_kind \"local\"). A single file pinned by its sha256 is revision_kind \"file-sha256\": with its Hub repo (and the commit it was checked at, in revision) when it is on the Hub, or with repo null and derived_from (the source it was built from) when it was converted or built locally. \"unverified\" means we could not prove the value from a record; never guess one. Entries with no board run yet (runs: none) are recorded for when they get one.",
+  "description": "The exact weights, engine and serving setup behind every v5 board run (evals/v5_board.py validates it and renders the 'Weights used' block of docs/RESULTS.md). A board run names its entry with \"weights_id\" in board.json. A row on the board is a model AND its exact weights, engine and harness: a different quantization (another bpw, another variant, another pack) is a NEW entry here and a different board row, never an edit of an existing entry. Fields: repo + revision are a Hugging Face repo id and its full commit SHA when the weights are on the Hub (revision_kind \"hub\"); a pack that is not on the Hub has repo null, its local id in local_id and OpenBeast's local content id in revision (revision_kind \"local\"). A single file pinned by its sha256 is revision_kind \"file-sha256\": with its Hub repo (and the commit it was checked at, in revision) when it is on the Hub, or with repo null and derived_from (the source it was built from) when it was converted or built locally. \"unverified\" means we could not prove the value from a record; never guess one. Entries with no board run yet (runs: none) are recorded for when they get one. Optional \"display\": the name the rendered tables print for the model (a display label only; \"model\" stays the grouping key), used where one model key needs its exact variant and bpw named, e.g. the DeepSeek-V4.1-Flash packs.",
   "weights": {
     "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2": {
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
+      "display": "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)",
       "label": "EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock",
       "repo": null,
       "local_id": "Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw-v2",
@@ -345,6 +346,34 @@
       "sampling": "server defaults; thinking on at the template's default level (the request names no reasoning effort); the runner's 8,192-token turn cap leaves 6,144 thinking tokens (the engine's answer room, on by default); the engine keeps a conversation cache in system RAM (31,232 MiB here)",
       "hosts": "1× RTX 5090",
       "evidence": "the rig: 19 files, 97.29 GB, each verified against the Hub's hash by scripts/weights-download.sh on 2026-12-13 (revision 2ca7518b); the three served files match the repo's SHA256SUMS.txt. Measured before the arm (results/bench-*.json): Balanced at one stream 303 tok/s decode and about 8,900 tok/s prompt read, 27.1 GB at 131,072 context and 27.4 GB at 262,144; four streams 482 tok/s in total (125 each) at 28.1 GB; two streams 319 tok/s in total. Q4ST-T2-H11: the queue's gate passed at 27,533 MiB (limit 30,000), the card peaked at 29,357 MiB during the arm, the serve log has 0 out-of-memory lines and 0 tool-call parse errors, and 2,349 replies"
+    },
+    "dsv41f-1214-mia-exl3-v3-2.9bpw": {
+      "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
+      "display": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
+      "label": "EXL3 v3 2.9 bpw · Mia · stock",
+      "repo": "Mia-AiLab/DeepSeek-V4.1-Flash-1214-EXL3-v3-2.9bpw",
+      "revision": "d6b31baf100cc5952ca854a1111f7bbf0bf7545f",
+      "revision_kind": "hub",
+      "base_model": {
+        "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522"
+      },
+      "format": "EXL3",
+      "bpw": 2.92,
+      "quant_detail": "exllamav3 1.7.1, codebook mul1, head 6 bits, MTP 4 bits, out_scales auto (quantization_config.json); 42 safetensors files, 199 GB on disk; Engram tables from the base model's shards 47 and 48 @ 1589ebaa",
+      "variant": "Mia EXL3 v3",
+      "abliterated": false,
+      "engine": "TensorFold (upstream), Mia's two-Spark DeepSeek-V4.1-Flash-1214 recipe",
+      "engine_version": "ashhart/TensorFold @ 83b5b7f186570f74066f31454b43f499d54a8628 + the recipe's 74 patches (zig/patches-upstream 0001 to 0074), Zig 0.17.0, base image nvcr.io/nvidia/pytorch:26.07-py3 (recipe scripts/config.sh at 209f390, not overridden in scripts/local.sh; verified 2026-12-15 read-only: the recipe's image_hash() over those patches, its Dockerfile and these pins gives c2340e605303, the served image tag)",
+      "image": "tensorfold-dsv41:dsv41-mul1-tp2-c2340e605303 (local image id sha256:a9e49145d70c5519298e1bbfb4ab7cfa5e1cff35d11adee98c9c8d4f7af28648, built 2026-12-15 02:46 PST; no registry digest)",
+      "recipe": "MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ 209f390852dc6b828767535744856bc5873f0e8c, scripts/local.sh POOL_TOKENS 786432; TensorFold session (prefix) caching OFF: the container log of the 04:45:54 start reads 'sessions: off with 4 live slots (TF_DSV41_SESSION_SLOTS=1 opens them over every slot ...)' and 'slots: 4 live, ... sessions off' (Mia's later recipe commit 1c2f611 changes this; not in 209f390)",
+      "drafter": "DSpark (start log: 'drafts: DSpark + copies')",
+      "kv_dtype": "fp8_bf16 (FP8 MLA KV, 1,790 B/token) as the recipe README at 209f390 documents; the engine's start log does not name it and the recipe has no switch for it",
+      "context": 524288,
+      "streams": 4,
+      "sampling": "temperature 1.0, top_p 0.95, top_k 20 (start log); thinking on, effort high",
+      "hosts": "2× DGX Spark (GB10), TP2, one rank per Spark",
+      "evidence": "spark-1 journal (user unit beast-recipe-dsv41-1214), read 2026-12-15: one start in the run's window, 04:45:45 PST, 'Ready: tensorfold-dsv41:dsv41-mul1-tp2-c2340e605303, DeepSeek-V4.1-Flash-1214-EXL3-v3-2.9bpw', '4 slots · 524288 ctx / 786432 pool · EXL3 mul1', serving 'DeepSeek-V4.1-Flash-1214' with 'drafts: DSpark + copies' and sampling temperature 1.0, top_p 0.95, top_k 20; no other start or stop to 10:53. Pack revision: .openbeast-weights.json (scripts/weights-download.sh) on both Sparks reads d6b31baf; base model 1589ebaa. Recipe clone HEAD 209f3908; its scripts/local.sh last written 2026-12-15 03:28:15 (the pool change). Image id from docker image inspect on spark-1; both Sparks ran container dsv41-1214-mul1-tf on that tag."
     }
   }
 }

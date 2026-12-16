@@ -94,8 +94,8 @@ other rig GPU, and the last rollback path of the 5090 (changed 2026-08-19 from H
 speed *and* headroom — see the Qwen3.8-27B-Uncensored section below); the dense
 **Qwen3.6-27B Q5_K_XL** tops the v4 capability board (the rig lineup), and the **35B-A3B MoE**
 variants trade a little accuracy for 30–50% more speed per token. The DGX
-Spark pair serves its own models (below); its default, DeepSeek-V4.1-Flash
-(Mia EXL3), leads the v5 board.
+Spark pair serves its own models (below); its default, DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), leads the v5 board.
 
 **Qwen3.8's v5 result (2026-11-23; the 5090 default until 2026-11-24):** 51/71 scored (54 raw), SCORE
 75.0 (52/71, 75.6 until the integrity rescan of 2026-11-25 excluded two more units, one a pass), under campaign arm Q_T2 (T2's switches at one stream: thinking on,
@@ -173,7 +173,7 @@ units, so every gap here is within noise. The wrap-up kept Qwen3.8 as the
 default pending an improved arm (stock + Basalt PR #632) and a seed repeat
 (DECISIONS-2026-11-24 §6); **Max overrode that rule the same day and made
 the stock Inkling the default** (§10 there: level with Qwen3.8, about 3×
-faster, no unit lost). The third arm, I_UP8k (DeepSeek's UP_8k setup on
+faster, no unit lost). The third arm, I_UP8k (the UP_8k setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on
 the Derisked pack, harness10), passed 49/71, level with I_T2 (3 units each
 way), and its forced-act turns kept thinking on Basalt (`enable_thinking=false`
 is only a reasoning-effort hint there, with no thinking budget), so T2's
@@ -429,22 +429,27 @@ touching the server. This is the designed-for hook for future always-on
 long-horizon jobs.
 
 **DGX Spark pair (spark-hydra):** the pair does not run these serve scripts.
-It serves **DeepSeek-V4.1-Flash (Mia EXL3)** by default (served id
+It serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default (served id
 `DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, eight streams
 (`PARALLEL=8` since the 2026-11-23 [tuning session](reports/DEEPSEEK_TUNING-2026-11-23.md); four before),
 524,288-token context of the model's 1,048,576 window, thinking on); its pack
 folder and cache id end in `-v2`. **GLM-5.3-Flash** (`GLM-5.3-Flash-EXL3`) is
-the staged alternative; its best v5 row is DeepSeek's T2 setup on harness11
-(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3, single seed, 5
+the staged alternative; its best v5 row is the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on harness11
+(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 since 2026-12-15), single seed, 5
 units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
-units behind DeepSeek's UP on the same harness;
-[report](reports/V5_GLM_UP-2026-11-23.md)). One model serves at a time, and the only supported
+units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
+[report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
+different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
+two-Spark 1214 recipe), has one board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
+harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
+off (Mia's recipe at 209f390); it is measured, not the default
+([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
-`beastdown`, `beaststatus`). The recommended agent setup for DeepSeek is
+`beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
 `AGENT_PROFILE=deepseek-best` (below). Hy4-flash (NVFP4), Tencent's model in
 atakans' NVFP4 build on vLLM, is staged on the pair (`beasthy4`, never a
 boot default) and measured: 60/71, SCORE 83.4 under arm H_T2 (T2 exactly),
-5 units behind DeepSeek's T2 on the same harness and pair, single seed
+5 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under T2 on the same harness and pair, single seed
 ([report](reports/V5_HY4_FLASH-2026-11-22.md)). The runbook is
 [SPARK_HYDRA.md](SPARK_HYDRA.md); the scores are on the
 [v5 board](RESULTS.md#v5-leaderboard--best-configuration-per-model). For
@@ -859,7 +864,7 @@ by sha256.
 are about 204 GB at 3 bpw. On 128 GB that means 1-bit experts with zero
 headroom, or NVMe spill at an estimated ~11 tok/s. The rig's RAM is final
 (Max, 2026-11-15), so it stays on the DGX Spark pair
-([SPARK_HYDRA.md](SPARK_HYDRA.md)). There, DeepSeek-V4.1-Flash (Mia EXL3)'s
+([SPARK_HYDRA.md](SPARK_HYDRA.md)). There, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
 shipped agent setup is the v5 arm T2 (65/71, board row DS-T2,
 2026-11-19, the board.json default; UP_8k ties it at 65/71 with a lower
 SCORE, 2026-11-21): one line in openbeast.conf, `AGENT_PROFILE=deepseek-best`
