@@ -803,10 +803,12 @@ def score_run(results: dict) -> dict:
         "elapsed_total_seconds": round(elapsed_total, 1),
         "tokens_total": tokens_total,
         # EFF column: pooled tok/s (est.) over all units, tokens_total /
-        # elapsed_total_seconds. The v4 board keeps no per-unit rows, so it has
-        # no per-question distribution (SD N/A); v5's mean ± SD per solved
-        # question is evals/v5_board.py's efficiency_stats.
-        "efficiency_tps_pooled": round(tokens_total / elapsed_total, 1) if elapsed_total else None,
+        # elapsed_total_seconds, v4 entries only. The v4 board keeps no per-unit
+        # rows, so it has no per-question distribution (SD N/A); v5's mean ± SD
+        # per solved question is evals/v5_board.py's efficiency_stats; v3.5 and
+        # older rows are skipped (—).
+        "efficiency_tps_pooled": (round(tokens_total / elapsed_total, 1)
+                                  if elapsed_total and sv == POOLED_EFFICIENCY_SUITE else None),
         "tokens_prompt": tokens_prompt,
         "tokens_completion": tokens_completion,
         # T/O column: units whose agent was killed (see killed_units).
@@ -928,12 +930,20 @@ def _fmt_tokens(n: int) -> str:
     return f"{n/1_000_000:.1f}M"
 
 
+# The one suite whose leaderboard entries carry the pooled tok/s (est.).
+POOLED_EFFICIENCY_SUITE = "v4"
+
+
 def efficiency_tps_pooled(e: dict) -> float | None:
     """Pooled tok/s (est.) of a leaderboard entry: tokens_total / elapsed_total_seconds,
     over all units, pass or fail. Computed from the stored fields, so entries
     scored before the key existed get it too. One run-level number with no
     per-question spread (SD N/A: the v4 per-unit rows are not kept); it is not
-    v5's per-solved-question mean ± SD (evals/v5_board.py efficiency_stats)."""
+    v5's per-solved-question mean ± SD (evals/v5_board.py efficiency_stats).
+    v4 entries only: v3.5 and older rows (and v5, which has the per-question
+    distribution) return None, shown as —."""
+    if str(e.get("suite_version")) != POOLED_EFFICIENCY_SUITE:
+        return None
     v = e.get("efficiency_tps_pooled")
     if isinstance(v, (int, float)):
         return float(v)
@@ -1033,7 +1043,7 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
     lines.append("SCORE = capability = 0.75*SOLVE + 0.25*LANG (ranking key).  "
                  "SPD = sustained decode tok/s (server-measured; ~ = isolated-benchmark estimate, "
                  "pre-2026-07-08 runs had no decode log).  TOKENS = total prompt+completion.  WALL = total run time.")
-    lines.append("EFF = pooled tok/s (est.) = TOKENS / the summed per-unit seconds, over all units; "
+    lines.append("EFF = pooled tok/s (est.), v4 rows only (— on v3.5 and older) = TOKENS / the summed per-unit seconds, over all units; "
                  "SD N/A (per-unit rows not kept), so no per-question spread, and not comparable to "
                  "v5's per-solved-question mean ± SD (evals/v5_board.py).")
     lines.append("T/O = units whose agent was killed at the wall timeout or by a signal: pass/fail still "

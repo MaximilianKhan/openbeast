@@ -401,6 +401,10 @@ def test_pooled_efficiency_of_a_v4_entry():
     assert scoring.efficiency_tps_pooled(legacy) == 300.0
     assert scoring.efficiency_tps_pooled({"tokens_total": 0, "elapsed_total_seconds": 5}) is None
     assert scoring.efficiency_tps_pooled({"tokens_total": 10}) is None
+    # v4 only: a v3.5 (or v5) entry with the same fields gets no pooled figure
+    for sv in ("v3.5", "v5"):
+        assert scoring.efficiency_tps_pooled({**legacy, "suite_version": sv}) is None
+        assert score_run({**res, "suite_version": sv})["efficiency_tps_pooled"] is None
     board = scoring.format_leaderboard([legacy])
     head = board.splitlines()[0].split()
     assert head[head.index("TOKENS") + 1] == "EFF" and head[-1] == "T/O"
@@ -418,6 +422,10 @@ def test_committed_v4_pooled_efficiency():
         data = _json.load(f)
     entries = data if isinstance(data, list) else data.get("entries", data)
     got = {e["model"]: scoring._eff(e) for e in entries if e.get("suite_version") == "v4"}
+    # v3.5 rows are skipped (spec: v4 only), whatever the stored fields hold
+    assert {e["model"]: scoring._eff(e) for e in entries if e.get("suite_version") == "v3.5"} == {
+        "Qwen 27B Uncensored Q5_K_P": "—", "Gemma 4 31B-it Q5_K_XL": "—",
+        "Qwen 35B-A3B Uncensored Q4_K_M": "—"}
     assert got == {"Qwen 27B Q5_K_XL": "473", "Qwen3.8 27B Q5_K_XL": "215",
                    "Qwen3.8 27B Uncensored Q5_K_M": "250", "Qwen 27B MTP Q5_K_XL": "968",
                    "Qwen 35B-A3B MTP MoE Q4_K_M": "1,340", "Qwopus 27B v2 MTP Q5_K_M": "929",
