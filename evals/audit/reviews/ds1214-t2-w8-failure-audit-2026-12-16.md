@@ -74,8 +74,8 @@ each family ran one after another on their shared fixture root.
 ## Systemic notes (harness hypotheses, not adopted)
 
 - All three fails ran out of turns, none reached the wall: with four times
-  the wall the turn limit binds, as on DS-T2-H11-W8 (4 of its 6 fails ran
-  out of turns). 7 units ran out of turns here and 4 passed with a passing
+  the wall the turn limit binds, as on DS-T2-H11-W8, where the
+  turn limit ended 4 of 6 fails. 7 units ran out of turns here and 4 passed with a passing
   file on disk.
 - Two of the three (163_e, 183) ended on a late speed edit that broke a
   version the model had already verified; in both it saw the break. A
