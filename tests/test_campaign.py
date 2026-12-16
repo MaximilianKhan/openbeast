@@ -1293,6 +1293,86 @@ def test_looser_arms_change_one_restriction_against_their_base():
     assert not C.validate_campaign(camp)
 
 
+# --- Qwen4 wave 2 (2026-12-16, docs/reports/QWEN4_WAVE2-2026-12-16.md) ----------------------------------------
+
+Q4J_ONE = {  # arm -> the env switches it changes against Q4_T2_j4 (args checked separately)
+    "Q4J_fa": {"OPENBEAST_AGENT_ACT_NUDGE": "0", "OPENBEAST_AGENT_FORCE_ACT": "1", "OPENBEAST_AGENT_FORCE_ACT_AFTER": "2"},
+    "Q4J_al": {"OPENBEAST_AGENT_ALGO_LINES": "1"},
+    "Q4J_rb": {"OPENBEAST_AGENT_MAX_TOKENS": "16384"},
+    "Q4J_t10": {}, "Q4J_rex": {}, "Q4J_noth": {},   # serving-side or args-only changes
+}
+
+
+def _env_diff(a, b):
+    return {k: a["env"].get(k) for k in set(a["env"]) | set(b["env"]) if a["env"].get(k) != b["env"].get(k)}
+
+
+def test_q4_j4_is_q4_t2_at_four_units_and_nothing_else():
+    camp = C.load_campaign(TF)
+    a, b = C.resolve_arm(camp, "Q4_T2_j4"), C.resolve_arm(camp, "Q4_T2")
+    assert (a["jobs"], a["slots"], b["jobs"], b["slots"]) == (4, 4, 1, 1)
+    assert a["args"] == b["args"] and a["env"] == b["env"]
+    spec = C.arm_spec(camp, "Q4_T2_j4")
+    assert spec["served_model"] == "qwen4-35b-a3b-abliterated-mix-33g" and spec["optional"] is True
+    assert "-np 4" in spec["note"] and "30,000 MiB" in spec["note"] and "contention_scale" in spec["note"]
+    assert "Q4_T2_j4" not in C.run_order(camp) and not C.validate_campaign(camp)
+
+
+def test_wave2_arms_change_one_thing_against_q4_t2_j4():
+    camp = C.load_campaign(TF)
+    ctl = C.resolve_arm(camp, "Q4_T2_j4")
+    for arm, env in Q4J_ONE.items():
+        a = C.resolve_arm(camp, arm)
+        assert _env_diff(a, ctl) == env, arm
+        assert (a["jobs"], a["slots"]) == (4, 4) and a["wall_scale"] == ctl["wall_scale"] == 2.0, arm
+        spec = C.arm_spec(camp, arm)
+        assert spec["base"] == "Q4_T2_j4" and spec["optional"] is True and arm not in C.run_order(camp), arm
+        assert spec["served_model"] == "qwen4-35b-a3b-abliterated-mix-33g", arm
+        assert "QWEN4_WAVE2-2026-12-16" in spec["note"], arm
+    for arm in ("Q4J_t10", "Q4J_rex", "Q4J_fa", "Q4J_al"):        # no run_eval flag moves
+        assert C.resolve_arm(camp, arm)["args"] == ctl["args"], arm
+    rb = C.resolve_arm(camp, "Q4J_rb")
+    assert C.arg_value(rb["args"], "--reasoning-budget") == "16384"          # the cap is declared as the budget
+    assert "--reasoning-budget 8192" in C.arm_spec(camp, "Q4J_rb")["note"]    # the server's thinking budget
+    noth = C.resolve_arm(camp, "Q4J_noth")
+    assert noth["thinking"] == "off" and C.arg_value(noth["args"], "--reasoning-budget") == "0"
+    assert "proxy" in C.arm_spec(camp, "Q4J_t10")["note"] and "temperature 0.6" in C.arm_spec(camp, "Q4J_t10")["note"]
+    assert "xhigh" in C.arm_spec(camp, "Q4J_rex")["note"]
+    assert not C.validate_campaign(camp)
+
+
+def test_wave2_combo_and_repeat_draws():
+    camp = C.load_campaign(TF)
+    combo, ctl = C.resolve_arm(camp, "Q4J_combo"), C.resolve_arm(camp, "Q4_T2_j4")
+    want = {**Q4J_ONE["Q4J_fa"], **Q4J_ONE["Q4J_al"], **Q4J_ONE["Q4J_rb"]}
+    assert _env_diff(combo, ctl) == want
+    for arm in ("Q4J_fa", "Q4J_t10", "Q4J_rb", "Q4J_al", "Q4J_rex", "Q4J_combo", "Q4_T2_j4"):
+        s1, base = C.resolve_arm(camp, arm + "_s1"), C.resolve_arm(camp, arm)
+        assert C.arg_value(s1["args"], "--seed") == "1" and C.arg_value(base["args"], "--seed") is None, arm
+        assert [x for x in s1["args"] if x not in ("--seed", "1")] == base["args"] and s1["env"] == base["env"], arm
+        spec = C.arm_spec(camp, arm + "_s1")
+        assert spec["noise_of"] == arm and spec["optional"] is True and arm + "_s1" not in C.run_order(camp), arm
+    assert not C.validate_campaign(camp)
+
+
+def test_inkling_port_arms_are_conditional_and_one_step_from_their_control():
+    camp = C.load_campaign(TF)
+    ctl = C.resolve_arm(camp, "I_T2_sc117_c")
+    assert ctl == C.resolve_arm(camp, "I_T2_sc117")                       # the same switches, today's build
+    port = {"I_sc117_t10": {}, "I_sc117_al": {"OPENBEAST_AGENT_ALGO_LINES": "1"},
+            "I_sc117_ar": {"OPENBEAST_AGENT_MAX_TOKENS": "16384"}}
+    for arm, env in port.items():
+        a = C.resolve_arm(camp, arm)
+        assert _env_diff(a, ctl) == env and (a["jobs"], a["slots"]) == (1, 1), arm
+    assert C.arg_value(C.resolve_arm(camp, "I_sc117_ar")["args"], "--reasoning-budget") == "16384"
+    for arm in ("I_T2_sc117_c", *port):
+        spec = C.arm_spec(camp, arm)
+        assert spec["note"].startswith("CONDITIONAL") and spec["optional"] is True and arm not in C.run_order(camp), arm
+        assert spec["served_model"] == "inkling-2-mini" and C.served_model_mismatch(camp, [arm], "qwen4-35b-a3b-abliterated-mix-33g"), arm
+    assert "--answer-room 8192" in C.arm_spec(camp, "I_sc117_ar")["note"]
+    assert not C.validate_campaign(camp)
+
+
 # --- 13b3. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
 
 Q4_FOLLOW = ("Q4_T2_s1", "Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2")
