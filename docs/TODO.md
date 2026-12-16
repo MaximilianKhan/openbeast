@@ -5,10 +5,16 @@
 Row DS1214-T2-H11 (62/71, SCORE 92.3) is on the board; the 9 fails passed
 an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 
-- [ ] **T2_w8 of the 1214 pack** (caching off, 209f390) was running on the
-  pair when the row was added (50/71 at 20:30 PST). When it ends: integrity
-  scan, failure audit, overflow audit, then add it as `DS1214-T2-H11-W8`
-  with `--budget-of DS1214-T2-H11` (listed, never ranked).
+- [x] **T2_w8 of the 1214 pack** (caching off, 209f390): stopped by the
+  coordinator on 2026-12-15 at 23:39 PST at 70 of 71 units, when the
+  caching-on rerun was queued. Added 2026-12-16 as **DS1214-T2-H11-W8,
+  67/71 PARTIAL** (`budget_of` DS1214-T2-H11; listed, never ranked): the
+  in-flight `168_linearizability_kv_f` has no row and counts as lost, a
+  fail. 6 gained and 1 lost against its base, 5 of the gains past the base
+  wall. Integrity scan clean after review, 3 of 3 fails TRUE_FAIL with a
+  skeptic pass, overflow audit 0 rows
+  (`evals/audit/reviews/ds1214-t2-w8-*`). The caching-on rerun supersedes
+  it at this budget.
 - [ ] **Session caching was off** for DS1214-T2-H11 (and the running
   T2_w8): Mia's recipe at 209f390 leaves `TF_DSV41_SESSION_SLOTS` unset
   (container log: "sessions: off"; Mia's later commit 1c2f611 changes
@@ -16,7 +22,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), which ran
   with it on. Max decided (2026-12-15, 21:50 PST) to rerun the 1214 arms
   from scratch on Mia's recipe at 67f7fe4 with caching on (queue k):
-  add each as its own row; DS1214-T2-H11 stays the caching-off reading.
+  add each as its own row; DS1214-T2-H11 and the partial DS1214-T2-H11-W8
+  stay the caching-off readings.
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 
