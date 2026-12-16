@@ -914,7 +914,7 @@ UP_8k and UPA_8k: 59-65/71) are listed in `docs/RESULTS.md`, and none passed mor
 T2 ([final report](docs/reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)).
 DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) is a different model with its own row: DS1214-T2-H11 (2026-12-15), T2's switches unchanged on harness11,
 62/71, SCORE 92.3, against 61/71 for the same switches on the 1017 pack (DS-T2-H11): 2 units gained and 1 lost, single seed;
-it ran with TensorFold's session (prefix) cache off (Mia's recipe at 209f390), so 8 of its 9 fails ended on the wall of a slower serving setup.
+it ran with TensorFold's session (prefix) cache off (Mia's recipe at 209f390), so 8 of its 9 fails ended on the wall of a slower serving setup; a rerun with caching on (Mia's recipe at 67f7fe4) is in progress and will be its own row.
 Hy4-flash's row is arm H_T2, T2 exactly on the same harness and pair: 60/71, 5 units
 behind DS-T2, single seed; under GLM-C's configuration (arm H_C, the
 ablation) it scored 55/71, so T2's setup helped by 5 on Hy4

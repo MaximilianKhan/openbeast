@@ -120,7 +120,9 @@ Added 2026-12-15 night, after an adversarial review of this audit:
   model, and with 13 units on the wall (5 passed) and 8 of 9 fails ending
   there, the pass count may be held down by it too. The verdicts stand as
   model fails of the configuration as served (the wall is fixed); a rerun
-  with caching on would be a separate row.
+  with caching on would be a separate row: Max decided at 21:50 PST to rerun
+  the 1214 arms from scratch on Mia's recipe at 67f7fe4 with caching on, and
+  each will be its own row; this row stays the caching-off reading.
 - **A download overlapped the arm.** The DeepSeek-V4.1-Flash-1214-DERISKED
   (Mia EXL3 v3, 2.9 bpw, abliterated) download ran on spark-1 07:53 to 08:16
   (MemAvailable down to about 2.9 GiB, stopped by the host guard). Two failed

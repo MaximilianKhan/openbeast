@@ -443,7 +443,8 @@ units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP o
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
 two-Spark 1214 recipe), has one board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
 harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
-off (Mia's recipe at 209f390); it is measured, not the default
+off (Mia's recipe at 209f390; a rerun with caching on, at 67f7fe4, is in progress and will be its own
+row); it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
