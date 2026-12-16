@@ -163,7 +163,10 @@ outside the stack, so no stack restart touches it:
 - Linux: `~/.config/systemd/user/beast-den-opencode.service`, started with
   `systemctl --user start beast-den-opencode.service`;
 - macOS: `~/Library/LaunchAgents/local.openbeast.den-opencode.plist`
-  (`RunAtLoad` false), started with `launchctl bootstrap gui/<uid> <plist>`.
+  (`RunAtLoad` false, `KeepAlive` false), started with `launchctl bootstrap
+  gui/<uid> <plist>`. Until 2026-12-15 it carried `KeepAlive` with
+  `SuccessfulExit` false, which made launchd restart it after any non-zero
+  exit, an OOM or memguard kill included, without the eval-lock check.
 
 `./scripts/den.sh opencode unit` prints it; `--install` writes it (0600) and
 the password file, and **starts nothing**. `den.sh opencode start|stop` then
@@ -175,7 +178,10 @@ as `den <role> opencode <state>` and shown by `GET /api/den/opencode`.
 The Linux unit sits under the den's M4 controls like a den terminal:
 `Slice=beast-den.slice`, `MemoryHigh`/`MemoryMax`/`MemorySwapMax=0` from
 `DEN_MEM_MAX` (render the unit again after changing it),
-`OOMScoreAdjust=1000`, and `Restart=no`, so a memguard or OOM kill is final.
+`OOMScoreAdjust=1000`, and `Restart=no`, so a memguard or OOM kill is final
+(on macOS too: no `KeepAlive`). Every value the unit writes has `%` doubled
+(and `$` on `ExecStart=`), and a value holding a line break is refused, so
+an environment value can never add a setting of its own.
 It has no `[Install]` section: it never starts at boot, only through
 `den.sh opencode start`, which an eval arm's lock refuses. A drain
 (`den-spark.sh drain`, model switches, `beast-spark down`, OS updates) stops

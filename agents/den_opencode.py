@@ -1190,10 +1190,25 @@ def _unit_memory() -> str:
     return "# MemoryMax: set DEN_MEM_MAX (den-spark.sh budget) and render again"
 
 
+def _unit_value(s: str, *, exec_line: bool = False) -> str:
+    """`s` as one systemd value: no line break or NUL (refused: it would end
+    the setting and start another), `%` doubled (a specifier otherwise), and
+    on ExecStart= `$` doubled (a variable otherwise)."""
+    s = str(s)
+    if any(c in s for c in "\n\r\x00"):
+        raise OpenCodeError(f"a unit value may not hold a line break: {s[:40]!r}")
+    s = s.replace("%", "%%")
+    if exec_line:
+        s = s.replace("$", "$$")
+    return s
+
+
 def systemd_unit(argv: list, cwd: str) -> str:
-    def q(s: str) -> str:
+    def q(s: str, exec_line: bool = False) -> str:
+        s = _unit_value(s, exec_line=exec_line)
         return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     envs = "\n".join(f"Environment={q(f'{k}={v}')}" for k, v in sorted(_unit_env().items()))
+    cwd = _unit_value(cwd)
     slice_ = "beast-den.slice"
     return f"""# beast-den M5: OpenCode's service on loopback, behind the den gate.
 # Written by ./scripts/den.sh opencode unit --install (docs/BEAST_DEN_OPENCODE.md).
@@ -1210,7 +1225,7 @@ Type=simple
 Slice={slice_}
 WorkingDirectory={cwd}
 {envs}
-ExecStart={" ".join(q(a) for a in argv)}
+ExecStart={" ".join(q(a, True) for a in argv)}
 Restart=no
 OOMScoreAdjust=1000
 {_unit_memory()}
@@ -1226,7 +1241,10 @@ def launchd_plist(argv: list, cwd: str, log: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- beast-den M5: OpenCode's service on loopback, behind the den gate.
-     Written by ./scripts/den.sh opencode unit --install. -->
+     Written by ./scripts/den.sh opencode unit --install. Never started at
+     load and never restarted (no KeepAlive): after a crash, a memguard or
+     an OOM kill only `den.sh opencode start` starts it again, after the
+     eval lock is checked. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>{LAUNCHD_LABEL}</string>
@@ -1240,7 +1258,7 @@ def launchd_plist(argv: list, cwd: str, log: str) -> str:
 {envs}
   </dict>
   <key>RunAtLoad</key><false/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>KeepAlive</key><false/>
   <key>StandardOutPath</key><string>{escape(log)}</string>
   <key>StandardErrorPath</key><string>{escape(log)}</string>
 </dict>

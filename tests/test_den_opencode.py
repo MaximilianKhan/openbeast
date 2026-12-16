@@ -1162,6 +1162,25 @@ def test_proxy_refuses_location_in_query_and_body(ocworld):
     assert w["pw"] not in audit
 
 
+def test_launchd_plist_never_restarts(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Darwin")
+    monkeypatch.setenv("HOME", str(ocenv["tmp"] / "home"))
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    assert "<key>KeepAlive</key><false/>" in text and "SuccessfulExit" not in text
+    assert "<key>RunAtLoad</key><false/>" in text
+
+
+def test_systemd_values_escape_specifiers_and_refuse_newlines(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Linux")
+    monkeypatch.setenv("LANG", "en_US.UTF-8%n")
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    assert 'Environment="LANG=en_US.UTF-8%%n"' in text
+    assert oc._unit_value("a$b", exec_line=True) == "a$$b"
+    monkeypatch.setenv("TZ", "UTC\nExecStartPre=/bin/sh -c id")
+    with pytest.raises(oc.OpenCodeError, match="line break"):
+        oc.render_unit(str(ocenv["work"]))
+
+
 def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
     rows = oc.doctor_rows()
     assert any(lv == "warn" and "prompt-injected agent" in t for lv, t, _ in rows), rows
