@@ -196,8 +196,16 @@ The allowlist (`agents/den_opencode.py`, `READ_ROUTES` and `WRITE_ROUTES`):
 - **reads:** `api/event` (streamed), `api/info`, `api/location`,
   `api/agent`, `api/command`, `api/model`, `api/project`, `api/skill`,
   `api/worktree`, `api/vcs/...`, `api/permission/request`, `api/form`,
-  `api/session`, `api/session/<id>[/context|diff|form|inbox|message|permission[/<id>]]`,
-  `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`;
+  `api/session`, `api/session/<id>[/context|diff|form|inbox|message|permission[/<id>]]`;
+- **file reads, in the write tier** (a `den` key and a same-origin request,
+  never `den-read`): `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`.
+  They are GETs, count against the read budget and pass during an eval arm,
+  but every file and directory they name, symlinks resolved, must lie under
+  `DEN_WORK_ROOTS` and outside the den's own state (`.run/den`, the run dir;
+  403 otherwise). Relative paths resolve in the service's own directory,
+  read from its `GET /api/location`; a caller cannot choose another one.
+  Before 2026-12-15 they were in the read tier, so the internet-facing
+  headless client's `den-read` key could read any file of the account;
 - **writes:** create a session; prompt, command, interrupt, compact, fork,
   agent, model, background, view, shell on a session; reply to a permission
   or a form; revert stage, commit and clear; edit or delete a session, an
@@ -210,12 +218,30 @@ every PTY `connect` and `connect-token`, OpenCode's web UI at `/`, any path
 with an empty, `.` or `..` segment, and any percent-encoded path. Methods
 other than GET, HEAD, POST, PATCH and DELETE are 404.
 
-What crosses: the method, the path, a query string of plain characters, a
-body of at most 1 MiB, and only `Content-Type`, `Accept` and
-`Last-Event-ID`. The caller's own `Authorization`, cookies, login headers and
+What crosses: the method, the path, a query string, a body of at most
+1 MiB, and only `Content-Type`, `Accept` and `Last-Event-ID`. **The query**
+may hold only the parameters the published routes take (`QUERY_NAMES`:
+`limit`, `cursor`, `search`, `path`, `types` and the like), at most 32, and
+is forwarded re-encoded from what was checked. Above all `location`,
+`location[directory]` (in any spelling, `location%5Bdirectory%5D` too),
+`directory`, `project` and `subpath` are refused with 400: OpenCode 2.3.2
+honours `location[directory]` from the query on every route that takes it
+(checked: `GET /api/fs/read/x?location%5Bdirectory%5D=/` reads `/x`, and
+`api/vcs/diff` diffs any repository), which walked straight out of
+`DEN_WORK_ROOTS`. **A write's body** must be JSON, and a top-level
+`location`, `directory`, `workspace` or `worktree` is refused with 400: a
+session runs in the service's own directory. A read takes no body. The caller's own `Authorization`, cookies, login headers and
 `Origin` are never forwarded; the den's Basic password is added. On the way
 back only `Content-Type`, `Cache-Control`, `ETag` and `Last-Modified` pass, so
-no `Set-Cookie` and no `WWW-Authenticate` (a browser never prompts). A 401
+no `Set-Cookie` and no `WWW-Authenticate` (a browser never prompts). The
+content type passes only when it is `application/json`,
+`text/event-stream` or `text/plain`; anything else becomes
+`application/octet-stream`, and a file read is always
+`application/octet-stream` with `Content-Disposition: attachment`. Every
+answer carries `X-Content-Type-Options: nosniff` and
+`Content-Security-Policy: default-src 'none'; sandbox`, so nothing OpenCode
+returns (an HTML or SVG file from the work tree, say) can run script on
+beast-chat's origin. A 401
 from OpenCode becomes 502 ("refused the den's password"), a dead service
 503. Event streams: at most 2 per device and 8 in all; each re-checks the
 caller's authorization every few seconds and ends on revocation. Reads count

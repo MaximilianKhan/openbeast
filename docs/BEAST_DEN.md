@@ -483,7 +483,7 @@ directory, warnings). `#/den/<tid>` loads the vendored xterm.js and attaches.
 | `POST /api/den/terms/{tid}/kill` | write | end the terminal and release its window |
 | `GET /vendor/xterm/<file>` | none | the vendored xterm.js files, served only when their sha256 matches `VENDOR.lock` |
 | `GET /api/den/opencode` | list | OpenCode's service status (only with `DEN_OPENCODE=true`) |
-| `GET/HEAD /api/den/opencode/<path>` | content | an allowlisted read of OpenCode's v2 API; the password is added on the way up, never forwarded from the caller |
+| `GET/HEAD /api/den/opencode/<path>` | content (`fs/*`: write) | an allowlisted read of OpenCode's v2 API; the password is added on the way up, never forwarded from the caller; no `location`/`directory` query; file reads need a `den` key and stay inside `DEN_WORK_ROOTS` |
 | `POST/PATCH/DELETE /api/den/opencode/<path>` | write | an allowlisted write; pairing, credentials, config, plugins, PTY and the web UI are 404 and never reach OpenCode ([BEAST_DEN_OPENCODE.md §7](BEAST_DEN_OPENCODE.md#7-the-routes)) |
 
 **Tiers.**
