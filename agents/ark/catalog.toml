@@ -4984,6 +4984,21 @@ verified = "registry"
 platform_sizes = ["linux/amd64=3971549339"]
 
 [[entry]]
+name = "basalt-v0.5.7"
+category = "ai"
+description = "Basalt v0.5.7, the rollback build of the RTX 5090's Basalt engine (`engine.sh rollback basalt`)"
+homepage = "https://github.com/jesdga95/basalt"
+license = "MIT"
+version = "v0.5.7"
+profiles = ["core"]
+update = "manual"
+git = "https://github.com/jesdga95/basalt.git"
+tag = "v0.5.7"
+commit = "400b411c58031d064812ea21a259b2381acdaa3e"
+note = "A second, held Basalt source next to the default entry `basalt` (the pin, v0.7.3), so a cold-storage box can rebuild the rollback with no network. The commit is the first row of scripts/engines/basalt.sh's reviewed table (tests/test_ark.py holds them equal), reviewed in docs/reports/STRATA_INKLING_5090-2026-11-23.md section 15; it is the source of every measured Inkling row (INK-T2-STOCK, INK-T2-SC117). The tag v0.5.7 peels to that commit (git ls-remote, 2026-12-15). Its #588 fix travels in the checkout (scripts/engines/patches/basalt-pr632-55f9be17.patch). Build it as the pin is built: scripts/engine.sh stage basalt --version v0.5.7 on a connected box, then scripts/engine.sh install basalt --version v0.5.7 --from DIR; the env image is the same (its base is the nvidia/cuda artifact of the `basalt` entry). git_size is GitHub's size of the same repository, as for `basalt`."
+git_size = 55458816
+
+[[entry]]
 name = "vllm"
 category = "ai"
 description = "vLLM wheels with their full dependency closure (torch, CUDA libraries), for CPython 3.12"

@@ -243,6 +243,11 @@ def test_repo_pins_and_the_catalog_agree():
     table = re.search(r"^_ENG_BASALT_REVIEWED_DEFAULT='([^']*)'$", (REPO / "scripts/engines/basalt.sh").read_text(), re.M)
     row = re.fullmatch(r"(v[\d.]+)\t([0-9a-f]{40})", table.group(1).splitlines()[-1])
     assert (cat.entries["basalt"].version, cat.entries["basalt"].commit) == row.groups()
+    # Every reviewed version is in the ark, so the rollback (v0.5.7) rebuilds on a cold-storage box too.
+    for line in table.group(1).splitlines()[:-1]:
+        v, c = re.fullmatch(r"(v[\d.]+)\t([0-9a-f]{40})", line).groups()
+        held = cat.entries[f"basalt-{v}"]
+        assert (held.version, held.tag_x, held.commit, held.git) == (v, v, c, cat.entries["basalt"].git)
     base = re.search(r"^ARG BASE=\S+@(sha256:[0-9a-f]{64})$", (REPO / "scripts/engines/basalt/Dockerfile").read_text(), re.M)
     assert [a.digest for a in cat.entries["basalt"].artifacts] == [base.group(1)]
     inst = (REPO / "scripts/backends/tensorfold/install-native.sh").read_text()

@@ -162,6 +162,22 @@ run_args() {
   for v in OPENBEAST_TIMEOUT_SCALE OPENBEAST_EVAL_ENV_ERA; do
     [ -z "${!v:-}" ] || RUN+=(-e "$v")
   done
+  basalt_build_args
+}
+
+# The Basalt build that serves, for the row's provenance (evals/run_eval.py
+# capture_basalt_engine_info): inside there is no docker and no ~/.local/opt,
+# so the build dir the one running openbeast.engine=basalt container mounts
+# at /opt/basalt is mounted read-only at /run/openbeast-basalt-build. None
+# running (or more than one): nothing added.
+BASALT_BUILD_MNT=/run/openbeast-basalt-build
+basalt_build_args() {
+  local names src
+  names="$("$DOCKER" ps --filter label=openbeast.engine=basalt --format '{{.Names}}' 2>/dev/null || true)"
+  [ -n "$names" ] && [ "$(printf '%s\n' "$names" | wc -l | tr -d ' ')" = 1 ] || return 0
+  src="$("$DOCKER" inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/basalt"}}{{.Source}}{{end}}{{end}}' "$names" 2>/dev/null || true)"
+  [ -n "$src" ] && [ -f "$src/OPENBEAST_BUILD" ] || return 0
+  RUN+=(-v "$src:$BASALT_BUILD_MNT:ro" -e "OPENBEAST_BASALT_BUILD_DIR=$BASALT_BUILD_MNT")
 }
 
 in_container() {
