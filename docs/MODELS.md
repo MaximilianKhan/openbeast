@@ -441,10 +441,12 @@ units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
 [report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
-two-Spark 1214 recipe), has one board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
+two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
 harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390; a rerun with caching on, at 67f7fe4, is in progress and will be its own
-row); it is measured, not the default
+row), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
+stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
+ranked); it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
