@@ -700,6 +700,16 @@ length-stopped reply (runner.py, an era file: not changed here).
 | GLM-5.3-Flash, Spark pair | GLM-T2-H11 59/71 | GLM-T2-W8 (four times the wall, same turns) 57/71 | 3 lost, 1 gained | **Wall is used and does not move the count.** The base run ended 11 of its 12 fails at the wall, so GLM looked wall-bound. With four times the wall, 16 units ran past the base wall and 5 passed, 4 of them base passes; 1 of the 11 base wall fails passed (`163_bigint_divmod_c`). The other 10 failed again: 7 at the 60-turn limit, 3 by stopping on their own. No unit reached the larger wall (longest 10,995 s of 14,400). The 3 losses all stopped on their own. So on GLM the wall only hid the turn limit: lift one and the other binds on the same units. Cost: 2.78 times the prompt tokens, 44.4 unit-hours against 29.4. Whether more turns convert these units is what the `T2_x2` arm answers (next row: they do not). 11 units in flight while the harness host slept were voided and rerun. One run, one seed. |
 | GLM-5.3-Flash, Spark pair | GLM-T2-H11 59/71 | GLM-T2-X2 (twice the turns, eight times the wall) 58/71 raw | 3 lost, 2 gained | **More turns do not convert either.** Of the 7 units GLM-T2-W8 failed at the 60-turn limit, none passed with 120: 5 ran to 120 of 120 again and 2 stopped on their own after 103 and 110 turns. 11 units took more turns than T2 allows and 2 passed, 1 of them a conversion (`168_linearizability_kv_a`, turn 102, 13,457 s); the other gain (`163_bigint_divmod_c`, turn 16) is a redraw. No unit reached the larger wall (longest 21,570 s of 28,800). The 13 fails: 6 at the doubled turn limit, 7 own stops. 185 of the 194 replies that ran to the 8,192 cap carried neither text nor a tool call. Against GLM-T2-W8: 3 gained, 2 lost. Cost: 6.09 times the prompt tokens, 57.1 unit-hours against 29.4. GLM's readings at three budgets are 59, 57 and 58: on GLM the count follows neither the wall nor the turns. 1 contaminated pass excluded (`188_gmm_em`, a search of `/tmp` for files named like the task), 57 scored. One run, one seed. |
 
+**Restriction ablations (cap, act nudge), queued 2026-12-16.** Max asked
+whether T2 is too tight for the stronger models. The transcript audit and
+the arms are in [HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md).
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) fails on the wall at T2 and on
+the turn limit at T2_w8, and in both cases the replies that think to the
+8,192 cap with no call spend the limit. On Qwen4-35B-A3B Mix-33G the turn limit
+ends the fails, and the cap binds on file writes. Arms: `T2_c32`, `T2_nn`,
+`T2_w8_c32`, `T2_loose`, `Q4_T2_c16`, `Q4_T2_c32`, `Q4_T2_nn`, `Q4_loose`. Rows
+are entered here as they land. OPEN.
+
 Budget rows carry `budget_of` on the board: listed and scored, never ranked,
 so a model's rank is always read at the shared budget.
 
