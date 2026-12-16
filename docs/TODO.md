@@ -1941,6 +1941,15 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   still fits pool 786,432 with sessions on, measured at the first start (fallback `POOL_TOKENS=655360`); a
   `tools/prompt_reuse.py 40000 --require-counter` run on the pair. Details:
   [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
+- [ ] **Mia's 1214 recipe v1.4.1 (`3f1096c`): Max decides on patch `0086` before the next DeepSeek-V4.1-Flash-1214 /
+  -1214-DERISKED arm on it** (2026-12-16). In a non-streamed reply, the engine now drops a tool call that the output cap cut
+  when its arguments do not parse. harness11 then sees a capped turn with no call and answers with the capped-think nudge,
+  not the cut-call error turn. That happened in about 10% of 1214 units. The options: accept it and label the rows, keep the
+  DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. Also: read the
+  windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The images are not built
+  yet. [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
+- [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
+  1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
   path" for the 1214 recipes, which it has never served. The matrix has no way to scope a family to a
   checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-at-29-bpw-the-default-and-at-40-bpw)).

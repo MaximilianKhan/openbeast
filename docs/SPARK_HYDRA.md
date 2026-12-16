@@ -172,7 +172,9 @@ DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DER
 | `PARALLEL` / `CONTEXT` / `POOL_TOKENS` | `4` / `524288` / `786432` | `4` / `1048576` / `1572864` | as 1017 serves; 1M pool did not fit on the worker |
 | `VISION` | `0` | `1` | no 6 GiB sidecar beside the command center |
 | `EXPERT_TOPP` | empty (all experts) | `0.85` | the exact model |
-| `FLOOR_GIB` / `FLOOR_HARD_GIB` / `SERVE_DIP_GIB` / `MEMGUARD_GIB` | `5` / `4` / `2.0` / `2.5` | `3.5` / `2.0` / `2.0` / `2.0` | the head also runs the command center |
+| `FLOOR_GIB` / `FLOOR_HARD_GIB` / `SERVE_DIP_GIB` / `MEMGUARD_GIB` | `5` / `3.5` / `2.0` / `2.5` | `3.5` / `2.0` / `2.0` / `2.0` | the head also runs the command center. `FLOOR_HARD_GIB` went from 4 to 3.5 on 2026-12-16: with sessions on, the 786,432 pool did not fit rank 1 at 4 |
+| `SESSION_RAM_MIB` | `128` | `256` | from 2026-12-16, for the same reason |
+| `SPARK_ATTIC` | `0` | `auto` (new in v1.4) | spark-attic is not installed. Pinned off so a later install cannot add mounts or move the KV pool into display memory without notice |
 | `HOST` / `PORT` / `API_KEY` | `127.0.0.1` / `8000` / `1` | `0.0.0.0` / `8888` / `0` | loopback behind beast-gate, OpenBeast's TensorFold key |
 | `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME`, `MASTER_PORT` | per model | shared defaults | never another deployment's marker or container. `MASTER_PORT` is a port spark-guard already allows |
 
@@ -194,6 +196,18 @@ DRY_RUN=1 ./start.sh                                              # prints the d
 ```
 
 Offline, carry the image instead: build it on a connected box from the same commit, then use `docker save` and `docker load` on both Sparks. The tag is the content hash of `zig/patches-upstream/*.patch` + `zig/Dockerfile` + the TensorFold ref, so `prepare.sh` sees the same image and does not rebuild it. Then check the first start's rank-0 log: `slots: 4 live, ...` must not end in `sessions off`.
+
+**The pin: 67f7fe4 -> 3f1096c (v1.4.1, reviewed 2026-12-16).** 19 commits, patches `0077`-`0087`, new image tag `...-a602cf1f5f27`. The full review is [reports/MIA_1214_RECIPE_V141-2026-12-16.md](reports/MIA_1214_RECIPE_V141-2026-12-16.md). In short:
+
+- No security objection: no new downloads, no phone-home, no new privileges. The only new mount is spark-attic's, which is optional and which we pin off.
+- **Patch `0086` changes what harness11 sees.** A non-streamed chat reply now drops a tool call that `max_tokens` cut, when its arguments do not parse. Our runner then gets a capped turn with no call. It answers with the capped-think nudge instead of the "your call was cut off" error turn. That happened in about 1 unit in 10 on 1214. Rows on 3f1096c are not like-for-like with the 67f7fe4 rows.
+- `0077` changes prefill chunking under concurrent decoding, so wall times change.
+- `0079` fixes multi-stream races.
+- `0080` bounds a host-memory leak, which may help spark-2's margin late in an arm.
+
+The bring-up windows are `~/openbeast-runs/ds1214-v141-window.sh` and `~/openbeast-runs/ds1214d-v141-window.sh` on spark-1. Each builds the image, measures MemAvailable after its starts at both revisions, tests 67f7fe4 as the rollback and then switches.
+
+**The 1017 repo moved.** `MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks` now redirects to the 1214 repo. The 1017 recipe is branch `1017` and tag `v1017` there, both `c7f2b85`, which is our pin. A `git pull` on `main` in the 1017 clone would replace the 1017 recipe with the 1214 one. Never pull that clone; pin it to `v1017` if it is ever touched.
 
 ## Hy4-flash (NVFP4, vLLM TP2): measured
 
