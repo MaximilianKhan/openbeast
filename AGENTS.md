@@ -154,8 +154,11 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   **Applied on the reference rig 2026-12-14 21:10 PST**
   (`docs/reports/DECISIONS-2026-12-14.md`, "Applied").
 - **RTX 5090, rollback and speed profile:** SC117's abliterated Inkling 2
-  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71; about 420
-  to 460 tok/s; card peak 24,336 MiB):
+  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71 on Basalt
+  v0.5.7: about 420 to 460 tok/s, card peak 24,336 MiB; on v0.7.3, the pin
+  since 2026-12-15: 469 / 287 tok/s code / prose on short prompts, prefill
+  up to 25% faster, peak 24,815 MiB at a 243K prompt,
+  `docs/reports/BASALT_V073_SPEED-2026-12-15.md`):
   `scripts/engine.sh use basalt --profile inkling2-mini-sc117` with
   `AGENT_PROFILE=inkling-best`. The stock pack is the rollback before it
   (`--profile inkling2-mini-stock`).

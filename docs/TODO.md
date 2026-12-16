@@ -75,6 +75,21 @@ rig, then spark-2, then spark-1, never during an eval arm.
 - [ ] spark-2's restricted `ssh -L` to spark-1's gate for den agents, scripted.
 - [ ] `evals/run_eval.py` and `evals/benchmark_all.py` run directly hold no
   eval-arm lock (only `profile.py` and `campaign.py` do).
+- [ ] **Publish the eval-arm lock to the measured host** (review 2026-12-15,
+  medium-high). The lock is host-local: an arm driven from the Mac against
+  the Sparks' gate is invisible to spark-1's den, and sessions already
+  running keep generating. Design in BEAST_DEN.md §14: the runner posts its
+  holder record to the target's beast-chat (`POST /api/den/eval-lock`, a new
+  `eval` key scope, renewed every 60 s, stale after 180 s), and beast-gate
+  refuses `den-*` keys and the Continue key while any lock is live.
+- [ ] **OpenCode's password is readable by its own agents** (review
+  2026-12-15, high, mitigated not closed). The wrapper's `serve --stdio`
+  keeps it out of every child's environment, but an agent runs as the
+  operator and can read the 0600 file or the server's start environment,
+  then call the service directly past tiers, eval lock and audit. Closing
+  it needs OpenCode to run as another account (mode S has no OpenCode
+  today) or a password source OpenCode reads once and that its children
+  cannot (OpenCode 2.3.2 has only the environment). Doctor warns.
 
 ## Audit 2026-12-13: open defects
 
@@ -1171,12 +1186,16 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   to that release, re-run the #588 probe (`basalt_probe_588.py` with
   `probes/probe-163rs-it39.json`, n=12, released and patched), then remove
   the port.
-- [ ] **After the v0.7.3 PR merges, put the rig on it.** The rig's checkout
-  still pins v0.5.7 (its adapter passes `--parallel`, which v0.7.3 lacks), so
-  the active link was rolled back to the v0.5.7 build after validation; the
-  v0.7.3 build is on disk. On the rig after the checkout is updated:
-  `scripts/engine.sh install basalt` (builds v0.7.3 + the port, about a
-  minute of CPU, pins it). The default (Qwen4 on llama.cpp) is not touched.
+- [x] **DONE 2026-12-15: the rig is on v0.7.3.** Seen 2026-12-15 20:41 PST:
+  the rig's checkout is at `ae14345c` (PR #439) and pins
+  `v0.7.3@fc721dec`; the active link `~/.local/opt/basalt` names
+  `basalt-v0.7.3+pr632-900ec42f5ecf` (built 2026-12-15 16:23Z, `bin/basalt`
+  sha256 `085da57b…`, the final two-part port), not the validation's
+  `c631be0b8fca` sibling, which stays on disk. The v0.5.7 build
+  (`d62ab74d2299`) is the rollback. The speed and peak measurements of
+  [BASALT_V073_SPEED-2026-12-15](reports/BASALT_V073_SPEED-2026-12-15.md)
+  are of the `900ec42f5ecf` build. The default (Qwen4 on llama.cpp) was not
+  touched.
 - [ ] **Basalt build records name their env image by an id Docker can
   change.** The rig's Docker 29 (containerd image store) reports the image
   the v0.5.7 build was made with as `9d6b8f17…`, not the `a4fd9b47…` the
@@ -1185,18 +1204,35 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   (old id kept as `IMAGE_ID_LEGACY`). Make the adapter survive this: record
   the image's tag-independent content (e.g. the dpkg list hash it already
   checks) beside the id and re-resolve by the `openbeast-basalt-env:<hash>`
-  tag when the id is gone, after the package check.
-- [ ] **Basalt v0.7.3's card peak at the full context is unmeasured.** The
-  2026-12-15 validation peaked at 20,916 MiB with prompts up to ~30K tokens;
-  v0.5.7's 24,336 came from a whole eval arm. v0.6.0 moved Inkling's KV to a
-  pool that grows with the conversation, so before v0.7.3 serves an eval arm
-  or replaces the rollback build, send one ~250K-token prompt under the 1 s
-  VRAM guard (stop above 29,950 MiB) and record the peak.
-- [ ] **Basalt v0.7.3 prose decode reads 8 to 16% slower than v0.5.7's**
-  (288.7 / 309.6 tok/s thinking none / high against 344.0 / 337.1; code is
-  up 13% with thinking off): one run each on two days. Re-run both builds on
-  one day (`engine.sh rollback basalt` is instant) before reading it as a
-  regression.
+  tag when the id is gone, after the package check. **Until then (seen
+  2026-12-15 21:2x):** the tag `openbeast-basalt-env:40a8eace0bbf` now names
+  the v0.7.3 build's image (`cea1dd57…`), and the v0.5.7 rollback's image
+  `9d6b8f17…` survives only through a manual tag,
+  `openbeast-basalt-env:img-9d6b8f173d62`. Do not remove that tag and do not
+  run `docker image prune` on the rig, or `rollback basalt` has no image.
+- [x] **DONE 2026-12-15: Basalt v0.7.3's card peak at the full context.**
+  24,815 MiB (desktop included) with a 243,237-token prompt plus 512 out,
+  one stream, on all three Inkling packs, under a 1 s guard with a 29,500
+  stop line; v0.5.7 on the same prompt 25,350. v0.7.3 loads at 19,856 and
+  grows its KV pool with the conversation; it sizes that pool from the free
+  memory at load, so the number holds for a card with nothing else on it
+  ([BASALT_V073_SPEED-2026-12-15 §3-4](reports/BASALT_V073_SPEED-2026-12-15.md#4-reading-it)).
+  Still unmeasured: `--max-running` above 1, and a whole eval arm on v0.7.3.
+- [x] **DONE 2026-12-15: Basalt v0.7.3 prose decode, the same-day rerun.**
+  Both builds on one day, interleaved, on all three packs: prose on short
+  prompts is -9 to -15% with thinking off and -5 to -6% with it on, code
+  +11 to +18% / +1 to +3%; decode after 29K to 243K-token prompts is +9 to
+  +30%, prefill +5 to +25% from 4K tokens up. The prose drop is real and
+  goes with the drafter's acceptance on prose (51-57% on v0.5.7, 34-42% on
+  v0.7.3, server-reported)
+  ([BASALT_V073_SPEED-2026-12-15](reports/BASALT_V073_SPEED-2026-12-15.md)).
+- [ ] **IDEA: find why v0.7.3's drafter accepts fewer prose tokens.** Same
+  pack, same prompt, greedy: v0.7.3's outputs differ from v0.5.7's and its
+  DSpark acceptance on prose falls by 12 to 23 points. Check whether the two
+  builds count `draft_n` / `draft_n_accepted` the same way, then whether
+  upstream changed the draft length or verify policy between 0.5.7 and
+  0.7.3; a draft-length flag could win back the prose cell. Agent turns
+  (deep prompts) already read faster on v0.7.3.
 - [ ] **Strata forces Inkling's thinking off** (`HAS_THINKING = False`,
   every reasoning effort normalized to `"none"`, in
   `terminal/strata_control/inkling_family.py` and
@@ -1860,6 +1896,18 @@ same arms on further models (Qwen3.8's L1/L2 are done: zig packs +4 of
 escalation unresolved, all within churn); GLM's D and F only on Max's word.
 
 ## 🟩 DGX SPARK INFERENCE — LIVE 2026-11-13 as spark-hydra
+
+- [ ] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): prefix KV caching was OFF at recipe `209f390`** (found
+  2026-12-15). With `PARALLEL=4`, the engine logged `sessions: off with 4 live slots`, and the 1214 arm's 2,168
+  requests all logged `cached=0`. Mia's `67f7fe4` turns it on (`SESSION_SLOTS=1`). The DERISKED clone is upgraded
+  (files only). Max decides whether to move the 1214 clone too and rerun 1214. 1214 wall-time numbers from `209f390`
+  are not comparable with a `67f7fe4` run (`SESSION_SLOTS=0` reproduces the old behaviour). Open: whether the worker
+  still fits pool 786,432 with sessions on, measured at the first start (fallback `POOL_TOKENS=655360`); a
+  `tools/prompt_reuse.py 40000 --require-counter` run on the pair. Details:
+  [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
+- [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
+  path" for the 1214 recipes, which it has never served. The matrix has no way to scope a family to a
+  checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-at-29-bpw-the-default-and-at-40-bpw)).
 
 - [x] **spark-2: apply the `mstflint_access` blacklist (Max, sudo, no reboot).** Done: the file is in `/etc/modprobe.d` and the module is not loaded after the 2026-12-04 reboot. spark-1 has it
   since its 2026-11-25 17:16 reboot. The command and the post-reboot check are in

@@ -66,6 +66,16 @@ DeviceAllow=char-pts rw
 DeviceAllow=/dev/tty rw
 InaccessiblePaths=-/dev/nvidiactl -/dev/nvidia-uvm -/dev/nvidia-uvm-tools -/dev/nvidia-modeset -/dev/nvidia0 -/dev/nvidia1 -/dev/nvidia-caps -/dev/dri
 
+# Pathname unix sockets are not addresses: SocketBindDeny=, IPAddressDeny=
+# and nftables never see a connect() to one. The host's control sockets are
+# made inaccessible by path instead (review 2026-12-15): tailscaled's
+# LocalAPI (tailnet status, peers, and more for an operator), the D-Bus
+# system bus (logind, NetworkManager, polkit prompts), container engines
+# (root-equivalent), systemd's private manager socket, snapd, CUPS, avahi,
+# libvirt. /run/user (every session bus and agent socket) is already gone
+# under ProtectHome=yes; /tmp under PrivateTmp=yes. "-": absent is fine.
+InaccessiblePaths=-/run/tailscale -/var/lib/tailscale -/run/dbus -/run/docker.sock -/run/docker -/run/containerd -/run/podman -/run/crio -/run/systemd/private -/run/snapd.socket -/run/snapd-snap.socket -/run/cups -/run/avahi-daemon -/run/libvirt -/run/lxd-installer.socket
+
 # Network: no listening port, and addresses only on loopback (nftables then
 # narrows @RUN_USER@ to the gate port).
 SocketBindDeny=any

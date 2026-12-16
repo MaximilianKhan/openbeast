@@ -137,13 +137,16 @@ def relay_plan(topic: str) -> dict:
     return {"active": True, "reason": "instant", "url": f"{up}/{topic_hash(base, topic)}"}
 
 
-def _default_open(req, timeout):
-    return urllib.request.urlopen(req, timeout=timeout)   # noqa: S310  https only
-
-
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **kw):      # a redirect is never followed
         return None
+
+
+def _default_open(req, timeout):
+    """The den push's own POST: never follows a redirect (a 3xx is an
+    HTTPError, so the push fails closed), like poll_request. A plain urlopen
+    would re-send the message to wherever a Location header points."""
+    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
 
 
 def poll_request(url: str, msg_id: str, *, opener=None, timeout: float = 8.0) -> bool:

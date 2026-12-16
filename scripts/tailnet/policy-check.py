@@ -15,7 +15,8 @@ is enabled on a Spark (docs/BEAST_DEN.md, security gate 8):
   TP04  only the ports each service really uses, per tag
   TP05  :22 only from the owner's COMPUTERS (a posture that excludes iOS and
         Android) or from the OpenBeast servers themselves; never a phone,
-        never tag:openbeast-client
+        never tag:openbeast-client; a warning for spark -> rig :22 (a den
+        agent on a Spark would reach the rig)
   TP06  :8445 (beast-chat, the den) only from the owner or the headless client
   TP07  Tailscale SSH rules never target the Sparks (the rig: a warning)
   TP08  Funnel is off (no nodeAttrs grants "funnel")
@@ -421,6 +422,15 @@ def check(doc: dict, owner_group: str = "group:openbeast-owner") -> Report:
             # TP05: :22
             if 22 in ports_to_tag:
                 for s in r.srcs:
+                    if s == TAG_SPARK and tag == TAG_RIG:
+                        # A Spark runs den agents: ssh from it to the rig is
+                        # the rig for a prompt-injected agent (rig_pull).
+                        rep.warn("TP05", f"{r.where}: tag:openbeast-spark reaches "
+                                         f"tag:openbeast-rig:22 — a den agent on a Spark "
+                                         f"can ssh the rig; drop it, or restrict that key "
+                                         f"on the rig to one forced read-only command "
+                                         f"(restrict,from=,command=\"rrsync -ro <dir>\")")
+                        continue
                     if s in (TAG_RIG, TAG_SPARK):
                         continue
                     if s == TAG_CLIENT:

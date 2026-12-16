@@ -98,9 +98,17 @@ def fake_herdr_bin():
     return path, {den_herdr.sha256_file(path): den_herdr.HERDR_VERSION}
 
 
+def fake_core_pins():
+    """The pins the RUNNING fake core passes (den_herdr.check_running_core):
+    it is this interpreter running the fake script, so its executable is
+    this process's."""
+    exe = den_herdr.process_exe(os.getpid())
+    return {den_herdr.sha256_file(exe): den_herdr.HERDR_VERSION} if exe else {}
+
+
 def make_fake_herdr(ddir):
     path, pins = fake_herdr_bin()
-    return den_herdr.HerdrHolder(ddir, herdr=path, pins=pins)
+    return den_herdr.HerdrHolder(ddir, herdr=path, pins=pins, core_pins=fake_core_pins())
 
 
 def _live_herdr_reason():
@@ -398,7 +406,8 @@ def test_terminal_outlives_starter_process_group_t1(holder, ddir, tmp_path):
     if isinstance(holder, den.TmuxHolder):
         make = f"den.TmuxHolder({ddir!r}, tmux={TMUX!r})"
     else:
-        make = f"den_herdr.HerdrHolder({ddir!r}, herdr={holder.herdr!r}, pins={holder.pins!r})"
+        make = (f"den_herdr.HerdrHolder({ddir!r}, herdr={holder.herdr!r}, pins={holder.pins!r}, "
+                f"core_pins={holder.core_pins!r})")
     code = textwrap.dedent(f"""
         import sys, time
         sys.path.insert(0, {AGENTS!r})
