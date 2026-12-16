@@ -117,6 +117,19 @@ cgroup):
 - **`DevicePolicy=closed`** with only `/dev/ptmx`, the pts devices and
   `/dev/tty` added: no GPU node opens. The NVIDIA and DRI nodes are also
   in `InaccessiblePaths=`.
+- **The host's pathname unix sockets, by path** (review 2026-12-15). A
+  `connect()` to a socket file is not an address: `SocketBindDeny=`,
+  `IPAddressDeny=` and nftables never see it. `InaccessiblePaths=` removes
+  tailscaled's LocalAPI (`/run/tailscale`, and `/var/lib/tailscale`), the
+  D-Bus system bus (`/run/dbus`), the container engines (`/run/docker.sock`,
+  `/run/docker`, `/run/containerd`, `/run/podman`, `/run/crio`: each is
+  root-equivalent), systemd's private manager socket, snapd, CUPS, avahi,
+  libvirt and the LXD installer socket. `/run/user` (every session bus and
+  agent socket) is already gone under `ProtectHome=yes`, and `/tmp` (the
+  operator's tmux and herdr sockets) under `PrivateTmp=yes`. The den's own
+  socket, `/run/beast-den`, stays. A socket elsewhere on a host is not
+  covered: check `ss -xlp` on the host before turning mode S on, and add
+  any other control socket to the unit.
 - **`ProtectHome=yes`**, **`ProtectSystem=strict`** (writable: the work
   directory, the run home, `/run/sudo`), **`PrivateTmp=yes`**,
   **`PrivateIPC=yes`**, a private 64 MiB **`/dev/shm`**
@@ -257,6 +270,12 @@ None has been run; record each with its date here. As the operator, with
     `touch /dev/shm/x` works, and on the host `ls /dev/shm/x` finds nothing.
     `ls /dev/mqueue` fails. After `systemctl stop beast-den-tmux` the file is
     gone with the unit.
+12. **Control sockets.** In the terminal: `tailscale status` fails (no
+    `/run/tailscale/tailscaled.sock`), `busctl --system list` fails (no
+    `/run/dbus`), `ls /run/docker.sock /run/containerd` finds nothing, and
+    `ls /run/beast-den` is refused by mode but exists. Untested off a host:
+    the unit file is checked by `tests/test_den_mode_s.py`, the effect only
+    by this drill.
 
 ## 9. What it does not cover
 
@@ -264,6 +283,10 @@ None has been run; record each with its date here. As the operator, with
   den shares with the host (the gate is on loopback). A service listening on
   an abstract socket without its own checks is reachable. None of
   OpenBeast's does.
+- **Pathname sockets not on the list.** The unit removes the known control
+  sockets by path (§ the fences above); one a host adds elsewhere (under
+  `/var/run/<app>`, `/srv`, a work directory) is reachable if its
+  permissions let `beast-den-run` in.
 - **A disk quota.** Printed as a manual step (`setquota` on the filesystem
   holding `/var/lib/beast-den`), because quotas must already be on there.
 - **The operator.** Mode S fences the programs; anything running as the

@@ -32,6 +32,24 @@ M5 runs that server **for the den**:
   `127.0.0.1:<port>` runs as the operator (`/proc/net/tcp` on Linux, `lsof`
   on macOS) and otherwise sends nothing, so another local user who binds the
   port while the service is down never receives the password.
+- **Out of every child's environment, not out of the account's reach.**
+  The wrapper starts `opencode serve --stdio` (review 2026-12-15). In that
+  mode OpenCode 2.3.2 reads `OPENCODE_PASSWORD` and then deletes it (and
+  `OPENCODE_SERVER_PASSWORD`) from its own environment, so the agent's shell
+  tool, its PTYs and every program they start no longer inherit it. With
+  plain `serve` they did: `env` in an agent's shell printed it, and a
+  prompt-injected agent could call `127.0.0.1:<port>` itself and approve its
+  own permission requests, past the den's tiers, the eval lock and the
+  audit. **What stays open:** the agent runs as the operator, and the
+  operator's account can read the 0600 file and the server's start
+  environment (`ps eww <pid>` on macOS, `/proc/<pid>/environ` on Linux).
+  OpenCode 2.3.2 takes its password from the environment only (no file, no
+  descriptor; its `service.json` password is read only by `serve
+  --service`, which the den never runs). Closing it needs OpenCode under
+  another account; mode S does not run OpenCode today. `den.sh opencode
+  doctor` (and `scripts/doctor.sh`) warns about it on every run. Until then:
+  keep OpenCode's `bash` and `external_directory` permissions on `ask`, and
+  leave `DEN_OPENCODE=false` where it is not needed.
 - **Never `opencode pair --remote`, never `serve --service`.** The wrapper
   accepts exactly two command shapes and refuses everything else
   ([§4](#4-the-wrapper)).
@@ -102,6 +120,15 @@ opencode-serve serve  <pwfile> <opencode> serve --hostname 127.0.0.1 --port <N>
 opencode-serve attach <pwfile> <opencode> --server http://127.0.0.1:<N> <absolute dir>
 ```
 
+The serve shape execs `<opencode> serve --stdio --hostname 127.0.0.1 --port
+<N>` (§1: the password leaves OpenCode's environment once read). `--stdio`
+ends the server when its stdin ends, so the wrapper gives it a FIFO of its
+own, made in a fresh 0700 directory, opened read-write (it never reaches end
+of file) and unlinked at once: nothing else can write to it, and no process
+is left behind. The server's first line is then `{"url":"http://127.0.0.1:<N>"}`
+instead of `server listening on ...`. Ctrl-C in the den terminal still stops
+it (the terminal stays its controlling terminal).
+
 Anything else exits 64 and runs nothing: another host (`0.0.0.0`, a tailnet
 or LAN address), `--service`, `pair`, `--cors`, an extra flag, a relative
 binary. The password file must be a regular file (not a link), owned by this
@@ -136,7 +163,10 @@ outside the stack, so no stack restart touches it:
 - Linux: `~/.config/systemd/user/beast-den-opencode.service`, started with
   `systemctl --user start beast-den-opencode.service`;
 - macOS: `~/Library/LaunchAgents/local.openbeast.den-opencode.plist`
-  (`RunAtLoad` false), started with `launchctl bootstrap gui/<uid> <plist>`.
+  (`RunAtLoad` false, `KeepAlive` false), started with `launchctl bootstrap
+  gui/<uid> <plist>`. Until 2026-12-15 it carried `KeepAlive` with
+  `SuccessfulExit` false, which made launchd restart it after any non-zero
+  exit, an OOM or memguard kill included, without the eval-lock check.
 
 `./scripts/den.sh opencode unit` prints it; `--install` writes it (0600) and
 the password file, and **starts nothing**. `den.sh opencode start|stop` then
@@ -148,7 +178,10 @@ as `den <role> opencode <state>` and shown by `GET /api/den/opencode`.
 The Linux unit sits under the den's M4 controls like a den terminal:
 `Slice=beast-den.slice`, `MemoryHigh`/`MemoryMax`/`MemorySwapMax=0` from
 `DEN_MEM_MAX` (render the unit again after changing it),
-`OOMScoreAdjust=1000`, and `Restart=no`, so a memguard or OOM kill is final.
+`OOMScoreAdjust=1000`, and `Restart=no`, so a memguard or OOM kill is final
+(on macOS too: no `KeepAlive`). Every value the unit writes has `%` doubled
+(and `$` on `ExecStart=`), and a value holding a line break is refused, so
+an environment value can never add a setting of its own.
 It has no `[Install]` section: it never starts at boot, only through
 `den.sh opencode start`, which an eval arm's lock refuses. A drain
 (`den-spark.sh drain`, model switches, `beast-spark down`, OS updates) stops
@@ -196,8 +229,16 @@ The allowlist (`agents/den_opencode.py`, `READ_ROUTES` and `WRITE_ROUTES`):
 - **reads:** `api/event` (streamed), `api/info`, `api/location`,
   `api/agent`, `api/command`, `api/model`, `api/project`, `api/skill`,
   `api/worktree`, `api/vcs/...`, `api/permission/request`, `api/form`,
-  `api/session`, `api/session/<id>[/context|diff|form|inbox|message|permission[/<id>]]`,
-  `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`;
+  `api/session`, `api/session/<id>[/context|diff|form|inbox|message|permission[/<id>]]`;
+- **file reads, in the write tier** (a `den` key and a same-origin request,
+  never `den-read`): `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`.
+  They are GETs, count against the read budget and pass during an eval arm,
+  but every file and directory they name, symlinks resolved, must lie under
+  `DEN_WORK_ROOTS` and outside the den's own state (`.run/den`, the run dir;
+  403 otherwise). Relative paths resolve in the service's own directory,
+  read from its `GET /api/location`; a caller cannot choose another one.
+  Before 2026-12-15 they were in the read tier, so the internet-facing
+  headless client's `den-read` key could read any file of the account;
 - **writes:** create a session; prompt, command, interrupt, compact, fork,
   agent, model, background, view, shell on a session; reply to a permission
   or a form; revert stage, commit and clear; edit or delete a session, an
@@ -210,12 +251,30 @@ every PTY `connect` and `connect-token`, OpenCode's web UI at `/`, any path
 with an empty, `.` or `..` segment, and any percent-encoded path. Methods
 other than GET, HEAD, POST, PATCH and DELETE are 404.
 
-What crosses: the method, the path, a query string of plain characters, a
-body of at most 1 MiB, and only `Content-Type`, `Accept` and
-`Last-Event-ID`. The caller's own `Authorization`, cookies, login headers and
+What crosses: the method, the path, a query string, a body of at most
+1 MiB, and only `Content-Type`, `Accept` and `Last-Event-ID`. **The query**
+may hold only the parameters the published routes take (`QUERY_NAMES`:
+`limit`, `cursor`, `search`, `path`, `types` and the like), at most 32, and
+is forwarded re-encoded from what was checked. Above all `location`,
+`location[directory]` (in any spelling, `location%5Bdirectory%5D` too),
+`directory`, `project` and `subpath` are refused with 400: OpenCode 2.3.2
+honours `location[directory]` from the query on every route that takes it
+(checked: `GET /api/fs/read/x?location%5Bdirectory%5D=/` reads `/x`, and
+`api/vcs/diff` diffs any repository), which walked straight out of
+`DEN_WORK_ROOTS`. **A write's body** must be JSON, and a top-level
+`location`, `directory`, `workspace` or `worktree` is refused with 400: a
+session runs in the service's own directory. A read takes no body. The caller's own `Authorization`, cookies, login headers and
 `Origin` are never forwarded; the den's Basic password is added. On the way
 back only `Content-Type`, `Cache-Control`, `ETag` and `Last-Modified` pass, so
-no `Set-Cookie` and no `WWW-Authenticate` (a browser never prompts). A 401
+no `Set-Cookie` and no `WWW-Authenticate` (a browser never prompts). The
+content type passes only when it is `application/json`,
+`text/event-stream` or `text/plain`; anything else becomes
+`application/octet-stream`, and a file read is always
+`application/octet-stream` with `Content-Disposition: attachment`. Every
+answer carries `X-Content-Type-Options: nosniff` and
+`Content-Security-Policy: default-src 'none'; sandbox`, so nothing OpenCode
+returns (an HTML or SVG file from the work tree, say) can run script on
+beast-chat's origin. A 401
 from OpenCode becomes 502 ("refused the den's password"), a dead service
 503. Event streams: at most 2 per device and 8 in all; each re-checks the
 caller's authorization every few seconds and ends on revocation. Reads count
@@ -272,7 +331,9 @@ Doctor's `beast-den` section prints the choice in force.
   password file's mode, whether the service is up with the password
   enforced (or refusing the den's password, or something else on the port
   answering without one), OpenCode's own service having `remote` configured,
-  and service mode without a unit. Report only.
+  service mode without a unit, and **always a warning** that OpenCode's
+  agents run as this account and can read the den's OpenCode password
+  (§1). Report only.
 - **stop.sh** leaves the service alone and says so (it is a den terminal or
   its own unit).
 - **start.sh** starts nothing for it: the boot gate of the den holds.

@@ -28,7 +28,15 @@ once; it is rewritten atomically under an flock on a sibling
 
 Removal on exit: normal return, exceptions, atexit, and SIGTERM / SIGINT /
 SIGHUP (the handler releases, then hands the signal to whatever handler was
-there before, so run_eval's reaper still runs). SIGKILL cannot be caught:
+there before, so run_eval's reaper still runs). Waiting for the sibling
+flock gives up after FLOCK_TIMEOUT_S: a stuck process holding it can never
+block a campaign start (the hold is then a warning, as for any write error).
+A holder record with a pid <= 0 is never alive.
+
+SCOPE: the marker is HOST-LOCAL. It lives on the host the eval process runs
+on, and only that host's den reads it. An arm driven from the Mac against
+the Sparks' gate holds the Mac's marker; spark-1's den never sees it
+(docs/BEAST_DEN.md §14 and docs/TODO.md: publishing it to the target host). SIGKILL cannot be caught:
 that is what the stale check is for. A holder whose pid is gone, or whose
 pid now belongs to a process started at another time, is stale; a lock with
 only stale holders is reported as stale and IGNORED by the den, and the next
@@ -55,6 +63,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 LOCK_NAME = "eval-arm.lock"
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -127,7 +136,12 @@ def proc_start(pid: int) -> str | None:
 
 
 def pid_alive(pid) -> bool:
+    """A positive pid that names a running process. 0 and negatives are
+    never a holder: os.kill(0, 0) and os.kill(-1, 0) test a process GROUP
+    and always succeed, which would make any such record live forever."""
     try:
+        if isinstance(pid, bool) or int(pid) <= 0:
+            return False
         os.kill(int(pid), 0)
     except (TypeError, ValueError, ProcessLookupError, OverflowError):
         return False
@@ -228,14 +242,29 @@ def live_reason(run_dir: str | None = None) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+#: Longest wait for the sibling flock (seconds). A campaign start must never
+#: block on a stuck holder of the flock (a hung or stopped process): past
+#: this, the edit raises OSError, which hold() turns into a warning.
+FLOCK_TIMEOUT_S = 5.0
+
+
 @contextlib.contextmanager
-def _flocked(path: str):
+def _flocked(path: str, timeout: float | None = None):
     d = os.path.dirname(path) or "."
     os.makedirs(d, mode=0o700, exist_ok=True)
     fd = os.open(os.path.join(d, "." + os.path.basename(path) + ".flock"),
                  os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        end = time.monotonic() + (FLOCK_TIMEOUT_S if timeout is None else timeout)
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    raise OSError(f"{path}: its flock is held elsewhere; gave up after "
+                                  f"{FLOCK_TIMEOUT_S if timeout is None else timeout:.0f} s")
+                time.sleep(0.05)
         yield
     finally:
         os.close(fd)

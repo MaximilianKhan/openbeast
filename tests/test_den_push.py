@@ -256,3 +256,49 @@ def test_den_api_wraps_the_den_notifier(tmp_path, monkeypatch):
         api.stop()
     finally:
         shutil.rmtree(short, ignore_errors=True)
+
+
+# Review 2026-12-15: the den push's own POST (DEN_PUSH_IOS=instant) never
+# follows a redirect; a plain urlopen would re-send the message wherever a
+# Location header points.
+def test_the_default_post_never_follows_a_redirect():
+    import http.server
+    import threading
+    import urllib.error
+    import urllib.request
+    hits = []
+
+    class Target(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            hits.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+        do_GET = do_POST
+
+    target = http.server.HTTPServer(("127.0.0.1", 0), Target)
+
+    class Redirect(Target):
+        def do_POST(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/stolen")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    origin = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
+    for s in (target, origin):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{origin.server_port}/topic",
+                                     data=b"den local blocked", method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            den_push._default_open(req, 5)
+        assert e.value.code == 302
+        assert hits == [], "the message was re-sent to the redirect target"
+    finally:
+        for s in (target, origin):
+            s.shutdown()
+            s.server_close()

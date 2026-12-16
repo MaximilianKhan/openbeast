@@ -305,3 +305,41 @@ def test_an_ignored_sighup_stays_ignored_for_children(lockenv, tmp_path):
                        env=dict(os.environ), timeout=30)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == str(int(signal.SIG_IGN))
+
+
+# Review 2026-12-15: pid 0 and negatives test a process GROUP with kill(),
+# which always succeeds; such a record must never hold the lock forever.
+@pytest.mark.parametrize("pid", [0, -1, -2, True, "0"])
+def test_a_holder_with_a_pid_at_or_below_zero_is_never_alive(lockenv, pid):
+    a, _ = lockenv
+    a.parent.mkdir(parents=True)
+    a.write_text(json.dumps({"v": 1, "holders": [{"pid": pid, "tool": "x"}]}))
+    assert eval_lock.pid_alive(pid) is False
+    st = eval_lock.state()
+    assert not st["live"] and st["stale"]
+
+
+# Review 2026-12-15: a campaign start never blocks on a stuck flock holder.
+def test_a_held_flock_times_out_and_hold_only_warns(lockenv, monkeypatch, capsys):
+    a, b = lockenv
+    a.parent.mkdir(parents=True)
+    fd = os.open(str(a.parent / ".eval-arm.lock.flock"), os.O_RDWR | os.O_CREAT, 0o600)
+    child = subprocess.Popen([sys.executable, "-c", textwrap.dedent(f"""
+        import fcntl, os, time
+        fd = os.open({str(a.parent / '.eval-arm.lock.flock')!r}, os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        print("held", flush=True)
+        time.sleep(60)
+        """)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline().strip() == "held"
+        monkeypatch.setattr(eval_lock, "FLOCK_TIMEOUT_S", 0.3)
+        t0 = time.monotonic()
+        with eval_lock.hold("campaign", "arm") as h:
+            assert time.monotonic() - t0 < 5
+            assert str(a) not in h.held and str(b) in h.held
+        assert "could not write" in capsys.readouterr().err
+    finally:
+        child.kill()
+        child.wait()
+        os.close(fd)

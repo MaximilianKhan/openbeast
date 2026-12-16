@@ -75,6 +75,21 @@ rig, then spark-2, then spark-1, never during an eval arm.
 - [ ] spark-2's restricted `ssh -L` to spark-1's gate for den agents, scripted.
 - [ ] `evals/run_eval.py` and `evals/benchmark_all.py` run directly hold no
   eval-arm lock (only `profile.py` and `campaign.py` do).
+- [ ] **Publish the eval-arm lock to the measured host** (review 2026-12-15,
+  medium-high). The lock is host-local: an arm driven from the Mac against
+  the Sparks' gate is invisible to spark-1's den, and sessions already
+  running keep generating. Design in BEAST_DEN.md §14: the runner posts its
+  holder record to the target's beast-chat (`POST /api/den/eval-lock`, a new
+  `eval` key scope, renewed every 60 s, stale after 180 s), and beast-gate
+  refuses `den-*` keys and the Continue key while any lock is live.
+- [ ] **OpenCode's password is readable by its own agents** (review
+  2026-12-15, high, mitigated not closed). The wrapper's `serve --stdio`
+  keeps it out of every child's environment, but an agent runs as the
+  operator and can read the 0600 file or the server's start environment,
+  then call the service directly past tiers, eval lock and audit. Closing
+  it needs OpenCode to run as another account (mode S has no OpenCode
+  today) or a password source OpenCode reads once and that its children
+  cannot (OpenCode 2.3.2 has only the environment). Doctor warns.
 
 ## Audit 2026-12-13: open defects
 

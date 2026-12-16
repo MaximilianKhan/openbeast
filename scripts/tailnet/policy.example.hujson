@@ -94,12 +94,16 @@
     // Machine to machine.
     //   spark ↔ spark :22   the head starts rank 1 on the worker (the cable
     //                        is the normal path; this is the tailnet fallback)
-    //   spark → rig  :22    rig_pull (restrict its key: docs/TODO.md)
     //   rig   → spark :8443 the rig's beast-chat running T2 against spark-1's
     //                        gate (D9), with its own den-rig device key
+    // NOT spark → rig :22. A Spark runs den agents; ssh from it to the rig
+    // (the old rig_pull key logs in as a docker/wheel user) is root on the
+    // rig for a prompt-injected agent. The checker warns (TP05) on any rule
+    // that opens it; if a pull really needs it, restrict that key on the rig
+    // first (restrict, from=, command="rrsync -ro <dir>": docs/TODO.md).
     {
       "src": ["tag:openbeast-spark"],
-      "dst": ["tag:openbeast-spark", "tag:openbeast-rig"],
+      "dst": ["tag:openbeast-spark"],
       "ip":  ["tcp:22"],
     },
     {
@@ -135,6 +139,11 @@
       "src": "tag:openbeast-client",
       "accept": ["tag:openbeast-spark:8445"],
       "deny":   ["tag:openbeast-spark:22", "tag:openbeast-spark:8443", "tag:openbeast-rig:8443"],
+    },
+    {
+      "src": "tag:openbeast-spark",
+      "accept": ["tag:openbeast-spark:22"],
+      "deny":   ["tag:openbeast-rig:22"],
     },
     {
       "src": "guest@example.net",

@@ -111,6 +111,16 @@ def eval_marker(env=None) -> str | None:
     return None
 
 
+def eval_lock_reason(run_dir: str | None = None) -> str | None:
+    """Why Continue must wait: an eval arm holds eval-arm.lock on this host
+    (agents/eval_lock.py, D8), or None. A stale lock (its eval is gone) does
+    not count; one that is not the tooling's JSON (written by hand) does.
+    Host-local: an arm driven from another host is not seen here."""
+    import eval_lock  # noqa: PLC0415  (agents/, beside this module)
+    st = eval_lock.state(run_dir)
+    return st["reason"] if st["live"] else None
+
+
 def utf8_clip(text: str, limit: int, marker: str = _CLIPPED) -> str:
     """`text` cut to at most `limit` UTF-8 bytes, on a character boundary.
 

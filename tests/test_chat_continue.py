@@ -226,6 +226,17 @@ def test_2_refusals(rig, monkeypatch):
         r = cont(rig, src, message="more", dry_run=True)
         assert r.status_code == 409 and marker in r.json()["detail"]
         monkeypatch.delenv(marker)
+    # Review 2026-12-15: an eval arm's eval-arm.lock on this host refuses
+    # it too (D8), not only the environment markers.
+    lock = rig.run / "eval-arm.lock"
+    monkeypatch.setenv("OPENBEAST_EVAL_LOCK", str(lock))
+    lock.write_text(json.dumps({"v": 1, "holders": [
+        {"pid": os.getpid(), "tool": "campaign", "detail": "arm T2"}]}))
+    r = cont(rig, src, message="more", dry_run=True)
+    assert r.status_code == 409 and "eval-arm.lock" in r.json()["detail"]
+    lock.write_text(json.dumps({"v": 1, "holders": [{"pid": 0, "tool": "x"}]}))
+    assert cont(rig, src, message="more", dry_run=True).status_code == 200, "stale"
+    lock.unlink()
     assert not list(rig.argv_dir.iterdir()), "a refusal spawned something"
 
 
