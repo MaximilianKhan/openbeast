@@ -10,7 +10,9 @@ skill-import gate ([EXTERNAL_SKILLS_PLAN.md](EXTERNAL_SKILLS_PLAN.md)), the
 engine plane ([ENGINES.md](ENGINES.md)) and beast-recipe, OpenBeast's own
 serving recipes for 1 to 8 DGX Sparks: any model plus a Spark count to a
 verdict, the plan and the apply steps (`scripts/beast-recipe.sh`, on `main`
-after v1.9; [BEAST_RECIPE.md](BEAST_RECIPE.md)).
+after v1.9; [BEAST_RECIPE.md](BEAST_RECIPE.md)), and beast-den, persistent
+terminals and Continue for finished agents inside beast-chat (off by
+default, built 2026-12-15, deployed nowhere yet; [BEAST_DEN.md](BEAST_DEN.md)).
 
 > **Note, 2026-11-19: what changed after v1.5.** This page describes v1.5 and
 > is kept as written. Since then: the tool surface is **19** MCP tools
