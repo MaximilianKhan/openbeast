@@ -290,8 +290,8 @@ EXPECTED = {
     "glm53-flash-exl3-native-tp2": ("SERVABLE-NOW", "tf-native-1.2.10", 2),
     "deepseek-v41-flash-exl3-2.9-tp2": ("SERVABLE-NOW", "tf-fork-dsv41", 2),
     "deepseek-v41-flash-exl3-4.0": ("NEEDS-MORE-HARDWARE", "tf-fork-dsv41", 4),
-    "deepseek-v41-flash-1214-exl3-2.9-tp2": ("SERVABLE-WITH-WORK", "tf-dsv41-mia1214", 2),
-    "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2": ("SERVABLE-WITH-WORK", "tf-dsv41-mia1214", 2),
+    "deepseek-v41-flash-1214-exl3-2.9-tp2": ("SERVABLE-NOW", "tf-dsv41-mia1214", 2),
+    "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2": ("SERVABLE-NOW", "tf-dsv41-mia1214", 2),
     "qwen38-27b-exl3-4.0-1x": ("SERVABLE-WITH-WORK", "tf-native-1.3.4", 1),
     "minimax-m31-flash-exl3-3.06-tp2": ("SERVABLE-NOW", "tf-native-1.2.10", 2),
 }
