@@ -2505,6 +2505,20 @@ cd ~/openbeast
 
 The registry is `.run/clients.json` (0600, gitignored).
 
+**beast-den on the pair (built, not deployed).** beast-den's persistent
+terminals ride beast-chat's `:8445` and use the same registry, with their
+own scopes: `den-read` to watch, `den` to type (operator code execution: on
+a Spark that is root on the box). Enroll by device class, which sets those
+grants: `./scripts/clients.sh enroll <id> --class laptop|phone|server` (a
+phone's `den` always expires, a server never holds it). On the Sparks it is
+meant to run with `DEN_SPARK=true` (the spawn floor, the shedder, scopes and
+drains, `scripts/den-spark.sh`) and `DEN_MAX_AGENT_TERMINALS=1`, spark-2
+before spark-1, and only after the security bar in
+[BEAST_DEN.md §17](BEAST_DEN.md#17-the-security-bar-before-a-spark). It is on
+neither Spark today; turning it on is a beast-chat restart the owner has put
+off. While an eval arm holds the lock, the den refuses agent terminals
+([BEAST_DEN.md §14](BEAST_DEN.md#14-evals-no-contamination)).
+
 Carry each key to its device **without printing it into a shared log**: copy it
 straight into a 0600 file on the device. On the Mac it is
 `~/.config/openbeast/spark-hydra-gate.key`.
