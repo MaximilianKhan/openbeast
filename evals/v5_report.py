@@ -228,14 +228,22 @@ def render(r: dict) -> str:
             "when n < 2; the ± is the spread across questions, not a confidence interval; "
             "definition and caveats: docs/RESULTS.md, Efficiency (estimated))", "",
             "| Arm | Units at once | Measured / solved | Efficiency, tok/s: mean ± SD | Variance (tok/s)² | "
-            "Tokens / solved question: mean ± SD | Time / solved question: mean ± SD |",
-            "|---|---:|---:|---:|---:|---:|---:|"]
+            "Tokens / solved question: mean ± SD | Time / solved question: mean ± SD | Wall-killed passes |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    eff_rows = []
     for a in r["arms"] + r["context"]:
         name = a["label"] if a["model"] == r["model"] else f"{a['model']}: {a['label']}"
         e = a["efficiency"]
-        out.append(f"| {name} | {e['jobs'] or '—'} | {e['n']}/{e['solved']} | {v5_board._pm(e['tps'])} | "
+        dag = "†" if e["n"] < e["solved"] and not a["reference"] else ""
+        # v5_board._eff_cell: the tok/s figure with its † / ‡ marks, as on the board
+        eff_rows.append({"display": name, "id": a["id"], "efficiency": e})
+        out.append(f"| {name} | {e['jobs'] or '—'} | {e['n']}/{e['solved']}{dag} | "
+                   f"{v5_board._eff_cell(eff_rows[-1])} | "
                    f"{v5_board._var(e['tps'])} | {v5_board._pm(e['tokens'])} | "
-                   f"{v5_board._pm(e['seconds'], 60, 1, ' min')} |")
+                   f"{v5_board._pm(e['seconds'], 60, 1, ' min')} | {e['partial']} |")
+    notes = v5_board._eff_notes(eff_rows)
+    if notes:
+        out += [""] + [n + "  " for n in notes[:-1]] + notes[-1:]
     if r["deltas"]:
         out += ["", "**Units gained and lost** (arm against base, over the units both have a verdict for)", "",
                 "| Base → arm | Compared | Net | Gained | Lost |", "|---|---:|---:|---|---|"]
