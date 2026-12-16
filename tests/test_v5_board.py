@@ -247,6 +247,14 @@ def test_efficiency_stats_edge_rules(tmp_path):
     assert "| M | E | 4 | 6 | 3/6† | 143 ± 140 | 19,633 |" in text
     assert "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage." in text
     assert "Σ(x − mean)² / (n − 1)" in text and "not a confidence interval" in text
+    # ‡: a wall-killed pass is inside n, so the figure is a lower bound (rule 6). The board and
+    # run tables mark the cell and say so; the efficiency block has its own count column.
+    assert v5_board._eff_cell(b["runs"][0]) == "143 ± 140†‡"
+    note = ("‡ M, E: 1 of the 3 measured solved units was a wall-killed pass, counted to the last "
+            "reply over the full wall time, so its tok/s is a lower bound.")
+    assert v5_board._eff_notes(b["runs"]) == [
+        "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage.", note]
+    assert note not in text and "| 3/6† | 143 ± 140 |" in text
 
 
 def test_efficiency_n_below_two_and_repair_rows(tmp_path):
@@ -308,6 +316,22 @@ def test_committed_board_efficiency():
     ref = runs["OPUS-REF"]["efficiency"]
     assert ref["tps"]["n"] == 0 and v5_board._pm(ref["seconds"], places=1) == "220.2 ± 258.8"
     assert {r["efficiency"]["jobs"] for r in runs.values() if not r["reference"]} == {1, 4}
+    # ‡ on the rows with wall-killed passes inside n (rule 6), none on rows without
+    assert {k: v5_board._eff_cell(runs[k]) for k in ("DS-T2-FA-H11", "DS1214-T2-H11", "DS-T", "DS-T2-H11-X2")} == {
+        "DS-T2-FA-H11": "370 ± 177‡", "DS1214-T2-H11": "299 ± 163‡", "DS-T": "398 ± 237†",
+        "DS-T2-H11-X2": "474 ± 294"}
+    assert (runs["DS-T2-FA-H11"]["efficiency"]["partial"], runs["DS1214-T2-H11"]["efficiency"]["partial"]) == (6, 5)
+    b = v5_board.build()
+    board_md = v5_board.render_board(b)
+    assert "| 370 ± 177‡ |" in board_md and "‡ wall-killed passes are inside n" in board_md
+    assert ("DS-T2-FA-H11: 6 of the 64 measured solved units were wall-killed passes, counted to the last "
+            "reply over the full wall time, so their tok/s is a lower bound.") in board_md
+    # the shipped defaults carry the same figure, marks and note as the board
+    defaults = v5_board.render_defaults(b)
+    head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
+    assert "| SCORE | Efficiency, tok/s (est.) | Units at once | Agent setup |" in head
+    assert "| `DS-T2` | 65/71 | 94.9 | 411 ± 216‡ | 4 |" in defaults
+    assert "DS-T2: 7 of the 65 measured solved units were wall-killed passes" in defaults
 
 
 def test_render_is_idempotent(tmp_path):
@@ -1025,6 +1049,9 @@ def test_shipped_defaults_are_validated_and_rendered(tmp_path):
     md = v5_board.render_defaults(b)
     assert "| 1x GPU | **Model M** |" in md and "`M-weak`" in md and "`AGENT_PROFILE=x-best`" in md
     assert "2026-11-01 to 2026-11-24, now the fallback" in md and "[record](docs/RESULTS.md#1)" in md
+    lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
+    assert len({ln.count("|") for ln in lines}) == 1 and "Efficiency, tok/s (est.)" in lines[0]
+    assert "mean ± SD over the solved questions" in md
     # the default is the rank's business only by coincidence: a weaker row may be the default
     assert {r["model"]: r["id"] for r in b["best"]}["Model M"] == "M-strong"
     for change, why in (({"run": "nope"}, "is not a board run"), ({"run": "M-weak-s1"}, "is a seed replicate"),
