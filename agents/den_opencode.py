@@ -1298,6 +1298,17 @@ def doctor_rows() -> list:
     except OpenCodeError as exc:
         rows.append(("warn", f"OpenCode password file: {exc}",
                      f"rm {pw} and start the service again (a new password is generated)"))
+    # Review 2026-12-15: the wrapper runs `serve --stdio`, so OpenCode drops
+    # OPENCODE_PASSWORD from its environment once read and no tool, PTY or
+    # shell it starts inherits it. That is not a fence against the account:
+    # an agent runs as this user, and this user can read the 0600 file and
+    # the server's start environment. Said, every time.
+    rows.append(("warn", "OpenCode's agents run as this account: a prompt-injected agent "
+                         "can read the den's OpenCode password (the 0600 file, or the "
+                         "server's start environment) and call the service on loopback "
+                         "directly, past the den's tiers, eval lock and audit",
+                 "keep OpenCode's bash and external_directory permissions on `ask`; "
+                 "DEN_OPENCODE=false when you do not need it (docs/BEAST_DEN_OPENCODE.md §1)"))
     pr = probe()
     m = mode()
     if not pr["listening"]:

@@ -32,6 +32,24 @@ M5 runs that server **for the den**:
   `127.0.0.1:<port>` runs as the operator (`/proc/net/tcp` on Linux, `lsof`
   on macOS) and otherwise sends nothing, so another local user who binds the
   port while the service is down never receives the password.
+- **Out of every child's environment, not out of the account's reach.**
+  The wrapper starts `opencode serve --stdio` (review 2026-12-15). In that
+  mode OpenCode 2.3.2 reads `OPENCODE_PASSWORD` and then deletes it (and
+  `OPENCODE_SERVER_PASSWORD`) from its own environment, so the agent's shell
+  tool, its PTYs and every program they start no longer inherit it. With
+  plain `serve` they did: `env` in an agent's shell printed it, and a
+  prompt-injected agent could call `127.0.0.1:<port>` itself and approve its
+  own permission requests, past the den's tiers, the eval lock and the
+  audit. **What stays open:** the agent runs as the operator, and the
+  operator's account can read the 0600 file and the server's start
+  environment (`ps eww <pid>` on macOS, `/proc/<pid>/environ` on Linux).
+  OpenCode 2.3.2 takes its password from the environment only (no file, no
+  descriptor; its `service.json` password is read only by `serve
+  --service`, which the den never runs). Closing it needs OpenCode under
+  another account; mode S does not run OpenCode today. `den.sh opencode
+  doctor` (and `scripts/doctor.sh`) warns about it on every run. Until then:
+  keep OpenCode's `bash` and `external_directory` permissions on `ask`, and
+  leave `DEN_OPENCODE=false` where it is not needed.
 - **Never `opencode pair --remote`, never `serve --service`.** The wrapper
   accepts exactly two command shapes and refuses everything else
   ([§4](#4-the-wrapper)).
@@ -101,6 +119,15 @@ server, so closing the pane loses nothing.
 opencode-serve serve  <pwfile> <opencode> serve --hostname 127.0.0.1 --port <N>
 opencode-serve attach <pwfile> <opencode> --server http://127.0.0.1:<N> <absolute dir>
 ```
+
+The serve shape execs `<opencode> serve --stdio --hostname 127.0.0.1 --port
+<N>` (§1: the password leaves OpenCode's environment once read). `--stdio`
+ends the server when its stdin ends, so the wrapper gives it a FIFO of its
+own, made in a fresh 0700 directory, opened read-write (it never reaches end
+of file) and unlinked at once: nothing else can write to it, and no process
+is left behind. The server's first line is then `{"url":"http://127.0.0.1:<N>"}`
+instead of `server listening on ...`. Ctrl-C in the den terminal still stops
+it (the terminal stays its controlling terminal).
 
 Anything else exits 64 and runs nothing: another host (`0.0.0.0`, a tailnet
 or LAN address), `--service`, `pair`, `--cors`, an extra flag, a relative
@@ -298,7 +325,9 @@ Doctor's `beast-den` section prints the choice in force.
   password file's mode, whether the service is up with the password
   enforced (or refusing the den's password, or something else on the port
   answering without one), OpenCode's own service having `remote` configured,
-  and service mode without a unit. Report only.
+  service mode without a unit, and **always a warning** that OpenCode's
+  agents run as this account and can read the den's OpenCode password
+  (§1). Report only.
 - **stop.sh** leaves the service alone and says so (it is a den terminal or
   its own unit).
 - **start.sh** starts nothing for it: the boot gate of the den holds.

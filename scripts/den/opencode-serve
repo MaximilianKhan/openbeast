@@ -12,6 +12,17 @@
 # reads it from its 0600 file and exports OPENCODE_PASSWORD just before exec.
 # It is never on argv.
 #
+# The server runs as `opencode serve --stdio --hostname 127.0.0.1 --port N`
+# (review 2026-12-15). In --stdio mode OpenCode 2.3.2 reads the password and
+# then deletes OPENCODE_PASSWORD and OPENCODE_SERVER_PASSWORD from its own
+# environment, so the agent's shell tool, its PTYs and every other child no
+# longer inherit it (plain `serve` keeps it: `env` in the agent's shell
+# showed it). --stdio also ends the server when stdin ends, so stdin is a
+# private FIFO opened read-write here, which never reaches end of file; the
+# FIFO's name is removed at once. Not a fence against this account: the 0600
+# file and the start environment (`ps eww`, /proc/<pid>/environ) stay
+# readable by it; `den.sh opencode doctor` says so.
+#
 # Exactly the two shapes above are accepted. Anything else — another host,
 # `pair`, `--service`, an extra flag — is refused, so this wrapper can never
 # publish OpenCode beyond loopback or start its OpenTunnel relay. (Checked on
@@ -71,6 +82,12 @@ unset _pw
 export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
 
 if [[ "$mode" == "serve" ]]; then
-  exec "$oc" serve --hostname 127.0.0.1 --port "$port"
+  _fd="$(mktemp -d "${TMPDIR:-/tmp}/openbeast-oc.XXXXXX")" || die "cannot make a private directory"
+  chmod 700 "$_fd" || die "cannot make a private directory"
+  mkfifo -m 600 "$_fd/stdin" || die "cannot make the stdin FIFO"
+  exec 0<>"$_fd/stdin" || die "cannot open the stdin FIFO"
+  rm -f "$_fd/stdin"; rmdir "$_fd" 2>/dev/null || true
+  unset _fd
+  exec "$oc" serve --stdio --hostname 127.0.0.1 --port "$port"
 fi
 exec "$oc" --server "$server" "$dir"

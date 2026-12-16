@@ -330,7 +330,9 @@ def test_wrapper_serve_exact_shape_and_env(tmp_path):
     r = _wrap(["serve", pw, exe, "serve", "--hostname", "127.0.0.1", "--port", "49380"])
     assert r.returncode == 0, r.stderr
     out = r.stdout
-    assert "ARGV:serve --hostname 127.0.0.1 --port 49380\n" in out
+    # --stdio: OpenCode drops OPENCODE_PASSWORD from its own environment once
+    # read, so no tool or shell it starts inherits it (review 2026-12-15).
+    assert "ARGV:serve --stdio --hostname 127.0.0.1 --port 49380\n" in out
     assert f"OPENCODE_PASSWORD={'p' * 43}\n" in out
     assert "p" * 43 not in out.split("ARGV:", 1)[1].split("\n", 1)[0], "never on argv"
     assert "OPENCODE_DISABLE_AUTOUPDATE=1" in out and "OPENCODE_DISABLE_MODELS_FETCH=1" in out
@@ -892,6 +894,25 @@ def test_real_opencode_password_and_no_relay_egress(tmp_path):
         time.sleep(6)          # the relay is dialled within ~1 s under --service
         assert not [a for a in attempts if b"opentunnel" in a.lower()], attempts
         assert attempts == [], f"unexpected egress from opencode serve: {attempts}"
+        # Review 2026-12-15: under `serve --stdio` no child inherits the
+        # password. The session shell action runs a command as the agent's
+        # shell tool would; plain `serve` showed OPENCODE_PASSWORD here.
+        st, _, raw = oc.request("POST", "/api/session", p=port, pw="t" * 43, body=b"{}",
+                                headers={"Content-Type": "application/json"})
+        assert st == 200, raw
+        doc = json.loads(raw)
+        sid = doc.get("id") or (doc.get("data") or {}).get("id")
+        cmd = json.dumps({"command": "echo ENV-$(env | grep -c PASSWORD)-END"}).encode()
+        st, _, raw = oc.request("POST", f"/api/session/{sid}/shell", p=port, pw="t" * 43,
+                                body=cmd, headers={"Content-Type": "application/json"},
+                                timeout=30)
+        assert st in (200, 204), raw
+        out = b""
+        end = time.monotonic() + 20
+        while b"-END" not in out and time.monotonic() < end:
+            _, _, out = oc.request("GET", f"/api/session/{sid}/message", p=port, pw="t" * 43)
+            time.sleep(0.3)
+        assert b"ENV-0-END" in out.replace(b"\\n", b"\n"), out[-400:]
     finally:
         proc.terminate()
         try:
@@ -1139,3 +1160,8 @@ def test_proxy_refuses_location_in_query_and_body(ocworld):
     assert w["fake"].seen == [], "nothing refused reached OpenCode"
     audit = (w["rig"].run / "den-audit.jsonl").read_text()
     assert w["pw"] not in audit
+
+
+def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
+    rows = oc.doctor_rows()
+    assert any(lv == "warn" and "prompt-injected agent" in t for lv, t, _ in rows), rows
