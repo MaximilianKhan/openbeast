@@ -38,6 +38,7 @@ flowchart LR
             gate["🛡️ <b>beast-gate</b> &nbsp;<i>(opt-in)</i><br/>per-device keys · route allowlist · audit"]
             brain["🧠 <b>llama.cpp + GPU</b><br/>every token is generated HERE"]
             cc["🌐 Open WebUI · 🔑 tool server<br/>🔎 SearXNG · 📊 dashboard<br/><i>all bound to 127.0.0.1</i>"]
+            console["📱 <b>beast-chat</b> + ⌨️ <b>beast-den</b> &nbsp;<i>(opt-in)</i><br/>agent sessions · persistent terminals<br/>reads: tailnet login · terminals + writes: device key"]
             gate --> brain
         end
     end
@@ -46,13 +47,14 @@ flowchart LR
     ctools -.->|"gate OFF = the default:<br/>straight to llama-server"| brain
     cagent -.->|"rig status :8444<br/>web search :8889"| cc
     phone ==>|"browser chat · :443"| cc
+    phone -.->|"console + terminals · :8445"| console
 
     classDef client fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c2733;
     classDef rig fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#0b2417;
     classDef sec fill:#fef3c7,stroke:#d97706,stroke-width:2px,stroke-dasharray:5 3,color:#3a2503;
     class cagent,ctools,phone client;
     class brain,cc rig;
-    class gate sec;
+    class gate,console sec;
     style TAILNET fill:#fafaf9,stroke:#dc2626,stroke-width:3px,color:#7f1d1d;
     style CLIENT fill:#f0f9ff,stroke:#0284c7,stroke-width:2px,stroke-dasharray:6 4;
     style RIG fill:#f0fdf4,stroke:#16a34a,stroke-width:2px;
@@ -89,6 +91,14 @@ flowchart LR
   `EDGE_GATE=true` routes it through beast-gate instead, which allowlists the
   OpenAI routes and gives each device its own revocable key.
   Full detail: [`BEAST_SLOT.md`](BEAST_SLOT.md).
+- **The console box is dashed for the same reason.** beast-chat
+  (`BEAST_CHAT`) and beast-den inside it (`BEAST_DEN`) are the one place a
+  browser device can *act* on the rig, on `:8445`: steer an agent, start a
+  job, type into a persistent terminal. A den write is operator code
+  execution, so it needs an enrolled device key with the `den` scope on top
+  of a tailnet login; a phone's `den` always expires. Nothing on that path
+  crosses to a client: a terminal runs on the host that holds it.
+  [`BEAST_DEN.md`](BEAST_DEN.md).
 - **The brain can move off the rig.** `INFERENCE_BACKEND=vllm|tensorfold`
   plus `INFERENCE_URL` point the whole command center (WebUI, router, gate,
   spawned agents, `/api/slot`) at an OpenAI-compatible server on other boxes —
@@ -151,6 +161,7 @@ flowchart TB
     artifact["🎨 <b>beast-artifact</b> · :3004 <i>(opt-in)</i><br/><code>agents/artifact_server.py</code><br/>versioned page store · gallery + viewer<br/>sandboxed opaque-origin render · CSP<br/>owner: the rig or a login · admins<br/><i>publish: loopback-only · manage: + artifact-scoped key</i>"]
     chat["📱 <b>beast-chat</b> · :3003 <i>(opt-in)</i><br/><code>agents/chat_server.py</code> + <code>sessions.py</code><br/>session ledger · SSE reattach by offset<br/>say / pause / stop · export · presets<br/>spawns agents + jobs (own scope under -d)<br/>Continue · beast-den terminals via tmux <i>(BEAST_DEN)</i><br/><i>reads: tailnet identity · writes: device key (chat scope; den scope for terminals)</i>"]
     jobs["🧾 <b>job.sh</b><br/>any long command, registered in the ledger"]
+    den["⌨️ <b>beast-den</b> · inside beast-chat <i>(opt-in, BEAST_DEN)</i><br/><code>agents/den.py</code> + <code>den_api.py</code> · no port of its own<br/>persistent terminals: shell · OpenCode · CLI agent · watcher<br/>held by tmux, or a pinned herdr-core<br/><i>read: den-read key · write: den key + lease</i>"]
     ntfy["🔔 <b>ntfy</b> · :3005 <i>(extension)</i><br/>push server · tailnet :8447<br/><i>title + state + link only</i>"]
 
     subgraph LANG["📚 BEAST-LANG — <code>agents/lang/</code> · the installed toolchain is ground truth"]
@@ -183,6 +194,7 @@ flowchart TB
     core -.->|"beast-assist error<br/>(opt-in escalation)"| escal
     chat -->|"--session-id --steer"| agentsh
     chat --> jobs
+    chat -.->|"/api/den/*"| den
     chat -.->|"export"| artifact
     chat -.->|"session ended"| ntfy
 
@@ -196,7 +208,7 @@ flowchart TB
     class mcp,core tool;
     class its sec;
     class llama inf;
-    class gate,router,artifact,chat,hydra,instinct optin;
+    class gate,router,artifact,chat,hydra,instinct,den optin;
     class searxng,dash,jobs,ntfy aux;
     classDef lang fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#431407;
     class corpus,intro,verify,escal lang;
@@ -274,10 +286,23 @@ flowchart TB
   rule. Persistent terminals (a shell, OpenCode, an allowlisted CLI agent, a
   read-only log watcher) are held by a tmux server on its own socket in a
   0700 directory under `.run/den/`, started on demand and never by
-  `start.sh`; `stop.sh` never ends them. Reading a terminal's content needs
+  `start.sh`; `stop.sh` never ends them. `DEN_BACKEND=herdr` puts a pinned
+  herdr-core behind the same holder seam instead
+  ([`HERDR_BACKEND.md`](HERDR_BACKEND.md)). Reading a terminal's content needs
   an identity **and** a device key with `den-read` or `den`; writing needs
-  `den`, which `chat` does not imply. beast-chat's **Continue** gives a
-  finished agent a follow-up turn as a new session on the same ledger.
+  `den`, which `chat` does not imply; device classes (`laptop`, `phone`,
+  `server`) set those grants, and a phone's always expires. beast-chat's
+  **Continue** gives a finished agent a follow-up turn as a new session on
+  the same ledger, on this host or (`DEN_CONTINUE_TARGET=gate`) against
+  another host's beast-gate. Every further piece has its own key and is off
+  too: the Spark memory controls (`DEN_SPARK`: spawn floor, shedder, scopes,
+  drains), OpenCode's own service behind the den gate (`DEN_OPENCODE`,
+  [`BEAST_DEN_OPENCODE.md`](BEAST_DEN_OPENCODE.md)), the isolated
+  two-account mode S ([`BEAST_DEN_MODE_S.md`](BEAST_DEN_MODE_S.md)) and iOS
+  push (`DEN_PUSH_IOS`). While `evals/profile.py` or `evals/campaign.py`
+  holds the eval-arm lock (`agents/eval_lock.py`), the den refuses agent
+  terminals. The tailnet policy it assumes has an offline checker
+  ([`TAILNET_POLICY.md`](TAILNET_POLICY.md)).
   [`BEAST_DEN.md`](BEAST_DEN.md).
 - **ntfy is an extension, not a service of the stack.** `EXTENSIONS=ntfy`
   runs a digest-pinned ntfy server on `127.0.0.1:3005` (compose fragment,
@@ -354,6 +379,11 @@ flowchart TB
 | **Mac** | Client mode (`~/.openbeast-client`, `openbeast-client`), opencode with the `openbeast-tools` MCP server acting on the Mac's files, `gh` and the GitHub credentials, the eval venv `~/.local/opt/openbeast-eval-venv` | Inference |
 | **beast** (RTX 5090) | Its own full stack with llama.cpp on `:8080`, its own gate. Since the 2026-11-18 check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard) | Anything for the Sparks. Offline on the tailnet on 2026-11-18 |
 
+beast-den runs on none of these machines yet: it is built and tested off
+the hosts, and turning it on is a beast-chat restart the owner has put off.
+Its plan per host (the MacBook local only, the rig, spark-2 before spark-1,
+each with its own registry and keys) is [BEAST_DEN.md §12](BEAST_DEN.md#12-the-device-matrix).
+
 **Where things live on spark-1** (not in this repository; host-local):
 
 | Path | What |
@@ -427,7 +457,11 @@ scripts/                     # Server, ops, and feature CLIs
   publish-verdict.sh         # A campaign verdict or leaderboard → one stable artifact URL
   job.sh                     # beast-chat: run/list/show/stop a tracked long job
   den.sh                     # beast-den (BEAST_DEN=true): new/ls/attach/kill/watch persistent terminals (docs/BEAST_DEN.md)
-  den/                       # its tmux.conf and den-exec (the program wrapper: env scrub, no shell)
+  den-spark.sh               # beast-den M4 on a Spark: status/budget/gate/boot-gate/shed/drain/pin/units
+  den/                       # its tmux.conf and den-exec (the program wrapper: env scrub, no shell); herdr.sh
+                             #   (the optional herdr-core backend), install-deps.sh (tmux, xterm.js from the ark),
+                             #   opencode-serve (M5), setup-isolated.sh + isolated/ (mode S), systemd/ (the den's units)
+  tailnet/                   # policy.example.hujson + policy-check.py: the tailnet policy and its offline checker (docs/TAILNET_POLICY.md)
   lang-library.sh            # beast-lang: acquire/check/list/verify/pack/where
   docs.sh                    # beast-docs: sources/sync/status/search/read/live/pack/unpack
   ark.sh                     # beast-ark: list/plan/lint/lock/update/fetch/verify/restore/serve (docs/BEAST_ARK.md)
@@ -488,6 +522,9 @@ agents/                      # Agent framework + servers
   chat_continue.py           # Continue's chain digest (a follow-up turn for a finished agent)
   den.py · den_status.py     # beast-den: the tmux holder, registry, recipes; the OSC 7501/9/777/99 status parser
   den_api.py                 # beast-den's routes, mounted inside beast-chat only when BEAST_DEN=true
+  den_spark.py · den_opencode.py · den_push.py   # beast-den: Spark memory controls (M4); OpenCode's service (M5); iOS push (D7)
+  den_herdr.py · den_isolated.py                 # beast-den: the herdr-core holder; mode S (isolated accounts)
+  eval_lock.py               # The eval-arm lock evals/profile.py and campaign.py hold; the den refuses agent terminals under it
   sessions.py                # The session ledger (records, inbox, liveness by pid+start time)
   artifact.py                # beast-artifact store (versions, ownership, visibility)
   artifact_index.py          # Its derived SQLite index: fast listings and full-text search (a cache, rebuildable)
@@ -521,6 +558,7 @@ tests/                       # pytest + standalone shell suites (tests/run_tests
   test_e2e_chat_artifact.py  # both, end to end, in a phone-sized headless Chromium (skips without one)
   test_ops_chat_artifact.sh  # start/healthcheck/doctor/logrotate/conf.sh behaviour for both
   test_den_*.py · test_den_*.sh · test_chat_continue.py · test_client_chat.py   # beast-den and Continue
+  test_eval_lock.py · test_tailnet_policy.py · test_tailnet_policy.sh            # the eval-arm lock; the tailnet policy checker
   test_lang_*.py             # beast-lang: drivers, verifier, escalation, hardening, tool, synthesis
   test_edge.py · test_identity_*.py · test_tools.py · test_diagnostics.py · test_cache.py …
 
