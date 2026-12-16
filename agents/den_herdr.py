@@ -321,6 +321,75 @@ def verify_binary(path: str, pins: dict | None = None) -> str:
     return ver
 
 
+def peer_cred(sock: socket.socket) -> tuple | None:
+    """(pid, uid) of the process at the other end of a connected unix
+    socket, from the kernel (SO_PEERCRED on Linux, LOCAL_PEERPID and
+    LOCAL_PEERCRED on macOS), or None where neither exists."""
+    try:
+        if sys.platform.startswith("linux"):
+            raw = sock.getsockopt(socket.SOL_SOCKET, getattr(socket, "SO_PEERCRED", 17),
+                                  struct.calcsize("3i"))
+            pid, uid, _gid = struct.unpack("3i", raw)
+            return pid, uid
+        if sys.platform == "darwin":
+            sol_local, local_peercred, local_peerpid = 0, 0x001, 0x002
+            pid = struct.unpack("i", sock.getsockopt(sol_local, local_peerpid, 4))[0]
+            raw = sock.getsockopt(sol_local, local_peercred, 76)    # struct xucred
+            _ver, uid = struct.unpack_from("II", raw)
+            return pid, uid
+    except (OSError, struct.error):
+        return None
+    return None
+
+
+def process_exe(pid: int) -> str | None:
+    """A path that opens the executable `pid` runs: /proc/<pid>/exe on Linux
+    (the mapped file itself, even if replaced on disk since), proc_pidpath
+    on macOS. None if unknown."""
+    if pid is None or int(pid) <= 0:
+        return None
+    if sys.platform.startswith("linux"):
+        p = f"/proc/{int(pid)}/exe"
+        return p if os.path.exists(p) else None
+    if sys.platform == "darwin":
+        import ctypes  # noqa: PLC0415
+        import ctypes.util  # noqa: PLC0415
+        try:
+            lib = ctypes.CDLL(ctypes.util.find_library("proc") or "/usr/lib/libproc.dylib")
+            buf = ctypes.create_string_buffer(4096)
+            n = lib.proc_pidpath(ctypes.c_int(int(pid)), buf, ctypes.c_uint32(4096))
+        except (OSError, AttributeError):
+            return None
+        return buf.value.decode("utf-8", "replace") if n > 0 else None
+    return None
+
+
+def check_running_core(sock: socket.socket, pins: dict) -> str:
+    """Prove the process serving the den socket runs an audited binary: its
+    peer pid's executable hashes to a pin, and it is this account's.
+    Returns the pinned version; raises DenError otherwise. The hello's
+    version string alone is what any program can claim."""
+    cred = peer_cred(sock)
+    if cred is None:
+        raise DenError("cannot tell which process serves the den's herdr socket; refused")
+    pid, uid = cred
+    if uid != os.geteuid():
+        raise DenError(f"the den's herdr socket is served by uid {uid}, not this account")
+    exe = process_exe(pid)
+    if not exe:
+        raise DenError(f"cannot read the executable of herdr-core pid {pid}; refused")
+    try:
+        sha = sha256_file(exe)
+    except OSError as exc:
+        raise DenError(f"cannot read the executable of herdr-core pid {pid}: "
+                       f"{exc.strerror or exc}") from exc
+    ver = pins.get(sha)
+    if not ver:
+        raise DenError(f"the process serving the den's herdr socket (pid {pid}, sha256 "
+                       f"{sha[:16]}…) is not an audited herdr-core; refused")
+    return ver
+
+
 def default_bin(version: str = HERDR_VERSION) -> str:
     return os.path.expanduser(f"~/.local/opt/herdr-core-{version}/herdr-core")
 
@@ -630,10 +699,14 @@ class HerdrHolder(den.Holder):
 
     def __init__(self, ddir: str | None = None, *, herdr: str | None = None,
                  pins: dict | None = None, den_exec: str | None = None,
-                 state_dir: str | None = None) -> None:
+                 state_dir: str | None = None, core_pins: dict | None = None) -> None:
         self.dir = ddir or den.den_dir()
         self.herdr = herdr or find_herdr()
         self.pins = pinned_binaries() if pins is None else pins
+        #: sha256 -> version of what the RUNNING core's executable may hash
+        #: to (check_running_core). The binary pins; tests running a fake
+        #: core through an interpreter pass the interpreter's.
+        self.core_pins = self.pins if core_pins is None else core_pins
         self.den_exec = den_exec or den.DEN_EXEC
         self._state_override = state_dir or den.conf_value("DEN_HERDR_STATE_DIR")
         self.version: str | None = None
@@ -747,8 +820,11 @@ class HerdrHolder(den.Holder):
         return tid
 
     # -- connections -------------------------------------------------------
-    def _on_stream(self, channel, kind, payload) -> None:
-        self._q.put((channel, kind, payload))
+    def _on_stream(self, channel, kind, payload, conn=None) -> None:
+        """Queue one stream frame, tagged with the connection it came on:
+        channel numbers are per connection, so a frame still queued from a
+        connection that is gone must never be read as the new one's."""
+        self._q.put((conn, channel, kind, payload))
 
     def _on_wstream(self, channel, kind, payload) -> None:
         if channel is None:
@@ -787,12 +863,29 @@ class HerdrHolder(den.Holder):
             self._drop_conn()
             if not self._socket_ready():
                 return None
+            box: list = []
+
+            def on_stream(channel, kind, payload):
+                self._on_stream(channel, kind, payload, box[0] if box else None)
+
             try:
-                self._conn = HerdrConn(self.sock, self._on_stream,
-                                       version=self.version or self._pin_version())
+                conn = HerdrConn(self.sock, on_stream,
+                                 version=self.version or self._pin_version())
             except (OSError, socket.timeout):
                 return None
+            box.append(conn)
+            try:
+                self._check_core(conn)
+            except BaseException:
+                conn.close()
+                raise
+            self._conn = conn
             return self._conn
+
+    def _check_core(self, conn: "HerdrConn") -> None:
+        """check_running_core on every fresh connection (connections are
+        long-lived; a pid cache would trust a reused pid)."""
+        check_running_core(conn.sock, self.core_pins)
 
     def _pin_version(self) -> str:
         with contextlib.suppress(DenError):
@@ -809,8 +902,14 @@ class HerdrHolder(den.Holder):
                 self._wconn.close()
             if not self._socket_ready():
                 raise DenError("herdr-core is not running")
-            self._wconn = HerdrConn(self.sock, self._on_wstream,
-                                    version=self.version or self._pin_version())
+            wc = HerdrConn(self.sock, self._on_wstream,
+                           version=self.version or self._pin_version())
+            try:
+                self._check_core(wc)
+            except BaseException:
+                wc.close()
+                raise
+            self._wconn = wc
             return self._wconn
 
     def _drop_conn(self) -> None:
@@ -1036,11 +1135,17 @@ class HerdrHolder(den.Holder):
             data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         return data
 
-    def _writer(self, tid: str) -> list:
+    def _writer(self, tid: str) -> tuple:
+        """(connection, [channel, cols, rows]) for `tid`'s input, read
+        together under the lock: a channel is only meaningful on the
+        connection it was opened on, and a reconnect in another thread
+        (which clears every writer) must never send this terminal's bytes on
+        a channel the new connection gave to another terminal."""
         with self._lock:
             w = self._writers.get(tid)
-            if w is not None and self._wconn is not None and not self._wconn.dead:
-                return w
+            wc = self._wconn
+            if w is not None and wc is not None and not wc.dead:
+                return wc, w
             t = self._get(tid)
             if t is None:
                 raise DenError(f"no den terminal {tid}")
@@ -1055,7 +1160,7 @@ class HerdrHolder(den.Holder):
             w = [int(r["channel"]), cols, rows]
             self._writers[tid] = w
             self._wchan[w[0]] = tid
-            return w
+            return wc, w
 
     def send(self, tid, data):
         self._target(tid)
@@ -1063,8 +1168,7 @@ class HerdrHolder(den.Holder):
             raise DenError("send takes bytes")
         if not data:
             return
-        w = self._writer(tid)
-        wc = self._wconn
+        wc, w = self._writer(tid)
         data = bytes(data)
         for i in range(0, len(data), _SEND_CHUNK):
             wc.frame(w[0], DATA, data[i:i + _SEND_CHUNK])
@@ -1074,8 +1178,8 @@ class HerdrHolder(den.Holder):
         cols, rows = int(cols), int(rows)
         if not (10 <= cols <= 1000 and 5 <= rows <= 500):
             raise DenError("size out of range")
-        w = self._writer(tid)
-        self._wconn.frame(w[0], RESIZE, struct.pack("<HH", cols, rows))
+        wc, w = self._writer(tid)
+        wc.frame(w[0], RESIZE, struct.pack("<HH", cols, rows))
         w[1], w[2] = cols, rows
         end = time.monotonic() + 3
         while time.monotonic() < end:
@@ -1135,27 +1239,40 @@ class HerdrHolder(den.Holder):
         idle_until = None if timeout is None else time.monotonic() + timeout
         next_sync = 0.0
         while True:
+            if self._conn is not c:
+                # The core restarted (or close() ran): this generator's
+                # channels and credits belong to a connection that is gone.
+                # The caller calls events() again on the new one.
+                return
             now = time.monotonic()
             if now >= next_sync:
                 next_sync = now + 0.5
                 try:
-                    for tid in self._sync_observers():
-                        yield (tid, self._seq.get(tid, 0), None)
+                    new = self._sync_observers()
                 except DenError:
                     return
+                if self._conn is not c:
+                    return
+                for tid in new:
+                    yield (tid, self._seq.get(tid, 0), None)
             if idle_until is not None and now >= idle_until:
                 return
             wait = 0.5 if idle_until is None else max(0.01, min(0.5, idle_until - now))
             try:
-                channel, kind, payload = self._q.get(timeout=wait)
+                src, channel, kind, payload = self._q.get(timeout=wait)
             except queue.Empty:
                 continue
             if channel is None:
-                if payload is self._conn:
+                if payload is c:
                     with self._lock:
-                        self._drop_conn()
+                        if self._conn is c:
+                            self._drop_conn()
                     return
                 continue                     # an older connection's end
+            if self._conn is not c:
+                return
+            if src is not c:
+                continue                     # queued by a connection that is gone
             tid = self._obs.get(channel)
             if tid is None:
                 continue

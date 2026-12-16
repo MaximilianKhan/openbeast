@@ -16,6 +16,7 @@ Each test that starts the fake core uses its own den dir under /tmp and
 stops (and shreds) the core at teardown.
 """
 
+import contextlib
 import io
 import json
 import os
@@ -39,6 +40,10 @@ import den_herdr as dh  # noqa: E402
 PY = sys.executable
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "fixtures", "herdr", "fake_herdr_core.py")
+#: What the RUNNING fake core's executable hashes to: this interpreter
+#: (dh.check_running_core checks the process, not the wrapper script).
+_EXE = dh.process_exe(os.getpid())
+CORE_PINS = {dh.sha256_file(_EXE): dh.HERDR_VERSION} if _EXE else {}
 
 
 def wait_for(cond, timeout=8.0, step=0.05):
@@ -83,7 +88,7 @@ def knob_holder(tmpd, isolate):
     def make(**knobs):
         b = write_fake(os.path.join(tmpd, "kbin%d" % len(made)), **knobs)
         h = dh.HerdrHolder(os.path.join(tmpd, "kden%d" % len(made)), herdr=b,
-                           pins={dh.sha256_file(b): dh.HERDR_VERSION})
+                           pins={dh.sha256_file(b): dh.HERDR_VERSION}, core_pins=CORE_PINS)
         made.append(h)
         return h
     yield make
@@ -113,7 +118,7 @@ def isolate(monkeypatch, tmpd):
 @pytest.fixture
 def holder(tmpd, fake_bin, isolate):
     h = dh.HerdrHolder(os.path.join(tmpd, "den"), herdr=fake_bin,
-                       pins={dh.sha256_file(fake_bin): dh.HERDR_VERSION})
+                       pins={dh.sha256_file(fake_bin): dh.HERDR_VERSION}, core_pins=CORE_PINS)
     yield h
     h.close()
     h.stop_server()
@@ -766,3 +771,77 @@ def test_shred_tree_refuses_a_tree_that_is_not_ours(tmpd):
     with open(keep, "rb") as fh:
         assert fh.read() == b"keep me"
     assert not os.path.exists(root)
+
+
+# --- review 2026-12-15 --------------------------------------------------------
+
+def test_running_core_is_checked_by_its_executable_not_its_hello(tmpd):
+    """check_running_core hashes the PEER process's executable (from the
+    kernel's socket credentials), not the version string the hello claims."""
+    a, b = socket.socketpair(socket.AF_UNIX)
+    try:
+        assert dh.peer_cred(a) == (os.getpid(), os.geteuid())
+        assert dh.check_running_core(a, CORE_PINS) == dh.HERDR_VERSION
+        with pytest.raises(den.DenError, match="not an audited herdr-core"):
+            dh.check_running_core(a, {"0" * 64: dh.HERDR_VERSION})
+    finally:
+        a.close()
+        b.close()
+
+
+def test_a_core_whose_binary_is_not_pinned_is_refused(tmpd, fake_bin, isolate):
+    """A core that says the pinned version in its hello, but runs another
+    binary, is refused when the den connects."""
+    h = dh.HerdrHolder(os.path.join(tmpd, "den"), herdr=fake_bin,
+                       pins={dh.sha256_file(fake_bin): dh.HERDR_VERSION},
+                       core_pins={"0" * 64: dh.HERDR_VERSION})
+    try:
+        with pytest.raises(den.DenError, match="not an audited herdr-core"):
+            h.start()
+        assert h._conn is None
+    finally:
+        _kill_fake(h)
+
+
+def test_send_uses_the_connection_its_channel_belongs_to(holder):
+    """_writer returns (connection, writer) together: a reconnect in another
+    thread between the two reads must never put input on a channel number
+    the NEW connection gave to another terminal."""
+    sent = []
+
+    class Conn:
+        dead = False
+
+        def __init__(self, name):
+            self.name = name
+
+        def frame(self, ch, kind, payload=b""):
+            sent.append((self.name, ch, kind, payload))
+
+    old, new = Conn("old"), Conn("new")
+    holder._writer = lambda tid: (old, [5, 80, 24])
+    holder._wconn = new
+    try:
+        holder.send("d-123456789012-abcdef12", b"x")
+        with contextlib.suppress(den.DenError):
+            holder.resize("d-123456789012-abcdef12", 90, 30)
+    finally:
+        del holder._writer
+        holder._wconn = None
+    assert sent and all(name == "old" for name, *_ in sent), sent
+
+
+def test_events_end_when_the_core_connection_is_replaced(holder, tmpd):
+    tid = den.Registry.new_tid(holder.start(), [])
+    holder.spawn(tid, ["/bin/sh", "-c", "while :; do echo tick; sleep 0.1; done"], tmpd)
+    gen = holder.events(timeout=None)
+    first = next(gen)
+    assert first[0] == tid
+    old = holder._conn
+    with holder._lock:
+        holder._drop_conn()
+    assert holder._connect() is not old               # a "restarted" core
+    t0 = time.monotonic()
+    rest = list(gen)                                  # ends; never credits the old one
+    assert time.monotonic() - t0 < 3
+    assert all(item[0] == tid for item in rest)
