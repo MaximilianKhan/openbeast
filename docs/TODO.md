@@ -24,6 +24,15 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   from scratch on Mia's recipe at 67f7fe4 with caching on (queue k):
   add each as its own row; DS1214-T2-H11 and the partial DS1214-T2-H11-W8
   stay the caching-off readings.
+  - [x] T2 rerun (00:58:05 to 06:55:12 PST, 2026-12-16): added as
+    **DS1214-T2-H11-CACHE**, 62/71, SCORE 89.6, 2 gained and 2 lost
+    against DS1214-T2-H11; 28.4 against 21.6 completion tokens per
+    agent-second. Integrity scan 0 contaminated, 9 of 9 fails TRUE_FAIL
+    with a skeptic pass, overflow audit 0 rows, no sign that caching
+    changed anything but speed (`evals/audit/reviews/ds1214-t2-cacheon-*`).
+  - [ ] T2_w8 rerun (running since 06:55:18): when it ends, integrity
+    scan, failure audit, overflow audit, then add it with
+    `--budget-of DS1214-T2-H11-CACHE`.
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 

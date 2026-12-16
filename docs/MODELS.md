@@ -443,8 +443,9 @@ units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP o
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
 two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
 harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
-off (Mia's recipe at 209f390; a rerun with caching on, at 67f7fe4, is in progress and will be its own
-row), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
+off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
+(2026-12-16: 62/71, SCORE 89.6, 28.4 against 21.6 completion tokens per agent-second; listed, and
+not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked); it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
