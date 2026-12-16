@@ -915,8 +915,10 @@ same speed ([report](docs/reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).
 context** (Max's decision: [DECISIONS-2026-12-14 §1](docs/reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)):
 `scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`, `AGENT_PROFILE=qwen4-best`, 54/71 (row Q4-T2-H11, SCORE 78.0, harness11,
 single seed) against the SC117 pack's 51/71 (INK-T2-SC117-H11), a gap inside the spread of same-setup reruns (about 4
-units; 6 gained, 3 lost), so the suite does not separate them. It costs speed (290 tok/s against about 420 to 460 at
-one stream) and card headroom (a live peak of 29,616 MiB with a 256K prompt against the 30 GB rule for this card, 384 MiB
+units; 6 gained, 3 lost), so the suite does not separate them. It costs speed (290 tok/s at one stream against about
+420 to 460 over agent replies on Basalt v0.5.7, where the Inkling rows ran; on v0.7.3, the Basalt pin since 2026-12-15,
+469 / 287 code / prose on short prompts with thinking off:
+[speed report](docs/reports/BASALT_V073_SPEED-2026-12-15.md)) and card headroom (a live peak of 29,616 MiB with a 256K prompt against the 30 GB rule for this card, 384 MiB
 of margin; a soak was proposed and waived). The same model on the Strata engine read lower (Q4ST-T2-H11, 47 raw) and is not the default
 ([report](docs/reports/V5_QWEN4_RTX5090-2026-12-06.md)). Inkling 2 Mini SC117 on Basalt (`inkling2-mini-sc117`) is the
 rollback and the speed profile, the stock pack (`inkling2-mini-stock`) the rollback before it, Qwen3.8 on llama.cpp the

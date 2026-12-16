@@ -727,8 +727,12 @@ the card: no ComfyUI, no second model, no bench. The n-gram embedding table
 --lazy-mode on -ot per_layer_token_embd=CPU`), so about 21.6 GB of weights
 go on the card and the rest of the peak is the 262,144-token KV cache and
 the MTP draft. If you want headroom or
-speed more than this model, use the Inkling profile below (peak 24,336 MiB,
-about 420 to 460 tok/s).
+speed more than this model, use the Inkling profile below (on Basalt
+v0.7.3, the pin: a peak of 24,815 MiB at a 243K-token prompt, 469 / 287
+tok/s code / prose on short prompts with thinking off; on v0.5.7, where its
+board rows ran: 24,336 MiB over an eval arm, about 420 to 460 tok/s over
+agent replies;
+[speed report](reports/BASALT_V073_SPEED-2026-12-15.md)).
 
 **Connected rig:**
 
@@ -778,9 +782,13 @@ other Qwen4 builds that were measured:
 
 The RTX 5090's shipped default from 2026-11-25 (Max;
 [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default))
-to 2026-12-14, and since then its rollback and its speed profile (about 420
-to 460 tok/s at one stream against Qwen4's 290, and a card peak of 24,336
-MiB against Qwen4's 29,616 live),
+to 2026-12-14, and since then its rollback and its speed profile (at one
+stream against Qwen4's 290 tok/s and 29,616 MiB live: on Basalt v0.7.3, the
+pin since 2026-12-15, 469 / 287 tok/s code / prose on short prompts with
+thinking off and a peak of 24,815 MiB at a 243K-token prompt; on v0.5.7,
+where its board rows ran, about 420 to 460 tok/s over agent replies and
+24,336 MiB over an eval arm;
+[speed report](reports/BASALT_V073_SPEED-2026-12-15.md)),
 is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, sha256 `6eaa50d3…9b`,
 19.6 GB), served by Basalt v0.7.3 (`fc721dec`, from 2026-12-15; v0.5.7 `400b411c` before it, kept as the rollback build) through

@@ -64,7 +64,8 @@ Basalt v0.7.3 (`fc721dec`, with OpenBeast's #588 patch; from 2026-12-15, v0.5.7 
 sha256 `6eaa50d3…9b`, built offline by `scripts/engines/inkling-sc117-pack.sh`
 from the release @ `b85c3cfa` and SC117's pack @ `ae324ac3`; it differs from
 the stock pack only in the 20 attention-output matrices SC117 edited;
-`--parallel 1 --max-context 262144 --kv fp8`, DSpark at the pack default,
+one stream (`--max-running 1` on v0.7.3; `--parallel 1` on v0.5.7, where the row
+was measured) `--max-context 262144 --kv fp8`, DSpark at the pack default,
 answer room auto), agent setup `AGENT_PROFILE=inkling-best`: the serve args
 and agent setup of board row `INK-T2-SC117`, **51/71 scored, SCORE 75.3**,
 2026-11-25, single seed, 0 lost, 0 excluded (rerun on harness11,
