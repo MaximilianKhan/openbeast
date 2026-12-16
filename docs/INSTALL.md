@@ -949,7 +949,7 @@ one for each opt-in publish flag:
 | `https://beast.<tailnet>.ts.net:8443/v1` | OpenAI-compatible API | with `EDGE_GATE=true`, or `LLAMA_API_KEY`, or `--i-accept-open-inference` |
 | `https://beast.<tailnet>.ts.net:8889` | SearXNG, for a client's `web_search` | `--publish-searxng` |
 | `https://beast.<tailnet>.ts.net:8444/api/slot` | beast-slot discovery (what the rig is actually serving) | `--publish-slot` |
-| `https://beast.<tailnet>.ts.net:8445` | beast-chat — the console for the rig's own agents and jobs | `--publish-chat` |
+| `https://beast.<tailnet>.ts.net:8445` | beast-chat — the console for the rig's own agents and jobs; with `BEAST_DEN=true`, also beast-den's persistent terminals | `--publish-chat` |
 | `https://beast.<tailnet>.ts.net:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
 | `https://beast.<tailnet>.ts.net:8447` | ntfy push notifications for beast-chat (needs `./scripts/ext.sh enable ntfy`) | `--publish-ntfy` |
 
@@ -961,7 +961,10 @@ and an empty list means every login on the tailnet can read every session),
 while sending a message, stopping or starting an agent additionally needs a
 device key enrolled with the `chat` scope (`./scripts/clients.sh enroll phone
 --scope chat`) — starting an agent is a shell on the rig
-([`BEAST_CHAT.md`](BEAST_CHAT.md)). `--publish-artifact` needs `BEAST_ARTIFACT=true` or it serves 502s;
+([`BEAST_CHAT.md`](BEAST_CHAT.md)). beast-den (`BEAST_DEN=true`, off by
+default) rides the same port with no publish step of its own: reading a
+terminal needs a device key with `den-read` or `den`, typing into one needs
+`den`, which `chat` never implies ([`BEAST_DEN.md`](BEAST_DEN.md)). `--publish-artifact` needs `BEAST_ARTIFACT=true` or it serves 502s;
 reads are gated on your tailnet login against `ARTIFACT_OPERATORS` (unlisted →
 404), and **publishing stays loopback-only**, so a phone can view a page and
 never create one (pin, share, tag or delete it only with a device key enrolled

@@ -134,7 +134,7 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   | `#/nodes`, `#/nodes/<name>` | every node's full card; one node's tiles, every metric's chart (GPU util, memory, temperature, power, SM clock, CPU, RAM, model volume, reachable), fabric throughput per port, its power windows |
   | `#/power` | the whole power view, unchanged (below) |
   | `#/gate` | gate tiles, requests/min and errors / refusals history, refusals by reason (since the gate started and in the last hour; counts only) |
-  | `#/services` | every service with its port, state, how long in it and the last change |
+  | `#/services` | every service with its port, state, how long in it and the last change; with `BEAST_DEN=true`, a `beast-den` row with no port of its own ("inside beast-chat"), up when beast-chat's `/api/den/health` answers enabled ([docs/BEAST_DEN.md](../docs/BEAST_DEN.md) §16) |
   | `#/tools` | tool calls and errors, their history, the top tools |
   | `#/events` | active alerts, the timeline (filter by kind, grouped by day), the alert rules in force |
   | `#/history` | the last 24 h, tokens per hour, incidents, the daily rollups, what served when |

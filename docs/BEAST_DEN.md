@@ -196,7 +196,7 @@ rejected; `beast-den-svc` gets no network at all); the system unit
 (no fence, no server), with `SocketBindDeny=any`, `DevicePolicy=closed` and
 the GPU nodes inaccessible, `ProtectHome`, `ProtectSystem=strict`,
 `PrivateTmp`, a private `/dev/shm` and IPC namespace,
-`ProtectProc=invisible`, `MemoryMax`, `MemorySwapMax=0`, `TasksMax=256` and
+`ProtectProc=invisible`, `MemoryMax` (only when `--mem-max` or `DEN_MEM_MAX` sets one), `MemorySwapMax=0`, `TasksMax=256` and
 `OOMScoreAdjust=1000`; a root-owned, read-only `/opt/beast-den/<version>`;
 locked accounts with `nologin` and an sshd `DenyUsers` drop-in. Not covered,
 by design or left to the owner: a disk quota (printed as a manual step),
@@ -817,7 +817,10 @@ uses two hosts installs two home-screen apps.
 - Not covered: `evals/run_eval.py` and `evals/benchmark_all.py` run directly
   hold no lock (only `profile.py` and `campaign.py` do), and a local
   `den.sh attach` is a tmux client, not den input, so it stays the operator's
-  break-glass during an arm.
+  break-glass during an arm. The lock is a file on this host's disk, so the
+  den sees only arms started on its own host: an arm driven from another
+  machine (the Mac running an eval against the Sparks' gate, say) holds no
+  lock on the Sparks, and their den does not refuse anything for it.
 - Input to an eval-flagged terminal is refused for its whole life.
 - `den-*` gate devices carry `max_inflight: 1` (written by
   `clients.sh enroll`), so a den OpenCode or Continue stream holds at most

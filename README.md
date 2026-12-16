@@ -49,6 +49,7 @@ line in `openbeast.conf`.
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
 | **beast-chat** 📱 *opt-in* | Watch and steer the rig's own sessions from a phone: live transcripts that reattach by byte offset, `say` to a running agent, stop it, start a job. Since v1.7: a new-session sheet with presets, pause/resume, an installable PWA, push notifications through an ntfy extension, transcript export to beast-artifact, a rig status strip | v1.4 · v1.7 |
+| **beast-den** ⌨️ *opt-in* | Persistent terminals and multi-turn agents from any device, inside beast-chat (no port of its own): a shell, OpenCode, an allowlisted CLI agent or a log watcher keeps running when every viewer leaves, and the phone console, `openbeast-client den attach` or `scripts/den.sh attach` picks it up again. Held by tmux (or, optionally, a pinned herdr-core); **Continue** gives a finished agent a follow-up turn. Separate `den` / `den-read` scopes, device classes (laptop, phone, server), Spark memory controls, OpenCode's service behind the den gate, an optional isolated mode, an eval-arm lock, a tailnet policy checker. Built and tested off the hosts; off by default and deployed nowhere yet ([docs](docs/BEAST_DEN.md)) | unreleased |
 | **beast-lang** 📚 | The offline language library: acquired docs, the installed toolchain introspected as ground truth, every claim compile-verified, a `language_reference` tool, (opt-in, `BEAST_ESCALATE`) a compile error that arrives with its confirmed fix, and the measured zig 0.16 awareness pack handed to agents on zig tasks (`LANG_PACK_CONTEXT`) | v1.5 · v1.7 |
 | **beast-docs** 📗 | Current Apple (SwiftUI, UIKit, Swift, Xcode, App Review) and Android (Compose, Kotlin, AGP) developer docs, plus the docs of the tools the stack itself runs on (OpenCode, llama.cpp, vLLM, ComfyUI, FastAPI, Open WebUI, MCP, Docker, DGX Spark, Hugging Face Hub, SearXNG; 26 sources in all), mirrored offline from the publishers' own DocC JSON / markdown / HTML, every answer stamped with its URL and fetch date; live fetch when online, island-aware; a `platform_docs` tool and `scripts/docs.sh` ([docs](docs/BEAST_DOCS.md)) | unreleased |
 | **beast-apps** 🧰 | A capability catalog for external apps (Xcode / iOS Simulator, Gradle + adb, mobile UI driving, Blender, Figma, 3D printers, ROS) through pinned MCP servers: `scripts/apps.sh check` probes what is installed and prints the exact fix, `enable` merges a passing server into opencode (v1 or v2 config) with a backup, `refresh` notices upstream changes ([docs](docs/BEAST_APPS.md)) | unreleased |
@@ -217,7 +218,9 @@ openbeast-client update                    # git pull the client's copy, reinsta
 **On your phone:** the chat UI is a PWA ("Add to Home Screen"), and with
 beast-chat published, `https://<rig>:8445` is a console for every agent and job
 the rig is running — attach to the live transcript, tell an agent something
-mid-run, stop it.
+mid-run, stop it. With beast-den on (`BEAST_DEN=true`, off by default), the
+same console also holds persistent terminals and gives a finished agent a
+follow-up turn ([beast-den](docs/BEAST_DEN.md)).
 
 The rig stays the full command center — browser UI, tools, agents, all of it.
 What it gives up is exclusivity: on the single-slot MTP default a client's long
@@ -338,6 +341,33 @@ need an enrolled device key with the `chat` scope (`./scripts/clients.sh enroll
 phone --scope chat`). Publish with `setup-tailscale.sh --publish-chat`.
 Walkthrough: [docs/TUTORIALS.md](docs/TUTORIALS.md#beast-chat--watch-and-steer-the-rig-from-a-phone).
 → [`docs/BEAST_CHAT.md`](docs/BEAST_CHAT.md)
+
+### beast-den ⌨️ — terminals that outlive the viewer
+
+*(Unreleased, opt-in: `BEAST_DEN=true` with `BEAST_CHAT=true`; off by
+default and deployed nowhere yet.)* beast-chat follows structured agent
+sessions; beast-den adds the live terminals. A shell, OpenCode, an
+allowlisted CLI agent or a read-only log watcher runs in a terminal held by
+one tmux server per host (or, with `DEN_BACKEND=herdr`, a pinned
+herdr-core), keeps running when every viewer goes away, and can be picked up
+again from the phone console's terminal pane, from a laptop with
+`openbeast-client den attach`, or on the host with `scripts/den.sh attach`.
+**Continue** gives a finished agent a follow-up turn: a new session whose
+context is a digest of the chain so far, so an agent run becomes a
+conversation from the phone.
+
+It is part of beast-chat, not a service: no new port, no new listener. A
+den write is operator code execution, so it has its own scopes (`den` to
+type, `den-read` to watch; `chat` implies neither), device classes
+(`clients.sh --class laptop|phone|server`: a phone's `den` always expires, a
+server never holds it), a dry run and sha256 confirm before anything starts,
+counts-only audit and a uniform 404. On the DGX Sparks it adds memory
+controls (spawn floor, shedder, scopes, drains), refuses agent terminals
+while an eval arm on the same host holds the lock, and offers an isolated two-account mode.
+OpenCode's own service can sit behind the den gate, and
+`scripts/tailnet/policy-check.py` checks the tailnet policy offline. tmux
+and xterm.js install from the ark with the network off.
+→ [`docs/BEAST_DEN.md`](docs/BEAST_DEN.md)
 
 ### beast-lang 📚 — the offline language library
 
@@ -542,6 +572,7 @@ flowchart TB
         chat["📱 <b>beast-chat</b> · :3003<br/><i>opt-in</i> · sessions ledger<br/>SSE reattach · say / pause / stop"]
         artifact["🎨 <b>beast-artifact</b> · :3004<br/><i>opt-in</i> · versioned pages<br/>sandbox + CSP · publish loopback-only"]
         ntfy["🔔 <b>ntfy</b> · :3005<br/><i>opt-in extension</i><br/>session-ended alerts"]
+        den["⌨️ <b>beast-den</b> · inside beast-chat<br/><i>opt-in</i> · no port of its own<br/>persistent terminals · Continue<br/>tmux or herdr-core"]
       end
 
       gate["🛡️ <b>beast-gate</b> · :8090<br/><i>opt-in</i> · per-device keys<br/>route allowlist · caps · audit<br/><i>authenticates the DEVICE</i>"]
@@ -600,6 +631,7 @@ flowchart TB
       chat -.-> store
       chat -.->|"export"| artifact
       chat -.->|"alert"| ntfy
+      chat -.->|"BEAST_DEN"| den
       gate --> llama
       router --> llama
       prim -.-> llama
@@ -617,7 +649,7 @@ flowchart TB
   ctools ==>|"<b>INFERENCE ONLY</b><br/>prompts up · tokens down<br/>files &amp; shell never cross<br/>:8443"| gate
   ctools -.->|"<b>gate OFF = the default</b><br/>straight to llama-server"| llama
   phone ==>|"chat · :443"| webui
-  phone -->|"console · :8445"| chat
+  phone -->|"console + terminals · :8445"| chat
   phone -->|"pages · :8446"| artifact
   phone -.->|"alerts · :8447"| ntfy
   ccli -.->|"status · :8444 · search · :8889"| searx
@@ -630,7 +662,7 @@ flowchart TB
   classDef lang fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#431407;
   class coc,ccli,cmcp,ctools,phone cli;
   class webui,runner,jobs,llama,gpu rig;
-  class gate,router,chat,artifact,remote,ntfy sec;
+  class gate,router,chat,artifact,remote,ntfy,den sec;
   class idsrv,mcp,prim,searx tool;
   class weights,skills,evals,store,bundle store;
   class corpus,intro,verify,escal lang;
@@ -672,8 +704,8 @@ tailnet identity, and anything that *changes* state needs proof of being on
 the rig (a locality token no browser can read) or an enrolled device key.
 
 Dashed borders and dashed arrows are **opt-in**: beast-gate (`EDGE_GATE`), the
-agent router (`AGENT_ROUTER`), beast-chat (`BEAST_CHAT`), beast-artifact
-(`BEAST_ARTIFACT`), a remote inference engine (`INFERENCE_BACKEND`) and the
+agent router (`AGENT_ROUTER`), beast-chat (`BEAST_CHAT`), beast-den
+(`BEAST_DEN`, mounted inside beast-chat), beast-artifact (`BEAST_ARTIFACT`), a remote inference engine (`INFERENCE_BACKEND`) and the
 dashboard and ntfy extensions (`EXTENSIONS`) all default to off, so a plain `./start.sh` brings up the rig with none of them. Remote access
 is a separate deliberate step: nothing is published until you run
 `setup-tailscale.sh`.
@@ -706,7 +738,7 @@ Everything else is **opt-in**, one flag each:
 |---|---|---|
 | `…:8444/api/slot` | beast-slot discovery — what the rig is actually serving | `--publish-slot` |
 | `…:8889` | SearXNG, for a client's `web_search` | `--publish-searxng` |
-| `…:8445` | beast-chat — the session console | `--publish-chat` |
+| `…:8445` | beast-chat — the session console (and, with `BEAST_DEN=true`, beast-den's terminals on the same port) | `--publish-chat` |
 | `…:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
 | `…:8447` | ntfy — the push server beast-chat notifies (needs the `ntfy` extension) | `--publish-ntfy` |
 
@@ -1051,6 +1083,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | Doc | What's in it |
 |---|---|
 | [BEAST_CHAT.md](docs/BEAST_CHAT.md) | The session console: ledger, SSE reattach, steering, jobs, auth |
+| [BEAST_DEN.md](docs/BEAST_DEN.md) | Persistent terminals and Continue inside beast-chat: the trust statement, scopes and device classes, tmux or herdr-core, the Spark memory controls, OpenCode's service, mode S, the eval lock, the tailnet policy, offline install, drills |
 | [BEAST_ARTIFACT.md](docs/BEAST_ARTIFACT.md) | Publishing pages: URL and version model, visibility, the sandbox and CSP posture, authoring rules |
 | [BEAST_HYDRA.md](docs/BEAST_HYDRA.md) | Routing inference across engines: what `HYDRA=true` re-points, `hydra.toml`, `hydra.sh`, env knobs |
 | [BEAST_INSTINCT.md](docs/BEAST_INSTINCT.md) | Calibrated routing decisions: contracts, invariants, lifecycle, what answers today |

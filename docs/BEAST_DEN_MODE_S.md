@@ -39,7 +39,7 @@ beast-chat's `chat` scope. In mode S:
 | binaries | anything on `PATH` | root-owned only: the install, then `/usr/local/bin`, `/usr/bin`, `/bin` |
 | where terminals start | `DEN_WORK_ROOTS` (default `$HOME`) | `/var/lib/beast-den/work` (default `DEN_WORK_ROOTS` in S) |
 | `watch-job`, `watch-session` | offered | refused: they read the operator's ledger |
-| memory | `DEN_MEM_MAX` adds to the stack reserve | also the unit's `MemoryMax`, `MemorySwapMax=0`, `TasksMax=256`, `OOMScoreAdjust=1000` |
+| memory | `DEN_MEM_MAX` adds to the stack reserve | also the unit's `MemoryMax` (only when set: `--mem-max` or `DEN_MEM_MAX`; none otherwise), `MemorySwapMax=0`, `TasksMax=256`, `OOMScoreAdjust=1000` |
 
 What stays the same: the routes, the tiers and keys, the lease, the audit,
 the registry (still in the operator's `.run/den/`), push, the console, the

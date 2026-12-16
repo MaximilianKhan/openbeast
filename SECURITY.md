@@ -83,6 +83,26 @@ The interesting attack surfaces, in rough priority order:
     out loud"; a bundled wheel or weight that the repo-side lock or
     `weights.registry` would reject being installed anyway; or a source
     archive with symlinks extracting outside `llama.cpp/`.
+11. **beast-den** (`agents/den_api.py` and `agents/den*.py`, opt-in
+    `BEAST_DEN=true`, mounted inside beast-chat on `:8445`) — a den write is
+    operator code execution by design, so the bar is the separation around
+    it. Qualifying: reading a terminal's screen or stream without both an
+    identity and a key with `den-read` or `den`; typing, resizing or
+    starting a terminal without a `den` key (a `chat` key must never be
+    enough), or without the writer lease; a revoked or expired key, or an
+    expired per-scope `scope_expires`, still being served, including on an
+    open stream; any response that tells those refusals apart (every one is
+    404); a client-supplied command line reaching a program (recipes are
+    resolved on the host); a start without its confirmed plan sha256; an
+    eval entry point started through any recipe, or an agent recipe started
+    while the eval-arm lock is held on that host (the lock is per host: an
+    arm driven from another machine holds none there); terminal input text (or a hash of it)
+    in `.run/den-audit.jsonl`; a `den` key granted to a `server`-class
+    device or a phone's `den` outliving its expiry ceiling; the OpenCode
+    proxy forwarding a denied path or the caller's credentials; or, in mode
+    S, a program escaping the `beast-den-run` fence. See
+    [`docs/BEAST_DEN.md`](docs/BEAST_DEN.md) §2 for the residual risks that
+    are stated, and so not findings.
 
 Out of scope: attacks requiring the attacker to already BE the admin Unix
 user; the model "misbehaving" within the permissions it was legitimately
