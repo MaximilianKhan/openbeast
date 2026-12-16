@@ -2516,7 +2516,9 @@ drains, `scripts/den-spark.sh`) and `DEN_MAX_AGENT_TERMINALS=1`, spark-2
 before spark-1, and only after the security bar in
 [BEAST_DEN.md §17](BEAST_DEN.md#17-the-security-bar-before-a-spark). It is on
 neither Spark today; turning it on is a beast-chat restart the owner has put
-off. While an eval arm holds the lock, the den refuses agent terminals
+off. While an eval arm started on that Spark holds the lock, the den there
+refuses agent terminals; an arm driven from the Mac against the gate holds
+no lock on the Sparks
 ([BEAST_DEN.md §14](BEAST_DEN.md#14-evals-no-contamination)).
 
 Carry each key to its device **without printing it into a shared log**: copy it

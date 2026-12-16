@@ -64,8 +64,8 @@ six facts that change how you edit code here:
   persistent terminals. With the key off every script and server must
   behave exactly as before, and the tests pin that. `evals/profile.py` and
   `evals/campaign.py` hold the eval-arm lock (`agents/eval_lock.py`, outside
-  the era hash) that makes the den refuse agent terminals during a measured
-  run ([`docs/BEAST_DEN.md`](docs/BEAST_DEN.md)).
+  the era hash) that makes the den on the same host refuse agent terminals
+  during a measured run; an arm driven from another machine is not seen ([`docs/BEAST_DEN.md`](docs/BEAST_DEN.md)).
 - **Two identity layers, deliberately separate.** `:3001` authenticates the
   *human* (WebUI user → RBAC tier → file shard); beast-gate authenticates the
   *device*. Don't conflate them.

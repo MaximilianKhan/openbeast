@@ -363,7 +363,7 @@ type, `den-read` to watch; `chat` implies neither), device classes
 server never holds it), a dry run and sha256 confirm before anything starts,
 counts-only audit and a uniform 404. On the DGX Sparks it adds memory
 controls (spawn floor, shedder, scopes, drains), refuses agent terminals
-while an eval arm holds the lock, and offers an isolated two-account mode.
+while an eval arm on the same host holds the lock, and offers an isolated two-account mode.
 OpenCode's own service can sit behind the den gate, and
 `scripts/tailnet/policy-check.py` checks the tailnet policy offline. tmux
 and xterm.js install from the ark with the network off.

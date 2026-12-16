@@ -300,8 +300,9 @@ flowchart TB
   [`BEAST_DEN_OPENCODE.md`](BEAST_DEN_OPENCODE.md)), the isolated
   two-account mode S ([`BEAST_DEN_MODE_S.md`](BEAST_DEN_MODE_S.md)) and iOS
   push (`DEN_PUSH_IOS`). While `evals/profile.py` or `evals/campaign.py`
-  holds the eval-arm lock (`agents/eval_lock.py`), the den refuses agent
-  terminals. The tailnet policy it assumes has an offline checker
+  holds the eval-arm lock (`agents/eval_lock.py`) on the same host, the den
+  refuses agent terminals; an arm driven from another machine holds no lock
+  there. The tailnet policy it assumes has an offline checker
   ([`TAILNET_POLICY.md`](TAILNET_POLICY.md)).
   [`BEAST_DEN.md`](BEAST_DEN.md).
 - **ntfy is an extension, not a service of the stack.** `EXTENSIONS=ntfy`
@@ -524,7 +525,7 @@ agents/                      # Agent framework + servers
   den_api.py                 # beast-den's routes, mounted inside beast-chat only when BEAST_DEN=true
   den_spark.py · den_opencode.py · den_push.py   # beast-den: Spark memory controls (M4); OpenCode's service (M5); iOS push (D7)
   den_herdr.py · den_isolated.py                 # beast-den: the herdr-core holder; mode S (isolated accounts)
-  eval_lock.py               # The eval-arm lock evals/profile.py and campaign.py hold; the den refuses agent terminals under it
+  eval_lock.py               # The eval-arm lock evals/profile.py and campaign.py hold; the den on that host refuses agent terminals under it
   sessions.py                # The session ledger (records, inbox, liveness by pid+start time)
   artifact.py                # beast-artifact store (versions, ownership, visibility)
   artifact_index.py          # Its derived SQLite index: fast listings and full-text search (a cache, rebuildable)

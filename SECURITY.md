@@ -95,7 +95,8 @@ The interesting attack surfaces, in rough priority order:
     404); a client-supplied command line reaching a program (recipes are
     resolved on the host); a start without its confirmed plan sha256; an
     eval entry point started through any recipe, or an agent recipe started
-    while the eval-arm lock is held; terminal input text (or a hash of it)
+    while the eval-arm lock is held on that host (the lock is per host: an
+    arm driven from another machine holds none there); terminal input text (or a hash of it)
     in `.run/den-audit.jsonl`; a `den` key granted to a `server`-class
     device or a phone's `den` outliving its expiry ceiling; the OpenCode
     proxy forwarding a denied path or the caller's credentials; or, in mode
