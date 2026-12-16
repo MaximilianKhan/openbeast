@@ -2,8 +2,8 @@
 
 This is the procedure that found, on 2026-11-16, how best to serve and harness
 GLM-5.3-Flash on the spark-hydra pair. It is written so that any model can go
-through it unchanged. The second model through it is DeepSeek-V4.1-Flash
-(Mia EXL3), the pair's default since 2026-11-18 ("1017"; checklist and status in
+through it unchanged. The second model through it is DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18 ("1017"; checklist and status in
 [§9](#9-next-deepseek-v41-flash-1017-thinking-first), results in
 [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). Every step is a command. Where the
 step needs judgment, the decision rule is written down next to it.
@@ -222,7 +222,7 @@ load /media/ark/openbeast-eval-host.tar.gz` checks the sha256 and loads it.
 The image's tag must match the offline checkout's pins: `eval-host-container.sh
 tag` prints the tag the checkout expects.
 
-**Calibrated against the Mac (2026-11-23).** DeepSeek-V4.1-Flash arm T2
+**Calibrated against the Mac (2026-11-23).** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm T2
 was rerun from this container, the same tree (harness9 `f38a29c7`), the
 same command and the same Spark server as board row `DS-T2` (65/71, from
 the Mac); only the harness host changed. The calibration arm scored
@@ -569,16 +569,16 @@ below). `--dry-run` prints them for your settings.
 | **N** | T | thinking off, normal wall | `--thinking off --reasoning-budget 0`, drops `--wall-scale` | 1.1 | ~2.8 h | the daily-latency config: what thinking adds to the full harness, and its cost |
 | **N0** | — | the bare no-thinking baseline | `--turns-per-wall-s 15 --thinking off` (= 2026-11-16 arm B, thinking pinned off) | 1.0 | ~2.5 h | the floor. N0 → N is what the components add without thinking; N0 → T is everything |
 | T_s2 | T | a second seed (optional) | `--seed 2`; only with `--include T_s2` | 2.3 | ~5.8 h | a tighter noise margin |
-| T2 | T | 8192 turn cap + act nudge (optional, harness9) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192 OPENBEAST_AGENT_ACT_NUDGE=1`; `"jobs": 4, "slots": 4` like T (decided 2026-11-18); only with `--only T2` or `--include T2`, **and first in every DeepSeek-V4.1-Flash chain** (`recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~5.8 h (6.2 h for DeepSeek) | do shorter thinking turns and a push to act turn wall kills into passes? **DeepSeek: yes, 65/71 against T's 61/71** |
-| T2_s1 | T2 | T2 under `--seed 1` (optional, harness11; `noise_of: T2`) | `--seed 1`; only with `--only T2_s1` | 2.3 | ~6.2 h for DeepSeek (UNVERIFIED) | the noise draw for T2 on harness11 **DeepSeek: 63/71, SCORE 88.5 (board row DS-T2-H11-S1, a seed replicate: `replicate_of: DS-T2-H11`, never ranked)** |
-| T2_fa | T2 | the forced-act turn instead of the act nudge, nothing else changed (optional, harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; only with `--only T2_fa` | 2.3 | ~6.2 h for DeepSeek (UNVERIFIED) | the forced act against the nudge at T2's cap, one switch apart (T2_fa vs T2 on harness11) **DeepSeek: 64/71, SCORE 95.4 (board row DS-T2-FA-H11, DeepSeek's ranked row since 2026-12-11)** |
-| T3 | T2 | 4096 turn cap (optional, config only) | `--reasoning-budget 4096`; `OPENBEAST_AGENT_MAX_TOKENS=4096 OPENBEAST_AGENT_ACT_NUDGE=1`; only with `--only T3`; same harness9 tree and era as T2 | 2.3 | ~5.8 h | does faster iteration beat deeper single turns? (T3 vs T2 isolates the cap) **DeepSeek: no, 65/71 like T2, 3 units in and 3 out, SCORE 91.5 against 94.9; 8192 stays** |
-| U | T2 | forced-act turn instead of the act nudge + done-when-verified, 16384 cap (optional, harness10) | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384 OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2 OPENBEAST_AGENT_DONE_VERIFIED=1 OPENBEAST_AGENT_HIDE_WEB=1`; only with `--only U`; needs a harness10 tree | 2.3 | ~6-7 h for DeepSeek | does a thinking-off act turn end the capped-think stalls the text nudge could not? (U vs T2) **DeepSeek: 59/71, −6 against T2. Every forced turn acted (24 of 24), but the lost units ran out of wall at the 16384 cap; U_8k confirmed it** |
-| U_8k | U | U at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the cap question under the forced act (U_8k vs U; read with T3) **DeepSeek: 63/71, +4 over U (the cap was the cost), −2 against T2 (within ~2 of the noise: the forced act is no better than the nudge)** |
-| UP | U | + three planning lines (optional, harness10) | `OPENBEAST_AGENT_ALGO_LINES=1`; also the GLM control (`--model-name GLM-5.3-Flash` when the pair serves GLM) | 2.3 | ~6-7 h | do "bound first / test the doubtful split against a brute force / redesign on a >5x miss" fix the wrong-algorithm failures? (UP vs U) **DeepSeek: yes at 16K, 62/71, +3 over U (4 in, 1 out). GLM-5.3-Flash (the control): 56/71, SCORE 81.9, GLM's best row (GLM-UP); +2 paired over GLM-C across eras (no GLM U arm, so the lines are not isolated on GLM)** |
-| UPA | UP | + the frozen algorithmic procedure pack (optional, harness10) | `OPENBEAST_ALGO_PACK=1` (`agents/packs/algo-v1.md`, sha256 `6c532400...`, packs on) | 2.3 | ~6-7 h | does a ~400-token procedure pack add to the lines? (UPA vs UP) **DeepSeek: no, 59/71, −3 against UP (0 in, 3 out) and the most unit-hours of any arm** |
-| UP_8k | UP | UP at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the planning lines at the better cap (UP_8k vs U_8k), and the whole stack against T2 **DeepSeek: done, 65/71 (SCORE 91.4): +2 over U_8k, a tie with T2 on passes (board row DS-UP8k)** |
-| UPA_8k | UPA | UPA at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the pack at the better cap (UPA_8k vs UP_8k) **DeepSeek: done, 62/71 (SCORE 88.0): −3 against UP_8k (board row DS-UPA8k)** |
+| T2 | T | 8192 turn cap + act nudge (optional, harness9) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192 OPENBEAST_AGENT_ACT_NUDGE=1`; `"jobs": 4, "slots": 4` like T (decided 2026-11-18); only with `--only T2` or `--include T2`, **and first in every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) chain** (`recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~5.8 h (6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) | do shorter thinking turns and a push to act turn wall kills into passes? **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): yes, 65/71 against T's 61/71** |
+| T2_s1 | T2 | T2 under `--seed 1` (optional, harness11; `noise_of: T2`) | `--seed 1`; only with `--only T2_s1` | 2.3 | ~6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED) | the noise draw for T2 on harness11 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 63/71, SCORE 88.5 (board row DS-T2-H11-S1, a seed replicate: `replicate_of: DS-T2-H11`, never ranked)** |
+| T2_fa | T2 | the forced-act turn instead of the act nudge, nothing else changed (optional, harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; only with `--only T2_fa` | 2.3 | ~6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED) | the forced act against the nudge at T2's cap, one switch apart (T2_fa vs T2 on harness11) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 64/71, SCORE 95.4 (board row DS-T2-FA-H11, its ranked row since 2026-12-11)** |
+| T3 | T2 | 4096 turn cap (optional, config only) | `--reasoning-budget 4096`; `OPENBEAST_AGENT_MAX_TOKENS=4096 OPENBEAST_AGENT_ACT_NUDGE=1`; only with `--only T3`; same harness9 tree and era as T2 | 2.3 | ~5.8 h | does faster iteration beat deeper single turns? (T3 vs T2 isolates the cap) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): no, 65/71 like T2, 3 units in and 3 out, SCORE 91.5 against 94.9; 8192 stays** |
+| U | T2 | forced-act turn instead of the act nudge + done-when-verified, 16384 cap (optional, harness10) | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384 OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2 OPENBEAST_AGENT_DONE_VERIFIED=1 OPENBEAST_AGENT_HIDE_WEB=1`; only with `--only U`; needs a harness10 tree | 2.3 | ~6-7 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | does a thinking-off act turn end the capped-think stalls the text nudge could not? (U vs T2) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 59/71, −6 against T2. Every forced turn acted (24 of 24), but the lost units ran out of wall at the 16384 cap; U_8k confirmed it** |
+| U_8k | U | U at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the cap question under the forced act (U_8k vs U; read with T3) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 63/71, +4 over U (the cap was the cost), −2 against T2 (within ~2 of the noise: the forced act is no better than the nudge)** |
+| UP | U | + three planning lines (optional, harness10) | `OPENBEAST_AGENT_ALGO_LINES=1`; also the GLM control (`--model-name GLM-5.3-Flash` when the pair serves GLM) | 2.3 | ~6-7 h | do "bound first / test the doubtful split against a brute force / redesign on a >5x miss" fix the wrong-algorithm failures? (UP vs U) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): yes at 16K, 62/71, +3 over U (4 in, 1 out). GLM-5.3-Flash (the control): 56/71, SCORE 81.9, GLM's best row (GLM-UP); +2 paired over GLM-C across eras (no GLM U arm, so the lines are not isolated on GLM)** |
+| UPA | UP | + the frozen algorithmic procedure pack (optional, harness10) | `OPENBEAST_ALGO_PACK=1` (`agents/packs/algo-v1.md`, sha256 `6c532400...`, packs on) | 2.3 | ~6-7 h | does a ~400-token procedure pack add to the lines? (UPA vs UP) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): no, 59/71, −3 against UP (0 in, 3 out) and the most unit-hours of any arm** |
+| UP_8k | UP | UP at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the planning lines at the better cap (UP_8k vs U_8k), and the whole stack against T2 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): done, 65/71 (SCORE 91.4): +2 over U_8k, a tie with T2 on passes (board row DS-UP8k)** |
+| UPA_8k | UPA | UPA at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the pack at the better cap (UPA_8k vs UP_8k) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): done, 62/71 (SCORE 88.0): −3 against UP_8k (board row DS-UPA8k)** |
 | H_T2 | T2 | T2 exactly, against the Hy4 server (optional, harness9) | T2's flags with `"model": "Hy4-flash (NVFP4)"`, `"served_model": "Hy4-flash-NVFP4"`; thinking at Hy4's default reasoning_effort high; only with `--only H_T2` (or a `--model-name` starting with Hy4-flash: `recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~6.1 h | T2 on a second model (read against DS-T2: a different model, weights and engine) **Hy4-flash (NVFP4): 60/71 (board row HY4-T2)** |
 | T2_w8 | T2 | T2 at four times its wall, the same turns (optional, harness11) | `--wall-scale 8` over T2's 2; only with `--only T2_w8` (GLM-5.3-Flash: add `--model-name GLM-5.3-Flash`) | 6.0 | up to about a day, UNVERIFIED | the speed-normalized reading for a model served at Spark speed ([§7b](#7b-speed-and-the-wall-two-readings)): which wall-bound units were short of time, not of ability. Read against T2 on the same harness |
 | H_T2_w8 | H_T2 | H_T2 at four times its wall, the same turns (optional, harness11) | `--wall-scale 8`; only with `--only H_T2_w8` and `--model-name 'Hy4-flash (NVFP4)'` | 4.0 | UNVERIFIED | the same reading for Hy4-flash, which is less wall-bound (3 of its 11 fails on HY4-T2) |
@@ -595,11 +595,11 @@ below). `--dry-run` prints them for your settings.
 | Q4Q8_T2 | Q4Q5_T2 | Q4Q5_T2 on the highest-fidelity abliterated build, its experts served from RAM through a cache on the card (optional, harness9) | Q4Q5_T2 exactly with `"model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)"`, `"served_model": "qwen4-35b-a3b-abliterated-ud-q8-k-xl"`; only with `--only Q4Q8_T2` and that `--model-name` | 2.3 | UNVERIFIED | fidelity against speed on one card ([§7b](#7b-speed-and-the-wall-two-readings)) **52/71 scored (53 raw, 1 excluded), SCORE 75.8, 2 lost (board row Q4Q8-T2)** |
 | I_T2_s1 | I_T2 | I_T2 under `--seed 1` (optional, harness9; `noise_of: I_T2`) | `--seed 1`; Derisked pack. Basalt honours a request seed on Inkling (`request_prefill.cpp`; unseeded requests take a clock seed, so I_T2 itself is a fresh draw, unlike the Spark server's fixed seed); a seeded request keeps DSpark drafts by the plain rule (`draw_drafts=false`) | 2.3 | ~1.5-2 h (UNVERIFIED); **4 h 11 min measured** | the Inkling noise margin **51/71 (board row INK-T2-S1, a seed replicate: `replicate_of: INK-T2`, never ranked); 2 of 71 units flipped against I_T2, both gains (p 0.50)** |
 | I_T2_stock | I_T2 | I_T2 on Basalt's stock pack (optional, harness9) | I_T2 exactly, `inkling-v5.sh start stock` (`c2afac3a`, `28ec7072…`); `--model-name "Inkling 2 Mini (Basalt NVFP4-MX8, stock)"`; the queue checks the pack with `docker inspect` (the alias is the same for both packs) | 2.3 | ~1.5-2 h (UNVERIFIED); **4 h 18 min measured** | the derisking edit's effect (control) **53/71 scored, SCORE 78.2, #4 (board row INK-T2-STOCK, weights `inkling2-mini-basalt-nvfp4-mx8-stock`); against I_T2 +4 (p 0.22), I_T2_s1 +2 (p 0.63); against Q38U-T2 −2 over 65 clean units (p 0.69): parity; Qwen3.8 stays the default** (superseded the same day: stock Inkling became the 5090 default, [DECISIONS-2026-11-24 §10](reports/DECISIONS-2026-11-24.md)) |
-| I_UP8k | UP_8k | UP_8k at one stream on Inkling, Derisked pack (optional, harness10) | UP_8k exactly with `"jobs": 1, "slots": 1`; harness10 tree (era `9bcd5aa6`), no `--arm-tree` | 2.3 | ~1.5-2 h (UNVERIFIED); campaign estimate 4.2 h; **4 h 3 min measured** | DeepSeek's other 65/71 setup against I_T2 (crosses the era, as DS-UP8k vs DS-T2) **49/71, SCORE 75.1 (board row INK-UP8K, listed, not ranked: INK-T2 is the pack's best); against I_T2 3 gained, 3 lost (p 1.0): level, T2 stays. On Basalt the forced-act turn did not stop thinking (`enable_thinking=false` → effort "none", no budget): 67 of 68 still thought, 50 ended empty, 18 acted; do not run U-type arms on Basalt with Inkling (DECISIONS-2026-11-24 §13)** |
+| I_UP8k | UP_8k | UP_8k at one stream on Inkling, Derisked pack (optional, harness10) | UP_8k exactly with `"jobs": 1, "slots": 1`; harness10 tree (era `9bcd5aa6`), no `--arm-tree` | 2.3 | ~1.5-2 h (UNVERIFIED); campaign estimate 4.2 h; **4 h 3 min measured** | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s other 65/71 setup against I_T2 (crosses the era, as DS-UP8k vs DS-T2) **49/71, SCORE 75.1 (board row INK-UP8K, listed, not ranked: INK-T2 is the pack's best); against I_T2 3 gained, 3 lost (p 1.0): level, T2 stays. On Basalt the forced-act turn did not stop thinking (`enable_thinking=false` → effort "none", no budget): 67 of 68 still thought, 50 ended empty, 18 acted; do not run U-type arms on Basalt with Inkling (DECISIONS-2026-11-24 §13)** |
 | I_T3 | I_T2_stock | the improved composite on the stock pack (optional, harness9) | `--turns-per-wall-s 5`, `--reasoning-budget 16384`, `OPENBEAST_AGENT_MAX_TOKENS=16384`; served by `inkling-v5.sh start stock --patch pr632 --answer-room 8192` (Basalt `400b411c` + PR #632 `55f9be17`); launcher `~/openbeast-runs/ink-I_T3-run.sh` | 2.3 | ~8-10 h (UNVERIFIED), campaign ~11.5 h; **8 h 42 min measured + 1 h 05 min rerun** | turns + cap + #588 patch against I_T2_stock (53) and Q38U-T2 (52 as scored on that date; 51 since the 2026-11-25 rescan) **52/71, SCORE 77.4 (board row INK-T3, listed, not ranked; INK-T2-STOCK stays the default); against I_T2_stock 2 in, 3 out (p 1.0); against Q38U-T2 −3 over 65 (p 0.45); 4 context overflows (counted fails) + 1 at the wall; 0 empty capped turns (DECISIONS-2026-11-25 §4)** |
 | I_T3_t15, I_T3_8k | I_T3 | the follow-ups that take I_T3 apart (turns; cap and answer room) | `--turns-per-wall-s 15`; `--reasoning-budget 8192` + `MAX_TOKENS=8192` at `--answer-room auto` | 2.3 | ~4-5 h; ~8-10 h (UNVERIFIED) | **not queued** (DECISIONS-2026-11-25 §4: wait for the next-era overflow fix) |
 | I_T2_sc117 | I_T2_stock | I_T2_stock on SC117's abliterated weights (optional, harness9) | I_T2_stock exactly, unpatched Basalt (`inkling-v5.sh start sc117 --patch none`); the pack `Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt` (`6eaa50d3…`), built by `scripts/engines/inkling-sc117-pack.sh` (differs from stock only in `blk.{4..23}.attn_output.weight`); launcher `~/openbeast-runs/ink-I_T2_sc117-run.sh` | 2.3 | ~4.5 h (UNVERIFIED); **4 h 49 min measured** | SC117's edit, the one-variable test against INK-T2-STOCK (53) and the answer to "better than Derisked?" (INK-T2, 49) **51/71, SCORE 75.3 (board row INK-T2-SC117, the pack's own row); against INK-T2-STOCK 1 in, 3 out (p 0.63); against INK-T2 3 in, 1 out (p 0.63); level within noise both ways; Max made it the RTX 5090 default the same day (the uncensored-preferred policy, [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)); before that, the default stayed stock ([DECISIONS-2026-11-25 §6](reports/DECISIONS-2026-11-25.md#6-sc117s-abliterated-inkling-on-basalt-level-with-stock-the-default-stays-stock))** |
-| T_j2 | T | 2 concurrent units (optional) | `"jobs": 2, "slots": 2` in the arm (wins over the CLI); only with `--only T_j2` or `--include T_j2` | 2.3 | ~7.7 h (~9 h for DeepSeek) | the contention model: same tokens per unit, at 2 streams (see the note below) |
+| T_j2 | T | 2 concurrent units (optional) | `"jobs": 2, "slots": 2` in the arm (wins over the CLI); only with `--only T_j2` or `--include T_j2` | 2.3 | ~7.7 h (~9 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) | the contention model: same tokens per unit, at 2 streams (see the note below) |
 
 **An arm's `"model"` names the pack the arm was written for.** The rows are
 filed under `--model-name`, so `campaign.py run` refuses in preflight a
@@ -612,17 +612,17 @@ name there (`--dry-run` prints it beside the `--model-name`).
 `--skip-preflight` overrides the check (board row Q4ST-T2-H11 ran arm Q4_T2
 with a Strata pack that way).
 
-**DeepSeek's composite is T2 (2026-11-19).** DeepSeek-V4.1-Flash (Mia EXL3)
+**The composite of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is T2 (2026-11-19).** It
 scored 65/71 under T2 against 61/71 under T: +4 (168_kv_e, 173, 183, 190), 0
 regressions, the board's best DeepSeek row until 2026-12-11 (DS-T2, `evals/boards/v5/board.json`;
 DS-T2-FA-H11 ranks above it by SCORE since).
-T2 is therefore DeepSeek's best-first composite, recorded in the campaign file
+T2 is therefore its best-first composite, recorded in the campaign file
 as `recommend.composite_by_model`. The map has five entries:
 `DeepSeek-V4.1-Flash: T2`, `Hy4-flash: H_T2` (Hy4-flash (NVFP4) runs H_T2, T2
 against the Hy4 server, first), and the RTX 5090 models
 `Qwen3.8 27B Uncensored MTP: Q_T2`, `Inkling 2 Mini: I_T2` and
 `Qwen4-35B-A3B abliterated: Q4_T2`. All are matched on
-the slug (the longest matching key wins), so `DeepSeek-V4.1-Flash (Mia EXL3)` and `deepseek-v4.1-flash` match
+the slug (the longest matching key wins), so `DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)` and `deepseek-v4.1-flash` match
 too. For such a model `campaign.py run` puts T2 at the head of the chain
 (`--order` still decides when given), and `report` starts the recommended daily
 config from T2: each ablation and the no-thinking twin are still compared with
@@ -653,7 +653,7 @@ Choices in the file, and why:
   only the zig units.
 - **Thinking off is sent, not assumed.** N and N0 send `--thinking off`
   (`enable_thinking: false`) instead of leaving it to the server, because a
-  model's chat template may think by default (check DeepSeek's, §9). On GLM,
+  model's chat template may think by default (check DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s, §9). On GLM,
   whose default is off, N0 is arm B.
 - **The ablation order.** By expected effect, largest first, so a chain cut
   short still answers the biggest questions. Wall-scaled turns came first:
@@ -695,8 +695,8 @@ check (the largest jobs of the arms to run), are recorded in the state
 run_eval records the `--jobs` it ran at in the results header. The report's
 "at base wall" columns use each arm's own jobs.
 
-**T_j2, read before its result (2026-11-18).** DeepSeek-V4.1-Flash (Mia
-EXL3)'s arm T lost all 10 of its failures to the 3,600 s wall with turns that
+**T_j2, read before its result (2026-11-18).** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
+arm T lost all 10 of its failures to the 3,600 s wall with turns that
 were slow, not scarce (~30 tok/s per stream at 4 streams, ~45 at 2). T_j2 runs
 T at 2 streams. But run_eval widens each unit's wall by
 `contention_scale(jobs)` (4 -> 2.0x, 2 -> 1.33x), so at `--jobs 2` the wall
@@ -851,7 +851,7 @@ Written down before the numbers, and applied by `report` (`recommend()` in
    per unit, T against N, and how many of T's passes fit the unwidened
    wall.
    A model with its own composite (`recommend.composite_by_model`;
-   DeepSeek-V4.1-Flash: T2) still has each ablation compared with the arm it
+   `DeepSeek-V4.1-Flash: T2`) still has each ablation compared with the arm it
    removes from (T); the verdict then applies to the model's composite.
 4. **The recommended daily config** is the composite, minus the dropped
    components, with thinking off if rule 3 says so. The report prints it as
@@ -883,7 +883,7 @@ ADOPTED or REJECTED) and [RESULTS.md](RESULTS.md).
   run of its own tree, never a re-roll of some units.
 - **A quiet engine during an arm.** Per-stream decode, and with it the
   wall-scaled turn budget, depends on how many generations share the
-  engine. Since the 2026-11-23 tuning DeepSeek serves 8 streams
+  engine. Since the 2026-11-23 tuning DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serves 8 streams
   (`INFERENCE_SLOTS=8`), so a `--jobs 4` arm no longer holds every slot: a
   WebUI chat, opencode or another device can decode beside it and cut its
   per-stream rate by 22-35% ([tuning report](reports/DEEPSEEK_TUNING-2026-11-23.md)).
@@ -1008,7 +1008,7 @@ ADOPTED or REJECTED) and [RESULTS.md](RESULTS.md).
 
 ### 7b. Speed and the wall: two readings
 
-*Max, 2026-12-06, after the harness11 rerun of DeepSeek's T2.*
+*Max, 2026-12-06, after the harness11 rerun of T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).*
 
 A unit's wall is in **seconds**. It is the same number for a model served at
 30 tok/s and one served at 300, so it is not normalized for speed, and the
@@ -1027,18 +1027,18 @@ the turn limit):
 | INK-T2-STOCK | RTX 5090, Basalt | 0 | 21 (4) | 0 / 17 / 1 |
 | INK-T2-SC117 | RTX 5090, Basalt | 0 | 22 (4) | 0 / 18 / 2 |
 
-Every failed unit of DeepSeek and GLM ended on the wall. At about 30 tok/s a
+Every failed unit of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and GLM ended on the wall. At about 30 tok/s a
 3,600 s unit is about 108,000 output tokens, and the largest unit of DS-T2
 wrote 112,361: the wall is the token budget. The Inkling rows never reach the
 wall; their fails end on the 60-turn limit. So a Spark row and a 5090 row do
 not fail for the same reason, and part of the gap between them is the
 hardware's speed, not the model.
 
-It also explains the spread of DeepSeek's own T2: 65/71 on harness9 and
+It also explains the spread of T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) itself: 65/71 on harness9 and
 61/71 raw on harness11 (2026-12-06, no cut tool call in the run). The four
 units lost all sit at the wall or near the turn limit; two of them
 (173_taskgroup_cancel, 183_heston_little_trap) passed in one of ten earlier
-DeepSeek runs. A wall stop validates whatever is on disk at that second, so a
+runs of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). A wall stop validates whatever is on disk at that second, so a
 wall-bound unit is close to a coin.
 
 **The two readings, and which arm gives which.**
@@ -1071,7 +1071,7 @@ Rules:
    end at 60 turns. Its larger-budget arms double the turns and, so that the
    wall does not become the new limit, the wall: `--turns-per-wall-s 7.5
    --wall-scale 4` (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`;
-   Max, 2026-12-06). The per-turn cap is NOT doubled: on DeepSeek the 16,384
+   Max, 2026-12-06). The per-turn cap is NOT doubled: on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the 16,384
    cap scored lower than 8,192 with the same switches (U 59, U_8k 63). I_T3
    (180 turns at 900 s, with two other changes) was an earlier, bundled test
    of more turns on Inkling.
@@ -1110,7 +1110,7 @@ an arm goes on the board, record which weights it measured, every time:
 3. **Add the run** with its weights:
 
    ```bash
-   python3 evals/v5_board.py --add DS-X --model "DeepSeek-V4.1-Flash (Mia EXL3)" \
+   python3 evals/v5_board.py --add DS-X --model "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)" \
        --weights-id dsv41f-mia-exl3-2.9bpw-eaq1.1-v2 \
        --config "campaign arm X: ..." --campaign-arm "v5-thinking-first X" \
        --host "DGX Spark pair, TensorFold, Mia EXL3 (2.9 bpw)" \
@@ -1229,10 +1229,10 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
 
 ## 9. Next: DeepSeek v4.1 Flash ("1017"), thinking first
 
-- [x] Prepared the stock Mia EXL3 checkpoint, both Engram shards and both rank caches. [Pinned deployment and verification](SPARK_HYDRA.md#deepseek-deployment).
-- [x] Served DeepSeek via TensorFold TP2 behind beast-gate. Conformance passed chat, streaming, reasoning-field extraction, tools and four-way concurrency. The context-overflow probe was skipped.
-- [ ] **Make sure the pair serves DeepSeek** (first: every live check below, and L0, need it serving). Since 2026-11-18
-      DeepSeek-V4.1-Flash (Mia EXL3) is the pair's default (unit
+- [x] Prepared the stock checkpoint, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw), both Engram shards and both rank caches. [Pinned deployment and verification](SPARK_HYDRA.md#deepseek-deployment).
+- [x] Served DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw) via TensorFold TP2 behind beast-gate. Conformance passed chat, streaming, reasoning-field extraction, tools and four-way concurrency. The context-overflow probe was skipped.
+- [ ] **Make sure the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (first: every live check below, and L0, need it serving). Since 2026-11-18
+      it is the pair's default (unit
       `deepseek-v41-inference` enabled), so this is normally a no-op check;
       GLM-5.3-Flash is the staged alternative. The only supported switch
       is `beast-spark` on spark-1 (aliases `beastds` / `beastglm`;
@@ -1261,7 +1261,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       live. `true` must return `reasoning_content` (or the server's
       equivalent), and `false` must return none. Check also what the
       template does when nothing is sent. N and N0 send `false` explicitly
-      for this reason. If DeepSeek takes a different switch (e.g. a
+      for this reason. If DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) takes a different switch (e.g. a
       `thinking` kwarg), the runner's `_thinking_kwargs` must learn it
       first. Until then, T measures nothing.
 - [ ] Seed determinism (§1e) on this engine: same request twice with no seed,
@@ -1271,7 +1271,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       client times out before a capped turn ends. Resize the client timeout
       and `EDGE_READ_TIMEOUT` before L0.
 - [ ] A `benchmark_all.py` MODELS entry (§0.4). **`evals/benchmark_all.py`
-      has none for DeepSeek yet** (checked on `main`, 2026-11-19), so
+      has none for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) yet** (checked on `main`, 2026-11-19), so
       `--model deepseek-v4.1-flash` below fails until it is added. The entry,
       appended to `MODELS` after `glm-5.3-flash` and in the same form:
       ```python
@@ -1289,14 +1289,14 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       under `evals/results/campaigns/v5-thinking-first-deepseek-v4-1-flash/`,
       named from it, so another name starts a new campaign instead of
       resuming this one. The served id goes in `--served-model`. `reasoning_budget` declares the daily (profile)
-      config: `"0"` if DeepSeek's daily config is thinking off; change it if
+      config: `"0"` if DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s daily config is thinking off; change it if
       not. The campaign arms declare their own (§7).
 - [ ] §1: re-prove the suite if anything changed since the last proof,
       `admission_check` at `--jobs 4`, and `EDGE_READ_TIMEOUT` still 3600.
 - [ ] §2 L0 profile, §3 audit and taxonomy, §4 reuse the v5 Opus ledger
       (no rerun unless the suite changed).
 - [ ] §5, thinking first. Dry run first, then the chain. T, the headline,
-      lands first. If DeepSeek runs much faster or slower than GLM, pass
+      lands first. If DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) runs much faster or slower than GLM, pass
       `--base-hours` from its L0 time, or let the first finished arm
       recalibrate the ETAs:
       ```bash
@@ -1328,7 +1328,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
 - [x] **Arms T and T2 (2026-11-18/19).** T 61/71; T2 (T + 8192-token turn
       cap + act nudge) 65/71, +4 / 0 regressions, board row DS-T2. Max's
       decision, 2026-11-19: T2 is OpenBeast's default and best setup for
-      DeepSeek-V4.1-Flash (Mia EXL3): `recommend.composite_by_model` for
+      DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): `recommend.composite_by_model` for
       campaigns (§5b), `AGENT_PROFILE=deepseek-best` for daily agents
       ([SPARK_HYDRA.md](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
 - [x] **Arms T_s1 and T3 (2026-11-19/20).** T_s1 61/71, the same as T with
@@ -1353,7 +1353,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       did-not-beat band, so not conclusive; +0 against T2 on passes, lower
       SCORE, so T2 stays). UPA_8k 62/71, SCORE 88.0 (the pack: −3 against
       UP_8k, again). Integrity scans 2026-11-21: 0 contaminated. Board rows
-      DS-UP8k, DS-UPA8k. The DeepSeek series is complete.
+      DS-UP8k, DS-UPA8k. The series on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is complete.
 - [x] **Hy4-flash's H_T2 (2026-11-21/22).** 60/71, SCORE 83.4: T2 exactly
       on the same harness9 tree and pair as DS-T2, 5 behind it, single
       seed. Integrity scan clean. Board row HY4-T2
@@ -1364,7 +1364,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       (assists + 8K cap + nudge together, not attributable to one switch).
       13 wall hits against H_T2's 5, three before 12 turns. Integrity scan
       clean. Board row HY4-C; HY4-T2 stays Hy4's best. Hy4 is served by
-      hand only; the pair is back on DeepSeek.
+      hand only; the pair is back on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 - [x] **HG_T2, Hy4-flash-abliterated (Mix-256G GGUF), ABANDONED
       (2026-11-23, Max).** H_T2's settings on OrcaRouter's abliterated GGUF
       through llama.cpp RPC over the pair. Stopped at 16/71 units: at 8.5
@@ -1386,7 +1386,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       within churn, single seed, uncalibrated host. Integrity scan
       2026-11-22: 0 contaminated, no unit withheld (sealed notes in
       `evals/audit/reviews/`). Report §5.
-- [x] **The eval-host container calibration (2026-11-23).** DeepSeek T2
+- [x] **The eval-host container calibration (2026-11-23).** T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
       rerun from the rig's container against the Mac's `DS-T2` (65/71):
       60/71, then 2/7 on the flips and 5/11 on the fails, contention-free.
       No host effect detected beyond run-to-run variation, from one
@@ -1461,7 +1461,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       board row INK-T2-S1 marked `replicate_of: INK-T2`, so it is listed
       and never ranked (a seed repeat is not a new configuration; the
       board would otherwise rank the better of two draws). 2 of 71 units
-      flipped (both gains), as DeepSeek's T vs T_s1 (2 flips); SCORE moved
+      flipped (both gains), as T vs T_s1 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (2 flips); SCORE moved
       +1.8 on LANG alone. I_T2_stock (Basalt's stock pack `28ec7072…`):
       53/71 scored, SCORE 78.2, its own row INK-T2-STOCK (#4, the top RTX
       5090 row); +4 and +2 against the two Derisked draws, −2 against
@@ -1491,7 +1491,7 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       (still thought / at the cap / empty / acted) and `basalt_log.py`'s
       `without_budget_line` counts the thinking-off requests from the server
       side; check they agree, and that a forced turn actually acts (on
-      DeepSeek and GLM all did) before reading the arm as a test of it.
+      DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and GLM all did) before reading the arm as a test of it.
 - [x] **The improved Inkling arm `I_T3`** (2026-11-25, 00:30:39 to
       09:13:10 UTC + the campaign's rerun of 4 units to 10:18:12): 52/71,
       SCORE 77.4, board row INK-T3 (listed; INK-T2-STOCK stays the pack's
@@ -1530,15 +1530,15 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       repeat-call reminder at 3/5/8 identical calls (compare G3), spilling
       oversized tool results to a file, read-before-edit and the stale-file
       guard, fresh-context rounds under 40K tokens, and a usage-anchored
-      token estimate. Each one that the DeepSeek L0 audit supports becomes a
+      token estimate. Each one that the L0 audit of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) supports becomes a
       G-entry. Add it to the composite in a copy of the campaign file
       (`evals/campaigns/v5-thinking-first-deepseek.json`), with its own
       `T_no<x>` ablation. A change goes into the shared default only if it
       also holds on GLM.
 - [ ] §6 report: the recommended daily config, and thinking's cost on
-      DeepSeek. Then HARNESS_NOTES "Per-model vs unified": which components
+      DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). Then HARNESS_NOTES "Per-model vs unified": which components
       were kept for both models, and which for only one.
-- [ ] **After the last arm (or when the campaign stops), leave DeepSeek serving:**
+- [ ] **After the last arm (or when the campaign stops), leave DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving:**
       it is the pair's default since 2026-11-18, so there is nothing to switch
       back. Confirm with
       `ssh spark-1.example.ts.net '~/.local/bin/beast-spark status'`

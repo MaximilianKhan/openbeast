@@ -112,7 +112,7 @@ held when one of the unit's 500s fired, of 262,144.
 | GLM-B | `eval-glm-5-3-flash-v2-turns-L0-20261116-160623` | 22 units (107_singleflight … 49_markov_steady_state) | interpreter_startup (repaired by the second file) | the 2026-11-16 venv break (the eval interpreter died at startup), not overflow | 20 rows 0 completion tokens, exit 1; 2 rows (173_taskgroup_cancel, 36_black_scholes_e) the validator's interpreter after the agent ran; validation output "Could not find platform independent libraries" (HARNESS_NOTES, the venv incident) |
 
 Every other row of every committed file is a real verdict (no infra label).
-The DeepSeek, Hy4, GLM-UP and Inkling board files have no infrastructure row
+The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), Hy4, GLM-UP and Inkling board files have no infrastructure row
 at all.
 
 **The suspicion it answers.** A website reviewer suspected Q38U-T2's

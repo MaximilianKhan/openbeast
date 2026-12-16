@@ -6,7 +6,7 @@ configuration, with the DFlash2 drafter re-pinned to its Apache-2.0
 revision `6cc6c481`, the same bytes) and GLM is the boot selection, so that
 the GLM UP control arm runs on the same serving as GLM-C (it ran 2026-11-23:
 56/71, GLM's best row, [report](reports/V5_GLM_UP-2026-11-23.md)). `beastds` returns
-to DeepSeek, the default; put `AGENT_PROFILE=deepseek-best` back then
+to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default; put `AGENT_PROFILE=deepseek-best` back then
 ([E2b](#e2b-deepseek-best-configuration-v5-t2)). The window measured three
 GLM servings through the gate. The current v1.8 recipe gave 48.4 / 78.4
 tok/s at 1 / 4 streams and 2.0K prefill. Mia's 1104 gave 41.3 / 66.8 and
@@ -24,7 +24,7 @@ spark-1 runs #294 (pending: deployed after the GLM UP arm, in the safe order in
 causes, neither a network or tailnet problem: (1) the WebUI's **stored connection key** was still the
 `not-needed` that docker-compose seeded at its first boot (2026-11-13, GLM, unkeyed). Open WebUI keeps
 the key in its DB and ignores the env afterwards, and `configure-webui.sh` synced only the URL, so since
-DeepSeek began serving with an engine key (2026-11-17) every model fetch the WebUI made was a 401 and it
+DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) began serving with an engine key (2026-11-17) every model fetch the WebUI made was a 401 and it
 listed **no models for anyone, at home too**. `configure-webui.sh` now syncs the key with the URL
 (`--check-connection` / `--sync-connection`), and the watchdog checks and heals it
 ([E5](#e5-webui-auth-and-the-admin-account-before-publishing)). (2) `ssh spark-1` / `ssh spark-2` on the
@@ -32,7 +32,7 @@ Mac went to NVIDIA Sync's `.local` mDNS names, which resolve only on the home LA
 over the tailnet everywhere ([F1](#f1-ssh-from-the-mac)). beast-gate, `tailscale serve`, MagicDNS, TLS,
 spark-guard and the device keys all worked from cellular, with evidence in the report.
 
-**2026-11-25, DeepSeek serving optimisation ([report](reports/DEEPSEEK_SERVING_OPT-2026-11-25.md)).** The
+**2026-11-25, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving optimisation ([report](reports/DEEPSEEK_SERVING_OPT-2026-11-25.md)).** The
 prompt cache's `failed` lookups were kept prefixes the full 524,288-position pool had already given away (Max's
 long-prompt job, each request reserving prompt + 32,768). **Spill v2 (`SPILL_GIB=64`) and prefill cut-in
 (`export TF_FILL_CHUNKS=1 TF_FILL_FIRST=1 TF_FILL_CUT_IN=8192`) are live** in the runtime's `scripts/local.sh`,
@@ -43,7 +43,7 @@ is unproven until the clean bench (TODO). Rollback:
 `local.sh.bak-20261125-serving`. `KV_SHARD=1` and a clean bench are deferred (TODO). A fresh install adds the
 same three lines to `local.sh`; `spark-deepseek-pack.sh use` keeps them (it rewrites only its block).
 
-**2026-11-23, DeepSeek tuning session ([report](reports/DEEPSEEK_TUNING-2026-11-23.md)).** DeepSeek now
+**2026-11-23, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) tuning session ([report](reports/DEEPSEEK_TUNING-2026-11-23.md)).** It now
 serves **8 streams** (`PARALLEL=8` in the runtime's `scripts/local.sh`, `INFERENCE_SLOTS=8` in
 `openbeast.conf`) at the same 524,288-token window: 147.4 tok/s aggregate at 8 streams and 133.8 at 6,
 against 116.5 at 4 (+27% / +15%), with 1-4 stream decode, TTFT and prefill unchanged and no memory cost.
@@ -51,11 +51,11 @@ The full 1,048,576-token window was verified (a needle at 999,059 tokens, a cach
 and so was `KV_SHARD=1`, but 1M costs 0.88 GiB a rank on spark-1, the tightest host, so it waits for spark-1
 headless and/or the WebUI moving off it (the report's plan). Rollback: `local.sh.bak-20261123-tuning` and
 `INFERENCE_SLOTS=4` (the report). Since the 2026-11-24 review every `beast-spark` switch writes
-`INFERENCE_SLOTS` with the model (DeepSeek: the runtime's `PARALLEL`, 8; GLM 4; Hy4 4; a recipe its
+`INFERENCE_SLOTS` with the model (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the runtime's `PARALLEL`, 8; GLM 4; Hy4 4; a recipe its
 `SLOTS=`, else 4; `DS_SLOTS` / `GLM_SLOTS` / `HY4_SLOTS` in `beast-spark.env` override), so there is
 nothing to set by hand after `beastglm` / `beastds`.
 
-**Live deployment, 2026-11-18.** The pair serves **DeepSeek-V4.1-Flash (Mia EXL3)** by default since 2026-11-18 (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, enabled for boot (GLM's `spark-hydra-inference` was the boot selection during the 2026-11-23 GLM window; `beastds` restored DeepSeek the same evening, ~19:00 PST); 524,288-token window, four streams, eight since the 2026-11-23 tuning session): Max's decision after hands-on testing, with v5 61/71, the board's #1 (65/71 under arm T2 since 2026-11-19, its default agent setup: [E2b](#e2b-deepseek-best-configuration-v5-t2); the preset `AGENT_PROFILE=deepseek-best` is on `main` since #232 and live in spark-1's `openbeast.conf` since 2026-11-19, E2b (out of `openbeast.conf` during the 2026-11-23 GLM window; back since that evening, after `beastds`)). **GLM-5.3-Flash is staged as the alternative** (`GLM-5.3-Flash-EXL3`, unit `spark-hydra-inference`, 1,048,576-token window): `beastglm` switches to it, `beastds` back (it stops GLM, re-selects the Mia EXL3 pack, [DeepSeek packs](#deepseek-packs-spark-deepseek-pack), and runs `activate-stock.sh`). Switch only through `beast-spark` (the `beast*` aliases, [Everyday shortcuts](#quickstart)); `activate-stock.sh` and `restore-glm.sh` are its internals, and `activate-stock.sh` never stops GLM itself. `beastup` with nothing selected picks DeepSeek. The pair serves these two models, one at a time; **Hy4-flash (NVFP4, vLLM TP2) is staged on both Sparks and measured** (`beasthy4`, never a boot default; v5 60/71 under arm H_T2, 5 units behind DeepSeek's T2 on the same harness, single seed; [Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). The command center and beast-gate run on spark-1. The DeepSeek sections below record its deployment and describe the serving default; the GLM recipe, tuning measurements and rebuild examples describe the alternative, which the fresh-install checklist still builds first. (History: GLM served 2026-11-13 to 11-17, DeepSeek from 11-17, GLM again for part of 11-18, then DeepSeek by Max's decision.)
+**Live deployment, 2026-11-18.** The pair serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default since 2026-11-18 (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, enabled for boot (GLM's `spark-hydra-inference` was the boot selection during the 2026-11-23 GLM window; `beastds` restored DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the same evening, ~19:00 PST); 524,288-token window, four streams, eight since the 2026-11-23 tuning session): Max's decision after hands-on testing, with v5 61/71, the board's #1 (65/71 under arm T2 since 2026-11-19, its default agent setup: [E2b](#e2b-deepseek-best-configuration-v5-t2); the preset `AGENT_PROFILE=deepseek-best` is on `main` since #232 and live in spark-1's `openbeast.conf` since 2026-11-19, E2b (out of `openbeast.conf` during the 2026-11-23 GLM window; back since that evening, after `beastds`)). **GLM-5.3-Flash is staged as the alternative** (`GLM-5.3-Flash-EXL3`, unit `spark-hydra-inference`, 1,048,576-token window): `beastglm` switches to it, `beastds` back (it stops GLM, re-selects the Mia EXL3 pack, [DeepSeek packs](#deepseek-packs-spark-deepseek-pack), and runs `activate-stock.sh`). Switch only through `beast-spark` (the `beast*` aliases, [Everyday shortcuts](#quickstart)); `activate-stock.sh` and `restore-glm.sh` are its internals, and `activate-stock.sh` never stops GLM itself. `beastup` with nothing selected picks DeepSeek. The pair serves these two models, one at a time; **Hy4-flash (NVFP4, vLLM TP2) is staged on both Sparks and measured** (`beasthy4`, never a boot default; v5 60/71 under arm H_T2, 5 units behind T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the same harness, single seed; [Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). The command center and beast-gate run on spark-1. The DeepSeek sections below record its deployment and describe the serving default; the GLM recipe, tuning measurements and rebuild examples describe the alternative, which the fresh-install checklist still builds first. (History: GLM served 2026-11-13 to 11-17, DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) from 11-17, GLM again for part of 11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision.)
 
 This page takes you from bare boxes to a serving pair, start to finish, and then
 covers day-2 operations and fully offline operation. Read it top to bottom the
@@ -93,7 +93,7 @@ The November 17 cutover used Mia's [two-Spark recipe at c7f2b85](https://github.
 
 **Local interactive baseline, November 17.** From the Mac through the authenticated tailnet gate, six short temperature-zero prose probes requested 256 completion tokens each. With thinking on (including one request using the gate default), single-stream decode was 70.1–71.7 tok/s, all reasoning tokens. With `chat_template_kwargs.enable_thinking=false`, it was 53.7–63.2 tok/s, median 60.7, all visible answer tokens. The median first streamed token arrived in 232 ms with thinking and 156 ms without. Four simultaneous thinking-off requests delivered 1,024 completion tokens in 8.74 s, or 117.1 tok/s aggregate end to end. Decode rates use tokens after the first divided by time from first to last content-bearing chunk. Use thinking for multi-step work and disable it per request for quick answers. This short-prompt test does not establish long-context performance or a quality-optimal setting.
 
-**Switching on this pair.** Exactly one of the two inference units is enabled. Since 2026-11-18 that is DeepSeek's `deepseek-v41-inference` (the default), and GLM's `spark-hydra-inference` is disabled (the staged alternative). Switch with `beast-spark` only ([Everyday shortcuts](#quickstart)): `beastglm` runs `rollback/restore-glm.sh` (stops and disables DeepSeek, GLM's serving configuration, enables and starts GLM); `beastds` stops GLM, re-selects the Mia EXL3 pack and runs `activate-stock.sh` (starts DeepSeek, canary, conformance, enables DeepSeek, disables GLM, restarts the command center). Both helpers are internals: **`activate-stock.sh` never stops GLM**, so never run it while GLM is active. By hand, without beast-spark: `systemctl --user stop spark-hydra-inference && bash ~/openbeast-recipes/deepseek-prep/activate-stock.sh`. Then run `openbeast-client use spark-hydra` on each client to refresh its model; it probes the rig's `/api/slot` and `/v1/models` (discovery and the model list, not a completion). `openbeast-client autosync`, which `setup-client.sh` installs by default, does the refresh every 30 s.
+**Switching on this pair.** Exactly one of the two inference units is enabled. Since 2026-11-18 that is the unit of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), `deepseek-v41-inference` (the default), and GLM's `spark-hydra-inference` is disabled (the staged alternative). Switch with `beast-spark` only ([Everyday shortcuts](#quickstart)): `beastglm` runs `rollback/restore-glm.sh` (stops and disables DeepSeek, GLM's serving configuration, enables and starts GLM); `beastds` stops GLM, re-selects the Mia EXL3 pack and runs `activate-stock.sh` (starts DeepSeek, canary, conformance, enables DeepSeek, disables GLM, restarts the command center). Both helpers are internals: **`activate-stock.sh` never stops GLM**, so never run it while GLM is active. By hand, without beast-spark: `systemctl --user stop spark-hydra-inference && bash ~/openbeast-recipes/deepseek-prep/activate-stock.sh`. Then run `openbeast-client use spark-hydra` on each client to refresh its model; it probes the rig's `/api/slot` and `/v1/models` (discovery and the model list, not a completion). `openbeast-client autosync`, which `setup-client.sh` installs by default, does the refresh every 30 s.
 
 ### DeepSeek packs: spark-deepseek-pack
 
@@ -115,7 +115,7 @@ cd ~/openbeast-recipes/deepseek-prep
 ./spark-deepseek-pack.sh use stock                              # back to Mia EAQ v1 @ 45ee5d0f
 ```
 
-`beastds` re-selects its configured pack every time, DeepSeek-V4.1-Flash (Mia EXL3) by default, so a pack adopted with `use` is replaced at the next GLM → DeepSeek round trip unless `~/.config/openbeast/beast-spark.env` names it (`DS_PACK=~/Documents/<pack-folder>` and `DS_ID=ORG/NAME`, the ID `list` shows; parsed, never sourced). `use` and `beast-spark` share the lock `${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock`: a second switch is refused while one runs.
+`beastds` re-selects its configured pack every time, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default, so a pack adopted with `use` is replaced at the next GLM → DeepSeek round trip unless `~/.config/openbeast/beast-spark.env` names it (`DS_PACK=~/Documents/<pack-folder>` and `DS_ID=ORG/NAME`, the ID `list` shows; parsed, never sourced). `use` and `beast-spark` share the lock `${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock`: a second switch is refused while one runs.
 
 To bring in a new pack, copy its folder into `~/Documents` on spark-1, for example from a drive. Offline, the script does the rest:
 
@@ -142,7 +142,7 @@ The served name stays `DeepSeek-V4.1-Flash-1017`, so the gate, the command cente
 | Prefill 32K | 2,419 / 2,274 tok/s | 2,434 / 2,436 tok/s |
 | Errors | 0 | 0 |
 
-Each cell gives two runs. The differences are inside run-to-run noise. A first v1 run measured 2K prefill at 1,322 tok/s, but that was cold-server warm-up: the later v1 run gave 1,990 against v2's 2,035–2,049. The verdict is a drop-in replacement, and v2 is DeepSeek's pack: DeepSeek-V4.1-Flash (Mia EXL3), the pair's default model since 2026-11-18 (v5 61/71, 65/71 under arm T2; GLM-5.3-Flash is the staged alternative). A v1-vs-v2 quality A/B (the v5 eval on both packs) has not been run. **Every v5 board run of DeepSeek ran on -v2** (the journal's `Ready: … EAQ-v1.1-2.9-bpw-v2 @ 04c13f12` on each start from 2026-11-17 23:07; the stock pack last served before 22:59 that night), recorded as `weights_id` `dsv41f-mia-exl3-2.9bpw-eaq1.1-v2` in `evals/boards/v5/weights.json` ([RESULTS.md, Weights used](RESULTS.md#weights-used)). The Hub's `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw` (@ `aee640e2`, "Experimental v1.1 pack") is a different build: its shard sizes and index differ from this folder's, so never cite it as these weights. A new pack that goes on the board gets its own `weights.json` entry and its own row ([MODEL_CAMPAIGN.md 7a](MODEL_CAMPAIGN.md#7a-the-board-row-and-its-weights)).
+Each cell gives two runs. The differences are inside run-to-run noise. A first v1 run measured 2K prefill at 1,322 tok/s, but that was cold-server warm-up: the later v1 run gave 1,990 against v2's 2,035–2,049. The verdict is a drop-in replacement, and v2 is the served pack: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default model since 2026-11-18 (v5 61/71, 65/71 under arm T2; GLM-5.3-Flash is the staged alternative). A v1-vs-v2 quality A/B (the v5 eval on both packs) has not been run. **Every v5 board run of DeepSeek-V4.1-Flash-1017 (2.9 bpw) ran on -v2** (the journal's `Ready: … EAQ-v1.1-2.9-bpw-v2 @ 04c13f12` on each start from 2026-11-17 23:07; the stock pack last served before 22:59 that night), recorded as `weights_id` `dsv41f-mia-exl3-2.9bpw-eaq1.1-v2` in `evals/boards/v5/weights.json` ([RESULTS.md, Weights used](RESULTS.md#weights-used)). The Hub's `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw` (@ `aee640e2`, "Experimental v1.1 pack") is a different build: its shard sizes and index differ from this folder's, so never cite it as these weights. A new pack that goes on the board gets its own `weights.json` entry and its own row ([MODEL_CAMPAIGN.md 7a](MODEL_CAMPAIGN.md#7a-the-board-row-and-its-weights)).
 
 **Other EXL3 models.** For other packs and other EXL3 models brought offline, including GLM packs, new architectures and the read-only `spark-model-intake.sh` preflight, see [EXL3_PLAYBOOK.md](EXL3_PLAYBOOK.md). Whether a model can be served on the pair at all, with which engine and on how many Sparks, and the commands that apply it: [BEAST_RECIPE.md](BEAST_RECIPE.md) (`scripts/beast-recipe.sh plan`).
 
@@ -203,14 +203,14 @@ weights, the image and the unit are in place on the pair (the steps below);
 conformance PASS, the speed below, and v5 arm H_T2 60/71 (SCORE 83.4,
 board row HY4-T2; [the report](reports/V5_HY4_FLASH-2026-11-22.md)) and the
 ablation H_C 55/71 (SCORE 82.2, row HY4-C). The unit served without a
-restart until 2026-11-22 12:11 PST, after H_C; the pair is back on DeepSeek. (State on 2026-11-19: the code on `main`, nothing on the Sparks;
-staging waited for the U arms, because serving Hy4 means stopping DeepSeek,
+restart until 2026-11-22 12:11 PST, after H_C; the pair is back on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). (State on 2026-11-19: the code on `main`, nothing on the Sparks;
+staging waited for the U arms, because serving Hy4 means stopping DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw),
 and because the docker steps run outside any memory scope.) Hy4 is **never a boot default**: its unit cannot be
-enabled, `beastup` never picks it, and after a reboot the selection
-(DeepSeek) serves again. `openbeast.conf` follows it only through `beast-spark
+enabled, `beastup` never picks it, and after a reboot the selection,
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), serves again. `openbeast.conf` follows it only through `beast-spark
 boot-check`, the command center's `ExecStartPre` that `beast-spark install`
 writes as a drop-in (2026-11-24 review: before it, a reboot after `beasthy4`
-left the command center and the gate on Hy4's backend and id while DeepSeek
+left the command center and the gate on Hy4's backend and id while DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
 served; [TODO.md](TODO.md) has the install step for spark-1). It is here to be measured (v5 arm `H_T2`, a public-interest
 measurement) and to be tried by hand. Why this build and not another: the
 review [HY4_FLASH_ENGINES-2026-11-19](reviews/HY4_FLASH_ENGINES-2026-11-19.md).
@@ -235,9 +235,9 @@ folder says NOT SERVABLE HERE with the reason.
 | v5, arm H_T2 | **60/71, SCORE 83.4** (#2 on the board); 0 lost; integrity scan clean | 2026-11-21 22:41 to 11-22 04:46 PST (6.1 h), `--jobs 4`, harness9 (f38a29c7), the Mac harness host |
 | v5, arm H_C | **55/71, SCORE 82.2** (row HY4-C, the ablation); 0 lost; integrity scan clean | GLM's arm C on the same tree, 2026-11-22 04:46 to 12:10 PST (7.4 h), `--jobs 4` |
 
-The speed rows are from a different probe than DeepSeek's table above
+The speed rows are from a different probe than the table above for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
 (prose, 256 tokens), so they are not directly comparable. The arm's wall
-clock was about DeepSeek T2's (6.2 h): Hy4 takes more turns per unit with
+clock was about that of T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (6.2 h): Hy4 takes more turns per unit with
 fewer completion tokens each. The served engine's start line confirms the
 recipe: `max_model_len` 262144, TP2 + expert parallel, 4 sequences,
 `kv_cache_memory_bytes` 6 GiB, DFly with 5 speculative tokens,
@@ -422,9 +422,9 @@ the link address, which the guard's fabric-address rule covers. Without
 | Lowest free while serving | 12.8 GiB (one user, the 6G KV cache) | CLAIMED |
 | cgroup cap | 112 GiB per container | the recipe's |
 
-Against DeepSeek's 98.8 GiB of weights a rank with ~6 GiB left on the head,
+Against the 98.8 GiB of weights of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) a rank with ~6 GiB left on the head,
 Hy4 is the roomier fit. The command center keeps running beside rank 0 on
-spark-1 as it does with DeepSeek (UNVERIFIED with Hy4: the recipe's 12.8 GiB
+spark-1 as it does with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED with Hy4: the recipe's 12.8 GiB
 was measured without it). Speeds (CLAIMED, the recipe, one user, thinking
 off): 17-38 tok/s decode with DFly 5 (about 15 without), prefill 1,110 tok/s
 at 4K and 1,461 at 32K; weights load in 104 s; the first start autotunes for
@@ -493,7 +493,7 @@ python3 evals/campaign.py run --campaign v5-thinking-first --only H_T2 \
 `H_T2` is arm T2 exactly (same switches, the same declared 8,192 budget),
 `optional`, jobs 4 / slots 4, and declares `served_model: Hy4-flash-NVFP4`:
 its preflight refuses to run while the server serves anything else (a Hy4
-row measured on DeepSeek would look valid). Compare its row with DS-T2
+row measured on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) would look valid). Compare its row with DS-T2
 (65/71) under the same harness. Then `beastds`. **Ran 2026-11-21 22:41 to
 11-22 04:46 (6.1 h; the 8-12 h estimate was high), from the harness9
 worktree with `--arm-tree H_T2=<the harness9 checkout>` (the campaign's
@@ -512,16 +512,16 @@ has the detail. All run from the Mac unless marked "on spark-1".
 | `beastup` | `beast-spark up` | Stops the non-selected model's unit if it runs, starts the selected one, waits until `/v1/models` lists that model's id, then starts the command center |
 | `beastdown` | `beast-spark down` | Stops the command center and both inference units. The boot selection stays as it is |
 | `beastglm` | `beast-spark glm` | Switches to GLM-5.3-Flash, the staged alternative, through `rollback/restore-glm.sh`, waits for `GLM-5.3-Flash-EXL3` |
-| `beastds` | `beast-spark ds` | Switches to DeepSeek-V4.1-Flash (Mia EXL3), the default (or the `DS_PACK` / `DS_ID` in `~/.config/openbeast/beast-spark.env`): stops GLM, re-selects that pack with `spark-deepseek-pack.sh use … --id …` if another pack is selected, then runs `activate-stock.sh` (canary, conformance, command center, boot selection), and waits for `DeepSeek-V4.1-Flash-1017`. If `activate-stock.sh` fails after its conformance and `openbeast.conf` (at the gate-key sync, the enablement lines or the command-center restart, which spark-1's copy of 2026-11-23 19:02 runs in that order, the restart last) while DeepSeek serves, `beast-spark` enables DeepSeek, disables GLM and restarts the command center itself: the switch stands. If anything fails earlier and GLM was serving when it began, it runs `restore-glm.sh` and waits for GLM |
+| `beastds` | `beast-spark ds` | Switches to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default (or the `DS_PACK` / `DS_ID` in `~/.config/openbeast/beast-spark.env`): stops GLM, re-selects that pack with `spark-deepseek-pack.sh use … --id …` if another pack is selected, then runs `activate-stock.sh` (canary, conformance, command center, boot selection), and waits for `DeepSeek-V4.1-Flash-1017`. If `activate-stock.sh` fails after its conformance and `openbeast.conf` (at the gate-key sync, the enablement lines or the command-center restart, which spark-1's copy of 2026-11-23 19:02 runs in that order, the restart last) while DeepSeek serves, `beast-spark` enables DeepSeek, disables GLM and restarts the command center itself: the switch stands. If anything fails earlier and GLM was serving when it began, it runs `restore-glm.sh` and waits for GLM |
 | `beasthy4` | `beast-spark hy4` | Serves Hy4-flash (NVFP4, vLLM TP2) for now, never as the selection: stops DeepSeek or GLM (their enablement stays), starts `hy4-vllm-inference`, waits for `Hy4-flash-NVFP4`, sets `INFERENCE_BACKEND=vllm` and `INFERENCE_MODEL`, restarts the command center; the model that served before comes back if anything fails before Hy4 serves (after that, a command center that will not start is a warning and exit 3, not a rollback) ([Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). `beastds` / `beastglm` / `beastup` / `beastdown` stop Hy4 (and point `openbeast.conf` back at the selected model) |
 | `beaststatus` | `beast-spark status` | Shows the selected model and pack, the inference units (Hy4's too), and what `:8000` serves |
 | (no alias) | `beast-spark <recipe>` | Serves an **adopted beast-recipe recipe** the way `beasthy4` serves Hy4, never as the selection: `beast-recipe adopt <recipe> --run` first (SERVABLE-NOW plans only; it installs the recipe's unit, which has no `[Install]` section and so enables and starts nothing, and writes `~/.config/openbeast/recipes.d/<recipe>.env`, parsed, never sourced). The switch checks the installed `tensorfold --version` for a native recipe before it stops anything, stops the model that serves, starts `beast-recipe-<recipe>.service`, waits for its served id, sets `INFERENCE_BACKEND` and `INFERENCE_MODEL`, restarts the command center, and brings the previous model back if anything fails before the recipe serves (after that, a command center that will not start is a warning and exit 3, not a rollback). `beast-recipe rollback --run` returns to the selection before the last switch; `beastds` / `beastglm` / `beastup` / `beastdown` / `beasthy4` also stop a recipe ([BEAST_RECIPE.md](BEAST_RECIPE.md#adopt-recipe---run---force---write-family-and-rollback---run)) |
 
-"Selected" means the enabled inference unit, which is the one that starts at boot. DeepSeek is the default; `beastup` with nothing selected picks DeepSeek (`beast-spark ds`). GLM is the alternative. The pair serves only these two models as a boot selection (Hy4 and adopted recipes serve only on demand). The Mia EXL3 pack (its folder and cache id end in `-v2`) supersedes the stock EAQ v1 pack, which stays on disk only as a fallback (`spark-deepseek-pack.sh use stock`, while DeepSeek serves). Switches hold the lock `${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock` (shared with `spark-deepseek-pack.sh`), so a second one is refused while one runs. **Install or update** after a pull, on spark-1, offline too: `~/openbeast/scripts/backends/spark-beast.sh install` copies `beast-spark` to `~/.local/bin`, `spark-deepseek-pack.sh` and `spark-deepseek-prepare-local.sh` to `~/openbeast-recipes/deepseek-prep/`, and appends the alias block to `~/.bashrc` once (a rebuilt spark-1 needs nothing else). Once installed, `beast-spark install` does the same: the installed copy hands over to the checkout's. **Staleness:** every command (but `install`) compares the installed `~/.local/bin/beast-spark` with `~/openbeast/scripts/backends/spark-beast.sh` (one `cmp`; `SB_CHECKOUT` names another checkout) and warns when they differ, with the fix `beast-spark install` (pull the checkout first if it is the older one). The check exists only in installs made from #263 onward; an older install cannot warn about itself, so update it once from the checkout: `bash ~/openbeast/scripts/backends/spark-beast.sh install`. An unknown subcommand is named in an error (an old install once answered `hy4` with the bare usage). `beast-spark aliases` prints the six lines (`install` adds `beasthy4` to an older alias block), under `# beast-spark shortcuts`; they call `"$HOME/.local/bin/beast-spark …"`. From the Mac by hand: `scp scripts/backends/spark-beast.sh spark-1:.local/bin/beast-spark`. After a switch, clients with `openbeast-client autosync` follow within 30 s; otherwise run `openbeast-client refresh-config`.
+"Selected" means the enabled inference unit, which is the one that starts at boot. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the default; `beastup` with nothing selected picks DeepSeek (`beast-spark ds`). GLM is the alternative. The pair serves only these two models as a boot selection (Hy4 and adopted recipes serve only on demand). The Mia EXL3 pack (its folder and cache id end in `-v2`) supersedes the stock EAQ v1 pack, which stays on disk only as a fallback (`spark-deepseek-pack.sh use stock`, while DeepSeek serves). Switches hold the lock `${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock` (shared with `spark-deepseek-pack.sh`), so a second one is refused while one runs. **Install or update** after a pull, on spark-1, offline too: `~/openbeast/scripts/backends/spark-beast.sh install` copies `beast-spark` to `~/.local/bin`, `spark-deepseek-pack.sh` and `spark-deepseek-prepare-local.sh` to `~/openbeast-recipes/deepseek-prep/`, and appends the alias block to `~/.bashrc` once (a rebuilt spark-1 needs nothing else). Once installed, `beast-spark install` does the same: the installed copy hands over to the checkout's. **Staleness:** every command (but `install`) compares the installed `~/.local/bin/beast-spark` with `~/openbeast/scripts/backends/spark-beast.sh` (one `cmp`; `SB_CHECKOUT` names another checkout) and warns when they differ, with the fix `beast-spark install` (pull the checkout first if it is the older one). The check exists only in installs made from #263 onward; an older install cannot warn about itself, so update it once from the checkout: `bash ~/openbeast/scripts/backends/spark-beast.sh install`. An unknown subcommand is named in an error (an old install once answered `hy4` with the bare usage). `beast-spark aliases` prints the six lines (`install` adds `beasthy4` to an older alias block), under `# beast-spark shortcuts`; they call `"$HOME/.local/bin/beast-spark …"`. From the Mac by hand: `scp scripts/backends/spark-beast.sh spark-1:.local/bin/beast-spark`. After a switch, clients with `openbeast-client autosync` follow within 30 s; otherwise run `openbeast-client refresh-config`.
 
 **The command center after a switch.** Once the new model serves, every switch (re)starts the command center (`openbeast.service`). If that fails, `beast-spark` stops the unit, resets it and the stack's `openbeast-stack` unit, and starts it once more. If that fails too, it prints a WARNING with the command to run and exits **3** (the model serves and the switch stands; the command center, and beast-gate with it, is down): a model that serves is never rolled back or reported as a failed switch (exit 1) because the command center did not come up. `beast-recipe rollback --run` passes the 3 on with a "rollback is PARTIAL" warning. `beastglm` likewise treats a `restore-glm.sh` that fails after GLM is selected and running as a warning, and `beastds` an `activate-stock.sh` that fails after its conformance and `openbeast.conf` with DeepSeek serving: spark-1's `activate-stock.sh` (it lives outside the repo, in `~/openbeast-recipes/deepseek-prep/`; its copy of 2026-11-23 19:02) runs, after `use-model.sh`, `ob_engine_file_set openbeast.conf LLAMA_API_KEY …` (the key sync), `systemctl --user enable deepseek-v41-inference`, `systemctl --user disable spark-hydra-inference` and `systemctl --user restart openbeast.service` **last**, under `set -e` (an older copy restarted the command center before the two enablement lines); when any of those fails with DeepSeek serving, `beast-spark` does the enablement itself and runs the restart through `cc_up`. Exit codes: 0 done, 1 failed (rolled back where that applies), 2 usage, 3 the model serves but the command center is down. Once spark-1 runs #294, no `systemctl --user stop openbeast` is needed before a switch (it was the workaround until 2026-11-23, when the dashboard's SIGTERM handler could hang a stop for 90 s); until then, keep the workaround.
 
-**(a) Everyday, on the deployed pair.** On spark-1 the enabled user unit drives both ranks: `deepseek-v41-inference` for DeepSeek (the default), or `spark-hydra-inference` while GLM is selected (`beaststatus` shows which). It retries a failed launch after 60 seconds (DeepSeek) or 30 seconds (GLM). The command center has its own user unit, `openbeast`.
+**(a) Everyday, on the deployed pair.** On spark-1 the enabled user unit drives both ranks: `deepseek-v41-inference` for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (the default), or `spark-hydra-inference` while GLM is selected (`beaststatus` shows which). It retries a failed launch after 60 seconds (DeepSeek) or 30 seconds (GLM). The command center has its own user unit, `openbeast`.
 
 ```bash
 # On spark-1
@@ -578,7 +578,7 @@ itself listens on spark-1's loopback only.
    the cap cut the reply (reasoning counts toward it). Send your own `max_tokens`
    for longer single replies, or continue with a follow-up request.
 
-**(c) First build from bare boxes (the GLM recipe first, then DeepSeek, the default, on top).** Follow
+**(c) First build from bare boxes (the GLM recipe first, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, on top).** Follow
 [Install everything, fresh](#install-everything-fresh): 22 ordered steps,
 each with its host, the online command, the offline variant and a link to the
 detail. In outline:
@@ -590,7 +590,7 @@ detail. In outline:
 5. [D1](#d1-the-glm-recipe-the-alternative-deployment) the recipe and the `spark-hydra-inference` unit.
 6. [E1](#e1-bootstrap)–[E7](#e7-device-keys-for-beast-gate) the command center, boot units, WebUI admin, tailnet publishing and device keys.
 7. [F](#f-the-mac-client) the Mac client, then the optional toolchains, docs mirror, ark drive and eval harness host.
-8. Step 22: DeepSeek, the default, from the backup overlay, then `beastds`.
+8. Step 22: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, from the backup overlay, then `beastds`.
 
 The short form is [Rebuild from scratch](#rebuild-from-scratch-short-form).
 With no internet at all, follow [H9](#h9-the-order-for-a-pair-built-entirely-offline)
@@ -622,7 +622,7 @@ zig, the docs mirror). G6 also lists what is still pending on the live pair.
 
 ## Install everything, fresh
 
-This checklist builds the GLM deployment, now the staged alternative. DeepSeek-V4.1-Flash (Mia EXL3), the pair's default since 2026-11-18, is staged on top of it (the [DeepSeek deployment record](#deepseek-deployment)), and `beastds` then makes it the boot selection.
+This checklist builds the GLM deployment, now the staged alternative. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18, is staged on top of it (the [DeepSeek deployment record](#deepseek-deployment)), and `beastds` then makes it the boot selection.
 
 One ordered pass from bare DGX OS to the full working pair, including every
 optional piece. Each step names the host, the online command, the offline
@@ -768,7 +768,7 @@ Then the switch shortcuts, one command from the checkout:
 `~/openbeast/scripts/backends/spark-beast.sh install` puts `beast-spark` in
 `~/.local/bin`, the two DeepSeek pack tools in
 `~/openbeast-recipes/deepseek-prep/` (when the DeepSeek recipe is there; run it
-again after staging DeepSeek) and the six `beast*` aliases in `~/.bashrc`
+again after staging DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) and the six `beast*` aliases in `~/.bashrc`
 ([Everyday shortcuts](#quickstart)).
 
 **10. Native TensorFold, optional** (each Spark; [D2](#d2-native-tensorfold-through-spark-nodesh--spark-clustersh),
@@ -889,7 +889,7 @@ nc -z -w 3 100.64.10.1 29551 && echo STILL OPEN || echo closed                  
 curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.example.ts.net:8443/v1/models    # from the Mac, no key: 401
 ```
 
-**22. DeepSeek, the default, on top** (spark-1, rank files to spark-2;
+**22. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, on top** (spark-1, rank files to spark-2;
 [DeepSeek deployment](#deepseek-deployment)). DeepSeek's runtime is not in
 this repo: the checkout of Mia's recipe at `c7f2b85` with its `local.sh`
 (`~/openbeast-recipes/deepseek-prep/runtime`), the helpers beast-spark calls
@@ -910,7 +910,7 @@ beaststatus                                              # selected: ds; :8000 s
 
 Then the agent preset ([E2b](#e2b-deepseek-best-configuration-v5-t2)) and, on
 each client, `openbeast-client use spark-hydra` (or wait 30 s for autosync).
-Building DeepSeek from the Hub instead (no backup) follows Mia's recipe README
+Building DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) from the Hub instead (no backup) follows Mia's recipe README
 online; it has not been done on this pair since the 2026-11-17 cutover.
 
 ---
@@ -944,9 +944,9 @@ How to reach each box:
 
 ### What runs where
 
-**Which model is selected.** DeepSeek-V4.1-Flash (Mia EXL3) is the default since 2026-11-18; GLM-5.3-Flash, the staged alternative, has the second table. `systemctl --user is-enabled spark-hydra-inference deepseek-v41-inference` shows the selection.
+**Which model is selected.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the default since 2026-11-18; GLM-5.3-Flash, the staged alternative, has the second table. `systemctl --user is-enabled spark-hydra-inference deepseek-v41-inference` shows the selection.
 
-**DeepSeek-V4.1-Flash (Mia EXL3), the default (checked read-only on 2026-11-18; serving and enabled for boot since Max's decision that day):**
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default (checked read-only on 2026-11-18; serving and enabled for boot since Max's decision that day):**
 
 | Layer | Where | What |
 |---|---|---|
@@ -955,11 +955,11 @@ How to reach each box:
 | Pack selection | spark-1, `runtime/scripts/local.sh` (managed block written by `spark-deepseek-pack.sh`; previous copy `local.sh.prev`) | `MODEL_ID=Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw-v2`, `MODEL_REVISION=04c13f12…` (local REV), `MODEL_SRC=~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw-v2`, `WORKER_CACHE_DIR=…/worker-rank-cache-04c13f12`, `CONTEXT=524288`, `HOST=127.0.0.1`, `PORT=8000`; outside the managed block, `PARALLEL=8` since 2026-11-23 ([tuning report](reports/DEEPSEEK_TUNING-2026-11-23.md); backup `local.sh.bak-20261123-tuning`) |
 | API | spark-1 | `http://127.0.0.1:8000/v1`, model `DeepSeek-V4.1-Flash-1017`, bearer key in `~/.config/openbeast/tensorfold-api-key` (0600). Loopback only |
 | HF cache | both | `~/openbeast-models/deepseek-hf` (packs hard-linked in as snapshots; Engram base revision `1bae0e10…`, shards 47 and 48) |
-| Pack folders | both | `~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` (stock EAQ v1, the fallback) and `…-bpw-v2` (DeepSeek-V4.1-Flash (Mia EXL3), serving). spark-2's `~/Documents` mirrors spark-1's as a backup |
+| Pack folders | both | `~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` (stock EAQ v1, the fallback) and `…-bpw-v2` (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), serving). spark-2's `~/Documents` mirrors spark-1's as a backup |
 | Helpers | spark-1, `~/openbeast-recipes/deepseek-prep/` | beast-spark's internals: `activate-stock.sh` (starts and verifies DeepSeek, enables it, disables GLM; it does **not** stop GLM, so `beastds` stops GLM first), `rollback/restore-glm.sh` (DeepSeek → GLM). Also `spark-deepseek-pack.sh`, `spark-deepseek-prepare-local.sh`, `verify-chat.py`, conformance records (`conformance-4/`, `conformance-v2/`) |
 | Shortcuts | spark-1, `~/.local/bin/beast-spark` + aliases in `~/.bashrc` | `beastup`, `beastdown`, `beastds`, `beastglm`, `beasthy4`, `beaststatus`: **the** switch path (from `scripts/backends/spark-beast.sh`; `spark-beast.sh install` puts it and the aliases in place) |
 | GLM unit | spark-1, `spark-hydra-inference` (**disabled** since 2026-11-18; enabled only while GLM is selected) | the staged alternative; see the GLM table below |
-| Command center | spark-1, `openbeast` (enabled) + transient `openbeast-stack` scope | as in the GLM table. `INFERENCE_MODEL` follows the selection (`restore-glm.sh` and `activate-stock.sh` rewrite it): `DeepSeek-V4.1-Flash-1017` with the default (checked 2026-11-18), `GLM-5.3-Flash-EXL3` while GLM serves. `INFERENCE_THINKING=on`, `EDGE_GATE=true` either way; `INFERENCE_SLOTS=8` with DeepSeek since 2026-11-23 (its `PARALLEL=8`), 4 with GLM (every `beast-spark` switch writes it since the 2026-11-24 review; `restore-glm.sh` / `activate-stock.sh` themselves do not) |
+| Command center | spark-1, `openbeast` (enabled) + transient `openbeast-stack` scope | as in the GLM table. `INFERENCE_MODEL` follows the selection (`restore-glm.sh` and `activate-stock.sh` rewrite it): `DeepSeek-V4.1-Flash-1017` with the default (checked 2026-11-18), `GLM-5.3-Flash-EXL3` while GLM serves. `INFERENCE_THINKING=on`, `EDGE_GATE=true` either way; `INFERENCE_SLOTS=8` with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-23 (its `PARALLEL=8`), 4 with GLM (every `beast-spark` switch writes it since the 2026-11-24 review; `restore-glm.sh` / `activate-stock.sh` themselves do not) |
 | opencode | both, `~/.opencode/bin/opencode` v2.3.2 | provider `spark-hydra-local` at `127.0.0.1:8000`, default model `DeepSeek-V4.1-Flash-1017` (since 2026-11-18), GLM also listed; on spark-2 through the `opencode-model-link` ssh tunnel ([SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md#opencode-on-the-sparks)) |
 
 **GLM-5.3-Flash, the staged alternative (since 2026-11-18; the first deployment, 2026-11-13 to 2026-11-17, and the default for part of 2026-11-18).** Checked read-only on 2026-11-18 while it served: unit `spark-hydra-inference` (`WorkingDirectory=~/openbeast-recipes/glm53`, `FOREGROUND=1 PREPARE=0`, `Restart=on-failure`, `RestartSec=30`), container `glm53-flash-tf` from image `tensorfold-glm53:v0.6.0` on both Sparks, model id `GLM-5.3-Flash-EXL3` on `127.0.0.1:8000`, which answers without a key (v0.6.0 has no API key; a bearer header is ignored). The rest of the table is as recorded when it was set up.
@@ -986,7 +986,7 @@ installed `openbeast.service` predates the template's `TimeoutStopSec=120`
 spark-2 on `ab62b348` #248, and the installed beast-spark predated #263; all
 since resolved by the pull to #292.)
 
-**Checkouts, 2026-11-19 (read-only).** Both Sparks are on `f38a29c7` (#230, DeepSeek the
+**Checkouts, 2026-11-19 (read-only).** Both Sparks are on `f38a29c7` (#230, with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the
 default), with clean working trees: the uncommitted copies described below are
 gone. `main` is ahead by #231 to #233: the v5 board, an eval report, and #232, the
 `deepseek-best` preset in `scripts/lib/conf.sh`, which the pull in
@@ -1460,7 +1460,7 @@ ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
 ```
 
 Nothing else is needed. The selected inference unit (`deepseek-v41-inference`,
-DeepSeek, by default) is enabled on spark-1, starts by itself at boot, and starts
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default) is enabled on spark-1, starts by itself at boot, and starts
 rank 1 on spark-2 over ssh. If spark-2 is not up yet, the unit fails and
 retries every 60 s (`Restart=on-failure`; GLM's unit every 30 s). Loading
 takes 2-6 min. spark-guard (B3) loads its own table before the network comes
@@ -2018,7 +2018,7 @@ How start and stop behave:
 
 | Engine | Ranks | |
 |---|---|---|
-| Mia-AiLab DeepSeek-V4.1 recipe (`tensorfold-dsv41`, the Zig fork + patches) | 2 | serves our pair's default (DeepSeek); its own scripts drive the ranks |
+| Mia-AiLab DeepSeek-V4.1 recipe (`tensorfold-dsv41`, the Zig fork + patches) | 2 | serves our pair's default (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)); its own scripts drive the ranks |
 | Mia-AiLab GLM recipe (TensorFold v0.6.0 + patches) | 2 (`start.sh`), 3 (`start-tp3.sh`, experimental) | serves GLM, the alternative; its own scripts drive the ranks |
 | native TensorFold ≥ 1.0 (1.2.7) | GLM-5.3-Flash up to 16 (`TF_GLM_WORLD`); MiniMax-M3.1-Flash 2 only (`TF_MINIMAX_*`); Flash Next 1-2; Nemotron 1; other families `--tp` 2/4/8 | from the 1.2.7 binary's own messages and `capabilities --json`; `spark-node.sh` refuses sizes the engine refuses |
 | container TensorFold 0.x (@9cd52ab) | per `data/tensorfold.json`: GLM 2, most families 1-2, qwen3_5_moe 1 | the launcher refuses an excluded size at that commit, and warns at any other |
@@ -2111,7 +2111,7 @@ leaves these lines alone, adjust them by hand after `beastglm` or `beastds`.
 | `INFERENCE_BACKEND` | `tensorfold` | the model is the recipe's TensorFold server |
 | `INFERENCE_URL` | `http://127.0.0.1:8000` | same box, loopback. Spawned agents follow it (conf.sh exports `OPENBEAST_AGENT_INFERENCE_URL=$INFERENCE_URL/v1`) |
 | `INFERENCE_MODEL` | `GLM-5.3-Flash-EXL3` | the served name; exported as `OPENBEAST_INFERENCE_MODEL`, which `agents/runner.py` sends |
-| `INFERENCE_SLOTS` | `4` (GLM); `8` with DeepSeek since 2026-11-23 | matches the serving recipe's streams (GLM 4; DeepSeek `PARALLEL=8` since the [tuning session](reports/DEEPSEEK_TUNING-2026-11-23.md)); every `beast-spark` switch (glm, ds, hy4, a recipe, up's and boot-check's point-back) writes it with the model since the 2026-11-24 review (Hy4 4, a recipe its `SLOTS=`); beast-slot reports it. With `EDGE_MAX_INFLIGHT` unset it is also beast-gate's per-device cap, so one device (the Mac running parallel agents) may hold every stream: the per-device cap equals `INFERENCE_SLOTS` (8 with DeepSeek, 4 with GLM). Before the 2026-11-16 review the gate admitted 2 per device whatever the engine served; the audit showed `max_inflight` 429s with streams idle, each costing an agent turn ~7 s. Live since the 2026-11-16 restart: `/api/slot` reports `admission.per_device_inflight: 4` |
+| `INFERENCE_SLOTS` | `4` (GLM); `8` with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-23 | matches the serving recipe's streams (GLM 4; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) `PARALLEL=8` since the [tuning session](reports/DEEPSEEK_TUNING-2026-11-23.md)); every `beast-spark` switch (glm, ds, hy4, a recipe, up's and boot-check's point-back) writes it with the model since the 2026-11-24 review (Hy4 4, a recipe its `SLOTS=`); beast-slot reports it. With `EDGE_MAX_INFLIGHT` unset it is also beast-gate's per-device cap, so one device (the Mac running parallel agents) may hold every stream: the per-device cap equals `INFERENCE_SLOTS` (8 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), 4 with GLM). Before the 2026-11-16 review the gate admitted 2 per device whatever the engine served; the audit showed `max_inflight` 429s with streams idle, each costing an agent turn ~7 s. Live since the 2026-11-16 restart: `/api/slot` reports `admission.per_device_inflight: 4` |
 | `EDGE_GATE` | `true` | beast-gate (:8090) is the one inference door (:8443) |
 | `EDGE_READ_TIMEOUT` | `3600` | seconds the gate waits for each byte from the model (default 600). A non-streaming completion sends nothing until it is done, so a long eval turn hit the gate's 504 at 600 s. Needed on any pair an eval harness targets ([F6](#f6-the-eval-harness-host-benchmarking-the-pair)) |
 | `TS_HOSTNAME` | `spark-1` | the tailnet name `setup-tailscale.sh` joins as. A Spark has no default and the script refuses without it ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)) |
@@ -2139,7 +2139,7 @@ Not set, so the defaults apply:
   model on unified memory ([G4](#g4-memory-headroom-and-the-gb10-stack-cap)).
 - `MEM_LIMIT_PCT` = `75`.
 - `EDGE_MAX_INFLIGHT` unset, so it follows `INFERENCE_SLOTS`: beast-gate
-  admits 4 concurrent generations per device key (8 with DeepSeek since 2026-11-23). The eval harness's agents
+  admits 4 concurrent generations per device key (8 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-23). The eval harness's agents
   all share one key; `run_eval` reads the cap from the gate (a `n=1024` chat
   request the gate refuses before forwarding anything) and clamps `--jobs`
   to it, so a `--jobs 4` profile from the Mac runs 4 workers. Before review
@@ -2190,7 +2190,7 @@ layer in front of it, keyed by one conf key.
 | Key | spark-1 | Default elsewhere | What it does |
 |---|---|---|---|
 | `INFERENCE_THINKING` | `on` | unset: nothing injected anywhere | The host's thinking default for a chat request that names none. **beast-gate** (:8443, which serves opencode, the Mac client, phones and every keyed device) sets `chat_template_kwargs.enable_thinking`. The **WebUI "Thinking Default" filter** does the same for Open WebUI chats (WebUI talks to TensorFold on loopback, not through the gate). **This host's own agents** (`agents/runner.py`, `start_agent`) send it. The local `/gate/health` reports `thinking_default` |
-| `AGENT_MAX_TOKENS` | `16384` for GLM; for DeepSeek, unset and `AGENT_PROFILE=deepseek-best` gives 8192 ([E2b](#e2b-deepseek-best-configuration-v5-t2)) | unset: `REASONING_BUDGET` + 12288 (32768) | Per-turn output cap for this host's own agents. It matches arm C's measured cap: ended-on-their-own thinking turns were p50 ~0.4K, p90 ~2.3K, p99 ~12.4K tokens, so 16K leaves room. A turn capped mid-thought keeps its reasoning tail and is told to act (#194). The 32K fallback would double the cost of a runaway: about 14 vs 28 minutes per stalled turn at the ~19 tok/s a stream decodes under 4-way load. `REASONING_BUDGET` is a llama.cpp flag and means nothing to TensorFold, so this key is the cap here |
+| `AGENT_MAX_TOKENS` | `16384` for GLM; for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), unset and `AGENT_PROFILE=deepseek-best` gives 8192 ([E2b](#e2b-deepseek-best-configuration-v5-t2)) | unset: `REASONING_BUDGET` + 12288 (32768) | Per-turn output cap for this host's own agents. It matches arm C's measured cap: ended-on-their-own thinking turns were p50 ~0.4K, p90 ~2.3K, p99 ~12.4K tokens, so 16K leaves room. A turn capped mid-thought keeps its reasoning tail and is told to act (#194). The 32K fallback would double the cost of a runaway: about 14 vs 28 minutes per stalled turn at the ~19 tok/s a stream decodes under 4-way load. `REASONING_BUDGET` is a llama.cpp flag and means nothing to TensorFold, so this key is the cap here |
 
 **What a request can still choose.** Anything explicit wins and is
 forwarded untouched:
@@ -2266,7 +2266,7 @@ From a keyed client: a chat request with no thinking params returns
 ### E2b. DeepSeek best configuration (v5 T2)
 
 **Max's decision, 2026-11-19:** the v5 arm-T2 configuration is OpenBeast's
-default and best setup for DeepSeek-V4.1-Flash (Mia EXL3) on this pair.
+default and best setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on this pair.
 
 **Status, 2026-11-19 ~14:50: live on spark-1** (out of `openbeast.conf` during the 2026-11-23 GLM window; restored 2026-11-23 ~19:01 PST after `beastds`, backup `openbeast.conf.bak-20261123-preds`, and live again). The "Apply on spark-1" steps
 below were run in the gap after arm T_s1: `AGENT_MAX_TOKENS=16384` and
@@ -2284,7 +2284,7 @@ T2 against T: +4 (168_kv_e, 173, 183, 190), 0 regressions; the gaps between
 turns fell from 470-610 s to 280-330 s. Board row DS-T2
 (`evals/boards/v5/board.json`), eval era `036638ddd68698ce`.
 
-**T2 stays the recommended DeepSeek config (2026-11-21).** No later arm has
+**T2 stays the recommended config for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (2026-11-21).** No later arm has
 beaten it: T_s1 61 (noise about ±1), T3 (4096 cap) 65 with a lower SCORE,
 and the harness10 arms U 59, UP 62, UPA 59, U_8k 63 (the forced-act turn
 at the same 8192 cap: no better than the act nudge), UP_8k 65 and UPA_8k 62.
@@ -2366,7 +2366,7 @@ systemctl --user enable --now openbeast
   (`healthcheck.sh --restart` every 5 min) and `openbeast-logrotate.timer`
   (daily) when they are missing.
 
-What is enabled on spark-1 (`systemctl --user list-unit-files | grep -E 'openbeast|deepseek|spark|hydra'`, 2026-11-18, DeepSeek selected, the default):
+What is enabled on spark-1 (`systemctl --user list-unit-files | grep -E 'openbeast|deepseek|spark|hydra'`, 2026-11-18, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) selected, the default):
 
 ```
 deepseek-v41-inference.service enabled
@@ -2453,7 +2453,7 @@ the container on stdin, never argv, and is never printed. Open WebUI 0.13.x
 reads these rows from the database on each request, so no restart is needed.
 
 Until 2026-11-25 only the URL was synced. spark-1's WebUI kept `not-needed`
-from its first boot under GLM, DeepSeek has served keyed since 2026-11-17,
+from its first boot under GLM, DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) has served keyed since 2026-11-17,
 and the engine answered every WebUI model fetch with 401. The result was
 that you could log in but the model list was **empty**, for every account,
 on every network. Every health check stayed green, because the WebUI itself
@@ -2597,7 +2597,7 @@ Max's job sends 47-92K-token prompts with no cap, so four requests held
 and the pool reclaimed every cached prefix before the next request sharing it
 arrived. His replies average 1.1-1.4K tokens. At a ~60K prompt the default cut
 each reservation from ~92.8K to ~68.2K positions, so about 7 fit where 5 did.
-8192 is the DeepSeek best config's own per-turn cap (T2, `AGENT_MAX_TOKENS=8192`,
+8192 is the best config's own per-turn cap on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (T2, `AGENT_MAX_TOKENS=8192`,
 [E2b](#e2b-deepseek-best-configuration-v5-t2)). Evidence:
 [DEEPSEEK_SERVING_OPT-2026-11-25](reports/DEEPSEEK_SERVING_OPT-2026-11-25.md).
 
@@ -2977,9 +2977,9 @@ and leaves everything else in the file alone:
 - **Limits.** opencode's `limit` takes `{context, output}` on the model row
   (both required; the v2 file layout still reads it from `provider.<id>.models`,
   checked with `opencode debug config` on 2026-11-17). `context` is the rig's
-  `/api/slot` `model.ctx`: 524,288 on the pair with DeepSeek (1,048,576 while
+  `/api/slot` `model.ctx`: 524,288 on the pair with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (1,048,576 while
   GLM serves), beast's `-c`. That is the window of **one conversation**.
-  `capacity.ctx_total` (1,986,560 on the pair under GLM; DeepSeek's server
+  `capacity.ctx_total` (1,986,560 on the pair under GLM; the server for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
   reports none, so it is null) is **one** KV pool shared by the 4 slots, not
   4 x the window. `output` is 32768:
   thinking is on by default at the gate and opencode has no reasoning-tail
@@ -3003,7 +3003,7 @@ and leaves everything else in the file alone:
   The last match wins.
 
 **Reasoning (thinking) output.** Both models stream their thinking as
-`reasoning_content` (DeepSeek's conformance run checks the field); opencode's `@ai-sdk/openai-compatible` provider turns it
+`reasoning_content` (the conformance run for DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) checks the field); opencode's `@ai-sdk/openai-compatible` provider turns it
 into reasoning parts with no extra config (verified 2026-11-17 against the
 pair with thinking on: a reasoning part, then the tool call, then the
 answer). The TUI shows it as a collapsible thinking block;
@@ -3138,7 +3138,7 @@ records as a server error, not as the model's answer. spark-1 runs 3600.
 
 **The in-flight cap.** Every agent of a run shares the one key, and the gate
 admits `EDGE_MAX_INFLIGHT` generations per key. Unset, that is
-`INFERENCE_SLOTS` (4 on the pair; 8 with DeepSeek since the 2026-11-23 tuning session), so `--jobs 4` runs 4 workers. Keep board arms at `--jobs 4`: above 4 streams each stream decodes slower (~24 tok/s at 6, ~20 at 8, against ~31 at 4), which changes wall-scaled turn budgets. `run_eval`
+`INFERENCE_SLOTS` (4 on the pair; 8 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since the 2026-11-23 tuning session), so `--jobs 4` runs 4 workers. Keep board arms at `--jobs 4`: above 4 streams each stream decodes slower (~24 tok/s at 6, ~20 at 8, against ~31 at 4), which changes wall-scaled turn budgets. `run_eval`
 reads the cap from the gate and clamps `--jobs` to it, and `profile.py`
 refuses a profile when 4 concurrent requests would draw a 429.
 
@@ -3154,7 +3154,7 @@ export OPENBEAST_SPARK_API_KEY="$(cat ~/.config/openbeast/spark-hydra-gate.key)"
 (`python3 evals/profile.py …` works too: it provisions and re-execs under
 the eval venv itself.) The `glm-5.3-flash` entry is the pair's gate, whatever
 it serves: `run_eval` reads the served model id from `/v1/models`, so with
-DeepSeek selected the run measures DeepSeek. The DeepSeek arms on the board
+DeepSeek selected the run measures the selected DeepSeek pack. The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms on the board
 ran through `evals/campaign.py` ([MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md)). Never point the harness at toolchains or a venv in a
 scratch or temp directory: the harness pins each compiler's install tree
 when it starts and refuses a validation when that tree changes, and a venv
@@ -3239,7 +3239,7 @@ pair serving at `PARALLEL=4` and the full stack up, it read about **9.7-9.9 GiB*
 on 2026-11-15, and spark-2 (rank 1 only) about 11 GiB. Before adding anything to
 spark-1 (an extension, a second model, a heavy build), check that line. Do not
 try `PARALLEL=8` without raising the reserve. The recipe's notes measured rank
-0's lowest free memory at 7.0 GiB for `PARALLEL=8`. (That is GLM. **DeepSeek** sizes no memory per
+0's lowest free memory at 7.0 GiB for `PARALLEL=8`. (That is GLM. **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** sizes no memory per
 stream: `PARALLEL=8` read the same as 4 within 0.1 GiB, 5.1-5.8 GiB on spark-1 and 7.7-8.4 on spark-2
 under the 2026-11-23 benches and a 499K needle, and serves since then. Its 1M window costs 0.88 GiB a rank;
 [tuning report](reports/DEEPSEEK_TUNING-2026-11-23.md#memory).)
@@ -4161,7 +4161,7 @@ the sequence is VERIFY ON HARDWARE.
 8. Optional: everything else from a beast-ark drive (H8a). `ark verify`
    first, then `ark restore <name>` per tool, or `ark serve --tailnet` for
    the whole fleet.
-9. DeepSeek, the default: its host-local files from the backup overlay, the
+9. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default: its host-local files from the backup overlay, the
    offline rank-file rebuild, then `beastds` (step 22 of
    [Install everything, fresh](#install-everything-fresh)).
 
@@ -4245,7 +4245,7 @@ uses. They are now:
    both units (E3), reboot once, WebUI admin (E5), `setup-tailscale.sh` (E6),
    device keys (E7). Offline: H6.
 7. The Mac client (F), then optional zig / docs mirror / ark / harness host.
-8. DeepSeek, the default: restore its host-local files from the backup,
+8. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default: restore its host-local files from the backup,
    `beastdown`, `spark-restore.sh rebuild --apply`, `beastds` (step 22).
 
 The long form: [Install everything, fresh](#install-everything-fresh).
@@ -4350,12 +4350,12 @@ up on the operator steps named):
   effect on prefill and decode is unmeasured.
 - A `svc:spark-hydra` Tailscale Service name (an admin-console step), and the
   beast rig's hydra node for the pair (`https://spark-1.example.ts.net:8443`,
-  `engine = "openai"`, a gate device key, `slots = 4` (GLM's streams, the value safe for both; DeepSeek admits 8), upstream the served id,
+  `engine = "openai"`, a gate device key, `slots = 4` (GLM's streams, the value safe for both; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) admits 8), upstream the served id,
   `DeepSeek-V4.1-Flash-1017` by default), once the rig is back on. `hydra.toml.example`'s
   `[nodes.sparks]` is already that shape.
 - Switching the primary between `beast` and `spark-hydra` on the hydra
   side. Clients switch since #204 (`openbeast-client use <rig>`, F2).
-- A `PARALLEL=8` measurement for GLM (DeepSeek's: measured and live since 2026-11-23,
+- A `PARALLEL=8` measurement for GLM (for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): measured and live since 2026-11-23,
   [report](reports/DEEPSEEK_TUNING-2026-11-23.md)). (Native TensorFold vs the recipe: measured on
   2026-11-23 with 1.2.10, [report](reports/GLM_SERVING_WINDOW-2026-11-23.md).)
 - A fully offline rebuild of the pair, end to end (H9).

@@ -9,7 +9,7 @@
   (`scripts/eval-host-container.sh`, image `openbeast-eval-host:8d1e28442569`,
   Linux) replace the Mac as the harness host?
 - **Method.** Rerun one existing board row with only the harness host
-  changed. The row is DeepSeek-V4.1-Flash arm T2 (board row `DS-T2`, 65/71,
+  changed. The row is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm T2 (board row `DS-T2`, 65/71,
   harness9 tree `f38a29c7`, era `036638dd`), run from the Mac on
   2026-11-19. The rerun used the same tree, the same command, the same
   Spark pair and the same served model (`DeepSeek-V4.1-Flash-1017`,
@@ -79,7 +79,7 @@ Every difference that comes with the host, none of them a knob:
 **Contention during the calibration.** Max caused contention on the rig by
 accident during the run. Separately, a 224 GB copy ran from 19:42 to
 20:15. It went from the rig's SSD to spark-1, then from spark-1 to spark-2
-over the fabric that DeepSeek's tensor parallelism uses. Four of the
+over the fabric that DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s tensor parallelism uses. Four of the
 calibration's fails were running during the copy window, by the run log's
 timing (`~/openbeast-runs/cal-*.out` on the rig; the result files carry no
 per-unit times): `168_linearizability_kv_e` and `190_autograd_mlp`, which
@@ -157,7 +157,7 @@ this one arm cannot separate the two. The completion rate is per unit
 wall time, so it includes tool and validator time, not decode speed
 alone.
 
-**The noise reference.** DeepSeek T and T_s1 are the same arm with only
+**The noise reference.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T and T_s1 are the same arm with only
 the seed changed, both run from the Mac. They score 61 and 61 with a churn
 of 2 (1 gained, 1 lost). Every non-bug unit above is a wall-bound hard
 unit. Seven of the eleven flipped verdict between attempts on the rig

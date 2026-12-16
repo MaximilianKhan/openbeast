@@ -83,7 +83,7 @@ have run only as `inventory` and as a dry run. The first real runs are
      firmware, or for a replacement unit. It can be made offline from the
      `tar.gz` on the SSD.
 6. **Recovery time for the pair (estimate, SSD):** about **2 to 2.5 hours**
-   from bare metal to GLM (the staged alternative) serving. DeepSeek, the
+   from bare metal to GLM (the staged alternative) serving. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the
    pair's default since 2026-11-18, is ready about 35 minutes later, once its
    rank files are rebuilt ([§5.2](#52-recovery-time)).
 
@@ -902,7 +902,7 @@ and the commands `DOCKER`, `RSYNC`, `ZSTD`, `FINDMNT`, `LSBLK`, `NVIDIA_SMI`,
 
 1. **When is the capture outage (drill G with drill 5)?** About 20 min for
    the capture, and about 2 h for the full drill on spark-2. The served model
-   (DeepSeek, the default) is down for both.
+   (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default) is down for both.
 2. **A second SSD** for an independent copy, kept elsewhere? One drive is one
    copy ([§2.8](#28-schedule-and-retention)).
 3. **NVIDIA's latest recovery image** (October 2026 or later): download it

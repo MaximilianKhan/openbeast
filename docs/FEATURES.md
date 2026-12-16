@@ -23,7 +23,7 @@ default, built 2026-12-15, deployed nowhere yet; [BEAST_DEN.md](BEAST_DEN.md)).
 > current eval suite is **v5.0** (71 scored units over 34 base tasks;
 > [evals/README.md](../evals/README.md)), with v4 frozen; the eval era also
 > hashes `evals/vlib.py` (six files); and the DGX Spark pair serves
-> DeepSeek-V4.1-Flash (Mia EXL3) by default, GLM-5.3-Flash as the alternative
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default, GLM-5.3-Flash as the alternative
 > ([SPARK_HYDRA.md](SPARK_HYDRA.md)). The README's "What ships" table is the
 > current summary.
 

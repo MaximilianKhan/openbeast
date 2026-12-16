@@ -1265,8 +1265,8 @@ commands directly are the check before a merge.
 
 ## 13. For the local model (network off)
 
-You are the model the Spark pair serves on spark-1 (DeepSeek-V4.1-Flash
-(Mia EXL3) by default, GLM-5.3-Flash when it is switched in), or any model
+You are the model the Spark pair serves on spark-1 (DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default, GLM-5.3-Flash when it is switched in), or any model
 working from [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md). With the network off:
 
 - **What works:** `list`, `plan`, `lint`, `verify`, `restore`, `serve`,

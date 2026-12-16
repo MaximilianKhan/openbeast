@@ -1,7 +1,7 @@
-# DeepSeek tuning session, 2026-11-23: PARALLEL, the 1M window, KV sharding, the WebUI
+# DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) tuning session, 2026-11-23: PARALLEL, the 1M window, KV sharding, the WebUI
 
 On 2026-11-23, 19:04-20:05 PST, Max approved a tuning session on the pair.
-Nothing else used the Sparks. DeepSeek-V4.1-Flash (Mia EXL3, the "-v2" pack
+Nothing else used the Sparks. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw, the "-v2" pack
 `04c13f12`) served on TensorFold TP2 (Mia's recipe `c7f2b85`, unit
 `deepseek-v41-inference`). Both checkouts were at `ea45b9fb`, with
 `AGENT_PROFILE=deepseek-best` live. Each configuration below served on the
@@ -196,7 +196,7 @@ D → end state); each restart took about 37 s to `/v1/models`. The
   `spark-deepseek-pack.sh use` keeps the line, because it only rewrites its
   managed block.
 
-**Rollback** (spark-1; about 1 minute of DeepSeek downtime, plus the
+**Rollback** (spark-1; about 1 minute of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) downtime, plus the
 command-center restart):
 
 ```bash

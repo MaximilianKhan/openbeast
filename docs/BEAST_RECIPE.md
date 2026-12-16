@@ -6,7 +6,7 @@ Sparks, and what does it take?** It then generates the recipe (a profile and a
 launch config) and wires the steps that apply it (stage, up, check, adopt,
 rollback) to the tools OpenBeast already has, with a dry run by default
 everywhere. It does not depend on Mia's recipes. When the only engine for a
-model is a Mia image (DeepSeek today), it says so and hands over to that
+model is a Mia image (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) today), it says so and hands over to that
 image's unit.
 
 Built 2026-11-22 from the design in
@@ -59,8 +59,8 @@ The worked examples, all committed under `recipes/`:
 | `hy4-flash-nvfp4-vllm-tp2` | Hy4-flash NVFP4 (atakans @ 30f201ac) | 2 | vllm-hy4 | **SERVABLE-NOW** (it is the served config; golden-tested) |
 | `hy4-flash-exl3-tensorfold-tp2` | Hy4-flash EXL3 4bpw (LibertAIDAI @ 811866b0) | 2 | tf-native-1.3.3 | **SERVABLE-WITH-WORK** (32.5-94 engineering days, mostly upstream's two-Spark family) |
 | `glm53-flash-exl3-native-tp2` | GLM-5.3-Flash EXL3 4bpw TR3 (Ablit, local) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (our launcher, no Mia image; first D2 serve) |
-| `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash EXL3 2.9 bpw (Mia EAQ) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
-| `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
+| `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
+| `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash-1017 EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
 | `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `67f7fe4` image; `209f390`'s serves today) |
 | `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build; the bring-up window's prepare builds it) |
 | `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
@@ -72,7 +72,7 @@ with where else it came from. The LFS sha256 of every weight file
 (`SHA256SUMS`) comes from the Hub for the Hub-backed recipes only
 (`hy4-flash-nvfp4-vllm-tp2`, `hy4-flash-exl3-tensorfold-tp2`,
 `qwen38-27b-exl3-4.0-1x`, `minimax-m31-flash-exl3-3.06-tp2`); GLM (the local
-Ablit copy), DeepSeek 2.9 (local) and DeepSeek 4.0 (to quantize) have none.
+Ablit copy), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (local) and DeepSeek-V4.1-Flash-1017 at 4.0 bpw (to quantize) have none.
 The two 1214 recipes (2026-12-15) were written by hand, not by `init`: their
 numbers come from the 1214 pack's `config.json` and `weights-download.sh`
 manifest on spark-1, the recipe clone, and the 1214 start log. Each value is
@@ -438,7 +438,7 @@ the scoped read-only `sha256sum` verifies run without it).
 
 `up` acts only on a SERVABLE-NOW recipe (`--force` overrides; it never
 overrides a launcher gap: a Mia unit that serves another pack or rank count,
-such as DeepSeek 4.0 at TP4 against the TP2 2.9 unit, is never "already
+such as DeepSeek-V4.1-Flash-1017 at 4.0 bpw and TP4 against the TP2 2.9 bpw unit, is never "already
 active"). For D2 it renders the profile `scripts/backends/models/<PROFILE>.env`
 (validated by `obprofile.py`'s own rules: a local SOURCE must be absolute, a
 Hub SOURCE carries its 40-hex REVISION, the drafter its own; for native
@@ -452,8 +452,8 @@ systemd lists, adopted or not, and a stray `openbeast-*-rank*` container) it
 **installs the unit and starts nothing** (exit 1: "switch through beast-spark");
 on a free pair it runs the checks, installs, starts and waits for the served id
 on `/v1/models`. `down --run` stops the unit and returns its exit code. A
-recipe whose launcher is a Mia unit that is not its launch (DeepSeek 4.0 at
-TP4 against the TP2 2.9 unit) has no unit of its own: `down` stops nothing
+recipe whose launcher is a Mia unit that is not its launch (DeepSeek-V4.1-Flash-1017 at
+4.0 bpw and TP4 against the TP2 2.9 bpw unit) has no unit of its own: `down` stops nothing
 (exit 1 under `--run`) rather than the model that serves.
 
 ### `check <recipe> [--run] [--bench] [--url URL] [--key-file F]`
@@ -1029,9 +1029,9 @@ From the investigation (section 4), as the plan applies it:
 - **2 Sparks** (today): every Mia recipe, Hy4, and every recipe above.
 - **3 Sparks**: a cabled triangle. Helps GLM (TP3 is measured; 5-6 bit GLM
   fits) and vLLM models whose heads divide by 3. Buys memory, not speed. Does
-  **not** buy a higher-quant DeepSeek.
+  **not** buy a higher-quant DeepSeek-V4.1-Flash-1017.
 - **4 Sparks**: a cabled ring (GLM 1104 measured it) or a switch. Buys
-  DeepSeek above 2.9 bpw (3.5 exists; 4-5 to quantize), and GLM FP8.
+  DeepSeek-V4.1-Flash-1017 above 2.9 bpw (3.5 exists; 4-5 to quantize), and GLM FP8.
 - **5-8**: a 200/400 GbE RoCE switch.
 - **A Spark beside the RTX 5090**: not worth it (a TP group runs at its
   smallest member). The rig and the pair stay separate nodes in one route.

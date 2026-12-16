@@ -40,14 +40,14 @@ EXL3 pack stays on both Sparks on purpose. Runbook:
   **TensorFold** (#3797 open; #3801 is a two-Spark native family in slices,
   weeks out; the installed 1.2.10 lacks it).
 
-## Against our default, DeepSeek-V4.1-Flash (Mia EXL3)
+## Against our default, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
 
 On Tencent's own launch table (CLAIMED), Hy4-flash trails DeepSeek-V4.1-Flash
 on agentic and coding rows (Terminal-Bench 4.0 19.2 vs 40.0, DeepSWE v1.1
 64.6 vs 73.8, ProgramBench 16.0 vs 29.0) and is close on OSWorld 2.1 (68.1 vs
 68.4) and HLE with tools (55.2 vs 57.1). Tencent positions full Hy4 for
 long-horizon SWE, and Flash for cost. It decodes about 1.5-4x slower than
-DeepSeek's ~60 tok/s on the pair. Its upsides are about 82 vs 99 GiB per Spark
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s ~60 tok/s on the pair. Its upsides are about 82 vs 99 GiB per Spark
 and native vision. Estimate (UNVERIFIED): 40s to low 50s of 71 on our v5 board.
 
 ## Fit (about 100 GiB of weights per Spark)
@@ -70,7 +70,7 @@ and native vision. Estimate (UNVERIFIED): 40s to low 50s of 71 on our v5 board.
 - **llama.cpp:** clone upstream at 2cbca389 plus the SHA-pinned AngelSlim
   patch (sxuff recipe), and download `AngelSlim/Hy4-flash-GGUF` at
   `ecd803c8…`, SPARK-4Bit-Fast.
-- **Serving it on the pair means stopping DeepSeek:** one model at a time.
+- **Serving it on the pair means stopping DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw):** one model at a time.
   Run it between eval arms, as a new v5 arm on the board.
 
 ## License (Tencent Hy License 1.0; CLAIMED, not legal advice)

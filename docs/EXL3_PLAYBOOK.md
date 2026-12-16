@@ -54,8 +54,8 @@ adds no Hy4 path).
 
 What makes this hard is memory and engines, not copying. The pair serves one
 model at a time, on both GPUs. A rank can hold about **100 GiB of weights**,
-which puts the ceiling at about **198 GiB of checkpoint at TP2**. DeepSeek at
-2.9 bpw is already at 98.9 GiB per rank. Each family is served by its own
+which puts the ceiling at about **198 GiB of checkpoint at TP2**. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw)
+is already at 98.9 GiB per rank. Each family is served by its own
 engine build, and an EXL3 checkpoint is only servable when that build has a
 reader for its exact layout.
 
@@ -177,7 +177,7 @@ difference grouped by key suffix. What the difference means:
   Mia's official EAQ v1.1 pack at `aee640e2`, whose 27 indexer and compressor
   linears are BF16 (CLAIMED, recipe `docs/requirements.md`). The image's
   mixed-pack loader reads it with `EAQ_V1_1=1` (patch `0024`). The -v2 folder
-  (DeepSeek-V4.1-Flash (Mia EXL3), the pair's default since 2026-11-18) is *named* EAQ v1.1, but its index and config are byte-identical
+  (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18) is *named* EAQ v1.1, but its index and config are byte-identical
   to v1's. MEASURED: both have index sha256 `525efee7…` over 192,495 keys.
   Teaching `spark-deepseek-pack.sh` the official v1.1 means accepting exactly
   that difference and setting `EAQ_V1_1=1` in its managed block. That is
@@ -308,7 +308,7 @@ From this, intake's rule (in `data/spark-families.json`, `pair`):
   is replicated tensors. It is calibrated on DeepSeek: 210,601,036,966 B of
   checkpoint gave a 106,120,890,008 B rank-1 file.
 - **≤ 92 GiB per rank: fits** with room for KV and the command center.
-- **92-100 GiB: tight.** It runs, but the head keeps only a few GiB (DeepSeek
+- **92-100 GiB: tight.** It runs, but the head keeps only a few GiB (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
   is here).
 - **> 100 GiB: does not fit.** Use more Sparks or a smaller quant.
 
@@ -329,7 +329,7 @@ at 6, draft blocks at 4 (CLAIMED, recipe `docs/requirements.md`).
 
 ### 3.3 Worked examples
 
-**DeepSeek-V4.1-Flash EAQ 2.9 bpw (MEASURED).** 210.6 GB (196.1 GiB) in 39
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw), MEASURED.** 210.6 GB (196.1 GiB) in 39
 shards → 98.9 GiB per rank at TP2. Tight, and it serves. TP1 would need
 196 GiB: no.
 
@@ -428,7 +428,7 @@ and deleted. Six folders took 2.2 s of wall time, reading headers only.
 | Folder | Verdict | Detail |
 |---|---|---|
 | `~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` | DROP-IN deepseek-v41 | 210.6 GB in 39 shards, 192,495 keys, index `525efee7…`, local rev `5d70e783` (known: the stock pack); TP2 98.9 GiB/rank tight; SHA256SUMS 64 entries; disk head +212 GB, spark-2 +317 GB |
-| `…-EAQ-v1-2.9-bpw-v2` | DROP-IN deepseek-v41 | same index; local rev `04c13f12` (known: DeepSeek-V4.1-Flash (Mia EXL3), THE DEFAULT pack, and DeepSeek the pair's default model since 2026-11-18; GLM held the default for part of that day); warns that SHA256SUMS lists 1 file not in the folder (`.gitattributes`, which v1 has and v2 lacks) |
+| `…-EAQ-v1-2.9-bpw-v2` | DROP-IN deepseek-v41 | same index; local rev `04c13f12` (known: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), THE DEFAULT pack, and the pair's default model since 2026-11-18; GLM held the default for part of that day); warns that SHA256SUMS lists 1 file not in the folder (`.gitattributes`, which v1 has and v2 lacks) |
 | `~/Documents/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` | DROP-IN glm53 | EXL3 4 bpw, `mcg`, `glm53_routed_experts_only`; 175.6 GB in 83 shards, 150,226 keys, index `60b13aad…`, local rev `b2c37cff`; TP2 82.4 GiB/rank fits; no SHA256SUMS |
 | `~/openbeast-models/glm53-flash-ablit-exl3` | DROP-IN glm53 | identical to the above (the same files) |
 | `~/Documents/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold` | NOT A MODEL | "a recipe repository (start.sh, scripts/), not a checkpoint" |
@@ -524,8 +524,8 @@ explicitly for one swap, after which the boot selection and the command
 center still point at GLM until `beast-spark ds`. Never run
 `activate-stock.sh` while GLM is active: it does not stop GLM.
 
-**`beast-spark ds` always re-selects its configured pack**, DeepSeek-V4.1-Flash
-(Mia EXL3) by default (the `-v2` folder), so a pack adopted here is replaced at the next GLM → DeepSeek round
+**`beast-spark ds` always re-selects its configured pack**, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
+by default (the `-v2` folder), so a pack adopted here is replaced at the next GLM → DeepSeek round
 trip. To keep it, name it in `~/.config/openbeast/beast-spark.env` on spark-1
 (parsed, never sourced):
 
@@ -778,8 +778,8 @@ list, before downloading 200 GB:
    [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md): conformance, an L0 baseline, the
    failure audit, the thinking-first arms, the report. A pack that changes
    only the quantization of a qualified model needs at least the bench A/B
-   and a v5 rerun before it becomes the default (DeepSeek-V4.1-Flash (Mia
-   EXL3) has its v5 rows, 61/71 under arm T and 65/71 under arm T2, its
+   and a v5 rerun before it becomes the default (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
+   has its v5 rows, 61/71 under arm T and 65/71 under arm T2, its
    default agent setup; a v1-vs-v2 quality A/B is still open).
 
 No specific new models are recommended here. The only other EXL3 DeepSeek

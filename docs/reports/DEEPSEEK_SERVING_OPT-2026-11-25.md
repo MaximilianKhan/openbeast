@@ -1,7 +1,7 @@
-# DeepSeek serving optimisation, 2026-11-25: the prompt cache's "failed" lookups, spill v2 and prefill cut-in
+# DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving optimisation, 2026-11-25: the prompt cache's "failed" lookups, spill v2 and prefill cut-in
 
 Max, 2026-11-25: "If you think we have any room to optimize our serving, please do so for the deepseek model."
-The session ran 17:45-18:45 PST against DeepSeek-V4.1-Flash-1017 (Mia EXL3, pack `04c13f12`, TensorFold TP2,
+The session ran 17:45-18:45 PST against DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw, pack `04c13f12`, TensorFold TP2,
 recipe `c7f2b85`, image `tensorfold-dsv41:exl3-tp2-8a98ae503d85`) while Max's long-prompt job ran. Max
 approved dropping in-flight work, and the engine was restarted twice: 18:25 (same config) and 18:27 (the change).
 His client never stopped submitting. The clean synthetic before/after benches therefore did not run, and the

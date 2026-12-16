@@ -1,6 +1,6 @@
 # GLM serving window, 2026-11-23: the 1104 A/B, the DFlash2 re-pin, the first native D2 serve
 
-On 2026-11-23 the pair was taken off DeepSeek for a GLM serving window
+On 2026-11-23 the pair was taken off DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) for a GLM serving window
 (08:25-10:20 PST, Max's approval). Every configuration below served on the
 same pair on the same day, and was measured with the same probe through
 beast-gate. The window ended with the pair serving **the board's GLM
@@ -110,7 +110,7 @@ tool-call replies have empty content. 1104 and D2 list
 
 ## Step 1: the baseline (`beast-spark glm`)
 
-`beast-spark glm` from DeepSeek ran `restore-glm.sh`. GLM was serving within
+`beast-spark glm` from DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran `restore-glm.sh`. GLM was serving within
 2.5 minutes. The command-center restart inside `restore-glm.sh` failed
 (see [bug 1](#bugs-found)), so `beast-spark` exited 1 although GLM served.
 `systemctl --user start openbeast` once GLM listened fixed it. Memory at the
@@ -231,7 +231,7 @@ Sparks, both rails, and the head reachable.
    `start.sh` then runs while that transient unit still exists, and exits
    1 within a second. It happened twice, both times when the inference
    server had been stopped or replaced under a running stack
-   (`restore-glm.sh` from DeepSeek; the recipe switch from GLM). A plain stop
+   (`restore-glm.sh` from DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); the recipe switch from GLM). A plain stop
    at a quiet moment takes 7-15 s. It breaks `beast-spark glm` (exit 1,
    GLM serves without a command center) and makes `beast-spark <recipe>`
    roll back. **Workaround:** `systemctl --user stop openbeast` before a
@@ -252,7 +252,7 @@ Sparks, both rails, and the head reachable.
 - `beast-spark status`: **selected glm**. `spark-hydra-inference` is active
   and enabled; `deepseek-v41-inference` is disabled; Hy4 is static; the
   D2 recipe unit is inactive (adopted, never enabled); `openbeast` is active.
-  **A reboot comes back to GLM.** `beastds` returns to DeepSeek.
+  **A reboot comes back to GLM.** `beastds` returns to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 - Served: `GLM-5.3-Flash-EXL3`, Mia v1.8 `33b50fd`, image
   `tensorfold-glm53:v0.6.0`, Ablit `57edefd2`, DFlash2 `6cc6c481` (the same
   bytes as the board's `bf582e4e`), and `local.sh` as in
@@ -335,5 +335,5 @@ recorded; this is what changed since.
   window (fp8 caches), of 15.9 GiB left after a 11.5 GiB reserve" (16.1
   expected: free memory at launch; the render matches). Conformance PASS;
   **44.65 / 67.95 tok/s** at 1 / 4 streams (step 5: 41.8 / 64.7), TTFT about
-  0.25 s. Rolled back with `beast-spark glm`, then `beastds`: DeepSeek serves
+  0.25 s. Rolled back with `beast-spark glm`, then `beastds`: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serves
   again, with `AGENT_PROFILE=deepseek-best` ([TODO](../TODO.md)).

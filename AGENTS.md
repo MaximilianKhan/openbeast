@@ -4,7 +4,7 @@ You're working in **OpenBeast**, a fully local AI workstation: llama.cpp
 serving Qwen4-35B-A3B abliterated on the RTX 5090 rig (`beast`; Basalt with
 Inkling 2 Mini is its rollback and speed profile, and llama.cpp with Qwen3.8
 is the default on other GPUs), TensorFold
-serving DeepSeek-V4.1-Flash (Mia EXL3, the default) or GLM-5.3-Flash across two DGX Sparks
+serving DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; the default) or GLM-5.3-Flash across two DGX Sparks
 (`spark-hydra`, command center on spark-1), an MCP-based tool server,
 OpenCode + Open WebUI as frontends, the v5 eval suite (71 scored units over
 34 base tasks, drawn from a 151-task / 320-unit library), and 27 curated
@@ -162,7 +162,7 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   `scripts/engine.sh use basalt --profile inkling2-mini-sc117` with
   `AGENT_PROFILE=inkling-best`. The stock pack is the rollback before it
   (`--profile inkling2-mini-stock`).
-- **Spark pair:** DeepSeek-V4.1-Flash (Mia EXL3) on TensorFold, since
+- **Spark pair:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on TensorFold, since
   2026-11-18.
 - **llama.cpp with an unset conf** (the 5090's fallback, and what
   `./start.sh` launches with no args on a rig whose conf names no model;

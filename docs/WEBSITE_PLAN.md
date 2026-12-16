@@ -1,6 +1,6 @@
 # openbeast.ai upgrade plan
 
-**Handoff for the next deploy: [WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md)** (re-checked live 2026-11-21: neither earlier handoff is applied; DeepSeek's ladder grows to eight board rows, T to U_8k, across harness 8, 9 and 10; the "what we learned" copy, phrasing rules for small deltas, a chart spec for How we evaluate, the board-row gate in code, UP_8k and UPA_8k kept off the site), on top of [WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (update and upgrade: the 11-19 handoff is not yet applied; DeepSeek's four arms and the seed-noise margin, the How we evaluate / Models / Own your stack proposals, the full new `llms.txt`), applied on top of [WEBSITE_UPDATE_2026-11-19.md](WEBSITE_UPDATE_2026-11-19.md) (the pair's new default, the v5 board, the uncensored-preferred policy; live quotes, paste-ready copy, acceptance checks).
+**Handoff for the next deploy: [WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md)** (re-checked live 2026-11-21: neither earlier handoff is applied; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s ladder grows to eight board rows, T to U_8k, across harness 8, 9 and 10; the "what we learned" copy, phrasing rules for small deltas, a chart spec for How we evaluate, the board-row gate in code, UP_8k and UPA_8k kept off the site), on top of [WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (update and upgrade: the 11-19 handoff is not yet applied; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s four arms and the seed-noise margin, the How we evaluate / Models / Own your stack proposals, the full new `llms.txt`), applied on top of [WEBSITE_UPDATE_2026-11-19.md](WEBSITE_UPDATE_2026-11-19.md) (the pair's new default, the v5 board, the uncensored-preferred policy; live quotes, paste-ready copy, acceptance checks).
 
 **Status, 2026-11-16: plan only. Revised 2026-11-17** to the state after
 PRs #175–#192 (see [What changed since the first draft](#what-changed-since-the-first-draft-2026-11-17)),
@@ -22,7 +22,7 @@ says what openbeast.ai claims today, what is true today, and what to build so
 the site matches OpenBeast at **v2.0.0**.
 
 **Spark default, 2026-11-18; numbers as of 2026-11-19.** The pair's default
-model is **DeepSeek-V4.1-Flash (Mia EXL3)**, Max's decision after hands-on
+model is **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, Max's decision after hands-on
 testing. It is the board's #1 at **65/71, SCORE 94.9** (run `DS-T2`, arm T2,
 #231; arm T scored 61/71, SCORE 88.5), against GLM's best of 51/71. It
 serves **stock weights**. It is not abliterated and not uncensored
@@ -31,11 +31,11 @@ GLM-5.3-Flash **Ablit** (abliterated) is staged as the alternative.
 
 Wherever this plan's copy names the model the pair serves (the hardware
 plate, `/hardware/`, section B on uncensored models, S9, S10), the site
-names DeepSeek-V4.1-Flash (Mia EXL3) as the default and GLM-5.3-Flash Ablit
+names DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the default and GLM-5.3-Flash Ablit
 as the alternative. It never calls the default uncensored. The GLM arm ladder
 (26 to 51 of 71) stays GLM's, as measured. The plan's older copy describes
 the pair with GLM's figures (a 1M-token window, the 2026-11-13 serving
-table); those are GLM's, and §4.2 says which of them apply to DeepSeek.
+table); those are GLM's, and §4.2 says which of them apply to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 
 The site was last changed on 2026-10-26 (`81eabc2`, "Upgrade Next.js to
 16.4.3"). Its only later pushes, through 2026-11-08, are Dependabot branches.
@@ -53,7 +53,7 @@ that `evals/v5_board.py` generates into [`docs/RESULTS.md`, "v5 leaderboard"](RE
 README (#193, merged 2026-11-17; "Every v5 configuration measured" lists each
 run id). Still
 [V5-PENDING]: the seed-noise arm, every Qwen3.8 row and DeepSeek v4.1 Flash.
-(Since 2026-11-18 DeepSeek-V4.1-Flash (Mia EXL3) has rows `DS-T` and `DS-T2`;
+(Since 2026-11-18 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has rows `DS-T` and `DS-T2`;
 its seed arm T_s1 is running on 2026-11-19.)
 GLM arms D and F were **not run** (Max paused the chain after E); the site
 says so in words if it mentions them, never as a pending chip.
@@ -65,7 +65,7 @@ says so in words if it mentions them, never as a pending chip.
 | [3. Accuracy rules](#3-accuracy-rules) | what may be printed, and what may not |
 | [What changed since the first draft](#what-changed-since-the-first-draft-2026-11-17) | the 2026-11-17 revision in one list |
 | [What changed since the second revision](#what-changed-since-the-second-revision-2026-11-17-evening) | the 2026-11-17 evening revision: arm E, thinking by default, MTU 9000, the multi-rig client, the website merges |
-| [What changed since the third revision](#what-changed-since-the-third-revision-2026-11-19) | 2026-11-19: the deploy, DeepSeek-V4.1-Flash (Mia EXL3) as the default and the board's #1, stock weights |
+| [What changed since the third revision](#what-changed-since-the-third-revision-2026-11-19) | 2026-11-19: the deploy, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the default and the board's #1, stock weights |
 | [4. New pages](#4-new-pages) | nine pages, and what each says; `/benchmarks/` carries the v5 story |
 | [5. Updates to existing pages](#5-updates-to-existing-pages) | home, research, about, investors, investment case, shared files |
 | [6. Rankings and benchmarks](#6-rankings-and-benchmarks) | how v5 is shown, the placeholder mechanism, what not to claim |
@@ -160,7 +160,7 @@ OpenBeast PRs #205–#233 and the website deploy:
   `/benchmarks/` with arm E at 50/71, and Next.js 16.4.5 (website commit
   `208ad30`, which replaced Dependabot's #16). Checked 2026-11-19: `/`,
   `/benchmarks/` and `/hardware/` answer 200.
-- **DeepSeek-V4.1-Flash (Mia EXL3) is the pair's default** since 2026-11-18
+- **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the pair's default** since 2026-11-18
   (OpenBeast #211, #230). Its unit is `deepseek-v41-inference`. It runs four
   streams and a **524,288-token** window per conversation (the model's own
   window is 1,048,576), with thinking on. GLM-5.3-Flash Ablit is the staged
@@ -170,16 +170,16 @@ OpenBeast PRs #205–#233 and the website deploy:
   both are thinking-first campaign arms (experiment arms). T2 is its default
   agent setup (`AGENT_PROFILE=deepseek-best`, #232). Its seed arm T_s1 is
   running (2026-11-19), so no noise margin is published yet (A10).
-- **Stock weights.** DeepSeek-V4.1-Flash (Mia EXL3) is not abliterated and
+- **Stock weights.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is not abliterated and
   not uncensored (`ABLIT=0`). The site must not call the pair's default
   uncensored (section B, now decided by the fact). B3's "no stock-versus-Ablit
-  comparison" still holds: DeepSeek and GLM are different models, not a stock
+  comparison" still holds: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and GLM are different models, not a stock
   and Ablit pair.
 - **The live site is stale on all of this** (new stale claims S53–S57). It
   says TensorFold serves "GLM-5.3-Flash Ablit" on the pair, that the fleet row
   is "2× DGX Spark TensorFold · TP=2 GLM-5.3-Flash", that "a conversation can
   use a 1,048,576-token" window, and that "DeepSeek v4.1 Flash is next".
-- **The paper has a second model:** DeepSeek's arms T and T2, with a GLM
+- **The paper has a second model:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s arms T and T2, with a GLM
   control of harness10's arm UP planned (OpenBeast PR #234). §4.8 item 6
   changes from "one model measured" to two.
 
@@ -339,11 +339,11 @@ Read from the live site on 2026-11-19.
 
 | # | Where | NOW (live) | TRUE |
 |---|---|---|---|
-| S53 | `/hardware/` Spark plate; home "MEASURED spark-hydra" card | "TensorFold serves GLM-5.3-Flash Ablit in EXL3 4-bit…"; "TensorFold serves GLM-5.3-Flash across two GB10s" | TensorFold serves **DeepSeek-V4.1-Flash (Mia EXL3)** (2.9 bpw EXL3, stock weights) by default since 2026-11-18. GLM-5.3-Flash Ablit is the staged alternative (`SPARK_HYDRA.md` top) |
-| S54 | home fleet row (S10's replacement) | "LIVE 2× DGX Spark TensorFold · TP=2 GLM-5.3-Flash · four streams sharing one KV pool" | "LIVE · 2× DGX Spark · TensorFold · TP=2 · DeepSeek-V4.1-Flash (Mia EXL3) · eight streams" (four until the 2026-11-23 tuning session) |
+| S53 | `/hardware/` Spark plate; home "MEASURED spark-hydra" card | "TensorFold serves GLM-5.3-Flash Ablit in EXL3 4-bit…"; "TensorFold serves GLM-5.3-Flash across two GB10s" | TensorFold serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (2.9 bpw EXL3, stock weights) by default since 2026-11-18. GLM-5.3-Flash Ablit is the staged alternative (`SPARK_HYDRA.md` top) |
+| S54 | home fleet row (S10's replacement) | "LIVE 2× DGX Spark TensorFold · TP=2 GLM-5.3-Flash · four streams sharing one KV pool" | "LIVE · 2× DGX Spark · TensorFold · TP=2 · DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) · eight streams" (four until the 2026-11-23 tuning session) |
 | S55 | home card; any "1M" copy (S49) | "A conversation can use a 1,048,576-token…" | The default serves **524,288 tokens** per conversation (`CONTEXT=524288`). 1,048,576 is GLM's window and DeepSeek's model maximum, not what the pair serves by default. S49's shared-pool wording and its numbers are GLM's |
 | S56 | `/benchmarks/` "What runs next"; §4.9 | "DeepSeek v4.1 Flash is next on the Spark pair" | It ran. `DS-T2` 65/71, SCORE 94.9, is the board's #1 (`DS-T` 61/71). Next is its seed arm (running), then Qwen3.8 when the rig is back |
-| S57 | `/benchmarks/` board; home evidence teaser; "Capability on this hardware" | GLM-5.3-Flash 51/71 shown as the pair's result | Two models on the pair. DeepSeek-V4.1-Flash (Mia EXL3) 65/71 is #1 and the default's row; GLM-5.3-Flash 51/71 is the alternative's. Single seed, experiment arms, and no ranking sentence the paired test cannot back (A5) |
+| S57 | `/benchmarks/` board; home evidence teaser; "Capability on this hardware" | GLM-5.3-Flash 51/71 shown as the pair's result | Two models on the pair. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) 65/71 is #1 and the default's row; GLM-5.3-Flash 51/71 is the alternative's. Single seed, experiment arms, and no ranking sentence the paired test cannot back (A5) |
 
 Claims checked and still true: the founder story and dates, Apache 2.0, the
 v4 numbers themselves (98.7 / 97.7 / 97.6 / 97.5), "140 tok/s" for the default
@@ -430,12 +430,12 @@ reads them.
 - **A13. Harness gains are system claims.** "GLM-5.3-Flash under OpenBeast's
   harness, arm C, scored 51/71", never "GLM got smarter" or "our harness
   doubles any model". Whether a change that helps GLM helps Qwen3.8 or
-  DeepSeek is the open research question (§4.8), not a result.
+  DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the open research question (§4.8), not a result.
 
 ### B. Uncensored models
 
 The default on `beast` is uncensored: Qwen3.8 27B Uncensored. On
-`spark-hydra` the default is DeepSeek-V4.1-Flash (Mia EXL3) since 2026-11-18,
+`spark-hydra` the default is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-18,
 and GLM-5.3-Flash **Ablit**, the uncensored one, is the staged alternative.
 **Settled by the fact (2026-11-19):** the pair's default runs stock weights
 (`ABLIT=0`), so the site never calls it uncensored or abliterated. The rules
@@ -540,9 +540,9 @@ Every number below cites its v5 board run (rule A1); each is single seed
    wall-scaled turns, packs, diagnostics), and a "of gold standard" column.
    Opus as the unranked gold-standard row, set apart. Qwen3.8 27B Uncensored MTP (the rig's default) and Qwen3.6 27B
    (v4 #1): "not yet run on v5". Since 2026-11-19 the board's #1 is
-   DeepSeek-V4.1-Flash (Mia EXL3), `DS-T2` 65/71, SCORE 94.9; GLM's row is
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), `DS-T2` 65/71, SCORE 94.9; GLM's row is
    #2 (S57).
-4. **Every configuration,** collapsed per model: DeepSeek T, T2; GLM L0, A, B, C, E, each
+4. **Every configuration,** collapsed per model: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T, T2; GLM L0, A, B, C, E, each
    with its flags and run date, so the best row never hides the daily one.
 5. **What v5 measures:** 71 units, 34 bases, the three groups (14 new
    families, 4 upgraded v4 tasks, 16 v4 tasks kept as defined), the coverage
@@ -575,7 +575,7 @@ Every number below cites its v5 board run (rule A1); each is single seed
    New photo (section 7).
 3. **spark-hydra:** 2× DGX Spark (GB10, 128 GB unified memory each), linked
    over ConnectX-7 on two rails. **Default (since 2026-11-18):**
-   DeepSeek-V4.1-Flash (Mia EXL3), 2.9 bpw EXL3, stock weights, TensorFold
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), 2.9 bpw EXL3, stock weights, TensorFold
    TP 2, 8 streams (4 until the 2026-11-23 tuning session), a 524,288-token
    window per conversation (S55). Its
    short-prompt baseline is in `SPARK_HYDRA.md` "DeepSeek deployment"
@@ -605,7 +605,7 @@ Every number below cites its v5 board run (rule A1); each is single seed
    **The fabric:** two ConnectX-7 rails at MTU 9000 (RoCE `active_mtu`
    4096) since 2026-11-17, verified end to end; say "live", with no speed
    number until the A/B lands (S44).
-5. **Capability on this hardware:** DeepSeek-V4.1-Flash (Mia EXL3), the
+5. **Capability on this hardware:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the
    default, at 65/71 at its best (`DS-T2`, thinking on). GLM-5.3-Flash, 26/71
    in its daily config (`GLM-L0`) and 51/71 at its best (`GLM-C`, thinking
    on). Single seed, linking `/benchmarks/`. Never beside the serving numbers on one
@@ -796,8 +796,8 @@ Every number single seed (A10), every claim about one model only (A13).
 6. **The paper in progress:** working title "Per-model or unified? Agent
    harnesses for local models" (Q7). Question: does each model need its own
    harness, or does one harness with a few per-model knobs serve
-   GLM-5.3-Flash, Qwen3.8 and DeepSeek v4.1 Flash? Status (2026-11-19): two
-   models measured (GLM's build-up, DeepSeek's T and T2); the first arm run on
+   GLM-5.3-Flash, Qwen3.8 and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)? Status (2026-11-19): two
+   models measured (GLM's build-up, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s T and T2); the first arm run on
    both models is the GLM control of arm UP (OpenBeast PR #234). A status chip (IN PROGRESS), no
    conclusion yet. **Q7 decided:** the paper is public and will be posted on
    the site; give it a paper page like the beast-rank paper's
@@ -810,7 +810,7 @@ Every number single seed (A10), every claim about one model only (A13).
    injected when an event fires. OpenBeast's env block (G22) and wall
    warnings (G23) came from that reading. DeepSeek's own agent harness
    (`dsh`, evaluated 2026-10-09, not integrated) supplies the starting
-   hypotheses for the DeepSeek arm. Link both reviews at the tag.
+   hypotheses for the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm. Link both reviews at the tag.
 8. **Caveats box:** single seed; two models, on different arm sets so far; a reference in a different
    scaffold; arms D and F (the seed arm) not run; three units withheld; one
    E fail footnoted as a validator false FAIL.
@@ -838,8 +838,8 @@ page an operator or a lab could follow.
    infra rows never scored, a pass always a verdict (MODEL_CAMPAIGN §7).
 6. **Next: DeepSeek v4.1 Flash,** thinking first: [V5-PENDING]. Say "next",
    not a date. Verify its per-request thinking switch live before any arm
-   (MODEL_CAMPAIGN §9). **Done since (2026-11-19):** DeepSeek-V4.1-Flash
-   (Mia EXL3) ran it; T2 (65/71) is the worked example of a campaign ending
+   (MODEL_CAMPAIGN §9). **Done since (2026-11-19):** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
+   ran it; T2 (65/71) is the worked example of a campaign ending
    in a default setup (`AGENT_PROFILE=deepseek-best`). Next is Qwen3.8 when
    the rig is back (S56).
 
@@ -1028,7 +1028,7 @@ Placeholders needed today:
 | Where | Placeholder | Lands in |
 |---|---|---|
 | `/benchmarks/` board, beast rows | Qwen3.8 27B Uncensored MTP, Qwen3.6 27B | same |
-| `/benchmarks/` board, DeepSeek v4.1 Flash | its best configuration | **filled 2026-11-19:** `DS-T2` 65/71, SCORE 94.9 (re-sync if T3 or a later arm beats it) |
+| `/benchmarks/` board, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | its best configuration | **filled 2026-11-19:** `DS-T2` 65/71, SCORE 94.9 (re-sync if T3 or a later arm beats it) |
 | `/research/harness/` | the seed-noise floor (arm F not run); the paper's status. The integrity verdict is in (3 GLM-C units withheld, every other row clean, #195) | `HARNESS_NOTES.md`, `exclusions.json`, then RESULTS |
 | `/hardware/` §5, home evidence teaser | the `beast` host's v5 row | same |
 
@@ -1154,7 +1154,7 @@ no autoplay with sound, and a reduced-motion fallback to the poster.
 
 - **Titles and descriptions** per page, under 60 and 155 characters:
   - `/benchmarks/`: "Benchmarks | OpenBeast" — "Reproducible v5 results for OpenBeast systems: 71 proven units, three arms, every row tied to its host, engine and weights."
-  - `/hardware/`: "Hardware | OpenBeast" — "An RTX 5090 rig and a two-DGX-Spark pair serving DeepSeek-V4.1-Flash (Mia EXL3) with TensorFold: measured serving and the engine plane."
+  - `/hardware/`: "Hardware | OpenBeast" — "An RTX 5090 rig and a two-DGX-Spark pair serving DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) with TensorFold: measured serving and the engine plane."
   - `/offline/`: "Offline first | OpenBeast" — "Island mode, an air-gap install, offline engine updates, mirrored platform docs and a cold-storage package archive."
   - `/research/harness/`: "Harness engineering | OpenBeast" — "How a better agent loop and thinking took GLM-5.3-Flash from 26 to 51 of 71 v5 units on two DGX Sparks. Single seed; method and caveats."
   - `/research/campaign/`: "Model campaign | OpenBeast" — "Bring any model to the DGX Spark pair: onboard, profile, audit, then thinking-first harness arms, with an offline eval host."
@@ -1284,7 +1284,7 @@ the current state themselves; fix them in the openbeast repo before pinning:
       the source links to a commit that has #201. (Live, checked 2026-11-19.)
 - [x] Merge website #16 (Next.js 16.4.5, seven moderate advisories) before
       the next deploy. (Done as website commit `208ad30`; #16 closed.)
-- [ ] **The pair's new default** (S53–S57): DeepSeek-V4.1-Flash (Mia EXL3)
+- [ ] **The pair's new default** (S53–S57): DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
       as the default and the board's #1 (`DS-T2` 65/71, SCORE 94.9), stock
       weights (never "uncensored"), its 524,288-token window, GLM-5.3-Flash
       Ablit as the alternative; "what runs next" drops DeepSeek. Then
@@ -1308,7 +1308,7 @@ the current state themselves; fix them in the openbeast repo before pinning:
 ### P1 — within two weeks of the tag
 
 - [ ] Fill the remaining v5 numbers (the seed arm when one runs, Qwen3.8,
-      DeepSeek) from `docs/RESULTS.md` through `scripts/sync-results.mjs`;
+      DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) from `docs/RESULTS.md` through `scripts/sync-results.mjs`;
       the guard test then passes in production. (GLM E is P0 above.)
 - [x] Re-sync the GLM-C footnote after the integrity scan: 51/71 scored,
       54 raw, 3 withheld (A12; website follow-up PR, 2026-11-17).
@@ -1360,7 +1360,7 @@ Open since the first draft:
   development", and may screenshots appear?
 - **Q4. Licence position for the Spark stack (B6).** Still open for investor
   or "supported deployment" copy: the Ablit weights and the recipe (and,
-  since 2026-11-18, the licence of Mia's DeepSeek EXL3 pack, the default).
+  since 2026-11-18, the licence of the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) pack, the default).
 
 New in the 2026-11-19 revision:
 

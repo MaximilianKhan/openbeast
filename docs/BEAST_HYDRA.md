@@ -55,7 +55,7 @@ shows what hydra thinks of every node.
 
 This replaces the 2026-09-30 "uncensored only" rule (#122). That rule
 refused to route to any stock model. The Spark pair's default,
-DeepSeek-V4.1-Flash (Mia EXL3), is a **stock** pack (`ABLIT=0`), so the old
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), is a **stock** pack (`ABLIT=0`), so the old
 rule would have refused it.
 
 The policy is set in `[hydra]` in `hydra.toml`:
@@ -73,7 +73,7 @@ uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored"]
 
 - `uncensored_families` declares which families are uncensored. A
   deployment's `family` is compared against it. List a family only when its
-  weights really are abliterated. **DeepSeek-V4.1-Flash (Mia EXL3) is
+  weights really are abliterated. **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
   stock**, so `hydra.toml.example` gives it the family
   `deepseek-v4.1-flash`, which is not in the list.
 - Under `uncensored-preferred`, with routes that span families and an empty
@@ -91,7 +91,7 @@ uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored"]
   trace notes `family_policy uncensored-preferred: uncensored first in group N`
   whenever the preference reordered a group.
 - The example's `beast:spark` and `beast:long` routes list GLM (uncensored)
-  and DeepSeek (stock) at the same priority on the pair's node. The pair
+  and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; stock, not abliterated) at the same priority on the pair's node. The pair
   serves one of them at a time, and the other is MISMATCH, so the one being
   served answers. If both ever answered, GLM would go first.
 
