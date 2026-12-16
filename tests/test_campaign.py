@@ -1259,6 +1259,40 @@ def test_larger_budget_arms_double_the_turns_and_the_wall_and_nothing_else():
     assert not C.validate_campaign(camp)
 
 
+def test_looser_arms_change_one_restriction_against_their_base():
+    # docs/reports/HARNESS_LOOSENESS-2026-12-16.md: one-variable arms (the cap,
+    # the act nudge) plus one all-loose bundle per platform.
+    camp = C.load_campaign(TF)
+    cap = lambda s: s["env"]["OPENBEAST_AGENT_MAX_TOKENS"]
+    nudge = lambda s: s["env"]["OPENBEAST_AGENT_ACT_NUDGE"]
+    strip = lambda args: [x for f, v in C._arg_pairs(list(args)) if f != "--reasoning-budget"
+                          for x in ([f] if v is None else [f, v])]
+    for arm, base, want in (("T2_c32", "T2", "32768"), ("T2_w8_c32", "T2_w8", "32768"),
+                            ("Q4_T2_c16", "Q4_T2", "16384"), ("Q4_T2_c32", "Q4_T2", "32768")):
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert cap(a) == want == C.arg_value(a["args"], "--reasoning-budget"), arm   # the cap is declared as the budget
+        assert strip(a["args"]) == strip(b["args"]), arm
+        assert {**a["env"], "OPENBEAST_AGENT_MAX_TOKENS": "8192"} == b["env"], arm   # nothing else in the env moves
+    for arm, base in (("T2_nn", "T2"), ("Q4_T2_nn", "Q4_T2")):
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert nudge(a) == "0" and nudge(b) == "1" and a["args"] == b["args"], arm
+        assert {**a["env"], "OPENBEAST_AGENT_ACT_NUDGE": "1"} == b["env"], arm
+    for arm, base in (("T2_loose", "T2_x2"), ("Q4_loose", "Q4_T2_x2")):
+        a, b = C.resolve_arm(camp, arm), C.resolve_arm(camp, base)
+        assert cap(a) == "32768" and nudge(a) == "0" and strip(a["args"]) == strip(b["args"]), arm
+        assert a["wall_scale"] == b["wall_scale"]
+    for arm in ("T2_c32", "T2_nn", "T2_w8_c32", "T2_loose", "Q4_T2_c16", "Q4_T2_c32", "Q4_T2_nn", "Q4_loose"):
+        spec = C.arm_spec(camp, arm)
+        assert spec["optional"] is True and arm not in C.run_order(camp)
+        assert spec["jobs"] == (1 if arm.startswith("Q4") else 4)
+        if arm.startswith("Q4"):
+            assert spec["served_model"] == "qwen4-35b-a3b-abliterated-mix-33g"
+        assert "HARNESS_LOOSENESS-2026-12-16" in spec["note"]
+    # never uncapped: 0 would leave the client's 600 s timeout to end a long think
+    assert all(int(cap(C.resolve_arm(camp, a))) > 0 for a in ("T2_c32", "T2_loose", "Q4_loose"))
+    assert not C.validate_campaign(camp)
+
+
 # --- 13b3. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
 
 Q4_FOLLOW = ("Q4_T2_s1", "Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2")
