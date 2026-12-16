@@ -1861,6 +1861,18 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
 
 ## 🟩 DGX SPARK INFERENCE — LIVE 2026-11-13 as spark-hydra
 
+- [ ] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): prefix KV caching was OFF at recipe `209f390`** (found
+  2026-12-15). With `PARALLEL=4`, the engine logged `sessions: off with 4 live slots`, and the 1214 arm's 2,168
+  requests all logged `cached=0`. Mia's `67f7fe4` turns it on (`SESSION_SLOTS=1`). The DERISKED clone is upgraded
+  (files only). Max decides whether to move the 1214 clone too and rerun 1214. 1214 wall-time numbers from `209f390`
+  are not comparable with a `67f7fe4` run (`SESSION_SLOTS=0` reproduces the old behaviour). Open: whether the worker
+  still fits pool 786,432 with sessions on, measured at the first start (fallback `POOL_TOKENS=655360`); a
+  `tools/prompt_reuse.py 40000 --require-counter` run on the pair. Details:
+  [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
+- [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
+  path" for the 1214 recipes, which it has never served. The matrix has no way to scope a family to a
+  checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-at-29-bpw-the-default-and-at-40-bpw)).
+
 - [x] **spark-2: apply the `mstflint_access` blacklist (Max, sudo, no reboot).** Done: the file is in `/etc/modprobe.d` and the module is not loaded after the 2026-12-04 reboot. spark-1 has it
   since its 2026-11-25 17:16 reboot. The command and the post-reboot check are in
   [SPARK_HYDRA.md G9](SPARK_HYDRA.md#g9-mstflint_access-is-blacklisted-on-both-sparks); the cause is in

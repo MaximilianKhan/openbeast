@@ -160,6 +160,24 @@
    "refuses": {}
   },
   {
+   "id": "tf-dsv41-mia1214",
+   "title": "Upstream TensorFold @ 83b5b7f1 + Mia's 76 zig/patches (MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ 67f7fe4; dsv41-serve)",
+   "kind": "tensorfold-fork",
+   "version": "83b5b7f1+9138fe74f19f",
+   "status": "available",
+   "installed_on": [],
+   "image": "tensorfold-dsv41:dsv41-mul1-tp2-9138fe74f19f",
+   "launcher": "mia-unit:beast-recipe-dsv41-1214d",
+   "recipe": "a clone of MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ 67f7fe4 under ~/openbeast-recipes/ (Apache-2.0); 209f390 (image tag ...-c2340e605303, 74 patches) served the 1214 arm",
+   "licence": "Apache-2.0 (recipe, patches; TensorFold Apache-2.0; xgrammar Apache-2.0)",
+   "checked": "2026-12-15: 209f390..67f7fe4 reviewed (14 commits); the image tag is config.sh image_hash() at 67f7fe4 (patches 0001-0076 + zig/Dockerfile + TF ref), computed on spark-1; NOT built yet: prepare.sh builds it (needs GitHub)",
+   "verify_cmd": "docker image inspect tensorfold-dsv41:dsv41-mul1-tp2-9138fe74f19f",
+   "families": {
+    "deepseek_v41": {"formats": ["exl3"], "ranks": [2], "rank_reason": "Mia's 1214 recipe is a 2-Spark recipe (head + one WORKER over the CX7 link; start.sh launches rank 1 on WORKER, rank 0 here); TP2 only (recipe README, read 2026-12-15)", "exl3": {"codebook": ["mul1"]}, "exl3_note": "mul1 EXL3 1.7.1 (2.92 bpw), the 1214 and 1214-DERISKED packs (config.json byte-identical, checked 2026-12-15)", "rank_inputs": "none beyond prepare.sh: weight sync to WORKER, Engram shards 47/48 of deepseek-ai/DeepSeek-V4.1-Flash-1214 packed per rank, sm_121 Triton AOT assets", "launch": {"kv_dtype": "fp8", "kv_pool_gib": 1.31, "memory_reserve_gib": 6, "context": 524288, "parallel": 4, "source": "MEASURED 2026-12-15 on the pair (1214 first start): pool 786,432 tokens = 1.31 GiB a rank (fp8_bf16 MLA, 1790 B a token), boot growth 3.44 GiB, worst serving point 4.66 GiB on rank 0 against the 4.0 hard floor; reserve = FLOOR_HARD_GIB 4 + SERVE_DIP_GIB 2 (our local.sh); 6.1-6.4 GiB MemAvailable after load"}}
+   },
+   "refuses": {}
+  },
+  {
    "id": "tf-mia-glm-0.6.0",
    "title": "TensorFold v0.6.0 (Python) + Mia's GLM recipe patches (image tensorfold-glm53:v0.6.0)",
    "kind": "tensorfold-python",
