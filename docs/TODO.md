@@ -30,9 +30,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
     agent-second. Integrity scan 0 contaminated, 9 of 9 fails TRUE_FAIL
     with a skeptic pass, overflow audit 0 rows, no sign that caching
     changed anything but speed (`evals/audit/reviews/ds1214-t2-cacheon-*`).
-  - [ ] T2_w8 rerun (running since 06:55:18): when it ends, integrity
-    scan, failure audit, overflow audit, then add it with
-    `--budget-of DS1214-T2-H11-CACHE`.
+  - [x] T2_w8 rerun (06:55:18 to 15:06:22 PST, 2026-12-16): added as
+    **DS1214-T2-H11-CACHE-W8** (`budget_of` DS1214-T2-H11-CACHE), 63/71,
+    SCORE 90.3, 3 gained and 2 lost against its base; integrity scan 0
+    contaminated, 7 of 7 fails TRUE_FAIL with a skeptic pass, overflow
+    audit 0 rows (`evals/audit/reviews/ds1214-t2-w8-cacheon-*`).
+  - [ ] **Rerun `168_linearizability_kv_f` of DS1214-T2-H11-CACHE-W8**
+    (lost to infrastructure at 14:51:32: the recipe's memory guard stopped
+    rank 1; counted as a fail until a repair row replaces it). Like for
+    like needs the 67f7fe4 image (`...-9138fe74f19f`, kept on both Sparks
+    as the rollback image) served with caching on, then
+    `campaign.py rerun-lost` of the one unit and `--add` of the repair
+    file to the row. Not on the v1.4.1 recipe (patch 0086 changes
+    cut-call replies).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 
