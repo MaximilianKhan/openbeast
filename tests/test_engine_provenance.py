@@ -85,3 +85,107 @@ def test_the_live_binary_reports_build_and_commit_if_it_is_present():
     # source_head may legitimately DIFFER from the binary's commit — that is
     # the whole point of recording both, and why recording only one was a bug.
     assert "name" in info and info["name"] == "llama.cpp"
+
+
+# --- Basalt (review of #439): a v0.7.3 row must not read like a v0.5.7 one -------------------------
+
+import hashlib  # noqa: E402
+
+import pytest  # noqa: E402
+
+V073 = "fc721dec25adfb0ea7fb1dcbc2bd05c6508599af"
+
+
+def _basalt_build(tmp_path, binary=b"\x7fELF basalt"):
+    d = tmp_path / "basalt-v0.7.3+pr632-0123456789ab"
+    (d / "bin").mkdir(parents=True)
+    (d / "bin" / "basalt").write_bytes(binary)
+    sha = hashlib.sha256(binary).hexdigest()
+    (d / "OPENBEAST_BUILD").write_text(
+        f"VERSION=v0.7.3\nCOMMIT={V073}\nPATCH_TAG=pr632-0123456789ab\n"
+        f"PATCHES=basalt-pr632-v073-fc721dec.patch={'a' * 64}\nPATCH_BODIES=basalt-pr632-v073-fc721dec.patch={'b' * 64}\n"
+        f"IMAGE_ID=sha256:{'c' * 64}\nIMAGE_LAYERS={'d' * 64}\nBIN_SHA256={sha}\nBUILT=2026-12-15T00:00:00Z\n")
+    return d, sha
+
+
+def test_a_basalt_build_record_parses_without_the_env_era_keys(tmp_path):
+    d, sha = _basalt_build(tmp_path)
+    got = run_eval.parse_basalt_build_record((d / "OPENBEAST_BUILD").read_text())
+    assert got["version"] == "v0.7.3" and got["basalt_commit"] == V073 and got["patch_tag"] == "pr632-0123456789ab"
+    assert got["patches"] == {"basalt-pr632-v073-fc721dec.patch": "a" * 64}
+    assert got["binary_sha256_recorded"] == sha and got["image_id"] == "sha256:" + "c" * 64
+    # build/commit feed env_fingerprint and the ablation provenance: Basalt never sets them.
+    assert "build" not in got and "commit" not in got
+    unpatched = run_eval.parse_basalt_build_record(f"VERSION=v0.5.7\nCOMMIT={'4' * 40}\nPATCH_TAG=\nPATCHES=\n")
+    assert unpatched["patches"] == {} and "patch_tag" not in unpatched
+
+
+def test_the_serving_basalt_build_is_recorded_and_hashed(tmp_path, monkeypatch):
+    d, sha = _basalt_build(tmp_path)
+    monkeypatch.setenv("OPENBEAST_BASALT_BUILD_DIR", str(d))
+    got = run_eval.capture_basalt_engine_info("basalt")
+    assert got["version"] == "v0.7.3" and got["basalt_commit"] == V073
+    assert got["binary_sha256"] == sha and got["binary_matches_record"] is True
+    assert got["basalt_build_source"] == "declared"
+    (d / "bin" / "basalt").write_bytes(b"another binary")
+    assert run_eval.capture_basalt_engine_info("basalt")["binary_matches_record"] is False
+
+
+def test_another_engine_gets_no_basalt_record(tmp_path, monkeypatch):
+    d, _ = _basalt_build(tmp_path)
+    monkeypatch.setenv("OPENBEAST_BASALT_BUILD_DIR", str(d))
+    assert run_eval.capture_basalt_engine_info("tensorfold") == {}
+    assert run_eval.capture_basalt_engine_info("llamacpp") == {}
+
+
+def test_the_active_link_is_used_only_for_a_basalt_endpoint(tmp_path, monkeypatch):
+    d, _ = _basalt_build(tmp_path)
+    (tmp_path / "basalt").symlink_to(d)
+    monkeypatch.delenv("OPENBEAST_BASALT_BUILD_DIR", raising=False)
+    monkeypatch.setenv("OB_ENGINE_BASALT_OPT", str(tmp_path))
+
+    def no_docker(*a, **k):
+        raise FileNotFoundError("docker")
+    monkeypatch.setattr(run_eval.subprocess, "run", no_docker)
+    got = run_eval.capture_basalt_engine_info("basalt")
+    assert got["version"] == "v0.7.3" and got["basalt_build_source"] == "active link"
+    assert run_eval.capture_basalt_engine_info("unknown") == {}
+    (tmp_path / "basalt").unlink()
+    assert run_eval.capture_basalt_engine_info("basalt")["basalt_build"].startswith("unknown")
+
+
+def test_the_running_container_names_the_build(tmp_path, monkeypatch):
+    d, _ = _basalt_build(tmp_path)
+    monkeypatch.delenv("OPENBEAST_BASALT_BUILD_DIR", raising=False)
+
+    class R:
+        def __init__(self, out):
+            self.returncode, self.stdout, self.stderr = 0, out, ""
+
+    def fake(argv, **k):
+        if argv[:2] == ["docker", "ps"]:
+            return R("openbeast-engine-basalt-0123\n")
+        if argv[:2] == ["docker", "inspect"]:
+            return R(str(d) + "\n")
+        raise FileNotFoundError(argv[0])
+    monkeypatch.setattr(run_eval.subprocess, "run", fake)
+    got = run_eval.capture_basalt_engine_info("basalt")
+    assert got["basalt_build_source"] == "container" and got["basalt_commit"] == V073
+
+
+def test_recording_basalt_does_not_move_the_env_fingerprint(tmp_path, monkeypatch):
+    """OPENBEAST_EVAL_ENV_ERA keys hash env_fingerprint: the Basalt fields must not change it."""
+    d, _ = _basalt_build(tmp_path)
+    monkeypatch.setenv("OPENBEAST_BASALT_BUILD_DIR", str(d))
+    monkeypatch.setattr(run_eval, "toolchain_versions", lambda: {"go": "x"})
+    bare = {"name": "basalt", "source": "/v1/models"}
+    rich = {**bare, **run_eval.capture_basalt_engine_info("basalt")}
+    assert rich != bare
+    assert run_eval.env_fingerprint({}, bare)[0] == run_eval.env_fingerprint({}, rich)[0]
+
+
+def test_the_harness_fingerprint_is_the_pinned_one():
+    """run_eval.py changed; the era must not (evals/HARNESS_VERSION is an era file)."""
+    sys.path.insert(0, os.path.join(ROOT, "evals"))
+    import cache
+    assert cache.harness_fingerprint() == cache.pinned_harness()[1]

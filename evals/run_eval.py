@@ -1114,6 +1114,107 @@ def capture_inference_engine_info() -> dict:
     return info
 
 
+def parse_basalt_build_record(text: str) -> dict:
+    """The provenance fields of a Basalt build's OPENBEAST_BUILD (KEY=VALUE,
+    written by scripts/engines/basalt.sh eng_basalt_install). Pure, so it can
+    be tested. Keys are deliberately NOT `build`/`commit`: those two feed
+    env_fingerprint (an opt-in cache era) and the ablation provenance keys, and
+    recording Basalt must not move either for any existing row."""
+    rec: dict = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition("=")
+        if sep and re.fullmatch(r"[A-Z][A-Z0-9_]*", k):
+            rec[k] = v.strip()
+    out: dict = {}
+    for src, dst in (("VERSION", "version"), ("COMMIT", "basalt_commit"),
+                     ("PATCH_TAG", "patch_tag"), ("IMAGE_ID", "image_id"),
+                     ("BIN_SHA256", "binary_sha256_recorded"), ("BUILT", "built")):
+        if rec.get(src):
+            out[dst] = rec[src]
+    # PATCHES is "name=sha256 name=sha256"; an empty one is the pin exactly.
+    patches = {}
+    for e in rec.get("PATCHES", "").split():
+        n, _, h = e.partition("=")
+        if n:
+            patches[n] = h
+    if "COMMIT" in rec:
+        out["patches"] = patches
+    return out
+
+
+def _basalt_build_dir(engine_name: str | None) -> tuple[Path | None, str]:
+    """Where the serving Basalt build is, and how that was found:
+      declared        OPENBEAST_BASALT_BUILD_DIR (scripts/eval-host-container.sh
+                      mounts the serving build read-only and sets it: inside
+                      the container there is no docker and no ~/.local/opt);
+      container       the /opt/basalt mount of the one running container
+                      labelled openbeast.engine=basalt (the eval reaches it
+                      through beast-gate or the router, so the port is not
+                      the container's: the label is what names it);
+      active link     only when the endpoint says it is Basalt and no
+                      container is visible: the adapter's active build link.
+    (None, reason) when none applies."""
+    d = os.environ.get("OPENBEAST_BASALT_BUILD_DIR", "").strip()
+    if d:
+        return Path(d), "declared"
+    try:
+        r = subprocess.run(["docker", "ps", "--filter", "label=openbeast.engine=basalt",
+                            "--format", "{{.Names}}"], capture_output=True, text=True, timeout=10)
+        names = [n for n in r.stdout.split() if n] if r.returncode == 0 else []
+        if len(names) == 1:
+            r = subprocess.run(["docker", "inspect", "-f",
+                                '{{range .Mounts}}{{if eq .Destination "/opt/basalt"}}{{.Source}}{{end}}{{end}}',
+                                names[0]], capture_output=True, text=True, timeout=10)
+            src = r.stdout.strip() if r.returncode == 0 else ""
+            if src:
+                return Path(src), "container"
+        elif len(names) > 1:
+            return None, f"{len(names)} Basalt containers run; which one serves is not known"
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    if "basalt" in (engine_name or "").lower():
+        opt = os.environ.get("OB_ENGINE_BASALT_OPT") or os.path.join(os.path.expanduser("~"), ".local", "opt")
+        link = Path(opt) / "basalt"
+        if link.is_symlink():
+            return link.resolve(), "active link"
+        return None, "no Basalt build record visible from this host"
+    return None, ""
+
+
+def capture_basalt_engine_info(engine_name: str | None) -> dict:
+    """Which Basalt build served the run: version, commit, patch tag and
+    patches (name -> sha256), env image id, and the binary's sha256 (hashed
+    now, and compared with the one the build recorded). Empty when the
+    endpoint is not Basalt and no Basalt container runs here. The v0.5.7 and
+    v0.7.3 rows were otherwise indistinguishable: both were recorded as
+    {"name": "basalt", "source": "/v1/models"}. An endpoint that names
+    another engine (a Spark's TensorFold while a Basalt container idles here)
+    gets nothing from this."""
+    name = (engine_name or "").lower()
+    if name not in ("", "unknown") and "basalt" not in name:
+        return {}
+    d, how = _basalt_build_dir(engine_name)
+    if d is None:
+        return {"basalt_build": f"unknown: {how}"} if how else {}
+    try:
+        info = parse_basalt_build_record((d / "OPENBEAST_BUILD").read_text())
+    except OSError as e:
+        return {"basalt_build": f"unknown: no build record ({type(e).__name__})", "basalt_build_source": how}
+    info["basalt_build_source"] = how
+    try:
+        import hashlib
+        h = hashlib.sha256()
+        with open(d / "bin" / "basalt", "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        info["binary_sha256"] = h.hexdigest()
+        if info.get("binary_sha256_recorded"):
+            info["binary_matches_record"] = info["binary_sha256"] == info["binary_sha256_recorded"]
+    except OSError as e:
+        info["binary_sha256"] = f"unreadable ({type(e).__name__})"
+    return info
+
+
 def _parse_server_flags(cmdline: str) -> dict:
     """Pull the provenance-relevant flags out of a llama-server command line.
 
@@ -3617,6 +3718,9 @@ def run_eval(
         server_info = capture_remote_server_info(base_url, reasoning_budget)
         engine_info = {"name": (server_info or {}).get("engine") or "unknown",
                        "source": "/v1/models"}
+        # Basalt's card says only "basalt": add which build (version, commit,
+        # patches, binary sha256). Never the build/commit keys (env era).
+        engine_info.update(capture_basalt_engine_info(engine_info["name"]))
     # Reasoning-budget cache-era component (see cache.cache_key): a finite
     # --reasoning-budget on the live server stamps its value into every
     # cache key so capped and uncapped rows can never replay across eras.
@@ -3778,6 +3882,13 @@ def run_eval(
         head = (engine_info.get("source_head") or "")[:9]
         head_note = f"; source HEAD {head}" if head and head != engine_info.get("commit", "") else ""
         print(f"Engine: llama.cpp {engine_info.get('build', '?')} ({engine_info.get('commit', '?')}){head_note}")
+    elif engine_info and engine_info.get("basalt_commit"):
+        pt = engine_info.get("patch_tag")
+        print(f"Engine: Basalt {engine_info.get('version', '?')} ({engine_info['basalt_commit'][:12]}"
+              f"{', +' + pt if pt else ''}), bin sha256 {str(engine_info.get('binary_sha256', '?'))[:16]}"
+              f" [{engine_info.get('basalt_build_source', '?')}]")
+    elif engine_info and engine_info.get("basalt_build"):
+        print(f"Engine: Basalt, build {engine_info['basalt_build']}")
     if server_info and server_info.get("cmdline"):
         rb = server_info.get("reasoning_budget", "unlimited (default)")
         print(f"Serve:  -np {server_info.get('parallel_slots', '?')} -c {server_info.get('context', '?')} "
