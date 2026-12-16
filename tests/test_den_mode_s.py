@@ -285,6 +285,14 @@ def test_unit_fences_and_never_breaks_sudo():
     assert kv["PrivateIPC"] == ["yes"]
     assert kv["TemporaryFileSystem"] == ["/dev/shm:size=64M,mode=1777"]
     assert any("/dev/mqueue" in v for v in kv["InaccessiblePaths"])
+    # Review 2026-12-15: pathname unix sockets are not fenced by the
+    # address settings; the host's control sockets are gone by path.
+    paths = " ".join(kv["InaccessiblePaths"]).split()
+    for sock in ("-/run/tailscale", "-/run/dbus", "-/run/docker.sock",
+                 "-/run/containerd", "-/run/systemd/private"):
+        assert sock in paths, sock
+    assert kv["ProtectHome"] == ["yes"] and kv["PrivateTmp"] == ["yes"]   # /run/user, /tmp
+    assert "/run/beast-den" not in " ".join(paths), "the den's own socket stays"
     assert kv["MemoryMax"] == ["2048M"] and kv["MemorySwapMax"] == ["0"]
     assert kv["RuntimeDirectoryMode"] == ["0700"] and kv["Restart"] == ["no"]
     assert "WantedBy" not in kv            # never at boot
