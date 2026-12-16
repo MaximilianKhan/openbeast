@@ -769,7 +769,8 @@ uses two hosts installs two home-screen apps.
   terminal** (shells too) is refused, OpenCode's service will not start in
   service mode, and the OpenCode proxy refuses every write (prompt, shell,
   command) with 409. A new shell still starts, with a warning. Continue
-  refuses on the same environment markers.
+  refuses on the same environment markers **and on a live
+  `eval-arm.lock`** (review 2026-12-15; before, it saw only the markers).
 - `evals/profile.py` and `evals/campaign.py` hold the lock for the measured
   run (`agents/eval_lock.py`, outside the era hash, which a test pins):
   `<run>/eval-arm.lock` and a host-wide copy under
@@ -780,7 +781,39 @@ uses two hosts installs two home-screen apps.
   nothing. An ignored SIGHUP (`nohup`) stays ignored for the eval's
   children. `OPENBEAST_EVAL_LOCK=a:b` overrides both paths, `off` writes
   none; `python3 agents/eval_lock.py [--json]` prints the state, and doctor
-  names a live holder (and a stale lock) in its den section.
+  names a live holder (and a stale lock) in its den section. Waiting for
+  the lock's flock gives up after 5 s (`FLOCK_TIMEOUT_S`), so a stuck
+  process can never block a campaign start (the hold is then a warning).
+  A holder record with a pid of 0 or below is never alive (`kill(0, 0)`
+  tests a process group and always succeeds).
+- **The lock is HOST-LOCAL.** It is a file on the host the eval process
+  runs on, and only that host's den reads it. What that leaves open,
+  stated plainly:
+  - **An arm driven from another host is invisible.** A campaign run from
+    the Mac against the Sparks' gate holds the *Mac's* lock; spark-1's den
+    sees nothing, takes agent terminals and input, and its OpenCode proxy
+    takes writes, all against the measured pair. Until the design below
+    exists, the operator's rule stands: nothing on the den of a host an arm
+    measures, by hand.
+  - **Running sessions keep going.** The lock refuses new agent terminals,
+    input and proxy writes. An agent already running in a den terminal, an
+    OpenCode session already mid-turn, or a Continue already started is not
+    stopped and keeps generating against the endpoint.
+  - **Design, owed (docs/TODO.md, "Publish the eval-arm lock to the
+    measured host"):** (1) `eval_lock.hold()` takes the arm's target gate
+    (`--base-url` / the campaign's endpoint) and, when it is not loopback,
+    also writes the holder record to that host: a `POST
+    /api/den/eval-lock` on the target's beast-chat with the campaign's own
+    device key (a new `eval` scope, enrolled per runner host), renewed every
+    60 s and dropped on release; the den treats a record older than 180 s as
+    stale, so a dead runner never wedges it. The target's den then reads its
+    own lock and the published ones alike. (2) Independently, beast-gate on
+    the target refuses requests from `den-*` keys (and the den's Continue
+    key) while any lock, local or published, is live: the inference path is
+    the one place every den route ends up, so this also stops sessions
+    that are already running. (3) A running den agent at lock time is
+    reported by doctor and on the arm's start line, never killed by the
+    eval.
 - Not covered: `evals/run_eval.py` and `evals/benchmark_all.py` run directly
   hold no lock (only `profile.py` and `campaign.py` do), and a local
   `den.sh attach` is a tmux client, not den input, so it stays the operator's
