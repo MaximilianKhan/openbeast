@@ -447,7 +447,9 @@ off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214
 (2026-12-16: 62/71, SCORE 89.6, 28.4 against 21.6 completion tokens per agent-second; listed, and
 not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
-ranked); it is measured, not the default
+ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
+SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked);
+it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
