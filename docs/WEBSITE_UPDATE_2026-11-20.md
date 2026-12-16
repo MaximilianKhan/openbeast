@@ -15,7 +15,7 @@ here. Where the two differ, this page wins. The master plan is
 This page does two things:
 
 - **Update** ([§3](#3-delta-changes-page-by-page)): it corrects the 11-19
-  replacement copy where the facts moved on (DeepSeek now has four board
+  replacement copy where the facts moved on (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) now has four board
   rows, the seed-noise arm landed, arm T3 landed), and adds live stale text
   that 11-19 missed.
 - **Upgrade** ([§4](#4-new-content-proposals-proposed)): new pages and
@@ -96,7 +96,7 @@ copy.
 
 ### 2.1 The new facts
 
-1. **DeepSeek has four board rows.** Arms T (61/71, SCORE 88.5), T_s1 (the
+1. **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has four board rows.** Arms T (61/71, SCORE 88.5), T_s1 (the
    seed-noise repeat of T: 61/71, SCORE 85.7), T2 (65/71, SCORE 94.9) and T3
    (65/71, SCORE 91.5). **T2 is still the board's best row** for the model:
    T3 tied it on passes with a lower SCORE. Run ids: `DS-T`, `DS-Ts1`,
@@ -110,9 +110,9 @@ copy.
    finishing faster (18.2 vs 20.7 min per unit). T2 stays the recommended
    setup. Source: the board note on `DS-T3` (do not publish its wording,
    [§2.2](#22-rule-amendments)).
-4. **`deepseek-best` is OpenBeast's default agent setup for DeepSeek** (Max,
+4. **`deepseek-best` is OpenBeast's default agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (Max,
    2026-11-19): `AGENT_PROFILE=deepseek-best` is arm T2 for daily agents, and
-   the campaign's `composite_by_model` makes T2 the head of every DeepSeek
+   the campaign's `composite_by_model` makes T2 the head of every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
    chain. [SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)
    still says the profile is **not yet in spark-1's `openbeast.conf`** (it
    goes live after the eval series). Keep 11-19 N2's caveat.
@@ -179,7 +179,7 @@ copy.
   status label before the first `;`) covers both. Add the strings to the
   negative test ([§7](#7-acceptance-checklist) step N3).
 - **E2. Integrity results as counts only:** "integrity scan: 0
-  contaminated" for each DeepSeek row. Don't publish the scan's flags, the
+  contaminated" for each DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row. Don't publish the scan's flags, the
   sealed review notes, or what an agent attempted.
 - **E3. Harness switches, not harness content.** The site may name a
   campaign arm's one changed variable ("a per-turn thinking cap of 4,096
@@ -208,7 +208,7 @@ row says so instead of repeating it.
 
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| H2 (amend) | 03 "Evidence", paragraph | as 11-19 H2 | Heading unchanged: "DeepSeek-V4.1-Flash (Mia EXL3): 65/71, #1 on the v5 board." Paragraph: "The Spark pair's default model passed 65/71 with its recommended agent setup, a SCORE of 94.9, or 94.9% of the gold standard's. Claude Opus 5.5 passed 71/71 in its own scaffold. GLM-5.3-Flash, the alternative, reached 51/71. Single seed per run; repeating one run with a new seed moved it by about one unit. v5 measures agentic coding with thinking on, not general chat." | Board JSON `best`; `DS-Ts1` note |
+| H2 (amend) | 03 "Evidence", paragraph | as 11-19 H2 | Heading unchanged: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 65/71, #1 on the v5 board." Paragraph: "The Spark pair's default model passed 65/71 with its recommended agent setup, a SCORE of 94.9, or 94.9% of the gold standard's. Claude Opus 5.5 passed 71/71 in its own scaffold. GLM-5.3-Flash, the alternative, reached 51/71. Single seed per run; repeating one run with a new seed moved it by about one unit. v5 measures agentic coding with thinking on, not general chat." | Board JSON `best`; `DS-Ts1` note |
 | H3 | ladder chips | as 11-19 H3 | 11-19 H3 unchanged (one bar per model at its best: DS-T2, GLM-C, gold) | Board JSON `best` |
 
 ### 3.2 `/benchmarks/` (`src/app/benchmarks/page.tsx`, `src/components/ArmLadder.tsx`)
@@ -216,34 +216,34 @@ row says so instead of repeating it.
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
 | B1 (amend) | Hero lede | as 11-19 B1 | 11-19 B1's text, with its "Single seed." replaced by: "Single seed per run. A repeat of one run with a different seed passed the same count, so run-to-run noise is about one unit." | `DS-Ts1` note |
-| B3 (amend) | DeepSeek ladder (new, above GLM's) | (none) | Heading: "DeepSeek-V4.1-Flash (Mia EXL3): four thinking-first arms". Intro: "DeepSeek-V4.1-Flash (Mia EXL3) ran on the Spark pair with TensorFold and stock EXL3 weights at 2.9 bits per weight. Arm T combined the changes that helped GLM, with thinking on. T_s1 repeated T with a different seed, to measure noise. T2 added a per-turn thinking cap of 8,192 tokens and a nudge to act. T3 halved the cap to 4,096. Each arm covers the entire suite. One variable changes per step." Rungs, in this order: "T · 61/71 · 88.5%", "T_s1 · 61/71 · 85.7% (seed repeat of T)", "T2 · 65/71 · 94.9% (recommended setup)", "T3 · 65/71 · 91.5% (shorter cap)", gold at 100% | Board JSON runs `DS-T`, `DS-Ts1`, `DS-T2`, `DS-T3`; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
-| B7 (amend) | "What runs next" | as 11-19 B7 ("DeepSeek v4.1 Flash is next on the Spark pair." / "A different seed will help estimate how much of the observed difference is run-to-run variation." / "The RTX 5090 and its Qwen3.8 default still have no v5 result.") | Three items: "DeepSeek-V4.1-Flash (Mia EXL3) ran four arms and leads the board with arm T2. A seed repeat put run-to-run noise at about one unit, and a shorter thinking cap (T3) tied T2 without beating it. Further harness arms are running; they appear here when they reach the board." / "Tencent's Hy4-flash is staged for the same harness as a public-interest measurement. No result yet." / "The RTX 5090 and its Qwen3.8 default still have no v5 result." Keep the paper line | Board JSON; [TODO.md "Run `H_T2`"](TODO.md); C2, C3 |
-| B9 (amend) | "Measurement limits" | as 11-19 B9 | 11-19 B9's text with "Both DeepSeek arms ran under the hardened sandbox, and their scans found no contaminated passes. A distinct-seed run and held-out checks are still needed." replaced by: "All four DeepSeek arms ran under the hardened sandbox, and their scans found no contaminated passes. One arm has a distinct-seed repeat; the others do not, and held-out checks are still needed." | Board JSON notes (counts only) |
+| B3 (amend) | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder (new, above GLM's) | (none) | Heading: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): four thinking-first arms". Intro: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran on the Spark pair with TensorFold and stock EXL3 weights at 2.9 bits per weight. Arm T combined the changes that helped GLM, with thinking on. T_s1 repeated T with a different seed, to measure noise. T2 added a per-turn thinking cap of 8,192 tokens and a nudge to act. T3 halved the cap to 4,096. Each arm covers the entire suite. One variable changes per step." Rungs, in this order: "T · 61/71 · 88.5%", "T_s1 · 61/71 · 85.7% (seed repeat of T)", "T2 · 65/71 · 94.9% (recommended setup)", "T3 · 65/71 · 91.5% (shorter cap)", gold at 100% | Board JSON runs `DS-T`, `DS-Ts1`, `DS-T2`, `DS-T3`; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
+| B7 (amend) | "What runs next" | as 11-19 B7 ("DeepSeek v4.1 Flash is next on the Spark pair." / "A different seed will help estimate how much of the observed difference is run-to-run variation." / "The RTX 5090 and its Qwen3.8 default still have no v5 result.") | Three items: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran four arms and leads the board with arm T2. A seed repeat put run-to-run noise at about one unit, and a shorter thinking cap (T3) tied T2 without beating it. Further harness arms are running; they appear here when they reach the board." / "Tencent's Hy4-flash is staged for the same harness as a public-interest measurement. No result yet." / "The RTX 5090 and its Qwen3.8 default still have no v5 result." Keep the paper line | Board JSON; [TODO.md "Run `H_T2`"](TODO.md); C2, C3 |
+| B9 (amend) | "Measurement limits" | as 11-19 B9 | 11-19 B9's text with "Both DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms ran under the hardened sandbox, and their scans found no contaminated passes. A distinct-seed run and held-out checks are still needed." replaced by: "All four DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms ran under the hardened sandbox, and their scans found no contaminated passes. One arm has a distinct-seed repeat; the others do not, and held-out checks are still needed." | Board JSON notes (counts only) |
 | D1 (new) | Run table rows | (GLM rows only) | Add `DS-T`, `DS-Ts1`, `DS-T2`, `DS-T3` from the resync ([§5.2](#52-every-v5-configuration-measured)). Status column: the label before the first `;` plus "integrity scan: 0 contaminated" (11-19 §4.3 step 5) | Board JSON |
 
 ### 3.3 `/hardware/` (`src/app/hardware/page.tsx`)
 
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| W7 (amend) | "Measured capability on the Spark pair" | as 11-19 W7 | "DeepSeek-V4.1-Flash (Mia EXL3) passed 65/71 (SCORE 94.9, #1 on the v5 board) with its recommended agent setup, across four measured arms from 61/71 up. GLM-5.3-Flash passed 26/71 in its November 16 configuration and 51/71 scored with thinking and a revised harness. Single seed per run; run-to-run noise is about one unit. v5 measures agentic coding with thinking on." | Board JSON |
+| W7 (amend) | "Measured capability on the Spark pair" | as 11-19 W7 | "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) passed 65/71 (SCORE 94.9, #1 on the v5 board) with its recommended agent setup, across four measured arms from 61/71 up. GLM-5.3-Flash passed 26/71 in its November 16 configuration and 51/71 scored with thinking and a revised harness. Single seed per run; run-to-run noise is about one unit. v5 measures agentic coding with thinking on." | Board JSON |
 | D2 (new) | "Open validation" (`page.tsx:89`) | "Open validation includes hydra routing between hosts, cluster sizes beyond two, eight concurrent Spark streams, native TensorFold versus the reference recipe, the MTU throughput A/B and a complete offline rebuild." | "Open validation includes hydra routing between hosts, cluster sizes beyond two, eight concurrent Spark streams, the MTU throughput A/B and a complete offline rebuild. Native TensorFold 1.2.10 is installed on both Sparks but does not yet support the default model's architecture, so the pair serves through the recipe's engine build; comparing the two waits on native support." | [EXL3_PLAYBOOK.md §1.2](EXL3_PLAYBOOK.md#12-the-engine-builds); [SPARK_HYDRA.md "Not done yet"](SPARK_HYDRA.md#not-done-yet) |
 
 ### 3.4 `/investors/investment-case/` (`src/app/investors/investment-case/page.tsx`)
 
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| I3 (amend) | Release record (`page.tsx:33`) | "v5 runs for Qwen3.8 and DeepSeek remain open." | "v5 runs for Qwen3.8 remain open. DeepSeek-V4.1-Flash (Mia EXL3) has four single-seed rows on the board, including a seed repeat." | Board JSON |
-| D3 (new) | Evidence table, row "Two DGX Sparks" (`page.tsx:26`) | "TensorFold tensor-parallel serving plus the first local v5 profiles, for one model at one seed." | "TensorFold tensor-parallel serving, and v5 profiles for two models: DeepSeek-V4.1-Flash (Mia EXL3), the default, at 65/71, and GLM-5.3-Flash at 51/71. Single seed per run, with one seed repeat." | Board JSON |
+| I3 (amend) | Release record (`page.tsx:33`) | "v5 runs for Qwen3.8 and DeepSeek remain open." | "v5 runs for Qwen3.8 remain open. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has four single-seed rows on the board, including a seed repeat." | Board JSON |
+| D3 (new) | Evidence table, row "Two DGX Sparks" (`page.tsx:26`) | "TensorFold tensor-parallel serving plus the first local v5 profiles, for one model at one seed." | "TensorFold tensor-parallel serving, and v5 profiles for two models: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, at 65/71, and GLM-5.3-Flash at 51/71. Single seed per run, with one seed repeat." | Board JSON |
 | D4 (new) | Next gates, row "Capability and portability" (`page.tsx:40`) | "Publish fresh-seed, cross-model and per-platform results. Validate professional Blackwell and sustained recovery on real systems." | "Extend the first seed repeat to more rows, and publish per-platform results (the RTX 5090 default has no v5 row yet). Validate professional Blackwell and sustained recovery on real systems." | Board JSON `not_yet_run` |
-| D5 (new) | Next gates, row "Serving stack licences" (`page.tsx:41`) | "Review the Ablit weights and serving recipe for commercial use. A supported Spark stack needs a replacement for the research-only speculative component." | "Review the weights and serving recipe of each Spark model for commercial use: DeepSeek-V4.1-Flash (Mia EXL3), the default, and GLM-5.3-Flash, the alternative. The GLM recipe's research-only speculative component needs a replacement in a supported stack." | 11-19 V2 and Q-A (same wording basis) |
+| D5 (new) | Next gates, row "Serving stack licences" (`page.tsx:41`) | "Review the Ablit weights and serving recipe for commercial use. A supported Spark stack needs a replacement for the research-only speculative component." | "Review the weights and serving recipe of each Spark model for commercial use: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, and GLM-5.3-Flash, the alternative. The GLM recipe's research-only speculative component needs a replacement in a supported stack." | 11-19 V2 and Q-A (same wording basis) |
 
 ### 3.5 `/research/`, `/research/harness/`, `/research/campaign/`
 
 | # | Page, section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| R1 (amend) | `/research/` (`research/page.tsx:192`) | as 11-19 R1 | "On the same Spark system and weights, GLM-5.3-Flash moved from 26/71 to 51/71 scored with a revised harness and thinking. A second model, DeepSeek-V4.1-Flash (Mia EXL3), reached 65/71 with a thinking-first version of that harness. A seed repeat puts run-to-run noise at about one unit. The cross-model paper is in progress." | Board JSON |
-| R2 (amend) | `/research/harness/` (`harness/page.tsx:31`), the whole paragraph | "Does each model need its own harness, or can one harness with a few per-model settings serve GLM-5.3-Flash, Qwen3.8 and DeepSeek v4.1 Flash? One local model has been measured. Arms D and F did not run. A different seed is required to estimate run-to-run variation. The Opus reference used a different scaffold, and the validator note on E remains in the record." | "Does each model need its own harness, or can one harness with a few per-model settings serve GLM-5.3-Flash, Qwen3.8 and DeepSeek-V4.1-Flash (Mia EXL3)? Two local models have been measured: GLM-5.3-Flash (arms L0 to E) and DeepSeek-V4.1-Flash (Mia EXL3) (arms T, T_s1, T2 and T3). GLM's arms D and F did not run. Repeating DeepSeek's arm T with a different seed moved it by about one unit. The best setup differs by model so far: DeepSeek gained from a per-turn thinking cap that GLM never ran. The Opus reference used a different scaffold, and the validator note on E remains in the record." | Board JSON; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
-| R5 (amend) | `/research/campaign/` (`campaign/page.tsx:27`) | "Next: DeepSeek v4.1 Flash. First verify its per-request thinking switch through the actual serving path." | "**Ran: DeepSeek-V4.1-Flash (Mia EXL3).** Arm T scored 61/71. Its seed repeat, T_s1, also scored 61/71, which puts run-to-run noise at about one unit. Arm T2 (a per-turn thinking cap and a nudge to act) scored 65/71, #1 on the v5 board, and became the model's recommended setup. Arm T3 (half the cap) tied at 65/71 without beating it. Further arms are running." Links: keep "Next campaign plan" but point it at `#9-next-deepseek-v41-flash-1017-thinking-first` (unchanged anchor), and add "How we evaluate" ([§4.1](#41-p1-how-we-evaluate-the-campaign-page)) | Board JSON; MODEL_CAMPAIGN.md §9 |
+| R1 (amend) | `/research/` (`research/page.tsx:192`) | as 11-19 R1 | "On the same Spark system and weights, GLM-5.3-Flash moved from 26/71 to 51/71 scored with a revised harness and thinking. A second model, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), reached 65/71 with a thinking-first version of that harness. A seed repeat puts run-to-run noise at about one unit. The cross-model paper is in progress." | Board JSON |
+| R2 (amend) | `/research/harness/` (`harness/page.tsx:31`), the whole paragraph | "Does each model need its own harness, or can one harness with a few per-model settings serve GLM-5.3-Flash, Qwen3.8 and DeepSeek v4.1 Flash? One local model has been measured. Arms D and F did not run. A different seed is required to estimate run-to-run variation. The Opus reference used a different scaffold, and the validator note on E remains in the record." | "Does each model need its own harness, or can one harness with a few per-model settings serve GLM-5.3-Flash, Qwen3.8 and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)? Two local models have been measured: GLM-5.3-Flash (arms L0 to E) and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (arms T, T_s1, T2 and T3). GLM's arms D and F did not run. Repeating DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s arm T with a different seed moved it by about one unit. The best setup differs by model so far: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) gained from a per-turn thinking cap that GLM never ran. The Opus reference used a different scaffold, and the validator note on E remains in the record." | Board JSON; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
+| R5 (amend) | `/research/campaign/` (`campaign/page.tsx:27`) | "Next: DeepSeek v4.1 Flash. First verify its per-request thinking switch through the actual serving path." | "**Ran: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).** Arm T scored 61/71. Its seed repeat, T_s1, also scored 61/71, which puts run-to-run noise at about one unit. Arm T2 (a per-turn thinking cap and a nudge to act) scored 65/71, #1 on the v5 board, and became the model's recommended setup. Arm T3 (half the cap) tied at 65/71 without beating it. Further arms are running." Links: keep "Next campaign plan" but point it at `#9-next-deepseek-v41-flash-1017-thinking-first` (unchanged anchor), and add "How we evaluate" ([§4.1](#41-p1-how-we-evaluate-the-campaign-page)) | Board JSON; MODEL_CAMPAIGN.md §9 |
 
 ### 3.6 `/llms.txt` (`public/llms.txt`)
 
@@ -254,7 +254,7 @@ It supersedes 11-19 §3.9 line by line.
 
 | Line | 11-19 said | Change to |
 |---|---|---|
-| 190 | add `["61/71", "65/71"]` for the DeepSeek ladder | add `["T_s1", "61/71", "65/71", "91.5%"]` (the four-rung ladder) |
+| 190 | add `["61/71", "65/71"]` for the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder | add `["T_s1", "61/71", "65/71", "91.5%"]` (the four-rung ladder) |
 | 465 | add `["DS-T", "61/71", "88.5"], ["DS-T2", "65/71", "94.9"]` | also `["DS-Ts1", "61/71", "85.7"], ["DS-T3", "65/71", "91.5"]` |
 | 484 | `/seed arm is running/` | `/run-to-run noise is about one unit/i` |
 | 398 | `llms.txt` facts | `"DeepSeek-V4.1-Flash (Mia EXL3)"`, `"524,288-token context"`, `"65/71"`, `"uncensored-preferred"`, `"Single seed"`, `"about one unit"` |
@@ -266,7 +266,7 @@ It supersedes 11-19 §3.9 line by line.
    the PR that adds this page, or later. `06bd875c` already passes the
    sync (dry run, 2026-11-20). Pin `results.revision` to the commit you
    sync: every repo link on the site follows it.
-2. **`results.ts`: the DeepSeek ladder** (replaces 11-19 step 3):
+2. **`results.ts`: the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder** (replaces 11-19 step 3):
 
    ```ts
    export const deepseekLadder = [
@@ -280,7 +280,7 @@ It supersedes 11-19 §3.9 line by line.
    The rung label and the run id differ for T_s1 (`DS-Ts1`). Don't derive
    one from the other.
 3. **`best` stays the board's rank-1 row** (11-19 step 2), which is still
-   `DS-T2`. Add a build-time assertion that `best.id` is a DeepSeek row, so
+   `DS-T2`. Add a build-time assertion that `best.id` is a DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row, so
    a resync that changes rank 1 fails the build instead of silently
    changing the headline copy (the copy names T2).
 4. **Status and notes** (11-19 steps 4 and 5): unchanged, and now required
@@ -335,7 +335,7 @@ caption. Don't add a new URL.
 > thinking on: the model plans, edits, compiles and tests in a sandbox until
 > a validator accepts its work or the clock runs out.
 >
-> **The DeepSeek-V4.1-Flash (Mia EXL3) ladder** (MEASURED, single seed per
+> **The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder** (MEASURED, single seed per
 > run):
 >
 > | Step | One change | Passed | Of the gold standard |
@@ -393,7 +393,7 @@ only); [SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2
 
 **Implementation note:** make `ArmLadder` take its ladder as a prop
 (`<ArmLadder ladder={deepseekLadder} footnotes={…} />`) so the same component
-renders GLM's ladder on `/benchmarks/` and DeepSeek's here. The four-row
+renders GLM's ladder on `/benchmarks/` and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s here. The four-row
 table above is a `DataTable` built from `deepseekLadder`; never type its
 numbers. The "One change" texts live in `results.ts` next to the ladder.
 Update the page's `siteMetadata` ([§6.1](#61-page-metadata)). The "eras"
@@ -420,7 +420,7 @@ prefers no new URL, the same content is a section at the end of
 
 | Model | Runs on | Weights | Status | Best v5 result |
 |---|---|---|---|---|
-| DeepSeek-V4.1-Flash (Mia EXL3) | DGX Spark pair, TensorFold, tensor parallel 2 | stock, EXL3 2.9 bpw | **Default on the Spark pair.** MEASURED | 65/71 (94.9% of the gold standard), four arms |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DGX Spark pair, TensorFold, tensor parallel 2 | stock, EXL3 2.9 bpw | **Default on the Spark pair.** MEASURED | 65/71 (94.9% of the gold standard), four arms |
 | GLM-5.3-Flash | DGX Spark pair, TensorFold, tensor parallel 2 | abliterated, EXL3 4-bit | Staged alternative, one command away. MEASURED | 51/71 (76.7%), five arms |
 | Qwen3.8 27B Uncensored MTP | RTX 5090, llama.cpp | abliterated, Q5_K_M | Default on the RTX 5090. MEASURED serving; no v5 run yet | — (v4 archive: 97.6) |
 | Qwen3.6 27B | RTX 5090, llama.cpp | stock | v4's #1. No v5 run yet | — (v4 archive: 98.7) |
@@ -548,8 +548,8 @@ uncensored-preferred" (this is 11-19 N7, now with the quote), and one line on
 > more than one deployment can serve a request, an uncensored model goes
 > first among equals. It never overrides health, capacity, context fit or an
 > operator's explicit choice, and a stock model always serves when the
-> uncensored one can't. The Spark pair's default, DeepSeek-V4.1-Flash (Mia
-> EXL3), is stock; the RTX 5090 rig's default and the pair's GLM-5.3-Flash
+> uncensored one can't. The Spark pair's default,
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), is stock; the RTX 5090 rig's default and the pair's GLM-5.3-Flash
 > alternative are abliterated.
 >
 > Refusal behaviour is a property of the model. Device keys, human roles,
@@ -602,7 +602,7 @@ A `/changes/` page and `/changes.xml` (Atom), generated at build from a
 hand-kept `src/app/changes/changes.json` in the website repo: one entry per
 board addition, release and site deploy, each with a date, a title, one
 sentence, and a link to its pinned source. Seed it with: 2026-11-13 v1.9.0;
-2026-11-16 GLM ladder; 2026-11-18 DeepSeek-V4.1-Flash (Mia EXL3) becomes
+2026-11-16 GLM ladder; 2026-11-18 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) becomes
 the Spark default; 2026-11-18/19 arms T and T2; 2026-11-19
 uncensored-preferred policy; 2026-11-19/20 arms T_s1 and T3; and this
 deploy. Write the XML from a build script (`scripts/generate-feed.mjs`) next
@@ -654,7 +654,7 @@ the board ranks by SCORE (T2 94.9, T3 91.5).
 
 | Rank | Model | Run | Passed | SCORE | SOLVE / LANG | Of gold | Py | Go | C | C++ | Rust | Zig | Sh | Mean / unit | Date |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1 | DeepSeek-V4.1-Flash (Mia EXL3) | DS-T2 | 65/71 | 94.9 | 96.9 / 88.9 | 94.9% | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 | 20.7 min | 2026-11-19 |
+| 1 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-T2 | 65/71 | 94.9 | 96.9 / 88.9 | 94.9% | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 | 20.7 min | 2026-11-19 |
 | 2 | GLM-5.3-Flash | GLM-C | 51/71\* | 76.7 | 75.4 / 80.5 | 76.7% | 24/32 | 6/8 | 6/8 | 6/8 | 5/8 | 3/6 | 1/1 | 29.0 min | 2026-11-16 |
 | gold standard | Claude Opus 5.5 | OPUS-REF | 71/71 | 100.0 | 100.0 / 100.0 | 100.0% | 32/32 | 8/8 | 8/8 | 8/8 | 8/8 | 6/6 | 1/1 | 3.7 min | 2026-11-16 |
 | — | Qwen3.8 27B Uncensored MTP (the shipped default) | — | — | — | — | — | | | | | | | | | No v5 result yet |
@@ -669,10 +669,10 @@ Host, status and configuration columns: as 11-19 §4.1.
 
 | Model | Run | Arm | Passed | SCORE | SOLVE | LANG | Of gold | Py | Go | C | C++ | Rust | Zig | Sh | Mean / unit | Date | Status (label only) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
-| DeepSeek-V4.1-Flash (Mia EXL3) | DS-T | T | 61/71 | 88.5 | 84.6 | 100.0 | 88.5% | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 | 22.5 min | 2026-11-18 | experiment arm · integrity scan: 0 contaminated |
-| DeepSeek-V4.1-Flash (Mia EXL3) | DS-Ts1 | T_s1 | 61/71 | 85.7 | 84.6 | 88.9 | 85.7% | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 | 22.5 min | 2026-11-19 | experiment arm (seed repeat of T) · integrity scan: 0 contaminated |
-| DeepSeek-V4.1-Flash (Mia EXL3) | DS-T2 | T2 | 65/71 | 94.9 | 96.9 | 88.9 | 94.9% | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 | 20.7 min | 2026-11-19 | experiment arm · integrity scan: 0 contaminated |
-| DeepSeek-V4.1-Flash (Mia EXL3) | DS-T3 | T3 | 65/71 | 91.5 | 90.8 | 93.9 | 91.5% | 28/32 | 7/8 | 8/8 | 8/8 | 8/8 | 5/6 | 1/1 | 18.2 min | 2026-11-19 | experiment arm · integrity scan: 0 contaminated |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-T | T | 61/71 | 88.5 | 84.6 | 100.0 | 88.5% | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 | 22.5 min | 2026-11-18 | experiment arm · integrity scan: 0 contaminated |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-Ts1 | T_s1 | 61/71 | 85.7 | 84.6 | 88.9 | 85.7% | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 | 22.5 min | 2026-11-19 | experiment arm (seed repeat of T) · integrity scan: 0 contaminated |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-T2 | T2 | 65/71 | 94.9 | 96.9 | 88.9 | 94.9% | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 | 20.7 min | 2026-11-19 | experiment arm · integrity scan: 0 contaminated |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-T3 | T3 | 65/71 | 91.5 | 90.8 | 93.9 | 91.5% | 28/32 | 7/8 | 8/8 | 8/8 | 8/8 | 5/6 | 1/1 | 18.2 min | 2026-11-19 | experiment arm · integrity scan: 0 contaminated |
 | GLM-5.3-Flash | GLM-L0 | L0 | 26/71 | 48.2 | 50.8 | 40.5 | 48.2% | 16/32 | 3/8 | 1/8 | 3/8 | 3/8 | 0/6 | 0/1 | 6.8 min | 2026-11-16 | board protocol (L0) |
 | GLM-5.3-Flash | GLM-A | A | 31/71 | 56.9 | 60.0 | 47.7 | 56.9% | 19/32 | 2/8 | 3/8 | 3/8 | 2/8 | 1/6 | 1/1 | 6.7 min | 2026-11-16 | board protocol (L0) |
 | GLM-5.3-Flash | GLM-B | B | 36/71 | 60.4 | 63.1 | 52.3 | 60.4% | 19/32 | 4/8 | 3/8 | 4/8 | 5/8 | 0/6 | 1/1 | 11.7 min | 2026-11-16 | experiment arm |
@@ -683,7 +683,7 @@ Host, status and configuration columns: as 11-19 §4.1.
 \* As in §5.1. \*\* One unit was failed by a validator bug that was later
 fixed. The score is not adjusted.
 
-Every DeepSeek arm carries the label "experiment arm (beast-assist
+Every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm carries the label "experiment arm (beast-assist
 diagnostics, awareness packs, wall-scaled turns, wall ×2)"; the table
 shortens it. Every row ran one seed; `DS-Ts1` is the only seed repeat
 (of `DS-T`). The four-unit older-validator footnote that the board puts on
@@ -768,7 +768,7 @@ lines under "Website" keep the order of the header navigation.
 ## Product and hardware
 
 - v1.9.0 (2026-11-13) is the latest tagged release. It brought up spark-hydra, a reference system with two NVIDIA DGX Sparks on DGX OS. Later work on the public main branch is labelled upstream development.
-- On the Spark pair, TensorFold serves DeepSeek-V4.1-Flash (Mia EXL3) by default since November 18: stock EXL3 weights at 2.9 bits per weight, tensor parallel across both Sparks, a 524,288-token context per conversation, four streams, thinking on. GLM-5.3-Flash (abliterated, 1,048,576-token context) is the staged alternative; one command switches between them.
+- On the Spark pair, TensorFold serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default since November 18: stock EXL3 weights at 2.9 bits per weight, tensor parallel across both Sparks, a 524,288-token context per conversation, four streams, thinking on. GLM-5.3-Flash (abliterated, 1,048,576-token context) is the staged alternative; one command switches between them.
 - The recommended agent setup for the default model is one line in openbeast.conf, AGENT_PROFILE=deepseek-best (v5 arm T2).
 - The other reference system uses an RTX 5090, a Ryzen 9950X3D and 128 GB DDR5. llama.cpp serves the default Qwen3.8 27B Uncensored MTP Q5_K_M profile at its 262K native context.
 - The Spark pair and the RTX 5090 currently serve independently. Hydra cross-host routing and failover require physical validation. The Spark fabric runs at MTU 9000; its speed effect has yet to be measured.
@@ -776,10 +776,10 @@ lines under "Website" keep the order of the header navigation.
 ## Evaluation
 
 - v5.0 includes 71 scored units from 34 base tasks, spanning 12 technical categories and six programming languages, plus one shell unit. v5 measures agentic coding with thinking on, not general chat. The v4 board is a frozen archive with a different methodology.
-- DeepSeek-V4.1-Flash (Mia EXL3) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup. It is #1 on the v5 board. Its four arms: T 61/71, T_s1 (T with a different seed) 61/71, T2 65/71, T3 (half T2's thinking cap) 65/71 with a lower SCORE.
+- DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup. It is #1 on the v5 board. Its four arms: T 61/71, T_s1 (T with a different seed) 61/71, T2 65/71, T3 (half T2's thinking cap) 65/71 with a lower SCORE.
 - Single seed per run. The seed repeat of arm T passed the same count with one unit swapped each way: run-to-run noise is about one unit.
 - GLM-5.3-Flash passed 26/71 in the November 16 baseline and 51/71 scored with thinking and a revised harness (SCORE 76.7; three units withheld after an integrity scan).
-- Claude Opus 5.5 passed 71/71 in its own Claude Code scaffold and serves as the unranked gold standard. DeepSeek's best row reached 94.9% of its SCORE, GLM's 76.7%. The different scaffolds and single seeds bound the comparison.
+- Claude Opus 5.5 passed 71/71 in its own Claude Code scaffold and serves as the unranked gold standard. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s best row reached 94.9% of its SCORE, GLM's 76.7%. The different scaffolds and single seeds bound the comparison.
 - Tencent's Hy4-flash is staged for the same harness as a public-interest measurement; no result yet. Further harness arms are running and are published when they reach the board. The paper asking whether a unified harness generalizes across models is in progress.
 
 ## Operation and trust
@@ -813,7 +813,7 @@ lines under "Website" keep the order of the header navigation.
 - [Architecture](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/ARCHITECTURE.md)
 - [v5 score record](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/RESULTS.md#v5-leaderboard--best-configuration-per-model)
 - [Spark serving conditions](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/SPARK_HYDRA.md#deepseek-deployment)
-- [DeepSeek best configuration](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)
+- [DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) best configuration](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)
 - [Model campaign](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/MODEL_CAMPAIGN.md)
 - [Model policy](https://github.com/MaximilianKhan/openbeast/blob/<revision>/docs/BEAST_HYDRA.md#family-policy)
 - [v1.9.0 release notes](https://github.com/MaximilianKhan/openbeast/blob/1b06a907041ffd04875f520eb53179b621168280/docs/RELEASE_NOTES_v1.9.0.md)
@@ -902,12 +902,12 @@ page.
 
 **Carried over from 11-19 (all unanswered as of 2026-11-20):**
 
-- **Q-A. The licence of Mia's DeepSeek EXL3 pack** for a supported Spark
+- **Q-A. The licence of the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) pack** for a supported Spark
   offer (11-19 Q-A). D5 says only that a review is required per model.
 - **Q-B. Name Mia's lab on the site?** Credit MiaAI-Lab on `/hardware/` and
   `/models/`, or keep "Mia EXL3" as a bare label? (11-19 Q-B)
 - **Q-C. Per-model ladders or one campaign chart?** (11-19 Q-C.) This page
-  keeps two ladders (DeepSeek's four arms, GLM's five) and puts DeepSeek's
+  keeps two ladders (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s four arms, GLM's five) and puts DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
   on "How we evaluate". Confirm.
 - **Q-D. The GLM-E footnote's history:** silent rewording, or say it was
   reworded? (11-19 Q-D; recommendation unchanged: silent.)

@@ -10,7 +10,7 @@
 > `INK-T2-S1`, a seed replicate that never ranks) and `I_T2_stock`
 > (Basalt's stock pack in place of the Derisked one: 53/71, row
 > `INK-T2-STOCK`, SCORE 78.2, now #4 and the top RTX 5090 row). The third,
-> `I_UP8k` (DeepSeek's UP_8k setup on the Derisked pack, harness10), ended
+> `I_UP8k` (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup on the Derisked pack, harness10), ended
 > 14:28 PST at 49/71: row `INK-UP8K`, SCORE 75.1, listed, not ranked; level
 > with I_T2, and its forced-act turns did not run with thinking off on
 > Basalt (§10.9, the wrap-up; read for I_T3 in §12.6). **The
@@ -107,9 +107,9 @@ integrity scan with `--json` (command in the sealed review,
 
 - **Seed noise is small in passes, large in SCORE.** `I_T2_s1` (I_T2 under
   seed 1) passed 51/71 against I_T2's 49: 2 of 71 units flipped, both
-  gains, none lost (p 0.50). DeepSeek's seed pair (DS-T against DS-Ts1)
+  gains, none lost (p 0.50). DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s seed pair (DS-T against DS-Ts1)
   also flipped 2 units, one each way. But SCORE moved +1.8 on Inkling and
-  −2.8 on DeepSeek, both on the same SOLVE, through LANG alone: **a SCORE
+  −2.8 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), both on the same SOLVE, through LANG alone: **a SCORE
   gap under about 3 points between two single-seed rows is inside one
   seed's noise.** INK-T2-S1 is recorded as a seed replicate and never
   ranks (a new board rule, `replicate_of`; DECISIONS-2026-11-24 §7).
@@ -139,16 +139,16 @@ integrity scan with `--json` (command in the sealed review,
   transcripts exactly (requests, cap endings, empty turns, token sums).
   Decode over all replies 484 tok/s (Derisked, seed 1) and 444 (stock);
   drafts accepted 90.2% and 88.7% (token-weighted) (§10.6).
-- **`I_UP8k` (DeepSeek's UP_8k setup, Derisked pack, harness10): 49/71,
+- **`I_UP8k` (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup, Derisked pack, harness10): 49/71,
   SCORE 75.1, row `INK-UP8K`, listed, not ranked (INK-T2 is the pack's best
   row).** Paired against I_T2 on the same pack: 3 gained, 3 lost (p 1.0),
   every flipped unit one the seed or pack ablations also flipped; against
   I_T2_s1 −2 (p 0.63). **UP_8k's setup adds nothing measurable over T2 on
-  Inkling**, as on DeepSeek (65 and 65). And its core mechanism did not run
+  Inkling**, as on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (65 and 65). And its core mechanism did not run
   as designed: Basalt turns `enable_thinking=false` into `reasoning_effort
   "none"` and gives that request no thinking budget, so **67 of the 68
   forced-act turns still thought, 56 ran to the cap and 50 ended empty**;
-  18 made a tool call, against 24 of 24 on DeepSeek and 22 of 22 on GLM.
+  18 made a tool call, against 24 of 24 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and 22 of 22 on GLM.
   One unit excluded (a `find /` listed sealed file names; a fail, so 49
   stays 49); dlsym replayed PASS 3/3. **Inkling's setup stays T2, and the
   improved arm `I_T3` takes none of UP_8k's switches** and never sends
@@ -251,7 +251,7 @@ label, not a reading of the server. `server.engine: basalt` and
 are the record.
 
 The rig's eval-host container was calibrated against the Mac harness host
-on 2026-11-23 with DeepSeek on this same harness9 tree
+on 2026-11-23 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on this same harness9 tree
 ([V5_EVAL_HOST_CALIBRATION-2026-11-23.md](V5_EVAL_HOST_CALIBRATION-2026-11-23.md)):
 no host effect beyond run-to-run variation, plus the two known Linux
 effects (the Rust `dlsym` check, §3.6; the agent shell's missing network
@@ -388,8 +388,8 @@ dropped from the pair in §5 either way.
 | I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 78.3 | 72.3 | 96.4 |
 | I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 75.1 | 69.2 | 92.7 |
 | Claude Opus 5.5: OPUS-REF | OPUS-REF | Anthropic API · hosted, weights not public | yes | — | — | 71/71 | 100.0 | 100.0 | 100.0 |
-| DeepSeek-V4.1-Flash (Mia EXL3): T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
-| DeepSeek-V4.1-Flash (Mia EXL3): UP_8k | DS-UP8k | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 9bcd5aa6030836d1 | 8192 | 65/71 | 91.4 | 90.8 | 93.3 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | DS-UP8k | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 9bcd5aa6030836d1 | 8192 | 65/71 | 91.4 | 90.8 | 93.3 |
 | Hy4-flash (NVFP4): H_T2 | HY4-T2 | NVFP4 · atakans build · stock | yes | 036638ddd68698ce | 8192 | 60/71 | 83.4 | 81.5 | 89.0 |
 | Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 52/71 (54 raw) | 75.6 | 72.3 | 85.6 |
 | GLM-5.3-Flash: UP | GLM-UP | EXL3 4 bpw · Mia TensorFold-Ablit · abliterated | yes | 9bcd5aa6030836d1 | 16384 | 56/71 | 81.9 | 78.5 | 92.3 |
@@ -403,8 +403,8 @@ dropped from the pair in §5 either way.
 | I_T2_s1 | 23/32 | 6/8 | 6/8 | 6/8 | 5/8 | 4/6 | 1/1 |
 | I_UP8k | 22/32 | 6/8 | 6/8 | 5/8 | 5/8 | 4/6 | 1/1 |
 | Claude Opus 5.5: OPUS-REF | 32/32 | 8/8 | 8/8 | 8/8 | 8/8 | 6/6 | 1/1 |
-| DeepSeek-V4.1-Flash (Mia EXL3): T2 | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 |
-| DeepSeek-V4.1-Flash (Mia EXL3): UP_8k | 29/32 | 7/8 | 8/8 | 7/8 | 8/8 | 5/6 | 1/1 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | 29/32 | 7/8 | 8/8 | 7/8 | 8/8 | 5/6 | 1/1 |
 | Hy4-flash (NVFP4): H_T2 | 26/32 | 6/8 | 7/8 | 8/8 | 8/8 | 4/6 | 1/1 |
 | Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 7/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
 | GLM-5.3-Flash: UP | 24/32 | 7/8 | 7/8 | 7/8 | 6/8 | 4/6 | 1/1 |
@@ -651,7 +651,7 @@ intended). Each one stream, Basalt alias `inkling-2-mini`:
    request seed; I_T2 itself was a clock-seeded draw).
 2. **`I_T2_stock`**: I_T2 on Basalt's stock pack, the control for the
    derisking edit.
-3. **`I_UP8k`**: DeepSeek's UP_8k setup at one stream (harness10).
+3. **`I_UP8k`**: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup at one stream (harness10).
 
 Each gets the same integrity scan, `capped_turns.py`, and the `dlsym`
 replay for a stopped Rust GEMM. Their serves run with `--dns 127.0.0.1`.
@@ -737,7 +737,7 @@ over all 71 units (no pair dropped):
 
 Gained under seed 1: `122_gemm_blocked_e` (Zig, Performance & HW Opt) and
 `158_karatsuba_bytes_c` (C, Pure & Abstract Math). **Churn: 2 of 71
-units (2.8%).** For comparison, DeepSeek's seed pair on the Spark pair
+units (2.8%).** For comparison, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s seed pair on the Spark pair
 (DS-T against DS-Ts1, harness9, `--jobs 4`): 61 and 61, 1 gained and 1
 lost, also 2 of 71. Two models, two engines, the same measured churn; both
 far under the 15% "untreated churn" `ablation.py` assumes for its minimum
@@ -745,8 +745,8 @@ detectable effect (MDE 9.5 at n 71; at a 2.8% churn it would be 6.5).
 One replicate pair per model: this is a floor, not a distribution.
 
 **SCORE is noisier than the pass count.** Both seed pairs kept SOLVE
-exactly (Inkling 72.3 and 72.3; DeepSeek 84.6 and 84.6) and moved LANG:
-Inkling 89.1 to 96.4 (SCORE 76.5 to 78.3, +1.8), DeepSeek 100.0 to 88.9
+exactly (Inkling 72.3 and 72.3; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) 84.6 and 84.6) and moved LANG:
+Inkling 89.1 to 96.4 (SCORE 76.5 to 78.3, +1.8), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) 100.0 to 88.9
 (SCORE 88.5 to 85.7, −2.8). LANG counts, per multi-language base, the
 languages solved, so one flipped port can move a base by a large step.
 Read SCORE gaps under about 3 points between single-seed rows as unresolved:
@@ -757,7 +757,7 @@ that covers INK-T2 against Q38U-T2 (0.9), INK-T2-STOCK against INK-T2
 Ranking the better of two draws of one setup would give Inkling a
 best-of-two its single-seed neighbours do not get, so the board now marks
 a seed repeat with `replicate_of` and never ranks it (`evals/v5_board.py`;
-DS-Ts1 is marked too, which changes nothing there: DS-T2 is DeepSeek's
+DS-Ts1 is marked too, which changes nothing there: DS-T2 is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
 row). INK-T2 stays the Derisked pack's ranked row; INK-T2-S1 is listed with
 every run (DECISIONS-2026-11-24 §7).
 
@@ -981,7 +981,7 @@ in both packs.
 ### 10.7 What the two arms say together
 
 1. **Noise floor (I_T2 vs I_T2_s1):** 2 of 71 units flip between seeds,
-   as on DeepSeek; SCORE moves up to about 3 points on LANG alone.
+   as on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); SCORE moves up to about 3 points on LANG alone.
 2. **The derisking edit (stock vs Derisked):** +4 and +2 for the stock
    pack, 3 units consistent across both views, and about half the empty
    capped turns. Not significant; the direction favours the stock pack,
@@ -1033,7 +1033,7 @@ for the design of `I_T3`, and §10.9.8 reconciles its figures with these.*
 
 `I_UP8k` ran 2026-11-24 18:25:28 to 22:28:05 UTC (4 h 3 min), the queue's
 last arm, on the Derisked pack and the same Basalt serve as I_T2 (container
-`c9c29fce36b3`). It is DeepSeek's UP_8k setup at one stream: the
+`c9c29fce36b3`). It is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup at one stream: the
 **harness10** tree `~/ob-ink2` at `d41c2c47` (era `9bcd5aa6`, clean), where
 the three T2 arms ran the harness9 worktree `f38a29c7` (era `036638dd`).
 Against I_T2 it changes, all at once:
@@ -1049,7 +1049,7 @@ Against I_T2 it changes, all at once:
 | Per-turn cap, thinking room, T's assists, `--jobs 1 --slots 1`, pack, serve flags, container | same | same |
 
 So the pair crosses harness versions and bundles five switches, as DS-T2 →
-DS-UP8k did on DeepSeek. Clock-seeded like I_T2.
+DS-UP8k did on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). Clock-seeded like I_T2.
 
 **The row: 49/71, SCORE 75.1 (SOLVE 69.2, LANG 92.7), board row
 `INK-UP8K`.** Per language 22/32, 6/8, 6/8, 5/8, 5/8, 4/6, 1/1 (§4). 0 units
@@ -1084,7 +1084,7 @@ its `contrast()`, `163_bigint_divmod_c` dropped as contaminated (§10.9.4):
 | I_T2_s1 → I_UP8k (same pack) | 70 | 51 | 49 | 1 | 3 | −2 | 0.63 | 9.5 |
 | I_T2_stock → I_UP8k (stock pack against Derisked, too) | 70 | 52 | 49 | 0 | 3 | −3 | 0.25 | 9.5 |
 | Q38U-T2 → I_UP8k (65 clean minus this unit) | 64 | 51 | 47 | 2 | 6 | −4 | 0.29 | 10 |
-| *DeepSeek, for comparison:* DS-T2 → DS-UP8k | 71 | 65 | 65 | 2 | 2 | 0 | 1.0 | 9.5 |
+| *DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), for comparison:* DS-T2 → DS-UP8k | 71 | 65 | 65 | 2 | 2 | 0 | 1.0 | 9.5 |
 
 The units, against the two Derisked T2 draws:
 
@@ -1105,7 +1105,7 @@ of the three losses (`178`) the stock arm also lost. Against seed 1 it is
 −2 (1 in, 3 out). No contrast is near significance and every one is under
 the MDE, even at the measured 2.8% churn (6.5). **UP_8k's setup adds
 nothing measurable over T2 on Inkling (49 against 49)**, the same verdict
-as on DeepSeek (65 against 65, 2 in and 2 out).
+as on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (65 against 65, 2 in and 2 out).
 
 - **SCORE** 75.1 against 76.5 (I_T2) and 78.3 (I_T2_s1): SOLVE 69.2 against
   72.3, LANG 92.7 against 89.1 and 96.4. All inside the ~3-point single-seed
@@ -1123,7 +1123,7 @@ UP_8k's core mechanism is the forced-act turn (`agents/runner.py` at
 `d41c2c47`, lines 647-712): when two replies in a row end at the cap with
 no content and no call, the next request goes with
 `chat_template_kwargs.enable_thinking=false` and a note asking for "Decisions
-so far / Rejected options" and a tool call in that one reply. On DeepSeek it
+so far / Rejected options" and a tool call in that one reply. On DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) it
 worked mechanically: 24 of 24 forced turns in U ended in a tool call
 ([campaign report](V5_DEEPSEEK_CAMPAIGN-2026-11-20.md) §6.3), and 22 of 22 on
 GLM's UP ([GLM UP report](V5_GLM_UP-2026-11-23.md) §6.3). **On Inkling under
@@ -1188,7 +1188,7 @@ off).
   off (planning lines, done-when-verified, hidden web) and the bundle as it
   runs on this engine. That bundle measured level with T2. **The forced-act
   turn itself was not tested as designed on Inkling**, and this result says
-  nothing about it either way; on DeepSeek, where it worked, it was also no
+  nothing about it either way; on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), where it worked, it was also no
   better than the nudge (U_8k 63 against T2 65).
 
 The only pass among the 13 forced-turn units, `196_polyphase_resampler`, ran
@@ -1253,15 +1253,15 @@ are the same hard families as §10.3's table.
 
 | Model | Pair (paired over clean units) | Result | Harness | Verdict |
 |---|---|---|---|---|
-| DeepSeek-V4.1-Flash (Mia EXL3), TensorFold | DS-T2 → DS-UP8k | 65 → 65; 2 in, 2 out (p 1.0) | harness9 → 10 | level; T2 stays (SCORE 94.9 against 91.4) |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), TensorFold | DS-T2 → DS-UP8k | 65 → 65; 2 in, 2 out (p 1.0) | harness9 → 10 | level; T2 stays (SCORE 94.9 against 91.4) |
 | GLM-5.3-Flash (EXL3), TensorFold | GLM-C → GLM-UP (16K; GLM has no T2 arm) | 51 → 56 on the board; +2 paired over 68 (4 in, 2 out, p 0.69) | 8eaa5e5f → harness10 | did not beat, within noise |
 | Inkling 2 Mini Derisked, Basalt | INK-T2 → INK-UP8K | 49 → 49; 3 in, 3 out (p 1.0) | harness9 → 10 | level; and the forced turn did not run as designed (§10.9.3) |
 
 Qwen3.8 has no UP-type row (its rows are L0, harness10 bare, and Q_T2). On
 none of the three models does UP's bundle beat the model's best T2-family
-setup, and on DeepSeek and Inkling it matches T2 exactly on passes with a
+setup, and on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Inkling it matches T2 exactly on passes with a
 lower SCORE. The planning lines remain the only part with a one-variable
-gain (DeepSeek U → UP, +3 at 16K).
+gain (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) U → UP, +3 at 16K).
 
 #### 10.9.7 What follows
 
@@ -1287,7 +1287,7 @@ gain (DeepSeek U → UP, +3 at 16K).
    runner change and so an era move; or an engine-side hard stop for effort
    `none` on Inkling (open the answer block at once), an upstream question.
    This is the same lesson as Hy4, which ignores `enable_thinking` (the
-   DeepSeek campaign report §7): a thinking-off arm needs an engine that honours
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) campaign report §7): a thinking-off arm needs an engine that honours
    thinking off. Recorded in [HARNESS_NOTES.md](../HARNESS_NOTES.md).
 4. **The Linux read gap** got its first live instance: a `find /` printed
    sealed file names (§10.9.4). It cost no pass here; the existing next-era
@@ -1483,10 +1483,10 @@ Reading the table:
   passes and every Derisked run failed (`163_a/b/c/e`, `176_a`, `196`),
   Q38U-T2 used 1,156-1,800 s (two at the wall); Inkling used 196-1,197 s
   of the same 1,800-3,000 s walls.
-- **168 looks like a design failure, as on DeepSeek.** 14 of 18
+- **168 looks like a design failure, as on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).** 14 of 18
   `168_linearizability_kv` attempts failed on the CPU budget or a crash,
   the other 4 on a build failure or a missing file. The CPU-budget timeout
-  is the signature DeepSeek's 168 investigation traced to an early design
+  is the signature DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s 168 investigation traced to an early design
   choice that cannot meet the limits (HARNESS_NOTES; the design itself is
   in the sealed review under `evals/audit/reviews/`); Inkling's
   code was not read for this. Q38U-T2 passed none either.
@@ -1554,7 +1554,7 @@ mechanism counts above; none is a measurement until an arm runs.
    to 8,192 (`I_T2`: 6,144, Q_T2: up to 8,192) and at least 8,192 tokens
    for the answer (`I_T2`: 2,048 after a wrap). Targets: the 73-88 cut
    calls and 51-82 truncated writes per arm (`192` above, `158_c` 19 cut
-   calls, `163_d` 12, `173` 21 on stock), and fewer wraps. DeepSeek lost
+   calls, `163_d` 12, `173` 21 on stock), and fewer wraps. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) lost
    units at 16K (U → U_8k +4, HARNESS_NOTES) because a 16K turn took ~9
    minutes at ~30 tok/s and the wall bound; Inkling at ~460-500 tok/s
    writes 16K in ~33 s and never reached its wall. **Estimate 0 to +2**,
@@ -1588,7 +1588,7 @@ mechanism counts above; none is a measurement until an arm runs.
    execute a call from a reply that ended `length`" would end it, but that
    is a harness change (an era move), proposed for the next era (TODO).
 
-### 12.6 I_UP8k: DeepSeek's UP_8k setup on Inkling
+### 12.6 I_UP8k: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup on Inkling
 
 `I_UP8k` (harness10, era `9bcd5aa6`, Derisked pack, the same unpatched
 Basalt; 18:25:29-22:28:05Z) passed **49/71**, the same count as `I_T2`:
@@ -1613,7 +1613,7 @@ writes a short thinking block", Basalt `docs/models/inkling2.md`; the
 queue's own probe: 117 reasoning characters on a one-line question). On a
 stalled agent turn it wrote 22K characters of thinking to the cap in 56
 of 68 forced turns, and with thinking "off" the server applies no budget,
-so there is no wrap to cut it. On DeepSeek every forced turn acted (24 of
+so there is no wrap to cut it. On DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) every forced turn acted (24 of
 24, HARNESS_NOTES). The planning lines did not move `168` (0/6, as every
 Inkling arm). So nothing from UP_8k goes into `I_T3`.
 

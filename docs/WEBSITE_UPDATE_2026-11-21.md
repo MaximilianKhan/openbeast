@@ -11,7 +11,7 @@ master plan is [`WEBSITE_PLAN.md`](WEBSITE_PLAN.md); its accuracy rules
 ([§3](WEBSITE_PLAN.md#3-accuracy-rules)) still apply, and so do 11-19's
 rules A to E and 11-20's amendments C1 to C4, E1 to E3 and F.
 
-**What this page adds.** DeepSeek-V4.1-Flash (Mia EXL3) ran four more
+**What this page adds.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran four more
 campaign arms (U, UP, UPA, U_8k), so its ladder grows from four rungs to
 eight, crosses a second harness version, and has something to teach: the
 per-turn thinking cap matters most, short planning guidance helped, an extra
@@ -111,7 +111,7 @@ page. This is 11-20 Q-L, escalated ([§8](#8-open-questions-for-max) Q-L).
 
 ### 2.1 The new facts
 
-1. **Four more DeepSeek arms are on the board** (harness 10, single seed
+1. **Four more DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms are on the board** (harness 10, single seed
    each; board rows added in #254):
 
    | Arm | Run id | Built from | One change | Cap | Passed | SCORE | Integrity scan |
@@ -159,7 +159,7 @@ page. This is 11-20 Q-L, escalated ([§8](#8-open-questions-for-max) Q-L).
    names the eras that changed the agent-shaping code
    ([report §3.4](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md#34-eras-and-harness-versions)).
 
-   | Harness | What it added (as switches, off by default) | DeepSeek arms |
+   | Harness | What it added (as switches, off by default) | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms |
    |---|---|---|
    | 8 (with the review-1118 sandbox) | the hardened sandbox | T |
    | 9 | the per-turn cap and the act nudge as switches, partial stats on a wall kill, an eval fetch guard | T_s1, T2, T3 |
@@ -170,7 +170,7 @@ page. This is 11-20 Q-L, escalated ([§8](#8-open-questions-for-max) Q-L).
    say so: T → T2 (8 → 9; T_s1, T's setup on harness 9, scored the same
    61, so the new version did not move T) and T2 → U (9 → 10, several
    changes at once; U_8k is the clean cap test).
-6. **Hy4-flash (NVFP4, vLLM TP2) is staged to run after the DeepSeek arms**,
+6. **Hy4-flash (NVFP4, vLLM TP2) is staged to run after the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms**,
    as a public-interest measurement (arm `H_T2`, T2 exactly). No result.
    11-20 C3 and Q-I stand.
 7. **Mia's new GLM recipe (1104, on TensorFold 1.3.0) is to be tested
@@ -276,12 +276,12 @@ rows landed in #254 (`bfd605eb`), so every row here is ready to ship.
 
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| B3 (amend 11-20 B3) | DeepSeek ladder | (none; GLM's ladder only) | Heading: "DeepSeek-V4.1-Flash (Mia EXL3): eight thinking-first arms". Intro: "DeepSeek-V4.1-Flash (Mia EXL3) ran on the Spark pair with TensorFold and stock EXL3 weights at 2.9 bits per weight. Each arm covers the entire suite and changes one thing from the arm it builds on. T combined the changes that helped GLM, with thinking on. T_s1 repeated T with a different seed, to measure noise. T2 capped each turn's thinking at 8,192 tokens and added a nudge to act. T3 halved the cap. The next four arms ran on a newer harness version: U replaced the nudge with a forced action turn, at the original 16,384-token cap; UP added short planning guidance; UPA added an extra procedure pack; U_8k ran U at T2's 8,192-token cap. Single seed per run; run-to-run noise is about one unit." Rungs from `deepseekLadder` ([§3.8](#38-code-changes-amends-11-20-38)), in run order, each "arm · passed · fraction of gold", with T2 marked "(recommended setup)" and T_s1 "(seed repeat of T)". The era column or chip per rung (G). Gold at 100% | Board JSON runs `DS-T` … `DS-U8k`; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
-| E1 (new) | "What the DeepSeek ladder taught us", directly under the ladder | (none) | Four items: "**The thinking cap matters most.** Capping each turn's thinking at 8,192 tokens instead of 16,384 gained four units, twice: once for T2 and again for U_8k on the newer harness. Halving it again to 4,096 traded units without a net gain." / "**Planning guidance helped.** Adding short planning guidance to the system prompt gained three units at the 16,384-token cap." / "**More guidance hurt.** Adding an extra procedure pack on top lost those three units again." / "**A forced action turn did not beat the nudge.** At the same cap, forcing the model to act after long thinking turns finished two units behind T2, within noise. T2 remains the recommended setup." Closing line: "Single seed per run; a difference of one unit is noise. We name what each arm changed, not what the guidance says: the suite is a live benchmark." | §2.1 item 2; C5, E4, E5 |
-| B7 (amend 11-20 B7) | "What runs next" | as 11-19 B7 (re-verified) | Three items: "DeepSeek-V4.1-Flash (Mia EXL3) ran eight arms. Arm T2 still leads the board and remains the recommended setup. Further harness arms are running; they appear here when they reach the board." / "Tencent's Hy4-flash is staged to run on the same harness after the current arms, as a public-interest measurement. No result yet." / "The RTX 5090 and its Qwen3.8 default still have no v5 result." Keep the paper line | Board JSON; [TODO.md](TODO.md) "Run `H_T2`"; C3, C7 |
-| B9 (amend 11-20 B9) | "Measurement limits" | as 11-19 B9 | 11-20 B9's text, with "All four DeepSeek arms" replaced by "Every DeepSeek arm on the board". Ship that only after step M6 ([§7](#7-acceptance-checklist)) confirms each DeepSeek row's board note says 0 contaminated. Add, after it: "The DeepSeek ladder spans three harness versions. Steps inside one version change one thing; the two steps that cross a version are marked." | Board JSON notes (counts only); §2.1 item 5 |
+| B3 (amend 11-20 B3) | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder | (none; GLM's ladder only) | Heading: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): eight thinking-first arms". Intro: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran on the Spark pair with TensorFold and stock EXL3 weights at 2.9 bits per weight. Each arm covers the entire suite and changes one thing from the arm it builds on. T combined the changes that helped GLM, with thinking on. T_s1 repeated T with a different seed, to measure noise. T2 capped each turn's thinking at 8,192 tokens and added a nudge to act. T3 halved the cap. The next four arms ran on a newer harness version: U replaced the nudge with a forced action turn, at the original 16,384-token cap; UP added short planning guidance; UPA added an extra procedure pack; U_8k ran U at T2's 8,192-token cap. Single seed per run; run-to-run noise is about one unit." Rungs from `deepseekLadder` ([§3.8](#38-code-changes-amends-11-20-38)), in run order, each "arm · passed · fraction of gold", with T2 marked "(recommended setup)" and T_s1 "(seed repeat of T)". The era column or chip per rung (G). Gold at 100% | Board JSON runs `DS-T` … `DS-U8k`; [MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms) |
+| E1 (new) | "What the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder taught us", directly under the ladder | (none) | Four items: "**The thinking cap matters most.** Capping each turn's thinking at 8,192 tokens instead of 16,384 gained four units, twice: once for T2 and again for U_8k on the newer harness. Halving it again to 4,096 traded units without a net gain." / "**Planning guidance helped.** Adding short planning guidance to the system prompt gained three units at the 16,384-token cap." / "**More guidance hurt.** Adding an extra procedure pack on top lost those three units again." / "**A forced action turn did not beat the nudge.** At the same cap, forcing the model to act after long thinking turns finished two units behind T2, within noise. T2 remains the recommended setup." Closing line: "Single seed per run; a difference of one unit is noise. We name what each arm changed, not what the guidance says: the suite is a live benchmark." | §2.1 item 2; C5, E4, E5 |
+| B7 (amend 11-20 B7) | "What runs next" | as 11-19 B7 (re-verified) | Three items: "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran eight arms. Arm T2 still leads the board and remains the recommended setup. Further harness arms are running; they appear here when they reach the board." / "Tencent's Hy4-flash is staged to run on the same harness after the current arms, as a public-interest measurement. No result yet." / "The RTX 5090 and its Qwen3.8 default still have no v5 result." Keep the paper line | Board JSON; [TODO.md](TODO.md) "Run `H_T2`"; C3, C7 |
+| B9 (amend 11-20 B9) | "Measurement limits" | as 11-19 B9 | 11-20 B9's text, with "All four DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms" replaced by "Every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm on the board". Ship that only after step M6 ([§7](#7-acceptance-checklist)) confirms each DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row's board note says 0 contaminated. Add, after it: "The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder spans three harness versions. Steps inside one version change one thing; the two steps that cross a version are marked." | Board JSON notes (counts only); §2.1 item 5 |
 | D1 (amend 11-20 D1) | Run table rows | (GLM rows only) | Add `DS-U`, `DS-UP`, `DS-UPA`, `DS-U8k` after 11-20's four, from the resync. Status column: the label before the first `;`, plus "integrity scan: 0 contaminated" only when the row's note says so | Board JSON |
-| E2 (new) | The "How we evaluate" link | (none) | Under "Measurement limits": "How we evaluate: one change per run, a measured noise margin, and the full DeepSeek ladder →" linking `/research/campaign/` (P1) | P1 |
+| E2 (new) | The "How we evaluate" link | (none) | Under "Measurement limits": "How we evaluate: one change per run, a measured noise margin, and the full DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder →" linking `/research/campaign/` (P1) | P1 |
 
 ### 3.3 `/hardware/` (`src/app/hardware/page.tsx`)
 
@@ -294,7 +294,7 @@ rows landed in #254 (`bfd605eb`), so every row here is ready to ship.
 
 | # | Section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
-| I3 (amend 11-20 I3) | Release record (`investment-case/page.tsx:33`) | "v5 runs for Qwen3.8 and DeepSeek remain open." | "v5 runs for Qwen3.8 remain open. DeepSeek-V4.1-Flash (Mia EXL3) has single-seed rows on the board for each arm of its campaign, including a seed repeat." (No arm count: it changes with every row.) | Board JSON |
+| I3 (amend 11-20 I3) | Release record (`investment-case/page.tsx:33`) | "v5 runs for Qwen3.8 and DeepSeek remain open." | "v5 runs for Qwen3.8 remain open. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has single-seed rows on the board for each arm of its campaign, including a seed repeat." (No arm count: it changes with every row.) | Board JSON |
 | D3 (11-20) | Evidence row "Two DGX Sparks" | as 11-20 D3 | 11-20 D3 unchanged (it says 65/71 and "one seed repeat", both still true) | Board JSON |
 
 ### 3.5 `/research/`, `/research/harness/`, `/research/campaign/`
@@ -302,8 +302,8 @@ rows landed in #254 (`bfd605eb`), so every row here is ready to ship.
 | # | Page, section | Live (exact) | Replacement (ready to paste) | Source |
 |---|---|---|---|---|
 | R1 | `/research/` | as 11-19 R1 | 11-20 R1 unchanged | Board JSON |
-| R2 (amend 11-20 R2) | `/research/harness/` (`harness/page.tsx:31`) | as 11-20 R2 (re-verified) | 11-20 R2's text, with "(arms T, T_s1, T2 and T3)" replaced by "(eight arms across three harness versions)" and "DeepSeek gained from a per-turn thinking cap that GLM never ran" replaced by "DeepSeek gained most from a per-turn thinking cap, a setting GLM never ran; whether the cap transfers to GLM is still open" | Board JSON; [HARNESS_NOTES.md](HARNESS_NOTES.md) (the per-model knob) |
-| R5 (amend 11-20 R5) | `/research/campaign/` (`campaign/page.tsx:27`) | "Next: DeepSeek v4.1 Flash. First verify its per-request thinking switch through the actual serving path." | "**Ran: DeepSeek-V4.1-Flash (Mia EXL3), eight arms.** Arm T2 (a per-turn thinking cap and a nudge to act) scored 65/71, #1 on the v5 board, and is the model's recommended setup. A seed repeat puts run-to-run noise at about one unit. Four arms on a newer harness version taught the rest: the cap matters most, short planning guidance helped, an extra procedure pack hurt, and a forced action turn did not beat the nudge. Further arms are running." Links as 11-20 R5. If P1 ships, this paragraph is replaced by P1's copy | Board JSON; §2.1 item 2 |
+| R2 (amend 11-20 R2) | `/research/harness/` (`harness/page.tsx:31`) | as 11-20 R2 (re-verified) | 11-20 R2's text, with "(arms T, T_s1, T2 and T3)" replaced by "(eight arms across three harness versions)" and "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) gained from a per-turn thinking cap that GLM never ran" replaced by "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) gained most from a per-turn thinking cap, a setting GLM never ran; whether the cap transfers to GLM is still open" | Board JSON; [HARNESS_NOTES.md](HARNESS_NOTES.md) (the per-model knob) |
+| R5 (amend 11-20 R5) | `/research/campaign/` (`campaign/page.tsx:27`) | "Next: DeepSeek v4.1 Flash. First verify its per-request thinking switch through the actual serving path." | "**Ran: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), eight arms.** Arm T2 (a per-turn thinking cap and a nudge to act) scored 65/71, #1 on the v5 board, and is the model's recommended setup. A seed repeat puts run-to-run noise at about one unit. Four arms on a newer harness version taught the rest: the cap matters most, short planning guidance helped, an extra procedure pack hurt, and a forced action turn did not beat the nudge. Further arms are running." Links as 11-20 R5. If P1 ships, this paragraph is replaced by P1's copy | Board JSON; §2.1 item 2 |
 
 ### 3.6 `/llms.txt`
 
@@ -315,7 +315,7 @@ change.
 | Line | 11-20 said | Change to |
 |---|---|---|
 | 190 | `["T_s1", "61/71", "65/71", "91.5%"]` | also `"U_8k"` and its count (`63/71` at `bfd605eb`). Generate the expected values from `results-build.json` in the test, not as literals, so the test can't drift from the board |
-| 465 | the four DeepSeek run rows | also `DS-U`, `DS-UP`, `DS-UPA`, `DS-U8k`, values read from `results-build.json` |
+| 465 | the four DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) run rows | also `DS-U`, `DS-UP`, `DS-UPA`, `DS-U8k`, values read from `results-build.json` |
 | new | — | `/benchmarks/` and `/research/campaign/` contain "The thinking cap matters most" (once E1 ships) |
 | new | — | **Negative, always:** no page and not `llms.txt` contains `UP_8k`, `UPA_8k` or `H_T2` (C7). Lift this test only in the PR that adds their rows |
 | new | — | **Negative, always:** the E4 strings of [§7](#7-acceptance-checklist) step M3 appear nowhere |
@@ -351,13 +351,13 @@ change.
    land, they go in with their own one-change text, and the C7 negative
    test is lifted in the same PR.
 3. **`best` stays the board's rank-1 row, and the copy is pinned to T2.**
-   Tighten 11-20 step 3's assertion from "a DeepSeek row" to
+   Tighten 11-20 step 3's assertion from "a DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row" to
    `if (best.id !== "DS-T2") throw new Error("rank 1 changed: re-read the
    headline copy (WEBSITE_UPDATE_2026-11-21 C6)")`. UP_8k may tie or pass
    T2 (§2.1 items 3 and 4); if a resync changes rank 1, the build stops
    instead of silently putting T2's name on another row's numbers.
 4. **Status and notes:** 11-19 steps 4 and 5 and 11-20 step 4, now for
-   eight DeepSeek rows. Render the status label before the first `;` and
+   eight DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) rows. Render the status label before the first `;` and
    the fixed "integrity scan: 0 contaminated" string only for rows whose
    note contains "0 contaminated".
 5. **`updated`** in `src/lib/project.ts`: the deploy date (or U5).
@@ -375,12 +375,12 @@ proposals"). Only the parts that change are given; everything else in 11-20
 **Where:** unchanged (upgrade `/research/campaign/` in place, retitled).
 
 **Copy, ready to paste** (replaces the 11-20 P1 block from "The
-DeepSeek-V4.1-Flash (Mia EXL3) ladder" down to "How the numbers stay
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder" down to "How the numbers stay
 honest"; the rest of 11-20 P1 stays). The numbers in the table are what
 the resync produces at `bfd605eb`, shown so the agents can check the
 render; the page builds them from `deepseekLadder`, never typed.
 
-> **The DeepSeek-V4.1-Flash (Mia EXL3) ladder** (MEASURED, single seed per
+> **The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder** (MEASURED, single seed per
 > run):
 >
 > | Step | Built on | One change | Thinking cap | Harness | Passed | Of the gold standard |
@@ -470,10 +470,10 @@ arm changes, internal wording: translate it per E4).
 
 ### 4.2 P2. "Local models we've measured" (amend)
 
-One cell changes: DeepSeek's "Best v5 result" becomes "65/71 (94.9% of the
+One cell changes: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s "Best v5 result" becomes "65/71 (94.9% of the
 gold standard), arm T2" (drop "four arms": the arm count changes with every
 row). Tencent Hy4-flash's "Status" becomes "**PLANNED.** Staged to run after
-the current DeepSeek arms; a public-interest measurement, not a default
+the current DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms; a public-interest measurement, not a default
 candidate". GLM-5.3-Flash's row is unchanged, and the Mia GLM recipe on
 TensorFold 1.3.0 stays off the page (C3). 11-20 Q-H and Q-I still gate it.
 
@@ -488,13 +488,13 @@ TensorFold 1.3.0 stays off the page (C3). 11-20 Q-H and Q-I still gate it.
 ### 4.5 Upgrades U1 to U6 (amend)
 
 - **U1. Interactive board:** add two filters, "thinking cap" and "harness
-  version", and make "DeepSeek ladder" a preset view (filtered to the
+  version", and make "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder" a preset view (filtered to the
   model, sorted by run order). The era filter shows plain labels (Rule G).
   Still no unit-level view (Rule E).
 - **U2. Per-language charts:** unchanged: each model at its best (DS-T2,
-  GLM-C). Don't chart the eight DeepSeek arms per language: per-language
+  GLM-C). Don't chart the eight DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms per language: per-language
   differences between arms are one or two units, all inside noise (C5).
-- **U3. Changelog feed:** seed entries added: "2026-11-20/21 DeepSeek arms
+- **U3. Changelog feed:** seed entries added: "2026-11-20/21 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms
   U, UP, UPA and U_8k" (one entry, dated 2026-11-21, when their rows
   landed) and "the thinking cap matters most" as that entry's one
   sentence. No entry for UP_8k, UPA_8k, Hy4-flash or the GLM recipe until
@@ -513,9 +513,9 @@ TensorFold 1.3.0 stays off the page (C3). 11-20 Q-H and Q-I still gate it.
 
 OpenBeast `main` at `bfd605eb` (#254, 2026-11-21): `evals/boards/v5/board.json`
 has fourteen runs: `GLM-L0`, `GLM-A`, `GLM-B`, `GLM-C`, `GLM-E`, `OPUS-REF`,
-and eight DeepSeek rows, `DS-T`, `DS-Ts1`, `DS-T2`, `DS-T3`, `DS-U`, `DS-UP`,
+and eight DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) rows, `DS-T`, `DS-Ts1`, `DS-T2`, `DS-T3`, `DS-U`, `DS-UP`,
 `DS-UPA`, `DS-U8k`. The rank-1 row is still `DS-T2`. When this page was
-started, `main` was `c4d7a8f0` (#253) and had only the first four DeepSeek
+started, `main` was `c4d7a8f0` (#253) and had only the first four DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
 rows; #254 merged about 25 minutes later, and its pass counts matched the
 counts in the brief exactly (59, 62, 59, 63).
 
@@ -533,7 +533,7 @@ Unchanged from 11-20 §5.1 (rank 1 DS-T2 65/71, SCORE 94.9; rank 2 GLM-C
 51/71\*, 76.7; the gold standard 71/71; two "No v5 result yet" rows).
 Regenerated at `bfd605eb` and again at `c619eaee` (#255): identical.
 
-### 5.2 The DeepSeek ladder (generated)
+### 5.2 The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder (generated)
 
 Generated from `v5_board.py --json` at `bfd605eb`. Mean / unit is the
 agent's wall time per unit. Every row: one seed, integrity scan 0
@@ -557,7 +557,7 @@ The era column is the repo's internal label; the site prints "harness 8",
 
 Count · share of the gold standard's count, rounded half up. The site's
 "Passes by language" still leads with DS-T2 and GLM-C (11-19 B5, U2):
-per-language differences between DeepSeek arms are one or two units, inside
+per-language differences between DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms are one or two units, inside
 noise.
 
 | Language | Gold | DS-T | DS-Ts1 | DS-T2 | DS-T3 | DS-U | DS-UP | DS-UPA | DS-U8k | GLM-C |
@@ -589,7 +589,7 @@ with a board row):
 **Not on the board, not for the site** (C7; recorded so the website agents
 don't go looking): UP_8k and UPA_8k (finished 2026-11-21 after this page;
 board rows DS-UP8k and DS-UPA8k via `board/ds-8k-series`), `H_T2` (Hy4-flash,
-staged after the DeepSeek arms), the Mia GLM recipe 1104 on TensorFold
+staged after the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms), the Mia GLM recipe 1104 on TensorFold
 1.3.0 (tested last). When UP_8k and UPA_8k get rows, add them to `ARMS`
 below and to `deepseekLadder` (§3.8), and rerun.
 
@@ -698,8 +698,8 @@ Two lines in "Evaluation" change; everything else stands.
 
 | 11-20 line | Replace with |
 |---|---|
-| "DeepSeek-V4.1-Flash (Mia EXL3) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup. It is #1 on the v5 board. Its four arms: T 61/71, T_s1 (T with a different seed) 61/71, T2 65/71, T3 (half T2's thinking cap) 65/71 with a lower SCORE." | "DeepSeek-V4.1-Flash (Mia EXL3) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup (an 8,192-token per-turn thinking cap and a nudge to act). It is #1 on the v5 board. Its campaign ran eight single-seed arms across three harness versions; the full ladder is on the How we evaluate page." |
-| "Tencent's Hy4-flash is staged for the same harness as a public-interest measurement; no result yet. Further harness arms are running …" | "What the DeepSeek campaign found: the per-turn thinking cap matters most; short planning guidance helped; an extra procedure pack hurt; a forced action turn did not beat the nudge. Tencent's Hy4-flash is staged to run on the same harness next, as a public-interest measurement; no result yet. Further harness arms are running and are published when they reach the board. The paper asking whether a unified harness generalizes across models is in progress." |
+| "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup. It is #1 on the v5 board. Its four arms: T 61/71, T_s1 (T with a different seed) 61/71, T2 65/71, T3 (half T2's thinking cap) 65/71 with a lower SCORE." | "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the Spark pair passed 65/71, SCORE 94.9, with arm T2, its recommended agent setup (an 8,192-token per-turn thinking cap and a nudge to act). It is #1 on the v5 board. Its campaign ran eight single-seed arms across three harness versions; the full ladder is on the How we evaluate page." |
+| "Tencent's Hy4-flash is staged for the same harness as a public-interest measurement; no result yet. Further harness arms are running …" | "What the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) campaign found: the per-turn thinking cap matters most; short planning guidance helped; an extra procedure pack hurt; a forced action turn did not beat the nudge. Tencent's Hy4-flash is staged to run on the same harness next, as a public-interest measurement; no result yet. Further harness arms are running and are published when they reach the board. The paper asking whether a unified harness generalizes across models is in progress." |
 
 Per 11-20 U5, prefer
 generating the first line's numbers from `results-build.json`.
@@ -776,8 +776,8 @@ And the build's rank-1 assertion ([§3.8](#38-code-changes-amends-11-20-38)
 step 3) is present: `grep -n 'DS-T2' src/app/benchmarks/results.ts` in the
 website repo shows the `throw`.
 
-**M6. Integrity counts, row by row.** Before shipping B9's "Every DeepSeek
-arm on the board", each DeepSeek row's note says 0 contaminated:
+**M6. Integrity counts, row by row.** Before shipping B9's "Every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
+arm on the board", each DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row's note says 0 contaminated:
 
 ```sh
 python3 -c "import json,sys; b=json.load(open('/tmp/board.json')); bad=[r['id'] for r in b['runs'] if r['id'].startswith('DS-') and '0 contaminated' not in r.get('note','')]; print(bad or 'ok')"
@@ -849,12 +849,12 @@ below are kept as asked, for the record.
 
 **Carried over (all unanswered as of 2026-11-21):**
 
-- **Q-A.** The licence of Mia's DeepSeek EXL3 pack for a supported Spark
+- **Q-A.** The licence of the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) pack for a supported Spark
   offer (11-19 Q-A).
 - **Q-B.** Name Mia's lab (MiaAI-Lab) on the site, or keep "Mia EXL3" as a
   bare label? (11-19 Q-B)
 - **Q-C.** Per-model ladders or one campaign chart? (11-19 Q-C, 11-20 Q-C.)
-  This page keeps per-model ladders; the P1 chart is DeepSeek's alone.
+  This page keeps per-model ladders; the P1 chart is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s alone.
 - **Q-D.** The GLM-E footnote's history: silent rewording? (Recommendation:
   silent.)
 - **Q-E.** "Experiment arm" in headlines, or on the board only?
@@ -867,7 +867,7 @@ below are kept as asked, for the record.
 - **Q-H.** `/models/` as a new URL, or a section on `/benchmarks/`?
   (Recommendation: the URL.)
 - **Q-I.** Announce Hy4-flash before it runs? It is now scheduled right
-  after the DeepSeek arms, so the gap between "staged" and a result is
+  after the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms, so the gap between "staged" and a result is
   shorter: holding it back until `H_T2` has a row costs little.
 - **Q-J.** The Mia GLM recipe (1104, TensorFold 1.3.0): if it beats today's
   GLM recipe, does GLM-5.3-Flash stay "the alternative" with an upgraded

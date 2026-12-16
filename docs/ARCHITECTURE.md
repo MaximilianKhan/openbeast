@@ -93,7 +93,7 @@ flowchart LR
   plus `INFERENCE_URL` point the whole command center (WebUI, router, gate,
   spawned agents, `/api/slot`) at an OpenAI-compatible server on other boxes —
   live since v1.9.0 as spark-hydra: two DGX Sparks, tensor-parallel, with
-  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash (Mia EXL3) by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (the v5 board's #1: 61/71, and 65/71 with its best agent setup, `AGENT_PROFILE=deepseek-best`); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
+  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (the v5 board's #1: 61/71, and 65/71 with its best agent setup, `AGENT_PROFILE=deepseek-best`); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
   supervises and kills no model server (`INFERENCE_MANAGED=false`);
   everything else in this picture is unchanged. Runbook:
   [`SPARK_HYDRA.md`](SPARK_HYDRA.md); original design notes:
@@ -349,8 +349,8 @@ flowchart TB
 
 | Machine | Runs | Does not run |
 |---|---|---|
-| **spark-1** (`spark-aaaa`, tailnet 100.64.10.1) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek, the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. Since that check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard). opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
-| **spark-2** (`spark-bbbb`, tailnet 100.64.10.6) | Rank 1 (container `dsv41-1017-exl3-tf` for DeepSeek, `glm53-flash-tf` for GLM, started over ssh by spark-1's unit). User unit `opencode-model-link`: an ssh tunnel that makes spark-1's `:8000` appear on spark-2's `127.0.0.1:8000`. opencode v2.3.2. Scratch clones for GNU test suites, with the test venv `~/obvenv` | Any OpenBeast service. Its `~/openbeast` is a reference copy |
+| **spark-1** (`spark-aaaa`, tailnet 100.64.10.1) | Rank 0 and the OpenAI API on `127.0.0.1:8000` (TensorFold, user unit `deepseek-v41-inference` for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default since 2026-11-18, or `spark-hydra-inference` for GLM, the alternative). The command center from `~/openbeast` (user unit `openbeast` → transient scope `openbeast-stack`): Open WebUI `:3000`, tool server `:3001`, dashboard `:3002`, beast-chat `:3003` (and `.run/chat.sock`), beast-artifact `:3004`, SearXNG `:8888`, beast-gate `:8090`, the island watcher. `tailscale serve` publishes `:443` → WebUI, `:8443` → gate, `:8444` → `/api/slot`, `:8445` → chat socket, `:8446` → artifact, `:8889` → SearXNG, all tailnet-only. Since that check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard). opencode v2.3.2 against `:8000` | llama.cpp (`INFERENCE_MANAGED=false`: the stack never starts or stops the model) |
+| **spark-2** (`spark-bbbb`, tailnet 100.64.10.6) | Rank 1 (container `dsv41-1017-exl3-tf` for the DeepSeek-V4.1-Flash-1017 packs, `glm53-flash-tf` for GLM, started over ssh by spark-1's unit). User unit `opencode-model-link`: an ssh tunnel that makes spark-1's `:8000` appear on spark-2's `127.0.0.1:8000`. opencode v2.3.2. Scratch clones for GNU test suites, with the test venv `~/obvenv` | Any OpenBeast service. Its `~/openbeast` is a reference copy |
 | **Mac** | Client mode (`~/.openbeast-client`, `openbeast-client`), opencode with the `openbeast-tools` MCP server acting on the Mac's files, `gh` and the GitHub credentials, the eval venv `~/.local/opt/openbeast-eval-venv` | Inference |
 | **beast** (RTX 5090) | Its own full stack with llama.cpp on `:8080`, its own gate. Since the 2026-11-18 check the status dashboard is also mounted by hand on `:8447` ([BEAST_SLOT.md](BEAST_SLOT.md), The status dashboard) | Anything for the Sparks. Offline on the tailnet on 2026-11-18 |
 
@@ -383,7 +383,7 @@ gate). From Open WebUI: `:3000` → `:8000`, with tools through `:3001`.
 server.** `EDGE_MAX_INFLIGHT` (concurrent generations per device key) defaults
 to `INFERENCE_SLOTS` when that is set, else 2 (`default_max_inflight()` in
 `agents/edge.py`). spark-1's conf sets `INFERENCE_SLOTS` to the model's
-streams (8 with DeepSeek since 2026-11-23, 4 with GLM) and leaves the cap
+streams (8 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-23, 4 with GLM) and leaves the cap
 unset, so one device can hold all of the pair's streams. A second
 device has its own cap, so the gate admits it, and its requests queue at
 TensorFold behind the first device's. That is deliberate: a Mac

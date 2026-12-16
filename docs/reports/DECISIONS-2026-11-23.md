@@ -48,7 +48,7 @@ fails was chosen in reply (session record, 2026-11-23 06:42Z).
 
 **Reason and evidence** ([V5_EVAL_HOST_CALIBRATION-2026-11-23.md](V5_EVAL_HOST_CALIBRATION-2026-11-23.md)):
 
-- The method changes only the harness host: DeepSeek T2 (board row `DS-T2`,
+- The method changes only the harness host: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T2 (board row `DS-T2`,
   65/71 from the Mac) rerun from the rig's container, same tree `f38a29c7`,
   same command, same pair, same served model.
 - Results: calibration **60/71**; rerun of the 7 units whose verdict differed
@@ -112,7 +112,7 @@ Hub and re-downloadable; keeping 224 G twice for an abandoned model buys
 nothing.
 
 **Alternatives considered.** *Let it finish* (ETA then 19:00-20:00, holding
-DeepSeek off the Sparks all day) to get a complete but serve-bound row:
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) off the Sparks all day) to get a complete but serve-bound row:
 rejected, the row would be uninterpretable. *One stream at 8.5 tok/s*: still
 too slow for 8K thinking turns. *Keep the GGUF for a later engine*: rejected,
 re-download is cheap.
@@ -175,7 +175,7 @@ the committed render 18:53-18:59 (#300, 19:03).
   `TF_GLM_DENSE_BITS=4` on both rank units, start line "model 84.33 GiB; 4
   streams … 3.66 GiB each at a 524288-token window … of 15.9 GiB left after a
   11.5 GiB reserve", conformance PASS, **44.65 / 67.95 tok/s** at 1 / 4
-  streams. Rolled back to `beast-spark glm`, then DeepSeek.
+  streams. Rolled back to `beast-spark glm`, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 
 **Alternatives considered.** *Switch production GLM to D2* (own launcher, no
 third-party image): rejected while it trails v1.8's 48.4 / 78.4. *Expose the
@@ -277,7 +277,7 @@ detectable effect per contrast added in #302 (19:13); website #39 (19:20).
 *Withhold the row until a same-era pair exists*: rejected; it is a valid row,
 only its attribution is limited, and the page says so.
 
-**Correction.** Earlier in the session Max was told DeepSeek's UP scored
+**Correction.** Earlier in the session Max was told DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP scored
 65/71. Wrong: **DS-UP is 62/71**; the 65s are T2 and UP_8k. The cross-model
 reading on the same harness is 62 vs 56.
 
@@ -476,8 +476,8 @@ the Maya benchmark has released the GPU: `I_T2_s1`, `I_T2_stock`, `I_UP8k`
   `/models/Inkling-2-Mini-NVFP4-MX8.basalt` before launching and logs the
   args. The model name `Inkling 2 Mini (Basalt NVFP4-MX8, stock)` gives the
   rows their own slug, cache keys and state (pinned by a test).
-- *`I_UP8k`* (`UP_8k` at one stream): DeepSeek's other 65/71 setup (forced-act
-  turn, planning lines, done-when-verified, 8,192 cap). On DeepSeek it tied
+- *`I_UP8k`* (`UP_8k` at one stream): DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s other 65/71 setup (forced-act
+  turn, planning lines, done-when-verified, 8,192 cap). On DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) it tied
   T2 on passes (65 vs 65, SCORE 91.4 vs 94.9), so the two setups were not
   separated there; Inkling, ~400 tok/s at one stream, may separate them. It
   crosses the era (harness9 `036638dd` → harness10 `9bcd5aa6`), as DS-UP8k vs
@@ -582,7 +582,7 @@ in its report, [DEEPSEEK_TUNING-2026-11-23.md](DEEPSEEK_TUNING-2026-11-23.md),
 and in no decision log.)*
 
 **Decision.** At the end of the tuning session (19:04-20:05 PST, approved
-by Max), the pair serves DeepSeek-V4.1-Flash with `PARALLEL=8` at the
+by Max), the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) with `PARALLEL=8` at the
 524,288-token window, and spark-1's `openbeast.conf` has
 `INFERENCE_SLOTS=8` (the gate's per-device cap follows it). The verified
 1,048,576-token window and `KV_SHARD=1` stay out of production. The Open

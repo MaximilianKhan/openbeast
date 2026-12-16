@@ -14,7 +14,7 @@
 > Stock families may now serve. Inside one priority group, after every health,
 > capability and capacity filter, an uncensored family goes before a stock one.
 > `family_policy = "uncensored-only"` restores the strict rule. The pair's
-> default, DeepSeek-V4.1-Flash (Mia EXL3), runs **stock** weights and is
+> default, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), runs **stock** weights and is
 > routable under the new default. Max's rationale: "It's uncensored-preferred, as we want to enable researchers, lawyers, and professionals to get the most honest and neutral answers when weighing critical business decisions (some of these models have alignment and post-training that lead to wrong decisions)."
 > The operator page has the details:
 > [BEAST_HYDRA.md "Family policy"](BEAST_HYDRA.md#family-policy).

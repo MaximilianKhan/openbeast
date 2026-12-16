@@ -26,7 +26,7 @@ Five findings carry the study.
    the wall doubled so the turn count stays equal),
    giving it a turn budget scaled to the wall clock and a loop-aware runner
    (+10 on GLM over two arms), and capping each reply at 8,192 tokens instead
-   of 16,384 (+3 to +4 on DeepSeek, three times, one variable). On other
+   of 16,384 (+3 to +4 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), three times, one variable). On other
    models they were measured only inside bundles. They form
    the core of the setup we call T2, under which GLM reads 59 of 71 against 26
    for the configuration the campaign started from.
@@ -34,10 +34,10 @@ Five findings carry the study.
    diagnostics on write, a verify-before-done check, an environment block,
    wall-clock warnings, language packs, a forced-act turn and a planning
    prompt were each measured at least once. One has a clean one-variable gain
-   (planning lines, +3 on DeepSeek at one cap). None lost units reliably
+   (planning lines, +3 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at one cap). None lost units reliably
    except a frozen "algorithmic procedure" pack, which cost 3 units twice.
 3. **Readings of one setup span up to 4 units on the slow platform.**
-   DeepSeek's T2 has read 65, 61, 63 and 62, across a harness version and a
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s T2 has read 65, 61, 63 and 62, across a harness version and a
    system update. Hy4's T2 has read 60 and 55 across a harness version, and
    60 again at four times the wall. The four seed repeats inside one
    harness version differ by 2, 2, 3 and at least 3 units (the Qwen4
@@ -56,7 +56,7 @@ Five findings carry the study.
    settings, and a comparison across them confounds harness and budget.
 5. **More budget raised the count on the two slowly served models that
    can use it, and on one of the four fast ones.** Doubling turns and raising the wall took
-   DeepSeek from 61 to 66 and Hy4 from 55 to 61. DeepSeek's 66 is 5 above its
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) from 61 to 66 and Hy4 from 55 to 61. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s 66 is 5 above its
    same-era base, 3 above that base's seed repeat and 1 above the highest of
    the setup's four base-budget readings, so it is at the edge of its spread
    and not past it. Hy4's is one unit above what more wall alone read, so its size is
@@ -115,7 +115,7 @@ that every unit is solvable. It is not a harness arm.
 
 | Model | Engine | Hardware | Streams | Speed per stream | What binds first |
 |---|---|---|---|---|---|
-| DeepSeek-V4.1-Flash (Mia EXL3, 2.9 bpw) | TensorFold | two DGX Sparks | 4 | about 30 tok/s | the wall |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | TensorFold | two DGX Sparks | 4 | about 30 tok/s | the wall |
 | GLM-5.3-Flash (EXL3, 4 bpw) | TensorFold | two DGX Sparks | 4 | 15 to 26 tok/s on capped turns | the wall, then turns |
 | Hy4-flash (NVFP4) | vLLM | two DGX Sparks | 4 | not re-measured here | turns |
 | Qwen3.8 27B Uncensored MTP (GGUF Q5) | llama.cpp | one RTX 5090 | 1 | about 140 tok/s | both |
@@ -195,8 +195,8 @@ Same-setup repeats on the board:
 
 | Setup | Readings | Range | Kind of repeat |
 |---|---|---|---|
-| DeepSeek T | 61, 61 | 0 (one unit swapped each way) | seed, across harness 8 to harness 9 |
-| DeepSeek T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T | 61, 61 | 0 (one unit swapped each way) | seed, across harness 8 to harness 9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
 | Hy4 T2 | 60, 55, 60 | 5 | harness 9, harness 11, more wall that was hardly used |
 | Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | at least 3 | seed, harness 11; the seed row (57) has 6 units lost to `server_error` and counted as fails, so 57 is a lower bound |
 | Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
@@ -214,11 +214,11 @@ Three things follow.
 - **An equal count hides churn.** The two Qwen4 Q5 runs both read 55 with 8
   units changing sides. Unit-level claims ("this change rescued unit X")
   need repeats more than count-level claims do.
-- **The early estimate was too small.** The first seed pair (DeepSeek T, 61
+- **The early estimate was too small.** The first seed pair (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T, 61
   and 61) suggested about one unit of noise. The T2 readings showed four.
   Findings made under the one-unit estimate are re-graded in section 6.
 
-A caveat on the DeepSeek T2 series: the 65 was read before an OS and driver
+A caveat on the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T2 series: the 65 was read before an OS and driver
 update on the Sparks and the three lower readings after it. The harness 9
 code reran at 62, so the harness did not cause the drop. Spread and the
 update cannot be separated with one reading before it.
@@ -282,11 +282,11 @@ an era. That
 is the whole bundle (runner v2, scaled turns, the assists, the cap and the
 nudge), not this change alone.
 
-### 4.3 The per-reply cap: established for DeepSeek, supported elsewhere
+### 4.3 The per-reply cap: established for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), supported elsewhere
 
 This is the one harness setting with repeated one-variable evidence.
 
-| Pair (DeepSeek) | Cap | Passed | Churn |
+| Pair (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) | Cap | Passed | Churn |
 |---|---|---|---|
 | U to U_8k | 16,384 to 8,192 | 59 to 63 | 6 gained, 2 lost |
 | UP to UP_8k | 16,384 to 8,192 | 62 to 65 | 3 gained, 0 lost |
@@ -299,7 +299,7 @@ the strongest replicated effect in the study after thinking.
 
 The mechanism is time. A reply that thinks to a 16,384 cap at 30 tokens a
 second takes about nine minutes of a 60-minute wall and returns nothing.
-Halving the cap halves the cost of each such reply. Four of DeepSeek's six
+Halving the cap halves the cost of each such reply. Four of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s six
 lost units under the 16,384 cap ran out of wall at 11 to 26 turns where the
 8,192 arm had 28 to 49 on the same units (one hit the wall at 53 turns, one
 ran out of turns). At 4,096 the count holds and different units
@@ -312,7 +312,7 @@ from GLM's best setup at 16,384 to T2 at 8,192, with wall hits falling from
 13 of them ending after 10 turns or fewer. GLM at 8,192 (GLM-T2-H11) reads 59
 against 56 for its best 16,384 row, with other things changed. All of this is
 consistent with the cap mattering wherever serving is slow. None of it is a
-one-variable measurement outside DeepSeek.
+one-variable measurement outside DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 
 On Inkling, whose turns take 8 to 9 seconds, a larger cap with more turns
 (I_T3: 16,384 and 180 turns) read 52 against 53. A fast model does not pay
@@ -323,7 +323,7 @@ the time cost that makes the cap matter.
 Two ways to break a run of capped, call-free replies were tried.
 
 **The text nudge** tells the model it was cut off and should act now. In the
-failed units of DeepSeek's T2 run, 22 of 114 nudges (19%) were followed by a
+failed units of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s T2 run, 22 of 114 nudges (19%) were followed by a
 tool call. On Qwen4 the next reply capped again 56 times of 82.
 
 **The forced-act turn** sends the next request with thinking off and asks
@@ -331,8 +331,8 @@ for the tool call. Where the engine honours thinking off, it always works:
 
 | Model, engine | Forced turns that ended in a tool call |
 |---|---|
-| DeepSeek, TensorFold (arm U) | 24 of 24 |
-| DeepSeek, TensorFold (arm T2_fa) | 33 of 33 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), TensorFold (arm U) | 24 of 24 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), TensorFold (arm T2_fa) | 33 of 33 |
 | GLM, TensorFold (arm UP) | 22 of 22 |
 | Inkling, Basalt (arm I_UP8k) | 18 of 68 |
 
@@ -344,7 +344,7 @@ altogether. A forced-act turn must be gated on a probe that shows zero
 reasoning characters for that model on that engine.
 
 The score effect is where the evidence runs out. Isolated on T2 (arm
-`T2_fa`), DeepSeek read 64 against 61 for the same era's nudge run: 3
+`T2_fa`), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) read 64 against 61 for the same era's nudge run: 3
 gained, 0 lost. Against the nudge run's seed repeat (63) it is 3 gained, 2
 lost. The nudge readings span 61 to 65. Bundled (U_8k against T2) it had read
 63 against 65. So: the mechanism is reliable on TensorFold, the count does
@@ -360,20 +360,20 @@ task's limits. Acting sooner on a design that cannot work is not a pass.
 
 Three general lines added to the prompt (bound the problem first; test a
 doubtful simplification against a brute force; redesign after a large miss
-of the time limit), naming no task. DeepSeek U to UP at 16,384: 59 to 62, 4
+of the time limit), naming no task. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) U to UP at 16,384: 59 to 62, 4
 gained and 1 lost. At 8,192: 63 to 65, 2 gained and 0 lost. Two one-variable
 pairs in the same direction, 6 gained against 1 lost, each inside the margin
 alone. No other model has an isolating pair.
 
 The bundle that contains them (UP) never beat the model's T2-family setup on
-any of three models: DeepSeek 65 against 65, GLM +2 over the 68 units both
+any of three models: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) 65 against 65, GLM +2 over the 68 units both
 rows measured cleanly, Inkling 49 against 49.
 
 ### 4.6 A frozen procedure pack: rejected
 
-A fixed pack of algorithmic procedures appended to the prompt. DeepSeek UP
+A fixed pack of algorithmic procedures appended to the prompt. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) UP
 to UPA: 62 to 59, 0 gained and 3 lost. UP_8k to UPA_8k: 65 to 62, 0 gained
-and 3 lost. It also used the most unit-hours of the ten DeepSeek campaign arms (29.9
+and 3 lost. It also used the most unit-hours of the ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) campaign arms (29.9
 against UP's 26.5). Two pairs, nothing
 gained in either. This is the only addition in the study with a repeated
 loss.
@@ -409,7 +409,7 @@ The host pack (facts probed from the tool host, such as a BSD `sed` or a
 missing `timeout`) targets friction that cost about 95 turns across GLM's
 early arms. Its effect on the count has no isolating arm.
 
-For DeepSeek, packs are not the limit: Go and Zig are near their ceiling in
+For DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), packs are not the limit: Go and Zig are near their ceiling in
 every arm and Python carries the swings.
 
 ### 4.9 The cut-call rule (harness 11): a correctness fix, not a score lever
@@ -426,7 +426,7 @@ model turn.
 | Qwen3.8, llama.cpp | 54 raw | 52 raw | 18 in 14 units | 0 (was 7, 3 never recovered) |
 | Inkling stock, Basalt | 53 | 52 | 0 | not applicable |
 | Inkling SC117, Basalt | 51 | 51 | 0 | not applicable |
-| DeepSeek, TensorFold | 65 | 61 | 0 seen; 9 arrived as text | not applicable |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), TensorFold | 65 | 61 | 0 seen; 9 arrived as text | not applicable |
 | Hy4, vLLM | 60 | 55 | 0 | not applicable |
 
 Where the error occurs the rule removes the infrastructure loss and the
@@ -437,11 +437,11 @@ arguments into valid JSON and runs the truncated call. Three engines, three
 behaviours for the same event: a harness must detect a cut call from the
 finish reason and the reply's shape, not from one engine's error.
 
-### 4.10 Budget: raises DeepSeek's count against its same-era base, is used by Hy4, and converts on one fast model of four
+### 4.10 Budget: raises DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s count against its same-era base, is used by Hy4, and converts on one fast model of four
 
 | Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
 |---|---|---|---|---|
-| DeepSeek (Spark pair) | 61 | 65 (6 gained, 2 lost) | 66 (6 gained, 1 lost) | 1.6 times; 3.9 times |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (Spark pair) | 61 | 65 (6 gained, 2 lost) | 66 (6 gained, 1 lost) | 1.6 times; 3.9 times |
 | Hy4 (Spark pair) | 55 | 60 (7 gained, 2 lost) | 61 (6 gained, 0 lost) | 1.18 times; 2.55 times |
 | GLM (Spark pair) | 59 | 57 (1 gained, 3 lost) | 58 (2 gained, 3 lost) | 2.78 times; 6.09 times |
 | Qwen4 Mix-33G (5090) | 54 raw | not run | 54 raw (5 gained, 5 lost) | 2.1 times |
@@ -449,7 +449,7 @@ finish reason and the reply's shape, not from one engine's error.
 | Inkling SC117 (5090) | 51 raw | not run | 52 raw (1 gained, 0 lost) | 2.2 times |
 | Qwen3.8 (5090) | 52 raw | not run | 58 raw (7 gained, 1 lost) | 2.24 times |
 
-**DeepSeek converts.** 9 of its 10 base fails ended on the wall (the tenth,
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) converts.** 9 of its 10 base fails ended on the wall (the tenth,
 `190_autograd_mlp`, stopped on its own at 3,458 s on turn 57 of 60). With
 four times the wall, 5 of those 9 passed, and 5 of the 6 gains ran past the
 base wall (the sixth, `190_autograd_mlp`, passed inside it: a redraw). The wall alone carries most of the
@@ -498,8 +498,8 @@ counts are raw.
 
 | Row | Net | Units past the base turn limit: ran, passed, converted | Units past the base wall: ran, passed, converted | Base turn-limit fails that passed | Base wall fails that passed |
 |---|---|---|---|---|---|
-| DeepSeek, wall only | +4 | 0 | 14, 9, 5 | none in the base | 5 of 9 |
-| DeepSeek, turns and wall | +5 | 12, 8, 5 | 15, 10, 6 | none in the base | 5 of 9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), wall only | +4 | 0 | 14, 9, 5 | none in the base | 5 of 9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), turns and wall | +5 | 12, 8, 5 | 15, 10, 6 | none in the base | 5 of 9 |
 | Hy4, wall only | +5 | 0 | 3, 2, 2 | 4 of 11 | 1 of 2 |
 | Hy4, turns and wall | +6 | 21, 11, 4 | 7, 3, 3 | 4 of 11 | 2 of 2 |
 | GLM, wall only | −2 | 0 | 16, 5, 1 | none in the base | 1 of 11 |
@@ -516,10 +516,10 @@ fails).
 
 Three readings follow.
 
-- **Strict conversions past the turn limit: 5 for DeepSeek, 4 for Hy4, 1
+- **Strict conversions past the turn limit: 5 for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), 4 for Hy4, 1
   for GLM; 2, 0 and 1 for the three Qwen4 and Inkling builds, 5 for
   Qwen3.8.** Between 11 and 25 units ran past the base turn limit on every
-  model. What differs is what happened there. On DeepSeek and Hy4 5 of 12
+  model. What differs is what happened there. On DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Hy4 5 of 12
   and 4 of 21 such units were conversions, on Qwen3.8 5 of 25; on GLM 1 of
   11 and on the other 5090 builds 2 of 22, 0 of 17 and 1 of 23, so there
   the extra turns went to units that passed anyway or failed anyway.
@@ -546,9 +546,9 @@ net units gained:
 | Row | Extra prompt tokens | Net units | Prompt tokens per net unit | Unit-hours, base to arm |
 |---|---|---|---|---|
 | Hy4, wall only | 6.9M | +5 | 1.4M | 19.8 to 22.8 |
-| DeepSeek, wall only | 18.0M | +4 | 4.5M | 23.9 to 35.2 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), wall only | 18.0M | +4 | 4.5M | 23.9 to 35.2 |
 | Hy4, turns and wall | 58.5M | +6 | 9.7M | 19.8 to 28.4 |
-| DeepSeek, turns and wall | 83.3M | +5 | 16.7M | 23.9 to 40.9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), turns and wall | 83.3M | +5 | 16.7M | 23.9 to 40.9 |
 | Inkling SC117, turns and wall | 88.3M | +1 | 88.3M | 4.7 to 7.0 |
 | Qwen3.8, turns and wall | 89.7M | +6 | 14.9M | 12.0 to 19.7 |
 | GLM, wall only | 36.1M | −2 | no gain | 29.4 to 44.4 |
@@ -557,10 +557,10 @@ net units gained:
 | Qwen4 SC117 Q5, turns and wall | 63.9M | 0 | no gain | 7.6 to 13.0 |
 
 Wall is the cheap budget and turns are the expensive one, by a factor of
-about 3.7 on DeepSeek and about 7 on Hy4, per net unit. The reason is mechanical: every extra turn
+about 3.7 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and about 7 on Hy4, per net unit. The reason is mechanical: every extra turn
 resends the conversation, so prompt tokens grow roughly with the square of
 the turn count, while a longer wall at the same turns only lets slow turns finish.
-Against base runs of 0.40M (DeepSeek) and 0.53M (Hy4) prompt tokens a unit,
+Against base runs of 0.40M (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) and 0.53M (Hy4) prompt tokens a unit,
 a unit bought with turns cost the tokens of 42 and 18 whole base units. Hy4's wall-only
 figure is flattered by the redraw inside it (section 4.10 above): the
 honest reading is that its wall was nearly free and bought little.
@@ -623,7 +623,7 @@ every row below. Of the other nineteen, the table shows the eight on which
 the rows differ most: the count of variants passed, base run then larger-budget rows (W = four times the wall, X = twice
 the turns as well; 5090 counts raw):
 
-| Base task (variants) | DeepSeek base, W, X | Hy4 base, W, X | GLM base, W, X | Qwen4 Mix base, X | Qwen4 Q5 base, X | Inkling SC117 base, X | Qwen3.8 base, X |
+| Base task (variants) | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) base, W, X | Hy4 base, W, X | GLM base, W, X | Qwen4 Mix base, X | Qwen4 Q5 base, X | Inkling SC117 base, X | Qwen3.8 base, X |
 |---|---|---|---|---|---|---|---|
 | 163_bigint_divmod (6) | 6, 4, 5 | 2, 6, 4 | 5, 5, 5 | 3, 2 | 6, 4 | 1, 1 | 3, 4 |
 | 168_linearizability_kv (6) | 0, 2, 3 | 0, 3, 2 | 1, 0, 1 | 2, 1 | 0, 0 | 0, 0 | 0, 0 |
@@ -636,22 +636,22 @@ the turns as well; 5090 counts raw):
 
 - **Budget lands on four base tasks.** Linearizability checking (168), the
   Heston pricer (183), the autograd MLP (190) and the Pike regex VM (192)
-  account for 11 of DeepSeek's 12 gained units across its two budget rows
+  account for 11 of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s 12 gained units across its two budget rows
   and 3 of Hy4's 6 with twice the turns. Qwen3.8's gains land elsewhere as
   well as here: two big-integer units, two biquad units (167), 173, 176 and
   183; none on 168. They are the long-build tasks of
   the suite: each needs a design, an implementation of a few hundred lines
   and a debugging loop against hidden cases.
-- **Two of them separate the models.** 190 and 192 pass for DeepSeek at
+- **Two of them separate the models.** 190 and 192 pass for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at
   either larger budget and for no other model in these rows. Budget there
   is necessary and not sufficient.
 - **Big-integer division (163) is the spread, not the budget.** Its count
-  rises and falls with no relation to the budget: both ways on DeepSeek
+  rises and falls with no relation to the budget: both ways on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
   (6, 4, 5) and Hy4 (2, 6, 4), down on Qwen4 Q5 (6, 4) and Qwen4 Mix (3, 2),
   level on GLM (one unit swapped each way, then level again) and on Inkling, up on Qwen3.8 (3, 4). Most of the churn between
   two runs of one setup in section 3.3 is this base task and 168. A suite
   revision that wants a tighter spread should look at these two first.
-- **One base task (173) passes twice in 17 rows** (DeepSeek with four times
+- **One base task (173) passes twice in 17 rows** (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) with four times
   the wall, Qwen3.8 with twice the turns and wall). It is at the edge of what
   any of these models does on this harness.
 
@@ -659,7 +659,7 @@ the turns as well; 5090 counts raw):
 
 Two audits read every failed transcript of one run each.
 
-| | DeepSeek, Spark pair (10 fails) | Qwen4 Mix-33G, 5090 (17 fails) |
+| | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), Spark pair (10 fails) | Qwen4 Mix-33G, 5090 (17 fails) |
 |---|---|---|
 | Limit that ended the unit | the wall, 9 of 10; none reached the turn limit | the turn limit, 14 of 17; none reached the wall |
 | Primary cause: model | 4 | 13 |
@@ -718,7 +718,7 @@ single-arm surprises than any model did.
 |---|---|---|
 | Thinking is the largest lever | supported, far outside the margin | +15 on GLM, one run, thinking and a doubled wall together; every later model runs with it |
 | A wall-scaled turn budget and loop guards help | supported | +5 and +5 on GLM, thinking off, single runs |
-| An 8,192 reply cap helps a slowly served model | established for DeepSeek; supported for Hy4 and GLM | three one-variable pairs; bundles elsewhere |
+| An 8,192 reply cap helps a slowly served model | established for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); supported for Hy4 and GLM | three one-variable pairs; bundles elsewhere |
 | A 4,096 cap is no gain over 8,192 | supported | one pair, 3 in and 3 out |
 | The forced-act turn reliably produces a call where thinking off is honoured | established | 79 of 79 on TensorFold |
 | The forced-act turn fails where thinking off is not honoured | established | 18 of 68 on Basalt |
@@ -729,7 +729,7 @@ single-arm surprises than any model did.
 | A Zig pack helps Zig | supported | 0 to 3 of 6 thinking off; transcript evidence thinking on |
 | Packs for other languages help | not supported | no non-Zig knowledge failure under thinking |
 | The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs: 0, 0 and −2 raw |
-| More wall converts for DeepSeek | supported, at the margin against one base reading | +4 (wall only, equal to the 4-unit margin) and +5 (turns and wall) against a base of 61; the base's seed repeat is 63 and the setup's highest base-budget reading is 65 |
+| More wall converts for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | supported, at the margin against one base reading | +4 (wall only, equal to the 4-unit margin) and +5 (turns and wall) against a base of 61; the base's seed repeat is 63 and the setup's highest base-budget reading is 65 |
 | More turns convert for Hy4 | not separated | +6 against a base of 55, but +1 against the wall-only row at 60; 4 gains used the extra turns |
 | More budget converts for fast models | not supported in general; supported once, for Qwen3.8 | four 5090 pairs, +0, +0, +1 and +6 raw; Qwen3.8's is the one whose base run was wall-bound, one run, turns and wall raised together |
 | More turns convert for GLM | not supported | 58 against 59 at twice the turns and eight times the wall, 57 at four times the wall alone; 0 of the 7 turn-limit fails of the wall-only row passed |
@@ -763,10 +763,10 @@ a correctness property.
 | Setting | Slowly served, large (Spark-pair class) | Fast, single card (5090 class) |
 |---|---|---|
 | Per-reply cap | 8,192. A capped reply costs minutes; halve the cost. Do not go to 16,384 | 8,192 as measured. A larger cap cost nothing on Inkling and bought nothing |
-| Turns per second of wall | the default (one turn per 15 s) binds late on DeepSeek, where the wall binds first, and binds first on Hy4. Twice the turns converted 5 units on DeepSeek and 4 on Hy4 past the base limit, at about 3.7 and 7 times the prompt-token cost per net unit of wall alone; on GLM 1, with no net gain | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not been measured; twice the turns and wall converted 5 units on Qwen3.8 and 0 to 2 on the other three builds (section 4.10) |
-| Wall | the binding limit for DeepSeek: four times the wall is +4. For GLM it only uncovers the turn limit | not reached by Inkling at T2; reached by Qwen3.8 on 9 and 10 units and by the Qwen4 Q8 build on 7 |
+| Turns per second of wall | the default (one turn per 15 s) binds late on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), where the wall binds first, and binds first on Hy4. Twice the turns converted 5 units on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and 4 on Hy4 past the base limit, at about 3.7 and 7 times the prompt-token cost per net unit of wall alone; on GLM 1, with no net gain | the default binds first. Inkling's turns take 8 to 9 s. Raising turns alone has not been measured; twice the turns and wall converted 5 units on Qwen3.8 and 0 to 2 on the other three builds (section 4.10) |
+| Wall | the binding limit for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): four times the wall is +4. For GLM it only uncovers the turn limit | not reached by Inkling at T2; reached by Qwen3.8 on 9 and 10 units and by the Qwen4 Q8 build on 7 |
 | Breaking a stall | forced-act turn where a probe shows thinking off is honoured (TensorFold). Otherwise the nudge | the nudge. On Basalt a forced turn costs more than it saves. A small explicit thinking budget on the forced turn is the untested alternative |
-| Where the next gain is | the stall (79% of failed units' wall on DeepSeek) and early design commitment | loop detection on results, a running turn count, and protecting a working file in the last turns |
+| Where the next gain is | the stall (79% of failed units' wall on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) and early design commitment | loop detection on results, a running turn count, and protecting a working file in the last turns |
 
 ### 7.3 What "tier" means here
 
@@ -776,7 +776,7 @@ served ones. Three statements survive that confound.
 
 - **Speed sets which limit binds.** This is arithmetic, and it holds whatever
   the model's strength.
-- **A stronger model converts budget; a weaker one does not.** DeepSeek's
+- **A stronger model converts budget; a weaker one does not.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
   fails were 4 model-caused of 10 and it converted a larger wall. Qwen4's
   were 13 model-caused of 17 and it converted nothing. Hy4 sits between:
   it used doubled turns on four units, and the two hardest long-build tasks
@@ -870,22 +870,22 @@ before. A dash means the run recorded no usable figure.
 | GLM-C | GLM-5.3-Flash | 51/71 | 54 | 76.7 | 75.4 | 80.5 | 14,274,788 | 1,056,366 | 1740.3 | arm |
 | OPUS-REF | Claude Opus 5.5 | 71/71 | 71 | 100.0 | 100.0 | 100.0 | 0 | 0 | 220.2 | reference |
 | GLM-E | GLM-5.3-Flash | 50/71 | 50 | 74.7 | 72.3 | 81.7 | 16,568,150 | 1,226,455 | 1712.7 | arm |
-| DS-T | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 16,187,228 | 1,232,335 | 1350.6 | arm |
-| DS-T2 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 94.9 | 96.9 | 88.9 | 28,140,397 | 2,636,448 | 1243.3 | arm |
-| DS-T2-H9R | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 89.7 | 90.8 | 86.7 | 27,014,021 | 2,449,093 | 1272.1 | repeat of DS-T2 |
-| DS-T2-H11 | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 28,399,916 | 2,637,274 | 1210.5 | arm |
-| DS-T2-H11-S1 | DeepSeek-V4.1-Flash (Mia EXL3) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 34,936,464 | 2,679,396 | 1334.9 | repeat of DS-T2-H11 |
-| DS-T2-H11-X2 | DeepSeek-V4.1-Flash (Mia EXL3) | 66/71 | 66 | 95.5 | 96.9 | 91.1 | 111,737,853 | 4,985,456 | 2073.7 | budget reading of DS-T2-H11 |
-| DS-T2-H11-W8 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 96.7 | 100.0 | 86.7 | 46,422,871 | 3,804,011 | 1783.5 | budget reading of DS-T2-H11 |
-| DS-T2-FA-H11 | DeepSeek-V4.1-Flash (Mia EXL3) | 64/71 | 64 | 95.4 | 93.8 | 100.0 | 29,294,011 | 2,493,762 | 1255.6 | arm |
-| DS-Ts1 | DeepSeek-V4.1-Flash (Mia EXL3) | 61/71 | 61 | 85.7 | 84.6 | 88.9 | 18,833,187 | 2,868,308 | 1351.3 | repeat of DS-T |
-| DS-T3 | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 91.5 | 90.8 | 93.9 | 38,279,928 | 2,260,595 | 1092.3 | arm |
-| DS-U | DeepSeek-V4.1-Flash (Mia EXL3) | 59/71 | 59 | 85.5 | 81.5 | 97.4 | 23,588,215 | 2,792,411 | 1325.1 | arm |
-| DS-UP | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 24,624,938 | 2,878,231 | 1341.7 | arm |
-| DS-UPA | DeepSeek-V4.1-Flash (Mia EXL3) | 59/71 | 59 | 83.8 | 78.5 | 100.0 | 28,279,120 | 3,264,679 | 1514.0 | arm |
-| DS-U8k | DeepSeek-V4.1-Flash (Mia EXL3) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 30,429,276 | 2,519,544 | 1202.2 | arm |
-| DS-UP8k | DeepSeek-V4.1-Flash (Mia EXL3) | 65/71 | 65 | 91.4 | 90.8 | 93.3 | 26,876,212 | 2,456,141 | 1159.2 | arm |
-| DS-UPA8k | DeepSeek-V4.1-Flash (Mia EXL3) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 27,402,927 | 2,520,048 | 1206.5 | arm |
+| DS-T | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 16,187,228 | 1,232,335 | 1350.6 | arm |
+| DS-T2 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65/71 | 65 | 94.9 | 96.9 | 88.9 | 28,140,397 | 2,636,448 | 1243.3 | arm |
+| DS-T2-H9R | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 62/71 | 62 | 89.7 | 90.8 | 86.7 | 27,014,021 | 2,449,093 | 1272.1 | repeat of DS-T2 |
+| DS-T2-H11 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 61/71 | 61 | 88.5 | 84.6 | 100.0 | 28,399,916 | 2,637,274 | 1210.5 | arm |
+| DS-T2-H11-S1 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 34,936,464 | 2,679,396 | 1334.9 | repeat of DS-T2-H11 |
+| DS-T2-H11-X2 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 66/71 | 66 | 95.5 | 96.9 | 91.1 | 111,737,853 | 4,985,456 | 2073.7 | budget reading of DS-T2-H11 |
+| DS-T2-H11-W8 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65/71 | 65 | 96.7 | 100.0 | 86.7 | 46,422,871 | 3,804,011 | 1783.5 | budget reading of DS-T2-H11 |
+| DS-T2-FA-H11 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 64/71 | 64 | 95.4 | 93.8 | 100.0 | 29,294,011 | 2,493,762 | 1255.6 | arm |
+| DS-Ts1 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 61/71 | 61 | 85.7 | 84.6 | 88.9 | 18,833,187 | 2,868,308 | 1351.3 | repeat of DS-T |
+| DS-T3 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65/71 | 65 | 91.5 | 90.8 | 93.9 | 38,279,928 | 2,260,595 | 1092.3 | arm |
+| DS-U | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 59/71 | 59 | 85.5 | 81.5 | 97.4 | 23,588,215 | 2,792,411 | 1325.1 | arm |
+| DS-UP | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 24,624,938 | 2,878,231 | 1341.7 | arm |
+| DS-UPA | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 59/71 | 59 | 83.8 | 78.5 | 100.0 | 28,279,120 | 3,264,679 | 1514.0 | arm |
+| DS-U8k | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 63/71 | 63 | 88.5 | 87.7 | 91.1 | 30,429,276 | 2,519,544 | 1202.2 | arm |
+| DS-UP8k | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65/71 | 65 | 91.4 | 90.8 | 93.3 | 26,876,212 | 2,456,141 | 1159.2 | arm |
+| DS-UPA8k | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 27,402,927 | 2,520,048 | 1206.5 | arm |
 | HY4-T2 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.4 | 81.5 | 89.0 | 47,921,687 | 1,605,430 | 1194.8 | arm |
 | HY4-T2-H11 | Hy4-flash (NVFP4) | 55/71 | 55 | 82.8 | 81.5 | 86.7 | 37,819,775 | 1,387,436 | 1006.1 | arm |
 | HY4-T2-W8 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.2 | 81.5 | 88.0 | 44,681,354 | 1,589,255 | 1156.9 | budget reading of HY4-T2-H11 |

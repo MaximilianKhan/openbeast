@@ -189,7 +189,7 @@ python3 ~/openbeast/agents/island.py status          # "ISLAND MODE since ... â€
 
 **When power fails too.** The Sparks have no documented UPS. After power
 returns, both boot, the enabled inference unit starts both ranks
-(`deepseek-v41-inference` for DeepSeek-V4.1-Flash (Mia EXL3), the default
+(`deepseek-v41-inference` for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default
 since 2026-11-18; `spark-hydra-inference` while GLM-5.3-Flash is selected with
 `beastglm`; lingering user manager; `beaststatus` shows which), and
 `openbeast` starts the command center. If the

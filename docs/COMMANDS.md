@@ -207,15 +207,14 @@ Never print secrets. To show configuration, filter:
 
 ## 3. spark-1: start, stop, switch (CHANGES STATE)
 
-The pair serves exactly two models, one at a time: **DeepSeek-V4.1-Flash
-(Mia EXL3)** (unit `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`,
+The pair serves exactly two models, one at a time: **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (unit `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`,
 524,288-token window, eight streams (four until the 2026-11-23 tuning
 session), thinking on, **the default since
 2026-11-18**, Max's decision after testing; the v5 board's #1: 61/71, and
 65/71 with `AGENT_PROFILE=deepseek-best`, §5) and **GLM-5.3-Flash** (unit
 `spark-hydra-inference`, model id `GLM-5.3-Flash-EXL3`, 1,048,576-token
 window, the staged alternative). `beastup` with nothing selected picks
-DeepSeek. "Selected"
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). "Selected"
 means the enabled unit. Finish or warn about in-flight requests first:
 a switch or restart drops every generation in progress.
 
@@ -326,8 +325,7 @@ cd ~/openbeast-recipes/deepseek-prep
 ./spark-deepseek-pack.sh use stock                                  # CHANGES STATE: back to Mia EAQ v1 @ 45ee5d0f
 ```
 
-`beastds` re-selects its configured pack every time (DeepSeek-V4.1-Flash
-(Mia EXL3) by default). To keep a pack you adopted with `use` across a GLM round trip, name
+`beastds` re-selects its configured pack every time (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default). To keep a pack you adopted with `use` across a GLM round trip, name
 it in `~/.config/openbeast/beast-spark.env` (parsed, never sourced):
 
 ```bash
@@ -391,7 +389,7 @@ sudo ~/openbeast/scripts/den/setup-isolated.sh                                  
 ~/openbeast/scripts/artifact.sh reindex                 # CHANGES STATE: reconcile the search index with the store (--full rebuilds it)
 ```
 
-**DeepSeek's best agent setup (v5 T2, 65/71) as the daily default**
+**The best agent setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (v5 T2, 65/71) as the daily default**
 ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
 CHANGES STATE; only in a gap between eval arms:
 
@@ -589,11 +587,11 @@ scripts/eval-era.sh                                       # the current era hash
 
 A DeepSeek-V4.1-Flash campaign (`--model-name "DeepSeek-V4.1-Flash"`, or any
 name whose slug starts with it) runs arm **T2 first**: it is that model's
-composite (`recommend.composite_by_model`, 65/71), and `report` builds the
+composite (`recommend.composite_by_model`, 65/71, measured on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)), and `report` builds the
 recommended daily config from it ([MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms)).
 
 `benchmark_all.py` has a MODELS entry for GLM (`glm-5.3-flash`) but **none
-for DeepSeek yet** (2026-11-18), so `--model deepseek-v4.1-flash` fails until
+for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) yet** (2026-11-18), so `--model deepseek-v4.1-flash` fails until
 one is added ([MODEL_CAMPAIGN.md §0](MODEL_CAMPAIGN.md#0-onboard-the-model), step 4); use
 `--model-name` with `--base-url` meanwhile.
 
@@ -708,7 +706,7 @@ Each of these is a state change: say what you are doing before you do it.
 | A service in `healthcheck.sh` is DOWN | `~/openbeast/scripts/healthcheck.sh --restart`; if that fails, `systemctl --user restart openbeast` |
 | WebUI / SearXNG DOWN after a reboot, "docker daemon not ready" | the user manager started before the docker group applied: reboot once; `systemd-run --user --wait --pipe docker info` proves it |
 | A pack swap failed | the script rolls back by itself; read `runtime/runs/packs/` and `journalctl --user -u deepseek-v41-inference`; `./spark-deepseek-pack.sh list` shows what serves |
-| The selected model will not come back at all | switch to the other one: `beastds` (DeepSeek) while GLM is broken, `beastglm` while DeepSeek is; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek is his chosen default |
+| The selected model will not come back at all | switch to the other one: `beastds` (DeepSeek) while GLM is broken, `beastglm` while DeepSeek is; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is his chosen default |
 | The box freezes or ssh hangs | unified memory exhausted (GB10 freezes rather than OOMs): power-cycle; afterwards check the `Unified memory` line and what was added |
 | Tailnet down, LAN up | ssh by LAN IP (`ssh -o HostName=192.0.2.153 spark-1` from the Mac; 192.0.2.153 is a documentation value, the real LAN address is in the private `~/.config/openbeast/DEVICES.md`); reach the gate through an ssh tunnel ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)) |
 | The internet is down | nothing to do: the island watcher islands the stack after 90 s ([BEAST_ISLAND.md](BEAST_ISLAND.md#on-the-spark-pair)); work continues locally |

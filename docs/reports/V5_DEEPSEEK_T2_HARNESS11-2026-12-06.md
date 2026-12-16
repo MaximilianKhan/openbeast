@@ -1,4 +1,4 @@
-# DeepSeek-V4.1-Flash, arm T2 on harness11: 61/71 (2026-12-06)
+# DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), arm T2 on harness11: 61/71 (2026-12-06)
 
 The first harness11 parity row ([TODO.md](../TODO.md), "Parity reruns on
 harness11"). Board row **DS-T2-H11**: 61/71, SCORE 88.5, against **DS-T2**
@@ -11,7 +11,7 @@ same harness host; a different harness era and a different day.
 |---|---|---|
 | Arm | `v5-thinking-first` T2, `--jobs 4 --slots 4` | the same |
 | Harness | harness9, era `036638dd`, tree `f38a29c7` | harness11, era `f6f53e9a`, tree `a89b67b2` |
-| Weights | Mia EXL3 2.9 bpw @ `04c13f12` | the same pack |
+| Weights | Mia EXL3 EAQ v1.1-v2, 2.9 bpw @ `04c13f12` | the same pack |
 | Engine | `tensorfold-dsv41:exl3-tp2-8a98ae503d85` | the same image (spark-1 journal, start of 2026-12-04 10:54 PST, stopped 2026-12-06 20:27) |
 | Pair | before the 2026-12-04 OS window | after it (driver 580.196.07) |
 | Harness host | Mac, Python 3.12.16, openai 3.51.0 | Mac, Python 3.12.16, openai 3.57.0 (the eval venv was rebuilt from the lock) |
@@ -33,7 +33,7 @@ same harness host; a different harness era and a different day.
 Four units passed on DS-T2 and failed here; none went the other way
 (exact McNemar on 0 against 4: p = 0.125).
 
-| Unit | DS-T2 | DS-T2-H11 | Passed in the nine other DeepSeek board runs |
+| Unit | DS-T2 | DS-T2-H11 | Passed in the nine other DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) board runs |
 |---|---|---|---|
 | 168_linearizability_kv_e (Rust) | pass, at the wall | fail, at the wall: 13 of 16 turns ended on the thinking cap; the first file was written at minute 59; the program exits 101 on the hidden histories | 4 of 9 |
 | 173_taskgroup_cancel | pass, at the wall | fail, at the wall: still debugging; one hidden scenario mismatched | 0 of 9 |
@@ -60,14 +60,14 @@ is, not a same-setup repeat.)
 - **The four units are wall-bound or marginal.** Three hit the 3,600 s wall
   in both runs; a wall stop validates whatever is on disk at that second.
   Two of the four have no other pass on the board.
-- **61 is inside DeepSeek's known spread.** DS-T and its seed repeat DS-Ts1
+- **61 is inside DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s known spread.** DS-T and its seed repeat DS-Ts1
   are both 61. One run of T2 on each harness cannot separate 61 from 65.
 - **Not ruled out:** the pair's OS and driver update of 2026-12-04, and the
   openai client (3.51.0 to 3.57.0). Throughput (tokens, mean unit time, API
   errors) is the same in the two runs, which is evidence against a serving
   regression, not proof.
 - **What it led to:** the unit wall is not normalized for serving speed.
-  Every DeepSeek fail on the board ends on the wall; the 5090 rows fail on
+  Every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) fail on the board ends on the wall; the 5090 rows fail on
   the turn limit instead ([MODEL_CAMPAIGN.md §7b](../MODEL_CAMPAIGN.md#7b-speed-and-the-wall-two-readings)).
   Arms `T2_w8` (four times the wall) and a `--seed 1` repeat of T2 on
   harness11 are queued to resolve it.
@@ -150,7 +150,7 @@ of DS-T2-H11 (`budget_of`): scored, never ranked.
 - **Where it fails now.** 3 of the 5 fails ended at the doubled turn limit (the three
   linearizability units), 2 stopped on their own (`163_bigint_divmod_a`, `173_taskgroup_cancel`).
   No unit reached the 28,800 s wall: the longest ran 15,951 s. At this budget the turn limit binds
-  on DeepSeek, as it does on the 5090 models.
+  on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), as it does on the 5090 models.
 - **Cost.** 3.9 times the prompt tokens (111.7M against 28.4M) and 40.9 unit-hours of agent time
   against 23.9, for 5 more units. The arm took 15 h 43 min at four streams.
 - **What it does not separate.** Turns and wall were raised together. `T2_w8` (four times the wall,
@@ -287,7 +287,7 @@ from 2026-12-10 23:54 PST.
   wall and 6 of them passed (DS-T2-H11: 11, 2 passed). One unit ended at its turn limit, a pass.
 - **Why SCORE moves more than passes.** SCORE is 95.4 against DS-T2's 94.9, with one pass fewer
   (64 against 65). SCORE weighs base tasks and languages, not units, so the two orders can differ.
-- **Ranking.** The board ranks by SCORE, so DS-T2-FA-H11 is DeepSeek's ranked row from 2026-12-11
+- **Ranking.** The board ranks by SCORE, so DS-T2-FA-H11 is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s ranked row from 2026-12-11
   (Max: "Rank it now"). DS-T2 stays the pair's shipped default setup (`AGENT_PROFILE=deepseek-best`);
   adopting the forced-act turn there is a separate decision, and a seed repeat of `T2_fa` is still
   the run that would show whether its 3 units are more than spread.

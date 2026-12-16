@@ -51,7 +51,10 @@ evals/boards/v5/weights.json (repo + revision, format, bpw, variant, stock or
 abliterated, engine, drafter, KV cache, hosts and the evidence). A board row is
 a model AND its exact weights: the best configuration is chosen per (model,
 weights), so a second quantization of a model (another bpw, another pack) is
-its own row and never replaces or merges with the first.
+its own row and never replaces or merges with the first. An entry's optional
+"display" is the name the tables print for its rows (the exact variant and bpw,
+e.g. "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)"): a label only,
+so the board's keys ("model", "weights_id") and every grouping stay as they are.
 
 SEED REPLICATES. A run that repeats another run's configuration under a new
 seed (a noise draw: DS-Ts1, INK-T2-S1) names that run with "replicate_of".
@@ -247,6 +250,14 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
         if key in labels:
             bad.append(f"weights {wid} and {labels[key]}: one model, one label: two variants need two labels")
         labels[key] = wid
+    shown: dict = {}
+    for wid, w in weights.items():
+        if "display" not in w:
+            continue
+        if not (isinstance(w["display"], str) and w["display"].strip()):
+            bad.append(f"weights {wid}: display must be a non-empty name")
+        elif shown.setdefault(w["display"], w.get("model")) != w.get("model"):
+            bad.append(f"weights {wid}: display {w['display']!r} already names another model")
     for r in board.get("runs", []):
         wid = r.get("weights_id")
         if not wid:
@@ -697,6 +708,15 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
     return out
 
 
+def display_name(run: dict, weights: dict) -> str:
+    """The model name the tables print: the weights entry's optional "display"
+    (a label only: it names the exact variant and bpw where the model key does
+    not, e.g. "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)"),
+    else the run's model. Grouping, the best row and every check still key on
+    "model" and "weights_id"."""
+    return (weights.get(run.get("weights_id")) or {}).get("display") or run["model"]
+
+
 def best_per_model(results: list[dict]) -> list[dict]:
     """Each (model, weights)'s best configuration (SCORE, then passes, then the
     earlier date), ranked; reference runs last and unranked. Two quantizations
@@ -743,6 +763,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         s["weights_id"] = r["weights_id"]
         s["weights"] = {**weights[r["weights_id"]], "id": r["weights_id"],
                         "hub_url": hub_url(weights[r["weights_id"]])}
+        s["display"] = display_name(r, weights)
         runs.append(s)
     used = {r["weights_id"] for r in runs}
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
@@ -821,7 +842,7 @@ def _footnotes(rows: list[dict]) -> tuple[dict, list[str]]:
                         + "; ".join(sorted(set(r["excluded"].values()))))
         for u, note in sorted(r["validator_notes"].items()):
             bits.append(f"{u} is {note}; not adjusted")
-        lines.append(f"{mark} {r['model']}, {r['id']}: " + ". ".join(bits) + ".")
+        lines.append(f"{mark} {r['display']}, {r['id']}: " + ". ".join(bits) + ".")
     return marks, lines
 
 
@@ -842,12 +863,12 @@ def render_board(b: dict, prefix: str = "") -> str:
     for r in b["best"]:
         m = marks.get(r["id"], "")
         if r["reference"]:
-            num, model = "ref", f"*{r['model']}* (reference)"
+            num, model = "ref", f"*{r['display']}* (reference)"
             passed = f"*{r['passed']}/{r['units']}*{m}"
             score = f"*{r['score']:.1f}*"
         else:
             rank += 1
-            num, model = str(rank), f"**{r['model']}**"
+            num, model = str(rank), f"**{r['display']}**"
             passed, score = f"**{r['passed']}/{r['units']}**{m}", f"**{r['score']:.1f}**"
         lines.append(f"| {num} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | {passed} | {score} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {r['date']} | "
@@ -873,7 +894,7 @@ def render_runs(b: dict, prefix: str = "") -> str:
         status = _status(r) + (f"; {r['note']}" if r.get("note") else "")
         if r["reference"]:
             status += f"; {r['passed_strict_wall']}/{r['units']} at the 1× wall"
-        lines.append(f"| {r['model']} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {run} | {r['config']} | {r['passed']}/{r['units']}{m} | "
+        lines.append(f"| {r['display']} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {run} | {r['config']} | {r['passed']}/{r['units']}{m} | "
                      f"{r['score']:.1f} | {r['solve']:.1f} | {r['lang']:.1f} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {r['date']} | "
                      f"{files} | {status} |")
@@ -934,7 +955,7 @@ def render_weights(b: dict, prefix: str = "") -> str:
                  ("Hosts", w["hosts"]),
                  ("Board runs", ", ".join(w["runs"])),
                  ("Evidence", w["evidence"])]
-        lines += ["", f"**{w['model']} · {w['label']}** (`{wid}`)", "", "| | |", "|---|---|"]
+        lines += ["", f"**{w.get('display') or w['model']} · {w['label']}** (`{wid}`)", "", "| | |", "|---|---|"]
         lines += [f"| {k} | {v} |" for k, v in rows]
     return "\n".join(lines)
 
@@ -978,10 +999,10 @@ def render_tokens(b: dict, prefix: str = "") -> str:
         t = r["tokens"]
         run = r["id"] + (f" ({r['campaign_arm']})" if r["campaign_arm"] else "")
         if not t["units_with_data"]:
-            lines.append(f"| {r['model']} | {run} | — | — | — | 0/{r['units']} | — | "
+            lines.append(f"| {r['display']} | {run} | — | — | — | 0/{r['units']} | — | "
                          f"{r['passed']}/{r['units']} | — | {t['missing']} | 0 |")
             continue
-        lines.append(f"| {r['model']} | {run} | {_n(t['prompt'])} | {_n(t['completion'])} | "
+        lines.append(f"| {r['display']} | {run} | {_n(t['prompt'])} | {_n(t['completion'])} | "
                      f"{_n(t['total'])} | {t['units_with_data']}/{r['units']} | {_n(t['per_unit'])} | "
                      f"{r['passed']}/{r['units']} | {_n(t['per_pass'])} | {t['missing']} | {t['partial']} |")
     return "\n".join(lines + ["", TOKENS_NOTE])
@@ -995,10 +1016,10 @@ def render_defaults(b: dict, prefix: str = "") -> str:
              "|---|---|---|---|---:|---:|---|---|---|---|"]
     for d in b.get("defaults", []):
         r = runs[d["run"]]
-        prev = "; ".join(f"{runs[p['run']]['model']} (`{p['run']}`, `AGENT_PROFILE={p['agent_profile']}`), "
+        prev = "; ".join(f"{runs[p['run']]['display']} (`{p['run']}`, `AGENT_PROFILE={p['agent_profile']}`), "
                          f"{p['from']} to {p['until']}" + (f", now the {p['role']}" if p.get("role") else "")
                          for p in d.get("previous", [])) or "—"
-        lines.append(f"| {d['label']} | **{r['model']}** | {_weights_cell(r, prefix)} | `{r['id']}` | "
+        lines.append(f"| {d['label']} | **{r['display']}** | {_weights_cell(r, prefix)} | `{r['id']}` | "
                      f"{r['passed']}/{r['units']} | {r['score']:.1f} | `AGENT_PROFILE={d['agent_profile']}` | "
                      f"{d['since']} | [record]({prefix}{d['decision']}) | {prev} |")
     return "\n".join(lines)

@@ -1,6 +1,6 @@
-# v5 campaign report: DeepSeek-V4.1-Flash (Mia EXL3) on the DGX Spark pair (2026-11-20)
+# v5 campaign report: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the DGX Spark pair (2026-11-20)
 
-> **Final (2026-11-21): the series is complete.** All ten DeepSeek arms,
+> **Final (2026-11-21): the series is complete.** All ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms,
 > T, T_s1, T2, T3, U, UP, UPA, U_8k, UP_8k and UPA_8k, are finished,
 > scanned for integrity and on the board. T2 stays #1 and the default.
 > What followed the series (Hy4-flash's H_T2, reported in
@@ -33,7 +33,7 @@ An arm not yet on the board can be read from its result file with
 
 ## 1. Executive summary
 
-- **DeepSeek-V4.1-Flash (Mia EXL3) is the strongest local model measured on
+- **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the strongest local model measured on
   v5: 65/71 (SCORE 94.9) under arm T2.** T2 is the composite harness with an
   8,192-token per-turn thinking cap and an act nudge. It is the v5 board's
   #1 and the model's default setup, `AGENT_PROFILE=deepseek-best`
@@ -91,14 +91,14 @@ An arm not yet on the board can be read from its result file with
   168_linearizability_kv_f, 192_pike_regex) were never passed. The 168
   investigation found a design-choice failure, not a knowledge gap, and its
   remedies are general (§6.4).
-- **Integrity: every DeepSeek run was scanned, 0 contaminated after
+- **Integrity: every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) run was scanned, 0 contaminated after
   review.** The sandbox was hardened in review 1118, and every leak found
   since has been fixed and its material sealed under `evals/audit/` (§3.5).
 - **Hy4-flash** was served as NVFP4 on vLLM across both Sparks, and arm
   H_T2 (T2 exactly) ran after this series (60/71, board row HY4-T2;
   [V5_HY4_FLASH-2026-11-22.md](V5_HY4_FLASH-2026-11-22.md)). The EXL3 pack we downloaded cannot span two
   Sparks and is kept on purpose. **Native TensorFold 1.2.10** is installed
-  on both Sparks and has no effect on DeepSeek, which serves from its own
+  on both Sparks and has no effect on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), which serves from its own
   recipe engine (§7).
 
 ## 2. Setup
@@ -108,7 +108,7 @@ An arm not yet on the board can be read from its result file with
 | Piece | What |
 |---|---|
 | Inference | Two NVIDIA DGX Sparks (spark-1, spark-2) as one tensor-parallel pair, one rank per Spark over two RoCE rails ([SPARK_HYDRA.md](../SPARK_HYDRA.md)) |
-| Model | DeepSeek-V4.1-Flash (Mia EXL3), served as `DeepSeek-V4.1-Flash-1017`: Mia's EAQ v1.1 "-v2" EXL3 pack at 2.9 bpw (stock weights, not abliterated; a local pack, local revision `04c13f12`, not on the Hub), TP2, 524,288-token window, 4 streams (`deepseek-v41-inference` unit; [DeepSeek deployment](../SPARK_HYDRA.md#deepseek-deployment)). Every arm ran on this one pack: §2.1a |
+| Model | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), served as `DeepSeek-V4.1-Flash-1017`: Mia's EAQ v1.1 "-v2" EXL3 pack at 2.9 bpw (stock weights, not abliterated; a local pack, local revision `04c13f12`, not on the Hub), TP2, 524,288-token window, 4 streams (`deepseek-v41-inference` unit; [DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) deployment](../SPARK_HYDRA.md#deepseek-deployment)). Every arm ran on this one pack: §2.1a |
 | Engine | TensorFold in the image built from Mia's two-Spark recipe at `c7f2b85` (`tensorfold-dsv41:exl3-tp2-8a98ae503d85`), a forked engine separate from the native `~/.local/bin/tensorfold` (§7) |
 | Front door | beast-gate on spark-1, which every eval request goes through (`https://spark-1…:8443/v1`). `--served-model DeepSeek-V4.1-Flash-1017` is checked at the start of each run and around every unit, so a swapped model stops the run |
 | Harness host | The Mac. The agents' tools, compilers and validators run there. Only chat calls go to the Sparks ([MODEL_CAMPAIGN.md](../MODEL_CAMPAIGN.md)) |
@@ -139,7 +139,7 @@ here belong to these weights only.
 
 ### 2.2 The harness
 
-Every DeepSeek arm builds on **T**, the thinking-first composite
+Every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm builds on **T**, the thinking-first composite
 ([MODEL_CAMPAIGN.md §5b](../MODEL_CAMPAIGN.md#5b-the-arms)):
 
 - runner v2 and wall-scaled turns (G1);
@@ -152,7 +152,7 @@ Every DeepSeek arm builds on **T**, the thinking-first composite
 
 The run settings are `--jobs 4 --slots 4`, `--no-cache` and the v5 manifest.
 The unit wall is the task's own, scaled by `--wall-scale 2` and by `--jobs`
-contention. Every wall-killed DeepSeek row in these arms died at 3,600 s.
+contention. Every wall-killed DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) row in these arms died at 3,600 s.
 
 ## 3. Methodology
 
@@ -185,7 +185,7 @@ Each arm changes one thing against the arm it is built from.
 | H_T2 | T2 | T2 exactly, against Hy4-flash (NVFP4) | harness9 | done after this series, 60/71 (§7; [Hy4 report](V5_HY4_FLASH-2026-11-22.md)) |
 
 The arms T_noturns, T_nopacks, T_noassist, T_noenv, N and N0 (the
-ablations and the no-thinking twins) have not run for DeepSeek.
+ablations and the no-thinking twins) have not run for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).
 
 ### 3.3 Seeds
 
@@ -206,7 +206,7 @@ is then judged on a full re-run of all 71 units, never on a re-roll of
 failed units. `HARNESS_VERSION` names the eras that changed run_eval's
 agent-shaping code.
 
-| Label | Era | What it added | DeepSeek arms |
+| Label | Era | What it added | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms |
 |---|---|---|---|
 | harness8 + review 1118 | `06c82c4335dd6a0c` | the sandbox hardening of review 1118 (§3.5) | T |
 | harness9 | `036638ddd68698ce` | the act nudge and the per-turn cap as switches, partial stats on a wall kill, the eval fetch guard | T_s1, T2, T3 |
@@ -295,7 +295,7 @@ The measured agent can read `docs/`.
 ## 4. Results
 
 The tables below are the output of the command at the top, run on
-2026-11-21 against the board files (all ten DeepSeek arms on the board).
+2026-11-21 against the board files (all ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms on the board).
 
 <!-- v5-report:start -->
 <!-- generated by evals/v5_report.py for DeepSeek-V4.1-Flash (Mia EXL3): do not hand-edit -->
@@ -386,12 +386,12 @@ The tables below are the output of the command at the top, run on
 
 How to read the tables:
 
-- **Every arm is complete.** Each of the ten DeepSeek arms has a verdict
+- **Every arm is complete.** Each of the ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms has a verdict
   for all 71 units, so every gained/lost row compares all 71.
 - **UP ran in two files.** The run was paused and resumed: the main file
   holds 55 units and the resume file the other 16. The board merges them
   (no unit appears in both).
-- **No unit was lost to infrastructure** in any DeepSeek arm (no `L`).
+- **No unit was lost to infrastructure** in any DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm (no `L`).
   Every row is a real verdict.
 - **Arm wall-clock** (campaign log, `--jobs 4`): T 6.76 h, T2 6.19 h,
   T_s1 6.69 h, T3 5.79 h, U 6.59 h. For the harness10 arms, read the
@@ -400,7 +400,7 @@ How to read the tables:
   flight it runs about 4× the arm's wall-clock.
 - **T's turn counts** are missing because harness8 rows killed at the wall
   carried no counters. Partial stats on a wall kill arrived with harness9.
-- **The three units no DeepSeek arm has passed** are
+- **The three units no DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm has passed** are
   168_linearizability_kv_b, 168_linearizability_kv_f and 192_pike_regex.
   The union of the ten arms is 68/71.
 
@@ -591,13 +591,13 @@ the bottleneck for this model. Its residual is algorithmic and temporal.
 
 ### 6.6 Against GLM-5.3-Flash and the reference
 
-DeepSeek's T2 (65/71) leads GLM-5.3-Flash's best (C, 51/71 scored, 54 raw)
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s T2 (65/71) leads GLM-5.3-Flash's best (C, 51/71 scored, 54 raw)
 by 14 scored units. That is not a like-for-like harness comparison. GLM's C
 had no packs or diagnostics, and its E arm, with most of T's components,
 scored 50. The GLM control for UP (`--only UP --model-name GLM-5.3-Flash`)
 is the first same-arm comparison. The Claude Opus 5.5 reference passes
 71/71 (68/71 at the 1× wall) with Claude Code's own tools and no turn cap:
-a ceiling, not a peer. DeepSeek-V4.1-Flash (Mia EXL3) under T2 is 6 units
+a ceiling, not a peer. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under T2 is 6 units
 below it.
 
 ## 7. Hy4-flash and TensorFold 1.2.10
@@ -617,7 +617,7 @@ below it.
   default) for H_T2 and H_C ([SPARK_HYDRA.md](../SPARK_HYDRA.md#hy4-flash-nvfp4-vllm-tp2-measured)).
 - **Arm H_T2** was T2 exactly against the Hy4 server, so its row differs
   from DS-T2 in the model, the weights and the engine (Hy4-flash NVFP4 on
-  vLLM, not DeepSeek EXL3 on TensorFold). It ran after the U series and took
+  vLLM, not DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on TensorFold). It ran after the U series and took
   6.1 h, below the 8-12 h estimated from the review's CLAIMED figures
   ([V5_HY4_FLASH-2026-11-22.md](V5_HY4_FLASH-2026-11-22.md)).
 - **Thinking.** Hy4 ignores `enable_thinking` and defaults to
@@ -631,8 +631,8 @@ below it.
   (pinned; `scripts/engine.sh rollback tensorfold` reverts). It is
   installed, not serving
   ([EXL3_PLAYBOOK.md](../EXL3_PLAYBOOK.md)).
-- **No effect on DeepSeek.** DeepSeek serves from the forked engine in Mia's
-  recipe image, not the native binary, so no DeepSeek arm is confounded by
+- **No effect on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw).** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serves from the forked engine in Mia's
+  recipe image, not the native binary, so no DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm is confounded by
   the upgrade. Native 1.2.10 still refuses `deepseek_v41` and
   `hy_v4_flash`.
 - **GLM recipe update: pending a separate test.** GLM-5.3-Flash serves
@@ -681,7 +681,7 @@ below it.
    so `composite_by_model` and the `deepseek-best` profile stay on T2.
 2. **Done: Hy4-flash.** Staged, brought up hands-on, H_T2 run (60/71) and
    its ablation H_C (55/71), both on the board, then `beastds` back to
-   DeepSeek: [V5_HY4_FLASH-2026-11-22.md](V5_HY4_FLASH-2026-11-22.md).
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): [V5_HY4_FLASH-2026-11-22.md](V5_HY4_FLASH-2026-11-22.md).
 3. **The GLM recipe engine update (1104), last:** tested on its own (§7).
    Nothing on the pair changes while an arm runs.
 4. **The GLM control for UP,** to tell a DeepSeek-specific effect from a

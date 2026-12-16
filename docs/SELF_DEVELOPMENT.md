@@ -1,7 +1,7 @@
 # Self-development: OpenBeast's own model working on OpenBeast
 
 **State on 2026-11-18, with 2026-11-19 updates.** The Spark pair serves
-**DeepSeek-V4.1-Flash (Mia EXL3)** (`DeepSeek-V4.1-Flash-1017`, four streams, eight since 2026-11-23,
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (`DeepSeek-V4.1-Flash-1017`, four streams, eight since 2026-11-23,
 524,288-token window, thinking on) on TensorFold by default since 2026-11-18:
 Max's decision after testing (v5 61/71, the board's #1). Since 2026-11-19 its
 best agent setup is v5 arm T2 (65/71), one line in `openbeast.conf`,
@@ -127,7 +127,7 @@ done
 to run from anywhere but a checkout's `scripts/backends/`.
 
 `beast-spark` (aliases `beastglm` / `beastds`) is the only supported way to
-switch the pair between GLM-5.3-Flash and DeepSeek-V4.1-Flash; it calls the
+switch the pair between GLM-5.3-Flash and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); it calls the
 two DeepSeek helpers from `~/openbeast-recipes/deepseek-prep/`, not from the
 checkout. On 2026-11-18 spark-1's installed `beast-spark` matched `main`,
 while both helpers there were older than `main`'s (shellcheck fixes only).
@@ -244,7 +244,7 @@ opencode --version
 | `baseURL` | `http://127.0.0.1:8000/v1`: TensorFold directly. No gate, tailnet or LAN in the path |
 | `apiKey` | `"{file:~/.config/openbeast/tensorfold-api-key}"`: opencode reads the 0600 key file; the key is not in the config |
 | Models | `DeepSeek-V4.1-Flash-1017` (context 524288, output 32768); `GLM-5.3-Flash-EXL3` (context 1048576, output 32768) |
-| Default model | `spark-hydra-local/DeepSeek-V4.1-Flash-1017` (since 2026-11-18, with DeepSeek-V4.1-Flash (Mia EXL3) the pair's default; GLM was the default for part of that day) |
+| Default model | `spark-hydra-local/DeepSeek-V4.1-Flash-1017` (since 2026-11-18, with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the pair's default; GLM was the default for part of that day) |
 | Other | `autoupdate: false` (never reaches for the network), `share: "disabled"` |
 
 Only the model the pair currently serves answers: which one is the
@@ -273,7 +273,7 @@ the number."` answered `391` on both Sparks, with `DeepSeek-V4.1-Flash-1017`
 while it served and with `GLM-5.3-Flash-EXL3` after the switch. GLM's
 v0.6.0 server takes no API key, so the configured key is simply ignored
 while GLM serves (an unauthenticated `/v1/models` returned 200 on
-2026-11-18); DeepSeek's server requires it.
+2026-11-18); the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) server requires it.
 
 **Gaps:**
 
@@ -292,7 +292,7 @@ while GLM serves (an unauthenticated `/v1/models` returned 200 on
   `AGENTS.md` in the working directory by itself).
 - **Gate bypassed.** Requests go straight to TensorFold, so they are not in
   beast-gate's inference audit and not under its rate or in-flight caps. They
-  share the pair's streams (eight with DeepSeek, four with GLM) with everyone else.
+  share the pair's streams (eight with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), four with GLM) with everyone else.
 
 **Use it from a clone**, never from `~/openbeast` on spark-1:
 
@@ -1037,10 +1037,10 @@ python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4
 python3 evals/run_eval.py --base-url http://127.0.0.1:8000/v1 --tasks 163,190 --no-cache
 ```
 
-`--model glm-5.3-flash` is a `benchmark_all.py` MODELS slug. DeepSeek has no
+`--model glm-5.3-flash` is a `benchmark_all.py` MODELS slug. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has no
 slug yet (2026-11-18): name it with `--model-name "DeepSeek-V4.1-Flash-1017"
 --base-url … --api-key-env <VAR>` and `--slots 4`, and only run against the
-pair while it is serving DeepSeek. `127.0.0.1:8000` needs the TensorFold key
+pair while it is serving that model. `127.0.0.1:8000` needs the TensorFold key
 (`--api-key-env` naming a variable that holds the contents of
 `~/.config/openbeast/tensorfold-api-key`). Any profile loads the pair for
 hours: it is Max's call, never a side effect of another task.

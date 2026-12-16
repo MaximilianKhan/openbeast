@@ -1,12 +1,12 @@
 # spark-1 slowdown, 2026-11-25: a kernel oops in `mstflint_access`, an hourly NVIDIA OTA check, and a prefill-bound job
 
-On 2026-11-25 at about 16:45 PST, Max reported that DeepSeek on the Sparks
+On 2026-11-25 at about 16:45 PST, Max reported that DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the Sparks
 was "grinding at a 6 tok/s", and that spark-1's available memory had slid
 from about 4.6 GB to about 2.6 GB. Max was running a large parallel job
 against the pair at the time. The investigation ran from 16:50 to 17:30
 PST, read-only on the Sparks (no sudo). Max rebooted spark-1 at about 17:08,
 with the `mstflint_access` blacklist below already in place. Spark-1 came
-back at 17:16:52, and DeepSeek was serving again by 17:19.
+back at 17:16:52, and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) was serving again by 17:19.
 
 **Verdicts.**
 
@@ -53,7 +53,7 @@ back at 17:16:52, and DeepSeek was serving again by 17:19.
 | 2026-11-25 16:45-17:05 | Max reports the slowdown. Investigation (this report). |
 | 2026-11-25 ~17:08 | Max writes `/etc/modprobe.d/openbeast-blacklist-mstflint.conf` and reboots spark-1. The shutdown takes about 8 minutes, most likely waiting on the D-state processes. |
 | 2026-11-25 17:16:52 | spark-1 is up. `mstflint_access` is not loaded, taint is 4096 (O only: out-of-tree modules, as always), there are 0 `mstflint` processes, and the load average is 2.6. The boot-time OTA refresh completed in about 1 minute and still reported "no new OTA". |
-| 2026-11-25 17:19 | DeepSeek's `/health` returns ok (the unit is enabled at boot). |
+| 2026-11-25 17:19 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s `/health` returns ok (the unit is enabled at boot). |
 
 ## Evidence
 
@@ -258,7 +258,7 @@ The new alerts:
 
 | Rule | Fires when | Default |
 |---|---|---|
-| `slow` | per-stream decode below `SLOW_STREAM_PCT` of the model's baseline at that stream count, for `SLOW_STREAM_S` | 35%, 120 s. Baselines are built in for DeepSeek-V4.1-Flash (tuning report F) and Hy4 (recipe), or set with `DASHBOARD_STREAM_BASELINE="1:68,4:31,8:20"` |
+| `slow` | per-stream decode below `SLOW_STREAM_PCT` of the model's baseline at that stream count, for `SLOW_STREAM_S` | 35%, 120 s. Baselines are built in for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; tuning report F) and Hy4 (recipe), or set with `DASHBOARD_STREAM_BASELINE="1:68,4:31,8:20"` |
 | `dstate` | at least `DSTATE_N` processes in D state (critical at `DSTATE_CRIT_N`), naming the most common command | 20 (200), 60 s |
 | `load` | 1-minute load above `LOAD_PER_CPU` × CPUs | 8 |
 | `kernel` | `/proc/sys/kernel/tainted` bit 7 (D: an oops or BUG since boot): critical, read `journalctl -k -b`, plan a reboot | — |

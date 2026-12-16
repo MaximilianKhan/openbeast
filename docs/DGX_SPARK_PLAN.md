@@ -1,7 +1,7 @@
 # Two DGX Sparks as the inference plane — plan and runbook
 
-> **Current state (2026-11-19):** the pair serves **DeepSeek-V4.1-Flash (Mia
-> EXL3)** by default (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`,
+> **Current state (2026-11-19):** the pair serves **DeepSeek-V4.1-Flash-1017 (Mia
+> EXL3 EAQ v1.1-v2, 2.9 bpw)** by default (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`,
 > 4 streams, a 524,288-token context of the model's 1,048,576, thinking on),
 > Max's decision on 2026-11-18 after testing (v5 61/71, the board's #1; 65/71
 > under arm T2 since 2026-11-19). GLM-5.3-Flash is the staged alternative
@@ -11,8 +11,8 @@
 >
 > History: on 2026-11-13 the pair went live as `spark-hydra` with GLM-5.3-Flash
 > Ablit on Mia-AiLab's TensorFold v0.6.0 recipe, command center on spark-1 (T2).
-> It served DeepSeek-V4.1-Flash-1017 from 2026-11-17, GLM again for part of
-> 2026-11-18, then DeepSeek by Max's decision. §15 records why GLM was the
+> It served DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, then EAQ v1.1-v2, 2.9 bpw)
+> from 2026-11-17, GLM again for part of 2026-11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision. §15 records why GLM was the
 > first choice.
 
 **Status (2026-09-29): milestone 1 is built and tested hermetically. Nothing
@@ -650,7 +650,7 @@ profile.
 **Decision (Max, 2026-09-30):** the Sparks serve "GLM-5.3-Flash by
 orcarouter, or an EXL3 variant", and *all of our models are uncensored* —
 nothing stock is served or routed to. *(Superseded 2026-11-19: the pair's
-default is now DeepSeek-V4.1-Flash (Mia EXL3), a **stock** pack (`ABLIT=0`),
+default is now DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), a **stock** pack (`ABLIT=0`),
 chosen by Max after the v5 board (T2 65/71). The uncensored-only rule no
 longer describes what the Sparks serve. **Decided 2026-11-19 (Max, PR #245):
 the fleet policy is now uncensored-preferred.** Stock models are allowed, and

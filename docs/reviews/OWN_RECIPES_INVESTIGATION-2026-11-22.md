@@ -115,7 +115,7 @@ template and tool/reasoning parsers that pass conformance. Everything except
 | Swap packs within a family, verify, roll back, A/B bench | `spark-deepseek-pack.sh` (DeepSeek), GLM by hand (EXL3_PLAYBOOK §5.6) | VERIFIED for DeepSeek (v1 ↔ v2 round trips, 2026-11-17) |
 | Model switching and boot selection | `beast-spark glm / ds / hy4 / down / up` | VERIFIED |
 | Conformance (chat, streaming, reasoning split, structured + parallel tool calls, tool results, limits) | `conformance.sh` → `pylib/conformance.py` | VERIFIED on DeepSeek, GLM |
-| Qualification | the campaign (L0, failure audit, arms, board rows) | VERIFIED on GLM and DeepSeek |
+| Qualification | the campaign (L0, failure audit, arms, board rows) | VERIFIED on GLM and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) |
 
 So OpenBeast already owns parts 1, 4 (for vLLM and for building Mia's
 Dockerfiles), 6 and 7 (as data), 8 (the fit math, not the tuned values) and 10
@@ -241,7 +241,7 @@ directly.
   - Hy3 (**not Hy4**), MiniMax-M2, Nemotron-H, Kimi Linear, Ling 3.x,
     GPT-OSS and Mistral-4.
 
-  Mia's DeepSeek EAQ pack shows what this means when an architecture is new:
+  The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) pack shows what this means when an architecture is new:
   it was "converted with exllamav3 v1.6.1 plus the EAQ patch set … and a port
   of the DeepSeek-V4.1 architecture", which they checked against the fork's
   forward on layers 0-3 (VERIFIED, the pack's README on spark-1, "Conversion").
@@ -325,7 +325,7 @@ How the sizes were made (ESTIMATED unless marked):
 - **DeepSeek-V4.1-Flash-1017** (`deepseek_v41`: 40 layers, 384 routed experts
   of 2,304, 6 active, hidden 5,120, 64 heads; VERIFIED from the pack's
   `config.json`). Routed experts are 40 × 384 × 3 × 5,120 × 2,304 ≈ 543.6 B
-  parameters. Mia's EAQ pack is 196.1 GiB (MEASURED) with experts at 3 bits
+  parameters. The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) pack is 196.1 GiB (MEASURED) with experts at 3 bits
   (2 in layers 18-22), so about 14 GiB is the rest (attention 5-bit, head
   6-bit, vision, DSpark blocks). At an expert width e: **14 + 63.3 × e GiB**.
   Engram's ~203 GB of tables stay on disk and are not counted.
@@ -346,7 +346,7 @@ How the sizes were made (ESTIMATED unless marked):
 
 | Model @ quant | Checkpoint GiB | 1 Spark | 2 Sparks | 3 Sparks | 4 Sparks | Engine that would serve it |
 |---|---:|---|---|---|---|---|
-| DeepSeek-V4.1-Flash @ 2.9 (EAQ, **MEASURED**) | 196.1 | ✘ 196 | ~ 98.9 (serves today) | — (66) | ✔ 50 | dsv41 Zig fork: WORLD 1, 2 or 4 only |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), **MEASURED** | 196.1 | ✘ 196 | ~ 98.9 (serves today) | — (66) | ✔ 50 | dsv41 Zig fork: WORLD 1, 2 or 4 only |
 | DeepSeek-V4.1-Flash @ 3.5 (LibertAI pack, exists) | ~236 | ✘ | ✘ 119 | — (80) | ✔ 60 | dsv41 TP4 (bertholomus 4×GB10 / Mia 4-Spark recipe) |
 | DeepSeek-V4.1-Flash @ 4.0 | ~267 | ✘ | ✘ 135 | — (91) | ✔ 68 | the same, **if** someone quantizes it |
 | DeepSeek-V4.1-Flash @ 5.0 | ~330 | ✘ | ✘ 167 | — (112) | ✔ 85 | the same |

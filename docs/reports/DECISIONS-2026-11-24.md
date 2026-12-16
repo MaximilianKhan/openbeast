@@ -49,7 +49,7 @@ Applied in the I_T2 wrap-up, 2026-11-24 ~02:00 PST.
   75.6: SOLVE is level (72.3 each); LANG is 89.1 against 85.6. Q38U-T2's
   SCORE is held down by its 3 lost units (llama-server's truncated-call
   500) and its 3 integrity exclusions (two of them passes). A 0.9 SCORE
-  gap is under one unit's swing; DeepSeek's seed repeat moved by about one
+  gap is under one unit's swing; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s seed repeat moved by about one
   unit (T vs T_s1).
 - **The engine is not ready.** Basalt v0.5.7 still carries upstream #588
   (203 of I_T2's turns ended empty at the cap), and the review's §15.8 lists
@@ -176,7 +176,7 @@ the wrap-up of I_T2_s1 and I_T2_stock, 2026-11-24 ~11:00 PST.
   The one-pass lead on scored passes comes from units Q38U-T2 never
   measured (3 lost to llama-server's 500, 3 excluded).
 - **The gaps are inside the measured noise.** The seed repeat (I_T2_s1)
-  flipped 2 of 71 units, and moved SCORE by 1.8 on LANG alone; DeepSeek's
+  flipped 2 of 71 units, and moved SCORE by 1.8 on LANG alone; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s
   seed pair moved it by 2.8 with no net unit. 2.6 SCORE points (stock
   against Q38U-T2) is that size. The stock arm is one draw.
 - **By the letter of §1's rule** ("unless Inkling's scored row beats
@@ -209,7 +209,7 @@ new seed names it with `"replicate_of"` in `board.json`. It is scored and
 listed with every run (docs/RESULTS.md, the token table, the website's
 compare page) and never chosen as its (model, weights)'s best row.
 INK-T2-S1 is `replicate_of: INK-T2`; DS-Ts1 is marked `replicate_of: DS-T`
-for consistency (no change: DS-T2 was and is DeepSeek's row).
+for consistency (no change: DS-T2 was and is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s row).
 
 **Reason.** INK-T2-S1 (78.3) scores above INK-T2 (76.5). Under the old rule
 it would have become the Derisked pack's row, ranked above INK-T2-STOCK
@@ -540,14 +540,14 @@ evidence.
   3 lost (McNemar p 1.0, MDE 9.5); against the seed-1 draw (51) −2 (1 in, 3
   out, p 0.63). Every flipped unit is one the seed or pack ablations also
   flipped. Cost on the units both passed: no difference (p 0.88 on tokens).
-  DeepSeek's DS-T2 → DS-UP8k is the same picture (65 and 65, 2 each way),
+  DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s DS-T2 → DS-UP8k is the same picture (65 and 65, 2 each way),
   and GLM's C → UP did not beat either (+2 paired, p 0.69).
 - **The forced-act turn did not work on this engine.** Basalt turns
   `enable_thinking=false` into `reasoning_effort "none"` for Inkling (a hint
   in a system message; `serve/models/inkling2.py:527-529`) and gives such a
   request no thinking budget and no answer room (`serve/service.py:1148`,
   1370, 1511). 67 of 68 forced turns still thought, 56 ran to the 8,192
-  cap, 50 ended empty, 18 acted (DeepSeek 24 of 24, GLM 22 of 22). Counted
+  cap, 50 ended empty, 18 acted (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) 24 of 24, GLM 22 of 22). Counted
   from the transcripts and, independently, from the server log (68 requests
   without a thinking-budget line; 0 in the T2 arms).
 - **`I_T3` does not touch that path.** A T2-family arm never sends thinking
@@ -571,7 +571,7 @@ an IDEA in [HARNESS_NOTES.md](../HARNESS_NOTES.md).
 forced turn would fail the same way, and the T2 comparison it would add is
 already level on the Derisked pack. *Read I_UP8k as evidence against the
 forced act in general*: rejected, the turn did not run as designed here, so
-the arm says nothing about it; DeepSeek's U_8k (63 against T2's 65, where it
+the arm says nothing about it; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s U_8k (63 against T2's 65, where it
 did run) is the only measurement of it. *Rank INK-UP8K*: not available, the
 board ranks one row per model and weights (INK-T2, 76.5, is the Derisked
 pack's best).

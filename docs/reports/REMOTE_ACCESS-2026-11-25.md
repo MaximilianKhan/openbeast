@@ -15,13 +15,13 @@ tailnet, TLS or the gate.**
 1. **The WebUI had no models, for anyone, on any network.** Open WebUI keeps
    its upstream connection key in its own database. On spark-1 that key was
    still `not-needed`, the placeholder docker-compose seeded at the WebUI's
-   first boot (2026-11-13, under GLM, an unkeyed engine). DeepSeek serves
+   first boot (2026-11-13, under GLM, an unkeyed engine). DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serves
    with an engine key (since 2026-11-17). Every model fetch the WebUI made was
    therefore a 401, and the WebUI showed an empty model picker after a
    successful login. `configure-webui.sh` synced the URL on every start but
    never the key. This was not specific to being away: the last chat that
    produced an answer in the WebUI was on 2026-11-15, under GLM. Max simply
-   had not used the WebUI at home since DeepSeek came up. **Fixed** in code
+   had not used the WebUI at home since DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) came up. **Fixed** in code
    (the key now follows the URL, and the watchdog checks and heals it),
    deployed, and verified.
 2. **`ssh spark-1` / `ssh spark-2` from the Mac only worked at home.** The
@@ -46,8 +46,8 @@ LAN allowlist anywhere in the path.
 |---|---|---|
 | 2026-11-13 16:08 | The WebUI's DB config rows are written at first boot, `openai.api_keys = ["not-needed"]` (compose's fallback; GLM was unkeyed) | `webui.db` `config.updated_at` 1794614936 |
 | 2026-11-15 18:29-18:57 | The last WebUI chats with assistant answers, all `GLM-5.3-Flash-EXL3` | `webui.db` `chat` table |
-| 2026-11-17 to 11-18 | DeepSeek takes over, served by TensorFold with `--api-key-file`. The WebUI's model fetches start drawing 401s | TensorFold journal: `GET /v1/models … 401 - key=unauthenticated` (2026-11-17 23:30, 11-18 01:50, 11-19 10:16, …) |
-| 2026-11-23 10:11-19:00 | The GLM window (unkeyed). `beastds` restores DeepSeek at 19:00 and the 401s resume (15 in 19:00:49-19:00:55 as the WebUI restarts) | journal; `openbeast.conf.bak-20261123-*` |
+| 2026-11-17 to 11-18 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) takes over, served by TensorFold with `--api-key-file`. The WebUI's model fetches start drawing 401s | TensorFold journal: `GET /v1/models … 401 - key=unauthenticated` (2026-11-17 23:30, 11-18 01:50, 11-19 10:16, …) |
+| 2026-11-23 10:11-19:00 | The GLM window (unkeyed). `beastds` restores DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at 19:00 and the 401s resume (15 in 19:00:49-19:00:55 as the WebUI restarts) | journal; `openbeast.conf.bak-20261123-*` |
 | 2026-11-24 08:50 | The command center restarts (`INFERENCE_SLOTS=8`); Open WebUI container recreated | `docker inspect`, conf mtime |
 | **2026-11-24 21:11:56** | **Max's phone (`phone-1`, 100.64.10.2, node `[PHONE]`) joins from 203.0.113.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [PHONE] … now using 203.0.113.143:1245` |
 | 21:12:20-21:12:38 | Phone: `/auth` → sign-in as `maxjkh@…` (admin) → 200. `/api/models` 200 **with an empty list**, twice | Open WebUI access log; at the same seconds TensorFold logs `GET /v1/models 401 key=unauthenticated` (21:12:28, 21:12:38) |
@@ -189,7 +189,7 @@ unkeyed, which is exactly what compose would seed today. Details:
   container restart.
 - It follows model switches. `beast-spark` (`beastds`, `beastglm`,
   `beasthy4`) restarts the command center, whose start runs
-  `configure-webui.sh`. GLM unkeyed then gets `not-needed`, and DeepSeek or
+  `configure-webui.sh`. GLM unkeyed then gets `not-needed`, and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) or
   Hy4 get the key `beast-spark` writes to `LLAMA_API_KEY`.
 
 **2. `scripts/healthcheck.sh`: "up" is not "usable".** A new line,
@@ -231,7 +231,7 @@ PR [#322](https://github.com/MaximilianKhan/openbeast/pull/322) was merged
 as `554f6cee`. It was deployed by [G6](../SPARK_HYDRA.md#g6-updating) on
 2026-11-25 at about 01:40 PST, with the pair idle (`slots.busy` none; only
 the Mac's 30-second `/v1/models` poll). No image pin moved, so no WebUI
-backup was needed. DeepSeek (`deepseek-v41-inference`) was **not**
+backup was needed. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (`deepseek-v41-inference`) was **not**
 restarted and stayed `active` throughout.
 
 ```text

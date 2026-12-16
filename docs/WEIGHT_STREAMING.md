@@ -96,7 +96,7 @@ useful:
 
 Since the hardware is final, DeepSeek-V4.1-Flash is served by the
 spark-hydra pair ([SPARK_HYDRA.md](SPARK_HYDRA.md)), not by the rig: as
-DeepSeek-V4.1-Flash (Mia EXL3), the pair's default model since 2026-11-18. No rig
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default model since 2026-11-18. No rig
 profile ships for it.
 
 ### Best and fastest within 128 GB
