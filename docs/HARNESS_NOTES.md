@@ -881,3 +881,67 @@ arm, as GLM-T2-X2 (run 2026-12-13 13:58 to 2026-12-14 11:34 PST, 58/71 raw).
 The harness host ran on battery from 11:34 and slept from 14:55 to 16:48 on
 2026-12-11; the Hy4 arm had ended at 14:01, so none of its units has a clock
 that includes the sleep.
+
+### A second DeepSeek pack and its serving recipe (2026-12-15 and 16)
+
+Entered 2026-12-16 from the board. Not harness arms: the switches, harness
+(harness11, era f6f53e9a) and tree (0ad85af9) are those of DS-T2-H11; the
+weights, then the serving recipe and its session cache, change.
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| T2 on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Mia's two-Spark 1214 recipe at 209f390, session cache off | DS-T2-H11 61/71 (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), cache on) | DS1214-T2-H11 62/71 | 1 lost, 2 gained | **Not separated from the 1017 pack** (61 and 63 there). 8 of 9 fails on the wall, 0 on the turn limit, as on 1017. 110 of 909 replies ran to the cap, 105 of them empty. 5 cut tool calls arrived in the form the harness11 rule recognises and were answered as turns, where 1017's arrived as text: weights and recipe changed together, so which one changed the format is not known. 9 of 9 fails TRUE_FAIL. |
+| The same, recipe at 67f7fe4, session cache on | DS1214-T2-H11 62/71 | DS1214-T2-H11-CACHE 62/71 | 2 lost, 2 gained | **Two serving changes, no count change.** Speed 28.4 completion tokens per agent-second against 21.6; 1,155 turns against 909; 10 wall-stopped units against 13. SCORE 89.6 against 92.3 through LANG, SOLVE equal. Neither the recipe version nor the cache is isolated. 131 of 1,155 replies at the cap, 123 empty; 8 cut calls answered. 9 of 9 fails TRUE_FAIL. |
+
+The wall-only reading of the 1214 pack (DS1214-T2-H11-W8, partial, +5) is
+in the budget table above. OPEN: its caching-on `T2_w8` and a `T2_x2`, so
+the top tier has its full budget pair on a second pack.
+
+### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
+
+Max (2026-12-16): "please keep building out our ablation report on
+harnesses across different tiers of models!" His hypothesis: tight
+harnesses (thinking caps, act nudges, turn and wall budgets) help
+lower-quality models and may constrain higher-quality ones, which "already
+manage themselves so well that they can have looser restrictions". The
+full analysis is section 7.4 of
+[the ablation study](reports/HARNESS_ABLATION_STUDY-2026-12-11.md#74-the-cross-tier-view-2026-12-16).
+
+**Tiering rule.** Mean raw pass count over every reading at T2's budget
+(harness 9 or later, any seed, every weights build on one engine): tier 1
+at 61 or more (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
+62.8, DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) 62.0); tier 2 from
+56 to 60 (GLM-5.3-Flash 59.0, Hy4-flash 57.5); tier 3 at 55 or less (Qwen4
+GGUF builds 54.6, Qwen3.8 53.0, Inkling 2 Mini 51.2, Qwen4 on Strata 48.5).
+The reference (Claude Opus 5.5, 71/71, its own scaffold) is kept apart.
+Adjacent tier means differ by about 3, inside one pair's margin, and every
+tier boundary is a platform boundary (tiers 1 and 2 on the Spark pair,
+tier 3 on the 5090).
+
+| Question | Evidence on the board | Status |
+|---|---|---|
+| Does the gain from a looser budget grow with tier? | Net per row: tier 1 +4, +5, +5 (mean +4.7; 16 of 18 gains used the budget); tier 2 +5, +6, −2, −1 (mean +2.0; 8 of 16); tier 3 0, 0, +1, +6 (mean +1.75; 8 of 17). Each lower tier holds one row as large as tier 1's (Hy4, Qwen3.8). | **OPEN, a tendency.** Tier and binding limit are not separated: Qwen3.8 (tier 3, wall-bound) gained; GLM (tier 2, wall-bound) did not. |
+| Do stronger models stay under the thinking cap? | Replies at the 8,192 cap: tier 1 (1214) 11.3 to 13.1%; tier 2 GLM 8.7% (at `_x2`); tier 3 2.1 to 15.1%, following the engine (Basalt #588, Strata's answer room, llama.cpp's full-cap thinking). 1017, GLM and Hy4 base rows not recorded. | **No sign of it.** The top open tier caps as often as the tiers below it. |
+| Does a tight cap constrain the strong model? | 16,384 to 8,192 helped the 1017 pack three times (+4, +3, +3) at T2's wall; the mechanism is time at about 30 tok/s. | **OPEN with the wall lifted** (not measured). At T2's wall the tight cap helped the top tier. |
+| Does a tight setting help the weaker models? | No arm tightened a tier-2 or tier-3 model below T2. Looser budgets left lower tiers within −2 to +6. A looser-cap bundle cost Hy4 5 (HY4-C against HY4-T2, harness9, three changes). | **OPEN: the direction is not measured.** |
+| Does the reference model convert extra budget? | 68 at the base wall, 71 at twice it, one run read against two clocks, its own scaffold, no turn or reply cap. | Consistent with the tier-1 reading; not an arm. |
+
+Arms that would settle it (study section 7.4.6, none queued by this entry):
+a speed-matched wall on a 5090 model and its `_w8`; a tier-3 model served
+on the Spark pair at T2 and `T2_w8`; tighter than T2 on tiers 2 and 3 (a
+4,096 cap, half the turns), with the same on DeepSeek-V4.1-Flash-1214; the
+16,384 cap at `T2_w8` against 8,192 at `T2_w8`, on DeepSeek-V4.1-Flash-1214
+and Qwen4; nudge and forced act both off; DeepSeek-V4.1-Flash-1214
+`T2_x2`; seed repeats of GLM T2, Hy4 T2 and one budget row per tier; and
+Claude Opus 5.5 through the OpenBeast runner at T2 (an outside API in the
+eval loop: Max's decision).
+
+**Looser arms in flight.** `docs/reports/HARNESS_LOOSENESS-2026-12-16.md`
+(in progress on its own branch) chooses and queues looser arms for
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and Qwen4. Their rows go
+here, each against its base, as they land on the board:
+
+| Model | Arm | Base | Reading |
+|---|---|---|---|
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16 | DS1214-T2-H11-CACHE 62/71 | **OPEN: NOT YET MEASURED** |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | per HARNESS_LOOSENESS-2026-12-16 | Q4-T2-H11 54/71 raw | **OPEN: NOT YET MEASURED** |
