@@ -61,6 +61,8 @@ The worked examples, all committed under `recipes/`:
 | `glm53-flash-exl3-native-tp2` | GLM-5.3-Flash EXL3 4bpw TR3 (Ablit, local) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (our launcher, no Mia image; first D2 serve) |
 | `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash EXL3 2.9 bpw (Mia EAQ) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
 | `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
+| `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `67f7fe4` image; `209f390`'s serves today) |
+| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build; the bring-up window's prepare builds it) |
 | `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
 | `minimax-m31-flash-exl3-3.06-tp2` | MiniMax-M3.1-Flash EXL3 3.06 bpw (Mia EAQ @ c33e7a66) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (a new architecture on the pair, ~171 GB to fetch) |
 
@@ -71,6 +73,10 @@ with where else it came from. The LFS sha256 of every weight file
 (`hy4-flash-nvfp4-vllm-tp2`, `hy4-flash-exl3-tensorfold-tp2`,
 `qwen38-27b-exl3-4.0-1x`, `minimax-m31-flash-exl3-3.06-tp2`); GLM (the local
 Ablit copy), DeepSeek 2.9 (local) and DeepSeek 4.0 (to quantize) have none.
+The two 1214 recipes (2026-12-15) were written by hand, not by `init`: their
+numbers come from the 1214 pack's `config.json` and `weights-download.sh`
+manifest on spark-1, the recipe clone, and the 1214 start log. Each value is
+labelled, and neither has a `SHA256SUMS`, because the manifests hold the hashes.
 
 **TensorFold versions (2026-11-22).** The latest release is **v1.3.4**
 (published 2026-11-22 20:53Z; v1.3.3 was 2026-11-21). Before that the README's
@@ -518,6 +524,7 @@ source and the date it was read.
 | `tf-native-1.3.3` | native TensorFold | available upstream (signed release, 2026-11-21; not on the Sparks) | d2-tensorfold | glm5_next (EXL3 mcg at any whole 1-8 bits: 2-8), minimax_m3_vl (2), qwen3_5 (EXL3 mul1 + mcg: 1), **hy_v4_flash (EXL3: 1, generator only, built from source; 2 with work)**, deepseek_v41 (source build only); 1.2.10's other families carried as CLAIMED |
 | `tf-native-1.3.4` | native TensorFold | available upstream (the latest signed release, 2026-11-22; not on the Sparks) | d2-tensorfold | as 1.3.3 plus dense MTP for Qwen3.5 targets on CUDA (#3582, CLAIMED); no Hy4 server path |
 | `tf-fork-dsv41` | TensorFold Zig fork + Mia's 54 patches | image on both Sparks | mia-unit:deepseek-v41-inference | deepseek_v41 (EXL3 mul1: 2; 4 with the tp4 branch) |
+| `tf-dsv41-mia1214` | upstream TensorFold @ 83b5b7f1 + Mia's 76 patches (her 1214 recipe @ `67f7fe4`) | `available`: the `67f7fe4` image (`...-9138fe74f19f`) is not built yet; `209f390`'s (`...-c2340e605303`) is on both Sparks | mia-unit:beast-recipe-dsv41-1214[d] | deepseek_v41 (EXL3 mul1: 2) |
 | `tf-mia-glm-0.6.0` | TensorFold 0.6.0 Python + Mia's patches | image on both Sparks | mia-unit:spark-hydra-inference | glm5_next (EXL3 TR3: 2, 3) |
 | `vllm-hy4` | vLLM hy4-flash + atakann's files | image on both Sparks | hy4-vllm | hy_v4_flash (NVFP4: 2, expert parallel) |
 | `vllm-ngc` | NVIDIA vLLM 26.05 (spark.env) | not on the Sparks | d2-vllm | any architecture in `data/vllm.json` (not EXL3/MLX/GGUF); TP must divide the attention (and KV) heads |
@@ -915,6 +922,16 @@ the 2.9 pack at TP2, never this one. On four, the plan's work
 is quantizing the pack (1-3 days on one Spark), building the tp4 image, and
 cabling the 4-ring. The LibertAI 3.5-bpw pack already exists for four
 (119 GiB a rank at TP2, 60 at TP4).
+
+**DeepSeek-V4.1-Flash-1214 and -1214-DERISKED** (Mia EXL3 v3, 2.9 bpw; the second
+abliterated) are other models on another recipe, Mia's 1214 recipe, pinned at `67f7fe4`
+(`recipes/deepseek-v41-flash-1214-exl3-2.9-tp2`, `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2`).
+Their verdict is SERVABLE-WITH-WORK, and the only work is the image build that the
+recipe's `prepare.sh` does. The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
+the 1017 fork's matrix entry, which claims any `deepseek_v41` EXL3 mul1 pack at TP2. It
+has never served 1214: do not take it as a path. The review of `209f390..67f7fe4`, our
+overrides and the prefix-caching finding are in
+[SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
 
 ### 5. Qwen3.8-27B EXL3 4.0 bpw on ONE Spark, TensorFold 1.3.4
 
