@@ -7,7 +7,8 @@ come from here, not from memory: every committed board run of that model
 (evals/boards/v5/board.json, scored exactly as evals/v5_board.py scores it,
 exclusions included), plus any arm not on the board yet, given as files.
 
-Per arm: its exact weights (the board run's weights.json entry), passed, SCORE / SOLVE / LANG, the seven languages, unit-hours, mean
+Per arm: its estimated efficiency (tok/s per solved question, mean ± SD, with
+the tokens and the time per solved question; v5_board.efficiency_stats), its exact weights (the board run's weights.json entry), passed, SCORE / SOLVE / LANG, the seven languages, unit-hours, mean
 minutes per unit, wall hits (rows the harness killed at the wall,
 `agent_exit_code == -1`) and how many of those passed on the code left at the
 kill, and the turn range of the wall-hit units. Per pair of arms: the units
@@ -125,6 +126,7 @@ def arm_result(run: dict, manifest: dict, base_dir: str, exclusions: dict,
         "by_lang": s["by_lang"], "excluded": sorted(s["excluded"]), "lost": s["lost"],
         **{k: p[k] for k in ("unit_hours", "mean_min", "wall_hits", "wall_hit_passed",
                              "wall_hit_turns")},
+        "efficiency": s["efficiency"],
         "verdicts": verdicts,
     }
 
@@ -221,6 +223,27 @@ def render(r: dict) -> str:
                    f"{a['wall_hits']} | {a['wall_hit_passed']} | "
                    f"{a['wall_hits'] - a['wall_hit_passed']} | "
                    f"{f'{t[0]}-{t[1]}' if t else '—'} |")
+    out += ["", "**Efficiency (estimated)** (per solved question: (prompt + completion tokens) / "
+            "the agent's seconds, mean ± SD over the solved questions with recorded usage; SD N/A "
+            "when n < 2; the ± is the spread across questions, not a confidence interval; "
+            "definition and caveats: docs/RESULTS.md, Efficiency (estimated))", "",
+            "| Arm | Units at once | Measured / solved | Efficiency, tok/s: mean ± SD | Variance (tok/s)² | "
+            "Tokens / solved question: mean ± SD | Time / solved question: mean ± SD | Wall-killed passes |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    eff_rows = []
+    for a in r["arms"] + r["context"]:
+        name = a["label"] if a["model"] == r["model"] else f"{a['model']}: {a['label']}"
+        e = a["efficiency"]
+        dag = "†" if e["n"] < e["solved"] and not a["reference"] else ""
+        # v5_board._eff_cell: the tok/s figure with its † / ‡ marks, as on the board
+        eff_rows.append({"display": name, "id": a["id"], "efficiency": e})
+        out.append(f"| {name} | {e['jobs'] or '—'} | {e['n']}/{e['solved']}{dag} | "
+                   f"{v5_board._eff_cell(eff_rows[-1])} | "
+                   f"{v5_board._var(e['tps'])} | {v5_board._pm(e['tokens'])} | "
+                   f"{v5_board._pm(e['seconds'], 60, 1, ' min')} | {e['partial']} |")
+    notes = v5_board._eff_notes(eff_rows)
+    if notes:
+        out += [""] + [n + "  " for n in notes[:-1]] + notes[-1:]
     if r["deltas"]:
         out += ["", "**Units gained and lost** (arm against base, over the units both have a verdict for)", "",
                 "| Base → arm | Compared | Net | Gained | Lost |", "|---|---:|---:|---|---|"]

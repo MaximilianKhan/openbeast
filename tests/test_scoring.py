@@ -382,3 +382,52 @@ def test_score_on_a_v4_file_is_byte_identical_and_silent(monkeypatch, tmp_path, 
     # pinned numbers: the v4 formulas did not move (LANG over every base, 3 of 6)
     e = json.loads(out.out)
     assert (e["problem_solving"], e["language_breadth"], e["capability"]) == (100.0, 66.67, 91.67)
+
+
+def test_pooled_efficiency_of_a_v4_entry():
+    """v4 keeps no per-unit rows: its efficiency is one pooled tok/s over all units
+    (tokens_total / elapsed_total_seconds), shown with SD N/A."""
+    import scoring
+    res = {"timestamp": "2026-09-08T00:00:00", "model": "M", "model_slug": "m", "suite_version": "v4",
+           "gpu": {"host_id": "rig"},
+           "tasks": [{"id": "1_a", "difficulty": "easy", "passed": True, "elapsed_seconds": 30.0,
+                      "tokens_total": 9000, "tokens_completion": 1000},
+                     {"id": "2_b", "difficulty": "hard", "passed": False, "elapsed_seconds": 10.0,
+                      "tokens_total": 3000, "tokens_completion": 500}]}
+    e = score_run(res)
+    assert e["efficiency_tps_pooled"] == 300.0                   # 12,000 tokens / 40 s
+    # an entry stored before the key existed is computed from its fields
+    legacy = {k: v for k, v in e.items() if k != "efficiency_tps_pooled"}
+    assert scoring.efficiency_tps_pooled(legacy) == 300.0
+    assert scoring.efficiency_tps_pooled({"tokens_total": 0, "elapsed_total_seconds": 5}) is None
+    assert scoring.efficiency_tps_pooled({"tokens_total": 10}) is None
+    # v4 only: a v3.5 (or v5) entry with the same fields gets no pooled figure
+    for sv in ("v3.5", "v5"):
+        assert scoring.efficiency_tps_pooled({**legacy, "suite_version": sv}) is None
+        assert score_run({**res, "suite_version": sv})["efficiency_tps_pooled"] is None
+    board = scoring.format_leaderboard([legacy])
+    head = board.splitlines()[0].split()
+    assert head[head.index("TOKENS") + 1] == "EFF" and head[-1] == "T/O"
+    row = next(ln for ln in board.splitlines() if ln.startswith(" 1  M "))
+    assert row.split()[row.split().index("12K") + 1] == "300" and "SD N/A" in board
+    page = scoring.format_leaderboard_html([e])
+    assert "<th>Pooled tok/s (est.)</th>" in page and '<td class="n">300</td>' in page
+
+
+def test_committed_v4_pooled_efficiency():
+    import json as _json
+    import scoring
+    path = os.path.join(os.path.dirname(__file__), "..", "evals", "leaderboard.json")
+    with open(path) as f:
+        data = _json.load(f)
+    entries = data if isinstance(data, list) else data.get("entries", data)
+    got = {e["model"]: scoring._eff(e) for e in entries if e.get("suite_version") == "v4"}
+    # v3.5 rows are skipped (spec: v4 only), whatever the stored fields hold
+    assert {e["model"]: scoring._eff(e) for e in entries if e.get("suite_version") == "v3.5"} == {
+        "Qwen 27B Uncensored Q5_K_P": "—", "Gemma 4 31B-it Q5_K_XL": "—",
+        "Qwen 35B-A3B Uncensored Q4_K_M": "—"}
+    assert got == {"Qwen 27B Q5_K_XL": "473", "Qwen3.8 27B Q5_K_XL": "215",
+                   "Qwen3.8 27B Uncensored Q5_K_M": "250", "Qwen 27B MTP Q5_K_XL": "968",
+                   "Qwen 35B-A3B MTP MoE Q4_K_M": "1,340", "Qwopus 27B v2 MTP Q5_K_M": "929",
+                   "Qwen 35B-A3B NVFP4 MTP": "751", "Qwen 27B NVFP4 MTP": "826",
+                   "Qwen 35B-A3B MoE Q4_K_M": "861"}

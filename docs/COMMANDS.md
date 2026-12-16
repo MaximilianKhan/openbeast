@@ -473,7 +473,7 @@ $PY -m pytest tests/ -q                                  # the whole Python suit
 $PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # the beast-docs product tests (the mirror and its tool)
 $PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py tests/test_docs_anchors.py   # doc-pinning tests (test_docs_anchors.py: every #section link under docs/)
 $PY evals/suite_stats.py --check                         # docs cite the generated eval counts (exit 1 on drift)
-$PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current
+$PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current (incl. v5-efficiency, mean ± SD)
 shellcheck -S error scripts/<file>.sh                    # ShellCheck at CI's severity
 ruff check agents evals tests scripts extensions --select E9,F
 bash tests/test_<area>.sh                                # portable shell suites (some are GNU-only: run those on spark-2)

@@ -134,6 +134,17 @@ def test_published_deepseek_ladder():
     one = v5_report.build(weights_id="dsv41f-mia-exl3-2.9bpw-eaq1.1-v2")
     assert [a["id"] for a in one["arms"]] == [a["id"] for a in r["arms"]]
     assert v5_report.build(weights_id="some-other-quant")["arms"] == []
+    # every arm carries its estimated efficiency as mean ± SD (v5_board.efficiency_stats)
+    md = v5_report.render(r)
+    assert arms["T2"]["efficiency"]["tps"]["sd"] == 216.0148
+    assert "| T2 | 4 | 65/65 | 411 ± 216‡ | 46,662 | 418,172 ± 660,894 | 17.1 ± 19.6 min | 7 |" in md
+    # † when solved units recorded no usage, ‡ when wall-killed passes are in n (a lower bound)
+    assert "| T | 4 | 55/61† | 398 ± 237† | 56,341 | 316,719 ± 819,712 | 11.6 ± 14.9 min | 0 |" in md
+    assert "† T, DS-T: efficiency over 55/61 solved units; 6 solved units recorded no usage." in md
+    assert ("‡ T2, DS-T2: 7 of the 65 measured solved units were wall-killed passes, counted to the "
+            "last reply over the full wall time, so their tok/s is a lower bound.") in md
+    assert "| Claude Opus 5.5: OPUS-REF | — | 0/71 | — |" in md
+    assert "| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | N/A | — | 3.7 ± 4.3 min |" in md
 
 
 def test_cross_model_pair_names_the_context_run_by_id(tmp_path):

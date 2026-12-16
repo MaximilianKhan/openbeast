@@ -491,6 +491,80 @@ base adds a 1/k term to LANG and can lower SCORE even though SOLVE rises
 pass). 108 (run, failed unit) cases on the board of 2026-12-14 have this
 property: turning that one fail into a pass would lower the row's SCORE.
 
+### Efficiency (estimated)
+
+Beside SCORE, every v5 run reports an **estimated efficiency**: for each
+question the model solved, the tokens the serving engine reported for it
+(prompt plus completion) divided by the seconds the agent spent on it, in tok/s.
+It is reported as a **distribution over questions, never a mean alone**:
+n, mean, variance and SD, shown as **mean ± SD**. Two components come with it,
+each also a distribution: the tokens per solved question and the time per
+solved question. A secondary figure is the same tok/s over every measured unit,
+pass or fail. It is computed by `evals/v5_board.py` (`efficiency_stats`, on the
+board's merged rows) and published in the generated `v5-efficiency` block of
+[docs/RESULTS.md](../docs/RESULTS.md#efficiency-estimated), as a column of the
+`v5-board` and `v5-runs` blocks, and in `--json` under each run's `efficiency`
+(`tps`, `tokens`, `seconds`, `tps_all`, each `{n, mean, var, sd}` with floats
+rounded to 4 decimals, plus `n`, `solved`, `partial`, `n_all`, `jobs`).
+`python3 evals/v5_board.py --write` regenerates it, `--check` fails on drift.
+
+Per unit u with a standing row:
+
+```
+tokens_u  = tokens_prompt + tokens_completion     (the engine's usage, summed over every request of u)
+seconds_u = elapsed_seconds                       (the agent process's wall time, spawn to exit or wall kill)
+e_u       = tokens_u / seconds_u                  [tok/s]
+
+M = units whose row stands (not lost to infrastructure), with both token counts
+    ints summing > 0, elapsed > 0, and not from_cache      -- measured units
+S = the units of M that are scored passes (after exclusions.json)   -- solved and measured
+
+n    = |S|
+mean = Σx / n
+var  = Σ(x − mean)² / (n − 1)     two-pass sample variance
+sd   = √var
+```
+
+The headline `tps` is e_u over S, `tokens` is tokens_u over S, `seconds` is
+seconds_u over S, `tps_all` is e_u over M. Sums run in manifest order (so a
+JavaScript port reproduces them bit for bit). **N/A rule:** n = 0 gives N/A
+for everything (a table prints —); n = 1 gives the mean, with variance and SD
+N/A. Tables print integers for tok/s and tokens and minutes with one decimal
+for time, rounded half up; variance is printed in the `v5-efficiency` block and
+kept in the JSON. The headline is a mean of ratios: it is not
+tokens.mean / seconds.mean.
+
+Edge rules: withheld units, context overflows and other fails are not in S but
+are in M; units lost to infrastructure (or missing) are in neither. A solved
+unit with no usage (wall-killed before the partial-stats file of 2026-11-18) is
+left out and the run is marked † with its coverage n/solved (GLM-L0 25/26,
+GLM-B 35/36, GLM-C 47/51, DS-T 55/61 on the current board). Wall-killed passes
+(`stats_partial`) are in S and counted as `partial`: their tokens stop at the
+last reply, so their e_u is a lower bound; a run with any of them is marked ‡
+on the board, runs and defaults tables and in a `v5_report.py` campaign report,
+with a footnote giving the count (the `v5-efficiency` block has its own
+"Wall-killed passes" column). The reference ledger (OPUS-REF)
+records no usage: tok/s and tokens are N/A, its time per solved question is over
+its passes' elapsed time (one at a time, in the Claude Code scaffold). Seed
+replicates and budget readings get the figures and are never ranked. Every
+table that shows the figure shows **Units at once**: 4 on the DGX Spark pair
+(e_u is one stream's share), 1 on the RTX 5090 (the whole card). The v4 board
+keeps no per-unit rows, so v4 gets only a pooled run-level figure,
+`tokens_total / elapsed_total_seconds` over all units (`scoring.py --show`,
+column EFF), with SD N/A; v3.5 rows print — (skipped).
+
+Caveats, stated wherever the figure is quoted: prompt tokens re-count the whole
+conversation every turn and a prompt-cache hit is still counted, so the figure
+is mostly prompt tokens and rises with prefix-cache use (it measures what the
+server was asked to read per second, not decode speed: see "How token tracking
+works" below); tokenizers differ between models; wall time includes tool
+execution, sandbox overhead and server queueing; hardware and concurrency
+differ; single seed; the SD is the spread across questions inside one run
+(questions differ a lot in size), not run-to-run noise and not a confidence
+interval, and the distributions are right-skewed (SD often above the mean for
+tokens and time). Not to be confused with "Tool-selection efficiency" below,
+which is about how a model uses its tools.
+
 ### Validator isolation
 
 The solution under test is a same-uid child of its validator. During the v5

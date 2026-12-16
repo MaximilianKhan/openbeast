@@ -66,6 +66,7 @@ import re
 import sys
 from collections import defaultdict
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 EVALS_DIR = os.path.dirname(os.path.abspath(__file__))
 RESULTS_DIR = os.path.join(EVALS_DIR, "results")
@@ -801,6 +802,13 @@ def score_run(results: dict) -> dict:
         "tasks_hard_passed": hard_passed,
         "elapsed_total_seconds": round(elapsed_total, 1),
         "tokens_total": tokens_total,
+        # EFF column: pooled tok/s (est.) over all units, tokens_total /
+        # elapsed_total_seconds, v4 entries only. The v4 board keeps no per-unit
+        # rows, so it has no per-question distribution (SD N/A); v5's mean ± SD
+        # per solved question is evals/v5_board.py's efficiency_stats; v3.5 and
+        # older rows are skipped (—).
+        "efficiency_tps_pooled": (round(tokens_total / elapsed_total, 1)
+                                  if elapsed_total and sv == POOLED_EFFICIENCY_SUITE else None),
         "tokens_prompt": tokens_prompt,
         "tokens_completion": tokens_completion,
         # T/O column: units whose agent was killed (see killed_units).
@@ -922,6 +930,34 @@ def _fmt_tokens(n: int) -> str:
     return f"{n/1_000_000:.1f}M"
 
 
+# The one suite whose leaderboard entries carry the pooled tok/s (est.).
+POOLED_EFFICIENCY_SUITE = "v4"
+
+
+def efficiency_tps_pooled(e: dict) -> float | None:
+    """Pooled tok/s (est.) of a leaderboard entry: tokens_total / elapsed_total_seconds,
+    over all units, pass or fail. Computed from the stored fields, so entries
+    scored before the key existed get it too. One run-level number with no
+    per-question spread (SD N/A: the v4 per-unit rows are not kept); it is not
+    v5's per-solved-question mean ± SD (evals/v5_board.py efficiency_stats).
+    v4 entries only: v3.5 and older rows (and v5, which has the per-question
+    distribution) return None, shown as —."""
+    if str(e.get("suite_version")) != POOLED_EFFICIENCY_SUITE:
+        return None
+    v = e.get("efficiency_tps_pooled")
+    if isinstance(v, (int, float)):
+        return float(v)
+    t, s = e.get("tokens_total"), e.get("elapsed_total_seconds")
+    if isinstance(t, (int, float)) and isinstance(s, (int, float)) and t > 0 and s > 0:
+        return round(t / s, 1)
+    return None
+
+
+def _eff(e: dict) -> str:
+    v = efficiency_tps_pooled(e)
+    return "—" if v is None else f"{int(Decimal(repr(v)).quantize(Decimal(1), rounding=ROUND_HALF_UP)):,}"
+
+
 def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
     """Pretty-print as a table. If show_host is True, include the host column.
 
@@ -941,9 +977,9 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
     # LANG/SCORE are percentages (shown with %). The legacy v1 accuracy and
     # per-tier pass rates stay in each entry's JSON.
     if show_host:
-        header = f"{'#':>2}  {'HOST':<18}  {'MODEL':<28}  {'SU':>4}  {'SOLVE':>7}  {'LANG':>7}  {'SCORE':>7}  {'SPD':>6}  {'TOKENS':>7}  {'WALL':>7}  {'PASS':>7}  {'T/O':>3}"
+        header = f"{'#':>2}  {'HOST':<18}  {'MODEL':<28}  {'SU':>4}  {'SOLVE':>7}  {'LANG':>7}  {'SCORE':>7}  {'SPD':>6}  {'TOKENS':>7}  {'EFF':>6}  {'WALL':>7}  {'PASS':>7}  {'T/O':>3}"
     else:
-        header = f"{'#':>2}  {'MODEL':<28}  {'SU':>4}  {'SOLVE':>7}  {'LANG':>7}  {'SCORE':>7}  {'SPD':>6}  {'TOKENS':>7}  {'WALL':>7}  {'PASS':>7}  {'T/O':>3}"
+        header = f"{'#':>2}  {'MODEL':<28}  {'SU':>4}  {'SOLVE':>7}  {'LANG':>7}  {'SCORE':>7}  {'SPD':>6}  {'TOKENS':>7}  {'EFF':>6}  {'WALL':>7}  {'PASS':>7}  {'T/O':>3}"
     sep = "-" * len(header)
 
     def _f(v):  # format a possibly-missing 0-100 percentage metric (with %)
@@ -975,8 +1011,8 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
         killed = e.get("killed_units", "?")      # "?": entry predates the field
         if show_host:
             host = entry_host_id(e)[:18]
-            return f"{i:>2}  {host:<18}  {model:<28}  {suite:>4}  {solve:>7}  {lang:>7}  {score:>7}  {spd:>6}  {toks:>7}  {wall:>7}  {passed:>7}  {killed:>3}  {marks}".rstrip()
-        return f"{i:>2}  {model:<28}  {suite:>4}  {solve:>7}  {lang:>7}  {score:>7}  {spd:>6}  {toks:>7}  {wall:>7}  {passed:>7}  {killed:>3}  {marks}".rstrip()
+            return f"{i:>2}  {host:<18}  {model:<28}  {suite:>4}  {solve:>7}  {lang:>7}  {score:>7}  {spd:>6}  {toks:>7}  {_eff(e):>6}  {wall:>7}  {passed:>7}  {killed:>3}  {marks}".rstrip()
+        return f"{i:>2}  {model:<28}  {suite:>4}  {solve:>7}  {lang:>7}  {score:>7}  {spd:>6}  {toks:>7}  {_eff(e):>6}  {wall:>7}  {passed:>7}  {killed:>3}  {marks}".rstrip()
 
     cur = current_suite_version()
     current_rows = sorted((e for e in entries if str(e.get("suite_version")) == cur), key=rank_key)
@@ -1007,6 +1043,9 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
     lines.append("SCORE = capability = 0.75*SOLVE + 0.25*LANG (ranking key).  "
                  "SPD = sustained decode tok/s (server-measured; ~ = isolated-benchmark estimate, "
                  "pre-2026-07-08 runs had no decode log).  TOKENS = total prompt+completion.  WALL = total run time.")
+    lines.append("EFF = pooled tok/s (est.), v4 rows only (— on v3.5 and older) = TOKENS / the summed per-unit seconds, over all units; "
+                 "SD N/A (per-unit rows not kept), so no per-question spread, and not comparable to "
+                 "v5's per-solved-question mean ± SD (evals/v5_board.py).")
     lines.append("T/O = units whose agent was killed at the wall timeout or by a signal: pass/fail still "
                  "counts, their tokens are recorded as 0 (TOKENS understates), and they are never cached, "
                  "so a relaunch re-rolls them.")
@@ -1040,14 +1079,14 @@ def format_leaderboard_html(entries: list[dict], title: str = "OpenBeast leaderb
         return f"{h}h{m:02d}m" if h else f"{m}m"
 
     cols = ("#", "Host", "Model", "Suite", "Solve", "Lang", "Score",
-            "tok/s", "Tokens", "Wall", "Pass", "T/O")
+            "tok/s", "Tokens", "Pooled tok/s (est.)", "Wall", "Pass", "T/O")
 
     def row(i, e, marks=""):
         cells = (str(i), entry_host_id(e), str(e.get("model", "?")) + (f" {marks}" if marks else ""),
                  str(e.get("suite_version", "?")),
                  pct(e.get("problem_solving")), pct(e.get("language_breadth")),
                  pct(e.get("capability")), decode(e),
-                 _fmt_tokens(e.get("tokens_total", 0)), wall(e),
+                 _fmt_tokens(e.get("tokens_total", 0)), _eff(e), wall(e),
                  f"{e.get('tasks_passed', '?')}/{e.get('tasks_total', '?')}",
                  str(e.get("killed_units", "?")))
         return "<tr>" + "".join(
