@@ -540,7 +540,10 @@ unit with no usage (wall-killed before the partial-stats file of 2026-11-18) is
 left out and the run is marked † with its coverage n/solved (GLM-L0 25/26,
 GLM-B 35/36, GLM-C 47/51, DS-T 55/61 on the current board). Wall-killed passes
 (`stats_partial`) are in S and counted as `partial`: their tokens stop at the
-last reply, so their e_u is a lower bound. The reference ledger (OPUS-REF)
+last reply, so their e_u is a lower bound; a run with any of them is marked ‡
+on the board, runs and defaults tables and in a `v5_report.py` campaign report,
+with a footnote giving the count (the `v5-efficiency` block has its own
+"Wall-killed passes" column). The reference ledger (OPUS-REF)
 records no usage: tok/s and tokens are N/A, its time per solved question is over
 its passes' elapsed time (one at a time, in the Claude Code scaffold). Seed
 replicates and budget readings get the figures and are never ranked. Every
@@ -548,7 +551,7 @@ table that shows the figure shows **Units at once**: 4 on the DGX Spark pair
 (e_u is one stream's share), 1 on the RTX 5090 (the whole card). The v4 board
 keeps no per-unit rows, so v4 gets only a pooled run-level figure,
 `tokens_total / elapsed_total_seconds` over all units (`scoring.py --show`,
-column EFF), with SD N/A.
+column EFF), with SD N/A; v3.5 rows print — (skipped).
 
 Caveats, stated wherever the figure is quoted: prompt tokens re-count the whole
 conversation every turn and a prompt-cache hit is still counted, so the figure

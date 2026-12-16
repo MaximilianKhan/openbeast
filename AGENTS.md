@@ -215,7 +215,9 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
   column of the board: regenerate with `python3 evals/v5_board.py --write`,
   never by hand. SD N/A when n < 2; ± is the spread across questions, not a
   confidence interval; state the units at once (4 Spark pair, 1 RTX 5090).
-  v4 has only a pooled tok/s (SD N/A). Definition and caveats:
+  Keep its marks when quoting: † = some solved units recorded no usage (over
+  n/solved), ‡ = wall-killed passes inside n (the figure is a lower bound).
+  v4 has only a pooled tok/s (SD N/A); v3.5 rows have none. Definition and caveats:
   `evals/README.md` "Efficiency (estimated)"
 - Distribution + methodology: `evals/README.md`
 

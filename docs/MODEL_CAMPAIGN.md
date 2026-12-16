@@ -1172,16 +1172,19 @@ solved question, its tokens (prompt plus completion) divided by the agent's
 seconds on it, as a distribution over the solved questions: n, mean, sample
 variance (n − 1) and SD, with the tokens and the time per solved question
 beside it, also as distributions. It is the `Efficiency, tok/s (est.)` column of
-the board and runs blocks, the generated "Efficiency (estimated)" block of
+the board, runs and defaults blocks, the generated "Efficiency (estimated)" block of
 [RESULTS.md](RESULTS.md#efficiency-estimated) (with the variances) and
 `--json`'s `efficiency`; `--add` and `--write` regenerate it. A final report
 quotes it as **mean ± SD** with n and the units at once (4 on the Spark pair,
 1 on the RTX 5090), never as a mean alone, and with its caveats (prompt tokens
-re-count the context, cache hits count, wall time includes tools, single seed).
+re-count the context, cache hits count, wall time includes tools, single seed)
+and its marks: † when solved units recorded no usage (the figure is over
+n/solved), ‡ when wall-killed passes are inside n (their tokens stop at the last
+reply, so the figure is a lower bound).
 The SD is the spread across questions inside one run, not a confidence
 interval: overlapping mean ± SD bands between two arms are the normal case and
 are not a difference between them. `evals/v5_report.py` prints the per-arm
-table.
+table, with the same marks, the wall-killed count and their footnotes.
 
 ## 8. Worked example: GLM-5.3-Flash, 2026-11-16
 
