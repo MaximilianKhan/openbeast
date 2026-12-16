@@ -178,6 +178,138 @@ def test_token_stats(tmp_path):
     assert "Completion includes thinking" in text and "re-count" in text
 
 
+# --- efficiency (estimated): distributions over questions, mean ± SD -----------------------
+
+def test_distribution_mean_sample_variance_and_sd():
+    d = v5_board.distribution
+    assert d([]) == {"n": 0, "mean": None, "var": None, "sd": None}            # n = 0: N/A
+    assert d([5.0]) == {"n": 1, "mean": 5.0, "var": None, "sd": None}         # n = 1: mean only
+    assert d([1.0, 3.0]) == {"n": 2, "mean": 2.0, "var": 2.0, "sd": 1.4142}   # (1 + 1) / (2 - 1)
+    # the sample variance (n - 1), not the population one: 2,4,4,4,5,5,7,9 -> 32/7
+    x = d([2, 4, 4, 4, 5, 5, 7, 9])
+    assert (x["mean"], x["var"], x["sd"]) == (5.0, round(32 / 7, 4), round((32 / 7) ** 0.5, 4))
+    # two-pass: a large offset loses nothing
+    y = d([1e9 + 1, 1e9 + 3])
+    assert (y["mean"], y["var"]) == (1e9 + 2, 2.0)
+    assert v5_board._pm(d([])) == "—" and v5_board._pm(d([5.0])) == "5 ± N/A"
+    assert v5_board._pm(d([1.0, 3.0]), places=1) == "2.0 ± 1.4" and v5_board._var(d([5.0])) == "N/A"
+    # half up, as the website's Math.round
+    assert v5_board._hu(2.5) == "3" and v5_board._hu(3.5) == "4" and v5_board._hu(1234.5) == "1,235"
+    assert v5_board._pm({"n": 2, "mean": 1200.0, "var": 1.0, "sd": 90.0}, 60, 1, " min") == "20.0 ± 1.5 min"
+
+
+EFF_MANIFEST = {f"u{i}": {"base": f"task-{i}", "lang": "python", "difficulty": "medium", "k": 1}
+                for i in range(1, 12)}
+
+
+def test_efficiency_stats_edge_rules(tmp_path):
+    """Every rule of the definition: S = scored passes whose row stands, with usage,
+    elapsed > 0 and not from the cache; M = the same without the pass condition."""
+    d = str(tmp_path)
+    main = write(d, "e.json", results([
+        row("u1", True, tokens_prompt=900, tokens_completion=100, elapsed_seconds=10.0),     # 100 tok/s
+        row("u2", True, tokens_prompt=2700, tokens_completion=300, elapsed_seconds=10.0),    # 300 tok/s
+        row("u3", True, tokens_prompt=500, tokens_completion=100, elapsed_seconds=20.0,      # wall-killed pass:
+            stats_partial=True, agent_exit_code=-1),                                          # in S, partial
+        row("u4", False, tokens_prompt=400, tokens_completion=0, elapsed_seconds=4.0),       # a fail: M only
+        row("u5", True, tokens_prompt=0, tokens_completion=0),                               # pass, no usage
+        row("u6", True, tokens_prompt=5000, tokens_completion=5000, elapsed_seconds=1.0),    # withheld: M only
+        row("u7", False, reason="context_overflow", tokens_prompt=200, tokens_completion=0,  # overflow: a fail
+            elapsed_seconds=2.0),
+        row("u8", False, tokens_completion=0, elapsed_seconds=0.0, agent_exit_code=1,        # lost (infra):
+            validation_output=CNFP, tokens_prompt=999),                                       # in neither set
+        row("u9", True, tokens_prompt=100, tokens_completion=100, from_cache=True),          # cached: excluded
+        row("u10", True, tokens_prompt=100, tokens_completion=100, elapsed_seconds=0.0),     # elapsed 0: excluded
+        # u11 missing: in neither set
+    ], jobs=4))
+    run = {"id": "E", "model": "m", "config": "c", "files": [main]}
+    ex = {"exclusions": [{"run": "E", "unit": "u6", "reason": "withheld"}]}
+    r = v5_board.score_run(run, EFF_MANIFEST, base_dir=d, exclusions=ex)
+    e = r["efficiency"]
+    assert r["passed"] == 6                                     # u1 u2 u3 u5 u9 u10
+    assert (e["n"], e["solved"], e["partial"], e["n_all"], e["jobs"]) == (3, 6, 1, 6, 4)
+    assert e["tps"] == {"n": 3, "mean": round(430 / 3, 4), "var": round(((100 - 430 / 3) ** 2 + (300 - 430 / 3) ** 2
+                                                                         + (30 - 430 / 3) ** 2) / 2, 4),
+                        "sd": e["tps"]["sd"]}
+    assert abs(e["tps"]["sd"] - (e["tps"]["var"]) ** 0.5) < 1e-3 and round(e["tps"]["sd"], 1) == 140.1
+    assert e["tokens"]["mean"] == round((1000 + 3000 + 600) / 3, 4)
+    assert e["seconds"] == {"n": 3, "mean": round(40 / 3, 4), "var": round(((10 - 40 / 3) ** 2 * 2
+                                                                            + (20 - 40 / 3) ** 2) / 2, 4),
+                            "sd": e["seconds"]["sd"]}
+    # M: u1 u2 u3 u4 (100 tok/s) u6 (10000) u7 (100), in manifest order
+    all_ = [100.0, 300.0, 30.0, 100.0, 10000.0, 100.0]
+    assert e["tps_all"]["n"] == 6 and e["tps_all"]["mean"] == round(sum(all_) / 6, 4)
+    # the headline is a mean of ratios, not tokens.mean / seconds.mean
+    assert e["tps"]["mean"] != round(e["tokens"]["mean"] / e["seconds"]["mean"], 4)
+    # † coverage: 3 of 6 solved units measured
+    b = {"runs": [{**r, "display": "M", "weights_id": "w", "campaign_arm": None}]}
+    text = v5_board.render_efficiency(b)
+    assert "| M | E | 4 | 6 | 3/6† | 143 ± 140 | 19,633 |" in text
+    assert "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage." in text
+    assert "Σ(x − mean)² / (n − 1)" in text and "not a confidence interval" in text
+
+
+def test_efficiency_n_below_two_and_repair_rows(tmp_path):
+    """n = 1 gives the mean with SD and variance N/A; n = 0 is N/A throughout. A repair
+    file counts only through the merged row that stands (its r1 row replaces a lost one)."""
+    d = str(tmp_path)
+    main = write(d, "one.json", results([
+        row("1_a_py", True, tokens_prompt=1000, tokens_completion=200, elapsed_seconds=12.0),
+        row("1_a_go", False, tokens_completion=0, elapsed_seconds=0.0, agent_exit_code=1,
+            validation_output=CNFP),                                              # lost, then repaired
+        row("2_b", False, tokens_prompt=50, tokens_completion=50, elapsed_seconds=1.0),
+    ]))
+    rep = write(d, "one-r1.json", results([
+        row("1_a_go", False, tokens_prompt=600, tokens_completion=0, elapsed_seconds=6.0),
+        row("2_b", True, tokens_prompt=9, tokens_completion=9, elapsed_seconds=1.0),   # never re-rolls 2_b
+    ], ts="2026-11-16T12:00:00"))
+    e = v5_board.score_run({"id": "x", "model": "m", "config": "c", "files": [main, rep]},
+                           MANIFEST, base_dir=d)["efficiency"]
+    assert e["tps"] == {"n": 1, "mean": 100.0, "var": None, "sd": None}
+    assert e["n_all"] == 3 and e["tps_all"]["mean"] == 100.0       # 100, 100 (r1 row), 100
+    assert v5_board._pm(e["tps"]) == "100 ± N/A"
+    none = write(d, "none.json", results([row(u, False, tokens_prompt=10) for u in MANIFEST]))
+    z = v5_board.score_run({"id": "z", "model": "m", "config": "c", "files": [none]}, MANIFEST, base_dir=d)
+    assert z["efficiency"]["tps"]["mean"] is None and z["efficiency"]["tps_all"]["n"] == 3
+    assert v5_board._eff_cell(z) == "—"
+
+
+def test_efficiency_of_a_reference_ledger_and_in_the_tables(tmp_path):
+    b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+    ref = {r["id"]: r for r in b["runs"]}["REF"]["efficiency"]
+    # no token usage: tok/s and tokens N/A; time per solved question over its passes
+    assert ref["tps"]["mean"] is None and ref["tokens"]["mean"] is None and ref["jobs"] is None
+    assert ref["seconds"] == {"n": 3, "mean": 30.0, "var": 0.0, "sd": 0.0}
+    eff = v5_board.render_efficiency(b)
+    assert "| Ref Model | REF | 1 (sequential, Claude Code scaffold) | 3 | 0/3 | N/A: no token usage recorded |" in eff
+    for text in (v5_board.render_board(b), v5_board.render_runs(b)):
+        lines = [ln for ln in text.splitlines() if ln.startswith("| ")]
+        assert "| Mean / unit | Efficiency, tok/s (est.) | Units at once | Date |" in lines[0]
+        assert len({ln.count("|") for ln in lines}) == 1
+        assert "mean ± SD over the solved questions" in text
+    # the fixture's rows carry no tokens_prompt (usage not recorded) and no jobs: N/A, not 0
+    assert "| 1.0 min | — | — | 2026-11-17 |" in v5_board.render_board(b)
+    assert "| 0.5 min | — | — |" in v5_board.render_board(b)              # the reference row
+
+
+def test_committed_board_efficiency():
+    """The committed result files reproduce the efficiency figures the docs print
+    (independently recomputed in the 2026-12-16 spec)."""
+    runs = {r["id"]: r for r in v5_board.build()["runs"]}
+    t2 = runs["DS-T2"]["efficiency"]
+    assert t2["tps"] == {"n": 65, "mean": 410.7151, "var": 46662.3758, "sd": 216.0148}
+    assert (t2["solved"], t2["partial"], t2["n_all"], t2["jobs"]) == (65, 7, 71, 4)
+    d14 = runs["DS1214-T2-H11"]["efficiency"]["tps"]
+    assert (d14["n"], d14["mean"], d14["sd"]) == (62, 298.616, 163.1951)
+    # † coverage: solved units that recorded no usage
+    assert {k: (runs[k]["efficiency"]["n"], runs[k]["efficiency"]["solved"])
+            for k in ("GLM-L0", "GLM-B", "GLM-C", "DS-T")} == {
+        "GLM-L0": (25, 26), "GLM-B": (35, 36), "GLM-C": (47, 51), "DS-T": (55, 61)}
+    ref = runs["OPUS-REF"]["efficiency"]
+    assert ref["tps"]["n"] == 0 and v5_board._pm(ref["seconds"], places=1) == "220.2 ± 258.8"
+    assert {r["efficiency"]["jobs"] for r in runs.values() if not r["reference"]} == {1, 4}
+
+
 def test_render_is_idempotent(tmp_path):
     b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
     doc = "intro\n<!-- v5-board:start -->\nold\n<!-- v5-board:end -->\ntail\n"
