@@ -40,7 +40,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2, session caching on (DS1214-T2-H11-CACHE) | 62/71 | wall 7, turns 1, own stop 1 | 123 of 1,145 / 72 | 45% / 68% | 22 of 73 (30%) |
 | T2, session caching off (DS1214-T2-H11) | 62/71 | wall 8, own stop 1 | 105 of 898 / 57 | 48% / 71% | 20 of 57 (35%) |
 | T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/70 | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
-| T2_w8, caching on, running (35 of 71 units at 08:46 on 2026-12-16) | 35/35 | none yet | 9 so far | | 1 of 1 |
+| T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
 reply. In 7 of the caching-on fails, these replies used 1,646 to 3,306 s of the
@@ -145,7 +145,7 @@ in `common`), so the `_nn` arms turn off both kinds of act prompt.
 | `Q4_T2_c16` | Q4_T2 | cap 16,384 (the dose) | the control, c32 | about 4.5 h | 3 |
 | `Q4_loose` | Q4_T2_x2 | cap 32,768 + nudge off, at 2x turns and wall | Q4-T2-X2 (54), the control | 6 to 10 h | 4 |
 | `T2` (control on the new recipe) | | Mia's 1214 recipe v1.4.1 | | about 6 h | runs first on the Spark pair |
-| `T2_w8_c32` | T2_w8 | cap 8,192 to 32,768 at four times the wall | T2_w8 caching on (running) | 13 to 20 h | 1 (the direct test, where the wall does not bind) |
+| `T2_w8_c32` | T2_w8 | cap 8,192 to 32,768 at four times the wall | T2_w8 caching on (DS1214-T2-H11-CACHE-W8, 63/71) | 13 to 20 h | 1 (the direct test, where the wall does not bind) |
 | `T2_nn` | T2 | act nudge off | T2 | about 6 h | 2 |
 | `T2_c32` | T2 | cap 32,768 at T2's wall | T2 | about 7 h (the wall bounds it) | 3 (1017's 16K pairs predict a loss) |
 | `T2_loose` | T2_x2 | cap 32,768 + nudge off, 2x turns, 8x wall | T2_w8, T2_x2 | 16 to 24 h | 4 |
