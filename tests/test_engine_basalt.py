@@ -758,10 +758,12 @@ def test_an_unpatched_build_is_refused_under_the_patched_profile(rig):
 def test_the_banner_says_the_build_is_patched(rig):
     r = _sh(rig, "ob_engine_call basalt launch")
     assert r.returncode == 0, r.stderr
-    assert f"row INK-T2-SC117's serve; build + {SHIPPED_PATCH.name}" in r.stdout
+    assert ("profile of row INK-T2-SC117, measured on Basalt v0.5.7 (400b411c5803, unpatched); "
+            f"now serving v0.5.7 (400b411c5803) + {SHIPPED_PATCH.name}") in r.stdout
     r = _sh(rig, "ob_engine_call basalt launch", OPENBEAST_ENGINE_PROFILE="inkling2-mini-stock")
     assert r.returncode == 0, r.stderr
-    assert f"row INK-T2-STOCK's serve; build + {SHIPPED_PATCH.name}" in r.stdout
+    assert ("profile of row INK-T2-STOCK, measured on Basalt v0.5.7 (400b411c5803, unpatched); "
+            f"now serving v0.5.7 (400b411c5803) + {SHIPPED_PATCH.name}") in r.stdout
 
 
 def _v073_build(rig, patches=True):
@@ -813,7 +815,10 @@ def test_a_v0_7_3_build_serves_with_max_running_and_the_port(rig):
     assert _opt(tail, "--max-running") == ["1"] and "--parallel" not in tail
     for flag, value in (("--max-context", "262144"), ("--kv", "fp8"), ("--answer-room", "auto")):
         assert _opt(tail, flag) == [value], flag
-    assert f"row INK-T2-SC117's serve; build + {PORT_PATCH.name}" in r.stdout
+    # Never labelled as the v0.5.7 row's own serve (review of #439): what the row measured, what serves now.
+    assert ("profile of row INK-T2-SC117, measured on Basalt v0.5.7 (400b411c5803, unpatched); "
+            f"now serving v0.7.3 (fc721dec25ad) + {PORT_PATCH.name}") in r.stdout
+    assert "row INK-T2-SC117's serve" not in r.stdout
     r = _sh(rig, "ENG_PRINT=1 ob_engine_call basalt launch")
     assert "--max-running 1" in r.stdout and "--parallel" not in r.stdout
 
@@ -900,9 +905,12 @@ def staged(rig):
 {{ for a in "$@"; do printf '%s\\0' "$a"; done; printf '\\n--END--\\n'; }} >> {log}
 case "$1" in
   load) touch {state}/loaded; exit 0 ;;
-  tag) exit 0 ;;
+  tag) echo "$3" >> {state}/tagged; exit 0 ;;
   image) [[ -f {state}/loaded ]] || exit 1
-         [[ "$*" == *"--format"* ]] && cat {state}/loaded_id; exit 0 ;;
+         ref="${{@: -1}}"
+         if [[ "$ref" == *:img-* ]] && ! grep -qxF "$ref" {state}/tagged 2>/dev/null; then exit 1; fi
+         if [[ "$*" == *RootFS* ]]; then echo "{LAYERS_A}"; elif [[ "$*" == *"--format"* ]]; then cat {state}/loaded_id; fi
+         exit 0 ;;
   inspect) [[ -f {state}/running_src ]] || exit 1
            if [[ "$*" == *State.Running* ]]; then echo true; else cat {state}/running_src; fi; exit 0 ;;
   stop) touch {state}/stopped; exit 0 ;;
@@ -934,9 +942,13 @@ def test_install_from_a_staged_folder_builds_and_records(rig, staged):
     assert rec["PATCH_TAG"] == "" and rec["PATCHES"] == ""
     assert (rig["tmp"] / "opt" / "basalt").resolve() == d.resolve()
     calls = _calls(rig)
-    # The loaded image is tagged (never dangling: engines-supply-02), with this checkout's env tag.
+    # The loaded image is tagged (never dangling: engines-supply-02), with this checkout's env tag and
+    # its own durable tag (a later build that moves the first one cannot orphan it).
     tags = [c for c in calls if c[:1] == ["tag"]]
-    assert len(tags) == 1 and tags[0][1] == staged["image"] and re.fullmatch(r"openbeast-basalt-env:[0-9a-f]{12}", tags[0][2])
+    assert len(tags) == 2 and all(c[1] == staged["image"] for c in tags), tags
+    assert re.fullmatch(r"openbeast-basalt-env:[0-9a-f]{12}", tags[0][2])
+    assert tags[1][2] == "openbeast-basalt-env:img-" + staged["image"][7:19]
+    assert re.fullmatch(r"[0-9a-f]{64}", rec["IMAGE_LAYERS"]) and rec["PATCH_BODIES"] == ""
     # The compile ran offline, unprivileged.
     comp = [c for c in calls if c[:1] == ["run"] and any(a.endswith(":/src") for a in c)]
     assert len(comp) == 1 and _opt(comp[0], "--network") == ["none"] and "ALL" in _opt(comp[0], "--cap-drop")
@@ -1163,3 +1175,209 @@ def test_apply_helper_refuses_an_existing_dst_and_a_tree_off_the_pin(helper):
     r = _run_helper(helper, helper["tmp"] / "dst2")
     assert r.returncode != 0 and "is not at v0.5.7" in r.stderr
     assert not (helper["tmp"] / "dst2").exists()
+
+
+# --- review of #439: what a build's patches are by HASH, profile names, the run's banner -----------
+
+STALE_PATCH_SHA = "94c19d82" + "0" * 56          # an earlier, unreviewed revision of the port, same file name
+
+
+def test_a_stale_build_of_an_unreviewed_patch_revision_is_refused(rig):
+    """The names match the profile; the bytes the build applied do not (basalt-v0.7.3+pr632-c631be0b8fca)."""
+    (rig["build"] / "OPENBEAST_BUILD").write_text(
+        f"VERSION=v0.7.3\nCOMMIT={COMMIT_V073}\nPATCH_TAG=pr632-c631be0b8fca\n"
+        f"PATCHES={PORT_PATCH.name}={STALE_PATCH_SHA}\nIMAGE_ID={IMAGE}\n")
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0 and "another revision of the patch" in r.stderr and PORT_PATCH.name in r.stderr
+    assert not [c for c in _calls(rig) if c[:1] == ["run"]]
+
+
+def test_a_build_record_with_body_hashes_is_checked_against_the_table(rig):
+    rec = rig["build"] / "OPENBEAST_BUILD"
+    base = (f"VERSION=v0.7.3\nCOMMIT={COMMIT_V073}\nPATCH_TAG=pr632-0123456789ab\n"
+            f"PATCHES={PORT_PATCH.name}={STALE_PATCH_SHA}\nIMAGE_ID={IMAGE}\n")
+    rec.write_text(base + f"PATCH_BODIES={PORT_PATCH.name}={'1' * 64}\n")
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0 and "diff-body sha256" in r.stderr
+    # The body hash is the reviewed one: the header comment may differ, the build serves.
+    rec.write_text(base + f"PATCH_BODIES={PORT_PATCH.name}={PORT_BODY_SHA}\n")
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_patch_reviewed_for_another_commit_in_the_record_is_refused(rig):
+    """A v0.5.7 patch recorded in a v0.7.3 build is refused even under a profile naming both patches."""
+    (rig["build"] / "OPENBEAST_BUILD").write_text(
+        f"VERSION=v0.7.3\nCOMMIT={COMMIT_V073}\nPATCH_TAG=pr632-0123456789ab\n"
+        f"PATCHES={SHIPPED_PATCH.name}={_sha(SHIPPED_PATCH)}\nIMAGE_ID={IMAGE}\n")
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0
+    assert not [c for c in _calls(rig) if c[:1] == ["run"]]
+    r = _sh(rig, f'ob_engine_load basalt; _eng_basalt_build_patches_reviewed "{rig["build"]}"; echo rc=$?')
+    assert "rc=1" in r.stdout and "reviewed for 400b411c5803" in r.stderr
+    # … and the fixture's own record (v0.5.7 + the shipped file, by its whole-file sha256) passes.
+    (rig["build"] / "OPENBEAST_BUILD").write_text(
+        f"VERSION=v0.5.7\nCOMMIT={COMMIT}\nPATCHES={SHIPPED_PATCH.name}={_sha(SHIPPED_PATCH)}\nIMAGE_ID={IMAGE}\n")
+    r = _sh(rig, f'ob_engine_load basalt; _eng_basalt_build_patches_reviewed "{rig["build"]}"; echo rc=$?')
+    assert "rc=0" in r.stdout, r.stderr
+
+
+def test_a_profile_naming_an_unknown_patch_is_refused(rig, tmp_path):
+    bad = tmp_path / "typo.env"
+    bad.write_text(SC117_PROFILE.read_text().replace(PORT_PATCH.name, "basalt-pr632-v073-fc721dex.patch"))
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_profile_check "{bad}"; echo rc=$?')
+    assert "rc=1" in r.stdout and "basalt-pr632-v073-fc721dex.patch" in r.stderr and "not a row" in r.stderr
+    # … also when the build's own patch is spelled right (the typo would otherwise vanish silently).
+    r = _sh(rig, "ob_engine_call basalt launch", OPENBEAST_ENGINE_PROFILE=str(bad))
+    assert r.returncode != 0 and not [c for c in _calls(rig) if c[:1] == ["run"]]
+
+
+@pytest.mark.parametrize("value", ["v0.5.7", "0.5.7@" + COMMIT, "v0.5.7@400b411c", "v0.5.7@" + COMMIT + " x"])
+def test_a_malformed_measured_build_is_refused(rig, tmp_path, value):
+    bad = tmp_path / "mb.env"
+    bad.write_text(re.sub(r"^MEASURED_BUILD=.*$", f"MEASURED_BUILD={value}", SC117_PROFILE.read_text(), flags=re.M))
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_profile_check "{bad}"; echo rc=$?')
+    assert "rc=1" in r.stdout and "MEASURED_BUILD" in r.stderr
+
+
+def test_both_profiles_name_the_build_their_row_measured():
+    for p in (PROFILE, SC117_PROFILE):
+        text = p.read_text()
+        assert re.search(rf"^MEASURED_BUILD=v0\.5\.7@{COMMIT}$", text, re.M), p.name
+    for rid in ("INK-T2-STOCK", "INK-T2-SC117"):
+        run = next(r for r in json.load(open(BOARD))["runs"] if r["id"] == rid)
+        assert "Basalt v0.5.7" in run["host"] and "400b411c" in run["note"], rid
+
+
+def test_the_measured_build_itself_is_labelled_as_the_row(rig, tmp_path):
+    """The unpatched v0.5.7 pin under a PATCHES=none profile IS the row's build: plain 'row R'."""
+    (rig["build"] / "OPENBEAST_BUILD").write_text(f"VERSION=v0.5.7\nCOMMIT={COMMIT}\nPATCH_TAG=\nPATCHES=\nIMAGE_ID={IMAGE}\n")
+    pf = tmp_path / "pin.env"
+    pf.write_text(PROFILE.read_text().replace(f"PATCHES={PROFILE_PATCHES}", "PATCHES=none"))
+    r = _sh(rig, "ob_engine_call basalt launch", OPENBEAST_ENGINE_PROFILE=str(pf))
+    assert r.returncode == 0, r.stderr
+    assert "(inkling-2-mini, row INK-T2-STOCK)" in r.stdout and "now serving" not in r.stdout
+
+
+# --- review of #439: the env image's identity survives the next build -------------------------------
+
+LAYERS_A = " ".join("sha256:" + c * 64 for c in "123") + " "
+LAYERS_B = " ".join("sha256:" + c * 64 for c in "456") + " "
+
+
+@pytest.fixture
+def images(rig):
+    """A docker stub with an image store: images (id|layers), tags (ref id), builds that mint a new id
+    (Docker 29's containerd store), plus the rig stub's network and probe answers."""
+    st = rig["state"]
+    pins = re.search(r"_ENG_BASALT_PY_PINS='(.*?)'", ADAPTER.read_text(), re.S).group(1)
+    (st / "dpkg").write_text(pins + "\n")
+    (st / "images").write_text(f"{IMAGE}|{LAYERS_A}\n")
+    (st / "tags").write_text("")
+    (st / "next_id").write_text("sha256:" + "ef" * 32 + "\n")
+    log = rig["log"]
+    (rig["tmp"] / "bin" / "docker").write_text(f"""#!/bin/bash
+{{ for a in "$@"; do printf '%s\\0' "$a"; done; printf '\\n--END--\\n'; }} >> {log}
+S={st}
+id_of() {{
+  if [[ "$1" == sha256:* ]]; then grep -q "^$1|" $S/images && {{ echo "$1"; return 0; }}; return 1; fi
+  awk -v r="$1" '$1 == r {{print $2; f = 1}} END {{exit !f}}' $S/tags
+}}
+settag() {{ grep -v "^$1 " $S/tags > $S/tags.n || true; echo "$1 $2" >> $S/tags.n; mv $S/tags.n $S/tags; }}
+case "$1" in
+  image)
+    case "$2" in
+      inspect) ref="${{@: -1}}"; id="$(id_of "$ref")" || exit 1
+               if [[ "$*" == *RootFS* ]]; then grep "^$id|" $S/images | cut -d'|' -f2; elif [[ "$*" == *--format* ]]; then echo "$id"; fi
+               exit 0 ;;
+      ls) cut -d'|' -f1 $S/images; exit 0 ;;
+    esac ;;
+  tag) id="$(id_of "$2")" || exit 1; settag "$3" "$id"; exit 0 ;;
+  build) n="$(cat $S/next_id)"; echo "$n|{LAYERS_A}" >> $S/images; settag "$3" "$n"; echo built >> $S/built; exit 0 ;;
+  network)
+    case "$*" in
+      "network inspect -f"*enable_ip_masquerade*) echo false ;;
+      "network inspect -f"*bridge.name*) echo ob-basalt0 ;;
+      "network inspect -f"*Gateway*) echo "{GATEWAY} " ;;
+    esac; exit 0 ;;
+  run) if [[ "$*" == *"--entrypoint cat"* ]]; then cat $S/dpkg; exit 0; fi
+       if [[ "$*" == *"--entrypoint python3"* ]]; then printf "$(cat $S/probe)"; exit 0; fi
+       exit 0 ;;
+esac
+exit 0
+""")
+    return st
+
+
+def _tags(st) -> dict:
+    return dict(line.split() for line in (st / "tags").read_text().splitlines() if line.strip())
+
+
+def _env_tag():
+    return "openbeast-basalt-env:" + _sha(DOCKERFILE)[:12]
+
+
+def test_an_existing_env_image_is_reused_not_rebuilt(rig, images):
+    """Docker 29 mints a new id per build; re-tagging orphaned the previous build's image."""
+    (images / "tags").write_text(f"{_env_tag()} {IMAGE}\n")
+    r = _sh(rig, 'ob_engine_load basalt; _eng_basalt_image_build; echo "rc=$? bi=$_BI"')
+    assert f"rc=0 bi={IMAGE}" in r.stdout, r.stderr
+    assert "reused, not rebuilt" in r.stdout and not (images / "built").exists()
+    tags = _tags(images)
+    assert tags[_env_tag()] == IMAGE                                       # not moved
+    assert tags["openbeast-basalt-env:img-" + "ab" * 6] == IMAGE           # the durable per-image tag
+
+
+def test_a_new_env_image_gets_its_durable_tag(rig, images):
+    r = _sh(rig, 'ob_engine_load basalt; _eng_basalt_image_build; echo "rc=$? bi=$_BI"')
+    new = "sha256:" + "ef" * 32
+    assert f"rc=0 bi={new}" in r.stdout, r.stderr
+    assert (images / "built").exists()
+    tags = _tags(images)
+    assert tags[_env_tag()] == new and tags["openbeast-basalt-env:img-" + "ef" * 6] == new
+
+
+def test_an_env_image_without_the_pins_is_rebuilt(rig, images):
+    (images / "tags").write_text(f"{_env_tag()} {IMAGE}\n")
+    (images / "dpkg").write_text("python3=0.0\n")
+    r = _sh(rig, 'ob_engine_load basalt; _eng_basalt_image_build; echo "rc=$?"')
+    assert (images / "built").exists() and "rc=1" in r.stdout          # rebuilt, and the check still holds
+
+
+def test_a_build_whose_image_id_is_gone_resolves_by_its_layers(rig, images):
+    """The recorded id was orphaned and pruned; an image with the same layers serves the rollback, offline."""
+    gone = "sha256:" + "99" * 32
+    lay = _sh(rig, f'ob_engine_load basalt; _eng_basalt_image_layers {IMAGE}').stdout.strip()
+    assert re.fullmatch(r"[0-9a-f]{64}", lay)
+    rec = rig["build"] / "OPENBEAST_BUILD"
+    rec.write_text(rec.read_text().replace(IMAGE, gone) + f"IMAGE_LAYERS={lay}\n")
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_activate v0.5.7 {COMMIT}; echo rc=$?')
+    assert "rc=0" in r.stdout, r.stderr
+    assert _tags(images)["openbeast-basalt-env:img-" + "ab" * 6] == IMAGE
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode == 0, r.stderr
+    assert IMAGE in _server(_calls(rig)) and gone not in _server(_calls(rig))
+
+
+def test_a_build_whose_image_is_gone_and_unmatched_is_refused(rig, images):
+    gone = "sha256:" + "99" * 32
+    rec = rig["build"] / "OPENBEAST_BUILD"
+    rec.write_text(rec.read_text().replace(IMAGE, gone) + "IMAGE_LAYERS=" + "0" * 64 + "\n")
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_activate v0.5.7 {COMMIT}; echo rc=$?')
+    assert "rc=1" in r.stdout
+    r = _sh(rig, "ob_engine_call basalt launch")
+    assert r.returncode != 0 and "no openbeast-basalt-env image has its layers" in r.stderr
+    # A record without IMAGE_LAYERS (made before it existed) resolves by its id only.
+    rec.write_text(rec.read_text().replace("IMAGE_LAYERS=" + "0" * 64 + "\n", ""))
+    r = _sh(rig, f'ob_engine_load basalt; eng_basalt_activate v0.5.7 {COMMIT}; echo rc=$?')
+    assert "rc=1" in r.stdout
+
+
+def test_install_pins_the_images_older_builds_record(rig, staged):
+    """The staged fixture's docker: the older build's image (rig fixture) is loaded too, so it gets pinned."""
+    (rig["state"] / "loaded").write_text("")
+    r = _install(rig, staged)
+    assert "rc=0" in r.stdout, r.stderr
+    tags = [c for c in _calls(rig) if c[:1] == ["tag"]]
+    assert ["tag", IMAGE, "openbeast-basalt-env:img-" + "ab" * 6] in tags          # the older build's image
+    assert ["tag", staged["image"], "openbeast-basalt-env:img-" + "cd" * 6] in tags

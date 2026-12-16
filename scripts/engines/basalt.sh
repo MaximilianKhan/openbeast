@@ -73,7 +73,10 @@
 # Pin: ENGINE_PIN_BASALT=<tag>@<40-hex commit>. Builds sit side by side in
 # ~/.local/opt/basalt-<tag>[+<patch tag>]; ~/.local/opt/basalt links the
 # active one, so a rollback is a relink (instant, offline). Each build dir
-# holds OPENBEAST_BUILD (commit, patches, env image id, bin sha256).
+# holds OPENBEAST_BUILD (commit, patches and their diff-body hashes, env
+# image id and layer identity, bin sha256). The env image each build records
+# keeps its own tag, openbeast-basalt-env:img-<first 12 hex of its id>, so no
+# later build can orphan it ("the env image" below).
 
 eng_basalt_label()   { printf 'Basalt\n'; }
 eng_basalt_hosts()   { printf 'rig\n'; }
@@ -251,10 +254,12 @@ _eng_basalt_patch_tag() {
   printf 'pr632-%s\n' "$(printf '%s' "$all" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)"
 }
 
-# _eng_basalt_apply <tree> <files...> — apply each patch, checked first. Sets _BP (record line).
+# _eng_basalt_apply <tree> <files...> — apply each patch, checked first. Sets
+# _BP (record line: name=file sha256 ...) and _BPB (name=diff-body sha256 ...,
+# the hash the reviewed table pins; the launch checks it).
 _eng_basalt_apply() {
   local t="$1" f row head; shift
-  _BP=""
+  _BP="" _BPB=""
   head="$(git -C "$t" rev-parse HEAD 2>/dev/null)" || { echo "$t is not a git checkout" >&2; return 1; }
   for f in "$@"; do
     row="$(_eng_basalt_patch_row "$(basename "$f")")"
@@ -267,12 +272,98 @@ _eng_basalt_apply() {
       || { echo "patch $(basename "$f") does not apply to $(git -C "$t" rev-parse --short=12 HEAD) — refusing (a patch is written for one commit)" >&2; return 1; }
     git -C "$t" apply "$f" || return 1
     _BP+="$(basename "$f")=$(ob_engine_sha256 "$f") "
+    _BPB+="$(basename "$f")=$(_eng_basalt_patch_body_sha "$f") "
     echo "applied $(basename "$f") (sha256 $(ob_engine_sha256 "$f" | cut -c1-12))"
   done
-  _BP="${_BP% }"
+  _BP="${_BP% }" _BPB="${_BPB% }"
 }
 
 # ── the env image ──────────────────────────────────────────────────────────
+# Its identity, and why a build's image survives the next build. Docker 29's
+# containerd image store gives every `docker build` a NEW image id, even for
+# a byte-identical build from cache (the id is the manifest digest, which
+# carries build metadata), and `docker build -t` moves the tag to it. With
+# one tag per Dockerfile, every online install used to orphan the image the
+# previous build recorded: `docker image prune` could then remove it, and a
+# rollback to that build fell back to a network reinstall (offline: none).
+# So, three tags and one record:
+#   openbeast-basalt-env:<12 hex of the Dockerfile sha256>   the Dockerfile's
+#       image. Built only when no image of that tag holding the pinned
+#       packages is here: an existing one is reused, never rebuilt or
+#       re-tagged (`docker rmi` that tag to force a rebuild).
+#   openbeast-basalt-env:img-<first 12 hex of the image id>   one per image a
+#       build records (_eng_basalt_image_pin; the same scheme as the tag the
+#       reference rig's image was given by hand). Nothing moves it.
+#   IMAGE_LAYERS in OPENBEAST_BUILD: the sha256 of the image's rootfs layer
+#       digests, in order (_eng_basalt_image_layers). Identical builds have
+#       identical layers whatever their id: when a build's recorded id is
+#       gone, _eng_basalt_image_resolve serves it with an openbeast-basalt-env
+#       image of the same layers that still holds the pinned packages.
+# Records made before IMAGE_LAYERS existed resolve by their id only; any
+# install pins every recorded image still on the box (_eng_basalt_pin_builds).
+
+# _eng_basalt_sha_stdin — sha256 of stdin, hex.
+_eng_basalt_sha_stdin() { { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
+
+# _eng_basalt_image_pin_tag <image id> — the durable per-image tag.
+_eng_basalt_image_pin_tag() {
+  local h="${1#sha256:}"
+  printf 'openbeast-basalt-env:img-%s\n' "${h:0:12}"
+}
+
+# _eng_basalt_image_pin <image id> — give that image its durable tag (idempotent).
+_eng_basalt_image_pin() {
+  local t
+  [[ "$1" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "'$1' is not an image id" >&2; return 1; }
+  t="$(_eng_basalt_image_pin_tag "$1")"
+  [[ "$(_eng_basalt_docker image inspect --format '{{.Id}}' "$t" 2>/dev/null)" == "$1" ]] && return 0
+  _eng_basalt_docker tag "$1" "$t" || { echo "could not tag $1 as $t" >&2; return 1; }
+}
+
+# _eng_basalt_image_layers <image> — sha256 of its rootfs layer digests (diff ids), in order.
+_eng_basalt_image_layers() {
+  local l
+  l="$(_eng_basalt_docker image inspect --format '{{range .RootFS.Layers}}{{.}} {{end}}' "$1" 2>/dev/null)" || return 1
+  [[ "$l" =~ ^(sha256:[0-9a-f]{64}\ ?)+$ ]] || return 1
+  printf '%s' "$l" | _eng_basalt_sha_stdin
+}
+
+# _eng_basalt_pin_builds — the durable tag on every image a build under
+# _eng_basalt_opt records and this box still has (records older than the tag).
+_eng_basalt_pin_builds() {
+  local d id
+  for d in "$(_eng_basalt_opt)"/basalt-v*; do
+    [[ -f "$d/OPENBEAST_BUILD" && ! -L "$d" ]] || continue
+    id="$(_eng_basalt_build_get "$d" IMAGE_ID)"
+    [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || continue
+    _eng_basalt_docker image inspect "$id" >/dev/null 2>&1 || continue
+    _eng_basalt_image_pin "$id" || true
+  done
+}
+
+# _eng_basalt_image_resolve <build dir> — the env image id that build serves
+# with: its recorded IMAGE_ID when this box has it, else an openbeast-basalt-env
+# image whose layers are the record's IMAGE_LAYERS and which holds the pinned
+# packages (then pinned). Prints the id; fails when there is none.
+_eng_basalt_image_resolve() {
+  local d="$1" id lay c
+  id="$(_eng_basalt_build_get "$d" IMAGE_ID)"
+  [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  if _eng_basalt_docker image inspect "$id" >/dev/null 2>&1; then printf '%s\n' "$id"; return 0; fi
+  lay="$(_eng_basalt_build_get "$d" IMAGE_LAYERS)"
+  [[ "$lay" =~ ^[0-9a-f]{64}$ ]] || return 1
+  while IFS= read -r c; do
+    [[ "$c" =~ ^sha256:[0-9a-f]{64}$ ]] || continue
+    [[ "$(_eng_basalt_image_layers "$c")" == "$lay" ]] || continue
+    _eng_basalt_image_check "$c" 2>/dev/null || continue
+    _eng_basalt_image_pin "$c" || return 1
+    echo "the env image ${id:0:19} of $(basename "$d") is gone; ${c:0:19} has its layers ($(_eng_basalt_image_pin_tag "$c")) — serving with it" >&2
+    printf '%s\n' "$c"
+    return 0
+  done < <(_eng_basalt_docker image ls --no-trunc --format '{{.ID}}' openbeast-basalt-env 2>/dev/null | sort -u)
+  return 1
+}
+
 # _eng_basalt_image_check <image> — the server's packages are the pinned
 # versions (the build record of the image, /usr/share/openbeast-basalt-env.dpkg).
 _eng_basalt_image_check() {
@@ -285,15 +376,26 @@ _eng_basalt_image_check() {
   [[ -z "$bad" ]] || { echo "the env image $img does not hold the pinned server packages:$bad — refusing" >&2; return 1; }
 }
 
-# _eng_basalt_image_build — build the env image (network: base pull + apt), check it. Sets _BI (image id).
+# _eng_basalt_image_build — the env image of this checkout's Dockerfile: the
+# one already tagged for it when it holds the pinned packages (no build, no
+# re-tag), else built (network: base pull + apt) and checked. Either way it
+# gets its durable tag. Sets _BI (image id).
 _eng_basalt_image_build() {
-  local tag
+  local tag id
   tag="$(_eng_basalt_image_tag)"
+  id="$(_eng_basalt_docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null || true)"
+  if [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] && _eng_basalt_image_check "$id" 2>/dev/null; then
+    _BI="$id"
+    echo "env image $tag is here (${id:0:19}…): reused, not rebuilt"
+    _eng_basalt_image_pin "$_BI"
+    return
+  fi
   ob_engine_offline && { echo "OFFLINE=true — cannot build $tag (it needs apt); stage it on a connected box (engine.sh stage basalt) and install --from DIR" >&2; return 1; }
   _eng_basalt_docker build -t "$tag" -f "$(_eng_basalt_dockerfile)" "$(dirname "$(_eng_basalt_dockerfile)")" \
     || { echo "docker build of $tag failed" >&2; return 1; }
   _BI="$(_eng_basalt_docker image inspect --format '{{.Id}}' "$tag")" || return 1
-  _eng_basalt_image_check "$_BI"
+  _eng_basalt_image_check "$_BI" || return 1
+  _eng_basalt_image_pin "$_BI"
 }
 
 # _eng_basalt_tar_untagged <tar> — the docker-save tarball names no image:
@@ -336,7 +438,9 @@ PY
 # _eng_basalt_image_load <tar> <sha256> <image id> — offline: the tarball is
 # what the MANIFEST says (integrity of the transfer), names no image, and
 # docker reads back that image id; then it is tagged with this checkout's env
-# image tag, so `docker image prune` never sees it as dangling. Sets _BI.
+# image tag and its own durable tag (img-<12 hex>), so `docker image prune`
+# never sees it as dangling, not even after a later build moves the first
+# tag. Sets _BI.
 _eng_basalt_image_load() {
   local tar="$1" sum="$2" id="$3" got
   [[ "$(ob_engine_sha256 "$tar")" == "$sum" ]] || { echo "checksum mismatch: $tar" >&2; return 1; }
@@ -346,7 +450,8 @@ _eng_basalt_image_load() {
   [[ "$got" == "$id" ]] || { echo "after docker load, image $id is not on this box — the tarball is not what its MANIFEST says" >&2; return 1; }
   _eng_basalt_docker tag "$id" "$(_eng_basalt_image_tag)" || { echo "could not tag $id as $(_eng_basalt_image_tag)" >&2; return 1; }
   _BI="$id"
-  _eng_basalt_image_check "$_BI"
+  _eng_basalt_image_check "$_BI" || return 1
+  _eng_basalt_image_pin "$_BI"
 }
 
 # _eng_basalt_compile <tree> <image> — the measured build (rig
@@ -398,12 +503,14 @@ eng_basalt_install() {
     url="$(_eng_basalt_url)"
   fi
   _eng_basalt_fetch "$tmp" "$_BC" "$url" || { rm -rf "$tmp"; return 1; }
-  _BP=""
+  _BP="" _BPB=""
   if [[ ${#patches[@]} -gt 0 ]]; then
     _eng_basalt_apply "$tmp" "${patches[@]}" || { rm -rf "$tmp"; return 1; }
   fi
-  local dsha
+  local dsha lay
   dsha="$(ob_engine_sha256 "$(_eng_basalt_dockerfile)")"
+  # Every image an older build records keeps a tag before this install tags anything.
+  _eng_basalt_pin_builds
   if [[ -n "$from" ]]; then
     local itar isum iid msha
     itar="$(ob_engine_manifest_get "$m" IMAGE_TAR)"; isum="$(ob_engine_manifest_get "$m" IMAGE_TAR_SHA256)"
@@ -419,8 +526,10 @@ eng_basalt_install() {
     _eng_basalt_image_build || { rm -rf "$tmp"; return 1; }
   fi
   _eng_basalt_compile "$tmp" "$_BI" || { rm -rf "$tmp"; return 1; }
-  printf 'VERSION=%s\nCOMMIT=%s\nPATCH_TAG=%s\nPATCHES=%s\nIMAGE_ID=%s\nBIN_SHA256=%s\nDOCKERFILE_SHA256=%s\nBUILT=%s\n' \
-    "$_BV" "$_BC" "$tag" "$_BP" "$_BI" "$(ob_engine_sha256 "$tmp/bin/basalt")" \
+  lay="$(_eng_basalt_image_layers "$_BI" || true)"
+  [[ -n "$lay" ]] || echo "WARNING: could not read the layers of $_BI: this build resolves its env image by id only" >&2
+  printf 'VERSION=%s\nCOMMIT=%s\nPATCH_TAG=%s\nPATCHES=%s\nPATCH_BODIES=%s\nIMAGE_ID=%s\nIMAGE_LAYERS=%s\nBIN_SHA256=%s\nDOCKERFILE_SHA256=%s\nBUILT=%s\n' \
+    "$_BV" "$_BC" "$tag" "$_BP" "$_BPB" "$_BI" "$lay" "$(ob_engine_sha256 "$tmp/bin/basalt")" \
     "$dsha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp/OPENBEAST_BUILD"
   if [[ -d "$d" ]] && _eng_basalt_running_from "$d"; then
     echo "Basalt $_BV is serving from $d — stop it first (./stop.sh), then reinstall" >&2
@@ -444,7 +553,8 @@ _eng_basalt_running_from() {
 }
 
 # activate <version> <ref> [note] — relink a build still on disk at that
-# commit whose env image is still here. Patched and unpatched builds of one
+# commit whose env image is still here (by its id, or by its layers:
+# _eng_basalt_image_resolve). Patched and unpatched builds of one
 # version share the commit, so the choice is: the build whose PATCH_TAG is
 # the one the history note names (patch=<tag>, written at install), else the
 # one this checkout's reviewed patches would build now (DECISIONS-2026-11-24
@@ -456,7 +566,7 @@ eng_basalt_activate() {
   for d in "$(_eng_basalt_dir "$v")" "$(_eng_basalt_dir "$v")"+*; do
     [[ -f "$d/OPENBEAST_BUILD" && -x "$d/bin/basalt" ]] || continue
     [[ "$(_eng_basalt_build_get "$d" COMMIT)" == "$ref" ]] || continue
-    _eng_basalt_docker image inspect "$(_eng_basalt_build_get "$d" IMAGE_ID)" >/dev/null 2>&1 || continue
+    _eng_basalt_image_resolve "$d" >/dev/null || continue     # its id, else an image of its layers
     cands+=("$d")
   done
   [[ ${#cands[@]} -gt 0 ]] || return 1
@@ -536,14 +646,14 @@ _eng_basalt_registry_row() {
 
 # _eng_basalt_profile_load <profile> — a valid profile with pinned weights.
 # Sets PF_PROFILE_NAME PF_PACK PF_SERVED_MODEL_NAME PF_PARALLEL PF_MAX_CONTEXT
-# PF_KV PF_ANSWER_ROOM PF_AGENT_PROFILE PF_MEASURED_ROW PF_PATCHES PF_PACK_SHA256
-# PF_PACK_BYTES.
+# PF_KV PF_ANSWER_ROOM PF_AGENT_PROFILE PF_MEASURED_ROW PF_MEASURED_BUILD
+# PF_PATCHES PF_PACK_SHA256 PF_PACK_BYTES.
 _eng_basalt_profile_load() {
   local f k row
   f="$(_eng_basalt_profile_path "$1")"
   [[ -f "$f" ]] || { echo "no Basalt profile $f (ls $(_eng_basalt_profiles))" >&2; return 1; }
   while IFS= read -r k; do
-    case "$k" in PACK|SERVED_MODEL_NAME|PARALLEL|MAX_CONTEXT|KV|ANSWER_ROOM|AGENT_PROFILE|MEASURED_ROW|PATCHES) ;;
+    case "$k" in PACK|SERVED_MODEL_NAME|PARALLEL|MAX_CONTEXT|KV|ANSWER_ROOM|AGENT_PROFILE|MEASURED_ROW|MEASURED_BUILD|PATCHES) ;;
       *) echo "$f: unknown key '$k'" >&2; return 1 ;; esac
   done < <(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$f")
   PF_PROFILE_NAME="$(basename "$f" .env)"
@@ -556,6 +666,7 @@ _eng_basalt_profile_load() {
   PF_AGENT_PROFILE="$(_eng_basalt_pf_get "$f" AGENT_PROFILE)"
   PF_MEASURED_ROW="$(_eng_basalt_pf_get "$f" MEASURED_ROW)"
   PF_PATCHES="$(_eng_basalt_pf_get "$f" PATCHES)"
+  PF_MEASURED_BUILD="$(_eng_basalt_pf_get "$f" MEASURED_BUILD)"
   [[ "$PF_PACK" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.basalt$ ]] || { echo "$f: PACK='$PF_PACK' is not a .basalt file name" >&2; return 1; }
   [[ "$PF_SERVED_MODEL_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$ ]] || { echo "$f: SERVED_MODEL_NAME is required (letters, digits, . _ : -)" >&2; return 1; }
   [[ "$PF_PARALLEL" =~ ^[1-8]$ ]] || { echo "$f: PARALLEL must be 1-8" >&2; return 1; }
@@ -565,6 +676,20 @@ _eng_basalt_profile_load() {
   # PATCHES: the local patches the serving build must carry, exactly (file names, space-separated), or none.
   [[ "$PF_PATCHES" =~ ^(none|basalt-pr632-[A-Za-z0-9._-]+\.patch( basalt-pr632-[A-Za-z0-9._-]+\.patch)*)$ ]] \
     || { echo "$f: PATCHES is required: 'none' or the basalt-pr632-*.patch file names the build must carry" >&2; return 1; }
+  # Every name must be a reviewed patch: a typo would otherwise drop out of
+  # _eng_basalt_profile_patches_for silently.
+  local n
+  if [[ "$PF_PATCHES" != none ]]; then
+    for n in $PF_PATCHES; do
+      [[ -n "$(_eng_basalt_patch_row "$n")" ]] \
+        || { echo "$f: PATCHES names '$n', which is not a row of the reviewed patch table (_ENG_BASALT_PATCHES_REVIEWED in scripts/engines/basalt.sh: $(_eng_basalt_patches_reviewed | cut -f1 | paste -sd' ' -)) — refusing" >&2; return 1; }
+    done
+  fi
+  # MEASURED_BUILD: the Basalt build MEASURED_ROW ran on, <version>@<commit>
+  # (that build carried no local patch), so the banner can say when the serve
+  # is another build. Optional; empty = not stated.
+  [[ -z "$PF_MEASURED_BUILD" || "$PF_MEASURED_BUILD" =~ ^v[0-9]{1,6}(\.[0-9]{1,6}){1,3}@[0-9a-f]{40}$ ]] \
+    || { echo "$f: MEASURED_BUILD='$PF_MEASURED_BUILD' is not <version>@<40-hex commit>" >&2; return 1; }
   row="$(_eng_basalt_registry_row "$PF_PACK")" \
     || { echo "$f: $PF_PACK has no sha256 pin in scripts/weights.registry" >&2; return 1; }
   read -r PF_PACK_SHA256 PF_PACK_BYTES <<< "$row"
@@ -583,6 +708,38 @@ _eng_basalt_build_patches() {
   printf '%s\n' "${out:-none}"
 }
 _eng_basalt_sorted_words() { tr ' ' '\n' <<< "$1" | sed '/^$/d' | sort | paste -sd' ' -; }
+
+# _eng_basalt_build_patches_reviewed <build dir> — every patch the build
+# records is the REVIEWED one, by hash, not just by name: its row is written
+# for the build's commit, and the diff-body sha256 the build recorded
+# (PATCH_BODIES) is the row's. A record from before PATCH_BODIES carries the
+# whole file's sha256 only (PATCHES name=sha256): that must be the sha256 of
+# this checkout's file of that name, whose body hashes as reviewed. So a
+# stale build of an earlier, unreviewed revision of a patch (same name, other
+# bytes) is refused.
+_eng_basalt_build_patches_reviewed() {
+  local d="$1" c rec bodies e n h row want b f x
+  c="$(_eng_basalt_build_get "$d" COMMIT)"
+  rec="$(_eng_basalt_build_get "$d" PATCHES)"
+  bodies="$(_eng_basalt_build_get "$d" PATCH_BODIES)"
+  for e in $rec; do
+    n="${e%%=*}" h="${e#*=}"
+    row="$(_eng_basalt_patch_row "$n")"
+    [[ -n "$row" ]] || { echo "the active Basalt build carries $n, which is not in the reviewed patch table — refusing: reinstall (engine.sh install basalt) or roll back" >&2; return 1; }
+    [[ "$(cut -f2 <<< "$row")" == "$c" ]] || { echo "the active Basalt build carries $n, reviewed for $(cut -f2 <<< "$row" | cut -c1-12), on commit ${c:0:12} — refusing" >&2; return 1; }
+    want="${row##*$'\t'}" b=""
+    for x in $bodies; do [[ "${x%%=*}" == "$n" ]] && b="${x#*=}"; done
+    if [[ -n "$b" ]]; then
+      [[ "$b" == "$want" ]] || { echo "the active Basalt build applied $n with diff-body sha256 ${b:0:16}…, the reviewed table pins ${want:0:16}… — refusing: that build is of another revision of the patch; reinstall (engine.sh install basalt)" >&2; return 1; }
+      continue
+    fi
+    f="$(_eng_basalt_patch_dir)/$n"
+    if [[ ! -f "$f" || "$(_eng_basalt_patch_body_sha "$f")" != "$want" || "$(ob_engine_sha256 "$f")" != "$h" ]]; then
+      echo "the active Basalt build applied $n with sha256 ${h:0:16}…, which is not the reviewed file (scripts/engines/patches/$n, diff body ${want:0:16}…) — refusing: that build is of another revision of the patch; reinstall (engine.sh install basalt)" >&2
+      return 1
+    fi
+  done
+}
 
 # _eng_basalt_profile_patches_for <commit> — of the loaded profile's PATCHES,
 # the names whose reviewed row is written for that commit, sorted,
@@ -737,6 +894,29 @@ _eng_basalt_probe() {
   echo "sandbox probe: no DNS, no TCP out, no raw DNS answer ($(tr '\n' ';' <<< "$out" | sed 's/;$//'))"
 }
 
+# _eng_basalt_row_label <build dir> <served patches> — how the banner names the
+# loaded profile's board row against the build that serves it. "row R" only
+# when the build is the one R measured (MEASURED_BUILD, no patch); otherwise
+# it says what R measured and what serves now, e.g.
+#   profile of row INK-T2-SC117, measured on Basalt v0.5.7 (400b411c5803,
+#   unpatched); now serving v0.7.3 (fc721dec25ad) + basalt-pr632-v073-fc721dec.patch
+_eng_basalt_row_label() {
+  local d="$1" sp="${2:-none}" mv mc bv bc now
+  bv="$(_eng_basalt_build_get "$d" VERSION 2>/dev/null || true)"
+  bc="$(_eng_basalt_build_get "$d" COMMIT 2>/dev/null || true)"
+  now="${bv:-?} (${bc:0:12})"
+  [[ "$sp" == none ]] || now+=" + $sp"
+  if [[ -z "$PF_MEASURED_BUILD" ]]; then     # a profile that does not say which build its row ran
+    if [[ "$sp" == none ]]; then printf 'row %s\n' "$PF_MEASURED_ROW"
+    else printf "profile of row %s; now serving %s\n" "$PF_MEASURED_ROW" "$now"; fi
+    return
+  fi
+  mv="${PF_MEASURED_BUILD%@*}" mc="${PF_MEASURED_BUILD#*@}"
+  if [[ "$bc" == "$mc" && "$sp" == none ]]; then printf 'row %s\n' "$PF_MEASURED_ROW"; return; fi
+  printf 'profile of row %s, measured on Basalt %s (%s, unpatched); now serving %s\n' \
+    "$PF_MEASURED_ROW" "$mv" "${mc:0:12}" "$now"
+}
+
 # ── managed, single host ───────────────────────────────────────────────────
 # launch — foreground. ENG_PRINT=1 prints the server's docker command only.
 eng_basalt_launch() {
@@ -760,6 +940,9 @@ eng_basalt_launch() {
   if [[ "${ENG_PRINT:-0}" != 1 ]]; then
     [[ -x "$home/bin/basalt" && "$img" =~ ^sha256:[0-9a-f]{64}$ ]] \
       || { echo "Basalt is not installed — scripts/engine.sh install basalt" >&2; return 1; }
+    # The recorded env image, or one with its layers when that id is gone.
+    img="$(_eng_basalt_image_resolve "$home")" \
+      || { echo "the env image $(_eng_basalt_build_get "$home" IMAGE_ID | cut -c1-19)… of the active Basalt build is not on this box, and no openbeast-basalt-env image has its layers — reinstall (engine.sh install basalt, or --from a staged folder offline) or roll back" >&2; return 1; }
     if [[ -n "$pin" && "${pin#*@}" != "$(_eng_basalt_build_get "$home" COMMIT)" ]]; then
       echo "the active Basalt build is $(_eng_basalt_build_get "$home" COMMIT | cut -c1-12), the pin is ${pin#*@} — engine.sh install basalt --version ${pin%%@*} (or rollback)" >&2
       return 1
@@ -779,6 +962,8 @@ eng_basalt_launch() {
       echo "the active Basalt build carries patches '$bp', the profile $PF_PROFILE_NAME serves '$served_patches' on commit ${bc:0:12} (PATCHES='$PF_PATCHES') — refusing: reinstall (engine.sh install basalt; ENGINE_BASALT_PATCHES=none builds the pin), roll back, or use a profile that names this build" >&2
       return 1
     fi
+    # The names match; the bytes must be the reviewed ones too.
+    _eng_basalt_build_patches_reviewed "$home" || return 1
     eng_basalt_profile_locate "$profile"
     [[ $SP_LOCATE_RC -eq 0 ]] || { echo "the pack $PF_PACK is not in $w at its pinned size — scripts/fetch-weight.sh $PF_PACK" >&2; return 1; }
     local cc
@@ -822,8 +1007,8 @@ eng_basalt_launch() {
   # A container of THIS checkout left by a SIGKILLed launcher holds the port
   # and the GPU: it is ours by name, so it goes.
   _eng_basalt_docker rm -f "$cname" >/dev/null 2>&1 || true
-  local prow="row $PF_MEASURED_ROW"
-  [[ "$PF_PATCHES" == none ]] || prow="row $PF_MEASURED_ROW's serve; build + ${served_patches:-$PF_PATCHES}"
+  local prow
+  prow="$(_eng_basalt_row_label "$home" "$served_patches")"
   echo "Basalt $(eng_basalt_installed 2>/dev/null || echo '?'): $PF_PROFILE_NAME ($PF_SERVED_MODEL_NAME, $prow) on http://127.0.0.1:$port — container $cname"
   "${CMD[@]}" &
   child=$!
