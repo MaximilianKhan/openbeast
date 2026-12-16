@@ -1171,12 +1171,16 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   to that release, re-run the #588 probe (`basalt_probe_588.py` with
   `probes/probe-163rs-it39.json`, n=12, released and patched), then remove
   the port.
-- [ ] **After the v0.7.3 PR merges, put the rig on it.** The rig's checkout
-  still pins v0.5.7 (its adapter passes `--parallel`, which v0.7.3 lacks), so
-  the active link was rolled back to the v0.5.7 build after validation; the
-  v0.7.3 build is on disk. On the rig after the checkout is updated:
-  `scripts/engine.sh install basalt` (builds v0.7.3 + the port, about a
-  minute of CPU, pins it). The default (Qwen4 on llama.cpp) is not touched.
+- [x] **DONE 2026-12-15: the rig is on v0.7.3.** Seen 2026-12-15 20:41 PST:
+  the rig's checkout is at `ae14345c` (PR #439) and pins
+  `v0.7.3@fc721dec`; the active link `~/.local/opt/basalt` names
+  `basalt-v0.7.3+pr632-900ec42f5ecf` (built 2026-12-15 16:23Z, `bin/basalt`
+  sha256 `085da57b…`, the final two-part port), not the validation's
+  `c631be0b8fca` sibling, which stays on disk. The v0.5.7 build
+  (`d62ab74d2299`) is the rollback. The speed and peak measurements of
+  [BASALT_V073_SPEED-2026-12-15](reports/BASALT_V073_SPEED-2026-12-15.md)
+  are of the `900ec42f5ecf` build. The default (Qwen4 on llama.cpp) was not
+  touched.
 - [ ] **Basalt build records name their env image by an id Docker can
   change.** The rig's Docker 29 (containerd image store) reports the image
   the v0.5.7 build was made with as `9d6b8f17…`, not the `a4fd9b47…` the
@@ -1185,18 +1189,35 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   (old id kept as `IMAGE_ID_LEGACY`). Make the adapter survive this: record
   the image's tag-independent content (e.g. the dpkg list hash it already
   checks) beside the id and re-resolve by the `openbeast-basalt-env:<hash>`
-  tag when the id is gone, after the package check.
-- [ ] **Basalt v0.7.3's card peak at the full context is unmeasured.** The
-  2026-12-15 validation peaked at 20,916 MiB with prompts up to ~30K tokens;
-  v0.5.7's 24,336 came from a whole eval arm. v0.6.0 moved Inkling's KV to a
-  pool that grows with the conversation, so before v0.7.3 serves an eval arm
-  or replaces the rollback build, send one ~250K-token prompt under the 1 s
-  VRAM guard (stop above 29,950 MiB) and record the peak.
-- [ ] **Basalt v0.7.3 prose decode reads 8 to 16% slower than v0.5.7's**
-  (288.7 / 309.6 tok/s thinking none / high against 344.0 / 337.1; code is
-  up 13% with thinking off): one run each on two days. Re-run both builds on
-  one day (`engine.sh rollback basalt` is instant) before reading it as a
-  regression.
+  tag when the id is gone, after the package check. **Until then (seen
+  2026-12-15 21:2x):** the tag `openbeast-basalt-env:40a8eace0bbf` now names
+  the v0.7.3 build's image (`cea1dd57…`), and the v0.5.7 rollback's image
+  `9d6b8f17…` survives only through a manual tag,
+  `openbeast-basalt-env:img-9d6b8f173d62`. Do not remove that tag and do not
+  run `docker image prune` on the rig, or `rollback basalt` has no image.
+- [x] **DONE 2026-12-15: Basalt v0.7.3's card peak at the full context.**
+  24,815 MiB (desktop included) with a 243,237-token prompt plus 512 out,
+  one stream, on all three Inkling packs, under a 1 s guard with a 29,500
+  stop line; v0.5.7 on the same prompt 25,350. v0.7.3 loads at 19,856 and
+  grows its KV pool with the conversation; it sizes that pool from the free
+  memory at load, so the number holds for a card with nothing else on it
+  ([BASALT_V073_SPEED-2026-12-15 §3-4](reports/BASALT_V073_SPEED-2026-12-15.md#4-reading-it)).
+  Still unmeasured: `--max-running` above 1, and a whole eval arm on v0.7.3.
+- [x] **DONE 2026-12-15: Basalt v0.7.3 prose decode, the same-day rerun.**
+  Both builds on one day, interleaved, on all three packs: prose on short
+  prompts is -9 to -15% with thinking off and -5 to -6% with it on, code
+  +11 to +18% / +1 to +3%; decode after 29K to 243K-token prompts is +9 to
+  +30%, prefill +5 to +25% from 4K tokens up. The prose drop is real and
+  goes with the drafter's acceptance on prose (51-57% on v0.5.7, 34-42% on
+  v0.7.3, server-reported)
+  ([BASALT_V073_SPEED-2026-12-15](reports/BASALT_V073_SPEED-2026-12-15.md)).
+- [ ] **IDEA: find why v0.7.3's drafter accepts fewer prose tokens.** Same
+  pack, same prompt, greedy: v0.7.3's outputs differ from v0.5.7's and its
+  DSpark acceptance on prose falls by 12 to 23 points. Check whether the two
+  builds count `draft_n` / `draft_n_accepted` the same way, then whether
+  upstream changed the draft length or verify policy between 0.5.7 and
+  0.7.3; a draft-length flag could win back the prose cell. Agent turns
+  (deep prompts) already read faster on v0.7.3.
 - [ ] **Strata forces Inkling's thinking off** (`HAS_THINKING = False`,
   every reasoning effort normalized to `"none"`, in
   `terminal/strata_control/inkling_family.py` and
