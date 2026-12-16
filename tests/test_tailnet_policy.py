@@ -246,6 +246,27 @@ def test_tp05_server_to_server_ssh_is_allowed():
     assert not fails(rep, "TP05")
 
 
+# Review 2026-12-15: a Spark runs den agents; ssh from it to the rig is the
+# rig for a prompt-injected agent. The template no longer opens it, and the
+# checker flags a policy that does (a warning: only the key's forced command
+# on the rig, which the checker cannot see, makes it safe).
+def test_tp05_spark_to_rig_ssh_is_flagged_and_not_in_the_template():
+    doc = template()
+    for g in doc["grants"]:
+        if "tag:openbeast-spark" in g.get("src", []) and "tcp:22" in g.get("ip", []):
+            assert "tag:openbeast-rig" not in g["dst"], g
+    assert any(t.get("src") == "tag:openbeast-spark" and "tag:openbeast-rig:22" in t.get("deny", [])
+               for t in doc["tests"])
+    doc["grants"].append({"src": ["tag:openbeast-spark"], "dst": ["tag:openbeast-rig"],
+                          "ip": ["tcp:22"]})
+    rep = pc.check(doc)
+    warns = [r["message"] for r in rep.rows if r["rule"] == "TP05" and r["level"] == "warn"]
+    assert any("tag:openbeast-rig:22" in m for m in warns), rep.rows
+    # spark <-> spark stays quiet
+    doc = template()
+    assert not [r for r in pc.check(doc).rows if r["rule"] == "TP05" and r["level"] == "warn"]
+
+
 def test_legacy_acls_are_checked():
     doc = template()
     doc["acls"] = [{"action": "accept", "src": ["group:openbeast-owner"],
