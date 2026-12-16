@@ -40,8 +40,36 @@ for _name in ("test_spawn_runs_argv_in_cwd_without_a_shell",
     globals()[_name] = getattr(conf, _name)
 
 
+#: The tests whose program is this interpreter (conf.PY): den-run execs only
+#: a binary that it and every directory above it are owned by a trusted uid
+#: and writable by nobody else, so they cannot pass where the interpreter
+#: lives in a group-writable tree (Homebrew's /opt/homebrew/Cellar on a Mac).
+PY_TESTS = ("test_spawn_runs_argv_in_cwd_without_a_shell", "test_child_env_scrubbed_t6",
+            "test_snapshot_and_send_exact_bytes", "test_events_raw_bytes_via_hub_t3")
+
+
+def den_run_refuses(path: str) -> str:
+    """Why den-run (scripts/den/isolated/den-run.in, staged with the test
+    uid trusted) would refuse to exec `path`, or ''."""
+    trust = {0, os.geteuid()}
+    p = os.path.realpath(path)
+    while True:
+        st = os.stat(p)
+        if st.st_uid not in trust:
+            return f"{p} is owned by uid {st.st_uid}"
+        if st.st_mode & 0o022:
+            return f"{p} is writable by group or others (mode {st.st_mode & 0o777:o})"
+        if p == "/":
+            return ""
+        p = os.path.dirname(p)
+
+
 @pytest.fixture()
-def holder(ddir):  # noqa: F811
+def holder(ddir, request):  # noqa: F811
+    if request.node.name in PY_TESTS:
+        why = den_run_refuses(conf.PY)
+        if why:
+            pytest.skip(f"den-run refuses this interpreter as a den program: {why}")
     h = make_isolated(os.path.dirname(ddir), ddir)
     yield h
     h.close()

@@ -34,7 +34,7 @@ by git on purpose.
 OpenBeast is **not** a single-box stack any more. Full picture:
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (topology + project layout) and
 [`docs/BEAST_SLOT.md`](docs/BEAST_SLOT.md) (the client/server contract). The
-five facts that change how you edit code here:
+six facts that change how you edit code here:
 
 - **Rig + clients.** The rig ("command center") runs everything: llama-server
   `:8080`, the identity tool server `:3001`, Open WebUI `:3000`, SearXNG
@@ -57,6 +57,15 @@ five facts that change how you edit code here:
   guard in `agents/mcp_server.py`. It is deliberately **not** in
   `agents/tools.py`, which is part of the eval era hash
   ([`docs/BEAST_ISLAND.md`](docs/BEAST_ISLAND.md)).
+- **beast-den** (`agents/den*.py`, `scripts/den.sh`, opt-in `BEAST_DEN=true`,
+  off by default, deployed nowhere yet) is a part of beast-chat, not a
+  service: its `/api/den/*` routes mount inside `agents/chat_server.py` and
+  share its socket and 404 rule; tmux (or an optional herdr-core) holds the
+  persistent terminals. With the key off every script and server must
+  behave exactly as before, and the tests pin that. `evals/profile.py` and
+  `evals/campaign.py` hold the eval-arm lock (`agents/eval_lock.py`, outside
+  the era hash) that makes the den on the same host refuse agent terminals
+  during a measured run; an arm driven from another machine is not seen ([`docs/BEAST_DEN.md`](docs/BEAST_DEN.md)).
 - **Two identity layers, deliberately separate.** `:3001` authenticates the
   *human* (WebUI user → RBAC tier → file shard); beast-gate authenticates the
   *device*. Don't conflate them.
@@ -145,8 +154,11 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   **Applied on the reference rig 2026-12-14 21:10 PST**
   (`docs/reports/DECISIONS-2026-12-14.md`, "Applied").
 - **RTX 5090, rollback and speed profile:** SC117's abliterated Inkling 2
-  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71; about 420
-  to 460 tok/s; card peak 24,336 MiB):
+  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71 on Basalt
+  v0.5.7: about 420 to 460 tok/s, card peak 24,336 MiB; on v0.7.3, the pin
+  since 2026-12-15: 469 / 287 tok/s code / prose on short prompts, prefill
+  up to 25% faster, peak 24,815 MiB at a 243K prompt,
+  `docs/reports/BASALT_V073_SPEED-2026-12-15.md`):
   `scripts/engine.sh use basalt --profile inkling2-mini-sc117` with
   `AGENT_PROFILE=inkling-best`. The stock pack is the rollback before it
   (`--profile inkling2-mini-stock`).

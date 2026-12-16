@@ -4155,6 +4155,14 @@ def create_app() -> FastAPI:
                         status_code=409,
                         detail=f"{marker} is set in beast-chat's environment "
                                f"— Continue is refused inside an eval run")
+                # D8: an eval arm on this host holds eval-arm.lock; a second
+                # agent turn would share its CPU, memory and endpoint.
+                lock = await asyncio.to_thread(chat_continue.eval_lock_reason, run_dir)
+                if lock:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"an eval arm is running (eval-arm.lock: {lock}) "
+                               f"— Continue waits until it ends")
                 body = await _json_body(request)
                 message = _body_str(body, "message") or _body_str(body, "text")
                 message = message.strip()

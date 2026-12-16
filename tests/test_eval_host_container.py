@@ -124,6 +124,35 @@ def test_load_refuses_a_sha256_mismatch(tmp_path, fake_docker):
     assert not any(ln.startswith("load") for ln in log.read_text().splitlines())
 
 
+def test_the_serving_basalt_build_is_mounted_read_only_for_provenance(tmp_path):
+    """evals/run_eval.py records which Basalt build served (review of #439); inside the
+    container it reads the build the one running Basalt container mounts, read-only."""
+    build = tmp_path / "basalt-v0.7.3+pr632-0123456789ab"
+    build.mkdir()
+    (build / "OPENBEAST_BUILD").write_text("VERSION=v0.7.3\n")
+    log = tmp_path / "argv.log"
+    d = tmp_path / "docker"
+    d.write_text(f"""#!/bin/sh
+printf '%s\\n' "$*" >> {log}
+case "$1" in
+  ps) cat {tmp_path}/names 2>/dev/null ;;
+  inspect) echo {build} ;;
+esac
+exit 0
+""")
+    d.chmod(0o755)
+    mount = f"-v {build}:/run/openbeast-basalt-build:ro -e OPENBEAST_BASALT_BUILD_DIR=/run/openbeast-basalt-build"
+    r = _run(["run", "--", "true"], docker=d)                      # no Basalt container: nothing added
+    assert r.returncode == 0, r.stderr
+    assert "openbeast-basalt-build" not in [ln for ln in log.read_text().splitlines() if ln.startswith("run ")][-1]
+    (tmp_path / "names").write_text("openbeast-engine-basalt-0123\n")
+    r = _run(["run", "--", "true"], docker=d)
+    assert mount in [ln for ln in log.read_text().splitlines() if ln.startswith("run ")][-1]
+    (tmp_path / "names").write_text("a\nb\n")                    # two: which one serves is unknown
+    r = _run(["run", "--", "true"], docker=d)
+    assert "openbeast-basalt-build" not in [ln for ln in log.read_text().splitlines() if ln.startswith("run ")][-1]
+
+
 def test_help_is_the_header():
     r = _run(["--help"])
     assert r.returncode == 0 and "eval-host-container" in r.stdout and "OFFLINE" in r.stdout

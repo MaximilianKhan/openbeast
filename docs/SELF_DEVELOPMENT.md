@@ -499,6 +499,16 @@ Run the narrow suites while iterating, then the full set before committing:
 | `agents/den_api.py`, the den part of `agents/chat_ui/console.html`, `agents/chat_ui/vendor/xterm/` | `tests/test_den_api.py` (it re-hashes the vendored files against `VENDOR.lock`), `tests/test_den_console_browser.py` (headless Chromium; skips without one) |
 | the den keys in `scripts/lib/conf.sh` and `openbeast.conf.example` (`BEAST_DEN`, `DEN_*`) | `tests/test_den_conf.sh` |
 | `scripts/lib/den_report.sh` and the den rows of `doctor.sh`, `healthcheck.sh`, `stop.sh`, `start.sh`'s `DEN_MEM_MAX` reserve | `tests/test_den_ops.sh` (portable; stub curl and tmux), `tests/test_beast_slot.py` (`services.den`) |
+| `agents/den_spark.py`, `scripts/den-spark.sh`, `scripts/den/systemd/` (beast-den M4: the Spark memory gates, shedder, scopes, drains, the den's units), the `den-*` in-flight cap in `agents/edge.py` | `tests/test_den_spark.py`, `tests/test_den_m4_gate.py` |
+| `agents/chat_continue.py`'s `gate` target (`DEN_CONTINUE_TARGET`, D9) | `tests/test_den_continue_target.py`, `tests/test_chat_continue.py` |
+| `agents/den_opencode.py`, `scripts/den/opencode-serve`, `agents/den_push.py` (M5: OpenCode's service behind the den gate; D7: iOS push) | `tests/test_den_opencode.py`, `tests/test_den_push.py`, `tests/test_den_m5.sh` |
+| `agents/den_isolated.py`, `scripts/den/setup-isolated.sh`, `scripts/den/isolated/` (mode S) | `tests/test_den_mode_s.py` (sudoers through `visudo -c` where it exists), `tests/test_den_holder_conformance_s.py` (a fake sudo) |
+| `agents/den_herdr.py`, `scripts/den/herdr.sh`, `scripts/den/herdr-config.toml` (the optional herdr-core holder) | `tests/test_den_herdr.py`, `tests/test_den_herdr_sh.sh`, `tests/test_den_holder_conformance.py` (a fake herdr-core; the real one with `OPENBEAST_TEST_HERDR_LIVE=1`) |
+| `scripts/den/install-deps.sh`, `scripts/den/install_deps.py`, `scripts/den/deps.lock.json` (tmux and xterm.js from the ark) | `tests/test_den_install_deps.py` (a real build is opt-in) |
+| `agents/eval_lock.py` and where `evals/profile.py` / `evals/campaign.py` take it (D8) | `tests/test_eval_lock.py`, `tests/test_den_eval_interlock.py` |
+| `scripts/tailnet/policy-check.py`, `scripts/tailnet/policy.example.hujson`, `scripts/lib/tailnet_policy.sh` and doctor's tailnet-policy rows (D5) | `tests/test_tailnet_policy.py`, `tests/test_tailnet_policy.sh` |
+| the device classes and `max-inflight` of `scripts/clients.sh` (`--class`, `class`) | `tests/test_clients.sh` |
+| `docs/BEAST_DEN*.md`, `docs/HERDR_BACKEND.md`, `docs/TAILNET_POLICY.md` | `tests/test_den_docs.py` (the map links every den page; no built milestone is marked unbuilt), `tests/test_docs_anchors.py` |
 | `scripts/lib/client_chat.py`, the `chat`/`den` areas of `scripts/client.sh`, the chat and den fields of `client_rigs.py` | `tests/test_client_chat.py` (runs the CLI under `/bin/bash`, a fake beast-chat, a stub ssh) |
 | `agents/artifact*.py`, `scripts/artifact.sh` | `tests/test_artifact_*.py`, `tests/test_artifact_cli.sh` |
 | `agents/hydra*.py`, `scripts/hydra*.sh` | `tests/test_hydra_*.py`, `test_hydra_*.sh` |

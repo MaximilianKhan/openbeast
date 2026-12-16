@@ -146,6 +146,55 @@ Each cell gives two runs. The differences are inside run-to-run noise. A first v
 
 **Other EXL3 models.** For other packs and other EXL3 models brought offline, including GLM packs, new architectures and the read-only `spark-model-intake.sh` preflight, see [EXL3_PLAYBOOK.md](EXL3_PLAYBOOK.md). Whether a model can be served on the pair at all, with which engine and on how many Sparks, and the commands that apply it: [BEAST_RECIPE.md](BEAST_RECIPE.md) (`scripts/beast-recipe.sh plan`).
 
+### DeepSeek-V4.1-Flash-1214 (Mia's 1214 recipe)
+
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) are different models from DeepSeek-V4.1-Flash-1017. They are not packs of the 1017 recipe: they run through a separate recipe, [MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). That recipe uses upstream TensorFold @ `83b5b7f1` plus Mia's `zig/patches-upstream`, with its own image `tensorfold-dsv41:dsv41-mul1-tp2-<hash>`. Each model has its own clone under `~/openbeast-recipes/` on spark-1, its own `scripts/local.sh`, user unit (`beast-recipe-<name>.service`, `WorkingDirectory` = the clone) and `beast-spark` registry entry (`~/.config/openbeast/recipes.d/<name>.env`). Each also has its own `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME` and `MASTER_PORT`, so it never touches 1017's prepared marker or container. The repo records both as recipes pinned at `67f7fe4`: `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2` and `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` ([BEAST_RECIPE.md](BEAST_RECIPE.md)).
+
+**The pin: 209f390 -> 67f7fe4 (reviewed 2026-12-15).** The first 1214 bring-up (2026-12-15) used `209f390` (74 patches). The 14 commits after it, read diff by diff:
+
+| Commit | What | For us |
+|---|---|---|
+| `1c2f611`, Mia's PR 164 | `SESSION_SLOTS=1` -> `TF_DSV41_SESSION_SLOTS=1` | **The big one.** At `209f390`, `TF_DSV41_SESSIONS=1` was set, but with `PARALLEL=4` TensorFold turned sessions off. The rank-0 log said `sessions: off with 4 live slots (TF_DSV41_SESSION_SLOTS=1 opens them over every slot; ...)` and `slots: 4 live, ..., sessions off`. On the 1214 eval arm that served at `209f390`, **2,168 of 2,168 requests logged `cached=0`**: 49.3M prompt tokens were all prefilled again, and time to first token was 9.8% of summed request time. The 1017 recipe kept prompt state: 89% of prompt tokens came from cache on a 1017 run (2026-12-10, 2,975 requests). This explains part of 1214's slower eval wall time, and prefill also stalls the other slots' decode. It may not explain all of it, because the models and the 1017 slot count (`PARALLEL=8`) differ too. Cost: about 0.1 GiB at boot plus `SESSION_RAM_MIB=256` and up to 64 GiB of NVMe (`SESSION_DISK_GIB`) under `CACHE_ROOT/sessions-<model>`. |
+| `3722dee` | engine patches `0075` (fixes `SharedFeedbackLost` under concurrent decoding, her issue 163) and `0076` (vision prompts keep their text-prefix cache, issue 169) | `0075` matters with 4 slots. `0076` only matters with vision on, and ours is off. **Both change the image hash:** `prepare.sh` rebuilds the image, which needs GitHub for xgrammar, libjpeg-turbo and libwebp, then `docker save | load`s it to the worker. |
+| `f5d4dfe` | `DRAFT_CHAIN` / `DRAFT_CHAIN_CUDA` default to 0 **only when `PARALLEL=1`**; `GRAPH_FLOOR_GIB` / `GRAPHS_MAX` forwarded; validate.py sends the API key; prepare's download hint | The default stays `PARALLEL=4`. With our 4, both chains stay 1, as before. |
+| `52e2cee` | default `POOL_TOKENS` 2,097,152 -> 1,572,864 | None: we pin 786,432, because 1M already failed `PoolDoesNotFit` on the worker. |
+| `f0e2a37` | vision sidecar frees its CUDA cache; `VISION_ON_WORKER=1`; default `MEMGUARD_GIB` 2.5 -> 2.0; `stop.sh` also removes `dsv41-vision` on the worker | We keep `MEMGUARD_GIB=2.5` with vision off. The worker-side `docker rm -f dsv41-vision` is a no-op for us. |
+| `67f7fe4` | `DERISKED=0\|1`: picks `MODEL_REPO`, `MODEL_DIR` and `SERVED_NAME` for the DERISKED pack, and refuses `DERISKED=1` with the stock `MODEL_DIR` | The DERISKED clone sets `DERISKED=1`. `MODEL_DIR` stays explicit, because our weights live in `weights-download.sh`'s folder, not the recipe's `~/models/hf`. Caches were already per model (named after `basename MODEL_DIR`). |
+| `483937c` (PR 172), `458efd1`, PR 166, `909f1be`, `8672ae5` | `systemd/supervise.sh` (Mia's own unit), `VISION_WAIT`, `REASONING_EFFORT=max`, `SERVED_NAME` replaces the hard-coded 1017 strings in the tools, README/CHANGELOG | None for us: our units run `./start.sh $SERVE_EXTRA`, not Mia's unit. |
+
+**Our `scripts/local.sh` overrides** (sourced by the recipe's `config.sh`, untracked; the recipe files in `recipes/` list them too):
+
+| Setting | Ours | Recipe default (`67f7fe4`) | Why |
+|---|---|---|---|
+| `DERISKED` | `0` (stock) / `1` (DERISKED clone) | `0` | the pack |
+| `MODEL_DIR`, `WORKER_MODEL_DIR` | `~/Documents/weights/Mia-AiLab/<pack>` | `~/models/hf/<pack>` | `weights-download.sh` folders, the same path on both Sparks |
+| `SESSION_SLOTS` | `1` | `1` | prefix KV caching over all slots. `0` reproduces `209f390` for a like-for-like rerun |
+| `PARALLEL` / `CONTEXT` / `POOL_TOKENS` | `4` / `524288` / `786432` | `4` / `1048576` / `1572864` | as 1017 serves; 1M pool did not fit on the worker |
+| `VISION` | `0` | `1` | no 6 GiB sidecar beside the command center |
+| `EXPERT_TOPP` | empty (all experts) | `0.85` | the exact model |
+| `FLOOR_GIB` / `FLOOR_HARD_GIB` / `SERVE_DIP_GIB` / `MEMGUARD_GIB` | `5` / `4` / `2.0` / `2.5` | `3.5` / `2.0` / `2.0` / `2.0` | the head also runs the command center |
+| `HOST` / `PORT` / `API_KEY` | `127.0.0.1` / `8000` / `1` | `0.0.0.0` / `8888` / `0` | loopback behind beast-gate, OpenBeast's TensorFold key |
+| `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME`, `MASTER_PORT` | per model | shared defaults | never another deployment's marker or container. `MASTER_PORT` is a port spark-guard already allows |
+
+**Memory margins with sessions on.** At pool 786,432, the 1214 start measured rank 0's worst serving point at 4.66 GiB, against the 4.0 hard floor, with 6.1-6.4 GiB available on each Spark after load. `SESSION_SLOTS=1` adds roughly 0.1-0.35 GiB per rank. The worker had the thinner margin, so if a start with sessions on fails `PoolDoesNotFit`, lower `POOL_TOKENS` (655,360 frees about 0.22 GiB a rank) rather than the floors.
+
+**Moving a 1214 clone to a new upstream commit** (files only; the next start's prepare rebuilds the image):
+
+```bash
+# on spark-1, in the clone (never the one that is serving: stop it through beast-spark first, or use a second clone)
+cd ~/openbeast-recipes/<clone>
+B=~/openbeast-runs/backups/<clone>-pre<rev>-$(date +%Y%m%d-%H%M%S); mkdir -p "$B"
+cp -p scripts/local.sh "$B/"; git rev-parse HEAD > "$B/HEAD"     # local.sh is untracked (gitignored)
+git fetch origin && git diff HEAD <rev> --stat                    # read every diff: upstream is untrusted
+git merge --ff-only <rev>                                         # the clone has no tracked edits of ours
+# re-check local.sh against the new config.sh (new variables, changed defaults), then dry-run:
+bash -n start.sh stop.sh scripts/*.sh
+bash -c 'source scripts/config.sh; echo "$IMAGE $SERVED_NAME $POOL_TOKENS"; dsv41_engine_env E; printf "%s\n" "${E[@]}" | grep SESSION'
+DRY_RUN=1 ./start.sh                                              # prints the docker commands, starts nothing
+```
+
+Offline, carry the image instead: build it on a connected box from the same commit, then use `docker save` and `docker load` on both Sparks. The tag is the content hash of `zig/patches-upstream/*.patch` + `zig/Dockerfile` + the TensorFold ref, so `prepare.sh` sees the same image and does not rebuild it. Then check the first start's rank-0 log: `slots: 4 live, ...` must not end in `sessions off`.
+
 ## Hy4-flash (NVFP4, vLLM TP2): measured
 
 **State, 2026-11-22: staged on both Sparks, served and measured.** The
@@ -2504,6 +2553,22 @@ cd ~/openbeast
 ```
 
 The registry is `.run/clients.json` (0600, gitignored).
+
+**beast-den on the pair (built, not deployed).** beast-den's persistent
+terminals ride beast-chat's `:8445` and use the same registry, with their
+own scopes: `den-read` to watch, `den` to type (operator code execution: on
+a Spark that is root on the box). Enroll by device class, which sets those
+grants: `./scripts/clients.sh enroll <id> --class laptop|phone|server` (a
+phone's `den` always expires, a server never holds it). On the Sparks it is
+meant to run with `DEN_SPARK=true` (the spawn floor, the shedder, scopes and
+drains, `scripts/den-spark.sh`) and `DEN_MAX_AGENT_TERMINALS=1`, spark-2
+before spark-1, and only after the security bar in
+[BEAST_DEN.md §17](BEAST_DEN.md#17-the-security-bar-before-a-spark). It is on
+neither Spark today; turning it on is a beast-chat restart the owner has put
+off. While an eval arm started on that Spark holds the lock, the den there
+refuses agent terminals; an arm driven from the Mac against the gate holds
+no lock on the Sparks
+([BEAST_DEN.md §14](BEAST_DEN.md#14-evals-no-contamination)).
 
 Carry each key to its device **without printing it into a shared log**: copy it
 straight into a 0600 file on the device. On the Mac it is

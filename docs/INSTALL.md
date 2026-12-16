@@ -727,8 +727,12 @@ the card: no ComfyUI, no second model, no bench. The n-gram embedding table
 --lazy-mode on -ot per_layer_token_embd=CPU`), so about 21.6 GB of weights
 go on the card and the rest of the peak is the 262,144-token KV cache and
 the MTP draft. If you want headroom or
-speed more than this model, use the Inkling profile below (peak 24,336 MiB,
-about 420 to 460 tok/s).
+speed more than this model, use the Inkling profile below (on Basalt
+v0.7.3, the pin: a peak of 24,815 MiB at a 243K-token prompt, 469 / 287
+tok/s code / prose on short prompts with thinking off; on v0.5.7, where its
+board rows ran: 24,336 MiB over an eval arm, about 420 to 460 tok/s over
+agent replies;
+[speed report](reports/BASALT_V073_SPEED-2026-12-15.md)).
 
 **Connected rig:**
 
@@ -778,9 +782,13 @@ other Qwen4 builds that were measured:
 
 The RTX 5090's shipped default from 2026-11-25 (Max;
 [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default))
-to 2026-12-14, and since then its rollback and its speed profile (about 420
-to 460 tok/s at one stream against Qwen4's 290, and a card peak of 24,336
-MiB against Qwen4's 29,616 live),
+to 2026-12-14, and since then its rollback and its speed profile (at one
+stream against Qwen4's 290 tok/s and 29,616 MiB live: on Basalt v0.7.3, the
+pin since 2026-12-15, 469 / 287 tok/s code / prose on short prompts with
+thinking off and a peak of 24,815 MiB at a 243K-token prompt; on v0.5.7,
+where its board rows ran, about 420 to 460 tok/s over agent replies and
+24,336 MiB over an eval arm;
+[speed report](reports/BASALT_V073_SPEED-2026-12-15.md)),
 is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 (`Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, sha256 `6eaa50d3…9b`,
 19.6 GB), served by Basalt v0.7.3 (`fc721dec`, from 2026-12-15; v0.5.7 `400b411c` before it, kept as the rollback build) through
@@ -941,7 +949,7 @@ one for each opt-in publish flag:
 | `https://beast.<tailnet>.ts.net:8443/v1` | OpenAI-compatible API | with `EDGE_GATE=true`, or `LLAMA_API_KEY`, or `--i-accept-open-inference` |
 | `https://beast.<tailnet>.ts.net:8889` | SearXNG, for a client's `web_search` | `--publish-searxng` |
 | `https://beast.<tailnet>.ts.net:8444/api/slot` | beast-slot discovery (what the rig is actually serving) | `--publish-slot` |
-| `https://beast.<tailnet>.ts.net:8445` | beast-chat — the console for the rig's own agents and jobs | `--publish-chat` |
+| `https://beast.<tailnet>.ts.net:8445` | beast-chat — the console for the rig's own agents and jobs; with `BEAST_DEN=true`, also beast-den's persistent terminals | `--publish-chat` |
 | `https://beast.<tailnet>.ts.net:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
 | `https://beast.<tailnet>.ts.net:8447` | ntfy push notifications for beast-chat (needs `./scripts/ext.sh enable ntfy`) | `--publish-ntfy` |
 
@@ -953,7 +961,10 @@ and an empty list means every login on the tailnet can read every session),
 while sending a message, stopping or starting an agent additionally needs a
 device key enrolled with the `chat` scope (`./scripts/clients.sh enroll phone
 --scope chat`) — starting an agent is a shell on the rig
-([`BEAST_CHAT.md`](BEAST_CHAT.md)). `--publish-artifact` needs `BEAST_ARTIFACT=true` or it serves 502s;
+([`BEAST_CHAT.md`](BEAST_CHAT.md)). beast-den (`BEAST_DEN=true`, off by
+default) rides the same port with no publish step of its own: reading a
+terminal needs a device key with `den-read` or `den`, typing into one needs
+`den`, which `chat` never implies ([`BEAST_DEN.md`](BEAST_DEN.md)). `--publish-artifact` needs `BEAST_ARTIFACT=true` or it serves 502s;
 reads are gated on your tailnet login against `ARTIFACT_OPERATORS` (unlisted →
 404), and **publishing stays loopback-only**, so a phone can view a page and
 never create one (pin, share, tag or delete it only with a device key enrolled

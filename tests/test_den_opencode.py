@@ -83,6 +83,8 @@ class FakeOpenCode:
         self.events = []                    # dicts to stream on /api/event
         self.pending_perms = []
         self.answer_401 = False
+        self.location = None                # GET /api/location's directory
+        self.ctype = {}                     # path -> Content-Type to answer with
         fake = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -137,6 +139,10 @@ class FakeOpenCode:
                     return self._send(200, json.dumps({"location": {}, "data": fake.pending_perms}).encode())
                 if path == "/api/form":
                     return self._send(200, b'{"location":{},"data":[]}')
+                if path == "/api/location":
+                    return self._send(200, json.dumps({"directory": fake.location}).encode())
+                if path in fake.ctype:
+                    return self._send(200, b"<script>alert(1)</script>", ctype=fake.ctype[path])
                 if path.startswith("/api/session"):
                     return self._send(200, json.dumps({"data": [], "echo": body.decode()}).encode())
                 return self._send(200, b'{"ok":true}')
@@ -324,7 +330,9 @@ def test_wrapper_serve_exact_shape_and_env(tmp_path):
     r = _wrap(["serve", pw, exe, "serve", "--hostname", "127.0.0.1", "--port", "49380"])
     assert r.returncode == 0, r.stderr
     out = r.stdout
-    assert "ARGV:serve --hostname 127.0.0.1 --port 49380\n" in out
+    # --stdio: OpenCode drops OPENCODE_PASSWORD from its own environment once
+    # read, so no tool or shell it starts inherits it (review 2026-12-15).
+    assert "ARGV:serve --stdio --hostname 127.0.0.1 --port 49380\n" in out
     assert f"OPENCODE_PASSWORD={'p' * 43}\n" in out
     assert "p" * 43 not in out.split("ARGV:", 1)[1].split("\n", 1)[0], "never on argv"
     assert "OPENCODE_DISABLE_AUTOUPDATE=1" in out and "OPENCODE_DISABLE_MODELS_FETCH=1" in out
@@ -460,6 +468,9 @@ def test_wrapper_accepts_what_the_plan_builds(ocenv, tmp_path):
     ("GET", "api/session/ses_01ABC/message", ("content", "session-read")),
     ("GET", "api/event", ("content", "event")),
     ("GET", "api/permission/request", ("content", "permission")),
+    ("GET", "api/fs/read/src/a.py", ("write", "fs-read")),     # review 2026-12-15
+    ("GET", "api/fs/list", ("write", "fs")),
+    ("GET", "api/fs/find", ("write", "fs")),
     ("POST", "api/session", ("write", "session-new")),
     ("POST", "api/session/ses_1/prompt", ("write", "session-act")),
     ("POST", "api/session/ses_1/permission/per_1/reply", ("write", "permission-reply")),
@@ -883,6 +894,25 @@ def test_real_opencode_password_and_no_relay_egress(tmp_path):
         time.sleep(6)          # the relay is dialled within ~1 s under --service
         assert not [a for a in attempts if b"opentunnel" in a.lower()], attempts
         assert attempts == [], f"unexpected egress from opencode serve: {attempts}"
+        # Review 2026-12-15: under `serve --stdio` no child inherits the
+        # password. The session shell action runs a command as the agent's
+        # shell tool would; plain `serve` showed OPENCODE_PASSWORD here.
+        st, _, raw = oc.request("POST", "/api/session", p=port, pw="t" * 43, body=b"{}",
+                                headers={"Content-Type": "application/json"})
+        assert st == 200, raw
+        doc = json.loads(raw)
+        sid = doc.get("id") or (doc.get("data") or {}).get("id")
+        cmd = json.dumps({"command": "echo ENV-$(env | grep -c PASSWORD)-END"}).encode()
+        st, _, raw = oc.request("POST", f"/api/session/{sid}/shell", p=port, pw="t" * 43,
+                                body=cmd, headers={"Content-Type": "application/json"},
+                                timeout=30)
+        assert st in (200, 204), raw
+        out = b""
+        end = time.monotonic() + 20
+        while b"-END" not in out and time.monotonic() < end:
+            _, _, out = oc.request("GET", f"/api/session/{sid}/message", p=port, pw="t" * 43)
+            time.sleep(0.3)
+        assert b"ENV-0-END" in out.replace(b"\\n", b"\n"), out[-400:]
     finally:
         proc.terminate()
         try:
@@ -1015,3 +1045,142 @@ def test_the_real_check_accepts_our_own_listener(ocenv):
     finally:
         fake.close()
         oc._OWNER_OK.clear()
+
+
+# ---------------------------------------------------------------------------
+# Review 2026-12-15 (adversarial review of #440)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("query", [
+    "location%5Bdirectory%5D=/", "location[directory]=/", "location=/",
+    "directory=/home", "project=x", "subpath=a", "limit=5&location%5Bdirectory%5D=%2F",
+    "LOCATION=/", "limit=1;location=/", "workspace=w"])
+def test_query_refuses_location_and_unknown_names(query):
+    with pytest.raises(oc.ProxyRefusal) as e:
+        oc.clean_query(query)
+    assert e.value.status == 400
+
+
+def test_query_allowlist_is_reencoded():
+    pairs, q = oc.clean_query("limit=5&search=a+b&path=src%2Fx")
+    assert pairs == [("limit", "5"), ("search", "a b"), ("path", "src/x")]
+    assert q == "limit=5&search=a%20b&path=src%2Fx"
+    assert oc.clean_query("") == ([], "")
+
+
+def test_body_may_not_choose_where_to_run():
+    oc.check_body(b"")
+    oc.check_body(b'{"title": "location directory are fine as words"}')
+    for bad in (b'{"location": {"directory": "/"}}', b'{"directory": "/etc"}'):
+        with pytest.raises(oc.ProxyRefusal, match="may not set"):
+            oc.check_body(bad)
+    with pytest.raises(oc.ProxyRefusal, match="JSON"):
+        oc.check_body(b"not json")
+
+
+def test_confine_fs(tmp_path):
+    work = tmp_path / "work"
+    (work / "proj").mkdir(parents=True)
+    (work / "proj" / "a.txt").write_text("a")
+    secret = tmp_path / "home" / ".ssh"
+    secret.mkdir(parents=True)
+    (secret / "id_ed25519").write_text("k")
+    os.symlink(secret, work / "proj" / "keys")
+    roots, deny = [os.path.realpath(work)], [os.path.realpath(work / "proj" / ".den")]
+    loc = str(work / "proj")
+    oc.confine_fs("fs-read", "api/fs/read/a.txt", [], loc, roots, deny)
+    oc.confine_fs("fs", "api/fs/list", [("path", ".")], loc, roots, deny)
+    for name, path, pairs in (("fs-read", "api/fs/read/keys/id_ed25519", []),
+                              ("fs", "api/fs/list", [("path", "keys")]),
+                              ("fs", "api/fs/list", [("path", "../../home")]),
+                              ("fs", "api/fs/list", [("path", "/etc")]),
+                              ("fs-read", "api/fs/read/.den/opencode.password", [])):
+        with pytest.raises(oc.ProxyRefusal) as e:
+            oc.confine_fs(name, path, pairs, loc, roots, deny)
+        assert e.value.status == 403, (name, path, pairs)
+    with pytest.raises(oc.ProxyRefusal, match="outside"):
+        oc.confine_fs("fs", "api/fs/find", [], str(tmp_path / "home"), roots, deny)
+    with pytest.raises(oc.ProxyRefusal) as e:
+        oc.confine_fs("fs", "api/fs/find", [], None, roots, deny)
+    assert e.value.status == 503
+
+
+def test_response_headers_never_carry_an_active_type():
+    h = oc.response_headers("fs-read", {"content-type": "text/html", "etag": "x"})
+    assert h["content-type"] == "application/octet-stream"
+    assert h["content-disposition"] == "attachment" and h["etag"] == "x"
+    for route, upstream, want in (("session", "application/json", "application/json"),
+                                  ("session", "text/html; charset=utf-8", "application/octet-stream"),
+                                  ("session", "image/svg+xml", "application/octet-stream"),
+                                  ("session", "", "application/octet-stream")):
+        h = oc.response_headers(route, {"content-type": upstream, "set-cookie": "a=b"})
+        assert h["content-type"] == want
+        assert h["X-Content-Type-Options"] == "nosniff"
+        assert "sandbox" in h["Content-Security-Policy"] and "set-cookie" not in h
+
+
+def test_proxy_fs_is_write_tier_and_confined(ocworld):
+    c, w = ocworld["rig"].client, ocworld
+    proj = w["work"] / "proj"
+    (proj / "page.html").write_text("<script>alert(1)</script>")
+    outside = w["tmp"] / "outside"
+    outside.mkdir()
+    (outside / "secret").write_text("s")
+    os.symlink(outside, proj / "out")
+    w["fake"].location = str(proj)
+    w["fake"].ctype["/api/fs/read/page.html"] = "text/html"
+    url = "/api/den/opencode/api/fs/read/page.html"
+    assert c.get(url, headers=w["read"]).status_code == 404, "den-read never reads files"
+    assert c.get(url, headers=dict(w["den"], Origin="https://evil.example")).status_code == 404
+    r = c.get(url, headers=w["den"])
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"] == "attachment"
+    assert "sandbox" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    w["fake"].seen.clear()
+    assert c.get("/api/den/opencode/api/fs/read/out/secret", headers=w["den"]).status_code == 403
+    assert c.get("/api/den/opencode/api/fs/list?path=out", headers=w["den"]).status_code == 403
+    assert not [p for _, p, _, _ in w["fake"].seen if "/api/fs/" in p]
+
+
+def test_proxy_refuses_location_in_query_and_body(ocworld):
+    c, w = ocworld["rig"].client, ocworld
+    w["fake"].location = str(w["work"] / "proj")
+    w["fake"].seen.clear()
+    for path in ("api/fs/read/a.txt?location%5Bdirectory%5D=/Users",
+                 "api/vcs/diff?location%5Bdirectory%5D=%2Fetc",
+                 "api/session?directory=/", "api/agent?location=x"):
+        r = c.get(f"/api/den/opencode/{path}", headers=w["den"])
+        assert r.status_code == 400, (path, r.status_code)
+    r = c.post("/api/den/opencode/api/session", headers=hdr(w["den"]),
+               json={"location": {"directory": "/"}})
+    assert r.status_code == 400 and "may not set" in r.json()["detail"]
+    assert w["fake"].seen == [], "nothing refused reached OpenCode"
+    audit = (w["rig"].run / "den-audit.jsonl").read_text()
+    assert w["pw"] not in audit
+
+
+def test_launchd_plist_never_restarts(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Darwin")
+    monkeypatch.setenv("HOME", str(ocenv["tmp"] / "home"))
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    assert "<key>KeepAlive</key><false/>" in text and "SuccessfulExit" not in text
+    assert "<key>RunAtLoad</key><false/>" in text
+
+
+def test_systemd_values_escape_specifiers_and_refuse_newlines(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Linux")
+    monkeypatch.setenv("LANG", "en_US.UTF-8%n")
+    _path, text = oc.render_unit(str(ocenv["work"]))
+    assert 'Environment="LANG=en_US.UTF-8%%n"' in text
+    assert oc._unit_value("a$b", exec_line=True) == "a$$b"
+    monkeypatch.setenv("TZ", "UTC\nExecStartPre=/bin/sh -c id")
+    with pytest.raises(oc.OpenCodeError, match="line break"):
+        oc.render_unit(str(ocenv["work"]))
+
+
+def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
+    rows = oc.doctor_rows()
+    assert any(lv == "warn" and "prompt-injected agent" in t for lv, t, _ in rows), rows

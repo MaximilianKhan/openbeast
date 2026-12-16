@@ -65,6 +65,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -680,6 +681,14 @@ READ_ROUTES = [
     ("form", r"api/form"),
     ("session", r"api/session(/active)?"),
     ("session-read", rf"api/session/{_ID}(/(context|diff|form|inbox|message|permission)(/{_ID})?)?"),
+]
+#: File reads (review 2026-12-15): GET, but the WRITE tier (a `den` key, same
+#: origin). OpenCode's fs routes read any file its account can, so a
+#: `den-read` key (the internet-facing headless client) never reaches them;
+#: and every path is confined to DEN_WORK_ROOTS after realpath
+#: (confine_fs). They count against the read budget and are allowed while an
+#: eval runs (a read never perturbs the arm).
+FS_ROUTES = [
     ("fs", r"api/fs/(list|find)"),
     ("fs-read", r"api/fs/read/[A-Za-z0-9._~\-/ ]{1,1024}"),
 ]
@@ -705,8 +714,37 @@ WRITE_ROUTES = {
     ],
 }
 _READ = [(n, re.compile(p + r"\Z")) for n, p in READ_ROUTES]
+_FS = [(n, re.compile(p + r"\Z")) for n, p in FS_ROUTES]
 _WRITE = {m: [(n, re.compile(p + r"\Z")) for n, p in rs] for m, rs in WRITE_ROUTES.items()}
 _QUERY_RE = re.compile(r"[A-Za-z0-9._~\-%=&+,:/ ]{0,2048}\Z")
+#: The query parameters the published routes take (OpenCode 2.3.2's
+#: /openapi.json), by decoded name. Everything else is refused, above all
+#: `location`, `location[directory]`, `directory`, `project` and `subpath`:
+#: OpenCode honours `location[directory]` from the query on every route that
+#: takes it (checked on 2.3.2: `GET /api/fs/read/x?location%5Bdirectory%5D=/`
+#: reads /x), which would walk out of DEN_WORK_ROOTS.
+QUERY_NAMES = frozenset({
+    "types", "limit", "path", "query", "type", "message", "archived", "cursor",
+    "order", "parentID", "search", "resume", "context", "from", "to", "base",
+    "mode", "untracked", "projectID"})
+#: JSON body keys refused at the top level of every proxied write: where a
+#: session runs is the service's own directory, never the caller's choice.
+BODY_DENY = frozenset({"location", "directory", "workspace", "worktree"})
+#: Content types a proxied answer may keep; anything else becomes
+#: application/octet-stream (a file's own type never reaches beast-chat's
+#: origin as HTML or SVG).
+SAFE_TYPES = ("application/json", "text/event-stream", "text/plain")
+#: Every proxied answer is a sandboxed document with no sources of its own.
+RESP_CSP = "default-src 'none'; sandbox"
+
+
+class ProxyRefusal(Exception):
+    """A request the proxy will not forward: (HTTP status, reason)."""
+
+    def __init__(self, status: int, reason: str) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
 
 
 def route_for(method: str, path: str) -> tuple | None:
@@ -714,7 +752,8 @@ def route_for(method: str, path: str) -> tuple | None:
 
     `path` is OpenCode's own path without the leading slash, e.g.
     `api/session/ses_1/prompt`. Dot segments, empty segments and anything
-    outside the allowlist are refused."""
+    outside the allowlist are refused. The fs routes are GETs in the write
+    tier (FS_ROUTES)."""
     if not isinstance(path, str) or not path.startswith("api/") or "\x00" in path:
         return None
     segs = path.split("/")
@@ -725,6 +764,9 @@ def route_for(method: str, path: str) -> tuple | None:
         for name, rx in _READ:
             if rx.match(path):
                 return ("content", name)
+        for name, rx in _FS:
+            if rx.match(path):
+                return ("write", name)
         return None
     for name, rx in _WRITE.get(method, []):
         if rx.match(path):
@@ -732,8 +774,109 @@ def route_for(method: str, path: str) -> tuple | None:
     return None
 
 
+def clean_query(query: str) -> tuple:
+    """(pairs, the query to forward) for a caller's raw query string.
+
+    Refuses (ProxyRefusal 400) characters outside a plain set, a parameter
+    whose decoded name is not in QUERY_NAMES (location, directory, project,
+    bracket names...), and more than 32 parameters. What is forwarded is
+    re-encoded from the checked pairs, so OpenCode parses exactly what was
+    checked."""
+    if not query:
+        return [], ""
+    if not _QUERY_RE.match(query):
+        raise ProxyRefusal(400, "query refused")
+    try:
+        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True,
+                                       strict_parsing=True, max_num_fields=32)
+    except ValueError as exc:
+        raise ProxyRefusal(400, "query refused") from exc
+    for k, v in pairs:
+        if k not in QUERY_NAMES:
+            raise ProxyRefusal(400, f"query parameter {k[:40]!r} is not published")
+        if "\x00" in v:
+            raise ProxyRefusal(400, "query refused")
+    return pairs, urllib.parse.urlencode(pairs, quote_via=urllib.parse.quote)
+
+
+def check_body(body: bytes) -> None:
+    """Refuse (ProxyRefusal 400) a write body that is not a JSON value, or a
+    JSON object naming where to run (BODY_DENY at its top level)."""
+    if not body:
+        return
+    try:
+        doc = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ProxyRefusal(400, "the body must be JSON") from exc
+    if isinstance(doc, dict):
+        bad = sorted(BODY_DENY & set(doc))
+        if bad:
+            raise ProxyRefusal(400, f"the body may not set {', '.join(bad)}: a session runs "
+                                    f"in the service's own directory")
+
+
+def fs_denied_dirs() -> list:
+    """Directories no fs route may reach even inside DEN_WORK_ROOTS: the
+    den's own state (its password file) and the run dir."""
+    out = []
+    for d in (den.den_dir(), den.run_dir()):
+        with contextlib.suppress(OSError, ValueError):
+            out.append(os.path.realpath(d))
+    return out
+
+
+def confine_fs(name: str, path: str, pairs: list, location_dir: str | None,
+               roots: list | None = None, deny: list | None = None) -> None:
+    """Refuse (ProxyRefusal 403) an fs route whose file or directory,
+    symlinks resolved, is outside DEN_WORK_ROOTS or inside the den's state.
+
+    `location_dir` is the directory OpenCode resolves relative paths in (its
+    /api/location answer, the service's own directory: a caller can never
+    set it, clean_query refuses `location`)."""
+    roots = den.work_roots() if roots is None else roots
+    deny = fs_denied_dirs() if deny is None else deny
+    if not location_dir or not os.path.isabs(location_dir):
+        raise ProxyRefusal(503, "cannot tell the OpenCode service's directory")
+
+    def ok(p: str) -> bool:
+        real = os.path.realpath(p)
+        return any(den._under(real, r) for r in roots) and \
+            not any(den._under(real, d) for d in deny)
+
+    if not ok(location_dir):
+        raise ProxyRefusal(403, "the OpenCode service runs outside DEN_WORK_ROOTS")
+    rels = []
+    if name == "fs-read":
+        rels.append(path[len("api/fs/read/"):])
+    rels += [v for k, v in pairs if k == "path"]
+    for rel in rels:
+        if os.path.isabs(rel) or any(s == ".." for s in rel.replace("\\", "/").split("/")):
+            raise ProxyRefusal(403, "the path leaves DEN_WORK_ROOTS")
+        if not ok(os.path.join(location_dir, rel)):
+            raise ProxyRefusal(403, "the path leaves DEN_WORK_ROOTS")
+
+
+def response_headers(route_name: str, upstream: dict) -> dict:
+    """The headers a proxied answer carries back. Only a safe content type
+    passes; a file read is always an octet-stream attachment; everything is
+    nosniff and CSP-sandboxed, so nothing OpenCode returns can run script on
+    beast-chat's origin."""
+    out = {k: upstream[k] for k in ("cache-control", "etag", "last-modified") if k in upstream}
+    ctype = str(upstream.get("content-type") or "")
+    base = ctype.split(";", 1)[0].strip().lower()
+    if route_name == "fs-read":
+        out["content-type"] = "application/octet-stream"
+        out["content-disposition"] = "attachment"
+    elif base in SAFE_TYPES:
+        out["content-type"] = ctype
+    else:
+        out["content-type"] = "application/octet-stream"
+    out["X-Content-Type-Options"] = "nosniff"
+    out["Content-Security-Policy"] = RESP_CSP
+    return out
+
+
 _FWD_REQ = ("content-type", "accept", "last-event-id")
-_FWD_RESP = ("content-type", "cache-control", "etag", "last-modified")
 
 
 def mount(app, api) -> "Bridge":
@@ -780,16 +923,25 @@ def mount(app, api) -> "Bridge":
         if route is None:
             api.audit(principal, label, None, "http_404", 0, {"reason": "not published"})
             raise HTTPException(status_code=404, detail="Not Found")
-        query = request.url.query or ""
-        if query and not _QUERY_RE.match(query):
-            api.audit(principal, label, None, "http_400")
-            raise HTTPException(status_code=400, detail="query refused")
+        reading = method in ("GET", "HEAD")
         try:
-            api.rate_check(dev, read=(tier == "content"))
+            pairs, query = clean_query(request.url.query or "")
+        except ProxyRefusal as e:
+            api.audit(principal, label, None, f"http_{e.status}", 0, {"reason": "query"})
+            raise HTTPException(status_code=e.status, detail=e.reason)
+        try:
+            api.rate_check(dev, read=reading)
         except HTTPException as e:
             api.audit(principal, label, None, f"http_{e.status_code}")
             raise
-        if tier == "write":
+        if route[1] in ("fs", "fs-read"):
+            try:
+                loc = await asyncio.to_thread(bridge.location_dir)
+                confine_fs(route[1], path, pairs, loc)
+            except ProxyRefusal as e:
+                api.audit(principal, label, None, f"http_{e.status}", 0, {"reason": "fs"})
+                raise HTTPException(status_code=e.status, detail=e.reason)
+        if not reading:
             # D8: a prompt, shell or command through the proxy runs an agent
             # turn on the measured host; an eval arm's lock refuses it, the
             # same as terminal input.
@@ -803,6 +955,15 @@ def mount(app, api) -> "Bridge":
         if len(body) > BODY_MAX:
             api.audit(principal, label, None, "http_413")
             raise HTTPException(status_code=413, detail=f"at most {BODY_MAX} bytes")
+        if not reading:
+            try:
+                check_body(body)
+            except ProxyRefusal as e:
+                api.audit(principal, label, None, f"http_{e.status}", 0, {"reason": "body"})
+                raise HTTPException(status_code=e.status, detail=e.reason)
+        elif body:
+            api.audit(principal, label, None, "http_400", 0, {"reason": "body"})
+            raise HTTPException(status_code=400, detail="a read takes no body")
         headers = {k: request.headers[k] for k in _FWD_REQ if k in request.headers}
         target = "/" + path + (f"?{query}" if query else "")
         if route[1] == "event":
@@ -825,9 +986,7 @@ def mount(app, api) -> "Bridge":
             raise HTTPException(status_code=502, detail="the OpenCode answer is too large")
         api.audit(principal, label, None, "ok", int((api.clock() - t0) * 1000),
                   {"upstream": st, "bytes": len(data)})
-        out = {k: rh[k] for k in _FWD_RESP if k in rh}
-        out["X-Content-Type-Options"] = "nosniff"
-        return Response(content=data, status_code=st, headers=out)
+        return Response(content=data, status_code=st, headers=response_headers(route[1], rh))
 
     # The module-level name, so tests can replace the transport.
     def request_fn(*a, **kw):
@@ -857,6 +1016,29 @@ class Bridge:
     # transport (tests replace it)
     def request(self, method, target, **kw):
         return request(method, target, **kw)
+
+    LOCATION_CACHE_S = 10.0
+
+    def location_dir(self) -> str | None:
+        """The service's own directory (GET /api/location, no `location`
+        parameter), cached for LOCATION_CACHE_S. None when it cannot be
+        told: the fs routes are then refused."""
+        now = time.monotonic()
+        with self.lock:
+            hit = getattr(self, "_loc", None)
+            if hit and now - hit[1] < self.LOCATION_CACHE_S:
+                return hit[0]
+        try:
+            st, _, data = self.request("GET", "/api/location", timeout=5.0)
+        except (OSError, http.client.HTTPException, den.DenError):
+            return None
+        doc = _json(data) if st == 200 else None
+        d = doc.get("directory") if isinstance(doc, dict) else None
+        if not isinstance(d, str) or not os.path.isabs(d):
+            return None
+        with self.lock:
+            self._loc = (d, now)
+        return d
 
     def start(self) -> None:
         self.watcher.start()
@@ -972,7 +1154,8 @@ class Bridge:
                           {"bytes": sent, "reason": reason})
 
         return StreamingResponse(gen(), media_type="text/event-stream", headers={
-            "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+            "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": RESP_CSP})
 
     def _release(self, dev: str) -> None:
         with self.lock:
@@ -1007,10 +1190,25 @@ def _unit_memory() -> str:
     return "# MemoryMax: set DEN_MEM_MAX (den-spark.sh budget) and render again"
 
 
+def _unit_value(s: str, *, exec_line: bool = False) -> str:
+    """`s` as one systemd value: no line break or NUL (refused: it would end
+    the setting and start another), `%` doubled (a specifier otherwise), and
+    on ExecStart= `$` doubled (a variable otherwise)."""
+    s = str(s)
+    if any(c in s for c in "\n\r\x00"):
+        raise OpenCodeError(f"a unit value may not hold a line break: {s[:40]!r}")
+    s = s.replace("%", "%%")
+    if exec_line:
+        s = s.replace("$", "$$")
+    return s
+
+
 def systemd_unit(argv: list, cwd: str) -> str:
-    def q(s: str) -> str:
+    def q(s: str, exec_line: bool = False) -> str:
+        s = _unit_value(s, exec_line=exec_line)
         return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     envs = "\n".join(f"Environment={q(f'{k}={v}')}" for k, v in sorted(_unit_env().items()))
+    cwd = _unit_value(cwd)
     slice_ = "beast-den.slice"
     return f"""# beast-den M5: OpenCode's service on loopback, behind the den gate.
 # Written by ./scripts/den.sh opencode unit --install (docs/BEAST_DEN_OPENCODE.md).
@@ -1027,7 +1225,7 @@ Type=simple
 Slice={slice_}
 WorkingDirectory={cwd}
 {envs}
-ExecStart={" ".join(q(a) for a in argv)}
+ExecStart={" ".join(q(a, True) for a in argv)}
 Restart=no
 OOMScoreAdjust=1000
 {_unit_memory()}
@@ -1043,7 +1241,10 @@ def launchd_plist(argv: list, cwd: str, log: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- beast-den M5: OpenCode's service on loopback, behind the den gate.
-     Written by ./scripts/den.sh opencode unit --install. -->
+     Written by ./scripts/den.sh opencode unit --install. Never started at
+     load and never restarted (no KeepAlive): after a crash, a memguard or
+     an OOM kill only `den.sh opencode start` starts it again, after the
+     eval lock is checked. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>{LAUNCHD_LABEL}</string>
@@ -1057,7 +1258,7 @@ def launchd_plist(argv: list, cwd: str, log: str) -> str:
 {envs}
   </dict>
   <key>RunAtLoad</key><false/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>KeepAlive</key><false/>
   <key>StandardOutPath</key><string>{escape(log)}</string>
   <key>StandardErrorPath</key><string>{escape(log)}</string>
 </dict>
@@ -1115,6 +1316,17 @@ def doctor_rows() -> list:
     except OpenCodeError as exc:
         rows.append(("warn", f"OpenCode password file: {exc}",
                      f"rm {pw} and start the service again (a new password is generated)"))
+    # Review 2026-12-15: the wrapper runs `serve --stdio`, so OpenCode drops
+    # OPENCODE_PASSWORD from its environment once read and no tool, PTY or
+    # shell it starts inherits it. That is not a fence against the account:
+    # an agent runs as this user, and this user can read the 0600 file and
+    # the server's start environment. Said, every time.
+    rows.append(("warn", "OpenCode's agents run as this account: a prompt-injected agent "
+                         "can read the den's OpenCode password (the 0600 file, or the "
+                         "server's start environment) and call the service on loopback "
+                         "directly, past the den's tiers, eval lock and audit",
+                 "keep OpenCode's bash and external_directory permissions on `ask`; "
+                 "DEN_OPENCODE=false when you do not need it (docs/BEAST_DEN_OPENCODE.md §1)"))
     pr = probe()
     m = mode()
     if not pr["listening"]:

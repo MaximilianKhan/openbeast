@@ -336,21 +336,39 @@ Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp, served by
 default` on a 5090 (Max,
 [DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
 Basalt stays installed and supported as the way back and as the faster,
-roomier profile: about 420 to 460 tok/s at one stream against Qwen4's 290,
-and a card peak of 24,336 MiB (row `INK-T2-SC117-H11`) against Qwen4's 29,616 live
-(29,560 sampled over row `Q4-T2-H11`). `scripts/engine.sh use basalt --profile inkling2-mini-sc117`
-selects it.
+roomier profile, at one stream against Qwen4's 290 tok/s and its card peak
+of 29,616 MiB live (29,560 sampled over row `Q4-T2-H11`):
+on **v0.5.7** (the build every Inkling board row ran on) about 420 to 460
+tok/s over agent replies and a peak of 24,336 MiB over row
+`INK-T2-SC117-H11`; on **v0.7.3** (the pin since 2026-12-15) 469 / 287
+tok/s code / prose on short prompts with thinking off, 447 / 307 with it
+on, 265 after a 243K-token prompt, and a peak of 24,815 MiB at that prompt
+([speed report](reports/BASALT_V073_SPEED-2026-12-15.md)).
+`scripts/engine.sh use basalt --profile inkling2-mini-sc117` selects it.
 
 **v0.7.3, 2026-12-15** ([report](reports/BASALT_V073_UPGRADE-2026-12-15.md)):
 the pin moved from v0.5.7 to v0.7.3 (`fc721dec`) with OpenBeast's #588
 fix ported (upstream's merged #632 does not act on a one-stream Inkling
 serve: 4 empty replies of 12 on the #588 probe as released, 0 of 12 with the
 port). Measured on the rig with the SC117 profile: conformance PASS c=1 and
-c=4, card peak 20,916 MiB with prompts up to ~30K tokens (the full-context peak is not yet measured on v0.7.3), prefill level or up to 3% faster, decode
-473 / 289 tok/s code / prose with thinking off (v0.5.7: 419 / 344) and
-452 / 310 with it on (457 / 337). The serve flag for `PARALLEL` is
+c=4, card peak 20,916 MiB with prompts up to ~30K tokens, decode
+473 / 289 tok/s code / prose with thinking off against v0.5.7's 419 / 344
+of 2026-11-25. The serve flag for `PARALLEL` is
 `--max-running` from v0.7.0. `engine.sh rollback basalt` returns to the
 v0.5.7 + `55f9be17` build, still on disk.
+
+**v0.5.7 against v0.7.3, same day, 2026-12-15**
+([speed report](reports/BASALT_V073_SPEED-2026-12-15.md)): both builds on
+the stock, SC117 and Derisked packs, interleaved, one stream, the installed
+v0.7.3 build (`pr632-900ec42f5ecf`, which also passed conformance c=1 / c=4
+and the #588 probe 0 of 12). Prefill +1 to +2% at 1K tokens, +5 to +9% at
+4K to 29K, +15% at 117K, +25% at 243K (6,440 to 8,030 tok/s). Decode on
+short prompts: code +11 to +18%, prose -9 to -15% with thinking off (+1 to
++3% / -5 to -6% with it on; the drafter accepts fewer prose tokens on
+v0.7.3). Decode after a 29K to 243K-token prompt: +9 to +30%. Card peak at
+a 243,237-token prompt: 24,815 MiB on v0.7.3 (it loads at 19,856 and grows
+its KV pool), 25,350 on v0.5.7 (reserved at load). The instrument is
+`scripts/engines/basalt_bench.py`.
 
 The rest of this section describes the adapter as it was built
 when Basalt was the default engine (2026-11-24 to 2026-12-14); "the default
