@@ -1154,7 +1154,7 @@ entry a board run uses.
 sums each unit row's `tokens_prompt` and `tokens_completion` (the server's
 `usage`, added up over every request of the unit) and publishes, per run, the
 prompt and completion totals, the mean per unit, the **tokens per pass** (the
-total over the scored passes: the efficiency figure) and the units that
+total over the scored passes: what one solved unit cost in tokens) and the units that
 recorded no usage, in the generated "Token usage" block of
 [RESULTS.md](RESULTS.md#token-usage) (and `--json`, `tokens`). Read it with
 its caveats: prompt tokens re-count the whole context every turn (a cache hit
@@ -1165,6 +1165,23 @@ run with many "No usage" units (wall-killed before 2026-11-18's partial-stats
 file) is an undercount; say so beside any comparison. For an ablation, quote
 the per-pass figure next to the pass count: an arm that ties on passes and
 spends fewer tokens per pass is the cheaper one.
+
+**Efficiency comes with every row too.** The board also computes each run's
+**estimated efficiency** (`evals/v5_board.py`, `efficiency_stats`): for each
+solved question, its tokens (prompt plus completion) divided by the agent's
+seconds on it, as a distribution over the solved questions: n, mean, sample
+variance (n − 1) and SD, with the tokens and the time per solved question
+beside it, also as distributions. It is the `Efficiency, tok/s (est.)` column of
+the board and runs blocks, the generated "Efficiency (estimated)" block of
+[RESULTS.md](RESULTS.md#efficiency-estimated) (with the variances) and
+`--json`'s `efficiency`; `--add` and `--write` regenerate it. A final report
+quotes it as **mean ± SD** with n and the units at once (4 on the Spark pair,
+1 on the RTX 5090), never as a mean alone, and with its caveats (prompt tokens
+re-count the context, cache hits count, wall time includes tools, single seed).
+The SD is the spread across questions inside one run, not a confidence
+interval: overlapping mean ± SD bands between two arms are the normal case and
+are not a difference between them. `evals/v5_report.py` prints the per-arm
+table.
 
 ## 8. Worked example: GLM-5.3-Flash, 2026-11-16
 
