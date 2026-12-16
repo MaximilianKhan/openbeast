@@ -1,6 +1,15 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.6, 2026-12-14.** Every queued arm has landed. Changelog: 2026-12-14
+**Draft 0.7, 2026-12-16.** Changelog: 2026-12-16 (draft 0.7), the three
+rows of DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) added (DS1214-T2-H11,
+the partial DS1214-T2-H11-W8 and DS1214-T2-H11-CACHE: sections 2.2, 3.3,
+4.10, 4.11, 6, 9 and the appendix), and a new section 7.4, the cross-tier
+view: a stated tiering rule, every harness lever by tier with MEASURED and
+NOT MEASURED cells, and a test of the hypothesis that a tight harness helps
+weaker models and constrains stronger ones against the data on hand. The
+looser-budget arms being analysed in
+`docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (in progress on its own
+branch) have a reserved slot in section 7.4.7. 2026-12-14
 (draft 0.6), the last two budget readings, GLM-T2-X2 and Q38U-T2-X2, added to
 the summary, sections 3.1, 4.10, 4.12, 6, 7, 8, 9 and the appendix; the
 shared `/tmp` of the Mac harness host added to section 8. 2026-12-15, row Q4ST-T2-S1 (the seed repeat of the Strata row, 50 raw against 47) added to the summary, sections 3.3 and 4.11, the claims table and the appendix. 2026-12-14, row Q4ST-T2-H11 (Qwen4 on the Strata engine) added to
@@ -13,13 +22,15 @@ is right.
 
 ## Summary
 
-We ran 53 full passes of one 71-unit coding suite, plus one reference run,
-across six open-weight model families, five inference engines and two hardware classes, changing
+We ran 57 passes of one 71-unit coding suite (56 full, one stopped at 70 of
+71 units), plus one reference run, across six open-weight model families
+(seven models, counting the two DeepSeek-V4.1-Flash packs, 1017 and 1214, as
+the board does), five inference engines and two hardware classes, changing
 the agent harness a piece at a time. The question was which harness changes
 make a local model solve more tasks, which of them hold across models, and
 which depend on the model's size, speed or engine.
 
-Five findings carry the study.
+Six findings carry the study.
 
 1. **Three changes carry the largest measured gains, each isolated on one model.**
    Letting the model think before it acts (+15 units on GLM, one arm, with
@@ -70,7 +81,25 @@ Five findings carry the study.
    turns and wall together cost 10 to 17 million (section 4.10). When extra
    budget does not convert, the transcripts show why: loops the runner
    cannot see, no awareness of the turn count, and late turns that make a
-   working file worse.
+   working file worse. The second DeepSeek pack, DeepSeek-V4.1-Flash-1214
+   (Mia EXL3 v3, 2.9 bpw), repeated the wall reading: four times the wall
+   took it from 62 to 67 (a partial row, 70 of 71 units, the missing unit
+   counted as a fail), 5 of its 8 wall-ended fails passing.
+6. **Across capability tiers, the mean gain from a looser budget is
+   highest in the top open-weight tier and the most consistent there, and
+   the tiering cannot be separated from serving speed** (section 7.4).
+   Grouped by their T2 readings, the two DeepSeek packs gained +4, +5 and +5
+   from looser budgets (mean +4.7); GLM and Hy4 −2, −1, +5 and +6 (mean
+   +2.0); the four 5090 models 0, 0, +1 and +6 (mean +1.75). Every single
+   pair is at or within 2 units of the 4-unit margin, and each lower tier
+   holds one row as large as the top tier's. No looser budget
+   cost any model more than 2 units, and no arm has made a lower-tier model's
+   budget tighter than T2. The one lever with repeated evidence for a
+   tighter setting, the 8,192 reply cap, was measured on the top open tier,
+   where it helped. So the data on hand support "the strongest local models
+   use extra budget" more than "a tight harness helps the weaker ones", and
+   every tier boundary coincides with a platform boundary: the top two
+   tiers are the Spark-pair models, the third is the 5090.
 
 The practical result is a harness in two layers. A common core that every
 model gets, and three per-model settings: the per-reply cap, the turn budget
@@ -116,6 +145,7 @@ that every unit is solvable. It is not a harness arm.
 | Model | Engine | Hardware | Streams | Speed per stream | What binds first |
 |---|---|---|---|---|---|
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | TensorFold | two DGX Sparks | 4 | about 30 tok/s | the wall |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | TensorFold (Mia's two-Spark 1214 recipe) | two DGX Sparks | 4 | 21.6 completion tokens per agent-second with the session cache off, 28.4 with it on | the wall |
 | GLM-5.3-Flash (EXL3, 4 bpw) | TensorFold | two DGX Sparks | 4 | 15 to 26 tok/s on capped turns | the wall, then turns |
 | Hy4-flash (NVFP4) | vLLM | two DGX Sparks | 4 | not re-measured here | turns |
 | Qwen3.8 27B Uncensored MTP (GGUF Q5) | llama.cpp | one RTX 5090 | 1 | about 140 tok/s | both |
@@ -178,8 +208,11 @@ The campaign was not a factorial. It began as a ladder on one model (GLM: L0,
 A, B, C, E), then moved to "composite first": run the bundle believed best,
 then remove or swap one piece at a time. One-variable pairs exist for the
 reply cap (four pairs), the planning lines (two), the procedure pack (two),
-the harness 11 rule (seven parity pairs), the wall (three), wall plus turns
-(seven) and the forced-act turn (one). Everything else was measured only
+the harness 11 rule (seven parity pairs), the wall (four, one of them
+partial), wall plus turns (seven) and the forced-act turn (one). The
+weights pack (DeepSeek 1017 against 1214) and the serving recipe with its
+session cache (1214, off against on) have one pair each, and the second
+changes two things at once. Everything else was measured only
 inside a bundle, and the text says so wherever that applies.
 
 ### 3.2 Reading a pair
@@ -197,6 +230,7 @@ Same-setup repeats on the board:
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T | 61, 61 | 0 (one unit swapped each way) | seed, across harness 8 to harness 9 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) T2 | 62, 62 | 0 (2 swapped each way) | harness 11, one recipe version and the session cache apart (caching off, then on); not a seed repeat |
 | Hy4 T2 | 60, 55, 60 | 5 | harness 9, harness 11, more wall that was hardly used |
 | Qwen4 Mix-33G T2 | 54, 57, 54 (raw) | at least 3 | seed, harness 11; the seed row (57) has 6 units lost to `server_error` and counted as fails, so 57 is a lower bound |
 | Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
@@ -442,6 +476,7 @@ finish reason and the reply's shape, not from one engine's error.
 | Model | Base | More wall, same turns | Twice the turns, more wall | Prompt-token cost |
 |---|---|---|---|---|
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (Spark pair) | 61 | 65 (6 gained, 2 lost) | 66 (6 gained, 1 lost) | 1.6 times; 3.9 times |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) (Spark pair, session cache off) | 62 | 67, partial: 70 of 71 units, the missing one a fail (6 gained, 1 lost) | not run | 2.5 times; not run |
 | Hy4 (Spark pair) | 55 | 60 (7 gained, 2 lost) | 61 (6 gained, 0 lost) | 1.18 times; 2.55 times |
 | GLM (Spark pair) | 59 | 57 (1 gained, 3 lost) | 58 (2 gained, 3 lost) | 2.78 times; 6.09 times |
 | Qwen4 Mix-33G (5090) | 54 raw | not run | 54 raw (5 gained, 5 lost) | 2.1 times |
@@ -455,6 +490,19 @@ four times the wall, 5 of those 9 passed, and 5 of the 6 gains ran past the
 base wall (the sixth, `190_autograd_mlp`, passed inside it: a redraw). The wall alone carries most of the
 effect (+4 of +5). With the wall lifted, the turn limit becomes the binding
 limit.
+
+**DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) converts the same way**
+(DS1214-T2-H11-W8, 2026-12-15, session cache off on both sides). 8 of its
+9 base fails ended on the wall. With four times the wall, 5 of those 8
+passed (four `168_linearizability_kv` units and `173_taskgroup_cancel`),
+all five running past the base wall; the sixth gain, `122_gemm_blocked_b`,
+passed at turn 8 inside the base budget, a redraw. The one loss,
+`163_bigint_divmod_e`, ran out of turns at 60 after 7,937 s. All three
+fails ran out of turns, so here too the turn limit binds once the wall is
+lifted. The row stopped at 70 of 71 units when Max ordered the caching-on
+rerun; the in-flight unit, `168_linearizability_kv_f`, counts as a fail.
+The two packs' wall-only rows, one arm on one tree, read 65 and 67 (4
+gained, 2 lost between them). One run each, one seed.
 
 **Hy4's gain is mostly a redraw.** With more wall alone, only 3 units ran
 past the base wall (2 of them gains), and four of its gains passed at the
@@ -500,6 +548,7 @@ counts are raw.
 |---|---|---|---|---|---|
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), wall only | +4 | 0 | 14, 9, 5 | none in the base | 5 of 9 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), turns and wall | +5 | 12, 8, 5 | 15, 10, 6 | none in the base | 5 of 9 |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), wall only (partial) | +5 | 0 | 17, 14, 5 | none in the base | 5 of 8 |
 | Hy4, wall only | +5 | 0 | 3, 2, 2 | 4 of 11 | 1 of 2 |
 | Hy4, turns and wall | +6 | 21, 11, 4 | 7, 3, 3 | 4 of 11 | 2 of 2 |
 | GLM, wall only | −2 | 0 | 16, 5, 1 | none in the base | 1 of 11 |
@@ -547,6 +596,7 @@ net units gained:
 |---|---|---|---|---|
 | Hy4, wall only | 6.9M | +5 | 1.4M | 19.8 to 22.8 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), wall only | 18.0M | +4 | 4.5M | 23.9 to 35.2 |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), wall only (partial, session cache off) | 24.0M | +5 | 4.8M | 22.4 to 43.7 |
 | Hy4, turns and wall | 58.5M | +6 | 9.7M | 19.8 to 28.4 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), turns and wall | 83.3M | +5 | 16.7M | 23.9 to 40.9 |
 | Inkling SC117, turns and wall | 88.3M | +1 | 88.3M | 4.7 to 7.0 |
@@ -583,6 +633,7 @@ difference is the weights.
 | Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
 | Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54; 55, 55; 54; 53 |
 | Qwen4-35B-A3B on another engine (raw counts) | SC117 Strata Balanced pack on the Strata engine | 47, 50 (seed repeat) |
+| DeepSeek-V4.1-Flash, harness 11 | 1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); 1214 (Mia EXL3 v3, 2.9 bpw) | 61, 63; 62, 62 |
 
 The harness 9 Qwen4 rows (Mix-33G, its seed repeat, SC117 Q5, stock Q5 and
 Q8) carry 0, 6, 1, 2 and 2 unrecovered `server_error` units, counted as
@@ -615,6 +666,39 @@ no longer come near 0.05 (p = 0.27 to 0.55). So the direction held on a
 second seed and the size did not. At the unit level the first run was one
 draw: four of its five Strata-only fails passed on the second. The
 reply-cap mechanism repeated (49 capped replies, 35 empty).
+
+**The second DeepSeek pack (2026-12-15 and 16).** DeepSeek-V4.1-Flash-1214
+(Mia EXL3 v3, 2.9 bpw) is a different model from DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the board, served on the same pair by
+TensorFold through Mia's two-Spark 1214 recipe, on the same harness 11 tree
+and switches. Its two T2 readings are 62 and 62, against 61 and 63 for the
+1017 pack: 2 units gained and 1 lost against DS-T2-H11. Its wall-only
+reading is 67 (partial) against 65. On the count the two packs are not
+separated. Two things differ besides the weights, and the rows name both.
+
+- **The serving configuration.** DS1214-T2-H11 ran the recipe at 209f390
+  with TensorFold's session (prefix KV) cache off; DS1214-T2-H11-CACHE ran
+  the recipe at 67f7fe4 with it on. Same count, 2 units swapped each way,
+  SOLVE equal (90.8), SCORE 92.3 against 89.6 through LANG. Speed changed:
+  28.4 completion tokens per agent-second against 21.6, 1,155 turns against
+  909, 10 wall-stopped units against 13. Two changes at once, so neither the
+  recipe version nor the cache is isolated; on the count, both together did
+  nothing measurable.
+- **The cut-call detector.** On the 1214 pack TensorFold returned 5, 8 and
+  19 cut tool calls (in the three rows) in the form harness 11 recognises,
+  where on the 1017 pack it returned them as text that the rule cannot see
+  (section 4.9). All 32 were answered as turns. The weights and the recipe
+  changed together, so which of them changed the format is not known; the
+  rule now acts on this serving setup and still has no isolating pair
+  there.
+
+The 1214 rows' failure audits (`evals/audit/reviews/ds1214-*`) classed all
+21 fails across the three rows TRUE_FAIL. Two behaviours of section 4.13
+recur on the newer pack: thinking to the cap with no call (up to 8
+consecutive capped turns and no file written in `168_linearizability_kv_c`
+and `_e`), and, with four times the wall, a late rewrite that broke a
+version the model's own checks had passed (`163_bigint_divmod_e`,
+`183_heston_little_trap`), behaviour 4, first seen on Qwen4.
 
 ### 4.12 Where budget lands: the task families
 
@@ -730,6 +814,11 @@ single-arm surprises than any model did.
 | Packs for other languages help | not supported | no non-Zig knowledge failure under thinking |
 | The cut-call rule raises the count | rejected as a score lever; kept as a correctness fix | three llama.cpp pairs: 0, 0 and −2 raw |
 | More wall converts for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | supported, at the margin against one base reading | +4 (wall only, equal to the 4-unit margin) and +5 (turns and wall) against a base of 61; the base's seed repeat is 63 and the setup's highest base-budget reading is 65 |
+| More wall converts for DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | supported, just past the margin, partial | +5 (wall only) against a base of 62, with one unit unmeasured and counted as a fail; 5 of 8 wall-ended fails passed; one run, session cache off on both sides |
+| The 1214 pack and the 1017 pack differ at T2 | not separated | 62 and 62 against 61 and 63; 67 (partial) against 65 at four times the wall |
+| The session cache changes the count | not separated | 62 against 62 with the recipe version changed too; speed 28.4 against 21.6 completion tokens per agent-second |
+| The gain from a looser budget grows with tier | a tendency, not established | tier means +4.7, +2.0 and +1.75; each lower tier holds one row as large as the top tier's; tiers coincide with platforms (section 7.4) |
+| A tight harness helps lower-tier models | not established; the tighter-than-T2 direction is not measured | looser budgets moved tiers 2 and 3 by −2 to +6, never below −2; a looser cap bundle cost Hy4 5 (HY4-C, harness 9); no arm tightened a lower-tier model below T2 (section 7.4) |
 | More turns convert for Hy4 | not separated | +6 against a base of 55, but +1 against the wall-only row at 60; 4 gains used the extra turns |
 | More budget converts for fast models | not supported in general; supported once, for Qwen3.8 | four 5090 pairs, +0, +0, +1 and +6 raw; Qwen3.8's is the one whose base run was wall-bound, one run, turns and wall raised together |
 | More turns convert for GLM | not supported | 58 against 59 at twice the turns and eight times the wall, 57 at four times the wall alone; 0 of the 7 turn-limit fails of the wall-only row passed |
@@ -793,6 +882,273 @@ served ones. Three statements survive that confound.
   of fix (the assists) was worth nothing measurable. Thinking absorbed much
   of what scaffolding was compensating for.
 
+### 7.4 The cross-tier view (2026-12-16)
+
+Max's hypothesis, in his words: a tight harness (thinking caps, act
+nudges, turn and wall budgets) helps lower-quality models but may constrain
+higher-quality ones, which "already manage themselves so well that they can
+have looser restrictions". This section groups the models into capability
+tiers by their v5 results, lays every harness lever out by tier, and reads
+the hypothesis against the rows on the board. It adds no run. Every cell is
+marked MEASURED (a pair on the board isolates the lever on a model of that
+tier), BUNDLED (the lever changed with something else) or NOT MEASURED.
+
+#### 7.4.1 The tiering rule
+
+**A model's tier is the mean raw pass count of all its readings at T2's
+budget** (any harness version from 9 on, any seed, every weights build on
+one engine; budget readings and other arms excluded): **tier 1 at 61 or
+more, tier 2 from 56 to 60, tier 3 at 55 or less.** The reference is kept
+apart, because it ran under its own scaffold.
+
+| Tier | Model | T2 readings (raw) | Mean | SCORE of those rows | Platform | Where its fails end at T2 (harness 11) |
+|---|---|---|---|---|---|---|
+| reference | Claude Opus 5.5 (Claude Code's tools, no turn or reply cap) | 71 | 71 | 100.0 | API | none failed at T2's wall scale; 3 at half of it |
+| 1 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65, 61, 63, 62 | 62.8 | 88.5 to 94.9 | Spark pair, TensorFold | the wall |
+| 1 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62, 62 | 62.0 | 89.6, 92.3 | Spark pair, TensorFold | the wall |
+| 2 | GLM-5.3-Flash (EXL3, 4 bpw) | 59 | 59.0 | 82.8 | Spark pair, TensorFold | the wall |
+| 2 | Hy4-flash (NVFP4) | 60, 55 | 57.5 | 82.8, 83.4 | Spark pair, vLLM | the turn limit |
+| 3 | Qwen4-35B-A3B, four GGUF builds | 54, 57, 54, 55, 55, 54, 53 | 54.6 | 75.5 to 81.6 | RTX 5090, llama.cpp | the turn limit |
+| 3 | Qwen3.8 27B Uncensored MTP | 54, 52 | 53.0 | 73.6, 75.0 | RTX 5090, llama.cpp | the wall and the turn limit |
+| 3 | Inkling 2 Mini, three Basalt packs | 49, 51, 53, 52, 51, 51 | 51.2 | 75.3 to 79.1 | RTX 5090, Basalt | the turn limit |
+| 3 | Qwen4-35B-A3B, SC117 Strata Balanced pack | 47, 50 | 48.5 | 68.3, 73.5 | RTX 5090, Strata | the turn limit |
+
+Three limits on what the rule can carry:
+
+- **The tiers are an ordering, not a separation.** No tier-1 reading is
+  below a tier-2 reading (61 against 60), but adjacent tier means are about
+  3 units apart (62.0 against 59.0; 57.5 against 54.6), inside the 4-unit
+  margin of a single pair, and tiers 2 and 3 overlap reading for reading
+  (Hy4's 55 against Qwen4's 57). SCORE orders the tiers the same way, with
+  no overlap (88.5 and up; 82.8 to 83.4; 81.6 and down). Only the 1017 pack
+  has four readings; GLM has one.
+- **Tier is platform.** Tiers 1 and 2 are exactly the Spark-pair models,
+  tier 3 exactly the 5090 models. A difference between tiers is also a
+  difference in serving speed (about 15 to 30 against 140 to 500 tokens a
+  second per stream), in engine and in harness host. Two models cross the
+  line on which limit binds: Hy4 (tier 2, turn-bound like the 5090) and
+  Qwen3.8 (tier 3, ending 9 of its 19 fails at the wall like the Sparks).
+  They are the only leverage the data has for telling tier apart from the
+  binding limit.
+- **Which limit binds, by row** (fails ending at the wall / at the turn
+  limit / on the model's own stop, harness 11 T2 rows, counted from the
+  board's files: an agent exit code of −1 is a wall stop, a final turn equal
+  to the unit's limit a turn-limit end):
+
+| Tier | Row | Fails | Wall / turns / own stop |
+|---|---|---|---|
+| 1 | DS-T2-H11 | 10 | 9 / 0 / 1 |
+| 1 | DS-T2-H11-S1 | 8 | 7 / 0 / 1 |
+| 1 | DS1214-T2-H11 | 9 | 8 / 0 / 1 |
+| 1 | DS1214-T2-H11-CACHE | 9 | 7 / 1 / 1 |
+| 2 | GLM-T2-H11 | 12 | 11 / 0 / 1 |
+| 2 | HY4-T2-H11 | 16 | 2 / 10 / 4 |
+| 3 | Q4-T2-H11 | 17 | 0 / 14 / 3 |
+| 3 | Q4Q5-T2-H11 | 16 | 2 / 8 / 6 |
+| 3 | Q38U-T2-H11 | 19 | 9 / 7 / 3 |
+| 3 | INK-T2-STOCK-H11 | 19 | 0 / 18 / 1 |
+| 3 | INK-T2-SC117-H11 | 20 | 0 / 18 / 2 |
+| 3 | Q4ST-T2-H11 | 24 | 1 / 18 / 5 |
+
+#### 7.4.2 Every lever, by tier
+
+Margins for a single pair: tier 1 about 4 units (the 1017 pack's T2 has
+read 61 to 65); tier 2 not sized by any seed repeat (Hy4's readings across
+a harness version span 5); tier 3 about 3 to 4 on llama.cpp (Qwen4), 3
+with 17 units changing sides on Strata, about 2 on Basalt. Counts are raw;
+"6/2" is units gained and lost.
+
+| Lever | Tier 1: DeepSeek 1017, 1214 | Tier 2: GLM, Hy4 | Tier 3: the 5090 models |
+|---|---|---|---|
+| Thinking on, from off | NOT MEASURED (always on) | MEASURED once: GLM +15 scored (+18 raw, 19/1), with the wall doubled to keep the turn count | BUNDLED: Qwen3.8 L0 to T2, +14 raw across a harness version with every T2 switch |
+| Reply cap 16,384 to 8,192 | MEASURED three times (1017): +4 (6/2), +3 (3/0), +3 (5/2) | BUNDLED: Hy4 +5 (7/2) with the assists and the nudge; GLM 56 against 59 across setups | BUNDLED: Inkling −1 (2/3) with three times the turns and an engine patch (I_T3) |
+| Reply cap 8,192 to 4,096 | MEASURED once (1017): 0 (3/3) | NOT MEASURED | NOT MEASURED (Strata's 6,144-token thinking limit is an engine property, not this lever) |
+| Act nudge to forced-act turn | MEASURED once (1017): +3 (3/0) against the base, +1 (3/2) against its seed repeat; 57 of 57 forced turns made a call | mechanism only: GLM 22 of 22 forced turns made a call (inside UP); Hy4 cannot run it (vLLM ignores the switch); count NOT MEASURED | mechanism fails on Basalt (18 of 68); count BUNDLED (Inkling 49 against 49, five switches); llama.cpp NOT MEASURED |
+| Cut-call rule, harness 9 to 11 | inert on 1017 (calls arrived as text), 65 to 61, which the harness 9 rerun (62) shows is not the harness; acts on 1214 (32 calls answered), no pair | inert on Hy4 (60 to 55, 0 cut calls); GLM no parity pair | acts on llama.cpp: 0, 0, −2 raw (8, 5 and 18 calls answered); inert on Basalt: −1, 0 |
+| Four times the wall, same turns (`_w8`) | MEASURED twice: 1017 +4 (6/2); 1214 +5 (6/1, partial, cache off) | MEASURED twice: Hy4 +5 (7/2, 2 of the gains used the wall); GLM −2 (1/3) | NOT MEASURED |
+| Twice the turns and more wall (`_x2`) | MEASURED once: 1017 +5 (6/1); 1214 NOT MEASURED | MEASURED twice: Hy4 +6 (6/0; +1 over its `_w8`); GLM −1 (2/3) | MEASURED four times: Qwen4 Mix-33G 0 (5/5), Qwen4 SC117 Q5 0 (4/4), Inkling SC117 +1 (1/0), Qwen3.8 +6 (7/1) |
+| Serving configuration | recipe version and session cache together: 0 (2/2) on 1214; speed +31% | NOT MEASURED (one engine per model) | engine and pack format together: Qwen4 on Strata 6.1 below the GGUF mean over two seeds; direction repeated, size did not |
+| Weights build of one model | 1017 to 1214: +1 (2/1) at T2, +2 (4/2) at four times the wall | NOT MEASURED | abliteration and quantization: within 1 to 4 (three Inkling packs, four Qwen4 GGUFs) |
+| Seed (noise) | MEASURED: 0 (1/1) on T; 2 (4/2) on T2 | NOT MEASURED: no seed repeat on GLM or Hy4 | MEASURED: Inkling 2 (2/0), Qwen4 at least 3 (5/2), Strata 3 (10/7) |
+| Assists (diagnostics, verify-done, environment block, wall warnings) | NOT MEASURED alone | BUNDLED: GLM −1 (C to E, with packs) | NOT MEASURED |
+| Planning lines | MEASURED twice (1017): +3 (4/1), +2 (2/0) | BUNDLED (GLM UP) | BUNDLED (Inkling UP_8k) |
+| Frozen procedure pack | MEASURED twice (1017): −3 (0/3), −3 (0/3) | NOT MEASURED | NOT MEASURED |
+
+The pattern in the table is itself a finding: tier 1 has the one-variable
+pairs, tier 2 has the bundles, tier 3 has the budget readings. Almost no
+lever is measured in all three tiers. The budget levers are the exception,
+and they are the only place a cross-tier statement can be tested.
+
+#### 7.4.3 Does the gain from a looser budget grow with tier?
+
+Every budget reading on the board, read against its own harness 11 base:
+
+| Tier | Row (lever) | Base | Net | Gained / lost | Gains that used the extra budget |
+|---|---|---|---|---|---|
+| 1 | DS-T2-H11-W8 (wall) | 61 | +4 | 6 / 2 | 5 of 6 |
+| 1 | DS-T2-H11-X2 (turns and wall) | 61 | +5 | 6 / 1 | 6 of 6 |
+| 1 | DS1214-T2-H11-W8 (wall, partial) | 62 | +5 | 6 / 1 | 5 of 6 |
+| 2 | HY4-T2-W8 (wall) | 55 | +5 | 7 / 2 | 2 of 7 |
+| 2 | HY4-T2-X2 (turns and wall) | 55 | +6 | 6 / 0 | 4 of 6 |
+| 2 | GLM-T2-W8 (wall) | 59 | −2 | 1 / 3 | 1 of 1 |
+| 2 | GLM-T2-X2 (turns and wall) | 59 | −1 | 2 / 3 | 1 of 2 |
+| 3 | Q4-T2-X2 (turns and wall) | 54 | 0 | 5 / 5 | 2 of 5 |
+| 3 | Q4Q5-T2-X2 (turns and wall) | 55 | 0 | 4 / 4 | 0 of 4 |
+| 3 | INK-T2-SC117-X2 (turns and wall) | 51 | +1 | 1 / 0 | 1 of 1 |
+| 3 | Q38U-T2-X2 (turns and wall) | 52 | +6 | 7 / 1 | 5 of 7 |
+
+"Used the extra budget" means the gained unit ran past the base wall or
+the base turn limit (section 4.10); the rest passed inside the base
+budget, a redraw.
+
+| Tier | Rows | Mean net | Gained / lost, pooled | Net per base fail | Gains that used the budget |
+|---|---|---|---|---|---|
+| 1 | 3 | +4.7 | 18 / 4 | 14 of 29 (0.48) | 16 of 18 (89%) |
+| 2 | 4 | +2.0 | 16 / 8 | 8 of 56 (0.14) | 8 of 16 (50%) |
+| 3 | 4 | +1.75 | 17 / 10 | 7 of 72 (0.10) | 8 of 17 (47%) |
+
+Read with care. The pooled counts are not independent: the two 1017 rows
+share a base, as do each Hy4 and GLM pair. Every single pair is within 2
+units of the 4-unit margin. And each lower tier holds one row as large as
+the top tier's: Hy4 +6 in tier 2, Qwen3.8 +6 in tier 3.
+
+What the table supports: **on average the top open tier gained most from
+looser budgets, and almost all of its gains used them; in the lower tiers
+about half of the gains were redraws.** It does not separate tier from the
+binding limit. The two tier-1 base runs ended 9 of 10 and 8 of 9 fails on
+the wall, the limit every budget row lifts. In tier 3 the one model that
+gained, Qwen3.8, is the one whose base run was wall-bound; in tier 2 the
+wall-bound model, GLM, gained nothing. So each predictor has one
+exception: "tier" fails on Qwen3.8, "the wall binds" fails on GLM. One run
+per row, one seed.
+
+#### 7.4.4 Do the stronger models stay under the thinking cap?
+
+Replies that ran to the 8,192-token reply cap, as a share of all replies
+(from the rows' notes and reports, counted by `evals/audit/capped_turns.py`
+or the per-model reports; "not recorded" means no whole-run count exists):
+
+| Tier | Row | Engine | At the cap / all replies | Share |
+|---|---|---|---|---|
+| 1 | DS1214-T2-H11 | TensorFold | 110 / 909 | 12.1% |
+| 1 | DS1214-T2-H11-CACHE | TensorFold | 131 / 1,155 | 11.3% |
+| 1 | DS1214-T2-H11-W8 | TensorFold | 193 / 1,478 | 13.1% |
+| 1 | DS-T2-H11 (1017) | TensorFold | not recorded; 103 in its failed units | not recorded |
+| 2 | GLM-T2-X2 (the doubled budget) | TensorFold | 194 / 2,224 | 8.7% |
+| 2 | Hy4, any row | vLLM | not recorded | not recorded |
+| 3 | Q38U-T2 | llama.cpp | 305 empty / 2,037 (empty ones only) | 15.0% or more |
+| 3 | Q38U-T2-X2 | llama.cpp | 420 / 3,284 | 12.8% |
+| 3 | Q4-T2-H11 | llama.cpp | not recorded; 89 of 920 turns in its failed units | not recorded |
+| 3 | INK-T2, INK-T2-S1 (Derisked) | Basalt | 293 / 1,935; 240 / 1,911 | 15.1%; 12.6% |
+| 3 | INK-T2-STOCK, INK-T2-SC117 | Basalt | 190 / 2,032; 141 / 1,996 | 9.4%; 7.1% |
+| 3 | Q4ST-T2-H11, Q4ST-T2-S1 | Strata | 62 / 2,289; 49 / 2,285 | 2.7%; 2.1% |
+
+The top open tier runs to the cap on 11 to 13% of its replies: inside the
+tier-3 range (2 to 15%) and above GLM's 8.7%. Nothing here shows a stronger
+model staying under the cap. The spread inside tier 3 follows the engine
+more than the model: Basalt's unpatched build adds empty capped turns
+(upstream #588), Strata keeps 2,048 tokens of the cap for the answer, and
+llama.cpp lets thinking run to the whole cap. A cross-tier comparison of
+this rate is therefore an engine comparison as much as a model one. The
+reference model ran with no reply cap, so its rate is NOT MEASURED.
+
+#### 7.4.5 Does a tight setting help the lower tiers?
+
+- **No arm has made a tier-2 or tier-3 model's setting tighter than T2.**
+  No 4,096 cap, no halved turns, no halved wall below T2's on those models.
+  The direction "tight helps weak" is NOT MEASURED.
+- **A looser budget never cost a lower-tier model more than 2 units; a
+  looser cap once cost 5, in a bundle.** The eight lower-tier budget rows
+  above read −2, −1, +5, +6, 0, 0, +1 and +6, five of them inside 2 units
+  of the base, at 1.2 to 6.1 times its prompt tokens. Two lower-tier
+  setups loosened the reply cap to 16,384: Inkling's I_T3 (with three
+  times the turns and an engine patch) read 52 against 53, and Hy4's HY4-C
+  (GLM's best setup: no assists, no nudge) read 55 against HY4-T2's 60
+  (harness 9, 7 gained and 2 lost going to T2). HY4-C is the one
+  lower-tier reading in the direction of "tight helps weak". It is a
+  bundle of three changes, one run, one unit past the margin, on a model
+  served at Spark speed, where the cap's time cost (section 4.3) applies
+  whatever the tier. For the lower tiers, then: a tight budget is cheaper
+  at about the same count, and a tight cap helped once, on a slowly served
+  model, in a bundle.
+- **The one tighter setting with repeated evidence helped the top open
+  tier.** The 8,192 cap against 16,384 is +3 to +4 three times on the 1017
+  pack (section 4.3). At T2's wall this runs against "a tight harness
+  constrains the stronger model". The mechanism measured is time: at about
+  30 tokens a second a capped 16,384-token reply costs about nine minutes
+  of a 60-minute wall. Whether the cap constrains the same model once the
+  wall no longer binds is NOT MEASURED (section 7.4.6, arm 4).
+- **Scaffolding mattered most in the weakest configuration, not the
+  weakest model.** Runner fixes bought GLM +10 with thinking off and the
+  assists nothing measurable with thinking on (section 7.3). That is the
+  same model at two strengths, a within-model version of the hypothesis,
+  and it is consistent with it, one run per arm.
+- **The reference converts extra wall too.** Claude Opus 5.5 under its own
+  scaffold, no turn or reply cap, passed 68 at the base wall and 71 at
+  twice it (T2's wall scale): the same run read against two clocks, not an
+  arm.
+
+#### 7.4.6 Verdict, and the arms that would settle it
+
+**On the data on hand, the hypothesis is half supported and half open.**
+The half about stronger models is supported as a tendency: the top open
+tier converts looser budgets more consistently than the tiers below it
+(+4, +5, +5; nearly every gain used the budget), and so does the reference.
+But the tight setting with the best evidence, the 8,192 reply cap, helped
+that same top tier, and the top tier runs to the cap as often as the tiers
+below it, so "manage themselves" is not visible in the thinking length.
+The half about weaker models is neither established nor refuted: looser
+budgets left the lower tiers' counts flat at a higher cost, a looser cap
+cost Hy4 5 units once in a bundle (the time mechanism of a slowly served
+model explains that as well as its tier does), and no arm has tightened a
+lower-tier setting below T2. Every tier is also a platform, so what
+looks like a tier effect may be the binding limit (Qwen3.8 is the
+exception that suggests so; GLM is the exception that suggests not).
+
+Arms that would settle it, by information per unit-hour:
+
+1. **A speed-matched wall on a 5090 model.** Qwen4 Mix-33G at T2 with the
+   wall scaled down until its tokens per unit match the Spark pair's, then
+   the same with four times that wall. It makes a tier-3 model wall-bound
+   like tier 1 and asks whether it converts the wall as tier 1 does. 5090
+   hours only.
+2. **A tier-3 model served on the Spark pair** (Qwen4-35B-A3B at T2 and
+   `T2_w8`): the same question from the other side, with the platform held
+   equal.
+3. **Tighter than T2 on tiers 2 and 3**: a 4,096 cap and, separately, half
+   the turns on Qwen4 Mix-33G and on GLM, with the same arm on
+   DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) for symmetry. The
+   direction "tight helps weak" has no arm at all.
+4. **The cap loosened with the wall lifted**: `T2_w8` at a 16,384 cap
+   against `T2_w8` at 8,192, on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9
+   bpw) and on Qwen4 Mix-33G. It asks whether the cap constrains a strong
+   model once time is not the limit.
+5. **Stall handling loosened**: the nudge off and no forced-act turn, on
+   the same two models. Does a top-tier model recover from a capped turn
+   without being told?
+6. **The top tier's missing budget rows**: DeepSeek-V4.1-Flash-1214 (Mia
+   EXL3 v3, 2.9 bpw) `T2_x2`, and its caching-on `T2_w8`.
+7. **Seed repeats where none exist**: GLM T2 and Hy4 T2 on harness 11
+   (tier 2 has no sized margin), and one budget row per tier (no budget row
+   has been repeated).
+8. **A model above the local tiers under the same runner**: Claude Opus 5.5
+   through the OpenBeast runner at T2's switches. It is the only way to see
+   whether T2 costs a stronger model anything with the harness held equal.
+   It puts an outside API in the eval loop, which is Max's decision.
+
+#### 7.4.7 Looser arms in flight (reserved)
+
+A separate analysis, `docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (in
+progress on its own branch, not on main when this draft was written), is
+choosing and queueing looser arms for DeepSeek-V4.1-Flash-1214 (Mia EXL3
+v3, 2.9 bpw) and Qwen4. This study does not repeat its analysis. Its rows
+enter the tables of sections 7.4.2 and 7.4.3 when they land on the board.
+
+| Model | Arm | Lever loosened | Base | Reading |
+|---|---|---|---|---|
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | named in HARNESS_LOOSENESS-2026-12-16 | named there | DS1214-T2-H11-CACHE (62) | NOT YET MEASURED |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | named in HARNESS_LOOSENESS-2026-12-16 | named there | Q4-T2-H11 (54 raw) | NOT YET MEASURED |
+
 ## 8. Threats to validity
 
 - **One suite.** 71 units over 34 base tasks, weighted to algorithmic and
@@ -813,7 +1169,9 @@ served ones. Three statements survive that confound.
   through small input differences, not through sampling. Spread measured here
   is trajectory sensitivity, which is what a user would see, but it is not a
   sampling variance.
-- **Tiers are confounded with speed and engine** (section 7.3).
+- **Tiers are confounded with speed and engine** (sections 7.3 and 7.4).
+  Every tier boundary in section 7.4 is also a platform boundary, and the
+  tier means of adjacent tiers differ by less than the margin of one pair.
 - **Concurrent units share the Mac harness host's `/tmp`.** Every unit
   works in fixed, task-named directories under `/tmp`, and at `--jobs 4`
   the agent's shell can list another running unit's files. One pass
@@ -856,6 +1214,12 @@ Ordered by information per unit-hour.
 11. **Turns and wall apart on Qwen3.8**, and a seed repeat of its
     doubled-budget arm. Its 58 against 52 is the one fast-model budget
     gain; one arm with only the wall raised separates the two limits.
+12. **The cross-tier arms of section 7.4.6**: a speed-matched wall on a
+    5090 model, a tier-3 model on the Spark pair, tighter-than-T2 settings
+    on tiers 2 and 3, the cap loosened with the wall lifted, stall handling
+    loosened, DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) `T2_x2`, and
+    a model above the local tiers under the same runner. The first two
+    separate tier from serving speed; nothing else on the list can.
 
 ## Appendix A. Every row on the board
 
@@ -919,6 +1283,9 @@ before. A dash means the run recorded no usable figure.
 | Q4ST-T2-S1 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 47/71 | 50 | 73.5 | 78.5 | 58.7 | 61,768,608 | 2,721,680 | 296.7 | repeat of Q4ST-T2-H11 |
 | GLM-T2-X2 | GLM-5.3-Flash | 57/71 | 58 | 78.2 | 75.4 | 86.7 | 123,188,153 | 3,583,787 | 2897.6 | budget reading of GLM-T2-H11 |
 | Q38U-T2-X2 | Qwen3.8 27B Uncensored MTP | 55/71 | 58 | 83.4 | 82.3 | 86.8 | 161,829,687 | 7,342,679 | 998.1 | budget reading of Q38U-T2-H11 |
+| DS1214-T2-H11 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 92.3 | 90.8 | 96.9 | 15,866,825 | 1,735,494 | 1134.2 | arm |
+| DS1214-T2-H11-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 67/71 | 67 | 96.0 | 96.9 | 93.3 | 39,878,548 | 3,178,553 | 2248.8 | budget reading of DS1214-T2-H11 (partial: 70 of 71 units) |
+| DS1214-T2-H11-CACHE | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.6 | 90.8 | 86.2 | 25,020,984 | 2,168,576 | 1074.5 | arm |
 
 ## Appendix B. Sources
 
@@ -933,4 +1300,17 @@ before. A dash means the run recorded no usable figure.
   `V5_INKLING2_MINI_RTX5090-2026-11-24.md`,
   `V5_INKLING2_MINI_I_T3-2026-11-25.md`,
   `V5_INKLING2_MINI_SC117-2026-11-25.md`,
-  `V5_EVAL_HOST_CALIBRATION-2026-11-23.md`.
+  `V5_EVAL_HOST_CALIBRATION-2026-11-23.md`,
+  `V5_QWEN4_STRATA_RTX5090-2026-12-14.md`.
+- The failure audits of the DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)
+  rows: `evals/audit/reviews/ds1214-t2-failure-audit-2026-12-15.md`,
+  `ds1214-t2-w8-failure-audit-2026-12-16.md`,
+  `ds1214-t2-cacheon-failure-audit-2026-12-16.md`, and their integrity
+  reviews beside them.
+- In progress, not on main when draft 0.7 was written:
+  `docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (the looser arms for
+  DeepSeek-V4.1-Flash-1214 and Qwen4; section 7.4.7).
+- The tables of section 7.4 that are not quoted from a row's note were
+  counted from the board's result files with `evals/v5_board.py`'s merge
+  (an agent exit code of −1 is a wall stop; a final turn equal to the
+  unit's limit is a turn-limit end).
