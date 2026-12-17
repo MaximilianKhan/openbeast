@@ -145,6 +145,34 @@ def algo_pack_problem(data: bytes) -> str | None:
     return None
 
 
+#: The TURN-ECONOMY hint pack (arm Q4_T2_turnhint of v5-thinking-first;
+#: 2026-12-17, Max approved; the next-era helpers spike, PR #463,
+#: section 7; docs/reports/HARNESS_LANDSCAPE-2026-12-17.md item (e)). The
+#: runner counts one reply as one turn and runs every call of a reply inside
+#: it, and nothing tells the model so; this says it, with the two limits
+#: (batch small steps only, since the per-reply cap cuts large writes; a
+#: dependent step waits for the next reply). The text cannot go in the
+#: system prompt or the runner (era files), so it rides the packs channel
+#: like the algorithmic pack: run_eval hands it to EVERY unit with
+#: OPENBEAST_TURN_HINT_PACK=1 (packs_flag), last, after the language, host
+#: and algorithmic packs. It reaches the model as "Background context",
+#: weaker than a system-prompt line. Frozen like algo-v1: an edited hint is
+#: turn-hint-v2.md with a new pin.
+TURN_HINT_PACK_FILE = "turn-hint-v1.md"
+TURN_HINT_PACK_SHA256 = "aa7865b7b0eefc5c030d7c68a072254a7035238cc4090fb66be1d48cdbf0ba4b"
+
+
+def turn_hint_pack_problem(data: bytes) -> str | None:
+    """Why `data` is not the frozen turn-economy hint pack, or None."""
+    got = hashlib.sha256(data).hexdigest()
+    if got != TURN_HINT_PACK_SHA256:
+        return (f"agents/packs/{TURN_HINT_PACK_FILE}: sha256 {got[:16]} is not the frozen "
+                f"{TURN_HINT_PACK_SHA256[:16]} (agents/lang/pack_context.py "
+                f"TURN_HINT_PACK_SHA256). The pack is frozen: put an edited hint in a new "
+                f"file with a new pin")
+    return None
+
+
 #: Every value LANG_PACK_VARIANT accepts. scripts/lib/conf.sh holds the same
 #: list (_OB_PACK_VARIANTS); tests/test_agent_profile.py pins the two.
 PRODUCTION_VARIANTS = (DEFAULT_PACK_VARIANT,) + tuple(sorted(PRODUCTION_VARIANT_SHA256))

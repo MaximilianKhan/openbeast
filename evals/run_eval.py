@@ -1725,6 +1725,14 @@ def packs_flag(env=None) -> tuple[bool, str | None, dict]:
     if algo and not enabled:
         raise SystemExit("OPENBEAST_ALGO_PACK=1 needs packs on (BEAST_PACKS=1 or "
                          "OPENBEAST_PACKS=1): the algorithmic pack rides on the packs channel")
+    # 2026-12-17: the frozen turn-economy hint (agents/packs/turn-hint-v1.md,
+    # arm Q4_T2_turnhint). Same channel and the same rule as the algorithmic
+    # pack; appended after it. Not an era change: packs_flag is outside
+    # cache.HARNESS_FUNCTIONS, and the bytes move only pack1-<sha8>.
+    hint = env.get("OPENBEAST_TURN_HINT_PACK", "").strip() == "1"
+    if hint and not enabled:
+        raise SystemExit("OPENBEAST_TURN_HINT_PACK=1 needs packs on (BEAST_PACKS=1 or "
+                         "OPENBEAST_PACKS=1): the turn hint rides on the packs channel")
     if not enabled:
         return False, None, {}
     import hashlib
@@ -1765,26 +1773,36 @@ def packs_flag(env=None) -> tuple[bool, str | None, dict]:
             with open(p, "rb") as f:
                 both = f.read().rstrip(b"\n") + b"\n\n" + host.data
             meta["unit_paths"][lang] = _host_pack.write(both, HOST_PACK_DIR)
-    if algo:
-        # Appended last, to every unit: a language unit's file, the host
-        # pack, or (no host gaps) the algorithmic pack alone. Its bytes go
-        # into the component after the others', so with it off the
-        # component is exactly what it was.
-        ap = os.path.abspath(os.path.join(PACKS_DIR, _pack_context.ALGO_PACK_FILE))
+    # Appended last, to every unit, in this order: a language unit's file,
+    # the host pack, or (no host gaps) the extra packs alone. Their bytes go
+    # into the component after the others', so with both off the component
+    # is exactly what it was, and with the algorithmic pack alone every file
+    # and the component are what they were before the turn hint existed.
+    extras = []
+    for on, key, fn, check in (
+            (algo, "algo", _pack_context.ALGO_PACK_FILE, _pack_context.algo_pack_problem),
+            (hint, "turn_hint", _pack_context.TURN_HINT_PACK_FILE,
+             _pack_context.turn_hint_pack_problem)):
+        if not on:
+            continue
+        ap = os.path.abspath(os.path.join(PACKS_DIR, fn))
         with open(ap, "rb") as f:
             adata = f.read()
-        problem = _pack_context.algo_pack_problem(adata)
+        problem = check(adata)
         if problem:
             raise SystemExit(problem)
         h.update(adata)
-        shas["algo"] = hashlib.sha256(adata).hexdigest()[:8]
-        meta["algo"] = {"path": ap, "sha256": hashlib.sha256(adata).hexdigest()}
+        shas[key] = hashlib.sha256(adata).hexdigest()[:8]
+        meta[key] = {"path": ap, "sha256": hashlib.sha256(adata).hexdigest()}
+        extras.append(adata)
+    if extras:
+        tail = b"\n\n".join([x.rstrip(b"\n") for x in extras[:-1]] + [extras[-1]])
 
         def _join(path: str | None) -> str:
             if not path:
-                return _host_pack.write(adata, HOST_PACK_DIR)
+                return _host_pack.write(tail, HOST_PACK_DIR)
             with open(path, "rb") as f:
-                return _host_pack.write(f.read().rstrip(b"\n") + b"\n\n" + adata,
+                return _host_pack.write(f.read().rstrip(b"\n") + b"\n\n" + tail,
                                         HOST_PACK_DIR)
         meta["unit_paths"] = {lang: _join(p) for lang, p in meta["unit_paths"].items()}
         meta["common_path"] = _join((meta.get("host") or {}).get("path"))
