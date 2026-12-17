@@ -199,6 +199,11 @@ prefix's zig and rustup's `1.100.0-aarch64-apple-darwin` rustc.
   says it helps. Prior-art write-up: `reviews/HARNESS_PRIOR_ART-2026-11-16.md`. This is
   the "unified harness, rich static knowledge" pole of the paper's question.
 
+- Outside harnesses, 2026-12-17: omp.sh, the Grootendorst guide and about thirty
+  others, with five spikes (best-of-k, a per-turn budget proxy, next-era helpers,
+  frontends, a foreign-harness relay). All IDEA or BUILDING; none measured on
+  hardware. [`reports/HARNESS_LANDSCAPE-2026-12-17.md`](reports/HARNESS_LANDSCAPE-2026-12-17.md).
+
 ## Per-model vs unified — what to measure
 
 For each candidate: run it as an arm on GLM-5.3-Flash and on at least one other model (Qwen3.8 27B on the rig; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), whose thinking-first series is complete, [the final report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). A change that helps one and hurts another is the evidence for per-model knobs; one that helps all belongs in the unified harness.
