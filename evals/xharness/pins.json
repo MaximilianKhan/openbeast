@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "note": "One pinned version per outside harness. A reference row records the version and the binary sha256 it ran; a different version is a different row. Installed by hand into --harness-root (README.md, Install), never into the eval venv.",
+ "mini-swe-agent": {
+  "version": "2.4.6",
+  "source": "PyPI mini-swe-agent==2.4.6 (MIT), with the resolved dependency set in evals/xharness/mini-requirements.lock",
+  "python": "3.12",
+  "lock": "mini-requirements.lock"
+ },
+ "opencode": {
+  "version": "2.3.2",
+  "source": "the OpenCode binary OpenBeast deploys (Homebrew opencode 2.3.2, macOS arm64)",
+  "sha256": {"darwin-arm64": "a0d934ded247022bd0757d176eb49d0253a9ea90db252945d49f8de31bcafb2f"}
+ },
+ "omp": {
+  "version": "19.7.1",
+  "source": "oh-my-pi prebuilt binary from its build service; the sha256 is the one its signed release manifest lists (signature checked against the release key in its scripts/install.sh)",
+  "commit": "e79d8af59aee0a1b441c2d7f725d0681f1780918",
+  "sha256": {"darwin-arm64": "76f34ddc48efe4e11a209a64fab5ee81e74e7307fe3391da0694637fa9d7d507"}
+ }
+}
