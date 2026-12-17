@@ -940,6 +940,20 @@ doubled turn limit (Q4-T2-X2) did not move the count either. OPEN:
 `Q4_T2_c16` (the dose, running) and `Q4_loose` (all three loosened at twice
 the turns and wall, queued).
 
+### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
+
+Max approved both on 2026-12-17 (decisions 1 and 5 of
+[the harness landscape report](reports/HARNESS_LANDSCAPE-2026-12-17.md)).
+Both run after the wave-2 queue, on Q4_T2's serve (one stream, `-np 1`,
+the same `-ub` probe and 30,000 MiB line as the looser-harness arms),
+harness11 (era f6f53e9a), from a tree at main that holds both. Neither
+changes an era file.
+
+| Arm | Base | What it measures | Expected effect, and why | Reading |
+|---|---|---|---|---|
+| `Q4_T2_bo3` (`evals/xharness/bestofk-arms.json`; [spike report](reports/BESTOFK_SPIKE-2026-12-16.md)) | Q4-T2-H11 54/71 raw; Q4-T2-X2 54 (the budget alternative); attempt 0's oracle column (a same-run Q4_T2 draw, the paired control) | Test-time sampling: three Q4_T2 attempts per unit (seeds: the arm's own, 101, 102); one picked by the attempts' own checks (re-run on their own files, then cross-run on every candidate), with the grader sealed; ties go to ended-with-`task_done`, compiles, wrote checks, smaller solution. The winner is graded once. `oracle` gives pass@3, post hoc, never the score. | **57 to 59 raw selected, about 60 oracle: +3 to +5.** The replay of three committed Q4_T2 draws gives 55.3 for one draw, 58.0 for a done-signal selector at k=3, 60.0 oracle; Qwen4's draws churn 4 to 8 units while no budget, cap or nudge arm moved its count. Caveats: inside the about 4-unit same-setup spread for an unpaired read; 163, 168 and 183 fail in every draw. A compute-scaled row (`budget_of`, k=3; about 3x the agent time, 12 to 15 h): listed, never ranked. Only if it reads at least +4 raw: `T2_w8_bo2` on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw). | **OPEN: queued** |
+| `Q4_T2_turnhint` (`evals/campaigns/v5-thinking-first.json`) | Q4-T2-H11 and Q4-T2-H11-UB64, 54/71 raw each | One variable: the frozen turn-economy hint (`agents/packs/turn-hint-v1.md`, about 160 tokens) on the packs channel (`OPENBEAST_TURN_HINT_PACK=1`). It says the turn budget counts replies and every call in a reply runs in that one turn, to batch small independent steps, to keep a large write alone (the 8,192 cap cuts it), and to call `task_done` alone. Read: calls per reply, replies per unit, cut calls, passes. | **More calls per reply, fewer replies per unit; passes inside the spread.** 14 to 15 of Qwen4's 17 fails end on the turn limit, and replies that one reply could have held are 6 to 11% of replies (about 5 per turn-limit fail on Qwen4 Strata, the next-era helpers spike, #463, section 7 of its report). This serve already carries several calls: 40 of 1,755 call replies (2.3%) in the Q4-T2-H11-UB64 transcripts. But Q4-T2-X2's doubled turns did not move the count, so freed turns are not expected to convert. It passes if it costs nothing. Risk: the hint reaches the model as "Background context", weaker than a system-prompt line. Single seed, about 4 h. | **OPEN: queued** |
+
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
 Max (2026-12-16): "please keep building out our ablation report on
