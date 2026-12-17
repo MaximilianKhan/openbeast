@@ -903,11 +903,14 @@ weights, then the serving recipe and its session cache, change.
 |---|---|---|---|---|
 | T2 on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Mia's two-Spark 1214 recipe at 209f390, session cache off | DS-T2-H11 61/71 (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), cache on) | DS1214-T2-H11 62/71 | 1 lost, 2 gained | **Not separated from the 1017 pack** (61 and 63 there). 8 of 9 fails on the wall, 0 on the turn limit, as on 1017. 110 of 909 replies ran to the cap, 105 of them empty. 5 cut tool calls arrived in the form the harness11 rule recognises and were answered as turns, where 1017's arrived as text: weights and recipe changed together, so which one changed the format is not known. 9 of 9 fails TRUE_FAIL. |
 | The same, recipe at 67f7fe4, session cache on | DS1214-T2-H11 62/71 | DS1214-T2-H11-CACHE 62/71 | 2 lost, 2 gained | **Two serving changes, no count change.** Speed 28.4 completion tokens per agent-second against 21.6; 1,155 turns against 909; 10 wall-stopped units against 13. SCORE 89.6 against 92.3 through LANG, SOLVE equal. Neither the recipe version nor the cache is isolated. 131 of 1,155 replies at the cap, 123 empty; 8 cut calls answered. 9 of 9 fails TRUE_FAIL. |
+| T2 on DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Mia's two-Spark 1214 recipe v1.4.1 (3f1096c), session cache on; tree 59d827bb, the same era | DS1214-T2-H11-CACHE 62/71 (DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), 67f7fe4, cache on) | DS1214D-T2-H11-CACHE-V141 65/71 | 2 lost, 5 gained | **Weights and recipe revision changed together: not like-for-like.** Patch 0086 withholds a cut tool call whose arguments do not parse, so harness11's cut-call rule never fired: 0 tool_call_parse_error events (8 in the base); the cut turn reaches the model as a capped turn with no call and gets the capped-think nudge. 136 of 1,033 replies empty at the cap (13.2%, against 10.7%), 56 of them in the 6 fails; which of them were withheld calls is not visible. 11 units hit the wall, 5 passed; all 6 fails ended on the wall. 30.4 completion tokens per agent-second against 28.4. Which change moved the count (weights, 0086, 0077's prefill chunking) is not separated; the DERISKED T2 on v1.4.2 (same 0086) is the comparability check. 6 of 6 fails TRUE_FAIL. |
 
 The wall-only readings of the 1214 pack are in the budget table above:
 DS1214-T2-H11-W8 (caching off, partial, +5) and DS1214-T2-H11-CACHE-W8
 (caching on, +1 with one unit lost to infrastructure). OPEN: a `T2_x2`, so
 the top tier has its full budget pair on a second pack.
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) has
+its T2 only (above); its queued `T2_w8` on v1.4.1 did not start.
 
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 

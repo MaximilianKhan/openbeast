@@ -41,6 +41,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2, session caching off (DS1214-T2-H11) | 62/71 | wall 8, own stop 1 | 105 of 898 / 57 | 48% / 71% | 20 of 57 (35%) |
 | T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/70 | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
 | T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
+| T2, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's recipe v1.4.1 (DS1214D-T2-H11-CACHE-V141, added 2026-12-16 after this report; another model and recipe revision, not like-for-like) | 65/71 | wall 6 | 136 of 1,033 / 56 | not computed | not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
 reply. In 7 of the caching-on fails, these replies used 1,646 to 3,306 s of the
@@ -184,6 +185,11 @@ re-runs `Q4_T2` as its own control.
   rule, which is blind on TensorFold today ("Correction (2026-12-09)" in
   HARNESS_NOTES). It is being checked separately. Read the v1.4.1 `T2`
   control's cut-call counts before comparing any loose arm with the
-  67f7fe4 rows.
+  67f7fe4 rows. The first v1.4.1 reading (added after this report) is on
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated),
+  DS1214D-T2-H11-CACHE-V141: 0 `tool_call_parse_error` events in 1,042
+  turns, against 8 in DS1214-T2-H11-CACHE, as 0086 predicts. The stock
+  1214 `T2` control on v1.4.1 has not run (its window ended without a
+  `DONE:` line).
 - No validator was replayed, and the per-reply token counts of the replies
   that ended on their own are estimated from reasoning characters.
