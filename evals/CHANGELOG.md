@@ -1,5 +1,26 @@
 # Eval suite changelog
 
+## v5.0: the turn-economy hint pack and best-of-k (2026-12-17) — no era move
+
+No era file changed; era `f6f53e9a3829b1fd` (harness11) holds, and no
+committed board row changes.
+
+- **Turn-economy hint pack** (`OPENBEAST_TURN_HINT_PACK=1`, arm
+  `Q4_T2_turnhint`). The frozen `agents/packs/turn-hint-v1.md` (sha256
+  `aa7865b7b0eefc5c030d7c68a072254a7035238cc4090fb66be1d48cdbf0ba4b`, about
+  160 tokens) rides the packs channel like the algorithmic pack: `packs_flag`
+  appends it last to every unit's pack file and folds its bytes into
+  `pack1-<sha8>`. It needs packs on; edited bytes stop the run. Off, every
+  pack file and the component are byte-identical to before, and with the
+  algorithmic pack alone too (`tests/test_turn_hint_pack.py`). `packs_flag`
+  is not in `cache.HARNESS_FUNCTIONS`, so the harness fingerprint does not
+  move.
+- **Best-of-k** (`evals/xharness/bestofk.py`, #462, arm `Q4_T2_bo3`) wraps
+  `run_eval.run_agent` from outside: k attempts per unit, one picked by the
+  attempts' own checks with the grader sealed, then graded once by the
+  unchanged `process()`. A compute-scaled row (`budget_of`, `k`), never
+  ranked as a peer of single-attempt rows.
+
 ## v5.0, review 1214: scoring, pairing and replay corrections (2026-12-14) — no era move
 
 No era file changed (`agents/runner.py`, `agents/tools.py`, `vlib.py`,
