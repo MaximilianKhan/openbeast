@@ -108,6 +108,125 @@ def _tool(*args, **kwargs):
         return mcp.tool(*args, **kwargs)(fn)
     return decorate
 
+
+# ---------------------------------------------------------------------------
+# Long-output spill (opt-in, OPENBEAST_MCP_SPILL=1)
+# ---------------------------------------------------------------------------
+#
+# The Pi/omp pattern: a tool result longer than OPENBEAST_MCP_SPILL_CHARS is
+# saved IN FULL to a file under the session's workspace, and the model gets
+# the head, the tail and a pointer it can read_file / grep. An OpenCode or
+# Open WebUI session then keeps its context for the work instead of a 50 KB
+# build log. OFF by default: unset or "0" returns every result unchanged,
+# byte for byte.
+#
+# Applied here, in the MCP wrappers, never in agents/tools.py: tools.py is in
+# the eval era hash (evals/cache.py CONTEXT_FILES) and the eval runner calls
+# it directly, so evals never see a spill. This module is not era-hashed.
+#
+# Wrapped: bash, grep, fetch, list_files — the tools whose output size the
+# model does not choose. NOT read_file: it already pages (offset/limit, a
+# 50K per-call cap, a resume hint), and it is how a spill is read back, so
+# spilling it would turn the read-back into another pointer.
+#
+# Workspace = tools._base_dir(): the per-user shard on the :3001 identity
+# server (its ContextVar override), AGENT_WORKDIR for a spawned agent,
+# OPENBEAST_FILES_DIR on the rig, else the process cwd (OpenCode's project
+# dir on a client). The pointer is RELATIVE to that workspace when the file
+# is inside it, so read_file resolves it back to the same file in every one
+# of those contexts and the identity server never names its FILES_DIR.
+# OPENBEAST_MCP_SPILL_DIR overrides the directory (the pointer is then
+# absolute). Any failure to write returns the output unchanged: a spill must
+# never lose output or raise.
+
+_SPILL_SUBDIR = os.path.join(".openbeast", "spill")
+_SPILL_TOOLS = ("bash", "grep", "fetch", "list_files")
+
+
+def _env_int(name: str, default: int, floor: int) -> int:
+    try:
+        return max(floor, int(os.environ.get(name, "") or default))
+    except ValueError:
+        return default
+
+
+def _spill_enabled() -> bool:
+    return os.environ.get("OPENBEAST_MCP_SPILL", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def _spill_dir() -> tuple[str, str]:
+    """(directory, workspace). Read per call: the identity server changes
+    the workspace per request."""
+    base = _tools._base_dir()
+    override = os.environ.get("OPENBEAST_MCP_SPILL_DIR", "").strip()
+    if override:
+        return os.path.expanduser(override), base
+    return os.path.join(base, _SPILL_SUBDIR), base
+
+
+def _spill_prune(directory: str, keep: int, current: str) -> None:
+    """Keep the newest `keep` spill files; never the one just written."""
+    try:
+        names = sorted(n for n in os.listdir(directory)
+                       if n.endswith(".log") and n != current)
+    except OSError:
+        return
+    for n in names[:max(0, len(names) - (keep - 1))]:  # names sort by time
+        try:
+            os.unlink(os.path.join(directory, n))
+        except OSError:
+            pass
+
+
+def _spill(tool: str, text):
+    """Return `text` unchanged, or head + pointer + tail with the full text
+    saved to the spill directory. See the block comment above."""
+    if not _spill_enabled() or not isinstance(text, str):
+        return text
+    limit = _env_int("OPENBEAST_MCP_SPILL_CHARS", 8000, 200)
+    if len(text) <= limit:
+        return text
+    head_n = _env_int("OPENBEAST_MCP_SPILL_HEAD", limit // 4, 0)
+    tail_n = _env_int("OPENBEAST_MCP_SPILL_TAIL", limit // 4, 0)
+    try:
+        directory, base = _spill_dir()
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        ignore = os.path.join(directory, ".gitignore")
+        if not os.path.exists(ignore):
+            # The workspace is often the user's git repo (OpenCode's cwd).
+            with open(ignore, "w") as f:
+                f.write("*\n")
+        now = time.time_ns()     # nanoseconds in the name: same-second spills sort
+        name = "%s-%09d-%s-%s.log" % (time.strftime("%Y%m%d-%H%M%S",
+                                                    time.localtime(now // 10**9)),
+                                      now % 10**9, tool, uuid.uuid4().hex[:6])
+        path = os.path.join(directory, name)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape",
+                       newline="") as f:
+            f.write(text)
+        _spill_prune(directory, _env_int("OPENBEAST_MCP_SPILL_KEEP", 50, 1), name)
+    except Exception:
+        return text
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(base))
+    shown = path if rel == os.pardir or rel.startswith(os.pardir + os.sep) else rel
+    head = text[:head_n]
+    if "\n" in head[head_n // 2:]:          # end the head on a line boundary
+        head = head[:head.rindex("\n") + 1]
+    tail = text[len(text) - tail_n:] if tail_n else ""
+    if "\n" in tail[:tail_n // 2]:          # start the tail on one
+        tail = tail[tail.index("\n") + 1:]
+    total_lines = text.count("\n") + (0 if text.endswith("\n") else 1)
+    first_omitted = head.count("\n") + 1
+    omitted = len(text) - len(head) - len(tail)
+    note = (f"\n… [{omitted} of {len(text)} chars omitted ({total_lines} lines "
+            f"in all) — full output saved to {shown}; continue with "
+            f"read_file({shown!r}, offset={first_omitted}) or "
+            f"grep(pattern, {shown!r})] …\n")
+    return head + note + tail
+
+
 # ---------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------
@@ -129,7 +248,7 @@ def bash(command: str, timeout: int = 120) -> str:
         command: The shell command to execute.
         timeout: Seconds before the whole process group is killed (default 120).
     """
-    return _tools.bash(command, timeout)
+    return _spill("bash", _tools.bash(command, timeout))
 
 
 @_tool()
@@ -155,7 +274,7 @@ def write_file(path: str, content: str) -> str:
 @_tool()
 def list_files(directory: str = ".", pattern: str = "**/*") -> str:
     """List files matching a glob pattern in a directory."""
-    return _tools.list_files(directory, pattern)
+    return _spill("list_files", _tools.list_files(directory, pattern))
 
 
 @_tool()
@@ -173,8 +292,8 @@ def grep(pattern: str, path: str = ".", file_glob: str = "",
         ignore_case: Case-insensitive match.
         max_results: Cap on returned match lines (default 500).
     """
-    return _tools.grep(pattern, path, file_glob, context_lines, ignore_case,
-                       max_results)
+    return _spill("grep", _tools.grep(pattern, path, file_glob, context_lines,
+                                       ignore_case, max_results))
 
 
 @_tool()
@@ -215,7 +334,7 @@ def fetch(url: str, max_length: int = 50_000) -> str:
     refusal = _island.web_refusal("fetch")
     if refusal:
         return refusal
-    return _tools.fetch(url, max_length)
+    return _spill("fetch", _tools.fetch(url, max_length))
 
 
 # ---------------------------------------------------------------------------
