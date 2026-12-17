@@ -928,7 +928,13 @@ DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) `T2_fa` is entered abov
 arm, as GLM-T2-X2 (run 2026-12-13 13:58 to 2026-12-14 11:34 PST, 58/71 raw).
 The harness host ran on battery from 11:34 and slept from 14:55 to 16:48 on
 2026-12-11; the Hy4 arm had ended at 14:01, so none of its units has a clock
-that includes the sleep.
+that includes the sleep. GLM `T2_x2` was first started at 16:51 PST on 2026-12-11, after the host woke
+on the same tree; that start recorded 22 units, never wrote an END line, and
+the arm was started again from zero at 2026-12-13 13:58 PST. The board row is
+the second start alone: no row of the first start's file
+(`eval-glm-5-3-flash-v5-thinking-first-t2-x2-20261211-165157.json`, kept in
+the harness host's untracked results) is merged or used (noted 2026-12-17 in
+the board backfill).
 
 ### A second DeepSeek pack and its serving recipe (2026-12-15 and 16)
 
@@ -964,13 +970,17 @@ failure audit in `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
 | Q4_T2 rerun as the queue's control (`-ub 64`, otherwise Q4-T2-H11's setup) | Q4-T2-H11 54/71 raw | Q4-T2-H11-UB64 54/71 raw, 54 scored | 5 lost, 5 gained | **A repeat.** The churn of one setup run twice; `replicate_of: Q4-T2-H11`, listed, never ranked. 176 of 1,926 replies at the cap (171 empty). After an act nudge the next reply made a call 30 times in 121 (25%). |
 | Reply cap 8,192 to 32,768 (`Q4_T2_c32`) | the control 54 raw | Q4-T2-C32-H11 54/71 raw, 52 scored | 6 lost, 6 gained | **No count change.** Replies at the cap 176 to 31, empty capped replies in fails 124 to 25; 15 of 17 fails still end on the turn limit. Cost: 1.7 times the completion tokens, 1.8 times the agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall, both passes. A larger per-turn budget, so `budget_of: Q4-T2-H11` (controller decision 2026-12-17): listed, never ranked, though its SCORE (78.6) is above the base's 78.0. |
 | Act nudge off, no act prompt at all (`Q4_T2_nn`) | the control 54 raw | Q4-T2-NN-H11 54/71 raw, 52 scored | 4 lost, 4 gained | **No count change.** 146 empty capped replies against 171; the repeat guard fired 17 times against 3; 4.5 agent-hours against 4.0. A pure harness switch: competes; SCORE 77.4, below Q4-T2-H11, which stays the ranked row. |
+| Reply cap 8,192 to 16,384 (`Q4_T2_c16`, the dose between the control and `Q4_T2_c32`; entered 2026-12-17 by the backfill) | the control 54 raw | Q4-T2-C16-H11 55/71 raw, 54 scored | 5 lost, 6 gained | **One unit up, inside the spread of a repeat.** Replies at the cap 176 to 80 (76 empty, 72 of them in turns 1 to 20, the opening plan), empty capped replies in fails 124 to 50 (13 of 16 fails); 13 of 16 fails still end at the turn limit (4 of them a task_done on the last turn). Cost: 1.2 times the completion tokens, 1.1 times the agent time (4.4 against 4.0 hours); no unit reached the wall. Against Q4-T2-C32-H11: 5 gained, 4 lost. 124_rkf45, a pass, is excluded (the agent's shell fetched a public page with the coefficients; audit `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`, 15 of 16 fails TRUE_FAIL, the 16th the Linux dlsym stop). `budget_of: Q4-T2-H11`, as the 32,768 arm: listed, never ranked; SCORE 79.7 against the base's 78.0. |
 
 Reading for the hypothesis of the cross-tier ledger below: on this tier-3
 model, T2's cap and nudge did not hold the count down. Its fails end on the
 turn limit (14, 15 and 14 of 17), which neither lever changes, and a
-doubled turn limit (Q4-T2-X2) did not move the count either. OPEN:
-`Q4_T2_c16` (the dose, running) and `Q4_loose` (all three loosened at twice
-the turns and wall, queued).
+doubled turn limit (Q4-T2-X2) did not move the count either. The dose
+between them (`Q4_T2_c16`, 2026-12-17) read 55 raw: the cap at 8,192,
+16,384 and 32,768 gives 54, 55 and 54 raw, a flat line inside the spread of
+a repeat, and at 16,384 the empty capped replies move to the opening turns
+while 13 of 16 fails still end on turns. OPEN: `Q4_loose` (all three
+loosened at twice the turns and wall, running).
 
 ### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
 

@@ -61,8 +61,12 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   arm is a budget reading of Q4-T2-H11 (`budget_of`, listed), the nudge arm
   competes and stays below Q4-T2-H11 (77.4 against 78.0). Audit and
   skeptic pass: `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
-- [ ] **Qwen4 looser-harness arms, the rest:** `Q4_T2_c16` (running on the rig
-  when the first three were entered) and `Q4_loose` (queued); then the
+- [x] **Qwen4 `Q4_T2_c16`** (the rig, 2026-12-17 08:27 to 12:53 UTC): added
+  as **Q4-T2-C16-H11**, 55/71 raw, 54 scored (124_rkf45 excluded: the shell
+  fetched a public page), `budget_of: Q4-T2-H11`, listed. Audit and skeptic
+  pass: `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`.
+- [ ] **Qwen4 looser-harness arms, the rest:** `Q4_loose` (running on the rig
+  on 2026-12-17); then the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
   `T2_loose`).
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
