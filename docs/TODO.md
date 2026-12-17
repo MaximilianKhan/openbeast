@@ -54,6 +54,22 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   queued T2_w8 did not start (queue l's STOP flag).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
+- [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
+  the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
+  **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
+  (cap 32,768) and **Q4-T2-NN-H11** (act nudge off), 54/71 raw each; the cap
+  arm is the model's ranked row by SCORE (78.6), rank unchanged. Audit and
+  skeptic pass: `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
+- [ ] **Qwen4 looser-harness arms, the rest:** `Q4_T2_c16` (running on the rig
+  when the first three were entered) and `Q4_loose` (queued); then the
+  Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
+  `T2_loose`).
+- [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
+  `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
+  of the run's own `evals/refs/`: the guard checks the paths a command names,
+  not the files a search opens. Excluded (a fail). A fix is in
+  `agents/tools.py` or the container's mounts (era files or the image): not
+  changed here.
 
 ## beast-den: what is owed (opened 2026-12-15)
 

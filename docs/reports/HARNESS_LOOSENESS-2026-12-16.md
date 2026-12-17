@@ -193,3 +193,94 @@ re-runs `Q4_T2` as its own control.
   `DONE:` line).
 - No validator was replayed, and the per-reply token counts of the replies
   that ended on their own are estimated from reasoning characters.
+
+## 7. Results: the first three Qwen4 arms (added 2026-12-17)
+
+The rig ran `Q4_T2`, `Q4_T2_c32` and `Q4_T2_nn` one after another from
+2026-12-16 16:45 to 2026-12-17 08:27 UTC: tree `6c6f095f` (`bb5349b7`, the
+tree of Q4-T2-X2, plus the arms), harness11 (era `f6f53e9a`), the eval-host
+image of Q4-T2-H11, `-c 262144 -ub 64`, one unit at a time
+(`--jobs 1 --slots 1`). The same file was re-hashed before each arm
+(sha256 `3f21677a…`). The card peaked at 29,980, 29,964 and 29,964 MiB
+(limit 30,000). Each serve log has 0 tool-call parse errors, 0
+out-of-memory lines and 0 context-size lines. No unit was lost, no row has
+an API error, there were 0 compactions and the overflow audit has 0 rows.
+Board rows: Q4-T2-H11-UB64 (the control), Q4-T2-C32-H11 and Q4-T2-NN-H11.
+`Q4_T2_c16` was running when these rows were entered. `Q4_loose` is queued
+after it.
+
+| Row (arm) | Change against the control | Raw | Scored | SCORE | Fails ended by | Replies at the cap, all (empty) | Empty capped replies in fails | Act nudges (next reply made a call) | Turns | Prompt / completion tokens | Agent-hours | Arm wall |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Q4-T2-H11 (reference, 2026-12-08) | `-ub` default, tree `fc54c246` | 54/71 | 54 | 78.0 | turns 14, own stop 3 | not counted (141 empty) | 89 | 26 of 84 (31%) | 2,148 | 63.3M / 2.50M | 3.9 | 3 h 54 min |
+| Q4-T2-H11-UB64 (`Q4_T2`, the control) | none | 54/71 | 54 | 76.3 | turns 14, own stop 3 | 176 of 1,926 (171) | 124 in 14 of the 17 fails | 30 of 121 (25%) | 1,926 | 54.9M / 2.67M | 4.0 | 4 h 03 min |
+| Q4-T2-C32-H11 (`Q4_T2_c32`) | cap 8,192 to 32,768 | 54/71 | 52 | 78.6 | turns 15, own stop 2 | 31 of 2,134 (29) | 25 in 10 of the 17 fails | 16 of 23 | 2,134 | 61.7M / 4.63M | 7.1 | 7 h 08 min |
+| Q4-T2-NN-H11 (`Q4_T2_nn`) | act nudge off | 54/71 | 52 | 77.4 | turns 14, own stop 2, wall 1 | 154 of 2,017 (146) | 108 in 15 of the 17 fails | none sent | 2,017 | 61.7M / 2.47M | 4.5 | 4 h 31 min |
+
+Counts from `evals/audit/capped_turns.py` over the integrity scan's
+attribution, and from the results files. "Scored" leaves out the units
+the integrity scan found contaminated (`evals/boards/v5/exclusions.json`):
+one fail in the control, two passes in each arm. SCORE is from
+`evals/v5_board.py`.
+
+**Loosening the cap or the nudge made no difference to the count on
+Qwen4: 54, 54 and 54 raw**, the same as Q4-T2-H11 and Q4-T2-X2. Unit by
+unit:
+
+| Pair | Gained | Lost |
+|---|---|---|
+| control against Q4-T2-H11 (two runs of one setup, `-ub` aside) | 5: `122_gemm_blocked_a`, `158_karatsuba_bytes_c`, `163_bigint_divmod_c`, `168_linearizability_kv_c`, `183_heston_little_trap` | 5: `124_rkf45`, `158_karatsuba_bytes_b`, `168_linearizability_kv_a`, `168_linearizability_kv_b`, `196_polyphase_resampler` |
+| `Q4_T2_c32` against the control | 6: `124_rkf45`, `126_hmac_scratch`, `158_karatsuba_bytes_b`, `163_bigint_divmod_d`, `168_linearizability_kv_a`, `196_polyphase_resampler` | 6: `158_karatsuba_bytes_a`, `163_bigint_divmod_c`, `163_bigint_divmod_e`, `167_q15_biquad_f`, `168_linearizability_kv_c`, `183_heston_little_trap` |
+| `Q4_T2_nn` against the control | 4: `122_gemm_blocked_d`, `158_karatsuba_bytes_b`, `195_riscv_insn_budget`, `196_polyphase_resampler` | 4: `163_bigint_divmod_a`, `163_bigint_divmod_c`, `168_linearizability_kv_c`, `183_heston_little_trap` |
+
+The control and Q4-T2-H11, one setup run twice, differ by 10 unit flips.
+Each arm differs from the control by 12 and by 8. 45 units passed in all
+four runs and 8 failed in all four (`163_bigint_divmod_b`,
+`168_linearizability_kv_d`, `_e`, `_f`, `173_taskgroup_cancel`,
+`175_crdt_orset_rga`, `190_autograd_mlp`, `192_pike_regex`).
+
+What the arms show, read with section 3:
+
+- **The fails end on turns, in every arm.** 14, 15 and 14 of the 17 fails
+  ended at the turn limit, as in Q4-T2-H11 (14 of 17). Loosening the cap or
+  the nudge did not change how the fails end. This is consistent with
+  section 3's reading that the turn limit, not the cap or the nudge, is
+  what binds on this model.
+- **The 32,768 cap removed most capped replies, and the units that fail
+  still fail.** Replies at the cap fell from 176 to 31, and empty capped
+  replies in failed units from 124 to 25. The turn limit still ended 15 of
+  the 17 fails. Its cost: 1.7 times the completion tokens, 1.8 times the
+  agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall
+  (`163_bigint_divmod_a`, `196_polyphase_resampler`), both passes graded
+  on the file on disk; none did in the control.
+- **Without the nudge, the count and the time stayed about the same.**
+  146 empty capped replies against 171, 4.5 agent-hours against 4.0, and
+  12% more prompt tokens. The repeat guard fired 17 times against 3 in the
+  control. In the control, the reply after a nudge made a call 25% of the
+  time (30 of 121), close to the 31% of Q4-T2-H11.
+- **The expectation stated in section 3 held.** Neither lever moved more
+  than the spread of a repeat. The arms' different SCOREs at one raw count
+  (76.3, 78.6, 77.4) come from which units passed, as SOLVE and LANG weigh
+  them, and from the excluded units. They are not read as an effect.
+
+**On the board.** The control repeats Q4-T2-H11's setup with only the
+prompt micro-batch changed, so it is marked `replicate_of: Q4-T2-H11`:
+listed, never ranked (like DS-T2-H9R, an unseeded repeat). The two arms
+change a harness switch and nothing else. The board's rule (PR #455) lists
+only `replicate_of` and `budget_of` rows. The budget marker covers more
+wall or more turns (the `_w8` and `_x2` arms). Harness-switch arms have
+always competed for their model's ranked row: DS-T2-FA-H11 (forced act)
+is the 1017 pack's ranked row, and DS-T3, DS-U8k and the other cap arms
+competed in the same way. So Q4-T2-C32-H11 and Q4-T2-NN-H11 compete.
+Q4-T2-C32-H11's SCORE (78.6) is above Q4-T2-H11's (78.0), so it is now the
+ranked row of Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF). The
+model's rank (8) does not change. The difference is inside the spread of
+a repeat (the control reads 76.3), and the RTX 5090 default still names
+Q4-T2-H11, which is a separate, human decision (`board.json` `defaults`).
+
+**Audit** (`evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`, an auditor and a separate
+read-only skeptic, no replay): 49 of the 51 fails are model fails (TRUE_FAIL), 0 overturned; the
+other 2 are `122_gemm_blocked_d` in the control and the cap arm, the Linux `dlsym` stop of a threaded
+Rust solution (a validator note, verdict not measured). All 162 passes print their validator's
+success line, 0 overturned. Context overflow: none. Two shapes of fail appear only without the
+nudge: two units never wrote their deliverable (`168_linearizability_kv_f`, `192_pike_regex`), after
+long runs of empty capped replies. One run each; not read as an effect of the arm.

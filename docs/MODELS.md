@@ -368,7 +368,13 @@ earlier build: `scripts/engine.sh rollback basalt`.
   `Q4-T2-S1` (seed 1): 57/71, SCORE 81.6. `Q4-T2-H11` (2026-12-08, harness
   11, the row the default names): 54/71, SCORE 78.0, in one pass with no
   unit lost. `Q4-T2-X2` (twice the turns and wall): 54 raw, the budget did
-  not move the count. The other builds of the model: SC117's UD-Q5_K_XL
+  not move the count. The looser-harness arms (2026-12-16 and 17, `-ub 64`):
+  the control `Q4-T2-H11-UB64` (a repeat, listed) 54 raw; the 32,768-token
+  cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6, the model's ranked row
+  since 2026-12-17 (rank unchanged); the act nudge off `Q4-T2-NN-H11` 54
+  raw, 52 scored. Neither lever moved the count; the fails end on the turn
+  limit ([HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md) §7).
+  The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
   tok/s; SC117's Strata Balanced pack on the Strata engine `Q4ST-T2-H11` 47

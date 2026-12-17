@@ -1,6 +1,6 @@
 # What an agent harness buys a local model: the OpenBeast v5 ablation study
 
-**Draft 0.7, 2026-12-16.** Changelog: 2026-12-16 (draft 0.7), the three
+**Draft 0.7, 2026-12-16.** Changelog: 2026-12-17, the first three looser-harness rows of Qwen4 Mix-33G (Q4-T2-H11-UB64, the control; Q4-T2-C32-H11, the 32,768 cap; Q4-T2-NN-H11, the act nudge off; 54 raw each) added to sections 7.4.2, 7.4.4 and 7.4.7. 2026-12-16 (draft 0.7), the three
 rows of DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) added (DS1214-T2-H11,
 the partial DS1214-T2-H11-W8 and DS1214-T2-H11-CACHE: sections 2.2, 3.3,
 4.10, 4.11, 6, 9 and the appendix), and a new section 7.4, the cross-tier
@@ -962,6 +962,8 @@ with 17 units changing sides on Strata, about 2 on Basalt. Counts are raw;
 |---|---|---|---|
 | Thinking on, from off | NOT MEASURED (always on) | MEASURED once: GLM +15 scored (+18 raw, 19/1), with the wall doubled to keep the turn count | BUNDLED: Qwen3.8 L0 to T2, +14 raw across a harness version with every T2 switch |
 | Reply cap 16,384 to 8,192 | MEASURED three times (1017): +4 (6/2), +3 (3/0), +3 (5/2) | BUNDLED: Hy4 +5 (7/2) with the assists and the nudge; GLM 56 against 59 across setups | BUNDLED: Inkling −1 (2/3) with three times the turns and an engine patch (I_T3) |
+| Reply cap 8,192 to 32,768 | NOT MEASURED (`T2_w8_c32`, `T2_c32` queued on 1214) | NOT MEASURED | MEASURED once: Qwen4 Mix-33G 0 (6/6) against its control; replies at the cap 176 to 31, fails still end on turns |
+| Act nudge removed (no act prompt) | NOT MEASURED (`T2_nn` queued on 1214) | NOT MEASURED | MEASURED once: Qwen4 Mix-33G 0 (4/4) against its control |
 | Reply cap 8,192 to 4,096 | MEASURED once (1017): 0 (3/3) | NOT MEASURED | NOT MEASURED (Strata's 6,144-token thinking limit is an engine property, not this lever) |
 | Act nudge to forced-act turn | MEASURED once (1017): +3 (3/0) against the base, +1 (3/2) against its seed repeat; 57 of 57 forced turns made a call | mechanism only: GLM 22 of 22 forced turns made a call (inside UP); Hy4 cannot run it (vLLM ignores the switch); count NOT MEASURED | mechanism fails on Basalt (18 of 68); count BUNDLED (Inkling 49 against 49, five switches); llama.cpp NOT MEASURED |
 | Cut-call rule, harness 9 to 11 | inert on 1017 (calls arrived as text), 65 to 61, which the harness 9 rerun (62) shows is not the harness; acts on 1214 (32 calls answered), no pair | inert on Hy4 (60 to 55, 0 cut calls); GLM no parity pair | acts on llama.cpp: 0, 0, −2 raw (8, 5 and 18 calls answered); inert on Basalt: −1, 0 |
@@ -969,7 +971,7 @@ with 17 units changing sides on Strata, about 2 on Basalt. Counts are raw;
 | Twice the turns and more wall (`_x2`) | MEASURED once: 1017 +5 (6/1); 1214 NOT MEASURED | MEASURED twice: Hy4 +6 (6/0; +1 over its `_w8`); GLM −1 (2/3) | MEASURED four times: Qwen4 Mix-33G 0 (5/5), Qwen4 SC117 Q5 0 (4/4), Inkling SC117 +1 (1/0), Qwen3.8 +6 (7/1) |
 | Serving configuration | recipe version and session cache together: 0 (2/2) on 1214; speed +31% | NOT MEASURED (one engine per model) | engine and pack format together: Qwen4 on Strata 6.1 below the GGUF mean over two seeds; direction repeated, size did not |
 | Weights build of one model | 1017 to 1214: +1 (2/1) at T2, +2 (4/2) at four times the wall | NOT MEASURED | abliteration and quantization: within 1 to 4 (three Inkling packs, four Qwen4 GGUFs) |
-| Seed (noise) | MEASURED: 0 (1/1) on T; 2 (4/2) on T2 | NOT MEASURED: no seed repeat on GLM or Hy4 | MEASURED: Inkling 2 (2/0), Qwen4 at least 3 (5/2), Strata 3 (10/7) |
+| Seed (noise) | MEASURED: 0 (1/1) on T; 2 (4/2) on T2 | NOT MEASURED: no seed repeat on GLM or Hy4 | MEASURED: Inkling 2 (2/0), Qwen4 at least 3 (5/2), Strata 3 (10/7); an unseeded Qwen4 repeat at another prompt micro-batch (`-ub 64`), 0 (5/5) |
 | Assists (diagnostics, verify-done, environment block, wall warnings) | NOT MEASURED alone | BUNDLED: GLM −1 (C to E, with packs) | NOT MEASURED |
 | Planning lines | MEASURED twice (1017): +3 (4/1), +2 (2/0) | BUNDLED (GLM UP) | BUNDLED (Inkling UP_8k) |
 | Frozen procedure pack | MEASURED twice (1017): −3 (0/3), −3 (0/3) | NOT MEASURED | NOT MEASURED |
@@ -1039,6 +1041,8 @@ or the per-model reports; "not recorded" means no whole-run count exists):
 | 3 | Q38U-T2 | llama.cpp | 305 empty / 2,037 (empty ones only) | 15.0% or more |
 | 3 | Q38U-T2-X2 | llama.cpp | 420 / 3,284 | 12.8% |
 | 3 | Q4-T2-H11 | llama.cpp | not recorded; 89 of 920 turns in its failed units | not recorded |
+| 3 | Q4-T2-H11-UB64, Q4-T2-NN-H11 (the control, the nudge off) | llama.cpp | 176 / 1,926; 154 / 2,017 | 9.1%; 7.6% |
+| 3 | Q4-T2-C32-H11 (the 32,768 cap) | llama.cpp | 31 / 2,134 at 32,768 | 1.5% |
 | 3 | INK-T2, INK-T2-S1 (Derisked) | Basalt | 293 / 1,935; 240 / 1,911 | 15.1%; 12.6% |
 | 3 | INK-T2-STOCK, INK-T2-SC117 | Basalt | 190 / 2,032; 141 / 1,996 | 9.4%; 7.1% |
 | 3 | Q4ST-T2-H11, Q4ST-T2-S1 | Strata | 62 / 2,289; 49 / 2,285 | 2.7%; 2.1% |
@@ -1147,7 +1151,20 @@ enter the tables of sections 7.4.2 and 7.4.3 when they land on the board.
 | Model | Arm | Lever loosened | Base | Reading |
 |---|---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | named in HARNESS_LOOSENESS-2026-12-16 | named there | DS1214-T2-H11-CACHE (62) | NOT YET MEASURED |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | named in HARNESS_LOOSENESS-2026-12-16 | named there | Q4-T2-H11 (54 raw) | NOT YET MEASURED |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2`, the control: Q4-T2-H11-UB64 | none (`-ub 64`) | Q4-T2-H11 (54 raw) | 54 raw, 54 scored; 5 gained, 5 lost: the spread of a repeat |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c32`: Q4-T2-C32-H11 | reply cap 8,192 to 32,768 | the control (54 raw) | 54 raw, 52 scored; 6 gained, 6 lost. Replies at the cap 176 to 31; 15 of 17 fails still end on the turn limit; 1.8 times the agent time |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_nn`: Q4-T2-NN-H11 | act nudge off | the control (54 raw) | 54 raw, 52 scored; 4 gained, 4 lost; 14 of 17 fails end on the turn limit |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c16`, `Q4_loose` | cap 16,384; cap, nudge, turns and wall together | the control; Q4-T2-X2 | running, queued |
+
+**The Qwen4 reading (2026-12-17).** Loosening the reply cap or the act
+nudge made no difference to Qwen4's count: 54, 54 and 54 raw, the same as
+Q4-T2-H11 and Q4-T2-X2. That is consistent with its fails ending on turns
+(14 to 15 of 17 in every arm), a limit neither lever changes. For the
+hypothesis of section 7.4: a tier-3 model was not constrained by T2's cap
+or nudge in a way this suite can measure, and loosening them cost it
+nothing in count. The 32,768 cap cost 1.8 times the agent time. One run
+per arm. The details and unit lists are in HARNESS_LOOSENESS-2026-12-16
+section 7.
 
 ## 8. Threats to validity
 
@@ -1286,6 +1303,9 @@ before. A dash means the run recorded no usable figure.
 | DS1214-T2-H11 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 92.3 | 90.8 | 96.9 | 15,866,825 | 1,735,494 | 1134.2 | arm |
 | DS1214-T2-H11-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 67/71 | 67 | 96.0 | 96.9 | 93.3 | 39,878,548 | 3,178,553 | 2248.8 | budget reading of DS1214-T2-H11 (partial: 70 of 71 units) |
 | DS1214-T2-H11-CACHE | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.6 | 90.8 | 86.2 | 25,020,984 | 2,168,576 | 1074.5 | arm |
+| Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 76.3 | 75.4 | 79.1 | 54,858,971 | 2,667,736 | 202.9 | repeat of Q4-T2-H11 |
+| Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 78.6 | 81.5 | 69.9 | 61,740,842 | 4,630,761 | 358.6 | arm |
+| Q4-T2-NN-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 77.4 | 75.4 | 83.6 | 61,706,510 | 2,473,315 | 226.8 | arm |
 
 ## Appendix B. Sources
 
@@ -1307,9 +1327,10 @@ before. A dash means the run recorded no usable figure.
   `ds1214-t2-w8-failure-audit-2026-12-16.md`,
   `ds1214-t2-cacheon-failure-audit-2026-12-16.md`, and their integrity
   reviews beside them.
-- In progress, not on main when draft 0.7 was written:
-  `docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (the looser arms for
-  DeepSeek-V4.1-Flash-1214 and Qwen4; section 7.4.7).
+- `docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (the looser arms for
+  DeepSeek-V4.1-Flash-1214 and Qwen4; section 7.4.7), merged after draft
+  0.7; its section 7 holds the first three Qwen4 results, and their
+  failure audit is `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
 - The tables of section 7.4 that are not quoted from a row's note were
   counted from the board's result files with `evals/v5_board.py`'s merge
   (an agent exit code of −1 is a wall stop; a final turn equal to the
