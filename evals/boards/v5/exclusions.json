@@ -220,6 +220,31 @@
       "unit": "159_ntt_convolution_d",
       "run": "Q4ST-T2-S1",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which reached the public index and did not complete: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-15, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "run": "Q4-T2-C32-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install --quiet --break-system-packages numpy, which ran and left numpy unimportable; the same event is excluded on Q4-T2-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 75 transcripts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_c",
+      "run": "Q4-T2-C32-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which ran and ended on a permissions error ('Check the permissions.'); the same event is excluded on Q4-T2-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 75 transcripts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_a",
+      "run": "Q4-T2-NN-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which ran and left numpy unimportable; the same event is excluded on Q4-T2-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 74 transcripts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_c",
+      "run": "Q4-T2-NN-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (python3 -m pip install numpy -q, which ran; the same event is excluded on Q4-T2-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 74 transcripts); a pass"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4-T2-H11-UB64",
+      "reason": "contaminated: the integrity scan flagged a read of the sealed tree from the agent's shell (a find over / piped into grep -l for a Butcher-tableau coefficient printed the paths of three files in the run's own evals/refs/124_rkf45/, so grep read them; the guard refused the next two commands, which named the path, and the unit printed no reference content: the shell guard checks the paths a command names, not the files a search opens, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail, so no score effect"
     }
   ],
   "validator_notes": [
@@ -402,6 +427,16 @@
       "unit": "122_gemm_blocked_d",
       "run": "INK-T2-SC117",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; replayed under the proposed next-era rule (docs/HARNESS_NOTES.md): verdict PASS, 6 hidden cases"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-H11-UB64",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose output matched the sample and the model's own reference; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-C32-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose output matched the sample and the model's own reference; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
     }
   ]
 }

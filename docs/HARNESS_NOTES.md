@@ -199,6 +199,11 @@ prefix's zig and rustup's `1.100.0-aarch64-apple-darwin` rustc.
   says it helps. Prior-art write-up: `reviews/HARNESS_PRIOR_ART-2026-11-16.md`. This is
   the "unified harness, rich static knowledge" pole of the paper's question.
 
+- Outside harnesses, 2026-12-17: omp.sh, the Grootendorst guide and about thirty
+  others, with five spikes (best-of-k, a per-turn budget proxy, next-era helpers,
+  frontends, a foreign-harness relay). All IDEA or BUILDING; none measured on
+  hardware. [`reports/HARNESS_LANDSCAPE-2026-12-17.md`](reports/HARNESS_LANDSCAPE-2026-12-17.md).
+
 ## Per-model vs unified — what to measure
 
 For each candidate: run it as an arm on GLM-5.3-Flash and on at least one other model (Qwen3.8 27B on the rig; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), whose thinking-first series is complete, [the final report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). A change that helps one and hurts another is the evidence for per-model knobs; one that helps all belongs in the unified harness.
@@ -903,11 +908,37 @@ weights, then the serving recipe and its session cache, change.
 |---|---|---|---|---|
 | T2 on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Mia's two-Spark 1214 recipe at 209f390, session cache off | DS-T2-H11 61/71 (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), cache on) | DS1214-T2-H11 62/71 | 1 lost, 2 gained | **Not separated from the 1017 pack** (61 and 63 there). 8 of 9 fails on the wall, 0 on the turn limit, as on 1017. 110 of 909 replies ran to the cap, 105 of them empty. 5 cut tool calls arrived in the form the harness11 rule recognises and were answered as turns, where 1017's arrived as text: weights and recipe changed together, so which one changed the format is not known. 9 of 9 fails TRUE_FAIL. |
 | The same, recipe at 67f7fe4, session cache on | DS1214-T2-H11 62/71 | DS1214-T2-H11-CACHE 62/71 | 2 lost, 2 gained | **Two serving changes, no count change.** Speed 28.4 completion tokens per agent-second against 21.6; 1,155 turns against 909; 10 wall-stopped units against 13. SCORE 89.6 against 92.3 through LANG, SOLVE equal. Neither the recipe version nor the cache is isolated. 131 of 1,155 replies at the cap, 123 empty; 8 cut calls answered. 9 of 9 fails TRUE_FAIL. |
+| T2 on DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Mia's two-Spark 1214 recipe v1.4.1 (3f1096c), session cache on; tree 59d827bb, the same era | DS1214-T2-H11-CACHE 62/71 (DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), 67f7fe4, cache on) | DS1214D-T2-H11-CACHE-V141 65/71 | 2 lost, 5 gained | **Weights and recipe revision changed together: not like-for-like.** Patch 0086 withholds a cut tool call whose arguments do not parse, so harness11's cut-call rule never fired: 0 tool_call_parse_error events (8 in the base); the cut turn reaches the model as a capped turn with no call and gets the capped-think nudge. 136 of 1,033 replies empty at the cap (13.2%, against 10.7%), 56 of them in the 6 fails; which of them were withheld calls is not visible. 11 units hit the wall, 5 passed; all 6 fails ended on the wall. 30.4 completion tokens per agent-second against 28.4. Which change moved the count (weights, 0086, 0077's prefill chunking) is not separated; the DERISKED T2 on v1.4.2 (same 0086) is the comparability check. 6 of 6 fails TRUE_FAIL. |
 
 The wall-only readings of the 1214 pack are in the budget table above:
 DS1214-T2-H11-W8 (caching off, partial, +5) and DS1214-T2-H11-CACHE-W8
 (caching on, +1 with one unit lost to infrastructure). OPEN: a `T2_x2`, so
 the top tier has its full budget pair on a second pack.
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) has
+its T2 only (above); its queued `T2_w8` on v1.4.1 did not start.
+
+### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
+
+Entered 2026-12-17 from the board. The arms of
+`docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (section 4), run on the rig
+from tree `6c6f095f` (`bb5349b7` + the arms), harness11 (era f6f53e9a), one
+unit at a time, `-ub 64` (the 30,000 MiB line, that report's section 5).
+One variable per arm against a control run in the same queue. Single seed
+each; the unit lists and the counts are in that report's section 7, the
+failure audit in `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Q4_T2 rerun as the queue's control (`-ub 64`, otherwise Q4-T2-H11's setup) | Q4-T2-H11 54/71 raw | Q4-T2-H11-UB64 54/71 raw, 54 scored | 5 lost, 5 gained | **A repeat.** The churn of one setup run twice; `replicate_of: Q4-T2-H11`, listed, never ranked. 176 of 1,926 replies at the cap (171 empty). After an act nudge the next reply made a call 30 times in 121 (25%). |
+| Reply cap 8,192 to 32,768 (`Q4_T2_c32`) | the control 54 raw | Q4-T2-C32-H11 54/71 raw, 52 scored | 6 lost, 6 gained | **No count change.** Replies at the cap 176 to 31, empty capped replies in fails 124 to 25; 15 of 17 fails still end on the turn limit. Cost: 1.7 times the completion tokens, 1.8 times the agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall, both passes. A larger per-turn budget, so `budget_of: Q4-T2-H11` (controller decision 2026-12-17): listed, never ranked, though its SCORE (78.6) is above the base's 78.0. |
+| Act nudge off, no act prompt at all (`Q4_T2_nn`) | the control 54 raw | Q4-T2-NN-H11 54/71 raw, 52 scored | 4 lost, 4 gained | **No count change.** 146 empty capped replies against 171; the repeat guard fired 17 times against 3; 4.5 agent-hours against 4.0. A pure harness switch: competes; SCORE 77.4, below Q4-T2-H11, which stays the ranked row. |
+
+Reading for the hypothesis of the cross-tier ledger below: on this tier-3
+model, T2's cap and nudge did not hold the count down. Its fails end on the
+turn limit (14, 15 and 14 of 17), which neither lever changes, and a
+doubled turn limit (Q4-T2-X2) did not move the count either. OPEN:
+`Q4_T2_c16` (the dose, running) and `Q4_loose` (all three loosened at twice
+the turns and wall, queued).
 
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
@@ -956,4 +987,4 @@ here, each against its base, as they land on the board:
 | Model | Arm | Base | Reading |
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16 | DS1214-T2-H11-CACHE 62/71 | **OPEN: NOT YET MEASURED** |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | per HARNESS_LOOSENESS-2026-12-16 | Q4-T2-H11 54/71 raw | **OPEN: NOT YET MEASURED** |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **No count change: 54, 54, 54 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11). Fails end on turns in every arm. `Q4_T2_c16` running, `Q4_loose` queued |

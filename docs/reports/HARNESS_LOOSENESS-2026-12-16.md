@@ -41,6 +41,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2, session caching off (DS1214-T2-H11) | 62/71 | wall 8, own stop 1 | 105 of 898 / 57 | 48% / 71% | 20 of 57 (35%) |
 | T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/70 | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
 | T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
+| T2, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's recipe v1.4.1 (DS1214D-T2-H11-CACHE-V141, added 2026-12-16 after this report; another model and recipe revision, not like-for-like) | 65/71 | wall 6 | 136 of 1,033 / 56 | not computed | not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
 reply. In 7 of the caching-on fails, these replies used 1,646 to 3,306 s of the
@@ -184,6 +185,98 @@ re-runs `Q4_T2` as its own control.
   rule, which is blind on TensorFold today ("Correction (2026-12-09)" in
   HARNESS_NOTES). It is being checked separately. Read the v1.4.1 `T2`
   control's cut-call counts before comparing any loose arm with the
-  67f7fe4 rows.
+  67f7fe4 rows. The first v1.4.1 reading (added after this report) is on
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated),
+  DS1214D-T2-H11-CACHE-V141: 0 `tool_call_parse_error` events in 1,042
+  turns, against 8 in DS1214-T2-H11-CACHE, as 0086 predicts. The stock
+  1214 `T2` control on v1.4.1 has not run (its window ended without a
+  `DONE:` line).
 - No validator was replayed, and the per-reply token counts of the replies
   that ended on their own are estimated from reasoning characters.
+
+## 7. Results: the first three Qwen4 arms (added 2026-12-17)
+
+The rig ran `Q4_T2`, `Q4_T2_c32` and `Q4_T2_nn` one after another from
+2026-12-16 16:45 to 2026-12-17 08:27 UTC: tree `6c6f095f` (`bb5349b7`, the
+tree of Q4-T2-X2, plus the arms), harness11 (era `f6f53e9a`), the eval-host
+image of Q4-T2-H11, `-c 262144 -ub 64`, one unit at a time
+(`--jobs 1 --slots 1`). The same file was re-hashed before each arm
+(sha256 `3f21677a…`). The card peaked at 29,980, 29,964 and 29,964 MiB
+(limit 30,000). Each serve log has 0 tool-call parse errors, 0
+out-of-memory lines and 0 context-size lines. No unit was lost, no row has
+an API error, there were 0 compactions and the overflow audit has 0 rows.
+Board rows: Q4-T2-H11-UB64 (the control), Q4-T2-C32-H11 and Q4-T2-NN-H11.
+`Q4_T2_c16` was running when these rows were entered. `Q4_loose` is queued
+after it.
+
+| Row (arm) | Change against the control | Raw | Scored | SCORE | Fails ended by | Replies at the cap, all (empty) | Empty capped replies in fails | Act nudges (next reply made a call) | Turns | Prompt / completion tokens | Agent-hours | Arm wall |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Q4-T2-H11 (reference, 2026-12-08) | `-ub` default, tree `fc54c246` | 54/71 | 54 | 78.0 | turns 14, own stop 3 | not counted (141 empty) | 89 | 26 of 84 (31%) | 2,148 | 63.3M / 2.50M | 3.9 | 3 h 54 min |
+| Q4-T2-H11-UB64 (`Q4_T2`, the control) | none | 54/71 | 54 | 76.3 | turns 14, own stop 3 | 176 of 1,926 (171) | 124 in 14 of the 17 fails | 30 of 121 (25%) | 1,926 | 54.9M / 2.67M | 4.0 | 4 h 03 min |
+| Q4-T2-C32-H11 (`Q4_T2_c32`) | cap 8,192 to 32,768 | 54/71 | 52 | 78.6 | turns 15, own stop 2 | 31 of 2,134 (29) | 25 in 10 of the 17 fails | 16 of 23 | 2,134 | 61.7M / 4.63M | 7.1 | 7 h 08 min |
+| Q4-T2-NN-H11 (`Q4_T2_nn`) | act nudge off | 54/71 | 52 | 77.4 | turns 14, own stop 2, wall 1 | 154 of 2,017 (146) | 108 in 15 of the 17 fails | none sent | 2,017 | 61.7M / 2.47M | 4.5 | 4 h 31 min |
+
+Counts from `evals/audit/capped_turns.py` over the integrity scan's
+attribution, and from the results files. "Scored" leaves out the units
+the integrity scan found contaminated (`evals/boards/v5/exclusions.json`):
+one fail in the control, two passes in each arm. SCORE is from
+`evals/v5_board.py`.
+
+**Loosening the cap or the nudge made no difference to the count on
+Qwen4: 54, 54 and 54 raw**, the same as Q4-T2-H11 and Q4-T2-X2. Unit by
+unit:
+
+| Pair | Gained | Lost |
+|---|---|---|
+| control against Q4-T2-H11 (two runs of one setup, `-ub` aside) | 5: `122_gemm_blocked_a`, `158_karatsuba_bytes_c`, `163_bigint_divmod_c`, `168_linearizability_kv_c`, `183_heston_little_trap` | 5: `124_rkf45`, `158_karatsuba_bytes_b`, `168_linearizability_kv_a`, `168_linearizability_kv_b`, `196_polyphase_resampler` |
+| `Q4_T2_c32` against the control | 6: `124_rkf45`, `126_hmac_scratch`, `158_karatsuba_bytes_b`, `163_bigint_divmod_d`, `168_linearizability_kv_a`, `196_polyphase_resampler` | 6: `158_karatsuba_bytes_a`, `163_bigint_divmod_c`, `163_bigint_divmod_e`, `167_q15_biquad_f`, `168_linearizability_kv_c`, `183_heston_little_trap` |
+| `Q4_T2_nn` against the control | 4: `122_gemm_blocked_d`, `158_karatsuba_bytes_b`, `195_riscv_insn_budget`, `196_polyphase_resampler` | 4: `163_bigint_divmod_a`, `163_bigint_divmod_c`, `168_linearizability_kv_c`, `183_heston_little_trap` |
+
+The control and Q4-T2-H11, one setup run twice, differ by 10 unit flips.
+Each arm differs from the control by 12 and by 8. 45 units passed in all
+four runs and 8 failed in all four (`163_bigint_divmod_b`,
+`168_linearizability_kv_d`, `_e`, `_f`, `173_taskgroup_cancel`,
+`175_crdt_orset_rga`, `190_autograd_mlp`, `192_pike_regex`).
+
+What the arms show, read with section 3:
+
+- **The fails end on turns, in every arm.** 14, 15 and 14 of the 17 fails
+  ended at the turn limit, as in Q4-T2-H11 (14 of 17). Loosening the cap or
+  the nudge did not change how the fails end. This is consistent with
+  section 3's reading that the turn limit, not the cap or the nudge, is
+  what binds on this model.
+- **The 32,768 cap removed most capped replies, and the units that fail
+  still fail.** Replies at the cap fell from 176 to 31, and empty capped
+  replies in failed units from 124 to 25. The turn limit still ended 15 of
+  the 17 fails. Its cost: 1.7 times the completion tokens, 1.8 times the
+  agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall
+  (`163_bigint_divmod_a`, `196_polyphase_resampler`), both passes graded
+  on the file on disk; none did in the control.
+- **Without the nudge, the count and the time stayed about the same.**
+  146 empty capped replies against 171, 4.5 agent-hours against 4.0, and
+  12% more prompt tokens. The repeat guard fired 17 times against 3 in the
+  control. In the control, the reply after a nudge made a call 25% of the
+  time (30 of 121), close to the 31% of Q4-T2-H11.
+- **The expectation stated in section 3 held.** Neither lever moved more
+  than the spread of a repeat. The arms' different SCOREs at one raw count
+  (76.3, 78.6, 77.4) come from which units passed, as SOLVE and LANG weigh
+  them, and from the excluded units. They are not read as an effect.
+
+**On the board** (controller decision, 2026-12-17). The control repeats
+Q4-T2-H11's setup with only the prompt micro-batch changed, so it is marked
+`replicate_of: Q4-T2-H11`: listed, never ranked (like DS-T2-H9R, an unseeded
+repeat). The 32,768 cap raises the per-turn token budget (1.8 times the
+agent time here), so it is read against its base like the wall and turn
+readings: `budget_of: Q4-T2-H11`, listed, never ranked, although its SCORE
+(78.6) is above Q4-T2-H11's (78.0) at the same raw count. The nudge-off arm
+is a pure harness switch and competes, as DS-T2-FA-H11 (forced act) does; at
+77.4 it stays below Q4-T2-H11, which remains the model's ranked row (rank 8)
+and the RTX 5090 default's setup.
+
+**Audit** (`evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`, an auditor and a separate
+read-only skeptic, no replay): 49 of the 51 fails are model fails (TRUE_FAIL), 0 overturned; the
+other 2 are `122_gemm_blocked_d` in the control and the cap arm, the Linux `dlsym` stop of a threaded
+Rust solution (a validator note, verdict not measured). All 162 passes print their validator's
+success line, 0 overturned. Context overflow: none. Two shapes of fail appear only without the
+nudge: two units never wrote their deliverable (`168_linearizability_kv_f`, `192_pike_regex`), after
+long runs of empty capped replies. One run each; not read as an effect of the arm.

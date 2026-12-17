@@ -374,6 +374,34 @@
       "sampling": "temperature 1.0, top_p 0.95, top_k 20 (start log); thinking on, effort high",
       "hosts": "2× DGX Spark (GB10), TP2, one rank per Spark",
       "evidence": "spark-1 journal (user unit beast-recipe-dsv41-1214), read 2026-12-15: one start in the run's window, 04:45:45 PST, 'Ready: tensorfold-dsv41:dsv41-mul1-tp2-c2340e605303, DeepSeek-V4.1-Flash-1214-EXL3-v3-2.9bpw', '4 slots · 524288 ctx / 786432 pool · EXL3 mul1', serving 'DeepSeek-V4.1-Flash-1214' with 'drafts: DSpark + copies' and sampling temperature 1.0, top_p 0.95, top_k 20; no other start or stop to 10:53. Pack revision: .openbeast-weights.json (scripts/weights-download.sh) on both Sparks reads d6b31baf; base model 1589ebaa. Recipe clone HEAD 209f3908; its scripts/local.sh last written 2026-12-15 03:28:15 (the pool change). Image id from docker image inspect on spark-1; both Sparks ran container dsv41-1214-mul1-tf on that tag."
+    },
+    "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw": {
+      "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
+      "display": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
+      "label": "EXL3 v3 2.9 bpw · Mia · DERISKED · abliterated",
+      "repo": "Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw",
+      "revision": "74ebd4e12d3ab35b9ff3e4c9eb0f81baab623049",
+      "revision_kind": "hub",
+      "base_model": {
+        "repo": "Blackfrost-Research/DeepSeek-V4.1-Flash-1214-DERISKED-FP8",
+        "revision": "unverified"
+      },
+      "format": "EXL3",
+      "bpw": 2.92,
+      "quant_detail": "exllamav3 1.7.1, codebook mul1, cal_v3.1 calibration, 2.92 bpw average (routed experts 3.0 bpw, 2.5 bpw in layers 18 to 25; attention and shared experts 5.0; indexer wq_b and lm_head 6.0), per the pack card at 74ebd4e1; Engram tables kept external: the base model's shards 47 and 48, bit-identical to deepseek-ai/DeepSeek-V4.1-Flash-1214 per the card, so the 1214 recipe reuses the 1214 pack's Engram packs read-only; config.json byte-identical to the 1214 pack's (checked 2026-12-15, recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2)",
+      "variant": "Mia EXL3 v3 of Blackfrost-Research's DERISKED-FP8, a Domain Weight Modification (DWM, alpha 4.0, no SFT) of deepseek-ai/DeepSeek-V4.1-Flash-1214 (base model card); the base revision Mia quantized is not named on the pack card",
+      "abliterated": true,
+      "engine": "TensorFold (upstream), Mia's two-Spark DeepSeek-V4.1-Flash-1214 recipe",
+      "engine_version": "ashhart/TensorFold @ 83b5b7f186570f74066f31454b43f499d54a8628 + the recipe's 87 patches at 3f1096c (v1.4.1; zig/patches-upstream 0001 to 0087), including 0086, which drops a cut tool call whose arguments do not parse from a non-streamed chat reply (docs/reports/MIA_1214_RECIPE_V141-2026-12-16.md); scripts/backends/data/recipe-engines.json, tf-dsv41-mia1214",
+      "image": "tensorfold-dsv41:dsv41-mul1-tp2-a602cf1f5f27, the image of the recipe at 3f1096c (config.sh image_hash() over patches 0001 to 0087), built on both Sparks by the bring-up window of 2026-12-16 15:43 to 17:12 PST",
+      "recipe": "MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ 3f1096c (v1.4.1), the DERISKED clone with scripts/local.sh DERISKED=1, SESSION_SLOTS=1 (TensorFold session (prefix KV) caching on), PARALLEL=4, CONTEXT=524288, POOL_TOKENS=786432, FLOOR_HARD_GIB=3.5, SESSION_RAM_MIB=128, SPARK_ATTIC=0, VISION=0 (recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env); the window ended 'DONE: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) serves through beast-gate on Mia's 1214 recipe 3f1096c (v1.4.1), image tensorfold-dsv41:dsv41-mul1-tp2-a602cf1f5f27, prefix KV caching on (SESSION_SLOTS=1, pool 786432)', and the queue's gate check read 'sessions on' before the arm",
+      "drafter": "DSpark (the recipe's DRAFTS=1 default)",
+      "kv_dtype": "fp8_bf16 (FP8 MLA KV, 1,790 B/token), as for the 1214 pack",
+      "context": 524288,
+      "streams": 4,
+      "sampling": "the recipe's defaults, as for the 1214 pack; thinking on, effort high (local.sh THINKING=1, REASONING_EFFORT=high)",
+      "hosts": "2× DGX Spark (GB10), TP2, one rank per Spark",
+      "evidence": "pack revision 74ebd4e1 from the recipe entry (the bring-up window's PACK_REV) and the Hub API (lastModified 2026-12-15 02:04 UTC); the results header names the served model DeepSeek-V4.1-Flash-1214-DERISKED (max_model_len 524,288, engine tensorfold) and every reply of the run names it; the image tag and the caching state are the window's DONE line and the queue's 'verified: gate serves DeepSeek-V4.1-Flash-1214-DERISKED, ... rank-0 sessions on, image *a602cf1f5f27*' line at 17:13:58 PST; the Sparks' engine journal was not read for the run's window"
     }
   }
 }
