@@ -518,6 +518,15 @@ def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     assert v5_board.load_exclusions(str(tmp_path / "none.json")) == {"exclusions": [], "validator_notes": []}
 
 
+def test_no_board_text_breaks_a_table_cell():
+    """The config, host and note of every run land in markdown table cells (the runs block of
+    docs/RESULTS.md), and the website's sync parses those tables: a '|' in the text splits the cell
+    (2026-12-17: a note's "the || branch" broke the runs table of Q4-T2-H11-UB64)."""
+    bad = [(r["id"], k) for r in v5_board.load_board()["runs"] for k in ("config", "host", "note")
+           if "|" in (r.get(k) or "")]
+    assert bad == []
+
+
 def test_committed_board_numbers():
     """The committed inputs reproduce the numbers the docs claim."""
     b = v5_board.build()
