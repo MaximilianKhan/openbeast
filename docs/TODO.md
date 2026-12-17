@@ -43,6 +43,15 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
     `campaign.py rerun-lost` of the one unit and `--add` of the repair
     file to the row. Not on the v1.4.1 recipe (patch 0086 changes
     cut-call replies).
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2 on Mia's 1214 recipe v1.4.1** (3f1096c, caching on;
+  queue l, 17:14:04 to 23:15:20 PST, 2026-12-16): added as
+  **DS1214D-T2-H11-CACHE-V141**, 65/71, SCORE 94.9, its own weights entry
+  and ranked row (#2). Integrity scan 0 contaminated after review, 6 of 6 fails TRUE_FAIL (163_bigint_divmod_a at medium confidence), upheld by a skeptic pass,
+  overflow audit 0 rows (`evals/audit/reviews/ds1214d-t2-v141-*`). Labelled
+  not like-for-like with the 67f7fe4 rows (patch 0086: 0
+  tool_call_parse_error events against 8 in DS1214-T2-H11-CACHE). Its
+  queued T2_w8 did not start (queue l's STOP flag).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 
@@ -1955,14 +1964,17 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   -1214-DERISKED arm on it** (2026-12-16). In a non-streamed reply, the engine now drops a tool call that the output cap cut
   when its arguments do not parse. harness11 then sees a capped turn with no call and answers with the capped-think nudge,
   not the cut-call error turn. That happened in about 10% of 1214 units. The options: accept it and label the rows, keep the
-  DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. Also: read the
+  DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. The DERISKED T2 ran
+  on v1.4.1 and is labelled not like-for-like (DS1214D-T2-H11-CACHE-V141: 0 `tool_call_parse_error` events, 136 empty
+  capped replies of 1,033, against 8 and 123 of 1,145 in DS1214-T2-H11-CACHE on 67f7fe4). Also: read the
   windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The DERISKED window ran
   2026-12-16: `...-a602cf1f5f27` is on both Sparks. Its verdict: +0.80 GiB on spark-1, -0.20 GiB on spark-2; keep the pool.
   [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
 - [ ] **Mia's 1214 recipe v1.4.2 (`e3eaf5b`) is pinned** (2026-12-16). Text serving is the same as v1.4.1 with
   `SESSION_MARKS=0`, which is pinned. `0086` is unchanged. The image `...-61b951c4bf15` is not built yet.
   `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
-  `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check).
+  `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check;
+  the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71).
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.

@@ -436,20 +436,25 @@ It serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by defaul
 524,288-token context of the model's 1,048,576 window, thinking on); its pack
 folder and cache id end in `-v2`. **GLM-5.3-Flash** (`GLM-5.3-Flash-EXL3`) is
 the staged alternative; its best v5 row is the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on harness11
-(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 since 2026-12-15), single seed, 5
+(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 from 2026-12-15, #5 since 2026-12-16), single seed, 5
 units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
 [report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
 two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
-harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
+harness11, 62/71, SCORE 92.3, #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
 (2026-12-16: 62/71, SCORE 89.6, 28.4 against 21.6 completion tokens per agent-second; listed, and
 not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
 SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked);
-it is measured, not the default
+it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
+Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
+with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
+#2, single seed, served by Mia's 1214 recipe v1.4.1 (3f1096c) with the session cache on. The recipe
+revision differs from the 1214 rows' (its patch 0086 drops cut tool calls), so the gap to them is not
+read as an effect of the weights; it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
