@@ -462,7 +462,9 @@ Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 ch
 with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
 #2, single seed, served by Mia's 1214 recipe v1.4.1 (3f1096c) with the session cache on. The recipe
 revision differs from the 1214 rows' (its patch 0086 drops cut tool calls), so the gap to them is not
-read as an effect of the weights; it is measured, not the default
+read as an effect of the weights; its wall-only budget reading on recipe v1.4.2,
+DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17: 67/71, SCORE 97.8, 3 gained and 1 lost against
+DS1214D-T2-H11-CACHE-V141; never ranked), is listed beside it; it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is

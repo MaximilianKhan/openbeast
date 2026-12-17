@@ -1402,7 +1402,16 @@ tier-1 wall claim now rests on the 1017 pack: +4 (wall only) and +5
 
 **DeepSeek-V4.1-Flash-1214-DERISKED is wall-bound at T2.** 11 units hit
 the 3,600 s wall and 5 passed; all 6 fails ended there, none at a turn
-limit. Its `T2_w8` on recipe v1.4.2 is nearly done (section 12).
+limit. Its `T2_w8` on recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142-W8,
+2026-12-17) read 67/71: 3 gained, all three units the base run failed on
+its wall (`163_bigint_divmod_a`, `168_linearizability_kv_a`,
+`173_taskgroup_cancel`), and 1 lost (`168_linearizability_kv_f`, which
+ran out of turns inside the base wall). 12 units ran past the base wall
+and 9 passed; no unit reached the larger wall; the 4 fails are four
+`168_linearizability_kv` variants, 3 out of turns and 1 stopping on its
+own as turn 60 of 60, so once the wall is lifted the turn limit binds. The base ran recipe v1.4.1, so the pair mixes
+the wall with the recipe revision until the DERISKED `T2` on v1.4.2
+lands. One run, one seed.
 
 ### 10.4 The act nudge
 
@@ -1522,7 +1531,7 @@ named.
 
 | # | Arm | Model | Read against | What it settles |
 |---|---|---|---|---|
-| 1 | DERISKED `T2_w8` (nearly done) | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | DS1214D-T2-H11-CACHE-V141 (65) | the wall on a third pack; `budget_of`, listed, not ranked |
+| 1 | DERISKED `T2_w8` (**done** 2026-12-17: DS1214D-T2-H11-CACHE-V142-W8, 67/71, SCORE 97.8; 3 gained, 1 lost) | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | DS1214D-T2-H11-CACHE-V141 (65; recipe v1.4.1, so the pair mixes the wall and the recipe revision until arm 2 lands) | the wall on a third pack; `budget_of`, listed, not ranked |
 | 2 | DERISKED `T2` | the same | DS1214D-T2-H11-CACHE-V141 (65) | v1.4.1 against v1.4.2, and a repeat of the pack's T2 |
 | 3 | 1214 `T2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | DS1214-T2-H11-CACHE (62), with the recipe change named | the control for arms 4 to 8 |
 | 4 | 1214 `T2_w8` | the same | arm 3 | a third reading of the 1214 wall, on one recipe |

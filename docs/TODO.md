@@ -52,6 +52,21 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   not like-for-like with the 67f7fe4 rows (patch 0086: 0
   tool_call_parse_error events against 8 in DS1214-T2-H11-CACHE). Its
   queued T2_w8 did not start (queue l's STOP flag).
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2_w8 on Mia's 1214 recipe v1.4.2** (e3eaf5b, image
+  `...-61b951c4bf15`, caching on; 2026-12-17 00:42:38 to 09:44:09 PST):
+  added as **DS1214D-T2-H11-CACHE-V142-W8**, 67/71, SCORE 97.8,
+  `budget_of` DS1214D-T2-H11-CACHE-V141 (listed, never ranked; no rank
+  moves). 3 gained and 1 lost against that base, which ran v1.4.1, so the
+  difference mixes the wall and the recipe revision. The 4 fails are
+  168_linearizability_kv_c to _f. Integrity scan 0 flagged, no network
+  command in any transcript (the Mac harness host's sandbox denies
+  outbound network), overflow audit 0 rows; failure audit and skeptic
+  pass in `evals/audit/reviews/ds1214d-t2-w8-v142-*`.
+- [ ] **Repoint DS1214D-T2-H11-CACHE-V142-W8's `budget_of`** to the
+  DERISKED T2 on v1.4.2 once that row is on the board (the same-recipe
+  base; running on the pair since 2026-12-17 09:44), and restate its
+  gained/lost against it.
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
