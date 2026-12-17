@@ -37,7 +37,8 @@ OpenCode?
 
 **In scope.**
 
-- omp (oh-my-pi) at v19.7.1 (source read) and v19.7.0 (binary run offline).
+- omp (oh-my-pi) at v19.7.1 (source read; binary run offline in the
+  foreign-harness spike) and v19.7.0 (binary run offline in the frontends spike).
 - The guide's taxonomy, mapped component by component onto `agents/runner.py`.
 - About thirty other harnesses, frameworks and research scaffolds, checked for
   license, offline operation against an OpenAI-compatible endpoint, tool model,
@@ -95,7 +96,8 @@ profile, against fake engines.
    era-free way already exists (`evals/reference_attempt.py`'s setup and grade
    split, which made the Claude Opus 5.5 reference row). A loopback relay that
    enforces T2's request parameters lets mini-swe-agent, OpenCode and omp each
-   produce a reference row on the 71 units (section 7.5, results pending).
+   produce a reference row on the 71 units. The relay and all four adapters
+   pass offline (section 7.5, PR #467); no hardware row exists yet.
 
 ## 3. What can be used today
 
@@ -110,7 +112,7 @@ Every item is additive code. None edits an era file.
 | Turn hint ("several calls in one reply cost one turn") | the packs channel (`--context-file`) | no era move; moves `pack1-<sha8>`; needs a small non-era switch in `run_eval.packs_flag` | #463; a fingerprint test shows an edit in `packs_flag` leaves `harness_fingerprint` unchanged and the same edit in `run_agent` changes it | Max's call on the switch | ~4 5090 (optional) |
 | Goose and Qwen Code frontends | `scripts/frontends/<name>.sh`; beast-gate device key read at run time; our MCP server over stdio | none | #464; 386 passed, 10 skipped, 0 failed (includes `tests/test_frontends.py` 20 with 4 real-binary end-to-end runs) | add Goose as a beast-den `cli` recipe | none for eval; a token count on one client |
 | MCP output spill | `agents/mcp_server.py` wrappers, opt-in `OPENBEAST_MCP_SPILL=1`; client-facing | none (`mcp_server.py` is not in `CONTEXT_FILES`); byte-identical when off | #464; `tests/test_mcp_spill.py` 13 passed | count prompt tokens per turn with the flag off and on, then turn it on for daily sessions | none for eval |
-| Foreign-harness relay (mini-swe-agent, OpenCode, omp as reference rows) | `reference_attempt.py` setup and grade + a loopback relay that enforces cap, turns and seed and logs every turn | none; rows listed, never ranked | **pending: see the foreign-harness PR** | queue after the looseness arms | ~10 5090 (mini); ~6 Spark + ~4 5090 (OpenCode); ~6 Spark + ~4 5090 (omp) |
+| Foreign-harness relay (mini-swe-agent, OpenCode, omp as reference rows) | `evals/xharness/drive.py`: `run_eval`'s setup and grading + a loopback relay that enforces cap, thinking, turns, wall and seed, holds the key and logs every turn; the harness runs under the runner's seal with a canary for outbound attempts | none; rows carry `reference_row` and `never_ranked`, listed, never ranked | #467; `tests/test_xharness.py` 16 passed, 4 skipped without the harnesses; 20 passed, 0 failed with them; all four adapters PASS a v5 unit on the scripted engine | write the integrity-scan bridge; queue the five arms of `arms.json` after the looseness arms | ~4 per Qwen4 arm on the 5090 (four arms); one Spark-pair slot for the DeepSeek arm (~6, part-2 estimate) |
 
 ## 4. omp in detail
 
@@ -168,7 +170,8 @@ CONNECT-logging proxy recording outbound calls.
    would change prompt, tools, loop, compaction and edit format together.
 
 None of this says how omp scores on our units. That is measured, not argued:
-an air-gapped omp reference row is in the hardware plan (section 8).
+an air-gapped omp reference row (`XH_OMP_Q4`, PR #467) is in the hardware
+plan (section 8).
 
 ### 4.4 What we borrow
 
@@ -229,7 +232,7 @@ with no internet, after the listed settings.
 
 | Harness | License | Version read | Local offline | Fate |
 |---|---|---|---|---|
-| omp (oh-my-pi) | MIT | v19.7.1 source, v19.7.0 binary | yes after the air-gap config, but 8 outbound hosts remained (§4.2) | **not the runner, not a daily frontend; ideas source; air-gapped reference row** |
+| omp (oh-my-pi) | MIT | v19.7.1 source and binary, v19.7.0 binary | yes after the air-gap config, but 8 outbound hosts remained (§4.2) | **not the runner, not a daily frontend; ideas source; air-gapped reference row** |
 | OpenCode | MIT | we run v2.3.2; upstream v2.5.1 | yes; `"update":"disable"` and `OPENCODE_DISABLE_MODELS_FETCH` (a models fetch may run before the flag is read, upstream #18492) | **stays the default frontend; reference row** |
 | Goose | Apache-2.0, Linux Foundation AAIF | 1.63.0 | yes; telemetry opt-in; one call to models.dev with no switch, harmless offline | **frontend #1 next to OpenCode** |
 | Qwen Code | Apache-2.0 *(unverified)* | 0.30.0 run, 0.30.5 latest | yes after `privacy.usageStatisticsEnabled:false` (on by default) | **frontend #2**; set `alwaysLoadTools:true` or MCP tools hide behind tool_search |
@@ -471,11 +474,14 @@ test_identity_server, test_island, test_hardening, test_cache,
 test_skill_loader, test_artifact_mcp_tools, test_mcp_server_stop and
 test_transcript_perms. shellcheck clean. The PR adds `docs/FRONTENDS.md`.
 
-### 7.5 Foreign harnesses on the 71 units: relay plus mini-swe-agent, OpenCode and omp adapters (PR pending)
+### 7.5 Foreign harnesses on the 71 units: relay plus mini-swe-agent, OpenCode and omp adapters (PR #467)
 
-**Results: pending: see the foreign-harness PR.** This subsection gives the
-design from the research notes; verdict, test counts and PR number will be
-filled in when that spike lands.
+**Verdict.** The plumbing works. All four adapters reach PASS offline on a v5
+unit against a scripted engine. The relay enforces the cap, the thinking
+switch, turns and wall, and holds the key; the harness runs under the
+runner's own seal with an allowlisted environment. Ready for the
+real-hardware arms after the live queues. omp is usable only as an
+air-gapped reference row.
 
 **Question.** What does our runner buy over the public minimal bash loop
 (mini-swe-agent) and over the frontend users drive (OpenCode), at the same
@@ -483,37 +489,65 @@ model, cap, turns, wall and seal? Does a text action protocol cost or save
 units where cut tool calls misbehave? How does omp, air-gapped, read on the
 same terms?
 
-**Design.**
+**What it is** (`evals/xharness/`, `tests/fakes/scripted_engine.py`; no era
+file touched). The setup, validation and cleanup are `run_eval`'s own,
+imported read-only.
 
-- **Relay.** A loopback OpenAI-compatible relay (stdlib only) forwards
-  `/v1/chat/completions` and `/v1/models`, adds the bearer key outside the
-  sandbox, and enforces the arm's request policy: `max_tokens` = 8,192
-  whatever the harness sent, the thinking switch, the seed. It counts replies
-  and refuses reply `max_iter + 1` with a fatal error; it logs every request
-  and response; it prints our stdout protocol (`[iter N/M]`, `TOKENS:`) so
-  turns and tokens are counted the same way for every harness; it passes SSE
-  through. The schedule policy of #461 can mount on it.
-- **Driver.** Per v5 unit: `reference_attempt` setup; start the relay; launch
-  the adapter under the eval sandbox profile with `OPENBEAST_EVAL=1` and the
-  eval python shim first on PATH; kill the process group at the unit's scaled
-  wall; sweep leftovers with the existing helpers (imported, unchanged);
-  `reference_attempt` grade into the ledger; convert to a run_eval-shaped
-  results file so `v5_report.py --pair` and `ablation.py` read it unchanged;
-  run the integrity scan over the relay transcript.
-- **Adapters.** mini-swe-agent 2.4.6 in tool mode and text mode, pinned in a
-  separate venv; OpenCode (`opencode run --format json`, no MCP servers, so
-  the row measures OpenCode's built-ins, `limit.output: 8192`, `steps` =
-  `max_iter`, update and models fetch off); omp (`omp -p --mode json` with
-  the documented air-gap settings, pinned version and binary hash, scrubbed
-  environment).
-- **Two variants per harness.** "bare" (its own prompt plus the task) and
-  "+ours" (the task prefixed with our platform line, budget line and packs),
-  because the packs carry language facts that would otherwise turn a scaffold
-  comparison into a knowledge comparison.
-- **Planned offline tests.** A scripted pass; turn budget exhausted; the
-  request policy holds when the adapter sends 32,000 or nothing; the seal
-  (macOS); the wall kill; leftover sweep; and for OpenCode, no non-loopback
-  connection at startup and a visible compaction turn.
+- **Relay** (`relay.py`, loopback, stdlib). Forces the arm's `max_tokens`
+  cap, `enable_thinking`, seed and served model whatever the harness sends.
+  Counts replies as turns and refuses turn `max_iter + 1` with HTTP 400;
+  refuses requests past the wall; adds the real key upstream (the harness
+  only holds a dummy key); logs every turn in one format for every harness.
+- **Seal** (`seal.py`). The runner's own sandbox-exec profile wraps the whole
+  harness process: loopback-only network, write denies on the harness install
+  directory. The environment is an allowlist with a private HOME, so no
+  `*KEY*` or `*TOKEN*` variable reaches the harness.
+- **Canary** (`canary.py`). The harness's proxy variables point at a
+  loopback recorder, so every outbound attempt is named in the row
+  (`xharness.canary_hits`) and refused.
+- **Adapters.** `mini_tool` and `mini_text` (mini-swe-agent 2.4.6),
+  `opencode` (2.3.2, the deployed build), `omp` (19.7.1, signed release).
+  Versions and hashes in `pins.json`; the five planned arms in `arms.json`.
+- **Rows.** Every results header carries `reference_row: true` and
+  `never_ranked: true`, and `--model-name` must contain `xh`.
+
+**Evidence.** Each adapter ran alone on the scripted engine under a 300 s
+timeout:
+
+| Adapter | Unit | Result | Turns | End | Outbound attempts caught |
+|---|---|---|---|---|---|
+| mini_tool | 36_black_scholes_a | PASS | 4/40 | exit | 0 |
+| mini_text | 36_black_scholes_b | PASS | 3/40 | exit | 0 |
+| OpenCode 2.3.2 | 36_black_scholes_b | PASS | 3/40 | exit | 0 |
+| omp 19.7.1 | 36_black_scholes_a | PASS | 4/40 | exit | 8, all refused |
+
+omp 19.7.1 made 8 startup attempts with every documented switch off:
+`registry.npmjs.org`, `catalog.stencil.so` (a hard-coded model-catalog URL
+with no setting) and six built-in providers' discovery hosts. The seal and
+the canary refused all 8 and the run went on. This matches the frontends
+spike's count on omp 19.7.0 (section 4.2). DNS lookups are not visible to
+the check (macOS resolves outside the seal). On Linux there is no seal, so
+omp may run there only on a host with no network.
+
+**Tests.** `tests/test_xharness.py`: **16 passed, 4 skipped** without the
+harnesses installed (the 4 skipped are the end-to-end tests); **20 passed, 0
+failed** with all four installed (`01_create_file` end to end through every
+adapter). `ruff --select E9,F` clean.
+
+**Unfinished.**
+
+- `install.py` was not written; install is by hand (`evals/xharness/README.md`,
+  Install).
+- `to_results.py` and the integrity-scan bridge were not written. `drive.py`
+  already writes a run_eval-shaped results JSON; the integrity-scan bridge is
+  still owed.
+- The per-harness end-to-end tests cover a clean pass only. The turn limit,
+  the wall kill and the leftover-process sweep are tested at the relay level,
+  not through each real harness.
+- The mini "+ours" variants (the task prefixed with the runner's platform and
+  budget lines and packs) were not built, so the planned arms are "bare".
+- Compaction and sub-agent turns count as relay turns. That is stricter than
+  our runner, and the rows must say so.
 
 Comparability rule: these rows are listed, never ranked, as the Claude Opus
 5.5 reference row is.
@@ -529,9 +563,9 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
 | 2 | Gate 0: `probe_knobs.py --pad-chars 400000` on each engine, then one `passthrough` unit | DS-1214, Mia recipe v1.4.2 (e3eaf5b), Spark pair; llama.cpp v1.1.1 on the 5090 | the probe verdict; passthrough equals the control | decides whether the DeepSeek-V4.1 engine honours `thinking_budget` | <1 |
 | 3 | `T2 + sched:answer_room` (#461) | DS-1214, v1.4.2, Spark pair, `--jobs 4` | the v1.4.x T2 control; DS1214-T2-H11-CACHE (62/71) | empty capped replies (123 of 1,145, 45% of agent time) fall toward 0; passes +0 to +4, inside the 4-unit spread unless it reaches +5 | ~6 |
 | 4 | `T2 + sched:sandwich` (#461) | same | answer_room | within ±2 of answer_room | ~6 |
-| 5 | `XH_MINI_TOOL_OURS`, `XH_MINI_TEXT_OURS` (optional `XH_MINI_TEXT_BARE`) (foreign-harness spike) | Qwen4, RTX 5090, T2's turns and wall, cap 8,192, thinking on | Q4-T2-H11 (54); the looseness queue's `Q4_T2` control | tool mode 3–10 units below T2 (mini lacks the turns notice, repeat guard, plan re-show, tail recovery, nudge and edit diagnostics); text vs tool within spread | 8–12 |
-| 6 | `XH_OPENCODE` | DS-1214 on the Spark pair at T2's budget; Qwen4 on the 5090 | DS1214-T2-H11-CACHE (62); Q4-T2-H11 (54) | DeepSeek 5–12 below T2 (no capped-think handling); Qwen4 near the mini reading | ~6 Spark + ~4 5090 |
-| 7 | omp, air-gapped, through the relay | DS-1214 on the Spark pair; then Qwen4 on the 5090 | DS1214-T2-H11-CACHE (62); Q4-T2-H11 (54) | unknown: the heavier prompt and tool set against the DSML healer and output fitting; report turns, prompt tokens, and whether the healer and compaction fire | ~6 Spark + ~4 5090 |
+| 5 | `XH_MINI_TOOL`, `XH_MINI_TEXT` (#467; "bare": the "+ours" variants are not built) | Qwen4, RTX 5090, one stream, T2's budget (cap 8,192, thinking on, T2 turns and wall ×2, `--no-cache`) | Q4-T2-H11 (54/71); text mode also against `XH_MINI_TOOL` | tool mode about 3–10 units under 54 (mini lacks the turns notice, repeat guard, plan re-show, capped-think recovery, act nudge and edit diagnostics); within about 4 of 54 would mean the runner's assists are not what holds Qwen4's score; text vs tool within spread | ~4 each |
+| 6 | `XH_OPENCODE_DS1214`, `XH_OPENCODE_Q4` (#467) | OpenCode 2.3.2; DS-1214 on TensorFold, Spark pair; Qwen4 on the 5090; T2's budget | DS1214-T2-H11-CACHE (62/71); Q4-T2-H11 (54/71) | DeepSeek's binding limit is the capped think, which OpenCode does not handle (part 2 estimated 5–12 below T2); Qwen4 near the mini reading; the rows tell users which OpenCode settings come close to T2 | one Spark-pair slot (~6, part-2 estimate) + ~4 |
+| 7 | `XH_OMP_Q4` (#467), air-gapped (macOS seal; on Linux only on a host with no network) | omp 19.7.1; Qwen4 on the 5090; T2's budget | Q4-T2-H11 (54/71) | unknown: the heavier prompt and 31 tools against the DSML healer and output fitting; report turns, prompt tokens, canary hits; reference row only. A DS-1214 omp arm is not defined in `arms.json` | ~4 |
 | 8 | `Q4_T2 + sched:answer_room` (#461) | Qwen4, llama.cpp v1.1.1, RTX 5090 | the `Q4_T2` rerun control; `Q4J_rb` | level (±2): Qwen4's fails end on turns (14 of 17) and only 9.8% of those turns are empty capped replies; tests that the budget costs nothing | ~4 |
 | 9 | Frontend token count (#464; not an eval arm, no board row) | DS-1017 on the Sparks and Qwen4 on the 5090, one client | OpenCode in the same run | prompt tokens per turn track the tool-schema count (Goose 36, Qwen Code 28); spill lowers prompt tokens on log-heavy turns; no score claim | a few |
 | 10 | Next era: textcall parity rows (#463 b) | DS-1214 on v1.4.2 at T2; Qwen4-Strata at T2 | the v1.4.x T2 control; Q4ST-T2-H11 | cut-call messages sent where the engine hid the call (about 11 and 44 per arm); passes inside the spread | ~6 Spark + ~6 5090 |
@@ -547,9 +581,11 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
 2. **Run Gate 0** on both engines, and if DS-1214's engine honours the budget,
    queue `T2 + sched:answer_room` on recipe v1.4.2? The row records the proxy
    as a harness change.
-3. **Foreign-harness reference rows:** mini-swe-agent (5090), OpenCode (both
-   platforms), and an air-gapped omp row. Queue them after the looseness arms,
-   once the foreign-harness PR is reviewed?
+3. **Foreign-harness reference rows (#467):** when to queue the five arms of
+   `evals/xharness/arms.json` (four Qwen4 arms at about 4 h each on the 5090,
+   one DS-1214 OpenCode arm on the Spark pair)? And should relay-counted
+   compaction and sub-agent turns stand? They make these rows stricter than
+   the runner.
 4. **Next era:** take the textcall recovery (#463 b) into the next era roll as
    a correctness fix with a parity row, and the stall detector (#463 a) as a
    tier-2/3 arm after the rig replay?
@@ -574,8 +610,15 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
   (`--airgap`). Both also apply to shell commands the agent runs; both are
   documented and can be turned off.
 - **omp churn.** Releases every 1 to 2 days; the frontend pins and the findings
-  are specific to 19.7.0 (binary) and v19.7.1 (source). Its headless MCP
+  are specific to 19.7.0 (frontends spike), 19.7.1 (foreign-harness spike) and
+  the v19.7.1 source. Its headless MCP
   failure is not root-caused.
+- **Foreign-harness containment (#467).** The canary cannot see DNS lookups
+  (macOS resolves outside the seal) or a client that ignores proxy variables;
+  the seal still blocks the connection itself. On Linux there is no seal, so
+  omp runs there only on a host with no network. The integrity-scan bridge for
+  relay transcripts is still owed, and the turn limit, wall kill and leftover
+  sweep are tested at the relay level only, not through each real harness.
 - **Foreign rows change about ten variables at once** (prompt, tools, loop,
   compaction, edit format). They are reference rows, never arms, and must not
   be read as a ranking of harnesses.
@@ -625,7 +668,10 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
   `docs/reports/NEXT_ERA_HELPERS-2026-12-17.md`.
 - #464 `spike/frontends`: `scripts/frontends/`, `agents/mcp_server.py` (spill),
   `tests/test_frontends.py`, `tests/test_mcp_spill.py`, `docs/FRONTENDS.md`.
-- Foreign-harness spike: pending.
+- #467 `spike/foreign-harness`: `evals/xharness/` (`relay.py`, `drive.py`,
+  `seal.py`, `canary.py`, `adapters/` for mini, OpenCode and omp, `arms.json`,
+  `pins.json`, `README.md`), `tests/fakes/scripted_engine.py`,
+  `tests/test_xharness.py`.
 
 **Repo documents.**
 
