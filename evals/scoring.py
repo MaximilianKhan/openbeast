@@ -804,8 +804,8 @@ def score_run(results: dict) -> dict:
         "tokens_total": tokens_total,
         # EFF column: pooled tok/s (est.) over all units, tokens_total /
         # elapsed_total_seconds, v4 entries only. The v4 board keeps no per-unit
-        # rows, so it has no per-question distribution (SD N/A); v5's mean ± SD
-        # per solved question is evals/v5_board.py's efficiency_stats; v3.5 and
+        # rows, so it has no per-question distribution (SD N/A); v5's generated
+        # tok/s per solved question, median (IQR), is evals/v5_board.py's efficiency_stats; v3.5 and
         # older rows are skipped (—).
         "efficiency_tps_pooled": (round(tokens_total / elapsed_total, 1)
                                   if elapsed_total and sv == POOLED_EFFICIENCY_SUITE else None),
@@ -939,7 +939,7 @@ def efficiency_tps_pooled(e: dict) -> float | None:
     over all units, pass or fail. Computed from the stored fields, so entries
     scored before the key existed get it too. One run-level number with no
     per-question spread (SD N/A: the v4 per-unit rows are not kept); it is not
-    v5's per-solved-question mean ± SD (evals/v5_board.py efficiency_stats).
+    v5's generated tok/s per solved question, median (IQR) (evals/v5_board.py efficiency_stats).
     v4 entries only: v3.5 and older rows (and v5, which has the per-question
     distribution) return None, shown as —."""
     if str(e.get("suite_version")) != POOLED_EFFICIENCY_SUITE:

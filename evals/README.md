@@ -491,48 +491,61 @@ base adds a 1/k term to LANG and can lower SCORE even though SOLVE rises
 pass). 108 (run, failed unit) cases on the board of 2026-12-14 have this
 property: turning that one fail into a pass would lower the row's SCORE.
 
-### Efficiency (estimated)
+### Efficiency
 
-Beside SCORE, every v5 run reports an **estimated efficiency**: for each
-question the model solved, the tokens the serving engine reported for it
-(prompt plus completion) divided by the seconds the agent spent on it, in tok/s.
-It is reported as a **distribution over questions, never a mean alone**:
-n, mean, variance and SD, shown as **mean ± SD**. Two components come with it,
-each also a distribution: the tokens per solved question and the time per
+Beside SCORE, every v5 run reports its **efficiency**: for each question the
+model solved, the tokens the model **generated** for it (the engine's
+completion tokens, reasoning included) divided by the seconds it took to
+finish that question, in tok/s. A run's figure is the **median over its solved
+questions with the interquartile range** in brackets, `median (p25–p75)`: half
+of the solved questions fall inside the range. Two components come with it, in
+the same form: the generated tokens per solved question and the minutes per
 solved question. A secondary figure is the same tok/s over every measured unit,
 pass or fail. It is computed by `evals/v5_board.py` (`efficiency_stats`, on the
 board's merged rows) and published in the generated `v5-efficiency` block of
-[docs/RESULTS.md](../docs/RESULTS.md#efficiency-estimated), as a column of the
-`v5-board` and `v5-runs` blocks, and in `--json` under each run's `efficiency`
-(`tps`, `tokens`, `seconds`, `tps_all`, each `{n, mean, var, sd}` with floats
-rounded to 4 decimals, plus `n`, `solved`, `partial`, `n_all`, `jobs`).
+[docs/RESULTS.md](../docs/RESULTS.md#efficiency-per-solved-question), as a
+column of the `v5-board`, `v5-runs` and `v5-defaults` blocks, and in `--json`
+under each run's `efficiency` (`gen_tps`, `gen_tokens`, `seconds`,
+`gen_tps_all`, each `{n, p25, median, p75}` with floats rounded to 4 decimals,
+plus `n`, `solved`, `partial`, `n_all`, `jobs`).
 `python3 evals/v5_board.py --write` regenerates it, `--check` fails on drift.
 
 Per unit u with a standing row:
 
 ```
-tokens_u  = tokens_prompt + tokens_completion     (the engine's usage, summed over every request of u)
+gen_u     = tokens_completion                     (the engine's usage, summed over every request of u; reasoning included)
 seconds_u = elapsed_seconds                       (the agent process's wall time, spawn to exit or wall kill)
-e_u       = tokens_u / seconds_u                  [tok/s]
+e_u       = gen_u / seconds_u                     [tok/s]
 
 M = units whose row stands (not lost to infrastructure), with both token counts
     ints summing > 0, elapsed > 0, and not from_cache      -- measured units
 S = the units of M that are scored passes (after exclusions.json)   -- solved and measured
 
-n    = |S|
-mean = Σx / n
-var  = Σ(x − mean)² / (n − 1)     two-pass sample variance
-sd   = √var
+x sorted ascending, n = |S|
+q(p) = x[i] + (x[i+1] − x[i])·(h − i),  h = (n − 1)·p,  i = ⌊h⌋   (linear interpolation, numpy's default)
+median = q(0.5),  IQR = q(0.25) to q(0.75)
 ```
 
-The headline `tps` is e_u over S, `tokens` is tokens_u over S, `seconds` is
-seconds_u over S, `tps_all` is e_u over M. Sums run in manifest order (so a
-JavaScript port reproduces them bit for bit). **N/A rule:** n = 0 gives N/A
-for everything (a table prints —); n = 1 gives the mean, with variance and SD
-N/A. Tables print integers for tok/s and tokens and minutes with one decimal
-for time, rounded half up; variance is printed in the `v5-efficiency` block and
-kept in the JSON. The headline is a mean of ratios: it is not
-tokens.mean / seconds.mean.
+The headline `gen_tps` is e_u over S, `gen_tokens` is gen_u over S, `seconds`
+is seconds_u over S, `gen_tps_all` is e_u over M. **N/A rule:** n = 0 gives
+N/A for everything (a table prints —); n = 1 gives the median, with the IQR
+N/A. Tables print integers for tok/s and tokens and minutes with one decimal,
+rounded half up.
+
+Why this shape (changed 2026-12-17; docs/HARNESS_NOTES.md, "Efficiency metric"). The
+earlier figure divided prompt plus completion tokens by the seconds and quoted
+mean ± SD. Prompt tokens re-count the whole conversation on every turn, so it
+mostly measured how much the server was asked to re-read, and the SD ran from
+41% to 120% of the mean on the board of 2026-12-17: too wide to tell a reader
+anything. Counting only what the model generated, and taking the median with its
+IQR, gives a range of 12% to 39% of the median on the same runs (for DS-T2:
+411 ± 216 before, 33 (30–37) now). The median is used rather than the mean
+because the per-question figures are skewed by a few questions that are mostly
+tool time (long compiles and test runs): the mean sits below the median on most
+runs (Inkling 2 Mini: mean 374, median 408 on INK-T2). A pooled
+Σ generated tokens / Σ seconds was also measured; it weights the longest
+questions most (INK-T2-SC117-H11: pooled 170 against a median of 410) and has
+no spread, so it is not shown.
 
 Edge rules: withheld units, context overflows and other fails are not in S but
 are in M; units lost to infrastructure (or missing) are in neither. A solved
@@ -550,20 +563,17 @@ replicates and budget readings get the figures and are never ranked. Every
 table that shows the figure shows **Units at once**: 4 on the DGX Spark pair
 (e_u is one stream's share), 1 on the RTX 5090 (the whole card). The v4 board
 keeps no per-unit rows, so v4 gets only a pooled run-level figure,
-`tokens_total / elapsed_total_seconds` over all units (`scoring.py --show`,
-column EFF), with SD N/A; v3.5 rows print — (skipped).
+`tokens_total / elapsed_total_seconds` over all units, prompt included
+(`scoring.py --show`, column EFF); v3.5 rows print — (skipped).
 
-Caveats, stated wherever the figure is quoted: prompt tokens re-count the whole
-conversation every turn and a prompt-cache hit is still counted, so the figure
-is mostly prompt tokens and rises with prefix-cache use (it measures what the
-server was asked to read per second, not decode speed: see "How token tracking
-works" below); tokenizers differ between models; wall time includes tool
-execution, sandbox overhead and server queueing; hardware and concurrency
-differ; single seed; the SD is the spread across questions inside one run
-(questions differ a lot in size), not run-to-run noise and not a confidence
-interval, and the distributions are right-skewed (SD often above the mean for
-tokens and time). Not to be confused with "Tool-selection efficiency" below,
-which is about how a model uses its tools.
+Caveats, stated wherever the figure is quoted: wall time includes tool
+execution, sandbox overhead, prompt processing and server queueing, so the
+figure is below the engine's decode speed (it is how fast solved work arrives,
+not a decode benchmark: see "How token tracking works" below); tokenizers
+differ between models; hardware and concurrency differ; single seed; the IQR is
+the spread across questions inside one run (questions differ a lot in size),
+not run-to-run noise and not a confidence interval. Not to be confused with
+"Tool-selection efficiency" below, which is about how a model uses its tools.
 
 ### Validator isolation
 

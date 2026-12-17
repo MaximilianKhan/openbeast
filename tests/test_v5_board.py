@@ -178,24 +178,23 @@ def test_token_stats(tmp_path):
     assert "Completion includes thinking" in text and "re-count" in text
 
 
-# --- efficiency (estimated): distributions over questions, mean ± SD -----------------------
+# --- efficiency: generated tok/s per solved question, median (IQR) -----------------------
 
-def test_distribution_mean_sample_variance_and_sd():
-    d = v5_board.distribution
-    assert d([]) == {"n": 0, "mean": None, "var": None, "sd": None}            # n = 0: N/A
-    assert d([5.0]) == {"n": 1, "mean": 5.0, "var": None, "sd": None}         # n = 1: mean only
-    assert d([1.0, 3.0]) == {"n": 2, "mean": 2.0, "var": 2.0, "sd": 1.4142}   # (1 + 1) / (2 - 1)
-    # the sample variance (n - 1), not the population one: 2,4,4,4,5,5,7,9 -> 32/7
-    x = d([2, 4, 4, 4, 5, 5, 7, 9])
-    assert (x["mean"], x["var"], x["sd"]) == (5.0, round(32 / 7, 4), round((32 / 7) ** 0.5, 4))
-    # two-pass: a large offset loses nothing
-    y = d([1e9 + 1, 1e9 + 3])
-    assert (y["mean"], y["var"]) == (1e9 + 2, 2.0)
-    assert v5_board._pm(d([])) == "—" and v5_board._pm(d([5.0])) == "5 ± N/A"
-    assert v5_board._pm(d([1.0, 3.0]), places=1) == "2.0 ± 1.4" and v5_board._var(d([5.0])) == "N/A"
+def test_quartiles_linear_interpolation():
+    q = v5_board.quartiles
+    assert q([]) == {"n": 0, "p25": None, "median": None, "p75": None}          # n = 0: N/A
+    assert q([5.0]) == {"n": 1, "p25": None, "median": 5.0, "p75": None}       # n = 1: median only
+    assert q([3.0, 1.0]) == {"n": 2, "p25": 1.5, "median": 2.0, "p75": 2.5}    # sorted, then interpolated
+    # numpy's default (type 7): 1..9 -> 3, 5, 7; an even count interpolates the median
+    assert q(list(range(1, 10))) == {"n": 9, "p25": 3.0, "median": 5.0, "p75": 7.0}
+    assert q([1, 2, 3, 4]) == {"n": 4, "p25": 1.75, "median": 2.5, "p75": 3.25}
+    # one outlier moves the median and the IQR not at all (the reason for the shape)
+    assert q([10, 11, 12, 13, 14]) == q([10, 11, 12, 13, 14000])
+    assert v5_board._iqr(q([])) == "—" and v5_board._iqr(q([5.0])) == "5 (IQR N/A)"
+    assert v5_board._iqr(q([1.0, 2.0, 3.0]), places=1) == "2.0 (1.5–2.5)"
     # half up, as the website's Math.round
     assert v5_board._hu(2.5) == "3" and v5_board._hu(3.5) == "4" and v5_board._hu(1234.5) == "1,235"
-    assert v5_board._pm({"n": 2, "mean": 1200.0, "var": 1.0, "sd": 90.0}, 60, 1, " min") == "20.0 ± 1.5 min"
+    assert v5_board._iqr({"n": 3, "p25": 600.0, "median": 1200.0, "p75": 1203.0}, 60, 1, " min") == "20.0 (10.0–20.1) min"
 
 
 EFF_MANIFEST = {f"u{i}": {"base": f"task-{i}", "lang": "python", "difficulty": "medium", "k": 1}
@@ -228,33 +227,27 @@ def test_efficiency_stats_edge_rules(tmp_path):
     e = r["efficiency"]
     assert r["passed"] == 6                                     # u1 u2 u3 u5 u9 u10
     assert (e["n"], e["solved"], e["partial"], e["n_all"], e["jobs"]) == (3, 6, 1, 6, 4)
-    assert e["tps"] == {"n": 3, "mean": round(430 / 3, 4), "var": round(((100 - 430 / 3) ** 2 + (300 - 430 / 3) ** 2
-                                                                         + (30 - 430 / 3) ** 2) / 2, 4),
-                        "sd": e["tps"]["sd"]}
-    assert abs(e["tps"]["sd"] - (e["tps"]["var"]) ** 0.5) < 1e-3 and round(e["tps"]["sd"], 1) == 140.1
-    assert e["tokens"]["mean"] == round((1000 + 3000 + 600) / 3, 4)
-    assert e["seconds"] == {"n": 3, "mean": round(40 / 3, 4), "var": round(((10 - 40 / 3) ** 2 * 2
-                                                                            + (20 - 40 / 3) ** 2) / 2, 4),
-                            "sd": e["seconds"]["sd"]}
-    # M: u1 u2 u3 u4 (100 tok/s) u6 (10000) u7 (100), in manifest order
-    all_ = [100.0, 300.0, 30.0, 100.0, 10000.0, 100.0]
-    assert e["tps_all"]["n"] == 6 and e["tps_all"]["mean"] == round(sum(all_) / 6, 4)
-    # the headline is a mean of ratios, not tokens.mean / seconds.mean
-    assert e["tps"]["mean"] != round(e["tokens"]["mean"] / e["seconds"]["mean"], 4)
+    # generated tokens / seconds per solved question: u1 10, u2 30, u3 5 (the prompt never counts)
+    assert e["gen_tps"] == {"n": 3, "p25": 7.5, "median": 10.0, "p75": 20.0}
+    assert e["gen_tokens"] == {"n": 3, "p25": 100.0, "median": 100.0, "p75": 200.0}
+    assert e["seconds"] == {"n": 3, "p25": 10.0, "median": 10.0, "p75": 15.0}
+    # M: u1 10, u2 30, u3 5, u4 0 (a fail that generated nothing), u6 5000, u7 0
+    assert e["gen_tps_all"] == {"n": 6, "p25": 1.25, "median": 7.5, "p75": 25.0}
     # † coverage: 3 of 6 solved units measured
     b = {"runs": [{**r, "display": "M", "weights_id": "w", "campaign_arm": None}]}
     text = v5_board.render_efficiency(b)
-    assert "| M | E | 4 | 6 | 3/6† | 143 ± 140 | 19,633 |" in text
+    assert "| M | E | 4 | 6 | 3/6† | 10 (8–20) | 100 (100–200) | 0.2 (0.2–0.3) | 1 | 8 (1–25) (6) |" in text
     assert "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage." in text
-    assert "Σ(x − mean)² / (n − 1)" in text and "not a confidence interval" in text
+    assert "interquartile range" in text and "not a confidence interval" in text
+    assert "Σ(x − mean)²" not in text and "± " not in text.split("How to read it")[0]
     # ‡: a wall-killed pass is inside n, so the figure is a lower bound (rule 6). The board and
     # run tables mark the cell and say so; the efficiency block has its own count column.
-    assert v5_board._eff_cell(b["runs"][0]) == "143 ± 140†‡"
+    assert v5_board._eff_cell(b["runs"][0]) == "10 (8–20)†‡"
     note = ("‡ M, E: 1 of the 3 measured solved units was a wall-killed pass, counted to the last "
             "reply over the full wall time, so its tok/s is a lower bound.")
     assert v5_board._eff_notes(b["runs"]) == [
         "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage.", note]
-    assert note not in text and "| 3/6† | 143 ± 140 |" in text
+    assert note not in text and "| 3/6† | 10 (8–20) |" in text
 
 
 def test_efficiency_n_below_two_and_repair_rows(tmp_path):
@@ -273,12 +266,12 @@ def test_efficiency_n_below_two_and_repair_rows(tmp_path):
     ], ts="2026-11-16T12:00:00"))
     e = v5_board.score_run({"id": "x", "model": "m", "config": "c", "files": [main, rep]},
                            MANIFEST, base_dir=d)["efficiency"]
-    assert e["tps"] == {"n": 1, "mean": 100.0, "var": None, "sd": None}
-    assert e["n_all"] == 3 and e["tps_all"]["mean"] == 100.0       # 100, 100 (r1 row), 100
-    assert v5_board._pm(e["tps"]) == "100 ± N/A"
+    assert e["gen_tps"] == {"n": 1, "p25": None, "median": round(200 / 12, 4), "p75": None}
+    assert e["n_all"] == 3 and e["gen_tps_all"]["median"] == round(200 / 12, 4)   # 0 (r1 row), 16.7, 50
+    assert v5_board._iqr(e["gen_tps"]) == "17 (IQR N/A)"
     none = write(d, "none.json", results([row(u, False, tokens_prompt=10) for u in MANIFEST]))
     z = v5_board.score_run({"id": "z", "model": "m", "config": "c", "files": [none]}, MANIFEST, base_dir=d)
-    assert z["efficiency"]["tps"]["mean"] is None and z["efficiency"]["tps_all"]["n"] == 3
+    assert z["efficiency"]["gen_tps"]["median"] is None and z["efficiency"]["gen_tps_all"]["n"] == 3
     assert v5_board._eff_cell(z) == "—"
 
 
@@ -286,15 +279,15 @@ def test_efficiency_of_a_reference_ledger_and_in_the_tables(tmp_path):
     b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
     ref = {r["id"]: r for r in b["runs"]}["REF"]["efficiency"]
     # no token usage: tok/s and tokens N/A; time per solved question over its passes
-    assert ref["tps"]["mean"] is None and ref["tokens"]["mean"] is None and ref["jobs"] is None
-    assert ref["seconds"] == {"n": 3, "mean": 30.0, "var": 0.0, "sd": 0.0}
+    assert ref["gen_tps"]["median"] is None and ref["gen_tokens"]["median"] is None and ref["jobs"] is None
+    assert ref["seconds"] == {"n": 3, "p25": 30.0, "median": 30.0, "p75": 30.0}
     eff = v5_board.render_efficiency(b)
     assert "| Ref Model | REF | 1 (sequential, Claude Code scaffold) | 3 | 0/3 | N/A: no token usage recorded |" in eff
     for text in (v5_board.render_board(b), v5_board.render_runs(b)):
         lines = [ln for ln in text.splitlines() if ln.startswith("| ")]
-        assert "| Mean / unit | Efficiency, tok/s (est.) | Units at once | Date |" in lines[0]
+        assert "| Mean / unit | Efficiency, tok/s: median (IQR) | Units at once | Date |" in lines[0]
         assert len({ln.count("|") for ln in lines}) == 1
-        assert "mean ± SD over the solved questions" in text
+        assert "the median over the solved questions" in text and "tokens the model generated" in text
     # the fixture's rows carry no tokens_prompt (usage not recorded) and no jobs: N/A, not 0
     assert "| 1.0 min | — | — | 2026-11-17 |" in v5_board.render_board(b)
     assert "| 0.5 min | — | — |" in v5_board.render_board(b)              # the reference row
@@ -305,32 +298,32 @@ def test_committed_board_efficiency():
     (independently recomputed in the 2026-12-16 spec)."""
     runs = {r["id"]: r for r in v5_board.build()["runs"]}
     t2 = runs["DS-T2"]["efficiency"]
-    assert t2["tps"] == {"n": 65, "mean": 410.7151, "var": 46662.3758, "sd": 216.0148}
+    assert t2["gen_tps"] == {"n": 65, "p25": 29.9061, "median": 32.577, "p75": 36.7201}
     assert (t2["solved"], t2["partial"], t2["n_all"], t2["jobs"]) == (65, 7, 71, 4)
-    d14 = runs["DS1214-T2-H11"]["efficiency"]["tps"]
-    assert (d14["n"], d14["mean"], d14["sd"]) == (62, 298.616, 163.1951)
+    d14 = runs["DS1214-T2-H11"]["efficiency"]["gen_tps"]
+    assert (d14["n"], d14["median"], d14["p25"], d14["p75"]) == (62, 23.5604, 21.3864, 25.2602)
     # † coverage: solved units that recorded no usage
     assert {k: (runs[k]["efficiency"]["n"], runs[k]["efficiency"]["solved"])
             for k in ("GLM-L0", "GLM-B", "GLM-C", "DS-T")} == {
         "GLM-L0": (25, 26), "GLM-B": (35, 36), "GLM-C": (47, 51), "DS-T": (55, 61)}
     ref = runs["OPUS-REF"]["efficiency"]
-    assert ref["tps"]["n"] == 0 and v5_board._pm(ref["seconds"], places=1) == "220.2 ± 258.8"
+    assert ref["gen_tps"]["n"] == 0 and v5_board._iqr(ref["seconds"], 60, 1) == "2.8 (0.7–4.6)"
     assert {r["efficiency"]["jobs"] for r in runs.values() if not r["reference"]} == {1, 4}
     # ‡ on the rows with wall-killed passes inside n (rule 6), none on rows without
     assert {k: v5_board._eff_cell(runs[k]) for k in ("DS-T2-FA-H11", "DS1214-T2-H11", "DS-T", "DS-T2-H11-X2")} == {
-        "DS-T2-FA-H11": "370 ± 177‡", "DS1214-T2-H11": "299 ± 163‡", "DS-T": "398 ± 237†",
-        "DS-T2-H11-X2": "474 ± 294"}
+        "DS-T2-FA-H11": "30 (28–33)‡", "DS1214-T2-H11": "24 (21–25)‡", "DS-T": "34 (32–37)†",
+        "DS-T2-H11-X2": "30 (28–33)"}
     assert (runs["DS-T2-FA-H11"]["efficiency"]["partial"], runs["DS1214-T2-H11"]["efficiency"]["partial"]) == (6, 5)
     b = v5_board.build()
     board_md = v5_board.render_board(b)
-    assert "| 370 ± 177‡ |" in board_md and "‡ wall-killed passes are inside n" in board_md
+    assert "| 30 (28–33)‡ |" in board_md and "‡ wall-killed passes are inside n" in board_md
     assert ("DS-T2-FA-H11: 6 of the 64 measured solved units were wall-killed passes, counted to the last "
             "reply over the full wall time, so their tok/s is a lower bound.") in board_md
     # the shipped defaults carry the same figure, marks and note as the board
     defaults = v5_board.render_defaults(b)
     head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
-    assert "| SCORE | Efficiency, tok/s (est.) | Units at once | Agent setup |" in head
-    assert "| `DS-T2` | 65/71 | 94.9 | 411 ± 216‡ | 4 |" in defaults
+    assert "| SCORE | Efficiency, tok/s: median (IQR) | Units at once | Agent setup |" in head
+    assert "| `DS-T2` | 65/71 | 94.9 | 33 (30–37)‡ | 4 |" in defaults
     assert "DS-T2: 7 of the 65 measured solved units were wall-killed passes" in defaults
 
 
@@ -596,7 +589,7 @@ def test_committed_board_numbers():
     assert cw14["budget_of"] == "DS1214-T2-H11-CACHE" and cw14["campaign_arm"] == "v5-thinking-first T2_w8"
     assert cw14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and "DS1214-T2-H11-CACHE-W8" not in best_ids
     assert "67f7fe4" in cw14["host"] and "session caching on" in cw14["host"]
-    assert (cw14["efficiency"]["tps"]["n"], round(cw14["efficiency"]["tps"]["mean"], 1), round(cw14["efficiency"]["tps"]["sd"], 1)) == (63, 399.9, 232.6)
+    assert v5_board._eff_cell(cw14) == "30 (28–31)" and cw14["efficiency"]["gen_tps"]["n"] == 63
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, cw14["files"][0])).read()
     assert "DS1214-T2-H11-CACHE-W8" in w14["note"]
     # DS1214D-T2-H11-CACHE-V141 (2026-12-16): DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), its own
@@ -610,7 +603,7 @@ def test_committed_board_numbers():
     assert dd["display"] == "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)" and dd["weights"]["abliterated"] is True
     assert not dd.get("replicate_of") and not dd.get("budget_of") and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
     assert "3f1096c" in dd["host"] and "session caching on" in dd["host"] and "0086" in runs["DS1214D-T2-H11-CACHE-V141"]["note"]
-    assert (dd["efficiency"]["tps"]["n"], round(dd["efficiency"]["tps"]["mean"], 1), round(dd["efficiency"]["tps"]["sd"], 1)) == (65, 392.9, 187.0)
+    assert v5_board._eff_cell(dd) == "29 (27–31)‡" and dd["efficiency"]["gen_tps"]["n"] == 65
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dd["files"][0])).read()
     s1 = runs["DS-T2-H11-S1"]
     assert (s1["passed_raw"], round(s1["score"], 1), s1["lost"], s1["excluded"], s1["overflow"]) == (63, 88.5, {}, {}, {})
@@ -700,7 +693,7 @@ def test_committed_board_numbers():
     assert sorted(nn["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_c"] and nn["campaign_arm"] == "v5-thinking-first Q4_T2_nn"
     assert c32["budget_of"] == "Q4-T2-H11" and not c32.get("replicate_of") and "Q4-T2-C32-H11" not in [r["id"] for r in b["best"]]
     assert not nn.get("replicate_of") and not nn.get("budget_of") and nn["score"] < runs["Q4-T2-H11"]["score"]
-    assert (c32["efficiency"]["tps"]["n"], round(c32["efficiency"]["tps"]["mean"], 1), round(c32["efficiency"]["tps"]["sd"], 1)) == (52, 4510.1, 4961.0)
+    assert v5_board._eff_cell(c32) == "237 (192–251)‡" and c32["efficiency"]["gen_tps"]["n"] == 52
     assert all("-ub 64" in r["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, r["files"][0])).read() for r in (ub, c32, nn))
     # Q4Q5-T2-X2 (2026-12-09): the same doubling on the Q5 build, a budget reading of Q4Q5-T2-H11: the
     # same raw count (55; 4 lost, 4 gained), and 0 of the base run's 8 turn-limit fails converted.
@@ -1102,8 +1095,8 @@ def test_shipped_defaults_are_validated_and_rendered(tmp_path):
     assert "| 1x GPU | **Model M** |" in md and "`M-weak`" in md and "`AGENT_PROFILE=x-best`" in md
     assert "2026-11-01 to 2026-11-24, now the fallback" in md and "[record](docs/RESULTS.md#1)" in md
     lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
-    assert len({ln.count("|") for ln in lines}) == 1 and "Efficiency, tok/s (est.)" in lines[0]
-    assert "mean ± SD over the solved questions" in md
+    assert len({ln.count("|") for ln in lines}) == 1 and "Efficiency, tok/s: median (IQR)" in lines[0]
+    assert "the median over the solved questions" in md
     # the default is the rank's business only by coincidence: a weaker row may be the default
     assert {r["model"]: r["id"] for r in b["best"]}["Model M"] == "M-strong"
     for change, why in (({"run": "nope"}, "is not a board run"), ({"run": "M-weak-s1"}, "is a seed replicate"),

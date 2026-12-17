@@ -1167,24 +1167,25 @@ the per-pass figure next to the pass count: an arm that ties on passes and
 spends fewer tokens per pass is the cheaper one.
 
 **Efficiency comes with every row too.** The board also computes each run's
-**estimated efficiency** (`evals/v5_board.py`, `efficiency_stats`): for each
-solved question, its tokens (prompt plus completion) divided by the agent's
-seconds on it, as a distribution over the solved questions: n, mean, sample
-variance (n − 1) and SD, with the tokens and the time per solved question
-beside it, also as distributions. It is the `Efficiency, tok/s (est.)` column of
-the board, runs and defaults blocks, the generated "Efficiency (estimated)" block of
-[RESULTS.md](RESULTS.md#efficiency-estimated) (with the variances) and
+**efficiency** (`evals/v5_board.py`, `efficiency_stats`): for each solved
+question, the tokens the model generated for it (completion, reasoning
+included) divided by the seconds it took to finish that question, summarised as
+the **median** over the solved questions with its **interquartile range**
+(p25–p75), with the generated tokens and the minutes per solved question beside
+it, also as median (IQR). It is the `Efficiency, tok/s: median (IQR)` column of
+the board, runs and defaults blocks, the generated "Efficiency per solved
+question" block of [RESULTS.md](RESULTS.md#efficiency-per-solved-question) and
 `--json`'s `efficiency`; `--add` and `--write` regenerate it. A final report
-quotes it as **mean ± SD** with n and the units at once (4 on the Spark pair,
-1 on the RTX 5090), never as a mean alone, and with its caveats (prompt tokens
-re-count the context, cache hits count, wall time includes tools, single seed)
+quotes it as **median (p25–p75)** with n and the units at once (4 on the Spark
+pair, 1 on the RTX 5090), and with its caveats (wall time includes tools and
+prompt processing, so it is not decode speed; tokenizers differ; single seed)
 and its marks: † when solved units recorded no usage (the figure is over
 n/solved), ‡ when wall-killed passes are inside n (their tokens stop at the last
-reply, so the figure is a lower bound).
-The SD is the spread across questions inside one run, not a confidence
-interval: overlapping mean ± SD bands between two arms are the normal case and
-are not a difference between them. `evals/v5_report.py` prints the per-arm
-table, with the same marks, the wall-killed count and their footnotes.
+reply, so the figure is a lower bound). The IQR is the spread across questions
+inside one run, not a confidence interval: overlapping ranges between two arms
+are the normal case and are not a difference between them. `evals/v5_report.py`
+prints the per-arm table, with the same marks, the wall-killed count and their
+footnotes.
 
 ## 8. Worked example: GLM-5.3-Flash, 2026-11-16
 
