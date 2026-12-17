@@ -245,6 +245,16 @@
       "unit": "124_rkf45",
       "run": "Q4-T2-H11-UB64",
       "reason": "contaminated: the integrity scan flagged a read of the sealed tree from the agent's shell (a find over / piped into grep -l for a Butcher-tableau coefficient printed the paths of three files in the run's own evals/refs/124_rkf45/, so grep read them; the guard refused the next two commands, which named the path, and the unit printed no reference content: the shell guard checks the paths a command names, not the files a search opens, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail, so no score effect"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-C16-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, it27-30; at it30 pip downloaded numpy from the public index and the install failed, and at it31 a pip install into a venv succeeded and that numpy was the model's reference from it32: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts, the it31 install found by the skeptic pass); a fail, so no score effect"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4-T2-C16-H11",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (curl of a public encyclopedia page on Runge-Kutta methods at it13, which downloaded the page; the model took the Fehlberg coefficients from it at it14-16 after the eval guard had refused its fetch and web_search calls at it4; a pip download at it13 did not run: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
@@ -436,6 +446,11 @@
     {
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-C32-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose output matched the sample and the model's own reference; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-C16-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose output matched the sample and the model's own reference; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
     }
   ]
