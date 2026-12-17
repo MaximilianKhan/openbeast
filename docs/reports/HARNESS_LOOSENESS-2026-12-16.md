@@ -42,6 +42,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/70 | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
 | T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
 | T2, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's recipe v1.4.1 (DS1214D-T2-H11-CACHE-V141, added 2026-12-16 after this report; another model and recipe revision, not like-for-like) | 65/71 | wall 6 | 136 of 1,033 / 56 | not computed | not computed |
+| T2_w8, the same DERISKED pack on Mia's recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142-W8, added 2026-12-17 after this report; budget reading of the row above, recipe revision changed too) | 67/71 | turns 3, own stop 1 (turn 60 of 60) | 189 of 1,494 / 66 | not computed | 93 nudges sent; not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
 reply. In 7 of the caching-on fails, these replies used 1,646 to 3,306 s of the
