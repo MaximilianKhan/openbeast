@@ -280,3 +280,51 @@ Rust solution (a validator note, verdict not measured). All 162 passes print the
 success line, 0 overturned. Context overflow: none. Two shapes of fail appear only without the
 nudge: two units never wrote their deliverable (`168_linearizability_kv_f`, `192_pike_regex`), after
 long runs of empty capped replies. One run each; not read as an effect of the arm.
+
+## 8. Results: `Q4_T2_c16`, the cap at 16,384 (added 2026-12-17)
+
+The rig ran `Q4_T2_c16` after `Q4_T2_nn` in the same queue, from 2026-12-17
+08:27:40 to 12:53:29 UTC: the same tree, era, image, file (re-hashed,
+sha256 `3f21677a…`) and serve (`-c 262144 -ub 64`) as section 7. The card
+peaked at 29,968 MiB (limit 30,000). The serve log has 0 tool-call parse
+errors, 0 out-of-memory lines and 0 context-size lines. No unit was lost, no
+row has an API error, there were 0 compactions and the overflow audit has 0
+rows. Board row: Q4-T2-C16-H11.
+
+| Row (arm) | Change against the control | Raw | Scored | SCORE | Fails ended by | Replies at the cap, all (empty) | Empty capped replies in fails | Act nudges (next reply made a call) | Turns | Prompt / completion tokens | Agent-hours | Arm wall |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Q4-T2-H11-UB64 (`Q4_T2`, the control) | none | 54/71 | 54 | 76.3 | turns 14, own stop 3 | 176 of 1,926 (171) | 124 in 14 of the 17 fails | 30 of 121 (25%) | 1,926 | 54.9M / 2.67M | 4.0 | 4 h 03 min |
+| Q4-T2-C16-H11 (`Q4_T2_c16`) | cap 8,192 to 16,384 | 55/71 | 54 | 79.7 | turns 13, own stop 3 | 80 of 1,992 (76) | 50 in 13 of the 16 fails | 20 of 47 | 1,992 | 53.6M / 3.08M | 4.4 | 4 h 26 min |
+| Q4-T2-C32-H11 (`Q4_T2_c32`) | cap 8,192 to 32,768 | 54/71 | 52 | 78.6 | turns 15, own stop 2 | 31 of 2,134 (29) | 25 in 10 of the 17 fails | 16 of 23 | 2,134 | 61.7M / 4.63M | 7.1 | 7 h 08 min |
+
+"Turns" in "Fails ended by" counts a task_done on the last turn (4 of the
+13 here). "Scored" leaves out 124_rkf45, a pass whose shell fetched a public
+page with the coefficients it then used, and 122_gemm_blocked_d, a fail
+whose shell installed numpy from the public index
+(`evals/boards/v5/exclusions.json`).
+
+| Pair | Gained | Lost |
+|---|---|---|
+| `Q4_T2_c16` against the control | 6: `124_rkf45`, `126_hmac_scratch`, `158_karatsuba_bytes_b`, `163_bigint_divmod_d`, `168_linearizability_kv_a`, `175_crdt_orset_rga` | 5: `158_karatsuba_bytes_c`, `158_karatsuba_bytes_e`, `163_bigint_divmod_e`, `163_bigint_divmod_f`, `168_linearizability_kv_c` |
+| `Q4_T2_c16` against `Q4_T2_c32` | 5: `158_karatsuba_bytes_a`, `163_bigint_divmod_c`, `167_q15_biquad_f`, `175_crdt_orset_rga`, `183_heston_little_trap` | 4: `158_karatsuba_bytes_c`, `158_karatsuba_bytes_e`, `163_bigint_divmod_f`, `196_polyphase_resampler` |
+
+- **The cap as a dose: 54, 55 and 54 raw at 8,192, 16,384 and 32,768.** A
+  flat line inside the spread of a repeat (the control and Q4-T2-H11, one
+  setup run twice, differ by 10 flips; this arm differs from the control
+  by 11).
+- **At 16,384 the empty capped replies move to the start.** 72 of the 76
+  fall in turns 1 to 20, while the model plans; only one failed unit ended
+  on one. At 8,192 they also came at the end of units. The fails still end
+  on turns (13 of 16).
+- **Its cost is small at this dose:** 1.2 times the completion tokens and
+  1.1 times the agent time of the control, against 1.7 and 1.8 at 32,768.
+- On the board it is a budget reading of Q4-T2-H11 (`budget_of`, as the
+  32,768 arm): listed, never ranked. Its SCORE (79.7) is above Q4-T2-H11's
+  (78.0) at one more raw unit, a gap inside the spread of a repeat.
+
+**Audit** (`evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`,
+an auditor and a separate read-only skeptic, no replay): 15 of 16 fails are
+model fails (TRUE_FAIL), 0 overturned; the 16th is `122_gemm_blocked_d`, the
+Linux `dlsym` stop (a validator note, verdict not measured). The skeptic
+challenged one pass, `124_rkf45` (above), and it is excluded. Context
+overflow: none. `Q4_loose` is running after it.
