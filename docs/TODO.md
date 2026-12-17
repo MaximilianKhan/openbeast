@@ -1956,8 +1956,15 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   when its arguments do not parse. harness11 then sees a capped turn with no call and answers with the capped-think nudge,
   not the cut-call error turn. That happened in about 10% of 1214 units. The options: accept it and label the rows, keep the
   DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. Also: read the
-  windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The images are not built
-  yet. [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
+  windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The DERISKED window ran
+  2026-12-16: `...-a602cf1f5f27` is on both Sparks. Its verdict: +0.80 GiB on spark-1, -0.20 GiB on spark-2; keep the pool.
+  [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
+- [ ] **Mia's 1214 recipe v1.4.2 (`e3eaf5b`) is pinned** (2026-12-16). Text serving is the same as v1.4.1 with
+  `SESSION_MARKS=0`, which is pinned. `0086` is unchanged. The image `...-61b951c4bf15` is not built yet.
+  `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
+  `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check).
+  Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
+  speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
   1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better

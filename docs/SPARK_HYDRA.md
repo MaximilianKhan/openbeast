@@ -175,6 +175,7 @@ DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DER
 | `FLOOR_GIB` / `FLOOR_HARD_GIB` / `SERVE_DIP_GIB` / `MEMGUARD_GIB` | `5` / `3.5` / `2.0` / `2.5` | `3.5` / `2.0` / `2.0` / `2.0` | the head also runs the command center. `FLOOR_HARD_GIB` went from 4 to 3.5 on 2026-12-16: with sessions on, the 786,432 pool did not fit rank 1 at 4 |
 | `SESSION_RAM_MIB` | `128` | `256` | from 2026-12-16, for the same reason |
 | `SPARK_ATTIC` | `0` | `auto` (new in v1.4) | spark-attic is not installed. Pinned off so a later install cannot add mounts or move the KV pool into display memory without notice |
+| `SESSION_MARKS` | `0` | `0` (new in v1.4.2) | one prompt snapshot a prompt, as in v1.4.1: rows stay comparable and the worker's memory margin does not move. Pinned so an upstream flip cannot change it silently |
 | `HOST` / `PORT` / `API_KEY` | `127.0.0.1` / `8000` / `1` | `0.0.0.0` / `8888` / `0` | loopback behind beast-gate, OpenBeast's TensorFold key |
 | `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME`, `MASTER_PORT` | per model | shared defaults | never another deployment's marker or container. `MASTER_PORT` is a port spark-guard already allows |
 
@@ -205,7 +206,17 @@ Offline, carry the image instead: build it on a connected box from the same comm
 - `0079` fixes multi-stream races.
 - `0080` bounds a host-memory leak, which may help spark-2's margin late in an arm.
 
-The bring-up windows are `~/openbeast-runs/ds1214-v141-window.sh` and `~/openbeast-runs/ds1214d-v141-window.sh` on spark-1. Each builds the image, measures MemAvailable after its starts at both revisions, tests 67f7fe4 as the rollback and then switches.
+The bring-up windows are `~/openbeast-runs/ds1214-v141-window.sh` and `~/openbeast-runs/ds1214d-v141-window.sh` on spark-1. Each builds the image, measures MemAvailable after its starts at both revisions, tests 67f7fe4 as the rollback and then switches. The DERISKED one ran on 2026-12-16 (15:43-17:12): it built `...-a602cf1f5f27` on both Sparks. Its `MEMORY VERDICT`: v1.4.1 frees +0.80 GiB on spark-1 and -0.20 GiB on spark-2, against 67f7fe4. The stock 1214 clone never moved to v1.4.1.
+
+**The pin: 3f1096c -> e3eaf5b (v1.4.2, reviewed 2026-12-16).** 6 commits, patches `0088` and `0090`-`0093` (92 patches; there is no `0089`), new image tag `...-61b951c4bf15`. The full review is [reports/MIA_1214_RECIPE_V142-2026-12-16.md](reports/MIA_1214_RECIPE_V142-2026-12-16.md). In short:
+
+- **Adopt.** There is no security objection: no new downloads, network code, mounts or privileges.
+- **Text-only serving behaves as in v1.4.1.** The new work is image prompt caching (`0088`, `0091`, `0092`) and opt-in session marks (`0090`, `SESSION_MARKS`, default 0, pinned 0 by us). `0093` hardens both.
+- **`0086` (the cut-call withholding) is untouched,** so harness11 sees the same replies as on v1.4.1.
+- **The prefill-in-pieces path we use is rewritten.** It reduces to the old calls for text prompts. The windows' `prompt_reuse` check and the tested rollback cover it.
+- **Both ranks need the new image.** The TP session protocol identity goes 5 -> 6. The v1.4.1 on-disk session entries are not reused, because the session identity now binds `images` and `image_bias`.
+
+The bring-up windows are `~/openbeast-runs/ds1214d-v142-window.sh` (DERISKED, rollback `3f1096c`) and `~/openbeast-runs/ds1214-v142-window.sh` (stock, rollback `67f7fe4`) on spark-1. Mac queue m (`~/openbeast-runs/spark-queue-1216m.sh`) runs them in that order before its arms.
 
 **The 1017 repo moved.** `MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks` now redirects to the 1214 repo. The 1017 recipe is branch `1017` and tag `v1017` there, both `c7f2b85`, which is our pin. A `git pull` on `main` in the 1017 clone would replace the 1017 recipe with the 1214 one. Never pull that clone; pin it to `v1017` if it is ever touched.
 
