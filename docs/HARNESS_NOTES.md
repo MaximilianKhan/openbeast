@@ -618,6 +618,38 @@ arm flag in the cache key). The mirror arms for the 5090 double the turns and th
 wall (`*_x2`), with the per-turn cap unchanged. Open: whether a token budget per unit should replace the wall in a later
 suite version.
 
+## Efficiency metric: generated tok/s per solved question, median (IQR) (2026-12-17)
+
+Max's request (2026-12-17): the board's efficiency should be the tokens per
+solved question over the time that question took, aggregated over the
+questions, with a spread a reader can use. Until this date the figure was
+(prompt + completion tokens) / the agent's seconds per solved question, quoted
+as mean ± SD; prompt tokens re-count the conversation every turn, and the SD ran
+from 41% (DS-T2-H11) to 120% (Q4-T2-X2) of the mean over the 62 runs with
+usage. Measured on every run of the board before choosing (a sample here; every
+run's figures are in the `v5-efficiency` block of RESULTS.md):
+
+| Run | Before: total tok/s, mean ± SD | Generated tok/s, median (IQR) | Pooled Σ generated / Σ s | Minutes / solved question, median (IQR) |
+|---|---:|---:|---:|---:|
+| DS-T2 | 411 ± 216 | 33 (30–37) | 31.2 | 8.3 (2.7–22.5) |
+| DS1214D-T2-H11-CACHE-V141 | 393 ± 187 | 29 (27–31) | 30.8 | 3.2 (1.6–17.6) |
+| GLM-T2-H11 | 252 ± 160 | 20 (19–22) | 19.0 | 13.6 (7.0–23.4) |
+| HY4-T2 | 495 ± 403 | 21 (18–23) | 19.1 | 9.5 (2.2–27.5) |
+| Q4-T2-X2 | 5,836 ± 7,015 | 238 (211–261) | 126.4 | 0.7 (0.2–2.5) |
+| INK-T2-SC117-H11 | 5,036 ± 4,145 | 410 (326–447) | 169.7 | 0.6 (0.2–2.4) |
+
+Over all 62 runs the IQR is 12% (DS-U8k) to 39% (Q4Q5S-T2) of the median.
+The median sits above the mean on 44 of the 62 runs: a few questions are mostly
+tool time (long compiles and tests) and pull the mean down. The pooled figure
+weights the longest questions most (INK-T2-SC117-H11: 170 pooled against a
+410 median) and has no spread. Adopted: **generated (completion, reasoning
+included) tok/s per solved question, the median with its interquartile range**,
+with the generated tokens and the minutes per solved question beside it in the
+same form (`evals/v5_board.py` `efficiency_stats`; evals/README.md
+"Efficiency"). The † and ‡ marks and the measured set (n) are unchanged. No
+result file, unit verdict or SCORE changes: a reporting change, not an era
+change.
+
 ## harness11 ablation ledger: what the cut-call rule bought (2026-12-08, running)
 
 The paper's subject is the final harness, so every arm that isolates one
