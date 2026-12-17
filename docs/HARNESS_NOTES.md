@@ -912,6 +912,29 @@ the top tier has its full budget pair on a second pack.
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) has
 its T2 only (above); its queued `T2_w8` on v1.4.1 did not start.
 
+### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
+
+Entered 2026-12-17 from the board. The arms of
+`docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (section 4), run on the rig
+from tree `6c6f095f` (`bb5349b7` + the arms), harness11 (era f6f53e9a), one
+unit at a time, `-ub 64` (the 30,000 MiB line, that report's section 5).
+One variable per arm against a control run in the same queue. Single seed
+each; the unit lists and the counts are in that report's section 7, the
+failure audit in `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Q4_T2 rerun as the queue's control (`-ub 64`, otherwise Q4-T2-H11's setup) | Q4-T2-H11 54/71 raw | Q4-T2-H11-UB64 54/71 raw, 54 scored | 5 lost, 5 gained | **A repeat.** The churn of one setup run twice; `replicate_of: Q4-T2-H11`, listed, never ranked. 176 of 1,926 replies at the cap (171 empty). After an act nudge the next reply made a call 30 times in 121 (25%). |
+| Reply cap 8,192 to 32,768 (`Q4_T2_c32`) | the control 54 raw | Q4-T2-C32-H11 54/71 raw, 52 scored | 6 lost, 6 gained | **No count change.** Replies at the cap 176 to 31, empty capped replies in fails 124 to 25; 15 of 17 fails still end on the turn limit. Cost: 1.7 times the completion tokens, 1.8 times the agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall, both passes. A larger per-turn budget, so `budget_of: Q4-T2-H11` (controller decision 2026-12-17): listed, never ranked, though its SCORE (78.6) is above the base's 78.0. |
+| Act nudge off, no act prompt at all (`Q4_T2_nn`) | the control 54 raw | Q4-T2-NN-H11 54/71 raw, 52 scored | 4 lost, 4 gained | **No count change.** 146 empty capped replies against 171; the repeat guard fired 17 times against 3; 4.5 agent-hours against 4.0. A pure harness switch: competes; SCORE 77.4, below Q4-T2-H11, which stays the ranked row. |
+
+Reading for the hypothesis of the cross-tier ledger below: on this tier-3
+model, T2's cap and nudge did not hold the count down. Its fails end on the
+turn limit (14, 15 and 14 of 17), which neither lever changes, and a
+doubled turn limit (Q4-T2-X2) did not move the count either. OPEN:
+`Q4_T2_c16` (the dose, running) and `Q4_loose` (all three loosened at twice
+the turns and wall, queued).
+
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
 Max (2026-12-16): "please keep building out our ablation report on
@@ -959,4 +982,4 @@ here, each against its base, as they land on the board:
 | Model | Arm | Base | Reading |
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16 | DS1214-T2-H11-CACHE 62/71 | **OPEN: NOT YET MEASURED** |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | per HARNESS_LOOSENESS-2026-12-16 | Q4-T2-H11 54/71 raw | **OPEN: NOT YET MEASURED** |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **No count change: 54, 54, 54 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11). Fails end on turns in every arm. `Q4_T2_c16` running, `Q4_loose` queued |
