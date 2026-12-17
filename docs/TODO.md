@@ -58,7 +58,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
   (cap 32,768) and **Q4-T2-NN-H11** (act nudge off), 54/71 raw each; the cap
-  arm is the model's ranked row by SCORE (78.6), rank unchanged. Audit and
+  arm is a budget reading of Q4-T2-H11 (`budget_of`, listed), the nudge arm
+  competes and stays below Q4-T2-H11 (77.4 against 78.0). Audit and
   skeptic pass: `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
 - [ ] **Qwen4 looser-harness arms, the rest:** `Q4_T2_c16` (running on the rig
   when the first three were entered) and `Q4_loose` (queued); then the

@@ -678,8 +678,9 @@ def test_committed_board_numbers():
     assert x2["passed_raw"] == 54 and x2["budget_of"] == "Q4-T2-H11" and x2["campaign_arm"] == "v5-thinking-first Q4_T2_x2"
     assert sorted(x2["excluded"]) == ["159_ntt_convolution_d"] and "Q4-T2-X2" not in [r["id"] for r in b["best"]]
     # The looser-harness arms (2026-12-16/17, docs/reports/HARNESS_LOOSENESS-2026-12-16.md section 7), -ub 64:
-    # the queue's control is a repeat of Q4-T2-H11 (replicate_of: listed, never ranked); the 32,768 cap and the
-    # nudge-off arm change one harness switch each and compete (as DS-T2-FA-H11 does). 54 raw all three.
+    # the queue's control is a repeat of Q4-T2-H11 (replicate_of: listed, never ranked); the 32,768 cap raises the
+    # per-turn budget (budget_of: listed, never ranked, though its SCORE is higher); the nudge-off arm is a pure
+    # harness switch and competes (as DS-T2-FA-H11 does), below Q4-T2-H11. 54 raw all three.
     ub, c32, nn = runs["Q4-T2-H11-UB64"], runs["Q4-T2-C32-H11"], runs["Q4-T2-NN-H11"]
     assert ub["replicate_of"] == "Q4-T2-H11" and not ub.get("budget_of") and ub["campaign_arm"] == "v5-thinking-first Q4_T2"
     assert (ub["passed_raw"], ub["passed"], round(ub["score"], 1), ub["lost"], ub["overflow"]) == (54, 54, 76.3, {}, {})
@@ -688,7 +689,8 @@ def test_committed_board_numbers():
     assert sorted(c32["excluded"]) == ["122_gemm_blocked_b", "122_gemm_blocked_c"] and c32["campaign_arm"] == "v5-thinking-first Q4_T2_c32"
     assert (nn["passed_raw"], nn["passed"], round(nn["score"], 2), nn["lost"], nn["overflow"]) == (54, 52, 77.44, {}, {})
     assert sorted(nn["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_c"] and nn["campaign_arm"] == "v5-thinking-first Q4_T2_nn"
-    assert not any(r.get("replicate_of") or r.get("budget_of") for r in (c32, nn))
+    assert c32["budget_of"] == "Q4-T2-H11" and not c32.get("replicate_of") and "Q4-T2-C32-H11" not in [r["id"] for r in b["best"]]
+    assert not nn.get("replicate_of") and not nn.get("budget_of") and nn["score"] < runs["Q4-T2-H11"]["score"]
     assert (c32["efficiency"]["tps"]["n"], round(c32["efficiency"]["tps"]["mean"], 1), round(c32["efficiency"]["tps"]["sd"], 1)) == (52, 4510.1, 4961.0)
     assert all("-ub 64" in r["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, r["files"][0])).read() for r in (ub, c32, nn))
     # Q4Q5-T2-X2 (2026-12-09): the same doubling on the Q5 build, a budget reading of Q4Q5-T2-H11: the
@@ -823,14 +825,14 @@ def test_committed_board_numbers():
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
                     "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117-H11",
-                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-C32-H11",
+                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-H11",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)": "Q4Q5-T2-H11",
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-C32-H11", 78.6),
+        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-H11", 78.0),
         ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]

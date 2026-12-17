@@ -1304,7 +1304,7 @@ before. A dash means the run recorded no usable figure.
 | DS1214-T2-H11-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 67/71 | 67 | 96.0 | 96.9 | 93.3 | 39,878,548 | 3,178,553 | 2248.8 | budget reading of DS1214-T2-H11 (partial: 70 of 71 units) |
 | DS1214-T2-H11-CACHE | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.6 | 90.8 | 86.2 | 25,020,984 | 2,168,576 | 1074.5 | arm |
 | Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 76.3 | 75.4 | 79.1 | 54,858,971 | 2,667,736 | 202.9 | repeat of Q4-T2-H11 |
-| Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 78.6 | 81.5 | 69.9 | 61,740,842 | 4,630,761 | 358.6 | arm |
+| Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 78.6 | 81.5 | 69.9 | 61,740,842 | 4,630,761 | 358.6 | budget reading of Q4-T2-H11 |
 | Q4-T2-NN-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 77.4 | 75.4 | 83.6 | 61,706,510 | 2,473,315 | 226.8 | arm |
 
 ## Appendix B. Sources

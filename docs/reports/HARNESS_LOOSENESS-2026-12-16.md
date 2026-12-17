@@ -262,20 +262,16 @@ What the arms show, read with section 3:
   (76.3, 78.6, 77.4) come from which units passed, as SOLVE and LANG weigh
   them, and from the excluded units. They are not read as an effect.
 
-**On the board.** The control repeats Q4-T2-H11's setup with only the
-prompt micro-batch changed, so it is marked `replicate_of: Q4-T2-H11`:
-listed, never ranked (like DS-T2-H9R, an unseeded repeat). The two arms
-change a harness switch and nothing else. The board's rule (PR #455) lists
-only `replicate_of` and `budget_of` rows. The budget marker covers more
-wall or more turns (the `_w8` and `_x2` arms). Harness-switch arms have
-always competed for their model's ranked row: DS-T2-FA-H11 (forced act)
-is the 1017 pack's ranked row, and DS-T3, DS-U8k and the other cap arms
-competed in the same way. So Q4-T2-C32-H11 and Q4-T2-NN-H11 compete.
-Q4-T2-C32-H11's SCORE (78.6) is above Q4-T2-H11's (78.0), so it is now the
-ranked row of Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF). The
-model's rank (8) does not change. The difference is inside the spread of
-a repeat (the control reads 76.3), and the RTX 5090 default still names
-Q4-T2-H11, which is a separate, human decision (`board.json` `defaults`).
+**On the board** (controller decision, 2026-12-17). The control repeats
+Q4-T2-H11's setup with only the prompt micro-batch changed, so it is marked
+`replicate_of: Q4-T2-H11`: listed, never ranked (like DS-T2-H9R, an unseeded
+repeat). The 32,768 cap raises the per-turn token budget (1.8 times the
+agent time here), so it is read against its base like the wall and turn
+readings: `budget_of: Q4-T2-H11`, listed, never ranked, although its SCORE
+(78.6) is above Q4-T2-H11's (78.0) at the same raw count. The nudge-off arm
+is a pure harness switch and competes, as DS-T2-FA-H11 (forced act) does; at
+77.4 it stays below Q4-T2-H11, which remains the model's ranked row (rank 8)
+and the RTX 5090 default's setup.
 
 **Audit** (`evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`, an auditor and a separate
 read-only skeptic, no replay): 49 of the 51 fails are model fails (TRUE_FAIL), 0 overturned; the

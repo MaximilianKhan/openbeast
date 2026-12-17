@@ -370,9 +370,9 @@ earlier build: `scripts/engine.sh rollback basalt`.
   unit lost. `Q4-T2-X2` (twice the turns and wall): 54 raw, the budget did
   not move the count. The looser-harness arms (2026-12-16 and 17, `-ub 64`):
   the control `Q4-T2-H11-UB64` (a repeat, listed) 54 raw; the 32,768-token
-  cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6, the model's ranked row
-  since 2026-12-17 (rank unchanged); the act nudge off `Q4-T2-NN-H11` 54
-  raw, 52 scored. Neither lever moved the count; the fails end on the turn
+  cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6 (a budget reading of
+  `Q4-T2-H11`, listed, never ranked); the act nudge off `Q4-T2-NN-H11` 54
+  raw, 52 scored, SCORE 77.4 (competes, below `Q4-T2-H11`). Neither lever moved the count; the fails end on the turn
   limit ([HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md) §7).
   The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
