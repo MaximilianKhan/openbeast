@@ -61,8 +61,8 @@ The worked examples, all committed under `recipes/`:
 | `glm53-flash-exl3-native-tp2` | GLM-5.3-Flash EXL3 4bpw TR3 (Ablit, local) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (our launcher, no Mia image; first D2 serve) |
 | `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
 | `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash-1017 EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
-| `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `e3eaf5b` (v1.4.2) image; the clone is at `67f7fe4`, whose image is the rollback) |
-| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `e3eaf5b` (v1.4.2) image; `3f1096c`'s (v1.4.1) serves today and is the rollback; weights on both Sparks) |
+| `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `e3571c7` (v1.4.5) image; the clone is at `e3eaf5b` (v1.4.2), which serves today and is the rollback) |
+| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (the plan reads the shared engine entry, now v1.4.5's unbuilt image; this recipe stays at `e3eaf5b` (v1.4.2), whose image is on both Sparks; weights on both Sparks) |
 | `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
 | `minimax-m31-flash-exl3-3.06-tp2` | MiniMax-M3.1-Flash EXL3 3.06 bpw (Mia EAQ @ c33e7a66) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (a new architecture on the pair, ~171 GB to fetch) |
 
@@ -524,7 +524,7 @@ source and the date it was read.
 | `tf-native-1.3.3` | native TensorFold | available upstream (signed release, 2026-11-21; not on the Sparks) | d2-tensorfold | glm5_next (EXL3 mcg at any whole 1-8 bits: 2-8), minimax_m3_vl (2), qwen3_5 (EXL3 mul1 + mcg: 1), **hy_v4_flash (EXL3: 1, generator only, built from source; 2 with work)**, deepseek_v41 (source build only); 1.2.10's other families carried as CLAIMED |
 | `tf-native-1.3.4` | native TensorFold | available upstream (the latest signed release, 2026-11-22; not on the Sparks) | d2-tensorfold | as 1.3.3 plus dense MTP for Qwen3.5 targets on CUDA (#3582, CLAIMED); no Hy4 server path |
 | `tf-fork-dsv41` | TensorFold Zig fork + Mia's 54 patches | image on both Sparks | mia-unit:deepseek-v41-inference | deepseek_v41 (EXL3 mul1: 2; 4 with the tp4 branch) |
-| `tf-dsv41-mia1214` | upstream TensorFold @ 83b5b7f1 + Mia's 92 patches (her 1214 recipe @ `e3eaf5b`, v1.4.2) | `available`: the `e3eaf5b` image (`...-61b951c4bf15`) is not built yet; `3f1096c`'s (`...-a602cf1f5f27`, v1.4.1, 87 patches; serves 1214-DERISKED since 2026-12-16), `67f7fe4`'s (`...-9138fe74f19f`, 76 patches; served DS1214-T2-H11-CACHE with `FLOOR_HARD_GIB=3.5` and `SESSION_RAM_MIB=128` in `scripts/local.sh`) and `209f390`'s (`...-c2340e605303`) are on both Sparks | mia-unit:beast-recipe-dsv41-1214[d] | deepseek_v41 (EXL3 mul1: 2) |
+| `tf-dsv41-mia1214` | upstream TensorFold @ 83b5b7f1 + Mia's 109 patches (her 1214 recipe @ `e3571c7`, v1.4.5) | `available`: the `e3571c7` image (`...-b8fada8cbca9`) is not built yet (`ds1214-v145-window.sh` builds it); `e3eaf5b`'s (`...-61b951c4bf15`, v1.4.2, 92 patches; serves DeepSeek-V4.1-Flash-1214 since 2026-12-17 and is the DERISKED clone's pin), `3f1096c`'s (`...-a602cf1f5f27`), `67f7fe4`'s (`...-9138fe74f19f`) and `209f390`'s (`...-c2340e605303`) are on both Sparks | mia-unit:beast-recipe-dsv41-1214[d] | deepseek_v41 (EXL3 mul1: 2) |
 | `tf-mia-glm-0.6.0` | TensorFold 0.6.0 Python + Mia's patches | image on both Sparks | mia-unit:spark-hydra-inference | glm5_next (EXL3 TR3: 2, 3) |
 | `vllm-hy4` | vLLM hy4-flash + atakann's files | image on both Sparks | hy4-vllm | hy_v4_flash (NVFP4: 2, expert parallel) |
 | `vllm-ngc` | NVIDIA vLLM 26.05 (spark.env) | not on the Sparks | d2-vllm | any architecture in `data/vllm.json` (not EXL3/MLX/GGUF); TP must divide the attention (and KV) heads |
@@ -924,12 +924,15 @@ cabling the 4-ring. The LibertAI 3.5-bpw pack already exists for four
 (119 GiB a rank at TP2, 60 at TP4).
 
 **DeepSeek-V4.1-Flash-1214 and -1214-DERISKED** (Mia EXL3 v3, 2.9 bpw; the second
-abliterated) are other models on another recipe, Mia's 1214 recipe, pinned at `e3eaf5b` (v1.4.2)
-(`recipes/deepseek-v41-flash-1214-exl3-2.9-tp2`, `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2`).
-Their verdict is SERVABLE-WITH-WORK, and the only work is the image build (the v142 bring-up windows on spark-1
-build it; `3f1096c`'s and `67f7fe4`'s images stay on both Sparks as the rollbacks). The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
+abliterated) are other models on another recipe, Mia's 1214 recipe. The stock pack's recipe is pinned at `e3571c7`
+(v1.4.5, Max 2026-12-18: all remaining Spark work on it; `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2`); the DERISKED
+pack's stays at `e3eaf5b` (v1.4.2; `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2`). On 2026-12-18 both clones
+on spark-1 are at `e3eaf5b`, whose image `...-61b951c4bf15` is on both Sparks and serves the stock pack.
+Their verdict is SERVABLE-WITH-WORK: the shared engine entry names v1.4.5's image, which is not built yet
+(`~/openbeast-runs/ds1214-v145-window.sh` on spark-1 builds it, from the Mac chain `spark-v145-chain.sh`;
+`e3eaf5b`'s, `3f1096c`'s and `67f7fe4`'s images stay on both Sparks as the rollbacks). The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
 the 1017 fork's matrix entry, which claims any `deepseek_v41` EXL3 mul1 pack at TP2. It
-has never served 1214: do not take it as a path. The reviews of `209f390..67f7fe4`, `67f7fe4..3f1096c` and `3f1096c..e3eaf5b`, our
+has never served 1214: do not take it as a path. The reviews of `209f390..67f7fe4`, `67f7fe4..3f1096c`, `3f1096c..e3eaf5b` and `e3eaf5b..e3571c7`, our
 overrides and the prefix-caching finding are in
 [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
 

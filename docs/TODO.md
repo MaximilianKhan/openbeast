@@ -241,7 +241,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the step count or the per-step error (audit above).
 - [ ] **Looser-harness arms, the rest:** the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
-  `T2_loose`).
+  `T2_loose`). `T2_w8_c32` runs on Mia's recipe v1.4.2. The others run on
+  v1.4.5 after their own T2 (the Mac chain `spark-v145-chain.sh`, 2026-12-18).
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
   `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
   of the run's own `evals/refs/`: the guard checks the paths a command names,
@@ -2179,6 +2180,25 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   DS1214-T2-H11-CACHE-V142-W8, 66/71 (3 gained, 0 lost against that T2).
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
+- [ ] **Mia's 1214 recipe v1.4.5 (`e3571c7`) is pinned for the stock pack** (2026-12-18, Max's decision). Text serving
+  changes only on malformed or cut tool calls:
+  - `0100` accepts DSML parameters without `string=`;
+  - `0108` withholds a bare opener cut at the cap.
+
+  The per-effort thinking caps (`0106`) and `LOOP_GUARD` are pinned 0. The image `...-b8fada8cbca9` is not built yet.
+  `~/openbeast-runs/ds1214-v145-window.sh` on spark-1 builds it and brings it up, started by the Mac chain
+  `~/openbeast-runs/spark-v145-chain.sh` after `T2_w8_c32` (STOP flag `~/openbeast-runs/spark-v145.STOP`). The chain
+  then runs these arms on v1.4.5: `T2` (the parity control vs DS1214-T2-H11-CACHE-V142, 63/71), `T2_nn`, `T2_c32`,
+  `T2_loose`, `XH_OPENCODE_DS1214`, `T2_rb` and `T2_ar`. The pair then goes back to 1017.
+
+  Owed after them:
+  - the window's `MEMORY VERDICT` (v1.4.5 against `e3eaf5b`);
+  - the T2 parity reading, which says whether the recipe step moved the count beyond a redraw;
+  - board rows labelled "Mia v1.4.5 (e3571c7)", with each state dir's `serving-recipe.json` as the source.
+
+  The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
+  dsv41 images hold about 1.35 GB of their own each.
+  [Review](reports/MIA_1214_RECIPE_V145-2026-12-18.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
   1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
