@@ -57,8 +57,8 @@ V5_INKLING2_MINI_I_T3-2026-11-25, V5_INKLING2_MINI_SC117-2026-11-25.
 ## Per-model log
 
 Counts are discrepancies fixed (repo / website). "Clean" means every quoted
-figure matched the board. Repo fixes landed in PR #482; website fixes in the
-website PR of this audit; this log in its own repo PR.
+figure matched the board. Repo fixes landed in openbeast PR #482 (merge 46c77b53); website fixes
+in openbeast-website PR #130 (merge 7f6386b6); this log in its own repo PR.
 
 ### DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 16 rows
 
@@ -343,3 +343,23 @@ places.
   `#harness-11` section. The audit brief bans "harness" followed by a digit.
   Changing it is a copy-wide policy change, not a metrics fix, so it was not
   made here.
+
+## Verification
+
+- **Repo (PR #482).**
+  - `evals/v5_board.py --check` and `evals/suite_stats.py --check` pass.
+  - The targeted tests pass, 99 in all (`test_v5_report`,
+    `test_leaderboard_eligibility`, `test_suite_stats`, `test_v5_board`,
+    `test_scoring`), and `test_docs_anchors` passes too. All ran in the rig
+    container.
+  - Full suite in the rig container: the 30 failures are the container's
+    known environment set (tmux/den, signals and PID namespace, apps, Basalt
+    weights dir) plus `test_den_eval_interlock`. That file passes alone, both
+    on this branch and on origin/main 9216da48.
+- **Website (PR #130).**
+  - `scripts/sync-results.mjs --check` against aa3cab0c: 73 runs and 71
+    prompts consistent.
+  - Three-browser gate on the rig with `--lint --retries 1`, exit 0:
+    - chromium and webkit: 1093 passed, 11 skipped;
+    - firefox: 535 passed, 6 flaky (the known 45 s hang, each passed on
+      retry), 11 skipped.
