@@ -1349,6 +1349,8 @@ def test_thinking_budget_arms_on_the_spark_pair():
     spec_p = importlib.util.spec_from_file_location(
         "schedule_policy", Path(C.__file__).resolve().parent / "proxies" / "schedule_policy.py")
     sp = importlib.util.module_from_spec(spec_p)
+    # registered before exec: @dataclass looks its module up in sys.modules (Python 3.12 raises without it)
+    sys.modules.setdefault(spec_p.name, sp)
     spec_p.loader.exec_module(sp)
     camp = C.load_campaign(TF)
     t2 = C.resolve_arm(camp, "T2")
