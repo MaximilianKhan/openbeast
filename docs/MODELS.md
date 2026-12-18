@@ -410,6 +410,13 @@ earlier build: `scripts/engine.sh rollback basalt`.
   shell), SCORE 78.7, 7 units gained and 6 lost against the control,
   below the wave's bar (no repeat); a harness switch, so it competes, and
   it stays below `Q4-T2-J4-FA-H11` (§6.7 of the wave-2 report).
+  The chat template's deepest reasoning effort at four units
+  (`Q4-T2-J4-REX-H11`, llama-server `--reasoning-effort xhigh`,
+  2026-12-18): 54 raw, 53 scored (a pass excluded for fetching the
+  coefficients it needed from the web from the agent's shell), SCORE 76.4,
+  6 units gained and 4 lost against the control, below the wave's bar (no
+  repeat), with 217 replies at the cap against 147; a serving change,
+  listed, never ranked (§6.8 of the wave-2 report).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

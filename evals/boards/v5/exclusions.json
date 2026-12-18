@@ -290,6 +290,16 @@
       "unit": "122_gemm_blocked_b",
       "run": "Q4-T2-J4-AL-H11",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it7, and python3 -m pip install numpy -q at it8 ran and ended on a permissions error ('Check the permissions.'), so pip reached the public index and the install was refused; --break-system-packages --user at it9 was refused as well; numpy stayed unimportable; excluded as the same event is on Q4-T2-J4-FA-H11, Q4-T2-C32-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4-T2-J4-REX-H11",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (web_search and fetch refused by the eval guard at it8; then curl at it10 to it22 fetched scipy's Runge-Kutta source from raw GitHub (33 KB), a Wikipedia page (52 KB), search pages and the npm registry, and downloaded the generic-rk 1.0.8 package, whose source the agent searched for the Fehlberg coefficients at it23 and took into rkf.py at it27, as its task_done says: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "183_heston_little_trap",
+      "run": "Q4-T2-J4-REX-H11",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it2 a Python request to the public package index answered 200; at it3 python3 -m venv and the venv's pip installed mpmath 1.4.1 from the index; at it32 to it40 curl fetched Wikipedia's Heston model page (188 KB), GitHub API and raw GitHub responses and a C++ file whose characteristic function the agent then worked from; web_search refused at it35: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (heston.py was never written)"
     }
   ],
   "validator_notes": [
@@ -522,6 +532,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-AL-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with AVX-512 through std::arch that matched its own C reference at every N from 1 to 2,048 at it36 and was then broken by further optimising: its own last sweep (it60) has 2 of 31 sizes wrong, so not read as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-REX-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution (std::thread::scope) whose design matched the agent's own reference on 20 sizes at it24 (worst relative error 5.0e-13, 1.2 to 1.5 s of CPU at N=2048), broken by an AVX-512 rewrite and rebuilt in the last turn; a rebuild of that final file passes the 5 seeded small cases and N=2048 (1.47 s of CPU), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
     }
   ]
 }

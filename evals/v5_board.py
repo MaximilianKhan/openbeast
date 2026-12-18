@@ -68,8 +68,10 @@ prompt micro-batch (Q4-T2-H11-UB64) and the units run at once (Q4-T2-J4-H11,
 four units on a four-slot server; run_eval widens each unit's wall by the
 contention scale so a unit's tokens stay the same: docs/MODEL_CAMPAIGN.md,
 "T_j2, read before its result") and a request field rewritten in front of
-the server (Q4-T2-J4-T10-H11, temperature 1.0 through a proxy: a wave-2 arm,
-which counts as a change only past its wave's bar and a confirming repeat).
+the server (Q4-T2-J4-T10-H11, temperature 1.0 through a proxy) or the chat
+template's reasoning effort set on the server (Q4-T2-J4-REX-H11,
+--reasoning-effort xhigh): wave-2 arms, which count as a change only past
+their wave's bar and a confirming repeat).
 
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
