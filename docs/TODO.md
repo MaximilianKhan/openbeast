@@ -80,6 +80,16 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   183_heston_little_trap, 192_pike_regex, all wall fails there) and 0
   lost; note, ablation study §10.3 and §12, HARNESS_NOTES and
   HARNESS_LOOSENESS restated.
+- [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), T2 on Mia's 1214
+  recipe v1.4.2** (e3eaf5b, image `...-61b951c4bf15`, caching on,
+  `SESSION_MARKS=0`; 2026-12-17 16:52:01 to 22:52:56 PST): added as
+  **DS1214-T2-H11-CACHE-V142**, 63/71, SCORE 90.3, the stock pack's control
+  for its queued v1.4.2 arms (ablation study §12, arm 3). 2 gained
+  (122_gemm_blocked_a, 168_linearizability_kv_f) and 1 lost
+  (168_linearizability_kv_a) against DS1214-T2-H11-CACHE; 1 gained and 1
+  lost against DS1214D-T2-H11-CACHE-V142. A recipe revision, not a
+  replicate (the queued T2_w8 is read against it), so it is listed and
+  DS1214-T2-H11 stays the model's ranked row. 8 of 8 fails TRUE_FAIL with a skeptic pass (192_pike_regex lint-only); integrity scan 3 flagged, 0 contaminated (two refused web searches, a variable named nc); overflow audit 0 rows (`evals/audit/reviews/ds1214-t2-v142-*`).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
@@ -2065,7 +2075,8 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
   `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check;
   the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71). **Comparability check done 2026-12-17:**
-  DS1214D-T2-H11-CACHE-V142, 63/71, 1 gained and 3 lost, all wall-edge units, inside the spread of a repeat.
+  DS1214D-T2-H11-CACHE-V142, 63/71, 1 gained and 3 lost, all wall-edge units, inside the spread of a repeat. **The stock
+  1214 T2 on v1.4.2 is in too:** DS1214-T2-H11-CACHE-V142, 63/71 (2 gained, 1 lost against DS1214-T2-H11-CACHE).
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.

@@ -43,6 +43,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
 | T2, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's recipe v1.4.1 (DS1214D-T2-H11-CACHE-V141, added 2026-12-16 after this report; another model and recipe revision, not like-for-like) | 65/71 | wall 6 | 136 of 1,033 / 56 | not computed | not computed |
 | T2, the same DERISKED pack on Mia's recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142, added 2026-12-17 after this report; the v1.4.1 to v1.4.2 comparability check: 1 gained, 3 lost against the row above, inside the spread of a repeat) | 63/71 | wall 7, turns 1 | 141 of 1,075 / 81 | not computed | 92 nudges sent; not computed |
+| T2, session caching on, Mia's recipe v1.4.2 (DS1214-T2-H11-CACHE-V142, added 2026-12-17 after this report; the stock pack's control for the arms of section 4 on v1.4.2: 2 gained, 1 lost against DS1214-T2-H11-CACHE, inside the spread of a repeat) | 63/71 | wall 8 | 141 of 1,140 / 68 | not computed | 84 nudges sent; not computed |
 | T2_w8, the same DERISKED pack on Mia's recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142-W8, added 2026-12-17 after this report; budget reading of the v1.4.2 T2 above, the same recipe: 4 gained, 0 lost, every gain a wall fail there) | 67/71 | turns 3, own stop 1 (turn 60 of 60) | 189 of 1,494 / 66 | not computed | 93 nudges sent; not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
@@ -192,7 +193,9 @@ re-runs `Q4_T2` as its own control.
   DS1214D-T2-H11-CACHE-V141: 0 `tool_call_parse_error` events in 1,042
   turns, against 8 in DS1214-T2-H11-CACHE, as 0086 predicts. The stock
   1214 `T2` control on v1.4.1 has not run (its window ended without a
-  `DONE:` line).
+  `DONE:` line). The stock control on v1.4.2 has (added 2026-12-17):
+  DS1214-T2-H11-CACHE-V142, 63/71, 0 `tool_call_parse_error` events in
+  1,140 turns; the loose arms on v1.4.2 are read against it.
 - No validator was replayed, and the per-reply token counts of the replies
   that ended on their own are estimated from reasoning characters.
 
