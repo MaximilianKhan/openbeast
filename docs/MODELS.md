@@ -394,40 +394,49 @@ earlier build: `scripts/engine.sh rollback basalt`.
   gained and 4 lost against the control; its seed repeat
   `Q4-T2-J4-FA-H11-S1` 55 raw, 54 scored, SCORE 78.1 (one pass per draw
   excluded for a package install from the agent's shell). Control + 4, then
-  + 3: the wave's bar and its confirming repeat. A harness switch, so the
-  first draw competes and is the board's row for these weights (#6); against
-  the one-unit `Q4-T2-H11` the draws read +2 and +1, and the one-unit check
-  has not run (§6.5 of the wave-2 report).
+  + 3: the wave's first bar, a pass count, and its confirming repeat. Under
+  the flip rule that replaced that bar on 2026-12-18 (Max; read against both
+  draws of the control, `evals/wave_bar.py`, §6.11 of the wave-2 report)
+  the draws gained 2 and lost 2, then 2 and 3, on the units both control
+  draws agree on: not separated from noise. The forced-act turn needs the
+  engine to honour thinking off, so both draws are one-model readings,
+  listed, never ranked; against the one-unit `Q4-T2-H11` the draws read +2
+  and +1 (§6.5 of the wave-2 report).
   The cap at 16,384 with a server thinking budget of 8,192 at four units
   (`Q4-T2-J4-RB-H11`, 2026-12-18): 55 raw, 55 scored, SCORE 78.4, 7 units
-  gained and 4 lost against the control, below the wave's bar (no repeat).
-  Every reply whose thinking the server ended went on to a call (236 of
+  gained and 4 lost against the control, below the wave's first bar (no
+  repeat); under the flip rule 1 gained and 2 lost, not separated from
+  noise. Every reply whose thinking the server ended went on to a call (236 of
   236) and none reached the cap, at 1.6 times the completion tokens; a
   budget reading of `Q4-T2-H11`, listed, never ranked (§6.6 of the
   wave-2 report).
   The three planning lines at four units (`Q4-T2-J4-AL-H11`, 2026-12-18):
   53 raw, 52 scored (a pass excluded for a pip install from the agent's
   shell), SCORE 78.7, 7 units gained and 6 lost against the control,
-  below the wave's bar (no repeat); a harness switch, so it competes, and
-  it stays below `Q4-T2-J4-FA-H11` (§6.7 of the wave-2 report).
+  below the wave's first bar (no repeat); under the flip rule 1 gained and
+  1 lost, not separated from noise; a harness switch, so it competes for
+  the ranked row, and it is the ranked row of these weights (#8) (§6.7 of
+  the wave-2 report).
   The chat template's deepest reasoning effort at four units
   (`Q4-T2-J4-REX-H11`, llama-server `--reasoning-effort xhigh`,
   2026-12-18): 54 raw, 53 scored (a pass excluded for fetching the
   coefficients it needed from the web from the agent's shell), SCORE 76.4,
-  6 units gained and 4 lost against the control, below the wave's bar (no
-  repeat), with 217 replies at the cap against 147; a serving change,
+  6 units gained and 4 lost against the control, below the wave's first bar
+  (no repeat; under the flip rule 1 gained and 2 lost), with 217 replies at the cap against 147; a serving change,
   listed, never ranked (§6.8 of the wave-2 report).
   Thinking off on every request at four units (`Q4-T2-J4-NOTH-H11`,
   `--thinking off`, 2026-12-18): 43 raw, 42 scored (a pass excluded for a
   pip install from the agent's shell), SCORE 63.9, 4 units gained and 13
-  lost against the control; thinking off is not honoured by Basalt for
+  lost against the control (under the flip rule 1 gained and 8 lost on the
+  units both control draws agree on, a measured loss); thinking off is not honoured by Basalt for
   Inkling, so the row is a one-model reading, listed, never ranked (§6.9
   of the wave-2 report).
   The control again under `--seed 1` (`Q4-T2-J4-H11-S1`, 2026-12-18, the
   wave's noise draw at four units): 54 raw, 54 scored (a fail excluded for
   curl from the agent's shell), SCORE 74.7, 9 units gained and 7 lost
-  against the control, +2, so the wave's bar stays 56 (its repeat 55); a
-  seed repeat, listed, never ranked (§6.10 of the wave-2 report).
+  against the control with nothing changed: on 2026-12-18 Max replaced the
+  wave's pass-count bar (56, its repeat 55) with the flip rule read against
+  both control draws; a seed repeat, listed, never ranked (§6.10 of the wave-2 report).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

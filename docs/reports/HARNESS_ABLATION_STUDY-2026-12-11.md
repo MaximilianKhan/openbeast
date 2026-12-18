@@ -1365,14 +1365,14 @@ are listed:
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | serving recipe 67f7fe4 to v1.4.2 (0086 added) | DS1214-T2-H11-CACHE (62) | 63 | +1 | 2 / 1 | a recipe revision and the pack's v1.4.2 control (section 12, arm 3): competes, listed; DS1214-T2-H11 ranks on the higher SCORE (92.3 against 90.3) |
 | DS1214-T2-H11-CACHE-V142-W8 (entered 2026-12-18) | the same | wall, four times (section 12, arm 4) | DS1214-T2-H11-CACHE-V142 (63) | 66 | +3 | 3 / 0 | `budget_of`: listed, not ranked; SCORE 93.7 |
 | Q4-T2-J4-H11 (entered 2026-12-17, after this section's first draft) | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | serving: four units at once on a four-slot server (`-np 4`, unified KV), no MTP drafter; the wave-2 control | Q4-T2-H11 (54) | 52 | -2 | 6 / 8 | `replicate_of`: a serving repeat, listed, not ranked |
-| Q4-T2-J4-T10-H11 (entered 2026-12-17) | the same | sampling: temperature 1.0 on every request (a proxy; the runner sends 0.6) | Q4-T2-J4-H11 (52) | 52 | 0 | 7 / 7 | `replicate_of`: a serving change (the request's temperature rewritten in front of the server), listed, not ranked; 51 scored, SCORE 78.5 |
-| Q4-T2-J4-FA-H11 (entered 2026-12-18) | the same | forced-act turn in place of the act nudge (`Q4J_fa`) | Q4-T2-J4-H11 (52) | 56 | +4 | 8 / 4 | an arm past the wave's bar with a confirming repeat: competed and was the Mix-33G ranked row on SCORE (80.2, 55 scored) until the board rule of 2026-12-18: thinking off is not honoured by Basalt, so it is `model_specific`, a one-model reading, never ranked; the default stays Q4-T2-H11 |
-| Q4-T2-J4-FA-H11-S1 (entered 2026-12-18) | the same | the same under `--seed 1` (`Q4J_fa_s1`) | Q4-T2-J4-H11 (52) | 55 | +3 | 9 / 6 | `replicate_of Q4-T2-J4-FA-H11`: listed, not ranked; 54 scored, SCORE 78.1 |
-| Q4-T2-J4-RB-H11 (entered 2026-12-18) | the same | reply cap 8,192 to 16,384 with llama-server's thinking budget at 8,192 (`Q4J_rb`) | Q4-T2-J4-H11 (52) | 55 | +3 | 7 / 4 | below the wave's bar, no repeat; `budget_of Q4-T2-H11` (a larger per-turn cap): listed, not ranked; 55 scored, SCORE 78.4 |
-| Q4-T2-J4-AL-H11 (entered 2026-12-18) | the same | the three planning lines in the system prompt (`Q4J_al`, `OPENBEAST_AGENT_ALGO_LINES=1`) | Q4-T2-J4-H11 (52) | 53 | +1 | 7 / 6 | below the wave's bar, no repeat; a harness switch that runs on every served model, so it competes; the Mix-33G ranked row since the board rule of 2026-12-18 (Q4-T2-J4-FA-H11 is a one-model reading); 52 scored, SCORE 78.7 |
-| Q4-T2-J4-REX-H11 (entered 2026-12-18) | the same | the chat template's reasoning effort at xhigh on the server (`Q4J_rex`, `--reasoning-effort xhigh`) | Q4-T2-J4-H11 (52) | 54 | +2 | 6 / 4 | below the wave's bar, no repeat; `replicate_of`: a serving change (the template's effort set on the server), listed, not ranked; 53 scored, SCORE 76.4 |
-| Q4-T2-J4-NOTH-H11 (entered 2026-12-18) | the same | thinking off on every request (`Q4J_noth`, `--thinking off`) | Q4-T2-J4-H11 (52) | 43 | -9 | 4 / 13 | below the wave's bar, no repeat; a harness switch that Basalt does not honour for Inkling, so `model_specific`: a one-model reading, listed, not ranked; 42 scored, SCORE 63.9 |
-| Q4-T2-J4-H11-S1 (entered 2026-12-18) | the same | spread: the control under `--seed 1` (`Q4_T2_j4_s1`, the wave's noise draw) | Q4-T2-J4-H11 (52) | 54 | +2 | 9 / 7 | `replicate_of Q4-T2-H11`: a seed repeat, listed, not ranked; the wave's bar stays 56 (repeat 55); 54 scored, SCORE 74.7 |
+| Q4-T2-J4-T10-H11 (entered 2026-12-17) | the same | sampling: temperature 1.0 on every request (a proxy; the runner sends 0.6) | Q4-T2-J4-H11 (52) | 52 | 0 | 7 / 7 | flip rule: 1 / 3, not separated from noise; `replicate_of`: a serving change (the request's temperature rewritten in front of the server), listed, not ranked; 51 scored, SCORE 78.5 |
+| Q4-T2-J4-FA-H11 (entered 2026-12-18) | the same | forced-act turn in place of the act nudge (`Q4J_fa`) | Q4-T2-J4-H11 (52) | 56 | +4 | 8 / 4 | past the wave's first (pass-count) bar with a confirming repeat; under the flip rule that replaced it (2026-12-18, Max; both control draws) 2 gained / 2 lost, not separated from noise; was the Mix-33G ranked row on SCORE (80.2, 55 scored) until the board rule of 2026-12-18: thinking off is not honoured by Basalt, so it is `model_specific`, a one-model reading, never ranked; the default stays Q4-T2-H11 |
+| Q4-T2-J4-FA-H11-S1 (entered 2026-12-18) | the same | the same under `--seed 1` (`Q4J_fa_s1`) | Q4-T2-J4-H11 (52) | 55 | +3 | 9 / 6 | flip rule: 2 / 3, not separated from noise; `replicate_of Q4-T2-J4-FA-H11`: listed, not ranked; 54 scored, SCORE 78.1 |
+| Q4-T2-J4-RB-H11 (entered 2026-12-18) | the same | reply cap 8,192 to 16,384 with llama-server's thinking budget at 8,192 (`Q4J_rb`) | Q4-T2-J4-H11 (52) | 55 | +3 | 7 / 4 | below the wave's first bar, no repeat; flip rule: 1 / 2, not separated from noise; `budget_of Q4-T2-H11` (a larger per-turn cap): listed, not ranked; 55 scored, SCORE 78.4 |
+| Q4-T2-J4-AL-H11 (entered 2026-12-18) | the same | the three planning lines in the system prompt (`Q4J_al`, `OPENBEAST_AGENT_ALGO_LINES=1`) | Q4-T2-J4-H11 (52) | 53 | +1 | 7 / 6 | below the wave's first bar, no repeat; flip rule: 1 / 1, not separated from noise; a harness switch that runs on every served model, so it competes; the Mix-33G ranked row since the board rule of 2026-12-18 (Q4-T2-J4-FA-H11 is a one-model reading); 52 scored, SCORE 78.7 |
+| Q4-T2-J4-REX-H11 (entered 2026-12-18) | the same | the chat template's reasoning effort at xhigh on the server (`Q4J_rex`, `--reasoning-effort xhigh`) | Q4-T2-J4-H11 (52) | 54 | +2 | 6 / 4 | below the wave's first bar, no repeat; flip rule: 1 / 2, not separated from noise; `replicate_of`: a serving change (the template's effort set on the server), listed, not ranked; 53 scored, SCORE 76.4 |
+| Q4-T2-J4-NOTH-H11 (entered 2026-12-18) | the same | thinking off on every request (`Q4J_noth`, `--thinking off`) | Q4-T2-J4-H11 (52) | 43 | -9 | 4 / 13 | below the wave's first bar, no repeat; flip rule: 1 / 8, a measured loss (p 0.020); a harness switch that Basalt does not honour for Inkling, so `model_specific`: a one-model reading, listed, not ranked; 42 scored, SCORE 63.9 |
+| Q4-T2-J4-H11-S1 (entered 2026-12-18) | the same | spread: the control under `--seed 1` (`Q4_T2_j4_s1`, the wave's noise draw) | Q4-T2-J4-H11 (52) | 54 | +2 | 9 / 7 | `replicate_of Q4-T2-H11`: a seed repeat, listed, not ranked; the second control draw the flip rule reads every arm against (2026-12-18); 54 scored, SCORE 74.7 |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1402,15 +1402,20 @@ serving repeat (`replicate_of`), as Q4-T2-H11-UB64 is.
 Q4-T2-J4-H11-S1 (wave-2 arm `Q4_T2_j4_s1`, report section 6.10) is the
 control again under `--seed 1`, the noise draw the wave's protocol uses to
 size its margin at four units. It read 54 raw, 9 gained and 7 lost against
-the control: +2 by count, so the bar stays control + 4 (56) and the repeat
-bar control + 3 (55), and 16 unit flips, the largest churn of an unchanged
+the control: +2 by count, so the pass-count bar as first written stayed
+control + 4 (56) and the repeat bar control + 3 (55), and 16 unit flips, the largest churn of an unchanged
 T2 setup on this model so far. 45 units passed in both control draws and
 10 failed in both. Six of the 7 units both forced-act draws gained are
 among its 9 gains, and every other thinking-on wave-2 arm gained 4 or 5 of
 the same 6: units the first control draw failed and a second unchanged draw
 passed. Against the two control draws' mean (53) the forced-act draws read
 +3 and +2. Listed as a seed repeat (`replicate_of Q4-T2-H11`, the control's
-original).
+original). On 2026-12-18 Max replaced the pass-count bar with a reading in
+unit flips against both control draws: an arm's gains count only on units
+both draws failed (9) and its losses only on units both passed (45), by an
+exact sign test (`evals/wave_bar.py`; the wave-2 report section 6.11).
+Under it no thinking-on wave-2 arm is separated from noise (1 to 2 gained,
+1 to 3 lost each) and thinking off is a measured loss (1 gained, 8 lost).
 
 Q4-T2-J4-T10-H11 (wave-2 arm `Q4J_t10`, report section 6.4) is the same
 four-unit setup with every request's temperature set to 1.0, the model
@@ -1440,7 +1445,9 @@ Q4-T2-J4-FA-H11 (wave-2 arm `Q4J_fa`, report section 6.5) is the same
 four-unit setup with the forced-act turn in place of the act nudge. It read
 56 raw, 8 gained and 4 lost against the control, and its seed repeat
 Q4-T2-J4-FA-H11-S1 read 55, 9 gained and 6 lost: control + 4, then control
-+ 3, the wave's two bars, so the queue logged it confirmed. 7 units were
++ 3, the wave's two pass-count bars, so the queue logged it confirmed;
+under the flip rule that replaced them the draws read 2 gained / 2 lost and
+2 / 3, not separated from noise. 7 units were
 gained in both draws, and 5 of the 7 are units the control had lost against
 Q4-T2-H11. Against the one-unit Q4-T2-H11 (54) the two draws read +2 and +1,
 inside the margin; the one-unit check (wave-2 report section 3, step 3) has

@@ -157,8 +157,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   added as **Q4-T2-J4-FA-H11**, 56/71 raw, 55 scored, SCORE 80.2, and
   **Q4-T2-J4-FA-H11-S1**, 55/71 raw, 54 scored, SCORE 78.1
   (`replicate_of` the first). Control + 4 and control + 3: past the wave's
-  bar and confirmed. A harness switch, so the first draw competed and was the
-  Mix-33G ranked row (#6) until Max's board rule of 2026-12-18 (only
+  first (pass-count) bar and confirmed by it; under the flip rule that
+  replaced it on 2026-12-18 (`evals/wave_bar.py`, both control draws) the
+  draws gained 2 / lost 2 and gained 2 / lost 3: not separated from noise.
+  A harness switch, so the first draw was the Mix-33G ranked row (#6) until Max's board rule of 2026-12-18 (only
   settings that work on every model served rank): thinking off is ignored
   by Basalt, so both draws are `model_specific`, one-model readings; the
   shipped default stays Q4-T2-H11. 1 pass
@@ -173,8 +175,13 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   (65/71, SCORE 94.9) ranks and stays #1 (a tie with
   DS1214D-T2-H11-CACHE-V141 on SCORE and passes, listed first by model key).
   See MODEL_CAMPAIGN "Board rules".
-- [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** The change is
-  confirmed at four units only; against the one-unit Q4-T2-H11 the two draws
+- [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** Its premise
+  changed on 2026-12-18: the change was confirmed at four units under the
+  pass-count bar only, and under the flip rule that replaced it the two
+  draws are not separated from noise (Max: keep, or drop, the queued
+  `Q4_T2_fa`; the rig's launcher is unchanged). If it runs, read it with
+  `evals/wave_bar.py --controls Q4-T2-H11 Q4-T2-H11-UB64 --file ...`, not
+  as a pass count. Against the one-unit Q4-T2-H11 the two draws
   read +2 and +1. Before any default change, run an arm on `Q4_T2` with
   `Q4J_fa`'s three switches (MTP on, `-np 1`) and read it against Q4-T2-H11
   and wave 1's `Q4_T2` (QWEN4_WAVE2-2026-12-16 sections 3 and 6.5). The
@@ -183,7 +190,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_rb`** (the cap at 16,384 with llama-server's
   thinking budget at 8,192; 2026-12-18 07:29 to 10:48 UTC): added as
   **Q4-T2-J4-RB-H11**, 55/71 raw, 55 scored, SCORE 78.4; 7 gained and 4
-  lost against the control, below the bar, no `_s1`. `budget_of:
+  lost against the control, below the bar, no `_s1`; flip rule: 1 / 2, not
+  separated from noise. `budget_of:
   Q4-T2-H11` (a larger per-turn cap, as Q4-T2-C16-H11), listed, never
   ranked. 236 budget-ended replies, all followed by a call; 0 at the cap.
   No off-host access; 0 excluded. Audit and skeptic pass:
@@ -191,7 +199,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_al`** (the three planning lines,
   `OPENBEAST_AGENT_ALGO_LINES=1`; 2026-12-18 10:49 to 12:57 UTC): added as
   **Q4-T2-J4-AL-H11**, 53/71 raw, 52 scored, SCORE 78.7; 7 gained and 6
-  lost against the control, below the bar, no `_s1`. A harness switch: it
+  lost against the control, below the bar, no `_s1`; flip rule: 1 / 1, not
+  separated from noise. A harness switch: it
   competes; since the board rule of 2026-12-18 (only settings that work on
   every model served rank; Q4-T2-J4-FA-H11 is a one-model reading) it is
   the Mix-33G ranked row (#8). Two numpy installs from the
@@ -200,7 +209,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_rex`** (llama-server `--reasoning-effort xhigh`;
   2026-12-18 12:57 to 15:45 UTC): added as **Q4-T2-J4-REX-H11**, 54/71 raw,
   53 scored, SCORE 76.4; 6 gained and 4 lost against the control, below the
-  bar, no `_s1`. A serving change: `replicate_of: Q4-T2-H11`, listed. 217
+  bar, no `_s1`; flip rule: 1 / 2, not separated from noise. A serving change: `replicate_of: Q4-T2-H11`, listed. 217
   replies at the cap (196 empty) against 147. Two units excluded for
   off-host access from the agent's shell (124_rkf45 a pass, 183 a fail).
   Audit and skeptic pass:
@@ -210,7 +219,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_noth`** (thinking off on every request,
   `--thinking off`; 2026-12-18 15:46 to 17:11 UTC): added as
   **Q4-T2-J4-NOTH-H11**, 43/71 raw, 42 scored, SCORE 63.9; 4 gained and 13
-  lost against the control (-9), below the bar, no `_s1`. A harness switch
+  lost against the control (-9), below the bar, no `_s1`; flip rule: 1 / 8,
+  a measured loss (one-sided p 0.020). A harness switch
   that Basalt does not honour for Inkling, so `model_specific`: a one-model
   reading, listed, never ranked. Three numpy installs from the agent's
   shell excluded (159_ntt_convolution_c a pass, 122_gemm_blocked_d and _e
@@ -219,14 +229,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4_T2_j4_s1`** (the control under `--seed 1`, the
   noise draw at four units; 2026-12-18 17:11 to 20:01 UTC): added as
   **Q4-T2-J4-H11-S1**, 54/71 raw, 54 scored, SCORE 74.7; 9 gained and 7
-  lost against the control (+2), so under section 3 the bar stays 56 and
-  the repeat bar 55. `replicate_of: Q4-T2-H11` (the control's original),
+  lost against the control (+2), so under section 3 as first written the
+  bar stayed 56 and the repeat bar 55; on 2026-12-18 (~14:40 PST) Max
+  replaced that bar with the flip rule read against both control draws
+  (`evals/wave_bar.py`; QWEN4_WAVE2 section 6.11). `replicate_of: Q4-T2-H11` (the control's original),
   listed, never ranked; no rank moves. 192_pike_regex (a fail) excluded for
   curl from the agent's shell; 122_gemm_blocked_a's flag is a pip that
   never ran. Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-j4s1-failure-audit-2026-12-18.md`.
-- [ ] **Qwen4 wave 2, the last Q4J_ arm** (read against Q4-T2-J4-H11, 52
-  raw: a candidate needs 56, its repeat 55): `Q4J_combo` running since
+- [ ] **Qwen4 wave 2, the last Q4J_ arm** (read under the flip rule:
+  `python3 evals/wave_bar.py --file Q4J_combo=<results.json>`; the rig's
+  wave-2b launcher still triggers `Q4J_combo_s1` on the old pass count, 56
+  raw against the control's 52, and was left unchanged): `Q4J_combo` running since
   2026-12-18 12:03 PST (it keeps `Q4J_rb` and `Q4J_al`: neither reads
   clearly below the control; `Q4J_rex` and `Q4J_noth` are not components).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
