@@ -115,9 +115,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_t10`** (temperature 1.0 through a proxy;
   2026-12-18 01:02 to 02:48 UTC): added as **Q4-T2-J4-T10-H11**, 52/71
   raw, 51 scored, SCORE 78.5; 7 gained and 7 lost against the control, below
-  the bar, no `_s1`. A sampling change competes; its SCORE is above
-  Q4-T2-H11's 78.0 (inside the spread), so it is the board's row for these
-  weights at #8; the default stays Q4-T2-H11. 2 excluded (numpy installs
+  the bar, no `_s1`. `replicate_of: Q4-T2-H11` (a serving change, as the
+  control), listed, never ranked. 2 excluded (numpy installs
   from the agent's shell: 188_gmm_em, a pass; 122_gemm_blocked_d, a fail).
   Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-t10-failure-audit-2026-12-17.md` (18 of 19
