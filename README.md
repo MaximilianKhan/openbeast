@@ -456,7 +456,7 @@ them is in [`docs/TODO.md`](docs/TODO.md).
 ## Serving from DGX Sparks (spark-hydra) 🐉🐉
 
 *(v1.9.0, opt-in.)* **spark-hydra** is two NVIDIA DGX Sparks (`spark-1` +
-`spark-2`) serving DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) with TensorFold TP 2 and eight streams (four until the 2026-11-23 tuning session; the default since 2026-11-18, Max's decision after testing; the v5 board's #1: 61/71 with the thinking-first composite (arm T), 65/71 with `AGENT_PROFILE=deepseek-best`, arm T2; GLM-5.3-Flash is staged as the alternative, `beastglm`). The OpenBeast command center runs on spark-1. Its backend listens on loopback and outside callers use beast-gate on `:8443` with a per-device key.
+`spark-2`) serving DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) with TensorFold TP 2 and eight streams (four until the 2026-11-23 tuning session; the default since 2026-11-18, Max's decision after testing; v5 61/71 with the thinking-first composite (arm T), the board's #1 at the time, and 65/71 with `AGENT_PROFILE=deepseek-best`, arm T2, its shipped setup; its ranked row since 2026-12-11 is DS-T2-FA-H11, 64/71, SCORE 95.4, #1 on the v5 board; GLM-5.3-Flash is staged as the alternative, `beastglm`). The OpenBeast command center runs on spark-1. Its backend listens on loopback and outside callers use beast-gate on `:8443` with a per-device key.
 
 **Quickstart.** The full version, with every command, is
 [docs/SPARK_HYDRA.md § Quickstart](docs/SPARK_HYDRA.md#quickstart).
@@ -877,7 +877,7 @@ profile (the default 2026-11-25 to 2026-12-14). The llama.cpp default with an un
 Uncensored MTP Q5_K_M** at the full native 262K context — 140 tok/s (2.0× its
 own no-MTP baseline), the fastest uncensored config we ship and the roomiest
 default (4.76 GB free). The dense **Qwen3.6-27B
-Q5_K_XL** still tops the capability board. `./scripts/fetch-weight.sh <name>`
+Q5_K_XL** still tops the frozen v4 capability board (it has not run on v5). `./scripts/fetch-weight.sh <name>`
 downloads any of them, staged and sha256-verified before it lands.
 
 **Full lineup, per-variant VRAM/context/speed, and MTP tuning → [docs/MODELS.md](docs/MODELS.md).**
@@ -907,7 +907,7 @@ Each model's **best** configuration on v5.0 (71 scored units, 34 base tasks,
 six languages plus one shell unit), one row per model. The configuration
 that earned the row is named in it; every configuration measured so far is
 in [`docs/RESULTS.md`](docs/RESULTS.md#v5-leaderboard--best-configuration-per-model).
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Hy4-flash (NVFP4) and GLM-5.3-Flash run on the DGX Spark pair (`--jobs 4`, from the Mac harness host).
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Hy4-flash (NVFP4) and GLM-5.3-Flash run on the DGX Spark pair (`--jobs 4`, from the Mac harness host).
 Inkling 2 Mini (stock, Derisked and SC117, on Basalt; the stock row was the RTX 5090 default 2026-11-24 to 2026-11-25, SC117's abliterated pack from then to 2026-12-14 and the rollback since), the four Qwen4-35B-A3B GGUF builds (llama.cpp; OrcaRouter's Mix-33G is the RTX 5090 default since 2026-12-14), the same model on the Strata engine and Qwen3.8 27B Uncensored MTP (an earlier default, now the fallback) ran on one RTX 5090 (`--jobs 1`) from the rig's
 eval-host container, calibrated against the Mac by inference (one arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on harness9). Claude Opus 5.5 is a
 **reference ceiling, not a peer**: a different scaffold (Claude Code's own
@@ -920,11 +920,11 @@ UP_8k and UPA_8k: 59-65/71) are listed in `docs/RESULTS.md`, and none passed mor
 T2 ([final report](docs/reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)).
 DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) is a different model with its own row: DS1214-T2-H11 (2026-12-15), T2's switches unchanged on harness11,
 62/71, SCORE 92.3, against 61/71 for the same switches on the 1017 pack (DS-T2-H11): 2 units gained and 1 lost, single seed;
-it ran with TensorFold's session (prefix) cache off (Mia's recipe at 209f390), so 8 of its 9 fails ended on the wall of a slower serving setup; the rerun with caching on (Mia's recipe at 67f7fe4) is its own row, DS1214-T2-H11-CACHE (2026-12-16): 62/71, SCORE 89.6, 2 units gained and 2 lost, 28.4 against 21.6 completion tokens per agent-second; the two rows differ in the recipe version as well as in caching, and the board ranks DS1214-T2-H11 by its higher SCORE.
+it ran with TensorFold's session (prefix) cache off (Mia's recipe at 209f390), so 8 of its 9 fails ended on the wall of a slower serving setup; the rerun with caching on (Mia's recipe at 67f7fe4) is its own row, DS1214-T2-H11-CACHE (2026-12-16): 62/71, SCORE 89.6, 2 units gained and 2 lost, efficiency 30 (29–32) against 24 (21–25) generated tok/s per solved question, median (IQR); the two rows differ in the recipe version as well as in caching, and the board ranks DS1214-T2-H11 by its higher SCORE.
 Its wall-only budget reading on the same caching-off setup, DS1214-T2-H11-W8, is partial: stopped at 70 of 71 units for that rerun, 67/71 with the unfinished unit counted as lost; listed, never ranked, and superseded by the caching-on T2_w8, DS1214-T2-H11-CACHE-W8 (2026-12-16): 63/71, SCORE 90.3, 3 units gained and 2 lost against DS1214-T2-H11-CACHE, with 1 unit (168_linearizability_kv_f) lost when the engine went down mid-unit and counted as a fail; listed, never ranked.
 Its T2 again on Mia's recipe v1.4.2 (e3eaf5b), DS1214-T2-H11-CACHE-V142 (2026-12-17), the control for the pack's queued v1.4.2 arms, read 63/71, SCORE 90.3: 2 units gained and 1 lost against DS1214-T2-H11-CACHE, inside the spread of a repeat, and 1 gained and 1 lost against the DERISKED pack's T2 on the same recipe (DS1214D-T2-H11-CACHE-V142, 63/71); all 8 fails ended on the 3,600 s wall. The recipe's patch 0086 withholds cut tool calls, so it is not like-for-like with the 67f7fe4 rows on that path; a recipe revision, so it is listed and the board still ranks DS1214-T2-H11.
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Mia's pack of a refusal-editing weight change of the 1214 checkpoint, is its own model with its own ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches unchanged on harness11, 65/71, SCORE 94.9, #2, single seed, served by Mia's 1214 recipe v1.4.1 (3f1096c) with the session cache on; against DS1214-T2-H11-CACHE (62/71) 5 units gained and 2 lost. The v1.4.1 recipe is not like-for-like with the 67f7fe4 rows (its patch 0086 drops tool calls the output cap cut, so the harness sees a capped turn with no call), so the gap is not read as an effect of the weights alone. Its T2 again on Mia's recipe v1.4.2 (e3eaf5b), DS1214D-T2-H11-CACHE-V142 (2026-12-17), read 63/71, SCORE 90.3: 1 unit gained and 3 lost against DS1214D-T2-H11-CACHE-V141, all four units that ran to the 3,600 s wall in one of the two runs, inside the spread of a repeat (the 1017 pack's same-setup T2 readings span 61 to 65); a recipe revision, so both T2 rows are listed and the board ranks DS1214D-T2-H11-CACHE-V141 by its higher SCORE. Its wall-only budget reading on the same recipe, DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17, T2_w8), read 67/71, SCORE 97.8: 4 units gained and 0 lost against DS1214D-T2-H11-CACHE-V142, all four wall fails there that passed past that wall; listed, never ranked.
-Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) has three more rows from the looser-harness arms ([HARNESS_LOOSENESS-2026-12-16](docs/reports/HARNESS_LOOSENESS-2026-12-16.md) §7), all 54/71 raw, the same count as its ranked row Q4-T2-H11 (54/71, SCORE 78.0): the control Q4-T2-H11-UB64 (a repeat, listed), the per-turn cap at 32,768 Q4-T2-C32-H11 (52 scored, SCORE 78.6; a larger budget, so a budget reading of Q4-T2-H11, listed and never ranked) and the act nudge off Q4-T2-NN-H11 (52 scored, SCORE 77.4; a harness switch, it competes and stays below Q4-T2-H11). On this model the fails end on the turn limit, which neither lever changes. The cap at 16,384, Q4-T2-C16-H11 (2026-12-17), read 55/71 raw, 54 scored, SCORE 79.7: a budget reading of Q4-T2-H11, listed and never ranked; the cap at 8,192, 16,384 and 32,768 gives 54, 55 and 54 raw, inside the spread of a repeat. All three levers at once at twice the turns and wall, Q4-T2-LOOSE-H11 (2026-12-17), read 57/71 raw, 57 scored, SCORE 81.7: +3 against Q4-T2-H11, the size of one repeat's swing on this model (54 to 57), a budget reading listed and never ranked. T2 at four units at once on a four-slot server, Q4-T2-J4-H11 (2026-12-17, the control of the wave-2 arms), read 52/71 raw, 52 scored, SCORE 78.3: 6 units gained and 8 lost against Q4-T2-H11, -2 inside the spread of a repeat, the suite in 2.1 hours against 3.9; a serving change with the same setup, listed as a repeat and never ranked. The same at temperature 1.0, the model card's value (a proxy rewrote the runner's 0.6 on every request), Q4-T2-J4-T10-H11 (2026-12-18), read 52/71 raw, 51 scored (two units excluded for numpy installs from the agent's shell), SCORE 78.5: 7 units gained and 7 lost against Q4-T2-J4-H11, no count change, below the wave's bar of 56; a serving change with the agent's switches and per-unit tokens unchanged, listed as a repeat of Q4-T2-H11 and never ranked (its SCORE is above Q4-T2-H11's 78.0, inside the spread). The same four-unit setup with the forced-act turn in place of the act nudge, Q4-T2-J4-FA-H11 (2026-12-18), read 56/71 raw, 55 scored, SCORE 80.2: 8 units gained and 4 lost against Q4-T2-J4-H11, and its seed repeat Q4-T2-J4-FA-H11-S1 read 55/71 raw, 54 scored, SCORE 78.1 (one pass per draw excluded for a package install from the agent's shell). That is control + 4 and then + 3, the wave's bar and its confirming repeat ([QWEN4_WAVE2-2026-12-16](docs/reports/QWEN4_WAVE2-2026-12-16.md) §6.5). A harness switch competes, so Q4-T2-J4-FA-H11 is now the ranked row for these weights (#6) and the repeat is listed; against the one-unit Q4-T2-H11 the two draws read +2 and +1, and the shipped default stays Q4-T2-H11 until the one-unit check.
+Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) has three more rows from the looser-harness arms ([HARNESS_LOOSENESS-2026-12-16](docs/reports/HARNESS_LOOSENESS-2026-12-16.md) §7), all 54/71 raw, the same count as Q4-T2-H11 (54/71, SCORE 78.0), its ranked row until Q4-T2-J4-FA-H11 (below): the control Q4-T2-H11-UB64 (a repeat, listed), the per-turn cap at 32,768 Q4-T2-C32-H11 (52 scored, SCORE 78.6; a larger budget, so a budget reading of Q4-T2-H11, listed and never ranked) and the act nudge off Q4-T2-NN-H11 (52 scored, SCORE 77.4; a harness switch, it competes and stays below Q4-T2-H11). On this model the fails end on the turn limit, which neither lever changes. The cap at 16,384, Q4-T2-C16-H11 (2026-12-17), read 55/71 raw, 54 scored, SCORE 79.7: a budget reading of Q4-T2-H11, listed and never ranked; the cap at 8,192, 16,384 and 32,768 gives 54, 55 and 54 raw, inside the spread of a repeat. All three levers at once at twice the turns and wall, Q4-T2-LOOSE-H11 (2026-12-17), read 57/71 raw, 57 scored, SCORE 81.7: +3 against Q4-T2-H11, the size of one repeat's swing on this model (54 to 57), a budget reading listed and never ranked. T2 at four units at once on a four-slot server, Q4-T2-J4-H11 (2026-12-17, the control of the wave-2 arms), read 52/71 raw, 52 scored, SCORE 78.3: 6 units gained and 8 lost against Q4-T2-H11, -2 inside the spread of a repeat, the suite in 2.1 hours against 3.9; a serving change with the same setup, listed as a repeat and never ranked. The same at temperature 1.0, the model card's value (a proxy rewrote the runner's 0.6 on every request), Q4-T2-J4-T10-H11 (2026-12-18), read 52/71 raw, 51 scored (two units excluded for numpy installs from the agent's shell), SCORE 78.5: 7 units gained and 7 lost against Q4-T2-J4-H11, no count change, below the wave's bar of 56; a serving change with the agent's switches and per-unit tokens unchanged, listed as a repeat of Q4-T2-H11 and never ranked (its SCORE is above Q4-T2-H11's 78.0, inside the spread). The same four-unit setup with the forced-act turn in place of the act nudge, Q4-T2-J4-FA-H11 (2026-12-18), read 56/71 raw, 55 scored, SCORE 80.2: 8 units gained and 4 lost against Q4-T2-J4-H11, and its seed repeat Q4-T2-J4-FA-H11-S1 read 55/71 raw, 54 scored, SCORE 78.1 (one pass per draw excluded for a package install from the agent's shell). That is control + 4 and then + 3, the wave's bar and its confirming repeat ([QWEN4_WAVE2-2026-12-16](docs/reports/QWEN4_WAVE2-2026-12-16.md) §6.5). A harness switch competes, so Q4-T2-J4-FA-H11 is now the ranked row for these weights (#6) and the repeat is listed; against the one-unit Q4-T2-H11 the two draws read +2 and +1, and the shipped default stays Q4-T2-H11 until the one-unit check.
 Hy4-flash's row is arm H_T2, T2 exactly on the same harness and pair: 60/71, 5 units
 behind DS-T2, single seed; under GLM-C's configuration (arm H_C, the
 ablation) it scored 55/71, so T2's setup helped by 5 on Hy4
@@ -941,7 +941,7 @@ Spark pair's `deepseek-best`; a key on its own line still wins; [MODELS.md](docs
 Inkling 2 Mini Derisked ran the same arm on the same rig (I_T2, Basalt v0.5.7): 49/71 scored, above
 Qwen3.8 on SCORE (76.5 against 75.0; level on problem-solving, wider on languages) with 2 fewer scored passes, and 6 behind it over the 63
 units both measured cleanly (p 0.07), single seed; it ran the arm in 4.5 h against ~13.5. On Basalt's stock Inkling
-pack the same arm passed 53/71 (SCORE 78.2, the top RTX 5090 row until its harness11 rerun, INK-T2-STOCK-H11, 52/71, SCORE 79.1, on 2026-12-08): level with Qwen3.8 on the units both measured
+pack the same arm passed 53/71 (SCORE 78.2, the top RTX 5090 row until 2026-12-07, when Q4Q5S-T2 read SCORE 78.8; its harness11 rerun, INK-T2-STOCK-H11, 52/71, SCORE 79.1, on 2026-12-08, is the pack's ranked row): level with Qwen3.8 on the units both measured
 cleanly (−2, p 0.69), single seed, and a seed repeat of the Derisked arm moved 2 units, so the gaps are within noise.
 The UP_8k setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the Derisked pack (INK-UP8K, harness10) passed 49/71, level with T2 (3 units each way), and
 its forced-act turns kept thinking on Basalt, so T2 stays Inkling's setup ([report](docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md) §10.9).
@@ -1052,17 +1052,17 @@ scores are not comparable.
 
 **v4 leaderboard** (RTX 5090 ×1 — methodology in [`docs/RESULTS.md`](docs/RESULTS.md)):
 
-| # | Model | Quant | Variant | Ctx | 1-stream t/s | Score | Harness | Tokens | Avg compl/unit | Σ unit time | Pooled tok/s (est.) ± SD |
+| # | Model | Quant | Variant | Ctx | 1-stream t/s | Score | Harness | Tokens | Avg compl/unit | Σ unit time | Pooled tok/s (est.) |
 |---:|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|
-| 1 | **Qwen3.6 27B** | Q5_K_XL | dense | 350K | 67 | **98.7%** | seq | 14.0M | 4.9k | 8.2 h | 473 ± N/A |
-| 2 | Qwen3.8 27B | Q5_K_XL | dense | 262K | 68 | 97.7% | jobs 4 | 28.3M | 12.4k | 36.6 h | 215 ± N/A |
-| 3 | Qwen3.8 27B Uncensored | Q5_K_M | abliterated | 262K | 70 | 97.6% | jobs 4 | 28.1M | 12.4k | 31.2 h | 250 ± N/A |
-| 4 | Qwen3.6 27B MTP | Q5_K_XL | dense+MTP | 288K | **184** | 97.5% | seq | 13.3M | 6.0k | 3.8 h | 968 ± N/A |
-| 5 | Qwen3.6 35B-A3B MTP | Q4_K_M | MoE+MTP | 512K | **379** | 97.5% | seq | 20.6M | 7.6k | 4.3 h | 1,340 ± N/A |
-| 6 | Qwopus3.6 27B v2 MTP | Q5_K_M | SFT+MTP | 336K | 147 | 96.4% | seq | 15.4M | 6.0k | 4.6 h | 929 ± N/A |
-| 7 | Qwen3.6 35B-A3B NVFP4 MTP | NVFP4 | MoE+MTP | 262K | 317 | 96.3% | seq | 17.8M | 8.0k | 6.6 h | 751 ± N/A |
-| 8 | Qwen3.6 27B NVFP4 MTP | NVFP4 | dense+MTP | 262K | 115 | 95.7% | seq | 16.1M | 6.3k | 5.4 h | 826 ± N/A |
-| 9 | Qwen3.6 35B-A3B | Q4_K_M | MoE | 512K | 259 | 95.0% | seq | 19.0M | 9.3k | 6.1 h | 861 ± N/A |
+| 1 | **Qwen3.6 27B** | Q5_K_XL | dense | 350K | 67 | **98.7%** | seq | 14.0M | 4.9k | 8.2 h | 473 |
+| 2 | Qwen3.8 27B | Q5_K_XL | dense | 262K | 68 | 97.7% | jobs 4 | 28.3M | 12.4k | 36.6 h | 215 |
+| 3 | Qwen3.8 27B Uncensored | Q5_K_M | abliterated | 262K | 70 | 97.6% | jobs 4 | 28.1M | 12.4k | 31.2 h | 250 |
+| 4 | Qwen3.6 27B MTP | Q5_K_XL | dense+MTP | 288K | **184** | 97.5% | seq | 13.3M | 6.0k | 3.8 h | 968 |
+| 5 | Qwen3.6 35B-A3B MTP | Q4_K_M | MoE+MTP | 512K | **379** | 97.5% | seq | 20.6M | 7.6k | 4.3 h | 1,340 |
+| 6 | Qwopus3.6 27B v2 MTP | Q5_K_M | SFT+MTP | 336K | 147 | 96.4% | seq | 15.4M | 6.0k | 4.6 h | 929 |
+| 7 | Qwen3.6 35B-A3B NVFP4 MTP | NVFP4 | MoE+MTP | 262K | 317 | 96.3% | seq | 17.8M | 8.0k | 6.6 h | 751 |
+| 8 | Qwen3.6 27B NVFP4 MTP | NVFP4 | dense+MTP | 262K | 115 | 95.7% | seq | 16.1M | 6.3k | 5.4 h | 826 |
+| 9 | Qwen3.6 35B-A3B | Q4_K_M | MoE | 512K | 259 | 95.0% | seq | 19.0M | 9.3k | 6.1 h | 861 |
 
 Ctx = served context. 1-stream t/s = measured single-stream decode (serve-script
 config). Harness = eval concurrency (`seq` = sequential; `jobs 4` = 4-way
@@ -1070,8 +1070,8 @@ parallel with contention-scaled timeouts — Σ unit time is inflated by shared-
 contention in those rows). Tokens = prompt+completion for the full 291-unit run;
 avg compl/unit measures how verbosely the model reasons. Pooled tok/s (est.) =
 Tokens ÷ Σ unit time, over all units: the v4 per-unit rows are not kept, so
-there is no per-question spread (SD N/A), and it is not comparable to v5's
-per-solved-question mean ± SD; the `jobs 4` rows are one stream's share.
+there is no per-question spread, and it is not comparable to v5's
+generated tok/s per solved question, median (IQR); the `jobs 4` rows are one stream's share.
 
 The v4 task set is frozen and guarded by the gate, but the rows were not produced under
 identical conditions. The seven July rows ran sequentially on an earlier
@@ -1085,7 +1085,7 @@ is not stored on the board.
 
 **Takeaway:** the dense Qwen3.6 27B is the strongest problem-solver; MTP is a
 free, lossless speed-up (always ship it); abliteration (Qwen3.8 Uncensored, the
-shipped default) measures at zero capability cost against its stock twin; and
+RTX 5090 default until 2026-11-24, now its fallback) measures at zero capability cost against its stock twin; and
 Qwen3.8 reasons ~2× more verbosely than 3.6 for the same answers. Schema,
 scoring, per-category/per-language breakdowns, and the eval CLI:
 **[evals/README.md](evals/README.md)** and **[docs/RESULTS.md](docs/RESULTS.md)**.

@@ -102,10 +102,10 @@ Spark pair serves its own models (below); its default, DeepSeek-V4.1-Flash-1017
 75.0 (52/71, 75.6 until the integrity rescan of 2026-11-25 excluded two more units, one a pass), under campaign arm Q_T2 (T2's switches at one stream: thinking on,
 the T assists and packs, an 8,192-token per-turn cap, the act nudge, wall
 ×2; harness9), #4 on the [v5 board](RESULTS.md#v5-leaderboard--best-configuration-per-model)
-by SCORE on that date (#11 on 2026-12-13), single seed. Three units were lost to llama-server's HTTP 500 on
-a truncated tool call and count as fails; two passes were excluded by the
-integrity scan (the agent's shell reached the network; on Linux it has no
-network deny). The bare L0 profile (2026-11-22, harness10) scored 39/71
+by SCORE on that date (#11 on 2026-12-13, #13 on 2026-12-18), single seed. Three units were lost to llama-server's HTTP 500 on
+a truncated tool call and count as fails; five units, three of them passes, are
+excluded by the integrity scans (2026-11-23 and the 2026-11-25 rescan: the agent's
+shell reached the network; on Linux it has no network deny). The bare L0 profile (2026-11-22, harness10) scored 39/71
 (SCORE 63.3). Both were driven from the rig's eval-host container,
 calibrated against the Mac on 2026-11-23 by inference. Report:
 [V5_QWEN38_RTX5090-2026-11-22.md](reports/V5_QWEN38_RTX5090-2026-11-22.md).
@@ -148,8 +148,8 @@ weights (a refusal-direction edit) converted to a Basalt NVFP4-MX8 pack;
 the default from 2026-11-24 to 2026-11-25 was Basalt's stock pack, served by `scripts/engines/basalt.sh`
 ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). **Its v5 result
 (2026-11-24):** arm I_T2, the Q_T2 setup of the default at the time (Qwen3.8) on the same rig, tree
-and container, 49/71 scored, SCORE 76.5, #4 on the board by SCORE on that date (#9 on 2026-12-13; one
-place above Qwen3.8 then, level on problem-solving, wider on languages),
+and container, 49/71 scored, SCORE 76.5, #4 on the board by SCORE on that date (#9 on 2026-12-13, #11 on 2026-12-18; one
+place above Qwen3.8 then, two since the Qwen4 rows, level on problem-solving, wider on languages),
 single seed. Over the 63 units both rows measured cleanly (65 before the
 2026-11-25 integrity rescan) Qwen3.8
 passed 51 and Inkling 45 (1 gained, 7 lost, p 0.07, within churn), so
@@ -165,7 +165,7 @@ engines measured for it (Strata, llama.cpp, vLLM, Basalt):
 behavioural edit, `jesdga/Inkling-2-Mini-Basalt` @ `c2afac3a`) the same arm
 passed **53/71 (SCORE 78.2, row INK-T2-STOCK)**; its harness 11 rerun on
 2026-12-08 passed 52/71 raw (SCORE 79.1 over 69 scored, row
-INK-T2-STOCK-H11, the top RTX 5090 row; the SCORE rose with one pass fewer because
+INK-T2-STOCK-H11, the top RTX 5090 row until Q4-T2-J4-FA-H11 (SCORE 80.2, 2026-12-18); the SCORE rose with one pass fewer because
 two contaminated fails left the denominator). The first run was +4
 and +2 against the two Derisked draws and level with the default (−2 over
 63 clean units, p 0.69), single seed, with about half the empty capped
@@ -474,7 +474,7 @@ different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold throu
 two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
 harness11, 62/71, SCORE 92.3, #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
-(2026-12-16: 62/71, SCORE 89.6, 28.4 against 21.6 completion tokens per agent-second; listed, and
+(2026-12-16: 62/71, SCORE 89.6, efficiency 30 (29–32) against 24 (21–25) generated tok/s per solved question, median (IQR); listed, and
 not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
@@ -724,9 +724,14 @@ Max's 53.4 / 72.7 (losing Terminal Bench 2.1, 73.0 vs 78.2) — vendor-reported,
 on benchmarks our suite does not run. Treat as unverified until our own sweep
 lands.
 
-## Qwen3.8-27B-Uncensored (JonathanColetti) — added + profiled 2026-08-19 ⭐ THE DEFAULT
+## Qwen3.8-27B-Uncensored (JonathanColetti) — added + profiled 2026-08-19 ⭐ the llama.cpp default and the RTX 5090 fallback
 
-Default agent setup since 2026-11-23: `AGENT_PROFILE=qwen38-best` (v5 arm
+(The llama.cpp default when nothing is configured, and the RTX 5090's
+fallback: the rig's default was this model until 2026-11-24 and is
+Qwen4-35B-A3B abliterated, row Q4-T2-H11, since 2026-12-14.)
+
+Agent setup since 2026-11-23 (the RTX 5090's default setup 2026-11-23 to
+2026-11-24): `AGENT_PROFILE=qwen38-best` (v5 arm
 Q_T2, 51/71 after the 2026-11-25 integrity rescan (52/71 before), board row `Q38U-T2`, single seed; see the top of this file).
 
 [JonathanColetti/Qwen3.8-27B-Uncensored-GGUF](https://huggingface.co/JonathanColetti/Qwen3.8-27B-Uncensored-GGUF)
