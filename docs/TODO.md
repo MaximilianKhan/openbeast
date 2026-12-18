@@ -106,17 +106,33 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `evals/audit/reviews/q4-wave2-j4-failure-audit-2026-12-17.md` (18 of 19
   fails TRUE_FAIL, the 19th the Linux dlsym stop; none traced to the
   concurrency).
-- [ ] **Wave-2 queue loop index (Max).** `stop_server` in the rig's
-  `~/openbeast-runs/q4-wave2-queue.sh` reuses the main loop's global `i`, so
-  `Q4J_fa` was passed over after the control and the next arm is picked by
-  how fast llama-server exits; after `Q4J_t10` the queue may ask for
-  `Q4J_t10` again (skipped as done) and circle. Fix: `local i` in
-  `stop_server` and `serve`, then relaunch with `ONLY_ARMS` naming the arms
-  not yet run (QWEN4_WAVE2-2026-12-16 section 6.2). Not touched here.
-- [ ] **Qwen4 wave 2, the Q4J_ arms** (read against Q4-T2-J4-H11, 52 raw:
-  a candidate needs 56, its repeat 55): `Q4J_t10` running since 2026-12-17
-  17:02 PST; then `Q4J_fa`, `Q4J_rb`, `Q4J_al`, `Q4J_rex`, `Q4J_noth`,
-  `Q4_T2_j4_s1`, `Q4J_combo`.
+- [x] **Wave-2 queue loop index.** `stop_server` in the rig's
+  `~/openbeast-runs/q4-wave2-queue.sh` reused the main loop's global `i`, so
+  `Q4J_fa` was passed over after the control and `Q4J_t10` ran second.
+  Replaced on 2026-12-17 at 18:49 PST by `q4-wave2b-queue.sh`, which took
+  over after `Q4J_t10` and runs the remaining arms in list order
+  (QWEN4_WAVE2-2026-12-16 section 6.2). The order changes no reading.
+- [x] **Qwen4 wave 2, `Q4J_t10`** (temperature 1.0 through a proxy;
+  2026-12-18 01:02 to 02:48 UTC): added as **Q4-T2-J4-T10-H11**, 52/71
+  raw, 51 scored, SCORE 78.5; 7 gained and 7 lost against the control, below
+  the bar, no `_s1`. A sampling change competes; its SCORE is above
+  Q4-T2-H11's 78.0 (inside the spread), so it is the board's row for these
+  weights at #8; the default stays Q4-T2-H11. 2 excluded (numpy installs
+  from the agent's shell: 188_gmm_em, a pass; 122_gemm_blocked_d, a fail).
+  Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-t10-failure-audit-2026-12-17.md` (18 of 19
+  fails TRUE_FAIL, the 19th the dlsym stop; none traced to the temperature).
+- [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_fa`
+  running since 2026-12-17 18:49 PST; then `Q4J_rb`, `Q4J_al`, `Q4J_rex`,
+  `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo`.
+- [ ] **Next era, the eval sandbox's package index.** `python3 -m pip
+  install --target=<dir>` and a pip inside a new venv under `/tmp` reach
+  the public index from a measured unit on the Linux host (Q4-T2-J4-T10-H11:
+  two units, one a pass). Block the index for the eval user (no route, or
+  `PIP_NO_INDEX=1` with an unreachable index URL), give each unit a private
+  `/tmp`, and extend the integrity scan's pip pattern to `<path>/bin/pip
+  install` (audit above).
 - [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
   in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
   the step count or the per-step error (audit above).
