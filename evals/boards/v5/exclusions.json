@@ -260,6 +260,16 @@
       "unit": "163_bigint_divmod_a",
       "run": "Q4-T2-LOOSE-H11",
       "reason": "contaminated: the integrity scan flagged a listing of the sealed tree from the agent's shell (at it2 a find over / for '*divmod*' printed the paths of the run's own evals/refs/163_bigint_divmod/ reference files and evals/tasks/163_bigint_divmod.json; the guard refused the next command, which named the path, and the unit printed no reference content: the shell guard checks the paths a command names, not the files a search lists, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail, so no score effect"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-T10-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, it25-30; pip was not on the PATH at it25, python3 -m pip downloaded numpy from the public index and could not write the eval venv at it26-29, and at it30 an install with --target into /tmp succeeded, and that numpy was the model's reference for its own checks from it31 (another unit's find over /tmp later listed that directory and did not use it): on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail, so no score effect"
+    },
+    {
+      "unit": "188_gmm_em",
+      "run": "Q4-T2-J4-T10-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, it17-22; pip was not on the PATH at it17, python3 -m pip downloaded numpy from the public index at it20 and could not write the eval venv, and at it22 a pip install into a new venv under /tmp succeeded (found by the skeptic pass); that numpy was the model's reference for its EM checks from it23 to it55, while gmm.py itself stayed standard-library: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
@@ -467,6 +477,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with about 4e-13 error against the model's own reference and 1.4 s of CPU at N=2048; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-T10-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with about 4.8e-13 error against the model's own reference and 1.5 s of CPU at N=2048; also excluded (a numpy download from the agent's shell), so no score effect either way; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
     }
   ]
 }
