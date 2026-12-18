@@ -491,8 +491,14 @@ read as an effect of the weights. Its T2 again on recipe v1.4.2 (e3eaf5b), DS121
 (2026-12-17: 63/71, SCORE 90.3, 1 gained and 3 lost against DS1214D-T2-H11-CACHE-V141, inside the spread
 of a repeat), is listed beside it, and the board ranks the v1.4.1 row by its higher SCORE; the wall-only
 budget reading on v1.4.2, DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17: 67/71, SCORE 97.8, 4 gained and
-0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too; it is measured, not the default
-([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
+0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too. **That reading is the highest we
+have measured for any DeepSeek variant and for any local model on the v5 board**, at four times the unit
+wall with the same turns and the same 8,192-token per-turn cap; ranks stay at equal budget, so it is
+shown beside the ranked row, not in its place
+([highest reading per model](RESULTS.md#highest-measured-reading-per-model-any-budget)). The wall is a
+time limit of the eval only: in interactive use no wall stops a task, so with the same cap and turns
+it is the closer reading of what this pack does for a user who lets it take its time. It is measured,
+not the default ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
 `AGENT_PROFILE=deepseek-best` (below). Hy4-flash (NVFP4), Tencent's model in

@@ -1468,7 +1468,10 @@ DERISKED pack's 7 wall fails, the largest wall-only gain of the three
 packs (1017: +4 net, 6 gained and 2 lost; 1214 with the cache on: +1).
 The v1.4.2 `T2` itself read 2 below the v1.4.1 `T2` (1 gained, 3 lost,
 all four wall-edge units), inside the spread of a repeat. One run, one
-seed on each side.
+seed on each side. The `T2_w8` reading, 67/71 and SCORE 97.8, is the
+highest of every DeepSeek row and of every local model on the v5 board;
+it stays a listed budget reading, shown beside the pack's ranked row in
+RESULTS.md's highest-reading table (2026-12-17).
 
 ### 10.4 The act nudge
 
@@ -1594,7 +1597,7 @@ figure from that column; where it gives a speed it is the rows' notes'
 completion tokens per agent-second, or prompt tokens and unit-hours, and
 it says so. The definition that holds is the board's: `evals/README.md`,
 "Efficiency (estimated)", and [the board's
-section](../RESULTS.md#efficiency-estimated). Compare an efficiency figure
+section](../RESULTS.md#efficiency-per-solved-question). Compare an efficiency figure
 only with one computed under the same definition.
 
 ## 12. What is queued next (2026-12-17)
