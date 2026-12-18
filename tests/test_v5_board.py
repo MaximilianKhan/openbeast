@@ -845,8 +845,10 @@ def test_committed_board_numbers():
     assert "temperature 1.0" in t10["host"] and "-np 4" in t10["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, t10["files"][0])).read()
     # Q4J_fa and its repeat Q4J_fa_s1 (2026-12-18 UTC): Q4_T2_j4 with the forced-act turn in place of the act nudge.
     # 56 raw (control + 4) and 55 (control + 3): the wave's bar and its confirming repeat (QWEN4_WAVE2 section 3).
-    # A harness switch on the control's serving, so it competes (as DS-T2-FA-H11 and Q4-T2-NN-H11) and its SCORE
-    # 80.15 over 55 scored makes it the Mix-33G row; the repeat is replicate_of it, listed. One pass per draw is
+    # A harness switch on the control's serving; its SCORE 80.15 over 55 scored made it the Mix-33G row until the
+    # board rule of 2026-12-18 (only settings that work on every model served rank): the forced-act turn needs
+    # thinking off, which Basalt ignores, so both draws are model_specific, one-model readings beside the ranked
+    # row (Q4-T2-J4-AL-H11), never ranked; the repeat is also replicate_of it, listed. One pass per draw is
     # excluded (159_ntt_convolution_d, a pip download refused on permissions; 122_gemm_blocked_b, an apt-get with
     # its output discarded). The shipped default stays Q4-T2-H11 until the one-unit check (protocol step 3).
     fa4, fa4s = runs["Q4-T2-J4-FA-H11"], runs["Q4-T2-J4-FA-H11-S1"]
@@ -854,7 +856,9 @@ def test_committed_board_numbers():
     assert (fa4s["passed_raw"], fa4s["passed"], round(fa4s["score"], 2), fa4s["lost"], fa4s["overflow"]) == (55, 54, 78.07, {}, {})
     assert sorted(fa4["excluded"]) == ["159_ntt_convolution_d"] and sorted(fa4s["excluded"]) == ["122_gemm_blocked_b"]
     assert not fa4.get("replicate_of") and not fa4.get("budget_of") and fa4s["replicate_of"] == "Q4-T2-J4-FA-H11" and not fa4s.get("budget_of")
-    assert "Q4-T2-J4-FA-H11" in [r["id"] for r in b["best"]] and "Q4-T2-J4-FA-H11-S1" not in [r["id"] for r in b["best"]] and "Q4-T2-H11" not in [r["id"] for r in b["best"]]
+    assert "Q4-T2-J4-FA-H11" not in [r["id"] for r in b["best"]] and "Q4-T2-J4-FA-H11-S1" not in [r["id"] for r in b["best"]] and "Q4-T2-H11" not in [r["id"] for r in b["best"]]
+    assert "thinking off" in fa4["model_specific"] and "Basalt" in fa4["model_specific"] and fa4s["model_specific"] == fa4["model_specific"]
+    assert b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"   # the repeat is a replicate: not the one beside
     assert (fa4["campaign_arm"], fa4s["campaign_arm"]) == ("v5-thinking-first Q4J_fa", "v5-thinking-first Q4J_fa_s1")
     assert fa4["efficiency"]["jobs"] == 4 and fa4s["efficiency"]["jobs"] == 4 and v5_board._units_at_once(fa4) == "4"
     assert v5_board._eff_cell(fa4).startswith("105 (89–115)") and fa4["efficiency"]["gen_tps"]["n"] == 55
@@ -872,12 +876,14 @@ def test_committed_board_numbers():
     assert "--reasoning-budget 8192" in rb["host"] and "-np 4" in rb["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, rb["files"][0])).read()
     # Q4J_al (2026-12-18 UTC): Q4_T2_j4 with the three planning lines (OPENBEAST_AGENT_ALGO_LINES=1). 53 raw, control
     # + 1, below the wave's bar (56), so no repeat. A harness switch with the budget unchanged: no replicate_of or
-    # budget_of, so it competes, and at SCORE 78.7 stays below Q4-T2-J4-FA-H11 (80.2). Two numpy installs from the
+    # budget_of, so it competes; at SCORE 78.7 it is the Mix-33G ranked row since the board rule of 2026-12-18
+    # (Q4-T2-J4-FA-H11, 80.2, is model-specific; the planning lines are system-prompt text, portable). Two numpy installs from the
     # agent's shell are excluded (122_gemm_blocked_b a pass, 122_gemm_blocked_a a fail): 52 scored.
     al = runs["Q4-T2-J4-AL-H11"]
     assert (al["passed_raw"], al["passed"], round(al["score"], 2), al["lost"], al["overflow"]) == (53, 52, 78.72, {}, {})
     assert sorted(al["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_b"]
-    assert not al.get("replicate_of") and not al.get("budget_of") and [r["id"] for r in b["best"] if r["weights_id"] == "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"] == ["Q4-T2-J4-FA-H11"]
+    assert not al.get("replicate_of") and not al.get("budget_of") and [r["id"] for r in b["best"] if r["weights_id"] == "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"] == ["Q4-T2-J4-AL-H11"]
+    assert not al.get("model_specific")
     assert al["campaign_arm"] == "v5-thinking-first Q4J_al" and al["efficiency"]["jobs"] == 4 and v5_board._units_at_once(al) == "4"
     assert v5_board._eff_cell(al).startswith("95 (86–106)") and al["efficiency"]["gen_tps"]["n"] == 52
     assert "-np 4" in al["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, al["files"][0])).read()
@@ -1025,15 +1031,15 @@ def test_committed_board_numbers():
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
                     "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117-H11",
-                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-J4-FA-H11",
+                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-J4-AL-H11",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)": "Q4Q5-T2-H11",
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("Q4-T2-J4-FA-H11", 80.2), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
-        ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
+        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
+        ("Q4-T2-J4-AL-H11", 78.7), ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
     assert "Q4-T2-S1" not in [r["id"] for r in b["best"]]   # 81.6 on a seed draw, and still not the Mix-33G row
@@ -1053,7 +1059,7 @@ def test_committed_board_numbers():
         "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-T2-X2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "Q38U-T2-H11": q38, "Q38U-T2-X2": q38, "INK-T2": ink, "INK-T2-S1": ink,
         "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
         "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4-T2-H11-UB64": q4w, "Q4-T2-C32-H11": q4w, "Q4-T2-C16-H11": q4w, "Q4-T2-LOOSE-H11": q4w, "Q4-T2-J4-H11": q4w, "Q4-T2-J4-T10-H11": q4w, "Q4-T2-J4-FA-H11": q4w, "Q4-T2-J4-FA-H11-S1": q4w, "Q4-T2-J4-RB-H11": q4w, "Q4-T2-J4-AL-H11": q4w, "Q4-T2-J4-REX-H11": q4w, "Q4-T2-NN-H11": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "Q4ST-T2-H11": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "Q4ST-T2-S1": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
-    assert [r["weights_id"] for r in b["best"]] == [ds, "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, q4w, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
+    assert [r["weights_id"] for r in b["best"]] == [ds, "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -1212,6 +1218,80 @@ def test_a_budget_reading_is_listed_but_never_ranked(tmp_path):
     assert any("itself a replicate or a budget reading" in p for p in v5_board.weights_problems(bd, WEIGHTS))
     bd["runs"][-1] = {**bd["runs"][-1], "budget_of": "M-weak", "replicate_of": "M-weak"}
     assert any("not both" in p for p in v5_board.weights_problems(bd, WEIGHTS))
+
+
+def test_a_model_specific_setting_is_a_one_model_reading_never_ranked(tmp_path):
+    """Max's rule, 2026-12-18: the board ranks only settings that work on every model served. A row tagged
+    model_specific is scored and listed, never the ranked row even when it scores higher, printed beside its
+    model's ranked row as a one-model reading, left out of the highest-reading table, never a shipped default."""
+    bd = board(tmp_path)
+    d = str(tmp_path)
+    why = "the forced-act turn sends thinking off, which one served engine ignores"
+    bd["runs"].append({"id": "N-fa", "model": "Model N", "weights_id": "n-4", "config": "forced act",
+                       "model_specific": why,
+                       "files": [write(d, "nfa.json", results([row("1_a_py", True), row("1_a_go", True),
+                                                               row("2_b", True)], ts="2026-11-18T10:00:00"))]})
+    # its seed repeat: a replicate, so never the row printed beside the ranked one
+    bd["runs"].append({**bd["runs"][-1], "id": "N-fa-s1", "replicate_of": "N-fa"})
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    runs = {r["id"]: r for r in b["runs"]}
+    assert runs["N-fa"]["passed"] == 3 and runs["N-fa"]["model_specific"] == why
+    assert [r["id"] for r in b["best"]] == ["M-strong", "N", "REF"]              # N-fa (3/3) does not rank
+    assert b["one_model"] == {"N": "N-fa"}
+    # the highest-reading table skips it (N's highest reading is N itself, not the 3/3 one-model row)
+    assert {h["ranked"]: h["highest"] for h in b["highest"]} == {"M-strong": "M-strong", "N": "N"}
+    md = v5_board.render_board(b)
+    lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
+    assert len({ln.count("|") for ln in lines}) == 1                            # one column count
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | **Model N**"))
+    assert lines[i + 1].startswith("| — | *Model N* (one-model reading) |") and "*3/3*" in lines[i + 1]
+    assert f"model-specific setting ({why}): a one-model reading, never the ranked row" in lines[i + 1]
+    assert "| ref |" in lines[i + 2]                                             # numbering not consumed
+    assert v5_board.ONE_MODEL_NOTE in md and "one-model reading" in v5_board.render_runs(b)
+    assert "left out of this table" in v5_board.render_highest(b)
+    # no tagged row: no row beside, no note
+    plain = v5_board.build(board(tmp_path), base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert plain["one_model"] == {} and v5_board.ONE_MODEL_NOTE not in v5_board.render_board(plain)
+    # never a shipped default
+    bd["defaults"] = [{"platform": "rig", "label": "1x GPU", "run": "N-fa", "agent_profile": "x",
+                       "since": "2026-12-18", "decision": "docs/RESULTS.md#1"}]
+    assert any("model-specific setting; never a shipped default" in p for p in v5_board.defaults_problems(bd))
+    bd.pop("defaults")
+    # the tag is one non-empty line, and never on a reference ledger
+    for bad in ("", " ", "two\nlines", 1):
+        bd["runs"][-2]["model_specific"] = bad
+        assert any("model_specific must be one non-empty line" in p for p in v5_board.model_specific_problems(bd)), bad
+    bd["runs"][-2]["model_specific"] = why
+    bd["runs"][3]["model_specific"] = why                                       # REF
+    assert any("reference ledger is never tagged" in p for p in v5_board.model_specific_problems(bd))
+    try:
+        v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("build accepted a tagged reference ledger")
+    # --add carries the tag, and re-adding keeps it
+    b2 = {"runs": []}
+    v5_board.add_run(b2, "X", "Model N", "fa", [os.path.join(d, "nfa.json")], board_dir=d, weights_id="n-4",
+                     model_specific=why)
+    v5_board.add_run(b2, "X", "Model N", "fa, repaired", [os.path.join(d, "nfa.json")], board_dir=d, weights_id="n-4")
+    assert b2["runs"][0]["model_specific"] == why
+
+
+def test_committed_board_portability_rule():
+    """The committed board under the rule of 2026-12-18: the forced-act rows of the Qwen4 Mix-33G weights are tagged,
+    its ranked row is Q4-T2-J4-AL-H11 (the planning lines, 78.7) with Q4-T2-J4-FA-H11 (80.2) beside it, and no other
+    row is tagged yet (DS-T2-FA-H11 runs the same switch: reported to Max, untagged until he decides)."""
+    b = v5_board.build()
+    tagged = sorted(r["id"] for r in b["runs"] if r.get("model_specific"))
+    assert tagged == ["Q4-T2-J4-FA-H11", "Q4-T2-J4-FA-H11-S1"]
+    assert b["one_model"] == {"Q4-T2-J4-AL-H11": "Q4-T2-J4-FA-H11"}
+    assert not any(r.get("model_specific") for r in b["best"])
+    assert not any(b2["highest"] in tagged for b2 in b["highest"])
+    md = v5_board.render_board(b)
+    assert "| — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
+    ranked = [ln for ln in md.splitlines() if ln.startswith("| 8 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
+    assert len(ranked) == 1 and "**52/71**" in ranked[0] and "**78.7**" in ranked[0]
 
 
 def test_weights_are_validated(tmp_path):

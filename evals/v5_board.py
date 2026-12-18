@@ -96,6 +96,18 @@ the same SCORE, then passes, then earlier date order as the ranked row), with
 the highest row's budget stated plainly. It never changes a rank. See
 highest_per_model().
 
+MODEL-SPECIFIC SETTINGS (Max's rule, 2026-12-18). The board ranks only
+harness settings that work on every model served (Qwen4, Inkling on Basalt,
+DeepSeek, GLM). A run whose setting depends on one model or engine (a
+mechanism that some served engine does not honour, or one that is unproven on
+any of them) carries "model_specific": one plain line naming the setting and
+the evidence. It is listed and scored with every run and never chosen as the
+ranked row; the board prints it beside its model's ranked row as a one-model
+reading (one_model_readings()), and the highest-reading block leaves it out.
+Like a replicate or a budget reading, it is never a shipped default. The tag
+is evidence-based and added row by row: a setting not yet tagged has not
+been judged by it (docs/MODEL_CAMPAIGN.md, "Board rules").
+
 SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
 entry per platform naming the run whose model, weights and agent setup that
@@ -358,6 +370,8 @@ def defaults_problems(board: dict, root: str = REPO_ROOT) -> list[str]:
             bad.append(f"{where}: run {rid} is a seed replicate; name the run it replicates ({r['replicate_of']})")
         elif r.get("budget_of"):
             bad.append(f"{where}: run {rid} is a budget reading; name its base run ({r['budget_of']})")
+        elif r.get("model_specific"):
+            bad.append(f"{where}: run {rid} has a model-specific setting; never a shipped default")
 
     for i, d in enumerate(board.get("defaults", [])):
         where = f"defaults[{i}]"
@@ -386,6 +400,22 @@ def defaults_problems(board: dict, root: str = REPO_ROOT) -> list[str]:
                 bad.append(f"{pw}: from / until must be YYYY-MM-DD")
             elif not p["from"] <= p["until"] <= d["since"]:
                 bad.append(f"{pw}: dates out of order (from {p['from']}, until {p['until']}, current since {d['since']})")
+    return bad
+
+
+def model_specific_problems(board: dict) -> list[str]:
+    """Why a run's "model_specific" tag is not usable ([] = fine): it must be one
+    non-empty line, and a reference ledger is never tagged. Module docstring,
+    MODEL-SPECIFIC SETTINGS."""
+    bad = []
+    for r in board.get("runs", []):
+        if "model_specific" not in r:
+            continue
+        v = r["model_specific"]
+        if not isinstance(v, str) or not v.strip() or "\n" in v:
+            bad.append(f"run {r.get('id')}: model_specific must be one non-empty line")
+        elif r.get("reference"):
+            bad.append(f"run {r.get('id')}: a reference ledger is never tagged model_specific")
     return bad
 
 
@@ -806,6 +836,7 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         "replicate_of": run.get("replicate_of"),
         "budget_of": run.get("budget_of"),
         "budget": run.get("budget"),
+        "model_specific": run.get("model_specific"),
         "files": run["files"], "timestamp": ts, "date": ts[:10],
         "passed": sum(1 for t in scored if t["passed"]), "units": len(scored),
         "solve": solve, "lang": lang, "score": cap,
@@ -844,8 +875,8 @@ def best_per_model(results: list[dict]) -> list[dict]:
     the 2.9 bpw one."""
     best: dict = {}
     for r in results:
-        if r.get("replicate_of") or r.get("budget_of"):
-            continue   # a seed replicate or a budget reading never ranks (module docstring)
+        if r.get("replicate_of") or r.get("budget_of") or r.get("model_specific"):
+            continue   # a seed replicate, a budget reading or a model-specific setting never ranks
         key = (r["model"], r.get("weights_id"))
         cur = best.get(key)
         if cur is None or (r["score"], r["passed"], _neg_date(r)) > (
@@ -876,10 +907,30 @@ def highest_per_model(results: list[dict], best: list[dict]) -> list[dict]:
         top = b
         for r in results:
             if (r["model"], r.get("weights_id")) == key and not r["reference"] \
-                    and _rank_key(r) > _rank_key(top):
+                    and not r.get("model_specific") and _rank_key(r) > _rank_key(top):
                 top = r
         out.append({"model": b["model"], "weights_id": b.get("weights_id"),
                     "ranked": b["id"], "highest": top["id"]})
+    return out
+
+
+def one_model_readings(results: list[dict], best: list[dict]) -> dict:
+    """{ranked run id: the top model-specific row of the same (model, weights)}
+    by the ranked row's own order (SCORE, then passes, then the earlier date),
+    over the rows that would otherwise compete for the rank (not a seed or
+    serving replicate, not a budget reading). The board prints it beside the
+    ranked row: a one-model reading, never the rank (module docstring,
+    MODEL-SPECIFIC SETTINGS)."""
+    out = {}
+    for b in best:
+        if b["reference"]:
+            continue
+        key = (b["model"], b.get("weights_id"))
+        cands = [r for r in results if (r["model"], r.get("weights_id")) == key
+                 and r.get("model_specific") and not r.get("replicate_of")
+                 and not r.get("budget_of")]
+        if cands:
+            out[b["id"]] = max(cands, key=_rank_key)["id"]
     return out
 
 
@@ -899,7 +950,8 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     exclusions = exclusions if exclusions is not None else load_exclusions()
     overflow = overflow if overflow is not None else load_overflow()
     weights = weights if weights is not None else load_weights()
-    problems = weights_problems(board, weights) + defaults_problems(board)
+    problems = weights_problems(board, weights) + defaults_problems(board) \
+        + model_specific_problems(board)
     if check_exclusions:
         problems += exclusions_problems(board, exclusions, manifest)
     if problems:
@@ -916,6 +968,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     best = best_per_model(runs)
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
+            "one_model": one_model_readings(runs, best),
             "weights": {wid: {**w, "id": wid, "hub_url": hub_url(w),
                               "runs": [r["id"] for r in runs if r["weights_id"] == wid]}
                         for wid, w in weights.items() if wid in used},
@@ -970,6 +1023,9 @@ def _status(r: dict) -> str:
         bits.append(f"seed replicate of {r['replicate_of']}: never the ranked row")
     if r.get("budget_of"):
         bits.append(f"larger-budget reading of {r['budget_of']}: never the ranked row")
+    if r.get("model_specific"):
+        bits.append(f"model-specific setting ({r['model_specific']}): a one-model reading, "
+                    "never the ranked row")
     return "; ".join(bits)
 
 
@@ -1008,11 +1064,23 @@ def render_board(b: dict, prefix: str = "") -> str:
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
              head, "|" + "---:|---|---|---|---|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
     rank = 0
-    marks, notes = _footnotes(b["best"])
+    runs = {r["id"]: r for r in b["runs"]}
+    beside = b.get("one_model", {})
+    shown = []                       # every printed row, in order (for the notes)
     for r in b["best"]:
+        shown.append(r)
+        if r["id"] in beside:
+            shown.append(runs[beside[r["id"]]])
+    marks, notes = _footnotes(shown)
+    for r in shown:
         m = marks.get(r["id"], "")
         if r["reference"]:
             num, model = "ref", f"*{r['display']}* (reference)"
+            passed = f"*{r['passed']}/{r['units']}*{m}"
+            score = f"*{r['score']:.1f}*"
+        elif r.get("model_specific"):
+            # listed beside its model's ranked row: a one-model reading, no rank
+            num, model = "—", f"*{r['display']}* (one-model reading)"
             passed = f"*{r['passed']}/{r['units']}*{m}"
             score = f"*{r['score']:.1f}*"
         else:
@@ -1025,7 +1093,14 @@ def render_board(b: dict, prefix: str = "") -> str:
     for name in b["not_yet_run"]:
         cells = ["—", name, "", "", "not yet run on v5"] + [""] * (2 + len(LANGS) + 6)
         lines.append("| " + " | ".join(cells).rstrip() + " |")
-    return _with_notes(lines, notes + _eff_notes(b["best"]) + _eff_foot(prefix))
+    extra = [ONE_MODEL_NOTE] if beside else []
+    return _with_notes(lines, notes + _eff_notes(shown) + extra + _eff_foot(prefix))
+
+
+ONE_MODEL_NOTE = ("— *(one-model reading)*: a row whose setting depends on one model or engine "
+                  "(model_specific in board.json), listed beside that model's ranked row and never "
+                  "ranked: the board ranks only settings that work on every model served "
+                  "(docs/MODEL_CAMPAIGN.md, \"Board rules\").")
 
 
 def _reading_kind(r: dict) -> str:
@@ -1044,6 +1119,8 @@ HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, f
                 "budget stated; when it is the ranked row itself the last columns say so. The unit "
                 "wall, the turn limits and the per-turn cap are the eval's limits, so a reading at "
                 "a larger budget shows what the same weights and switches reach with more of them. "
+                "Rows with a model-specific setting (one-model readings on the board above) are left "
+                "out of this table. "
                 "Single seed: the spread of a repeat is several units (docs/RESULTS.md, "
                 "\"Every v5 configuration measured\").")
 
@@ -1435,15 +1512,17 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             reference: bool = False, host: str | None = None,
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
             replicate_of: str | None = None, budget_of: str | None = None,
-            budget: str | None = None, copy_files: bool = True) -> dict:
+            budget: str | None = None, model_specific: str | None = None,
+            copy_files: bool = True) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
     copy_files=False records the run only (add_run_checked validates it first).
     weights_id names the run's weights.json entry; build() refuses a run without one.
 
     Re-adding an existing id (to append a repair file, say) keeps every key the
     call does not give: a seed replicate stays a replicate_of row and a budget
-    reading a budget_of row. Dropping the marker made the row rankable
-    (audit 2026-12-13: re-adding DS-T2-H11-W8 seated the 8x-wall reading)."""
+    reading a budget_of row (and a model_specific row stays one). Dropping the
+    marker made the row rankable (audit 2026-12-13: re-adding DS-T2-H11-W8
+    seated the 8x-wall reading)."""
     names = []
     for src in files:
         dst = os.path.join(board_dir, os.path.basename(src))
@@ -1456,7 +1535,8 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
     if weights_id:
         run["weights_id"] = weights_id
     for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
-                 ("replicate_of", replicate_of), ("budget_of", budget_of), ("budget", budget)):
+                 ("replicate_of", replicate_of), ("budget_of", budget_of), ("budget", budget),
+                 ("model_specific", model_specific)):
         if v:
             run[k] = v
     if reference:
@@ -1525,6 +1605,9 @@ def main() -> int:
     ap.add_argument("--budget", metavar="TEXT",
                     help="with --budget-of: its budget in one plain line, e.g. \"four times the unit wall; "
                          "turns and the 8,192-token per-turn cap unchanged\"")
+    ap.add_argument("--model-specific", metavar="TEXT",
+                    help="with --add: the run's setting depends on one model or engine, in one plain line "
+                         "naming the setting and the evidence (a one-model reading, listed, never ranked)")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
@@ -1535,7 +1618,8 @@ def main() -> int:
         board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
                                 campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
                                 host=a.host, weights_id=a.weights_id,
-                                replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget)
+                                replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget,
+                                model_specific=a.model_specific)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")
