@@ -166,11 +166,13 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   permissions; 122_gemm_blocked_b: an apt-get with its output discarded).
   Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-fa-failure-audit-2026-12-18.md`.
-- [ ] **Board rule, open for Max (2026-12-18): DS-T2-FA-H11.** The ranked
-  row of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) runs the
-  same forced-act turn as Q4-T2-J4-FA-H11, so by the rule it is
-  model-specific; untagged until Max decides (tagged, DS-T2, 65/71, SCORE
-  94.9, ranks and stays #1). See MODEL_CAMPAIGN "Board rules".
+- [x] **Board rule (2026-12-18): DS-T2-FA-H11.** The ranked row of
+  DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ran the same
+  forced-act turn as Q4-T2-J4-FA-H11, so by the rule it is model-specific.
+  **Done 2026-12-18 (Max, about 11:45 PST): tagged `model_specific`**; DS-T2
+  (65/71, SCORE 94.9) ranks and stays #1 (a tie with
+  DS1214D-T2-H11-CACHE-V141 on SCORE and passes, listed first by model key).
+  See MODEL_CAMPAIGN "Board rules".
 - [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** The change is
   confirmed at four units only; against the one-unit Q4-T2-H11 the two draws
   read +2 and +1. Before any default change, run an arm on `Q4_T2` with
@@ -527,8 +529,9 @@ Where the v5 work stands. Every arm is single seed. The working log is
 
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** is the pair's default since 2026-11-18. It
 went from arm T at 61/71 (SCORE 88.5, #225) to **T2 at 65/71, SCORE 94.9**,
-the board's #1 (#231) until 2026-12-11 (since then DS-T2-FA-H11, 64/71,
-SCORE 95.4). T2 is its default agent setup:
+the board's #1 (#231) until 2026-12-11 (then DS-T2-FA-H11, 64/71,
+SCORE 95.4) and again since 2026-12-18 (DS-T2-FA-H11 is a one-model reading
+since). T2 is its default agent setup:
 `AGENT_PROFILE=deepseek-best` (#232; `SPARK_HYDRA.md` E2b). As of
 2026-11-21, on the board: T_s1 61 (noise about ±1), T3 65 (4096 cap, lower
 SCORE), and the harness10 arms U 59, UP 62 (planning lines +3), UPA 59 (the
@@ -877,7 +880,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [x] GLM-5.3-Flash: `T2` (GLM-T2-H11, 59/71), then `T2_w8`, 2026-12-10: **57/71, board row GLM-T2-W8** (`budget_of` GLM-T2-H11; listed, never ranked). 1 gained, 3 lost. The extra wall was used (16 units ran past the base wall, 5 passed) and converted 1 of the 11 units the base run failed at its wall; the other 10 failed again, 7 at the 60-turn limit and 3 by stopping on their own. 11 units in flight while the harness host slept were voided (`evals/boards/v5/voided.json`) and rerun. [Report](reports/V5_GLM_UP-2026-11-23.md).
 - [x] DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): `T2_w8`, after the pair is back on that model (all four rows below are on the board: DS-T2-H11-S1 2026-12-09, DS-T2-H11-X2, DS-T2-H11-W8 and DS-T2-H9R 2026-12-10). Then a seed repeat of T2 on harness11 (arm `T2_s1`, added 2026-12-07), since 61 against 65 is unresolved by one run each. Queued from the Mac on 2026-12-07 behind GLM's two arms and the harness9-tree rerun. **`T2_s1` done 2026-12-09: DS-T2-H11-S1 63/71 (4 gained, 2 lost against DS-T2-H11), so the setup's three readings are 65, 61 and 63 and the 4-unit drop is the size of the seed spread ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **`T2_x2` done 2026-12-10: DS-T2-H11-X2 66/71 against 61 (6 gained, 1 lost; every gain ran past the base wall), 3.9 times the prompt tokens; listed as a budget reading, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **`T2_w8` done 2026-12-10: DS-T2-H11-W8 65/71 against 61 (6 gained, 2 lost; 5 of the 6 gains ran past the base wall), 1.6 times the prompt tokens, so the wall alone carries most of the `T2_x2` gain; listed as a budget reading, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).** **harness9-tree rerun done 2026-12-10: DS-T2-H9R 62/71 against DS-T2's 65 on the same code (0 gained, 3 lost), inside the harness11 readings of 61 and 63, so the harness is not the cause of the drop; listed as a replicate, never ranked ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md)).**
 - [x] DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the forced-act turn alone (arm `T2_fa`, Max 2026-12-10). **Done 2026-12-11: DS-T2-FA-H11 64/71 against DS-T2-H11's 61 (3 gained, 0 lost) and its seed repeat's 63 (3 gained, 2 lost); all 33 forced turns ended in a tool call; inside the spread of the nudge readings (61 to 65), so one run does not settle it ([report](reports/V5_DEEPSEEK_T2_HARNESS11-2026-12-06.md#the-forced-act-turn-alone-2026-12-11)).** The row is the ranked row of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by SCORE since 2026-12-11 (Max: rank it now); DS-T2 stays the shipped default setup.
-- [ ] A seed repeat of `T2_fa` (the arm is not in the campaign file yet), before the switch is adopted as the default.
+- [x] ~~A seed repeat of `T2_fa` (the arm is not in the campaign file yet), before the switch is adopted as the default.~~ Dropped 2026-12-18: DS-T2-FA-H11 is `model_specific` under the board rule, and a model-specific setting is never a shipped default (`defaults_problems`).
 - [x] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117). **Q4_T2_x2 done 2026-12-08: Q4-T2-X2 54/71 raw, the same count as Q4-T2-H11 (5 lost, 5 gained), 2.1 times the prompt tokens; listed as a budget reading, never ranked ([report §6e](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **Q4Q5_T2_x2 done 2026-12-09: Q4Q5-T2-X2 55/71 raw, the same count as Q4Q5-T2-H11 (4 lost, 4 gained), 0 of the base run's 8 turn-limit fails converted, 2.05 times the prompt tokens; listed as a budget reading, never ranked ([report §6f](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **I_T2_sc117_x2 done 2026-12-09: INK-T2-SC117-X2 52/71 raw against 51 for INK-T2-SC117-H11 (1 gained, 0 lost), 2.2 times the prompt tokens, 2 context overflows counted as fails; listed as a budget reading, never ranked ([report §12](reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).** The Qwen3.8 harness11 base (`Q_T2`) is done: Q38U-T2-H11, 2026-12-10, 52/71 raw. **Q_T2_x2 done 2026-12-14: Q38U-T2-X2 58/71 raw against 52 for Q38U-T2-H11 (7 gained, 1 lost; 5 of the gains took more turns than the base limit allows), 55 scored (4 contaminated units excluded), 2.24 times the prompt tokens; the first file stopped at 47 of 71 units on 2026-12-10 and the campaign's rerun r2 ran the 24 missing units on 2026-12-14 at comparable speed; listed as a budget reading, never ranked ([report §6c](reports/V5_QWEN38_RTX5090-2026-11-22.md)).**
 - [x] The larger budget on the pair as well (Max, 2026-12-06: "the turns and tokens for both the 5090 and sparks"): `T2_x2` / `H_T2_x2` (twice the turns and twice the wall of `_w8`), after each `_w8` is read. Up to about two days an arm (UNVERIFIED). **Done: DS-T2-H11-X2 66/71 (2026-12-10) and HY4-T2-X2 61/71 (2026-12-11), both listed as budget readings, never ranked.**
 - [x] GLM `T2_x2`, 2026-12-14: **58/71 raw, 57 scored, board row GLM-T2-X2** (`budget_of` GLM-T2-H11; listed, never ranked). 2 gained, 3 lost against GLM-T2-H11 (59), 3 gained, 2 lost against GLM-T2-W8 (57); none of W8's 7 turn-limit fails passed with 120 turns; 6.09 times the base prompt tokens. 1 contaminated pass excluded (`188_gmm_em`). [Report](reports/V5_GLM_UP-2026-11-23.md).

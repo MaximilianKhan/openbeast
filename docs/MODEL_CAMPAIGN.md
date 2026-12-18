@@ -626,7 +626,7 @@ below). `--dry-run` prints them for your settings.
 | T_s2 | T | a second seed (optional) | `--seed 2`; only with `--include T_s2` | 2.3 | ~5.8 h | a tighter noise margin |
 | T2 | T | 8192 turn cap + act nudge (optional, harness9) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192 OPENBEAST_AGENT_ACT_NUDGE=1`; `"jobs": 4, "slots": 4` like T (decided 2026-11-18); only with `--only T2` or `--include T2`, **and first in every DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) chain** (`recommend.composite_by_model`); needs a harness9 tree | 2.3 | ~5.8 h (6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) | do shorter thinking turns and a push to act turn wall kills into passes? **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): yes, 65/71 against T's 61/71** |
 | T2_s1 | T2 | T2 under `--seed 1` (optional, harness11; `noise_of: T2`) | `--seed 1`; only with `--only T2_s1` | 2.3 | ~6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED) | the noise draw for T2 on harness11 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 63/71, SCORE 88.5 (board row DS-T2-H11-S1, a seed replicate: `replicate_of: DS-T2-H11`, never ranked)** |
-| T2_fa | T2 | the forced-act turn instead of the act nudge, nothing else changed (optional, harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; only with `--only T2_fa` | 2.3 | ~6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED) | the forced act against the nudge at T2's cap, one switch apart (T2_fa vs T2 on harness11) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 64/71, SCORE 95.4 (board row DS-T2-FA-H11, its ranked row since 2026-12-11)** |
+| T2_fa | T2 | the forced-act turn instead of the act nudge, nothing else changed (optional, harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; only with `--only T2_fa` | 2.3 | ~6.2 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (UNVERIFIED) | the forced act against the nudge at T2's cap, one switch apart (T2_fa vs T2 on harness11) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 64/71, SCORE 95.4 (board row DS-T2-FA-H11, its ranked row from 2026-12-11 to 2026-12-18, a one-model reading since)** |
 | T3 | T2 | 4096 turn cap (optional, config only) | `--reasoning-budget 4096`; `OPENBEAST_AGENT_MAX_TOKENS=4096 OPENBEAST_AGENT_ACT_NUDGE=1`; only with `--only T3`; same harness9 tree and era as T2 | 2.3 | ~5.8 h | does faster iteration beat deeper single turns? (T3 vs T2 isolates the cap) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): no, 65/71 like T2, 3 units in and 3 out, SCORE 91.5 against 94.9; 8192 stays** |
 | U | T2 | forced-act turn instead of the act nudge + done-when-verified, 16384 cap (optional, harness10) | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384 OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2 OPENBEAST_AGENT_DONE_VERIFIED=1 OPENBEAST_AGENT_HIDE_WEB=1`; only with `--only U`; needs a harness10 tree | 2.3 | ~6-7 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | does a thinking-off act turn end the capped-think stalls the text nudge could not? (U vs T2) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 59/71, −6 against T2. Every forced turn acted (24 of 24), but the lost units ran out of wall at the 16384 cap; U_8k confirmed it** |
 | U_8k | U | U at T2's 8192 cap (optional, harness10) | `--reasoning-budget 8192`; `OPENBEAST_AGENT_MAX_TOKENS=8192` | 2.3 | ~6.2 h | the cap question under the forced act (U_8k vs U; read with T3) **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 63/71, +4 over U (the cap was the cost), −2 against T2 (within ~2 of the noise: the forced act is no better than the nudge)** |
@@ -671,8 +671,8 @@ with a Strata pack that way).
 
 **The composite of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is T2 (2026-11-19).** It
 scored 65/71 under T2 against 61/71 under T: +4 (168_kv_e, 173, 183, 190), 0
-regressions, the board's best DeepSeek row until 2026-12-11 (DS-T2, `evals/boards/v5/board.json`;
-DS-T2-FA-H11 ranks above it by SCORE since).
+regressions, the board's best DeepSeek row until 2026-12-11 and again since 2026-12-18 (DS-T2, `evals/boards/v5/board.json`;
+DS-T2-FA-H11 ranked above it by SCORE in between, and is a one-model reading since: [Board rules](#board-rules)).
 T2 is therefore its best-first composite, recorded in the campaign file
 as `recommend.composite_by_model`. The map has five entries:
 `DeepSeek-V4.1-Flash: T2`, `Hy4-flash: H_T2` (Hy4-flash (NVFP4) runs H_T2, T2
@@ -693,7 +693,7 @@ against UP), U_8k 63/71 (+4 over U; −2 against T2, so the forced act is no
 better than the nudge), UP_8k 65/71 (planning lines +2 over U_8k, within
 the did-not-beat band; a tie with T2 on passes, lower SCORE), UPA_8k 62/71
 (the pack −3 again, at 8192). The series is complete.
-T2 was the best row of this series and is still the shipped default; since 2026-12-11 the ranked row is DS-T2-FA-H11 (64/71, SCORE 95.4). The tables and their deltas are in [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md). The
+T2 was the best row of this series and is still the shipped default and, since 2026-12-18, the ranked row again; from 2026-12-11 to 2026-12-18 the ranked row was DS-T2-FA-H11 (64/71, SCORE 95.4), now a one-model reading ([Board rules](#board-rules)). The tables and their deltas are in [the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md). The
 daily-agent form of T2 is one line in openbeast.conf,
 `AGENT_PROFILE=deepseek-best` ([SPARK_HYDRA.md](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)),
 live on spark-1 since 2026-11-19.
@@ -1282,7 +1282,8 @@ What the evidence says for each setting the arms have used (2026-12-18):
 | Reasoning effort level (e.g. `xhigh`) | the Qwen4 template's levels (low, high, xhigh) | read per request | `none` to `max` | unverified | **model-specific**: the levels are the template's |
 
 Tagged so far: Q4-T2-J4-FA-H11 and its repeat Q4-T2-J4-FA-H11-S1 (the
-forced-act turn), and Q4-T2-J4-NOTH-H11 (thinking off for the whole run,
+forced-act turn), DS-T2-FA-H11 (the same turn on DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw); Max, 2026-12-18), and Q4-T2-J4-NOTH-H11 (thinking off for the whole run,
 2026-12-18: 43 raw, 42 scored, SCORE 63.9, below every other row of its
 weights, so the one-model reading printed beside the ranked row stays
 Q4-T2-J4-FA-H11). The Qwen4 OrcaRouter Mix-33G ranked row became
@@ -1291,10 +1292,14 @@ Q4-T2-J4-AL-H11 (the planning lines, SCORE 78.7), and Q4-T2-J4-FA-H11
 setting are listed rows that never ranked (the U arms and INK-UP8K with the
 forced-act turn, Q4-T2-J4-RB-H11 with the thinking budget, a budget reading;
 Q4-T2-J4-REX-H11 with the effort level, a serving repeat), so the rule moves
-nothing there. **Open, for Max:** DS-T2-FA-H11, the ranked row of
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), runs the same
-forced-act turn; it is reported, not tagged, until Max decides (tagged, its
-ranked row would be DS-T2, 65/71, SCORE 94.9).
+nothing there. DS-T2-FA-H11 was the ranked row of DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and #1 (64/71, SCORE 95.4); Max tagged it on
+2026-12-18, so that model's ranked row is DS-T2 (65/71, SCORE 94.9), with
+DS-T2-FA-H11 beside it. DS-T2 stays #1: it ties DS1214D-T2-H11-CACHE-V141
+(65/71, 94.9) on SCORE and passes, and the board then orders by the model
+key (`best_per_model`), where "DeepSeek-V4.1-Flash (Mia EXL3)" sorts first.
+Within one model the tie-break is the earlier date; across models it is the
+key, not the date (here both give the same order).
 
 ### 7c. An arm finished: the publishing checklist
 

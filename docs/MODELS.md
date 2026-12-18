@@ -957,8 +957,10 @@ shipped agent setup is the v5 arm T2 (65/71, board row DS-T2,
 2026-11-19, the board.json default; UP_8k ties it at 65/71 with a lower
 SCORE, 2026-11-21): one line in openbeast.conf, `AGENT_PROFILE=deepseek-best`
 ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
-The ranked row since 2026-12-11 is T2 with the forced-act turn
-(DS-T2-FA-H11, 64/71 at a higher SCORE); the larger-budget readings
+T2 is also the ranked row (#1, SCORE 94.9) since 2026-12-18; T2 with the
+forced-act turn (DS-T2-FA-H11, 64/71 at a higher SCORE), the ranked row from
+2026-12-11, is a one-model reading since (the board ranks only settings that
+work on every model served); the larger-budget readings
 DS-T2-H11-X2 (66/71) and DS-T2-H11-W8 (65/71) are listed, not ranked.
 
 ## What the opencode picker shows (and what it doesn't)
