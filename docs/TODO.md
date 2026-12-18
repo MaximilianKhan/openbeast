@@ -167,11 +167,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   ranked. 236 budget-ended replies, all followed by a call; 0 at the cap.
   No off-host access; 0 excluded. Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-rb-failure-audit-2026-12-18.md`.
+- [x] **Qwen4 wave 2, `Q4J_al`** (the three planning lines,
+  `OPENBEAST_AGENT_ALGO_LINES=1`; 2026-12-18 10:49 to 12:57 UTC): added as
+  **Q4-T2-J4-AL-H11**, 53/71 raw, 52 scored, SCORE 78.7; 7 gained and 6
+  lost against the control, below the bar, no `_s1`. A harness switch: it
+  competes and stays below Q4-T2-J4-FA-H11. Two numpy installs from the
+  agent's shell excluded (122_gemm_blocked_b a pass, _a a fail). Audit and
+  skeptic pass: `evals/audit/reviews/q4-wave2-al-failure-audit-2026-12-18.md`.
 - [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_al`
-  running since 2026-12-18 02:49 PST; then `Q4J_rex`, `Q4J_noth`,
-  `Q4_T2_j4_s1`, `Q4J_combo` (which keeps `Q4J_rb`: it does not read
-  clearly below the control).
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_rex`
+  running since 2026-12-18 04:57 PST; then `Q4J_noth`,
+  `Q4_T2_j4_s1`, `Q4J_combo` (which keeps `Q4J_rb` and `Q4J_al`: neither
+  reads clearly below the control).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and
