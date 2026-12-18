@@ -1355,6 +1355,19 @@ def test_wave2_combo_and_repeat_draws():
     assert not C.validate_campaign(camp)
 
 
+def test_q4_t2_fa_is_q4j_fa_switch_at_one_stream():
+    # step 3 of the wave-2 protocol: the confirmed forced-act switch on Q4_T2 itself (one unit, -np 1)
+    camp = C.load_campaign(TF)
+    a, base = C.resolve_arm(camp, "Q4_T2_fa"), C.resolve_arm(camp, "Q4_T2")
+    assert _env_diff(a, base) == Q4J_ONE["Q4J_fa"]
+    assert _env_diff(a, base) == _env_diff(C.resolve_arm(camp, "Q4J_fa"), C.resolve_arm(camp, "Q4_T2_j4"))
+    assert a["args"] == base["args"] and (a["jobs"], a["slots"]) == (1, 1) and a["wall_scale"] == base["wall_scale"]
+    spec = C.arm_spec(camp, "Q4_T2_fa")
+    assert spec["base"] == "Q4_T2" and spec["optional"] is True and "Q4_T2_fa" not in C.run_order(camp)
+    assert spec["served_model"] == "qwen4-35b-a3b-abliterated-mix-33g" and "thinking-off probe" in spec["note"]
+    assert not C.validate_campaign(camp)
+
+
 def test_inkling_port_arms_are_conditional_and_one_step_from_their_control():
     camp = C.load_campaign(TF)
     ctl = C.resolve_arm(camp, "I_T2_sc117_c")
