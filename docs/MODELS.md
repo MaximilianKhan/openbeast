@@ -405,6 +405,11 @@ earlier build: `scripts/engine.sh rollback basalt`.
   236) and none reached the cap, at 1.6 times the completion tokens; a
   budget reading of `Q4-T2-H11`, listed, never ranked (§6.6 of the
   wave-2 report).
+  The three planning lines at four units (`Q4-T2-J4-AL-H11`, 2026-12-18):
+  53 raw, 52 scored (a pass excluded for a pip install from the agent's
+  shell), SCORE 78.7, 7 units gained and 6 lost against the control,
+  below the wave's bar (no repeat); a harness switch, so it competes, and
+  it stays below `Q4-T2-J4-FA-H11` (§6.7 of the wave-2 report).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
