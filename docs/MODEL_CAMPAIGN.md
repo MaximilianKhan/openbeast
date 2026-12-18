@@ -187,6 +187,61 @@ host. From the rig, its own model is `http://127.0.0.1:8091/v1` through
 beast-gate with a device key (`OPENBEAST_RIG_API_KEY` above is only a
 name: export the key under any `*_API_KEY` name and pass that name), and
 the Sparks are reached over the tailnet.
+
+#### Network: loopback only (the host rule)
+
+`--network host` shares the host's network, so without a rule an agent
+shell in the container can reach the internet. On the Mac, sandbox-exec
+denies that (HARNESS_NOTES proposal (d)). `scripts/eval-netlock.sh` gives
+the container the Mac rule from the host side. Nothing in the tree or the
+image changes, so the era and the image tag stay the same.
+
+- **What it does.** A host nftables table `inet openbeast_evalnet` hooks
+  `output`. A socket whose cgroup is in the set `@locked` may send only
+  to loopback (`lo` to 127.0.0.0/8 or ::1). Anything else is refused at
+  once: TCP gets a reset (`ECONNREFUSED`), UDP gets `EPERM`. Nothing is
+  silently dropped, so a call never hangs until its timeout. The serve
+  (`127.0.0.1:18080`), beast-gate (`127.0.0.1:8091`) and SearXNG are on
+  loopback, so they are still reachable.
+- **Which containers.** Only those labelled `openbeast.eval-host=1` (and
+  the probe's own label). A host-network container shares the host's
+  namespace, so the only thing that marks its packets is the socket's
+  cgroup. A watcher (`eval-netlock.sh watch`, the systemd unit
+  `openbeast-evalnet.service`) follows docker events. On every start and
+  die event, and every 30 s, it sets `@locked` to the cgroups of the
+  running labelled containers, in one atomic nft transaction. Open WebUI,
+  SearXNG, beast-diffusion, the offload containers and host processes are
+  not affected. A `--network none` container (the XH air-gapped arm) has
+  its own namespace, and the rule changes nothing there.
+- **An arm never changes mid-run.** `install` enables the unit but does
+  not start it. A transient unit (`openbeast-evalnet-arm`) starts it once
+  `--after-pid` has exited and no labelled container is running. At boot,
+  the unit starts before any container.
+- **The window.** A container is locked a fraction of a second after
+  docker reports its start (the probe waits 3 s). The harness makes its
+  first agent call only after the model's first reply, so the agent shell
+  never runs before the lock.
+- **Another endpoint.** An eval run from the container against a Spark
+  over the tailnet needs `NETLOCK_ALLOW="<ipv4>:<port>"` in the unit
+  (`install` writes the current value). Addresses are read at run time and
+  never written into the repo.
+
+```bash
+./scripts/eval-netlock.sh probe            # docker group, no root: a throwaway container with the eval-host flags
+                                           #   -> "PROBE LOCKED" (exit 0) or "PROBE NOT LOCKED" (exit 1)
+sudo ./scripts/eval-netlock.sh install --after-pid <launcher pid>   # copy to /usr/local/sbin, enable, arm
+./scripts/eval-netlock.sh status           # unit, last sync, each running eval-host container LOCKED / NOT LOCKED
+sudo ./scripts/eval-netlock.sh revert      # stop the units, delete the table: the old open network again
+sudo ./scripts/eval-netlock.sh uninstall   # revert + remove the unit and the copy
+./scripts/eval-netlock.sh rules            # the ruleset, printed (no root, nothing changed)
+```
+
+The ruleset was tested with real nft in an isolated network namespace on
+the rig (2026-12-18). A labelled container that shared that namespace,
+locked by the watcher through docker events, was refused 1.1.1.1:443,
+9.9.9.9:53 (TCP and UDP) and example.com, and still reached loopback. An
+unlabelled container in the same namespace kept the internet. After both
+exited, the set was empty. Tests: `tests/test_eval_netlock.py`.
 The container also gets `--init`, `--cap-drop ALL`,
 `--security-opt no-new-privileges` and docker's default seccomp profile.
 **Nothing is loosened.** The harness's Linux confinement is landlock (ABI
