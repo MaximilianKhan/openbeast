@@ -215,7 +215,7 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
   `docs/RESULTS.md` and a column of the board: regenerate with
   `python3 evals/v5_board.py --write`, never by hand. IQR N/A when n < 2; it is
   the spread across questions, not a confidence interval; state the units at
-  once (4 Spark pair, 1 RTX 5090). Keep its marks when quoting: † = some
+  once (4 Spark pair, 1 RTX 5090 except its four-unit rows). Keep its marks when quoting: † = some
   solved units recorded no usage (over n/solved), ‡ = wall-killed passes inside
   n (the figure is a lower bound). v4 has only a pooled tok/s; v3.5 rows have
   none. Definition and caveats: `evals/README.md` "Efficiency"

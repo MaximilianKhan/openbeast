@@ -991,6 +991,22 @@ from Q4-T2 (54), so inside the spread of a repeat; 9 of its 14 fails still
 end on the doubled turn limit. Every Qwen4 loosening on this tier-3 model
 reads 54 to 57 raw.
 
+### Wave 2: Qwen4 at four units on the RTX 5090 (2026-12-17, running)
+
+The arms of `docs/reports/QWEN4_WAVE2-2026-12-16.md`, run on the rig from
+tree `2f5b8b2d` (`bb5349b7` + the wave-2 arms), harness11 (era
+f6f53e9a), four units at once on a four-slot server (`-np 4`, one unified
+262,144-token pool, `-ub 64`, no MTP drafter: MTP at `-np 4` crossed the
+30,000 MiB line). Every Q4J_ arm is read against the control below, never
+against the one-unit rows; a candidate needs control + 4, its `_s1` repeat
+control + 3. Efficiency on these rows is one stream's share (units at once
+4).
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Q4_T2 at four units at once (`Q4_T2_j4`, the wave-2 control; entered 2026-12-17) | Q4-T2-H11 54/71 raw (one unit) | Q4-T2-J4-H11 52/71 raw, 52 scored | 8 lost, 6 gained (against Q4-T2-H11-UB64: 9, 7) | **Two units down, inside the spread of a repeat**; no effect of the concurrency is read. run_eval's contention scale (2.0) doubles each unit's wall and validator budget, so no unit reached the wall (longest 2,061 s of 3,600) and the audit traces no fail to the load. 15 of 19 fails end at the 60-turn limit (4 a task_done on the last turn), 4 on their own stop. 147 replies at the cap (137 empty) against the control's 176 (171). After an act nudge the next reply made a call 26 times in 87 (30%). The suite in 2.1 hours against 3.9 (1.9 times the units per hour, 1.9 times the time per unit); efficiency 100 (86–105) tok/s per stream against 243 (207–263) at one unit. No off-host access; 0 excluded. Audit `evals/audit/reviews/q4-wave2-j4-failure-audit-2026-12-17.md`: 18 of 19 TRUE_FAIL, 122_gemm_blocked_d the dlsym stop. A serving change with the same switches and per-unit tokens: `replicate_of: Q4-T2-H11`, listed, never ranked (as Q4-T2-H11-UB64). Bar for the Q4J_ arms: 56 raw, repeat 55. |
+| `Q4J_t10`, `Q4J_fa`, `Q4J_rb`, `Q4J_al`, `Q4J_rex`, `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo` | Q4-T2-J4-H11 52 raw | — | — | **OPEN.** `Q4J_t10` running since 2026-12-17 17:02 PST. `Q4J_fa` was passed over by a loop-index slip in the queue script (wave-2 report section 6.2). |
+
 ### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
 
 Max approved both on 2026-12-17 (decisions 1 and 5 of

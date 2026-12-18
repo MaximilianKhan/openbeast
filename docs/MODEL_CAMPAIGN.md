@@ -1177,7 +1177,8 @@ the board, runs and defaults blocks, the generated "Efficiency per solved
 question" block of [RESULTS.md](RESULTS.md#efficiency-per-solved-question) and
 `--json`'s `efficiency`; `--add` and `--write` regenerate it. A final report
 quotes it as **median (p25–p75)** with n and the units at once (4 on the Spark
-pair, 1 on the RTX 5090), and with its caveats (wall time includes tools and
+pair, 1 on the RTX 5090, 4 in the RTX 5090's four-unit rows such as
+Q4-T2-J4-H11), and with its caveats (wall time includes tools and
 prompt processing, so it is not decode speed; tokenizers differ; single seed)
 and its marks: † when solved units recorded no usage (the figure is over
 n/solved), ‡ when wall-killed passes are inside n (their tokens stop at the last
