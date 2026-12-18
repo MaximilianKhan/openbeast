@@ -9,13 +9,15 @@
  },
  "opencode": {
   "version": "2.3.2",
-  "source": "the OpenCode binary OpenBeast deploys (Homebrew opencode 2.3.2, macOS arm64)",
-  "sha256": {"darwin-arm64": "a0d934ded247022bd0757d176eb49d0253a9ea90db252945d49f8de31bcafb2f"}
+  "source": "the OpenCode binary OpenBeast deploys (Homebrew opencode 2.3.2, macOS arm64); linux-x64 is the binary inside the GitHub release asset opencode-linux-x64.tar.gz of anomalyco/opencode v2.3.2, whose tarball sha256 matched the release digest 563b5d663637226b6e3bb4bb6803281bc39b0d2cd88db06d674b6420aab009b0",
+  "sha256": {"darwin-arm64": "a0d934ded247022bd0757d176eb49d0253a9ea90db252945d49f8de31bcafb2f",
+             "linux-x64": "e6543f6e5c39c40971ba38afd1819ac852c29ac735b5a89065d3d148d47f27ad"}
  },
  "omp": {
   "version": "19.7.1",
   "source": "oh-my-pi prebuilt binary from its build service; the sha256 is the one its signed release manifest lists (signature checked against the release key in its scripts/install.sh)",
   "commit": "e79d8af59aee0a1b441c2d7f725d0681f1780918",
-  "sha256": {"darwin-arm64": "76f34ddc48efe4e11a209a64fab5ee81e74e7307fe3391da0694637fa9d7d507"}
+  "sha256": {"darwin-arm64": "76f34ddc48efe4e11a209a64fab5ee81e74e7307fe3391da0694637fa9d7d507",
+             "linux-x64": "1089af270361ddbd299e1a0720dc5c428cf237529cc991af968eb3c83f930f1d"}
  }
 }

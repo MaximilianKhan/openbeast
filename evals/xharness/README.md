@@ -36,6 +36,18 @@ By hand, into a harness root outside the repo (no install script yet):
 
 Offline: add `--find-links <wheel dir> --offline` to the uv install.
 
+On a Linux rig the arms run inside the eval-host image
+(`scripts/eval-host-container.sh`), so the mini venv must be built there,
+from the image's own cpython (a venv records its base's path):
+`docker run --rm --network host -v <root>:<root> -w <root> <image> bash -c
+'$(readlink -f /opt/openbeast-eval/venv/bin/python) -m venv
+mini-swe-agent-2.4.6/venv && mini-swe-agent-2.4.6/venv/bin/python -m pip
+install -r <lock>'`. The Linux binaries are `opencode-linux-x64.tar.gz` of the
+v2.3.2 release (check the tarball against the release digest, then the binary
+against `pins.json`) and `omp-linux-x64` from the 19.7.1 build, whose sha256
+the signed manifest lists. Mount `<root>` read-only into the run's container:
+on Linux there is no seal to deny the harness writes to its own install.
+
 ## Run offline (scripted engine)
 
 ```
