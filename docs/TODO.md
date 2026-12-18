@@ -202,7 +202,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   replies at the cap (196 empty) against 147. Two units excluded for
   off-host access from the agent's shell (124_rkf45 a pass, 183 a fail).
   Audit and skeptic pass:
-  `evals/audit/reviews/q4-wave2-rex-failure-audit-2026-12-18.md`.
+  `evals/audit/reviews/q4-wave2-rex-failure-audit-2026-12-18.md`. Its
+  122_gemm_blocked_d (the Linux dlsym stop) replayed 2026-12-18 under the
+  proposed rule: PASS, 6 hidden cases, 3 of 3; note recorded, not adjusted.
 - [x] **Qwen4 wave 2, `Q4J_noth`** (thinking off on every request,
   `--thinking off`; 2026-12-18 15:46 to 17:11 UTC): added as
   **Q4-T2-J4-NOTH-H11**, 43/71 raw, 42 scored, SCORE 63.9; 4 gained and 13
