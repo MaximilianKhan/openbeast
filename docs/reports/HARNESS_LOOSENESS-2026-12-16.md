@@ -329,4 +329,70 @@ an auditor and a separate read-only skeptic, no replay): 15 of 16 fails are
 model fails (TRUE_FAIL), 0 overturned; the 16th is `122_gemm_blocked_d`, the
 Linux `dlsym` stop (a validator note, verdict not measured). The skeptic
 challenged one pass, `124_rkf45` (above), and it is excluded. Context
-overflow: none. `Q4_loose` is running after it.
+overflow: none. `Q4_loose` ran after it (section 9).
+
+## 9. Results: `Q4_loose`, the bundle (added 2026-12-17)
+
+The rig ran `Q4_loose` after `Q4_T2_c16` in the same queue, from 2026-12-17
+12:53:58 to 22:50:43 UTC: the same tree, era, image, file (re-hashed,
+sha256 `3f21677a…`) and serve (`-c 262144 -ub 64`) as sections 7 and 8. The
+arm is `Q4_T2_x2` (turn limits 80/120/200, twice the wall) with the reply cap
+at 32,768 and the act nudge off. The card peaked at 29,969 MiB (limit
+30,000). The serve log has 0 tool-call parse errors, 0 out-of-memory lines
+and 2 context-size lines (below). No unit was lost, no row has an API error
+and the overflow audit has 0 rows. Board row: Q4-T2-LOOSE-H11.
+
+| Row (arm) | Change | Raw | Scored | SCORE | Fails ended by | Replies at the cap, all (empty) | Empty capped replies in fails | Turns | Prompt / completion tokens | Agent-hours | Arm wall |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Q4-T2-H11 (the base) | none | 54/71 | 54 | 78.0 | turns 14, own stop 3 | not counted (141 empty) | 89 | 2,148 | 63.3M / 2.50M | 3.9 | 3 h 54 min |
+| Q4-T2-X2 (`Q4_T2_x2`) | twice the turns and wall | 54/71 | 53 | 79.3 | turns 10, own stop 7 | not counted | not counted | 3,018 | 135.4M / 2.97M | 6.2 | about 6 h 16 min |
+| Q4-T2-H11-UB64 (`Q4_T2`, the control) | none (`-ub 64`) | 54/71 | 54 | 76.3 | turns 14, own stop 3 | 176 of 1,926 (171) | 124 in 14 of the 17 fails | 1,926 | 54.9M / 2.67M | 4.0 | 4 h 03 min |
+| Q4-T2-LOOSE-H11 (`Q4_loose`) | twice the turns and wall + cap 32,768 + nudge off | 57/71 | 57 | 81.7 | turns 9, own stop 4, wall 1 | 53 of 2,858 (50) | 41 in 10 of the 14 fails | 2,858 | 128.2M / 6.24M | 9.9 | 9 h 57 min |
+
+"Turns" in "Fails ended by" counts a task_done on the last turn (3 of the 9
+here). "Scored" leaves out 163_bigint_divmod_a, a fail whose shell listed the
+paths of the run's own reference files (`evals/boards/v5/exclusions.json`).
+
+| Pair | Gained | Lost |
+|---|---|---|
+| `Q4_loose` against Q4-T2-H11 | 8: `122_gemm_blocked_a`, `122_gemm_blocked_d`, `158_karatsuba_bytes_c`, `163_bigint_divmod_c`, `163_bigint_divmod_d`, `168_linearizability_kv_e`, `175_crdt_orset_rga`, `183_heston_little_trap` | 5: `163_bigint_divmod_a`, `163_bigint_divmod_f`, `168_linearizability_kv_a`, `168_linearizability_kv_b`, `176_intermittent_500s_a` |
+| `Q4_loose` against Q4-T2-X2 | 8: `122_gemm_blocked_d`, `123_nbody_d`, `124_rkf45`, `147_persistent_bst`, `163_bigint_divmod_c`, `163_bigint_divmod_d`, `163_bigint_divmod_e`, `168_linearizability_kv_e` | 5: `163_bigint_divmod_a`, `163_bigint_divmod_f`, `168_linearizability_kv_a`, `176_intermittent_500s_a`, `195_riscv_insn_budget` |
+| `Q4_loose` against the control | 7: `122_gemm_blocked_d`, `124_rkf45`, `158_karatsuba_bytes_b`, `163_bigint_divmod_d`, `168_linearizability_kv_e`, `175_crdt_orset_rga`, `196_polyphase_resampler` | 4: `163_bigint_divmod_a`, `163_bigint_divmod_f`, `168_linearizability_kv_c`, `176_intermittent_500s_a` |
+
+- **57 raw, +3 against Q4-T2-H11 and Q4-T2-X2: inside the spread of a
+  repeat.** The unchanged T2 setup on these weights read 54, 57, 54 and 54
+  raw (Q4-T2, its seed repeat Q4-T2-S1, Q4-T2-H11, Q4-T2-H11-UB64), so a
+  +3 is the size of one repeat's swing. No effect is read from it, and the
+  bundle cannot say which lever any unit followed: each one-lever arm read
+  54 or 55.
+- **The fails still end on turns.** 9 of 14 used all 120 turns (3 with a
+  task_done on the last); the extra turns went to the model's own debugging
+  loops in the 163 and 168 units (failure audit).
+- **First context overflows on this model.** Two units (168_a, 195) reached
+  the 262,144-token window at turn 119 of 120 (prompts of 262,253 and
+  262,255 tokens); the runner compacted and ran the last turn; neither
+  verdict changed. Section 4 predicted this risk.
+- **Cost:** 6.24M completion tokens, 2.1 times Q4-T2-X2's and 2.3 times the
+  control's; 9.9 agent-hours against 6.2 and 4.0.
+- **Efficiency:** median generated tokens per second over the 57 solved
+  questions 224 (IQR 166 to 250), against 243 (207 to 263) for Q4-T2-H11
+  and 228 (172 to 247) for the control.
+- **Network:** no off-host access in any of the 71 transcripts (a scan of
+  every shell command, its output and every file the model wrote and ran);
+  three web_search calls were refused by the eval guard.
+- On the board it is a budget reading of Q4-T2-H11 (`budget_of`: it raises
+  the turns, the wall and the per-turn cap, each a budget reading alone):
+  listed, never ranked. Its SCORE (81.7) is above Q4-T2-H11's (78.0); the
+  seed repeat Q4-T2-S1 reads 81.6.
+
+**Audit** (`evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`, an auditor and a
+separate read-only skeptic, no replay): 14 of 14 fails are model fails
+(TRUE_FAIL), 0 overturned; `163_bigint_divmod_a` is contested (a C kernel
+loaded through ctypes, which the lint bans and the task text does not name).
+The skeptic challenged one pass, `124_rkf45`: a wrong Fehlberg tableau that
+the endpoint-only validator accepts, kept as a validator note (the verdict
+stands this era; counted as a fail the row would read 56).
+
+**The Qwen4 queue is complete.** Five loosenings of T2 on this tier-3 model
+read 54, 54, 54, 55 and 57 raw, all inside the 54-to-57 spread of the
+unchanged setup.

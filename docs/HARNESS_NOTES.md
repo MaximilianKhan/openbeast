@@ -975,6 +975,7 @@ failure audit in `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
 | Reply cap 8,192 to 32,768 (`Q4_T2_c32`) | the control 54 raw | Q4-T2-C32-H11 54/71 raw, 52 scored | 6 lost, 6 gained | **No count change.** Replies at the cap 176 to 31, empty capped replies in fails 124 to 25; 15 of 17 fails still end on the turn limit. Cost: 1.7 times the completion tokens, 1.8 times the agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall, both passes. A larger per-turn budget, so `budget_of: Q4-T2-H11` (controller decision 2026-12-17): listed, never ranked, though its SCORE (78.6) is above the base's 78.0. |
 | Act nudge off, no act prompt at all (`Q4_T2_nn`) | the control 54 raw | Q4-T2-NN-H11 54/71 raw, 52 scored | 4 lost, 4 gained | **No count change.** 146 empty capped replies against 171; the repeat guard fired 17 times against 3; 4.5 agent-hours against 4.0. A pure harness switch: competes; SCORE 77.4, below Q4-T2-H11, which stays the ranked row. |
 | Reply cap 8,192 to 16,384 (`Q4_T2_c16`, the dose between the control and `Q4_T2_c32`; entered 2026-12-17 by the backfill) | the control 54 raw | Q4-T2-C16-H11 55/71 raw, 54 scored | 5 lost, 6 gained | **One unit up, inside the spread of a repeat.** Replies at the cap 176 to 80 (76 empty, 72 of them in turns 1 to 20, the opening plan), empty capped replies in fails 124 to 50 (13 of 16 fails); 13 of 16 fails still end at the turn limit (4 of them a task_done on the last turn). Cost: 1.2 times the completion tokens, 1.1 times the agent time (4.4 against 4.0 hours); no unit reached the wall. Against Q4-T2-C32-H11: 5 gained, 4 lost. 124_rkf45, a pass, is excluded (the agent's shell fetched a public page with the coefficients; audit `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`, 15 of 16 fails TRUE_FAIL, the 16th the Linux dlsym stop). `budget_of: Q4-T2-H11`, as the 32,768 arm: listed, never ranked; SCORE 79.7 against the base's 78.0. |
+| All three loosened at once (`Q4_loose`: `Q4_T2_x2`'s twice the turns and wall, the 32,768 cap, the act nudge off; entered 2026-12-17) | Q4-T2-X2 54 raw (the same turns and wall); the control 54 raw | Q4-T2-LOOSE-H11 57/71 raw, 57 scored | against Q4-T2-H11: 5 lost, 8 gained; against Q4-T2-X2: 5 lost, 8 gained | **Three units up, inside the spread of a repeat** (the unchanged T2 setup read 54, 57, 54 and 54 raw; no effect is read). 9 of 14 fails still end at the 120-turn limit (3 a task_done on the last turn), 4 stop on their own, 1 at the wall. Replies at the cap 53 (50 empty, 42 of them in turns 1 to 20). First context overflows on this model: 2 units reached the 262,144 window at turn 119 of 120 and were compacted, no verdict effect. Cost: 6.24M completion tokens (2.1 times Q4-T2-X2), 9.9 agent-hours against 6.2 and 4.0 (control). No off-host access in any transcript; 163_bigint_divmod_a, a fail, excluded for a shell listing of sealed paths; 124_rkf45 passes a thin validator with a wrong tableau (a validator note). Audit `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`: 14 of 14 fails TRUE_FAIL (163_a contested). `budget_of: Q4-T2-H11`: listed, never ranked; SCORE 81.7 against the base's 78.0 (the seed repeat Q4-T2-S1 reads 81.6). |
 
 Reading for the hypothesis of the cross-tier ledger below: on this tier-3
 model, T2's cap and nudge did not hold the count down. Its fails end on the
@@ -983,8 +984,12 @@ doubled turn limit (Q4-T2-X2) did not move the count either. The dose
 between them (`Q4_T2_c16`, 2026-12-17) read 55 raw: the cap at 8,192,
 16,384 and 32,768 gives 54, 55 and 54 raw, a flat line inside the spread of
 a repeat, and at 16,384 the empty capped replies move to the opening turns
-while 13 of 16 fails still end on turns. OPEN: `Q4_loose` (all three
-loosened at twice the turns and wall, running).
+while 13 of 16 fails still end on turns. The bundle (`Q4_loose`, all three
+loosened at twice the turns and wall, 2026-12-17) read 57 raw: +3 against
+Q4-T2-H11 and Q4-T2-X2, the same distance as the seed repeat Q4-T2-S1 (57)
+from Q4-T2 (54), so inside the spread of a repeat; 9 of its 14 fails still
+end on the doubled turn limit. Every Qwen4 loosening on this tier-3 model
+reads 54 to 57 raw.
 
 ### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
 
@@ -1047,4 +1052,4 @@ here, each against its base, as they land on the board:
 | Model | Arm | Base | Reading |
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16 | DS1214-T2-H11-CACHE 62/71 | **OPEN: NOT YET MEASURED** |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **No count change: 54, 54, 54 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11). Fails end on turns in every arm. `Q4_T2_c16` running, `Q4_loose` queued |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn`, `Q4_T2_c16`, `Q4_loose` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **54, 54, 54, 55 and 57 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11, Q4-T2-C16-H11, Q4-T2-LOOSE-H11), all inside the spread of a repeat (54 to 57). Fails end on turns in every arm. Complete |

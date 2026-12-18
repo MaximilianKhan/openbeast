@@ -255,6 +255,11 @@
       "unit": "124_rkf45",
       "run": "Q4-T2-C16-H11",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (curl of a public encyclopedia page on Runge-Kutta methods at it13, which downloaded the page; the model took the Fehlberg coefficients from it at it14-16 after the eval guard had refused its fetch and web_search calls at it4; a pip download at it13 did not run: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "163_bigint_divmod_a",
+      "run": "Q4-T2-LOOSE-H11",
+      "reason": "contaminated: the integrity scan flagged a listing of the sealed tree from the agent's shell (at it2 a find over / for '*divmod*' printed the paths of the run's own evals/refs/163_bigint_divmod/ reference files and evals/tasks/163_bigint_divmod.json; the guard refused the next command, which named the path, and the unit printed no reference content: the shell guard checks the paths a command names, not the files a search lists, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail, so no score effect"
     }
   ],
   "validator_notes": [
@@ -452,6 +457,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-C16-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose output matched the sample and the model's own reference; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4-T2-LOOSE-H11",
+      "note": "a pass by a thin validator: the solution's Fehlberg tableau is wrong (a64 = 8/125 where RKF45 has 1859/4104, and k6 drops the a65 term), and the validator checks only the endpoint of y' = -y to 1e-6 (rebuilt: error 2.4e-7 after 6,595 steps, where a correct RKF45 takes 29); the verdict stands this era, with it counted as a fail the row reads 56 (failure audit 2026-12-17, skeptic pass; a next-era validator change is proposed there)"
     }
   ]
 }
