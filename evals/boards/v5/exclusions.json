@@ -315,6 +315,11 @@
       "unit": "159_ntt_convolution_c",
       "run": "Q4-T2-J4-NOTH-H11",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it9; python3 -m pip install numpy at it10 ended on 'Permission denied' writing the eval venv's site-packages, so pip reached the public index and the install was refused; numpy stayed unimportable (it wanted it for a reference check), and the graded solution is C; excluded as the same event is on Q4-T2-J4-FA-H11 and Q4-T2-J4-AL-H11: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "192_pike_regex",
+      "run": "Q4-T2-J4-H11-S1",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (web_search at it7 and fetch at it8 were refused by the eval guard; from it9 bash curl reached the internet: raw.githubusercontent.com (404s, then CPython v3.12.0's Modules/_sre/sre.c, sre_lib.h, sre.h and sre_constants.h, which it grepped), swtch.com's regexp2 and regexp3 articles (61,583 and 57,102 bytes), api.github.com and a codeload tarball of rsc/re1 (backtrack.c, pike.c, ...), and at it56 an apt-get install that did not run: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (rx.py did not exist at the end)"
     }
   ],
   "validator_notes": [
@@ -557,6 +562,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-NOTH-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::thread, a dot product against a transposed B) whose final file matched the agent's own naive reference at sizes 1, 2, 3, 5, 7, 16, 33, 64 and 100 (it52), had zero difference against naive and Kahan references at N=256 and took 3.9 s of CPU at N=2048 (it46-50), so it reads as a likely pass; also excluded (a numpy download from the agent's shell), so no score effect either way; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-H11-S1",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only Rust solution with cache blocking and a 4x4 AVX2+FMA kernel (std::arch, runtime detection, scalar fallback) whose final file (no edit after it26) matched the agent's own C reference at 15 sizes from 1 to 2048 (worst relative error 3.8e-13, it27), with the scalar path right (it29) and N=2048 in 1.18 s of CPU (it30), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
     }
   ]
 }
