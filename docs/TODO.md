@@ -38,11 +38,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   - [ ] **Rerun `168_linearizability_kv_f` of DS1214-T2-H11-CACHE-W8**
     (lost to infrastructure at 14:51:32: the recipe's memory guard stopped
     rank 1; counted as a fail until a repair row replaces it). Like for
-    like needs the 67f7fe4 image (`...-9138fe74f19f`, kept on both Sparks
-    as the rollback image) served with caching on, then
-    `campaign.py rerun-lost` of the one unit and `--add` of the repair
-    file to the row. Not on the v1.4.1 recipe (patch 0086 changes
-    cut-call replies).
+    like needs the 67f7fe4 image (`...-9138fe74f19f`) served with caching
+    on, then `campaign.py rerun-lost` of the one unit and `--add` of the
+    repair file to the row. Not on the v1.4.1 recipe (patch 0086 changes
+    cut-call replies). Since 2026-12-18 that image is on spark-2 only, so
+    `docker save` it there and `docker load` it on spark-1 first. The
+    67f7fe4 caches are kept for this rerun (prepared `306c784e` /
+    `f30b7c61`, session identity `556be3da` / `132be331`). The session
+    store's newest entries are this unit's own lost attempt (2026-12-16
+    14:51), so the rerun resumes those prompts unless the identity is
+    cleared first. Decide that before the rerun.
+  - [ ] **Purge the 67f7fe4 caches once that rerun is done or dropped.**
+    That is 168.9 GiB on each Spark, and spark-1 had 46 GiB free on
+    2026-12-18. The commands and the proof that nothing else reads them
+    are in docs/reports/MIA_1214_RECIPE_V145-2026-12-18.md ("Disk").
 - [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
   abliterated), T2 on Mia's 1214 recipe v1.4.1** (3f1096c, caching on;
   queue l, 17:14:04 to 23:15:20 PST, 2026-12-16): added as
