@@ -4,7 +4,7 @@
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (`DeepSeek-V4.1-Flash-1017`, four streams, eight since 2026-11-23,
 524,288-token window, thinking on) on TensorFold by default since 2026-11-18:
 Max's decision after testing (v5 61/71, the board's #1 at the time; its ranked
-row since 2026-12-11 is DS-T2-FA-H11, 64/71, SCORE 95.4). Since 2026-11-19 its
+row since 2026-12-18 is DS-T2, the T2 row below, 65/71, SCORE 94.9; DS-T2-FA-H11 (64/71, SCORE 95.4), the ranked row from 2026-12-11, is a one-model reading since 2026-12-18 (the forced-act turn needs thinking off, which Basalt does not honour)). Since 2026-11-19 its
 shipped agent setup is v5 arm T2 (65/71), one line in `openbeast.conf`,
 `AGENT_PROFILE=deepseek-best` ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2));
 it is live on spark-1 since 2026-11-19 (E2b). GLM-5.3-Flash (`GLM-5.3-Flash-EXL3`, 1,048,576-token window) is staged as
