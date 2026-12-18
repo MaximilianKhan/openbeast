@@ -1341,6 +1341,36 @@ def test_wave2_arms_change_one_thing_against_q4_t2_j4():
     assert not C.validate_campaign(camp)
 
 
+def test_thinking_budget_arms_on_the_spark_pair():
+    # PR #461: T2_rb (Q4J_rb on DeepSeek: cap 16,384 + thinking_budget 8,192) and
+    # T2_ar (T2 + thinking_budget 4,096). The budget is the proxy's; the campaign
+    # switches are T2's apart from T2_rb's cap, and each note names its policy.
+    import importlib.util
+    spec_p = importlib.util.spec_from_file_location(
+        "schedule_policy", Path(C.__file__).resolve().parent / "proxies" / "schedule_policy.py")
+    sp = importlib.util.module_from_spec(spec_p)
+    spec_p.loader.exec_module(sp)
+    camp = C.load_campaign(TF)
+    t2 = C.resolve_arm(camp, "T2")
+    rb, ar = C.resolve_arm(camp, "T2_rb"), C.resolve_arm(camp, "T2_ar")
+    assert _env_diff(rb, t2) == {"OPENBEAST_AGENT_MAX_TOKENS": "16384"}
+    assert C.arg_value(rb["args"], "--reasoning-budget") == "16384"
+    assert ar["args"] == t2["args"] and ar["env"] == t2["env"]
+    for arm, policy, cap, budget in (("T2_rb", "budget_8k", 16384, 8192), ("T2_ar", "answer_room", 8192, 4096)):
+        a, spec = C.resolve_arm(camp, arm), C.arm_spec(camp, arm)
+        assert (a["jobs"], a["slots"]) == (4, 4) and a["wall_scale"] == t2["wall_scale"], arm
+        assert spec["base"] == "T2" and spec["optional"] is True and arm not in C.run_order(camp), arm
+        assert f"--policy {policy}" in spec["note"] and "run_arm.sh --engine tensorfold" in spec["note"], arm
+        assert "BUDGET_SCHEDULE_SPIKE-2026-12-16" in spec["note"], arm
+        assert int(a["env"]["OPENBEAST_AGENT_MAX_TOKENS"]) == cap, arm
+        body = {"messages": [{"role": "user", "content": "x"}], "max_tokens": cap,
+                "chat_template_kwargs": {"enable_thinking": True}}
+        p = sp.build(policy)
+        out = sp.apply_decision(body, p.decide(sp.extract(body), body), sp.ENGINES["tensorfold"])
+        assert out.body["thinking_budget"] == budget and out.body["max_tokens"] == cap, arm
+    assert not C.validate_campaign(camp)
+
+
 def test_wave2_combo_and_repeat_draws():
     camp = C.load_campaign(TF)
     combo, ctl = C.resolve_arm(camp, "Q4J_combo"), C.resolve_arm(camp, "Q4_T2_j4")
