@@ -103,7 +103,7 @@ flowchart LR
   plus `INFERENCE_URL` point the whole command center (WebUI, router, gate,
   spawned agents, `/api/slot`) at an OpenAI-compatible server on other boxes —
   live since v1.9.0 as spark-hydra: two DGX Sparks, tensor-parallel, with
-  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (the v5 board's #1: 61/71, and 65/71 with its best agent setup, `AGENT_PROFILE=deepseek-best`); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
+  their own command center on spark-1. Since 2026-11-18 the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (v5 61/71 then, the board's #1 at the time; 65/71 with its shipped agent setup, `AGENT_PROFILE=deepseek-best`; its ranked row since 2026-12-11 is DS-T2-FA-H11, 64/71, SCORE 95.4); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
   supervises and kills no model server (`INFERENCE_MANAGED=false`);
   everything else in this picture is unchanged. Runbook:
   [`SPARK_HYDRA.md`](SPARK_HYDRA.md); original design notes:

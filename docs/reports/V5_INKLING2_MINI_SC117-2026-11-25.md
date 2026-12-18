@@ -417,6 +417,8 @@ publication rules for this report.
 | Arm | Run | Weights | On the board | Era | Turn cap | Passed | SCORE | SOLVE | LANG |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
 | I_T2_sc117 | INK-T2-SC117 | Basalt NVFP4-MX8 pack · SC117 abliterated, transplanted into the release · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 75.3 | 72.3 | 84.1 |
+| I_T2_sc117_h11 | INK-T2-SC117-H11 | Basalt NVFP4-MX8 pack · SC117 abliterated, transplanted into the release · abliterated | yes | f6f53e9a3829b1fd | 8192 | 51/71 | 76.8 | 75.4 | 81.0 |
+| I_T2_sc117_x2 | INK-T2-SC117-X2 | Basalt NVFP4-MX8 pack · SC117 abliterated, transplanted into the release · abliterated | yes | f6f53e9a3829b1fd | 8192 | 52/71 | 79.1 | 78.5 | 81.0 |
 | Claude Opus 5.5: OPUS-REF | OPUS-REF | Anthropic API · hosted, weights not public | yes | — | — | 71/71 | 100.0 | 100.0 | 100.0 |
 | Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 75.0 | 72.3 | 83.1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 76.5 | 72.3 | 89.1 |
@@ -429,6 +431,8 @@ publication rules for this report.
 | Arm | Py | Go | C | C++ | Rust | Zig | Sh |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | I_T2_sc117 | 23/32 | 6/8 | 6/8 | 6/8 | 5/8 | 4/6 | 1/1 |
+| I_T2_sc117_h11 | 24/32 | 6/8 | 6/8 | 6/8 | 5/8 | 3/6 | 1/1 |
+| I_T2_sc117_x2 | 25/32 | 6/8 | 6/8 | 6/8 | 5/8 | 3/6 | 1/1 |
 | Claude Opus 5.5: OPUS-REF | 32/32 | 8/8 | 8/8 | 8/8 | 8/8 | 6/6 | 1/1 |
 | Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 6/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | 23/32 | 6/8 | 5/8 | 6/8 | 5/8 | 3/6 | 1/1 |
@@ -441,6 +445,24 @@ publication rules for this report.
 | Arm | Units done | Unit-hours | Mean min / unit | Wall hits | Passed at the wall | Failed at the wall | Turns of the wall-hit units |
 |---|---:|---:|---:|---:|---:|---:|---|
 | I_T2_sc117 | 71 | 4.8 | 4.0 | 0 | 0 | 0 | — |
+| I_T2_sc117_h11 | 71 | 4.7 | 3.9 | 0 | 0 | 0 | — |
+| I_T2_sc117_x2 | 71 | 7.0 | 5.9 | 2 | 0 | 2 | 90-103 |
+
+**Efficiency** (per solved question: the tokens the model generated (completion, reasoning included) / the seconds it took to finish it; the median over the solved questions with recorded usage, with the interquartile range p25–p75 in brackets; IQR N/A when n < 2; the range is the spread across questions, not a confidence interval; definition and caveats: docs/RESULTS.md, Efficiency per solved question)
+
+| Arm | Units at once | Measured / solved | Efficiency, tok/s: median (IQR) | Generated tokens / solved question: median (IQR) | Minutes / solved question: median (IQR) | Wall-killed passes |
+|---|---:|---:|---:|---:|---:|---:|
+| I_T2_sc117 | 1 | 51/51 | 403 (304–452) | 12,643 (4,799–26,101) | 0.7 (0.2–1.6) | 0 |
+| I_T2_sc117_h11 | 1 | 51/51 | 410 (326–447) | 13,868 (5,473–21,437) | 0.6 (0.2–2.4) | 0 |
+| I_T2_sc117_x2 | 1 | 52/52 | 393 (321–453) | 11,145 (4,663–25,708) | 0.7 (0.2–1.7) | 0 |
+| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | — | 2.8 (0.7–4.6) | 0 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | 1 | 51/51 | 158 (125–167)‡ | 16,026 (8,412–47,240) | 2.0 (0.8–6.2) | 2 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | 1 | 49/49 | 408 (363–449) | 6,807 (3,040–21,557) | 0.4 (0.1–1.6) | 0 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | 1 | 51/51 | 406 (365–457) | 10,405 (3,839–21,797) | 0.5 (0.1–1.0) | 0 |
+| Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | 1 | 53/53 | 397 (339–453) | 12,945 (5,118–35,055) | 0.7 (0.2–2.5) | 0 |
+| Inkling 2 Mini (Basalt NVFP4-MX8): I_T3 | 1 | 52/52 | 372 (336–420) | 11,930 (5,341–46,753) | 0.6 (0.2–2.9) | 0 |
+
+‡ Qwen3.8 27B Uncensored MTP: Q_T2, Q38U-T2: 2 of the 51 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.
 
 **Units gained and lost** (arm against base, over the units both have a verdict for)
 
@@ -451,6 +473,14 @@ publication rules for this report.
 | INK-T2-S1 → I_T2_sc117 | 71 | +0 | 163_bigint_divmod_a | 175_crdt_orset_rga |
 | INK-T3 → I_T2_sc117 | 71 | -1 | 158_karatsuba_bytes_c, 163_bigint_divmod_a | 163_bigint_divmod_c, 163_bigint_divmod_e, 175_crdt_orset_rga |
 | Q38U-T2 → I_T2_sc117 | 68 | +0 | 122_gemm_blocked_b, 122_gemm_blocked_e, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 163_bigint_divmod_b, 163_bigint_divmod_c, 163_bigint_divmod_e, 176_intermittent_500s_a, 196_polyphase_resampler |
+
+**Units whose verdict differs across the arms** (P pass, F fail, · not run yet, L lost to infrastructure); every other unit has the same verdict in every arm
+
+| Unit | I_T2_sc117 | I_T2_sc117_h11 | I_T2_sc117_x2 |
+|---|:---:|:---:|:---:|
+| 122_gemm_blocked_e | P | F | F |
+| 175_crdt_orset_rga | F | F | P |
+| 196_polyphase_resampler | F | P | P |
 <!-- v5-report:end -->
 
 ## 6. Paired comparisons

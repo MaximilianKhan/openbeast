@@ -39,7 +39,7 @@ warnings, packs) add information and stay on in every arm below.
 |---|---|---|---|---|---|
 | T2, session caching on (DS1214-T2-H11-CACHE) | 62/71 | wall 7, turns 1, own stop 1 | 123 of 1,145 / 72 | 45% / 68% | 22 of 73 (30%) |
 | T2, session caching off (DS1214-T2-H11) | 62/71 | wall 8, own stop 1 | 105 of 898 / 57 | 48% / 71% | 20 of 57 (35%) |
-| T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/70 | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
+| T2_w8, caching off, partial (DS1214-T2-H11-W8) | 67/71 (70 units measured, 1 lost, a fail) | turns 3 | 174 of 1,478 / 42 | 40% / 49% | 31 of 74 (42%) |
 | T2_w8, caching on (DS1214-T2-H11-CACHE-W8, added 2026-12-16 after this report) | 63/71, 1 lost to infrastructure | turns 3, own stop 4 | 149 of 1,363 / 78 (3 more in the lost unit) | not computed | not computed |
 | T2, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's recipe v1.4.1 (DS1214D-T2-H11-CACHE-V141, added 2026-12-16 after this report; another model and recipe revision, not like-for-like) | 65/71 | wall 6 | 136 of 1,033 / 56 | not computed | not computed |
 | T2, the same DERISKED pack on Mia's recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142, added 2026-12-17 after this report; the v1.4.1 to v1.4.2 comparability check: 1 gained, 3 lost against the row above, inside the spread of a repeat) | 63/71 | wall 7, turns 1 | 141 of 1,075 / 81 | not computed | 92 nudges sent; not computed |
@@ -109,7 +109,7 @@ binds (`T2_w8_c32`) as well as at T2's wall (`T2_c32`, expected to lose).
 |---|---|---|---|---|---|---|
 | Q4-T2-H11 | 54/71 | turns 14, own stop 3 | 141 of 2,148 / 89 | 31% / 38% | 26 of 84 (31%) | 8 |
 | Q4-T2-X2 (2x turns, 2x wall) | 54/71 | turns 10, own stop 7 | 150 of 3,018 / 89 | 21% / 26% | 30 of 102 (29%) | 8 |
-| Q4-T2-S1 (harness9, seed 1) | 56/71 | turns 13, own stop 2 | 157 of 1,384 / 122 | 29% / 39% | 30 of 97 (31%) | n/a |
+| Q4-T2-S1 (harness9, seed 1) | 57/71 (56 in the main pass, the columns' source; the rerun of its lost units added 1) | turns 13, own stop 2 | 157 of 1,384 / 122 | 29% / 39% | 30 of 97 (31%) | n/a |
 | Q4Q5-T2-H11 (SC117 Q5 build) | 55/71 | turns 8, own stop 6, wall 2 | 251 of 1,854 / 165 | 45% / 59% | 32 of 181 (18%) | 5 |
 
 - **The turn limit ends the fails, and turns do not convert them.** In
@@ -148,7 +148,7 @@ in `common`), so the `_nn` arms turn off both kinds of act prompt.
 | `Q4_T2_nn` | Q4_T2 | act nudge off | the control | about 4 h | 2 |
 | `Q4_T2_c16` | Q4_T2 | cap 16,384 (the dose) | the control, c32 | about 4.5 h | 3 |
 | `Q4_loose` | Q4_T2_x2 | cap 32,768 + nudge off, at 2x turns and wall | Q4-T2-X2 (54), the control | 6 to 10 h | 4 |
-| `T2` (control on the new recipe) | | Mia's 1214 recipe v1.4.1 | | about 6 h | runs first on the Spark pair |
+| `T2` (control on the new recipe) | | Mia's 1214 recipe v1.4.1 (it ran on v1.4.2 on 2026-12-17: DS1214-T2-H11-CACHE-V142, 63/71) | | about 6 h | runs first on the Spark pair |
 | `T2_w8_c32` | T2_w8 | cap 8,192 to 32,768 at four times the wall | T2_w8 caching on (DS1214-T2-H11-CACHE-W8, 63/71) | 13 to 20 h | 1 (the direct test, where the wall does not bind) |
 | `T2_nn` | T2 | act nudge off | T2 | about 6 h | 2 |
 | `T2_c32` | T2 | cap 32,768 at T2's wall | T2 | about 7 h (the wall bounds it) | 3 (1017's 16K pairs predict a loss) |

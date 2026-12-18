@@ -210,8 +210,9 @@ Never print secrets. To show configuration, filter:
 The pair serves exactly two models, one at a time: **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (unit `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`,
 524,288-token window, eight streams (four until the 2026-11-23 tuning
 session), thinking on, **the default since
-2026-11-18**, Max's decision after testing; the v5 board's #1: 61/71, and
-65/71 with `AGENT_PROFILE=deepseek-best`, §5) and **GLM-5.3-Flash** (unit
+2026-11-18**, Max's decision after testing (v5 61/71 then, the board's #1 at the time);
+65/71 with `AGENT_PROFILE=deepseek-best`, its shipped setup, §5; the model's
+ranked row since 2026-12-11 is DS-T2-FA-H11, 64/71, SCORE 95.4) and **GLM-5.3-Flash** (unit
 `spark-hydra-inference`, model id `GLM-5.3-Flash-EXL3`, 1,048,576-token
 window, the staged alternative). `beastup` with nothing selected picks
 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). "Selected"
@@ -473,7 +474,7 @@ $PY -m pytest tests/ -q                                  # the whole Python suit
 $PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # the beast-docs product tests (the mirror and its tool)
 $PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py tests/test_docs_anchors.py   # doc-pinning tests (test_docs_anchors.py: every #section link under docs/)
 $PY evals/suite_stats.py --check                         # docs cite the generated eval counts (exit 1 on drift)
-$PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current (incl. v5-efficiency, mean ± SD)
+$PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current (incl. v5-efficiency, median (IQR))
 shellcheck -S error scripts/<file>.sh                    # ShellCheck at CI's severity
 ruff check agents evals tests scripts extensions --select E9,F
 bash tests/test_<area>.sh                                # portable shell suites (some are GNU-only: run those on spark-2)

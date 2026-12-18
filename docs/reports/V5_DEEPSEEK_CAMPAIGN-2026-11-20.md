@@ -2,7 +2,9 @@
 
 > **Final (2026-11-21): the series is complete.** All ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms,
 > T, T_s1, T2, T3, U, UP, UPA, U_8k, UP_8k and UPA_8k, are finished,
-> scanned for integrity and on the board. T2 stays #1 and the default.
+> scanned for integrity and on the board. T2 stays #1 and the default
+> (#1 until 2026-12-11, when T2_fa on harness11, row DS-T2-FA-H11, 64/71,
+> SCORE 95.4, became the ranked row; T2 stays the shipped default).
 > What followed the series (Hy4-flash's H_T2, reported in
 > [V5_HY4_FLASH-2026-11-22.md](V5_HY4_FLASH-2026-11-22.md); the GLM control
 > for UP) is outside this report (§9). The campaign tool's summary is
@@ -35,8 +37,9 @@ An arm not yet on the board can be read from its result file with
 
 - **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the strongest local model measured on
   v5: 65/71 (SCORE 94.9) under arm T2.** T2 is the composite harness with an
-  8,192-token per-turn thinking cap and an act nudge. It is the v5 board's
-  #1 and the model's default setup, `AGENT_PROFILE=deepseek-best`
+  8,192-token per-turn thinking cap and an act nudge. It was the v5 board's
+  #1 until 2026-12-11 (since then DS-T2-FA-H11, 64/71, SCORE 95.4) and is
+  the model's default setup, `AGENT_PROFILE=deepseek-best`
   ([SPARK_HYDRA.md E2b](../SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
   For comparison, GLM-5.3-Flash's best is 51/71 scored (54 raw) and the
   Claude Opus 5.5 reference is 71/71 under a different scaffold.
@@ -306,6 +309,12 @@ The tables below are the output of the command at the top, run on
 |---|---|---|---|---|---:|---:|---:|---:|---:|
 | T | DS-T | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 06c82c4335dd6a0c | 16384 | 61/71 | 88.5 | 84.6 | 100.0 |
 | T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
+| T2_h9r | DS-T2-H9R | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 62/71 | 89.7 | 90.8 | 86.7 |
+| T2_h11 | DS-T2-H11 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | f6f53e9a3829b1fd | 8192 | 61/71 | 88.5 | 84.6 | 100.0 |
+| T2_s1 | DS-T2-H11-S1 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | f6f53e9a3829b1fd | 8192 | 63/71 | 88.5 | 87.7 | 91.1 |
+| T2_x2 | DS-T2-H11-X2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | f6f53e9a3829b1fd | 8192 | 66/71 | 95.5 | 96.9 | 91.1 |
+| T2_w8 | DS-T2-H11-W8 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | f6f53e9a3829b1fd | 8192 | 65/71 | 96.7 | 100.0 | 86.7 |
+| T2_fa | DS-T2-FA-H11 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | f6f53e9a3829b1fd | 8192 | 64/71 | 95.4 | 93.8 | 100.0 |
 | T_s1 | DS-Ts1 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 16384 | 61/71 | 85.7 | 84.6 | 88.9 |
 | T3 | DS-T3 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 4096 | 65/71 | 91.5 | 90.8 | 93.9 |
 | U | DS-U | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 9bcd5aa6030836d1 | 16384 | 59/71 | 85.5 | 81.5 | 97.4 |
@@ -323,6 +332,12 @@ The tables below are the output of the command at the top, run on
 |---|---:|---:|---:|---:|---:|---:|---:|
 | T | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 |
 | T2 | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 |
+| T2_h9r | 28/32 | 7/8 | 7/8 | 7/8 | 8/8 | 4/6 | 1/1 |
+| T2_h11 | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 |
+| T2_s1 | 27/32 | 7/8 | 7/8 | 8/8 | 8/8 | 5/6 | 1/1 |
+| T2_x2 | 30/32 | 7/8 | 7/8 | 8/8 | 7/8 | 6/6 | 1/1 |
+| T2_w8 | 30/32 | 8/8 | 8/8 | 7/8 | 7/8 | 4/6 | 1/1 |
+| T2_fa | 30/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 |
 | T_s1 | 27/32 | 7/8 | 7/8 | 7/8 | 7/8 | 5/6 | 1/1 |
 | T3 | 28/32 | 7/8 | 8/8 | 8/8 | 8/8 | 5/6 | 1/1 |
 | U | 26/32 | 7/8 | 7/8 | 6/8 | 7/8 | 5/6 | 1/1 |
@@ -340,6 +355,12 @@ The tables below are the output of the command at the top, run on
 |---|---:|---:|---:|---:|---:|---:|---|
 | T | 71 | 26.6 | 22.5 | 16 | 6 | 10 | — |
 | T2 | 71 | 24.5 | 20.7 | 13 | 7 | 6 | 19-49 |
+| T2_h9r | 71 | 25.1 | 21.2 | 11 | 2 | 9 | 14-50 |
+| T2_h11 | 71 | 23.9 | 20.2 | 11 | 2 | 9 | 16-47 |
+| T2_s1 | 71 | 26.3 | 22.2 | 13 | 6 | 7 | 11-45 |
+| T2_x2 | 71 | 40.9 | 34.6 | 0 | 0 | 0 | — |
+| T2_w8 | 71 | 35.2 | 29.7 | 0 | 0 | 0 | — |
+| T2_fa | 71 | 24.8 | 20.9 | 13 | 6 | 7 | 23-53 |
 | T_s1 | 71 | 26.6 | 22.5 | 15 | 6 | 9 | 8-32 |
 | T3 | 71 | 21.5 | 18.2 | 10 | 6 | 4 | 25-56 |
 | U | 71 | 26.1 | 22.1 | 15 | 4 | 11 | 11-53 |
@@ -348,6 +369,45 @@ The tables below are the output of the command at the top, run on
 | U_8k | 71 | 23.7 | 20.0 | 11 | 4 | 7 | 24-40 |
 | UP_8k | 71 | 22.9 | 19.3 | 11 | 5 | 6 | 26-51 |
 | UPA_8k | 71 | 23.8 | 20.1 | 13 | 4 | 9 | 20-51 |
+
+**Efficiency** (per solved question: the tokens the model generated (completion, reasoning included) / the seconds it took to finish it; the median over the solved questions with recorded usage, with the interquartile range p25–p75 in brackets; IQR N/A when n < 2; the range is the spread across questions, not a confidence interval; definition and caveats: docs/RESULTS.md, Efficiency per solved question)
+
+| Arm | Units at once | Measured / solved | Efficiency, tok/s: median (IQR) | Generated tokens / solved question: median (IQR) | Minutes / solved question: median (IQR) | Wall-killed passes |
+|---|---:|---:|---:|---:|---:|---:|
+| T | 4 | 55/61† | 34 (32–37)† | 9,637 (5,361–28,874) | 5.5 (2.5–14.5) | 0 |
+| T2 | 4 | 65/65 | 33 (30–37)‡ | 14,591 (5,683–42,548) | 8.3 (2.7–22.5) | 7 |
+| T2_h9r | 4 | 62/62 | 28 (26–31)‡ | 13,083 (5,977–29,267) | 8.0 (3.7–18.2) | 2 |
+| T2_h11 | 4 | 61/61 | 32 (30–34)‡ | 13,205 (5,884–25,598) | 6.8 (2.5–14.2) | 2 |
+| T2_s1 | 4 | 63/63 | 28 (27–32)‡ | 13,655 (7,072–43,664) | 8.0 (3.8–24.3) | 6 |
+| T2_x2 | 4 | 66/66 | 30 (28–33) | 14,105 (5,935–37,177) | 8.1 (3.4–21.2) | 0 |
+| T2_w8 | 4 | 65/65 | 28 (26–31) | 13,311 (7,362–39,275) | 8.6 (4.5–22.7) | 0 |
+| T2_fa | 4 | 64/64 | 30 (28–33)‡ | 15,362 (5,502–33,863) | 9.5 (3.0–17.6) | 6 |
+| T_s1 | 4 | 61/61 | 32 (29–34)‡ | 10,777 (6,753–38,351) | 5.7 (3.4–18.8) | 6 |
+| T3 | 4 | 65/65 | 31 (28–35)‡ | 11,739 (7,286–42,678) | 6.5 (3.3–25.5) | 6 |
+| U | 4 | 59/59 | 33 (30–35)‡ | 10,164 (5,170–32,214) | 5.4 (2.7–19.2) | 4 |
+| UP | 4 | 62/62 | 32 (30–34)‡ | 11,114 (4,448–48,911) | 6.1 (2.3–24.8) | 2 |
+| UPA | 4 | 59/59 | 33 (31–34)‡ | 15,185 (4,253–58,669) | 9.7 (2.0–28.5) | 5 |
+| U_8k | 4 | 63/63 | 32 (30–34)‡ | 11,363 (5,641–33,527) | 6.1 (2.8–17.1) | 4 |
+| UP_8k | 4 | 65/65 | 31 (29–34)‡ | 12,181 (4,358–33,329) | 6.9 (2.4–17.6) | 5 |
+| UPA_8k | 4 | 62/62 | 32 (30–35)‡ | 11,115 (5,557–34,833) | 7.8 (2.7–17.6) | 4 |
+| GLM-5.3-Flash: C | 4 | 47/51† | 22 (20–24)† | 18,681 (11,894–25,096) | 15.1 (9.1–19.5) | 0 |
+| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | — | 2.8 (0.7–4.6) | 0 |
+
+† T, DS-T: efficiency over 55/61 solved units; 6 solved units recorded no usage.  
+† GLM-5.3-Flash: C, GLM-C: efficiency over 47/51 solved units; 4 solved units recorded no usage.  
+‡ T2, DS-T2: 7 of the 65 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T2_h9r, DS-T2-H9R: 2 of the 62 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T2_h11, DS-T2-H11: 2 of the 61 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T2_s1, DS-T2-H11-S1: 6 of the 63 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T2_fa, DS-T2-FA-H11: 6 of the 64 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T_s1, DS-Ts1: 6 of the 61 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ T3, DS-T3: 6 of the 65 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ U, DS-U: 4 of the 59 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ UP, DS-UP: 2 of the 62 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ UPA, DS-UPA: 5 of the 59 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ U_8k, DS-U8k: 4 of the 63 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ UP_8k, DS-UP8k: 5 of the 65 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ UPA_8k, DS-UPA8k: 4 of the 62 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.
 
 **Units gained and lost** (arm against base, over the units both have a verdict for)
 
@@ -366,22 +426,27 @@ The tables below are the output of the command at the top, run on
 
 **Units whose verdict differs across the arms** (P pass, F fail, · not run yet, L lost to infrastructure); every other unit has the same verdict in every arm
 
-| Unit | T | T2 | T_s1 | T3 | U | UP | UPA | U_8k | UP_8k | UPA_8k |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 163_bigint_divmod_b | P | P | P | P | P | P | P | P | P | F |
-| 163_bigint_divmod_d | P | P | P | P | F | P | P | P | P | P |
-| 163_bigint_divmod_f | P | P | P | P | P | P | P | F | P | P |
-| 167_q15_biquad_a | P | P | P | F | P | P | P | P | P | P |
-| 168_linearizability_kv_a | F | F | P | P | F | P | F | P | P | P |
-| 168_linearizability_kv_c | F | F | F | P | F | F | F | P | P | F |
-| 168_linearizability_kv_d | F | F | F | P | F | F | F | F | F | F |
-| 168_linearizability_kv_e | F | P | F | P | F | F | F | P | P | P |
-| 173_taskgroup_cancel | F | P | F | F | F | F | F | F | F | F |
-| 175_crdt_orset_rga | P | P | F | P | F | P | P | P | P | F |
-| 183_heston_little_trap | F | P | F | F | F | F | F | F | F | F |
-| 190_autograd_mlp | F | P | F | P | F | P | F | P | P | P |
-| 195_riscv_insn_budget | P | P | P | P | P | F | F | F | P | P |
-| 196_polyphase_resampler | P | P | P | P | P | P | F | P | P | P |
+| Unit | T | T2 | T2_h9r | T2_h11 | T2_s1 | T2_x2 | T2_w8 | T2_fa | T_s1 | T3 | U | UP | UPA | U_8k | UP_8k | UPA_8k |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 163_bigint_divmod_a | P | P | P | P | P | F | F | P | P | P | P | P | P | P | P | P |
+| 163_bigint_divmod_b | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | F |
+| 163_bigint_divmod_d | P | P | P | P | P | P | P | P | P | P | F | P | P | P | P | P |
+| 163_bigint_divmod_f | P | P | F | P | P | P | F | P | P | P | P | P | P | F | P | P |
+| 167_q15_biquad_a | P | P | P | P | P | P | P | P | P | F | P | P | P | P | P | P |
+| 168_linearizability_kv_a | F | F | F | F | F | P | F | F | P | P | F | P | F | P | P | P |
+| 168_linearizability_kv_b | F | F | F | F | F | F | P | F | F | F | F | F | F | F | F | F |
+| 168_linearizability_kv_c | F | F | F | F | F | F | P | F | F | P | F | F | F | P | P | F |
+| 168_linearizability_kv_d | F | F | F | F | P | P | F | F | F | P | F | F | F | F | F | F |
+| 168_linearizability_kv_e | F | P | P | F | P | F | F | F | F | P | F | F | F | P | P | P |
+| 168_linearizability_kv_f | F | F | F | F | F | P | F | F | F | F | F | F | F | F | F | F |
+| 173_taskgroup_cancel | F | P | F | F | P | F | P | P | F | F | F | F | F | F | F | F |
+| 175_crdt_orset_rga | P | P | P | P | P | P | P | P | F | P | F | P | P | P | P | F |
+| 178_codebase_qa | P | P | P | P | F | P | P | P | P | P | P | P | P | P | P | P |
+| 183_heston_little_trap | F | P | F | F | F | P | P | F | F | F | F | F | F | F | F | F |
+| 190_autograd_mlp | F | P | P | F | P | P | P | P | F | P | F | P | F | P | P | P |
+| 192_pike_regex | F | F | F | F | F | P | P | P | F | F | F | F | F | F | F | F |
+| 195_riscv_insn_budget | P | P | P | P | F | P | P | P | P | P | P | F | F | F | P | P |
+| 196_polyphase_resampler | P | P | P | P | P | P | P | P | P | P | P | P | F | P | P | P |
 <!-- v5-report:end -->
 
 How to read the tables:

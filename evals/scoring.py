@@ -1045,7 +1045,7 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
                  "pre-2026-07-08 runs had no decode log).  TOKENS = total prompt+completion.  WALL = total run time.")
     lines.append("EFF = pooled tok/s (est.), v4 rows only (— on v3.5 and older) = TOKENS / the summed per-unit seconds, over all units; "
                  "SD N/A (per-unit rows not kept), so no per-question spread, and not comparable to "
-                 "v5's per-solved-question mean ± SD (evals/v5_board.py).")
+                 "v5's generated tok/s per solved question, median (IQR) (evals/v5_board.py).")
     lines.append("T/O = units whose agent was killed at the wall timeout or by a signal: pass/fail still "
                  "counts, their tokens are recorded as 0 (TOKENS understates), and they are never cached, "
                  "so a relaunch re-rolls them.")
