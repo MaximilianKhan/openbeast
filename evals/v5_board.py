@@ -74,7 +74,9 @@ which counts as a change only past its wave's bar and a confirming repeat).
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
 `_x2` arms, docs/MODEL_CAMPAIGN.md section 7b; or a larger per-turn token
-cap: the `_c32` and `_c16` arms, a controller decision of 2026-12-17; or a
+cap: the `_c32` and `_c16` arms, a controller decision of 2026-12-17, and
+the wave-2 `Q4J_rb`, whose 16,384 cap comes with a server thinking budget
+of 8,192; or a
 bundle that includes any of these: the `_loose` arms) names that run with
 "budget_of". It is listed and scored with every run, and never chosen as the
 best row: the board ranks every model at one budget, and a row measured with

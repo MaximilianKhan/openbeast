@@ -502,6 +502,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-FA-H11-S1",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with AVX2/FMA intrinsics, right on the sample and on the model's own N=1 and N=2 checks, 2.2 s of CPU at N=2048, never checked at larger sizes; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-RB-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution whose own checks gave a worst relative error of 4.8e-13 at N=1 to 1,023 and 1.37 s of CPU at N=2048; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
     }
   ]
 }

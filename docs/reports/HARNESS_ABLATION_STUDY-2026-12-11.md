@@ -1357,6 +1357,7 @@ are listed:
 | Q4-T2-J4-T10-H11 (entered 2026-12-17) | the same | sampling: temperature 1.0 on every request (a proxy; the runner sends 0.6) | Q4-T2-J4-H11 (52) | 52 | 0 | 7 / 7 | `replicate_of`: a serving change (the request's temperature rewritten in front of the server), listed, not ranked; 51 scored, SCORE 78.5 |
 | Q4-T2-J4-FA-H11 (entered 2026-12-18) | the same | forced-act turn in place of the act nudge (`Q4J_fa`) | Q4-T2-J4-H11 (52) | 56 | +4 | 8 / 4 | an arm past the wave's bar with a confirming repeat: competes, and is the Mix-33G ranked row on SCORE (80.2, 55 scored); the default stays Q4-T2-H11 |
 | Q4-T2-J4-FA-H11-S1 (entered 2026-12-18) | the same | the same under `--seed 1` (`Q4J_fa_s1`) | Q4-T2-J4-H11 (52) | 55 | +3 | 9 / 6 | `replicate_of Q4-T2-J4-FA-H11`: listed, not ranked; 54 scored, SCORE 78.1 |
+| Q4-T2-J4-RB-H11 (entered 2026-12-18) | the same | reply cap 8,192 to 16,384 with llama-server's thinking budget at 8,192 (`Q4J_rb`) | Q4-T2-J4-H11 (52) | 55 | +3 | 7 / 4 | below the wave's bar, no repeat; `budget_of Q4-T2-H11` (a larger per-turn cap): listed, not ranked; 55 scored, SCORE 78.4 |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1415,6 +1416,19 @@ times the agent time (7.1 against 4.0 hours). Two units reached the
 here, as the campaign coordinator reported it (not re-derived by this
 draft; Appendix B): no board row, unit list or failure audit yet, and its
 row is owed.
+
+**Tier 3, the cap with the thinking capped where T2 capped it.**
+Q4-T2-J4-RB-H11 (wave-2 arm `Q4J_rb`, report section 6.6) raises the cap
+to 16,384 and has llama-server end the thinking at 8,192 tokens, at four
+units at once. It read 55 raw, 7 gained and 4 lost against its control
+Q4-T2-J4-H11 (52): +3, below the wave's bar of +4, so no repeat ran. The
+mechanism acted as designed: 236 replies had their thinking ended by the
+server, every one went on to a tool call, and no reply reached the 16,384
+cap, so there were no empty capped replies and no act nudges (the control:
+147 replies at the 8,192 cap, 137 empty). The turn limit still ended 14 of
+the 16 fails, and the run cost 1.6 times the control's completion tokens
+and 1.7 times its agent time. Against the cap alone at one unit
+(Q4-T2-C16-H11, 55 raw) it moved 4 units each way.
 
 **Tier 1: not yet measured on the 1214 pack.** `T2_c32` (at T2's wall)
 and `T2_w8_c32` (with the wall lifted, the direct test of section 7.4.6
@@ -1630,7 +1644,7 @@ DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
 |---|---|---|---|
 | done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
 | done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
-| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2; the one-unit check is next); `Q4J_rb` running since 23:29 PST under the replacement queue, which runs the rest in list order (wave-2 report sections 6.2 and 6.5) | which harness lever, if any, moves a tier-3 model past its spread |
+| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2; the one-unit check is next); `Q4J_rb` **done** 2026-12-18 (Q4-T2-J4-RB-H11, 55 raw, 7 gained and 4 lost, below the bar, `budget_of`); `Q4J_al` running since 02:49 PST under the replacement queue, which runs the rest in list order (wave-2 report sections 6.2, 6.5 and 6.6) | which harness lever, if any, moves a tier-3 model past its spread |
 | 4 | `Q4_T2_bo3` (best-of-3 with self-test selection) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
 | 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |
 
@@ -1651,7 +1665,7 @@ a minimal loop and against the frontend users drive.
 ## Appendix A. Every row on the board
 
 Generated from `evals/v5_board.py` (regenerated 2026-12-18, every board row
-to Q4-T2-J4-FA-H11-S1). "Passed" is after exclusions; "Raw" is
+to Q4-T2-J4-RB-H11). "Passed" is after exclusions; "Raw" is
 before. A dash means the run recorded no usable figure.
 
 | Row | Model | Passed | Raw | SCORE | SOLVE | LANG | Prompt tokens | Completion tokens | Mean s/unit | Role |
@@ -1728,6 +1742,7 @@ before. A dash means the run recorded no usable figure.
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 22,804,091 | 2,351,297 | 1100.8 | arm |
 | Q4-T2-J4-FA-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 56 | 80.2 | 81.5 | 76.0 | 57,183,996 | 2,329,055 | 406.5 | arm |
 | Q4-T2-J4-FA-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 78.1 | 78.5 | 76.9 | 47,394,783 | 2,833,207 | 500.3 | repeat of Q4-T2-J4-FA-H11 |
+| Q4-T2-J4-RB-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 78.4 | 78.5 | 78.2 | 63,464,688 | 4,135,774 | 650.4 | budget reading of Q4-T2-H11 |
 
 ## Appendix B. Sources
 
