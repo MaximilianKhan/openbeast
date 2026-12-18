@@ -571,6 +571,10 @@ take the GPU lease on the rig (`scripts/gpu-lease.sh status`).
 ./scripts/eval-host-container.sh check                    # eval-host.sh check + the integrity probe, inside it
 ./scripts/eval-host-container.sh run -- python3 evals/profile.py ...   # any harness command, from this checkout
 ./scripts/eval-host-container.sh save FILE.tar.gz         # offline: the image + .sha256 (load FILE on the offline box)
+./scripts/eval-netlock.sh probe                           # Linux rig: is an eval-host container loopback-only? (no root)
+./scripts/eval-netlock.sh status                          # the network lock's unit, last sync, each container LOCKED / NOT
+sudo ./scripts/eval-netlock.sh install --after-pid PID    # lock eval-host containers to loopback (host nftables), once PID exits
+sudo ./scripts/eval-netlock.sh revert                     # remove the lock (MODEL_CAMPAIGN "Network: loopback only")
 python3 evals/run_eval.py --list                          # every task file
 python3 evals/run_eval.py --base-url http://127.0.0.1:8000/v1 --tasks 163,190 --no-cache   # a smoke run, no board
 python3 evals/profile.py --model-name "<Model>" --base-url https://spark-1.example.ts.net:8443/v1 \

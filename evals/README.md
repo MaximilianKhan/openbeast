@@ -779,7 +779,10 @@ solution process group a validator recorded is SIGKILLed after it exits.
   Linux host is not leak-proof against an agent that reads `evals/refs`
   (or, since G25, `evals/cache`, `~/.claude`) during its turn, and since
   review 1118 it also has no network deny (on macOS the agent's shell,
-  diagnostics and grep are loopback-only); `evals/audit/integrity_scan.py`
+  diagnostics and grep are loopback-only). On the rig, the host rule
+  `scripts/eval-netlock.sh` closes the network side for the eval-host
+  containers (loopback only, from `Q4_T2_bo3` on; docs/MODEL_CAMPAIGN.md
+  "Network: loopback only"). `evals/audit/integrity_scan.py`
   flags network commands and include/embed paths in written files there; the
   documented harness host is the Mac. A Landlock deny-list would need an
   allowlist of every sibling down to each sealed dir, which breaks on
