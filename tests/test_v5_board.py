@@ -745,14 +745,14 @@ def test_committed_board_numbers():
     assert v5_board._eff_cell(j4).startswith("100 (86–105)") and j4["efficiency"]["gen_tps"]["n"] == 52
     assert "-np 4" in j4["host"] and "no drafter" in j4["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, j4["files"][0])).read()
     # Q4J_t10 (2026-12-18 UTC): Q4_T2_j4 with every request's temperature rewritten to the model card's 1.0 by a local
-    # proxy (1,868 rewrites), nothing else changed. A sampling change is neither a repeat (the outputs' distribution moves)
-    # nor a larger budget, so it is a plain row and competes: SCORE 78.46 over 51 scored (188_gmm_em, a pass, and
-    # 122_gemm_blocked_d, a fail, excluded for a numpy download from the agent's shell) takes the Mix-33G row from
-    # Q4-T2-H11 (77.96), a gap inside the spread of a repeat; the default stays Q4-T2-H11 (a human decision).
+    # proxy (1,868 rewrites), nothing else changed. A serving change with the agent's switches and per-unit tokens
+    # unchanged, so a repeat of Q4-T2-H11 (as Q4-T2-J4-H11): listed, never ranked, though its SCORE 78.46 over 51 scored
+    # (188_gmm_em, a pass, and 122_gemm_blocked_d, a fail, excluded for a numpy download from the agent's shell) is
+    # above Q4-T2-H11's 77.96; a wave-2 arm counts only past the wave's bar (56 raw) and a confirming repeat.
     t10 = runs["Q4-T2-J4-T10-H11"]
     assert (t10["passed_raw"], t10["passed"], round(t10["score"], 2), t10["lost"], t10["overflow"]) == (52, 51, 78.46, {}, {})
     assert sorted(t10["excluded"]) == ["122_gemm_blocked_d", "188_gmm_em"] and len(t10["files"]) == 1
-    assert not t10.get("replicate_of") and not t10.get("budget_of") and "Q4-T2-J4-T10-H11" in [r["id"] for r in b["best"]]
+    assert t10["replicate_of"] == "Q4-T2-H11" and not t10.get("budget_of") and "Q4-T2-J4-T10-H11" not in [r["id"] for r in b["best"]]
     assert t10["campaign_arm"] == "v5-thinking-first Q4J_t10" and t10["efficiency"]["jobs"] == 4 and v5_board._units_at_once(t10) == "4"
     assert v5_board._eff_cell(t10).startswith("100 (85–107)") and t10["efficiency"]["gen_tps"]["n"] == 51
     assert "temperature 1.0" in t10["host"] and "-np 4" in t10["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, t10["files"][0])).read()
@@ -888,14 +888,14 @@ def test_committed_board_numbers():
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
                     "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117-H11",
-                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-J4-T10-H11",
+                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-H11",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)": "Q4Q5-T2-H11",
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-J4-T10-H11", 78.5),
+        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-H11", 78.0),
         ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]

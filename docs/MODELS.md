@@ -367,8 +367,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
 - **v5.** `Q4-T2` (2026-12-06, harness 9): 54 raw, 53 scored, SCORE 75.8.
   `Q4-T2-S1` (seed 1): 57/71, SCORE 81.6. `Q4-T2-H11` (2026-12-08, harness
   11, the row the default names): 54/71, SCORE 78.0, in one pass with no
-  unit lost (the board's row for these weights until 2026-12-18, when
-  `Q4-T2-J4-T10-H11`, below, scored 78.5). `Q4-T2-X2` (twice the turns and wall): 54 raw, the budget did
+  unit lost. `Q4-T2-X2` (twice the turns and wall): 54 raw, the budget did
   not move the count. The looser-harness arms (2026-12-16 and 17, `-ub 64`):
   the control `Q4-T2-H11-UB64` (a repeat, listed) 54 raw; the 32,768-token
   cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6 (a budget reading of
@@ -388,10 +387,8 @@ earlier build: `scripts/engine.sh rollback basalt`.
   The same at temperature 1.0, the model card's value (`Q4-T2-J4-T10-H11`,
   2026-12-18, a proxy rewrote every request's 0.6): 52 raw, 51 scored
   (two numpy installs from the agent's shell excluded), SCORE 78.5, 7
-  units gained and 7 lost against the control, no count change. A sampling
-  change competes, and its SCORE is above `Q4-T2-H11`'s 78.0 inside the
-  spread, so it is the board's row for these weights at the same rank (#8;
-  §6.4 of the wave-2 report).
+  units gained and 7 lost against the control, no count change (a serving
+  repeat of `Q4-T2-H11`, listed, never ranked; §6.4 of the wave-2 report).
   The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
