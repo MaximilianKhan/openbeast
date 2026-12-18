@@ -63,10 +63,23 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   command in any transcript (the Mac harness host's sandbox denies
   outbound network), overflow audit 0 rows; failure audit and skeptic
   pass in `evals/audit/reviews/ds1214d-t2-w8-v142-*`.
-- [ ] **Repoint DS1214D-T2-H11-CACHE-V142-W8's `budget_of`** to the
-  DERISKED T2 on v1.4.2 once that row is on the board (the same-recipe
-  base; running on the pair since 2026-12-17 09:44), and restate its
-  gained/lost against it.
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2 on Mia's 1214 recipe v1.4.2** (e3eaf5b, image
+  `...-61b951c4bf15`, caching on, `SESSION_MARKS=0`; 2026-12-17 09:44:15
+  to 15:43:41 PST): added as **DS1214D-T2-H11-CACHE-V142**, 63/71, SCORE
+  90.3, the v1.4.1 to v1.4.2 comparability check. 1 gained
+  (163_bigint_divmod_a) and 3 lost (168_linearizability_kv_f,
+  183_heston_little_trap, 192_pike_regex) against
+  DS1214D-T2-H11-CACHE-V141, all four wall-edge units: inside the spread
+  of a repeat. A recipe revision, not a replicate (it is the base of the
+  V142-W8 budget reading), so both T2 rows are listed and V141 stays
+  ranked (#2) on its higher SCORE. 8 of 8 fails TRUE_FAIL with a skeptic pass; integrity scan 1 flagged, 0 contaminated (190_autograd_mlp: a refused pip install and web search); overflow audit 0 rows (`evals/audit/reviews/ds1214d-t2-v142-*`).
+- [x] **Repoint DS1214D-T2-H11-CACHE-V142-W8's `budget_of`** to
+  DS1214D-T2-H11-CACHE-V142 (done 2026-12-17): against its same-recipe
+  base 4 gained (168_linearizability_kv_a, 173_taskgroup_cancel,
+  183_heston_little_trap, 192_pike_regex, all wall fails there) and 0
+  lost; note, ablation study §10.3 and §12, HARNESS_NOTES and
+  HARNESS_LOOSENESS restated.
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
@@ -2010,7 +2023,8 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   `SESSION_MARKS=0`, which is pinned. `0086` is unchanged. The image `...-61b951c4bf15` is not built yet.
   `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
   `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check;
-  the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71).
+  the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71). **Comparability check done 2026-12-17:**
+  DS1214D-T2-H11-CACHE-V142, 63/71, 1 gained and 3 lost, all wall-edge units, inside the spread of a repeat.
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.

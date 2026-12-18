@@ -1001,6 +1001,7 @@ Three limits on what the rule can carry:
 | 1 | DS1214-T2-H11 | 9 | 8 / 0 / 1 |
 | 1 | DS1214-T2-H11-CACHE | 9 | 7 / 1 / 1 |
 | 1 | DS1214D-T2-H11-CACHE-V141 (DERISKED, recipe v1.4.1) | 6 | 6 / 0 / 0 |
+| 1 | DS1214D-T2-H11-CACHE-V142 (DERISKED, recipe v1.4.2) | 8 | 7 / 1 / 0 |
 | 2 | GLM-T2-H11 | 12 | 11 / 0 / 1 |
 | 2 | HY4-T2-H11 | 16 | 2 / 10 / 4 |
 | 3 | Q4-T2-H11 | 17 | 0 / 14 / 3 |
@@ -1107,6 +1108,8 @@ or the per-model reports; "not recorded" means no whole-run count exists):
 | 1 | DS1214-T2-H11-W8 | TensorFold | 193 / 1,478 | 13.1% |
 | 1 | DS1214-T2-H11-CACHE-W8 | TensorFold | 162 / 1,363 | 11.9% |
 | 1 | DS1214D-T2-H11-CACHE-V141 (DERISKED, recipe v1.4.1) | TensorFold | 138 / 1,033 | 13.4% |
+| 1 | DS1214D-T2-H11-CACHE-V142 (DERISKED, recipe v1.4.2) | TensorFold | 141 / 1,075 | 13.1% |
+| 1 | DS1214D-T2-H11-CACHE-V142-W8 (DERISKED, recipe v1.4.2) | TensorFold | 189 / 1,494 | 12.7% |
 | 1 | DS-T2-H11 (1017) | TensorFold | not recorded; 103 in its failed units | not recorded |
 | 2 | GLM-T2-X2 (the doubled budget) | TensorFold | 194 / 2,224 | 8.7% |
 | 2 | Hy4, any row | vLLM | not recorded | not recorded |
@@ -1340,6 +1343,8 @@ are listed:
 | Q4-T2-NN-H11 | the same | act nudge off | the control (54) | 54 (52 scored) | 0 | 4 / 4 | an arm: competes, ranks below Q4-T2-H11 on SCORE (77.4 against 78.0) |
 | DS1214-T2-H11-CACHE-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | wall, four times | DS1214-T2-H11-CACHE (62) | 63 | +1 | 3 / 2 | `budget_of`: listed, not ranked; supersedes the partial DS1214-T2-H11-W8 |
 | DS1214D-T2-H11-CACHE-V141 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | weights and serving recipe (v1.4.1) together | DS1214-T2-H11-CACHE (62) | 65 | +3 | 5 / 2 | the model's ranked row (its only row) |
+| DS1214D-T2-H11-CACHE-V142 | the same | serving recipe v1.4.1 to v1.4.2 (the same 0086) | DS1214D-T2-H11-CACHE-V141 (65) | 63 | -2 | 1 / 3 | a recipe revision: competes, listed; V141 ranks on the higher SCORE (94.9 against 90.3) |
+| DS1214D-T2-H11-CACHE-V142-W8 | the same | wall, four times | DS1214D-T2-H11-CACHE-V142 (63) | 67 | +4 | 4 / 0 | `budget_of`: listed, not ranked (repointed from V141 on 2026-12-17) |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1409,9 +1414,20 @@ its wall (`163_bigint_divmod_a`, `168_linearizability_kv_a`,
 ran out of turns inside the base wall). 12 units ran past the base wall
 and 9 passed; no unit reached the larger wall; the 4 fails are four
 `168_linearizability_kv` variants, 3 out of turns and 1 stopping on its
-own as turn 60 of 60, so once the wall is lifted the turn limit binds. The base ran recipe v1.4.1, so the pair mixes
-the wall with the recipe revision until the DERISKED `T2` on v1.4.2
-lands. One run, one seed.
+own as turn 60 of 60, so once the wall is lifted the turn limit binds. That
+base ran recipe v1.4.1. The DERISKED `T2` on v1.4.2
+(DS1214D-T2-H11-CACHE-V142, 2026-12-17) is now the row's base, and the
+same-recipe pair reads **63 to 67: 4 gained, 0 lost**. All 4 gains
+(`168_linearizability_kv_a`, `173_taskgroup_cancel`,
+`183_heston_little_trap`, `192_pike_regex`) failed on the 3,600 s wall in
+the base and passed past it (5,006 to 7,159 s); the base's 3 other wall
+fails (`168_linearizability_kv_c`, `_d`, `_e`) and its one turn-limit
+fail (`_f`) failed again. So on one recipe the wall converts 4 of the
+DERISKED pack's 7 wall fails, the largest wall-only gain of the three
+packs (1017: +4 net, 6 gained and 2 lost; 1214 with the cache on: +1).
+The v1.4.2 `T2` itself read 2 below the v1.4.1 `T2` (1 gained, 3 lost,
+all four wall-edge units), inside the spread of a repeat. One run, one
+seed on each side.
 
 ### 10.4 The act nudge
 
@@ -1447,7 +1463,7 @@ study, and each move is a serving variable the rows must name:
 | 209f390 | off | a parse error the harness 11 rule answers (5 in DS1214-T2-H11) | DS1214-T2-H11, DS1214-T2-H11-W8 (partial) |
 | 67f7fe4 | on | the same (8 and 13 answered) | DS1214-T2-H11-CACHE, DS1214-T2-H11-CACHE-W8 |
 | v1.4.1 (3f1096c) | on | withheld by patch 0086 when its arguments do not parse: an empty capped reply, which gets the capped-think nudge (0 parse errors) | DS1214D-T2-H11-CACHE-V141 |
-| v1.4.2 (e3eaf5b), pinned 2026-12-16, session marks off | on | as v1.4.1 (the review found no change on the text-serving path) | the queued Spark arms (section 12) |
+| v1.4.2 (e3eaf5b), pinned 2026-12-16, session marks off | on | as v1.4.1 (the review found no change on the text-serving path; 0 parse errors in both v1.4.2 rows) | DS1214D-T2-H11-CACHE-V142, DS1214D-T2-H11-CACHE-V142-W8, and the queued Spark arms (section 12) |
 
 Consequences for reading the rows:
 
@@ -1457,6 +1473,14 @@ Consequences for reading the rows:
   DS1214-T2-H11-CACHE.
 - **The DERISKED `T2` on v1.4.2 is the v1.4.1 to v1.4.2 comparability
   check**, a repeat of DS1214D-T2-H11-CACHE-V141 on the newer recipe.
+  Done 2026-12-17: DS1214D-T2-H11-CACHE-V142, 63/71 against 65 (1 gained,
+  3 lost, every flipped unit at the wall's edge in one run or the other),
+  0 parse errors in both, 13.1% of replies empty at the cap against
+  13.2%, 29.9 completion tokens per agent-second against 30.4. Not
+  separated from a redraw, so v1.4.2 rows are read with v1.4.1 rows as
+  one serving setup for the count, with the revision named. The board
+  lists both T2 rows and ranks V141 on its higher SCORE, as it does the
+  two stock 1214 recipe rows.
 - **Speed.** The DERISKED row ran at 30.4 completion tokens per
   agent-second, against 28.4 for DS1214-T2-H11-CACHE and 30.2 for its
   `T2_w8`. These are the rows' notes' figures, not the board's efficiency
@@ -1531,8 +1555,8 @@ named.
 
 | # | Arm | Model | Read against | What it settles |
 |---|---|---|---|---|
-| 1 | DERISKED `T2_w8` (**done** 2026-12-17: DS1214D-T2-H11-CACHE-V142-W8, 67/71, SCORE 97.8; 3 gained, 1 lost) | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | DS1214D-T2-H11-CACHE-V141 (65; recipe v1.4.1, so the pair mixes the wall and the recipe revision until arm 2 lands) | the wall on a third pack; `budget_of`, listed, not ranked |
-| 2 | DERISKED `T2` | the same | DS1214D-T2-H11-CACHE-V141 (65) | v1.4.1 against v1.4.2, and a repeat of the pack's T2 |
+| 1 | DERISKED `T2_w8` (**done** 2026-12-17: DS1214D-T2-H11-CACHE-V142-W8, 67/71, SCORE 97.8; against arm 2, its same-recipe base since 2026-12-17: 4 gained, 0 lost) | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | arm 2 (63; `budget_of` repointed from DS1214D-T2-H11-CACHE-V141, recipe v1.4.1, against which it read 3 gained, 1 lost) | the wall on a third pack; `budget_of`, listed, not ranked |
+| 2 | DERISKED `T2` (**done** 2026-12-17: DS1214D-T2-H11-CACHE-V142, 63/71, SCORE 90.3; 1 gained, 3 lost) | the same | DS1214D-T2-H11-CACHE-V141 (65) | v1.4.1 against v1.4.2, and a repeat of the pack's T2: not separated from a redraw; listed, V141 stays the ranked row |
 | 3 | 1214 `T2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | DS1214-T2-H11-CACHE (62), with the recipe change named | the control for arms 4 to 8 |
 | 4 | 1214 `T2_w8` | the same | arm 3 | a third reading of the 1214 wall, on one recipe |
 | 5 | 1214 `T2_w8_c32` | the same | arm 4 | does the cap constrain the top tier once the wall does not bind (7.4.6, arm 4) |
