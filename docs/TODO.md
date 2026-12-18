@@ -157,12 +157,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   added as **Q4-T2-J4-FA-H11**, 56/71 raw, 55 scored, SCORE 80.2, and
   **Q4-T2-J4-FA-H11-S1**, 55/71 raw, 54 scored, SCORE 78.1
   (`replicate_of` the first). Control + 4 and control + 3: past the wave's
-  bar and confirmed. A harness switch, so the first draw competes and is the
-  Mix-33G ranked row (#6); the shipped default stays Q4-T2-H11. 1 pass
+  bar and confirmed. A harness switch, so the first draw competed and was the
+  Mix-33G ranked row (#6) until Max's board rule of 2026-12-18 (only
+  settings that work on every model served rank): thinking off is ignored
+  by Basalt, so both draws are `model_specific`, one-model readings; the
+  shipped default stays Q4-T2-H11. 1 pass
   excluded per draw (159_ntt_convolution_d: a pip download refused on
   permissions; 122_gemm_blocked_b: an apt-get with its output discarded).
   Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-fa-failure-audit-2026-12-18.md`.
+- [ ] **Board rule, open for Max (2026-12-18): DS-T2-FA-H11.** The ranked
+  row of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) runs the
+  same forced-act turn as Q4-T2-J4-FA-H11, so by the rule it is
+  model-specific; untagged until Max decides (tagged, DS-T2, 65/71, SCORE
+  94.9, ranks and stays #1). See MODEL_CAMPAIGN "Board rules".
 - [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** The change is
   confirmed at four units only; against the one-unit Q4-T2-H11 the two draws
   read +2 and +1. Before any default change, run an arm on `Q4_T2` with
@@ -182,7 +190,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `OPENBEAST_AGENT_ALGO_LINES=1`; 2026-12-18 10:49 to 12:57 UTC): added as
   **Q4-T2-J4-AL-H11**, 53/71 raw, 52 scored, SCORE 78.7; 7 gained and 6
   lost against the control, below the bar, no `_s1`. A harness switch: it
-  competes and stays below Q4-T2-J4-FA-H11. Two numpy installs from the
+  competes; since the board rule of 2026-12-18 (only settings that work on
+  every model served rank; Q4-T2-J4-FA-H11 is a one-model reading) it is
+  the Mix-33G ranked row (#8). Two numpy installs from the
   agent's shell excluded (122_gemm_blocked_b a pass, _a a fail). Audit and
   skeptic pass: `evals/audit/reviews/q4-wave2-al-failure-audit-2026-12-18.md`.
 - [x] **Qwen4 wave 2, `Q4J_rex`** (llama-server `--reasoning-effort xhigh`;

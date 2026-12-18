@@ -1190,6 +1190,53 @@ are the normal case and are not a difference between them. `evals/v5_report.py`
 prints the per-arm table, with the same marks, the wall-killed count and their
 footnotes.
 
+### Board rules
+
+The v5 board ranks one row per model and weights. These rules decide which
+rows may hold that rank; every row stays listed and scored either way
+(`evals/v5_board.py`, module docstring):
+
+- **A seed or serving repeat never ranks** (`replicate_of`): the board ranks
+  a model's planned draw, not the better of two (2026-11-24).
+- **A larger budget never ranks** (`budget_of`): more wall, turns or
+  per-turn cap is a budget reading of its base row (section 7b).
+- **Only settings that work on every model served rank** (Max, 2026-12-18).
+  The models served are Qwen4 (llama.cpp), Inkling 2 Mini (Basalt),
+  DeepSeek-V4.1-Flash (TensorFold) and GLM-5.3-Flash (TensorFold). A row
+  whose setting depends on one model or engine is not that model's general
+  performance: it carries `"model_specific"` in `board.json` (one plain line:
+  the setting and the evidence), and the board prints it beside the model's
+  ranked row as a **one-model reading**, with no rank number. It is left out
+  of the highest-reading table and can never be a shipped default
+  (`defaults_problems`). Portability is decided from evidence: a setting
+  that a served engine does not honour, or that is unproven on any served
+  engine, is model-specific. Add a new row with
+  `v5_board.py --add ... --model-specific "<setting>: <evidence>"`.
+
+What the evidence says for each setting the arms have used (2026-12-18):
+
+| Setting | llama.cpp (Qwen4) | Basalt (Inkling) | TensorFold (DeepSeek) | TensorFold (GLM) | Verdict |
+|---|---|---|---|---|---|
+| Per-turn cap (`max_tokens`, T2's 8,192) | read | read (thinks up to 6,144 of it) | read | read | portable |
+| Act nudge, planning lines, packs, diagnostics, env block, wall warnings, done-when-verified (runner text and tools) | runs | runs | runs | runs | portable |
+| Thinking on (`enable_thinking=true`) | honoured | thinks by default | honoured | honoured | portable |
+| Turns, unit wall, units at once, temperature | harness / request | same | same | same | portable (a larger budget is a budget reading; units at once and a request field rewritten in front of the server are serving repeats) |
+| **Forced-act turn** (`OPENBEAST_AGENT_FORCE_ACT`: thinking off on the forced request) | honoured (the Q4J_fa probe: 0 reasoning characters) | **not honoured**: 67 of 68 forced turns still thought (I_UP8k; [ENGINES](ENGINES.md)) | honoured (DS-T2-FA-H11: 33 of 33 acted) | honoured (GLM-UP: 22 of 22) | **model-specific** |
+| Thinking budget (server `--reasoning-budget`, or a request budget) | honoured (Q4J_rb: 236 replies ended on it) | honoured in source and tests (`service.py:226-247`) | 1214 engine: probe HONOURED 2026-12-17 (`evals/proxies/probe_knobs.py`, PR #461; [HARNESS_NOTES](HARNESS_NOTES.md), Gate 0); 1017 engine unverified | unverified | **model-specific** until probed on every served engine |
+| Reasoning effort level (e.g. `xhigh`) | the Qwen4 template's levels (low, high, xhigh) | read per request | `none` to `max` | unverified | **model-specific**: the levels are the template's |
+
+Tagged so far: Q4-T2-J4-FA-H11 and its repeat Q4-T2-J4-FA-H11-S1 (the
+forced-act turn). The Qwen4 OrcaRouter Mix-33G ranked row became
+Q4-T2-J4-AL-H11 (the planning lines, SCORE 78.7), and Q4-T2-J4-FA-H11
+(80.2) is its one-model reading. The other rows that use a model-specific
+setting are listed rows that never ranked (the U arms and INK-UP8K with the
+forced-act turn, Q4-T2-J4-RB-H11 with the thinking budget, a budget reading;
+Q4-T2-J4-REX-H11 with the effort level, a serving repeat), so the rule moves
+nothing there. **Open, for Max:** DS-T2-FA-H11, the ranked row of
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), runs the same
+forced-act turn; it is reported, not tagged, until Max decides (tagged, its
+ranked row would be DS-T2, 65/71, SCORE 94.9).
+
 ### 7c. An arm finished: the publishing checklist
 
 Every finished arm goes the same path, in this order, before anyone quotes
