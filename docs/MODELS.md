@@ -379,6 +379,11 @@ earlier build: `scripts/engine.sh rollback basalt`.
   bundle `Q4-T2-LOOSE-H11` (2026-12-17: twice the turns and wall, the
   32,768 cap, no act nudge): 57 raw, 57 scored, SCORE 81.7, +3 inside the
   spread of a repeat (a budget reading of `Q4-T2-H11`, listed, never ranked; §9).
+  Four units at once (`Q4-T2-J4-H11`, 2026-12-17, the wave-2 control:
+  `-np 4`, one unified 262,144-token pool, no MTP drafter): 52 raw, 52
+  scored, SCORE 78.3, -2 inside the spread of a repeat, the suite in 2.1
+  hours against 3.9 (a serving repeat of `Q4-T2-H11`, listed, never ranked;
+  [QWEN4_WAVE2-2026-12-16](reports/QWEN4_WAVE2-2026-12-16.md) §6).
   The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

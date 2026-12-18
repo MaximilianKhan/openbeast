@@ -1349,6 +1349,7 @@ are listed:
 | DS1214D-T2-H11-CACHE-V141 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | weights and serving recipe (v1.4.1) together | DS1214-T2-H11-CACHE (62) | 65 | +3 | 5 / 2 | the model's ranked row (its only row) |
 | DS1214D-T2-H11-CACHE-V142 | the same | serving recipe v1.4.1 to v1.4.2 (the same 0086) | DS1214D-T2-H11-CACHE-V141 (65) | 63 | -2 | 1 / 3 | a recipe revision: competes, listed; V141 ranks on the higher SCORE (94.9 against 90.3) |
 | DS1214D-T2-H11-CACHE-V142-W8 | the same | wall, four times | DS1214D-T2-H11-CACHE-V142 (63) | 67 | +4 | 4 / 0 | `budget_of`: listed, not ranked (repointed from V141 on 2026-12-17) |
+| Q4-T2-J4-H11 (entered 2026-12-17, after this section's first draft) | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | serving: four units at once on a four-slot server (`-np 4`, unified KV), no MTP drafter; the wave-2 control | Q4-T2-H11 (54) | 52 | -2 | 6 / 8 | `replicate_of`: a serving repeat, listed, not ranked |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1363,6 +1364,17 @@ passed in all four runs and 8 failed in all four (`163_bigint_divmod_b`,
 model a run decides 18 units, and any one of them can move in a repeat.
 The 10-flip churn is the yardstick for the arms of 10.2 and 10.4: each
 arm changed 12 and 8 units against the control.
+
+Q4-T2-J4-H11 (2026-12-17) ran the same T2 at four units at once on a
+four-slot server, the control of wave 2
+([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md) section 6). It read
+52 raw, 6 gained and 8 lost against Q4-T2-H11 (7 and 9 against
+Q4-T2-H11-UB64): 14 flips, the largest churn of an unchanged T2 setup on
+this model so far, and -2 net, inside the 4-unit margin. run_eval widens
+the wall and the validators' time budgets by its contention scale (2.0 at
+four units), so no unit reached the wall, and the suite took 2.1 hours
+against 3.9. No effect of the concurrency is read; it is listed as a
+serving repeat (`replicate_of`), as Q4-T2-H11-UB64 is.
 
 ### 10.2 The reply cap (the thinking cap)
 
@@ -1586,7 +1598,7 @@ DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
 |---|---|---|---|
 | done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
 | done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
-| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | `Q4_T2_j4`; a candidate needs control + 4, then a repeat at control + 3 | which harness lever, if any, moves a tier-3 model past its spread |
+| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` running since 2026-12-17 17:02 PST; `Q4J_fa` was passed over by a loop-index slip in the queue script (wave-2 report section 6.2) | which harness lever, if any, moves a tier-3 model past its spread |
 | 4 | `Q4_T2_bo3` (best-of-3 with self-test selection) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
 | 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |
 

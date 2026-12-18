@@ -98,6 +98,25 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   excluded: a shell listing of sealed paths), `budget_of: Q4-T2-H11`, listed;
   +3 inside the spread of a repeat. No off-host access. Audit and skeptic
   pass: `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`.
+- [x] **Qwen4 wave 2, the control `Q4_T2_j4`** (the rig, 2026-12-17 22:58 to
+  2026-12-18 01:02 UTC, four units at once, `-np 4`, no MTP drafter): added
+  as **Q4-T2-J4-H11**, 52/71 raw, 52 scored, `replicate_of: Q4-T2-H11`
+  (a serving repeat), listed; -2 inside the spread of a repeat; the queue's
+  gate passed. No off-host access; 0 excluded. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-j4-failure-audit-2026-12-17.md` (18 of 19
+  fails TRUE_FAIL, the 19th the Linux dlsym stop; none traced to the
+  concurrency).
+- [ ] **Wave-2 queue loop index (Max).** `stop_server` in the rig's
+  `~/openbeast-runs/q4-wave2-queue.sh` reuses the main loop's global `i`, so
+  `Q4J_fa` was passed over after the control and the next arm is picked by
+  how fast llama-server exits; after `Q4J_t10` the queue may ask for
+  `Q4J_t10` again (skipped as done) and circle. Fix: `local i` in
+  `stop_server` and `serve`, then relaunch with `ONLY_ARMS` naming the arms
+  not yet run (QWEN4_WAVE2-2026-12-16 section 6.2). Not touched here.
+- [ ] **Qwen4 wave 2, the Q4J_ arms** (read against Q4-T2-J4-H11, 52 raw:
+  a candidate needs 56, its repeat 55): `Q4J_t10` running since 2026-12-17
+  17:02 PST; then `Q4J_fa`, `Q4J_rb`, `Q4J_al`, `Q4J_rex`, `Q4J_noth`,
+  `Q4_T2_j4_s1`, `Q4J_combo`.
 - [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
   in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
   the step count or the per-step error (audit above).
