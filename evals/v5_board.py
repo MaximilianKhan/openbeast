@@ -79,7 +79,18 @@ bundle that includes any of these: the `_loose` arms) names that run with
 "budget_of". It is listed and scored with every run, and never chosen as the
 best row: the board ranks every model at one budget, and a row measured with
 four times the wall is read against its own base, not against another
-model's base row.
+model's base row. A budget reading may say what its budget is with
+"budget" (one plain line, e.g. "four times the unit wall; turns and the
+8,192-token per-turn cap unchanged"), which the highest-reading block prints.
+
+HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
+model's highest reading at any budget is a fact worth seeing: the
+<!-- v5-highest --> block (README.md and docs/RESULTS.md) lists, for every
+ranked (model, weights), its ranked row next to its highest-SCORE row among
+ALL its listed rows (budget readings and seed or serving replicates included;
+the same SCORE, then passes, then earlier date order as the ranked row), with
+the highest row's budget stated plainly. It never changes a rank. See
+highest_per_model().
 
 SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
@@ -193,7 +204,7 @@ MANIFEST = os.path.join(EVALS_DIR, "suites", "v5.json")
 # Docs that hold a generated block, and the path prefix from that doc to the
 # repo root (for links to the result files).
 DOCS = {"README.md": "", os.path.join("docs", "RESULTS.md"): "../"}
-BLOCKS = {"v5-board": "board", "v5-runs": "runs", "v5-tokens": "tokens",
+BLOCKS = {"v5-board": "board", "v5-highest": "highest", "v5-runs": "runs", "v5-tokens": "tokens",
           "v5-efficiency": "efficiency", "v5-weights": "weights", "v5-defaults": "defaults"}
 # Where a weights cell links when the weights have no Hub revision (the
 # generated "Weights used" block), relative to the repo root.
@@ -312,6 +323,13 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
             bad.append(f"run {r['id']}: a budget reading needs the same model and weights as {bud}")
         elif base.get("replicate_of") or base.get("budget_of"):
             bad.append(f"run {r['id']}: budget_of names {bud}, itself a replicate or a budget reading: name the base run")
+    for r in board.get("runs", []):
+        if "budget" not in r:
+            continue
+        if not r.get("budget_of"):
+            bad.append(f"run {r['id']}: \"budget\" describes a budget reading's budget; the run has no budget_of")
+        elif not (isinstance(r["budget"], str) and r["budget"].strip()):
+            bad.append(f"run {r['id']}: budget must be a non-empty line")
     return bad
 
 
@@ -783,6 +801,7 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         "reference": bool(run.get("reference")), "note": run.get("note"),
         "replicate_of": run.get("replicate_of"),
         "budget_of": run.get("budget_of"),
+        "budget": run.get("budget"),
         "files": run["files"], "timestamp": ts, "date": ts[:10],
         "passed": sum(1 for t in scored if t["passed"]), "units": len(scored),
         "solve": solve, "lang": lang, "score": cap,
@@ -833,6 +852,33 @@ def best_per_model(results: list[dict]) -> list[dict]:
     return rows
 
 
+def _rank_key(r: dict) -> tuple:
+    return (r["score"], r["passed"], _neg_date(r))
+
+
+def highest_per_model(results: list[dict], best: list[dict]) -> list[dict]:
+    """For each ranked (model, weights) in `best` (references skipped), in
+    board order: {"model", "weights_id", "ranked", "highest"}, run ids, where
+    `highest` is the top row by the ranked row's own order (SCORE, then
+    passes, then the earlier date) over EVERY listed run of those weights,
+    budget readings and seed or serving replicates included. It equals
+    `ranked` when no listed row reads higher. A display aid only: ranks stay
+    at one budget (best_per_model)."""
+    out = []
+    for b in best:
+        if b["reference"]:
+            continue
+        key = (b["model"], b.get("weights_id"))
+        top = b
+        for r in results:
+            if (r["model"], r.get("weights_id")) == key and not r["reference"] \
+                    and _rank_key(r) > _rank_key(top):
+                top = r
+        out.append({"model": b["model"], "weights_id": b.get("weights_id"),
+                    "ranked": b["id"], "highest": top["id"]})
+    return out
+
+
 def _neg_date(r: dict) -> tuple:
     return tuple(-int(x) for x in re.findall(r"\d+", r.get("date") or "")) or (0,)
 
@@ -863,8 +909,9 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         s["display"] = display_name(r, weights)
         runs.append(s)
     used = {r["weights_id"] for r in runs}
+    best = best_per_model(runs)
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
-            "runs": runs, "best": best_per_model(runs),
+            "runs": runs, "best": best, "highest": highest_per_model(runs, best),
             "weights": {wid: {**w, "id": wid, "hub_url": hub_url(w),
                               "runs": [r["id"] for r in runs if r["weights_id"] == wid]}
                         for wid, w in weights.items() if wid in used},
@@ -975,6 +1022,47 @@ def render_board(b: dict, prefix: str = "") -> str:
         cells = ["—", name, "", "", "not yet run on v5"] + [""] * (2 + len(LANGS) + 6)
         lines.append("| " + " | ".join(cells).rstrip() + " |")
     return _with_notes(lines, notes + _eff_notes(b["best"]) + _eff_foot(prefix))
+
+
+def _reading_kind(r: dict) -> str:
+    """What a listed row is against the ranking, in plain words."""
+    if r.get("budget_of"):
+        budget = r.get("budget") or f"a larger per-unit budget than {r['budget_of']}"
+        return f"{budget}; a budget reading of {r['budget_of']}, listed, not ranked"
+    if r.get("replicate_of"):
+        return (f"the same budget as {r['replicate_of']}: a repeat (another seed, or the same "
+                "setup served differently), listed, not ranked")
+    return "the ranked row's budget"
+
+
+HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, for each ranked "
+                "model, the highest reading among all of its listed rows at any budget, with that "
+                "budget stated; when it is the ranked row itself the last columns say so. The unit "
+                "wall, the turn limits and the per-turn cap are the eval's limits, so a reading at "
+                "a larger budget shows what the same weights and switches reach with more of them. "
+                "Single seed: the spread of a repeat is several units (docs/RESULTS.md, "
+                "\"Every v5 configuration measured\").")
+
+
+def render_highest(b: dict, prefix: str = "") -> str:
+    """Each ranked model's ranked row and its highest reading at any budget."""
+    runs = {r["id"]: r for r in b["runs"]}
+    lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
+             "| # | Model | Ranked row | Passed | SCORE | Highest reading by SCORE, any budget | Passed | SCORE | "
+             "Its budget |",
+             "|---:|---|---|---:|---:|---|---:|---:|---|"]
+    for i, h in enumerate(b.get("highest", []), 1):
+        rk, hi = runs[h["ranked"]], runs[h["highest"]]
+        if hi["id"] == rk["id"]:
+            tail = "the ranked row | — | — | — |"
+        else:
+            n = len(hi["lost"])
+            lost = f"; {n} unit{'s' * (n != 1)} lost to infrastructure, counted as fail{'s' * (n != 1)}" if n else ""
+            tail = (f"**{hi['id']}** | **{hi['passed']}/{hi['units']}** | **{hi['score']:.1f}** | "
+                    f"{_reading_kind(hi)}{lost} |")
+        lines.append(f"| {i} | {rk['display']} | {rk['id']} | {rk['passed']}/{rk['units']} | "
+                     f"{rk['score']:.1f} | {tail}")
+    return "\n".join(lines + ["", HIGHEST_NOTE])
 
 
 def render_runs(b: dict, prefix: str = "") -> str:
@@ -1261,7 +1349,7 @@ def render_defaults(b: dict, prefix: str = "") -> str:
     return _with_notes(lines, _eff_notes(shown) + _eff_foot(prefix) if shown else [])
 
 
-RENDER = {"board": render_board, "runs": render_runs, "tokens": render_tokens,
+RENDER = {"board": render_board, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
           "efficiency": render_efficiency, "weights": render_weights, "defaults": render_defaults}
 
 
@@ -1274,11 +1362,12 @@ def splice(text: str, name: str, body: str) -> str | None:
     return text[:i + len(start)] + "\n" + body + "\n" + text[j:]
 
 
-# The blocks each doc must carry. README.md shows the board only;
+# The blocks each doc must carry. README.md shows the board and the highest readings;
 # docs/RESULTS.md holds every generated block.
-REQUIRED_BLOCKS = {"README.md": ("v5-board",),
+REQUIRED_BLOCKS = {"README.md": ("v5-board", "v5-highest"),
                    os.path.join("docs", "RESULTS.md"): tuple(BLOCKS)}
-_BLOCK_WHY = {"v5-weights": " (the weights behind every row)",
+_BLOCK_WHY = {"v5-highest": " (each ranked model's highest reading at any budget)",
+              "v5-weights": " (the weights behind every row)",
               "v5-tokens": " (the token usage of every run)",
               "v5-efficiency": " (the efficiency of every run, generated tok/s per solved question, median (IQR))",
               "v5-runs": " (every run of every model)",
@@ -1342,7 +1431,7 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             reference: bool = False, host: str | None = None,
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
             replicate_of: str | None = None, budget_of: str | None = None,
-            copy_files: bool = True) -> dict:
+            budget: str | None = None, copy_files: bool = True) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
     copy_files=False records the run only (add_run_checked validates it first).
     weights_id names the run's weights.json entry; build() refuses a run without one.
@@ -1363,7 +1452,7 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
     if weights_id:
         run["weights_id"] = weights_id
     for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
-                 ("replicate_of", replicate_of), ("budget_of", budget_of)):
+                 ("replicate_of", replicate_of), ("budget_of", budget_of), ("budget", budget)):
         if v:
             run[k] = v
     if reference:
@@ -1429,6 +1518,9 @@ def main() -> int:
                     help="with --add: the run is a seed replicate of RUN_ID (listed, never ranked)")
     ap.add_argument("--budget-of", metavar="RUN_ID",
                     help="with --add: the run is a larger-budget reading of RUN_ID (listed, never ranked)")
+    ap.add_argument("--budget", metavar="TEXT",
+                    help="with --budget-of: its budget in one plain line, e.g. \"four times the unit wall; "
+                         "turns and the 8,192-token per-turn cap unchanged\"")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
@@ -1439,7 +1531,7 @@ def main() -> int:
         board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
                                 campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
                                 host=a.host, weights_id=a.weights_id,
-                                replicate_of=a.replicate_of, budget_of=a.budget_of)
+                                replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")

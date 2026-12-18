@@ -337,6 +337,7 @@ def test_render_is_idempotent(tmp_path):
 
 
 RESULTS_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in v5_board.BLOCKS)
+README_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in ("v5-board", "v5-highest"))
 
 
 def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
@@ -347,7 +348,7 @@ def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
     root = tmp_path / "root"
     (root / "docs").mkdir(parents=True)
     readme, res = root / "README.md", root / "docs" / "RESULTS.md"
-    readme.write_text("x\n<!-- v5-board:start -->\n<!-- v5-board:end -->\n")
+    readme.write_text(README_SKELETON)
     res.write_text(RESULTS_SKELETON)
     v5_board.update_docs(b, write=True, root=str(root))
     assert v5_board.update_docs(b, write=False, root=str(root)) == []
@@ -388,12 +389,71 @@ def test_update_docs_detects_and_fixes_drift(tmp_path):
                                               "<!-- v5-weights:start -->\n<!-- v5-weights:end -->\n")
     assert "docs/RESULTS.md: no v5-tokens block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
     (root / "docs" / "RESULTS.md").write_text(RESULTS_SKELETON)
+    assert "README.md: no v5-highest block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
+    (root / "README.md").write_text(README_SKELETON)
     assert sorted(v5_board.update_docs(b, write=True, root=str(root))) == sorted(v5_board.DOCS)
     assert v5_board.update_docs(b, write=False, root=str(root)) == []
     # links are relative to each doc
     assert "](evals/boards/v5/m2.json)" in (root / "README.md").read_text()
     assert "](../evals/boards/v5/m2.json)" in (root / "docs" / "RESULTS.md").read_text()
     assert "**Model N · EXL3 4 bpw · ablit · abliterated** (`n-4`)" in (root / "docs" / "RESULTS.md").read_text()
+
+
+def test_highest_reading_per_model_surfaces_listed_rows_without_moving_a_rank(tmp_path):
+    """2026-12-17: ranks stay at one budget, but each ranked model's highest reading among ALL its listed rows
+    (budget readings and repeats included) is surfaced next to its ranked row, with its budget stated."""
+    bd = board(tmp_path)
+    d = str(tmp_path)
+    bd["runs"].append({"id": "M-weak-w8", "model": "Model M", "weights_id": "m-29", "config": "four times the wall",
+                       "budget_of": "M-weak", "budget": "four times the unit wall; turns and cap unchanged",
+                       "files": [write(d, "mw8.json", results([row("1_a_py", True), row("1_a_go", True),
+                                                               row("2_b", True)], ts="2026-11-15T10:00:00"))]})
+    bd["runs"].append({"id": "N-s1", "model": "Model N", "weights_id": "n-4", "config": "seed 1", "replicate_of": "N",
+                       "files": [write(d, "ns1.json", results([row("1_a_py", True), row("1_a_go", True),
+                                                               row("2_b", True)]))]})
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert [r["id"] for r in b["best"]] == ["M-strong", "N", "REF"]          # ranks unchanged
+    # M-weak-w8 ties M-strong (3/3, 100.0) and is earlier, so it reads highest by the ranked order's own tie-break;
+    # the repeat N-s1 (3/3) reads above N (2/3); the reference is never in the list
+    assert b["highest"] == [
+        {"model": "Model M", "weights_id": "m-29", "ranked": "M-strong", "highest": "M-weak-w8"},
+        {"model": "Model N", "weights_id": "n-4", "ranked": "N", "highest": "N-s1"}]
+    out = v5_board.render_highest(b)
+    assert ("| 1 | Model M | M-strong | 3/3 | 100.0 | **M-weak-w8** | **3/3** | **100.0** | four times the unit wall; "
+            "turns and cap unchanged; a budget reading of M-weak, listed, not ranked |") in out
+    assert "| 2 | Model N | N | 2/3 |" in out and "**N-s1** | **3/3** |" in out and "the same budget as N: a repeat" in out
+    assert "REF" not in out
+    # a model whose ranked row is its highest reading says so
+    bd["runs"] = [r for r in bd["runs"] if r["id"] not in ("M-weak-w8", "N-s1")]
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert all(h["highest"] == h["ranked"] for h in b["highest"])
+    assert "| 1 | Model M | M-strong | 3/3 | 100.0 | the ranked row | — | — | — |" in v5_board.render_highest(b)
+    # "budget" belongs to a budget reading only, and is a non-empty line
+    bd["runs"][0]["budget"] = "more"
+    assert any("has no budget_of" in p for p in v5_board.weights_problems(bd, WEIGHTS))
+    bd["runs"][0].pop("budget")
+    bd["runs"].append({**bd["runs"][0], "id": "M-x", "budget_of": "M-weak", "budget": " "})
+    assert any("budget must be a non-empty line" in p for p in v5_board.weights_problems(bd, WEIGHTS))
+
+
+def test_committed_board_highest_readings():
+    """The committed board: every budget reading states its budget, and the highest reading of the board (the
+    reference apart) is DS1214D-T2-H11-CACHE-V142-W8, 67/71, SCORE 97.8, shown for the DERISKED pack, whose ranked
+    row stays DS1214D-T2-H11-CACHE-V141 (2026-12-17)."""
+    raw = v5_board.load_board()
+    assert all(isinstance(r.get("budget"), str) and r["budget"].strip() for r in raw["runs"] if r.get("budget_of"))
+    b = v5_board.build()
+    hi = {h["ranked"]: h["highest"] for h in b["highest"]}
+    assert hi["DS1214D-T2-H11-CACHE-V141"] == "DS1214D-T2-H11-CACHE-V142-W8"
+    assert hi["DS-T2-FA-H11"] == "DS-T2-H11-W8" and hi["Q4-T2-H11"] == "Q4-T2-LOOSE-H11" and hi["GLM-T2-H11"] == "GLM-T2-H11"
+    top = max((r for r in b["runs"] if not r["reference"]), key=v5_board._rank_key)
+    assert top["id"] == "DS1214D-T2-H11-CACHE-V142-W8" and (top["passed"], round(top["score"], 1)) == (67, 97.8)
+    ds = [r for r in b["runs"] if r["model"].startswith("DeepSeek")]
+    assert max(ds, key=v5_board._rank_key)["id"] == "DS1214D-T2-H11-CACHE-V142-W8"
+    assert len(b["highest"]) == len([r for r in b["best"] if not r["reference"]])
+    out = v5_board.render_highest(b)
+    assert ("| DS1214D-T2-H11-CACHE-V141 | 65/71 | 94.9 | **DS1214D-T2-H11-CACHE-V142-W8** | **67/71** | **97.8** | "
+            "four times the unit wall") in out
 
 
 def test_add_run_copies_and_replaces(tmp_path):
