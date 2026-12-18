@@ -469,7 +469,10 @@ off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214
 not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
-SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked);
+SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked),
+and the T2 again on Mia's recipe v1.4.2 (e3eaf5b), DS1214-T2-H11-CACHE-V142 (2026-12-17: 63/71, SCORE 90.3,
+2 gained and 1 lost against DS1214-T2-H11-CACHE, inside the spread of a repeat; the control for the
+pack's queued v1.4.2 arms; listed, a recipe revision, so the board ranks DS1214-T2-H11 by its higher SCORE);
 it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
 Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
 with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
