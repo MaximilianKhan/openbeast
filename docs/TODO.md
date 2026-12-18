@@ -131,10 +131,34 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-t10-failure-audit-2026-12-17.md` (18 of 19
   fails TRUE_FAIL, the 19th the dlsym stop; none traced to the temperature).
+- [x] **Qwen4 wave 2, `Q4J_fa` and its repeat `Q4J_fa_s1`** (the
+  forced-act turn in place of the act nudge; 2026-12-18 02:49 to 07:28 UTC):
+  added as **Q4-T2-J4-FA-H11**, 56/71 raw, 55 scored, SCORE 80.2, and
+  **Q4-T2-J4-FA-H11-S1**, 55/71 raw, 54 scored, SCORE 78.1
+  (`replicate_of` the first). Control + 4 and control + 3: past the wave's
+  bar and confirmed. A harness switch, so the first draw competes and is the
+  Mix-33G ranked row (#6); the shipped default stays Q4-T2-H11. 1 pass
+  excluded per draw (159_ntt_convolution_d: a pip download refused on
+  permissions; 122_gemm_blocked_b: an apt-get with its output discarded).
+  Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-fa-failure-audit-2026-12-18.md`.
+- [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** The change is
+  confirmed at four units only; against the one-unit Q4-T2-H11 the two draws
+  read +2 and +1. Before any default change, run an arm on `Q4_T2` with
+  `Q4J_fa`'s three switches (MTP on, `-np 1`) and read it against Q4-T2-H11
+  and wave 1's `Q4_T2` (QWEN4_WAVE2-2026-12-16 sections 3 and 6.5). The
+  Inkling port does not apply: section 4 lists the forced-act turn as not
+  portable to Basalt (thinking off is not honoured).
 - [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_fa`
-  running since 2026-12-17 18:49 PST; then `Q4J_rb`, `Q4J_al`, `Q4J_rex`,
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_rb`
+  running since 2026-12-17 23:29 PST; then `Q4J_al`, `Q4J_rex`,
   `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo`.
+- [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
+  sessions in flight filled the unified 262,144-token pool once (03:43:13
+  UTC): the server answered `Context size has been exceeded` to all four and
+  the runner compacted each (no unit ended there; 3 of the 4 passed). If it
+  recurs, the fallback in QWEN4_WAVE2 section 5 is `-ctk/-ctv q8_0 -c
+  524288` (its own control).
 - [ ] **Next era, the eval sandbox's package index.** `python3 -m pip
   install --target=<dir>` and a pip inside a new venv under `/tmp` reach
   the public index from a measured unit on the Linux host (Q4-T2-J4-T10-H11:
@@ -142,6 +166,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `PIP_NO_INDEX=1` with an unreachable index URL), give each unit a private
   `/tmp`, and extend the integrity scan's pip pattern to `<path>/bin/pip
   install` (audit above).
+- [ ] **Next era, 122's task text.** The validator builds a private copy of
+  `gemm.<ext>` only, so a kernel split into a second file fails to compile
+  (Q4-T2-J4-FA-H11 122_gemm_blocked_e). Say "a single file", as 168's task
+  does (`evals/audit/reviews/q4-wave2-fa-failure-audit-2026-12-18.md`).
 - [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
   in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
   the step count or the per-step error (audit above).
