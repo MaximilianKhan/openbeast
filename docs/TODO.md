@@ -80,6 +80,15 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   183_heston_little_trap, 192_pike_regex, all wall fails there) and 0
   lost; note, ablation study §10.3 and §12, HARNESS_NOTES and
   HARNESS_LOOSENESS restated.
+- [x] **Surface each model's highest reading at any budget** (done
+  2026-12-17): DS1214D-T2-H11-CACHE-V142-W8 (67/71, SCORE 97.8) is the
+  highest SCORE of every DeepSeek row and of every local model on the v5
+  board, and was visible only as a listed row. `evals/v5_board.py`
+  `highest_per_model` + the `v5-highest` block (README.md and
+  docs/RESULTS.md) put every ranked model's highest listed reading, with
+  its budget (`board.json` `"budget"` on each budget reading), beside its
+  ranked row; ranks unchanged. MODELS.md, HARNESS_NOTES and the ablation
+  study say so; the website shows it on the model pages and the board.
 - [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), T2 on Mia's 1214
   recipe v1.4.2** (e3eaf5b, image `...-61b951c4bf15`, caching on,
   `SESSION_MARKS=0`; 2026-12-17 16:52:01 to 22:52:56 PST): added as

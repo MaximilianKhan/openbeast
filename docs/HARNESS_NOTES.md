@@ -958,7 +958,13 @@ the top tier has its full budget pair on a second pack.
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) has
 its T2 on v1.4.1 and on v1.4.2 (above) and its `T2_w8` on v1.4.2 (budget
 table above, DS1214D-T2-H11-CACHE-V142-W8, 67/71, read against the v1.4.2
-T2); the queued `T2_w8` on v1.4.1 never started.
+T2); the queued `T2_w8` on v1.4.1 never started. That `T2_w8` is the
+highest SCORE of any listed row on the v5 board (the reference apart) and
+of every DeepSeek row; since 2026-12-17 the board shows each ranked model's
+highest reading at any budget next to its ranked row (`v5-highest` block,
+`evals/v5_board.py` `highest_per_model`; RESULTS.md "Highest measured
+reading per model (any budget)"). A display change: no rank moves, and the
+budget rule (`budget_of`: listed, never ranked) is unchanged.
 
 ### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
 
