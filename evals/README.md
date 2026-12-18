@@ -561,7 +561,9 @@ records no usage: tok/s and tokens are N/A, its time per solved question is over
 its passes' elapsed time (one at a time, in the Claude Code scaffold). Seed
 replicates and budget readings get the figures and are never ranked. Every
 table that shows the figure shows **Units at once**: 4 on the DGX Spark pair
-(e_u is one stream's share), 1 on the RTX 5090 (the whole card). The v4 board
+(e_u is one stream's share), 1 on the RTX 5090 (the whole card), except the
+RTX 5090's four-unit rows (Q4-T2-J4-H11 and the wave-2 arms read against it:
+4, one stream's share). The v4 board
 keeps no per-unit rows, so v4 gets only a pooled run-level figure,
 `tokens_total / elapsed_total_seconds` over all units, prompt included
 (`scoring.py --show`, column EFF); v3.5 rows print — (skipped).

@@ -61,7 +61,13 @@ seed (a noise draw: DS-Ts1, INK-T2-S1) names that run with "replicate_of".
 It is listed and scored with every run, and never chosen as the best row:
 otherwise the board would rank the better of two draws of one setup, a
 selection effect that a single-seed row of another model does not get. The
-run it replicates is the one that ranks (the first, pre-planned draw).
+run it replicates is the one that ranks (the first, pre-planned draw). A
+repeat that changes only how the same weights are served, with the agent's
+switches and its per-unit token budget unchanged, is listed the same way: the
+prompt micro-batch (Q4-T2-H11-UB64) and the units run at once (Q4-T2-J4-H11,
+four units on a four-slot server; run_eval widens each unit's wall by the
+contention scale so a unit's tokens stay the same: docs/MODEL_CAMPAIGN.md,
+"T_j2, read before its result").
 
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
@@ -1140,7 +1146,7 @@ def _eff_foot(prefix: str) -> list[str]:
             "solved questions, with the interquartile range (the middle half of them, p25–p75) in brackets. "
             "† some solved units recorded no usage (the figure is over n/solved); ‡ wall-killed passes are "
             "inside n (each counted to its last reply: a lower bound). Units at once: units the run ran "
-            "concurrently (4 on the DGX Spark pair, 1 on the RTX 5090). The generated tokens and the minutes "
+            "concurrently (4 on the DGX Spark pair, 1 on the RTX 5090 except its four-unit rows). The generated tokens and the minutes "
             "per solved question, and the caveats: "
             f"[Efficiency]({prefix}docs/RESULTS.md#efficiency-per-solved-question)."]
 
@@ -1171,8 +1177,9 @@ tokenizer. Wall time includes tool execution (compiles, tests), sandbox overhead
 prompt processing and server queueing, so the figure is lower than the engine's
 decode speed: it is the speed at which a solved answer arrives, not a decode
 benchmark. Hardware and concurrency differ: **Units at once** is 4 on the DGX
-Spark pair (e_u is one stream's share) and 1 on the RTX 5090 (the whole card);
-never multiply by 4. **Wall-killed passes** count tokens to their last reply, so
+Spark pair (e_u is one stream's share) and 1 on the RTX 5090 (the whole card),
+except the RTX 5090's four-unit rows (4, one stream's share, as on the Spark
+pair: Q4-T2-J4-H11 and the wave-2 arms read against it); never multiply by 4. **Wall-killed passes** count tokens to their last reply, so
 their e_u is a lower bound; ‡ marks a run with any of them inside n (on the board
 and run tables, and in a campaign report). † marks a run where some solved units
 recorded no usage (wall-killed before the partial-stats file of 2026-11-18): the
