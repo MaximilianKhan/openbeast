@@ -3,7 +3,9 @@
 Part of the overnight harness review: spike 4 of the landscape (the "reasoning
 sandwich" from LangChain deepagents, our own "Adaptive cap" IDEA in
 [HARNESS_NOTES.md](../HARNESS_NOTES.md), part-1 gap 7 "thinking by phase") plus
-omp's output-budget fitting. **Offline only. Nothing here has run on hardware.**
+omp's output-budget fitting. Written offline; on 2026-12-17 Gate 0 ran on
+DeepSeek-V4.1-Flash-1214 (the budget is honoured), and on 2026-12-18 Max
+approved two Spark arms, `T2_rb` and `T2_ar` (section 4a).
 
 ## 1. What it is
 
@@ -49,6 +51,7 @@ responses, SSE streams, error statuses and their headers (Retry-After).
 |---|---|
 | `passthrough` | nothing; the control that shows the proxy is inert |
 | `answer_room` | a thinking budget of 4,096 on every reply |
+| `budget_8k` (added 2026-12-18) | a fixed thinking budget of 8,192 on every reply, whatever the cap: `Q4J_rb`'s server budget per request, for arm `T2_rb` at a 16,384 cap (at T2's own 8,192 cap it would be clamped to 7,936) |
 | `sandwich` | first rule that matches: **stall** (the tail carries the runner's capped-think, capped-reply or act nudge) → budget 1,024; **plan** (turn 1) → 6,144; **fail** (a nonzero exit, a failing-test line, or diagnostics errors after a write) → 6,144; **verify** (the turns notice, the wall notice, or a passing test run) → 6,144; **mechanical** (only successful writes, edits or reads) → 1,024; otherwise 4,096 |
 | `sandwich_off` | as `sandwich`, but light turns go out with thinking off (not sent to Basalt, which does not honour it) |
 
@@ -130,7 +133,7 @@ Notes:
 - `probe_knobs.py` verdicts against engines that honour, ignore or refuse the
   knobs; `run_arm.sh` end to end with a stub campaign.
 
-## 4. Real-hardware plan (after the running evals; nothing queued)
+## 4. Real-hardware plan (written 2026-12-16; what was queued is in 4a)
 
 **Gate 0, per engine, before any arm.** `evals/proxies/probe_knobs.py --url
 <engine> --engine <tensorfold|llama.cpp> --model <id> --pad-chars 400000`.
@@ -157,6 +160,35 @@ Order: Gate 0 on both hosts, then the Spark `answer_room` arm (its stall is
 the binding cost), the Qwen4 arms as rig time allows, and `sandwich` after
 its `answer_room` partner. With `--temperature 1.0` the proxy can also
 replace the out-of-repo proxy of `Q4J_t10`.
+
+### 4a. Gate 0 and the queued arms (2026-12-17 and 18)
+
+**Gate 0 on TensorFold** (2026-12-17, DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3,
+2.9 bpw) on Mia's 1214 recipe v1.4.2, through beast-gate, `--pad-chars
+400000`, cap 4,096): `/v1/models` reports `capabilities.thinking_budget:
+true`. Without a budget the question thought 6,686 characters (3,616
+completion tokens, 68 s); with `thinking_budget: 256`, 649 characters (320
+tokens, 4.8 s). Budget **HONOURED**; thinking off **HONOURED** (0 reasoning
+characters). The open risk of section 5 ("the dsv41 engine may not support
+`thinking_budget`") is closed for this recipe.
+
+**Arms** (Max, 2026-12-18: thinking-budget arms near the end of the Spark
+queue). Two, both on DeepSeek-V4.1-Flash-1214 v1.4.2 at T2's turns and wall,
+read against that recipe's T2 (DS1214-T2-H11-CACHE-V142, 63/71):
+
+| Arm | Campaign switches | Proxy policy | Why this one |
+|---|---|---|---|
+| `T2_rb` | T2 + `OPENBEAST_AGENT_MAX_TOKENS=16384` (declared `--reasoning-budget 16384`) | `budget_8k`: `thinking_budget` 8,192 on every request | `Q4J_rb` (55 raw against its control's 52 on Qwen4) on the Spark pair: thinking stops where T2's cap stopped it and the call keeps 8,192 tokens. On Qwen4 every budget-ended reply made a call. A larger per-turn budget, so `budget_of` T2 |
+| `T2_ar` | T2 exactly | `answer_room`: `thinking_budget` 4,096 | the same mechanism inside T2's own cap, so a gain does not need a larger budget; shorter turns for a wall-bound model. Read with `T2_rb` for which half acts |
+
+`sandwich` waits for its `answer_room` partner to read (it changes the budget
+by turn, a second variable). The Qwen4 `answer_room` arm is not queued:
+`Q4J_rb` already measured the budget there, server-wide.
+
+Both arms are defined in `evals/campaigns/v5-thinking-first.json` so the row
+names say which they are; a bare campaign run of either without the proxy is
+not the arm (the note says so). The ledger rows are in
+[HARNESS_NOTES.md](../HARNESS_NOTES.md#thinking-budget-per-request-deepseek-v41-flash-1214-on-the-spark-pair-2026-12-18-queued).
 
 ## 5. Risks and open questions
 

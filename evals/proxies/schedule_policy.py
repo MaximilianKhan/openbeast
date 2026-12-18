@@ -442,6 +442,12 @@ def _tiers(cfg: dict) -> dict[str, Tier]:
 BUILTIN: dict[str, dict] = {
     "passthrough": {"kind": "passthrough"},
     "answer_room": {"kind": "static", "tier": {"answer_room": 4096}},
+    # A fixed thinking budget of 8,192 on every reply, whatever the cap: Q4J_rb's
+    # llama-server --reasoning-budget 8192, as a per-request field. Campaign arm
+    # T2_rb pairs it with a 16,384 cap (thinking ends where T2's cap cut it, and
+    # the call keeps 8,192 tokens). At T2's own 8,192 cap it would be clamped to
+    # 7,936 (MIN_ANSWER_ROOM), so use it with a cap above 8,192.
+    "budget_8k": {"kind": "static", "tier": {"budget": 8192}},
     "sandwich": {"kind": "sandwich", "tiers": {
         "deep": {"answer_room": 2048},     # 6,144 at an 8,192 cap
         "normal": {"answer_room": 4096},   # 4,096

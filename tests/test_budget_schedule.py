@@ -79,6 +79,18 @@ def run(pol: str, b: dict, engine: str = "llama.cpp", fit: int | None = None):
     return d, sp.apply_decision(b, d, sp.ENGINES[engine], fit_cap=fit_cap)
 
 
+def log_lines(log: Path, n: int = 1, timeout: float = 10.0) -> list[str]:
+    """The decision log's lines once it holds at least n. The proxy writes a
+    line after the last byte is relayed, so a client can finish reading first
+    (seen on a loaded host)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        lines = log.read_text().splitlines() if log.exists() else []
+        if len(lines) >= n or time.monotonic() > deadline:
+            return lines
+        time.sleep(0.02)
+
+
 # ── the runner's strings are still what the policy keys on ──
 
 def test_fixture_matches_live_runner():
@@ -178,6 +190,22 @@ def test_answer_room_static():
     for h in ([], turns(5), turns(5) + [call("bash", 1), result(1, "(exit code 1)")]):
         d, ap = run("answer_room", body(h))
         assert ap.body["reasoning_budget_tokens"] == 4096
+
+
+def test_budget_8k_static_is_q4j_rb_on_tensorfold():
+    """Arm T2_rb: a 16,384 cap from the runner, thinking_budget 8,192 on every
+    reply (Q4J_rb's server budget, per request); the cap is never touched."""
+    for h in ([], turns(5), turns(5) + [call("bash", 1), result(1, "(exit code 1)")]):
+        d, ap = run("budget_8k", body(h, cap=16384), engine="tensorfold")
+        assert d.rule == "static"
+        assert ap.body["thinking_budget"] == 8192 and ap.body["max_tokens"] == 16384
+        assert set(ap.changes) == {"thinking_budget"}
+    # at T2's own cap it is clamped to leave answer room (why T2_rb raises the cap)
+    _, ap = run("budget_8k", body(cap=CAP), engine="tensorfold")
+    assert ap.body["thinking_budget"] == CAP - sp.MIN_ANSWER_ROOM
+    # the runner's forced-act turn (thinking off) gets no budget
+    _, ap = run("budget_8k", body(cap=16384, thinking=False), engine="tensorfold")
+    assert "thinking_budget" not in ap.body
 
 
 def test_sandwich_off_light_turns_thinking_off():
@@ -349,7 +377,7 @@ def test_proxy_rewrites_and_logs(engine, tmp_path):
         got = engine.requests[-1]["body"]
         assert got["reasoning_budget_tokens"] == 6144
         assert got["messages"] == b["messages"] and got["tools"] == b["tools"]
-        rec = json.loads(log.read_text().splitlines()[-1])
+        rec = json.loads(log_lines(log)[-1])
         assert rec["rule"] == "fail->deep" and rec["status"] == 200 and rec["sha"] == px.sha
         assert rec["features"]["turn"] == 4 and rec["finish_reason"] == "stop"
         assert rec["reasoning_chars"] == len("thinking")
@@ -464,7 +492,7 @@ def test_streaming_passes_through(tmp_path):
         c.close()
         assert t_first < total / 3, (t_first, total)      # chunks arrive as they are made
         assert _sse_lines(first + rest) == _sse_lines(direct)
-        rec = json.loads(log.read_text().splitlines()[-1])
+        rec = json.loads(log_lines(log)[-1])
         assert rec["stream"] and rec["finish_reason"] == "stop" and rec["usage"]["completion_tokens"] == 12
         assert rec["content_chars"] == sum(len(f"tok{i} ") for i in range(12))
         assert eng.requests[-1]["body"]["reasoning_budget_tokens"] == 6144
@@ -517,7 +545,7 @@ def test_refusal_falls_back_once(tmp_path):
         assert len(rr.seen) == 2
         assert "thinking_budget" in json.loads(rr.seen[0][2])
         assert "thinking_budget" not in json.loads(rr.seen[1][2])
-        rec = json.loads(log.read_text().splitlines()[-1])
+        rec = json.loads(log_lines(log)[-1])
         assert rec["refused_fallback"] == ["thinking_budget"]
         # an unrelated 400 is passed through, not retried
         rr.respond = lambda p, h, r: (400, {"Content-Type": "application/json"},
@@ -582,7 +610,7 @@ def test_added_latency_is_negligible(tmp_path):
             t = time.perf_counter(); post(eng.url, b); d.append(time.perf_counter() - t)
             t = time.perf_counter(); post(px.url, b); p.append(time.perf_counter() - t)
         added = (statistics.median(p) - statistics.median(d)) * 1000
-        recs = [json.loads(x) for x in log.read_text().splitlines()]
+        recs = [json.loads(x) for x in log_lines(log, 125)]
         decide = statistics.median(r["added_ms"] for r in recs)
         print(f"\nmedian direct {statistics.median(d)*1000:.2f} ms, via proxy {statistics.median(p)*1000:.2f} ms, "
               f"added {added:.2f} ms; decision {decide:.3f} ms")
@@ -608,7 +636,7 @@ def test_real_runner_through_proxy(tmp_path):
                             "--max-iter", "6", "--workdir", str(tmp_path), "--log-dir", str(tmp_path / "logs"),
                             "say hello"], env=env, capture_output=True, text=True, timeout=120)
         assert "[iter 6/6]" in r.stdout, r.stdout[-2000:] + r.stderr[-2000:]
-        recs = [json.loads(x) for x in log.read_text().splitlines()]
+        recs = [json.loads(x) for x in log_lines(log, 6)]
         assert [x["features"]["turn"] for x in recs] == [1, 2, 3, 4, 5, 6]
         # turn 1 plans; 2-3 are ordinary; 4-6 carry the runner's turns notice
         assert [x["rule"] for x in recs] == ["plan->deep"] + ["default->normal"] * 2 + ["verify->deep"] * 3

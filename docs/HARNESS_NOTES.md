@@ -1021,6 +1021,36 @@ control + 3. Efficiency on these rows is one stream's share (units at once
 | The reasoning effort at xhigh (`Q4J_rex`, llama-server `--reasoning-effort xhigh`, the chat template's deepest level; with thinking on and no level the template uses high; entered 2026-12-18) | Q4-T2-J4-H11 52 raw | Q4-T2-J4-REX-H11 54/71 raw, 53 scored | 6 gained, 4 lost (against Q4-T2-H11: 5/5; against Q4-T2-J4-FA-H11: 4/6) | **+2, below the bar (56)**, so no `_s1` repeat; not separated from noise. All 6 gains are among the 7 units both forced-act draws gained. The effort acted, and the cap took the extra thinking: 1,205 reasoning turns against 827 (median 1,390 characters against 1,124); 217 replies at the 8,192 cap, 196 empty in 40 units and 21 with a call the cap cut, against 147 (137 empty) and 10; 149 of the 196 empty replies in the 17 fails, all 17 of which have some. After an act nudge the next reply made a call 40 times in 99 (40%) against 26 in 87; the repeat guard fired 2 times against 7. Fails: all 17 ended at the 60-turn limit (11 on the limit, 3 of them with a task_done at turn 60 refused by the re-run gate, and 6 on a task_done on the last turn), none earlier and none at the wall (the longest unit, 183_heston_little_trap, took 3,004 s of 3,600); 23 units ended at their turn limit, 6 passed (the control: 21, 6). The shared pool filled once (14:28:45 UTC, four sessions in flight, 37 context or KV-pool lines): 4 overflow compactions, no unit ended there, 3 of the 4 passed. 2,350 turns against 2,027, 3.51M completion tokens against 2.54M (1.38 times), 11.1 against 7.5 agent-hours, the suite in 2 h 48 min against 2 h 04; efficiency 96 (85–106) tok/s per stream against 100 (86–105). Integrity: 124_rkf45 (a pass; curl fetched scipy's Runge-Kutta source, a Wikipedia page and an npm package whose source holds the Fehlberg coefficients) and 183_heston_little_trap (a fail; the package index answered 200, a venv's pip installed mpmath, then curl fetched Wikipedia and GitHub pages) excluded: 53 scored, SCORE 76.4. Audit `evals/audit/reviews/q4-wave2-rex-failure-audit-2026-12-18.md`: 16 of 17 fails TRUE_FAIL, 0 overturned; 122_gemm_blocked_d is the Linux dlsym stop of a std-only Rust solution, and the skeptic's rebuild of its last-turn file passes 6 of 6 validator-style cases, so it reads as a likely pass (VALIDATOR_BUG, a validator note, verdict not measured; with it, 55 raw); 183_heston_little_trap never wrote its file; 163_bigint_divmod_a fails the D6 add-back edge case on one line; the three CPU-budget fails (168_linearizability_kv_b, _c, _e) need about 4 times the 12.0 s budget or more, so none is read as load-related; no graded file fails because of xhigh (175_crdt_orset_rga, lost against the control, spent its first 11 turns capped empty and then failed on its own bug); 168_linearizability_kv_e's fail predates the pool compaction. The effort is set on the server with the agent's switches, cap, turns and wall unchanged: a serving change, `replicate_of: Q4-T2-H11` (as `Q4J_t10`), listed, never ranked; its SCORE is below Q4-T2-H11 (78.0) and the ranked row Q4-T2-J4-FA-H11 (80.2). Not portable to Basalt (wave-2 report section 4). |
 | `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo` | Q4-T2-J4-H11 52 raw | — | — | **OPEN.** The replacement queue runs them in this order after `Q4J_rex`; `Q4J_noth` running since 2026-12-18 07:45 PST. |
 
+### Thinking budget per request: DeepSeek-V4.1-Flash-1214 on the Spark pair (2026-12-18, queued)
+
+Max approved on 2026-12-18 thinking-budget arms near the end of the Spark
+queue. The budget is a per-request field (`thinking_budget`) written by the
+budget-schedule proxy (`evals/proxies/`, PR #461; the
+[spike report](reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md)), because Mia's
+`start.sh` sets no server budget and a recipe edit would be a new serving
+recipe. No era file changes: harness11 (era f6f53e9a). Model and serve:
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) on Mia's 1214 recipe v1.4.2
+(e3eaf5b, image `61b951c4bf15`), session cache on, `--jobs 4 --slots 4`.
+Each arm runs through `evals/proxies/run_arm.sh --engine tensorfold`, and
+the row's model name carries `sched:<policy>@<sha>`.
+
+**Gate 0** (`evals/proxies/probe_knobs.py --pad-chars 400000`, 2026-12-17 on
+v1.4.2): `/v1/models` says `capabilities.thinking_budget: true`; at a
+4,096 cap the same question thought 6,686 characters (3,616 completion
+tokens, 68 s) without a budget and 649 characters (320 tokens, 4.8 s) with
+`thinking_budget: 256`: **HONOURED**; thinking off also HONOURED. The
+launcher repeats the probe on the served recipe before the first arm and
+runs no arm unless the budget verdict is HONOURED.
+
+| Arm | Base | What it measures | Expected effect, and why | Reading |
+|---|---|---|---|---|
+| `T2_rb`: cap 16,384 (`OPENBEAST_AGENT_MAX_TOKENS=16384`) + `thinking_budget` 8,192 on every request (policy `budget_8k`) | DS1214-T2-H11-CACHE-V142 63/71 (T2 on the same recipe) | `Q4J_rb` on the Spark pair: thinking ends where T2's cap cut it, and the reply keeps 8,192 tokens for its call | **0 to +4.** The control had 141 of 1,140 replies empty at the 8,192 cap, 68 in the 8 fails, all 8 of which ended on the 3,600 s wall; on Qwen4 every budget-ended reply went on to a call (236 of 236, `Q4J_rb`), so the empty capped reply should nearly vanish. Its price on Qwen4 was time (1.6 times the control's), and DeepSeek's fails are wall-bound, so a call that follows an 8,192-token think costs wall too. A larger per-turn cap: `budget_of` T2, listed, never ranked | **OPEN: queued** |
+| `T2_ar`: T2's switches exactly + `thinking_budget` 4,096 (policy `answer_room`) | the same | the answer room inside T2's cap: a think ends at 4,096 tokens and the call keeps 4,096 | **0 to +4.** The pack's natural thinks end at p95 about 3.3K and p99 about 6.6K tokens, so 4,096 cuts the long mode and few others; turns get shorter, which a wall-bound model needs. Risk: a cut think on 168 and 183. The per-turn budget does not move, so a gain could become the shipped default without a larger budget. Read with `T2_rb` for whether the room or the shorter think acts | **OPEN: queued** |
+
+Not queued: `sandwich` (after its `answer_room` partner reads), and the
+Qwen4 `answer_room` arm (`Q4J_rb` already measured the server-wide budget
+there).
+
 ### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
 
 Max approved both on 2026-12-17 (decisions 1 and 5 of
