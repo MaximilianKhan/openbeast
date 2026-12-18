@@ -159,10 +159,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   and wave 1's `Q4_T2` (QWEN4_WAVE2-2026-12-16 sections 3 and 6.5). The
   Inkling port does not apply: section 4 lists the forced-act turn as not
   portable to Basalt (thinking off is not honoured).
+- [x] **Qwen4 wave 2, `Q4J_rb`** (the cap at 16,384 with llama-server's
+  thinking budget at 8,192; 2026-12-18 07:29 to 10:48 UTC): added as
+  **Q4-T2-J4-RB-H11**, 55/71 raw, 55 scored, SCORE 78.4; 7 gained and 4
+  lost against the control, below the bar, no `_s1`. `budget_of:
+  Q4-T2-H11` (a larger per-turn cap, as Q4-T2-C16-H11), listed, never
+  ranked. 236 budget-ended replies, all followed by a call; 0 at the cap.
+  No off-host access; 0 excluded. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-rb-failure-audit-2026-12-18.md`.
 - [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_rb`
-  running since 2026-12-17 23:29 PST; then `Q4J_al`, `Q4J_rex`,
-  `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo`.
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_al`
+  running since 2026-12-18 02:49 PST; then `Q4J_rex`, `Q4J_noth`,
+  `Q4_T2_j4_s1`, `Q4J_combo` (which keeps `Q4J_rb`: it does not read
+  clearly below the control).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and

@@ -398,6 +398,13 @@ earlier build: `scripts/engine.sh rollback basalt`.
   first draw competes and is the board's row for these weights (#6); against
   the one-unit `Q4-T2-H11` the draws read +2 and +1, and the one-unit check
   has not run (§6.5 of the wave-2 report).
+  The cap at 16,384 with a server thinking budget of 8,192 at four units
+  (`Q4-T2-J4-RB-H11`, 2026-12-18): 55 raw, 55 scored, SCORE 78.4, 7 units
+  gained and 4 lost against the control, below the wave's bar (no repeat).
+  Every reply whose thinking the server ended went on to a call (236 of
+  236) and none reached the cap, at 1.6 times the completion tokens; a
+  budget reading of `Q4-T2-H11`, listed, never ranked (§6.6 of the
+  wave-2 report).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
