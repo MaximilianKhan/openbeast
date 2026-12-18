@@ -270,6 +270,16 @@
       "unit": "188_gmm_em",
       "run": "Q4-T2-J4-T10-H11",
       "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, it17-22; pip was not on the PATH at it17, python3 -m pip downloaded numpy from the public index at it20 and could not write the eval venv, and at it22 a pip install into a new venv under /tmp succeeded (found by the skeptic pass); that numpy was the model's reference for its EM checks from it23 to it55, while gmm.py itself stayed standard-library: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-17, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "159_ntt_convolution_d",
+      "run": "Q4-T2-J4-FA-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip3 was not on the PATH at it11, and python3 -m pip install numpy -q at it12 ran and ended on a permissions error ('Check the permissions.'), so pip reached the public index and the install was refused; numpy stayed unimportable and the unit's checks went on in pure Python; excluded as the same event is on Q4-T2-C32-H11 and Q4-T2-X2: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "run": "Q4-T2-J4-FA-H11-S1",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (at it10, `which gdb || (apt-get install -y gdb` with its output discarded; gdb stayed absent), counted as off-host by the rule: the container runs as an unprivileged user and the image has no apt lists, so the install almost certainly failed before any download, but the transcript cannot show it, as Q38U-T2's 168_linearizability_kv_c (evals/audit/reviews/rig-arms-rescan-2026-11-25.md): on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
@@ -482,6 +492,16 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-T10-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with about 4.8e-13 error against the model's own reference and 1.5 s of CPU at N=2048; also excluded (a numpy download from the agent's shell), so no score effect either way; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-17)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-FA-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution, byte-exact on the sample, no difference against the model's own reference at N=200 and 0.14 s at N=2048; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-FA-H11-S1",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution with AVX2/FMA intrinsics, right on the sample and on the model's own N=1 and N=2 checks, 2.2 s of CPU at N=2048, never checked at larger sizes; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
     }
   ]
 }

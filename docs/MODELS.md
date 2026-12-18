@@ -389,7 +389,16 @@ earlier build: `scripts/engine.sh rollback basalt`.
   (two numpy installs from the agent's shell excluded), SCORE 78.5, 7
   units gained and 7 lost against the control, no count change (a serving
   repeat of `Q4-T2-H11`, listed, never ranked; §6.4 of the wave-2 report).
-  The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
+  The forced-act turn in place of the act nudge at four units
+  (`Q4-T2-J4-FA-H11`, 2026-12-18): 56 raw, 55 scored, SCORE 80.2, 8 units
+  gained and 4 lost against the control; its seed repeat
+  `Q4-T2-J4-FA-H11-S1` 55 raw, 54 scored, SCORE 78.1 (one pass per draw
+  excluded for a package install from the agent's shell). Control + 4, then
+  + 3: the wave's bar and its confirming repeat. A harness switch, so the
+  first draw competes and is the board's row for these weights (#6); against
+  the one-unit `Q4-T2-H11` the draws read +2 and +1, and the one-unit check
+  has not run (§6.5 of the wave-2 report).
+  The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
   tok/s; SC117's Strata Balanced pack on the Strata engine `Q4ST-T2-H11` 47

@@ -1354,6 +1354,8 @@ are listed:
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | serving recipe 67f7fe4 to v1.4.2 (0086 added) | DS1214-T2-H11-CACHE (62) | 63 | +1 | 2 / 1 | a recipe revision and the pack's v1.4.2 control (section 12, arm 3): competes, listed; DS1214-T2-H11 ranks on the higher SCORE (92.3 against 90.3) |
 | Q4-T2-J4-H11 (entered 2026-12-17, after this section's first draft) | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | serving: four units at once on a four-slot server (`-np 4`, unified KV), no MTP drafter; the wave-2 control | Q4-T2-H11 (54) | 52 | -2 | 6 / 8 | `replicate_of`: a serving repeat, listed, not ranked |
 | Q4-T2-J4-T10-H11 (entered 2026-12-17) | the same | sampling: temperature 1.0 on every request (a proxy; the runner sends 0.6) | Q4-T2-J4-H11 (52) | 52 | 0 | 7 / 7 | `replicate_of`: a serving change (the request's temperature rewritten in front of the server), listed, not ranked; 51 scored, SCORE 78.5 |
+| Q4-T2-J4-FA-H11 (entered 2026-12-18) | the same | forced-act turn in place of the act nudge (`Q4J_fa`) | Q4-T2-J4-H11 (52) | 56 | +4 | 8 / 4 | an arm past the wave's bar with a confirming repeat: competes, and is the Mix-33G ranked row on SCORE (80.2, 55 scored); the default stays Q4-T2-H11 |
+| Q4-T2-J4-FA-H11-S1 (entered 2026-12-18) | the same | the same under `--seed 1` (`Q4J_fa_s1`) | Q4-T2-J4-H11 (52) | 55 | +3 | 9 / 6 | `replicate_of Q4-T2-J4-FA-H11`: listed, not ranked; 54 scored, SCORE 78.1 |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1385,6 +1387,19 @@ four-unit setup with every request's temperature set to 1.0, the model
 card's value. It read 52 raw again, 7 gained and 7 lost against the
 control: another 14-flip churn with no net change, so temperature 0.6
 against 1.0 is not separated on this model.
+
+Q4-T2-J4-FA-H11 (wave-2 arm `Q4J_fa`, report section 6.5) is the same
+four-unit setup with the forced-act turn in place of the act nudge. It read
+56 raw, 8 gained and 4 lost against the control, and its seed repeat
+Q4-T2-J4-FA-H11-S1 read 55, 9 gained and 6 lost: control + 4, then control
++ 3, the wave's two bars, so the queue logged it confirmed. 7 units were
+gained in both draws, and 5 of the 7 are units the control had lost against
+Q4-T2-H11. Against the one-unit Q4-T2-H11 (54) the two draws read +2 and +1,
+inside the margin; the one-unit check (wave-2 report section 3, step 3) has
+not run. Every forced turn ended in a call (36 of 36 and 41 of 41), where
+the next reply after an act nudge made a call 30% of the time in the
+control. The same switch on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+2.9 bpw) read +3 with none lost (DS-T2-FA-H11).
 
 ### 10.2 The reply cap (the thinking cap)
 
@@ -1610,7 +1625,7 @@ DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
 |---|---|---|---|
 | done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
 | done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
-| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` running since 18:49 PST under a replacement queue that runs the rest in list order (wave-2 report section 6.2) | which harness lever, if any, moves a tier-3 model past its spread |
+| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2; the one-unit check is next); `Q4J_rb` running since 23:29 PST under the replacement queue, which runs the rest in list order (wave-2 report sections 6.2 and 6.5) | which harness lever, if any, moves a tier-3 model past its spread |
 | 4 | `Q4_T2_bo3` (best-of-3 with self-test selection) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
 | 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |
 
