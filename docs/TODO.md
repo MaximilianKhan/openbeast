@@ -216,11 +216,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   shell excluded (159_ntt_convolution_c a pass, 122_gemm_blocked_d and _e
   fails). Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-noth-failure-audit-2026-12-18.md`.
-- [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55):
-  `Q4_T2_j4_s1` running since 2026-12-18 09:11 PST; then `Q4J_combo`
-  (which keeps `Q4J_rb` and `Q4J_al`: neither reads clearly below the
-  control; `Q4J_rex` and `Q4J_noth` are not components).
+- [x] **Qwen4 wave 2, `Q4_T2_j4_s1`** (the control under `--seed 1`, the
+  noise draw at four units; 2026-12-18 17:11 to 20:01 UTC): added as
+  **Q4-T2-J4-H11-S1**, 54/71 raw, 54 scored, SCORE 74.7; 9 gained and 7
+  lost against the control (+2), so under section 3 the bar stays 56 and
+  the repeat bar 55. `replicate_of: Q4-T2-H11` (the control's original),
+  listed, never ranked; no rank moves. 192_pike_regex (a fail) excluded for
+  curl from the agent's shell; 122_gemm_blocked_a's flag is a pip that
+  never ran. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-j4s1-failure-audit-2026-12-18.md`.
+- [ ] **Qwen4 wave 2, the last Q4J_ arm** (read against Q4-T2-J4-H11, 52
+  raw: a candidate needs 56, its repeat 55): `Q4J_combo` running since
+  2026-12-18 12:03 PST (it keeps `Q4J_rb` and `Q4J_al`: neither reads
+  clearly below the control; `Q4J_rex` and `Q4J_noth` are not components).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and
