@@ -968,6 +968,34 @@ highest reading at any budget next to its ranked row (`v5-highest` block,
 reading per model (any budget)"). A display change: no rank moves, and the
 budget rule (`budget_of`: listed, never ranked) is unchanged.
 
+**Recipe step v1.4.2 -> v1.4.5 for the stock 1214 pack (2026-12-18).** This is a serving change, not a harness arm:
+harness11 (era f6f53e9a) and the switches stay as they are.
+
+- **What changes.** Max decided (about 09:40 PST) to move DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) from Mia's
+  1214 recipe v1.4.2 (`e3eaf5b`, image `...-61b951c4bf15`) to v1.4.5 (`e3571c7`, image `...-b8fada8cbca9`) once the
+  running `T2_w8_c32` ends. Every Spark arm left runs on v1.4.5. The weights stay at `d6b31baf`.
+- **Why.** Max's standing rule is Mia's latest recipe before the next run. v1.4.5 also fixes a TP2 crash on a resumed
+  session (`0094`), which our session cache can hit.
+- **What reaches harness11.** Two patches act only on malformed or cut tool calls:
+  - `0100` accepts DSML parameters without `string=`;
+  - `0108` withholds a bare tool-call opener cut at the cap, as `0086` already did for a cut call with arguments.
+
+  The other patches are speed-only, act only with vision or session marks (both off), or are opt-in knobs, which are
+  pinned off. Those knobs are `0106`'s per-effort thinking caps and the loop guard
+  ([review](reports/MIA_1214_RECIPE_V145-2026-12-18.md)).
+- **How to read the new rows.** So v1.4.5 rows are not like-for-like with v1.4.2 rows on capped turns. Each v1.4.5 arm
+  is read against T2 on v1.4.5, the parity control that runs first. That control is read against
+  DS1214-T2-H11-CACHE-V142 (63/71) only to judge whether the recipe step moved the count beyond a redraw.
+- **What runs again on v1.4.5, in this order** (Mac chain `~/openbeast-runs/spark-v145-chain.sh`):
+  1. `T2` (the control), then `T2_nn`, `T2_c32` and `T2_loose`. These run from tree `c832fce1` with state-dir suffix
+     `miav145`; the arm definitions are byte-identical to `59d827bb`'s.
+  2. `XH_OPENCODE_DS1214`.
+  3. `T2_rb` and `T2_ar` (suffix `miav145-sched`; Gate 0 is repeated on v1.4.5 first).
+- **Each row records the recipe.** Every state dir gets a `serving-recipe.json` with the commit, tag and image read on
+  spark-1 before the arm.
+- **What stays on v1.4.2.** `T2_w8_c32` (miav142) is the last v1.4.2 arm. Its base is the v1.4.2 `T2_w8`
+  (DS1214-T2-H11-CACHE-V142-W8, 66/71), so it stays a same-recipe pair. `T2_w8` is not repeated on v1.4.5.
+
 ### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
 
 Entered 2026-12-17 from the board. The arms of
@@ -1030,8 +1058,9 @@ budget-schedule proxy (`evals/proxies/`, PR #461; the
 [spike report](reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md)), because Mia's
 `start.sh` sets no server budget and a recipe edit would be a new serving
 recipe. No era file changes: harness11 (era f6f53e9a). Model and serve:
-DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) on Mia's 1214 recipe v1.4.2
-(e3eaf5b, image `61b951c4bf15`), session cache on, `--jobs 4 --slots 4`.
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) on Mia's 1214 recipe **v1.4.5**
+(e3571c7, image `b8fada8cbca9`; moved from v1.4.2 before these arms ran, by
+Max's decision of 2026-12-18), session cache on, `--jobs 4 --slots 4`.
 Each arm runs through `evals/proxies/run_arm.sh --engine tensorfold`, and
 the row's model name carries `sched:<policy>@<sha>`.
 
@@ -1041,7 +1070,9 @@ v1.4.2): `/v1/models` says `capabilities.thinking_budget: true`; at a
 tokens, 68 s) without a budget and 649 characters (320 tokens, 4.8 s) with
 `thinking_budget: 256`: **HONOURED**; thinking off also HONOURED. The
 launcher repeats the probe on the served recipe before the first arm and
-runs no arm unless the budget verdict is HONOURED.
+runs no arm unless the budget verdict is HONOURED. On v1.4.5 the probe runs
+again (`0106` changed how the engine validates `thinking_budget`), and both
+arms are read against T2 on v1.4.5, not against the v1.4.2 row in the table.
 
 | Arm | Base | What it measures | Expected effect, and why | Reading |
 |---|---|---|---|---|
@@ -1157,5 +1188,5 @@ here, each against its base, as they land on the board:
 
 | Model | Arm | Base | Reading |
 |---|---|---|---|
-| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16; `T2_w8` done 2026-12-18 (budget table above) | DS1214-T2-H11-CACHE-V142 63/71 (the control on Mia's recipe v1.4.2, landed 2026-12-17; the arms run on v1.4.2, so they are read against it and not against DS1214-T2-H11-CACHE, 62/71 on 67f7fe4) | `T2_w8`: **66/71** (DS1214-T2-H11-CACHE-V142-W8, 3 gained, 0 lost, a budget reading). The other arms: **OPEN: NOT YET MEASURED** (`T2_w8_c32` running from 2026-12-18 08:03) |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16; `T2_w8` done 2026-12-18 (budget table above) | for `T2_w8` and `T2_w8_c32`: DS1214-T2-H11-CACHE-V142 63/71 (the control on Mia's recipe v1.4.2, landed 2026-12-17). For `T2_nn`, `T2_c32` and `T2_loose`: T2 on Mia's recipe v1.4.5, which runs first in the v1.4.5 chain (recipe step above, 2026-12-18) | `T2_w8`: **66/71** (DS1214-T2-H11-CACHE-V142-W8, 3 gained, 0 lost, a budget reading). The other arms: **OPEN: NOT YET MEASURED.** `T2_w8_c32` has run on v1.4.2 since 2026-12-18 08:03. `T2_nn`, `T2_c32` and `T2_loose` run on v1.4.5 after their own T2 |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn`, `Q4_T2_c16`, `Q4_loose` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **54, 54, 54, 55 and 57 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11, Q4-T2-C16-H11, Q4-T2-LOOSE-H11), all inside the spread of a repeat (54 to 57). Fails end on turns in every arm. Complete |

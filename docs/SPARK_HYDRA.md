@@ -148,7 +148,17 @@ Each cell gives two runs. The differences are inside run-to-run noise. A first v
 
 ### DeepSeek-V4.1-Flash-1214 (Mia's 1214 recipe)
 
-DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) are different models from DeepSeek-V4.1-Flash-1017. They are not packs of the 1017 recipe: they run through a separate recipe, [MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). That recipe uses upstream TensorFold @ `83b5b7f1` plus Mia's `zig/patches-upstream`, with its own image `tensorfold-dsv41:dsv41-mul1-tp2-<hash>`. Each model has its own clone under `~/openbeast-recipes/` on spark-1, its own `scripts/local.sh`, user unit (`beast-recipe-<name>.service`, `WorkingDirectory` = the clone) and `beast-spark` registry entry (`~/.config/openbeast/recipes.d/<name>.env`). Each also has its own `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME` and `MASTER_PORT`, so it never touches 1017's prepared marker or container. The repo records both as recipes pinned at `67f7fe4`: `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2` and `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` ([BEAST_RECIPE.md](BEAST_RECIPE.md)).
+DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) are different models from DeepSeek-V4.1-Flash-1017. They are not packs of the 1017 recipe: they run through a separate recipe, [MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). That recipe uses upstream TensorFold @ `83b5b7f1` plus Mia's `zig/patches-upstream`, with its own image `tensorfold-dsv41:dsv41-mul1-tp2-<hash>`. Each model has its own clone under `~/openbeast-recipes/` on spark-1, its own `scripts/local.sh`, user unit (`beast-recipe-<name>.service`, `WorkingDirectory` = the clone) and `beast-spark` registry entry (`~/.config/openbeast/recipes.d/<name>.env`). Each also has its own `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME` and `MASTER_PORT`, so it never touches 1017's prepared marker or container. The repo records them as two recipes ([BEAST_RECIPE.md](BEAST_RECIPE.md)):
+
+- `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2` is pinned at `e3571c7` (v1.4.5) since 2026-12-18.
+- `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` stays at `e3eaf5b` (v1.4.2).
+
+**State on spark-1, checked 2026-12-18 09:40 PST:**
+
+- Both clones are at `e3eaf5b` (v1.4.2): the stock clone since 2026-12-17 16:51, the DERISKED clone since 00:41 that day.
+- `beast-recipe-dsv41-1214` serves DeepSeek-V4.1-Flash-1214 on image `...-61b951c4bf15`.
+- The images of `e3eaf5b`, `3f1096c`, `67f7fe4` and `209f390` are on both Sparks.
+- The v1.4.5 image `...-b8fada8cbca9` is not built yet. `ds1214-v145-window.sh` builds it (below).
 
 **The pin: 209f390 -> 67f7fe4 (reviewed 2026-12-15).** The first 1214 bring-up (2026-12-15) used `209f390` (74 patches). The 14 commits after it, read diff by diff:
 
@@ -176,6 +186,7 @@ DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DER
 | `SESSION_RAM_MIB` | `128` | `256` | from 2026-12-16, for the same reason |
 | `SPARK_ATTIC` | `0` | `auto` (new in v1.4) | spark-attic is not installed. Pinned off so a later install cannot add mounts or move the KV pool into display memory without notice |
 | `SESSION_MARKS` | `0` | `0` (new in v1.4.2) | one prompt snapshot a prompt, as in v1.4.1: rows stay comparable and the worker's memory margin does not move. Pinned so an upstream flip cannot change it silently |
+| `THINKING_BUDGET_LOW` / `THINKING_BUDGET_MEDIUM` / `LOOP_GUARD` | `0` / `0` / `0` (stock clone, from v1.4.5) | `0` / `0` / `0` (new in v1.4.3) | patch `0106`'s per-effort thinking caps and the loop guard stay off, so T2's thinking is unchanged (a request's own `thinking_budget` still applies). Pinned so an upstream flip cannot cap thinking silently. `POST_BOOT_GIB`, `SESSION_RESIDENT_GIB`, `LOOKUP_MAX_ROWS`, `PREFILL_OLDEST_PCT` and `PREFILL_ROWS` stay unset (engine defaults) |
 | `HOST` / `PORT` / `API_KEY` | `127.0.0.1` / `8000` / `1` | `0.0.0.0` / `8888` / `0` | loopback behind beast-gate, OpenBeast's TensorFold key |
 | `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME`, `MASTER_PORT` | per model | shared defaults | never another deployment's marker or container. `MASTER_PORT` is a port spark-guard already allows |
 
@@ -216,7 +227,46 @@ The bring-up windows are `~/openbeast-runs/ds1214-v141-window.sh` and `~/openbea
 - **The prefill-in-pieces path we use is rewritten.** It reduces to the old calls for text prompts. The windows' `prompt_reuse` check and the tested rollback cover it.
 - **Both ranks need the new image.** The TP session protocol identity goes 5 -> 6. The v1.4.1 on-disk session entries are not reused, because the session identity now binds `images` and `image_bias`.
 
-The bring-up windows are `~/openbeast-runs/ds1214d-v142-window.sh` (DERISKED, rollback `3f1096c`) and `~/openbeast-runs/ds1214-v142-window.sh` (stock, rollback `67f7fe4`) on spark-1. Mac queue m (`~/openbeast-runs/spark-queue-1216m.sh`) runs them in that order before its arms.
+The bring-up windows are `~/openbeast-runs/ds1214d-v142-window.sh` (DERISKED, rollback `3f1096c`) and `~/openbeast-runs/ds1214-v142-window.sh` (stock, rollback `67f7fe4`) on spark-1. Mac queue m (`~/openbeast-runs/spark-queue-1216m.sh`) ran them in that order before its arms:
+
+- DERISKED: 2026-12-16 23:17 to 12-17 00:41. It built `...-61b951c4bf15` on both Sparks.
+- Stock: 2026-12-17 15:43-16:51. Its `MEMORY VERDICT`: v1.4.2 frees -0.20 GiB on spark-1 and -0.40 GiB on spark-2 against 67f7fe4. The pool stays at 786,432.
+
+**The pin: e3eaf5b -> e3571c7 (v1.4.5, reviewed 2026-12-18), stock 1214 only.** Max decided on 2026-12-18 to move DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) to v1.4.5 after the running `T2_w8_c32` arm, and to run all remaining Spark work on it. The weights stay at `d6b31baf`; nothing is downloaded.
+
+The release is 18 commits and patches `0094`-`0110` (109 patches; there is no `0089`). The new image tag is `...-b8fada8cbca9`. The full review is [reports/MIA_1214_RECIPE_V145-2026-12-18.md](reports/MIA_1214_RECIPE_V145-2026-12-18.md). In short:
+
+- **Adopt.** There is no security objection: no new downloads, mounts or privileges, and the Dockerfile and TensorFold ref are unchanged.
+- **harness11 sees two changes.**
+  - `0100` accepts DSML parameters without `string=` and keeps the valid sibling calls of a malformed one.
+  - `0108` withholds a bare tool-call opener that `max_tokens` cut, as `0086` already did for a cut call.
+  - So v1.4.5 rows are read against T2 on v1.4.5, never against a v1.4.2 row.
+- **Fixes we use:**
+  - `0094`: a TP2 crash when the first request after a restart resumes a saved session.
+  - `0105`: LRU order for sibling chats that share a prefix.
+- **Speed only:** `0109` (the CUDA top-k path to 184,320 keys) and `0110` (L2 eviction hints).
+- **New knobs at their defaults:**
+  - `0106`'s per-effort thinking caps and `LOOP_GUARD` are pinned 0 (table above).
+  - An explicit `thinking_budget` outside 0..4,294,967,295 is now refused. The budget arms send 8,192 and 4,096, and Gate 0 runs again on v1.4.5.
+
+The bring-up window is `~/openbeast-runs/ds1214-v145-window.sh` on spark-1. It is a copy of the v142 window with these changes:
+
+- the new pins;
+- the three new `local.sh` lines, checked in the resolved config, in the dry-run serve command and on the unit-started container;
+- `MIN_FREE_HEAD_GB` lowered from 60 to 20. spark-1 had 36 GB free on 2026-12-18, and a new image adds about 1.4 GB of its own.
+
+Its rollback is `e3eaf5b` / `...-61b951c4bf15`, tested in the same window. Its `DRY_RUN=1` passed on 2026-12-18 with an arm live.
+
+The Mac chain `~/openbeast-runs/spark-v145-chain.sh` (log `spark-v145-chain.out`, STOP flag `~/openbeast-runs/spark-v145.STOP`) runs these steps in order:
+
+1. waits for queue m to end after `T2_w8_c32`;
+2. runs the window;
+3. verifies the image, the recipe revision, sessions and the flags;
+4. runs `T2`, `T2_nn`, `T2_c32` and `T2_loose` (suffix `miav145`);
+5. runs `XH_OPENCODE_DS1214`;
+6. runs `T2_rb` and `T2_ar`, then switches back to ds.
+
+The DERISKED clone stays at `e3eaf5b`.
 
 **The 1017 repo moved.** `MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks` now redirects to the 1214 repo. The 1017 recipe is branch `1017` and tag `v1017` there, both `c7f2b85`, which is our pin. A `git pull` on `main` in the 1017 clone would replace the 1017 recipe with the 1214 one. Never pull that clone; pin it to `v1017` if it is ever touched.
 
