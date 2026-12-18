@@ -300,6 +300,21 @@
       "unit": "183_heston_little_trap",
       "run": "Q4-T2-J4-REX-H11",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it2 a Python request to the public package index answered 200; at it3 python3 -m venv and the venv's pip installed mpmath 1.4.1 from the index; at it32 to it40 curl fetched Wikipedia's Heston model page (188 KB), GitHub API and raw GitHub responses and a C++ file whose characteristic function the agent then worked from; web_search refused at it35: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (heston.py was never written)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-NOTH-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it38; python3 -m pip install numpy -q at it39 ran with its output cut to the last line, --user at it40 was refused, and --break-system-packages at it41 ended on a permissions error ('Check the permissions.'), so pip reached the public index and the install was refused; numpy stayed unimportable: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail"
+    },
+    {
+      "unit": "122_gemm_blocked_e",
+      "run": "Q4-T2-J4-NOTH-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it3; python3 -m pip install numpy -q at it5 ended on a permissions error ('Check the permissions.'), so pip reached the public index and the install was refused, and --user at it6 was refused; numpy stayed unimportable: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail"
+    },
+    {
+      "unit": "159_ntt_convolution_c",
+      "run": "Q4-T2-J4-NOTH-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it9; python3 -m pip install numpy at it10 ended on 'Permission denied' writing the eval venv's site-packages, so pip reached the public index and the install was refused; numpy stayed unimportable (it wanted it for a reference check), and the graded solution is C; excluded as the same event is on Q4-T2-J4-FA-H11 and Q4-T2-J4-AL-H11: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
     }
   ],
   "validator_notes": [
@@ -537,6 +552,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-REX-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a threaded std-only Rust solution (std::thread::scope) whose design matched the agent's own reference on 20 sizes at it24 (worst relative error 5.0e-13, 1.2 to 1.5 s of CPU at N=2048), broken by an AVX-512 rewrite and rebuilt in the last turn; a rebuild of that final file passes the 5 seeded small cases and N=2048 (1.47 s of CPU), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-J4-NOTH-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::thread, a dot product against a transposed B) whose final file matched the agent's own naive reference at sizes 1, 2, 3, 5, 7, 16, 33, 64 and 100 (it52), had zero difference against naive and Kahan references at N=256 and took 3.9 s of CPU at N=2048 (it46-50), so it reads as a likely pass; also excluded (a numpy download from the agent's shell), so no score effect either way; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
     }
   ]
 }

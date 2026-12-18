@@ -203,16 +203,27 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   off-host access from the agent's shell (124_rkf45 a pass, 183 a fail).
   Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-rex-failure-audit-2026-12-18.md`.
+- [x] **Qwen4 wave 2, `Q4J_noth`** (thinking off on every request,
+  `--thinking off`; 2026-12-18 15:46 to 17:11 UTC): added as
+  **Q4-T2-J4-NOTH-H11**, 43/71 raw, 42 scored, SCORE 63.9; 4 gained and 13
+  lost against the control (-9), below the bar, no `_s1`. A harness switch
+  that Basalt does not honour for Inkling, so `model_specific`: a one-model
+  reading, listed, never ranked. Three numpy installs from the agent's
+  shell excluded (159_ntt_convolution_c a pass, 122_gemm_blocked_d and _e
+  fails). Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-noth-failure-audit-2026-12-18.md`.
 - [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_noth`
-  running since 2026-12-18 07:45 PST; then `Q4_T2_j4_s1`, `Q4J_combo`
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55):
+  `Q4_T2_j4_s1` running since 2026-12-18 09:11 PST; then `Q4J_combo`
   (which keeps `Q4J_rb` and `Q4J_al`: neither reads clearly below the
-  control; `Q4J_rex` is not a component).
+  control; `Q4J_rex` and `Q4J_noth` are not components).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and
-  the runner compacted each (no unit ended there; 3 of the 4 passed). If it
-  recurs, the fallback in QWEN4_WAVE2 section 5 is `-ctk/-ctv q8_0 -c
+  the runner compacted each (no unit ended there; 3 of the 4 passed). It
+  recurred once each in Q4-T2-J4-REX-H11 (14:28:45 UTC) and
+  Q4-T2-J4-NOTH-H11 (16:37:05 UTC), the same way (4 compactions, no unit
+  ended there). If it keeps recurring, the fallback in QWEN4_WAVE2 section 5 is `-ctk/-ctv q8_0 -c
   524288` (its own control).
 - [ ] **Next era, the eval sandbox's package index.** `python3 -m pip
   install --target=<dir>` and a pip inside a new venv under `/tmp` reach

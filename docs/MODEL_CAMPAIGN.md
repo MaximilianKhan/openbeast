@@ -1277,11 +1277,15 @@ What the evidence says for each setting the arms have used (2026-12-18):
 | Thinking on (`enable_thinking=true`) | honoured | thinks by default | honoured | honoured | portable |
 | Turns, unit wall, units at once, temperature | harness / request | same | same | same | portable (a larger budget is a budget reading; units at once and a request field rewritten in front of the server are serving repeats) |
 | **Forced-act turn** (`OPENBEAST_AGENT_FORCE_ACT`: thinking off on the forced request) | honoured (the Q4J_fa probe: 0 reasoning characters) | **not honoured**: 67 of 68 forced turns still thought (I_UP8k; [ENGINES](ENGINES.md)) | honoured (DS-T2-FA-H11: 33 of 33 acted) | honoured (GLM-UP: 22 of 22) | **model-specific** |
+| **Thinking off for the whole run** (`--thinking off`: every request with thinking disabled) | honoured (the Q4J_noth probe: 0 reasoning characters; 0 reasoning turns in 71 units) | **not honoured** (as the forced-act turn: Basalt maps it to `reasoning_effort none` and the model still thinks) | honoured (the thinking-off forced turns of DS-T2-FA-H11) | honoured (GLM-B, thinking pinned off) | **model-specific** |
 | Thinking budget (server `--reasoning-budget`, or a request budget) | honoured (Q4J_rb: 236 replies ended on it) | honoured in source and tests (`service.py:226-247`) | 1214 engine: probe HONOURED 2026-12-17 (`evals/proxies/probe_knobs.py`, PR #461; [HARNESS_NOTES](HARNESS_NOTES.md), Gate 0); 1017 engine unverified | unverified | **model-specific** until probed on every served engine |
 | Reasoning effort level (e.g. `xhigh`) | the Qwen4 template's levels (low, high, xhigh) | read per request | `none` to `max` | unverified | **model-specific**: the levels are the template's |
 
 Tagged so far: Q4-T2-J4-FA-H11 and its repeat Q4-T2-J4-FA-H11-S1 (the
-forced-act turn). The Qwen4 OrcaRouter Mix-33G ranked row became
+forced-act turn), and Q4-T2-J4-NOTH-H11 (thinking off for the whole run,
+2026-12-18: 43 raw, 42 scored, SCORE 63.9, below every other row of its
+weights, so the one-model reading printed beside the ranked row stays
+Q4-T2-J4-FA-H11). The Qwen4 OrcaRouter Mix-33G ranked row became
 Q4-T2-J4-AL-H11 (the planning lines, SCORE 78.7), and Q4-T2-J4-FA-H11
 (80.2) is its one-model reading. The other rows that use a model-specific
 setting are listed rows that never ranked (the U arms and INK-UP8K with the
