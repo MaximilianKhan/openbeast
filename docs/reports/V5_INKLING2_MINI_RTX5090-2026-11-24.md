@@ -9,7 +9,9 @@
 > arms (§10):** `I_T2_s1` (the same arm under seed 1: 51/71, row
 > `INK-T2-S1`, a seed replicate that never ranks) and `I_T2_stock`
 > (Basalt's stock pack in place of the Derisked one: 53/71, row
-> `INK-T2-STOCK`, SCORE 78.2, now #4 and the top RTX 5090 row). The third,
+> `INK-T2-STOCK`, SCORE 78.2, #4 and the top RTX 5090 row on 2026-11-24; since
+> 2026-12-08 the pack's ranked row is its harness11 rerun INK-T2-STOCK-H11,
+> 52/71, SCORE 79.1, #6, and INK-T2-STOCK is listed). The third,
 > `I_UP8k` (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s UP_8k setup on the Derisked pack, harness10), ended
 > 14:28 PST at 49/71: row `INK-UP8K`, SCORE 75.1, listed, not ranked; level
 > with I_T2, and its forced-act turns did not run with thinking off on
@@ -391,7 +393,7 @@ dropped from the pair in §5 either way.
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | DS-UP8k | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 9bcd5aa6030836d1 | 8192 | 65/71 | 91.4 | 90.8 | 93.3 |
 | Hy4-flash (NVFP4): H_T2 | HY4-T2 | NVFP4 · atakans build · stock | yes | 036638ddd68698ce | 8192 | 60/71 | 83.4 | 81.5 | 89.0 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 52/71 (54 raw) | 75.6 | 72.3 | 85.6 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 75.0 | 72.3 | 83.1 |
 | GLM-5.3-Flash: UP | GLM-UP | EXL3 4 bpw · Mia TensorFold-Ablit · abliterated | yes | 9bcd5aa6030836d1 | 16384 | 56/71 | 81.9 | 78.5 | 92.3 |
 | Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 78.2 | 75.4 | 86.7 |
 
@@ -406,7 +408,7 @@ dropped from the pair in §5 either way.
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | 30/32 | 7/8 | 7/8 | 7/8 | 8/8 | 5/6 | 1/1 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | 29/32 | 7/8 | 8/8 | 7/8 | 8/8 | 5/6 | 1/1 |
 | Hy4-flash (NVFP4): H_T2 | 26/32 | 6/8 | 7/8 | 8/8 | 8/8 | 4/6 | 1/1 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 7/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 6/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
 | GLM-5.3-Flash: UP | 24/32 | 7/8 | 7/8 | 7/8 | 6/8 | 4/6 | 1/1 |
 | Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | 24/32 | 6/8 | 7/8 | 6/8 | 5/8 | 4/6 | 1/1 |
 
@@ -418,19 +420,40 @@ dropped from the pair in §5 either way.
 | I_T2_s1 | 71 | 4.1 | 3.5 | 0 | 0 | 0 | — |
 | I_UP8k | 71 | 4.0 | 3.4 | 0 | 0 | 0 | — |
 
+**Efficiency** (per solved question: the tokens the model generated (completion, reasoning included) / the seconds it took to finish it; the median over the solved questions with recorded usage, with the interquartile range p25–p75 in brackets; IQR N/A when n < 2; the range is the spread across questions, not a confidence interval; definition and caveats: docs/RESULTS.md, Efficiency per solved question)
+
+| Arm | Units at once | Measured / solved | Efficiency, tok/s: median (IQR) | Generated tokens / solved question: median (IQR) | Minutes / solved question: median (IQR) | Wall-killed passes |
+|---|---:|---:|---:|---:|---:|---:|
+| I_T2 | 1 | 49/49 | 408 (363–449) | 6,807 (3,040–21,557) | 0.4 (0.1–1.6) | 0 |
+| I_T2_s1 | 1 | 51/51 | 406 (365–457) | 10,405 (3,839–21,797) | 0.5 (0.1–1.0) | 0 |
+| I_UP8k | 1 | 49/49 | 420 (378–462) | 8,813 (4,294–17,200) | 0.4 (0.2–0.8) | 0 |
+| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | — | 2.8 (0.7–4.6) | 0 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | 4 | 65/65 | 33 (30–37)‡ | 14,591 (5,683–42,548) | 8.3 (2.7–22.5) | 7 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | 4 | 65/65 | 31 (29–34)‡ | 12,181 (4,358–33,329) | 6.9 (2.4–17.6) | 5 |
+| Hy4-flash (NVFP4): H_T2 | 4 | 60/60 | 21 (18–23)‡ | 11,702 (2,679–33,933) | 9.5 (2.2–27.5) | 2 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | 1 | 51/51 | 158 (125–167)‡ | 16,026 (8,412–47,240) | 2.0 (0.8–6.2) | 2 |
+| GLM-5.3-Flash: UP | 4 | 56/56 | 20 (19–22)‡ | 22,241 (12,850–28,842) | 17.4 (10.7–26.0) | 1 |
+| Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | 1 | 53/53 | 397 (339–453) | 12,945 (5,118–35,055) | 0.7 (0.2–2.5) | 0 |
+
+‡ DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2, DS-T2: 7 of the 65 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k, DS-UP8k: 5 of the 65 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ Hy4-flash (NVFP4): H_T2, HY4-T2: 2 of the 60 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ Qwen3.8 27B Uncensored MTP: Q_T2, Q38U-T2: 2 of the 51 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.  
+‡ GLM-5.3-Flash: UP, GLM-UP: 1 of the 56 measured solved units was a wall-killed pass, counted to the last reply over the full wall time, so its tok/s is a lower bound.
+
 **Units gained and lost** (arm against base, over the units both have a verdict for)
 
 | Base → arm | Compared | Net | Gained | Lost |
 |---|---:|---:|---|---|
-| Q38U-T2 → I_T2 | 68 | -4 | 122_gemm_blocked_b, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_b, 163_bigint_divmod_c, 163_bigint_divmod_e, 176_intermittent_500s_a, 196_polyphase_resampler |
+| Q38U-T2 → I_T2 | 68 | -3 | 122_gemm_blocked_b, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_b, 163_bigint_divmod_c, 163_bigint_divmod_e, 176_intermittent_500s_a, 196_polyphase_resampler |
 | I_T2 → I_T2_s1 | 71 | +2 | 122_gemm_blocked_e, 158_karatsuba_bytes_c | — |
 | I_T2 → INK-T2-STOCK | 71 | +4 | 122_gemm_blocked_e, 158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_c, 196_polyphase_resampler | 178_codebase_qa |
 | I_T2_s1 → INK-T2-STOCK | 71 | +2 | 163_bigint_divmod_a, 163_bigint_divmod_c, 196_polyphase_resampler | 178_codebase_qa |
-| Q38U-T2 → INK-T2-STOCK | 68 | +0 | 122_gemm_blocked_b, 122_gemm_blocked_e, 124_rkf45, 126_hmac_scratch | 163_bigint_divmod_b, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
+| Q38U-T2 → INK-T2-STOCK | 68 | +1 | 122_gemm_blocked_b, 122_gemm_blocked_e, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 163_bigint_divmod_b, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
 | I_T2 → I_UP8k | 71 | +0 | 122_gemm_blocked_e, 158_karatsuba_bytes_c, 196_polyphase_resampler | 158_karatsuba_bytes_d, 175_crdt_orset_rga, 178_codebase_qa |
 | I_T2_s1 → I_UP8k | 71 | -2 | 196_polyphase_resampler | 158_karatsuba_bytes_d, 175_crdt_orset_rga, 178_codebase_qa |
 | INK-T2-STOCK → I_UP8k | 71 | -4 | — | 158_karatsuba_bytes_d, 163_bigint_divmod_a, 163_bigint_divmod_c, 175_crdt_orset_rga |
-| Q38U-T2 → I_UP8k | 68 | -3 | 122_gemm_blocked_b, 122_gemm_blocked_e, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_d, 163_bigint_divmod_a, 163_bigint_divmod_b, 163_bigint_divmod_c, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
+| Q38U-T2 → I_UP8k | 68 | -2 | 122_gemm_blocked_b, 122_gemm_blocked_e, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_d, 163_bigint_divmod_a, 163_bigint_divmod_b, 163_bigint_divmod_c, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
 | DS-T2 → DS-UP8k | 71 | +0 | 168_linearizability_kv_a, 168_linearizability_kv_c | 173_taskgroup_cancel, 183_heston_little_trap |
 
 **Units whose verdict differs across the arms** (P pass, F fail, · not run yet, L lost to infrastructure); every other unit has the same verdict in every arm

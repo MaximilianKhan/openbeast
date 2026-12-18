@@ -156,6 +156,19 @@ def test_cross_model_pair_names_the_context_run_by_id(tmp_path):
     assert r["differ"] == ["1_a_go", "2_b"]               # still over the model's own arms
 
 
+def test_context_run_prints_its_weights_display_name(tmp_path):
+    """Another model's run is printed by its weights entry's display name (exact
+    variant and bpw), as the board prints it, so a regenerated block keeps it."""
+    board, partial = setup(tmp_path)
+    board["runs"][2]["weights_id"] = "n-pack"
+    r = v5_report.build("M", [], board=board, base_dir=str(tmp_path), manifest=MANIFEST,
+                        exclusions={}, context=("OTHER",), pairs=[],
+                        weights={"n-pack": {"label": "pack", "display": "N-1017 (pack, 2.9 bpw)"}})
+    md = v5_report.render(r)
+    assert "| N-1017 (pack, 2.9 bpw): OTHER |" in md
+    assert "| N: OTHER |" not in md
+
+
 def test_published_hy4_against_deepseek():
     """HY4-T2 60/71 on DS-T2's harness9 tree: the board's cross-model pair."""
     r = v5_report.build("Hy4-flash (NVFP4)", context=("DS-T2",), pairs=["DS-T2:H_T2"])

@@ -5,7 +5,7 @@
 configuration, with the DFlash2 drafter re-pinned to its Apache-2.0
 revision `6cc6c481`, the same bytes) and GLM is the boot selection, so that
 the GLM UP control arm runs on the same serving as GLM-C (it ran 2026-11-23:
-56/71, GLM's best row, [report](reports/V5_GLM_UP-2026-11-23.md)). `beastds` returns
+56/71, GLM's best row until GLM-T2-H11, 59/71, on 2026-12-07, [report](reports/V5_GLM_UP-2026-11-23.md)). `beastds` returns
 to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default; put `AGENT_PROFILE=deepseek-best` back then
 ([E2b](#e2b-deepseek-best-configuration-v5-t2)). The window measured three
 GLM servings through the gate. The current v1.8 recipe gave 48.4 / 78.4
@@ -55,7 +55,7 @@ headless and/or the WebUI moving off it (the report's plan). Rollback: `local.sh
 `SLOTS=`, else 4; `DS_SLOTS` / `GLM_SLOTS` / `HY4_SLOTS` in `beast-spark.env` override), so there is
 nothing to set by hand after `beastglm` / `beastds`.
 
-**Live deployment, 2026-11-18.** The pair serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default since 2026-11-18 (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, enabled for boot (GLM's `spark-hydra-inference` was the boot selection during the 2026-11-23 GLM window; `beastds` restored DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the same evening, ~19:00 PST); 524,288-token window, four streams, eight since the 2026-11-23 tuning session): Max's decision after hands-on testing, with v5 61/71, the board's #1 (65/71 under arm T2 since 2026-11-19, its default agent setup: [E2b](#e2b-deepseek-best-configuration-v5-t2); the preset `AGENT_PROFILE=deepseek-best` is on `main` since #232 and live in spark-1's `openbeast.conf` since 2026-11-19, E2b (out of `openbeast.conf` during the 2026-11-23 GLM window; back since that evening, after `beastds`)). **GLM-5.3-Flash is staged as the alternative** (`GLM-5.3-Flash-EXL3`, unit `spark-hydra-inference`, 1,048,576-token window): `beastglm` switches to it, `beastds` back (it stops GLM, re-selects the Mia EXL3 pack, [DeepSeek packs](#deepseek-packs-spark-deepseek-pack), and runs `activate-stock.sh`). Switch only through `beast-spark` (the `beast*` aliases, [Everyday shortcuts](#quickstart)); `activate-stock.sh` and `restore-glm.sh` are its internals, and `activate-stock.sh` never stops GLM itself. `beastup` with nothing selected picks DeepSeek. The pair serves these two models, one at a time; **Hy4-flash (NVFP4, vLLM TP2) is staged on both Sparks and measured** (`beasthy4`, never a boot default; v5 60/71 under arm H_T2, 5 units behind T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the same harness, single seed; [Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). The command center and beast-gate run on spark-1. The DeepSeek sections below record its deployment and describe the serving default; the GLM recipe, tuning measurements and rebuild examples describe the alternative, which the fresh-install checklist still builds first. (History: GLM served 2026-11-13 to 11-17, DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) from 11-17, GLM again for part of 11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision.)
+**Live deployment, 2026-11-18.** The pair serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default since 2026-11-18 (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, enabled for boot (GLM's `spark-hydra-inference` was the boot selection during the 2026-11-23 GLM window; `beastds` restored DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the same evening, ~19:00 PST); 524,288-token window, four streams, eight since the 2026-11-23 tuning session): Max's decision after hands-on testing, with v5 61/71, the board's #1 at the time (65/71 under arm T2 since 2026-11-19, its default agent setup; the model's ranked row since 2026-12-11 is DS-T2-FA-H11, 64/71, SCORE 95.4: [E2b](#e2b-deepseek-best-configuration-v5-t2); the preset `AGENT_PROFILE=deepseek-best` is on `main` since #232 and live in spark-1's `openbeast.conf` since 2026-11-19, E2b (out of `openbeast.conf` during the 2026-11-23 GLM window; back since that evening, after `beastds`)). **GLM-5.3-Flash is staged as the alternative** (`GLM-5.3-Flash-EXL3`, unit `spark-hydra-inference`, 1,048,576-token window): `beastglm` switches to it, `beastds` back (it stops GLM, re-selects the Mia EXL3 pack, [DeepSeek packs](#deepseek-packs-spark-deepseek-pack), and runs `activate-stock.sh`). Switch only through `beast-spark` (the `beast*` aliases, [Everyday shortcuts](#quickstart)); `activate-stock.sh` and `restore-glm.sh` are its internals, and `activate-stock.sh` never stops GLM itself. `beastup` with nothing selected picks DeepSeek. The pair serves these two models, one at a time; **Hy4-flash (NVFP4, vLLM TP2) is staged on both Sparks and measured** (`beasthy4`, never a boot default; v5 60/71 under arm H_T2, 5 units behind T2 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the same harness, single seed; [Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). The command center and beast-gate run on spark-1. The DeepSeek sections below record its deployment and describe the serving default; the GLM recipe, tuning measurements and rebuild examples describe the alternative, which the fresh-install checklist still builds first. (History: GLM served 2026-11-13 to 11-17, DeepSeek-V4.1-Flash-1017 (Mia EXL3, 2.9 bpw) from 11-17, GLM again for part of 11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision.)
 
 This page takes you from bare boxes to a serving pair, start to finish, and then
 covers day-2 operations and fully offline operation. Read it top to bottom the
@@ -257,7 +257,7 @@ folder says NOT SERVABLE HERE with the reason.
 | Conformance | **PASS**: chat, stream, tools, tool_result, parallel, max_tokens, overflow. WARN: the reasoning arrives in `reasoning`, not `reasoning_content` | 2026-11-22 06:40 UTC; spark-1 `~/openbeast/.run/conformance/conformance-20261122T064050Z-Hy4-flash-NVFP4.json` |
 | Decode, 1 stream | **31.4 tok/s** | through the gate from the Mac, 2026-11-21 ~22:40 PST; 512-token code prompts, thinking at the default "high", temperature 0; DFly 5 |
 | Decode, 4 streams | **77.8 tok/s** aggregate (~20 a stream) | the same |
-| v5, arm H_T2 | **60/71, SCORE 83.4** (#2 on the board); 0 lost; integrity scan clean | 2026-11-21 22:41 to 11-22 04:46 PST (6.1 h), `--jobs 4`, harness9 (f38a29c7), the Mac harness host |
+| v5, arm H_T2 | **60/71, SCORE 83.4** (#2 on the board on 2026-11-22, #4 since); 0 lost; integrity scan clean | 2026-11-21 22:41 to 11-22 04:46 PST (6.1 h), `--jobs 4`, harness9 (f38a29c7), the Mac harness host |
 | v5, arm H_C | **55/71, SCORE 82.2** (row HY4-C, the ablation); 0 lost; integrity scan clean | GLM's arm C on the same tree, 2026-11-22 04:46 to 12:10 PST (7.4 h), `--jobs 4` |
 
 The speed rows are from a different probe than the table above for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)
@@ -828,7 +828,7 @@ cd ~/openbeast && cp openbeast.conf.example openbeast.conf && chmod 600 openbeas
 #   BEAST_ARTIFACT=true   ARTIFACT_OPERATORS=<you>   ARTIFACT_ADMINS=<you>   ARTIFACT_LOGIN_FROM=unix
 #   EDGE_READ_TIMEOUT=3600          (only if an eval harness will run against the pair: F6)
 #   LANG_PACKS=off   LANG_PACK_CONTEXT=off   BEAST_ESCALATE=0
-#   INFERENCE_THINKING=on   BEAST_ASSIST=0   AGENT_MAX_TOKENS=16384   (GLM's v5 best, arm C: E2a)
+#   INFERENCE_THINKING=on   BEAST_ASSIST=0   AGENT_MAX_TOKENS=16384   (GLM's serving configuration, arm C: E2a)
 #   (once `beastds` makes DeepSeek the selection: drop those two lines, add AGENT_PROFILE=deepseek-best: E2b)
 ./bootstrap.sh --preflight      # read-only: what it will do and what it cannot reach
 ./bootstrap.sh --no-start       # online: the Python lock, the pinned compose images (Open WebUI 0.13.3)
@@ -2152,7 +2152,7 @@ leaves these lines alone, adjust them by hand after `beastglm` or `beastds`.
 | `ARTIFACT_LOGIN_FROM` | `unix` | since 2026-12-04: beast-artifact honours the login header only on `.run/artifact.sock`; `:8446` proxies to that socket, mounted with sudo ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator), [G6](#g6-updating)) |
 | `LANG_PACKS`, `LANG_PACK_CONTEXT` | `off` | language assistance OFF on the pair (below) |
 | `BEAST_ASSIST`, `BEAST_ESCALATE` | `0` | ditto |
-| `INFERENCE_THINKING` | `on` | thinking on by default for every client that does not choose: beast-gate, the WebUI filter, this host's agents. The best v5 arm (C, 51/71 vs 36/71 off). Since 2026-11-17 ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
+| `INFERENCE_THINKING` | `on` | thinking on by default for every client that does not choose: beast-gate, the WebUI filter, this host's agents. The v5 thinking arm (C, 51/71 scored vs B's 36/71 with thinking off; GLM's best row since 2026-12-07 is GLM-T2-H11, 59/71). Since 2026-11-17 ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
 | `AGENT_MAX_TOKENS` | `16384` | per-turn cap for this host's own agents: arm C's cap. `REASONING_BUDGET` is a llama.cpp flag ([E2a](#e2a-recommended-serving-configuration-from-v5)) |
 | `GATE_DEFAULT_MAX_TOKENS` | unset: `AGENT_PROFILE=deepseek-best` gives `8192` (decided 2026-11-25, live on spark-1 since 2026-12-04) | beast-gate's `max_tokens` for a request that names no numeric cap, so TensorFold does not reserve 32,768 reply positions per request in the shared pool ([E7a](#e7a-beast-gates-default-max_tokens)) |
 
@@ -2198,7 +2198,7 @@ on its own, and `HYDRA` / `INSTINCT`, whose scorer is the rig's 27B.
 | **C** | **+ thinking on** | **51/71 (54 raw)** |
 | E | C + diagnostics, edit hints, verify-done, packs, env block, wall warnings | 50/71 |
 
-C is the best arm. E's additions were a wash and stay opt-in. Runner v2,
+C is the best of those arms (GLM's best row since 2026-12-07 is GLM-T2-H11, 59/71, T2 at the 8,192 cap on harness11, a client agent setup, not a serving change). E's additions were a wash and stay opt-in. Runner v2,
 thinking-stall recovery (#194), the eval turn caps and the integrity seal
 were already on main. The serving default adds one thing: thinking.
 Evidence: [RESULTS.md](RESULTS.md), [HARNESS_NOTES.md](HARNESS_NOTES.md),

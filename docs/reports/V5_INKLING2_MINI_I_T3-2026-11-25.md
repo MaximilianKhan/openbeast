@@ -3,13 +3,14 @@
 > **Final for I_T3 (2026-11-25).** Arm `I_T3` of `v5-thinking-first` ran
 > Inkling 2 Mini on Basalt's stock NVFP4-MX8 pack, one RTX 5090, from the
 > rig's eval-host container: `I_T2_stock` (board row `INK-T2-STOCK`, 53/71,
-> the RTX 5090 default) plus three changes at once: wall-bound turns
+> the RTX 5090 default then; Qwen4-35B-A3B abliterated, row Q4-T2-H11, since
+> 2026-12-14) plus three changes at once: wall-bound turns
 > (`--turns-per-wall-s 5`), a 16,384-token turn cap with `--answer-room 8192`,
 > and Basalt PR #632's patch for upstream issue #588. It finished
 > **52/71, SCORE 77.4**, 0 units lost, 0 excluded, 4 of its fails context
 > overflows (a model loss by Max's rule of 2026-11-25). It is board row
-> `INK-T3`: listed, not the stock pack's shown row (INK-T2-STOCK's 78.2 stays
-> the best), and not the default. Design: the main report
+> `INK-T3`: listed, not the stock pack's shown row (INK-T2-STOCK's 78.2 stayed
+> the best until its harness11 rerun INK-T2-STOCK-H11, SCORE 79.1, 2026-12-08), and not the default. Design: the main report
 > [V5_INKLING2_MINI_RTX5090-2026-11-24.md](V5_INKLING2_MINI_RTX5090-2026-11-24.md)
 > §12 (this report is its §13); the #632 patch: [STRATA_INKLING_5090-2026-11-23.md](STRATA_INKLING_5090-2026-11-23.md)
 > §16; decisions: [DECISIONS-2026-11-24.md](DECISIONS-2026-11-24.md) §11-§12 and
@@ -188,9 +189,10 @@ stock pack's row and `defaults` still names it for the RTX 5090.
 | Arm | Run | Weights | On the board | Era | Turn cap | Passed | SCORE | SOLVE | LANG |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
 | I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 78.2 | 75.4 | 86.7 |
+| I_T2_stock_h11 | INK-T2-STOCK-H11 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | f6f53e9a3829b1fd | 8192 | 52/71 | 79.1 | 78.5 | 81.0 |
 | I_T3 | INK-T3 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 16384 | 52/71 | 77.4 | 75.4 | 83.6 |
 | Claude Opus 5.5: OPUS-REF | OPUS-REF | Anthropic API · hosted, weights not public | yes | — | — | 71/71 | 100.0 | 100.0 | 100.0 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 52/71 (54 raw) | 75.6 | 72.3 | 85.6 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 75.0 | 72.3 | 83.1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 76.5 | 72.3 | 89.1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 78.3 | 72.3 | 96.4 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 75.1 | 69.2 | 92.7 |
@@ -200,9 +202,10 @@ stock pack's row and `defaults` still names it for the RTX 5090.
 | Arm | Py | Go | C | C++ | Rust | Zig | Sh |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | I_T2_stock | 24/32 | 6/8 | 7/8 | 6/8 | 5/8 | 4/6 | 1/1 |
+| I_T2_stock_h11 | 24/32 | 6/8 | 7/8 | 6/8 | 5/8 | 3/6 | 1/1 |
 | I_T3 | 23/32 | 6/8 | 6/8 | 6/8 | 6/8 | 4/6 | 1/1 |
 | Claude Opus 5.5: OPUS-REF | 32/32 | 8/8 | 8/8 | 8/8 | 8/8 | 6/6 | 1/1 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 7/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | 23/32 | 6/8 | 6/8 | 6/8 | 6/8 | 3/6 | 1/1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | 23/32 | 6/8 | 5/8 | 6/8 | 5/8 | 3/6 | 1/1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | 23/32 | 6/8 | 6/8 | 6/8 | 5/8 | 4/6 | 1/1 |
 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_UP8k | 22/32 | 6/8 | 6/8 | 5/8 | 5/8 | 4/6 | 1/1 |
@@ -212,28 +215,45 @@ stock pack's row and `defaults` still names it for the RTX 5090.
 | Arm | Units done | Unit-hours | Mean min / unit | Wall hits | Passed at the wall | Failed at the wall | Turns of the wall-hit units |
 |---|---:|---:|---:|---:|---:|---:|---|
 | I_T2_stock | 71 | 4.3 | 3.6 | 0 | 0 | 0 | — |
+| I_T2_stock_h11 | 71 | 4.4 | 3.7 | 0 | 0 | 0 | — |
 | I_T3 | 71 | 8.7 | 7.3 | 8 | 0 | 8 | 42-113 |
+
+**Efficiency** (per solved question: the tokens the model generated (completion, reasoning included) / the seconds it took to finish it; the median over the solved questions with recorded usage, with the interquartile range p25–p75 in brackets; IQR N/A when n < 2; the range is the spread across questions, not a confidence interval; definition and caveats: docs/RESULTS.md, Efficiency per solved question)
+
+| Arm | Units at once | Measured / solved | Efficiency, tok/s: median (IQR) | Generated tokens / solved question: median (IQR) | Minutes / solved question: median (IQR) | Wall-killed passes |
+|---|---:|---:|---:|---:|---:|---:|
+| I_T2_stock | 1 | 53/53 | 397 (339–453) | 12,945 (5,118–35,055) | 0.7 (0.2–2.5) | 0 |
+| I_T2_stock_h11 | 1 | 52/52 | 416 (370–461) | 11,760 (4,490–37,768) | 0.6 (0.2–2.2) | 0 |
+| I_T3 | 1 | 52/52 | 372 (336–420) | 11,930 (5,341–46,753) | 0.6 (0.2–2.9) | 0 |
+| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | — | 2.8 (0.7–4.6) | 0 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | 1 | 51/51 | 158 (125–167)‡ | 16,026 (8,412–47,240) | 2.0 (0.8–6.2) | 2 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | 1 | 49/49 | 408 (363–449) | 6,807 (3,040–21,557) | 0.4 (0.1–1.6) | 0 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | 1 | 51/51 | 406 (365–457) | 10,405 (3,839–21,797) | 0.5 (0.1–1.0) | 0 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_UP8k | 1 | 49/49 | 420 (378–462) | 8,813 (4,294–17,200) | 0.4 (0.2–0.8) | 0 |
+
+‡ Qwen3.8 27B Uncensored MTP: Q_T2, Q38U-T2: 2 of the 51 measured solved units were wall-killed passes, counted to the last reply over the full wall time, so their tok/s is a lower bound.
 
 **Units gained and lost** (arm against base, over the units both have a verdict for)
 
 | Base → arm | Compared | Net | Gained | Lost |
 |---|---:|---:|---|---|
 | I_T2_stock → I_T3 | 71 | -1 | 163_bigint_divmod_e, 178_codebase_qa | 158_karatsuba_bytes_c, 163_bigint_divmod_a, 196_polyphase_resampler |
-| Q38U-T2 → I_T3 | 68 | -1 | 122_gemm_blocked_b, 122_gemm_blocked_e, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_b, 176_intermittent_500s_a, 196_polyphase_resampler |
+| Q38U-T2 → I_T3 | 68 | +0 | 122_gemm_blocked_b, 122_gemm_blocked_e, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 158_karatsuba_bytes_c, 163_bigint_divmod_a, 163_bigint_divmod_b, 176_intermittent_500s_a, 196_polyphase_resampler |
 | INK-T2 → I_T3 | 71 | +3 | 122_gemm_blocked_e, 163_bigint_divmod_c, 163_bigint_divmod_e | — |
 | INK-T2-S1 → I_T3 | 71 | +1 | 163_bigint_divmod_c, 163_bigint_divmod_e | 158_karatsuba_bytes_c |
 | INK-UP8K → I_T3 | 71 | +3 | 158_karatsuba_bytes_d, 163_bigint_divmod_c, 163_bigint_divmod_e, 175_crdt_orset_rga, 178_codebase_qa | 158_karatsuba_bytes_c, 196_polyphase_resampler |
-| Q38U-T2 → I_T2_stock | 68 | +0 | 122_gemm_blocked_b, 122_gemm_blocked_e, 124_rkf45, 126_hmac_scratch | 163_bigint_divmod_b, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
+| Q38U-T2 → I_T2_stock | 68 | +1 | 122_gemm_blocked_b, 122_gemm_blocked_e, 123_nbody_b, 124_rkf45, 126_hmac_scratch | 163_bigint_divmod_b, 163_bigint_divmod_e, 176_intermittent_500s_a, 178_codebase_qa |
 
 **Units whose verdict differs across the arms** (P pass, F fail, · not run yet, L lost to infrastructure); every other unit has the same verdict in every arm
 
-| Unit | I_T2_stock | I_T3 |
-|---|:---:|:---:|
-| 158_karatsuba_bytes_c | P | F |
-| 163_bigint_divmod_a | P | F |
-| 163_bigint_divmod_e | F | P |
-| 178_codebase_qa | F | P |
-| 196_polyphase_resampler | P | F |
+| Unit | I_T2_stock | I_T2_stock_h11 | I_T3 |
+|---|:---:|:---:|:---:|
+| 122_gemm_blocked_e | P | F | P |
+| 158_karatsuba_bytes_c | P | P | F |
+| 163_bigint_divmod_a | P | F | F |
+| 163_bigint_divmod_e | F | F | P |
+| 178_codebase_qa | F | P | P |
+| 196_polyphase_resampler | P | P | F |
 <!-- v5-report:end -->
 
 The generated "gained and lost" rows against Q38U-T2 count its three

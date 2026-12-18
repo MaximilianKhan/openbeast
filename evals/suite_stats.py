@@ -9,7 +9,7 @@ drift. Cite THESE numbers, or better, paste the --markdown output.
 Since v5 there are two sets of numbers: the task LIBRARY (every file in
 evals/tasks/, v4's dropped units included, so v4 stays runnable for
 history) and the SUITE (the manifest evals/suites/<SUITE_VERSION>.json:
-v5 = 111 scored units over 39 base tasks + 7 unscored zig probes). Docs may
+v5 = 71 scored units over 34 base tasks, no probe units). Docs may
 cite either; --check accepts both.
 
 Usage:

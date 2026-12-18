@@ -56,8 +56,9 @@ How rows are built:
   model's best measured configuration, not because it ran the headline
   protocol.
 - **Host.** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw),
-  DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and GLM-5.3-Flash ran on
-  the DGX Spark pair (TensorFold, one model at a time; the 1214 pack on
+  DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw),
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) and GLM-5.3-Flash ran on
+  the DGX Spark pair (TensorFold, one model at a time; the two 1214 packs on
   upstream TensorFold through Mia's two-Spark 1214 recipe), `--jobs 4`,
   driven from the Mac harness host. Hy4-flash (NVFP4) ran on the same pair under vLLM (TP2
   + expert parallel), `--jobs 4`, from the Mac harness host. The Qwen3.8 27B
@@ -266,8 +267,8 @@ for DS-T2-H11 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 2 uni
 192_pike_regex) and 1 lost (122_gemm_blocked_b), single seed; a 1-unit
 difference, inside the spread of the 1017 pack's four same-setup readings
 (61 to 65). It ran with TensorFold's session (prefix) cache off (Mia's recipe at
-209f390 leaves it off; DS-T2-H11 ran with it on), so it completed fewer
-tokens per agent-second (21.6 against 30.7), 13 units hit the 3,600 s wall
+209f390 leaves it off; DS-T2-H11 ran with it on), so its efficiency is
+lower (24 (21–25) against 32 (30–34) generated tok/s per solved question, median (IQR)), 13 units hit the 3,600 s wall
 (5 of them passed) and 8 of its 9 fails ended there: the row reads this
 serving configuration, and its pass count may be held down by it as well.
 The rerun from scratch on Mia's recipe at 67f7fe4 with the cache on (Max,
@@ -275,7 +276,7 @@ The rerun from scratch on Mia's recipe at 67f7fe4 with the cache on (Max,
 89.6 (SOLVE 90.8, LANG 86.2), no unit lost, 2 units gained
 (122_gemm_blocked_b, 168_linearizability_kv_a) and 2 lost
 (122_gemm_blocked_a, 192_pike_regex) against DS1214-T2-H11, single seed.
-It completed 28.4 tokens per agent-second against 21.6 (30.7 on DS-T2-H11),
+Its efficiency is 30 (29–32) against 24 (21–25) tok/s (32 (30–34) on DS-T2-H11),
 10 units hit the wall (3 passed) against 13, and the arm took 5 h 57 min
 against 6 h 01 min, since the six linearizability units run one after
 another on one fixture. The two rows differ in the recipe version as well
@@ -302,8 +303,8 @@ infrastructure and counts as a fail: the serving went down mid-unit when
 the recipe's memory guard stopped rank 1 at its 2.5 GiB floor, and the
 restarts could not fit the KV pool again before the arm ended. The 7 fails
 are model fails after an audit and a separate skeptic pass, which also
-found no sign that caching changed anything but speed (30.2 completion
-tokens per agent-second, 26.1 agent-hours). Listed, never ranked. All 9 fails of DS1214-T2-H11 are model
+found no sign that caching changed anything but speed (efficiency 30 (28–31)
+tok/s, 26.1 agent-hours). Listed, never ranked. All 9 fails of DS1214-T2-H11 are model
 fails after an audit and a separate skeptic pass (sealed reviews under
 `evals/audit/reviews/`). The same T2 on Mia's 1214 recipe v1.4.2
 (e3eaf5b, patch 0086 kept, `SESSION_MARKS=0`, caching on),
@@ -322,8 +323,8 @@ SOLVE and LANG. v1.4.2 withholds a tool call the output cap cut (patch
 the row is not like-for-like with the 67f7fe4 rows on that path. A recipe
 revision is not a seed replicate, so the three T2 rows are listed and the
 board ranks the one with the higher SCORE, DS1214-T2-H11. 10 units hit the
-3,600 s wall and 2 passed; all 8 fails ended there. 30.1 completion tokens
-per agent-second against 28.4, over 1,140 turns and 22.8M prompt tokens
+3,600 s wall and 2 passed; all 8 fails ended there. Efficiency 30 (29–32) tok/s
+against 30 (29–32), over 1,140 turns and 22.8M prompt tokens
 against 1,155 and 25.0M. All 8 fails are model fails after an
 audit and a separate skeptic pass, which re-checked the 63 passes (0
 overturned); one, 192_pike_regex, failed only on an identifier the task
@@ -358,8 +359,8 @@ against DS1214-T2-H11 (62/71, 209f390, cache off): 4 gained
 183_heston_little_trap) and 1 lost (163_bigint_divmod_a). Single seed on
 each side; the 1017 pack's four same-setup readings span 61 to 65.
 11 units hit the 3,600 s wall and 5 passed (DS1214-T2-H11-CACHE: 10, 3
-passed); all 6 fails ended on the wall. It completed 30.4 completion tokens
-per agent-second (2.16M in 19.7 agent-hours) against 28.4 for
+passed); all 6 fails ended on the wall. Its efficiency is 29 (27–31) tok/s
+(2.16M completion tokens in 19.7 agent-hours) against 30 (29–32) for
 DS1214-T2-H11-CACHE, over 1,042 turns and 21.1M prompt tokens against
 1,155 and 25.0M. All 6 fails are model fails after an audit and a
 separate skeptic pass (sealed reviews `evals/audit/reviews/ds1214d-t2-v141-*`),
@@ -382,8 +383,8 @@ listed and the board ranks the one with the higher SCORE,
 DS1214D-T2-H11-CACHE-V141; the new row also serves as the base of the
 v1.4.2 budget reading below, which a replicate could not. 9 units hit the
 wall and 2 passed (V141: 11 and 5); of the 8 fails, 7 ended on the wall
-and 1 at the turn limit. 29.9 completion tokens per agent-second against
-30.4, over 1,075 turns and 22.0M prompt tokens against 1,042 and 21.1M.
+and 1 at the turn limit. Efficiency 28 (26–30) tok/s against
+29 (27–31), over 1,075 turns and 22.0M prompt tokens against 1,042 and 21.1M.
 All 8 fails are model fails after an audit and a separate skeptic pass,
 which re-checked the 63 passes (0 overturned); the integrity scan flagged
 one pass (190_autograd_mlp) for a pip install and a web search, both
@@ -432,8 +433,8 @@ per-turn token budget (1.8 times the agent time), so it is a budget reading
 of Q4-T2-H11 (`budget_of`), listed and never ranked like the `_w8` and `_x2`
 rows, though its SCORE (78.6) is above Q4-T2-H11's (78.0) at the same raw
 count. The nudge arm is a pure harness switch, as DS-T2-FA-H11 is, and
-competes; at 77.4 it stays below Q4-T2-H11, which remains the model's ranked
-row (#8) and the shipped default. After an audit and a separate
+competes; at 77.4 it stays below Q4-T2-H11, then the model's ranked
+row (#8; since 2026-12-18 Q4-T2-J4-FA-H11, #6) and the shipped default. After an audit and a separate
 skeptic pass (`evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`),
 49 of the 51 fails are model fails and 0 verdicts were overturned; the other
 2 are `122_gemm_blocked_d` in the control and the cap arm, the Linux `dlsym`
@@ -1344,22 +1345,22 @@ token cost are reported as separate columns.
 
 Single RTX 5090 runs, board keyed by `(host, model)`; sub-~1-pt Score gaps are run-to-run noise. Full methodology → [`evals/README.md`](../evals/README.md).
 
-| # | Model | Solve | Lang | **Score** | Spd t/s | Tokens | Pooled tok/s (est.) ± SD | Wall | Pass |
+| # | Model | Solve | Lang | **Score** | Spd t/s | Tokens | Pooled tok/s (est.) | Wall | Pass |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | **Qwen 27B Q5_K_XL** | **99.1%** | 97.5% | **98.7%** | 60 | 14.0M | 473 ± N/A | 8h14m† | 271/291 |
-| 2 | Qwen3.8 27B Q5_K_XL | 98.2% | 96.1% | **97.7%** | 36‡ | 28.3M | 215 ± N/A | 36h33m‡ | 258/291 |
-| 3 | Qwen3.8 27B Uncensored Q5_K_M | 98.2% | 95.9% | **97.6%** | 39‡ | 28.1M | 250 ± N/A | 31h09m‡ | 255/291 |
-| 4 | Qwen 27B MTP Q5_K_XL | 97.3% | **98.3%** | **97.5%** | 164 | 13.3M | 968 ± N/A | 3h49m | 273/291 |
-| 5 | Qwen 35B-A3B MTP MoE Q4_K_M | 98.2% | 95.5% | **97.5%** | **359** | 20.6M | 1,340 ± N/A | 4h16m | 254/291 |
-| 6 | Qwopus 27B v2 MTP Q5_K_M | 96.4% | 96.5% | **96.4%** | 152 | 15.4M | 929 ± N/A | 4h36m | 260/291 |
-| 7 | Qwen 35B-A3B NVFP4 MTP | 96.6% | 95.5% | **96.3%** | 302 | 17.8M | 751 ± N/A | 6h35m | 252/291 |
-| 8 | Qwen 27B NVFP4 MTP | 94.8% | 98.2% | **95.7%** | 128 | 16.1M | 826 ± N/A | 5h24m | 271/291 |
-| 9 | Qwen 35B-A3B MoE Q4_K_M (non-MTP) | 94.8% | 95.7% | **95.0%** | 200 | 19.0M | 861 ± N/A | 6h07m | 251/291 |
+| 1 | **Qwen 27B Q5_K_XL** | **99.1%** | 97.5% | **98.7%** | 60 | 14.0M | 473 | 8h14m† | 271/291 |
+| 2 | Qwen3.8 27B Q5_K_XL | 98.2% | 96.1% | **97.7%** | 36‡ | 28.3M | 215 | 36h33m‡ | 258/291 |
+| 3 | Qwen3.8 27B Uncensored Q5_K_M | 98.2% | 95.9% | **97.6%** | 39‡ | 28.1M | 250 | 31h09m‡ | 255/291 |
+| 4 | Qwen 27B MTP Q5_K_XL | 97.3% | **98.3%** | **97.5%** | 164 | 13.3M | 968 | 3h49m | 273/291 |
+| 5 | Qwen 35B-A3B MTP MoE Q4_K_M | 98.2% | 95.5% | **97.5%** | **359** | 20.6M | 1,340 | 4h16m | 254/291 |
+| 6 | Qwopus 27B v2 MTP Q5_K_M | 96.4% | 96.5% | **96.4%** | 152 | 15.4M | 929 | 4h36m | 260/291 |
+| 7 | Qwen 35B-A3B NVFP4 MTP | 96.6% | 95.5% | **96.3%** | 302 | 17.8M | 751 | 6h35m | 252/291 |
+| 8 | Qwen 27B NVFP4 MTP | 94.8% | 98.2% | **95.7%** | 128 | 16.1M | 826 | 5h24m | 271/291 |
+| 9 | Qwen 35B-A3B MoE Q4_K_M (non-MTP) | 94.8% | 95.7% | **95.0%** | 200 | 19.0M | 861 | 6h07m | 251/291 |
 
 Regenerated from `python3 evals/scoring.py --show` on 2026-10-09; the pooled
 tok/s column added 2026-12-16 from the same `evals/leaderboard.json` entries
-(`tokens_total / elapsed_total_seconds`, the EFF column of `--show`). SD N/A:
-per-unit rows not kept, so there is no per-question variance for v4.
+(`tokens_total / elapsed_total_seconds`, the EFF column of `--show`). The
+per-unit rows are not kept, so there is no per-question spread for v4.
 
 **The rows are not from one harness.** The task set is frozen, but rows 2 and
 3 (2026-09-07/08) ran on a later harness era and engine build than the seven

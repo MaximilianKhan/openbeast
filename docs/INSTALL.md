@@ -794,7 +794,8 @@ is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 19.6 GB), served by Basalt v0.7.3 (`fc721dec`, from 2026-12-15; v0.5.7 `400b411c` before it, kept as the rollback build) through
 `scripts/engines/basalt.sh` (profile `inkling2-mini-sc117`) with
 `AGENT_PROFILE=inkling-best`: the serve args and agent setup of board row
-`INK-T2-SC117` (51/71 scored, SCORE 75.3, single seed; the stock pack's
+`INK-T2-SC117-H11` (51/71 scored, SCORE 76.8, single seed; its first reading
+`INK-T2-SC117`, 51/71, SCORE 75.3, ran the same setup on harness9; the stock pack's
 INK-T2-STOCK 53/71, within noise), on a build of the pin **plus** the PR #632
 patch (`scripts/engines/patches/`, DECISIONS-2026-11-24 §11), which that row
 ran without ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). From

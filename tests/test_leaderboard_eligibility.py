@@ -94,7 +94,7 @@ def test_update_leaderboard_refuses_a_partial_v4_run(tmp_path):
 
 def test_update_leaderboard_refuses_a_partial_v5_run(tmp_path):
     """The partial-run guard is a lookup, not a v4 literal: a v5 row must
-    cover all 111 scored units (probes excluded)."""
+    cover all of its scored units (71 today; probes excluded)."""
     lb = str(tmp_path / "leaderboard.json")
     n = scoring.SUITE_EXPECTED_UNITS["v5"]
     rows = [{"id": f"u{i}", "difficulty": "hard", "passed": True} for i in range(n)]

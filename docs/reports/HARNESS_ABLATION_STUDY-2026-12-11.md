@@ -254,7 +254,7 @@ Same-setup repeats on the board:
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T | 61, 61 | 0 (one unit swapped each way) | seed, across harness 8 to harness 9 |
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T2 | 65, 61, 63, 62 | 4 | harness 9, harness 11, seed, harness 9 again three weeks later |
-| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) T2 | 62, 62 | 0 (2 swapped each way) | harness 11, one recipe version and the session cache apart (caching off, then on); not a seed repeat |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) T2 | 62, 62, 63 | 1 (the first two: 2 swapped each way) | harness 11, one recipe version and the session cache apart (caching off, then on), then recipe v1.4.2 (DS1214-T2-H11-CACHE-V142, 2026-12-17); not a seed repeat |
 | Hy4 T2 | 60, 55, 60 | 5 | harness 9, harness 11, more wall that was hardly used |
 | Qwen4 Mix-33G T2 | 54, 57, 54, 54 (raw) | at least 3 | seed, harness 11, and an unseeded harness 11 repeat at `-ub 64` (Q4-T2-H11-UB64, 5 gained and 5 lost against Q4-T2-H11); the seed row (57) has 6 units lost to `server_error` and counted as fails, so 57 is a lower bound |
 | Qwen4 SC117 Q5 T2 | 55, 55 (raw) | 0 (4 swapped each way) | harness 11 |
@@ -678,7 +678,7 @@ difference is the weights.
 | Inkling 2 Mini | stock; Derisked (abliterated); SC117 (abliterated) | 53, 52; 49, 51; 51, 51 |
 | Qwen4-35B-A3B (raw counts) | Mix-33G; SC117 Q5; stock Q5; SC117 Q8 | 54, 57, 54, 54; 55, 55; 54; 53 |
 | Qwen4-35B-A3B on another engine (raw counts) | SC117 Strata Balanced pack on the Strata engine | 47, 50 (seed repeat) |
-| DeepSeek-V4.1-Flash, harness 11 | 1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); 1214 (Mia EXL3 v3, 2.9 bpw); 1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 61, 63; 62, 62; 65 (recipe v1.4.1, section 10.6) |
+| DeepSeek-V4.1-Flash, harness 11 | 1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); 1214 (Mia EXL3 v3, 2.9 bpw); 1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 61, 63; 62, 62, 63; 65, 63 (recipe v1.4.1 and v1.4.2, section 10) |
 
 The harness 9 Qwen4 rows (Mix-33G, its seed repeat, SC117 Q5, stock Q5 and
 Q8) carry 0, 6, 1, 2 and 2 unrecovered `server_error` units, counted as
@@ -870,7 +870,7 @@ single-arm surprises than any model did.
 | More wall converts for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | supported, at the margin against one base reading | +4 (wall only, equal to the 4-unit margin) and +5 (turns and wall) against a base of 61; the base's seed repeat is 63 and the setup's highest base-budget reading is 65 |
 | More wall converts for DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | not separated (lowered 2026-12-17 from "supported, partial") | two readings that disagree: +5 (partial, session cache off, superseded) and +1 (cache on, recipe 67f7fe4, one unit lost to infrastructure); 5 of 8 and 2 of 7 wall-ended fails passed |
 | The 1214 pack and the 1017 pack differ at T2 | not separated | 62 and 62 against 61 and 63; 63 (cache on) and 67 (partial) against 65 at four times the wall |
-| The DERISKED edit of 1214 changes the count | not separated | 65 against 62 and 62, with the recipe version (v1.4.1, cut calls withheld) changed too; inside the 1017 pack's 61 to 65 |
+| The DERISKED edit of 1214 changes the count | not separated | 65 (v1.4.1) and 63 (v1.4.2) against 62, 62 and 63, with the recipe version (cut calls withheld from v1.4.1 on) changed too; inside the 1017 pack's 61 to 65 |
 | The session cache changes the count | not separated | 62 against 62 with the recipe version changed too; speed 28.4 against 21.6 completion tokens per agent-second |
 | A looser reply cap or no act nudge changes a tier-3 model's count | not separated (Qwen4 Mix-33G only) | 54 (cap 32,768), 55 (cap 16,384, no board row yet) and 54 (nudge off) raw against a same-queue control of 54; fails end on the turn limit in every arm |
 | The gain from a looser budget grows with tier | a tendency, not established | tier means +3.3 (+4.7 with the superseded partial row), +2.0 and +1.75; each lower tier holds one row larger than the top tier's smallest; tiers coincide with platforms (section 7.4) |
@@ -961,8 +961,8 @@ apart, because it ran under its own scaffold.
 |---|---|---|---|---|---|---|
 | reference | Claude Opus 5.5 (Claude Code's tools, no turn or reply cap) | 71 | 71 | 100.0 | API | none failed at T2's wall scale; 3 at half of it |
 | 1 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65, 61, 63, 62 | 62.8 | 88.5 to 94.9 | Spark pair, TensorFold | the wall |
-| 1 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62, 62 | 62.0 | 89.6, 92.3 | Spark pair, TensorFold | the wall |
-| 1 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 65 | 65.0 | 94.9 | Spark pair, TensorFold (recipe v1.4.1) | the wall |
+| 1 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62, 62, 63 | 62.3 | 89.6 to 92.3 | Spark pair, TensorFold | the wall |
+| 1 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 65, 63 | 64.0 | 94.9, 90.3 | Spark pair, TensorFold (recipe v1.4.1, v1.4.2) | the wall |
 | 2 | GLM-5.3-Flash (EXL3, 4 bpw) | 59 | 59.0 | 82.8 | Spark pair, TensorFold | the wall |
 | 2 | Hy4-flash (NVFP4) | 60, 55 | 57.5 | 82.8, 83.4 | Spark pair, vLLM | the turn limit |
 | 3 | Qwen4-35B-A3B, four GGUF builds | 54, 57, 54, 54, 55, 55, 54, 53 | 54.5 | 75.5 to 81.6 | RTX 5090, llama.cpp | the turn limit |
@@ -978,9 +978,10 @@ Three limits on what the rule can carry:
   margin of a single pair, and tiers 2 and 3 overlap reading for reading
   (Hy4's 55 against Qwen4's 57). SCORE orders the tiers the same way, with
   no overlap (88.5 and up; 82.8 to 83.4; 81.6 and down). Only the 1017 pack
-  and Qwen4 Mix-33G have four readings; GLM and the DERISKED pack have one.
-  The DERISKED pack is a weight edit of the 1214 model; pooled with the
-  stock 1214 readings (62, 62, 65) the mean is 63.0, tier 1 either way.
+  and Qwen4 Mix-33G have four readings; GLM has one and the DERISKED pack two.
+  The DERISKED pack is a weight edit of the 1214 model; its readings (65, 63)
+  pooled with the stock 1214 readings (62, 62, 63) give a mean of 63.0, tier 1
+  either way (2026-12-18: the v1.4.2 rows of both packs added).
 - **Tier is platform.** Tiers 1 and 2 are exactly the Spark-pair models,
   tier 3 exactly the 5090 models. A difference between tiers is also a
   difference in serving speed (about 15 to 30 against 140 to 500 tokens a
@@ -1345,7 +1346,7 @@ are listed:
 |---|---|---|---|---|---|---|---|
 | Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | spread: a repeat, prompt micro-batch `-ub 64` | Q4-T2-H11 (54) | 54 | 0 | 5 / 5 | `replicate_of`: listed, not ranked |
 | Q4-T2-C32-H11 | the same | reply cap 8,192 to 32,768 | the control, Q4-T2-H11-UB64 (54) | 54 (52 scored) | 0 | 6 / 6 | `budget_of Q4-T2-H11`: listed, not ranked |
-| `Q4_T2_c16` (no row yet) | the same | reply cap 8,192 to 16,384 | the control (54) | 55 | +1 | not yet counted | no row; expected `budget_of`, as for the 32,768 cap |
+| Q4-T2-C16-H11 | the same | reply cap 8,192 to 16,384 | the control (54) | 55 (54 scored) | +1 | 6 / 5 | `budget_of Q4-T2-H11`: listed, not ranked |
 | Q4-T2-NN-H11 | the same | act nudge off | the control (54) | 54 (52 scored) | 0 | 4 / 4 | an arm: competes, ranks below Q4-T2-H11 on SCORE (77.4 against 78.0) |
 | DS1214-T2-H11-CACHE-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | wall, four times | DS1214-T2-H11-CACHE (62) | 63 | +1 | 3 / 2 | `budget_of`: listed, not ranked; supersedes the partial DS1214-T2-H11-W8 |
 | DS1214D-T2-H11-CACHE-V141 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | weights and serving recipe (v1.4.1) together | DS1214-T2-H11-CACHE (62) | 65 | +3 | 5 / 2 | the model's ranked row (its only row) |
@@ -1586,17 +1587,18 @@ explained by patch 0086. Its tier is 1 (section 7.4.1).
   separated; two claims added (DERISKED, tier-3 cap and nudge), both not
   separated.
 
-## 11. The efficiency metric is being redefined
+## 11. The efficiency metric was redefined (2026-12-17)
 
-The board's efficiency column is changing while this draft is written. At
-this draft it is, per solved question, the prompt plus completion tokens
-divided by the agent's seconds, quoted as mean ± SD. It is being redefined
-as **per-question generated tokens and time to finish, aggregated with a
-robust statistic** in place of the mean. This study quotes no efficiency
+The board's efficiency column changed while this draft was written. Until
+2026-12-17 it was, per solved question, the prompt plus completion tokens
+divided by the agent's seconds, quoted as mean ± SD. Since then (openbeast
+PR #471) it is, per solved question, the **generated (completion) tokens over
+the seconds the question took, reported as the median with its interquartile
+range**, beside the generated tokens and the minutes per solved question. This study quotes no efficiency
 figure from that column; where it gives a speed it is the rows' notes'
 completion tokens per agent-second, or prompt tokens and unit-hours, and
 it says so. The definition that holds is the board's: `evals/README.md`,
-"Efficiency (estimated)", and [the board's
+"Efficiency", and [the board's
 section](../RESULTS.md#efficiency-per-solved-question). Compare an efficiency figure
 only with one computed under the same definition.
 
@@ -1648,7 +1650,8 @@ a minimal loop and against the frontend users drive.
 
 ## Appendix A. Every row on the board
 
-Generated from `evals/v5_board.py`. "Passed" is after exclusions; "Raw" is
+Generated from `evals/v5_board.py` (regenerated 2026-12-18, every board row
+to Q4-T2-J4-FA-H11-S1). "Passed" is after exclusions; "Raw" is
 before. A dash means the run recorded no usable figure.
 
 | Row | Model | Passed | Raw | SCORE | SOLVE | LANG | Prompt tokens | Completion tokens | Mean s/unit | Role |
@@ -1678,8 +1681,8 @@ before. A dash means the run recorded no usable figure.
 | HY4-T2 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.4 | 81.5 | 89.0 | 47,921,687 | 1,605,430 | 1194.8 | arm |
 | HY4-T2-H11 | Hy4-flash (NVFP4) | 55/71 | 55 | 82.8 | 81.5 | 86.7 | 37,819,775 | 1,387,436 | 1006.1 | arm |
 | HY4-T2-W8 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.2 | 81.5 | 88.0 | 44,681,354 | 1,589,255 | 1156.9 | budget reading of HY4-T2-H11 |
-| Q38U-L0 | Qwen3.8 27B Uncensored MTP | 39/71 | 40 | 63.3 | 60.0 | 73.3 | 15,413,787 | 3,452,557 | 398.9 | arm |
 | HY4-T2-X2 | Hy4-flash (NVFP4) | 61/71 | 61 | 87.4 | 87.7 | 86.7 | 96,282,170 | 1,855,854 | 1437.6 | budget reading of HY4-T2-H11 |
+| Q38U-L0 | Qwen3.8 27B Uncensored MTP | 39/71 | 40 | 63.3 | 60.0 | 73.3 | 15,413,787 | 3,452,557 | 398.9 | arm |
 | HY4-C | Hy4-flash (NVFP4) | 55/71 | 55 | 82.2 | 84.6 | 74.8 | 35,144,307 | 1,967,131 | 1485.8 | arm |
 | Q38U-T2 | Qwen3.8 27B Uncensored MTP | 51/71 | 54 | 75.0 | 72.3 | 83.1 | 57,838,480 | 4,697,822 | 574.0 | arm |
 | Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP | 48/71 | 52 | 73.6 | 72.3 | 77.3 | 72,137,746 | 5,037,130 | 607.6 | arm |
@@ -1716,6 +1719,15 @@ before. A dash means the run recorded no usable figure.
 | Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 76.3 | 75.4 | 79.1 | 54,858,971 | 2,667,736 | 202.9 | repeat of Q4-T2-H11 |
 | Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 78.6 | 81.5 | 69.9 | 61,740,842 | 4,630,761 | 358.6 | budget reading of Q4-T2-H11 |
 | Q4-T2-NN-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 77.4 | 75.4 | 83.6 | 61,706,510 | 2,473,315 | 226.8 | arm |
+| Q4-T2-C16-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 79.7 | 81.5 | 74.2 | 53,574,613 | 3,083,265 | 222.2 | budget reading of Q4-T2-H11 |
+| DS1214D-T2-H11-CACHE-V142-W8 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 67/71 | 67 | 97.8 | 100.0 | 91.1 | 40,972,915 | 3,115,916 | 1392.8 | budget reading of DS1214D-T2-H11-CACHE-V142 |
+| DS1214D-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 21,952,780 | 2,147,700 | 1011.4 | arm |
+| Q4-T2-LOOSE-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 81.7 | 81.5 | 82.2 | 128,239,601 | 6,238,315 | 502.1 | budget reading of Q4-T2-H11 |
+| Q4-T2-J4-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 52 | 78.3 | 81.5 | 68.4 | 59,567,378 | 2,540,191 | 381.4 | repeat of Q4-T2-H11 |
+| Q4-T2-J4-T10-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 51/71 | 52 | 78.5 | 78.5 | 78.5 | 53,831,143 | 2,298,379 | 339.4 | repeat of Q4-T2-H11 |
+| DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 22,804,091 | 2,351,297 | 1100.8 | arm |
+| Q4-T2-J4-FA-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 56 | 80.2 | 81.5 | 76.0 | 57,183,996 | 2,329,055 | 406.5 | arm |
+| Q4-T2-J4-FA-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 78.1 | 78.5 | 76.9 | 47,394,783 | 2,833,207 | 500.3 | repeat of Q4-T2-J4-FA-H11 |
 
 ## Appendix B. Sources
 

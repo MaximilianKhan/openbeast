@@ -892,7 +892,7 @@ behavior and measured speed, not for a leaderboard position: its non-MTP
 twin (same weight file) scores 97.6 % (#3 on v4); the MTP row itself is
 unbenchmarked. It runs 140 tok/s at the full native 262K
 context and leaves 4.76 GB of VRAM free, the roomiest default we have shipped.
-On the current **v4 capability board** (`SCORE = 0.75·problem-solving +
+On the frozen **v4 capability board** (v5 is the current suite; `SCORE = 0.75·problem-solving +
 0.25·language-breadth`) the dense Qwen3.6-27B Q5_K_XL leads at **98.7 %**, and
 the 35B-A3B MoEs are faster per token — each is one `./start.sh <serve-script>`
 away. Full board: `docs/RESULTS.md`.

@@ -18,7 +18,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [ ] **Session caching was off** for DS1214-T2-H11 (and the running
   T2_w8): Mia's recipe at 209f390 leaves `TF_DSV41_SESSION_SLOTS` unset
   (container log: "sessions: off"; Mia's later commit 1c2f611 changes
-  it). 21.6 against 30.7 completion tokens per agent-second for DS-T2-H11
+  it). Efficiency 24 (21–25) against 32 (30–34) generated tok/s per solved question for DS-T2-H11
   on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), which ran
   with it on. Max decided (2026-12-15, 21:50 PST) to rerun the 1214 arms
   from scratch on Mia's recipe at 67f7fe4 with caching on (queue k):
@@ -26,8 +26,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   stay the caching-off readings.
   - [x] T2 rerun (00:58:05 to 06:55:12 PST, 2026-12-16): added as
     **DS1214-T2-H11-CACHE**, 62/71, SCORE 89.6, 2 gained and 2 lost
-    against DS1214-T2-H11; 28.4 against 21.6 completion tokens per
-    agent-second. Integrity scan 0 contaminated, 9 of 9 fails TRUE_FAIL
+    against DS1214-T2-H11; efficiency 30 (29–32) against 24 (21–25)
+    tok/s. Integrity scan 0 contaminated, 9 of 9 fails TRUE_FAIL
     with a skeptic pass, overflow audit 0 rows, no sign that caching
     changed anything but speed (`evals/audit/reviews/ds1214-t2-cacheon-*`).
   - [x] T2_w8 rerun (06:55:18 to 15:06:22 PST, 2026-12-16): added as
@@ -56,8 +56,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   abliterated), T2_w8 on Mia's 1214 recipe v1.4.2** (e3eaf5b, image
   `...-61b951c4bf15`, caching on; 2026-12-17 00:42:38 to 09:44:09 PST):
   added as **DS1214D-T2-H11-CACHE-V142-W8**, 67/71, SCORE 97.8,
-  `budget_of` DS1214D-T2-H11-CACHE-V141 (listed, never ranked; no rank
-  moves). 3 gained and 1 lost against that base, which ran v1.4.1, so the
+  `budget_of` DS1214D-T2-H11-CACHE-V141 at entry, repointed to
+  DS1214D-T2-H11-CACHE-V142 on 2026-12-17 (4 gained, 0 lost against it;
+  listed, never ranked; no rank moves). 3 gained and 1 lost against V141, which ran v1.4.1, so the
   difference mixes the wall and the recipe revision. The 4 fails are
   168_linearizability_kv_c to _f. Integrity scan 0 flagged, no network
   command in any transcript (the Mac harness host's sandbox denies
@@ -467,13 +468,14 @@ Where the v5 work stands. Every arm is single seed. The working log is
 
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** is the pair's default since 2026-11-18. It
 went from arm T at 61/71 (SCORE 88.5, #225) to **T2 at 65/71, SCORE 94.9**,
-the board's #1 (#231). T2 is its default agent setup:
+the board's #1 (#231) until 2026-12-11 (since then DS-T2-FA-H11, 64/71,
+SCORE 95.4). T2 is its default agent setup:
 `AGENT_PROFILE=deepseek-best` (#232; `SPARK_HYDRA.md` E2b). As of
 2026-11-21, on the board: T_s1 61 (noise about ±1), T3 65 (4096 cap, lower
 SCORE), and the harness10 arms U 59, UP 62 (planning lines +3), UPA 59 (the
 pack −3), U_8k 63 (the forced act no better than the nudge), UP_8k 65
 (SCORE 91.4: a tie with T2 on passes) and UPA_8k 62 (the pack −3 again).
-T2 stays the best. The series is complete
+T2 stays the shipped setup. The series is complete
 ([final report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)).
 
 **GLM-5.3-Flash**, the staged alternative:
@@ -482,7 +484,8 @@ integrity scan of #195 withheld 122_gemm_blocked_b, _d and _e) → **E 50/71,
 SCORE 74.7** (integrity scan clean; its 122_gemm_blocked_c is a validator
 false FAIL, footnoted, not adjusted). C (thinking on) is the configuration retained for GLM rollback (the serving lines, E2a). Arms D and F were **not run**:
 Max paused the benchmark chain after E. **The GLM UP control (2026-11-23):
-UP 56/71, SCORE 81.9, GLM's best row (GLM-UP), #3**; +2 over C on the 68
+UP 56/71, SCORE 81.9, GLM's best row (GLM-UP), #3** (GLM's best row since
+2026-12-07 is GLM-T2-H11, 59/71, SCORE 82.8, #5 today); +2 over C on the 68
 units both measured cleanly, across eras, bundled, single seed; 6 behind
 the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the same harness
 ([report](reports/V5_GLM_UP-2026-11-23.md)). Claude Opus 5.5 reference ceiling:
@@ -859,7 +862,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
      calls and conformance, then run the same arm for a comparable row.
   4. Decide with Max whether a control-vector model counts as "uncensored" for the uncensored-preferred policy.
 
-**Open — Inkling 2 Mini on the 5090 (2026-11-23; the 5090 default since 2026-11-24, the rig switch pending, below):**
+**Open — Inkling 2 Mini on the 5090 (2026-11-23; the 5090 default since 2026-11-24, the rig switch pending, below; the stock pack was the default 2026-11-24 to 2026-11-25, SC117's pack 2026-11-25 to 2026-12-14, now the rollback):**
 
 - [x] **DONE 2026-11-24 01:29 PST: the Inkling 2 Mini v5 run, arm `I_T2`,
   board row `INK-T2`: 49/71 scored, SCORE 76.5, #4 by SCORE (one above
@@ -1644,8 +1647,10 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   HY4-C, 55/71, SCORE 82.2, on the same tree, server and pair: T2's setup
   +5 over GLM's best (7 gained, 2 lost), helped, single seed, bundled;
   integrity scan clean (report §5).
-- [ ] **Optional: GLM at the 8,192 cap.** UP_8k (or T2) with `--model-name
-  GLM-5.3-Flash`, on the harness10 tree, read against GLM-UP. GLM has never
+- [x] **Optional: GLM at the 8,192 cap.** Done as T2 on harness11
+  (GLM-T2-H11, 2026-12-07, 59/71, plus GLM-T2-W8 57/71 and GLM-T2-X2 57/71
+  scored). The original item: UP_8k (or T2) with `--model-name
+  GLM-5.3-Flash`, on the harness10 tree, read against GLM-UP. GLM had never
   run below 16,384, and all 16 of GLM-UP's wall-hit units had 2-4 capped
   16K thinking turns, 13 of them at 10 turns or fewer (on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the cap
   alone gave +3 to +4). It needs the pair on GLM for about 8.5 h. Not
@@ -1793,8 +1798,8 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   mount namespace).
   Moved here from the Qwen3.8 v5 rows item: the Linux network deny
   (HARNESS_NOTES next-era (d)) before more rig rows; the agent's shell has
-  no network deny on Linux, which cost Q38U-L0 and Q38U-T2 three excluded
-  units each. **And the Linux read-deny** (the same item): in INK-UP8K
+  no network deny on Linux, which cost Q38U-L0 three excluded units and
+  Q38U-T2 five (three before the 2026-11-25 rescan). **And the Linux read-deny** (the same item): in INK-UP8K
   (2026-11-24) a `find /` from the agent's shell listed a unit's sealed
   reference file names, because the container mounts the eval tree and the
   Linux shell has no read-deny; the reads were refused by the command-text
@@ -2062,7 +2067,8 @@ best row; 6 behind DS-UP on the same harness, single seed;
 and the ablation HY4-C 55/71 ([report](reports/V5_HY4_FLASH-2026-11-22.md)).
 Qwen3.8 27B Uncensored MTP on the RTX 5090 has its L0 baseline, board row
 Q38U-L0 at 39/71 scored (profile complete; L1/L2 diagnostics, not board rows),
-and arm Q_T2 (T2 at one stream), board row Q38U-T2 at 52/71 scored, its best
+and arm Q_T2 (T2 at one stream), board row Q38U-T2 at 52/71 scored then (51/71 since the 2026-11-25
+rescan), its best
 ([report](reports/V5_QWEN38_RTX5090-2026-11-22.md)). Inkling 2 Mini Derisked
 on Basalt, the same arm on the same rig, board row INK-T2 at 49/71 scored
 (SCORE 76.5, above Q38U-T2 on SCORE, 6 behind it paired; Qwen3.8 stayed the

@@ -454,10 +454,10 @@ sends thinking off. A client that needs a short reply should send a small
 `reasoning_budget_tokens` instead (honoured, `service.py:226-247`)
 ([report §10.9.3](reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md#1093-the-forced-act-turns-did-not-run-with-thinking-off)).
 
-**The rig switch (2026-11-25).** The rig serves this profile since
+**The rig switch (2026-11-25).** The rig served this profile from
 2026-11-25 ~09:50 PST (`engine.sh use default` as it worked then,
-`AGENT_PROFILE=inkling-best`), and still does on 2026-12-14: the switch to
-the Qwen4 default is pending ([TODO.md](TODO.md));
+`AGENT_PROFILE=inkling-best`), until 2026-12-14 21:10 PST, when the switch to
+the Qwen4 default was applied (llama.cpp, `-ub 128`, PR #434);
 every check of the switch passed: the sandbox probe (`no DNS, no TCP out,
 no raw DNS answer`, after `sudo ufw insert 1 deny in on ob-basalt0`), the
 container limits above, conformance PASS at c=1, the gate over Tailscale,
@@ -482,8 +482,8 @@ inherit the caller's environment, and `use-model.sh` restarts nothing: not
 affected.
 
 **History.** I_T2 (2026-11-24) did not justify switching (49/71 against
-Qwen3.8's 52/71); the ablations brought the stock pack to 53/71, level with
-Qwen3.8 paired (−2 over 65 clean units), and kept the server logs (DSpark
+Qwen3.8's 52/71 then, 51/71 scored since the 2026-11-25 rescan); the ablations brought the stock pack to 53/71, level with
+Qwen3.8 paired (−2 over 65 clean units then, −2 over 63 since the rescan), and kept the server logs (DSpark
 accepted 88.7% of drafted tokens on the stock arm; decode 444 tok/s over
 all replies). The wrap-up kept Qwen3.8 pending an improved arm
 (DECISIONS-2026-11-24 §6); Max made the stock Inkling the default the same

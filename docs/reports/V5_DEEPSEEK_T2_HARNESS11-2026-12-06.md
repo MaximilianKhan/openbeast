@@ -202,7 +202,7 @@ DS-T2-H11 (`budget_of`): scored, never ranked.
 - **Cost.** 1.6 times the prompt tokens (46.4M against 28.4M) and 35.2 unit-hours of agent time
   against 23.9, for 4 more units. The larger budget paid 3.9 times the tokens for 5. The arm took
   10 h 23 min at four streams.
-- **SCORE.** 96.7, against 94.9 for the ranked row DS-T2 (harness 9, the shared budget) at the same
+- **SCORE.** 96.7, against 94.9 for DS-T2 (harness 9, the shared budget; the ranked row on this run's date, DS-T2-FA-H11, 95.4, since 2026-12-11) at the same
   65 raw passes, because the passes fall on different units. A budget reading is never the ranked
   row, so the ranking does not change.
 - **Audit.** 0 `tool_call_parse_error` events; 16 tool calls cut by the cap arrived as text in the
