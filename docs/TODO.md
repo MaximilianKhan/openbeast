@@ -185,11 +185,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   competes and stays below Q4-T2-J4-FA-H11. Two numpy installs from the
   agent's shell excluded (122_gemm_blocked_b a pass, _a a fail). Audit and
   skeptic pass: `evals/audit/reviews/q4-wave2-al-failure-audit-2026-12-18.md`.
+- [x] **Qwen4 wave 2, `Q4J_rex`** (llama-server `--reasoning-effort xhigh`;
+  2026-12-18 12:57 to 15:45 UTC): added as **Q4-T2-J4-REX-H11**, 54/71 raw,
+  53 scored, SCORE 76.4; 6 gained and 4 lost against the control, below the
+  bar, no `_s1`. A serving change: `replicate_of: Q4-T2-H11`, listed. 217
+  replies at the cap (196 empty) against 147. Two units excluded for
+  off-host access from the agent's shell (124_rkf45 a pass, 183 a fail).
+  Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-rex-failure-audit-2026-12-18.md`.
 - [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
-  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_rex`
-  running since 2026-12-18 04:57 PST; then `Q4J_noth`,
-  `Q4_T2_j4_s1`, `Q4J_combo` (which keeps `Q4J_rb` and `Q4J_al`: neither
-  reads clearly below the control).
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_noth`
+  running since 2026-12-18 07:45 PST; then `Q4_T2_j4_s1`, `Q4J_combo`
+  (which keeps `Q4J_rb` and `Q4J_al`: neither reads clearly below the
+  control; `Q4J_rex` is not a component).
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and
