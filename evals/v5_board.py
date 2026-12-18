@@ -66,7 +66,8 @@ run it replicates is the one that ranks (the first, pre-planned draw).
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
 `_x2` arms, docs/MODEL_CAMPAIGN.md section 7b; or a larger per-turn token
-cap: the `_c32` arms, a controller decision of 2026-12-17) names that run with
+cap: the `_c32` and `_c16` arms, a controller decision of 2026-12-17; or a
+bundle that includes any of these: the `_loose` arms) names that run with
 "budget_of". It is listed and scored with every run, and never chosen as the
 best row: the board ranks every model at one budget, and a row measured with
 four times the wall is read against its own base, not against another

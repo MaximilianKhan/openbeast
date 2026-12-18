@@ -93,8 +93,15 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   as **Q4-T2-C16-H11**, 55/71 raw, 54 scored (124_rkf45 excluded: the shell
   fetched a public page), `budget_of: Q4-T2-H11`, listed. Audit and skeptic
   pass: `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`.
-- [ ] **Qwen4 looser-harness arms, the rest:** `Q4_loose` (running on the rig
-  on 2026-12-17); then the
+- [x] **Qwen4 `Q4_loose`** (the rig, 2026-12-17 12:53 to 22:50 UTC): added as
+  **Q4-T2-LOOSE-H11**, 57/71 raw, 57 scored (163_bigint_divmod_a, a fail,
+  excluded: a shell listing of sealed paths), `budget_of: Q4-T2-H11`, listed;
+  +3 inside the spread of a repeat. No off-host access. Audit and skeptic
+  pass: `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`.
+- [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
+  in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
+  the step count or the per-step error (audit above).
+- [ ] **Looser-harness arms, the rest:** the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
   `T2_loose`).
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64

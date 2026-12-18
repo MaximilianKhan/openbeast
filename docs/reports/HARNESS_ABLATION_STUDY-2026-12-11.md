@@ -1233,8 +1233,8 @@ board; section 10 reads them by axis.
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2`, the control: Q4-T2-H11-UB64 | none (`-ub 64`) | Q4-T2-H11 (54 raw) | 54 raw, 54 scored; 5 gained, 5 lost: the spread of a repeat |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c32`: Q4-T2-C32-H11 | reply cap 8,192 to 32,768 | the control (54 raw) | 54 raw, 52 scored; 6 gained, 6 lost. Replies at the cap 176 to 31; 15 of 17 fails still end on the turn limit; 1.8 times the agent time |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_nn`: Q4-T2-NN-H11 | act nudge off | the control (54 raw) | 54 raw, 52 scored; 4 gained, 4 lost; 14 of 17 fails end on the turn limit |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c16` | reply cap 8,192 to 16,384 (the dose) | the control (54 raw) | 55 raw, finished on the rig 2026-12-17; no board row, unit list or audit yet; a larger per-turn budget, so expected to be listed as `budget_of`, like Q4-T2-C32-H11 |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_loose` | cap 32,768, nudge off, twice the turns and wall | Q4-T2-X2 (54 raw); the control | running on the 5090 |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c16`: Q4-T2-C16-H11 | reply cap 8,192 to 16,384 (the dose) | the control (54 raw) | 55 raw, 54 scored; 6 gained, 5 lost; 13 of 16 fails end on the turn limit; `budget_of`, listed |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_loose`: Q4-T2-LOOSE-H11 | cap 32,768, nudge off, twice the turns and wall | Q4-T2-X2 (54 raw); the control | 57 raw, 57 scored; against Q4-T2-X2 8 gained, 5 lost; 9 of 14 fails end on the 120-turn limit; 2.1 times Q4-T2-X2's completion tokens; `budget_of`, listed |
 
 **The Qwen4 reading (2026-12-17).** Loosening the reply cap or the act
 nudge made no difference to Qwen4's count: 54, 54 and 54 raw, the same as
@@ -1245,7 +1245,11 @@ hypothesis of section 7.4: a tier-3 model was not constrained by T2's cap
 or nudge in a way this suite can measure, and loosening them cost it
 nothing in count. The 32,768 cap cost 1.8 times the agent time. One run
 per arm. The details and unit lists are in HARNESS_LOOSENESS-2026-12-16
-section 7.
+section 7. The bundle (`Q4_loose`, all three levers at twice the turns
+and wall) read 57 raw: +3 against Q4-T2-H11 and Q4-T2-X2, the same
+distance as the seed repeat Q4-T2-S1 from Q4-T2, so no effect is read;
+its fails still end on turns (9 of 14), at 2.1 times Q4-T2-X2's completion
+tokens (HARNESS_LOOSENESS-2026-12-16 section 9).
 
 ## 8. Threats to validity
 
@@ -1446,12 +1450,21 @@ repeat) still has one reading.
 
 ### 10.5 Loose bundles (cap, nudge, turns and wall together)
 
-**Nothing measured yet.** `Q4_loose` (cap 32,768, nudge off, twice the
-turns and wall; read against Q4-T2-X2, 54 raw) is running on the 5090.
-`T2_loose` (the same on the 1214 pack at eight times the wall) is the
-last of the Spark queue. Prediction from the one-lever arms, not a result:
-Qwen4's single levers and its doubled budget each read 54 or 55, so a
-bundle of them has no measured lever to sum.
+**Tier 3, Qwen4 (2026-12-17): `Q4_loose`, Q4-T2-LOOSE-H11, 57 raw, 57
+scored** (cap 32,768, nudge off, twice the turns and wall; read against
+Q4-T2-X2, 54 raw). Against Q4-T2-X2: 8 gained, 5 lost; against Q4-T2-H11:
+8 gained, 5 lost. The prediction from the one-lever arms (each 54 or 55,
+no measured lever to sum) is not contradicted: +3 is the swing of one
+repeat on this model (Q4-T2 54, its seed repeat Q4-T2-S1 57), so no effect
+is read. 9 of 14 fails end on the 120-turn limit, 4 on their own, 1 on the
+wall; 2 units met the 262,144-token window at turn 119 and were compacted,
+with no verdict change. Cost: 6.24M completion tokens and 9.9 agent-hours,
+against 2.97M and 6.2 for Q4-T2-X2. Efficiency 224 tok/s median per solved
+question (IQR 166 to 250). Listed as `budget_of: Q4-T2-H11`, never ranked.
+Audit: `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`.
+
+**Tier 1: `T2_loose`** (the same on the 1214 pack at eight times the wall)
+is the last of the Spark queue.
 
 ### 10.6 Serving recipe and engine version
 
@@ -1571,8 +1584,8 @@ DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
 
 | # | Arm | Read against | What it settles |
 |---|---|---|---|
-| 1 | `Q4_loose` (running) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3 |
-| 2 | Board row for `Q4_T2_c16` (55 raw) | the control | the cap dose, with its unit list and audit |
+| done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
+| done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
 | 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | `Q4_T2_j4`; a candidate needs control + 4, then a repeat at control + 3 | which harness lever, if any, moves a tier-3 model past its spread |
 | 4 | `Q4_T2_bo3` (best-of-3 with self-test selection) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
 | 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |

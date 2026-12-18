@@ -375,7 +375,10 @@ earlier build: `scripts/engine.sh rollback basalt`.
   raw, 52 scored, SCORE 77.4 (competes, below `Q4-T2-H11`). Neither lever moved the count; the fails end on the turn
   limit ([HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md) §7).
   The cap at 16,384 `Q4-T2-C16-H11` (2026-12-17): 55 raw, 54 scored, SCORE
-  79.7 (a budget reading of `Q4-T2-H11`, listed, never ranked; §8).
+  79.7 (a budget reading of `Q4-T2-H11`, listed, never ranked; §8). The
+  bundle `Q4-T2-LOOSE-H11` (2026-12-17: twice the turns and wall, the
+  32,768 cap, no act nudge): 57 raw, 57 scored, SCORE 81.7, +3 inside the
+  spread of a repeat (a budget reading of `Q4-T2-H11`, listed, never ranked; §9).
   The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
