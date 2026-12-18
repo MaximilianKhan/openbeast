@@ -269,7 +269,8 @@ the pool compaction at it40).
    were correct (edits at it59, never run).
 4. 122_d's `dlsym` stop, unchanged. The graded file is a last-turn reconstruction the agent checked only
    on the sample; the skeptic's rebuild passes 6 of 6 validator-style cases (below), so unlike AL's 122_d it
-   reads as a likely pass. The Linux replay under the next-era dlsym rule is still owed.
+   reads as a likely pass. Replayed on Linux afterwards under the next-era dlsym rule: PASS, 6 hidden
+   cases, 3 of 3 (section "Linux replay" below).
 5. Shared-pool overflow at `--jobs 4` / 262,144 tokens: second occurrence in wave 2 (FA, REX); with xhigh
    two sessions near 90K plus two more were enough. A sizing fact, not a unit fail.
 6. 168_a fails on a pending CAS that the task text spells out ("c ? CAS k x y", no result token); not a
@@ -309,7 +310,7 @@ fetched content.
 - **Fails.** 0 overturned on the board. 122_gemm_blocked_d: the dlsym stop (Rust std imports dlsym when it
   spawns a thread; the it60 file uses `std::thread::scope`); a rebuild of the final source passes the 5
   seeded small cases and N = 2048 (1.47 s of CPU, 18 rows checked to 1e-9): VALIDATOR_BUG, a likely pass,
-  verdict not measured; the Linux replay with the patched validator is owed. 183: heston.py was never
+  verdict not measured; the Linux replay with the patched validator, run afterwards, gives PASS (below). 183: heston.py was never
   written (only proto.py, proto2.py, t1.py and dbg / Monte-Carlo scripts; a 120 s timeout at it24 and a
   900 s bash timeout at it31); turn 60 at 2,919 s, under the 3,600 s wall, so not infra. The three CPU-budget
   168 fails, rebuilt on the regenerated hidden input (SHA matches): _b 49.7 s of CPU to finish and 6 of 40
@@ -327,3 +328,36 @@ fetched content.
   wall notices (183), 4 overflow compactions from the one pool event. The skeptic counted 4 task_done
   calls on the last turn among the fails (122_c, 163_a, 173, 195); the auditor's 6 also counts 168_b and
   168_c, whose it60 task_done carries their summaries; no verdict depends on it.
+
+## Linux replay of 122_gemm_blocked_d (2026-12-18)
+
+The replay the audit left owed, by MODEL_CAMPAIGN "Eval host in a container", step 1 (the procedure of the
+calibration report section 5, as done for Q38U-T2 and the INK rows).
+
+- **Tree.** The arm's own commit, `2f5b8b2d7ac9933f8de5dff5dfc0661a3dba1305` (`runtime.openbeast_commit` in
+  the run file, clean; a local commit in the arm's checkout on the rig), taken with `git archive` into a
+  private replay directory on the rig; the arm's checkout was only read. The eval-host image tag that tree
+  computes is the one the arm ran (`openbeast-eval-host:14215339aabb`; rustc 1.100.0).
+- **Source.** The transcript (`agent-20261218-140202-e2de4e0d.jsonl`, 226 lines) writes the final
+  `gemm.rs` whole in its last tool call, line 224 (it60, `cat > gemm.rs <<'RSEOF'`, quoted, no expansion),
+  whose own build and diff against the sample printed `SAMPLE EXACT`; nothing after it touches the file.
+  Re-running that heredoc gives 3,363 characters, sha256
+  `e146a0b9a8a3554e9ef34c9c09833d83e7148c49aea0b9417be529e56941049d` (`std::thread::scope`).
+- **Validator.** `replay.py` copied from the INK-T2-SC117 replay, the code from `import json` down
+  byte-identical (`REPLAY_H9` pointed at the archived tree): the tree's own lifecycle (`fixture_lock`,
+  cleanup, setup, `run_pre_validate`, `run_validation` at timeout scale 2.0, cleanup), with only the unit's
+  validation script replaced in memory by the copy whose `guard_binary` applies the next-era proposal. The
+  patched copy it wrote is byte-identical to the earlier replays' (`validate_d_proposed.py`, sha256
+  `db11379935ae7177...`). No task file and no era-hashed file edited.
+- **Isolation.** Each step in its own throwaway container from that image: `--network none`, cpuset
+  24-31, cpu-shares 128, 8 GB, a private `/tmp` and lock dir, not labelled `openbeast.eval-host`; the
+  live arm's container, server, GPU and fixture roots untouched. 2026-12-18 19:23:09 to 19:23:27 UTC.
+- **Control, the unpatched validator:** `VERDICT rex [original rule]: FAIL`, `the binary imports dlsym`, as
+  the run recorded.
+- **Proposed rule:** `REPLAY-RULE: allowed dlsym (Rust ELF; no other loader or BLAS import)`, then `OK: 6
+  hidden cases`, **PASS in 3 of 3 runs**.
+
+So the `validator_notes` entry (run `Q4-T2-J4-REX-H11`) now reads, as the INK rows': "a stop at the binary
+check on std's dlsym (Linux host): verdict not measured; replayed under the proposed next-era rule
+(docs/HARNESS_NOTES.md): verdict PASS, 6 hidden cases". The score is not adjusted: the proposed rule is not
+the suite's rule until the next era. Under it the row would be 55/71 raw, 54 scored.
