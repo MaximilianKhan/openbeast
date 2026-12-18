@@ -928,6 +928,40 @@ Then decide what to adopt:
 Write the results into HARNESS_NOTES (the components' G-entries move to
 ADOPTED or REJECTED) and [RESULTS.md](RESULTS.md).
 
+### The improvement bar of a wave: unit flips against every control draw
+
+Max, 2026-12-18: when a wave of arms is read against one control (the Qwen4
+wave 2, [QWEN4_WAVE2](reports/QWEN4_WAVE2-2026-12-16.md) §3 and §6.11), the
+bar is measured in **unit flips**, not in pass counts. The pass-count bar
+("control + 4, its repeat control + 3") failed on its own data: the wave-2
+control's seed draw flipped 16 units (9 gained, 7 lost) with nothing
+changed, and most of what the arms gained were units that seed draw gained
+too.
+
+The rule, with the control drawn at least twice (C1, C2, ...):
+
+1. A unit counts only where **every control draw agrees**: P = passed by all
+   of them, F = failed by all of them. A unit the draws split on is a coin
+   flip and counts for nothing.
+2. For an arm: G = its passes in F, L = its fails in P, N = G − L.
+3. **Gain** when the one-sided exact sign test gives P(X ≥ G) ≤ 0.05 for
+   X ~ Binomial(G + L, ½); **measured loss** when P(X ≥ L) ≤ 0.05; otherwise
+   **not separated from noise**. A seed repeat of a gain **confirms** it at
+   P(X ≥ G) ≤ 0.10 on its own.
+4. Units withheld from a run (exclusions.json) or lost to infrastructure
+   leave that comparison.
+
+Why: under no effect, a further control draw disagrees with two agreeing
+draws on a unit with probability q(1 − q), half the chance two draws split
+on it, so a null arm's G + L is about half the control-vs-control churn
+(8 for wave 2) and splits evenly. At 8 discordant units the test asks for
+about 7 to 1; at 5, for 5 to 0. It is McNemar's exact test (the one
+`evals/ablation.py` uses) restricted to the units the control is stable on.
+`python3 evals/wave_bar.py` prints the table for the Qwen4 wave-2 preset;
+`--controls ID ID --arms ID ...` for any wave, `--file LABEL=results.json`
+for an arm not yet on the board. A launcher may still trigger its repeat on
+a pass count; the reading is the flip rule's.
+
 ## 7. The rules that keep rows comparable
 
 - **Era.** The cache key's era is the hash of `system-prompt.md`,
