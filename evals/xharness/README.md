@@ -1,0 +1,78 @@
+# evals/xharness: foreign-harness reference rows
+
+Runs a v5 unit under an **outside** agent harness (mini-swe-agent in tool and
+text mode, OpenCode, omp) at one of our arm's budgets, and grades it with
+`run_eval`'s own setup, validation and cleanup. Spike status: plumbing proven
+offline against `tests/fakes/scripted_engine.py`; no real-hardware row yet.
+
+**Rows are listed, never ranked.** Every results header carries
+`harness.reference_row: true` and `never_ranked: true`, `--model-name` must
+contain `xh` or `REF`, and `--out` should sit outside `evals/results`.
+
+Nothing here is era code. It imports `run_eval`, `suite_manifest` and
+`agents/tools.py` read-only.
+
+## Pieces
+
+| File | Role |
+|---|---|
+| `relay.py` | Loopback OpenAI-compatible relay: forces the arm's `max_tokens` cap, `enable_thinking`, seed and model; counts replies as turns and refuses turn `max_iter+1` (HTTP 400); refuses past the wall; holds the real key; logs every turn (`relay.jsonl`, `stats.json`, `relay.log` in the runner's stdout protocol) |
+| `drive.py` | Per unit: cleanup, setup, relay, the harness under the seal with an allowlisted env and private HOME, wall kill, leftover sweep, validation, results JSON + `ledger.jsonl` |
+| `seal.py` | The runner's sandbox-exec profile (`tools._eval_read_deny_prefix`) around the whole harness, plus install-dir write denies. Network: loopback only |
+| `canary.py` | Loopback proxy recorder: the harness's proxy vars point at it, so an outbound attempt is recorded (`xharness.canary_hits`) and refused |
+| `adapters/` | One launch spec per harness (`mini_tool`, `mini_text`, `opencode`, `omp`) |
+| `pins.json`, `mini-requirements.lock` | Pinned versions and binary hashes |
+| `arms.json` | The planned reference arms (`--arm XH_...`) |
+
+## Install
+
+By hand, into a harness root outside the repo (no install script yet):
+
+```
+<root>/mini-swe-agent-2.4.6/venv/    uv venv -p 3.12 venv && uv pip install -p venv -r evals/xharness/mini-requirements.lock
+<root>/opencode-2.3.2/bin/opencode   the deployed binary; its sha256 must match pins.json
+<root>/omp-19.7.1/bin/omp            the signed release binary; its sha256 must match pins.json
+```
+
+Offline: add `--find-links <wheel dir> --offline` to the uv install.
+
+On a Linux rig the arms run inside the eval-host image
+(`scripts/eval-host-container.sh`), so the mini venv must be built there,
+from the image's own cpython (a venv records its base's path):
+`docker run --rm --network host -v <root>:<root> -w <root> <image> bash -c
+'$(readlink -f /opt/openbeast-eval/venv/bin/python) -m venv
+mini-swe-agent-2.4.6/venv && mini-swe-agent-2.4.6/venv/bin/python -m pip
+install -r <lock>'`. The Linux binaries are `opencode-linux-x64.tar.gz` of the
+v2.3.2 release (check the tarball against the release digest, then the binary
+against `pins.json`) and `omp-linux-x64` from the 19.7.1 build, whose sha256
+the signed manifest lists. Mount `<root>` read-only into the run's container:
+on Linux there is no seal to deny the harness writes to its own install.
+
+## Run offline (scripted engine)
+
+```
+uv run --no-project --with pytest python3 -m pytest tests/test_xharness.py -q
+OPENBEAST_XH_ROOT=<root> uv run --no-project --with pytest python3 -m pytest tests/test_xharness.py -q
+```
+
+The second form also drives each installed harness end to end on
+`01_create_file`, with fixtures relocated (`--relocate-root`) so nothing
+touches a live run's `/tmp/eval_*`.
+
+## Run for real (later, after the live queues)
+
+```
+python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1 \
+  --harness-root <root> --model-name "Qwen4 Mix-33G xh-mini-tool" --out <dir outside evals/results>
+```
+
+## Known gaps
+
+- **omp phones home at startup.** omp 19.7.1 makes 8 outbound attempts with
+  every switch off (the npm registry, the `catalog.stencil.so` model catalog,
+  six providers' discovery hosts). The seal and the canary refuse all of them
+  and the run continues; each is recorded per unit. Use omp only as an
+  air-gapped reference row.
+- The canary cannot see a client that ignores proxy variables (the seal still
+  blocks it) or DNS lookups (macOS resolves outside the seal).
+- No seal on Linux: the same residual gap as the runner's (`evals/README.md`).

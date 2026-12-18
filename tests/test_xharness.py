@@ -1,0 +1,256 @@
+"""evals/xharness: the foreign-harness relay, driver and adapters, offline.
+
+Unit tests need nothing outside the repo. The end-to-end tests drive a real
+outside harness against tests/fakes/scripted_engine.py and run only when
+OPENBEAST_XH_ROOT names a harness root with that harness installed (the
+layout in evals/xharness/adapters/__init__.py); otherwise they skip.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+import pytest
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+for _p in (os.path.join(REPO, "tests", "fakes"), os.path.join(REPO, "evals"),
+           os.path.join(REPO, "agents")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from scripted_engine import ScriptedEngine  # noqa: E402
+from xharness import drive  # noqa: E402
+from xharness.adapters import UnitCtx, registry  # noqa: E402
+from xharness.canary import Canary  # noqa: E402
+from xharness.relay import EXHAUSTED_TURNS, EXHAUSTED_WALL, Relay, RelayPolicy  # noqa: E402
+
+
+def _post(url: str, body: dict, headers: dict | None = None):
+    req = urllib.request.Request(url + "/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+# --- RelayPolicy ---------------------------------------------------------------
+def test_policy_forces_cap_thinking_model():
+    pol = RelayPolicy(cap=8192, thinking="on", served_model="m", seed=7)
+    out, changed = pol.apply({"model": "openai/x", "max_completion_tokens": 64000,
+                              "reasoning_effort": "high", "n": 3,
+                              "messages": [{"role": "user", "content": "hi"}]})
+    assert out["max_tokens"] == 8192 and "max_completion_tokens" not in out
+    assert out["chat_template_kwargs"] == {"enable_thinking": True}
+    assert "reasoning_effort" not in out and "n" not in out
+    assert out["model"] == "m" and out["seed"] == 7
+    assert out["messages"] == [{"role": "user", "content": "hi"}]
+    assert changed["harness_max_tokens"] == 64000
+    assert changed["dropped"] == {"reasoning_effort": "high"}
+    assert changed["harness_model"] == "openai/x"
+
+
+def test_policy_thinking_unset_and_stream_usage():
+    out, _ = RelayPolicy(cap=0, thinking=None).apply({"stream": True, "max_tokens": 5})
+    assert "max_tokens" not in out and "chat_template_kwargs" not in out
+    assert out["stream_options"] == {"include_usage": True}
+
+
+def test_policy_rejects_bad_thinking():
+    with pytest.raises(ValueError):
+        RelayPolicy(thinking="maybe")
+
+
+# --- Relay against the scripted engine -------------------------------------------
+@pytest.fixture
+def engine():
+    eng = ScriptedEngine([{"text": "one"}, {"text": "two"}, {"text": "three"}])
+    eng.start()
+    yield eng
+    eng.stop()
+
+
+def test_relay_turn_budget_and_key(engine, tmp_path):
+    relay = Relay(engine.url, RelayPolicy(cap=100, thinking="off", max_turns=2,
+                                          served_model="scripted-model"),
+                  str(tmp_path), api_key="real-key")
+    relay.start()
+    try:
+        msgs = [{"role": "user", "content": "go"}]
+        for want in ("one", "two"):
+            st, body = _post(relay.url, {"model": "x", "messages": msgs},
+                             {"Authorization": "Bearer harness-key"})
+            assert st == 200 and body["choices"][0]["message"]["content"] == want
+        st, body = _post(relay.url, {"model": "x", "messages": msgs})
+        assert st == 400 and EXHAUSTED_TURNS in body["error"]["message"]
+    finally:
+        relay.stop()
+    assert relay.exhausted == EXHAUSTED_TURNS
+    s = relay.snapshot()
+    assert s["iterations"] == 2 and s["refused"] == 1 and s["tokens_total"] > 0
+    assert len(engine.requests) == 2          # the refused turn never reached the engine
+    for r in engine.requests:
+        assert r["max_tokens"] == 100
+        assert r["chat_template_kwargs"] == {"enable_thinking": False}
+        assert r["_headers"].get("Authorization") == "Bearer real-key"
+    turns = [json.loads(x) for x in open(tmp_path / "relay.jsonl")]
+    assert [t["kind"] for t in turns].count("turn") == 2
+    assert json.load(open(tmp_path / "stats.json"))["iterations"] == 2
+    assert "TOKENS: prompt=" in open(tmp_path / "relay.log").read()
+
+
+def test_relay_wall_refusal(engine, tmp_path):
+    relay = Relay(engine.url, RelayPolicy(deadline=1.0), str(tmp_path))
+    relay.start()
+    try:
+        st, body = _post(relay.url, {"messages": [{"role": "user", "content": "go"}]})
+    finally:
+        relay.stop()
+    assert st == 400 and EXHAUSTED_WALL in body["error"]["message"]
+    assert engine.requests == []
+
+
+def test_relay_streams_and_withholds_usage(engine, tmp_path):
+    relay = Relay(engine.url, RelayPolicy(cap=100, thinking=None), str(tmp_path))
+    relay.start()
+    try:
+        req = urllib.request.Request(relay.url + "/chat/completions", data=json.dumps(
+            {"stream": True, "messages": [{"role": "user", "content": "go"}]}).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read().decode()
+    finally:
+        relay.stop()
+    chunks = [json.loads(x[6:]) for x in raw.split("\n") if x.startswith("data: {")]
+    assert "".join((c["choices"][0]["delta"].get("content") or "") for c in chunks
+                   if c.get("choices")) == "one"
+    assert not any("usage" in c and not c.get("choices") for c in chunks)
+    assert relay.snapshot()["tokens_total"] > 0       # the relay still counted it
+
+
+# --- canary ------------------------------------------------------------------------
+def test_canary_records_proxied_request():
+    c = Canary()
+    c.start()
+    try:
+        env = c.env()
+        assert env["HTTPS_PROXY"] == env["http_proxy"] == c.url
+        assert "127.0.0.1" in env["NO_PROXY"]
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({"http": c.url}))
+        with pytest.raises(urllib.error.HTTPError) as e:
+            op.open("http://example.invalid/phone-home", timeout=10)
+        assert e.value.code == 403
+    finally:
+        c.stop()
+    assert [h["host"] for h in c.snapshot()] == ["example.invalid"]
+
+
+# --- driver helpers ------------------------------------------------------------
+def test_relocate_rewrites_eval_paths(tmp_path):
+    t = {"id": "x", "task": "Create /tmp/eval_bs/bs.py", "dest": "/private/tmp/eval_bs/bs.py",
+         "validate": ["python3 /tmp/eval_bs/check.py", "ls /var/tmp/eval_keep"]}
+    out = drive.relocate(t, str(tmp_path))
+    assert out["task"] == f"Create {tmp_path}/eval_bs/bs.py"
+    assert out["dest"] == f"{tmp_path}/eval_bs/bs.py"
+    assert out["validate"][1] == "ls /var/tmp/eval_keep"   # not a /tmp/eval path
+    assert out["id"] == "x" and out["_relocated"] == str(tmp_path)
+
+
+def test_harness_env_is_an_allowlist(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENBEAST_API_KEY", "secret")
+    monkeypatch.setenv("HF_TOKEN", "secret")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
+    env = drive.harness_env(str(tmp_path), {"X_EXTRA": "1"}, "tag123", None)
+    assert not [k for k in env if "KEY" in k or "TOKEN" in k or "SECRET" in k]
+    assert "secret" not in env.values()
+    assert env["HOME"] == os.path.join(str(tmp_path), "home")
+    assert env["XDG_CONFIG_HOME"].startswith(str(tmp_path))
+    assert env["OPENBEAST_EVAL"] == "1" and env["X_EXTRA"] == "1"
+
+
+def test_model_name_must_mark_reference(tmp_path):
+    with pytest.raises(SystemExit):
+        drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",
+                    "--served-model", "m", "--model-name", "plain-name",
+                    "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+
+
+def test_arms_fill_unset_flags_only():
+    arms = json.load(open(drive.ARMS_PATH))["arms"]
+    assert {a["args"]["adapter"] for a in arms} <= set(registry())
+    a = drive.build_parser().parse_args(["--arm", "XH_MINI_TEXT", "--jobs", "2"])
+    drive.apply_arm(a)
+    assert a.adapter == "mini_text" and a.cap == 8192 and a.thinking == "on"
+    assert a.jobs == 2                       # the command line wins
+    assert a.base_url is None                # never from the arm file
+
+
+# --- adapters --------------------------------------------------------------------
+def _ctx(tmp_path) -> UnitCtx:
+    return UnitCtx(uid="u1", task_text="Create /tmp/eval_x/a.py", relay_url="http://127.0.0.1:1/v1",
+                   served_model="m", max_iter=12, wall_s=600.0, cap=8192, thinking="on",
+                   workdir="/tmp", state_dir=str(tmp_path / "state"), unit_dir=str(tmp_path / "unit"),
+                   harness_out=str(tmp_path / "out"), harness_root=str(tmp_path / "root"))
+
+
+def test_registry_and_missing_install(tmp_path):
+    reg = registry()
+    assert sorted(reg) == ["mini_text", "mini_tool", "omp", "opencode"]
+    for name, ad in reg.items():
+        assert ad.problem(str(tmp_path)), name           # nothing installed there
+        ident = ad.identity(str(tmp_path))
+        assert ident["version"] == ad.pin()["version"]
+
+
+@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp"])
+def test_adapter_spec_uses_relay_and_dummy_key(name, tmp_path):
+    for d in ("state", "unit", "out", "root"):
+        os.makedirs(tmp_path / d, exist_ok=True)
+    spec = registry()[name].build(_ctx(tmp_path))
+    blob = json.dumps({"argv": spec.argv, "env": spec.env})
+    assert "secret" not in blob
+    assert not [k for k in spec.env if "TOKEN" in k.upper()]
+    assert spec.argv and spec.cwd
+
+
+# --- end to end (real harness, scripted engine) -----------------------------------
+HELLO = [{"bash": "cat > @ROOT@/eval_hello.py <<'EOF2'\ndef greet(name):\n"
+                  "    return f'Hello, {name}!'\nEOF2", "reasoning": "write the file"},
+         {"bash": "python3 -c \"import sys; sys.path.insert(0, '@ROOT@'); import eval_hello; "
+                  "print(eval_hello.greet('World'))\""},
+         {"done": "done"}]
+
+
+@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp"])
+def test_e2e_scripted(name, tmp_path):
+    root = os.environ.get("OPENBEAST_XH_ROOT")
+    if not root:
+        pytest.skip("OPENBEAST_XH_ROOT not set (no outside harness installed)")
+    prob = registry()[name].problem(root)
+    if prob:
+        pytest.skip(f"{name}: {prob}")
+    reloc = tmp_path / "reloc"
+    unit = "01_create_file"
+    eng = ScriptedEngine([{k: (v.replace("@ROOT@", str(reloc / unit)) if isinstance(v, str) else v)
+                           for k, v in s.items()} for s in HELLO])
+    eng.start()
+    try:
+        rc = drive.main(["--adapter", name, "--base-url", eng.url, "--served-model", "scripted-model",
+                         "--model-name", f"scripted xh-{name}", "--suite", "none", "--units", unit,
+                         "--jobs", "1", "--harness-root", root, "--out", str(tmp_path / "out"),
+                         "--relocate-root", str(reloc)])
+    finally:
+        eng.stop()
+    assert rc == 0
+    res = json.load(open(glob.glob(str(tmp_path / "out" / "eval-*.json"))[0]))
+    row = res["tasks"][0]
+    assert res["harness"]["reference_row"] and res["harness"]["never_ranked"]
+    assert row["relocated"] and row["xharness"]["end"] == "exit"
+    assert row["passed"], row["validation_output"]
+    if name != "omp":     # omp's startup lookups are known (see adapters/omp.py)
+        assert row["xharness"]["canary_hits"] == []

@@ -1,0 +1,143 @@
+"""omp (oh-my-pi), headless and locked offline: `omp -p --mode json`.
+
+The binary is a signature-checked release (pins.json). Everything omp keeps
+lives under the private HOME (~/.omp): the adapter writes
+~/.omp/agent/models.yml (one openai-completions provider at the relay, dummy
+key) and ~/.omp/agent/config.yml with every networked or second-model feature
+off. The seal denies the network beyond loopback anyway; these settings keep
+omp from trying where a switch exists. Measured 2026-12-16 with the loopback
+canary: omp 19.7.1 still makes 8 outbound attempts at startup with every
+switch below set (registry.npmjs.org, the catalog.stencil.so model catalog,
+which is a hard-coded URL with no setting, and six built-in providers'
+discovery hosts). All are refused (canary 403; the seal denies a direct
+connect) and the run goes on, so they cost nothing but are recorded per unit
+(xharness.canary_hits):
+
+  models.offline          auxiliary roles stay on the relay's model
+  startup.checkUpdate, update.auto          no update check
+  fetch.enabled, web_search.enabled, providers.webKeyless   no web tools
+  dev.autoqa              no QA reports (on by default upstream)
+  telemetry.otlpExportEnabled, memories, memory.backend, advisor,
+  display.stepSummaries, ttsr, lsp, skills  off
+  disabledProviders       no implicit discovery of local engines on the
+                          usual ports (it would probe :8080 and others)
+
+Flags: --no-tools --tools bash,read,write,edit (the minimal set: no task /
+subagent tool, no MCP, LSP, extensions or memory), --no-title, --no-session,
+--no-rules, --no-context-files, --no-skills, --no-extensions, --no-lsp,
+--no-pty, --offline, --auto-approve, --thinking off (omp's own switch; the
+relay sets the arm's enable_thinking and drops omp's reasoning_effort).
+The model is declared `reasoning: false` with explicit compat flags, so omp
+sends no thinking probes (which would be extra completions) and no
+fingerprinting beyond GETs the relay answers 404. omp has no turn limit;
+the relay's turn budget and the driver's wall are the limits. Compaction is
+omp's default (on): its summary requests are model replies and count as turns.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, sha256_file
+
+TOOLS = "bash,read,write,edit"
+
+SETTINGS = {
+    "models": {"offline": True},
+    "startup": {"checkUpdate": False},
+    "update": {"auto": False},
+    "fetch": {"enabled": False},
+    "web_search": {"enabled": False},
+    "providers": {"webKeyless": False},
+    "dev": {"autoqa": False},
+    "telemetry": {"otlpExportEnabled": False},
+    "memories": {"enabled": False},
+    "memory": {"backend": "off"},
+    "advisor": {"enabled": False},
+    "display": {"stepSummaries": False},
+    "ttsr": {"enabled": False},
+    "lsp": {"enabled": False},
+    "skills": {"enabled": False},
+    "async": {"printWake": False},
+    "edit": {"mode": "replace"},
+    "disabledProviders": ["ollama", "lm-studio", "llama.cpp", "apple-foundation-models"],
+    "tools": {"approvalMode": "yolo"},
+}
+
+
+class OmpAdapter(Adapter):
+    harness = "omp"
+    name = "omp"
+    mode = "print-json"
+
+    def binary(self, root: str) -> str:
+        return os.path.join(self.install_dir(root), "bin", "omp")
+
+    def problem(self, root: str) -> str | None:
+        b = self.binary(root)
+        if not os.path.isfile(b):
+            return f"no binary at {b} (evals/xharness/README.md, Install)"
+        got = sha256_file(b)
+        if got not in set(self.pin()["sha256"].values()):
+            return f"{b} sha256 {got[:12]} is not the pinned release"
+        return None
+
+    def identity(self, root: str) -> dict:
+        d = super().identity(root)
+        b = self.binary(root)
+        if os.path.isfile(b):
+            d["sha256"] = sha256_file(b)
+        d["tools"] = TOOLS
+        return d
+
+    def models_yml(self, ctx: UnitCtx) -> dict:
+        return {"providers": {"relay": {
+            "baseUrl": ctx.relay_url, "api": "openai-completions", "apiKey": DUMMY_KEY,
+            "models": [{"id": ctx.served_model, "name": ctx.served_model, "reasoning": False,
+                        "input": ["text"], "contextWindow": int(ctx.context_window),
+                        "maxTokens": int(ctx.cap),
+                        "compat": {"maxTokensField": "max_tokens", "supportsDeveloperRole": False,
+                                   "supportsStore": False, "supportsUsageInStreaming": True}}]}}}
+
+    def build(self, ctx: UnitCtx) -> LaunchSpec:
+        agent = os.path.join(ctx.state_dir, "home", ".omp", "agent")
+        os.makedirs(agent, exist_ok=True)
+        with open(os.path.join(agent, "models.yml"), "w") as f:      # JSON is YAML
+            json.dump(self.models_yml(ctx), f, indent=1)
+        cfg = dict(SETTINGS, modelRoles={"default": f"relay/{ctx.served_model}"})
+        with open(os.path.join(agent, "config.yml"), "w") as f:
+            json.dump(cfg, f, indent=1)
+        argv = [self.binary(ctx.harness_root), "-p", "--mode", "json",
+                "--model", f"relay/{ctx.served_model}", "--thinking", "off", "--offline",
+                "--no-tools", "--tools", TOOLS, "--no-lsp", "--no-extensions", "--no-skills",
+                "--no-rules", "--no-context-files", "--no-title", "--no-session", "--no-pty",
+                "--auto-approve", "--allow-home", "--cwd", ctx.workdir, ctx.task_text]
+        env = {"PI_NO_TITLE": "1", "PI_AUTO_QA": "0", "OTEL_SDK_DISABLED": "true",
+               "PI_EDIT_VARIANT": "replace", "PI_NO_PTY": "1", "DO_NOT_TRACK": "1"}
+        return LaunchSpec(argv=argv, env=env, cwd=ctx.workdir,
+                          read_roots=[self.install_dir(ctx.harness_root)],
+                          write_deny_roots=[self.install_dir(ctx.harness_root)],
+                          notes={"agent_dir": agent, "tools": TOOLS})
+
+    def end_state(self, ctx: UnitCtx, exit_code: int | None) -> dict:
+        """omp's exit code and the last assistant stopReason it printed."""
+        stop, kinds = None, {}
+        try:
+            with open(os.path.join(ctx.unit_dir, "harness.stdout"), errors="replace") as f:
+                for ln in f:
+                    try:
+                        ev = json.loads(ln)
+                    except ValueError:
+                        continue
+                    if not isinstance(ev, dict):
+                        continue
+                    t = ev.get("type")
+                    if t:
+                        kinds[t] = kinds.get(t, 0) + 1
+                    if t == "message_end":
+                        m = ev.get("message") or {}
+                        if m.get("role") == "assistant":
+                            stop = m.get("stopReason") or stop
+        except OSError:
+            return {}
+        return {"exit_code": exit_code, "stop_reason": stop, "events": kinds}
