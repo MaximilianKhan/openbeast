@@ -445,7 +445,9 @@ def test_committed_board_highest_readings():
     b = v5_board.build()
     hi = {h["ranked"]: h["highest"] for h in b["highest"]}
     assert hi["DS1214D-T2-H11-CACHE-V141"] == "DS1214D-T2-H11-CACHE-V142-W8"
-    assert hi["DS-T2-FA-H11"] == "DS-T2-H11-W8" and hi["Q4-T2-H11"] == "Q4-T2-LOOSE-H11" and hi["GLM-T2-H11"] == "GLM-T2-H11"
+    by_model = {h["weights_id"]: h["highest"] for h in b["highest"]}
+    q4 = b["runs"][[r["id"] for r in b["runs"]].index("Q4-T2-LOOSE-H11")]["weights_id"]
+    assert hi["DS-T2-FA-H11"] == "DS-T2-H11-W8" and by_model[q4] == "Q4-T2-LOOSE-H11" and hi["GLM-T2-H11"] == "GLM-T2-H11"
     top = max((r for r in b["runs"] if not r["reference"]), key=v5_board._rank_key)
     assert top["id"] == "DS1214D-T2-H11-CACHE-V142-W8" and (top["passed"], round(top["score"], 1)) == (67, 97.8)
     ds = [r for r in b["runs"] if r["model"].startswith("DeepSeek")]
