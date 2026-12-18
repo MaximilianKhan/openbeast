@@ -386,7 +386,10 @@ def header(a, adapter, units) -> dict:
                         "arm": a.arm, "reference_row": True, "never_ranked": True,
                         "agent_switches": {"thinking": None if a.thinking == "unset" else a.thinking,
                                            "turn_cap": a.cap, "seed": a.seed},
-                        "sealed": not a.no_seal, "relocated": bool(a.relocate_root)},
+                        # True only where a kernel seal wraps the harness (macOS
+                        # sandbox-exec); on Linux seal_prefix() is [] (README, Known gaps)
+                        "sealed": (not a.no_seal) and bool(seal.seal_prefix()),
+                        "relocated": bool(a.relocate_root)},
             "tasks": [], "summary": {"total": len(units), "passed": 0, "failed": 0}}
 
 
