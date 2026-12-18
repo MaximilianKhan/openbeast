@@ -178,24 +178,23 @@ def test_token_stats(tmp_path):
     assert "Completion includes thinking" in text and "re-count" in text
 
 
-# --- efficiency (estimated): distributions over questions, mean ± SD -----------------------
+# --- efficiency: generated tok/s per solved question, median (IQR) -----------------------
 
-def test_distribution_mean_sample_variance_and_sd():
-    d = v5_board.distribution
-    assert d([]) == {"n": 0, "mean": None, "var": None, "sd": None}            # n = 0: N/A
-    assert d([5.0]) == {"n": 1, "mean": 5.0, "var": None, "sd": None}         # n = 1: mean only
-    assert d([1.0, 3.0]) == {"n": 2, "mean": 2.0, "var": 2.0, "sd": 1.4142}   # (1 + 1) / (2 - 1)
-    # the sample variance (n - 1), not the population one: 2,4,4,4,5,5,7,9 -> 32/7
-    x = d([2, 4, 4, 4, 5, 5, 7, 9])
-    assert (x["mean"], x["var"], x["sd"]) == (5.0, round(32 / 7, 4), round((32 / 7) ** 0.5, 4))
-    # two-pass: a large offset loses nothing
-    y = d([1e9 + 1, 1e9 + 3])
-    assert (y["mean"], y["var"]) == (1e9 + 2, 2.0)
-    assert v5_board._pm(d([])) == "—" and v5_board._pm(d([5.0])) == "5 ± N/A"
-    assert v5_board._pm(d([1.0, 3.0]), places=1) == "2.0 ± 1.4" and v5_board._var(d([5.0])) == "N/A"
+def test_quartiles_linear_interpolation():
+    q = v5_board.quartiles
+    assert q([]) == {"n": 0, "p25": None, "median": None, "p75": None}          # n = 0: N/A
+    assert q([5.0]) == {"n": 1, "p25": None, "median": 5.0, "p75": None}       # n = 1: median only
+    assert q([3.0, 1.0]) == {"n": 2, "p25": 1.5, "median": 2.0, "p75": 2.5}    # sorted, then interpolated
+    # numpy's default (type 7): 1..9 -> 3, 5, 7; an even count interpolates the median
+    assert q(list(range(1, 10))) == {"n": 9, "p25": 3.0, "median": 5.0, "p75": 7.0}
+    assert q([1, 2, 3, 4]) == {"n": 4, "p25": 1.75, "median": 2.5, "p75": 3.25}
+    # one outlier moves the median and the IQR not at all (the reason for the shape)
+    assert q([10, 11, 12, 13, 14]) == q([10, 11, 12, 13, 14000])
+    assert v5_board._iqr(q([])) == "—" and v5_board._iqr(q([5.0])) == "5 (IQR N/A)"
+    assert v5_board._iqr(q([1.0, 2.0, 3.0]), places=1) == "2.0 (1.5–2.5)"
     # half up, as the website's Math.round
     assert v5_board._hu(2.5) == "3" and v5_board._hu(3.5) == "4" and v5_board._hu(1234.5) == "1,235"
-    assert v5_board._pm({"n": 2, "mean": 1200.0, "var": 1.0, "sd": 90.0}, 60, 1, " min") == "20.0 ± 1.5 min"
+    assert v5_board._iqr({"n": 3, "p25": 600.0, "median": 1200.0, "p75": 1203.0}, 60, 1, " min") == "20.0 (10.0–20.1) min"
 
 
 EFF_MANIFEST = {f"u{i}": {"base": f"task-{i}", "lang": "python", "difficulty": "medium", "k": 1}
@@ -228,33 +227,27 @@ def test_efficiency_stats_edge_rules(tmp_path):
     e = r["efficiency"]
     assert r["passed"] == 6                                     # u1 u2 u3 u5 u9 u10
     assert (e["n"], e["solved"], e["partial"], e["n_all"], e["jobs"]) == (3, 6, 1, 6, 4)
-    assert e["tps"] == {"n": 3, "mean": round(430 / 3, 4), "var": round(((100 - 430 / 3) ** 2 + (300 - 430 / 3) ** 2
-                                                                         + (30 - 430 / 3) ** 2) / 2, 4),
-                        "sd": e["tps"]["sd"]}
-    assert abs(e["tps"]["sd"] - (e["tps"]["var"]) ** 0.5) < 1e-3 and round(e["tps"]["sd"], 1) == 140.1
-    assert e["tokens"]["mean"] == round((1000 + 3000 + 600) / 3, 4)
-    assert e["seconds"] == {"n": 3, "mean": round(40 / 3, 4), "var": round(((10 - 40 / 3) ** 2 * 2
-                                                                            + (20 - 40 / 3) ** 2) / 2, 4),
-                            "sd": e["seconds"]["sd"]}
-    # M: u1 u2 u3 u4 (100 tok/s) u6 (10000) u7 (100), in manifest order
-    all_ = [100.0, 300.0, 30.0, 100.0, 10000.0, 100.0]
-    assert e["tps_all"]["n"] == 6 and e["tps_all"]["mean"] == round(sum(all_) / 6, 4)
-    # the headline is a mean of ratios, not tokens.mean / seconds.mean
-    assert e["tps"]["mean"] != round(e["tokens"]["mean"] / e["seconds"]["mean"], 4)
+    # generated tokens / seconds per solved question: u1 10, u2 30, u3 5 (the prompt never counts)
+    assert e["gen_tps"] == {"n": 3, "p25": 7.5, "median": 10.0, "p75": 20.0}
+    assert e["gen_tokens"] == {"n": 3, "p25": 100.0, "median": 100.0, "p75": 200.0}
+    assert e["seconds"] == {"n": 3, "p25": 10.0, "median": 10.0, "p75": 15.0}
+    # M: u1 10, u2 30, u3 5, u4 0 (a fail that generated nothing), u6 5000, u7 0
+    assert e["gen_tps_all"] == {"n": 6, "p25": 1.25, "median": 7.5, "p75": 25.0}
     # † coverage: 3 of 6 solved units measured
     b = {"runs": [{**r, "display": "M", "weights_id": "w", "campaign_arm": None}]}
     text = v5_board.render_efficiency(b)
-    assert "| M | E | 4 | 6 | 3/6† | 143 ± 140 | 19,633 |" in text
+    assert "| M | E | 4 | 6 | 3/6† | 10 (8–20) | 100 (100–200) | 0.2 (0.2–0.3) | 1 | 8 (1–25) (6) |" in text
     assert "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage." in text
-    assert "Σ(x − mean)² / (n − 1)" in text and "not a confidence interval" in text
+    assert "interquartile range" in text and "not a confidence interval" in text
+    assert "Σ(x − mean)²" not in text and "± " not in text.split("How to read it")[0]
     # ‡: a wall-killed pass is inside n, so the figure is a lower bound (rule 6). The board and
     # run tables mark the cell and say so; the efficiency block has its own count column.
-    assert v5_board._eff_cell(b["runs"][0]) == "143 ± 140†‡"
+    assert v5_board._eff_cell(b["runs"][0]) == "10 (8–20)†‡"
     note = ("‡ M, E: 1 of the 3 measured solved units was a wall-killed pass, counted to the last "
             "reply over the full wall time, so its tok/s is a lower bound.")
     assert v5_board._eff_notes(b["runs"]) == [
         "† M, E: efficiency over 3/6 solved units; 3 solved units recorded no usage.", note]
-    assert note not in text and "| 3/6† | 143 ± 140 |" in text
+    assert note not in text and "| 3/6† | 10 (8–20) |" in text
 
 
 def test_efficiency_n_below_two_and_repair_rows(tmp_path):
@@ -273,12 +266,12 @@ def test_efficiency_n_below_two_and_repair_rows(tmp_path):
     ], ts="2026-11-16T12:00:00"))
     e = v5_board.score_run({"id": "x", "model": "m", "config": "c", "files": [main, rep]},
                            MANIFEST, base_dir=d)["efficiency"]
-    assert e["tps"] == {"n": 1, "mean": 100.0, "var": None, "sd": None}
-    assert e["n_all"] == 3 and e["tps_all"]["mean"] == 100.0       # 100, 100 (r1 row), 100
-    assert v5_board._pm(e["tps"]) == "100 ± N/A"
+    assert e["gen_tps"] == {"n": 1, "p25": None, "median": round(200 / 12, 4), "p75": None}
+    assert e["n_all"] == 3 and e["gen_tps_all"]["median"] == round(200 / 12, 4)   # 0 (r1 row), 16.7, 50
+    assert v5_board._iqr(e["gen_tps"]) == "17 (IQR N/A)"
     none = write(d, "none.json", results([row(u, False, tokens_prompt=10) for u in MANIFEST]))
     z = v5_board.score_run({"id": "z", "model": "m", "config": "c", "files": [none]}, MANIFEST, base_dir=d)
-    assert z["efficiency"]["tps"]["mean"] is None and z["efficiency"]["tps_all"]["n"] == 3
+    assert z["efficiency"]["gen_tps"]["median"] is None and z["efficiency"]["gen_tps_all"]["n"] == 3
     assert v5_board._eff_cell(z) == "—"
 
 
@@ -286,15 +279,15 @@ def test_efficiency_of_a_reference_ledger_and_in_the_tables(tmp_path):
     b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
     ref = {r["id"]: r for r in b["runs"]}["REF"]["efficiency"]
     # no token usage: tok/s and tokens N/A; time per solved question over its passes
-    assert ref["tps"]["mean"] is None and ref["tokens"]["mean"] is None and ref["jobs"] is None
-    assert ref["seconds"] == {"n": 3, "mean": 30.0, "var": 0.0, "sd": 0.0}
+    assert ref["gen_tps"]["median"] is None and ref["gen_tokens"]["median"] is None and ref["jobs"] is None
+    assert ref["seconds"] == {"n": 3, "p25": 30.0, "median": 30.0, "p75": 30.0}
     eff = v5_board.render_efficiency(b)
     assert "| Ref Model | REF | 1 (sequential, Claude Code scaffold) | 3 | 0/3 | N/A: no token usage recorded |" in eff
     for text in (v5_board.render_board(b), v5_board.render_runs(b)):
         lines = [ln for ln in text.splitlines() if ln.startswith("| ")]
-        assert "| Mean / unit | Efficiency, tok/s (est.) | Units at once | Date |" in lines[0]
+        assert "| Mean / unit | Efficiency, tok/s: median (IQR) | Units at once | Date |" in lines[0]
         assert len({ln.count("|") for ln in lines}) == 1
-        assert "mean ± SD over the solved questions" in text
+        assert "the median over the solved questions" in text and "tokens the model generated" in text
     # the fixture's rows carry no tokens_prompt (usage not recorded) and no jobs: N/A, not 0
     assert "| 1.0 min | — | — | 2026-11-17 |" in v5_board.render_board(b)
     assert "| 0.5 min | — | — |" in v5_board.render_board(b)              # the reference row
@@ -305,32 +298,32 @@ def test_committed_board_efficiency():
     (independently recomputed in the 2026-12-16 spec)."""
     runs = {r["id"]: r for r in v5_board.build()["runs"]}
     t2 = runs["DS-T2"]["efficiency"]
-    assert t2["tps"] == {"n": 65, "mean": 410.7151, "var": 46662.3758, "sd": 216.0148}
+    assert t2["gen_tps"] == {"n": 65, "p25": 29.9061, "median": 32.577, "p75": 36.7201}
     assert (t2["solved"], t2["partial"], t2["n_all"], t2["jobs"]) == (65, 7, 71, 4)
-    d14 = runs["DS1214-T2-H11"]["efficiency"]["tps"]
-    assert (d14["n"], d14["mean"], d14["sd"]) == (62, 298.616, 163.1951)
+    d14 = runs["DS1214-T2-H11"]["efficiency"]["gen_tps"]
+    assert (d14["n"], d14["median"], d14["p25"], d14["p75"]) == (62, 23.5604, 21.3864, 25.2602)
     # † coverage: solved units that recorded no usage
     assert {k: (runs[k]["efficiency"]["n"], runs[k]["efficiency"]["solved"])
             for k in ("GLM-L0", "GLM-B", "GLM-C", "DS-T")} == {
         "GLM-L0": (25, 26), "GLM-B": (35, 36), "GLM-C": (47, 51), "DS-T": (55, 61)}
     ref = runs["OPUS-REF"]["efficiency"]
-    assert ref["tps"]["n"] == 0 and v5_board._pm(ref["seconds"], places=1) == "220.2 ± 258.8"
+    assert ref["gen_tps"]["n"] == 0 and v5_board._iqr(ref["seconds"], 60, 1) == "2.8 (0.7–4.6)"
     assert {r["efficiency"]["jobs"] for r in runs.values() if not r["reference"]} == {1, 4}
     # ‡ on the rows with wall-killed passes inside n (rule 6), none on rows without
     assert {k: v5_board._eff_cell(runs[k]) for k in ("DS-T2-FA-H11", "DS1214-T2-H11", "DS-T", "DS-T2-H11-X2")} == {
-        "DS-T2-FA-H11": "370 ± 177‡", "DS1214-T2-H11": "299 ± 163‡", "DS-T": "398 ± 237†",
-        "DS-T2-H11-X2": "474 ± 294"}
+        "DS-T2-FA-H11": "30 (28–33)‡", "DS1214-T2-H11": "24 (21–25)‡", "DS-T": "34 (32–37)†",
+        "DS-T2-H11-X2": "30 (28–33)"}
     assert (runs["DS-T2-FA-H11"]["efficiency"]["partial"], runs["DS1214-T2-H11"]["efficiency"]["partial"]) == (6, 5)
     b = v5_board.build()
     board_md = v5_board.render_board(b)
-    assert "| 370 ± 177‡ |" in board_md and "‡ wall-killed passes are inside n" in board_md
+    assert "| 30 (28–33)‡ |" in board_md and "‡ wall-killed passes are inside n" in board_md
     assert ("DS-T2-FA-H11: 6 of the 64 measured solved units were wall-killed passes, counted to the last "
             "reply over the full wall time, so their tok/s is a lower bound.") in board_md
     # the shipped defaults carry the same figure, marks and note as the board
     defaults = v5_board.render_defaults(b)
     head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
-    assert "| SCORE | Efficiency, tok/s (est.) | Units at once | Agent setup |" in head
-    assert "| `DS-T2` | 65/71 | 94.9 | 411 ± 216‡ | 4 |" in defaults
+    assert "| SCORE | Efficiency, tok/s: median (IQR) | Units at once | Agent setup |" in head
+    assert "| `DS-T2` | 65/71 | 94.9 | 33 (30–37)‡ | 4 |" in defaults
     assert "DS-T2: 7 of the 65 measured solved units were wall-killed passes" in defaults
 
 
@@ -518,15 +511,24 @@ def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     assert v5_board.load_exclusions(str(tmp_path / "none.json")) == {"exclusions": [], "validator_notes": []}
 
 
+def test_no_board_text_breaks_a_table_cell():
+    """The config, host and note of every run land in markdown table cells (the runs block of
+    docs/RESULTS.md), and the website's sync parses those tables: a '|' in the text splits the cell
+    (2026-12-17: a note's "the || branch" broke the runs table of Q4-T2-H11-UB64)."""
+    bad = [(r["id"], k) for r in v5_board.load_board()["runs"] for k in ("config", "host", "note")
+           if "|" in (r.get(k) or "")]
+    assert bad == []
+
+
 def test_committed_board_numbers():
     """The committed inputs reproduce the numbers the docs claim."""
     b = v5_board.build()
     runs = {r["id"]: r for r in b["runs"]}
     assert b["units"] == 71 and b["bases"] == 34
     assert {k: runs[k]["passed"] for k in runs} == {
-        "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS1214-T2-H11": 62, "DS1214-T2-H11-W8": 67, "DS1214-T2-H11-CACHE": 62, "DS1214-T2-H11-CACHE-W8": 63, "DS-Ts1": 61, "DS-T3": 65,
+        "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS1214-T2-H11": 62, "DS1214-T2-H11-W8": 67, "DS1214-T2-H11-CACHE": 62, "DS1214-T2-H11-CACHE-W8": 63, "DS1214D-T2-H11-CACHE-V141": 65, "DS1214D-T2-H11-CACHE-V142-W8": 67, "DS1214D-T2-H11-CACHE-V142": 63, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-T2-X2": 61, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51, "Q38U-T2-H11": 48, "Q38U-T2-X2": 55,
-        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "GLM-T2-X2": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "Q4ST-T2-S1": 47, "OPUS-REF": 71}
+        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "GLM-T2-X2": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4-T2-H11-UB64": 54, "Q4-T2-C32-H11": 52, "Q4-T2-NN-H11": 52, "Q4-T2-C16-H11": 54, "Q4-T2-LOOSE-H11": 57, "Q4-T2-J4-H11": 52, "Q4-T2-J4-T10-H11": 51, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "Q4ST-T2-S1": 47, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -554,7 +556,7 @@ def test_committed_board_numbers():
     assert d14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and d14["model"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert d14["display"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert fa["display"] == "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)" and fa["model"] == "DeepSeek-V4.1-Flash (Mia EXL3)"
-    assert best_ids[1] == "DS1214-T2-H11" and not d14.get("replicate_of") and not d14.get("budget_of")
+    assert best_ids[2] == "DS1214-T2-H11" and not d14.get("replicate_of") and not d14.get("budget_of")
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, d14["files"][0])).read()
     assert "**DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**" in v5_board.render_board(b)
     # DS1214-T2-H11-W8 (2026-12-16): the 1214 pack's T2_w8 (four times the wall, caching off), PARTIAL: stopped at
@@ -587,9 +589,46 @@ def test_committed_board_numbers():
     assert cw14["budget_of"] == "DS1214-T2-H11-CACHE" and cw14["campaign_arm"] == "v5-thinking-first T2_w8"
     assert cw14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and "DS1214-T2-H11-CACHE-W8" not in best_ids
     assert "67f7fe4" in cw14["host"] and "session caching on" in cw14["host"]
-    assert (cw14["efficiency"]["tps"]["n"], round(cw14["efficiency"]["tps"]["mean"], 1), round(cw14["efficiency"]["tps"]["sd"], 1)) == (63, 399.9, 232.6)
+    assert v5_board._eff_cell(cw14) == "30 (28–31)" and cw14["efficiency"]["gen_tps"]["n"] == 63
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, cw14["files"][0])).read()
     assert "DS1214-T2-H11-CACHE-W8" in w14["note"]
+    # DS1214D-T2-H11-CACHE-V141 (2026-12-16): DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), its own
+    # weights entry, on T2's switches and harness11, served by Mia's 1214 recipe v1.4.1 (3f1096c) with caching on. 65/71,
+    # SCORE 94.9, 0 lost: the only row of its (model, weights), so its ranked row, second. Not like-for-like with the 67f7fe4
+    # rows (patch 0086 drops cut tool calls: 0 tool_call_parse_error events here).
+    dd = runs["DS1214D-T2-H11-CACHE-V141"]
+    assert (dd["passed_raw"], dd["passed"], round(dd["score"], 2), round(dd["solve"], 2), round(dd["lang"], 2),
+            dd["lost"], dd["excluded"], dd["overflow"]) == (65, 65, 94.91, 96.92, 88.89, {}, {}, {})
+    assert dd["weights_id"] == "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw" and dd["campaign_arm"] == "v5-thinking-first T2_h11"
+    assert dd["display"] == "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)" and dd["weights"]["abliterated"] is True
+    assert not dd.get("replicate_of") and not dd.get("budget_of") and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert "3f1096c" in dd["host"] and "session caching on" in dd["host"] and "0086" in runs["DS1214D-T2-H11-CACHE-V141"]["note"]
+    assert v5_board._eff_cell(dd) == "29 (27–31)‡" and dd["efficiency"]["gen_tps"]["n"] == 65
+    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dd["files"][0])).read()
+    # DS1214D-T2-H11-CACHE-V142 (2026-12-17): the DERISKED T2 again on Mia's recipe v1.4.2 (e3eaf5b), the v1.4.1 to v1.4.2
+    # comparability check. 63/71, SCORE 90.3, 0 lost: 1 gained, 3 lost against DS1214D-T2-H11-CACHE-V141. A recipe revision
+    # (like DS1214-T2-H11 / DS1214-T2-H11-CACHE), not a replicate_of row: it is the base of the V142-W8 budget reading, and
+    # a budget_of row may not name a replicate. Both T2 rows compete; V141 ranks on the higher SCORE.
+    dv = runs["DS1214D-T2-H11-CACHE-V142"]
+    assert (dv["passed_raw"], dv["passed"], round(dv["score"], 2), round(dv["solve"], 2), round(dv["lang"], 2),
+            dv["lost"], dv["excluded"], dv["overflow"]) == (63, 63, 90.3, 90.77, 88.89, {}, {}, {})
+    assert not dv.get("replicate_of") and not dv.get("budget_of") and dv["campaign_arm"] == "v5-thinking-first T2_h11"
+    assert dv["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142" not in best_ids and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert "e3eaf5b" in dv["host"] and "v1.4.2" in dv["host"] and "session caching on" in dv["host"]
+    assert v5_board._eff_cell(dv) == "28 (26–30)‡" and dv["efficiency"]["gen_tps"]["n"] == 63
+    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dv["files"][0])).read()
+    # DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17): T2_w8 (four times the wall) of the DERISKED pack on Mia's recipe v1.4.2
+    # (e3eaf5b): a budget reading of DS1214D-T2-H11-CACHE-V142 (the same recipe; repointed from V141, v1.4.1, 2026-12-17),
+    # listed, never ranked; 4 gained, 0 lost against that base.
+    # 67/71, 0 lost; the 4 fails are 168_linearizability_kv_c to _f; the highest SCORE of any measured row but the reference.
+    dw = runs["DS1214D-T2-H11-CACHE-V142-W8"]
+    assert (dw["passed_raw"], dw["passed"], round(dw["score"], 2), round(dw["solve"], 2), round(dw["lang"], 2),
+            dw["lost"], dw["excluded"], dw["overflow"]) == (67, 67, 97.78, 100.0, 91.11, {}, {}, {})
+    assert dw["budget_of"] == "DS1214D-T2-H11-CACHE-V142" and not dw.get("replicate_of") and dw["campaign_arm"] == "v5-thinking-first T2_w8"
+    assert dw["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142-W8" not in best_ids and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert "e3eaf5b" in dw["host"] and "v1.4.2" in dw["host"] and "session caching on" in dw["host"]
+    assert v5_board._eff_cell(dw) == "29 (28–31)" and dw["efficiency"]["gen_tps"]["n"] == 67
+    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dw["files"][0])).read()
     s1 = runs["DS-T2-H11-S1"]
     assert (s1["passed_raw"], round(s1["score"], 1), s1["lost"], s1["excluded"], s1["overflow"]) == (63, 88.5, {}, {}, {})
     assert s1["replicate_of"] == "DS-T2-H11" and s1["campaign_arm"] == "v5-thinking-first T2_s1" and "DS-T2-H11-S1" not in [r["id"] for r in b["best"]]
@@ -664,6 +703,59 @@ def test_committed_board_numbers():
     x2 = runs["Q4-T2-X2"]
     assert x2["passed_raw"] == 54 and x2["budget_of"] == "Q4-T2-H11" and x2["campaign_arm"] == "v5-thinking-first Q4_T2_x2"
     assert sorted(x2["excluded"]) == ["159_ntt_convolution_d"] and "Q4-T2-X2" not in [r["id"] for r in b["best"]]
+    # The looser-harness arms (2026-12-16/17, docs/reports/HARNESS_LOOSENESS-2026-12-16.md section 7), -ub 64:
+    # the queue's control is a repeat of Q4-T2-H11 (replicate_of: listed, never ranked); the 32,768 cap raises the
+    # per-turn budget (budget_of: listed, never ranked, though its SCORE is higher); the nudge-off arm is a pure
+    # harness switch and competes (as DS-T2-FA-H11 does), below Q4-T2-H11. 54 raw all three.
+    ub, c32, nn = runs["Q4-T2-H11-UB64"], runs["Q4-T2-C32-H11"], runs["Q4-T2-NN-H11"]
+    assert ub["replicate_of"] == "Q4-T2-H11" and not ub.get("budget_of") and ub["campaign_arm"] == "v5-thinking-first Q4_T2"
+    assert (ub["passed_raw"], ub["passed"], round(ub["score"], 1), ub["lost"], ub["overflow"]) == (54, 54, 76.3, {}, {})
+    assert sorted(ub["excluded"]) == ["124_rkf45"] and "Q4-T2-H11-UB64" not in [r["id"] for r in b["best"]]
+    assert (c32["passed_raw"], c32["passed"], round(c32["score"], 2), c32["lost"], c32["overflow"]) == (54, 52, 78.63, {}, {})
+    assert sorted(c32["excluded"]) == ["122_gemm_blocked_b", "122_gemm_blocked_c"] and c32["campaign_arm"] == "v5-thinking-first Q4_T2_c32"
+    assert (nn["passed_raw"], nn["passed"], round(nn["score"], 2), nn["lost"], nn["overflow"]) == (54, 52, 77.44, {}, {})
+    assert sorted(nn["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_c"] and nn["campaign_arm"] == "v5-thinking-first Q4_T2_nn"
+    assert c32["budget_of"] == "Q4-T2-H11" and not c32.get("replicate_of") and "Q4-T2-C32-H11" not in [r["id"] for r in b["best"]]
+    assert not nn.get("replicate_of") and not nn.get("budget_of") and nn["score"] < runs["Q4-T2-H11"]["score"]
+    assert v5_board._eff_cell(c32) == "237 (192–251)‡" and c32["efficiency"]["gen_tps"]["n"] == 52
+    assert all("-ub 64" in r["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, r["files"][0])).read() for r in (ub, c32, nn))
+    # Q4_T2_c16 (2026-12-17): the cap doubled to 16,384, a budget reading of Q4-T2-H11 like the 32,768 arm. 55 raw;
+    # 124_rkf45 (a pass) and 122_gemm_blocked_d (a fail) excluded for off-host access from the agent's shell.
+    c16 = runs["Q4-T2-C16-H11"]
+    assert (c16["passed_raw"], c16["passed"], round(c16["score"], 2), c16["lost"], c16["overflow"]) == (55, 54, 79.71, {}, {})
+    assert sorted(c16["excluded"]) == ["122_gemm_blocked_d", "124_rkf45"] and c16["campaign_arm"] == "v5-thinking-first Q4_T2_c16"
+    assert c16["budget_of"] == "Q4-T2-H11" and not c16.get("replicate_of") and "Q4-T2-C16-H11" not in [r["id"] for r in b["best"]]
+    assert c16["score"] > runs["Q4-T2-H11"]["score"] and c16["efficiency"]["gen_tps"]["n"] == 54
+    assert "-ub 64" in c16["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, c16["files"][0])).read()
+    # Q4_loose (2026-12-17): the all-loose bundle (twice the turns and wall, the 32,768 cap, no act nudge), a budget
+    # reading of Q4-T2-H11. 57 raw; 163_bigint_divmod_a (a fail) excluded for a shell listing of the sealed tree.
+    lz = runs["Q4-T2-LOOSE-H11"]
+    assert (lz["passed_raw"], lz["passed"], round(lz["score"], 2), lz["lost"], lz["overflow"]) == (57, 57, 81.71, {}, {})
+    assert sorted(lz["excluded"]) == ["163_bigint_divmod_a"] and lz["campaign_arm"] == "v5-thinking-first Q4_loose"
+    assert lz["budget_of"] == "Q4-T2-H11" and not lz.get("replicate_of") and "Q4-T2-LOOSE-H11" not in [r["id"] for r in b["best"]]
+    assert v5_board._eff_cell(lz).startswith("224 (166–250)") and lz["efficiency"]["gen_tps"]["n"] == 57
+    assert "-ub 64" in lz["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, lz["files"][0])).read()
+    # Q4_T2_j4 (2026-12-17): Q4_T2 at four units at once on a four-slot server (-np 4, unified KV, no MTP drafter), the
+    # wave-2 control. A serving change with the agent's switches and per-unit tokens unchanged (run_eval widens the wall
+    # by the contention scale), so a repeat of Q4-T2-H11 as Q4-T2-H11-UB64 is: listed, never ranked. Units at once: 4.
+    j4 = runs["Q4-T2-J4-H11"]
+    assert (j4["passed_raw"], j4["passed"], round(j4["score"], 2), j4["lost"], j4["overflow"], j4["excluded"]) == (52, 52, 78.26, {}, {}, {})
+    assert j4["replicate_of"] == "Q4-T2-H11" and not j4.get("budget_of") and "Q4-T2-J4-H11" not in [r["id"] for r in b["best"]]
+    assert j4["campaign_arm"] == "v5-thinking-first Q4_T2_j4" and j4["efficiency"]["jobs"] == 4 and v5_board._units_at_once(j4) == "4"
+    assert v5_board._eff_cell(j4).startswith("100 (86–105)") and j4["efficiency"]["gen_tps"]["n"] == 52
+    assert "-np 4" in j4["host"] and "no drafter" in j4["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, j4["files"][0])).read()
+    # Q4J_t10 (2026-12-18 UTC): Q4_T2_j4 with every request's temperature rewritten to the model card's 1.0 by a local
+    # proxy (1,868 rewrites), nothing else changed. A serving change with the agent's switches and per-unit tokens
+    # unchanged, so a repeat of Q4-T2-H11 (as Q4-T2-J4-H11): listed, never ranked, though its SCORE 78.46 over 51 scored
+    # (188_gmm_em, a pass, and 122_gemm_blocked_d, a fail, excluded for a numpy download from the agent's shell) is
+    # above Q4-T2-H11's 77.96; a wave-2 arm counts only past the wave's bar (56 raw) and a confirming repeat.
+    t10 = runs["Q4-T2-J4-T10-H11"]
+    assert (t10["passed_raw"], t10["passed"], round(t10["score"], 2), t10["lost"], t10["overflow"]) == (52, 51, 78.46, {}, {})
+    assert sorted(t10["excluded"]) == ["122_gemm_blocked_d", "188_gmm_em"] and len(t10["files"]) == 1
+    assert t10["replicate_of"] == "Q4-T2-H11" and not t10.get("budget_of") and "Q4-T2-J4-T10-H11" not in [r["id"] for r in b["best"]]
+    assert t10["campaign_arm"] == "v5-thinking-first Q4J_t10" and t10["efficiency"]["jobs"] == 4 and v5_board._units_at_once(t10) == "4"
+    assert v5_board._eff_cell(t10).startswith("100 (85–107)") and t10["efficiency"]["gen_tps"]["n"] == 51
+    assert "temperature 1.0" in t10["host"] and "-np 4" in t10["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, t10["files"][0])).read()
     # Q4Q5-T2-X2 (2026-12-09): the same doubling on the Q5 build, a budget reading of Q4Q5-T2-H11: the
     # same raw count (55; 4 lost, 4 gained), and 0 of the base run's 8 turn-limit fails converted.
     q5x2 = runs["Q4Q5-T2-X2"]
@@ -791,7 +883,7 @@ def test_committed_board_numbers():
     assert runs["Q4Q8-T2"]["passed_raw"] == 53 and sorted(runs["Q4Q8-T2"]["excluded"]) == ["159_ntt_convolution_c"]
     assert all(not r["lost"] for k, r in runs.items() if k not in ("Q38U-L0", "Q38U-T2", "Q4-T2-S1", "Q4Q5-T2", "Q4Q5S-T2", "Q4Q8-T2", "DS1214-T2-H11-W8", "DS1214-T2-H11-CACHE-W8"))   # Q4-T2 included: its 7 were rerun
     best = {r["model"]: r["id"] for r in b["best"]}
-    assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2-FA-H11", "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)": "DS1214-T2-H11", "Claude Opus 5.5": "OPUS-REF",
+    assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2-FA-H11", "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)": "DS1214-T2-H11", "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)": "DS1214D-T2-H11-CACHE-V141", "Claude Opus 5.5": "OPUS-REF",
                     "Hy4-flash (NVFP4)": "HY4-T2", "Qwen3.8 27B Uncensored MTP": "Q38U-T2",
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
@@ -803,7 +895,7 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2-FA-H11", 95.4), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-H11", 78.0),
+        ("DS-T2-FA-H11", 95.4), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8), ("Q4-T2-H11", 78.0),
         ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
@@ -818,11 +910,12 @@ def test_committed_board_numbers():
     q4w = "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"
     assert {k: runs[k]["weights_id"] for k in runs} == {
         **{k: ds for k in runs if k.startswith("DS-")}, "DS1214-T2-H11": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw",
+        "DS1214D-T2-H11-CACHE-V141": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142-W8": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw",
         **{k: glm for k in runs if k.startswith("GLM-")},
         "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-T2-X2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "Q38U-T2-H11": q38, "Q38U-T2-X2": q38, "INK-T2": ink, "INK-T2-S1": ink,
         "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
-        "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "Q4ST-T2-H11": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "Q4ST-T2-S1": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
-    assert [r["weights_id"] for r in b["best"]] == [ds, "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
+        "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4-T2-H11-UB64": q4w, "Q4-T2-C32-H11": q4w, "Q4-T2-C16-H11": q4w, "Q4-T2-LOOSE-H11": q4w, "Q4-T2-J4-H11": q4w, "Q4-T2-J4-T10-H11": q4w, "Q4-T2-NN-H11": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "Q4ST-T2-H11": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "Q4ST-T2-S1": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
+    assert [r["weights_id"] for r in b["best"]] == [ds, "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -871,8 +964,8 @@ def test_committed_board_numbers():
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),
-        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H9R": (27014021, 2449093, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "DS-T2-H11-X2": (111737853, 4985456, 0), "DS-T2-H11-W8": (46422871, 3804011, 0), "DS-T2-FA-H11": (29294011, 2493762, 0), "DS1214-T2-H11": (15866825, 1735494, 0), "DS1214-T2-H11-W8": (39878548, 3178553, 1), "DS1214-T2-H11-CACHE": (25020984, 2168576, 0), "DS1214-T2-H11-CACHE-W8": (35769017, 2840548, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "HY4-T2-X2": (96282170, 1855854, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
-        "Q4Q5-T2": (73139032, 3917710, 0), "Q4Q5-T2-H11": (60663785, 3495278, 0), "Q4-T2-X2": (135415343, 2969088, 0), "Q4Q5-T2-X2": (124591499, 4749776, 0), "INK-T2-STOCK-H11": (71306876, 5461334, 0), "Q4Q5S-T2": (47004991, 2813910, 0), "Q4Q8-T2": (46568186, 2916875, 0), "Q4ST-T2-H11": (67461405, 2961103, 0), "Q4ST-T2-S1": (61768608, 2721680, 0), "OPUS-REF": (0, 0, 71)}
+        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H9R": (27014021, 2449093, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "DS-T2-H11-X2": (111737853, 4985456, 0), "DS-T2-H11-W8": (46422871, 3804011, 0), "DS-T2-FA-H11": (29294011, 2493762, 0), "DS1214-T2-H11": (15866825, 1735494, 0), "DS1214-T2-H11-W8": (39878548, 3178553, 1), "DS1214-T2-H11-CACHE": (25020984, 2168576, 0), "DS1214-T2-H11-CACHE-W8": (35769017, 2840548, 0), "DS1214D-T2-H11-CACHE-V141": (21096033, 2155186, 0), "DS1214D-T2-H11-CACHE-V142-W8": (40972915, 3115916, 0), "DS1214D-T2-H11-CACHE-V142": (21952780, 2147700, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "HY4-T2-X2": (96282170, 1855854, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
+        "Q4Q5-T2": (73139032, 3917710, 0), "Q4Q5-T2-H11": (60663785, 3495278, 0), "Q4-T2-X2": (135415343, 2969088, 0), "Q4-T2-H11-UB64": (54858971, 2667736, 0), "Q4-T2-C32-H11": (61740842, 4630761, 0), "Q4-T2-NN-H11": (61706510, 2473315, 0), "Q4-T2-C16-H11": (53574613, 3083265, 0), "Q4-T2-LOOSE-H11": (128239601, 6238315, 0), "Q4-T2-J4-H11": (59567378, 2540191, 0), "Q4-T2-J4-T10-H11": (53831143, 2298379, 0), "Q4Q5-T2-X2": (124591499, 4749776, 0), "INK-T2-STOCK-H11": (71306876, 5461334, 0), "Q4Q5S-T2": (47004991, 2813910, 0), "Q4Q8-T2": (46568186, 2916875, 0), "Q4ST-T2-H11": (67461405, 2961103, 0), "Q4ST-T2-S1": (61768608, 2721680, 0), "OPUS-REF": (0, 0, 71)}
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
     assert runs["HY4-T2"]["tokens"]["per_pass"] == 825452 and runs["HY4-T2"]["tokens"]["total"] == 49527117
     assert runs["HY4-C"]["tokens"]["per_pass"] == 674753 and runs["HY4-C"]["tokens"]["total"] == 37111438
@@ -1063,8 +1156,8 @@ def test_shipped_defaults_are_validated_and_rendered(tmp_path):
     assert "| 1x GPU | **Model M** |" in md and "`M-weak`" in md and "`AGENT_PROFILE=x-best`" in md
     assert "2026-11-01 to 2026-11-24, now the fallback" in md and "[record](docs/RESULTS.md#1)" in md
     lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
-    assert len({ln.count("|") for ln in lines}) == 1 and "Efficiency, tok/s (est.)" in lines[0]
-    assert "mean ± SD over the solved questions" in md
+    assert len({ln.count("|") for ln in lines}) == 1 and "Efficiency, tok/s: median (IQR)" in lines[0]
+    assert "the median over the solved questions" in md
     # the default is the rank's business only by coincidence: a weaker row may be the default
     assert {r["model"]: r["id"] for r in b["best"]}["Model M"] == "M-strong"
     for change, why in (({"run": "nope"}, "is not a board run"), ({"run": "M-weak-s1"}, "is a seed replicate"),

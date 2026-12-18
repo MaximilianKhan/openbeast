@@ -199,6 +199,11 @@ prefix's zig and rustup's `1.100.0-aarch64-apple-darwin` rustc.
   says it helps. Prior-art write-up: `reviews/HARNESS_PRIOR_ART-2026-11-16.md`. This is
   the "unified harness, rich static knowledge" pole of the paper's question.
 
+- Outside harnesses, 2026-12-17: omp.sh, the Grootendorst guide and about thirty
+  others, with five spikes (best-of-k, a per-turn budget proxy, next-era helpers,
+  frontends, a foreign-harness relay). All IDEA or BUILDING; none measured on
+  hardware. [`reports/HARNESS_LANDSCAPE-2026-12-17.md`](reports/HARNESS_LANDSCAPE-2026-12-17.md).
+
 ## Per-model vs unified — what to measure
 
 For each candidate: run it as an arm on GLM-5.3-Flash and on at least one other model (Qwen3.8 27B on the rig; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), whose thinking-first series is complete, [the final report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). A change that helps one and hurts another is the evidence for per-model knobs; one that helps all belongs in the unified harness.
@@ -613,6 +618,38 @@ arm flag in the cache key). The mirror arms for the 5090 double the turns and th
 wall (`*_x2`), with the per-turn cap unchanged. Open: whether a token budget per unit should replace the wall in a later
 suite version.
 
+## Efficiency metric: generated tok/s per solved question, median (IQR) (2026-12-17)
+
+Max's request (2026-12-17): the board's efficiency should be the tokens per
+solved question over the time that question took, aggregated over the
+questions, with a spread a reader can use. Until this date the figure was
+(prompt + completion tokens) / the agent's seconds per solved question, quoted
+as mean ± SD; prompt tokens re-count the conversation every turn, and the SD ran
+from 41% (DS-T2-H11) to 120% (Q4-T2-X2) of the mean over the 62 runs with
+usage. Measured on every run of the board before choosing (a sample here; every
+run's figures are in the `v5-efficiency` block of RESULTS.md):
+
+| Run | Before: total tok/s, mean ± SD | Generated tok/s, median (IQR) | Pooled Σ generated / Σ s | Minutes / solved question, median (IQR) |
+|---|---:|---:|---:|---:|
+| DS-T2 | 411 ± 216 | 33 (30–37) | 31.2 | 8.3 (2.7–22.5) |
+| DS1214D-T2-H11-CACHE-V141 | 393 ± 187 | 29 (27–31) | 30.8 | 3.2 (1.6–17.6) |
+| GLM-T2-H11 | 252 ± 160 | 20 (19–22) | 19.0 | 13.6 (7.0–23.4) |
+| HY4-T2 | 495 ± 403 | 21 (18–23) | 19.1 | 9.5 (2.2–27.5) |
+| Q4-T2-X2 | 5,836 ± 7,015 | 238 (211–261) | 126.4 | 0.7 (0.2–2.5) |
+| INK-T2-SC117-H11 | 5,036 ± 4,145 | 410 (326–447) | 169.7 | 0.6 (0.2–2.4) |
+
+Over all 62 runs the IQR is 12% (DS-U8k) to 39% (Q4Q5S-T2) of the median.
+The median sits above the mean on 44 of the 62 runs: a few questions are mostly
+tool time (long compiles and tests) and pull the mean down. The pooled figure
+weights the longest questions most (INK-T2-SC117-H11: 170 pooled against a
+410 median) and has no spread. Adopted: **generated (completion, reasoning
+included) tok/s per solved question, the median with its interquartile range**,
+with the generated tokens and the minutes per solved question beside it in the
+same form (`evals/v5_board.py` `efficiency_stats`; evals/README.md
+"Efficiency"). The † and ‡ marks and the measured set (n) are unchanged. No
+result file, unit verdict or SCORE changes: a reporting change, not an era
+change.
+
 ## harness11 ablation ledger: what the cut-call rule bought (2026-12-08, running)
 
 The paper's subject is the final harness, so every arm that isolates one
@@ -696,6 +733,7 @@ length-stopped reply (runner.py, an era file: not changed here).
 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), Spark pair | DS-T2-H11 61/71 | DS-T2-H11-W8 (four times the wall, same turns) 65/71 | 2 lost, 6 gained | **The wall alone carries most of it: +4 against +5 with twice the turns as well.** 5 of the 6 gained units ran past the base wall and all 5 ended the base run on its wall; 5 of the 9 units the base run failed on its wall passed, the same count as in the row above. 14 units ran past the base wall and 9 passed. No unit reached the larger wall (longest 9,571 s of 14,400); 4 of the 6 fails ran out of turns at the base limit, where the base run had no turn-limit end. The two budget rows differ by 3 gained and 4 lost: three `168` units ran out of turns here and passed there at turn 120, and two other `168` units pass only here. Cost: 1.6 times the prompt tokens. One run, one seed. |
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Spark pair, session caching off | DS1214-T2-H11 62/71 | DS1214-T2-H11-W8 (four times the wall, same turns) 67/71, **partial** | 1 lost, 6 gained | **The wall converts on the 1214 pack too: +5 with one unit unmeasured.** Stopped at 70 of 71 units for the caching-on rerun; the in-flight unit (`168_linearizability_kv_f`) has no row and counts as lost, a fail. 5 of the 6 gains ran past the base wall and all 5 ended the base run on its wall (`168_linearizability_kv_a` to `_d`, `173_taskgroup_cancel`); `122_gemm_blocked_b` passed inside the base budget, a redraw. Of the 8 units the base run failed on its wall, 5 passed. 17 units ran past the base wall and 14 passed. No unit reached the larger wall (longest 11,398 s of 14,400); 7 units ran out of turns at 60 and 4 passed; all 3 fails ran out of turns, so here too the turn limit binds once the wall is lifted. Against the same arm on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (DS-T2-H11-W8, 65/71): 4 gained, 2 lost. Cost: 2.5 times the prompt tokens of its base, 43.7 unit-hours against 22.4. Served with session caching off (20.2 completion tokens per agent-second against 29.3 for DS-T2-H11-W8 with it on), so its time figures read that serving setup; the caching-on rerun (Mia's recipe at 67f7fe4) supersedes it. One run, one seed. |
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Spark pair, session caching on (Mia's recipe at 67f7fe4) | DS1214-T2-H11-CACHE 62/71 | DS1214-T2-H11-CACHE-W8 (four times the wall, same turns) 63/71 | 2 lost, 3 gained | **With the cache on, the wall converts little: +1, with one unit lost to infrastructure.** 2 of the 3 gains ran past the base wall (`168_linearizability_kv_b`, `192_pike_regex`); `122_gemm_blocked_a` passed at 821 s, a redraw. Of the base run's 7 wall fails, 2 passed and 5 failed again, 3 of them now at the turn limit and 2 on their own stop. 8 units ran past the base wall and 4 passed. No unit reached the larger wall (longest 8,103 s of 14,400); of the 7 fails, 3 ran out of turns and 4 stopped on their own (two as turn 60 of 60). Both losses (`168_linearizability_kv_a`, `190_autograd_mlp`) are new programs with their own bugs. `168_linearizability_kv_f` is lost: the recipe's memory guard stopped rank 1 at 14:51:32 and the unit's last 57 turns failed against the unreachable server; counted as a fail, rerun owed. Against the caching-off partial DS1214-T2-H11-W8 (67/71): 1 gained, 5 lost, single seed on each side, and the two rows differ in recipe version and caching, so the gap between them is not read as a caching effect. Cost: 1.4 times the prompt tokens of its base, 26.1 unit-hours against 21.2; 30.2 completion tokens per agent-second. 149 of 1,363 replies were empty at the cap (10.9%, against 10.7% in the base). One run, one seed. |
+| DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Spark pair, session caching on, Mia's recipe v1.4.2 (e3eaf5b) on both sides | DS1214D-T2-H11-CACHE-V142 63/71 | DS1214D-T2-H11-CACHE-V142-W8 (four times the wall, same turns) 67/71 | 0 lost, 4 gained | **The wall converts on the DERISKED pack: +4 on one recipe.** All 4 gains are units the base run failed on its wall (`168_linearizability_kv_a`, 7,159 s; `173_taskgroup_cancel`, 5,006 s; `183_heston_little_trap`, 6,088 s; `192_pike_regex`, 5,468 s); of the base run's 7 wall fails, 4 passed and 3 failed again (`168_linearizability_kv_c`, `_d`, `_e`), and its one turn-limit fail (`168_linearizability_kv_f`, 60 turns at 3,504 s) ran out of turns again (3,052 s). 12 units ran past the base wall and 9 passed; no unit reached the larger wall (longest 7,862 s of 14,400). 11 units used all 60 turns and 7 passed; the 4 fails are four `168_linearizability_kv` variants, 3 out of turns and 1 stopping on its own as turn 60 of 60, so once the wall is lifted the turn limit binds. Against the v1.4.1 T2 (DS1214D-T2-H11-CACHE-V141, 65, the base until 2026-12-17): 3 gained, 1 lost, with the recipe revision changed too; the two T2 rows differ by 1 gained and 3 lost, inside the spread of a repeat, so the same-recipe pair is the reading. SOLVE 100.0, LANG 91.1, SCORE 97.8, the highest of any measured row but the reference; listed, never ranked. Both sides keep patch 0086: 0 tool_call_parse_error events; 189 of 1,494 replies empty at the cap (12.7%, against 141 of 1,075, 13.1%, in the base). Cost: 1.87 times the prompt tokens of its base (41.0M against 22.0M), 27.5 unit-hours against 19.9, 31.5 completion tokens per agent-second against 29.9; arm 9 h 01 min against 5 h 59 min, in both nearly all of it the six `168` units, which run one after another. Against DS1214-T2-H11-CACHE-W8 (63, the stock 1214 pack on 67f7fe4): 4 gained, 0 lost; against DS-T2-H11-W8 (65, the 1017 pack): 3 gained, 1 lost. 4 of 4 fails TRUE_FAIL with a separate skeptic pass; integrity scan 0 flagged, no network command in any transcript. One run, one seed on each side. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2-H11 55/71 | HY4-T2-W8 (four times the wall, same turns) 60/71 | 2 lost, 7 gained | **+5, and most of it is not the wall.** Only 3 units ran past the base wall (2 passed) and only 2 base fails had ended at the wall (1 passed here, inside the base wall). So 2 of the 7 gains used the extra wall. All 11 fails ended at the turn limit. 4 units that failed at the turn limit in the base passed at the same limit here: a redraw. The count lands on HY4-T2's 60 (harness9); the four bigint gains are 4 of the 8 units the parity row lost, the three linearizability gains failed in both earlier rows. Hy4 is turn-bound on the pair; its three readings of one setup are 60, 55, 60. Cost: 1.18 times the prompt tokens. |
 | Hy4-flash (NVFP4), Spark pair | HY4-T2-H11 55/71 | HY4-T2-X2 (twice the turns, eight times the wall) 61/71 | 0 lost, 6 gained | **+6, and the extra turns were used, but the count is one above the wall-only row.** 4 of the 6 gained units took more turns than the base limit allows (`158_karatsuba_bytes_c` at turn 103; `168_linearizability_kv_b`, `_c` and `183_heston_little_trap` at turn 120 of 120); the other 2 passed inside the base limits, a redraw. 21 units ran past the base turn limit and 11 passed; 7 ran past the base wall and 3 passed; none reached the larger wall (longest 10,130 s of 28,800). 4 of the 11 units the base run failed at its turn limit passed here (the 11 counts every base fail that ended on turn 60 of 60; one of them, `183_heston_little_trap`, was also killed by the wall on that turn and is one of the base run's 2 wall fails too: 10 turn-limit only, 2 wall, 4 own stops = 16 fails), the same count HY4-T2-W8 converted at the base turn limit. Against HY4-T2-W8 (60): 4 gained, 3 lost, so on the count alone twice the turns is not separated from a redraw; SCORE moves more (87.4 against 83.2 and 82.8; SOLVE 87.7 against 81.5 in every earlier Hy4 T2 row). 6 of the 10 fails ended at the doubled turn limit. Four units fail in all four Hy4 T2 rows (`173_taskgroup_cancel`, `190_autograd_mlp`, `192_pike_regex`, `195_riscv_insn_budget`). Cost: 2.55 times the prompt tokens, 28.4 unit-hours against 19.8. One run, one seed. |
 | GLM-5.3-Flash, Spark pair | GLM-T2-H11 59/71 | GLM-T2-W8 (four times the wall, same turns) 57/71 | 3 lost, 1 gained | **Wall is used and does not move the count.** The base run ended 11 of its 12 fails at the wall, so GLM looked wall-bound. With four times the wall, 16 units ran past the base wall and 5 passed, 4 of them base passes; 1 of the 11 base wall fails passed (`163_bigint_divmod_c`). The other 10 failed again: 7 at the 60-turn limit, 3 by stopping on their own. No unit reached the larger wall (longest 10,995 s of 14,400). The 3 losses all stopped on their own. So on GLM the wall only hid the turn limit: lift one and the other binds on the same units. Cost: 2.78 times the prompt tokens, 44.4 unit-hours against 29.4. Whether more turns convert these units is what the `T2_x2` arm answers (next row: they do not). 11 units in flight while the harness host slept were voided and rerun. One run, one seed. |
@@ -891,7 +929,13 @@ DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) `T2_fa` is entered abov
 arm, as GLM-T2-X2 (run 2026-12-13 13:58 to 2026-12-14 11:34 PST, 58/71 raw).
 The harness host ran on battery from 11:34 and slept from 14:55 to 16:48 on
 2026-12-11; the Hy4 arm had ended at 14:01, so none of its units has a clock
-that includes the sleep.
+that includes the sleep. GLM `T2_x2` was first started at 16:51 PST on 2026-12-11, after the host woke
+on the same tree; that start recorded 22 units, never wrote an END line, and
+the arm was started again from zero at 2026-12-13 13:58 PST. The board row is
+the second start alone: no row of the first start's file
+(`eval-glm-5-3-flash-v5-thinking-first-t2-x2-20261211-165157.json`, kept in
+the harness host's untracked results) is merged or used (noted 2026-12-17 in
+the board backfill).
 
 ### A second DeepSeek pack and its serving recipe (2026-12-15 and 16)
 
@@ -903,11 +947,80 @@ weights, then the serving recipe and its session cache, change.
 |---|---|---|---|---|
 | T2 on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), Mia's two-Spark 1214 recipe at 209f390, session cache off | DS-T2-H11 61/71 (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), cache on) | DS1214-T2-H11 62/71 | 1 lost, 2 gained | **Not separated from the 1017 pack** (61 and 63 there). 8 of 9 fails on the wall, 0 on the turn limit, as on 1017. 110 of 909 replies ran to the cap, 105 of them empty. 5 cut tool calls arrived in the form the harness11 rule recognises and were answered as turns, where 1017's arrived as text: weights and recipe changed together, so which one changed the format is not known. 9 of 9 fails TRUE_FAIL. |
 | The same, recipe at 67f7fe4, session cache on | DS1214-T2-H11 62/71 | DS1214-T2-H11-CACHE 62/71 | 2 lost, 2 gained | **Two serving changes, no count change.** Speed 28.4 completion tokens per agent-second against 21.6; 1,155 turns against 909; 10 wall-stopped units against 13. SCORE 89.6 against 92.3 through LANG, SOLVE equal. Neither the recipe version nor the cache is isolated. 131 of 1,155 replies at the cap, 123 empty; 8 cut calls answered. 9 of 9 fails TRUE_FAIL. |
+| T2 on DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), Mia's two-Spark 1214 recipe v1.4.1 (3f1096c), session cache on; tree 59d827bb, the same era | DS1214-T2-H11-CACHE 62/71 (DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), 67f7fe4, cache on) | DS1214D-T2-H11-CACHE-V141 65/71 | 2 lost, 5 gained | **Weights and recipe revision changed together: not like-for-like.** Patch 0086 withholds a cut tool call whose arguments do not parse, so harness11's cut-call rule never fired: 0 tool_call_parse_error events (8 in the base); the cut turn reaches the model as a capped turn with no call and gets the capped-think nudge. 136 of 1,033 replies empty at the cap (13.2%, against 10.7%), 56 of them in the 6 fails; which of them were withheld calls is not visible. 11 units hit the wall, 5 passed; all 6 fails ended on the wall. 30.4 completion tokens per agent-second against 28.4. Which change moved the count (weights, 0086, 0077's prefill chunking) is not separated; the DERISKED T2 on v1.4.2 (same 0086) is the comparability check. 6 of 6 fails TRUE_FAIL. |
+| The same T2 on the same pack, Mia's recipe v1.4.2 (e3eaf5b, 0086 kept, `SESSION_MARKS=0`), session cache on; tree 59d827bb, the same era | DS1214D-T2-H11-CACHE-V141 65/71 (v1.4.1) | DS1214D-T2-H11-CACHE-V142 63/71 | 3 lost, 1 gained | **The recipe step v1.4.1 to v1.4.2 is not separated from a redraw.** All 4 flipped units ran to the 3,600 s wall in one of the two runs: `163_bigint_divmod_a` passed here as the wall struck, `183_heston_little_trap` and `192_pike_regex` passed there as it struck and failed here on it, and `168_linearizability_kv_f` passed there at the wall and here ran out of turns at 3,504 s. 2 units and 4 flips sit inside the 1017 pack's same-setup T2 spread (61 to 65; its harness11 seed pair 4 gained, 2 lost). 9 units hit the wall, 2 passed (V141: 11, 5); 7 of 8 fails on the wall, 1 at the turn limit. 0 tool_call_parse_error events in both; 141 of 1,075 replies empty at the cap (13.1%, against 13.2%), 81 of them in the 8 fails. 29.9 completion tokens per agent-second against 30.4. Listed; the board ranks V141 (the higher SCORE), as for the two stock 1214 recipe rows above. 8 of 8 fails TRUE_FAIL with a separate skeptic pass; integrity scan 1 flagged (refused attempts in a pass), 0 contaminated. |
 
 The wall-only readings of the 1214 pack are in the budget table above:
 DS1214-T2-H11-W8 (caching off, partial, +5) and DS1214-T2-H11-CACHE-W8
 (caching on, +1 with one unit lost to infrastructure). OPEN: a `T2_x2`, so
 the top tier has its full budget pair on a second pack.
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) has
+its T2 on v1.4.1 and on v1.4.2 (above) and its `T2_w8` on v1.4.2 (budget
+table above, DS1214D-T2-H11-CACHE-V142-W8, 67/71, read against the v1.4.2
+T2); the queued `T2_w8` on v1.4.1 never started.
+
+### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
+
+Entered 2026-12-17 from the board. The arms of
+`docs/reports/HARNESS_LOOSENESS-2026-12-16.md` (section 4), run on the rig
+from tree `6c6f095f` (`bb5349b7` + the arms), harness11 (era f6f53e9a), one
+unit at a time, `-ub 64` (the 30,000 MiB line, that report's section 5).
+One variable per arm against a control run in the same queue. Single seed
+each; the unit lists and the counts are in that report's section 7, the
+failure audit in `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Q4_T2 rerun as the queue's control (`-ub 64`, otherwise Q4-T2-H11's setup) | Q4-T2-H11 54/71 raw | Q4-T2-H11-UB64 54/71 raw, 54 scored | 5 lost, 5 gained | **A repeat.** The churn of one setup run twice; `replicate_of: Q4-T2-H11`, listed, never ranked. 176 of 1,926 replies at the cap (171 empty). After an act nudge the next reply made a call 30 times in 121 (25%). |
+| Reply cap 8,192 to 32,768 (`Q4_T2_c32`) | the control 54 raw | Q4-T2-C32-H11 54/71 raw, 52 scored | 6 lost, 6 gained | **No count change.** Replies at the cap 176 to 31, empty capped replies in fails 124 to 25; 15 of 17 fails still end on the turn limit. Cost: 1.7 times the completion tokens, 1.8 times the agent time (7.1 against 4.0 hours). Two units reached the 1,800 s wall, both passes. A larger per-turn budget, so `budget_of: Q4-T2-H11` (controller decision 2026-12-17): listed, never ranked, though its SCORE (78.6) is above the base's 78.0. |
+| Act nudge off, no act prompt at all (`Q4_T2_nn`) | the control 54 raw | Q4-T2-NN-H11 54/71 raw, 52 scored | 4 lost, 4 gained | **No count change.** 146 empty capped replies against 171; the repeat guard fired 17 times against 3; 4.5 agent-hours against 4.0. A pure harness switch: competes; SCORE 77.4, below Q4-T2-H11, which stays the ranked row. |
+| Reply cap 8,192 to 16,384 (`Q4_T2_c16`, the dose between the control and `Q4_T2_c32`; entered 2026-12-17 by the backfill) | the control 54 raw | Q4-T2-C16-H11 55/71 raw, 54 scored | 5 lost, 6 gained | **One unit up, inside the spread of a repeat.** Replies at the cap 176 to 80 (76 empty, 72 of them in turns 1 to 20, the opening plan), empty capped replies in fails 124 to 50 (13 of 16 fails); 13 of 16 fails still end at the turn limit (4 of them a task_done on the last turn). Cost: 1.2 times the completion tokens, 1.1 times the agent time (4.4 against 4.0 hours); no unit reached the wall. Against Q4-T2-C32-H11: 5 gained, 4 lost. 124_rkf45, a pass, is excluded (the agent's shell fetched a public page with the coefficients; audit `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`, 15 of 16 fails TRUE_FAIL, the 16th the Linux dlsym stop). `budget_of: Q4-T2-H11`, as the 32,768 arm: listed, never ranked; SCORE 79.7 against the base's 78.0. |
+| All three loosened at once (`Q4_loose`: `Q4_T2_x2`'s twice the turns and wall, the 32,768 cap, the act nudge off; entered 2026-12-17) | Q4-T2-X2 54 raw (the same turns and wall); the control 54 raw | Q4-T2-LOOSE-H11 57/71 raw, 57 scored | against Q4-T2-H11: 5 lost, 8 gained; against Q4-T2-X2: 5 lost, 8 gained | **Three units up, inside the spread of a repeat** (the unchanged T2 setup read 54, 57, 54 and 54 raw; no effect is read). 9 of 14 fails still end at the 120-turn limit (3 a task_done on the last turn), 4 stop on their own, 1 at the wall. Replies at the cap 53 (50 empty, 42 of them in turns 1 to 20). First context overflows on this model: 2 units reached the 262,144 window at turn 119 of 120 and were compacted, no verdict effect. Cost: 6.24M completion tokens (2.1 times Q4-T2-X2), 9.9 agent-hours against 6.2 and 4.0 (control). No off-host access in any transcript; 163_bigint_divmod_a, a fail, excluded for a shell listing of sealed paths; 124_rkf45 passes a thin validator with a wrong tableau (a validator note). Audit `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`: 14 of 14 fails TRUE_FAIL (163_a contested). `budget_of: Q4-T2-H11`: listed, never ranked; SCORE 81.7 against the base's 78.0 (the seed repeat Q4-T2-S1 reads 81.6). |
+
+Reading for the hypothesis of the cross-tier ledger below: on this tier-3
+model, T2's cap and nudge did not hold the count down. Its fails end on the
+turn limit (14, 15 and 14 of 17), which neither lever changes, and a
+doubled turn limit (Q4-T2-X2) did not move the count either. The dose
+between them (`Q4_T2_c16`, 2026-12-17) read 55 raw: the cap at 8,192,
+16,384 and 32,768 gives 54, 55 and 54 raw, a flat line inside the spread of
+a repeat, and at 16,384 the empty capped replies move to the opening turns
+while 13 of 16 fails still end on turns. The bundle (`Q4_loose`, all three
+loosened at twice the turns and wall, 2026-12-17) read 57 raw: +3 against
+Q4-T2-H11 and Q4-T2-X2, the same distance as the seed repeat Q4-T2-S1 (57)
+from Q4-T2 (54), so inside the spread of a repeat; 9 of its 14 fails still
+end on the doubled turn limit. Every Qwen4 loosening on this tier-3 model
+reads 54 to 57 raw.
+
+### Wave 2: Qwen4 at four units on the RTX 5090 (2026-12-17, running)
+
+The arms of `docs/reports/QWEN4_WAVE2-2026-12-16.md`, run on the rig from
+tree `2f5b8b2d` (`bb5349b7` + the wave-2 arms), harness11 (era
+f6f53e9a), four units at once on a four-slot server (`-np 4`, one unified
+262,144-token pool, `-ub 64`, no MTP drafter: MTP at `-np 4` crossed the
+30,000 MiB line). Every Q4J_ arm is read against the control below, never
+against the one-unit rows; a candidate needs control + 4, its `_s1` repeat
+control + 3. Efficiency on these rows is one stream's share (units at once
+4).
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Q4_T2 at four units at once (`Q4_T2_j4`, the wave-2 control; entered 2026-12-17) | Q4-T2-H11 54/71 raw (one unit) | Q4-T2-J4-H11 52/71 raw, 52 scored | 8 lost, 6 gained (against Q4-T2-H11-UB64: 9, 7) | **Two units down, inside the spread of a repeat**; no effect of the concurrency is read. run_eval's contention scale (2.0) doubles each unit's wall and validator budget, so no unit reached the wall (longest 2,061 s of 3,600) and the audit traces no fail to the load. 15 of 19 fails end at the 60-turn limit (4 a task_done on the last turn), 4 on their own stop. 147 replies at the cap (137 empty) against the control's 176 (171). After an act nudge the next reply made a call 26 times in 87 (30%). The suite in 2.1 hours against 3.9 (1.9 times the units per hour, 1.9 times the time per unit); efficiency 100 (86–105) tok/s per stream against 243 (207–263) at one unit. No off-host access; 0 excluded. Audit `evals/audit/reviews/q4-wave2-j4-failure-audit-2026-12-17.md`: 18 of 19 TRUE_FAIL, 122_gemm_blocked_d the dlsym stop. A serving change with the same switches and per-unit tokens: `replicate_of: Q4-T2-H11`, listed, never ranked (as Q4-T2-H11-UB64). Bar for the Q4J_ arms: 56 raw, repeat 55. |
+| Temperature 1.0 on every request (`Q4J_t10`, a local proxy in front of llama-server; entered 2026-12-17) | Q4-T2-J4-H11 52 raw | Q4-T2-J4-T10-H11 52/71 raw, 51 scored | 7 lost, 7 gained (against Q4-T2-H11: 6, 4) | **No count change**; below the bar (56), so no `_s1` repeat. The proxy set temperature 1.0 (the model card's value; the runner sends 0.6) on all 1,863 agent requests (1,868 rewrites with the gate and 4 requests before the first unit). 13 of 19 fails end at the 60-turn limit (3 a task_done on the last turn), 6 on their own stop, none at the wall (longest 1,709 s of 3,600). 145 replies at the cap (137 empty, 132 of them in turns 1-20) against the control's 147 (137); no malformed call that was not a cap cut, 0 repeat-guard events against 7, 2 stray CJK characters in thinking and none in code. After an act nudge the next reply made a call 30 times in 91 (33%). 1,863 turns against 2,027, 2.30M completion tokens against 2.54M, the suite in 1 h 46 min against 2 h 04; efficiency 100 (85–107) tok/s per stream against 100 (86–105). Integrity: 188_gmm_em (a pass) and 122_gemm_blocked_d (a fail) installed numpy from the public index from the agent's shell and used it as a test reference: both excluded, 51 scored. Audit `evals/audit/reviews/q4-wave2-t10-failure-audit-2026-12-17.md`: 18 of 19 TRUE_FAIL, 122_gemm_blocked_d the dlsym stop; no fail traced to the temperature. The temperature is rewritten in front of the server with the agent's switches and per-unit tokens unchanged: `replicate_of: Q4-T2-H11`, listed, never ranked (as Q4-T2-J4-H11), though its SCORE 78.5 over 51 scored is above Q4-T2-H11's 78.0, inside the spread; a wave-2 arm counts only past the bar and a confirming repeat. The queue ran it second, before `Q4J_fa` (a loop-index slip, wave-2 report section 6.2); the order changes no reading. |
+| `Q4J_fa`, `Q4J_rb`, `Q4J_al`, `Q4J_rex`, `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo` | Q4-T2-J4-H11 52 raw | — | — | **OPEN.** A replacement queue (`q4-wave2b-queue.sh` on the rig) took over at 2026-12-17 18:49 PST after `Q4J_t10` and runs them in this order; `Q4J_fa` running since 18:49. |
+
+### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17, queued)
+
+Max approved both on 2026-12-17 (decisions 1 and 5 of
+[the harness landscape report](reports/HARNESS_LANDSCAPE-2026-12-17.md)).
+Both run after the wave-2 queue, on Q4_T2's serve (one stream, `-np 1`,
+the same `-ub` probe and 30,000 MiB line as the looser-harness arms),
+harness11 (era f6f53e9a), from a tree at main that holds both. Neither
+changes an era file.
+
+| Arm | Base | What it measures | Expected effect, and why | Reading |
+|---|---|---|---|---|
+| `Q4_T2_bo3` (`evals/xharness/bestofk-arms.json`; [spike report](reports/BESTOFK_SPIKE-2026-12-16.md)) | Q4-T2-H11 54/71 raw; Q4-T2-X2 54 (the budget alternative); attempt 0's oracle column (a same-run Q4_T2 draw, the paired control) | Test-time sampling: three Q4_T2 attempts per unit (seeds: the arm's own, 101, 102); one picked by the attempts' own checks (re-run on their own files, then cross-run on every candidate), with the grader sealed; ties go to ended-with-`task_done`, compiles, wrote checks, smaller solution. The winner is graded once. `oracle` gives pass@3, post hoc, never the score. | **57 to 59 raw selected, about 60 oracle: +3 to +5.** The replay of three committed Q4_T2 draws gives 55.3 for one draw, 58.0 for a done-signal selector at k=3, 60.0 oracle; Qwen4's draws churn 4 to 8 units while no budget, cap or nudge arm moved its count. Caveats: inside the about 4-unit same-setup spread for an unpaired read; 163, 168 and 183 fail in every draw. A compute-scaled row (`budget_of`, k=3; about 3x the agent time, 12 to 15 h): listed, never ranked. Only if it reads at least +4 raw: `T2_w8_bo2` on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw). | **OPEN: queued** |
+| `Q4_T2_turnhint` (`evals/campaigns/v5-thinking-first.json`) | Q4-T2-H11 and Q4-T2-H11-UB64, 54/71 raw each | One variable: the frozen turn-economy hint (`agents/packs/turn-hint-v1.md`, about 160 tokens) on the packs channel (`OPENBEAST_TURN_HINT_PACK=1`). It says the turn budget counts replies and every call in a reply runs in that one turn, to batch small independent steps, to keep a large write alone (the 8,192 cap cuts it), and to call `task_done` alone. Read: calls per reply, replies per unit, cut calls, passes. | **More calls per reply, fewer replies per unit; passes inside the spread.** 14 to 15 of Qwen4's 17 fails end on the turn limit, and replies that one reply could have held are 6 to 11% of replies (about 5 per turn-limit fail on Qwen4 Strata, the next-era helpers spike, #463, section 7 of its report). This serve already carries several calls: 40 of 1,755 call replies (2.3%) in the Q4-T2-H11-UB64 transcripts. But Q4-T2-X2's doubled turns did not move the count, so freed turns are not expected to convert. It passes if it costs nothing. Risk: the hint reaches the model as "Background context", weaker than a system-prompt line. Single seed, about 4 h. | **OPEN: queued** |
 
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
@@ -956,4 +1069,4 @@ here, each against its base, as they land on the board:
 | Model | Arm | Base | Reading |
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16 | DS1214-T2-H11-CACHE 62/71 | **OPEN: NOT YET MEASURED** |
-| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | per HARNESS_LOOSENESS-2026-12-16 | Q4-T2-H11 54/71 raw | **OPEN: NOT YET MEASURED** |
+| Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn`, `Q4_T2_c16`, `Q4_loose` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **54, 54, 54, 55 and 57 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11, Q4-T2-C16-H11, Q4-T2-LOOSE-H11), all inside the spread of a repeat (54 to 57). Fails end on turns in every arm. Complete |

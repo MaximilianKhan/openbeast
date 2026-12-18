@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "description": "Best-of-k arms (evals/xharness/bestofk.py). Each arm is k independent attempts of an EXISTING campaign arm ('of', resolved from 'campaign' by evals/campaign.py, unchanged), one attempt selected by the attempts' own tests, never by the grader. Kept out of evals/campaigns/*.json because campaign.py runs evals/run_eval.py directly; run these with `python3 evals/xharness/bestofk.py arm --arm <id> --base-url <url>`. A best-of-k row is compute-scaled (k times its base arm's agent compute, like the _x2 rows): read it against 'budget_of' and against the larger-budget row, never ranked as a peer of single-attempt rows.",
+  "arms": [
+    {
+      "id": "Q4_T2_bo3",
+      "campaign": "v5-thinking-first",
+      "of": "Q4_T2",
+      "k": 3,
+      "seeds": ["arm", 101, 102],
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "served_model": "qwen4-35b-a3b-abliterated-mix-33g",
+      "budget_of": "Q4-T2-H11",
+      "eta_h": "12-15",
+      "eta_note": "three Q4_T2 runs back to back at one stream (Q4-T2-H11 took 3.9 h of agent time, Q4-T2-S1 4.7 h) plus selection (check replays, minutes per unit)",
+      "note": "The first best-of-k reading. Q4_T2's serve, switches, turns and wall exactly; attempt 0 keeps Q4_T2's own (unseeded) sampling, so its oracle column is a fourth Q4_T2 draw; attempts 1 and 2 send seeds 101 and 102. Read against Q4-T2-H11 (54/71 raw) and Q4-T2-X2 (54/71 at about 1.6x the agent time: the 'spend the compute on budget' alternative). Replay of the three committed Q4_T2 draws (docs/reports/BESTOFK_SPIKE-2026-12-16.md, raw passes): mean single draw 55.3, a selector using only the ended-with-task_done row signal 58.0 at k=3, oracle pass@3 60.0 (a ceiling, never a score). The oracle columns of this arm's attempt 0 are a same-run Q4_T2 draw, the paired control."
+    },
+    {
+      "id": "Q4J_bo3",
+      "campaign": "v5-thinking-first",
+      "of": "Q4_T2_j4",
+      "k": 3,
+      "seeds": ["arm", 101, 102],
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "served_model": "qwen4-35b-a3b-abliterated-mix-33g",
+      "budget_of": "Q4_T2_j4",
+      "eta_h": "5-7",
+      "eta_note": "UNVERIFIED: assumes Q4_T2_j4 gives the 2-3x throughput docs/reports/QWEN4_WAVE2-2026-12-16.md expects; four units at a time, each unit's three attempts back to back",
+      "note": "The same arm on the four-slot serve, for a shorter wall. Only after Q4_T2_j4 has read within its margin of Q4_T2 (the wave-2 gate), and read against Q4_T2_j4 and Q4_T2_j4_s1, not against the one-stream rows."
+    },
+    {
+      "id": "T2_w8_bo2",
+      "campaign": "v5-thinking-first",
+      "of": "T2_w8",
+      "k": 2,
+      "seeds": ["arm", 101],
+      "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
+      "budget_of": "DS1214-T2-H11-W8",
+      "eta_h": "about 2x T2_w8 on the Spark pair (about 50 h)",
+      "eta_note": "UNVERIFIED; the wall binds on the Spark pair, so k costs real hours",
+      "note": "Only if Q4_T2_bo3 reads clearly above Q4-T2-H11 (at least 4 raw passes, the improvement protocol). DeepSeek's fails are wall-bound, so k=2 at T2_w8 is the cheapest reading."
+    }
+  ]
+}

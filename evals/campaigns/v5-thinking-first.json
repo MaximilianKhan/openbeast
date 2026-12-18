@@ -15,7 +15,8 @@
       "OPENBEAST_AGENT_MAX_TOKENS": "", "OPENBEAST_AGENT_ACT_NUDGE": "0",
       "OPENBEAST_AGENT_FORCE_ACT": "0", "OPENBEAST_AGENT_FORCE_ACT_AFTER": "",
       "OPENBEAST_AGENT_DONE_VERIFIED": "0", "OPENBEAST_AGENT_ALGO_LINES": "0",
-      "OPENBEAST_AGENT_HIDE_WEB": "0", "OPENBEAST_ALGO_PACK": "0"
+      "OPENBEAST_AGENT_HIDE_WEB": "0", "OPENBEAST_ALGO_PACK": "0",
+      "OPENBEAST_TURN_HINT_PACK": "0"
     },
     "requires": {"flags": ["--turns-per-wall-s", "--seed", "--thinking", "--wall-scale"]}
   },
@@ -284,6 +285,15 @@
      "note": "Only with --only Q4_T2_nn and Q4_T2's --model-name and serve. One variable against Q4_T2: OPENBEAST_AGENT_ACT_NUDGE 1 -> 0 (the capped-think recovery stays). Read against Q4-T2-H11 (docs/reports/HARNESS_LOOSENESS-2026-12-16.md).",
      "time_x": 2.3,
      "env": {"OPENBEAST_AGENT_ACT_NUDGE": "0"}},
+    {"id": "Q4_T2_turnhint", "base": "Q4_T2", "label": "Q4_T2 with the turn-economy hint pack: several calls in one reply cost one turn (packs channel, no era change)",
+     "optional": true,
+     "jobs": 1, "slots": 1,
+     "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+     "served_model": "qwen4-35b-a3b-abliterated-mix-33g",
+     "note": "Only with --only Q4_T2_turnhint and Q4_T2's --model-name and serve (one stream, -np 1). Max approved 2026-12-17 (docs/reports/HARNESS_LANDSCAPE-2026-12-17.md decision 5, item (e)). One variable against Q4_T2: OPENBEAST_TURN_HINT_PACK 0 -> 1, the frozen agents/packs/turn-hint-v1.md (about 160 tokens, sha256 aa7865b7b0eefc5c030d7c68a072254a7035238cc4090fb66be1d48cdbf0ba4b, pinned by tests/test_turn_hint_pack.py and checked at run start) appended last to every unit's pack file (packs stay on as in Q4_T2). It says that the turn budget counts replies and every call of a reply runs inside one turn (agents/runner.py does this and has never said so), to batch small independent steps, to keep a large write alone (the 8,192 cap cuts it), to put a dependent step in the next reply, and to call task_done alone. Evidence: 14 to 15 of Qwen4's 17 fails end on the turn limit; adjacent single-call replies that one reply could have held are 6 to 11% of replies (about 5 per turn-limit fail on Qwen4 Strata, the next-era helpers spike, PR #463, section 7 of its report); this serve already returns several calls in 40 of 1,755 call replies (2.3%, Q4-T2-H11-UB64 transcripts), so the engine carries them. Expected: more calls per reply and fewer replies per unit; passes inside the spread (Q4_T2_x2's doubled turns did not move the count), so it passes if it costs nothing. Read against Q4-T2-H11 and Q4-T2-H11-UB64 (54 raw each): calls per reply, replies per unit, cut calls. Era f6f53e9a unchanged (packs_flag is outside cache.HARNESS_FUNCTIONS); the pack1-<sha8> component moves, so no row is replayed from Q4_T2's cache.",
+     "time_x": 2.3,
+     "env": {"OPENBEAST_TURN_HINT_PACK": "1"},
+     "requires": {"env": ["OPENBEAST_TURN_HINT_PACK"]}},
     {"id": "Q4_loose", "base": "Q4_T2_x2", "label": "Q4_T2_x2 with a 32,768-token per-turn cap and no act nudge: every budget and restriction loosened at once (harness11)",
      "optional": true,
      "jobs": 1, "slots": 1,

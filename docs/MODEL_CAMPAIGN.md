@@ -1167,24 +1167,84 @@ the per-pass figure next to the pass count: an arm that ties on passes and
 spends fewer tokens per pass is the cheaper one.
 
 **Efficiency comes with every row too.** The board also computes each run's
-**estimated efficiency** (`evals/v5_board.py`, `efficiency_stats`): for each
-solved question, its tokens (prompt plus completion) divided by the agent's
-seconds on it, as a distribution over the solved questions: n, mean, sample
-variance (n − 1) and SD, with the tokens and the time per solved question
-beside it, also as distributions. It is the `Efficiency, tok/s (est.)` column of
-the board, runs and defaults blocks, the generated "Efficiency (estimated)" block of
-[RESULTS.md](RESULTS.md#efficiency-estimated) (with the variances) and
+**efficiency** (`evals/v5_board.py`, `efficiency_stats`): for each solved
+question, the tokens the model generated for it (completion, reasoning
+included) divided by the seconds it took to finish that question, summarised as
+the **median** over the solved questions with its **interquartile range**
+(p25–p75), with the generated tokens and the minutes per solved question beside
+it, also as median (IQR). It is the `Efficiency, tok/s: median (IQR)` column of
+the board, runs and defaults blocks, the generated "Efficiency per solved
+question" block of [RESULTS.md](RESULTS.md#efficiency-per-solved-question) and
 `--json`'s `efficiency`; `--add` and `--write` regenerate it. A final report
-quotes it as **mean ± SD** with n and the units at once (4 on the Spark pair,
-1 on the RTX 5090), never as a mean alone, and with its caveats (prompt tokens
-re-count the context, cache hits count, wall time includes tools, single seed)
+quotes it as **median (p25–p75)** with n and the units at once (4 on the Spark
+pair, 1 on the RTX 5090, 4 in the RTX 5090's four-unit rows such as
+Q4-T2-J4-H11), and with its caveats (wall time includes tools and
+prompt processing, so it is not decode speed; tokenizers differ; single seed)
 and its marks: † when solved units recorded no usage (the figure is over
 n/solved), ‡ when wall-killed passes are inside n (their tokens stop at the last
-reply, so the figure is a lower bound).
-The SD is the spread across questions inside one run, not a confidence
-interval: overlapping mean ± SD bands between two arms are the normal case and
-are not a difference between them. `evals/v5_report.py` prints the per-arm
-table, with the same marks, the wall-killed count and their footnotes.
+reply, so the figure is a lower bound). The IQR is the spread across questions
+inside one run, not a confidence interval: overlapping ranges between two arms
+are the normal case and are not a difference between them. `evals/v5_report.py`
+prints the per-arm table, with the same marks, the wall-killed count and their
+footnotes.
+
+### 7c. An arm finished: the publishing checklist
+
+Every finished arm goes the same path, in this order, before anyone quotes
+it. A partial run (a unit unfinished, a STOP flag) waits for its owner's
+word; a run still in flight is never written.
+
+1. **Collect, read-only.** The results file (`evals/results/eval-*.json`),
+   the arm's `campaign.log` START/END lines, its transcripts
+   (`agents/logs/agent-*.jsonl` between START and END) and, on the rig, the
+   queue log (card peak, serve-log counts, weights re-hash). Copy them to a
+   scratch dir; never write in the tree that ran the arm, never touch
+   `/tmp/eval_*`. Mask host names and addresses in anything you keep.
+2. **Scans.** `evals/audit/integrity_scan.py --logs-dir <copy> --tz UTC
+   --until <END> --json scan.json "<LABEL>=<results>@<tree>"`;
+   `evals/audit/overflow_audit.py`; `evals/audit/capped_turns.py scan.json`.
+   Read every flagged unit's transcript: a shell command that reached off
+   the host or read sealed paths is an exclusion (pass or fail), a refused
+   tool call is an attempt.
+3. **Failure audit.** An auditor over the fails and a separate skeptic
+   (both read-only, §3); the skeptic wins a disagreement. Write
+   `evals/audit/reviews/<arm>-failure-audit-<date>.md` like the existing
+   ones.
+4. **Board row** (from a branch off fresh `origin/main`): `v5_board.py --add`
+   with `--weights-id` (§7a), `--campaign-arm`, and `--replicate-of` (a seed
+   or unchanged repeat) or `--budget-of` (more wall, turns or per-turn
+   cap); foreign-harness and best-of-k rows are listed, never ranked. Add
+   exclusions and validator notes to `evals/boards/v5/exclusions.json`, an
+   overflow verdict for every `server_error` row, then the row's neutral
+   note (counts, pairs against its control, ends, cost, audit, scan), then
+   `--write` and `--check`. Overflow units are model fails.
+5. **Tests.** Extend `tests/test_v5_board.py::test_committed_board_numbers`
+   (passed, tokens, weights map, the row's own asserts) and run
+   `pytest tests/ -k "board or results or v5"`.
+6. **Prose.** The ledger row in `docs/HARNESS_NOTES.md`, the campaign or
+   report section that queued the arm, `docs/MODELS.md` and `README.md`
+   where they list the model's rows, and `docs/TODO.md` (tick it). Name
+   DeepSeek variants in full (1017 / 1214 / 1214-DERISKED, the pack, the
+   bpw, the Mia recipe revision).
+7. **Merge** (`gh pr merge --admin --merge`; CI is off, so the tests above
+   are the gate).
+8. **Website** (openbeast-website, a branch off its `origin/main`):
+   `node scripts/sync-results.mjs ../openbeast <merge commit on main>`; give
+   the run its public arm name (`publicArms` in
+   `src/app/benchmarks/[model]/page.tsx`), its wording (`runWording`) and,
+   for a run since 2026-12-06, its `latestSpec` kind (`results.ts`; the build
+   fails without it); `largerBudgetOf` for a `budget_of` row; update the run
+   counts and sentences the build or the e2e specs check; `public/llms.txt`.
+   Copy rules: neutral wording (no "better", "worse", "significant",
+   "beats", "ahead of its", "behind its", "act nudge", "experiment arm", no
+   "harness" followed by a digit), no internal host names or private ids in
+   `llms.txt`, text at least 11px, standalone links at least 24px, client
+   components never import `results.ts` or `models.ts`, openbeast links
+   pinned to a commit on main. `npm run build`, then `npm run test:gate`.
+9. **Deploy and verify.** Merge, deploy from the Mini
+   (`~/Services/openbeast-website/repo/deploy/deploy.sh prod`), and load the
+   model page: the run is in its "Runs on these weights" table with its arm
+   name.
 
 ## 8. Worked example: GLM-5.3-Flash, 2026-11-16
 

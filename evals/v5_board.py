@@ -61,11 +61,21 @@ seed (a noise draw: DS-Ts1, INK-T2-S1) names that run with "replicate_of".
 It is listed and scored with every run, and never chosen as the best row:
 otherwise the board would rank the better of two draws of one setup, a
 selection effect that a single-seed row of another model does not get. The
-run it replicates is the one that ranks (the first, pre-planned draw).
+run it replicates is the one that ranks (the first, pre-planned draw). A
+repeat that changes only how the same weights are served, with the agent's
+switches and its per-unit token budget unchanged, is listed the same way: the
+prompt micro-batch (Q4-T2-H11-UB64) and the units run at once (Q4-T2-J4-H11,
+four units on a four-slot server; run_eval widens each unit's wall by the
+contention scale so a unit's tokens stay the same: docs/MODEL_CAMPAIGN.md,
+"T_j2, read before its result") and a request field rewritten in front of
+the server (Q4-T2-J4-T10-H11, temperature 1.0 through a proxy: a wave-2 arm,
+which counts as a change only past its wave's bar and a confirming repeat).
 
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
-`_x2` arms, docs/MODEL_CAMPAIGN.md section 7b) names that run with
+`_x2` arms, docs/MODEL_CAMPAIGN.md section 7b; or a larger per-turn token
+cap: the `_c32` and `_c16` arms, a controller decision of 2026-12-17; or a
+bundle that includes any of these: the `_loose` arms) names that run with
 "budget_of". It is listed and scored with every run, and never chosen as the
 best row: the board ranks every model at one budget, and a row measured with
 four times the wall is read against its own base, not against another
@@ -86,7 +96,7 @@ The board is generated between markers in README.md and docs/RESULTS.md
 (<!-- v5-board:start --> / <!-- v5-board:end -->); docs/RESULTS.md also holds
 every run of every model (<!-- v5-runs:start --> / <!-- v5-runs:end -->),
 each run's token usage (<!-- v5-tokens:start --> / <!-- v5-tokens:end -->), its
-estimated efficiency (<!-- v5-efficiency:start --> / <!-- v5-efficiency:end -->) and
+efficiency (<!-- v5-efficiency:start --> / <!-- v5-efficiency:end -->) and
 the weights behind them (<!-- v5-weights:start --> / <!-- v5-weights:end -->).
 
 TOKENS. Each result row carries the runner's usage sums (tokens_prompt,
@@ -97,13 +107,14 @@ unit (agents/runner.py). A run's totals are summed over the board's merged rows
 ledger) is counted as missing, and a wall-killed row with the sidecar
 (stats_partial) is counted to its last reply. See token_stats().
 
-EFFICIENCY (estimated). Per solved question, (tokens_prompt + tokens_completion)
-/ elapsed_seconds in tok/s, reported as a distribution over the questions, never
-a mean alone: {n, mean, var (sample, n - 1), sd} for the tok/s, the tokens and
-the seconds per solved question, plus tok/s over every measured unit. Shown as
-"mean ± SD" (a column of the board and runs blocks, and the v5-efficiency block
-with the variances); SD and variance N/A when n < 2. See efficiency_stats() and
-evals/README.md "Efficiency (estimated)".
+EFFICIENCY. Per solved question, tokens_completion / elapsed_seconds: the tokens
+the model generated for it over the seconds it took to finish it, in tok/s,
+reported as the median over the solved questions with its interquartile range:
+{n, p25, median, p75} for the tok/s, the generated tokens and the seconds per
+solved question, plus tok/s over every measured unit. Shown as "median
+(p25–p75)" (a column of the board, runs and defaults blocks, and the
+v5-efficiency block); the IQR is N/A when n < 2. See efficiency_stats() and
+evals/README.md "Efficiency".
 
 Usage:
   python3 evals/v5_board.py              # print the board (markdown)
@@ -640,42 +651,49 @@ def _round_half_up(num: int, den: int) -> int:
     return (2 * num + den) // (2 * den)
 
 
-# --- efficiency (estimated) -------------------------------------------------------------
+# --- efficiency: generated tok/s per solved question, median (IQR) ----------------------
 
-def distribution(xs: list[float]) -> dict:
-    """{n, mean, var, sd} of xs, summed in the order given (the manifest's, so a
-    JS port sums identically). var is the two-pass SAMPLE variance
-    Σ(x - mean)² / (n - 1) and sd its square root. n == 0: everything None
-    (N/A); n == 1: the mean only, var and sd None (N/A). Floats are stored
+def quartiles(xs: list[float]) -> dict:
+    """{n, p25, median, p75} of xs: linear-interpolation quantiles (numpy's
+    default, "type 7") on the sorted values: for p in (0.25, 0.5, 0.75),
+    h = (n - 1)·p, i = floor(h), q = x[i] + (x[i + 1] - x[i])·(h - i), with
+    x[i + 1] taken as x[i] at the top. n == 0: everything None (N/A); n == 1:
+    the median only, p25 and p75 None (no spread). The same float operations in
+    the same order, so a JS port reproduces them bit for bit. Floats are stored
     rounded to 4 decimals (the --json and the website snapshot carry these)."""
     n = len(xs)
     if not n:
-        return {"n": 0, "mean": None, "var": None, "sd": None}
-    mean = sum(xs) / n
+        return {"n": 0, "p25": None, "median": None, "p75": None}
+    x = sorted(xs)
+
+    def q(p: float) -> float:
+        h = (n - 1) * p
+        i = int(h)
+        return x[i] + (x[min(i + 1, n - 1)] - x[i]) * (h - i)
     if n < 2:
-        return {"n": 1, "mean": round(mean, 4), "var": None, "sd": None}
-    var = sum((x - mean) ** 2 for x in xs) / (n - 1)
-    return {"n": n, "mean": round(mean, 4), "var": round(var, 4), "sd": round(var ** 0.5, 4)}
+        return {"n": 1, "p25": None, "median": round(x[0], 4), "p75": None}
+    return {"n": n, "p25": round(q(0.25), 4), "median": round(q(0.5), 4), "p75": round(q(0.75), 4)}
 
 
 def efficiency_stats(rows: dict, manifest: dict, excluded, reference: bool = False,
                      jobs=None) -> dict:
-    """The estimated efficiency of one run, as distributions over questions
-    (evals/README.md "Efficiency (estimated)"). Per unit u with a standing row:
-    tokens_u = tokens_prompt + tokens_completion, seconds_u = elapsed_seconds,
-    e_u = tokens_u / seconds_u (tok/s).
+    """The efficiency of one run (evals/README.md "Efficiency"): per solved
+    question, the tokens the model GENERATED for it (the engine's completion
+    tokens, reasoning included) divided by the seconds the agent took to finish
+    it, aggregated over the solved questions as the median with its
+    interquartile range (p25 to p75). Per unit u with a standing row:
+    gen_u = tokens_completion, seconds_u = elapsed_seconds, e_u = gen_u / seconds_u.
 
       M = units whose row stands (not lost to infrastructure), with usage
           (both token counts ints, sum > 0), elapsed > 0, and not from_cache
       S = the units of M that are scored passes (excluded units are not)
 
-    tps (the headline, a MEAN OF RATIOS, not tokens.mean / seconds.mean),
-    tokens and seconds are over S; tps_all is e_u over M. Each is
-    distribution(): {n, mean, var, sd}. n = |S|, solved = the scored passes
-    (a pass with no usage is in solved, not in S: the † coverage n/solved),
-    partial = wall-killed passes in S (a lower bound each), n_all = |M|, jobs
-    = units the run ran at once (header "jobs"). A reference ledger records no
-    usage: tps and tokens are N/A, seconds is over its passes' elapsed."""
+    gen_tps (the headline), gen_tokens and seconds are quartiles() over S;
+    gen_tps_all is e_u over M. n = |S|, solved = the scored passes (a pass
+    with no usage is in solved, not in S: the † coverage n/solved), partial =
+    wall-killed passes in S (a lower bound each), n_all = |M|, jobs = units
+    the run ran at once (header "jobs"). A reference ledger records no usage:
+    gen_tps and gen_tokens are N/A, seconds is over its passes' elapsed."""
     excluded = set(excluded or ())
     S, M, ref_secs = [], [], []
     solved = partial = 0
@@ -695,15 +713,14 @@ def efficiency_stats(rows: dict, manifest: dict, excluded, reference: bool = Fal
         if not (isinstance(tp, int) and isinstance(tc, int) and not isinstance(tp, bool)
                 and not isinstance(tc, bool) and tp + tc > 0 and timed and not r.get("from_cache")):
             continue
-        tok = tp + tc
-        M.append((tok, float(el)))
+        M.append((tc, float(el)))
         if passed:
-            S.append((tok, float(el)))
+            S.append((tc, float(el)))
             partial += bool(r.get("stats_partial"))
-    return {"tps": distribution([t / s for t, s in S]),
-            "tokens": distribution([t for t, _ in S]),
-            "seconds": distribution(ref_secs if reference else [s for _, s in S]),
-            "tps_all": distribution([t / s for t, s in M]),
+    return {"gen_tps": quartiles([t / s for t, s in S]),
+            "gen_tokens": quartiles([t for t, _ in S]),
+            "seconds": quartiles(ref_secs if reference else [s for _, s in S]),
+            "gen_tps_all": quartiles([t / s for t, s in M]),
             "n": len(S), "solved": solved, "partial": partial, "n_all": len(M),
             "jobs": None if reference else jobs}
 
@@ -936,7 +953,7 @@ def _with_notes(lines: list[str], notes: list[str]) -> str:
 def render_board(b: dict, prefix: str = "") -> str:
     head = ("| # | Model | Weights | Host | Best configuration | Passed | SCORE | "
             + " | ".join(lbl for _, lbl in LANGS)
-            + " | Mean / unit | Efficiency, tok/s (est.) | Units at once | Date | Result file | Status |")
+            + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result file | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
              head, "|" + "---:|---|---|---|---|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
     rank = 0
@@ -963,7 +980,7 @@ def render_board(b: dict, prefix: str = "") -> str:
 def render_runs(b: dict, prefix: str = "") -> str:
     head = ("| Model | Weights | Host | Run | Configuration | Passed | SCORE | SOLVE | LANG | "
             + " | ".join(lbl for _, lbl in LANGS)
-            + " | Mean / unit | Efficiency, tok/s (est.) | Units at once | Date | Result files | Status |")
+            + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result files | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
              head, "|---|---|---|---|---|---:|---:|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
     ordered = sorted(b["runs"], key=lambda r: (r["reference"], r["model"], r["weights_id"],
@@ -1060,7 +1077,7 @@ hit the output cap with reasoning and no answer text reports exactly the cap in
 reasoning is in the count. GLM's thinking arms predate that log field: same
 engine, unverified. **Per unit** is the total over the units with usage;
 **per pass** is the total over the scored passes (the tokens spent for each
-solved unit; the estimated efficiency in tok/s is a separate figure, in the next
+solved unit; the efficiency (generated tok/s per solved question) is a separate figure, in the next
 section). **No usage**: units whose row recorded none
 (wall-killed before the runner's partial-stats file of 2026-11-18; the reference
 ledger records none at all), so that run's totals are an undercount. **Partial**:
@@ -1078,16 +1095,14 @@ def _hu(x: float, places: int = 0) -> str:
     return f"{q:,.{places}f}"
 
 
-def _pm(d: dict, scale: float = 1.0, places: int = 0, unit: str = "") -> str:
-    """"mean ± SD" of a distribution() ("—" when n == 0; "± N/A" when n == 1)."""
-    if d["mean"] is None:
+def _iqr(d: dict, scale: float = 1.0, places: int = 0, unit: str = "") -> str:
+    """"median (p25–p75)" of a quartiles() ("—" when n == 0; "(IQR N/A)" when n == 1)."""
+    if d["median"] is None:
         return "—"
-    sd = "N/A" if d["sd"] is None else _hu(d["sd"] / scale, places)
-    return f"{_hu(d['mean'] / scale, places)} ± {sd}{unit}"
-
-
-def _var(d: dict) -> str:
-    return "N/A" if d["var"] is None else _hu(d["var"])
+    if d["p25"] is None:
+        return f"{_hu(d['median'] / scale, places)} (IQR N/A){unit}"
+    return (f"{_hu(d['median'] / scale, places)} ({_hu(d['p25'] / scale, places)}–"
+            f"{_hu(d['p75'] / scale, places)}){unit}")
 
 
 def _units_at_once(r: dict) -> str:
@@ -1096,12 +1111,12 @@ def _units_at_once(r: dict) -> str:
 
 
 def _eff_cell(r: dict) -> str:
-    """The board's efficiency cell: tok/s mean ± SD, † when solved units lack usage,
-    ‡ when wall-killed passes are inside n (their e_u is a lower bound)."""
+    """The board's efficiency cell: generated tok/s per solved question, median
+    (IQR), † when solved units lack usage, ‡ when wall-killed passes are inside n."""
     e = r["efficiency"]
-    if e["tps"]["mean"] is None:
-        return _pm(e["tps"])
-    return _pm(e["tps"]) + ("†" if e["n"] < e["solved"] else "") + ("‡" if e["partial"] else "")
+    if e["gen_tps"]["median"] is None:
+        return _iqr(e["gen_tps"])
+    return _iqr(e["gen_tps"]) + ("†" if e["n"] < e["solved"] else "") + ("‡" if e["partial"] else "")
 
 
 def _eff_notes(rows: list[dict]) -> list[str]:
@@ -1110,13 +1125,13 @@ def _eff_notes(rows: list[dict]) -> list[str]:
     out = []
     for r in rows:
         e = r["efficiency"]
-        if e["tps"]["mean"] is not None and e["n"] < e["solved"]:
+        if e["gen_tps"]["median"] is not None and e["n"] < e["solved"]:
             k = e["solved"] - e["n"]
             out.append(f"† {r['display']}, {r['id']}: efficiency over {e['n']}/{e['solved']} solved units; "
                        f"{k} solved unit{'s' * (k != 1)} recorded no usage.")
     for r in rows:
         e = r["efficiency"]
-        if e["tps"]["mean"] is not None and e["partial"]:
+        if e["gen_tps"]["median"] is not None and e["partial"]:
             k = e["partial"]
             out.append(f"‡ {r['display']}, {r['id']}: {k} of the {e['n']} measured solved units "
                        f"{'were wall-killed passes' if k != 1 else 'was a wall-killed pass'}, counted to the "
@@ -1124,58 +1139,66 @@ def _eff_notes(rows: list[dict]) -> list[str]:
     return out
 
 
+EFF_HEAD = "Efficiency, tok/s: median (IQR)"
+
+
 def _eff_foot(prefix: str) -> list[str]:
-    return ["Efficiency, tok/s (est.): for each solved question, the tokens the engine reported (prompt plus "
-            "completion) divided by the seconds the agent spent on it; mean ± SD over the solved questions "
-            "(SD N/A when fewer than 2). † some solved units recorded no usage (the figure is over n/solved); "
-            "‡ wall-killed passes are inside n (each counted to its last reply: a lower bound). Units at once: units the run ran concurrently (4 on the DGX Spark pair, "
-            "1 on the RTX 5090). Variance, the tokens and time per solved question, and the caveats: "
-            f"[Efficiency (estimated)]({prefix}docs/RESULTS.md#efficiency-estimated)."]
+    return [f"{EFF_HEAD}: for each solved question, the tokens the model generated for it (completion, "
+            "reasoning included) divided by the seconds it took to finish that question; the median over the "
+            "solved questions, with the interquartile range (the middle half of them, p25–p75) in brackets. "
+            "† some solved units recorded no usage (the figure is over n/solved); ‡ wall-killed passes are "
+            "inside n (each counted to its last reply: a lower bound). Units at once: units the run ran "
+            "concurrently (4 on the DGX Spark pair, 1 on the RTX 5090 except its four-unit rows). The generated tokens and the minutes "
+            "per solved question, and the caveats: "
+            f"[Efficiency]({prefix}docs/RESULTS.md#efficiency-per-solved-question)."]
 
 
 EFFICIENCY_NOTE = """\
-How to read it. **Efficiency (estimated)** is, for each question the model solved,
-the tokens the serving engine reported for it (prompt plus completion) divided by
-the seconds the agent spent on it, shown as the **mean ± standard deviation** over
-the solved questions, in tokens per second, beside the tokens and the time one
-solved question took (each also mean ± SD). Per unit u: tokens_u = tokens_prompt +
-tokens_completion, seconds_u = elapsed_seconds (the agent process's wall time),
-e_u = tokens_u / seconds_u. **n** (Measured) is the solved units with recorded
-usage and time (a scored pass, after exclusions.json, whose row stands, is not
-from the result cache and has tokens > 0 and elapsed > 0). **mean** = Σx / n;
-**variance** = Σ(x − mean)² / (n − 1), the sample variance; **SD** = √variance;
-SD and variance are N/A when n < 2 and everything is N/A (—) when n = 0. The
-headline is a mean of per-question ratios, not tokens ÷ time of the means.
-**All units** is e_u over every measured unit, pass or fail (withheld units and
-context overflows included; units lost to infrastructure are in neither set).
-**±** is one SD of the spread across questions inside one run (questions differ a
-lot in size), not run-to-run noise and not a confidence interval; the
-distributions are right-skewed (SD often above the mean for tokens and time).
-Caveats: prompt tokens re-count the whole conversation every turn and a
-prompt-cache hit is still counted, so the figure is mostly prompt tokens: it
-measures what the server was asked to read per second, not unique text or decode
-speed, and it rises with prefix-cache use. Each model counts with its own tokenizer.
-Wall time includes tool execution (compiles, tests), sandbox overhead and server
-queueing. Hardware and concurrency differ: **Units at once** is 4 on the DGX Spark
-pair (e_u is one stream's share) and 1 on the RTX 5090 (the whole card); never
-multiply by 4. **Wall-killed passes** count tokens to their last reply, so their
-e_u is a lower bound; ‡ marks a run with any of them inside n (on the board and
-run tables, and in a campaign report). † marks a run where some solved units recorded no usage
-(wall-killed before the partial-stats file of 2026-11-18): the figure is over
-n/solved. The reference ledger records no token usage (tok/s and tokens N/A); its
-time per solved question is over its passes, run one at a time in the Claude Code
-scaffold. Seed replicates and budget readings get the figures and are never
-ranked. Single seed."""
+How to read it. **Efficiency** is, for each question the model solved, the
+tokens the model **generated** for it (the engine's completion tokens, reasoning
+included) divided by the seconds it took to finish that question, in tokens per
+second. A run's figure is the **median** over its solved questions, with the
+**interquartile range** (IQR, p25–p75: the middle half of the solved questions)
+in brackets. Beside it: the generated tokens and the minutes one solved question
+took (each also median (IQR)). Per unit u: gen_u = tokens_completion, seconds_u =
+elapsed_seconds (the agent process's wall time, start to finish), e_u = gen_u /
+seconds_u. **n** (Measured) is the solved units with recorded usage and time (a
+scored pass, after exclusions.json, whose row stands, is not from the result
+cache and has tokens > 0 and elapsed > 0). Quartiles are linear
+interpolation on the sorted values (numpy's default); the IQR is N/A when n < 2
+and everything is N/A (—) when n = 0. **All units** is e_u over every measured
+unit, pass or fail (withheld units and context overflows included; units lost to
+infrastructure are in neither set). The IQR is the spread across questions inside
+one run, not run-to-run noise and not a confidence interval. Why this shape: the
+figure counts what the model wrote, not the prompt (which re-counts the whole
+conversation every turn), and the median with its IQR is not pulled by the few
+very long or very short questions; the earlier figure (prompt plus completion
+tokens, mean ± SD, until 2026-12-17) had an SD of 41% to 120% of its mean, where
+this IQR is 12% to 39% of its median. Caveats: each model counts with its own
+tokenizer. Wall time includes tool execution (compiles, tests), sandbox overhead,
+prompt processing and server queueing, so the figure is lower than the engine's
+decode speed: it is the speed at which a solved answer arrives, not a decode
+benchmark. Hardware and concurrency differ: **Units at once** is 4 on the DGX
+Spark pair (e_u is one stream's share) and 1 on the RTX 5090 (the whole card),
+except the RTX 5090's four-unit rows (4, one stream's share, as on the Spark
+pair: Q4-T2-J4-H11 and the wave-2 arms read against it); never multiply by 4. **Wall-killed passes** count tokens to their last reply, so
+their e_u is a lower bound; ‡ marks a run with any of them inside n (on the board
+and run tables, and in a campaign report). † marks a run where some solved units
+recorded no usage (wall-killed before the partial-stats file of 2026-11-18): the
+figure is over n/solved. The reference ledger records no token usage (tok/s and
+tokens N/A); its time per solved question is over its passes, run one at a time
+in the Claude Code scaffold. Seed replicates and budget readings get the figures
+and are never ranked. Single seed."""
 
 
 def render_efficiency(b: dict, prefix: str = "") -> str:
-    """Every run's efficiency distributions, in the token table's order."""
+    """Every run's efficiency quartiles, in the token table's order."""
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| Model | Run | Units at once | Solved | Measured (n) | Efficiency, tok/s: mean ± SD | "
-             "Variance (tok/s)² | Tokens / solved question: mean ± SD | Variance (tokens²) | "
-             "Time / solved question: mean ± SD | Variance (s²) | Wall-killed passes | "
-             "All units, tok/s: mean ± SD (n) |",
-             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Model | Run | Units at once | Solved | Measured (n) | Efficiency, generated tok/s per solved "
+             "question: median (IQR) | Generated tokens / solved question: median (IQR) | "
+             "Minutes / solved question: median (IQR) | Wall-killed passes | "
+             "All units, tok/s: median (IQR) (n) |",
+             "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     ordered = sorted(b["runs"], key=lambda r: (r["reference"], r["model"], r["weights_id"],
                                                r["timestamp"], r["id"]))
     for r in ordered:
@@ -1183,14 +1206,14 @@ def render_efficiency(b: dict, prefix: str = "") -> str:
         run = r["id"] + (f" ({r['campaign_arm']})" if r["campaign_arm"] else "")
         if r["reference"]:
             lines.append(f"| {r['display']} | {run} | 1 (sequential, Claude Code scaffold) | {e['solved']} | 0/{e['solved']} | "
-                         f"N/A: no token usage recorded | N/A | N/A | N/A | "
-                         f"{_pm(e['seconds'], 60, 1, ' min')} (n {e['seconds']['n']}) | {_var(e['seconds'])} | — | — |")
+                         f"N/A: no token usage recorded | N/A | "
+                         f"{_iqr(e['seconds'], 60, 1)} (n {e['seconds']['n']}) | — | — |")
             continue
         dag = "†" if e["n"] < e["solved"] else ""
         lines.append(f"| {r['display']} | {run} | {_units_at_once(r)} | {e['solved']} | {e['n']}/{e['solved']}{dag} | "
-                     f"{_pm(e['tps'])} | {_var(e['tps'])} | {_pm(e['tokens'])} | {_var(e['tokens'])} | "
-                     f"{_pm(e['seconds'], 60, 1, ' min')} | {_var(e['seconds'])} | {e['partial']} | "
-                     f"{_pm(e['tps_all'])} ({e['n_all']}) |")
+                     f"{_iqr(e['gen_tps'])} | {_iqr(e['gen_tokens'])} | "
+                     f"{_iqr(e['seconds'], 60, 1)} | {e['partial']} | "
+                     f"{_iqr(e['gen_tps_all'])} ({e['n_all']}) |")
     # † only: this table carries the wall-killed count in its own column
     notes = [n for n in _eff_notes(ordered) if n.startswith("†")]
     return "\n".join(lines + [""] + [n + "  " for n in notes[:-1]] + notes[-1:]
@@ -1221,7 +1244,7 @@ def render_defaults(b: dict, prefix: str = "") -> str:
     """The shipped default per platform (board.json "defaults"), with its measured row."""
     runs = {r["id"]: r for r in b["runs"]}
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| Platform | Default model | Weights | Row | Passed | SCORE | Efficiency, tok/s (est.) | Units at once | "
+             "| Platform | Default model | Weights | Row | Passed | SCORE | " + EFF_HEAD + " | Units at once | "
              "Agent setup | Since | Decision | Previous default |",
              "|---|---|---|---|---:|---:|---:|---:|---|---|---|---|"]
     shown = []
@@ -1257,7 +1280,7 @@ REQUIRED_BLOCKS = {"README.md": ("v5-board",),
                    os.path.join("docs", "RESULTS.md"): tuple(BLOCKS)}
 _BLOCK_WHY = {"v5-weights": " (the weights behind every row)",
               "v5-tokens": " (the token usage of every run)",
-              "v5-efficiency": " (the estimated efficiency of every run, mean ± SD)",
+              "v5-efficiency": " (the efficiency of every run, generated tok/s per solved question, median (IQR))",
               "v5-runs": " (every run of every model)",
               "v5-defaults": " (the shipped default per platform)"}
 

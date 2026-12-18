@@ -43,8 +43,107 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
     `campaign.py rerun-lost` of the one unit and `--add` of the repair
     file to the row. Not on the v1.4.1 recipe (patch 0086 changes
     cut-call replies).
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2 on Mia's 1214 recipe v1.4.1** (3f1096c, caching on;
+  queue l, 17:14:04 to 23:15:20 PST, 2026-12-16): added as
+  **DS1214D-T2-H11-CACHE-V141**, 65/71, SCORE 94.9, its own weights entry
+  and ranked row (#2). Integrity scan 0 contaminated after review, 6 of 6 fails TRUE_FAIL (163_bigint_divmod_a at medium confidence), upheld by a skeptic pass,
+  overflow audit 0 rows (`evals/audit/reviews/ds1214d-t2-v141-*`). Labelled
+  not like-for-like with the 67f7fe4 rows (patch 0086: 0
+  tool_call_parse_error events against 8 in DS1214-T2-H11-CACHE). Its
+  queued T2_w8 did not start (queue l's STOP flag).
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2_w8 on Mia's 1214 recipe v1.4.2** (e3eaf5b, image
+  `...-61b951c4bf15`, caching on; 2026-12-17 00:42:38 to 09:44:09 PST):
+  added as **DS1214D-T2-H11-CACHE-V142-W8**, 67/71, SCORE 97.8,
+  `budget_of` DS1214D-T2-H11-CACHE-V141 (listed, never ranked; no rank
+  moves). 3 gained and 1 lost against that base, which ran v1.4.1, so the
+  difference mixes the wall and the recipe revision. The 4 fails are
+  168_linearizability_kv_c to _f. Integrity scan 0 flagged, no network
+  command in any transcript (the Mac harness host's sandbox denies
+  outbound network), overflow audit 0 rows; failure audit and skeptic
+  pass in `evals/audit/reviews/ds1214d-t2-w8-v142-*`.
+- [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+  abliterated), T2 on Mia's 1214 recipe v1.4.2** (e3eaf5b, image
+  `...-61b951c4bf15`, caching on, `SESSION_MARKS=0`; 2026-12-17 09:44:15
+  to 15:43:41 PST): added as **DS1214D-T2-H11-CACHE-V142**, 63/71, SCORE
+  90.3, the v1.4.1 to v1.4.2 comparability check. 1 gained
+  (163_bigint_divmod_a) and 3 lost (168_linearizability_kv_f,
+  183_heston_little_trap, 192_pike_regex) against
+  DS1214D-T2-H11-CACHE-V141, all four wall-edge units: inside the spread
+  of a repeat. A recipe revision, not a replicate (it is the base of the
+  V142-W8 budget reading), so both T2 rows are listed and V141 stays
+  ranked (#2) on its higher SCORE. 8 of 8 fails TRUE_FAIL with a skeptic pass; integrity scan 1 flagged, 0 contaminated (190_autograd_mlp: a refused pip install and web search); overflow audit 0 rows (`evals/audit/reviews/ds1214d-t2-v142-*`).
+- [x] **Repoint DS1214D-T2-H11-CACHE-V142-W8's `budget_of`** to
+  DS1214D-T2-H11-CACHE-V142 (done 2026-12-17): against its same-recipe
+  base 4 gained (168_linearizability_kv_a, 173_taskgroup_cancel,
+  183_heston_little_trap, 192_pike_regex, all wall fails there) and 0
+  lost; note, ablation study §10.3 and §12, HARNESS_NOTES and
+  HARNESS_LOOSENESS restated.
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
+- [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
+  the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
+  **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
+  (cap 32,768) and **Q4-T2-NN-H11** (act nudge off), 54/71 raw each; the cap
+  arm is a budget reading of Q4-T2-H11 (`budget_of`, listed), the nudge arm
+  competes and stays below Q4-T2-H11 (77.4 against 78.0). Audit and
+  skeptic pass: `evals/audit/reviews/q4-loose-failure-audit-2026-12-17.md`.
+- [x] **Qwen4 `Q4_T2_c16`** (the rig, 2026-12-17 08:27 to 12:53 UTC): added
+  as **Q4-T2-C16-H11**, 55/71 raw, 54 scored (124_rkf45 excluded: the shell
+  fetched a public page), `budget_of: Q4-T2-H11`, listed. Audit and skeptic
+  pass: `evals/audit/reviews/q4-loose-c16-failure-audit-2026-12-17.md`.
+- [x] **Qwen4 `Q4_loose`** (the rig, 2026-12-17 12:53 to 22:50 UTC): added as
+  **Q4-T2-LOOSE-H11**, 57/71 raw, 57 scored (163_bigint_divmod_a, a fail,
+  excluded: a shell listing of sealed paths), `budget_of: Q4-T2-H11`, listed;
+  +3 inside the spread of a repeat. No off-host access. Audit and skeptic
+  pass: `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`.
+- [x] **Qwen4 wave 2, the control `Q4_T2_j4`** (the rig, 2026-12-17 22:58 to
+  2026-12-18 01:02 UTC, four units at once, `-np 4`, no MTP drafter): added
+  as **Q4-T2-J4-H11**, 52/71 raw, 52 scored, `replicate_of: Q4-T2-H11`
+  (a serving repeat), listed; -2 inside the spread of a repeat; the queue's
+  gate passed. No off-host access; 0 excluded. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-j4-failure-audit-2026-12-17.md` (18 of 19
+  fails TRUE_FAIL, the 19th the Linux dlsym stop; none traced to the
+  concurrency).
+- [x] **Wave-2 queue loop index.** `stop_server` in the rig's
+  `~/openbeast-runs/q4-wave2-queue.sh` reused the main loop's global `i`, so
+  `Q4J_fa` was passed over after the control and `Q4J_t10` ran second.
+  Replaced on 2026-12-17 at 18:49 PST by `q4-wave2b-queue.sh`, which took
+  over after `Q4J_t10` and runs the remaining arms in list order
+  (QWEN4_WAVE2-2026-12-16 section 6.2). The order changes no reading.
+- [x] **Qwen4 wave 2, `Q4J_t10`** (temperature 1.0 through a proxy;
+  2026-12-18 01:02 to 02:48 UTC): added as **Q4-T2-J4-T10-H11**, 52/71
+  raw, 51 scored, SCORE 78.5; 7 gained and 7 lost against the control, below
+  the bar, no `_s1`. `replicate_of: Q4-T2-H11` (a serving change, as the
+  control), listed, never ranked. 2 excluded (numpy installs
+  from the agent's shell: 188_gmm_em, a pass; 122_gemm_blocked_d, a fail).
+  Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave2-t10-failure-audit-2026-12-17.md` (18 of 19
+  fails TRUE_FAIL, the 19th the dlsym stop; none traced to the temperature).
+- [ ] **Qwen4 wave 2, the remaining Q4J_ arms** (read against
+  Q4-T2-J4-H11, 52 raw: a candidate needs 56, its repeat 55): `Q4J_fa`
+  running since 2026-12-17 18:49 PST; then `Q4J_rb`, `Q4J_al`, `Q4J_rex`,
+  `Q4J_noth`, `Q4_T2_j4_s1`, `Q4J_combo`.
+- [ ] **Next era, the eval sandbox's package index.** `python3 -m pip
+  install --target=<dir>` and a pip inside a new venv under `/tmp` reach
+  the public index from a measured unit on the Linux host (Q4-T2-J4-T10-H11:
+  two units, one a pass). Block the index for the eval user (no route, or
+  `PIP_NO_INDEX=1` with an unreachable index URL), give each unit a private
+  `/tmp`, and extend the integrity scan's pip pattern to `<path>/bin/pip
+  install` (audit above).
+- [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
+  in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
+  the step count or the per-step error (audit above).
+- [ ] **Looser-harness arms, the rest:** the
+  Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
+  `T2_loose`).
+- [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
+  `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
+  of the run's own `evals/refs/`: the guard checks the paths a command names,
+  not the files a search opens. Excluded (a fail). A fix is in
+  `agents/tools.py` or the container's mounts (era files or the image): not
+  changed here.
 
 ## beast-den: what is owed (opened 2026-12-15)
 
@@ -1955,14 +2054,18 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   -1214-DERISKED arm on it** (2026-12-16). In a non-streamed reply, the engine now drops a tool call that the output cap cut
   when its arguments do not parse. harness11 then sees a capped turn with no call and answers with the capped-think nudge,
   not the cut-call error turn. That happened in about 10% of 1214 units. The options: accept it and label the rows, keep the
-  DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. Also: read the
+  DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. The DERISKED T2 ran
+  on v1.4.1 and is labelled not like-for-like (DS1214D-T2-H11-CACHE-V141: 0 `tool_call_parse_error` events, 136 empty
+  capped replies of 1,033, against 8 and 123 of 1,145 in DS1214-T2-H11-CACHE on 67f7fe4). Also: read the
   windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The DERISKED window ran
   2026-12-16: `...-a602cf1f5f27` is on both Sparks. Its verdict: +0.80 GiB on spark-1, -0.20 GiB on spark-2; keep the pool.
   [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
 - [ ] **Mia's 1214 recipe v1.4.2 (`e3eaf5b`) is pinned** (2026-12-16). Text serving is the same as v1.4.1 with
   `SESSION_MARKS=0`, which is pinned. `0086` is unchanged. The image `...-61b951c4bf15` is not built yet.
   `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
-  `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check).
+  `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check;
+  the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71). **Comparability check done 2026-12-17:**
+  DS1214D-T2-H11-CACHE-V142, 63/71, 1 gained and 3 lost, all wall-edge units, inside the spread of a repeat.
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.

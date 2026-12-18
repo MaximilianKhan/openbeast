@@ -368,7 +368,28 @@ earlier build: `scripts/engine.sh rollback basalt`.
   `Q4-T2-S1` (seed 1): 57/71, SCORE 81.6. `Q4-T2-H11` (2026-12-08, harness
   11, the row the default names): 54/71, SCORE 78.0, in one pass with no
   unit lost. `Q4-T2-X2` (twice the turns and wall): 54 raw, the budget did
-  not move the count. The other builds of the model: SC117's UD-Q5_K_XL
+  not move the count. The looser-harness arms (2026-12-16 and 17, `-ub 64`):
+  the control `Q4-T2-H11-UB64` (a repeat, listed) 54 raw; the 32,768-token
+  cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6 (a budget reading of
+  `Q4-T2-H11`, listed, never ranked); the act nudge off `Q4-T2-NN-H11` 54
+  raw, 52 scored, SCORE 77.4 (competes, below `Q4-T2-H11`). Neither lever moved the count; the fails end on the turn
+  limit ([HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md) §7).
+  The cap at 16,384 `Q4-T2-C16-H11` (2026-12-17): 55 raw, 54 scored, SCORE
+  79.7 (a budget reading of `Q4-T2-H11`, listed, never ranked; §8). The
+  bundle `Q4-T2-LOOSE-H11` (2026-12-17: twice the turns and wall, the
+  32,768 cap, no act nudge): 57 raw, 57 scored, SCORE 81.7, +3 inside the
+  spread of a repeat (a budget reading of `Q4-T2-H11`, listed, never ranked; §9).
+  Four units at once (`Q4-T2-J4-H11`, 2026-12-17, the wave-2 control:
+  `-np 4`, one unified 262,144-token pool, no MTP drafter): 52 raw, 52
+  scored, SCORE 78.3, -2 inside the spread of a repeat, the suite in 2.1
+  hours against 3.9 (a serving repeat of `Q4-T2-H11`, listed, never ranked;
+  [QWEN4_WAVE2-2026-12-16](reports/QWEN4_WAVE2-2026-12-16.md) §6).
+  The same at temperature 1.0, the model card's value (`Q4-T2-J4-T10-H11`,
+  2026-12-18, a proxy rewrote every request's 0.6): 52 raw, 51 scored
+  (two numpy installs from the agent's shell excluded), SCORE 78.5, 7
+  units gained and 7 lost against the control, no count change (a serving
+  repeat of `Q4-T2-H11`, listed, never ranked; §6.4 of the wave-2 report).
+  The default keeps `Q4-T2-H11`'s setup. The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
   tok/s; SC117's Strata Balanced pack on the Strata engine `Q4ST-T2-H11` 47
@@ -436,20 +457,29 @@ It serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by defaul
 524,288-token context of the model's 1,048,576 window, thinking on); its pack
 folder and cache id end in `-v2`. **GLM-5.3-Flash** (`GLM-5.3-Flash-EXL3`) is
 the staged alternative; its best v5 row is the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on harness11
-(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 since 2026-12-15), single seed, 5
+(2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 from 2026-12-15, #5 since 2026-12-16), single seed, 5
 units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
 [report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
 two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
-harness11, 62/71, SCORE 92.3, #2, single seed, served with TensorFold's session (prefix) cache
+harness11, 62/71, SCORE 92.3, #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
 (2026-12-16: 62/71, SCORE 89.6, 28.4 against 21.6 completion tokens per agent-second; listed, and
 not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
 SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked);
-it is measured, not the default
+it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
+Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
+with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
+#2, single seed, served by Mia's 1214 recipe v1.4.1 (3f1096c) with the session cache on. The recipe
+revision differs from the 1214 rows' (its patch 0086 drops cut tool calls), so the gap to them is not
+read as an effect of the weights. Its T2 again on recipe v1.4.2 (e3eaf5b), DS1214D-T2-H11-CACHE-V142
+(2026-12-17: 63/71, SCORE 90.3, 1 gained and 3 lost against DS1214D-T2-H11-CACHE-V141, inside the spread
+of a repeat), is listed beside it, and the board ranks the v1.4.1 row by its higher SCORE; the wall-only
+budget reading on v1.4.2, DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17: 67/71, SCORE 97.8, 4 gained and
+0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too; it is measured, not the default
 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
 switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
 `beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
