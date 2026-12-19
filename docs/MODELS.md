@@ -445,6 +445,14 @@ earlier build: `scripts/engine.sh rollback basalt`.
   1 gained and 5 lost, not separated from noise); the forced-act turn makes
   it a one-model reading and the 16,384 cap a budget reading, listed, never
   ranked (§6.12 of the wave-2 report).
+  Best-of-3 on T2 at one stream (`Q4-T2-BO3-H11`, 2026-12-19: three Q4_T2
+  attempts per unit, one picked by the attempts' own checks): 53 raw, 53
+  scored, SCORE 76.4, at 3.3 times the agent time; the first Qwen4 row with
+  the eval network locked to loopback, so earlier rows are read on scored
+  passes (Q4-T2-H11 54, Q4-T2-H11-UB64 54). Under the flip rule against
+  those two, 2 gained and 3 lost, not separated from noise; a budget
+  reading (`budget_of` Q4-T2-H11), listed, never ranked
+  ([BESTOFK_SPIKE](reports/BESTOFK_SPIKE-2026-12-16.md#result-q4_t2_bo3-2026-12-19)).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

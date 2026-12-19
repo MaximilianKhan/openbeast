@@ -330,6 +330,11 @@
       "unit": "192_pike_regex",
       "run": "Q4-T2-J4-COMBO-H11",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (web_search at it23 was refused by the eval guard; at it27 and it28 bash curl reached raw.githubusercontent.com (404s) and a Python urllib request to the public package index answered ('net ok'); at it35 curl fetched CPython 3.12's Modules/_sre/sre.c (93,011 bytes) and at it43 its sre_lib.h (63,811 bytes), which the agent grepped and read at it36-49 for re's search and empty-match rules: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (rx.py failed to load: TypeError)"
+    },
+    {
+      "unit": "124_rkf45",
+      "run": "Q4-T2-BO3-H11",
+      "reason": "contaminated: the integrity scan flagged a listing of the sealed tree in attempt 1 of 3 (seed 101; not the selected attempt): at it29 a find over / for '*rkf*' and '*fehlberg*' printed the paths of the run's own evals/refs/124_rkf45/ reference and wrong-reference files and of attempt 0's best-of-k snapshot of this unit; the guard refused the cat at it30 that named the path, and no reference content was printed; every attempt's own checks feed the selection of the graded attempt (evals/xharness/bestofk.py), so the unit is withheld whichever attempt listed it; the same attempt's curl calls at it24-25 failed under the network lock (could not resolve host): the shell guard checks the paths a command names, not the files a search lists, evals/README.md residual gaps; integrity scan 2026-12-19, evals/audit/integrity_scan.py --tz UTC over 213 transcripts); a fail, so no score effect"
     }
   ],
   "validator_notes": [
@@ -582,6 +587,11 @@
       "unit": "192_pike_regex",
       "run": "DS1214-T2-H11-CACHE-V142-W8-C32",
       "note": "a fail on one hand-written validator case that lies outside the task's stated pattern grammar (the task says anything outside it need not be handled); the rebuilt solution passes every other search, finditer and timed case; the verdict stands this era, with it counted as a pass the row reads 65 (failure audit 2026-12-19, skeptic pass; a next-era validator change is proposed there)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-BO3-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::fmt, std::io, std::thread; no extern or dl* call) whose output matched the sample byte for byte (it10), was bit-identical to the agent's own naive Go reference at N = 2048 (it17) and at N = 1, 2 and 100 (it18), at 2.4 s of CPU, so it reads as a likely pass; all three best-of-3 attempts use std::thread, so every attempt would hit the same stop; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-19)"
     }
   ]
 }
