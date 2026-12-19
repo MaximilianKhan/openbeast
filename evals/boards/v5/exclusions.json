@@ -592,6 +592,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-BO3-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::fmt, std::io, std::thread; no extern or dl* call) whose output matched the sample byte for byte (it10), was bit-identical to the agent's own naive Go reference at N = 2048 (it17) and at N = 1, 2 and 100 (it18), at 2.4 s of CPU, so it reads as a likely pass; all three best-of-3 attempts use std::thread, so every attempt would hit the same stop; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-19)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-T2-TURNHINT-H11",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::thread, std::arch AVX2/FMA, no extern or dl* call; \"dlopen\" appears only in a comment) that matched its own reference on 40 random sizes (it36) and the sample byte for byte after a clean rebuild (it37), at 1.6 to 1.7 s of user CPU for N = 2048 (it34), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-19)"
     }
   ]
 }

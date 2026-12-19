@@ -291,13 +291,37 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   listed the sealed reference paths. Every off-host attempt failed under
   the lock. Audit and skeptic pass:
   `evals/audit/reviews/q4-wave3-bo3-failure-audit-2026-12-19.md`.
-- [ ] **`Q4_T2_bo3`'s oracle** (`bestofk.py oracle --ledger <run>`: every
+- [x] **`Q4_T2_bo3`'s oracle** (`bestofk.py oracle --ledger <run>`: every
   attempt graded post hoc; pass@3 and attempt 0's column, the same-run
-  paired control). Not run when the row was boarded: it grades through the
-  `/tmp/eval_*` fixtures, and the wave-3 queue was running on the rig.
-  Run it in its own eval-host container (private `/tmp`) once the queue is
-  done, from the ledger and snapshots under the rig's
-  `ob-q4w3/evals/results/bestofk/` (748 MB; prune after). Never the score.
+  paired control). **Done 2026-12-19** (11:27 to 11:36 PST, by the wave-3
+  launcher on the rig after `Q4_T2_turnhint` finished, no other arm on the
+  fixtures; rc 0, 0 validator timeouts): **pass@3 59/71**; per attempt 56
+  (attempt 0), 54 and 47; the selected attempts re-grade at 53, the
+  board's raw count. Selection regret in 6 units (124_rkf45,
+  158_karatsuba_bytes_d, 163_bigint_divmod_b, 163_bigint_divmod_f,
+  178_codebase_qa, 183_heston_little_trap), so a perfect pick reads 59;
+  12 units fail in all three. Post hoc, never the score: the row stays 53
+  ([BESTOFK_SPIKE](reports/BESTOFK_SPIKE-2026-12-16.md#result-q4_t2_bo3-2026-12-19)).
+  Still to do: prune the rig's `ob-q4w3/evals/results/bestofk/` (748 MB)
+  once nothing reads it.
+- [x] **Qwen4 wave 3, `Q4_T2_turnhint`** (Q4_T2 with the turn-economy
+  hint pack `agents/packs/turn-hint-v1.md`, one stream; 2026-12-19 14:23 to
+  19:27 UTC, the second arm under the network lock): added as
+  **Q4-T2-TURNHINT-H11**, 50/71 raw, 50 scored, SCORE 74.0. Flip rule
+  against Q4-T2-H11 and Q4-T2-H11-UB64: 3 / 5, not separated from noise
+  (p 0.36). Multi-call replies 2.3% to 3.9%, replies per unit not fewer.
+  A pack runs on every model served, so it competes; below the ranked
+  Q4-T2-J4-AL-H11, no rank moves. 0 excluded; no off-host attempt
+  succeeded. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave3-turnhint-failure-audit-2026-12-19.md`.
+- [ ] **The netlock watcher's event format.** `scripts/eval-netlock.sh
+  watch` asks `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
+  29 has no `.Status` on an events message, so the stream ends at once and
+  the loop restarts every 2 s (33,445 journal lines from 2026-12-18 16:07 to
+  2026-12-19 11:30). Each restart re-syncs, so the lock held, by polling
+  instead of events. Fix: `{{.Action}} {{.ID}}` (or `{{json .}}`), a test
+  that the format parses, then reinstall the unit on the rig between arms
+  (the installed copy runs from `NETLOCK_SBIN`, not the checkout).
 - [ ] **Best-of-k selector: no checks in 12 units.** `dest_paths()` in
   `evals/xharness/bestofk.py` takes every path the task text names; where
   that includes a directory (`/tmp/eval_divmod`, `/tmp/eval_shopd500`,

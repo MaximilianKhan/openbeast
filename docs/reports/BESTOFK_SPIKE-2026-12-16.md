@@ -245,12 +245,40 @@ units and were dropped there.
   `cat` that named the reference, and nothing was read. The unit (a fail)
   is withheld. Snapshots belong outside the mounted checkout; in TODO.
 
-**The oracle is owed.** `bestofk.py oracle` (pass@3, and attempt 0's column
-as the paired same-run control) grades every attempt through the real
-fixtures. It was not run: on the rig it needs the `/tmp/eval_*` fixtures
-while the wave-3 queue runs there. Until it runs, whether the sampling or
-the selector lost the units is read from the transcripts only (the audit
-below).
+**The oracle (post hoc, never the score; 2026-12-19).** The wave-3
+launcher ran `bestofk.py oracle` on the rig after `Q4_T2_turnhint` had
+finished (11:27 to 11:36 PST, no other arm using the `/tmp/eval_*`
+fixtures; rc 0, then `report` rc 0). It graded all 213 attempts through
+the real fixtures, with 0 validator timeouts, and re-graded the selected
+attempts at 53, the board's raw count.
+
+| | Attempt 0 (the arm's own seed) | Attempt 1 (seed 101) | Attempt 2 (seed 102) | Selected | pass@3 |
+|---|---|---|---|---|---|
+| Passes of 71 (raw) | 56 | 54 | 47 | 53 | 59 |
+
+- **Selection regret: 6 units.** A non-selected attempt passed and the
+  selected one failed in 124_rkf45 (attempts 0 and 1 pass), 158_karatsuba_bytes_d
+  (0 and 1), 163_bigint_divmod_b (1), 163_bigint_divmod_f (1),
+  178_codebase_qa (0) and 183_heston_little_trap (0). A perfect pick reads
+  59. The audit's rebuilds had found 124, 158_d and 178; the oracle also
+  confirms 163_f and 183 (the auditor's "likely", the skeptic's "unknown"
+  and "unlikely") and adds 163_b, which neither had (attempt 1 does pass).
+  Four of the six are among the 12 units with no checks (the
+  `dest_paths()` defect in TODO); 124 and 158_d were lost to checks that
+  print a failure and exit 0, and in 124 to a check that calls one
+  attempt's private internals (the audit). The spike's replay had put the
+  oracle at about 60.
+- **12 units fail in all three attempts:** 122_gemm_blocked_d (the dlsym
+  stop), 126, 168 a to f, 173, 190, 192 and 195, the always-fail set the
+  spike expected to give no headroom.
+- **Attempt 0 is the paired control.** It is a `Q4_T2` draw from the same
+  run, tree and network lock: 56 raw, 3 above the selected attempt. The
+  seed spread inside one run is 47 to 56. 124_rkf45's pass@3 counts
+  attempt 1, the attempt that listed the sealed paths; the board withholds
+  the unit either way.
+
+The oracle did not change the row: Q4-T2-BO3-H11 stays 53 raw, 53 scored,
+`budget_of` Q4-T2-H11.
 
 **Failure audit** (`evals/audit/reviews/q4-wave3-bo3-failure-audit-2026-12-19.md`;
 two auditors and a skeptic): 17 of 18 fails TRUE_FAIL, 122_gemm_blocked_d the

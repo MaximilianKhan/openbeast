@@ -1384,6 +1384,7 @@ are listed:
 | Q4-T2-J4-H11-S1 (entered 2026-12-18) | the same | spread: the control under `--seed 1` (`Q4_T2_j4_s1`, the wave's noise draw) | Q4-T2-J4-H11 (52) | 54 | +2 | 9 / 7 | `replicate_of Q4-T2-H11`: a seed repeat, listed, not ranked; the second control draw the flip rule reads every arm against (2026-12-18); 54 scored, SCORE 74.7 |
 | Q4-T2-J4-COMBO-H11 (entered 2026-12-18) | the same | the four candidates together: the 16,384 cap with the server's thinking budget at 8,192, the forced-act turn, the planning lines, temperature 1.0 (`Q4J_combo`) | Q4-T2-J4-H11 (52) | 48 | -4 | 5 / 9 | flip rule: 1 / 5, not separated from noise (p 0.109); below the old bar, no repeat; the forced-act turn makes it `model_specific` and the 16,384 cap `budget_of Q4-T2-H11`: listed, not ranked; 47 scored, SCORE 70.6 |
 | Q4-T2-BO3-H11 (entered 2026-12-19) | the same | best-of-3: three Q4_T2 attempts per unit at one stream, one picked by the attempts' own checks (`Q4_T2_bo3`, `evals/xharness/bestofk.py`); the first Qwen4 row with the eval network locked to loopback | Q4-T2-H11 (54) | 53 | -1 | 4 / 5 (on the units both scored) | flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: 2 / 3, not separated from noise (p 0.50); the replay expected 57 to 59; three attempts' compute, so `budget_of Q4-T2-H11`: listed, not ranked; 53 scored (a fail withheld), SCORE 76.4 |
+| Q4-T2-TURNHINT-H11 (entered 2026-12-19) | the same | the turn-economy hint pack: about 160 tokens saying the turn limit counts replies, not calls (`Q4_T2_turnhint`, `OPENBEAST_TURN_HINT_PACK=1`), one stream, under the network lock | Q4-T2-H11 (54) | 50 | -4 | 3 / 8 (on the units both scored) | flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: 3 / 5, not separated from noise (p 0.36); multi-call replies 2.3% to 3.9%, replies per unit not fewer; a pack runs on every model served, so it competes and stays below Q4-T2-J4-AL-H11; 50 scored, SCORE 74.0 |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1452,6 +1453,20 @@ times the agent time bought no measurable count, as twice the turns and
 wall (Q4-T2-X2) did not. It is also the first rig row with the agent's shell
 on loopback only, so it is read against earlier rig rows on scored
 passes.
+
+Q4-T2-TURNHINT-H11 (arm `Q4_T2_turnhint`, the turn-economy hint pack) is
+the one-stream T2 setup with about 160 tokens appended to every unit's
+pack: the turn limit counts replies, not tool calls; small independent
+steps can share a reply; a large write and `task_done` go alone. It read
+50 raw and 50 scored, under the same network lock. Against the two
+one-stream harness11 draws the flip rule gives 3 gained and 5 lost, not
+separated from noise. The lever moved its own measure a little (replies
+with several calls 2.3% to 3.9% of call replies) and not the binding one:
+replies per unit did not fall, and 13 of the 21 fails still ended at the
+turn limit. As with the doubled turns of Q4-T2-X2, more room per turn did
+not convert on this tier-3 model. A pack is runner text, portable to every
+served model, so the row competes; at SCORE 74.0 it stays below the ranked
+row.
 
 Q4-T2-J4-T10-H11 (wave-2 arm `Q4J_t10`, report section 6.4) is the same
 four-unit setup with every request's temperature set to 1.0, the model
@@ -1769,8 +1784,8 @@ The rerun of `168_linearizability_kv_f` for DS1214-T2-H11-CACHE-W8 on the
 | done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
 | done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
 | 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2, until the board rule of 2026-12-18 made it a one-model reading; not separated from noise under the flip rule, so its one-unit check `Q4_T2_fa` was cancelled on 2026-12-18); `Q4J_rb` **done** 2026-12-18 (Q4-T2-J4-RB-H11, 55 raw, 7 gained and 4 lost, below the bar, `budget_of`); `Q4J_al` **done** 2026-12-18 (Q4-T2-J4-AL-H11, 53 raw, 52 scored, 7 gained and 6 lost, below the bar, a harness switch that competes and stays below Q4-T2-J4-FA-H11); `Q4J_rex` **done** 2026-12-18 (Q4-T2-J4-REX-H11, 54 raw, 53 scored, 6 gained and 4 lost, below the bar, a serving change, `replicate_of`); `Q4J_noth` **done** 2026-12-18 (Q4-T2-J4-NOTH-H11, 43 raw, 42 scored, 4 gained and 13 lost, below the bar, a one-model reading, `model_specific`); `Q4_T2_j4_s1` **done** 2026-12-18 (Q4-T2-J4-H11-S1, 54 raw, 54 scored, 9 gained and 7 lost, the noise draw: +2, the bar stays 56, `replicate_of`); `Q4J_combo` **done** 2026-12-18 (Q4-T2-J4-COMBO-H11, 48 raw, 47 scored, 5 gained and 9 lost; flip rule 1 / 5, not separated from noise; a one-model reading, `model_specific`); the wave's arms are all read (wave-2 report sections 6.2 and 6.5 to 6.12) | which harness lever, if any, moves a tier-3 model past its spread |
-| done | `Q4_T2_bo3` (best-of-3 with self-test selection; 2026-12-18 16:11 to 2026-12-19 06:22 PST, the first arm under the network lock): Q4-T2-BO3-H11, 53 raw, 53 scored | Q4-T2-H11 (54); Q4-T2-H11-UB64 (54) | a compute-scaled row (`budget_of`, listed, not ranked): flip rule 2 gained / 3 lost, not separated from noise, against the replay's 57 to 59; `T2_w8_bo2` (gated on +4 raw) does not run; the oracle (pass@3, attempt 0 as the paired control) is owed |
-| 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |
+| done | `Q4_T2_bo3` (best-of-3 with self-test selection; 2026-12-18 16:11 to 2026-12-19 06:22 PST, the first arm under the network lock): Q4-T2-BO3-H11, 53 raw, 53 scored | Q4-T2-H11 (54); Q4-T2-H11-UB64 (54) | a compute-scaled row (`budget_of`, listed, not ranked): flip rule 2 gained / 3 lost, not separated from noise, against the replay's 57 to 59; `T2_w8_bo2` (gated on +4 raw) does not run; the oracle (post hoc, 2026-12-19): pass@3 59, attempts 56 / 54 / 47, selection regret in 6 units |
+| done | A turn-hint pack through the `packs_flag` switch (`Q4_T2_turnhint`, planned as `Q4_T2_batch`; 2026-12-19 06:23 to 11:27 PST, under the network lock): Q4-T2-TURNHINT-H11, 50 raw, 50 scored | Q4-T2-H11 (54); Q4-T2-H11-UB64 (54) | fewer turns per unit at no count cost: not met. Flip rule 3 gained / 5 lost, not separated from noise; turns 2,099 against 1,926 and 2,148; multi-call replies 2.3% to 3.9% |
 
 Wave 2 runs four units at once, which changes the wall through the
 contention scale; its rows are read against `Q4_T2_j4`, never against the
