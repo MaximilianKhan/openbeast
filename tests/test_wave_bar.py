@@ -116,3 +116,18 @@ def _wave2():
     controls = [W.board_run(c, board, manifest, exc, ov) for c in W.WAVE2_CONTROLS]
     arms = [W.board_run(a, board, manifest, exc, ov) for a in W.WAVE2_ARMS]
     return controls, arms, dict(W.WAVE2_REPEATS)
+
+
+def test_committed_bestofk_reading():
+    """Q4_T2_bo3 (best-of-3 of Q4_T2, one stream) read against the two one-stream harness11 draws of its base
+    setup, Q4-T2-H11 and Q4-T2-H11-UB64: 2 gained and 3 lost on the units both agree on, not separated from noise."""
+    import v5_board
+    board, manifest = v5_board.load_board(), v5_board.load_manifest()
+    exc, ov = v5_board.load_exclusions(), v5_board.load_overflow()
+    controls = [W.board_run(c, board, manifest, exc, ov) for c in ("Q4-T2-H11", "Q4-T2-H11-UB64")]
+    reads, text = W.table(controls, [W.board_run("Q4-T2-BO3-H11", board, manifest, exc, ov)], {})
+    r = reads[0]
+    assert (r["G"], r["L"], r["verdict"]) == (2, 3, "not separated from noise") and round(r["p_loss"], 3) == 0.5
+    assert r["gains"] == ["163_bigint_divmod_d", "175_crdt_orset_rga"]
+    assert r["losses"] == ["158_karatsuba_bytes_d", "163_bigint_divmod_f", "178_codebase_qa"]
+    assert "49 passed by all, 11 failed by all" in text

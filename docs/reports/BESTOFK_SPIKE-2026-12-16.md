@@ -193,6 +193,86 @@ unmeasured.
   fails), the selector is the bottleneck and not the sampling. The `report`
   subcommand lists those units.
 
+## Result: Q4_T2_bo3 (2026-12-19)
+
+The arm ran on the RTX 5090 from 2026-12-18 16:11:58 to 2026-12-19 06:22:44
+PST (14 h 11 min), from tree 604fa6e5 (harness11, era f6f53e9a), on
+Q4-T2-H11-UB64's serve (llama.cpp v1.1.1, `-np 1 -c 262144 -ub 64`, MTP
+draft 2; the weights re-hashed by the queue; card peak 29,971 MiB against
+the 30,000 MiB line). It was the first Qwen4 arm with the eval network
+locked to loopback (`scripts/eval-netlock.sh`). Board row
+**Q4-T2-BO3-H11**, `budget_of` Q4-T2-H11: listed, never ranked.
+
+| | Q4-T2-BO3-H11 | Q4-T2-H11 | Q4-T2-H11-UB64 |
+|---|---|---|---|
+| Raw / scored | 53 / 53 | 54 / 54 | 54 / 54 |
+| SCORE | 76.4 | 78.0 | 76.3 |
+| Agent time | 13.1 h (3 attempts) | 3.9 h | 4.0 h |
+| Prompt / completion tokens | 163.0M / 7.44M | 63.3M / 2.50M | 54.9M / 2.67M |
+
+**Against the expectation.** The plan said 57 to 59 raw. It read 53. Under
+the flip rule (`evals/wave_bar.py`) against the two one-stream harness11
+draws of the base setup, Q4-T2-H11 and Q4-T2-H11-UB64 (49 units passed by
+both, 11 failed by both), it gained 2 (163_bigint_divmod_d,
+175_crdt_orset_rga) and lost 3 (158_karatsuba_bytes_d, 163_bigint_divmod_f,
+178_codebase_qa): N -1, p 0.50 on the loss side, **not separated from
+noise**. Against all four one-stream T2 draws (adding the harness9 Q4-T2
+and Q4-T2-S1) it gained 0 and lost 1 of the 50 units they agree on. On
+scored passes the earlier one-stream T2 draws read 53, 57, 54 and 54
+(mean 54.5). The +4 gate for `T2_w8_bo2` on DeepSeek-V4.1-Flash-1214 (Mia
+EXL3 v3, 2.9 bpw) is not met, so that arm does not run.
+
+**The selection.** All 213 attempts ran (0 lost, 0 over the selection
+budget); 178 ended with `task_done`. The winner was attempt 0 in 34 units,
+attempt 1 in 23 and attempt 2 in 14. What decided it: the smaller solution
+40 times (all three attempts tied on the checks), the cross-execution score
+20, attempt order 5, `task_done` 5, valid checks 1. Selection took 3,820 s
+in all (at most 879 s on one unit). Checks changed a destination file in 7
+units and were dropped there.
+
+- **A defect: 12 units got no checks at all.** `dest_paths()` takes every
+  path the task text names, and in 12 units that includes a directory or a
+  fixture file (163_bigint_divmod a to f: `/tmp/eval_divmod`; 175, 176_a,
+  178, 179, 183, 190). No attempt then counts as having its destination,
+  so no check runs and the pick falls to the tie-breaks (`task_done`, then
+  size). 5 of the 18 fails are among them (163_b, 163_f, 178, 183, 190).
+  The fix (count only the files the task asks for) is in TODO; it changes
+  `evals/xharness/bestofk.py`, not an era file.
+- **Attempts can see each other's snapshots.** The snapshots live under
+  `evals/results/bestofk/<run>/snapshots/` in the checkout the container
+  mounts. In 124_rkf45, attempt 1's `find /` listed attempt 0's snapshot
+  path and the unit's sealed reference file names; the guard refused the
+  `cat` that named the reference, and nothing was read. The unit (a fail)
+  is withheld. Snapshots belong outside the mounted checkout; in TODO.
+
+**The oracle is owed.** `bestofk.py oracle` (pass@3, and attempt 0's column
+as the paired same-run control) grades every attempt through the real
+fixtures. It was not run: on the rig it needs the `/tmp/eval_*` fixtures
+while the wave-3 queue runs there. Until it runs, whether the sampling or
+the selector lost the units is read from the transcripts only (the audit
+below).
+
+**Failure audit** (`evals/audit/reviews/q4-wave3-bo3-failure-audit-2026-12-19.md`;
+two auditors and a skeptic): 17 of 18 fails TRUE_FAIL, 122_gemm_blocked_d the
+Linux `dlsym` stop of std-only Rust (a validator note, a likely pass, not
+adjusted), 0 overturned; all 53 passes stand. The 168 CPU budget (6.0 s at
+`--jobs 1`) is right. **The selector lost units the sampling had won:** in
+124_rkf45, 158_karatsuba_bytes_d and 178_codebase_qa a non-selected attempt
+passes in a rebuild (both the auditors and the skeptic), so a pick that took
+them reads 56 raw (57 with 122_d). They were lost to checks that print a
+failure and exit 0 (every attempt ties), a check that calls one attempt's
+private internals, and the no-checks defect above (178). 163_f and 183 may
+be two more (the auditor only; not counted). Where the selector had no
+working checks the spike's caveat held: the always-fail units (163, 168,
+183) gave little headroom.
+
+**Network.** Every off-host attempt from the agent's shell failed under
+the lock: two curl calls to Wikipedia (one printed nothing, one "Could not
+resolve host") and three pip installs (two `pip`/`pip3` not found, one "No
+matching distribution found"). Seven web_search or fetch calls were refused
+by the eval guard. Unlike the earlier Qwen4 rig rows, no unit is withheld
+for network use.
+
 ## Risks and open questions
 
 - **Wall.** k=3 triples the agent wall. The attempts of one unit cannot run in

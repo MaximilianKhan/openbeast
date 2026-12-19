@@ -265,6 +265,42 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   122_gemm_blocked_e (a pass, a pip that reached the index) excluded. Audit
   and skeptic pass: `evals/audit/reviews/q4-wave2-combo-failure-audit-2026-12-18.md`.
   Every wave-2 arm is now read.
+- [x] **Qwen4 wave 3, `Q4_T2_bo3`** (best-of-3 of Q4_T2 at one stream,
+  `evals/xharness/bestofk.py`; 2026-12-19 00:11 to 14:22 UTC, the first
+  Qwen4 arm under the network lock): added as **Q4-T2-BO3-H11**, 53/71 raw,
+  53 scored, SCORE 76.4, 13.1 agent-hours against 3.9. Flip rule against
+  Q4-T2-H11 and Q4-T2-H11-UB64: 2 / 3, not separated from noise (p 0.50);
+  the replay expected 57 to 59. `budget_of: Q4-T2-H11` (three attempts'
+  compute): listed, never ranked. The +4 gate for `T2_w8_bo2` is not met,
+  so it does not run. 124_rkf45 (a fail) withheld: a non-selected attempt
+  listed the sealed reference paths. Every off-host attempt failed under
+  the lock. Audit and skeptic pass:
+  `evals/audit/reviews/q4-wave3-bo3-failure-audit-2026-12-19.md`.
+- [ ] **`Q4_T2_bo3`'s oracle** (`bestofk.py oracle --ledger <run>`: every
+  attempt graded post hoc; pass@3 and attempt 0's column, the same-run
+  paired control). Not run when the row was boarded: it grades through the
+  `/tmp/eval_*` fixtures, and the wave-3 queue was running on the rig.
+  Run it in its own eval-host container (private `/tmp`) once the queue is
+  done, from the ledger and snapshots under the rig's
+  `ob-q4w3/evals/results/bestofk/` (748 MB; prune after). Never the score.
+- [ ] **Best-of-k selector: no checks in 12 units.** `dest_paths()` in
+  `evals/xharness/bestofk.py` takes every path the task text names; where
+  that includes a directory (`/tmp/eval_divmod`, `/tmp/eval_shopd500`,
+  `/tmp/eval_bisect/semver`, `/tmp/eval_codeqa/repo`) or a fixture file
+  (`sample_test.py`, `sample_input.txt`), no attempt counts as having its
+  destination and no check runs, so the pick falls to `task_done` and size.
+  In Q4-T2-BO3-H11 that was 163_bigint_divmod a to f, 175, 176_a, 178, 179,
+  183 and 190 (5 of the 18 fails). Fix: count only regular files the task
+  asks the agent to create (the variant's `dest`, and paths after
+  "Create"), with a test per case; not an era file. Before any further
+  best-of-k arm.
+- [ ] **Best-of-k snapshots are visible to later attempts.** The snapshots
+  sit under `evals/results/bestofk/<run>/snapshots/` in the checkout the
+  eval container mounts; in Q4-T2-BO3-H11 124_rkf45's attempt 1 listed
+  attempt 0's snapshot (and the unit's sealed refs) with `find /`. The
+  guard refuses a command that names the path, not a search that lists
+  it. Write snapshots outside the mounted tree (or under a root the
+  container does not mount) before the next best-of-k arm.
 - [ ] **The thinking-budget message, a wording for a later arm.** In
   Q4-T2-J4-COMBO-H11 three replies read llama-server's "Thinking budget
   reached. Acting on the plan so far." as a budget for the whole unit
