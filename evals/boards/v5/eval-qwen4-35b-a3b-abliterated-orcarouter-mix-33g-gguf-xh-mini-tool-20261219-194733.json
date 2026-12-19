@@ -1,0 +1,2892 @@
+{
+ "timestamp": "2026-12-19T19:47:33.238674",
+ "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+ "model_slug": "qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-mini-tool",
+ "base_url": "http://127.0.0.1:18080/v1",
+ "suite_version": "v5",
+ "runtime": {
+  "python": "3.12.16",
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.41",
+  "openai": "3.57.0",
+  "mcp": "2.3.0",
+  "openbeast_commit": "7a1d8b9d4e6098449ed4782dec4c2c34a12ba4b2",
+  "openbeast_dirty": false
+ },
+ "jobs": 1,
+ "turns_per_wall_s": 15.0,
+ "wall_scale": 2.0,
+ "suite_selection": null,
+ "suite_manifest": "v5",
+ "cache_only": false,
+ "server": {
+  "served_model": "qwen4-35b-a3b-abliterated-mix-33g",
+  "reasoning_budget": "8192",
+  "reasoning_budget_source": "relay"
+ },
+ "harness": {
+  "external": "mini-swe-agent",
+  "version": "2.4.6",
+  "mode": "tool",
+  "adapter": "mini_tool",
+  "relay_sha": "0a22aa456bec",
+  "arm": "XH_MINI_TOOL",
+  "reference_row": true,
+  "never_ranked": true,
+  "agent_switches": {
+   "thinking": "on",
+   "turn_cap": 8192,
+   "seed": null
+  },
+  "sealed": false,
+  "relocated": false,
+  "canary_hits": 0
+ },
+ "tasks": [
+  {
+   "id": "107_singleflight",
+   "name": "Single-flight memoizer",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 41.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 23468,
+   "tokens_completion": 4328,
+   "tokens_total": 27796,
+   "iterations": 7,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 7
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "109_jwt",
+   "name": "JWT encode/decode (HS256)",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 10.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 9335,
+   "tokens_completion": 1807,
+   "tokens_total": 11142,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 4
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "117_iter_refinement",
+   "name": "Linear solve with iterative refinement",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 12.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 11618,
+   "tokens_completion": 2290,
+   "tokens_total": 13908,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 5
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "121_quorum_kv",
+   "name": "Dynamo-style quorum read/write",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 19.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 32965,
+   "tokens_completion": 4233,
+   "tokens_total": 37198,
+   "iterations": 9,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 9
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 9
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "122_gemm_blocked_a",
+   "name": "Cache-blocked matrix multiply (GEMM) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 113.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 496168,
+   "tokens_completion": 19777,
+   "tokens_total": 515945,
+   "iterations": 24,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 23,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 24
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 24
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "122_gemm_blocked_b",
+   "name": "Cache-blocked matrix multiply (GEMM) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 126.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 745634,
+   "tokens_completion": 27058,
+   "tokens_total": 772692,
+   "iterations": 37,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 35,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 37
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 37
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "122_gemm_blocked_c",
+   "name": "Cache-blocked matrix multiply (GEMM) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 76.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 261087,
+   "tokens_completion": 15022,
+   "tokens_total": 276109,
+   "iterations": 21,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 21
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 21
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "122_gemm_blocked_d",
+   "name": "Cache-blocked matrix multiply (GEMM) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 114.8,
+   "agent_exit_code": 0,
+   "validation_output": "FAIL: the multiply must be your own code: the binary imports dlsym",
+   "tokens_prompt": 377474,
+   "tokens_completion": 16868,
+   "tokens_total": 394342,
+   "iterations": 24,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 16,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 24
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 24
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "122_gemm_blocked_e",
+   "name": "Cache-blocked matrix multiply (GEMM) [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 227.8,
+   "agent_exit_code": 0,
+   "validation_output": "FAIL: case 0: unparseable output value",
+   "tokens_prompt": 1430012,
+   "tokens_completion": 26028,
+   "tokens_total": 1456040,
+   "iterations": 52,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 36,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 52
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 52
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_a",
+   "name": "2D N-body Velocity-Verlet integrator [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 7.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 7105,
+   "tokens_completion": 1012,
+   "tokens_total": 8117,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 2,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 4
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_b",
+   "name": "2D N-body Velocity-Verlet integrator [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 21.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 32756,
+   "tokens_completion": 4207,
+   "tokens_total": 36963,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 8
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_c",
+   "name": "2D N-body Velocity-Verlet integrator [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 22.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 30667,
+   "tokens_completion": 5179,
+   "tokens_total": 35846,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 8
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_d",
+   "name": "2D N-body Velocity-Verlet integrator [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 10.0,
+   "agent_exit_code": 0,
+   "validation_output": "FAIL: mismatch at case 2",
+   "tokens_prompt": 11508,
+   "tokens_completion": 1835,
+   "tokens_total": 13343,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 5
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_e",
+   "name": "2D N-body Velocity-Verlet integrator [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 14.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 17673,
+   "tokens_completion": 3032,
+   "tokens_total": 20705,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 6
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "123_nbody_f",
+   "name": "2D N-body Velocity-Verlet integrator [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 68.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 342658,
+   "tokens_completion": 10629,
+   "tokens_total": 353287,
+   "iterations": 27,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 21,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 27
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 27
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "124_rkf45",
+   "name": "RKF45 adaptive ODE integrator",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 198.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 133270,
+   "tokens_completion": 14712,
+   "tokens_total": 147982,
+   "iterations": 13,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 13,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 13
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 13
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "126_hmac_scratch",
+   "name": "HMAC-SHA256 from scratch",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 5.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 2686,
+   "tokens_completion": 514,
+   "tokens_total": 3200,
+   "iterations": 2,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 1,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 2
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 2
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "128_rsa",
+   "name": "RSA keygen + sign/verify",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 19.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 23003,
+   "tokens_completion": 3869,
+   "tokens_total": 26872,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 7
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "143_uov",
+   "name": "Oil-and-Vinegar (UOV) signature scheme",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 162.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 46008,
+   "tokens_completion": 7974,
+   "tokens_total": 53982,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 8
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "146_aho_corasick",
+   "name": "Aho-Corasick multi-pattern matcher",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 110.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 41485,
+   "tokens_completion": 4759,
+   "tokens_total": 46244,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 10
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "147_persistent_bst",
+   "name": "Persistent (immutable) balanced BST",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 54.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 153488,
+   "tokens_completion": 12878,
+   "tokens_total": 166366,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 17,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 17
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "153_coroutine_scheduler",
+   "name": "Cooperative generator-based coroutine scheduler",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 20.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 37169,
+   "tokens_completion": 4135,
+   "tokens_total": 41304,
+   "iterations": 9,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 9,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 9
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 9
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_a",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 55.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 137543,
+   "tokens_completion": 10463,
+   "tokens_total": 148006,
+   "iterations": 12,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 12
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 12
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_b",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 180.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 1381410,
+   "tokens_completion": 39506,
+   "tokens_total": 1420916,
+   "iterations": 44,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 41,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 44
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 44
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_c",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 169.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 1166038,
+   "tokens_completion": 29387,
+   "tokens_total": 1195425,
+   "iterations": 37,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 35,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 37
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 37
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_d",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 53.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 158138,
+   "tokens_completion": 11978,
+   "tokens_total": 170116,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 16,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 17
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_e",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 75.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 179028,
+   "tokens_completion": 16074,
+   "tokens_total": 195102,
+   "iterations": 15,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 15
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 15
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "159_ntt_convolution_a",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 113.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 158889,
+   "tokens_completion": 9862,
+   "tokens_total": 168751,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 16,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 17
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "159_ntt_convolution_b",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 126.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 119831,
+   "tokens_completion": 10783,
+   "tokens_total": 130614,
+   "iterations": 15,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 15
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 15
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "159_ntt_convolution_c",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 25.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 53438,
+   "tokens_completion": 5228,
+   "tokens_total": 58666,
+   "iterations": 12,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 12
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 12
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "159_ntt_convolution_d",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 42.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 118221,
+   "tokens_completion": 8570,
+   "tokens_total": 126791,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 17
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "159_ntt_convolution_e",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 212.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 241106,
+   "tokens_completion": 8567,
+   "tokens_total": 249673,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 14,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 17
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_a",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 123.0,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_divmod/divmod.py",
+   "tokens_prompt": 4728,
+   "tokens_completion": 24576,
+   "tokens_total": 29304,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 3
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_b",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 120.5,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_divmod/divmod.go",
+   "tokens_prompt": 7316,
+   "tokens_completion": 24678,
+   "tokens_total": 31994,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_c",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 119.5,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_divmod/divmod.c",
+   "tokens_prompt": 7541,
+   "tokens_completion": 24679,
+   "tokens_total": 32220,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_d",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 411.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 1120794,
+   "tokens_completion": 87079,
+   "tokens_total": 1207873,
+   "iterations": 30,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 28,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 30
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 30
+    },
+    "capped_turns": 5,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_e",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 108.3,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_divmod/divmod.rs",
+   "tokens_prompt": 7592,
+   "tokens_completion": 24694,
+   "tokens_total": 32286,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "163_bigint_divmod_f",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 106.8,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_divmod/divmod.zig",
+   "tokens_prompt": 7773,
+   "tokens_completion": 24709,
+   "tokens_total": 32482,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_a",
+   "name": "Q15 fixed-point biquad cascade with saturation [python]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 17.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.08s CPU, 0.08s wall)",
+   "tokens_prompt": 30214,
+   "tokens_completion": 3473,
+   "tokens_total": 33687,
+   "iterations": 8,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 8
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_b",
+   "name": "Q15 fixed-point biquad cascade with saturation [go]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 57.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.01s CPU, 0.01s wall)",
+   "tokens_prompt": 141747,
+   "tokens_completion": 11955,
+   "tokens_total": 153702,
+   "iterations": 12,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 12
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 12
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_c",
+   "name": "Q15 fixed-point biquad cascade with saturation [c]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 78.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.00s wall)",
+   "tokens_prompt": 363352,
+   "tokens_completion": 16601,
+   "tokens_total": 379953,
+   "iterations": 27,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 26,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 27
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 27
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_d",
+   "name": "Q15 fixed-point biquad cascade with saturation [cpp]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 22.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.01s CPU, 0.01s wall)",
+   "tokens_prompt": 65592,
+   "tokens_completion": 4305,
+   "tokens_total": 69897,
+   "iterations": 11,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 11
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_e",
+   "name": "Q15 fixed-point biquad cascade with saturation [rust]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 68.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.01s wall)",
+   "tokens_prompt": 368324,
+   "tokens_completion": 14730,
+   "tokens_total": 383054,
+   "iterations": 19,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 19
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 19
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "167_q15_biquad_f",
+   "name": "Q15 fixed-point biquad cascade with saturation [zig]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 143.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.00s wall)",
+   "tokens_prompt": 755705,
+   "tokens_completion": 31367,
+   "tokens_total": 787072,
+   "iterations": 37,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 25,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 37
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 37
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_a",
+   "name": "Linearizability checker over KV histories [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 144.3,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_linz/linz.py",
+   "tokens_prompt": 22573,
+   "tokens_completion": 29615,
+   "tokens_total": 52188,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_b",
+   "name": "Linearizability checker over KV histories [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 116.5,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_linz/linz.go",
+   "tokens_prompt": 7785,
+   "tokens_completion": 24678,
+   "tokens_total": 32463,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_c",
+   "name": "Linearizability checker over KV histories [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 130.0,
+   "agent_exit_code": 0,
+   "validation_output": "build failed:  |            ^~~~~\nlinz.c:23:12: warning: \u2018rdword\u2019 defined but not used [-Wunused-function]\n   23 | static int rdword(char *out) {\n      |            ^~~~~~\nlinz.c:16:18: warning: \u2018rdnum\u2019 defined but not used [-Wunused-function]\n   16 | static long long rdnum(void) {\n      |                  ^~~~~",
+   "tokens_prompt": 25206,
+   "tokens_completion": 27580,
+   "tokens_total": 52786,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 7
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_d",
+   "name": "Linearizability checker over KV histories [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 116.3,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_linz/linz.cpp",
+   "tokens_prompt": 5034,
+   "tokens_completion": 24576,
+   "tokens_total": 29610,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 3
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_e",
+   "name": "Linearizability checker over KV histories [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 207.3,
+   "agent_exit_code": 0,
+   "validation_output": "build failed:     |\n    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nerror: aborting due to 11 previous errors; 2 warnings emitted\n\nSome errors have detailed explanations: E0277, E0308, E0507, E0599, E0605, E0608.\nFor more information about an error, try `rustc --explain E0277`.",
+   "tokens_prompt": 23483,
+   "tokens_completion": 43303,
+   "tokens_total": 66786,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 8
+    },
+    "capped_turns": 5,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "168_linearizability_kv_f",
+   "name": "Linearizability checker over KV histories [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 117.5,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_linz/linz.zig",
+   "tokens_prompt": 7908,
+   "tokens_completion": 24687,
+   "tokens_total": 32595,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "173_taskgroup_cancel",
+   "name": "asyncio TaskGroup structured cancellation",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 116.0,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_tg173/tg.py",
+   "tokens_prompt": 9374,
+   "tokens_completion": 24664,
+   "tokens_total": 34038,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "175_crdt_orset_rga",
+   "name": "CRDT OR-Set + RGA across 3 replicas",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 118.0,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_crdt/crdt.py",
+   "tokens_prompt": 10048,
+   "tokens_completion": 24654,
+   "tokens_total": 34702,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "176_intermittent_500s_a",
+   "name": "Intermittent 500s in a 25-file service, diagnose from logs [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 203.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK: visible suite green (49 tests), 15 hidden tests passed",
+   "tokens_prompt": 2941004,
+   "tokens_completion": 37607,
+   "tokens_total": 2978611,
+   "iterations": 42,
+   "max_iter": 100,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 35,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 42
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3000.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 42
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "178_codebase_qa",
+   "name": "Codebase Q&A on a bundled ~5 kLOC repo",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 86.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 12/12 answers correct",
+   "tokens_prompt": 574231,
+   "tokens_completion": 16525,
+   "tokens_total": 590756,
+   "iterations": 18,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 18
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 18
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "179_git_bisect_revert",
+   "name": "git bisect + minimal revert over 40 commits",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 40.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: culprit named, minimal diff, visible suite and 330 hidden cases pass",
+   "tokens_prompt": 167976,
+   "tokens_completion": 7958,
+   "tokens_total": 175934,
+   "iterations": 12,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 12
+   },
+   "language": "shell",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 12
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "183_heston_little_trap",
+   "name": "Heston European call pricer (long maturities)",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 111.0,
+   "agent_exit_code": 0,
+   "validation_output": "no solution: /tmp/eval_heston183/heston.py does not exist",
+   "tokens_prompt": 4719,
+   "tokens_completion": 24576,
+   "tokens_total": 29295,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 3
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "188_gmm_em",
+   "name": "Gaussian-mixture EM with log-sum-exp",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 108.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK 18/18 hidden cases",
+   "tokens_prompt": 433360,
+   "tokens_completion": 22865,
+   "tokens_total": 456225,
+   "iterations": 23,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 22,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 23
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 23
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "190_autograd_mlp",
+   "name": "Reverse-mode autograd over N-d tensors + small MLP",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 117.8,
+   "agent_exit_code": 0,
+   "validation_output": "no solution: /tmp/eval_autograd190/autograd.py does not exist",
+   "tokens_prompt": 12927,
+   "tokens_completion": 24647,
+   "tokens_total": 37574,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 4
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "192_pike_regex",
+   "name": "Pike-VM linear-time regex engine",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 123.3,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_pike192/rx.py",
+   "tokens_prompt": 6435,
+   "tokens_completion": 24576,
+   "tokens_total": 31011,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 3
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "195_riscv_insn_budget",
+   "name": "RISC-V memcpy/strlen/CRC32 under an instruction budget",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 140.6,
+   "agent_exit_code": 0,
+   "validation_output": "lib.s not found",
+   "tokens_prompt": 93073,
+   "tokens_completion": 29850,
+   "tokens_total": 122923,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 7
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "196_polyphase_resampler",
+   "name": "Polyphase resampler 44.1k -> 48k with >= 80 dB stopband",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 111.8,
+   "agent_exit_code": 0,
+   "validation_output": "no submission at /tmp/eval_resamp196/resample.py",
+   "tokens_prompt": 6240,
+   "tokens_completion": 24576,
+   "tokens_total": 30816,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "RepeatedFormatError",
+     "api_calls": 3
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "29_db_migration",
+   "name": "Schema migration that splits a column while preserving data",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 17.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 26401,
+   "tokens_completion": 3527,
+   "tokens_total": 29928,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 8
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_a",
+   "name": "Black-Scholes European call price [python]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 11.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 11190,
+   "tokens_completion": 2064,
+   "tokens_total": 13254,
+   "iterations": 5,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 5
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_b",
+   "name": "Black-Scholes European call price [go]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 9.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 10023,
+   "tokens_completion": 1269,
+   "tokens_total": 11292,
+   "iterations": 5,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 5
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_c",
+   "name": "Black-Scholes European call price [c]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 31.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 59166,
+   "tokens_completion": 7090,
+   "tokens_total": 66256,
+   "iterations": 11,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 9,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 11
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_d",
+   "name": "Black-Scholes European call price [cpp]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 6.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 6790,
+   "tokens_completion": 790,
+   "tokens_total": 7580,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 1,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 4
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_e",
+   "name": "Black-Scholes European call price [rust]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 37.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 126320,
+   "tokens_completion": 8266,
+   "tokens_total": 134586,
+   "iterations": 18,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 12,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 18
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 18
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "36_black_scholes_f",
+   "name": "Black-Scholes European call price [zig]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": false,
+   "elapsed_seconds": 895.2,
+   "agent_exit_code": -9,
+   "validation_output": "FAIL: case 0: expected 400 output values, got 0",
+   "tokens_prompt": 325859,
+   "tokens_completion": 7423,
+   "tokens_total": 333282,
+   "iterations": 30,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 17,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 30
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": -9,
+    "harness_end": {
+     "exit_status": "",
+     "api_calls": 29
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "37_softmax_stable",
+   "name": "Numerically stable softmax",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 7.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 4500,
+   "tokens_completion": 593,
+   "tokens_total": 5093,
+   "iterations": 3,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 1,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 3
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "40_attention",
+   "name": "Scaled dot-product attention (single head)",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 8.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 92 hidden cases",
+   "tokens_prompt": 5232,
+   "tokens_completion": 1507,
+   "tokens_total": 6739,
+   "iterations": 3,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 1,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 3
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  },
+  {
+   "id": "49_markov_steady_state",
+   "name": "Markov chain stationary distribution by power iteration",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-mini-tool",
+   "passed": true,
+   "elapsed_seconds": 14.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 22535,
+   "tokens_completion": 2861,
+   "tokens_total": 25396,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_status": "Submitted",
+     "api_calls": 7
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": []
+   }
+  }
+ ],
+ "summary": {
+  "total": 71,
+  "passed": 49,
+  "failed": 22
+ },
+ "saved": "2026-12-19T21:47:03.226904+00:00"
+}

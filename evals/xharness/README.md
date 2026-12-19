@@ -3,7 +3,9 @@
 Runs a v5 unit under an **outside** agent harness (mini-swe-agent in tool and
 text mode, OpenCode, omp) at one of our arm's budgets, and grades it with
 `run_eval`'s own setup, validation and cleanup. Spike status: plumbing proven
-offline against `tests/fakes/scripted_engine.py`; no real-hardware row yet.
+offline against `tests/fakes/scripted_engine.py`. First real-hardware row:
+`Q4-XH-MINI-TOOL` (2026-12-19, `XH_MINI_TOOL` on the RTX 5090; board.json
+`foreign_harness`, `evals/v5_board.py --add ... --foreign-harness TEXT`).
 
 **Rows are listed, never ranked.** Every results header carries
 `harness.reference_row: true` and `never_ranked: true`, `--model-name` must
@@ -75,4 +77,12 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   air-gapped reference row.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups (macOS resolves outside the seal).
-- No seal on Linux: the same residual gap as the runner's (`evals/README.md`).
+- No seal on Linux: the same residual gap as the runner's (`evals/README.md`),
+  and wider: the runner's bash guard refuses a command that names a sealed
+  path, and a foreign harness has no such guard. In `XH_MINI_TOOL` one unit
+  read `evals/refs/` from the run tree mounted in the container (withheld;
+  docs/TODO.md has the mount fix).
+- No memory cap on the Linux container: mini-swe-agent keeps a command's
+  whole output in memory, and one endless probe reached 122 GB before the
+  kernel's OOM killer ended the harness (`XH_MINI_TOOL`, 36_black_scholes_f).
+- `integrity_scan.py` does not read relay logs yet (docs/TODO.md).

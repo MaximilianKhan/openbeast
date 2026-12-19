@@ -108,6 +108,18 @@ Like a replicate or a budget reading, it is never a shipped default. The tag
 is evidence-based and added row by row: a setting not yet tagged has not
 been judged by it (docs/MODEL_CAMPAIGN.md, "Board rules").
 
+FOREIGN-HARNESS ROWS (2026-12-19). A run driven by an outside agent harness
+(evals/xharness: mini-swe-agent, OpenCode, omp), graded by run_eval's own
+setup and validators, carries "foreign_harness": one plain line naming the
+harness, its version and mode. It is a reference reading of the same weights
+under another scaffold: listed and scored with every run, never chosen as the
+ranked row, left out of the highest-reading block and never printed beside
+the ranked row, never a shipped default. The results header marks such a file
+(harness.reference_row / harness.never_ranked, evals/xharness/drive.py), and
+build() refuses a file so marked whose run is not tagged, or a tagged run
+whose file is not marked. A foreign-harness row is its own kind: never also
+a seed replicate, a budget reading, a model-specific row or a reference ledger.
+
 SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
 entry per platform naming the run whose model, weights and agent setup that
@@ -372,6 +384,8 @@ def defaults_problems(board: dict, root: str = REPO_ROOT) -> list[str]:
             bad.append(f"{where}: run {rid} is a budget reading; name its base run ({r['budget_of']})")
         elif r.get("model_specific"):
             bad.append(f"{where}: run {rid} has a model-specific setting; never a shipped default")
+        elif r.get("foreign_harness"):
+            bad.append(f"{where}: run {rid} ran under a foreign harness; never a shipped default")
 
     for i, d in enumerate(board.get("defaults", [])):
         where = f"defaults[{i}]"
@@ -416,6 +430,23 @@ def model_specific_problems(board: dict) -> list[str]:
             bad.append(f"run {r.get('id')}: model_specific must be one non-empty line")
         elif r.get("reference"):
             bad.append(f"run {r.get('id')}: a reference ledger is never tagged model_specific")
+    return bad
+
+
+def foreign_harness_problems(board: dict) -> list[str]:
+    """Why a run's "foreign_harness" tag is not usable ([] = fine): one
+    non-empty line, on a run that is no other kind of listed row. Module
+    docstring, FOREIGN-HARNESS ROWS (the header check is in score_run)."""
+    bad = []
+    for r in board.get("runs", []):
+        if "foreign_harness" not in r:
+            continue
+        v = r["foreign_harness"]
+        if not isinstance(v, str) or not v.strip() or "\n" in v:
+            bad.append(f"run {r.get('id')}: foreign_harness must be one non-empty line")
+        others = [k for k in ("reference", "replicate_of", "budget_of", "model_specific") if r.get(k)]
+        if others:
+            bad.append(f"run {r.get('id')}: a foreign-harness row is never also {', '.join(others)}")
     return bad
 
 
@@ -809,6 +840,13 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         header, rows = load_reference(paths[0])
     else:
         header, rows = merge_runs(paths, overflow)
+    hx = header.get("harness") if isinstance(header.get("harness"), dict) else {}
+    marked = bool(hx.get("reference_row") or hx.get("never_ranked"))
+    if marked != bool(run.get("foreign_harness")):
+        raise ValueError(f"run {run['id']}: " + (
+            "its results header is a foreign-harness reference row (harness.never_ranked): "
+            "tag the run foreign_harness" if marked else
+            "tagged foreign_harness, but its results header is not a foreign-harness row"))
     scored, lost, secs, raw = [], {}, [], 0
     by_lang = {lang: [0, 0] for lang, _ in LANGS}
     for uid, meta in manifest.items():
@@ -837,6 +875,7 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         "budget_of": run.get("budget_of"),
         "budget": run.get("budget"),
         "model_specific": run.get("model_specific"),
+        "foreign_harness": run.get("foreign_harness"),
         "files": run["files"], "timestamp": ts, "date": ts[:10],
         "passed": sum(1 for t in scored if t["passed"]), "units": len(scored),
         "solve": solve, "lang": lang, "score": cap,
@@ -875,8 +914,9 @@ def best_per_model(results: list[dict]) -> list[dict]:
     the 2.9 bpw one."""
     best: dict = {}
     for r in results:
-        if r.get("replicate_of") or r.get("budget_of") or r.get("model_specific"):
-            continue   # a seed replicate, a budget reading or a model-specific setting never ranks
+        if r.get("replicate_of") or r.get("budget_of") or r.get("model_specific") \
+                or r.get("foreign_harness"):
+            continue   # a seed replicate, a budget reading, a model-specific setting or a foreign harness never ranks
         key = (r["model"], r.get("weights_id"))
         cur = best.get(key)
         if cur is None or (r["score"], r["passed"], _neg_date(r)) > (
@@ -907,7 +947,8 @@ def highest_per_model(results: list[dict], best: list[dict]) -> list[dict]:
         top = b
         for r in results:
             if (r["model"], r.get("weights_id")) == key and not r["reference"] \
-                    and not r.get("model_specific") and _rank_key(r) > _rank_key(top):
+                    and not r.get("model_specific") and not r.get("foreign_harness") \
+                    and _rank_key(r) > _rank_key(top):
                 top = r
         out.append({"model": b["model"], "weights_id": b.get("weights_id"),
                     "ranked": b["id"], "highest": top["id"]})
@@ -928,7 +969,7 @@ def one_model_readings(results: list[dict], best: list[dict]) -> dict:
         key = (b["model"], b.get("weights_id"))
         cands = [r for r in results if (r["model"], r.get("weights_id")) == key
                  and r.get("model_specific") and not r.get("replicate_of")
-                 and not r.get("budget_of")]
+                 and not r.get("budget_of") and not r.get("foreign_harness")]
         if cands:
             out[b["id"]] = max(cands, key=_rank_key)["id"]
     return out
@@ -951,7 +992,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     overflow = overflow if overflow is not None else load_overflow()
     weights = weights if weights is not None else load_weights()
     problems = weights_problems(board, weights) + defaults_problems(board) \
-        + model_specific_problems(board)
+        + model_specific_problems(board) + foreign_harness_problems(board)
     if check_exclusions:
         problems += exclusions_problems(board, exclusions, manifest)
     if problems:
@@ -1026,6 +1067,9 @@ def _status(r: dict) -> str:
     if r.get("model_specific"):
         bits.append(f"model-specific setting ({r['model_specific']}): a one-model reading, "
                     "never the ranked row")
+    if r.get("foreign_harness"):
+        bits.append(f"foreign harness ({r['foreign_harness']}): a reference reading under another "
+                    "scaffold, listed, never ranked")
     return "; ".join(bits)
 
 
@@ -1513,14 +1557,15 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
             replicate_of: str | None = None, budget_of: str | None = None,
             budget: str | None = None, model_specific: str | None = None,
-            copy_files: bool = True) -> dict:
+            foreign_harness: str | None = None, copy_files: bool = True) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
     copy_files=False records the run only (add_run_checked validates it first).
     weights_id names the run's weights.json entry; build() refuses a run without one.
 
     Re-adding an existing id (to append a repair file, say) keeps every key the
     call does not give: a seed replicate stays a replicate_of row and a budget
-    reading a budget_of row (and a model_specific row stays one). Dropping the
+    reading a budget_of row (and a model_specific or foreign_harness row stays
+    one). Dropping the
     marker made the row rankable (audit 2026-12-13: re-adding DS-T2-H11-W8
     seated the 8x-wall reading)."""
     names = []
@@ -1536,7 +1581,7 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
         run["weights_id"] = weights_id
     for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
                  ("replicate_of", replicate_of), ("budget_of", budget_of), ("budget", budget),
-                 ("model_specific", model_specific)):
+                 ("model_specific", model_specific), ("foreign_harness", foreign_harness)):
         if v:
             run[k] = v
     if reference:
@@ -1608,6 +1653,9 @@ def main() -> int:
     ap.add_argument("--model-specific", metavar="TEXT",
                     help="with --add: the run's setting depends on one model or engine, in one plain line "
                          "naming the setting and the evidence (a one-model reading, listed, never ranked)")
+    ap.add_argument("--foreign-harness", metavar="TEXT",
+                    help="the run was driven by an outside harness (evals/xharness): one line naming it, "
+                         "its version and mode; listed, never ranked")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
 
@@ -1619,7 +1667,7 @@ def main() -> int:
                                 campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
                                 host=a.host, weights_id=a.weights_id,
                                 replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget,
-                                model_specific=a.model_specific)
+                                model_specific=a.model_specific, foreign_harness=a.foreign_harness)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")
