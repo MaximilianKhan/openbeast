@@ -246,12 +246,25 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   curl from the agent's shell; 122_gemm_blocked_a's flag is a pip that
   never ran. Audit and skeptic pass:
   `evals/audit/reviews/q4-wave2-j4s1-failure-audit-2026-12-18.md`.
-- [ ] **Qwen4 wave 2, the last Q4J_ arm** (read under the flip rule:
-  `python3 evals/wave_bar.py --file Q4J_combo=<results.json>`; the rig's
-  wave-2b launcher still triggers `Q4J_combo_s1` on the old pass count, 56
-  raw against the control's 52, and was left unchanged): `Q4J_combo` running since
-  2026-12-18 12:03 PST (it keeps `Q4J_rb` and `Q4J_al`: neither reads
-  clearly below the control; `Q4J_rex` and `Q4J_noth` are not components).
+- [x] **Qwen4 wave 2, `Q4J_combo`** (the four candidates together:
+  `Q4J_rb`'s cap and server thinking budget, the forced-act turn, the
+  planning lines, temperature 1.0; 2026-12-18 20:03 to 2026-12-19 00:06
+  UTC): added as **Q4-T2-J4-COMBO-H11**, 48/71 raw, 47 scored, SCORE 70.6;
+  5 gained and 9 lost against the control; flip rule 1 / 5, not separated
+  from noise (p 0.109), and under the old bar, so no `Q4J_combo_s1`. The
+  forced-act switch makes it `model_specific` and the 16,384 cap
+  `budget_of: Q4-T2-H11` (as Q4-T2-J4-RB-H11): listed, never ranked (the turn never fired: no reply ran to the cap empty).
+  192_pike_regex (a fail, curl of CPython's `_sre` sources) and
+  122_gemm_blocked_e (a pass, a pip that reached the index) excluded. Audit
+  and skeptic pass: `evals/audit/reviews/q4-wave2-combo-failure-audit-2026-12-18.md`.
+  Every wave-2 arm is now read.
+- [ ] **The thinking-budget message, a wording for a later arm.** In
+  Q4-T2-J4-COMBO-H11 three replies read llama-server's "Thinking budget
+  reached. Acting on the plan so far." as a budget for the whole unit
+  (190 it11 "Budget exhausted — shipping now", 173 it57, 175 it16, a
+  task_done). No verdict turns on it; a message that names this reply's
+  thinking (a queue serve flag, outside the era files) is worth its own
+  control before any arm uses it again.
 - [ ] **Four-unit serving, the shared pool.** In Q4-T2-J4-FA-H11 the four
   sessions in flight filled the unified 262,144-token pool once (03:43:13
   UTC): the server answered `Context size has been exceeded` to all four and

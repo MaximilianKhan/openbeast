@@ -1320,7 +1320,11 @@ forced-act turn), DS-T2-FA-H11 (the same turn on DeepSeek-V4.1-Flash-1017
 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); Max, 2026-12-18), and Q4-T2-J4-NOTH-H11 (thinking off for the whole run,
 2026-12-18: 43 raw, 42 scored, SCORE 63.9, below every other row of its
 weights, so the one-model reading printed beside the ranked row stays
-Q4-T2-J4-FA-H11). The Qwen4 OrcaRouter Mix-33G ranked row became
+Q4-T2-J4-FA-H11), and Q4-T2-J4-COMBO-H11 (the four wave-2 candidates
+together, the forced-act turn among them, 2026-12-18: 48 raw, 47 scored,
+SCORE 70.6; the forced-act turn never fired in it, and the tag follows the
+setting, not its firing; its 16,384 cap also makes it `budget_of` Q4-T2-H11,
+as Q4-T2-J4-RB-H11). The Qwen4 OrcaRouter Mix-33G ranked row became
 Q4-T2-J4-AL-H11 (the planning lines, SCORE 78.7), and Q4-T2-J4-FA-H11
 (80.2) is its one-model reading. The other rows that use a model-specific
 setting are listed rows that never ranked (the U arms and INK-UP8K with the

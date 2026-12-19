@@ -65,7 +65,7 @@ ALPHA_REPEAT = 0.10   # its seed repeat, read only after the first draw cleared 
 WAVE2_CONTROLS = ("Q4-T2-J4-H11", "Q4-T2-J4-H11-S1")
 WAVE2_ARMS = ("Q4-T2-J4-T10-H11", "Q4-T2-J4-FA-H11", "Q4-T2-J4-FA-H11-S1",
               "Q4-T2-J4-RB-H11", "Q4-T2-J4-AL-H11", "Q4-T2-J4-REX-H11",
-              "Q4-T2-J4-NOTH-H11")
+              "Q4-T2-J4-NOTH-H11", "Q4-T2-J4-COMBO-H11")
 WAVE2_REPEATS = {"Q4-T2-J4-FA-H11-S1": "Q4-T2-J4-FA-H11"}
 
 
