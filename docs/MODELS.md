@@ -542,7 +542,11 @@ and its wall-only budget reading on the same recipe, DS1214-T2-H11-CACHE-V142-W8
 DERISKED pack's T2_w8 on the same recipe, 67/71; never ranked; the pack's highest reading stays DS1214-T2-H11-W8),
 and that T2_w8 with the per-turn cap at 32,768, DS1214-T2-H11-CACHE-V142-W8-C32 (2026-12-18: 64/71, SCORE 90.8,
 2 gained and 4 lost against DS1214-T2-H11-CACHE-V142-W8, inside the spread of a repeat; 4 of 7 fails on the 14,400 s
-wall; a budget reading of DS1214-T2-H11-CACHE-V142, never ranked);
+wall; a budget reading of DS1214-T2-H11-CACHE-V142, never ranked),
+and the T2 again on Mia's recipe v1.4.5 (e3571c7), DS1214-T2-H11-CACHE-V145 (2026-12-19: 62/71, SCORE 89.6,
+2 gained and 3 lost against DS1214-T2-H11-CACHE-V142, inside the spread of a repeat, so the recipe step is not
+separated from a redraw; the parity control the pack's v1.4.5 arms are read against; listed, a recipe revision,
+so the board ranks DS1214-T2-H11 by its higher SCORE);
 it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
 Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
 with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
