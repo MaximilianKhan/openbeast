@@ -46,6 +46,7 @@ warnings, packs) add information and stay on in every arm below.
 | T2, session caching on, Mia's recipe v1.4.2 (DS1214-T2-H11-CACHE-V142, added 2026-12-17 after this report; the stock pack's control for the arms of section 4 on v1.4.2: 2 gained, 1 lost against DS1214-T2-H11-CACHE, inside the spread of a repeat) | 63/71 | wall 8 | 141 of 1,140 / 68 | not computed | 84 nudges sent; not computed |
 | T2_w8, the same DERISKED pack on Mia's recipe v1.4.2 (DS1214D-T2-H11-CACHE-V142-W8, added 2026-12-17 after this report; budget reading of the v1.4.2 T2 above, the same recipe: 4 gained, 0 lost, every gain a wall fail there) | 67/71 | turns 3, own stop 1 (turn 60 of 60) | 189 of 1,494 / 66 | not computed | 93 nudges sent; not computed |
 | T2_w8, session caching on, Mia's recipe v1.4.2 (DS1214-T2-H11-CACHE-V142-W8, added 2026-12-18 after this report; budget reading of the stock v1.4.2 T2 above, the same recipe: 3 gained, 0 lost, every gain a wall fail there) | 66/71 | turns 3, own stop 2 (one as turn 60 of 60) | 212 of 1,404 / 71 | not computed | 119 nudges sent; not computed |
+| T2_w8_c32, session caching on, Mia's recipe v1.4.2 (DS1214-T2-H11-CACHE-V142-W8-C32, added 2026-12-19 after this report; the T2_w8 above with the per-turn cap at 32,768: 2 gained, 4 lost against it, inside the spread of a repeat; a budget reading of the v1.4.2 T2) | 64/71 | wall 4 (14,400 s), turns 2, own stop 1 | 139 of 1,461 / 87 (at the 32,768 cap) | not computed | 72 nudges sent; not computed |
 
 Every one of the 9 failed units in each T2 run had at least one empty capped
 reply. In 7 of the caching-on fails, these replies used 1,646 to 3,306 s of the
@@ -150,7 +151,7 @@ in `common`), so the `_nn` arms turn off both kinds of act prompt.
 | `Q4_T2_c16` | Q4_T2 | cap 16,384 (the dose) | the control, c32 | about 4.5 h | 3 |
 | `Q4_loose` | Q4_T2_x2 | cap 32,768 + nudge off, at 2x turns and wall | Q4-T2-X2 (54), the control | 6 to 10 h | 4 |
 | `T2` (control on the new recipe) | | Mia's 1214 recipe v1.4.1 (it ran on v1.4.2 on 2026-12-17: DS1214-T2-H11-CACHE-V142, 63/71) | | about 6 h | runs first on the Spark pair |
-| `T2_w8_c32` | T2_w8 | cap 8,192 to 32,768 at four times the wall | T2_w8 caching on (DS1214-T2-H11-CACHE-W8, 63/71; on v1.4.2 the same-recipe T2_w8 is DS1214-T2-H11-CACHE-V142-W8, 66/71, landed 2026-12-18) | 13 to 20 h | 1 (the direct test, where the wall does not bind) |
+| `T2_w8_c32` | T2_w8 | cap 8,192 to 32,768 at four times the wall | T2_w8 caching on (DS1214-T2-H11-CACHE-W8, 63/71; on v1.4.2 the same-recipe T2_w8 is DS1214-T2-H11-CACHE-V142-W8, 66/71, landed 2026-12-18) | 13 to 20 h (ran 18 h 54 min) | 1 (the direct test, where the wall does not bind); **done** 2026-12-19: DS1214-T2-H11-CACHE-V142-W8-C32, 64/71, 2 gained and 4 lost against T2_w8, 4 of 7 fails on the 14,400 s wall |
 | `T2_nn` | T2 | act nudge off | T2 | about 6 h | 2 |
 | `T2_c32` | T2 | cap 32,768 at T2's wall | T2 | about 7 h (the wall bounds it) | 3 (1017's 16K pairs predict a loss) |
 | `T2_loose` | T2_x2 | cap 32,768 + nudge off, 2x turns, 8x wall | T2_w8, T2_x2 | 16 to 24 h | 4 |
