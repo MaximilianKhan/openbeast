@@ -115,6 +115,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   overturned); integrity scan 1 flagged (a variable named nc), 0
   contaminated, no network command; overflow audit 0 rows
   (`evals/audit/reviews/ds1214-t2-w8-v142-*`).
+- [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), T2_w8_c32 on Mia's
+  1214 recipe v1.4.2** (e3eaf5b, image `...-61b951c4bf15`, caching on,
+  `SESSION_MARKS=0`; 2026-12-18 08:03:49 to 2026-12-19 02:57:19 PST, tree
+  59d827bb): added as **DS1214-T2-H11-CACHE-V142-W8-C32**, 64/71, SCORE 90.8,
+  `budget_of` DS1214-T2-H11-CACHE-V142 (ablation study §12, arm 5; listed,
+  never ranked; no rank moves). Against DS1214-T2-H11-CACHE-V142-W8 (66/71,
+  the same recipe and wall): 2 gained (168_linearizability_kv_e,
+  173_taskgroup_cancel), 4 lost (168_linearizability_kv_d, _f,
+  190_autograd_mlp, 192_pike_regex). 4 of 7 fails ended on the 14,400 s
+  wall. 6 of 7 fails TRUE_FAIL with a skeptic pass (0 of 64 passes
+  overturned); 192_pike_regex a validator note (one hand-written case outside
+  the task's grammar; the verdict stands this era, 65/71 if counted). Integrity scan 3
+  flagged (refused web searches), 0 contaminated, no network command; fixture
+  roots clean; overflow audit 0 rows (`evals/audit/reviews/ds1214-t2-w8-c32-v142-*`).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
@@ -277,12 +291,21 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `gemm.<ext>` only, so a kernel split into a second file fails to compile
   (Q4-T2-J4-FA-H11 122_gemm_blocked_e). Say "a single file", as 168's task
   does (`evals/audit/reviews/q4-wave2-fa-failure-audit-2026-12-18.md`).
+- [ ] **Next era, 192_pike_regex's validator** has one hand-written case
+  outside the task's stated pattern grammar; DS1214-T2-H11-CACHE-V142-W8-C32
+  failed only on it (a validator note). Bring the case inside the grammar or
+  widen the grammar (`evals/audit/reviews/ds1214-t2-w8-c32-v142-failure-audit-2026-12-19.md`).
+- [ ] **Look at DeepSeek-V4.1-Flash-1214's repeated-line capped replies.** 75 of
+  the 139 empty replies at the 32,768 cap in DS1214-T2-H11-CACHE-V142-W8-C32
+  end in one line repeated (a sampling or repetition setting of the serving is
+  worth a look; same audit).
 - [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
   in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
   the step count or the per-step error (audit above).
 - [ ] **Looser-harness arms, the rest:** the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
-  `T2_loose`). `T2_w8_c32` runs on Mia's recipe v1.4.2. The others run on
+  `T2_loose`). `T2_w8_c32` ran on Mia's recipe v1.4.2 (done 2026-12-19:
+  DS1214-T2-H11-CACHE-V142-W8-C32, 64/71). The others run on
   v1.4.5 after their own T2 (the Mac chain `spark-v145-chain.sh`, 2026-12-18).
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
   `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
@@ -2219,7 +2242,8 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   the v1.4.1 T2 is board row DS1214D-T2-H11-CACHE-V141, 65/71). **Comparability check done 2026-12-17:**
   DS1214D-T2-H11-CACHE-V142, 63/71, 1 gained and 3 lost, all wall-edge units, inside the spread of a repeat. **The stock
   1214 T2 on v1.4.2 is in too:** DS1214-T2-H11-CACHE-V142, 63/71 (2 gained, 1 lost against DS1214-T2-H11-CACHE), and its T2_w8,
-  DS1214-T2-H11-CACHE-V142-W8, 66/71 (3 gained, 0 lost against that T2).
+  DS1214-T2-H11-CACHE-V142-W8, 66/71 (3 gained, 0 lost against that T2), and the last v1.4.2 arm, T2_w8_c32,
+  DS1214-T2-H11-CACHE-V142-W8-C32, 64/71 (2 gained, 4 lost against that T2_w8).
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
 - [ ] **Mia's 1214 recipe v1.4.5 (`e3571c7`) is pinned for the stock pack** (2026-12-18, Max's decision). Text serving

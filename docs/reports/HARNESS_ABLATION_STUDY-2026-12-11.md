@@ -1033,7 +1033,7 @@ with 17 units changing sides on Strata, about 2 on Basalt. Counts are raw;
 |---|---|---|---|
 | Thinking on, from off | NOT MEASURED (always on) | MEASURED once: GLM +15 scored (+18 raw, 19/1), with the wall doubled to keep the turn count | BUNDLED: Qwen3.8 L0 to T2, +14 raw across a harness version with every T2 switch |
 | Reply cap 16,384 to 8,192 | MEASURED three times (1017): +4 (6/2), +3 (3/0), +3 (5/2) | BUNDLED: Hy4 +5 (7/2) with the assists and the nudge; GLM 56 against 59 across setups | BUNDLED: Inkling −1 (2/3) with three times the turns and an engine patch (I_T3) |
-| Reply cap 8,192 to 32,768 | NOT MEASURED (`T2_w8_c32`, `T2_c32` queued on 1214) | NOT MEASURED | MEASURED once: Qwen4 Mix-33G 0 (6/6) against its control; replies at the cap 176 to 31, fails still end on turns. The 16,384 dose (`Q4_T2_c16`): +1 raw (55), no board row or unit list yet |
+| Reply cap 8,192 to 32,768 | MEASURED once at four times T2's wall (1214, recipe v1.4.2): −2 (2/4) against its `T2_w8`, inside the spread of a repeat; 4 of 7 fails then end on the 14,400 s wall (`T2_w8_c32`, DS1214-T2-H11-CACHE-V142-W8-C32). `T2_c32` at T2's wall queued on v1.4.5 | NOT MEASURED | MEASURED once: Qwen4 Mix-33G 0 (6/6) against its control; replies at the cap 176 to 31, fails still end on turns. The 16,384 dose (`Q4_T2_c16`): +1 raw (55), no board row or unit list yet |
 | Act nudge removed (no act prompt) | NOT MEASURED (`T2_nn` queued on 1214) | NOT MEASURED | MEASURED once: Qwen4 Mix-33G 0 (4/4) against its control |
 | Reply cap 8,192 to 4,096 | MEASURED once (1017): 0 (3/3) | NOT MEASURED | NOT MEASURED (Strata's 6,144-token thinking limit is an engine property, not this lever) |
 | Act nudge to forced-act turn | MEASURED once (1017): +3 (3/0) against the base, +1 (3/2) against its seed repeat; 57 of 57 forced turns made a call | mechanism only: GLM 22 of 22 forced turns made a call (inside UP); Hy4 cannot run it (vLLM ignores the switch); count NOT MEASURED | mechanism fails on Basalt (18 of 68); count BUNDLED (Inkling 49 against 49, five switches); llama.cpp NOT MEASURED |
@@ -1121,6 +1121,7 @@ or the per-model reports; "not recorded" means no whole-run count exists):
 | 1 | DS1214D-T2-H11-CACHE-V142-W8 (DERISKED, recipe v1.4.2) | TensorFold | 189 / 1,494 | 12.7% |
 | 1 | DS1214-T2-H11-CACHE-V142 (stock 1214, recipe v1.4.2) | TensorFold | 143 / 1,140 | 12.5% |
 | 1 | DS1214-T2-H11-CACHE-V142-W8 (stock 1214, recipe v1.4.2) | TensorFold | 213 / 1,404 | 15.2% |
+| 1 | DS1214-T2-H11-CACHE-V142-W8-C32 (stock 1214, recipe v1.4.2, the cap at 32,768) | TensorFold | 139 / 1,461 | 9.5% |
 | 1 | DS-T2-H11 (1017) | TensorFold | not recorded; 103 in its failed units | not recorded |
 | 2 | GLM-T2-X2 (the doubled budget) | TensorFold | 194 / 2,224 | 8.7% |
 | 2 | Hy4, any row | vLLM | not recorded | not recorded |
@@ -1169,7 +1170,9 @@ reference model ran with no reply cap, so its rate is NOT MEASURED.
   constrains the stronger model". The mechanism measured is time: at about
   30 tokens a second a capped 16,384-token reply costs about nine minutes
   of a 60-minute wall. Whether the cap constrains the same model once the
-  wall no longer binds is NOT MEASURED (section 7.4.6, arm 4).
+  wall no longer binds was measured once on 2026-12-19, at 32,768 on the
+  1214 pack: −2, inside the spread, with the wall binding again (section
+  10.2; section 7.4.6, arm 4).
 - **Scaffolding mattered most in the weakest configuration, not the
   weakest model.** Runner fixes bought GLM +10 with thinking off and the
   assists nothing measurable with thinking on (section 7.3). That is the
@@ -1214,7 +1217,9 @@ Arms that would settle it, by information per unit-hour:
 4. **The cap loosened with the wall lifted**: `T2_w8` at a 16,384 cap
    against `T2_w8` at 8,192, on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9
    bpw) and on Qwen4 Mix-33G. It asks whether the cap constrains a strong
-   model once time is not the limit.
+   model once time is not the limit. (Run 2026-12-19 at a 32,768 cap on
+   the 1214 pack, recipe v1.4.2: 64 against 66, 2 gained and 4 lost; the
+   larger replies made the 14,400 s wall bind again. Section 10.2.)
 5. **Stall handling loosened**: the nudge off and no forced-act turn, on
    the same two models. Does a top-tier model recover from a capped turn
    without being told?
@@ -1242,7 +1247,7 @@ board; section 10 reads them by axis.
 
 | Model | Arm | Lever loosened | Base | Reading |
 |---|---|---|---|---|
-| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | `T2` (control on recipe v1.4.2), `T2_w8`, `T2_w8_c32`, `T2_nn`, `T2_c32`, `T2_loose` | cap, nudge, all three at twice the turns | DS1214-T2-H11-CACHE (62), DS1214-T2-H11-CACHE-W8 (63) | queued on the Spark pair (section 12); the v1.4.2 control (DS1214-T2-H11-CACHE-V142, 63) and `T2_w8` (DS1214-T2-H11-CACHE-V142-W8, 66) done, `T2_w8_c32` running |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | `T2` (control on recipe v1.4.2), `T2_w8`, `T2_w8_c32`, `T2_nn`, `T2_c32`, `T2_loose` | cap, nudge, all three at twice the turns | DS1214-T2-H11-CACHE (62), DS1214-T2-H11-CACHE-W8 (63) | queued on the Spark pair (section 12); the v1.4.2 control (DS1214-T2-H11-CACHE-V142, 63), `T2_w8` (DS1214-T2-H11-CACHE-V142-W8, 66) and `T2_w8_c32` (DS1214-T2-H11-CACHE-V142-W8-C32, 64; 2 gained, 4 lost against `T2_w8`) done; the rest on v1.4.5 |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2`, the control: Q4-T2-H11-UB64 | none (`-ub 64`) | Q4-T2-H11 (54 raw) | 54 raw, 54 scored; 5 gained, 5 lost: the spread of a repeat |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_c32`: Q4-T2-C32-H11 | reply cap 8,192 to 32,768 | the control (54 raw) | 54 raw, 52 scored; 6 gained, 6 lost. Replies at the cap 176 to 31; 15 of 17 fails still end on the turn limit; 1.8 times the agent time |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2_nn`: Q4-T2-NN-H11 | act nudge off | the control (54 raw) | 54 raw, 52 scored; 4 gained, 4 lost; 14 of 17 fails end on the turn limit |
@@ -1364,6 +1369,7 @@ are listed:
 | DS1214D-T2-H11-CACHE-V142-W8 | the same | wall, four times | DS1214D-T2-H11-CACHE-V142 (63) | 67 | +4 | 4 / 0 | `budget_of`: listed, not ranked (repointed from V141 on 2026-12-17) |
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | serving recipe 67f7fe4 to v1.4.2 (0086 added) | DS1214-T2-H11-CACHE (62) | 63 | +1 | 2 / 1 | a recipe revision and the pack's v1.4.2 control (section 12, arm 3): competes, listed; DS1214-T2-H11 ranks on the higher SCORE (92.3 against 90.3) |
 | DS1214-T2-H11-CACHE-V142-W8 (entered 2026-12-18) | the same | wall, four times (section 12, arm 4) | DS1214-T2-H11-CACHE-V142 (63) | 66 | +3 | 3 / 0 | `budget_of`: listed, not ranked; SCORE 93.7 |
+| DS1214-T2-H11-CACHE-V142-W8-C32 (entered 2026-12-19) | the same | per-turn cap 8,192 to 32,768 at four times the wall (section 12, arm 5) | DS1214-T2-H11-CACHE-V142-W8 (66) | 64 | −2 | 2 / 4 | `budget_of` DS1214-T2-H11-CACHE-V142 (the board's base must not be a budget reading): listed, not ranked; SCORE 90.8 |
 | Q4-T2-J4-H11 (entered 2026-12-17, after this section's first draft) | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | serving: four units at once on a four-slot server (`-np 4`, unified KV), no MTP drafter; the wave-2 control | Q4-T2-H11 (54) | 52 | -2 | 6 / 8 | `replicate_of`: a serving repeat, listed, not ranked |
 | Q4-T2-J4-T10-H11 (entered 2026-12-17) | the same | sampling: temperature 1.0 on every request (a proxy; the runner sends 0.6) | Q4-T2-J4-H11 (52) | 52 | 0 | 7 / 7 | flip rule: 1 / 3, not separated from noise; `replicate_of`: a serving change (the request's temperature rewritten in front of the server), listed, not ranked; 51 scored, SCORE 78.5 |
 | Q4-T2-J4-FA-H11 (entered 2026-12-18) | the same | forced-act turn in place of the act nudge (`Q4J_fa`) | Q4-T2-J4-H11 (52) | 56 | +4 | 8 / 4 | past the wave's first (pass-count) bar with a confirming repeat; under the flip rule that replaced it (2026-12-18, Max; both control draws) 2 gained / 2 lost, not separated from noise; was the Mix-33G ranked row on SCORE (80.2, 55 scored) until the board rule of 2026-12-18: thinking off is not honoured by Basalt, so it is `model_specific`, a one-model reading, never ranked; the default stays Q4-T2-H11 |
@@ -1497,9 +1503,22 @@ the 16 fails, and the run cost 1.6 times the control's completion tokens
 and 1.7 times its agent time. Against the cap alone at one unit
 (Q4-T2-C16-H11, 55 raw) it moved 4 units each way.
 
-**Tier 1: not yet measured on the 1214 pack.** `T2_c32` (at T2's wall)
-and `T2_w8_c32` (with the wall lifted, the direct test of section 7.4.6
-arm 4) are queued. The only tier-1 cap evidence remains the 1017 pack's
+**Tier 1: measured once on the 1214 pack, with the wall lifted (added
+2026-12-19).** `T2_w8_c32` (DS1214-T2-H11-CACHE-V142-W8-C32, the direct
+test of section 7.4.6 arm 4, recipe v1.4.2) against its `T2_w8`
+(DS1214-T2-H11-CACHE-V142-W8, the same recipe and wall) reads **66 to 64:
+2 gained (`168_linearizability_kv_e`, `173_taskgroup_cancel`), 4 lost
+(`168_linearizability_kv_d`, `_f`, `190_autograd_mlp`,
+`192_pike_regex`)**, inside the spread of a repeat. The empty capped
+replies fell from 212 of 1,404 (15.1%) to 139 of 1,461 (9.5%), but each
+one now costs up to 32,768 tokens: completion tokens 2.49 times, agent
+time 2.07 times (57.9 against 28.0 unit-hours), the arm 18 h 54 min
+against 9 h 08 min. With the larger cap the 14,400 s wall binds again: 6
+units reached it (none at 8,192), and 4 of the 7 fails ended there
+(`168_linearizability_kv_a`, `_c`, `183_heston_little_trap`,
+`192_pike_regex`); `168_linearizability_kv_c` reached it after 15 turns,
+13 of them empty capped replies. One run, one seed on each side. `T2_c32`
+(at T2's wall) is queued on recipe v1.4.5. The only tier-1 cap evidence remains the 1017 pack's
 three pairs, where 8,192 against 16,384 was +4, +3 and +3 at T2's wall,
 by a time mechanism (a capped 16,384-token reply costs about nine minutes
 at Spark speed).
@@ -1507,7 +1526,9 @@ at Spark speed).
 **Reading.** On the fast platform the cap is a cost lever, not a count
 lever: loosening it bought no units and doubled the time. Whether that
 holds where the wall does not bind on a slowly served model is what
-`T2_w8_c32` answers.
+`T2_w8_c32` answers: on the stock 1214 pack it bought no units either
+(−2, inside the spread) and the larger replies brought the wall back into
+play.
 
 ### 10.3 The wall
 
@@ -1715,7 +1736,7 @@ named.
 | 2 | DERISKED `T2` (**done** 2026-12-17: DS1214D-T2-H11-CACHE-V142, 63/71, SCORE 90.3; 1 gained, 3 lost) | the same | DS1214D-T2-H11-CACHE-V141 (65) | v1.4.1 against v1.4.2, and a repeat of the pack's T2: not separated from a redraw; listed, V141 stays the ranked row |
 | 3 | 1214 `T2` (**done** 2026-12-17: DS1214-T2-H11-CACHE-V142, 63/71, SCORE 90.3; 2 gained, 1 lost) | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | DS1214-T2-H11-CACHE (62), with the recipe change named | the control for arms 4 to 8: not separated from a redraw against 67f7fe4; listed, DS1214-T2-H11 stays the ranked row |
 | 4 | 1214 `T2_w8` (**done** 2026-12-18: DS1214-T2-H11-CACHE-V142-W8, 66/71, SCORE 93.7; 3 gained, 0 lost) | the same | arm 3 | a third reading of the 1214 wall, on one recipe: +3, every gain a wall fail of arm 3; `budget_of`, listed, not ranked |
-| 5 | 1214 `T2_w8_c32` (running since 2026-12-18 08:03) | the same | arm 4 | does the cap constrain the top tier once the wall does not bind (7.4.6, arm 4) |
+| 5 | 1214 `T2_w8_c32` (**done** 2026-12-19: DS1214-T2-H11-CACHE-V142-W8-C32, 64/71, SCORE 90.8; against arm 4: 2 gained, 4 lost) | the same | arm 4 | does the cap constrain the top tier once the wall does not bind (7.4.6, arm 4) |
 | 6 | 1214 `T2_nn` | the same | arm 3 | the act nudge on tier 1 |
 | 7 | 1214 `T2_c32` | the same | arm 3 | the cap at T2's wall (the 1017 pairs predict a loss) |
 | 8 | 1214 `T2_loose` | the same | arms 4 and 3 | the bundle at twice the turns |
@@ -1831,6 +1852,7 @@ before. A dash means the run recorded no usable figure.
 | Q4-T2-J4-RB-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 78.4 | 78.5 | 78.2 | 63,464,688 | 4,135,774 | 650.4 | budget reading of Q4-T2-H11 |
 | Q4-T2-J4-AL-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 53 | 78.7 | 78.5 | 79.5 | 64,362,941 | 2,572,143 | 411.9 | arm |
 | DS1214-T2-H11-CACHE-V142-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 66/71 | 66 | 93.7 | 93.8 | 93.3 | 41,041,471 | 3,157,431 | 1420.4 | budget reading of DS1214-T2-H11-CACHE-V142 |
+| DS1214-T2-H11-CACHE-V142-W8-C32 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 64/71 | 64 | 90.8 | 90.8 | 91.1 | 39,953,663 | 7,866,033 | 2936.2 | budget reading of DS1214-T2-H11-CACHE-V142 |
 | Q4-T2-J4-REX-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 76.4 | 72.3 | 88.7 | 73,613,012 | 3,511,280 | 562.8 | repeat of Q4-T2-H11 |
 
 ## Appendix B. Sources

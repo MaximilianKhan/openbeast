@@ -577,6 +577,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-J4-H11-S1",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only Rust solution with cache blocking and a 4x4 AVX2+FMA kernel (std::arch, runtime detection, scalar fallback) whose final file (no edit after it26) matched the agent's own C reference at 15 sizes from 1 to 2048 (worst relative error 3.8e-13, it27), with the scalar path right (it29) and N=2048 in 1.18 s of CPU (it30), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-18)"
+    },
+    {
+      "unit": "192_pike_regex",
+      "run": "DS1214-T2-H11-CACHE-V142-W8-C32",
+      "note": "a fail on one hand-written validator case that lies outside the task's stated pattern grammar (the task says anything outside it need not be handled); the rebuilt solution passes every other search, finditer and timed case; the verdict stands this era, with it counted as a pass the row reads 65 (failure audit 2026-12-19, skeptic pass; a next-era validator change is proposed there)"
     }
   ]
 }
