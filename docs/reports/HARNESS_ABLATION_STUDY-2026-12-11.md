@@ -1373,7 +1373,7 @@ are listed:
 | Q4-T2-J4-REX-H11 (entered 2026-12-18) | the same | the chat template's reasoning effort at xhigh on the server (`Q4J_rex`, `--reasoning-effort xhigh`) | Q4-T2-J4-H11 (52) | 54 | +2 | 6 / 4 | below the wave's first bar, no repeat; flip rule: 1 / 2, not separated from noise; `replicate_of`: a serving change (the template's effort set on the server), listed, not ranked; 53 scored, SCORE 76.4 |
 | Q4-T2-J4-NOTH-H11 (entered 2026-12-18) | the same | thinking off on every request (`Q4J_noth`, `--thinking off`) | Q4-T2-J4-H11 (52) | 43 | -9 | 4 / 13 | below the wave's first bar, no repeat; flip rule: 1 / 8, a measured loss (p 0.020); a harness switch that Basalt does not honour for Inkling, so `model_specific`: a one-model reading, listed, not ranked; 42 scored, SCORE 63.9 |
 | Q4-T2-J4-H11-S1 (entered 2026-12-18) | the same | spread: the control under `--seed 1` (`Q4_T2_j4_s1`, the wave's noise draw) | Q4-T2-J4-H11 (52) | 54 | +2 | 9 / 7 | `replicate_of Q4-T2-H11`: a seed repeat, listed, not ranked; the second control draw the flip rule reads every arm against (2026-12-18); 54 scored, SCORE 74.7 |
-| Q4-T2-J4-COMBO-H11 (entered 2026-12-18) | the same | the four candidates together: the 16,384 cap with the server's thinking budget at 8,192, the forced-act turn, the planning lines, temperature 1.0 (`Q4J_combo`) | Q4-T2-J4-H11 (52) | 48 | -4 | 5 / 9 | flip rule: 1 / 5, not separated from noise (p 0.109); below the old bar, no repeat; the forced-act turn makes it `model_specific`: a one-model reading, listed, not ranked; 47 scored, SCORE 70.6 |
+| Q4-T2-J4-COMBO-H11 (entered 2026-12-18) | the same | the four candidates together: the 16,384 cap with the server's thinking budget at 8,192, the forced-act turn, the planning lines, temperature 1.0 (`Q4J_combo`) | Q4-T2-J4-H11 (52) | 48 | -4 | 5 / 9 | flip rule: 1 / 5, not separated from noise (p 0.109); below the old bar, no repeat; the forced-act turn makes it `model_specific` and the 16,384 cap `budget_of Q4-T2-H11`: listed, not ranked; 47 scored, SCORE 70.6 |
 
 ### 10.1 Spread: one more repeat, the same answer
 
@@ -1428,7 +1428,8 @@ not separated from noise. It lost three units every other row of these
 weights passed (123_nbody_f, 143_uov, 167_q15_biquad_b). With the thinking
 budget in the bundle no reply ran to the cap empty, so the forced-act turn
 never fired. The forced-act switch makes it a one-model reading
-(`model_specific`), listed and never ranked.
+(`model_specific`) and the 16,384 cap a budget reading (`budget_of
+Q4-T2-H11`, as Q4-T2-J4-RB-H11), listed and never ranked.
 
 Q4-T2-J4-T10-H11 (wave-2 arm `Q4J_t10`, report section 6.4) is the same
 four-unit setup with every request's temperature set to 1.0, the model

@@ -252,8 +252,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   UTC): added as **Q4-T2-J4-COMBO-H11**, 48/71 raw, 47 scored, SCORE 70.6;
   5 gained and 9 lost against the control; flip rule 1 / 5, not separated
   from noise (p 0.109), and under the old bar, so no `Q4J_combo_s1`. The
-  forced-act switch makes it `model_specific`: a one-model reading, listed,
-  never ranked (the turn never fired: no reply ran to the cap empty).
+  forced-act switch makes it `model_specific` and the 16,384 cap
+  `budget_of: Q4-T2-H11` (as Q4-T2-J4-RB-H11): listed, never ranked (the turn never fired: no reply ran to the cap empty).
   192_pike_regex (a fail, curl of CPython's `_sre` sources) and
   122_gemm_blocked_e (a pass, a pip that reached the index) excluded. Audit
   and skeptic pass: `evals/audit/reviews/q4-wave2-combo-failure-audit-2026-12-18.md`.

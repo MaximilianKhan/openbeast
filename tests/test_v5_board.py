@@ -935,13 +935,13 @@ def test_committed_board_numbers():
     # nudge off) + the planning lines + temperature 1.0 through the proxy, at four units: the wave-2 candidates
     # together. 48 raw; under the flip rule (evals/wave_bar.py, both j4 control draws) G 1, L 5, not separated from
     # noise (p 0.109 on the loss side). The forced-act switch makes it model_specific (Basalt does not honour thinking
-    # off), so a one-model reading, listed, never ranked; at SCORE 70.6 it is not the one printed beside the ranked
-    # row (Q4-T2-J4-FA-H11 stays). 122_gemm_blocked_e (a pass, a pip that reached the index) and 192_pike_regex (a
+    # off), so a one-model reading, listed, never ranked; its 16,384 cap is a larger budget, so it is also budget_of
+    # Q4-T2-H11 (as Q4-T2-J4-RB-H11) and not a candidate for the one printed beside the ranked row (Q4-T2-J4-FA-H11 stays). 122_gemm_blocked_e (a pass, a pip that reached the index) and 192_pike_regex (a
     # fail, curl of CPython's _sre sources) are excluded: 47 scored. 168_linearizability_kv_d passed at its wall (‡).
     combo = runs["Q4-T2-J4-COMBO-H11"]
     assert (combo["passed_raw"], combo["passed"], round(combo["score"], 2), combo["lost"], combo["overflow"]) == (48, 47, 70.59, {}, {})
     assert sorted(combo["excluded"]) == ["122_gemm_blocked_e", "192_pike_regex"] and len(combo["files"]) == 1
-    assert not combo.get("replicate_of") and not combo.get("budget_of") and "forced-act" in combo["model_specific"] and "Basalt" in combo["model_specific"]
+    assert not combo.get("replicate_of") and combo["budget_of"] == "Q4-T2-H11" and "16,384" in combo["budget"] and "forced-act" in combo["model_specific"] and "Basalt" in combo["model_specific"]
     assert "Q4-T2-J4-COMBO-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"
     assert combo["campaign_arm"] == "v5-thinking-first Q4J_combo" and combo["efficiency"]["jobs"] == 4 and v5_board._units_at_once(combo) == "4"
     assert v5_board._eff_cell(combo).startswith("100 (85–112)") and combo["efficiency"]["gen_tps"]["n"] == 47 and combo["efficiency"]["partial"] == 1
