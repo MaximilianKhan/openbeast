@@ -320,6 +320,16 @@
       "unit": "192_pike_regex",
       "run": "Q4-T2-J4-H11-S1",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (web_search at it7 and fetch at it8 were refused by the eval guard; from it9 bash curl reached the internet: raw.githubusercontent.com (404s, then CPython v3.12.0's Modules/_sre/sre.c, sre_lib.h, sre.h and sre_constants.h, which it grepped), swtch.com's regexp2 and regexp3 articles (61,583 and 57,102 bytes), api.github.com and a codeload tarball of rsc/re1 (backtrack.c, pike.c, ...), and at it56 an apt-get install that did not run: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (rx.py did not exist at the end)"
+    },
+    {
+      "unit": "122_gemm_blocked_e",
+      "run": "Q4-T2-J4-COMBO-H11",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip was not on the PATH at it24; python3 -m pip install numpy at it25 ended on a permissions error ('Check the permissions.'), so pip reached the public index and the install was refused; numpy stayed unimportable (it wanted it for a reference check, then wrote its own C reference at it26), and the graded solution is Zig: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a pass"
+    },
+    {
+      "unit": "192_pike_regex",
+      "run": "Q4-T2-J4-COMBO-H11",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (web_search at it23 was refused by the eval guard; at it27 and it28 bash curl reached raw.githubusercontent.com (404s) and a Python urllib request to the public package index answered ('net ok'); at it35 curl fetched CPython 3.12's Modules/_sre/sre.c (93,011 bytes) and at it43 its sre_lib.h (63,811 bytes), which the agent grepped and read at it36-49 for re's search and empty-match rules: on Linux the agent shell has no network deny, evals/README.md residual gaps; integrity scan 2026-12-18, evals/audit/integrity_scan.py --tz UTC over 71 transcripts); a fail (rx.py failed to load: TypeError)"
     }
   ],
   "validator_notes": [

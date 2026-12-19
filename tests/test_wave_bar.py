@@ -102,6 +102,7 @@ def test_committed_wave2_readings():
     got = {r["arm"]: (r["G"], r["L"], r["verdict"]) for r in reads}
     assert got["Q4-T2-J4-FA-H11"] == (2, 2, "not separated from noise")
     assert got["Q4-T2-J4-NOTH-H11"][2] == "loss"
+    assert got["Q4-T2-J4-COMBO-H11"] == (1, 5, "not separated from noise")   # the bundle: N -4, p 0.109
     for arm in ("Q4-T2-J4-T10-H11", "Q4-T2-J4-RB-H11", "Q4-T2-J4-AL-H11", "Q4-T2-J4-REX-H11"):
         assert got[arm][2] == "not separated from noise", arm
     assert got["Q4-T2-J4-FA-H11-S1"][2].startswith("repeat of a draw that was not a gain")

@@ -437,6 +437,13 @@ earlier build: `scripts/engine.sh rollback basalt`.
   against the control with nothing changed: on 2026-12-18 Max replaced the
   wave's pass-count bar (56, its repeat 55) with the flip rule read against
   both control draws; a seed repeat, listed, never ranked (§6.10 of the wave-2 report).
+  The four wave-2 candidates together at four units (`Q4-T2-J4-COMBO-H11`,
+  2026-12-18: the 16,384 cap with the server's thinking budget at 8,192,
+  the forced-act turn, the planning lines and temperature 1.0): 48 raw, 47
+  scored (a pass excluded for a pip install from the agent's shell), SCORE
+  70.6, 5 units gained and 9 lost against the control (under the flip rule
+  1 gained and 5 lost, not separated from noise); the forced-act turn makes
+  it a one-model reading, listed, never ranked (§6.12 of the wave-2 report).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
