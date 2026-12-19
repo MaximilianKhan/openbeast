@@ -35,23 +35,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
     SCORE 90.3, 3 gained and 2 lost against its base; integrity scan 0
     contaminated, 7 of 7 fails TRUE_FAIL with a skeptic pass, overflow
     audit 0 rows (`evals/audit/reviews/ds1214-t2-w8-cacheon-*`).
-  - [ ] **Rerun `168_linearizability_kv_f` of DS1214-T2-H11-CACHE-W8**
-    (lost to infrastructure at 14:51:32: the recipe's memory guard stopped
-    rank 1; counted as a fail until a repair row replaces it). Like for
-    like needs the 67f7fe4 image (`...-9138fe74f19f`) served with caching
-    on, then `campaign.py rerun-lost` of the one unit and `--add` of the
-    repair file to the row. Not on the v1.4.1 recipe (patch 0086 changes
-    cut-call replies). Since 2026-12-18 that image is on spark-2 only, so
-    `docker save` it there and `docker load` it on spark-1 first. The
-    67f7fe4 caches are kept for this rerun (prepared `306c784e` /
-    `f30b7c61`, session identity `556be3da` / `132be331`). The session
-    store's newest entries are this unit's own lost attempt (2026-12-16
-    14:51), so the rerun resumes those prompts unless the identity is
-    cleared first. Decide that before the rerun.
-  - [ ] **Purge the 67f7fe4 caches once that rerun is done or dropped.**
-    That is 168.9 GiB on each Spark, and spark-1 had 46 GiB free on
-    2026-12-18. The commands and the proof that nothing else reads them
-    are in docs/reports/MIA_1214_RECIPE_V145-2026-12-18.md ("Disk").
+  - [x] **Rerun `168_linearizability_kv_f` of DS1214-T2-H11-CACHE-W8:
+    dropped** (Max, 2026-12-18, about 16:15 PST). The unit was lost to
+    infrastructure at 14:51:32 on 2026-12-16 (the recipe's memory guard
+    stopped rank 1). It stays lost on the row and counts as a fail; no
+    repair row will replace it.
+  - [x] **Purge the 67f7fe4 caches: done 2026-12-18, about 16:15 PST**, on
+    both Sparks, after the rerun was dropped. The contents of prepared
+    `306c784e` / `f30b7c61` and session identity `556be3da` / `132be331`
+    were emptied through throwaway alpine containers; the folders were
+    kept, so the v1.4.5 chain's D3 key check still sees the same folder
+    set. `df -h` free: spark-1 47G before, 216G after; spark-2 1.3T after.
+    Details in docs/reports/MIA_1214_RECIPE_V145-2026-12-18.md ("Disk").
 - [x] **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
   abliterated), T2 on Mia's 1214 recipe v1.4.1** (3f1096c, caching on;
   queue l, 17:14:04 to 23:15:20 PST, 2026-12-16): added as
@@ -184,18 +179,16 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   (65/71, SCORE 94.9) ranks and stays #1 (a tie with
   DS1214D-T2-H11-CACHE-V141 on SCORE and passes, listed first by model key).
   See MODEL_CAMPAIGN "Board rules".
-- [ ] **Qwen4 forced act at one unit (Max), protocol step 3.** Its premise
-  changed on 2026-12-18: the change was confirmed at four units under the
-  pass-count bar only, and under the flip rule that replaced it the two
-  draws are not separated from noise (Max: keep, or drop, the queued
-  `Q4_T2_fa`; the rig's launcher is unchanged). If it runs, read it with
-  `evals/wave_bar.py --controls Q4-T2-H11 Q4-T2-H11-UB64 --file ...`, not
-  as a pass count. Against the one-unit Q4-T2-H11 the two draws
-  read +2 and +1. Before any default change, run an arm on `Q4_T2` with
-  `Q4J_fa`'s three switches (MTP on, `-np 1`) and read it against Q4-T2-H11
-  and wave 1's `Q4_T2` (QWEN4_WAVE2-2026-12-16 sections 3 and 6.5). The
-  Inkling port does not apply: section 4 lists the forced-act turn as not
-  portable to Basalt (thinking off is not honoured).
+- [x] **Qwen4 forced act at one unit (Max), protocol step 3: cancelled
+  2026-12-18 (about 16:15 PST, Max's call); not run.** Under the unit-flip
+  bar (`evals/wave_bar.py`, #497/#499) the two four-unit draws of `Q4J_fa`
+  are not separated from noise, and the forced-act turn is `model_specific`
+  (a one-model reading, never ranked), so `Q4_T2_fa` could not move a rank
+  or settle a default. The STOP flag `q4-t2fa.STOP` is set on the rig; the
+  chain relaunches the XH arms after `Q4_T2_turnhint`. Against the one-unit
+  Q4-T2-H11 the two draws read +2 and +1. The shipped default stays
+  Q4-T2-H11. The Inkling port does not apply (QWEN4_WAVE2-2026-12-16
+  section 4: not portable to Basalt).
 - [x] **Qwen4 wave 2, `Q4J_rb`** (the cap at 16,384 with llama-server's
   thinking budget at 8,192; 2026-12-18 07:29 to 10:48 UTC): added as
   **Q4-T2-J4-RB-H11**, 55/71 raw, 55 scored, SCORE 78.4; 7 gained and 4
