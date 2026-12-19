@@ -129,6 +129,21 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the task's grammar; the verdict stands this era, 65/71 if counted). Integrity scan 3
   flagged (refused web searches), 0 contaminated, no network command; fixture
   roots clean; overflow audit 0 rows (`evals/audit/reviews/ds1214-t2-w8-c32-v142-*`).
+- [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), T2 on Mia's 1214
+  recipe v1.4.5** (e3571c7, image `...-b8fada8cbca9`, caching on,
+  `SESSION_MARKS=0`, 0106's caps and the loop guard off; 2026-12-19 05:01:22
+  to 11:02:16 PST, tree c832fce1): added as **DS1214-T2-H11-CACHE-V145**,
+  62/71, SCORE 89.6, the parity control of the recipe step and the base of
+  the v1.4.5 arms (a recipe row: listed, no `replicate_of`; DS1214-T2-H11
+  stays ranked; no rank moves). Against DS1214-T2-H11-CACHE-V142 (63/71): 2
+  gained (168_linearizability_kv_a, 183_heston_little_trap), 3 lost
+  (122_gemm_blocked_e, 168_linearizability_kv_f, 175_crdt_orset_rga), inside
+  the spread of a repeat. 9 of 9 fails TRUE_FAIL with a skeptic pass (0 of 62
+  passes overturned); integrity scan 0 flagged, 0 contaminated; fixture
+  roots clean; overflow audit 0 rows (`evals/audit/reviews/ds1214-t2-v145-*`).
+- [ ] **Next era, the env block's python3 version probe** failed in 16 of 71
+  units of DS1214-T2-H11-CACHE-V145 (`?` or a shell error from a macOS temp
+  folder); the agents ran python3 normally (cosmetic; same audit).
 - [ ] **Default decision (Max).** The pair's default stays the 1017 pack
   (DS-T2) until Max decides otherwise.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
@@ -342,7 +357,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
   `T2_loose`). `T2_w8_c32` ran on Mia's recipe v1.4.2 (done 2026-12-19:
   DS1214-T2-H11-CACHE-V142-W8-C32, 64/71). The others run on
-  v1.4.5 after their own T2 (the Mac chain `spark-v145-chain.sh`, 2026-12-18).
+  v1.4.5 after their own T2 (the Mac chain `spark-v145-chain.sh`, 2026-12-18);
+  that T2 is in (DS1214-T2-H11-CACHE-V145, 62/71, 2026-12-19) and `T2_nn` runs
+  since 2026-12-19 11:02.
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
   `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
   of the run's own `evals/refs/`: the guard checks the paths a command names,
@@ -2287,16 +2304,20 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   - `0100` accepts DSML parameters without `string=`;
   - `0108` withholds a bare opener cut at the cap.
 
-  The per-effort thinking caps (`0106`) and `LOOP_GUARD` are pinned 0. The image `...-b8fada8cbca9` is not built yet.
-  `~/openbeast-runs/ds1214-v145-window.sh` on spark-1 builds it and brings it up, started by the Mac chain
+  The per-effort thinking caps (`0106`) and `LOOP_GUARD` are pinned 0. The image `...-b8fada8cbca9` is built:
+  `~/openbeast-runs/ds1214-v145-window.sh` on spark-1 built it and brought it up (`DONE:` 2026-12-19 04:30 PST), started by the Mac chain
   `~/openbeast-runs/spark-v145-chain.sh` after `T2_w8_c32` (STOP flag `~/openbeast-runs/spark-v145.STOP`). The chain
   then runs these arms on v1.4.5: `T2` (the parity control vs DS1214-T2-H11-CACHE-V142, 63/71), `T2_nn`, `T2_c32`,
   `T2_loose`, `XH_OPENCODE_DS1214`, `T2_rb` and `T2_ar`. The pair then goes back to 1017.
 
   Owed after them:
-  - the window's `MEMORY VERDICT` (v1.4.5 against `e3eaf5b`);
-  - the T2 parity reading, which says whether the recipe step moved the count beyond a redraw;
-  - board rows labelled "Mia v1.4.5 (e3571c7)", with each state dir's `serving-recipe.json` as the source.
+  - [x] the window's `MEMORY VERDICT` (v1.4.5 against `e3eaf5b`): +0.70 / -0.10 GiB (spark-1 / spark-2), projected
+    4.1 / 2.6 GiB under an arm, `POOL_TOKENS` kept at 786,432; conformance PASS, prepared folders reused (0 written),
+    key folders unchanged (2026-12-19; [review](reports/MIA_1214_RECIPE_V145-2026-12-18.md#how-the-window-ran-2026-12-19));
+  - [x] the T2 parity reading: DS1214-T2-H11-CACHE-V145, 62/71 against 63 (2 gained, 3 lost), inside the spread of a
+    repeat, so the recipe step is not separated from a redraw (2026-12-19);
+  - board rows labelled "Mia v1.4.5 (e3571c7)", with each state dir's `serving-recipe.json` as the source (the T2 row
+    is in; the arms after it are owed).
 
   The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
   dsv41 images hold about 1.35 GB of their own each.

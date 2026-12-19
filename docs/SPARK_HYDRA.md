@@ -159,7 +159,13 @@ DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DER
 - `beast-recipe-dsv41-1214` serves DeepSeek-V4.1-Flash-1214 on image `...-61b951c4bf15`.
 - The images of `e3eaf5b`, `3f1096c`, `67f7fe4` and `209f390` were on both Sparks then. On 2026-12-18 at 15:12, spark-1 held only `e3eaf5b`'s (`...-61b951c4bf15`) and 1017's; spark-2 still held all four. Before an older 1214 revision can start, its image must be on spark-1: `docker save` it on spark-2 and `docker load` it on spark-1, or rebuild it.
 - Disk, 2026-12-18 15:11: spark-1's root had 46 GiB free and spark-2's 1,064 GiB. At about 16:15 PST that day the `67f7fe4` caches (168.9 GiB per Spark) were purged on both Sparks, once the `168_linearizability_kv_f` rerun they were kept for was dropped: their contents were emptied and the folders kept. `df -h` free after it: spark-1 216G (47G before), spark-2 1.3T. Each 1214 recipe revision family keeps a 100 GiB prepared folder per rank and a session store per identity (up to about 69 GiB per rank). The map of which folder belongs to which revision, the purge and its commands, and the v1.4.5 chain's disk checks D1-D4 are in [reports/MIA_1214_RECIPE_V145-2026-12-18.md](reports/MIA_1214_RECIPE_V145-2026-12-18.md#disk-the-chains-checks-and-the-stock-1214-caches-2026-12-18).
-- The v1.4.5 image `...-b8fada8cbca9` is not built yet. `ds1214-v145-window.sh` builds it (below).
+- The v1.4.5 image `...-b8fada8cbca9` was not built then. `ds1214-v145-window.sh` built it (below).
+
+**State after the v1.4.5 window, 2026-12-19 04:30 PST:** the stock clone is at `e3571c7` (v1.4.5) and
+`beast-recipe-dsv41-1214` serves DeepSeek-V4.1-Flash-1214 on `...-b8fada8cbca9`; the window ended `DONE:` with
+conformance PASS, 6.5 / 6.5 GiB MemAvailable unit-started (spark-1 / spark-2), the v1.4.2 prepared folders reused
+(0 written) and the cache key folders unchanged. The DERISKED clone stays at `e3eaf5b`. The window's record and the
+parity T2 are in [reports/MIA_1214_RECIPE_V145-2026-12-18.md](reports/MIA_1214_RECIPE_V145-2026-12-18.md#how-the-window-ran-2026-12-19).
 
 **The pin: 209f390 -> 67f7fe4 (reviewed 2026-12-15).** The first 1214 bring-up (2026-12-15) used `209f390` (74 patches). The 14 commits after it, read diff by diff:
 

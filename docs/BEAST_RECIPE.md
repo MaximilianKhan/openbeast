@@ -930,7 +930,9 @@ pack's stays at `e3eaf5b` (v1.4.2; `recipes/deepseek-v41-flash-1214-derisked-exl
 on spark-1 are at `e3eaf5b`, whose image `...-61b951c4bf15` is on both Sparks and serves the stock pack.
 Their verdict is SERVABLE-WITH-WORK: the shared engine entry names v1.4.5's image, which is not built yet
 (`~/openbeast-runs/ds1214-v145-window.sh` on spark-1 builds it, from the Mac chain `spark-v145-chain.sh`;
-`e3eaf5b`'s, `3f1096c`'s and `67f7fe4`'s images stay on both Sparks as the rollbacks). The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
+`e3eaf5b`'s, `3f1096c`'s and `67f7fe4`'s images stay on both Sparks as the rollbacks). That window ran on
+2026-12-19 (`DONE:` 04:30 PST): the stock clone is now at `e3571c7` and serves on `...-b8fada8cbca9`; the engine
+entry in `recipe-engines.json` and the verdict above were not re-read or edited for this note. The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
 the 1017 fork's matrix entry, which claims any `deepseek_v41` EXL3 mul1 pack at TP2. It
 has never served 1214: do not take it as a path. The reviews of `209f390..67f7fe4`, `67f7fe4..3f1096c`, `3f1096c..e3eaf5b` and `e3eaf5b..e3571c7`, our
 overrides and the prefix-caching finding are in
