@@ -1464,8 +1464,8 @@ under the flip rule that replaced them the draws read 2 gained / 2 lost and
 2 / 3, not separated from noise. 7 units were
 gained in both draws, and 5 of the 7 are units the control had lost against
 Q4-T2-H11. Against the one-unit Q4-T2-H11 (54) the two draws read +2 and +1,
-inside the margin; the one-unit check (wave-2 report section 3, step 3) has
-not run. Every forced turn ended in a call (36 of 36 and 41 of 41), where
+inside the margin; the one-unit check (wave-2 report section 3, step 3,
+`Q4_T2_fa`) was cancelled on 2026-12-18 and did not run. Every forced turn ended in a call (36 of 36 and 41 of 41), where
 the next reply after an act nudge made a call 30% of the time in the
 control. The same switch on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
 2.9 bpw) read +3 with none lost (DS-T2-FA-H11).
@@ -1515,7 +1515,7 @@ holds where the wall does not bind on a slowly served model is what
 DS1214-T2-H11-CACHE-W8 read 63 against 62: 3 gained (2 past the base
 wall, 1 a redraw at 821 s), 2 lost, and one unit lost when the serving
 went down (counted as a fail; the rerun of `168_linearizability_kv_f` on
-the 67f7fe4 image is owed). Of the base's 7 wall fails, 2 passed and 5
+the 67f7fe4 image was dropped on 2026-12-18, so it stays lost). Of the base's 7 wall fails, 2 passed and 5
 failed again (3 at the 60-turn limit, 2 on their own stop). It used the
 budget less than the partial caching-off row: 8 units ran past the base
 wall (17 there), and no unit reached the larger wall (longest 8,103 s of
@@ -1720,8 +1720,9 @@ named.
 | 7 | 1214 `T2_c32` | the same | arm 3 | the cap at T2's wall (the 1017 pairs predict a loss) |
 | 8 | 1214 `T2_loose` | the same | arms 4 and 3 | the bundle at twice the turns |
 
-Also owed on the pair: the rerun of `168_linearizability_kv_f` for
-DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
+The rerun of `168_linearizability_kv_f` for DS1214-T2-H11-CACHE-W8 on the
+67f7fe4 image was dropped on 2026-12-18 (Max): the unit stays lost, and the
+67f7fe4 caches were purged on both Sparks the same day.
 
 **RTX 5090, Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF):**
 
@@ -1729,8 +1730,8 @@ DS1214-T2-H11-CACHE-W8 on the 67f7fe4 image.
 |---|---|---|---|
 | done | `Q4_loose`: Q4-T2-LOOSE-H11, 57 raw (2026-12-17) | Q4-T2-X2 (54 raw), the control | the bundle on tier 3: inside the spread of a repeat (section 10.5) |
 | done | `Q4_T2_c16`: Q4-T2-C16-H11, 55 raw, 54 scored | the control | the cap dose (HARNESS_LOOSENESS section 8) |
-| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2; the one-unit check is next); `Q4J_rb` **done** 2026-12-18 (Q4-T2-J4-RB-H11, 55 raw, 7 gained and 4 lost, below the bar, `budget_of`); `Q4J_al` **done** 2026-12-18 (Q4-T2-J4-AL-H11, 53 raw, 52 scored, 7 gained and 6 lost, below the bar, a harness switch that competes and stays below Q4-T2-J4-FA-H11); `Q4J_rex` **done** 2026-12-18 (Q4-T2-J4-REX-H11, 54 raw, 53 scored, 6 gained and 4 lost, below the bar, a serving change, `replicate_of`); `Q4J_noth` **done** 2026-12-18 (Q4-T2-J4-NOTH-H11, 43 raw, 42 scored, 4 gained and 13 lost, below the bar, a one-model reading, `model_specific`); `Q4_T2_j4_s1` **done** 2026-12-18 (Q4-T2-J4-H11-S1, 54 raw, 54 scored, 9 gained and 7 lost, the noise draw: +2, the bar stays 56, `replicate_of`); `Q4J_combo` **done** 2026-12-18 (Q4-T2-J4-COMBO-H11, 48 raw, 47 scored, 5 gained and 9 lost; flip rule 1 / 5, not separated from noise; a one-model reading, `model_specific`); the wave's arms are all read (wave-2 report sections 6.2 and 6.5 to 6.12) | which harness lever, if any, moves a tier-3 model past its spread |
-| 4 | `Q4_T2_bo3` (best-of-3 with self-test selection) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
+| 3 | Wave 2 ([QWEN4_WAVE2-2026-12-16](QWEN4_WAVE2-2026-12-16.md)): `Q4_T2_j4` (four units at once; **done** 2026-12-17: Q4-T2-J4-H11, 52 raw, 6 gained and 8 lost against Q4-T2-H11, inside the spread, `replicate_of`; the gate passed), then the `Q4J_` arms (forced act, temperature 1.0, a server-side reasoning budget, planning lines, effort xhigh, thinking off, a seed repeat, a combination) | Q4-T2-J4-H11 (52 raw); a candidate needs 56 (control + 4), then a repeat at 55 (control + 3). `Q4J_t10` **done** 2026-12-17 (Q4-T2-J4-T10-H11, 52 raw, 7 gained and 7 lost, below the bar); `Q4J_fa` **done** 2026-12-18 (Q4-T2-J4-FA-H11, 56 raw, and its repeat Q4-T2-J4-FA-H11-S1, 55 raw: past both bars, confirmed at four units; the Mix-33G ranked row, SCORE 80.2, until the board rule of 2026-12-18 made it a one-model reading; not separated from noise under the flip rule, so its one-unit check `Q4_T2_fa` was cancelled on 2026-12-18); `Q4J_rb` **done** 2026-12-18 (Q4-T2-J4-RB-H11, 55 raw, 7 gained and 4 lost, below the bar, `budget_of`); `Q4J_al` **done** 2026-12-18 (Q4-T2-J4-AL-H11, 53 raw, 52 scored, 7 gained and 6 lost, below the bar, a harness switch that competes and stays below Q4-T2-J4-FA-H11); `Q4J_rex` **done** 2026-12-18 (Q4-T2-J4-REX-H11, 54 raw, 53 scored, 6 gained and 4 lost, below the bar, a serving change, `replicate_of`); `Q4J_noth` **done** 2026-12-18 (Q4-T2-J4-NOTH-H11, 43 raw, 42 scored, 4 gained and 13 lost, below the bar, a one-model reading, `model_specific`); `Q4_T2_j4_s1` **done** 2026-12-18 (Q4-T2-J4-H11-S1, 54 raw, 54 scored, 9 gained and 7 lost, the noise draw: +2, the bar stays 56, `replicate_of`); `Q4J_combo` **done** 2026-12-18 (Q4-T2-J4-COMBO-H11, 48 raw, 47 scored, 5 gained and 9 lost; flip rule 1 / 5, not separated from noise; a one-model reading, `model_specific`); the wave's arms are all read (wave-2 report sections 6.2 and 6.5 to 6.12) | which harness lever, if any, moves a tier-3 model past its spread |
+| 4 | `Q4_T2_bo3` (best-of-3 with self-test selection; **running** since 2026-12-18 16:11 PST, the first arm under the network lock, LOCKED) | Q4-T2-H11 (54); attempt 0 as a paired control | a compute-scaled row (`budget_of`, listed, not ranked); replay of board rows put the oracle at 60.0 at k=3 against a mean draw of 55.3 |
 | 5 | A turn-hint pack through the `packs_flag` switch (`Q4_T2_batch`) | the control | fewer turns per unit at no count cost |
 
 Wave 2 runs four units at once, which changes the wall through the

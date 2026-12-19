@@ -242,6 +242,8 @@ locked by the watcher through docker events, was refused 1.1.1.1:443,
 9.9.9.9:53 (TCP and UDP) and example.com, and still reached loopback. An
 unlabelled container in the same namespace kept the internet. After both
 exited, the set was empty. Tests: `tests/test_eval_netlock.py`.
+Live on the rig since `Q4_T2_bo3` (2026-12-18 16:11 PST): `status` read
+its container LOCKED.
 The container also gets `--init`, `--cap-drop ALL`,
 `--security-opt no-new-privileges` and docker's default seccomp profile.
 **Nothing is loosened.** The harness's Linux confinement is landlock (ABI
