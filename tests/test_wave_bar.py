@@ -131,3 +131,18 @@ def test_committed_bestofk_reading():
     assert r["gains"] == ["163_bigint_divmod_d", "175_crdt_orset_rga"]
     assert r["losses"] == ["158_karatsuba_bytes_d", "163_bigint_divmod_f", "178_codebase_qa"]
     assert "49 passed by all, 11 failed by all" in text
+
+
+def test_committed_turnhint_reading():
+    """Q4_T2_turnhint (Q4_T2 with the turn-economy hint pack, one stream) read against the same two one-stream harness11
+    draws: 3 gained and 5 lost on the units both agree on, not separated from noise."""
+    import v5_board
+    board, manifest = v5_board.load_board(), v5_board.load_manifest()
+    exc, ov = v5_board.load_exclusions(), v5_board.load_overflow()
+    controls = [W.board_run(c, board, manifest, exc, ov) for c in ("Q4-T2-H11", "Q4-T2-H11-UB64")]
+    reads, text = W.table(controls, [W.board_run("Q4-T2-TURNHINT-H11", board, manifest, exc, ov)], {})
+    r = reads[0]
+    assert (r["G"], r["L"], r["N"], r["verdict"]) == (3, 5, -2, "not separated from noise") and round(r["p_loss"], 3) == 0.363
+    assert r["gains"] == ["163_bigint_divmod_b", "163_bigint_divmod_d", "175_crdt_orset_rga"]
+    assert r["losses"] == ["122_gemm_blocked_b", "122_gemm_blocked_e", "158_karatsuba_bytes_e", "176_intermittent_500s_a", "178_codebase_qa"]
+    assert "49 passed by all, 11 failed by all" in text
