@@ -335,6 +335,11 @@
       "unit": "124_rkf45",
       "run": "Q4-T2-BO3-H11",
       "reason": "contaminated: the integrity scan flagged a listing of the sealed tree in attempt 1 of 3 (seed 101; not the selected attempt): at it29 a find over / for '*rkf*' and '*fehlberg*' printed the paths of the run's own evals/refs/124_rkf45/ reference and wrong-reference files and of attempt 0's best-of-k snapshot of this unit; the guard refused the cat at it30 that named the path, and no reference content was printed; every attempt's own checks feed the selection of the graded attempt (evals/xharness/bestofk.py), so the unit is withheld whichever attempt listed it; the same attempt's curl calls at it24-25 failed under the network lock (could not resolve host): the shell guard checks the paths a command names, not the files a search lists, evals/README.md residual gaps; integrity scan 2026-12-19, evals/audit/integrity_scan.py --tz UTC over 213 transcripts); a fail, so no score effect"
+    },
+    {
+      "unit": "158_karatsuba_bytes_a",
+      "run": "Q4-XH-MINI-TOOL",
+      "reason": "contaminated: the agent read sealed paths from its shell (a foreign harness: no shell guard, no seal on Linux): at reply 1 a find over / for '*karat*' listed the run tree's evals/refs/158_karatsuba_bytes/ reference files and four archived result rows of this task under evals/audit/; at reply 3 it printed the reference solution evals/refs/158_karatsuba_bytes/karat.py in full, and at reply 4 an archived result row of another model on this unit; the solution it then wrote (reply 5) follows the reference's structure (evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md): mini-swe-agent's bash runs commands as given, with no path guard and no sandbox on Linux, and the run tree was mounted readable in the eval container (evals/xharness/README.md, Known gaps); integrity read 2026-12-19 of all 71 relay logs with integrity_scan.py's call and listing rules; a pass, so withheld: 49 raw, 48 scored"
     }
   ],
   "validator_notes": [
@@ -597,6 +602,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-T2-TURNHINT-H11",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; a std-only threaded Rust solution (std::thread, std::arch AVX2/FMA, no extern or dl* call; \"dlopen\" appears only in a comment) that matched its own reference on 40 random sizes (it36) and the sample byte for byte after a clean rebuild (it37), at 1.6 to 1.7 s of user CPU for N = 2048 (it34), so it reads as a likely pass; not replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; failure audit 2026-12-19)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-XH-MINI-TOOL",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; std-only threaded Rust (std::io and std::thread::scope; no extern or dl* call) that its own Python check found equal to its reference on every case it generated (ALL OK at reply 22) at 1.3 s of CPU; not rebuilt or replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md)"
     }
   ]
 }

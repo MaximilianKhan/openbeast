@@ -314,6 +314,38 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   Q4-T2-J4-AL-H11, no rank moves. 0 excluded; no off-host attempt
   succeeded. Audit and skeptic pass:
   `evals/audit/reviews/q4-wave3-turnhint-failure-audit-2026-12-19.md`.
+- [x] **Foreign-harness arm `XH_MINI_TOOL`** (mini-swe-agent 2.4.6, tool
+  mode, Qwen4 Mix-33G at Q4_T2's budget through the relay, one stream;
+  2026-12-19 19:47 to 21:47 UTC, under the network lock): added as
+  **Q4-XH-MINI-TOOL**, 49/71 raw, 48 scored, SCORE 74.9, the first XH row.
+  `foreign_harness` (new in `evals/v5_board.py`): listed, never ranked.
+  Against Q4-T2-H11 3 / 8 on 67 units (p 0.11); flip rule against
+  Q4-T2-H11 and Q4-T2-H11-UB64 2 / 5, not separated from noise.
+  158_karatsuba_bytes_a (a pass) withheld: its shell read the sealed
+  reference. Canary hits 0. Integrity read:
+  `evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md`.
+- [ ] **XH on Linux: the run tree is readable from the container.** The
+  XH launcher mounts the tree at its own path, and mini-swe-agent's bash
+  has no path guard, so `cat <tree>/evals/refs/...` worked
+  (158_karatsuba_bytes_a in XH_MINI_TOOL). Mount a copy without
+  `evals/{tasks,refs,suites,results,cache}`, `evals/audit/` and
+  `agents/logs/` (run_eval reads the task and validator from the host
+  side), or mask those paths with empty read-only mounts, before the next
+  XH arm after `XH_MINI_TEXT`.
+- [ ] **XH: an agent's runaway output took the rig to a global OOM.** In
+  XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
+  printed without end; mini-swe-agent keeps a command's output in memory
+  and its python reached 122 GB before the kernel killed it (2026-12-19
+  12:04 PST). llama-server survived. Give the XH containers `--memory`
+  (and `--memory-swap` equal) well under the host's free RAM, and check
+  whether mini's command timeout applies to it.
+- [ ] **integrity_scan.py: read the relay logs.** The XH row was read by
+  applying `call_kinds` / `result_kinds` to `relay.jsonl` by hand; add a
+  reader for `<run>/units/<unit>/relay.jsonl` so `--xh-run DIR` scans an XH
+  run directly, and make the launcher run it instead of its grep.
+- [ ] **XH_MINI_TOOL failure audit.** The fail ends are tabulated from the
+  relay logs and grader lines; the auditor and skeptic pass with rebuilds
+  (122_gemm_blocked_e, 123_nbody_d) is not done.
 - [ ] **The netlock watcher's event format.** `scripts/eval-netlock.sh
   watch` asks `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
   29 has no `.Status` on an events message, so the stream ends at once and

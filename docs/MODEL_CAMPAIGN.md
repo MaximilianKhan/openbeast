@@ -1366,7 +1366,9 @@ word; a run still in flight is never written.
 4. **Board row** (from a branch off fresh `origin/main`): `v5_board.py --add`
    with `--weights-id` (§7a), `--campaign-arm`, and `--replicate-of` (a seed
    or unchanged repeat) or `--budget-of` (more wall, turns or per-turn
-   cap); foreign-harness and best-of-k rows are listed, never ranked. Add
+   cap); foreign-harness rows (`--foreign-harness TEXT`, board.json
+   `foreign_harness`; the results header must carry `harness.never_ranked`)
+   and best-of-k rows are listed, never ranked. Add
    exclusions and validator notes to `evals/boards/v5/exclusions.json`, an
    overflow verdict for every `server_error` row, then the row's neutral
    note (counts, pairs against its control, ends, cost, audit, scan), then

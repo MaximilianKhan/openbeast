@@ -1799,7 +1799,9 @@ protocols), `XH_OPENCODE_Q4`, `XH_OPENCODE_DS1214` and `XH_OMP_Q4`
 that enforces them. They change about ten variables at once against the
 runner, so they are reference rows: listed, never ranked, like the
 Claude Opus 5.5 row. They ask what the runner's assists are worth against
-a minimal loop and against the frontend users drive.
+a minimal loop and against the frontend users drive. The first,
+`XH_MINI_TOOL`, read 49 raw, 48 scored on 2026-12-19 (Q4-XH-MINI-TOOL;
+[HARNESS_NOTES](../HARNESS_NOTES.md#foreign-harness-reference-rows-mini-swe-agent-on-qwen4-2026-12-19)).
 
 ## Appendix A. Every row on the board
 

@@ -461,6 +461,12 @@ earlier build: `scripts/engine.sh rollback basalt`.
   from 2.3% to 3.9% and replies per unit did not fall (2,099 against 1,926
   and 2,148). A pack runs on every model served, so the row competes and
   stays below the ranked row; no rank moves.
+  The first foreign-harness reference row (`Q4-XH-MINI-TOOL`, 2026-12-19:
+  mini-swe-agent 2.4.6 in tool mode at Q4_T2's budget through the
+  `evals/xharness` relay): 49 raw, 48 scored, SCORE 74.9; against
+  Q4-T2-H11 and Q4-T2-H11-UB64 under the flip rule 2 gained and 5 lost,
+  not separated from noise; 18 of 22 fails stopped on mini's format-error
+  limit after three capped replies. Another scaffold: listed, never ranked.
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

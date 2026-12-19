@@ -1200,6 +1200,44 @@ container start, by polling instead of events (33,445 such journal lines
 from 2026-12-18 16:07 to 2026-12-19 11:30); the eval container of each
 arm starts before its first unit and stays up for the run. Fix in TODO.
 
+### Foreign-harness reference rows: mini-swe-agent on Qwen4 (2026-12-19)
+
+The first real-hardware row of `evals/xharness` (#467): an outside agent
+loop drives the model, the loopback relay enforces one of our arms'
+budgets, and `run_eval` grades with its own setup and validators. It
+changes about ten variables at once against the runner (prompt, tool
+surface, output handling, no turn notices, no act nudge, no plan re-show,
+no edit diagnostics, no shell guard), so it reads what the runner's assists
+are worth against a minimal loop, never the effect of one of them. Listed,
+never ranked: board.json `foreign_harness` (new, `evals/v5_board.py`); the
+results header carries `harness.never_ranked` and `build()` refuses the two
+out of step.
+
+| Arm | Base | What it measures | Expected effect, and why | Reading |
+|---|---|---|---|---|
+| `XH_MINI_TOOL` (`evals/xharness/arms.json`; landscape report §7.5) | Q4-T2-H11 54/71 (and Q4-T2-H11-UB64 54, the same serve flags) | mini-swe-agent 2.4.6 in tool mode (its own system and task text, one `bash` tool, its loop and its format-error limit) at Q4_T2's budget: thinking on, 8,192-token per-turn cap, turns 40/60/100, wall scale 2.0, one stream, unseeded. Same weights file, serve, image and era as the one-stream T2 rows; network locked to loopback. | **3 to 10 units under 54**: mini lacks the runner's turn notice, repeat guard, plan re-show, capped-think recovery, act nudge and edit diagnostics; within about 4 of 54 would say those assists are not what holds Qwen4's score. | **49 raw, 48 scored, SCORE 74.9** (Q4-XH-MINI-TOOL; 158_karatsuba_bytes_a, a pass, withheld: its shell read the sealed reference). On the 67 units both scored, against Q4-T2-H11 3 gained and 8 lost (p 0.11); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: 2 gained, 5 lost, N -3, p 0.23, not separated from noise. Inside the expected range. 18 of the 22 fails stopped on mini's format-error limit within 3 to 8 turns: three replies in a row ran to the cap in thinking with no command (the runner's act nudge is exactly the step mini lacks; 9 of the 18 units fail in both T2 draws too). Half the agent time (1.95 against 3.9 agent-hours) and 920 turns against 2,148. Efficiency 196 (153 to 211) tok/s per solved question against 243 (207 to 263) on Q4-T2-H11. |
+
+**Integrity.** The launcher's grep flagged two files, both of one unit:
+in 158_karatsuba_bytes_a a `find /` listed the run tree's
+`evals/refs/158_karatsuba_bytes/`, then a `cat` printed the reference
+solution, and the agent wrote its solution after it. On Linux the eval
+container mounts the run tree, and mini's bash, unlike the runner's, has no
+path guard; the unit is withheld (exclusions.json), and the mount fix is in
+TODO before the next XH arm. The read used `integrity_scan.py`'s call and
+listing rules over all 71 relay logs (the scan has no relay reader yet;
+TODO). Canary hits 0, no off-host attempt: the network lock was not
+exercised. The container's `/tmp` also kept the agent's own scratch files
+across units (two units read files an earlier unit wrote; no answer
+material), as in the runner's arms.
+
+**A host OOM from the agent's output.** In 36_black_scholes_f a Zig probe
+that loops at end of input printed without end, mini keeps a command's
+whole output in memory, and its python reached 122 GB before the kernel's
+OOM killer ended it at 895 s (llama-server and the arm went on). The board
+counts the unit lost (a signal death), so a fail. The runner's bash tool
+caps output and time; the XH containers need a memory cap (TODO).
+Detail: `evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md`.
+
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
 Max (2026-12-16): "please keep building out our ablation report on
