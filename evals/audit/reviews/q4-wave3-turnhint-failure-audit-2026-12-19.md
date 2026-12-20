@@ -20,7 +20,7 @@ results file and the serve log (copied from the rig), and the task files. No rep
 Final files were rebuilt from the transcripts' write_file / edit_file calls and file-patching bash commands, in a
 scratch directory, under `nice -n 15`. The 168 hidden input was regenerated with the validator's own generator
 (sha256 as the validator). The host is arm64 with clang, Go and CPython 3.12; no rustc or zig, so 122_d, 122_e,
-158_e, 168_e and 168_f were judged from the transcripts and grader output. The first auditor of units 122 to 168_c stalled mid-run and returned nothing; a second auditor read those 11 units from the transcripts and grader output (no rebuilds), and the skeptic rebuilt 158_b, 168_a, 168_c and 168_d.
+158_e, 168_e and 168_f were judged from the transcripts and grader output. The first auditor of units 122 to 168_c was slow and finished after the board row; a second auditor read those 11 units from the transcripts and grader output (no rebuilds), and the skeptic rebuilt 158_b, 168_a, 168_c and 168_d. The first auditor, when it finished, agreed with every boarded verdict (10 of its 11 units real model fails; 122_gemm_blocked_d the `dlsym` stop) and added the root causes under "Late auditor" below.
 
 **Outcome.** 50/71 raw, 21 fails: 20 TRUE_FAIL, 1 VALIDATOR_BUG (122_gemm_blocked_d, the Linux `dlsym` stop of
 std-only threaded Rust: a validator note, not adjusted; a likely pass), 0 HARNESS, 0 PROMPT, 0 INFRA; 0 overturned.
@@ -54,9 +54,24 @@ and d run over 30 s on the hidden input with no output.
 | 192_pike_regex | TRUE_FAIL (high) | task_done on the last turn (it60) | The parser rejects a literal space (`ValueError('unexpected meta ' + c)`, rx.py:137); rebuilt, search case 117 raises; 21 of the first 400 cases raise. Its own random tester crashed, so rx.py was never compared with `re`. |
 | 195_riscv_insn_budget | TRUE_FAIL (high) | own stop, task_done at it46 of 60 | strlen's zero-byte test borrows from a masked zero byte before the string's start; `\x00\x01AAAAAA` gives 0, want 7; rebuilt and run under the validator: "strlen case 29: wrong result". |
 
+Late auditor (fails 1 to 11), extra root causes; no verdict changes:
+
+- 163_bigint_divmod_c: when the dividend is shorter than the divisor, it prints the dividend as the quotient instead
+  of 0 (194 of 1,975 hidden cases wrong; a one-line fix gives 0 wrong).
+- 158_karatsuba_bytes_b and _c: the same bug in two languages, stripping zero bytes from the low end of a
+  little-endian number (each strip divides the value by 256); it confirms the skeptic's reading of 158_b.
+- 122_gemm_blocked_e: on its last turn the model cited the turn hint as its reason to call task_done without testing;
+  the harness refused the untested finish, and the code would most likely have hit the CPU limit anyway, so the hint
+  did not cause the fail.
+
+Addendum, 168_linearizability_kv_a (verdict unchanged, TRUE_FAIL (high)): run per history on the 40 regenerated
+hidden histories with a 3 s CPU cap each, 22 timed out, 17 were correct, and history 31 got the wrong verdict
+(VIOLATION where LINEARIZABLE was expected), which the grader's whole-input timeout had hidden. The solution is both
+too slow and wrong on at least one case.
+
 ## The turn hint
 
-The hint caused no fail (both auditors and the skeptic).
+The hint caused no fail (all three auditors and the skeptic).
 
 - Batching barely moved: 76 of 1,935 replies with a call carried several calls (3.9%, against 2.3% in
   Q4-T2-H11-UB64). The most were reads (176_intermittent_500s_a 16 replies, 178_codebase_qa 9); every batched call
