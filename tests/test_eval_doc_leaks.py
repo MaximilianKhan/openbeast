@@ -23,7 +23,8 @@ SEALED = ("evals/", "tests/", "agents/logs/")
 # Phrases that state the 168 family's decisive design (sealed review
 # evals/audit/reviews/168-linearizability-deepseek-2026-11-19.md).
 SEALED_PHRASES = [r"per-key (?:split|search|decomposition)", r"global (?:memoi[sz]ed )?search",
-                  r"slow_global", r"decompose by key"]
+                  r"slow_global", r"decompose by key",
+                  r"split(?:ting|s)? (?:it |them |each history |the history )?by key"]
 
 
 def _unsealed_text_files():
