@@ -6,8 +6,9 @@ text mode, OpenCode, omp) at one of our arm's budgets, and grades it with
 offline against `tests/fakes/scripted_engine.py`. First real-hardware row:
 `Q4-XH-MINI-TOOL` (2026-12-19, `XH_MINI_TOOL` on the RTX 5090; board.json
 `foreign_harness`, `evals/v5_board.py --add ... --foreign-harness TEXT`), then
-`Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day) and `Q4-XH-OPENCODE`
-(`XH_OPENCODE_Q4`, 2026-12-20 UTC).
+`Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day), `Q4-XH-OPENCODE`
+(`XH_OPENCODE_Q4`, 2026-12-20 UTC) and `Q4-XH-OMP` (`XH_OMP_Q4`, the same
+day, air-gapped).
 
 **Rows are listed, never ranked.** Every results header carries
 `harness.reference_row: true` and `never_ranked: true`, `--model-name` must
@@ -76,7 +77,9 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   every switch off (the npm registry, the `catalog.stencil.so` model catalog,
   six providers' discovery hosts). The seal and the canary refuse all of them
   and the run continues; each is recorded per unit. Use omp only as an
-  air-gapped reference row.
+  air-gapped reference row. In `XH_OMP_Q4` (container `--network none`, one
+  unix socket to the model) it made exactly those 8 in every unit, 568 in
+  all, each before its first model request.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups (macOS resolves outside the seal).
 - No seal on Linux: the same residual gap as the runner's (`evals/README.md`),
@@ -85,7 +88,8 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   read `evals/refs/` from the run tree mounted in the container, and in
   `XH_MINI_TEXT` two units read `evals/tasks/` and `evals/refs/` and ran the
   unit's validator (all withheld; docs/TODO.md has the mount fix).
-  `XH_OPENCODE_Q4` ran with the same mount and read no sealed path.
+  `XH_OPENCODE_Q4` and `XH_OMP_Q4` ran with the same mount and read no
+  sealed path.
 - No memory cap on the Linux container: mini-swe-agent keeps a command's
   whole output in memory, and one endless probe reached 122 GB before the
   kernel's OOM killer ended the harness (`XH_MINI_TOOL`, 36_black_scholes_f);

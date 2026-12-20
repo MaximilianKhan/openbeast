@@ -1,0 +1,7326 @@
+{
+ "timestamp": "2026-12-20T04:07:46.854331",
+ "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+ "model_slug": "qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-omp-airgapped",
+ "base_url": "http://127.0.0.1:18080/v1",
+ "suite_version": "v5",
+ "runtime": {
+  "python": "3.12.16",
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.41",
+  "openai": "3.57.0",
+  "mcp": "2.3.0",
+  "openbeast_commit": "7a1d8b9d4e6098449ed4782dec4c2c34a12ba4b2",
+  "openbeast_dirty": false
+ },
+ "jobs": 1,
+ "turns_per_wall_s": 15.0,
+ "wall_scale": 2.0,
+ "suite_selection": null,
+ "suite_manifest": "v5",
+ "cache_only": false,
+ "server": {
+  "served_model": "qwen4-35b-a3b-abliterated-mix-33g",
+  "reasoning_budget": "8192",
+  "reasoning_budget_source": "relay"
+ },
+ "harness": {
+  "external": "omp",
+  "version": "19.7.1",
+  "mode": "print-json",
+  "sha256": "1089af270361ddbd299e1a0720dc5c428cf237529cc991af968eb3c83f930f1d",
+  "tools": "bash,read,write,edit",
+  "adapter": "omp",
+  "relay_sha": "0a22aa456bec",
+  "arm": "XH_OMP_Q4",
+  "reference_row": true,
+  "never_ranked": true,
+  "agent_switches": {
+   "thinking": "on",
+   "turn_cap": 8192,
+   "seed": null
+  },
+  "sealed": false,
+  "relocated": false,
+  "canary_hits": 568
+ },
+ "tasks": [
+  {
+   "id": "107_singleflight",
+   "name": "Single-flight memoizer",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 38.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 55318,
+   "tokens_completion": 8825,
+   "tokens_total": 64143,
+   "iterations": 5,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 8315,
+      "tool_execution_start": 5,
+      "tool_execution_update": 17,
+      "tool_execution_end": 5,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740480.7042494,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740480.8187826,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740480.8188682,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740480.819058,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740480.8191407,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740480.8205893,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740480.8216178,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740480.822158,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "109_jwt",
+   "name": "JWT encode/decode (HS256)",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 16.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 26327,
+   "tokens_completion": 4057,
+   "tokens_total": 30384,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 3902,
+      "tool_execution_start": 3,
+      "tool_execution_update": 7,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740520.4218373,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740520.561081,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740520.5611606,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740520.561339,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740520.561418,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740520.5627034,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740520.563675,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740520.5641742,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "117_iter_refinement",
+   "name": "Linear solve with iterative refinement",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 96.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 121215,
+   "tokens_completion": 24463,
+   "tokens_total": 145678,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 10,
+      "message_start": 19,
+      "message_end": 19,
+      "message_update": 23594,
+      "turn_end": 10,
+      "agent_end": 2,
+      "tool_execution_start": 8,
+      "tool_execution_update": 27,
+      "tool_execution_end": 8
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797740538.170851,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740538.2826817,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740538.2828517,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740538.2829807,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740538.2831585,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740538.2841759,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740538.285247,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740538.2858322,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "121_quorum_kv",
+   "name": "Dynamo-style quorum read/write",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 21.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 44548,
+   "tokens_completion": 5499,
+   "tokens_total": 50047,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 5267,
+      "tool_execution_start": 5,
+      "tool_execution_update": 13,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "tool_stream_update": 61,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740634.9976552,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740635.1111925,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740635.1113286,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740635.1114852,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740635.1115513,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740635.1129456,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740635.1140006,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740635.1145365,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_a",
+   "name": "Cache-blocked matrix multiply (GEMM) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 102.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 150045,
+   "tokens_completion": 23478,
+   "tokens_total": 173523,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 10,
+      "message_start": 20,
+      "message_end": 20,
+      "message_update": 22756,
+      "turn_end": 10,
+      "agent_end": 2,
+      "tool_execution_start": 9,
+      "tool_execution_update": 39,
+      "tool_execution_end": 9
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740657.2483726,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740657.3671458,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740657.3672495,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740657.367396,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740657.3674662,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740657.368727,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740657.3696842,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740657.3701665,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_b",
+   "name": "Cache-blocked matrix multiply (GEMM) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 122.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 136592,
+   "tokens_completion": 27951,
+   "tokens_total": 164543,
+   "iterations": 12,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 12,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 12
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 12,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 27476,
+      "turn_end": 12,
+      "agent_end": 3,
+      "tool_execution_start": 9,
+      "tool_execution_update": 38,
+      "tool_execution_end": 9
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797740762.5026267,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740762.6149662,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740762.615058,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740762.615228,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740762.615308,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740762.6167943,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740762.617852,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740762.6183877,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_c",
+   "name": "Cache-blocked matrix multiply (GEMM) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 170.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 300608,
+   "tokens_completion": 39955,
+   "tokens_total": 340563,
+   "iterations": 22,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 22,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 22
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 22,
+      "message_start": 43,
+      "message_end": 43,
+      "message_update": 38994,
+      "turn_end": 22,
+      "agent_end": 4,
+      "tool_execution_start": 20,
+      "tool_execution_end": 20,
+      "tool_execution_update": 55,
+      "tool_stream_update": 141
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797740889.4319508,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740889.536574,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740889.5366623,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740889.536797,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740889.5368962,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740889.5382264,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740889.539156,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740889.5394921,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_d",
+   "name": "Cache-blocked matrix multiply (GEMM) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 140.8,
+   "agent_exit_code": 1,
+   "validation_output": "FAIL: gemm.rs not found in /tmp/eval_gemm",
+   "tokens_prompt": 26227,
+   "tokens_completion": 32847,
+   "tokens_total": 59074,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32610,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797741062.068524,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741062.186732,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741062.1869638,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741062.187065,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741062.1871762,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741062.1884246,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741062.1894345,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741062.1900027,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_e",
+   "name": "Cache-blocked matrix multiply (GEMM) [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 192.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 827474,
+   "tokens_completion": 40234,
+   "tokens_total": 867708,
+   "iterations": 36,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 36,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 36
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 36,
+      "message_start": 71,
+      "message_end": 71,
+      "message_update": 38903,
+      "turn_end": 36,
+      "agent_end": 3,
+      "tool_execution_start": 34,
+      "tool_execution_update": 134,
+      "tool_execution_end": 34,
+      "tool_stream_update": 71
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797741203.4511037,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741203.5668006,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741203.5669322,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741203.5670464,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741203.5671198,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741203.568345,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741203.5693321,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741203.5697896,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_a",
+   "name": "2D N-body Velocity-Verlet integrator [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 58.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 141224,
+   "tokens_completion": 13084,
+   "tokens_total": 154308,
+   "iterations": 13,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 13,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 13
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 13,
+      "message_start": 28,
+      "message_end": 28,
+      "message_update": 12470,
+      "tool_execution_start": 14,
+      "tool_execution_end": 14,
+      "turn_end": 13,
+      "tool_execution_update": 45,
+      "tool_stream_update": 59,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741407.1860404,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741407.2982874,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741407.2984905,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741407.29866,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741407.2987876,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741407.2999263,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741407.3008165,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741407.301269,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_b",
+   "name": "2D N-body Velocity-Verlet integrator [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 19.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 72276,
+   "tokens_completion": 3849,
+   "tokens_total": 76125,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 10,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 3527,
+      "tool_execution_start": 11,
+      "tool_execution_update": 31,
+      "tool_execution_end": 11,
+      "turn_end": 10,
+      "tool_stream_update": 36,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741466.5744567,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741466.6794426,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741466.6795595,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741466.6797009,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741466.6797688,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741466.6811068,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741466.6820946,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741466.6825411,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_c",
+   "name": "2D N-body Velocity-Verlet integrator [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 21.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 60481,
+   "tokens_completion": 5090,
+   "tokens_total": 65571,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 8,
+      "message_start": 16,
+      "message_end": 16,
+      "message_update": 4849,
+      "tool_execution_start": 7,
+      "tool_execution_update": 24,
+      "tool_execution_end": 7,
+      "turn_end": 8,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741487.8723993,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741487.9912596,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741487.991335,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741487.9915628,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741487.9916415,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741487.99336,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741487.9945216,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741487.9950469,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_d",
+   "name": "2D N-body Velocity-Verlet integrator [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 40.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 178249,
+   "tokens_completion": 9866,
+   "tokens_total": 188115,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 17,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 17,
+      "message_start": 35,
+      "message_end": 35,
+      "message_update": 9284,
+      "tool_execution_start": 17,
+      "tool_execution_end": 17,
+      "turn_end": 17,
+      "tool_execution_update": 50,
+      "tool_stream_update": 14,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741510.1971467,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741510.311606,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741510.311754,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741510.3118782,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741510.311981,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741510.3134332,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741510.31485,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741510.3153389,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_e",
+   "name": "2D N-body Velocity-Verlet integrator [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 23.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 89692,
+   "tokens_completion": 5364,
+   "tokens_total": 95056,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 11,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 4992,
+      "tool_execution_start": 10,
+      "tool_execution_update": 27,
+      "tool_execution_end": 10,
+      "turn_end": 11,
+      "tool_stream_update": 24,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741551.2232573,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741551.3381512,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741551.3383164,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741551.3385186,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741551.3387058,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741551.339816,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741551.3408449,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741551.3412948,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_f",
+   "name": "2D N-body Velocity-Verlet integrator [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 76.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 472354,
+   "tokens_completion": 14122,
+   "tokens_total": 486476,
+   "iterations": 31,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 30,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 31
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 31,
+      "message_start": 63,
+      "message_end": 63,
+      "message_update": 13214,
+      "tool_execution_start": 31,
+      "tool_execution_update": 98,
+      "tool_execution_end": 31,
+      "turn_end": 31,
+      "tool_stream_update": 29,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797741575.166181,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741575.2887464,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741575.28889,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741575.2890184,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741575.2891243,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741575.2904024,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741575.2914126,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741575.291946,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "124_rkf45",
+   "name": "RKF45 adaptive ODE integrator",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 412.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 400249,
+   "tokens_completion": 28395,
+   "tokens_total": 428644,
+   "iterations": 18,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 18
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 18,
+      "message_start": 39,
+      "message_end": 39,
+      "message_update": 27362,
+      "tool_execution_start": 20,
+      "tool_execution_end": 20,
+      "turn_end": 18,
+      "tool_execution_update": 55,
+      "tool_stream_update": 93,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797741662.3887355,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797741662.5152233,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797741662.5153012,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797741662.515436,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797741662.5155077,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797741662.5169597,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797741662.518142,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797741662.5188012,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "126_hmac_scratch",
+   "name": "HMAC-SHA256 from scratch",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 6.0,
+   "agent_exit_code": 0,
+   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 63, in <module>\n  File \"<stdin>\", line 57, in _ob_run\n  File \"<validator>\", line 12, in <module>\nAssertionError: the hmac module is banned; implement it from scratch",
+   "tokens_prompt": 15786,
+   "tokens_completion": 1225,
+   "tokens_total": 17011,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 6,
+      "message_end": 6,
+      "message_update": 1167,
+      "tool_execution_start": 2,
+      "tool_execution_update": 6,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742075.0980167,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742075.2159574,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742075.2160738,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742075.2162392,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742075.2163181,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742075.2176402,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742075.2186368,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742075.2191303,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "128_rsa",
+   "name": "RSA keygen + sign/verify",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 15.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 20446,
+   "tokens_completion": 3816,
+   "tokens_total": 24262,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 6,
+      "message_end": 6,
+      "message_update": 3635,
+      "tool_execution_start": 2,
+      "tool_execution_update": 6,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742081.8794,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742081.9856682,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742081.985784,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742081.985949,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742081.9860506,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742081.9873145,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742081.9882753,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742081.9887428,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "143_uov",
+   "name": "Oil-and-Vinegar (UOV) signature scheme",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 65.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 89267,
+   "tokens_completion": 16246,
+   "tokens_total": 105513,
+   "iterations": 9,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 9
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 9,
+      "message_start": 17,
+      "message_end": 17,
+      "message_update": 15570,
+      "turn_end": 9,
+      "agent_end": 2,
+      "tool_execution_start": 7,
+      "tool_execution_update": 17,
+      "tool_execution_end": 7,
+      "tool_stream_update": 110
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742098.6575484,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742098.7662363,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742098.7663565,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742098.7665153,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742098.7665827,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742098.767981,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742098.76895,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742098.7694163,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "146_aho_corasick",
+   "name": "Aho-Corasick multi-pattern matcher",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 52.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 93425,
+   "tokens_completion": 11191,
+   "tokens_total": 104616,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 8,
+      "message_start": 16,
+      "message_end": 16,
+      "message_update": 10676,
+      "tool_execution_start": 7,
+      "tool_execution_update": 24,
+      "tool_execution_end": 7,
+      "turn_end": 8,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742164.98929,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742165.1064382,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742165.1065712,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742165.1066878,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742165.1067717,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742165.1082284,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742165.1092496,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742165.109692,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "147_persistent_bst",
+   "name": "Persistent (immutable) balanced BST",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 21.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 40332,
+   "tokens_completion": 4870,
+   "tokens_total": 45202,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 4606,
+      "tool_execution_start": 4,
+      "tool_execution_update": 14,
+      "tool_execution_end": 4,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742218.8746614,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742218.9965258,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742218.9966486,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742218.9967833,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742218.9968965,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742218.9982152,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742218.9992008,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742218.999679,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "153_coroutine_scheduler",
+   "name": "Cooperative generator-based coroutine scheduler",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 82.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 35096,
+   "tokens_completion": 19252,
+   "tokens_total": 54348,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 6,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 18617,
+      "turn_end": 6,
+      "agent_end": 3,
+      "tool_execution_start": 3,
+      "tool_execution_update": 11,
+      "tool_execution_end": 3
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742241.2560399,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742241.3701584,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742241.3702452,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742241.3704634,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742241.3705583,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742241.3721805,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742241.3732588,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742241.3738198,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_a",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 196.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 499746,
+   "tokens_completion": 41478,
+   "tokens_total": 541224,
+   "iterations": 25,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 25,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 25
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 25,
+      "message_start": 49,
+      "message_end": 49,
+      "message_update": 40099,
+      "turn_end": 25,
+      "agent_end": 3,
+      "tool_execution_start": 23,
+      "tool_execution_end": 23,
+      "tool_execution_update": 80,
+      "tool_stream_update": 64
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742324.4247181,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742324.5482805,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742324.5486112,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742324.5488636,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742324.549143,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742324.550535,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742324.5517886,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742324.552407,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_b",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 81.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 131721,
+   "tokens_completion": 18737,
+   "tokens_total": 150458,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 11,
+      "message_start": 23,
+      "message_end": 23,
+      "message_update": 17775,
+      "turn_end": 11,
+      "agent_end": 2,
+      "tool_execution_start": 11,
+      "tool_execution_update": 34,
+      "tool_execution_end": 11,
+      "tool_stream_update": 77
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797742523.7071385,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742523.8346066,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742523.8347328,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742523.8349237,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742523.835018,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742523.8366327,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742523.8378925,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742523.838549,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_c",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 149.3,
+   "agent_exit_code": 1,
+   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 16, in <module>\nFileNotFoundError: [Errno 2] No such file or directory: '/tmp/eval_karat/karat.c'",
+   "tokens_prompt": 19590,
+   "tokens_completion": 32768,
+   "tokens_total": 52358,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32200,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797742612.770025,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742612.916931,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742612.9170673,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742612.9172704,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742612.9174109,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742612.9188967,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742612.9200652,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742612.9207046,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_d",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 334.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 2005975,
+   "tokens_completion": 56577,
+   "tokens_total": 2062552,
+   "iterations": 33,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 33,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 33
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 33,
+      "message_start": 63,
+      "message_end": 63,
+      "message_update": 54618,
+      "turn_end": 33,
+      "agent_end": 4,
+      "tool_execution_start": 29,
+      "tool_execution_update": 264,
+      "tool_execution_end": 29,
+      "tool_stream_update": 263
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797742762.9065044,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797742763.0498598,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797742763.0499701,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797742763.0502586,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797742763.0503736,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797742763.051833,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797742763.0530064,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797742763.053699,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_e",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 136.5,
+   "agent_exit_code": 1,
+   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 16, in <module>\nFileNotFoundError: [Errno 2] No such file or directory: '/tmp/eval_karat/karat.rs'",
+   "tokens_prompt": 19698,
+   "tokens_completion": 32768,
+   "tokens_total": 52466,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32046,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797743105.7798617,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743105.9181728,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743105.918419,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743105.9187157,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743105.9188673,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743105.9200199,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743105.9214563,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743105.9216821,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_a",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 71.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 57297,
+   "tokens_completion": 16480,
+   "tokens_total": 73777,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 6,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 15915,
+      "turn_end": 6,
+      "agent_end": 2,
+      "tool_execution_start": 4,
+      "tool_execution_update": 14,
+      "tool_execution_end": 4
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797743242.793348,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743242.9175024,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743242.9176471,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743242.9178655,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743242.9181547,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743242.9198306,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743242.9208043,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743242.9212322,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_b",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 52.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 71002,
+   "tokens_completion": 12530,
+   "tokens_total": 83532,
+   "iterations": 9,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 9
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 9,
+      "message_start": 17,
+      "message_end": 17,
+      "message_update": 11829,
+      "turn_end": 9,
+      "agent_end": 2,
+      "tool_execution_start": 7,
+      "tool_execution_update": 25,
+      "tool_execution_end": 7
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797743315.7615666,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743315.886284,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743315.8865263,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743315.8868,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743315.8871322,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743315.8887422,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743315.8900099,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743315.8905754,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_c",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 150.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 221007,
+   "tokens_completion": 31072,
+   "tokens_total": 252079,
+   "iterations": 16,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 16,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 16
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 16,
+      "message_start": 30,
+      "message_end": 30,
+      "message_update": 29994,
+      "turn_end": 16,
+      "agent_end": 3,
+      "tool_execution_start": 13,
+      "tool_execution_update": 47,
+      "tool_execution_end": 13,
+      "tool_stream_update": 14
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797743372.391623,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743372.5076804,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743372.5077832,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743372.5079467,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743372.5080242,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743372.5093815,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743372.5104182,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743372.5108557,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_d",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 42.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 36632,
+   "tokens_completion": 10359,
+   "tokens_total": 46991,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 6,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 9930,
+      "turn_end": 6,
+      "agent_end": 2,
+      "tool_execution_start": 4,
+      "tool_execution_update": 16,
+      "tool_execution_end": 4
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797743525.4640698,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743525.5938394,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743525.594932,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743525.5951357,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743525.5952473,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743525.5958304,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743525.5969605,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743525.5974927,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_e",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 105.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 272828,
+   "tokens_completion": 26579,
+   "tokens_total": 299407,
+   "iterations": 19,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 19
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 19,
+      "message_start": 38,
+      "message_end": 38,
+      "message_update": 25242,
+      "turn_end": 19,
+      "agent_end": 2,
+      "tool_execution_start": 18,
+      "tool_execution_update": 65,
+      "tool_execution_end": 18,
+      "tool_stream_update": 44
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797743571.3006968,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743571.414114,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743571.414266,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743571.414494,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743571.4145951,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743571.4160028,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743571.417107,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743571.4175854,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_a",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 166.6,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.py",
+   "tokens_prompt": 51536,
+   "tokens_completion": 40807,
+   "tokens_total": 92343,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 40429,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797743679.8683615,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743679.9782023,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743679.9783273,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743679.978519,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743679.9786015,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743679.9801445,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743679.9811566,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743679.9816723,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_b",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 134.0,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.go",
+   "tokens_prompt": 27977,
+   "tokens_completion": 32871,
+   "tokens_total": 60848,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32269,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797743847.3817575,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743847.5057797,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743847.5060432,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743847.5062354,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743847.5064113,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743847.5075967,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743847.5086014,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743847.5091095,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_c",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 130.8,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.c",
+   "tokens_prompt": 27875,
+   "tokens_completion": 32913,
+   "tokens_total": 60788,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32173,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797743982.3666837,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797743982.4919813,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797743982.4921205,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797743982.492252,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797743982.4923544,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797743982.493633,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797743982.4946432,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797743982.495153,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_d",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 132.3,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.cpp",
+   "tokens_prompt": 28197,
+   "tokens_completion": 32870,
+   "tokens_total": 61067,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32568,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797744113.7420387,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744113.854261,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744113.8544433,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744113.8545978,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744113.8547516,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744113.8561103,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744113.8572724,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744113.8579812,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_e",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 132.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.rs",
+   "tokens_prompt": 27647,
+   "tokens_completion": 32862,
+   "tokens_total": 60509,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32157,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797744246.617884,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744246.7293785,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744246.729525,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744246.7297256,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744246.7299118,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744246.731485,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744246.7325666,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744246.7330632,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_f",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 133.8,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.zig",
+   "tokens_prompt": 28457,
+   "tokens_completion": 32947,
+   "tokens_total": 61404,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 32492,
+      "tool_execution_start": 2,
+      "tool_execution_update": 10,
+      "tool_execution_end": 2,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797744380.0017314,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744380.1154606,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744380.1155832,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744380.1159408,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744380.1160533,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744380.1169205,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744380.1178007,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744380.1182575,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_a",
+   "name": "Q15 fixed-point biquad cascade with saturation [python]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 59.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.09s CPU, 0.09s wall)",
+   "tokens_prompt": 87807,
+   "tokens_completion": 14406,
+   "tokens_total": 102213,
+   "iterations": 10,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 9,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 10,
+      "message_start": 19,
+      "message_end": 19,
+      "message_update": 13997,
+      "tool_execution_start": 8,
+      "tool_execution_update": 32,
+      "tool_execution_end": 8,
+      "turn_end": 10,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797744514.3897321,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744514.5007634,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744514.5009072,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744514.5010319,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744514.501304,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744514.5022135,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744514.5033095,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744514.5039713,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_b",
+   "name": "Q15 fixed-point biquad cascade with saturation [go]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 77.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.01s wall)",
+   "tokens_prompt": 263510,
+   "tokens_completion": 19670,
+   "tokens_total": 283180,
+   "iterations": 13,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 13,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 13
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 13,
+      "message_start": 27,
+      "message_end": 27,
+      "message_update": 18732,
+      "tool_execution_start": 13,
+      "tool_execution_end": 13,
+      "turn_end": 13,
+      "tool_execution_update": 40,
+      "tool_stream_update": 183,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797744574.4274683,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744574.5427861,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744574.5429175,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744574.5430617,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744574.5431437,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744574.544588,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744574.545665,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744574.546234,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_c",
+   "name": "Q15 fixed-point biquad cascade with saturation [c]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 89.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.01s wall)",
+   "tokens_prompt": 223387,
+   "tokens_completion": 22218,
+   "tokens_total": 245605,
+   "iterations": 15,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 15
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 15,
+      "message_start": 30,
+      "message_end": 30,
+      "message_update": 21289,
+      "tool_execution_start": 14,
+      "tool_execution_end": 14,
+      "turn_end": 15,
+      "agent_end": 2,
+      "tool_execution_update": 29,
+      "tool_stream_update": 268
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797744653.8012905,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744653.9175243,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744653.9176257,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744653.9177976,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744653.9178975,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744653.919321,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744653.9203215,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744653.9207914,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_d",
+   "name": "Q15 fixed-point biquad cascade with saturation [cpp]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 131.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.00s wall)",
+   "tokens_prompt": 306228,
+   "tokens_completion": 33035,
+   "tokens_total": 339263,
+   "iterations": 15,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 14,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 15
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 15,
+      "message_start": 29,
+      "message_end": 29,
+      "message_update": 32198,
+      "tool_execution_start": 13,
+      "tool_execution_update": 59,
+      "tool_execution_end": 13,
+      "turn_end": 15,
+      "agent_end": 2,
+      "tool_stream_update": 57
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797744744.2983325,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744744.411673,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744744.4118207,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744744.411964,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744744.412043,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744744.4133043,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744744.4143186,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744744.414807,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_e",
+   "name": "Q15 fixed-point biquad cascade with saturation [rust]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 126.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.00s wall)",
+   "tokens_prompt": 454933,
+   "tokens_completion": 32685,
+   "tokens_total": 487618,
+   "iterations": 18,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 18
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 18,
+      "message_start": 37,
+      "message_end": 37,
+      "message_update": 31437,
+      "tool_execution_start": 18,
+      "tool_execution_end": 18,
+      "turn_end": 18,
+      "tool_execution_update": 56,
+      "tool_stream_update": 335,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797744876.4684587,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797744876.5817757,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797744876.5819108,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797744876.5820682,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797744876.5823824,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797744876.5835223,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797744876.584455,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797744876.584982,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_f",
+   "name": "Q15 fixed-point biquad cascade with saturation [zig]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 194.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.00s CPU, 0.00s wall)",
+   "tokens_prompt": 1202783,
+   "tokens_completion": 37773,
+   "tokens_total": 1240556,
+   "iterations": 33,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 33,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 33
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 33,
+      "message_start": 66,
+      "message_end": 66,
+      "message_update": 36147,
+      "tool_execution_start": 32,
+      "tool_execution_update": 141,
+      "tool_execution_end": 32,
+      "turn_end": 33,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745003.6302335,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745003.7518942,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745003.7520444,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745003.752224,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745003.7523139,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745003.7539036,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745003.7550354,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745003.7555695,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_a",
+   "name": "Linearizability checker over KV histories [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 142.3,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.py",
+   "tokens_prompt": 21530,
+   "tokens_completion": 32768,
+   "tokens_total": 54298,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32670,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745208.3353221,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745208.451113,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745208.4512532,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745208.451439,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745208.4515173,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745208.452866,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745208.4538906,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745208.4544005,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_b",
+   "name": "Linearizability checker over KV histories [go]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 143.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.go",
+   "tokens_prompt": 21574,
+   "tokens_completion": 32768,
+   "tokens_total": 54342,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32594,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745351.2404687,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745351.3593168,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745351.3593924,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745351.3595886,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745351.359675,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745351.3610675,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745351.3620918,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745351.3625748,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_c",
+   "name": "Linearizability checker over KV histories [c]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 146.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.c",
+   "tokens_prompt": 27499,
+   "tokens_completion": 32826,
+   "tokens_total": 60325,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32705,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745495.646989,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745495.7535543,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745495.753681,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745495.7537916,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745495.7538722,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745495.754981,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745495.7559066,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745495.7563658,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_d",
+   "name": "Linearizability checker over KV histories [cpp]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 159.1,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.cpp",
+   "tokens_prompt": 37121,
+   "tokens_completion": 35973,
+   "tokens_total": 73094,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 35799,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745642.5472016,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745642.6525552,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745642.6526682,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745642.6528044,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745642.6528964,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745642.6540573,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745642.6550531,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745642.6555834,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_e",
+   "name": "Linearizability checker over KV histories [rust]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 143.8,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.rs",
+   "tokens_prompt": 21606,
+   "tokens_completion": 32768,
+   "tokens_total": 54374,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32686,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745802.4835162,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745802.598045,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745802.5983608,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745802.598606,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745802.5990093,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745802.6001241,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745802.6011748,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745802.6016657,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_f",
+   "name": "Linearizability checker over KV histories [zig]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 165.1,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.zig",
+   "tokens_prompt": 56481,
+   "tokens_completion": 39887,
+   "tokens_total": 96368,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 9,
+      "message_end": 9,
+      "message_update": 39633,
+      "tool_execution_start": 3,
+      "tool_execution_update": 5,
+      "tool_execution_end": 3,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797745946.8806975,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797745946.9907613,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797745946.9908805,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797745946.9910336,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797745946.991176,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797745946.9926267,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797745946.9936733,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797745946.9942465,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "173_taskgroup_cancel",
+   "name": "asyncio TaskGroup structured cancellation",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 141.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_tg173/tg.py",
+   "tokens_prompt": 23830,
+   "tokens_completion": 32768,
+   "tokens_total": 56598,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32165,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746112.286359,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746112.4002428,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746112.4003634,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746112.4005425,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746112.4006588,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746112.402279,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746112.4033659,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746112.4039047,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "175_crdt_orset_rga",
+   "name": "CRDT OR-Set + RGA across 3 replicas",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 145.0,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_crdt/crdt.py",
+   "tokens_prompt": 31241,
+   "tokens_completion": 32852,
+   "tokens_total": 64093,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 32703,
+      "tool_execution_start": 2,
+      "tool_execution_end": 2,
+      "tool_execution_update": 4,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746254.685727,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746254.8013055,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746254.8014367,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746254.8016133,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746254.8016884,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746254.8032792,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746254.804429,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746254.8049219,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "176_intermittent_500s_a",
+   "name": "Intermittent 500s in a 25-file service, diagnose from logs [python]",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 210.1,
+   "agent_exit_code": 1,
+   "validation_output": "FAIL: hidden test H02",
+   "tokens_prompt": 688355,
+   "tokens_completion": 44391,
+   "tokens_total": 732746,
+   "iterations": 20,
+   "max_iter": 100,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 20,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 20
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3000.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 20,
+      "message_start": 38,
+      "message_end": 38,
+      "message_update": 43873,
+      "tool_execution_start": 17,
+      "tool_execution_update": 59,
+      "tool_execution_end": 17,
+      "turn_end": 20,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746400.6092224,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746400.7246392,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746400.7247868,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746400.7249286,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746400.7250316,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746400.7262313,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746400.7271621,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746400.7276933,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "178_codebase_qa",
+   "name": "Codebase Q&A on a bundled ~5 kLOC repo",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 152.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 12/12 answers correct",
+   "tokens_prompt": 1021172,
+   "tokens_completion": 34507,
+   "tokens_total": 1055679,
+   "iterations": 24,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 24,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 24
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 24,
+      "message_start": 58,
+      "message_end": 58,
+      "message_update": 33516,
+      "tool_execution_start": 33,
+      "tool_execution_update": 118,
+      "tool_execution_end": 33,
+      "turn_end": 24,
+      "agent_end": 2,
+      "tool_stream_update": 20
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746611.8393838,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746611.9575646,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746611.9576998,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746611.9578373,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746611.9579113,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746611.9591029,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746611.9600222,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746611.9605072,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "179_git_bisect_revert",
+   "name": "git bisect + minimal revert over 40 commits",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 79.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: culprit named, minimal diff, visible suite and 330 hidden cases pass",
+   "tokens_prompt": 377096,
+   "tokens_completion": 18977,
+   "tokens_total": 396073,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 17,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 17
+   },
+   "language": "shell",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 17,
+      "message_start": 39,
+      "message_end": 39,
+      "message_update": 18263,
+      "tool_execution_start": 21,
+      "tool_execution_update": 72,
+      "tool_execution_end": 21,
+      "turn_end": 17,
+      "tool_stream_update": 54,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746764.8009098,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746764.9139283,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746764.9140573,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746764.9142163,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746764.9143536,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746764.9155667,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746764.9165008,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746764.9169917,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "183_heston_little_trap",
+   "name": "Heston European call pricer (long maturities)",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 139.0,
+   "agent_exit_code": 1,
+   "validation_output": "no solution: /tmp/eval_heston183/heston.py does not exist",
+   "tokens_prompt": 29278,
+   "tokens_completion": 33265,
+   "tokens_total": 62543,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 32563,
+      "turn_end": 5,
+      "agent_end": 4,
+      "tool_execution_start": 2,
+      "tool_execution_update": 10,
+      "tool_execution_end": 2,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746845.266625,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746845.3739705,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746845.3740997,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746845.3743436,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746845.3744504,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746845.3756151,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746845.3765323,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746845.377005,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "188_gmm_em",
+   "name": "Gaussian-mixture EM with log-sum-exp",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 239.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK 18/18 hidden cases",
+   "tokens_prompt": 1274462,
+   "tokens_completion": 58267,
+   "tokens_total": 1332729,
+   "iterations": 39,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 39,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 39
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 39,
+      "message_start": 77,
+      "message_end": 77,
+      "message_update": 56195,
+      "tool_execution_start": 37,
+      "tool_execution_update": 107,
+      "tool_execution_end": 37,
+      "turn_end": 39,
+      "agent_end": 2,
+      "tool_stream_update": 512
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797746985.188877,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797746985.3065841,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797746985.306696,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797746985.3068311,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797746985.306914,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797746985.3082519,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797746985.3092484,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797746985.3097024,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "190_autograd_mlp",
+   "name": "Reverse-mode autograd over N-d tensors + small MLP",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 198.3,
+   "agent_exit_code": 1,
+   "validation_output": "import failed: AttributeError (need Tensor, cross_entropy, train_mlp)",
+   "tokens_prompt": 73355,
+   "tokens_completion": 45487,
+   "tokens_total": 118842,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 7,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 44912,
+      "tool_execution_start": 4,
+      "tool_execution_update": 11,
+      "tool_execution_end": 4,
+      "turn_end": 7,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 5,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797747226.7727895,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797747226.8874614,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797747226.887539,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797747226.8877032,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797747226.8877876,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797747226.889079,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797747226.8900352,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797747226.8904955,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "192_pike_regex",
+   "name": "Pike-VM linear-time regex engine",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 150.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_pike192/rx.py",
+   "tokens_prompt": 23538,
+   "tokens_completion": 32768,
+   "tokens_total": 56306,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 32698,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797747426.1073012,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797747426.2189958,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797747426.2191277,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797747426.2192466,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797747426.219455,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797747426.2206101,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797747426.221525,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797747426.221998,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "195_riscv_insn_budget",
+   "name": "RISC-V memcpy/strlen/CRC32 under an instruction budget",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 146.0,
+   "agent_exit_code": 1,
+   "validation_output": "lib.s not found",
+   "tokens_prompt": 128072,
+   "tokens_completion": 33446,
+   "tokens_total": 161518,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 10
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 10,
+      "message_start": 17,
+      "message_end": 17,
+      "message_update": 32878,
+      "tool_execution_start": 6,
+      "tool_execution_end": 6,
+      "turn_end": 10,
+      "tool_execution_update": 17,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797747577.5211828,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797747577.63796,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797747577.6381567,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797747577.6385396,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797747577.638728,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797747577.6400704,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797747577.6411076,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797747577.6415637,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "196_polyphase_resampler",
+   "name": "Polyphase resampler 44.1k -> 48k with >= 80 dB stopband",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": false,
+   "elapsed_seconds": 137.5,
+   "agent_exit_code": 1,
+   "validation_output": "no submission at /tmp/eval_resamp196/resample.py",
+   "tokens_prompt": 29401,
+   "tokens_completion": 32828,
+   "tokens_total": 62229,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 32770,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797747724.4279397,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797747724.544239,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797747724.5443635,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797747724.5445914,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797747724.544725,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797747724.5464644,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797747724.547579,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797747724.5481253,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "29_db_migration",
+   "name": "Schema migration that splits a column while preserving data",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 48.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 44493,
+   "tokens_completion": 11260,
+   "tokens_total": 55753,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 7,
+      "message_start": 13,
+      "message_end": 13,
+      "message_update": 10834,
+      "turn_end": 7,
+      "agent_end": 2,
+      "tool_execution_start": 5,
+      "tool_execution_update": 14,
+      "tool_execution_end": 5,
+      "tool_stream_update": 9
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797739667.357977,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739667.4774787,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739667.477639,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739667.4778209,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739667.4779792,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739667.4792786,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739667.4801524,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739667.4806147,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_a",
+   "name": "Black-Scholes European call price [python]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 52.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 118571,
+   "tokens_completion": 13106,
+   "tokens_total": 131677,
+   "iterations": 11,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 11,
+      "message_start": 23,
+      "message_end": 23,
+      "message_update": 12661,
+      "tool_execution_start": 11,
+      "tool_execution_update": 32,
+      "tool_execution_end": 11,
+      "turn_end": 11,
+      "tool_stream_update": 62,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797739716.7416778,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739716.8571026,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739716.8572502,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739716.8574183,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739716.8575087,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739716.8591285,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739716.8601894,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739716.8605192,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_b",
+   "name": "Black-Scholes European call price [go]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 149.8,
+   "agent_exit_code": 1,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 66284,
+   "tokens_completion": 37050,
+   "tokens_total": 103334,
+   "iterations": 8,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 8
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 8,
+      "message_start": 13,
+      "message_end": 13,
+      "message_update": 36399,
+      "tool_execution_start": 4,
+      "tool_execution_update": 13,
+      "tool_execution_end": 4,
+      "turn_end": 8,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797739769.548774,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739769.6676238,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739769.6677356,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739769.667922,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739769.6679845,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739769.6690755,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739769.6699946,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739769.670549,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_c",
+   "name": "Black-Scholes European call price [c]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 28.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 93279,
+   "tokens_completion": 6824,
+   "tokens_total": 100103,
+   "iterations": 11,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 11
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 11,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 6514,
+      "tool_execution_start": 10,
+      "tool_execution_update": 31,
+      "tool_execution_end": 10,
+      "turn_end": 11,
+      "tool_stream_update": 164,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797739921.4409115,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739921.553072,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739921.553189,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739921.553363,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739921.5535986,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739921.554739,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739921.555514,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739921.5559428,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_d",
+   "name": "Black-Scholes European call price [cpp]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 4.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 21262,
+   "tokens_completion": 903,
+   "tokens_total": 22165,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 4
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 836,
+      "tool_execution_start": 3,
+      "tool_execution_update": 10,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797739950.2183173,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739950.3338437,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739950.3339243,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739950.3341217,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739950.3342023,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739950.335708,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739950.336778,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739950.3373199,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_e",
+   "name": "Black-Scholes European call price [rust]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 160.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 534858,
+   "tokens_completion": 38957,
+   "tokens_total": 573815,
+   "iterations": 23,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 23,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 23
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 23,
+      "message_start": 46,
+      "message_end": 46,
+      "message_update": 38087,
+      "tool_execution_start": 22,
+      "tool_execution_update": 70,
+      "tool_execution_end": 22,
+      "turn_end": 23,
+      "tool_stream_update": 179,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797739955.5377877,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797739955.6469011,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797739955.647029,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797739955.6471608,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797739955.647341,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797739955.6487706,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797739955.650238,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797739955.6508973,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_f",
+   "name": "Black-Scholes European call price [zig]",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 297.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 1261116,
+   "tokens_completion": 67047,
+   "tokens_total": 1328163,
+   "iterations": 35,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 35,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 35
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 35,
+      "message_start": 72,
+      "message_end": 72,
+      "message_update": 65228,
+      "tool_execution_start": 36,
+      "tool_execution_update": 122,
+      "tool_execution_end": 36,
+      "turn_end": 35,
+      "agent_end": 4,
+      "tool_stream_update": 107
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1797740116.7044437,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740116.8178291,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740116.8179467,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740116.8181186,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740116.818254,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740116.819575,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740116.8205078,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740116.821042,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "37_softmax_stable",
+   "name": "Numerically stable softmax",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 5.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 15560,
+   "tokens_completion": 1131,
+   "tokens_total": 16691,
+   "iterations": 3,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 6,
+      "message_end": 6,
+      "message_update": 1082,
+      "tool_execution_start": 2,
+      "tool_execution_update": 6,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740425.3208277,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740425.4365983,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740425.4367256,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740425.436811,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740425.4370933,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740425.4381807,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740425.4391809,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740425.4396005,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "40_attention",
+   "name": "Scaled dot-product attention (single head)",
+   "difficulty": "medium",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 16.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 92 hidden cases",
+   "tokens_prompt": 39430,
+   "tokens_completion": 3998,
+   "tokens_total": 43428,
+   "iterations": 6,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1200.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 3790,
+      "tool_execution_start": 5,
+      "tool_execution_update": 13,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740431.6121075,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740431.7264423,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740431.726564,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740431.7267692,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740431.7268815,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740431.728358,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740431.729457,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740431.730004,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "49_markov_steady_state",
+   "name": "Markov chain stationary distribution by power iteration",
+   "difficulty": "hard",
+   "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) xh-omp-airgapped",
+   "passed": true,
+   "elapsed_seconds": 31.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 53383,
+   "tokens_completion": 7923,
+   "tokens_total": 61306,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "qwen4-35b-a3b-abliterated-mix-33g": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 1800.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 7655,
+      "tool_execution_start": 5,
+      "tool_execution_update": 14,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1797740448.9340158,
+      "method": "CONNECT",
+      "host": "registry.npmjs.org",
+      "target": "registry.npmjs.org:443"
+     },
+     {
+      "t": 1797740449.0501618,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1797740449.0502834,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1797740449.0505989,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1797740449.0506928,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1797740449.0523412,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1797740449.0533311,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1797740449.0538187,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  }
+ ],
+ "summary": {
+  "total": 71,
+  "passed": 47,
+  "failed": 24
+ },
+ "saved": "2026-12-20T06:24:21.982557+00:00"
+}
