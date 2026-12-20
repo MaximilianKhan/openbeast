@@ -6,7 +6,8 @@ text mode, OpenCode, omp) at one of our arm's budgets, and grades it with
 offline against `tests/fakes/scripted_engine.py`. First real-hardware row:
 `Q4-XH-MINI-TOOL` (2026-12-19, `XH_MINI_TOOL` on the RTX 5090; board.json
 `foreign_harness`, `evals/v5_board.py --add ... --foreign-harness TEXT`), then
-`Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day).
+`Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day) and `Q4-XH-OPENCODE`
+(`XH_OPENCODE_Q4`, 2026-12-20 UTC).
 
 **Rows are listed, never ranked.** Every results header carries
 `harness.reference_row: true` and `never_ranked: true`, `--model-name` must
@@ -84,8 +85,13 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   read `evals/refs/` from the run tree mounted in the container, and in
   `XH_MINI_TEXT` two units read `evals/tasks/` and `evals/refs/` and ran the
   unit's validator (all withheld; docs/TODO.md has the mount fix).
+  `XH_OPENCODE_Q4` ran with the same mount and read no sealed path.
 - No memory cap on the Linux container: mini-swe-agent keeps a command's
   whole output in memory, and one endless probe reached 122 GB before the
-  kernel's OOM killer ended the harness (`XH_MINI_TOOL`, 36_black_scholes_f).
+  kernel's OOM killer ended the harness (`XH_MINI_TOOL`, 36_black_scholes_f);
+  OpenCode moves a command past its timeout to the background and leaves it
+  running, and two such test runs reached 65 and 120 GB (`XH_OPENCODE_Q4`).
+- No ripgrep in the eval image: OpenCode's grep tool fails and first asks
+  github.com for one (the canary records it; 3 hits in `XH_OPENCODE_Q4`).
 - `integrity_scan.py` does not read relay logs yet (docs/TODO.md); in text
   mode the command is the reply's fenced block, not a tool call.

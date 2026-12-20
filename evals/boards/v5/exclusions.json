@@ -622,6 +622,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-XH-MINI-TEXT",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; std-only threaded Rust (std::thread and std::arch; no extern or dl* call) whose own comparison against its reference on six sizes up to 1,300 read a worst relative error of 7.3e-13 (reply 41); not rebuilt or replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-XH-OPENCODE",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; std-only threaded Rust (std::thread::scope and std::arch, runtime feature detection; no extern or dl* call) that matched the sample byte for byte and whose threaded build was bit-identical to its own single-thread build at N = 2047 and 2048; not rebuilt or replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; evals/audit/reviews/q4-xh-opencode-audit-2026-12-19.md)"
     }
   ]
 }

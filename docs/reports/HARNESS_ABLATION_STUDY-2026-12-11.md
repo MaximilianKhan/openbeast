@@ -1812,7 +1812,9 @@ Claude Opus 5.5 row. They ask what the runner's assists are worth against
 a minimal loop and against the frontend users drive. The first,
 `XH_MINI_TOOL`, read 49 raw, 48 scored on 2026-12-19 (Q4-XH-MINI-TOOL), and
 `XH_MINI_TEXT` 48 raw, 46 scored (Q4-XH-MINI-TEXT), 2 gained and 3 lost
-against the tool mode
+against the tool mode; `XH_OPENCODE_Q4` read 52 raw, 52 scored
+(Q4-XH-OPENCODE), 1 gained and 3 lost under the flip rule against the two
+one-stream T2 draws, not separated from noise
 ([HARNESS_NOTES](../HARNESS_NOTES.md#foreign-harness-reference-rows-mini-swe-agent-on-qwen4-2026-12-19)).
 
 ## Appendix A. Every row on the board
