@@ -98,7 +98,7 @@ openbeast-client rig add spark-hydra --chat-url http://127.0.0.1:18445   # WAN d
                                                             #   rig's beast-chat TCP port (BEAST_DEN.md §13); 'none' = back
 ```
 
-After the pair switches models (`beastglm` / `beastds`), a client without
+After the pair switches models (`beastdsd` / `beastds` / `beastglm`), a client without
 autosync keeps showing the old model until `openbeast-client use spark-hydra`
 or `refresh-config` runs.
 
@@ -109,7 +109,7 @@ put on argv by the scripts, and the `$(cat …)` here keeps it out of history):
 curl -s https://spark-1.example.ts.net:8443/v1/chat/completions \
   -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" \
   -H 'Content-Type: application/json' \
-  -d '{"model": "DeepSeek-V4.1-Flash-1017", "messages": [{"role": "user", "content": "hello"}]}'   # or GLM-5.3-Flash-EXL3 when GLM (the alternative) is selected
+  -d '{"model": "DeepSeek-V4.1-Flash-1214-DERISKED", "messages": [{"role": "user", "content": "hello"}]}'   # the default; DeepSeek-V4.1-Flash-1017 after beastds, GLM-5.3-Flash-EXL3 after beastglm
 ```
 
 Per request, `"chat_template_kwargs": {"enable_thinking": false}` turns
@@ -207,32 +207,42 @@ Never print secrets. To show configuration, filter:
 
 ## 3. spark-1: start, stop, switch (CHANGES STATE)
 
-The pair serves exactly two models, one at a time: **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (unit `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`,
-524,288-token window, eight streams (four until the 2026-11-23 tuning
-session), thinking on, **the default since
-2026-11-18**, Max's decision after testing (v5 61/71 then, the board's #1 at the time);
-65/71 with `AGENT_PROFILE=deepseek-best`, its shipped setup, §5; the model's
-ranked row, DS-T2, SCORE 94.9, since 2026-12-18; DS-T2-FA-H11 (64/71, SCORE 95.4), the ranked row from 2026-12-11, is a one-model reading since 2026-12-18 (the forced-act turn needs thinking off, which Basalt does not honour)) and **GLM-5.3-Flash** (unit
-`spark-hydra-inference`, model id `GLM-5.3-Flash-EXL3`, 1,048,576-token
-window, the staged alternative). `beastup` with nothing selected picks
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). "Selected"
-means the enabled unit. Finish or warn about in-flight requests first:
-a switch or restart drops every generation in progress.
+The pair serves one model at a time. Three can be **selected** (started at boot):
+**DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**, **the default since
+2026-12-20** (Max): the adopted recipe `dsv41-1214d` (unit `beast-recipe-dsv41-1214d`, model id
+`DeepSeek-V4.1-Flash-1214-DERISKED`, Mia's 1214 recipe v1.5.2 in `~/openbeast-recipes/dsv41-1214d-mia`,
+524,288-token window, four streams, session cache on, thinking on; measured on recipe v1.4.2 at 63/71
+under T2 and 67/71 at four times the wall, no v5 reading on v1.5.2 yet);
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, **the rollback** (unit
+`deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`, 524,288-token window, eight streams;
+the default 2026-11-18 to 2026-12-20; 65/71 with `AGENT_PROFILE=deepseek-best`, its ranked row DS-T2,
+SCORE 94.9); and **GLM-5.3-Flash** (unit `spark-hydra-inference`, model id `GLM-5.3-Flash-EXL3`,
+1,048,576-token window, the staged alternative). Both DeepSeek variants use
+`AGENT_PROFILE=deepseek-best` (§5). `beastup` with nothing selected picks the default
+(DeepSeek-V4.1-Flash-1214-DERISKED; 1017 on a Spark where the recipe `dsv41-1214d` is not adopted).
+"Selected" means the unit that starts at boot: DeepSeek-1017's or GLM's when enabled, the DERISKED
+recipe's when `~/.config/systemd/user/default.target.wants/` links it (a recipe unit has no
+`[Install]` section; `beastdsd` makes the link, `beastds` / `beastglm` remove it). Finish or warn
+about in-flight requests first: a switch or restart drops every generation in progress.
 
 **beast-spark is the one switch path.** Its aliases are in spark-1's
 `~/.bashrc` and need an interactive shell:
 
 ```bash
-beastup        # beast-spark up:   stop the non-selected model if it runs, start the selected one, wait until
+beastup        # beast-spark up:   stop the non-selected models if they run, start the selected one, wait until
                #                   /v1/models lists ITS id, then the command center
-beastdown      # beast-spark down: stop the command center and both inference units (boot selection kept)
-beastds        # beast-spark ds:   back to the default: stop GLM, select the DeepSeek pack (Mia EXL3 unless
-               #                   ~/.config/openbeast/beast-spark.env says otherwise), activate DeepSeek
-               #                   (canary + conformance); GLM comes back on failure
-beastglm       # beast-spark glm:  switch to GLM-5.3-Flash, the alternative
+beastdown      # beast-spark down: stop the command center and every inference unit (boot selection kept)
+beastdsd       # beast-spark dsd:  THE DEFAULT: serve DeepSeek-V4.1-Flash-1214-DERISKED (the recipe dsv41-1214d;
+               #                   the model that served comes back on failure), then make it the boot selection
+               #                   (its unit linked into default.target.wants; 1017's and GLM's units disabled)
+beastds        # beast-spark ds:   THE ROLLBACK: DeepSeek-V4.1-Flash-1017 (stop GLM or the DERISKED recipe, select
+               #                   the -v2 pack unless ~/.config/openbeast/beast-spark.env says otherwise, activate
+               #                   (canary + conformance), enable it for boot, drop the DERISKED boot link);
+               #                   GLM or DERISKED comes back on failure
+beastglm       # beast-spark glm:  switch to GLM-5.3-Flash, the alternative (and select it for boot)
 beasthy4       # beast-spark hy4:  serve Hy4-flash (NVFP4, vLLM TP2) for now; never the boot selection.
                #                   Stops DeepSeek/GLM, waits for Hy4-flash-NVFP4, sets INFERENCE_BACKEND=vllm + INFERENCE_MODEL;
-               #                   the previous model comes back on failure. beastds / beastglm go back
+               #                   the previous model comes back on failure. beastup / beastdsd / beastds go back
 beaststatus    # beast-spark status
 ```
 
@@ -447,7 +457,7 @@ cd ~/openbeast && ./agent.sh -w ~/ob-work --context-file /tmp/ctx.md --max-iter 
 ```
 
 opencode v2.3.2 on either Spark (since 2026-11-18; provider
-`spark-hydra-local` at `127.0.0.1:8000`, default model `DeepSeek-V4.1-Flash-1017`, GLM also listed; no OpenBeast
+`spark-hydra-local` at `127.0.0.1:8000`, default model `DeepSeek-V4.1-Flash-1214-DERISKED` (since 2026-12-20), `DeepSeek-V4.1-Flash-1017` (the rollback) and GLM also listed; no OpenBeast
 MCP tools yet). Details: [SELF_DEVELOPMENT.md "opencode on the Sparks"](SELF_DEVELOPMENT.md#opencode-on-the-sparks).
 
 ```bash
@@ -711,7 +721,7 @@ Each of these is a state change: say what you are doing before you do it.
 | A service in `healthcheck.sh` is DOWN | `~/openbeast/scripts/healthcheck.sh --restart`; if that fails, `systemctl --user restart openbeast` |
 | WebUI / SearXNG DOWN after a reboot, "docker daemon not ready" | the user manager started before the docker group applied: reboot once; `systemd-run --user --wait --pipe docker info` proves it |
 | A pack swap failed | the script rolls back by itself; read `runtime/runs/packs/` and `journalctl --user -u deepseek-v41-inference`; `./spark-deepseek-pack.sh list` shows what serves |
-| The selected model will not come back at all | switch to the other one: `beastds` (DeepSeek) while GLM is broken, `beastglm` while DeepSeek is; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is his chosen default |
+| The selected model will not come back at all | switch to another one: `beastds` (DeepSeek-V4.1-Flash-1017, the rollback) while DERISKED is broken, `beastdsd` while 1017 or GLM is, `beastglm` while both DeepSeek variants are; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) is his chosen default (2026-12-20) |
 | The box freezes or ssh hangs | unified memory exhausted (GB10 freezes rather than OOMs): power-cycle; afterwards check the `Unified memory` line and what was added |
 | Tailnet down, LAN up | ssh by LAN IP (`ssh -o HostName=192.0.2.153 spark-1` from the Mac; 192.0.2.153 is a documentation value, the real LAN address is in the private `~/.config/openbeast/DEVICES.md`); reach the gate through an ssh tunnel ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)) |
 | The internet is down | nothing to do: the island watcher islands the stack after 90 s ([BEAST_ISLAND.md](BEAST_ISLAND.md#on-the-spark-pair)); work continues locally |

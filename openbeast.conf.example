@@ -1033,7 +1033,7 @@
 #DEN_CONTINUE_GATE_KEY_FILE=~/.config/openbeast/den-continue-gate.key
 # The served model id at that gate (optional), and the agent setup the run
 # gets (default deepseek-best; none = this host's own switches).
-#DEN_CONTINUE_MODEL=DeepSeek-V4.1-Flash-1017
+#DEN_CONTINUE_MODEL=DeepSeek-V4.1-Flash-1214-DERISKED
 #DEN_CONTINUE_PROFILE=deepseek-best
 
 # Den pushes on iOS (owner decision D7). `open` (the default): iOS shows den

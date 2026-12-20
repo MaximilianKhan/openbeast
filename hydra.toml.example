@@ -56,7 +56,7 @@ audit_max_mb        = 50
 # Strict pins never pass through the policy. The old key name
 # `allowed_families` still loads as uncensored_families (`check` warns).
 family_policy       = "uncensored-preferred"
-uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored"]   # abliterated weights only
+uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored", "deepseek-v4.1-flash-1214-uncensored"]   # abliterated weights only
 
 [hydra.breaker]
 fail_threshold    = 5
@@ -165,14 +165,26 @@ caps     = ["tools"]                          # TensorFold: no json_schema / gra
 conformance = "required"                      # default for non-loopback nodes anyway:
                                               # scripts/hydra.sh conformance glm53-flash-unc@sparks
 
+[deployments."deepseek-v41-flash-1214-derisked@sparks"]
+# DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), the
+# pair's DEFAULT since 2026-12-20 (`beastdsd`; docs/SPARK_HYDRA.md): abliterated
+# weights, so its family is in hydra.uncensored_families.
+node     = "sparks"
+upstream = "DeepSeek-V4.1-Flash-1214-DERISKED" # the recipe's SERVED_NAME (recipes.d/dsv41-1214d.env on spark-1)
+ctx      = 524288                             # the pair's advertised window (CONTEXT in the recipe clone's local.sh)
+family   = "deepseek-v4.1-flash-1214-uncensored"
+caps     = ["tools"]                          # TensorFold: no json_schema / grammar / reasoning_budget
+conformance = "required"
+
 [deployments."deepseek-v41-flash@sparks"]
-# DeepSeek-V4.1-Flash (Mia EXL3), the pair's DEFAULT since 2026-11-18
-# (docs/SPARK_HYDRA.md): STOCK weights (the pack is ABLIT=0), so its family is
-# NOT in hydra.uncensored_families. Allowed under uncensored-preferred; under
-# uncensored-only it may sit in no route (a pin only). The pair serves ONE of
-# DeepSeek / GLM at a time on the same node: the one not served lists another
-# id on /v1/models, so it is MISMATCH and never routed until `beastglm` /
-# `beastds` switches the pair back.
+# DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default
+# 2026-11-18 to 2026-12-20 and now its rollback (`beastds`; docs/SPARK_HYDRA.md):
+# STOCK weights (the pack is ABLIT=0), so its family is NOT in
+# hydra.uncensored_families. Allowed under uncensored-preferred; under
+# uncensored-only it may sit in no route (a pin only). The pair serves ONE
+# model at a time on the same node: the ones not served list another id on
+# /v1/models, so they are MISMATCH and never routed until `beastdsd` /
+# `beastglm` / `beastds` switches the pair to them.
 node     = "sparks"
 upstream = "DeepSeek-V4.1-Flash-1017"         # the recipe's served_name (scripts/backends/data/spark-families.json)
 ctx      = 524288                             # the pair's advertised window under DeepSeek (SPARK_HYDRA.md)
@@ -213,10 +225,11 @@ targets = [ { d = "glm53-flash-unc@sparks", priority = 0 } ]
 spill   = false
 
 [routes."beast:spark"]
-description = "Whatever the Spark pair serves: GLM-5.3-Flash Uncensored preferred, DeepSeek-V4.1-Flash (stock) otherwise"
+description = "Whatever the Spark pair serves: DeepSeek-V4.1-Flash-1214-DERISKED (the default) or GLM-5.3-Flash Uncensored preferred, DeepSeek-V4.1-Flash-1017 (stock) otherwise"
 targets = [
+  { d = "deepseek-v41-flash-1214-derisked@sparks", priority = 0 },
   { d = "glm53-flash-unc@sparks",    priority = 0 },
-  { d = "deepseek-v41-flash@sparks", priority = 0 },   # same group: uncensored-preferred tries GLM first
+  { d = "deepseek-v41-flash@sparks", priority = 0 },   # same group: uncensored-preferred tries the abliterated ones first
 ]
 spill   = false
 

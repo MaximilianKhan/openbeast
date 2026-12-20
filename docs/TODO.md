@@ -169,8 +169,12 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [ ] **Next era, the env block's python3 version probe** failed in 16 of 71
   units of DS1214-T2-H11-CACHE-V145 (`?` or a shell error from a macOS temp
   folder); the agents ran python3 normally (cosmetic; same audit).
-- [ ] **Default decision (Max).** The pair's default stays the 1017 pack
-  (DS-T2) until Max decides otherwise.
+- [x] **Default decision (Max), 2026-12-20.** The pair's default is
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's 1214
+  recipe v1.5.2 (`beast-spark dsd`); DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+  2.9 bpw) is the rollback (`beast-spark ds`). SPARK_HYDRA.md "The default".
+- [ ] **A v5 reading of DERISKED on recipe v1.5.2** (its rows are on v1.4.1 / v1.4.2;
+  the default serves on v1.5.2 since 2026-12-20 with no capability reading yet).
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**

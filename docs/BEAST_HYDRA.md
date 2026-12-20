@@ -54,9 +54,10 @@ shows what hydra thinks of every node.
 "It's uncensored-preferred, as we want to enable researchers, lawyers, and professionals to get the most honest and neutral answers when weighing critical business decisions (some of these models have alignment and post-training that lead to wrong decisions)."
 
 This replaces the 2026-09-30 "uncensored only" rule (#122). That rule
-refused to route to any stock model. The Spark pair's default,
+refused to route to any stock model. The Spark pair's default from 2026-11-18 to 2026-12-20,
 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), is a **stock** pack (`ABLIT=0`), so the old
-rule would have refused it.
+rule would have refused it; its default since 2026-12-20, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+2.9 bpw, abliterated), is in `uncensored_families` in `hydra.toml.example`.
 
 The policy is set in `[hydra]` in `hydra.toml`:
 

@@ -2,37 +2,50 @@
 # spark-beast: one-word control of the spark-hydra pair, run on spark-1 (the
 # head) as the account that owns the deployment. Installed as
 # ~/.local/bin/beast-spark with the bash aliases beastup / beastdown /
-# beastglm / beastds / beasthy4 / beaststatus. docs/SPARK_HYDRA.md "Everyday shortcuts: beast-spark"
+# beastglm / beastds / beastdsd / beasthy4 / beaststatus. docs/SPARK_HYDRA.md "Everyday shortcuts: beast-spark"
 #
-#   beast-spark up        # beastup:   start the selected model (the other unit stopped first), then the command center
-#   beast-spark down      # beastdown: stop the command center and both inference units
-#   beast-spark glm       # beastglm:  switch to GLM-5.3-Flash (the staged alternative)
-#   beast-spark ds        # beastds:   switch to DeepSeek-V4.1-Flash (Mia EXL3), the pair's default model
+#   beast-spark up        # beastup:   start the selected model (the others stopped first), then the command center
+#   beast-spark down      # beastdown: stop the command center and every inference unit
+#   beast-spark dsd       # beastdsd:  switch to DeepSeek-V4.1-Flash-1214-DERISKED (the recipe dsv41-1214d) and select
+#                         #            it for boot: THE PAIR'S DEFAULT since 2026-12-20
+#   beast-spark ds        # beastds:   switch to DeepSeek-V4.1-Flash-1017 and select it for boot: the rollback
+#                         #            (the default 2026-11-18 to 2026-12-20)
+#   beast-spark glm       # beastglm:  switch to GLM-5.3-Flash and select it for boot (the staged alternative)
 #   beast-spark hy4       # beasthy4:  serve Hy4-flash (NVFP4, vLLM TP2) for now: staged, never a boot default
 #   beast-spark status    # beaststatus: which model is selected, what is running, health
-#   beast-spark NAME      # serve an adopted beast-recipe recipe (beast-recipe adopt NAME --run): like hy4,
-#                         # staged, never a boot default; `beast-spark recipe NAME` is the same
-#   beast-spark aliases   # print the six alias lines for ~/.bashrc
+#   beast-spark NAME      # serve an adopted beast-recipe recipe (beast-recipe adopt NAME --run) for now: the
+#                         # selection (and boot) stays as it is; `beast-spark recipe NAME` is the same
+#   beast-spark aliases   # print the seven alias lines for ~/.bashrc
 #   beast-spark install   # install/update beast-spark, the pack tools, the aliases and the boot-check drop-in from the checkout (~/openbeast)
 #   beast-spark boot-check # openbeast.service's ExecStartPre: openbeast.conf back at the selected model when it
-#                         # still names Hy4 or a recipe that does not run (a reboot after beasthy4 / a recipe)
+#                         # still names a model that does not run (a reboot after beasthy4 / a recipe)
 #
-# The pair serves one model at a time (each needs both GPUs). Two can be SELECTED:
+# The pair serves one model at a time (each needs both GPUs). Three can be SELECTED (started at boot):
+#   DERISKED  the adopted recipe dsv41-1214d (unit beast-recipe-dsv41-1214d, clone
+#             ~/openbeast-recipes/dsv41-1214d-mia, Mia's 1214 recipe): THE DEFAULT (Max, 2026-12-20).
+#             Serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated). A recipe
+#             unit has no [Install] section: `dsd` selects it by linking it into
+#             ~/.config/systemd/user/default.target.wants (what `systemctl add-wants` does) and
+#             disabling DeepSeek's and GLM's units; `ds` and `glm` remove that link. DSD_RECIPE=<name>
+#             in beast-spark.env makes another adopted recipe the one `dsd` selects.
 #   DeepSeek  unit deepseek-v41-inference (recipe ~/openbeast-recipes/deepseek-prep/runtime):
-#             THE DEFAULT (Max, 2026-11-18, after hands-on testing; v5 board 61/71, #1).
+#             the rollback (the default 2026-11-18 to 2026-12-20; v5 board 61/71).
 #             Serves DeepSeek-V4.1-Flash-1017 from DeepSeek-V4.1-Flash (Mia EXL3), the pack
 #             whose folder/cache id ends in "-v2", unless ~/.config/openbeast/beast-spark.env
 #             names another (DS_PACK=<folder> and DS_ID=<ORG/NAME>).
 #   GLM       unit spark-hydra-inference (recipe ~/openbeast-recipes/glm53): the staged
 #             alternative (`beastglm`). Serves GLM-5.3-Flash-EXL3.
-# and one more can serve without being selected:
+# and more can serve without being selected:
 #   Hy4       unit hy4-vllm-inference (scripts/backends/hy4-vllm, installed into
 #             ~/openbeast-recipes/hy4-vllm by spark-hy4-stage.sh install): Hy4-flash
 #             NVFP4 on vLLM TP2 (`beasthy4`), for measuring it (v5 arm H_T2). Its unit
 #             has no [Install] section, so it is never enabled, never starts at boot,
-#             and `up` never picks it: the selection (and boot) stays DeepSeek or GLM.
-# "Selected" means the ENABLED inference unit: the one that starts at boot and
-# the one `up` starts. `down` leaves the selection as it is.
+#             and `up` never picks it: the selection (and boot) stays as it is.
+#   recipes   every other adopted recipe (`beast-spark NAME`), served the same way as Hy4.
+# "Selected" means the inference unit that starts at boot (DeepSeek's or GLM's when
+# ENABLED, a recipe's when default.target wants it): the one `up` starts. `down`
+# leaves the selection as it is. Nothing selected: `up` selects the default (dsd when
+# its recipe is adopted here, else ds).
 #
 # This is THE switch path. The installed helpers it calls are internals:
 #   glm  rollback/restore-glm.sh (stop + disable DeepSeek, GLM's settings in
@@ -60,7 +73,7 @@
 # GLM 4 (the glm53 recipe's PARALLEL on two Sparks), Hy4 4 (its
 # --max-num-seqs), a recipe its SLOTS= line (else 4); DS_SLOTS / GLM_SLOTS /
 # HY4_SLOTS in beast-spark.env override.
-# After a reboot the ENABLED unit serves (DeepSeek or GLM); openbeast.conf
+# After a reboot the SELECTED unit serves (DERISKED, DeepSeek or GLM); openbeast.conf
 # is pointed back at it by `beast-spark boot-check`, which `beast-spark
 # install` wires in as openbeast.service's ExecStartPre (a drop-in).
 # Exit codes: 0 done; 1 failed (rolled back where a rollback applies); 2 usage;
@@ -124,6 +137,11 @@ conf_value() {  # KEY
 DS_PACK="${SB_DS_PACK:-$(conf_value DS_PACK)}"
 DS_ID="${SB_DS_ID:-$(conf_value DS_ID)}"
 if [[ -z "$DS_PACK" ]]; then DS_PACK=$V2_PACK; DS_ID=${DS_ID:-$V2_ID}; fi
+# The adopted recipe `dsd` serves and selects: DeepSeek-V4.1-Flash-1214-DERISKED, the pair's default since 2026-12-20
+DSD_RECIPE="${SB_DSD_RECIPE:-$(conf_value DSD_RECIPE)}"
+DSD_RECIPE="${DSD_RECIPE:-dsv41-1214d}"
+# A recipe is the boot selection when default.target wants its unit (a link here, as `systemctl add-wants` makes)
+WANTS_DIR="$UNIT_DIR/default.target.wants"
 
 sc() { systemctl --user "$@"; }
 
@@ -167,14 +185,62 @@ active() { sc is-active --quiet "$1"; }
 # systemctl has no is-activating verb: read the unit's ActiveState
 activating() { [[ "$(sc show -p ActiveState --value "$1" 2>/dev/null)" == activating ]]; }
 
-# The model the pair is set to serve: glm, ds, or none.
+# The model the pair is set to serve (what starts at boot): a recipe's name (its unit wanted by
+# default.target: `dsd`), ds, glm, or none.
 selected() {
-  if enabled "$DS_UNIT"; then echo ds
+  local r; r=$(boot_recipe)
+  if [[ -n "$r" ]]; then echo "$r"
+  elif enabled "$DS_UNIT"; then echo ds
   elif enabled "$GLM_UNIT"; then echo glm
   else echo none; fi
 }
-unit_of() { case "$1" in ds) echo "$DS_UNIT" ;; glm) echo "$GLM_UNIT" ;; esac; }
+# the adopted recipe whose unit default.target wants ("" when none)
+boot_recipe() {
+  local n u _s _b _w
+  while read -r n u _s _b _w; do
+    [[ -n "$n" && -L "$WANTS_DIR/$u" ]] && { echo "$n"; return 0; }
+  done < <(recipe_units)
+  return 0
+}
+# the default when nothing is selected: dsd when its recipe is adopted on this Spark, else ds
+default_sel() { if recipe_line "$DSD_RECIPE" >/dev/null; then echo "$DSD_RECIPE"; else echo ds; fi; }
+recipe_line() { local l; l=$(recipe_units | awk -v n="$1" '$1 == n'); [[ -n "$l" ]] && echo "$l"; }
+unit_of() { case "$1" in ds) echo "$DS_UNIT" ;; glm) echo "$GLM_UNIT" ;; *) recipe_line "$1" | awk '{print $2}' ;; esac; }
+backend_of() {  # unit: what INFERENCE_BACKEND names for it
+  case "$1" in "$HY4_UNIT") echo vllm ;; "$DS_UNIT"|"$GLM_UNIT") echo tensorfold ;;
+    *) recipe_units | awk -v u="$1" '!f && $2 == u { print $4; f = 1 }' ;; esac; }
 other_of() { case "$1" in ds) echo "$GLM_UNIT" ;; glm) echo "$DS_UNIT" ;; esac; }
+
+# select_recipe NAME: make the adopted recipe NAME the boot selection: its unit linked into
+# default.target.wants, every other recipe's link removed, DeepSeek's and GLM's units disabled.
+# Starts and stops nothing.
+select_recipe() {
+  local n=$1 u frag changed=0
+  u=$(unit_of "$n"); [[ -n "$u" ]] || die "no adopted recipe '$n': nothing selected"
+  unselect_recipes "$n"
+  if [[ ! -L "$WANTS_DIR/$u" ]]; then
+    frag="$UNIT_DIR/$u"
+    [[ -f "$frag" ]] || frag=$(sc show -p FragmentPath --value "$u" 2>/dev/null || true)
+    [[ "$frag" == /* ]] || die "cannot find the unit file of $u: nothing selected"
+    mkdir -p "$WANTS_DIR" && ln -sfn "$frag" "$WANTS_DIR/$u"
+    changed=1
+  fi
+  if enabled "$DS_UNIT"; then sc disable "$DS_UNIT"; changed=1; fi
+  if enabled "$GLM_UNIT"; then sc disable "$GLM_UNIT"; changed=1; fi
+  (( changed )) && { sc daemon-reload 2>/dev/null || log "WARNING: systemctl --user daemon-reload failed"; }
+  log "boot selection: the recipe $n ($u, wanted by default.target; $DS_UNIT and $GLM_UNIT disabled)"
+}
+# unselect_recipes [KEEP]: remove every adopted recipe's default.target.wants link but KEEP's
+unselect_recipes() {
+  local n u _s _b _w r=0
+  while read -r n u _s _b _w; do
+    [[ -n "$n" && "$n" != "${1:-}" && -L "$WANTS_DIR/$u" ]] || continue
+    rm -f "$WANTS_DIR/$u"; r=1
+    log "boot selection: the recipe $n ($u) no longer starts at boot"
+  done < <(recipe_units)
+  (( r )) && { sc daemon-reload 2>/dev/null || log "WARNING: systemctl --user daemon-reload failed"; }
+  return 0
+}
 # A stale install (~/.local/bin/beast-spark older than the checkout) lacks
 # commands and fixes silently: an old copy answered `hy4` with the usage. One
 # cmp per command (no network, no git): warn when the installed copy and the
@@ -220,25 +286,32 @@ stop_hy4() {
   done < <(recipe_units)
   conf_back
 }
-# conf_back: when openbeast.conf still names Hy4 or an adopted recipe whose unit
-# does not run, point it at the SELECTED model (TensorFold, its served id, its
-# slots): CONF_BACK=1 then, and the caller restarts the command center. Never
-# stops or starts a unit (boot-check runs it before the command center starts).
+# conf_back: when openbeast.conf names a model that is not the selection's and does
+# not run (Hy4, an adopted recipe, DeepSeek-1017 or GLM), point it at the SELECTED
+# model (its backend, its served id, its slots): CONF_BACK=1 then, and the caller
+# restarts the command center. A conf that names the selection is left alone even
+# while its unit is still starting (boot). Never stops or starts a unit (boot-check
+# runs it before the command center starts).
 conf_back() {
-  local m n u rs _b _w was=""; m=$(ob_conf_get INFERENCE_MODEL)
+  local m n u rs _b _w was="" s su want; m=$(ob_conf_get INFERENCE_MODEL)
+  s=$(selected); [[ "$s" == none ]] && s=$(default_sel)
+  su=$(unit_of "$s"); want=$(served_of "$su")
+  [[ -n "$su" && -n "$want" && "$m" != "$want" ]] || return 0
   [[ "$m" == "$HY4_SERVED" ]] && ! active "$HY4_UNIT" && was=Hy4
+  [[ -z "$was" && "$m" == "$DS_SERVED" ]] && ! active "$DS_UNIT" && was="$DS_SERVED"
+  [[ -z "$was" && "$m" == "$GLM_SERVED" ]] && ! active "$GLM_UNIT" && was="$GLM_SERVED"
   while read -r n u rs _b _w; do
     [[ -n "$n" && -z "$was" && "$m" == "$rs" ]] && ! active "$u" && was="the recipe $n"
   done < <(recipe_units)
   if [[ -n "$was" ]]; then
-    local s su; s=$(selected); [[ "$s" == none ]] && s=ds
-    su=$(unit_of "$s")
-    log "openbeast.conf: INFERENCE_BACKEND=tensorfold, INFERENCE_MODEL=$(served_of "$su") (it pointed at $was, which does not run)"
-    ob_conf_set INFERENCE_BACKEND tensorfold
-    ob_conf_set INFERENCE_MODEL "$(served_of "$su")"
+    local be; be=$(backend_of "$su"); be=${be:-tensorfold}
+    log "openbeast.conf: INFERENCE_BACKEND=$be, INFERENCE_MODEL=$want (it pointed at $was, which does not run; the selection is $s)"
+    ob_conf_set INFERENCE_BACKEND "$be"
+    ob_conf_set INFERENCE_MODEL "$want"
     slots_set "$su"
     CONF_BACK=1
   fi
+  return 0
 }
 
 # The streams a unit serves (INFERENCE_SLOTS: the gate's per-device cap, beast-slot's count, and
@@ -312,7 +385,12 @@ take_lock() {
 
 cmd_status() {
   local s; s=$(selected)
-  echo "selected: $s$( [[ $s == ds ]] && echo "  (pack $(ds_pack))")"
+  case "$s" in
+    ds) echo "selected: ds  (pack $(ds_pack))" ;;
+    glm|none) echo "selected: $s" ;;
+    *) echo "selected: $s  (recipe: $(served_of "$(unit_of "$s")"), started at boot)" ;;
+  esac
+  if [[ "$s" != none && "$s" != "$(default_sel)" ]]; then echo "  (the default is $(default_sel): beast-spark $( [[ "$(default_sel)" == "$DSD_RECIPE" ]] && echo dsd || echo ds))"; fi
   for u in "$GLM_UNIT" "$DS_UNIT" "$HY4_UNIT" "$OB_UNIT"; do
     if [[ "$u" == "$HY4_UNIT" ]] && ! active "$u" && ! hy4_installed; then
       printf '  %-32s %s\n' "$u" "not installed (spark-hy4-stage.sh install)"; continue
@@ -323,7 +401,7 @@ cmd_status() {
   local rn ru _rs _rb _rw
   while read -r rn ru _rs _rb _rw; do
     [[ -n "$rn" ]] || continue
-    printf '  %-32s %s (recipe %s)\n' "$ru" "$(sc is-active "$ru" 2>/dev/null || true)" "$rn"
+    printf '  %-32s %s (recipe %s)%s\n' "$ru" "$(sc is-active "$ru" 2>/dev/null || true)" "$rn" "$( [[ -L "$WANTS_DIR/$ru" ]] && echo ' [boot selection]')"
   done < <(recipe_units)
   echo "serving on $URL: $(served_model | sed 's/^$/nothing/')"
   echo "ds pack: $DS_ID ($DS_PACK)$( [[ -r "$CONF" ]] && echo "  from $CONF")"
@@ -331,7 +409,14 @@ cmd_status() {
 
 cmd_up() {
   local s; s=$(selected)
-  [[ "$s" != none ]] || { log "no model selected: selecting DeepSeek-V4.1-Flash (Mia EXL3), the default"; cmd_ds; return; }
+  if [[ "$s" == none ]]; then
+    s=$(default_sel)
+    log "no model selected: selecting the default ($s)"
+    if [[ "$s" == ds ]]; then cmd_ds; else cmd_dsd; fi
+    return
+  fi
+  # a selected recipe (dsd): served the recipe way (the others stopped, openbeast.conf set)
+  if [[ "$s" != ds && "$s" != glm ]]; then R_SELECT=1; cmd_recipe "$s"; return; fi
   local u o; u=$(unit_of "$s"); o=$(other_of "$s")
   stop_hy4
   slots_set "$u"; (( SLOTS_CHANGED )) && CONF_BACK=1
@@ -353,8 +438,9 @@ cmd_down() {
 }
 
 cmd_glm() {
-  if [[ "$(selected)" == glm ]] && active "$GLM_UNIT" && serving "$GLM_SERVED"; then
+  if enabled "$GLM_UNIT" && active "$GLM_UNIT" && serving "$GLM_SERVED"; then
     log "GLM is already selected and serving"; slots_set "$GLM_UNIT"
+    unselect_recipes
     if (( SLOTS_CHANGED )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
@@ -367,22 +453,35 @@ cmd_glm() {
   # restore-glm.sh restarts the command center last: when only that failed,
   # GLM is selected and serves, and the switch stands (cc_up retries it).
   if (( rc )); then
-    if ! { [[ "$(selected)" == glm ]] && active "$GLM_UNIT"; }; then die "restore-glm.sh failed (exit $rc) and GLM is not selected and running"; fi
+    if ! { enabled "$GLM_UNIT" && active "$GLM_UNIT"; }; then die "restore-glm.sh failed (exit $rc) and GLM is not selected and running"; fi
     log "WARNING: restore-glm.sh exited $rc, but GLM is selected and running: waiting for it, then the command center"
   fi
   wait_ready "$GLM_UNIT"
+  unselect_recipes        # GLM is the boot selection now: no recipe starts beside it at boot
   (( rc )) && cc_up restart
   cmd_status
   log "on clients: openbeast-client use spark-hydra"
 }
 
-# On any failure of `ds` that started from a serving GLM: put GLM back.
-DS_DONE=1 GLM_AT_ENTRY=0 DS_STAMP=""
+# On any failure of `ds` that started from a serving GLM: put GLM back; from a serving recipe
+# (DERISKED, `ds` as the rollback): start that recipe's unit again.
+DS_DONE=1 GLM_AT_ENTRY=0 DS_STAMP="" DS_PREV_RECIPE="" DS_PREV_RECIPE_UNIT="" DS_PREV_RECIPE_WAIT=""
 ds_exit() {
   local rc=$?
   trap - EXIT
   [[ -z "$DS_STAMP" ]] || rm -f "$DS_STAMP"
-  if (( ! DS_DONE && GLM_AT_ENTRY )); then
+  if (( ! DS_DONE )) && [[ -n "$DS_PREV_RECIPE" ]]; then
+    log "the DeepSeek switch failed (exit $rc): the recipe $DS_PREV_RECIPE was serving when it began, starting it again"
+    sc stop "$DS_UNIT" 2>/dev/null || true
+    if sc start "$DS_PREV_RECIPE_UNIT" && (wait_ready "$DS_PREV_RECIPE_UNIT" ${DS_PREV_RECIPE_WAIT:+"$DS_PREV_RECIPE_WAIT"}); then
+      log "the recipe $DS_PREV_RECIPE is serving again; DeepSeek-1017 was NOT activated"
+      local rb; rb=$(backend_of "$DS_PREV_RECIPE_UNIT")
+      { ob_conf_set INFERENCE_BACKEND "${rb:-tensorfold}" && ob_conf_set INFERENCE_MODEL "$(served_of "$DS_PREV_RECIPE_UNIT")" && slots_set "$DS_PREV_RECIPE_UNIT"; } || true
+      sc restart "$OB_UNIT" 2>/dev/null || true
+    else
+      log "the recipe $DS_PREV_RECIPE did not come back either: journalctl --user -u $DS_PREV_RECIPE_UNIT -n 50; then beast-spark $DS_PREV_RECIPE"
+    fi
+  elif (( ! DS_DONE && GLM_AT_ENTRY )); then
     log "the DeepSeek switch failed (exit $rc): GLM was serving when it began, restoring it (restore-glm.sh)"
     (slots_set "$GLM_UNIT") || true
     # wait_ready dies (exit 1) on a timeout: in a subshell, so this trap still logs and exits with rc
@@ -399,13 +498,18 @@ cmd_ds() {
   [[ -d "$DS_PACK" ]] || die "the DeepSeek pack folder $DS_PACK is missing"
   [[ "$DS_ID" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
     die "DS_PACK=$DS_PACK needs DS_ID=<ORG/NAME> beside it in $CONF (spark-deepseek-pack.sh list shows the staged names)"
-  if [[ "$(selected)" == ds ]] && active "$DS_UNIT" && [[ "$(ds_pack)" == "$DS_ID@"* ]] && serving "$DS_SERVED"; then
+  if enabled "$DS_UNIT" && active "$DS_UNIT" && [[ "$(ds_pack)" == "$DS_ID@"* ]] && serving "$DS_SERVED"; then
     log "DeepSeek ($DS_ID) is already selected and serving"; slots_set "$DS_UNIT"
+    unselect_recipes
     if (( SLOTS_CHANGED )); then cc_up restart; else cc_up start; fi
     cmd_status; return
   fi
   den_drain ds
   if active "$GLM_UNIT"; then GLM_AT_ENTRY=1; fi
+  local n u w
+  while read -r n u _ _ w; do
+    if [[ -n "$n" ]] && active "$u"; then DS_PREV_RECIPE=$n DS_PREV_RECIPE_UNIT=$u DS_PREV_RECIPE_WAIT=$w; break; fi
+  done < <(recipe_units)
   DS_DONE=0
   trap ds_exit EXIT
   trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
@@ -443,6 +547,7 @@ cmd_ds() {
   rm -f "$DS_STAMP"
   wait_ready "$DS_UNIT"
   DS_DONE=1       # DeepSeek serves and is selected: from here on nothing rolls back (cc_up warns instead)
+  unselect_recipes  # 1017 is the boot selection now (activate-stock.sh enabled it): no recipe starts beside it at boot
   (( rc )) && cc_up restart
   trap - INT TERM HUP
   cmd_status
@@ -607,11 +712,11 @@ cmd_hy4() {
   cc_up restart
   trap - INT TERM HUP
   cmd_status
-  log "back to the default: beastds (or beastglm). A reboot serves the selection ($(selected)) again, and openbeast.conf follows it when beast-spark boot-check is installed (beast-spark install)"
+  log "back to the selection: beastup (or beastdsd, the default; beastds, the rollback). A reboot serves the selection ($(selected)) again, and openbeast.conf follows it when beast-spark boot-check is installed (beast-spark install)"
 }
 
 # ---- an adopted beast-recipe recipe: serve it for now, never select it (the Hy4 pattern)
-R_DONE=1 R_PREV=none R_PREV_UNIT="" R_PREV_WAIT="" R_PREV_MODEL="" R_PREV_BACKEND="" R_PREV_SLOTS="" R_CONF_SET=0 R_UNIT="" R_NAME=""
+R_DONE=1 R_PREV=none R_PREV_UNIT="" R_PREV_WAIT="" R_PREV_MODEL="" R_PREV_BACKEND="" R_PREV_SLOTS="" R_CONF_SET=0 R_UNIT="" R_NAME="" R_SELECT=0
 recipe_exit() {
   local rc=$?
   trap - EXIT
@@ -661,6 +766,7 @@ cmd_recipe() {
     fi
     slots_set "$R_UNIT"; (( SLOTS_CHANGED )) && changed=1
     [[ "$(ob_conf_key_sync)" == set ]] && { log "openbeast.conf: LLAMA_API_KEY set from $KEY_FILE (the engine is keyed; it was empty or different)"; changed=1; }
+    (( R_SELECT )) && select_recipe "$R_NAME"
     # as glm/ds do when already serving: the command center comes up (restarted when its conf changed)
     if (( changed )); then cc_up restart; else cc_up start; fi
     cmd_status; return
@@ -698,10 +804,23 @@ cmd_recipe() {
   # always recorded (PREVIOUS=none when nothing served: rollback is then beast-spark down)
   printf 'PREVIOUS=%s\nRECIPE=%s\nWHEN=%s\n' "$R_PREV" "$R_NAME" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RECIPES_D/.previous"
   R_DONE=1        # the recipe serves: from here on nothing rolls back (cc_up warns instead)
+  (( R_SELECT )) && select_recipe "$R_NAME"
   cc_up restart
   trap - INT TERM HUP
   cmd_status
-  log "back: beast-recipe rollback --run (beast-spark $R_PREV). A reboot serves the selection ($(selected)) again, and openbeast.conf follows it when beast-spark boot-check is installed (beast-spark install)"
+  if (( R_SELECT )); then
+    log "$R_NAME is the boot selection. Back to DeepSeek-V4.1-Flash-1017: beast-spark ds (beastds); the previous model was $R_PREV"
+  else
+    log "back: beast-recipe rollback --run (beast-spark $R_PREV). A reboot serves the selection ($(selected)) again, and openbeast.conf follows it when beast-spark boot-check is installed (beast-spark install)"
+  fi
+}
+
+# ---- dsd: DeepSeek-V4.1-Flash-1214-DERISKED (the adopted recipe DSD_RECIPE), served AND selected for boot: the default
+cmd_dsd() {
+  recipe_line "$DSD_RECIPE" >/dev/null ||
+    die "no adopted recipe '$DSD_RECIPE' in $RECIPES_D (DeepSeek-V4.1-Flash-1214-DERISKED: docs/SPARK_HYDRA.md \"The default: DeepSeek-V4.1-Flash-1214-DERISKED\"); the rollback is beast-spark ds (DeepSeek-V4.1-Flash-1017)"
+  R_SELECT=1
+  cmd_recipe "$DSD_RECIPE"
 }
 
 # boot-check: openbeast.service's ExecStartPre (the drop-in `install` writes). At boot the enabled
@@ -721,7 +840,7 @@ ALIAS_MARK='# beast-spark shortcuts (OpenBeast scripts/backends/spark-beast.sh; 
 cmd_aliases() {
   echo "$ALIAS_MARK"
   local a
-  for a in up down glm ds hy4 status; do
+  for a in up down glm ds dsd hy4 status; do
     # shellcheck disable=SC2016  # $HOME expands when ~/.bashrc runs, not now
     printf 'alias beast%s="$HOME/.local/bin/beast-spark %s"\n' "$a" "$a"
   done
@@ -770,7 +889,7 @@ cmd_install() {
     sc daemon-reload 2>/dev/null || log "WARNING: systemctl --user daemon-reload failed: run it before the next openbeast start"
   fi
   if grep -qxF "$ALIAS_MARK" "$BASHRC" 2>/dev/null; then
-    # an older install: add the alias lines it lacks (beasthy4), keep the rest
+    # an older install: add the alias lines it lacks (beasthy4, beastdsd), keep the rest
     local l added=0
     while IFS= read -r l; do
       [[ "$l" == alias* ]] || continue
@@ -789,6 +908,7 @@ case "${1:-}" in
   down) take_lock; cmd_down ;;
   glm) take_lock; cmd_glm; finish ;;
   ds|deepseek) take_lock; cmd_ds; finish ;;
+  dsd|derisked) take_lock; cmd_dsd; finish ;;
   hy4) take_lock; cmd_hy4; finish ;;
   status) cmd_status ;;
   boot-check) cmd_boot_check ;;
@@ -797,5 +917,5 @@ case "${1:-}" in
   recipe) take_lock; cmd_recipe "${2:-}"; finish ;;
   *) if [[ -n "${1:-}" && -f "$RECIPES_D/${1}.env" && "$1" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then take_lock; cmd_recipe "$1"; finish; fi
      [[ -n "${1:-}" ]] && log "ERROR: unknown command: $1 (an older install? beast-spark install updates it from $CHECKOUT)"
-     sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+     sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
