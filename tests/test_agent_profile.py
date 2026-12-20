@@ -96,8 +96,11 @@ PROFILES = {"deepseek-best": ("T2", "DS-T2"), "qwen38-best": ("Q_T2", "Q38U-T2")
 #: is the same arm on the same pack under harness11, the row the board default
 #: named 2026-12-10 to 2026-12-14 (now the rollback). Q4-T2-H11 is arm Q4_T2
 #: exactly on the same file under harness11, the row the board default names
-#: since 2026-12-14 (DECISIONS-2026-12-14).
-SAME_SETUP_ROWS = {"inkling-best": {"INK-T2-SC117", "INK-T2-SC117-H11"}, "qwen4-best": {"Q4-T2-H11"}}
+#: since 2026-12-14 (DECISIONS-2026-12-14). DS1214D-T2-H11-CACHE-V141 is arm T2
+#: (T2_h11) on DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated),
+#: the row the Spark pair's board default names since 2026-12-20 (DECISIONS-2026-12-20).
+SAME_SETUP_ROWS = {"inkling-best": {"INK-T2-SC117", "INK-T2-SC117-H11"}, "qwen4-best": {"Q4-T2-H11"},
+                   "deepseek-best": {"DS1214D-T2-H11-CACHE-V141"}}
 
 
 def _profile_rows(profile):

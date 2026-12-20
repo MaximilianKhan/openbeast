@@ -323,8 +323,9 @@ def test_committed_board_efficiency():
     defaults = v5_board.render_defaults(b)
     head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
     assert "| SCORE | Efficiency, tok/s: median (IQR) | Units at once | Agent setup |" in head
-    assert "| `DS-T2` | 65/71 | 94.9 | 33 (30–37)‡ | 4 |" in defaults
-    assert "DS-T2: 7 of the 65 measured solved units were wall-killed passes" in defaults
+    assert "| `DS1214D-T2-H11-CACHE-V141` | 65/71 | 94.9 | 29 (27–31)‡ | 4 |" in defaults
+    assert "DS1214D-T2-H11-CACHE-V141: 5 of the 65 measured solved units were wall-killed passes" in defaults
+    assert "(`DS-T2`, `AGENT_PROFILE=deepseek-best`), 2026-11-19 to 2026-12-20, now the rollback" in defaults
 
 
 def test_render_is_idempotent(tmp_path):
@@ -604,14 +605,19 @@ def test_committed_board_numbers():
     # DS-T2-FA-H11 (2026-12-11): T2 with the forced-act turn in place of the nudge, 64/71 and SCORE 95.4 against
     # DS-T2's 65/71 and 94.9. It was DeepSeek's ranked row by SCORE (Max, 2026-12-11: "Rank it now") until Max
     # tagged it model_specific on 2026-12-18 (thinking off, which Basalt does not honour): a one-model reading
-    # beside DS-T2, which ranks again, #1 on a tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each), first by
-    # model key; DS-T2 is also the pair's shipped default setup, which the defaults block names.
+    # beside DS-T2, which ranks again on a tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each). Until 2026-12-20
+    # the model key listed DS-T2 first; since then (Max, 2026-12-20) DS1214D-T2-H11-CACHE-V141 is the pair's shipped
+    # default and the tie goes to it: #1, DS-T2 #2 (now the rollback).
     best_ids = [r["id"] for r in b["best"]]
     fa = runs["DS-T2-FA-H11"]
     assert fa["passed"] == 64 and round(fa["score"], 1) == 95.4 and not fa.get("replicate_of") and not fa.get("budget_of")
-    assert best_ids[0] == "DS-T2" and "DS-T2-FA-H11" not in best_ids and "Basalt" in fa["model_specific"]
+    assert best_ids[:2] == ["DS1214D-T2-H11-CACHE-V141", "DS-T2"]
+    assert (runs["DS-T2"]["score"], runs["DS-T2"]["passed"]) == (
+        runs["DS1214D-T2-H11-CACHE-V141"]["score"], runs["DS1214D-T2-H11-CACHE-V141"]["passed"])   # an exact tie
+    assert "DS-T2-FA-H11" not in best_ids and "Basalt" in fa["model_specific"]
     assert b["one_model"]["DS-T2"] == "DS-T2-FA-H11"
-    assert next(d for d in v5_board.load_board()["defaults"] if d["platform"] == "spark-pair")["run"] == "DS-T2"
+    assert next(d for d in v5_board.load_board()["defaults"]
+                if d["platform"] == "spark-pair")["run"] == "DS1214D-T2-H11-CACHE-V141"
     # DS1214-T2-H11 (2026-12-15): DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), a different model with its own
     # weights entry, on T2's switches and harness11 (DS-T2-H11's setup): 62/71, SCORE 92.3, its own ranked row,
     # second; the 1017 pack stays the pair's default. Display names carry the variant and bpw; the keys do not move.
@@ -661,14 +667,14 @@ def test_committed_board_numbers():
     assert "DS1214-T2-H11-CACHE-W8" in w14["note"]
     # DS1214D-T2-H11-CACHE-V141 (2026-12-16): DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), its own
     # weights entry, on T2's switches and harness11, served by Mia's 1214 recipe v1.4.1 (3f1096c) with caching on. 65/71,
-    # SCORE 94.9, 0 lost: the only row of its (model, weights), so its ranked row, second. Not like-for-like with the 67f7fe4
+    # SCORE 94.9, 0 lost: the only row of its (model, weights), so its ranked row, first since 2026-12-20 (the shipped default takes the tie with DS-T2). Not like-for-like with the 67f7fe4
     # rows (patch 0086 drops cut tool calls: 0 tool_call_parse_error events here).
     dd = runs["DS1214D-T2-H11-CACHE-V141"]
     assert (dd["passed_raw"], dd["passed"], round(dd["score"], 2), round(dd["solve"], 2), round(dd["lang"], 2),
             dd["lost"], dd["excluded"], dd["overflow"]) == (65, 65, 94.91, 96.92, 88.89, {}, {}, {})
     assert dd["weights_id"] == "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw" and dd["campaign_arm"] == "v5-thinking-first T2_h11"
     assert dd["display"] == "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)" and dd["weights"]["abliterated"] is True
-    assert not dd.get("replicate_of") and not dd.get("budget_of") and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert not dd.get("replicate_of") and not dd.get("budget_of") and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "3f1096c" in dd["host"] and "session caching on" in dd["host"] and "0086" in runs["DS1214D-T2-H11-CACHE-V141"]["note"]
     assert v5_board._eff_cell(dd) == "29 (27–31)‡" and dd["efficiency"]["gen_tps"]["n"] == 65
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dd["files"][0])).read()
@@ -680,7 +686,7 @@ def test_committed_board_numbers():
     assert (dv["passed_raw"], dv["passed"], round(dv["score"], 2), round(dv["solve"], 2), round(dv["lang"], 2),
             dv["lost"], dv["excluded"], dv["overflow"]) == (63, 63, 90.3, 90.77, 88.89, {}, {}, {})
     assert not dv.get("replicate_of") and not dv.get("budget_of") and dv["campaign_arm"] == "v5-thinking-first T2_h11"
-    assert dv["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142" not in best_ids and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert dv["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "e3eaf5b" in dv["host"] and "v1.4.2" in dv["host"] and "session caching on" in dv["host"]
     assert v5_board._eff_cell(dv) == "28 (26–30)‡" and dv["efficiency"]["gen_tps"]["n"] == 63
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dv["files"][0])).read()
@@ -704,7 +710,7 @@ def test_committed_board_numbers():
     assert (dw["passed_raw"], dw["passed"], round(dw["score"], 2), round(dw["solve"], 2), round(dw["lang"], 2),
             dw["lost"], dw["excluded"], dw["overflow"]) == (67, 67, 97.78, 100.0, 91.11, {}, {}, {})
     assert dw["budget_of"] == "DS1214D-T2-H11-CACHE-V142" and not dw.get("replicate_of") and dw["campaign_arm"] == "v5-thinking-first T2_w8"
-    assert dw["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142-W8" not in best_ids and best_ids[1] == "DS1214D-T2-H11-CACHE-V141"
+    assert dw["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142-W8" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "e3eaf5b" in dw["host"] and "v1.4.2" in dw["host"] and "session caching on" in dw["host"]
     assert v5_board._eff_cell(dw) == "29 (28–31)" and dw["efficiency"]["gen_tps"]["n"] == 67
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dw["files"][0])).read()
@@ -1221,7 +1227,7 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2", 94.9), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2NN-H11-CACHE-V145", 93.2), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
+        ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS-T2", 94.9), ("DS1214-T2NN-H11-CACHE-V145", 93.2), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
         ("Q4-T2-J4-AL-H11", 78.7), ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
@@ -1242,7 +1248,7 @@ def test_committed_board_numbers():
         "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-T2-X2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "Q38U-T2-H11": q38, "Q38U-T2-X2": q38, "INK-T2": ink, "INK-T2-S1": ink,
         "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
         "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4-T2-H11-UB64": q4w, "Q4-T2-C32-H11": q4w, "Q4-T2-C16-H11": q4w, "Q4-T2-LOOSE-H11": q4w, "Q4-T2-J4-H11": q4w, "Q4-T2-J4-T10-H11": q4w, "Q4-T2-J4-FA-H11": q4w, "Q4-T2-J4-FA-H11-S1": q4w, "Q4-T2-J4-RB-H11": q4w, "Q4-T2-J4-AL-H11": q4w, "Q4-T2-J4-REX-H11": q4w, "Q4-T2-J4-NOTH-H11": q4w, "Q4-T2-J4-COMBO-H11": q4w, "Q4-T2-BO3-H11": q4w, "Q4-T2-TURNHINT-H11": q4w, "Q4-XH-MINI-TOOL": q4w, "Q4-XH-MINI-TEXT": q4w, "Q4-XH-OPENCODE": q4w, "Q4-XH-OMP": q4w, "Q4-T2-J4-H11-S1": q4w, "Q4-T2-NN-H11": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "Q4ST-T2-H11": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "Q4ST-T2-S1": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
-    assert [r["weights_id"] for r in b["best"]] == [ds, "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
+    assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", ds, "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q4w, insc, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -1517,8 +1523,8 @@ def test_committed_board_portability_rule():
     its ranked row is Q4-T2-J4-AL-H11 (the planning lines, 78.7) with Q4-T2-J4-FA-H11 (80.2) beside it; Q4-T2-J4-NOTH-H11
     (thinking off for the whole run, 63.9) and Q4-T2-J4-COMBO-H11 (the wave-2 bundle with the forced-act turn, 70.6) are
     tagged too and are not the one beside; DS-T2-FA-H11 (the same switch) is
-    tagged too (Max, 2026-12-18), so DeepSeek-V4.1-Flash-1017's ranked row is DS-T2, #1 on a
-    tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each) broken by the model key."""
+    tagged too (Max, 2026-12-18), so DeepSeek-V4.1-Flash-1017's ranked row is DS-T2, #2 since 2026-12-20 on a
+    tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each) that the shipped default takes."""
     b = v5_board.build()
     tagged = sorted(r["id"] for r in b["runs"] if r.get("model_specific"))
     assert tagged == ["DS-T2-FA-H11", "Q4-T2-J4-COMBO-H11", "Q4-T2-J4-FA-H11", "Q4-T2-J4-FA-H11-S1", "Q4-T2-J4-NOTH-H11"]
@@ -1529,16 +1535,18 @@ def test_committed_board_portability_rule():
     assert "| — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
     ranked = [ln for ln in md.splitlines() if ln.startswith("| 8 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
     assert len(ranked) == 1 and "**52/71**" in ranked[0] and "**78.7**" in ranked[0]
-    # DeepSeek-V4.1-Flash-1017: DS-T2 ranks #1 again, DS-T2-FA-H11 right after it with no rank; the tie with
-    # DS1214D-T2-H11-CACHE-V141 (SCORE and passes equal) falls to the model key, not the date
+    # DeepSeek-V4.1-Flash-1017: DS-T2 ranks, DS-T2-FA-H11 right after it with no rank. Its tie with
+    # DS1214D-T2-H11-CACHE-V141 (SCORE and passes equal) fell to the model key until 2026-12-20; since then it goes to
+    # the shipped default (Max, 2026-12-20), so DS1214D-T2-H11-CACHE-V141 is #1 and DS-T2 #2, the portable rule intact
     lines = md.splitlines()
-    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 1 | **DeepSeek-V4.1-Flash-1017"))
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | **DeepSeek-V4.1-Flash-1017"))
     assert "**65/71**" in lines[i] and "**94.9**" in lines[i]
     assert lines[i + 1].startswith("| — | *DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)* (one-model reading) |")
-    assert lines[i + 2].startswith("| 2 | **DeepSeek-V4.1-Flash-1214-DERISKED")
-    d2, dd = b["best"][0], b["best"][1]
-    assert (d2["id"], dd["id"]) == ("DS-T2", "DS1214D-T2-H11-CACHE-V141")
-    assert (d2["score"], d2["passed"]) == (dd["score"], dd["passed"]) and d2["model"] < dd["model"]
+    assert lines[i - 1].startswith("| 1 | **DeepSeek-V4.1-Flash-1214-DERISKED")
+    assert "the 2× DGX Spark default since 2026-12-20" in lines[i - 1]
+    dd, d2 = b["best"][0], b["best"][1]
+    assert (dd["id"], d2["id"]) == ("DS1214D-T2-H11-CACHE-V141", "DS-T2")
+    assert (d2["score"], d2["passed"]) == (dd["score"], dd["passed"]) and d2["model"] < dd["model"]   # the model key alone would flip it
 
 
 def test_weights_are_validated(tmp_path):
@@ -1648,7 +1656,7 @@ def test_committed_defaults():
     """The RTX 5090 ships Qwen4-35B-A3B abliterated Mix-33G on llama.cpp since 2026-12-14 (Max, DECISIONS-2026-12-14; row
     Q4-T2-H11, AGENT_PROFILE=qwen4-best). Before it: the SC117 Inkling pack (2026-11-25 to 2026-12-14, row INK-T2-SC117-H11),
     now the rollback and speed profile; INK-T2-STOCK (2026-11-24), the rollback before it; Q38U-T2 the fallback. The pair
-    ships DS-T2."""
+    ships DS1214D-T2-H11-CACHE-V141 since 2026-12-20, with DS-T2 the rollback."""
     bd = v5_board.load_board()
     assert v5_board.defaults_problems(bd) == []
     d = {x["platform"]: x for x in bd["defaults"]}
@@ -1668,7 +1676,33 @@ def test_committed_defaults():
     w = v5_board.load_weights()[next(r for r in bd["runs"] if r["id"] == "Q4-T2-H11")["weights_id"]]
     serve = open(os.path.join(REPO, "scripts", "serve-qwen4-35b-a3b-abl-mix33g.sh")).read()
     assert f'"$WEIGHTS_DIR/{w["file"]}"' in serve and f"  -c {w['context']} \\\n" in serve
-    assert (d["spark-pair"]["run"], d["spark-pair"]["agent_profile"]) == ("DS-T2", "deepseek-best")
+    # The pair ships DeepSeek-V4.1-Flash-1214-DERISKED since 2026-12-20 (Max, DECISIONS-2026-12-20), on its ranked row;
+    # DS-T2 (DeepSeek-V4.1-Flash-1017, 2026-11-19 to 2026-12-20) is the rollback. The note says the served recipe
+    # (v1.5.2) has no v5 reading and the ranked reading is the v1.4.1 run.
+    sp = d["spark-pair"]
+    assert (sp["run"], sp["since"], sp["agent_profile"]) == ("DS1214D-T2-H11-CACHE-V141", "2026-12-20", "deepseek-best")
+    assert os.path.exists(os.path.join(REPO, sp["decision"].split("#")[0]))
+    assert [(p["run"], p["agent_profile"], p["role"], p["from"], p["until"]) for p in sp["previous"]] == [
+        ("DS-T2", "deepseek-best", "rollback", "2026-11-19", "2026-12-20")]
+    assert "v1.5.2, which has no v5 reading yet" in sp["note"] and "the ranked reading is the v1.4.1 run" in sp["note"]
+
+
+def test_a_tie_goes_to_the_shipped_default():
+    """Max, 2026-12-20: between two models' ranked rows at the same SCORE and passes, the shipped default is listed
+    first; it never lifts a default above a higher SCORE or more passes."""
+    def run(rid, model, score, passed):
+        return {"id": rid, "model": model, "weights_id": model, "score": score, "passed": passed,
+                "date": "2026-12-01", "reference": False}
+    a, z = run("A", "Model A", 90.0, 60), run("Z", "Model Z", 90.0, 60)
+    assert [r["id"] for r in v5_board.best_per_model([a, z])] == ["A", "Z"]                      # model key
+    assert [r["id"] for r in v5_board.best_per_model([a, z], [{"run": "Z"}])] == ["Z", "A"]       # the default
+    hi = run("A", "Model A", 90.1, 60)
+    assert [r["id"] for r in v5_board.best_per_model([hi, z], [{"run": "Z"}])] == ["A", "Z"]     # SCORE first
+    more = run("A", "Model A", 90.0, 61)
+    assert [r["id"] for r in v5_board.best_per_model([more, z], [{"run": "Z"}])] == ["A", "Z"]   # then passes
+    # never a model's ranked row: a default that is not the model's best stays out of the ranking
+    z2 = run("Z2", "Model Z", 89.0, 59)
+    assert [r["id"] for r in v5_board.best_per_model([a, z, z2], [{"run": "Z2"}])] == ["A", "Z"]
 
 
 def test_docs_are_current():
