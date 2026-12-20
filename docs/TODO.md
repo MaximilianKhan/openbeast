@@ -356,6 +356,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   next entry asked: none read or listed, none withheld. Canary hits 3, all
   OpenCode's grep tool asking GitHub for ripgrep (refused). Integrity
   read: `evals/audit/reviews/q4-xh-opencode-audit-2026-12-19.md`.
+- [x] **Foreign-harness arm `XH_OMP_Q4`** (omp 19.7.1 headless,
+  air-gapped: container `--network none`, one unix socket to llama-server;
+  otherwise as the other XH arms; 2026-12-20 04:07 to 06:24 UTC, the
+  launcher's last arm): added as **Q4-XH-OMP**, 47/71 raw, 47 scored, SCORE
+  71.9, `foreign_harness`: listed, never ranked. Against Q4-T2-H11 0 / 8
+  on 69 units (p 0.004); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64
+  0 / 5, p 0.031, a loss under the rule; against `XH_MINI_TOOL` 2 / 5,
+  `XH_MINI_TEXT` 4 / 5 and `XH_OPENCODE_Q4` 1 / 6. Every unit read for
+  sealed paths: none read or listed, none withheld. Canary hits 568, all
+  omp's 8 startup calls per unit (refused); no host OOM kill. Integrity
+  read: `evals/audit/reviews/q4-xh-omp-audit-2026-12-19.md`. The four
+  Qwen4 XH rows side by side: docs/HARNESS_NOTES.md.
 - [ ] **XH: OpenCode's grep tool has no ripgrep in the eval image.** It
   fails with "ripgrep execution failed" and first tries to fetch ripgrep
   from github.com (3 canary hits in `XH_OPENCODE_Q4`). The agent fell back
@@ -380,7 +392,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   its row, and fix the launcher before the next XH arm after it. Done for
   `XH_OPENCODE_Q4` (no sealed read). The launcher then started `XH_OMP_Q4`
   (2026-12-19 20:07 PST, air-gapped with `--network none`) with the same
-  tree mount: read that arm for sealed paths before its row too.
+  tree mount: read that arm for sealed paths before its row too. Done for
+  `XH_OMP_Q4` (no sealed read). All four Qwen4 XH arms have run; the fix
+  is still owed before `XH_OPENCODE_DS1214` or any XH repeat.
 - [ ] **XH: an agent's runaway output took the rig to a global OOM.** In
   XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
   printed without end; mini-swe-agent keeps a command's output in memory

@@ -478,6 +478,12 @@ earlier build: `scripts/engine.sh rollback basalt`.
   mini rows 4 / 2 and 6 / 2, inside the spread; 15 of 19 fails on
   OpenCode's stop after three replies in a row ran to the cap. Listed,
   never ranked.
+  omp 19.7.1 headless and air-gapped at the same budget (`Q4-XH-OMP`,
+  2026-12-20): 47 raw, 47 scored, SCORE 71.9, no unit withheld; under the
+  flip rule 0 gained and 5 lost (p 0.031), a loss under the rule; against
+  the mini tool, mini text and OpenCode rows 2 / 5, 4 / 5 and 1 / 6,
+  inside the spread; 23 of 24 fails on omp's length-stop recovery after
+  replies that ran to the cap. Listed, never ranked.
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

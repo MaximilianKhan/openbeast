@@ -1814,8 +1814,14 @@ a minimal loop and against the frontend users drive. The first,
 `XH_MINI_TEXT` 48 raw, 46 scored (Q4-XH-MINI-TEXT), 2 gained and 3 lost
 against the tool mode; `XH_OPENCODE_Q4` read 52 raw, 52 scored
 (Q4-XH-OPENCODE), 1 gained and 3 lost under the flip rule against the two
-one-stream T2 draws, not separated from noise
-([HARNESS_NOTES](../HARNESS_NOTES.md#foreign-harness-reference-rows-mini-swe-agent-on-qwen4-2026-12-19)).
+one-stream T2 draws, not separated from noise; and the last, the
+air-gapped `XH_OMP_Q4`, read 47 raw, 47 scored (Q4-XH-OMP), 0 gained and 5
+lost under the same rule (p 0.031, a loss under the rule). Between the four
+rows every pairwise reading is inside the spread of a repeat, and in each
+the largest group of fails ends on the outside loop's own stop after
+replies that ran to the cap in thinking, where the runner answers with the
+act nudge (the four side by side:
+[HARNESS_NOTES](../HARNESS_NOTES.md#foreign-harness-reference-rows-mini-swe-agent-on-qwen4-2026-12-19)).
 
 ## Appendix A. Every row on the board
 
