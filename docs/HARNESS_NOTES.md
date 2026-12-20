@@ -1004,7 +1004,8 @@ harness11 (era f6f53e9a) and the switches stay as they are.
   unit-started on spark-1 / spark-2, the v1.4.2 prepared folders reused (0 written) and the cache key folders unchanged
   ([review](reports/MIA_1214_RECIPE_V145-2026-12-18.md#how-the-window-ran-2026-12-19)). The parity `T2` ran 05:01 to
   11:02: **DS1214-T2-H11-CACHE-V145, 62/71**, 2 gained and 3 lost against DS1214-T2-H11-CACHE-V142 (63/71), inside the
-  spread of a repeat (recipe table above). It is the base of the v1.4.5 arms; `T2_nn` started at 11:02.
+  spread of a repeat (recipe table above). It is the base of the v1.4.5 arms. `T2_nn` ran 11:02 to 17:03: **DS1214-T2NN-H11-CACHE-V145, 65/71**, 3 gained and 0
+  lost against it, single seed, not separated from a redraw (looser-arm table below); `T2_c32` started at 17:03.
 
 ### Looser-harness arms: Qwen4 on the RTX 5090 (2026-12-16 and 17)
 
@@ -1037,6 +1038,21 @@ Q4-T2-H11 and Q4-T2-X2, the same distance as the seed repeat Q4-T2-S1 (57)
 from Q4-T2 (54), so inside the spread of a repeat; 9 of its 14 fails still
 end on the doubled turn limit. Every Qwen4 loosening on this tier-3 model
 reads 54 to 57 raw.
+
+### Looser-harness arms: DeepSeek-V4.1-Flash-1214 on the Spark pair, Mia's recipe v1.4.5 (2026-12-19)
+
+Entered 2026-12-19 from the board. The arms of
+`docs/reports/HARNESS_LOOSENESS-2026-12-16.md` that run on Mia's two-Spark
+1214 recipe v1.4.5 (e3571c7, image `...-b8fada8cbca9`, session cache on,
+`SESSION_MARKS=0`, 0106's caps and the loop guard off), from tree `c832fce1`
+(harness11, era f6f53e9a), `--jobs 4 --slots 4`, each read against the T2
+that ran first on the same recipe and tree, DS1214-T2-H11-CACHE-V145
+(62/71). Single seed each; the stock pack's four T2 readings are 62, 62,
+63 and 62 (the recipe table above).
+
+| Setup | Base | Arm | Units | Reading |
+|---|---|---|---|---|
+| Act nudge off (`T2_nn`, `OPENBEAST_AGENT_ACT_NUDGE=0`; forced act is off in T2 already; the capped-reply recovery, which hands the reasoning tail back after each capped reply, still runs) | DS1214-T2-H11-CACHE-V145 62/71 | DS1214-T2NN-H11-CACHE-V145 65/71 | 0 lost, 3 gained | **+3, all one way, single seed: not separated from a redraw.** 65 is 2 above the highest of the pack's four T2 readings (62, 62, 63, 62); 3 flips are too few to read a direction (a sign test on 3 of 3 gives 0.25), and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s four same-setup T2 readings span 61 to 65. Gained `122_gemm_blocked_e` (a pass at turn 22, 1,219 s; its own stop with a wrong result at turn 12 in the base), `168_linearizability_kv_d` and `175_crdt_orset_rga` (both passed as the 3,600 s wall struck; both wall fails in the base). All 6 fails ended on the wall (the base: 7 of 9 on the wall, 2 on their own stop), none at a turn limit; 13 units reached the wall and 7 passed (the base: 10, 3). No nudge was sent (the base: 91). 160 of 1,048 replies ran to the cap, 156 with neither text nor a call (14.9%, against 145 of 1,078, 13.5%), 57 of them in the 6 fails, 4 with text only, none carrying a call; the longest run of empty capped replies in a row was 12 (in `168_linearizability_kv_e`, which never wrote its file) against 10 in the base, and 11 units had a run of 5 or more against 10. 0 tool_call_parse_error events. 2.29M completion tokens against 2.19M, 20.1M prompt tokens against 22.5M, 22.0 agent-hours against 20.9, 28.9 completion tokens per agent-second against 29.1; efficiency 30 (28–31)‡ against 30 (28–32)‡. 6 of 6 fails TRUE_FAIL with a separate skeptic pass (0 of 65 passes overturned): `168_linearizability_kv_b` and `_c` over the CPU budget, `_e` never wrote its file (12 of 12 replies empty at the cap, the longest such run in either arm; one unit, not read as an effect), `_f` had a passing version at turn 45 and broke it with a later patch, `173_taskgroup_cancel` as in the control, `192_pike_regex` a different fault from the control's; integrity scan 0 flagged, 0 contaminated, no network command; fixture roots clean; overflow audit 0 rows (`evals/audit/reviews/ds1214-t2nn-v145-*`). A pure harness switch, portable (it removes a prompt), so it competes: SCORE 93.2 (SOLVE 93.8, LANG 91.1) is above DS1214-T2-H11 (92.3), so it is now the stock 1214 pack's ranked row, still #3. The shipped DeepSeek setup stays T2 (with the nudge). |
 
 ### Wave 2: Qwen4 at four units on the RTX 5090 (2026-12-17, running)
 
@@ -1134,6 +1150,7 @@ shipped default); the rule and the per-setting evidence table are in
 | Q4-T2-J4-REX-H11 | reasoning effort xhigh | the levels are each template's | model-specific | none: a serving repeat, never ranked |
 | Every other ranked row (T2's switches; HY4-T2 on harness9; the Inkling, Qwen3.8 and Qwen4 GGUF / Strata rows) | the per-turn cap, the act nudge, T's assists, thinking on | read or run on every served engine | portable | none |
 | DS1214D-T2-H11-CACHE-V141 | T2's switches; the engine's session cache and recipe patch 0086 | serving, not a harness setting | portable harness | none (the serving difference is in its note) |
+| DS1214-T2NN-H11-CACHE-V145 (entered 2026-12-19) | T2 with the act nudge off | removes a prompt; the harness sends the same requests on every engine (Q4-T2-NN-H11 ran it on llama.cpp) | portable | the stock DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) ranked row moves from DS1214-T2-H11 (92.3) to it (93.2), still #3 |
 | `T2_rb`, `T2_ar` (queued above, not yet rows) | a per-request thinking budget through the proxy | honoured on the 1214 engine (Gate 0); GLM's engine not probed; Basalt honours a request budget in source, not probed live | model-specific until `probe_knobs.py` reads HONOURED on every served engine | `T2_rb` raises the cap, a budget reading either way; `T2_ar` keeps T2's cap and would compete for the 1214 rank, so it enters with `model_specific` unless that probe has passed by then |
 
 Max (2026-12-18, about 11:45 PST) tagged DS-T2-FA-H11 as well, on the
@@ -1300,5 +1317,5 @@ here, each against its base, as they land on the board:
 
 | Model | Arm | Base | Reading |
 |---|---|---|---|
-| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16; `T2_w8` done 2026-12-18 (budget table above) | for `T2_w8` and `T2_w8_c32`: DS1214-T2-H11-CACHE-V142 63/71 (the control on Mia's recipe v1.4.2, landed 2026-12-17). For `T2_nn`, `T2_c32` and `T2_loose`: T2 on Mia's recipe v1.4.5, which ran first in the v1.4.5 chain (recipe step above): DS1214-T2-H11-CACHE-V145 62/71, landed 2026-12-19 | `T2_w8`: **66/71** (DS1214-T2-H11-CACHE-V142-W8, 3 gained, 0 lost, a budget reading). `T2_w8_c32`: **64/71** (DS1214-T2-H11-CACHE-V142-W8-C32, 2026-12-19, on v1.4.2; 2 gained, 4 lost against `T2_w8`, a budget reading). Their v1.4.5 base: **62/71** (DS1214-T2-H11-CACHE-V145, 2026-12-19; 2 gained, 3 lost against the v1.4.2 T2). The other arms: **OPEN: NOT YET MEASURED.** `T2_nn` runs on v1.4.5 since 2026-12-19 11:02; `T2_c32` and `T2_loose` follow |
+| DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16; `T2_w8` done 2026-12-18 (budget table above) | for `T2_w8` and `T2_w8_c32`: DS1214-T2-H11-CACHE-V142 63/71 (the control on Mia's recipe v1.4.2, landed 2026-12-17). For `T2_nn`, `T2_c32` and `T2_loose`: T2 on Mia's recipe v1.4.5, which ran first in the v1.4.5 chain (recipe step above): DS1214-T2-H11-CACHE-V145 62/71, landed 2026-12-19 | `T2_w8`: **66/71** (DS1214-T2-H11-CACHE-V142-W8, 3 gained, 0 lost, a budget reading). `T2_w8_c32`: **64/71** (DS1214-T2-H11-CACHE-V142-W8-C32, 2026-12-19, on v1.4.2; 2 gained, 4 lost against `T2_w8`, a budget reading). Their v1.4.5 base: **62/71** (DS1214-T2-H11-CACHE-V145, 2026-12-19; 2 gained, 3 lost against the v1.4.2 T2). `T2_nn`: **65/71** (DS1214-T2NN-H11-CACHE-V145, 2026-12-19, on v1.4.5; 3 gained, 0 lost against its v1.4.5 base, single seed, not separated from a redraw; it competes and is now the pack's ranked row). The other arms: **OPEN: NOT YET MEASURED.** `T2_c32` runs on v1.4.5 since 2026-12-19 17:03; `T2_loose` follows |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn`, `Q4_T2_c16`, `Q4_loose` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **54, 54, 54, 55 and 57 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11, Q4-T2-C16-H11, Q4-T2-LOOSE-H11), all inside the spread of a repeat (54 to 57). Fails end on turns in every arm. Complete |

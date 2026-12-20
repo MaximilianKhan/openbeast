@@ -141,6 +141,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the spread of a repeat. 9 of 9 fails TRUE_FAIL with a skeptic pass (0 of 62
   passes overturned); integrity scan 0 flagged, 0 contaminated; fixture
   roots clean; overflow audit 0 rows (`evals/audit/reviews/ds1214-t2-v145-*`).
+- [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), `T2_nn` on Mia's
+  1214 recipe v1.4.5** (T2 with the act nudge off, nothing else changed;
+  e3571c7, image `...-b8fada8cbca9`, caching on; 2026-12-19 11:02:23 to
+  17:03:13 PST, tree c832fce1): added as **DS1214-T2NN-H11-CACHE-V145**,
+  65/71, SCORE 93.2. Against DS1214-T2-H11-CACHE-V145 (62/71): 3 gained
+  (122_gemm_blocked_e, 168_linearizability_kv_d, 175_crdt_orset_rga), 0
+  lost, single seed, not separated from a redraw. A portable harness switch:
+  it competes and is now the pack's ranked row in place of DS1214-T2-H11
+  (92.3), still #3. 6 of 6 fails TRUE_FAIL with a skeptic pass (0 of 65
+  passes overturned), all on the wall; integrity scan 0 flagged, 0
+  contaminated; fixture roots clean; overflow audit 0 rows
+  (`evals/audit/reviews/ds1214-t2nn-v145-*`).
 - [ ] **Next era, the env block's python3 version probe** failed in 16 of 71
   units of DS1214-T2-H11-CACHE-V145 (`?` or a shell error from a macOS temp
   folder); the agents ran python3 normally (cosmetic; same audit).
@@ -434,8 +446,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `T2_loose`). `T2_w8_c32` ran on Mia's recipe v1.4.2 (done 2026-12-19:
   DS1214-T2-H11-CACHE-V142-W8-C32, 64/71). The others run on
   v1.4.5 after their own T2 (the Mac chain `spark-v145-chain.sh`, 2026-12-18);
-  that T2 is in (DS1214-T2-H11-CACHE-V145, 62/71, 2026-12-19) and `T2_nn` runs
-  since 2026-12-19 11:02.
+  that T2 is in (DS1214-T2-H11-CACHE-V145, 62/71, 2026-12-19), `T2_nn` is in
+  (DS1214-T2NN-H11-CACHE-V145, 65/71, 2026-12-19) and `T2_c32` runs since
+  2026-12-19 17:03.
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
   `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
   of the run's own `evals/refs/`: the guard checks the paths a command names,
@@ -2392,8 +2405,8 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     key folders unchanged (2026-12-19; [review](reports/MIA_1214_RECIPE_V145-2026-12-18.md#how-the-window-ran-2026-12-19));
   - [x] the T2 parity reading: DS1214-T2-H11-CACHE-V145, 62/71 against 63 (2 gained, 3 lost), inside the spread of a
     repeat, so the recipe step is not separated from a redraw (2026-12-19);
-  - board rows labelled "Mia v1.4.5 (e3571c7)", with each state dir's `serving-recipe.json` as the source (the T2 row
-    is in; the arms after it are owed).
+  - board rows labelled "Mia v1.4.5 (e3571c7)", with each state dir's `serving-recipe.json` as the source (the T2 and
+    `T2_nn` rows are in; the arms after them are owed).
 
   The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
   dsv41 images hold about 1.35 GB of their own each.

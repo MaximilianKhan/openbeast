@@ -588,7 +588,7 @@ def test_committed_board_numbers():
     runs = {r["id"]: r for r in b["runs"]}
     assert b["units"] == 71 and b["bases"] == 34
     assert {k: runs[k]["passed"] for k in runs} == {
-        "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS1214-T2-H11": 62, "DS1214-T2-H11-W8": 67, "DS1214-T2-H11-CACHE": 62, "DS1214-T2-H11-CACHE-W8": 63, "DS1214D-T2-H11-CACHE-V141": 65, "DS1214D-T2-H11-CACHE-V142-W8": 67, "DS1214D-T2-H11-CACHE-V142": 63, "DS1214-T2-H11-CACHE-V142": 63, "DS1214-T2-H11-CACHE-V142-W8": 66, "DS1214-T2-H11-CACHE-V142-W8-C32": 64, "DS1214-T2-H11-CACHE-V145": 62, "DS-Ts1": 61, "DS-T3": 65,
+        "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS1214-T2-H11": 62, "DS1214-T2-H11-W8": 67, "DS1214-T2-H11-CACHE": 62, "DS1214-T2-H11-CACHE-W8": 63, "DS1214D-T2-H11-CACHE-V141": 65, "DS1214D-T2-H11-CACHE-V142-W8": 67, "DS1214D-T2-H11-CACHE-V142": 63, "DS1214-T2-H11-CACHE-V142": 63, "DS1214-T2-H11-CACHE-V142-W8": 66, "DS1214-T2-H11-CACHE-V142-W8-C32": 64, "DS1214-T2-H11-CACHE-V145": 62, "DS1214-T2NN-H11-CACHE-V145": 65, "DS-Ts1": 61, "DS-T3": 65,
         "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-T2-X2": 61, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51, "Q38U-T2-H11": 48, "Q38U-T2-X2": 55,
         "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "GLM-T2-X2": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4-T2-H11-UB64": 54, "Q4-T2-C32-H11": 52, "Q4-T2-NN-H11": 52, "Q4-T2-C16-H11": 54, "Q4-T2-LOOSE-H11": 57, "Q4-T2-J4-H11": 52, "Q4-T2-J4-T10-H11": 51, "Q4-T2-J4-FA-H11": 55, "Q4-T2-J4-FA-H11-S1": 54, "Q4-T2-J4-RB-H11": 55, "Q4-T2-J4-AL-H11": 52, "Q4-T2-J4-REX-H11": 53, "Q4-T2-J4-NOTH-H11": 42, "Q4-T2-J4-COMBO-H11": 47, "Q4-T2-BO3-H11": 53, "Q4-T2-TURNHINT-H11": 50, "Q4-XH-MINI-TOOL": 48, "Q4-XH-MINI-TEXT": 46, "Q4-T2-J4-H11-S1": 54, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "Q4ST-T2-S1": 47, "OPUS-REF": 71}
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
@@ -621,7 +621,9 @@ def test_committed_board_numbers():
     assert d14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and d14["model"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert d14["display"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert fa["display"] == "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)" and fa["model"] == "DeepSeek-V4.1-Flash (Mia EXL3)"
-    assert best_ids[2] == "DS1214-T2-H11" and not d14.get("replicate_of") and not d14.get("budget_of")
+    # Its ranked row until 2026-12-19, when DS1214-T2NN-H11-CACHE-V145 (93.2, a portable harness switch) took the rank.
+    assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "DS1214-T2-H11" not in best_ids
+    assert not d14.get("replicate_of") and not d14.get("budget_of")
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, d14["files"][0])).read()
     assert "**DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**" in v5_board.render_board(b)
     # DS1214-T2-H11-W8 (2026-12-16): the 1214 pack's T2_w8 (four times the wall, caching off), PARTIAL: stopped at
@@ -690,7 +692,7 @@ def test_committed_board_numbers():
     assert (ds["passed_raw"], ds["passed"], round(ds["score"], 2), round(ds["solve"], 2), round(ds["lang"], 2),
             ds["lost"], ds["excluded"], ds["overflow"]) == (63, 63, 90.3, 90.77, 88.89, {}, {}, {})
     assert not ds.get("replicate_of") and not ds.get("budget_of") and ds["campaign_arm"] == "v5-thinking-first T2_h11"
-    assert ds["weights_id"] == runs["DS1214-T2-H11"]["weights_id"] and "DS1214-T2-H11-CACHE-V142" not in best_ids and "DS1214-T2-H11" in best_ids
+    assert ds["weights_id"] == runs["DS1214-T2-H11"]["weights_id"] and "DS1214-T2-H11-CACHE-V142" not in best_ids and "DS1214-T2NN-H11-CACHE-V145" in best_ids
     assert "e3eaf5b" in ds["host"] and "v1.4.2" in ds["host"] and "session caching on" in ds["host"]
     assert v5_board._eff_cell(ds) == "30 (29–32)‡" and ds["efficiency"]["gen_tps"]["n"] == 63
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, ds["files"][0])).read()
@@ -713,12 +715,12 @@ def test_committed_board_numbers():
     assert (sw["passed_raw"], sw["passed"], round(sw["score"], 2), round(sw["solve"], 2), round(sw["lang"], 2),
             sw["lost"], sw["excluded"], sw["overflow"]) == (66, 66, 93.72, 93.85, 93.33, {}, {}, {})
     assert sw["budget_of"] == "DS1214-T2-H11-CACHE-V142" and not sw.get("replicate_of") and sw["campaign_arm"] == "v5-thinking-first T2_w8"
-    assert sw["weights_id"] == ds["weights_id"] and "DS1214-T2-H11-CACHE-V142-W8" not in best_ids and "DS1214-T2-H11" in best_ids
+    assert sw["weights_id"] == ds["weights_id"] and "DS1214-T2-H11-CACHE-V142-W8" not in best_ids and "DS1214-T2NN-H11-CACHE-V145" in best_ids
     assert "e3eaf5b" in sw["host"] and "v1.4.2" in sw["host"] and "session caching on" in sw["host"]
     assert sw["budget"].startswith("four times the unit wall")
     assert v5_board._eff_cell(sw) == "29 (28–31)" and sw["efficiency"]["gen_tps"]["n"] == 66
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, sw["files"][0])).read()
-    assert {h["ranked"]: h["highest"] for h in b["highest"]}["DS1214-T2-H11"] == "DS1214-T2-H11-W8"
+    assert {h["ranked"]: h["highest"] for h in b["highest"]}["DS1214-T2NN-H11-CACHE-V145"] == "DS1214-T2-H11-W8"
     # DS1214-T2-H11-CACHE-V142-W8-C32 (2026-12-18 to 19): T2_w8 with the per-turn cap at 32,768 (T2_w8_c32), the stock 1214
     # pack on Mia's recipe v1.4.2: a budget reading (budget_of the v1.4.2 T2, the base of its T2_w8), listed, never ranked;
     # read against DS1214-T2-H11-CACHE-V142-W8 (the same recipe and wall): 2 gained, 4 lost. 64/71, 0 lost, nothing excluded.
@@ -740,10 +742,24 @@ def test_committed_board_numbers():
             sv["lost"], sv["excluded"], sv["overflow"]) == (62, 62, 89.63, 90.77, 86.22, {}, {}, {})
     assert not sv.get("replicate_of") and not sv.get("budget_of") and not sv.get("model_specific")
     assert sv["campaign_arm"] == "v5-thinking-first T2_h11" and sv["weights_id"] == ds["weights_id"]
-    assert "DS1214-T2-H11-CACHE-V145" not in best_ids and "DS1214-T2-H11" in best_ids
+    assert "DS1214-T2-H11-CACHE-V145" not in best_ids and "DS1214-T2NN-H11-CACHE-V145" in best_ids
     assert "e3571c7" in sv["host"] and "v1.4.5" in sv["host"] and "session caching on" in sv["host"]
     assert v5_board._eff_cell(sv) == "30 (28–32)‡" and sv["efficiency"]["gen_tps"]["n"] == 62
     assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, sv["files"][0])).read()
+    # DS1214-T2NN-H11-CACHE-V145 (2026-12-19): T2_nn, the v1.4.5 T2 above with the act nudge off, nothing else changed.
+    # 65/71, SCORE 93.2, 0 lost, nothing excluded; against DS1214-T2-H11-CACHE-V145: 3 gained, 0 lost, single seed. A
+    # harness switch that works on every served model (it removes a prompt), so no tag: it competes, like Q4-T2-NN-H11,
+    # and its SCORE is above DS1214-T2-H11's 92.3, so it is the pack's ranked row, still #3; the highest reading of the
+    # pack stays DS1214-T2-H11-W8.
+    nn = runs["DS1214-T2NN-H11-CACHE-V145"]
+    assert (nn["passed_raw"], nn["passed"], round(nn["score"], 2), round(nn["solve"], 2), round(nn["lang"], 2),
+            nn["lost"], nn["excluded"], nn["overflow"]) == (65, 65, 93.16, 93.85, 91.11, {}, {}, {})
+    assert not nn.get("replicate_of") and not nn.get("budget_of") and not nn.get("model_specific")
+    assert nn["campaign_arm"] == "v5-thinking-first T2_nn" and nn["weights_id"] == ds["weights_id"]
+    assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "e3571c7" in nn["host"] and "v1.4.5" in nn["host"]
+    assert "act nudge removed" in nn["config"] and "session caching on" in nn["host"]
+    assert v5_board._eff_cell(nn) == "30 (28–31)‡" and nn["efficiency"]["gen_tps"]["n"] == 65
+    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, nn["files"][0])).read()
     s1 = runs["DS-T2-H11-S1"]
     assert (s1["passed_raw"], round(s1["score"], 1), s1["lost"], s1["excluded"], s1["overflow"]) == (63, 88.5, {}, {}, {})
     assert s1["replicate_of"] == "DS-T2-H11" and s1["campaign_arm"] == "v5-thinking-first T2_s1" and "DS-T2-H11-S1" not in [r["id"] for r in b["best"]]
@@ -1147,7 +1163,7 @@ def test_committed_board_numbers():
     assert runs["Q4Q8-T2"]["passed_raw"] == 53 and sorted(runs["Q4Q8-T2"]["excluded"]) == ["159_ntt_convolution_c"]
     assert all(not r["lost"] for k, r in runs.items() if k not in ("Q38U-L0", "Q38U-T2", "Q4-T2-S1", "Q4Q5-T2", "Q4Q5S-T2", "Q4Q8-T2", "DS1214-T2-H11-W8", "DS1214-T2-H11-CACHE-W8", "Q4-XH-MINI-TOOL"))   # Q4-T2 included: its 7 were rerun; Q4-XH-MINI-TOOL: one harness OOM kill
     best = {r["model"]: r["id"] for r in b["best"]}
-    assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2", "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)": "DS1214-T2-H11", "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)": "DS1214D-T2-H11-CACHE-V141", "Claude Opus 5.5": "OPUS-REF",
+    assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2", "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)": "DS1214-T2NN-H11-CACHE-V145", "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)": "DS1214D-T2-H11-CACHE-V141", "Claude Opus 5.5": "OPUS-REF",
                     "Hy4-flash (NVFP4)": "HY4-T2", "Qwen3.8 27B Uncensored MTP": "Q38U-T2",
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
@@ -1159,7 +1175,7 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking, by SCORE; the reference last and unranked
     assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS-T2", 94.9), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2-H11", 92.3), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
+        ("DS-T2", 94.9), ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS1214-T2NN-H11-CACHE-V145", 93.2), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("INK-T2-STOCK-H11", 79.1), ("Q4Q5S-T2", 78.8),
         ("Q4-T2-J4-AL-H11", 78.7), ("INK-T2-SC117-H11", 76.8), ("Q4Q5-T2-H11", 76.7), ("INK-T2", 76.5), ("Q4Q8-T2", 75.8), ("Q38U-T2", 75.0), ("Q4ST-T2-H11", 68.3), ("OPUS-REF", 100.0)]
     # INK-T2-S1 scores above INK-T2 (78.3) and still is not the Derisked row: a replicate never ranks
     assert "INK-T2-S1" not in [r["id"] for r in b["best"]]
@@ -1175,7 +1191,7 @@ def test_committed_board_numbers():
     assert {k: runs[k]["weights_id"] for k in runs} == {
         **{k: ds for k in runs if k.startswith("DS-")}, "DS1214-T2-H11": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw",
         "DS1214D-T2-H11-CACHE-V141": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142-W8": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw",
-        "DS1214-T2-H11-CACHE-V142": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8-C32": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw",
+        "DS1214-T2-H11-CACHE-V142": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8-C32": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2NN-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw",
         **{k: glm for k in runs if k.startswith("GLM-")},
         "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-T2-X2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "Q38U-T2-H11": q38, "Q38U-T2-X2": q38, "INK-T2": ink, "INK-T2-S1": ink,
         "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
@@ -1229,7 +1245,7 @@ def test_committed_board_numbers():
         "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
         "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
             "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),
-        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H9R": (27014021, 2449093, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "DS-T2-H11-X2": (111737853, 4985456, 0), "DS-T2-H11-W8": (46422871, 3804011, 0), "DS-T2-FA-H11": (29294011, 2493762, 0), "DS1214-T2-H11": (15866825, 1735494, 0), "DS1214-T2-H11-W8": (39878548, 3178553, 1), "DS1214-T2-H11-CACHE": (25020984, 2168576, 0), "DS1214-T2-H11-CACHE-W8": (35769017, 2840548, 0), "DS1214D-T2-H11-CACHE-V141": (21096033, 2155186, 0), "DS1214D-T2-H11-CACHE-V142-W8": (40972915, 3115916, 0), "DS1214D-T2-H11-CACHE-V142": (21952780, 2147700, 0), "DS1214-T2-H11-CACHE-V142": (22804091, 2351297, 0), "DS1214-T2-H11-CACHE-V142-W8": (41041471, 3157431, 0), "DS1214-T2-H11-CACHE-V142-W8-C32": (39953663, 7866033, 0), "DS1214-T2-H11-CACHE-V145": (22484182, 2193517, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "HY4-T2-X2": (96282170, 1855854, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
+        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H9R": (27014021, 2449093, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "DS-T2-H11-X2": (111737853, 4985456, 0), "DS-T2-H11-W8": (46422871, 3804011, 0), "DS-T2-FA-H11": (29294011, 2493762, 0), "DS1214-T2-H11": (15866825, 1735494, 0), "DS1214-T2-H11-W8": (39878548, 3178553, 1), "DS1214-T2-H11-CACHE": (25020984, 2168576, 0), "DS1214-T2-H11-CACHE-W8": (35769017, 2840548, 0), "DS1214D-T2-H11-CACHE-V141": (21096033, 2155186, 0), "DS1214D-T2-H11-CACHE-V142-W8": (40972915, 3115916, 0), "DS1214D-T2-H11-CACHE-V142": (21952780, 2147700, 0), "DS1214-T2-H11-CACHE-V142": (22804091, 2351297, 0), "DS1214-T2-H11-CACHE-V142-W8": (41041471, 3157431, 0), "DS1214-T2-H11-CACHE-V142-W8-C32": (39953663, 7866033, 0), "DS1214-T2-H11-CACHE-V145": (22484182, 2193517, 0), "DS1214-T2NN-H11-CACHE-V145": (20068318, 2291244, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "HY4-T2-X2": (96282170, 1855854, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
         "Q4Q5-T2": (73139032, 3917710, 0), "Q4Q5-T2-H11": (60663785, 3495278, 0), "Q4-T2-X2": (135415343, 2969088, 0), "Q4-T2-H11-UB64": (54858971, 2667736, 0), "Q4-T2-C32-H11": (61740842, 4630761, 0), "Q4-T2-NN-H11": (61706510, 2473315, 0), "Q4-T2-C16-H11": (53574613, 3083265, 0), "Q4-T2-LOOSE-H11": (128239601, 6238315, 0), "Q4-T2-J4-H11": (59567378, 2540191, 0), "Q4-T2-J4-T10-H11": (53831143, 2298379, 0), "Q4-T2-J4-FA-H11": (57183996, 2329055, 0), "Q4-T2-J4-FA-H11-S1": (47394783, 2833207, 0), "Q4-T2-J4-RB-H11": (63464688, 4135774, 0), "Q4-T2-J4-AL-H11": (64362941, 2572143, 0), "Q4-T2-J4-REX-H11": (73613012, 3511280, 0), "Q4-T2-J4-NOTH-H11": (81633819, 1495419, 0), "Q4-T2-J4-H11-S1": (54503254, 3409633, 0), "Q4-T2-J4-COMBO-H11": (64164500, 4068463, 0), "Q4-T2-BO3-H11": (163026710, 7441849, 0), "Q4-T2-TURNHINT-H11": (61668693, 2811091, 0), "Q4-XH-MINI-TOOL": (15810949, 1107737, 0), "Q4-XH-MINI-TEXT": (32255637, 2075041, 0), "Q4Q5-T2-X2": (124591499, 4749776, 0), "INK-T2-STOCK-H11": (71306876, 5461334, 0), "Q4Q5S-T2": (47004991, 2813910, 0), "Q4Q8-T2": (46568186, 2916875, 0), "Q4ST-T2-H11": (67461405, 2961103, 0), "Q4ST-T2-S1": (61768608, 2721680, 0), "OPUS-REF": (0, 0, 71)}
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
     assert runs["HY4-T2"]["tokens"]["per_pass"] == 825452 and runs["HY4-T2"]["tokens"]["total"] == 49527117

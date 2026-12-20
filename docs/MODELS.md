@@ -545,7 +545,7 @@ units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
 [report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
-two-Spark 1214 recipe), has one ranked board row so far: DS1214-T2-H11 (2026-12-15), T2's switches on
+two-Spark 1214 recipe), had DS1214-T2-H11 (2026-12-15) as its ranked board row until 2026-12-19: T2's switches on
 harness11, 62/71, SCORE 92.3, #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
 (2026-12-16: 62/71, SCORE 89.6, efficiency 30 (29–32) against 24 (21–25) generated tok/s per solved question, median (IQR); listed, and
@@ -565,7 +565,11 @@ wall; a budget reading of DS1214-T2-H11-CACHE-V142, never ranked),
 and the T2 again on Mia's recipe v1.4.5 (e3571c7), DS1214-T2-H11-CACHE-V145 (2026-12-19: 62/71, SCORE 89.6,
 2 gained and 3 lost against DS1214-T2-H11-CACHE-V142, inside the spread of a repeat, so the recipe step is not
 separated from a redraw; the parity control the pack's v1.4.5 arms are read against; listed, a recipe revision,
-so the board ranks DS1214-T2-H11 by its higher SCORE);
+so the board ranks DS1214-T2-H11 by its higher SCORE),
+and that T2 with the act nudge off, DS1214-T2NN-H11-CACHE-V145 (2026-12-19: 65/71, SCORE 93.2, 3 gained and 0 lost
+against DS1214-T2-H11-CACHE-V145, single seed, not separated from a redraw; all 6 fails on the 3,600 s wall; a
+portable harness switch, so it competes, and its higher SCORE makes it the pack's ranked row since 2026-12-19,
+still #3; the shipped DeepSeek setup stays T2 (with the nudge));
 it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
 Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
 with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
