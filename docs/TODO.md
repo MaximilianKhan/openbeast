@@ -324,14 +324,30 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   158_karatsuba_bytes_a (a pass) withheld: its shell read the sealed
   reference. Canary hits 0. Integrity read:
   `evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md`.
+- [x] **Foreign-harness arm `XH_MINI_TEXT`** (mini-swe-agent 2.4.6, text
+  mode, otherwise as `XH_MINI_TOOL`; 2026-12-19 21:47 UTC to 2026-12-20
+  00:41 UTC, under the network lock): added as **Q4-XH-MINI-TEXT**, 48/71
+  raw, 46 scored, SCORE 68.9, `foreign_harness`: listed, never ranked.
+  Against `XH_MINI_TOOL` 2 / 3 on 67 units (p 0.50); against Q4-T2-H11
+  2 / 9 (p 0.03); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64 1 / 6,
+  p 0.06, not separated from noise. 107_singleflight and 146_aho_corasick
+  (both passes) withheld: their shells read the unit's sealed task file and
+  reference and ran its validator. Canary hits 0, no host OOM kill.
+  Integrity read: `evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md`.
 - [ ] **XH on Linux: the run tree is readable from the container.** The
   XH launcher mounts the tree at its own path, and mini-swe-agent's bash
   has no path guard, so `cat <tree>/evals/refs/...` worked
-  (158_karatsuba_bytes_a in XH_MINI_TOOL). Mount a copy without
+  (158_karatsuba_bytes_a in XH_MINI_TOOL; 107_singleflight and
+  146_aho_corasick in XH_MINI_TEXT, which also read `evals/tasks/` and ran
+  the validator). Mount a copy without
   `evals/{tasks,refs,suites,results,cache}`, `evals/audit/` and
   `agents/logs/` (run_eval reads the task and validator from the host
-  side), or mask those paths with empty read-only mounts, before the next
-  XH arm after `XH_MINI_TEXT`.
+  side), or mask those paths with empty read-only mounts. It was due before
+  the arm after `XH_MINI_TEXT`, but the rig's launcher
+  (`~/openbeast-runs/xh-rig-run.sh`, unchanged since 2026-12-17) went on
+  to `XH_OPENCODE_Q4` (started 2026-12-19 16:42 PST) with the same mount
+  and no memory cap: read every unit of that arm for sealed paths before
+  its row, and fix the launcher before the next XH arm after it.
 - [ ] **XH: an agent's runaway output took the rig to a global OOM.** In
   XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
   printed without end; mini-swe-agent keeps a command's output in memory
@@ -342,10 +358,14 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [ ] **integrity_scan.py: read the relay logs.** The XH row was read by
   applying `call_kinds` / `result_kinds` to `relay.jsonl` by hand; add a
   reader for `<run>/units/<unit>/relay.jsonl` so `--xh-run DIR` scans an XH
-  run directly, and make the launcher run it instead of its grep.
-- [ ] **XH_MINI_TOOL failure audit.** The fail ends are tabulated from the
-  relay logs and grader lines; the auditor and skeptic pass with rebuilds
-  (122_gemm_blocked_e, 123_nbody_d) is not done.
+  run directly, and make the launcher run it instead of its grep. In text
+  mode (`XH_MINI_TEXT`) there are no tool calls: the command is the reply's
+  fenced `mswea_bash_command` block and its output is the next request's
+  user message, so the reader needs both shapes.
+- [ ] **XH_MINI_TOOL and XH_MINI_TEXT failure audits.** The fail ends are
+  tabulated from the relay logs and grader lines; the auditor and skeptic
+  pass with rebuilds (tool: 122_gemm_blocked_e, 123_nbody_d; text:
+  158_karatsuba_bytes_a, 122_gemm_blocked_d) is not done.
 - [ ] **The netlock watcher's event format.** `scripts/eval-netlock.sh
   watch` asks `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
   29 has no `.Status` on an events message, so the stream ends at once and

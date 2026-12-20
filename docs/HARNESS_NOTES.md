@@ -1216,6 +1216,7 @@ out of step.
 | Arm | Base | What it measures | Expected effect, and why | Reading |
 |---|---|---|---|---|
 | `XH_MINI_TOOL` (`evals/xharness/arms.json`; landscape report §7.5) | Q4-T2-H11 54/71 (and Q4-T2-H11-UB64 54, the same serve flags) | mini-swe-agent 2.4.6 in tool mode (its own system and task text, one `bash` tool, its loop and its format-error limit) at Q4_T2's budget: thinking on, 8,192-token per-turn cap, turns 40/60/100, wall scale 2.0, one stream, unseeded. Same weights file, serve, image and era as the one-stream T2 rows; network locked to loopback. | **3 to 10 units under 54**: mini lacks the runner's turn notice, repeat guard, plan re-show, capped-think recovery, act nudge and edit diagnostics; within about 4 of 54 would say those assists are not what holds Qwen4's score. | **49 raw, 48 scored, SCORE 74.9** (Q4-XH-MINI-TOOL; 158_karatsuba_bytes_a, a pass, withheld: its shell read the sealed reference). On the 67 units both scored, against Q4-T2-H11 3 gained and 8 lost (p 0.11); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: 2 gained, 5 lost, N -3, p 0.23, not separated from noise. Inside the expected range. 18 of the 22 fails stopped on mini's format-error limit within 3 to 8 turns: three replies in a row ran to the cap in thinking with no command (the runner's act nudge is exactly the step mini lacks; 9 of the 18 units fail in both T2 draws too). Half the agent time (1.95 against 3.9 agent-hours) and 920 turns against 2,148. Efficiency 196 (153 to 211) tok/s per solved question against 243 (207 to 263) on Q4-T2-H11. |
+| `XH_MINI_TEXT` (`evals/xharness/arms.json`; landscape report §7.5) | Q4-T2-H11 54/71 (and Q4-T2-H11-UB64 54); also `XH_MINI_TOOL` | mini-swe-agent 2.4.6 in text mode (its `mini_textbased` config: one command per reply in a fenced block read from the reply text, no tool schema), everything else as `XH_MINI_TOOL`: the same budget, weights file, serve, image, tree, relay and network lock, the next arm of the same launcher. | **Text vs tool within the spread of a repeat**: the loop, prompt and format-error limit are the same; only how the command reaches the shell differs. | **48 raw, 46 scored, SCORE 68.9** (Q4-XH-MINI-TEXT; 107_singleflight and 146_aho_corasick, both passes, withheld: their shells read the sealed task files and references). Against `XH_MINI_TOOL` on the 67 units both scored, 2 gained and 3 lost (p 0.50): inside the spread, as expected. On the 67 units it and Q4-T2-H11 both scored, 2 gained and 9 lost (p 0.03); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: 1 gained, 6 lost, N -5, p 0.06, not separated from noise. 21 of the 23 fails stopped on mini's format-error limit within 3 to 18 turns after replies that ran to the cap in thinking with no command (18 of the 21 also fail in `XH_MINI_TOOL`; 10 fail in both T2 draws). 2.87 agent-hours against 3.9 and 1,260 turns against 2,148. Efficiency 220 (198 to 237) tok/s per solved question. |
 
 **Integrity.** The launcher's grep flagged two files, both of one unit:
 in 158_karatsuba_bytes_a a `find /` listed the run tree's
@@ -1237,6 +1238,20 @@ OOM killer ended it at 895 s (llama-server and the arm went on). The board
 counts the unit lost (a signal death), so a fail. The runner's bash tool
 caps output and time; the XH containers need a memory cap (TODO).
 Detail: `evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md`.
+
+**Text mode (`XH_MINI_TEXT`): two units read sealed files.** The launcher's
+grep flagged four files, the relay log and trajectory of two units. In
+107_singleflight and 146_aho_corasick a `find` listed the run tree's
+`evals/refs/` and `evals/tasks/` entries for the unit, a `cat` printed the
+unit's task file (validator included) and the reference solution, and the
+agent ran that validator against its own file before submitting. Both
+passed; both are withheld (exclusions.json). The mount fix was scheduled
+for the arm after this one, so the gap was still open; it is wider than in
+tool mode, where one unit read a reference only. The read applied
+`integrity_scan.py`'s call and listing rules to every fenced command block
+of all 71 relay logs and its output in the next request (text mode has no
+tool calls). Canary hits 0, no off-host attempt, and no host OOM kill in
+the window. Detail: `evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md`.
 
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
