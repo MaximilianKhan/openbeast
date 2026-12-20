@@ -346,6 +346,24 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   (both passes) withheld: their shells read the unit's sealed task file and
   reference and ran its validator. Canary hits 0, no host OOM kill.
   Integrity read: `evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md`.
+- [x] **Foreign-harness arm `XH_OPENCODE_Q4`** (OpenCode 2.3.2 headless,
+  otherwise as the mini arms; 2026-12-20 00:42 to 04:07 UTC, under the
+  network lock): added as **Q4-XH-OPENCODE**, 52/71 raw, 52 scored, SCORE
+  75.8, `foreign_harness`: listed, never ranked. Against Q4-T2-H11 3 / 6 on
+  69 units (p 0.25); flip rule against Q4-T2-H11 and Q4-T2-H11-UB64 1 / 3,
+  p 0.31, not separated from noise; against `XH_MINI_TOOL` 4 / 2 and
+  `XH_MINI_TEXT` 6 / 2. Every unit read for sealed paths, as this item's
+  next entry asked: none read or listed, none withheld. Canary hits 3, all
+  OpenCode's grep tool asking GitHub for ripgrep (refused). Integrity
+  read: `evals/audit/reviews/q4-xh-opencode-audit-2026-12-19.md`.
+- [ ] **XH: OpenCode's grep tool has no ripgrep in the eval image.** It
+  fails with "ripgrep execution failed" and first tries to fetch ripgrep
+  from github.com (3 canary hits in `XH_OPENCODE_Q4`). The agent fell back
+  to grep in its shell, so the row measures OpenCode without a working
+  grep tool. `XH_OPENCODE_DS1214` (queued in the Spark v1.4.5 chain) meets
+  the same gap if its image has no `rg`: check its canary hits and record
+  it in that row. Before a repeat, put a pinned `rg` on the harness root's
+  PATH (outside the image, so its tag does not move).
 - [ ] **XH on Linux: the run tree is readable from the container.** The
   XH launcher mounts the tree at its own path, and mini-swe-agent's bash
   has no path guard, so `cat <tree>/evals/refs/...` worked
@@ -359,12 +377,18 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   (`~/openbeast-runs/xh-rig-run.sh`, unchanged since 2026-12-17) went on
   to `XH_OPENCODE_Q4` (started 2026-12-19 16:42 PST) with the same mount
   and no memory cap: read every unit of that arm for sealed paths before
-  its row, and fix the launcher before the next XH arm after it.
+  its row, and fix the launcher before the next XH arm after it. Done for
+  `XH_OPENCODE_Q4` (no sealed read). The launcher then started `XH_OMP_Q4`
+  (2026-12-19 20:07 PST, air-gapped with `--network none`) with the same
+  tree mount: read that arm for sealed paths before its row too.
 - [ ] **XH: an agent's runaway output took the rig to a global OOM.** In
   XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
   printed without end; mini-swe-agent keeps a command's output in memory
   and its python reached 122 GB before the kernel killed it (2026-12-19
-  12:04 PST). llama-server survived. Give the XH containers `--memory`
+  12:04 PST). llama-server survived. In `XH_OPENCODE_Q4`
+  158_karatsuba_bytes_a, two of the agent's test runs that OpenCode had
+  moved to the background reached 65 and 120 GB and were killed the same
+  way (17:31 and 17:38 PST; the unit passed). Give the XH containers `--memory`
   (and `--memory-swap` equal) well under the host's free RAM, and check
   whether mini's command timeout applies to it.
 - [ ] **integrity_scan.py: read the relay logs.** The XH row was read by

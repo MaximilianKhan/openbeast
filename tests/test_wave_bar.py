@@ -179,3 +179,19 @@ def test_committed_xh_mini_text_reading():
     assert r["losses"] == ["122_gemm_blocked_b", "122_gemm_blocked_e", "158_karatsuba_bytes_a", "163_bigint_divmod_a",
                            "163_bigint_divmod_e", "188_gmm_em"]
     assert "49 passed by all, 11 failed by all" in text
+
+
+def test_committed_xh_opencode_reading():
+    """XH_OPENCODE_Q4 (OpenCode headless, a foreign-harness reference row) read against the two one-stream harness11
+    draws: 1 gained and 3 lost on the units both agree on, not separated from noise (p 0.31). A reference reading of
+    the scaffold, never a verdict; no unit is withheld."""
+    import v5_board
+    board, manifest = v5_board.load_board(), v5_board.load_manifest()
+    exc, ov = v5_board.load_exclusions(), v5_board.load_overflow()
+    controls = [W.board_run(c, board, manifest, exc, ov) for c in ("Q4-T2-H11", "Q4-T2-H11-UB64")]
+    reads, text = W.table(controls, [W.board_run("Q4-XH-OPENCODE", board, manifest, exc, ov)], {})
+    r = reads[0]
+    assert (r["G"], r["L"], r["N"], r["verdict"]) == (1, 3, -2, "not separated from noise") and round(r["p_loss"], 3) == 0.312
+    assert r["gains"] == ["163_bigint_divmod_b"]
+    assert r["losses"] == ["122_gemm_blocked_e", "163_bigint_divmod_e", "163_bigint_divmod_f"]
+    assert "49 passed by all, 11 failed by all" in text
