@@ -467,6 +467,11 @@ earlier build: `scripts/engine.sh rollback basalt`.
   Q4-T2-H11 and Q4-T2-H11-UB64 under the flip rule 2 gained and 5 lost,
   not separated from noise; 18 of 22 fails stopped on mini's format-error
   limit after three capped replies. Another scaffold: listed, never ranked.
+  The same scaffold in text mode (`Q4-XH-MINI-TEXT`, 2026-12-19): 48 raw,
+  46 scored (two passes withheld for sealed reads), SCORE 68.9; against
+  `Q4-XH-MINI-TOOL` 2 gained and 3 lost, inside the spread; under the flip
+  rule 1 gained and 6 lost, not separated from noise; 21 of 23 fails on
+  the same format-error limit. Listed, never ranked.
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102

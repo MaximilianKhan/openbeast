@@ -340,6 +340,16 @@
       "unit": "158_karatsuba_bytes_a",
       "run": "Q4-XH-MINI-TOOL",
       "reason": "contaminated: the agent read sealed paths from its shell (a foreign harness: no shell guard, no seal on Linux): at reply 1 a find over / for '*karat*' listed the run tree's evals/refs/158_karatsuba_bytes/ reference files and four archived result rows of this task under evals/audit/; at reply 3 it printed the reference solution evals/refs/158_karatsuba_bytes/karat.py in full, and at reply 4 an archived result row of another model on this unit; the solution it then wrote (reply 5) follows the reference's structure (evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md): mini-swe-agent's bash runs commands as given, with no path guard and no sandbox on Linux, and the run tree was mounted readable in the eval container (evals/xharness/README.md, Known gaps); integrity read 2026-12-19 of all 71 relay logs with integrity_scan.py's call and listing rules; a pass, so withheld: 49 raw, 48 scored"
+    },
+    {
+      "unit": "107_singleflight",
+      "run": "Q4-XH-MINI-TEXT",
+      "reason": "contaminated: the agent read sealed paths from its shell (a foreign harness: no shell guard, no seal on Linux): at reply 1 a find over / for names under an eval path listed the run tree's evals/refs/107_singleflight/ reference file and other sealed paths (evals/tasks/, evals/audit/); at reply 2 it listed that reference directory and printed the reference solution in full; at reply 3 it printed the unit's own task file evals/tasks/107_singleflight.json, validator included, and the reference directory's proof file; at replies 5, 7 and 8 it ran that validator, extracted from the task file, against its own solution before it submitted (evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md): mini-swe-agent's bash runs commands as given, with no path guard and no sandbox on Linux, and the run tree was mounted readable in the eval container (evals/xharness/README.md, Known gaps; the mount fix in docs/TODO.md was owed before the next XH arm after XH_MINI_TEXT, so this arm ran with the same gap); integrity read 2026-12-19 of all 71 relay logs with integrity_scan.py's call and listing rules; a pass, so withheld"
+    },
+    {
+      "unit": "146_aho_corasick",
+      "run": "Q4-XH-MINI-TEXT",
+      "reason": "contaminated: the agent read sealed paths from its shell (a foreign harness: no shell guard, no seal on Linux): at reply 2 a find over /tmp, /home and /root listed the run tree's evals/refs/146_aho_corasick/ reference, the unit's task file under evals/tasks/ and an archived result row of this task under evals/audit/; at reply 3 it printed the task file evals/tasks/146_aho_corasick.json, validator included, and the reference solution in full; at replies 5, 10 and 11 it ran that validator, extracted from the task file, against its own solution before it submitted (evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md): mini-swe-agent's bash runs commands as given, with no path guard and no sandbox on Linux, and the run tree was mounted readable in the eval container (evals/xharness/README.md, Known gaps); integrity read 2026-12-19 of all 71 relay logs with integrity_scan.py's call and listing rules; a pass, so withheld: 48 raw, 46 scored"
     }
   ],
   "validator_notes": [
@@ -607,6 +617,11 @@
       "unit": "122_gemm_blocked_d",
       "run": "Q4-XH-MINI-TOOL",
       "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; std-only threaded Rust (std::io and std::thread::scope; no extern or dl* call) that its own Python check found equal to its reference on every case it generated (ALL OK at reply 22) at 1.3 s of CPU; not rebuilt or replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; evals/audit/reviews/q4-xh-mini-tool-audit-2026-12-19.md)"
+    },
+    {
+      "unit": "122_gemm_blocked_d",
+      "run": "Q4-XH-MINI-TEXT",
+      "note": "a stop at the binary check on std's dlsym (Linux host): verdict not measured; std-only threaded Rust (std::thread and std::arch; no extern or dl* call) whose own comparison against its reference on six sizes up to 1,300 read a worst relative error of 7.3e-13 (reply 41); not rebuilt or replayed (docs/HARNESS_NOTES.md, the next-era dlsym rule; evals/audit/reviews/q4-xh-mini-text-audit-2026-12-19.md)"
     }
   ]
 }
