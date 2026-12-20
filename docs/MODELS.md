@@ -581,7 +581,10 @@ so the board ranks DS1214-T2-H11 by its higher SCORE),
 and that T2 with the act nudge off, DS1214-T2NN-H11-CACHE-V145 (2026-12-19: 65/71, SCORE 93.2, 3 gained and 0 lost
 against DS1214-T2-H11-CACHE-V145, single seed, not separated from a redraw; all 6 fails on the 3,600 s wall; a
 portable harness switch, so it competes, and its higher SCORE makes it the pack's ranked row since 2026-12-19,
-still #3; the shipped DeepSeek setup stays T2 (with the nudge));
+still #3; the shipped DeepSeek setup stays T2 (with the nudge)),
+and that T2 with the per-turn cap at 32,768, DS1214-T2C32-H11-CACHE-V145 (2026-12-19: 58/71, SCORE 83.2, 2 gained
+and 6 lost against DS1214-T2-H11-CACHE-V145, single seed, 4 below the lowest of the pack's four T2 readings; all 13
+fails on the 3,600 s wall, 6 of them with no file written; a budget reading of the v1.4.5 T2, listed, never ranked);
 it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,
 Mia's pack of Blackfrost-Research's refusal-editing weight change of the 1214 checkpoint, is its own model
 with one ranked row: DS1214D-T2-H11-CACHE-V141 (2026-12-16), T2's switches on harness11, 65/71, SCORE 94.9,
