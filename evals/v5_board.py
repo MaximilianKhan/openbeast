@@ -131,6 +131,20 @@ that is not a reference, a seed replicate or a budget reading, once per
 platform, with ISO dates in order; render_defaults() writes the <!-- v5-defaults --> block of
 docs/RESULTS.md.
 
+A TIE GOES TO THE SHIPPED DEFAULT (Max's decision, 2026-12-20). When the
+ranked rows of two models have the same SCORE and the same passes, the row a
+platform currently ships as its default (the "run" of a board.json
+"defaults" entry) is listed first; before this rule such a tie fell to the
+model key. It decides exact ties only: it never lifts a default above a
+higher SCORE or more passes, never chooses a model's ranked row, and never
+ranks a replicate, a budget reading, a model-specific row or a
+foreign-harness row. Its first use: DS1214D-T2-H11-CACHE-V141
+(DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)), the
+Spark pair's default from 2026-12-20, and DS-T2 (DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw)), the default before it, tie at 65/71 and
+SCORE 94.9, and the model key had listed DS-T2 first
+(docs/reports/DECISIONS-2026-12-20.md).
+
 The board is generated between markers in README.md and docs/RESULTS.md
 (<!-- v5-board:start --> / <!-- v5-board:end -->); docs/RESULTS.md also holds
 every run of every model (<!-- v5-runs:start --> / <!-- v5-runs:end -->),
@@ -907,11 +921,14 @@ def display_name(run: dict, weights: dict) -> str:
     return (weights.get(run.get("weights_id")) or {}).get("display") or run["model"]
 
 
-def best_per_model(results: list[dict]) -> list[dict]:
+def best_per_model(results: list[dict], defaults: list[dict] | None = None) -> list[dict]:
     """Each (model, weights)'s best configuration (SCORE, then passes, then the
     earlier date), ranked; reference runs last and unranked. Two quantizations
     of one model are two entries: a 3.5 bpw build never replaces or merges with
-    the 2.9 bpw one."""
+    the 2.9 bpw one. Between models at the same SCORE and passes, a row that
+    `defaults` (board.json "defaults") names as a platform's shipped default is
+    listed first (module docstring, A TIE GOES TO THE SHIPPED DEFAULT)."""
+    shipped = {d.get("run") for d in (defaults or [])}
     best: dict = {}
     for r in results:
         if r.get("replicate_of") or r.get("budget_of") or r.get("model_specific") \
@@ -923,6 +940,7 @@ def best_per_model(results: list[dict]) -> list[dict]:
                 cur["score"], cur["passed"], _neg_date(cur)):
             best[key] = r
     rows = sorted(best.values(), key=lambda r: (r["reference"], -r["score"], -r["passed"],
+                                                r["id"] not in shipped,
                                                 r["model"], r.get("weights_id") or ""))
     return rows
 
@@ -1004,9 +1022,12 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         s["weights"] = {**weights[r["weights_id"]], "id": r["weights_id"],
                         "hub_url": hub_url(weights[r["weights_id"]])}
         s["display"] = display_name(r, weights)
+        d = next((d for d in board.get("defaults", []) if d.get("run") == r["id"]), None)
+        s["shipped_default"] = {"platform": d["platform"], "label": d["label"],
+                                "since": d["since"]} if d else None
         runs.append(s)
     used = {r["weights_id"] for r in runs}
-    best = best_per_model(runs)
+    best = best_per_model(runs, board.get("defaults", []))
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
             "one_model": one_model_readings(runs, best),
@@ -1070,6 +1091,9 @@ def _status(r: dict) -> str:
     if r.get("foreign_harness"):
         bits.append(f"foreign harness ({r['foreign_harness']}): a reference reading under another "
                     "scaffold, listed, never ranked")
+    if r.get("shipped_default"):
+        d = r["shipped_default"]
+        bits.append(f"the {d['label']} default since {d['since']} (board.json \"defaults\")")
     return "; ".join(bits)
 
 
