@@ -69,6 +69,12 @@ Env (resolved from openbeast.conf by scripts/lib/conf.sh):
                                device's registry `max_tokens_default`
                                overrides it. Unset / 0 = nothing injected
                                (see _apply_max_tokens_default)
+  OPENBEAST_GATE_DSML_HEAL     "on" (the default) / "off": repair DeepSeek
+                               DSML tool calls that leaked into reply text
+                               into structured tool_calls (GATE_DSML_HEAL;
+                               agents/dsml_heal.py). Skipped for requests
+                               that send x-openbeast-gate-defaults: off
+                               (every eval request)
   OPENBEAST_EDGE_ALLOW_ANON    "true" = while there is NO registry file, serve
                                every caller as the "anon" device (default
                                false = fail closed). Ignored for good once
@@ -103,6 +109,7 @@ from starlette.routing import Route
 
 from hydra_caller import HEADER as _HYDRA_CALLER_HEADER
 from hydra_caller import CallerToken
+import dsml_heal
 import gate_limits
 from mediapolicy import remote_media
 
@@ -247,6 +254,26 @@ def max_tokens_default(env=os.environ) -> int:
 
 
 MAX_TOKENS_DEFAULT = max_tokens_default()
+
+
+def dsml_heal_default(env=os.environ) -> bool:
+    """GATE_DSML_HEAL: whether the gate repairs DSML tool calls that leaked
+    into reply text (agents/dsml_heal.py). On unless set to off / 0 / false /
+    no. Why on: deep in a long conversation DeepSeek V4.1 sometimes writes a
+    variant of its tool-call markup the engine does not parse (2026-12-20,
+    `<｜DSML｜ calls>`), and the client then runs nothing and the turn ends.
+    Requests that opt out of gate defaults (GATE_DEFAULTS_HEADER: every eval
+    request) are never repaired, so measured rows see the engine as is."""
+    v = env.get("OPENBEAST_GATE_DSML_HEAL", "").split("#", 1)[0].strip().lower()
+    if v in ("off", "0", "false", "no"):
+        return False
+    if v and v not in ("on", "1", "true", "yes"):
+        print(f"[beast-gate] GATE_DSML_HEAL={v[:32]!r} is not on or off: on",
+              file=sys.stderr, flush=True)
+    return True
+
+
+DSML_HEAL = dsml_heal_default()
 # The two defaults above are what the gate STARTED with. .run/gate-limits.json
 # (agents/gate_limits.py, written by scripts/limits.sh) overrides either with
 # no restart; the file is stat-ed per request and re-read when it changed. A
@@ -680,6 +707,8 @@ _METRICS = {
     # Forwarded requests that got the gate's default max_tokens (a count;
     # nothing of the request is kept).
     "max_tokens_defaulted": {},  # (device, uid) -> count
+    # Tool calls repaired from leaked DSML text (GATE_DSML_HEAL).
+    "dsml_healed": {},        # (device, uid) -> count
 }
 
 
@@ -987,6 +1016,7 @@ def _sanitize_body(raw: bytes, device: dict,
                    path: str = "/v1/chat/completions",
                    thinking: str | None = None,
                    max_tokens: int = 0,
+                   info: dict | None = None,
                    ) -> tuple[bytes, str | None, bool, int, bool]:
     """Strip client-controlled tenancy knobs; inject server-side affinity.
 
@@ -1049,6 +1079,8 @@ def _sanitize_body(raw: bytes, device: dict,
         body["id_slot"] = slot
     if path == "/v1/chat/completions":
         _apply_thinking_default(body, thinking)
+        if info is not None:
+            info["tools"] = _offered_tools(body)
     defaulted = (path in _MAX_TOKENS_PATHS
                  and _apply_max_tokens_default(body, max_tokens))
     streaming = bool(body.get("stream"))
@@ -1062,6 +1094,20 @@ def _sanitize_body(raw: bytes, device: dict,
         body["stream_options"] = opts
     return (_encode_body(body), _audit_model(body.get("model")), streaming,
             _generations(body, path), defaulted)
+
+
+def _offered_tools(body: dict) -> frozenset:
+    """The function names a chat body offers the model; empty when it offers
+    none or forbids calls (tool_choice "none"). The DSML repair only ever
+    produces calls to these."""
+    if body.get("tool_choice") == "none" or not isinstance(body.get("tools"), list):
+        return frozenset()
+    names = set()
+    for t in body["tools"]:
+        fn = t.get("function") if isinstance(t, dict) else None
+        if isinstance(fn, dict) and isinstance(fn.get("name"), str):
+            names.add(fn["name"])
+    return frozenset(names)
 
 
 # What the audit row records as "model". The field is client-supplied and
@@ -1442,6 +1488,7 @@ async def gate(request: Request):
         opted_out = (request.headers.get(GATE_DEFAULTS_HEADER, "")
                      .strip().lower() == "off")
         thinking = None if opted_out else live_thinking_default()
+        info: dict = {}
         max_tokens = 0 if opted_out else device_max_tokens(
             device, live_max_tokens_default())
         if raw and path in JSON_PATHS:
@@ -1463,10 +1510,10 @@ async def gate(request: Request):
                         (body, model, streaming, gens,
                          defaulted) = await asyncio.to_thread(
                             _sanitize_body, raw, device, path, thinking,
-                            max_tokens)
+                            max_tokens, info)
                 else:
                     body, model, streaming, gens, defaulted = _sanitize_body(
-                        raw, device, path, thinking, max_tokens)
+                        raw, device, path, thinking, max_tokens, info)
             except BadBody as e:
                 # Authenticated, so it is audited (an identity to attribute);
                 # nothing was forwarded, so there is no usage to meter.
@@ -1606,6 +1653,23 @@ async def gate(request: Request):
             and not k.lower().startswith(_RESPONSE_STRIP_PREFIX)}
     hdrs["X-OpenBeast-Request-Id"] = request_id
     state = {"tail": b"", "whole": b"", "oversize": False, "audited": False}
+    # GATE_DSML_HEAL: a reply to a request that offered tools has leaked DSML
+    # tool calls repaired (agents/dsml_heal.py). Streamed: event by event.
+    # Non-streamed: the body is held whole (up to dsml_heal.MAX_WHOLE).
+    healer, heal = None, {"whole": None}
+    if (DSML_HEAL and not opted_out and resp.status_code == 200
+            and path == "/v1/chat/completions" and info.get("tools")):
+        if streaming:
+            healer = dsml_heal.StreamHealer(info["tools"])
+        else:
+            heal["whole"] = bytearray()
+        hdrs = {k: v for k, v in hdrs.items() if k.lower() != "content-length"}
+
+    def _healed(n: int) -> None:
+        if n:
+            _add("dsml_healed", (device_id, uid), n)
+            _log(f"dsml repaired {n} tool call(s) device={device_id} "
+                 f"request_id={request_id}")
 
     def _audit_reply(usage, outcome_override=None):
         if state["audited"]:
@@ -1649,9 +1713,30 @@ async def gate(request: Request):
                     state["whole"] += chunk
                 else:
                     state["oversize"] = True
-                yield chunk
+                if healer is not None:
+                    out = healer.feed(chunk)
+                    if out:
+                        yield out
+                elif heal["whole"] is not None:
+                    heal["whole"] += chunk
+                    if len(heal["whole"]) > dsml_heal.MAX_WHOLE:   # too big to hold: relay
+                        held, heal["whole"] = bytes(heal["whole"]), None
+                        yield held
+                else:
+                    yield chunk
             else:
                 completed = True
+                if healer is not None:
+                    out = healer.close()
+                    _healed(healer.healed)
+                    if out:
+                        yield out
+                elif heal["whole"] is not None:
+                    raw_body = bytes(heal["whole"])
+                    fixed = dsml_heal.heal_json(raw_body, info["tools"])
+                    if fixed:
+                        _healed(fixed[1])
+                    yield fixed[0] if fixed else raw_body
         except httpx.TimeoutException:
             # A read timeout AFTER headers lands HERE, not at client.send().
             # Without this the audit ledger would record the request as a
@@ -1794,7 +1879,9 @@ async def metrics(request: Request):
             ("latency_ms", "openbeast_edge_latency_ms_total",
              "Cumulative upstream latency per device."),
             ("max_tokens_defaulted", "openbeast_edge_max_tokens_defaulted_total",
-             "Requests forwarded with the gate's default max_tokens.")):
+             "Requests forwarded with the gate's default max_tokens."),
+            ("dsml_healed", "openbeast_edge_dsml_healed_total",
+             "Tool calls repaired from DSML text that leaked into a reply.")):
         lines += [f"# HELP {name} {helptext}", f"# TYPE {name} counter"]
         for (dev,), n in series(metric):
             lines.append(f'{name}{{device="{_esc(dev)}"}} {n}')

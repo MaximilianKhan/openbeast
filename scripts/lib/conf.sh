@@ -1074,6 +1074,9 @@ export OPENBEAST_PROBE_HOST
 #       WebUI thinking filter does the same for WebUI chats, and this host's
 #       own agents send it. Empty = nothing injected anywhere. Eval runs
 #       never follow it. spark-1: on (docs/SPARK_HYDRA.md).
+#   GATE_DSML_HEAL on|off                                 default on
+#       beast-gate turns DeepSeek DSML tool calls that leaked into reply text
+#       into tool_calls (agents/dsml_heal.py). Eval runs never follow it.
 #   GATE_DEFAULT_MAX_TOKENS N                             default empty (off)
 #       beast-gate's max_tokens for a chat/completions request that names no
 #       cap; 0 = off. AGENT_PROFILE=deepseek-best gives 8192 (resolved below
@@ -1262,6 +1265,24 @@ else
   _ob_underive GATE_DEFAULT_MAX_TOKENS
 fi
 unset _ob_gm _ob_gm_env
+# GATE_DSML_HEAL: beast-gate repairs DeepSeek DSML tool calls that leaked into
+# reply text (agents/dsml_heal.py). The gate's default is on; this exports
+# only an explicit on/off (env > openbeast.conf). Eval requests are never
+# repaired (X-OpenBeast-Gate-Defaults: off).
+_ob_dh_env=0
+if _ob_dh="$(_ob_override GATE_DSML_HEAL)"; then
+  _ob_dh_env=1
+else
+  _ob_dh="$(_ob_conf_value GATE_DSML_HEAL || true)"
+fi
+_ob_dh="$(printf '%s' "${_ob_dh%%[[:space:]#]*}" | tr 'A-Z' 'a-z')"
+case "$_ob_dh" in
+  on|off) _ob_derive GATE_DSML_HEAL "$_ob_dh" "$_ob_dh_env" ;;
+  "") _ob_underive GATE_DSML_HEAL ;;
+  *) _OB_CONF_PROBLEMS+=("GATE_DSML_HEAL='$_ob_dh' is not on or off — ignoring it (the gate's default, on)")
+     _ob_underive GATE_DSML_HEAL ;;
+esac
+unset _ob_dh _ob_dh_env
 # ── beast-hydra + beast-instinct (docs/BEAST_HYDRA_PLAN.md §6.7,
 #    docs/BEAST_INSTINCT_PLAN.md §5.2/§5.9) ─────────────────────────────────
 # Both are OPT-IN. With HYDRA and INSTINCT off (the default) this block
