@@ -4,8 +4,8 @@
     "local-tools": {
       "type": "local",
       "command": [
-        "python3",
-        "agents/mcp_server.py"
+        "bash",
+        "scripts/mcp-local.sh"
       ],
       "enabled": true
     }
