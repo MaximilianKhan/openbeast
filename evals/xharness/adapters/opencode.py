@@ -18,13 +18,23 @@ own config, auth and sessions are never read) with:
 OPENCODE_DISABLE_AUTOUPDATE / OPENCODE_DISABLE_MODELS_FETCH keep it from
 fetching models.dev or an update (the seal denies the network anyway; a
 denied fetch shows up in harness.stderr).
+
+ripgrep: OpenCode's grep and glob tools need `rg`. It looks on PATH, then in
+its own bin dir ($XDG_CACHE_HOME/opencode/bin/rg), and otherwise downloads
+ripgrep 15.1.0 from github.com (refused offline: 3 canary hits and failed
+grep calls in XH_OPENCODE_Q4, the eval image has no rg). When the harness
+root holds the pinned rg (pins.json "ripgrep": the very tarball OpenCode
+would fetch, checked against OpenCode's own sha256), the adapter copies it
+into that private bin dir, so the tool works as on a connected machine. It
+is NOT put on PATH: the agent's shell sees what the runner's shell sees.
 """
 from __future__ import annotations
 
 import json
 import os
+import shutil
 
-from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, sha256_file
+from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pins, sha256_file
 
 
 class OpenCodeAdapter(Adapter):
@@ -50,6 +60,8 @@ class OpenCodeAdapter(Adapter):
         b = self.binary(root)
         if os.path.isfile(b):
             d["sha256"] = sha256_file(b)
+        rg = self.ripgrep(root)
+        d["ripgrep"] = {"version": pins()["ripgrep"]["version"], "sha256": sha256_file(rg)} if rg else None
         return d
 
     def config(self, ctx: UnitCtx) -> dict:
@@ -68,7 +80,28 @@ class OpenCodeAdapter(Adapter):
                            "browser": "deny", "question": "deny"},
         }
 
+    def ripgrep(self, root: str) -> str | None:
+        """The pinned rg under the harness root, or None (absent or not the pin)."""
+        pin = pins().get("ripgrep") or {}
+        p = os.path.join(root, f"ripgrep-{pin.get('version')}", "rg")
+        if pin and os.path.isfile(p) and sha256_file(p) in set(pin.get("sha256", {}).values()):
+            return p
+        return None
+
+    def place_ripgrep(self, ctx: UnitCtx) -> str | None:
+        """Copy the pinned rg to OpenCode's own bin dir in the private XDG cache."""
+        rg = self.ripgrep(ctx.harness_root)
+        if not rg:
+            return None
+        d = os.path.join(ctx.state_dir, "xdg", "cache", "opencode", "bin")
+        os.makedirs(d, exist_ok=True)
+        dst = os.path.join(d, "rg")
+        shutil.copyfile(rg, dst)
+        os.chmod(dst, 0o755)
+        return dst
+
     def build(self, ctx: UnitCtx) -> LaunchSpec:
+        rg = self.place_ripgrep(ctx)
         cfg = os.path.join(ctx.state_dir, "opencode.json")
         with open(cfg, "w") as f:
             json.dump(self.config(ctx), f, indent=1)
@@ -81,7 +114,7 @@ class OpenCodeAdapter(Adapter):
         return LaunchSpec(argv=argv, env=env, cwd=ctx.workdir,
                           read_roots=[self.install_dir(ctx.harness_root)],
                           write_deny_roots=[self.install_dir(ctx.harness_root)],
-                          notes={"config": cfg})
+                          notes={"config": cfg, "ripgrep": rg})
 
     def end_state(self, ctx: UnitCtx, exit_code: int | None) -> dict:
         """The last NDJSON event types OpenCode printed (stdout), best effort."""

@@ -24,8 +24,10 @@ process, plus three additions:
     server is an IP connection, which the network rule already denies.
 
 The network rule is otherwise unchanged: outbound only to loopback, so the
-harness can reach the relay and nothing else. [] on Linux (no kernel seal
-there; the same residual gap as the runner's, evals/README.md). The
+harness can reach the relay and nothing else. seal_prefix() is [] on Linux;
+there the harness runs under linux_prefix() instead (linux_seal.py: a
+Landlock allow-list that leaves the run tree out entirely; the network stays
+the container's rule). The
 runner's own seal (agents/tools.py, an era file) has the DNS gap; the fix
 there is a next-era item (docs/TODO.md).
 """
@@ -118,3 +120,67 @@ def seal_prefix(read_roots=(), write_deny_roots=(), tag_file: str | None = None)
     if tag_file and os.path.isabs(tag_file):
         add.append(f'(deny file-read* (literal "{sb(tag_file)}"))')
     return [base[0], "-p", base[2] + "".join(add)]
+
+
+# --- Linux: a Landlock allow-list (linux_seal.py) ----------------------------------
+LINUX_SEAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "linux_seal.py")
+#: What every harness may read and execute on Linux: the system, the image's
+#: pinned toolchains (/opt) and /proc, /sys. NOT /home, /mnt, /root or the
+#: run tree: the tree holds the grader and the answer key.
+LINUX_RO = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/opt",
+            "/var", "/proc", "/sys")
+#: Where every harness may write: the task's /tmp (fixtures, the per-unit
+#: state dir and the eval-python shim all live there, as for the runner) and
+#: the devices.
+LINUX_RW = ("/tmp", "/var/tmp", "/dev")
+
+
+def linux_abi() -> int:
+    if not sys.platform.startswith("linux"):
+        return 0
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_xh_linux_seal", LINUX_SEAL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.abi()
+
+
+def linux_grants(read_roots=(), rw_roots=()) -> tuple[list[str], list[str]]:
+    """(ro, rw) realpaths for linux_seal.py. Refuses (SealError) any grant
+    that contains or sits inside a sealed root: the allow-list must never
+    reach the tree."""
+    sealed = sealed_roots()
+    ro, rw = [], []
+    for src, dst in ((list(LINUX_RO) + list(read_roots), ro), (list(LINUX_RW) + list(rw_roots), rw)):
+        for r in src:
+            rp = os.path.realpath(r)
+            for s in sealed:
+                if _inside(rp, s) or _inside(s, rp):
+                    raise SealError(f"Linux grant {rp} overlaps the sealed root {s}")
+            if _tools._EVAL_DENY_RE.search(rp + os.sep):
+                raise SealError(f"Linux grant {rp} matches a sealed pattern")
+            if rp not in dst:
+                dst.append(rp)
+    return ro, rw
+
+
+def linux_prefix(read_roots=(), rw_roots=(), python: str | None = None) -> list[str]:
+    """argv prefix that runs a command under the Linux seal, or [] where
+    Landlock is unavailable (the caller decides whether to refuse)."""
+    if linux_abi() < 1:
+        return []
+    ro, rw = linux_grants(read_roots, rw_roots)
+    argv = [python or sys.executable, "-I", LINUX_SEAL]
+    for p in ro:
+        argv += ["--ro", p]
+    for p in rw:
+        argv += ["--rw", p]
+    return argv + ["--"]
+
+
+def seal_kind() -> str | None:
+    """'sandbox-exec' on macOS, 'landlock abi N' on Linux, None when neither."""
+    if sys.platform == "darwin":
+        return "sandbox-exec" if _base_profile() else None
+    v = linux_abi()
+    return f"landlock abi {v}" if v >= 1 else None

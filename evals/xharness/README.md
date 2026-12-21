@@ -23,7 +23,8 @@ Nothing here is era code. It imports `run_eval`, `suite_manifest` and
 |---|---|
 | `relay.py` | Loopback OpenAI-compatible relay: forces the arm's `max_tokens` cap, `enable_thinking`, seed and model; counts replies as turns and refuses turn `max_iter+1` (HTTP 400); refuses past the wall; holds the real key; logs every turn (`relay.jsonl`, `stats.json`, `relay.log` in the runner's stdout protocol) |
 | `drive.py` | Per unit: cleanup, setup, relay, the harness under the seal with an allowlisted env and private HOME, wall kill, leftover sweep, validation, results JSON + `ledger.jsonl` |
-| `seal.py` | The runner's sandbox-exec profile (`tools._eval_read_deny_prefix`) around the whole harness, plus install-dir write denies. Network: loopback only |
+| `seal.py` | macOS: the runner's sandbox-exec profile (`tools._eval_read_deny_prefix`) around the whole harness, plus install-dir write denies; network loopback only. Linux: `linux_prefix()` |
+| `linux_seal.py` | The Linux seal: a Landlock allow-list around the harness that leaves the run tree out; oom_score_adj 1000; fails closed |
 | `canary.py` | Loopback proxy recorder: the harness's proxy vars point at it, so an outbound attempt is recorded (`xharness.canary_hits`) and refused |
 | `adapters/` | One launch spec per harness (`mini_tool`, `mini_text`, `opencode`, `omp`) |
 | `pins.json`, `mini-requirements.lock` | Pinned versions and binary hashes |
@@ -56,7 +57,15 @@ install -r <lock>'`. The Linux binaries are `opencode-linux-x64.tar.gz` of the
 v2.3.2 release (check the tarball against the release digest, then the binary
 against `pins.json`) and `omp-linux-x64` from the 19.7.1 build, whose sha256
 the signed manifest lists. Mount `<root>` read-only into the run's container:
-on Linux there is no seal to deny the harness writes to its own install.
+Landlock cannot deny a sub-path of a writable grant, so the read-only
+mount is what denies the harness writes to its own install. The pinned rg
+for OpenCode goes in `<root>/ripgrep-15.1.0/rg` (pins.json `ripgrep`).
+
+The container for an arm: `scripts/eval-host-container.sh xh --harness-root
+<root> --out <dir> [--network none] [--mount S:D[:ro]] -- python3 -u
+evals/xharness/drive.py ...` (the tree read-only, the root read-only, the out
+dir writable, nothing else of the host; memory and pids capped;
+`xh-args` prints the docker argv).
 
 ## Run offline (scripted engine)
 
@@ -104,20 +113,30 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   (8 per unit, refused). Rows made before that (none on macOS) had the gap.
   The runner's own seal (`agents/tools.py`, an era file) still has it: a
   next-era item in docs/TODO.md.
-- No seal on Linux: the same residual gap as the runner's (`evals/README.md`),
-  and wider: the runner's bash guard refuses a command that names a sealed
-  path, and a foreign harness has no such guard. In `XH_MINI_TOOL` one unit
-  read `evals/refs/` from the run tree mounted in the container, and in
-  `XH_MINI_TEXT` two units read `evals/tasks/` and `evals/refs/` and ran the
-  unit's validator (all withheld; docs/TODO.md has the mount fix).
-  `XH_OPENCODE_Q4` and `XH_OMP_Q4` ran with the same mount and read no
-  sealed path.
-- No memory cap on the Linux container: mini-swe-agent keeps a command's
-  whole output in memory, and one endless probe reached 122 GB before the
-  kernel's OOM killer ended the harness (`XH_MINI_TOOL`, 36_black_scholes_f);
-  OpenCode moves a command past its timeout to the background and leaves it
-  running, and two such test runs reached 65 and 120 GB (`XH_OPENCODE_Q4`).
-- No ripgrep in the eval image: OpenCode's grep tool fails and first asks
-  github.com for one (the canary records it; 3 hits in `XH_OPENCODE_Q4`).
+- **Linux seal (since 2026-12-21):** on Linux the harness runs under
+  `linux_seal.py`, a Landlock allow-list: the system, `/opt`, `/proc` and
+  `/sys` readable, `/tmp`, `/var/tmp`, `/dev` and the unit's state dir
+  writable, the harness install read-only, and the run tree not at all, so
+  `find /` lists no sealed name and `cat` reads none. Before it there was no
+  seal on Linux: in `XH_MINI_TOOL` one unit read `evals/refs/` from the run
+  tree mounted in the container, and in `XH_MINI_TEXT` two units read
+  `evals/tasks/` and `evals/refs/` and ran the unit's validator (all
+  withheld); `XH_OPENCODE_Q4` and `XH_OMP_Q4` read no sealed path. Residual:
+  Landlock does not cover stat(2), so a path already known can be probed for
+  existence; and the network is the container's rule, not the seal's
+  (`--network none` for omp, the eval network lock for the others).
+- **Memory (since 2026-12-21):** `scripts/eval-host-container.sh xh` caps the
+  container at 48 GiB, swap included, and 8192 pids; the seal makes the
+  harness tree the OOM killer's first choice. Before it there was no cap:
+  mini-swe-agent keeps a command's whole output in memory, and one endless
+  probe reached 122 GB before the kernel's OOM killer ended the harness
+  (`XH_MINI_TOOL`, 36_black_scholes_f); OpenCode moves a command past its
+  timeout to the background and leaves it running, and two such test runs
+  reached 65 and 120 GB (`XH_OPENCODE_Q4`).
+- **ripgrep (since 2026-12-21):** the eval image has none, and OpenCode's
+  grep tool needs it (it asked github.com for one: 3 canary hits in
+  `XH_OPENCODE_Q4`). The adapter now places the pinned rg (pins.json) in
+  OpenCode's own bin dir when the harness root holds it. Not on PATH, and
+  not for the other harnesses.
 - `integrity_scan.py` does not read relay logs yet (docs/TODO.md); in text
   mode the command is the reply's fenced block, not a tool call.

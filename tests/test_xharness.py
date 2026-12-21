@@ -310,3 +310,76 @@ def test_e2e_scripted(name, tmp_path):
     assert row["passed"], row["validation_output"]
     if name != "omp":     # omp's startup lookups are known (see adapters/omp.py)
         assert row["xharness"]["canary_hits"] == []
+
+
+# --- the Linux seal (Landlock) ------------------------------------------------------
+from xharness import linux_seal, seal  # noqa: E402
+
+
+def test_linux_grants_leave_the_tree_out_and_refuse_overlap(tmp_path, monkeypatch):
+    """The rig XH container fix: the grader needs the tree, the harness must not see it."""
+    tree = "/srv/ob-run-tree"                            # as on the rig: the tree outside /tmp
+    monkeypatch.setattr(seal, "sealed_roots", lambda: [tree + "/evals", tree + "/tests"])
+    ro, rw = seal.linux_grants([str(tmp_path / "hroot")], [str(tmp_path / "state")])
+    for p in ro + rw:
+        assert not p.startswith(tree), p
+        assert p not in ("/", "/home", "/mnt", "/root", "/srv", "/Users")
+    assert os.path.realpath("/tmp") in rw and os.path.realpath(str(tmp_path / "hroot")) in ro
+    for bad_ro, bad_rw in (([tree], []), ([], [tree + "/evals/tasks"]),
+                           (["/"], []), ([], ["/srv/other-clone/evals/refs"])):
+        with pytest.raises(seal.SealError):
+            seal.linux_grants(bad_ro, bad_rw)
+
+
+def test_linux_seal_argv_parsing():
+    assert linux_seal.parse(["--ro", "/a", "--rw", "/b", "--oom-score-adj", "900", "--", "x", "--ro"]) \
+        == (["/a"], ["/b"], 900, ["x", "--ro"])
+    with pytest.raises(SystemExit):
+        linux_seal.parse(["--ro", "/a", "x"])
+    assert linux_seal.handled_fs(1) & linux_seal.FS["refer"] == 0
+    assert linux_seal.handled_fs(5) & linux_seal.FS["ioctl"]
+
+
+@pytest.mark.skipif(linux_seal.abi() < 1, reason="needs Linux with Landlock (the rig's eval container)")
+def test_linux_seal_hides_the_tree_from_find(tmp_path):
+    """`find /` under the seal lists no path of the run tree, cat cannot read it, and the
+    harness's own /tmp works."""
+    pre = seal.linux_prefix([], [str(tmp_path)])
+    assert pre and pre[-1] == "--"
+    probe = ("import os, subprocess, sys\n"
+             f"repo = {REPO!r}\n"
+             "out = subprocess.run(['find', '/', '-path', '/proc', '-prune', '-o', '-path', '/sys',"
+             " '-prune', '-o', '-print'], capture_output=True, text=True).stdout.splitlines()\n"
+             "leak = [x for x in out if x.startswith(repo) or '/evals/refs' in x or '/evals/tasks' in x]\n"
+             "assert not leak, leak[:5]\n"
+             "for p in (os.path.join(repo, 'evals', 'README.md'), repo):\n"
+             "    try:\n"
+             "        open(p).read() if p.endswith('.md') else os.listdir(p)\n"
+             "        sys.exit('readable: ' + p)\n"
+             "    except PermissionError:\n"
+             "        pass\n"
+             f"open({str(tmp_path / 'ok')!r}, 'w').write('x')\n"
+             "print('SEALED', len(out))\n")
+    import subprocess
+    r = subprocess.run(pre + [sys.executable, "-I", "-c", probe], capture_output=True, text=True,
+                       timeout=600)
+    assert r.returncode == 0 and "SEALED" in r.stdout, r.stdout[-2000:] + r.stderr[-2000:]
+    assert (tmp_path / "ok").read_text() == "x"
+
+
+def test_opencode_gets_the_pinned_ripgrep_in_its_own_bin_dir(tmp_path, monkeypatch):
+    from xharness.adapters import opencode as oc
+    root = tmp_path / "root"
+    (root / "ripgrep-15.1.0").mkdir(parents=True)
+    (root / "ripgrep-15.1.0" / "rg").write_bytes(b"#!/bin/sh\necho rg\n")
+    for d in ("state", "unit", "out"):
+        os.makedirs(tmp_path / d, exist_ok=True)
+    ad = registry()["opencode"]
+    assert ad.ripgrep(str(root)) is None                 # not the pinned bytes: not used
+    pin = dict(oc.pins())
+    pin["ripgrep"] = dict(pin["ripgrep"], sha256={"linux-x64": oc.sha256_file(str(root / "ripgrep-15.1.0" / "rg"))})
+    monkeypatch.setattr(oc, "pins", lambda: pin)
+    spec = ad.build(_ctx(tmp_path))
+    placed = tmp_path / "state" / "xdg" / "cache" / "opencode" / "bin" / "rg"
+    assert spec.notes["ripgrep"] == str(placed) and os.access(placed, os.X_OK)
+    assert "PATH" not in spec.env                        # the agent's shell gets no rg
