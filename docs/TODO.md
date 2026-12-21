@@ -201,6 +201,25 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   XH_OMP_DS1214D_C32) run first; their launcher (`xh-spark-omp-run.sh`) then
   relaunches the chain with `ARMS=T2_loose` from the same tree, read against
   DS1214D-T2-H11-CACHE-V152.
+- [x] **omp on DERISKED, `XH_OMP_DS1214D`** (done 2026-12-21, 10:44:14 to
+  15:18:12 PST, tree `.claude/worktrees/xh-omp-ds1214d` @ e44a1e2b): board row
+  **DS1214D-XH-OMP-V152**, 59/71, SCORE 83.9, foreign harness, listed, never
+  ranked. Against DS1214D-T2-H11-CACHE-V152: 1 gained, 7 lost; every fail
+  ended on omp's length-stop give-up (14 units ended there: 2 passed, 7 lost
+  where the control passes, 5 fail in the control too). Audit:
+  `evals/audit/reviews/ds1214d-xh-omp-v152-*`; ledger: HARNESS_NOTES.md.
+- [ ] **`XH_OMP_DS1214D_C32`** (running since 15:18 PST, out
+  `~/openbeast-runs/xh-ds1214d-omp-c32-miav152`): board it against
+  DS1214D-XH-OMP-V152; the question is how many of the 7 give-up losses
+  (168_linearizability_kv_a, _d, _e, _f, 175, 176, 195) come back at 32K.
+- [ ] **omp counts length-stop retries per prompt, not per run** (found
+  2026-12-21 in `XH_OMP_DS1214D`): the counter in omp 19.7.1 is cleared only
+  in `checkCompaction()` at `agent_end`, so tool turns between capped replies
+  never clear it, against its own comment and its "3 consecutive" message
+  (evals/xharness/README.md, known gaps). No setting moves it and we do not
+  patch omp. Owed, with Max's OK (an outward action): an issue on
+  can1357/oh-my-pi with the four units' turn sequences; and check any newer
+  omp pin for the fix before the parked omp frontend pilot.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**

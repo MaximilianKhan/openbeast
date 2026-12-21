@@ -23,7 +23,7 @@
    "args": {"adapter": "omp", "suite": "v5", "cap": 8192, "thinking": "on",
             "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 1}},
   {"id": "XH_OMP_Q4_C32", "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF), llama.cpp, RTX 5090",
-   "read_against": "XH_OMP_Q4 (one variable: the per-turn cap 8,192 to 32,768; 23 of Q4-XH-OMP's 24 fails ended in omp's length-stop recovery, which gives up after 3 consecutive capped replies with no text or tool call, a hard-coded limit no setting changes); Q4-T2-H11; air-gapped reference row only",
+   "read_against": "XH_OMP_Q4 (one variable: the per-turn cap 8,192 to 32,768; 23 of Q4-XH-OMP's 24 fails ended in omp's length-stop recovery, which gives up at the 4th capped reply with no text or tool call in a prompt (in a row or not: tool turns between do not clear its count, evals/xharness/README.md), a hard-coded limit no setting changes); Q4-T2-H11; air-gapped reference row only",
    "args": {"adapter": "omp", "suite": "v5", "cap": 32768, "thinking": "on",
             "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 1}},
   {"id": "XH_OMP_DS1214D", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe v1.5.2, Spark pair",
@@ -31,7 +31,7 @@
    "args": {"adapter": "omp", "suite": "v5", "cap": 8192, "thinking": "on",
             "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}},
   {"id": "XH_OMP_DS1214D_C32", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe v1.5.2, Spark pair",
-   "read_against": "XH_OMP_DS1214D (one variable: the per-turn cap 8,192 to 32,768, the cap T2_loose and T2_c32 use; omp's length-stop recovery gives up after 3 consecutive capped replies with no text or tool call, a hard-coded limit no setting changes, and its own advice is a larger max output); T2_loose on v1.5.2 when it lands; reference row only",
+   "read_against": "XH_OMP_DS1214D (one variable: the per-turn cap 8,192 to 32,768, the cap T2_loose and T2_c32 use; omp's length-stop recovery gives up at the 4th capped reply with no text or tool call in a prompt (in a row or not: tool turns between do not clear its count, evals/xharness/README.md), a hard-coded limit no setting changes, and its own advice is a larger max output); T2_loose on v1.5.2 when it lands; reference row only",
    "args": {"adapter": "omp", "suite": "v5", "cap": 32768, "thinking": "on",
             "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}}
  ]
