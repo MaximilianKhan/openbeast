@@ -100,9 +100,9 @@ path on both Sparks). It serves through the adopted recipe `dsv41-1214d`:
 | Image | `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa` on both Sparks (v1.4.2's `...-61b951c4bf15` kept: the tested recipe rollback) |
 | Unit | `~/.config/systemd/user/beast-recipe-dsv41-1214d.service` (`WorkingDirectory` = the clone, `ExecStart ./start.sh $SERVE_EXTRA`, `PREPARE=0`, `Restart=on-failure`); `SERVE_EXTRA` (sampling 1.0 / 0.95 / 20) in `~/.config/openbeast/dsv41-1214d-serve.env` |
 | Registry | `~/.config/openbeast/recipes.d/dsv41-1214d.env`: `SERVED=DeepSeek-V4.1-Flash-1214-DERISKED`, `BACKEND=tensorfold`, `SLOTS=4`, `WAIT_S=3600` |
-| Serving | 4 streams, 524,288 tokens a conversation, pool 786,432, session (prefix) cache on (`SESSION_SLOTS=1`), thinking on, effort high, vision off; containers `dsv41-1214d-mul1-tf` on both Sparks |
+| Serving | 4 streams, 524,288 tokens a conversation, pool 786,432, session (prefix) cache on (`SESSION_SLOTS=1`), thinking on, effort high; containers `dsv41-1214d-mul1-tf` on both Sparks. **Vision on since 2026-12-20** (for [beast-noca](BEAST_NOCA.md)): the `dsv41-vision` sidecar on spark-2 (`VISION_ON_WORKER=1`), weights unloaded after 60 s idle (`VISION_IDLE_UNLOAD_S=60`), at most 8 images a request (`VISION_MAX_IMAGES=8`); rollback `VISION=0` in `local.sh` (backup `local.sh.bak-20261220-novision`) and a restart of the unit |
 | Agent setup | `AGENT_PROFILE=deepseek-best` in `~/openbeast/openbeast.conf`: the T2 setup ([E2b](#e2b-deepseek-best-configuration-v5-t2)), the same line as for 1017 |
-| Memory | about 3.5 GiB free per Spark is the accepted floor for the 1214 family (Max, 2026-12-16); memguard 2.5 GiB |
+| Memory | about 3.5 GiB free per Spark is the accepted floor for the 1214 family (Max, 2026-12-16); memguard 2.5 GiB. With vision on (2026-12-20): 9.0 / 8.5 GiB free on spark-1 / spark-2 after boot, spark-2 at 7.0 GiB with the sidecar idle (it keeps about 1 GiB of CUDA runtime), 4.96 GiB at worst under 8 screenshots of 1280x800 in one request |
 
 **Measured.** Its v5 rows were served on recipe v1.4.1 and v1.4.2: DS1214D-T2-H11-CACHE-V141 65/71
 (ranked), DS1214D-T2-H11-CACHE-V142 63/71 and its four-times-wall reading DS1214D-T2-H11-CACHE-V142-W8
