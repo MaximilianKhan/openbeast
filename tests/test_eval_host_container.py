@@ -163,3 +163,62 @@ def test_shellcheck_clean():
     r = subprocess.run(["shellcheck", "-x", "-P", "SCRIPTDIR", str(SCRIPT)],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+
+
+# --- the foreign-harness container (xh) --------------------------------------------
+def _xh(tmp_path, extra=(), env=None):
+    (tmp_path / "hroot").mkdir(exist_ok=True)
+    (tmp_path / "out").mkdir(exist_ok=True)
+    r = _run(["xh-args", "--harness-root", str(tmp_path / "hroot"), "--out", str(tmp_path / "out"),
+              *extra, "--", "python3", "-u", "evals/xharness/drive.py"], env, None)
+    return r, r.stdout.splitlines()
+
+
+def _mounts(argv):
+    return [argv[i + 1] for i, x in enumerate(argv) if x == "-v"]
+
+
+def test_xh_mounts_only_what_the_arm_needs_and_caps_memory(tmp_path):
+    """docs/reports/LEFT-OFF-2026-12-20.md section 4: the weekend's rig XH container mounted
+    the run tree read-write with no memory cap (host OOMs at 122 GB, 65 and 120 GB)."""
+    r, argv = _xh(tmp_path, ["--network", "none"])
+    assert r.returncode == 0, r.stderr
+    repo = str(ROOT.resolve())
+    hroot, out = str((tmp_path / "hroot").resolve()), str((tmp_path / "out").resolve())
+    m = _mounts(argv)
+    assert f"{repo}:{repo}:ro" in m                    # the grader reads it; nobody writes it
+    assert f"{hroot}:{hroot}:ro" in m                  # a harness never rewrites its own install
+    assert f"{out}:{out}" in m                         # the one writable host dir
+    others = [x for x in m if x not in (f"{repo}:{repo}:ro", f"{hroot}:{hroot}:ro", f"{out}:{out}")]
+    assert all(x.endswith(":ro") and ".git" in x for x in others), others   # a worktree's git dir only
+    joined = " ".join(argv)
+    for need in ("--network none", "--memory 48g", "--memory-swap 48g", "--pids-limit 8192",
+                 "--cap-drop ALL", "--security-opt no-new-privileges", "--init",
+                 "--label openbeast.eval-host=1"):
+        assert need in joined, need
+    for bad in ("--privileged", "unconfined", "--cap-add", "--pid host", "docker.sock",
+                "openbeast-basalt-build", "--memory-swap -1"):
+        assert bad not in joined, bad
+    assert argv[-3:] == ["/opt/openbeast-eval/venv/bin/python", "-u", "evals/xharness/drive.py"]
+
+
+def test_xh_memory_and_pids_follow_the_environment_and_are_checked(tmp_path):
+    r, argv = _xh(tmp_path, env={"OPENBEAST_XH_MEMORY": "64g", "OPENBEAST_XH_PIDS": "4096"})
+    j = " ".join(argv)
+    assert "--memory 64g" in j and "--memory-swap 64g" in j and "--pids-limit 4096" in j
+    assert "--network host" in j                        # the default
+    r, _ = _xh(tmp_path, env={"OPENBEAST_XH_MEMORY": "unlimited"})
+    assert r.returncode != 0 and "OPENBEAST_XH_MEMORY" in r.stderr
+
+
+def test_xh_refuses_dirs_inside_the_checkout_and_odd_mounts(tmp_path):
+    (tmp_path / "hroot").mkdir()
+    r = _run(["xh-args", "--harness-root", str(tmp_path / "hroot"), "--out", str(ROOT / "evals"),
+              "--", "true"])
+    assert r.returncode != 0 and "outside the checkout" in r.stderr
+    r = _run(["xh-args", "--harness-root", str(ROOT / "evals"), "--out", str(tmp_path), "--", "true"])
+    assert r.returncode != 0 and "outside the checkout" in r.stderr
+    r, _ = _xh(tmp_path, ["--mount", "relative:/x"])
+    assert r.returncode != 0 and "--mount" in r.stderr
+    r, argv = _xh(tmp_path, ["--mount", "/srv/sock:/srv/sock"])
+    assert r.returncode == 0 and "/srv/sock:/srv/sock" in _mounts(argv)

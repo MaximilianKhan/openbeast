@@ -399,7 +399,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   omp's 8 startup calls per unit (refused); no host OOM kill. Integrity
   read: `evals/audit/reviews/q4-xh-omp-audit-2026-12-19.md`. The four
   Qwen4 XH rows side by side: docs/HARNESS_NOTES.md.
-- [ ] **XH: OpenCode's grep tool has no ripgrep in the eval image.** It
+- [x] **XH: OpenCode's grep tool has no ripgrep in the eval image.** It
   fails with "ripgrep execution failed" and first tries to fetch ripgrep
   from github.com (3 canary hits in `XH_OPENCODE_Q4`). The agent fell back
   to grep in its shell, so the row measures OpenCode without a working
@@ -407,7 +407,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the same gap if its image has no `rg`: check its canary hits and record
   it in that row. Before a repeat, put a pinned `rg` on the harness root's
   PATH (outside the image, so its tag does not move).
-- [ ] **XH on Linux: the run tree is readable from the container.** The
+  **Done 2026-12-21 (PR fix/xh-rig-container):** pins.json `ripgrep` 15.1.0, the very tarball OpenCode itself downloads (checked against the sha256 built into OpenCode 2.3.2), installed as `<root>/ripgrep-15.1.0/rg`; the `opencode` adapter copies it into OpenCode's own bin dir (`$XDG_CACHE_HOME/opencode/bin/rg`), not onto PATH, so the agent's shell sees what the runner's shell sees. The image tag stays 14215339aabb. omp gets none (its tool set has no grep tool and it never asked for rg).
+- [x] **XH on Linux: the run tree is readable from the container.** The
   XH launcher mounts the tree at its own path, and mini-swe-agent's bash
   has no path guard, so `cat <tree>/evals/refs/...` worked
   (158_karatsuba_bytes_a in XH_MINI_TOOL; 107_singleflight and
@@ -426,7 +427,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   tree mount: read that arm for sealed paths before its row too. Done for
   `XH_OMP_Q4` (no sealed read). All four Qwen4 XH arms have run; the fix
   is still owed before `XH_OPENCODE_DS1214` or any XH repeat.
-- [ ] **XH: an agent's runaway output took the rig to a global OOM.** In
+  **Done 2026-12-21 (PR fix/xh-rig-container), not by mounts:** inside the container the grader (drive.py: run_eval setup and validation) needs the tree, so no mount layout can hide it from the harness alone. The harness now runs under a Linux seal, `evals/xharness/linux_seal.py`: a Landlock allow-list (the system, /opt, /proc, /sys read and execute; /tmp, /var/tmp, /dev and the unit's state dir writable; the harness install read-only) that leaves the tree out, so `find /` lists none of it and `cat` cannot read it (`tests/test_xharness.py::test_linux_seal_hides_the_tree_from_find`, run in the image on the rig). drive.py refuses an unsealed Linux run. The container itself is `scripts/eval-host-container.sh xh`: the tree read-only, the harness root read-only, the out dir, nothing else.
+- [x] **XH: an agent's runaway output took the rig to a global OOM.** In
   XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
   printed without end; mini-swe-agent keeps a command's output in memory
   and its python reached 122 GB before the kernel killed it (2026-12-19
@@ -436,6 +438,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   way (17:31 and 17:38 PST; the unit passed). Give the XH containers `--memory`
   (and `--memory-swap` equal) well under the host's free RAM, and check
   whether mini's command timeout applies to it.
+  **Done 2026-12-21 (PR fix/xh-rig-container):** `eval-host-container.sh xh` runs with `--memory 48g --memory-swap 48g --pids-limit 8192` (OPENBEAST_XH_MEMORY / OPENBEAST_XH_PIDS; sizing in the script), and the Linux seal sets the harness tree's oom_score_adj to 1000, so a runaway is killed inside the container and never the driver or llama-server. The kernel log shows the two OpenCode kills were global OOMs (constraint none), which a cgroup cap turns into a container-local one. mini's command timeout question stays open.
 - [ ] **integrity_scan.py: read the relay logs.** The XH row was read by
   applying `call_kinds` / `result_kinds` to `relay.jsonl` by hand; add a
   reader for `<run>/units/<unit>/relay.jsonl` so `--xh-run DIR` scans an XH

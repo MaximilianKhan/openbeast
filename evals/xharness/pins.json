@@ -19,5 +19,12 @@
   "commit": "e79d8af59aee0a1b441c2d7f725d0681f1780918",
   "sha256": {"darwin-arm64": "76f34ddc48efe4e11a209a64fab5ee81e74e7307fe3391da0694637fa9d7d507",
              "linux-x64": "1089af270361ddbd299e1a0720dc5c428cf237529cc991af968eb3c83f930f1d"}
+ },
+ "ripgrep": {
+  "version": "15.1.0",
+  "for": "opencode (its grep/glob tools); no other harness gets it",
+  "source": "the GitHub release asset ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz of BurntSushi/ripgrep, the exact tarball OpenCode 2.3.2 downloads itself and checks against its own built-in sha256 (tarball_sha256 below, read from the opencode binary); the rg inside is installed as <root>/ripgrep-15.1.0/rg",
+  "tarball_sha256": {"linux-x64": "1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599"},
+  "sha256": {"linux-x64": "ebeaf56f8a25e102e9419933423738b3a2a613a444fd749d695e15eba53f71f2"}
  }
 }

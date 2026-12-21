@@ -8,7 +8,9 @@ Per unit, the lifecycle of evals/reference_attempt.py (how the Claude Opus
   relay                        evals/xharness/relay.py on 127.0.0.1: the arm's
                                cap, thinking switch and turn budget; the key
   harness                      the adapter's argv under the integrity seal
-                               (seal.py: the runner's sandbox-exec profile),
+                               (seal.py: the runner's sandbox-exec profile on
+                               macOS, linux_seal.py's Landlock allow-list on
+                               Linux; an unsealed run is refused on both),
                                OPENBEAST_EVAL=1, the eval python first on
                                PATH, a private HOME, the agent tag; killed at
                                the unit's wall x wall_scale x contention_scale,
@@ -79,6 +81,9 @@ ENV_KEEP = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "SHEL
             "GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS", "CARGO_HOME", "RUSTUP_HOME",
             "ZIG_GLOBAL_CACHE_DIR", "OPENBEAST_EVAL_PY", "OPENBEAST_EVAL_PREFIX",
             "CC", "CXX", "SDKROOT", "DEVELOPER_DIR")
+#: Build caches harness_env may point at a real dir: writable under the Linux seal.
+LINUX_CACHE_VARS = ("GOCACHE", "GOPATH", "GOMODCACHE", "CARGO_HOME", "RUSTUP_HOME",
+                    "ZIG_GLOBAL_CACHE_DIR")
 _EVAL_PATH = re.compile(r"(?<![\w/])(/private)?/tmp/eval")
 
 
@@ -246,10 +251,18 @@ class Drive:
             canary.start()
             extra_env.update(canary.env())
         env = harness_env(state_dir, extra_env, watch.tag, watch.tag_file)
-        reads = [p for p in spec.read_roots + [state_dir] if _needs_allow_back(p)]
-        prefix = [] if a.no_seal else seal.seal_prefix(reads, spec.write_deny_roots, watch.tag_file)
-        if not prefix and not a.no_seal and sys.platform == "darwin":
-            raise SystemExit("the integrity seal is unavailable (sandbox-exec); refusing an unsealed run")
+        if sys.platform.startswith("linux"):
+            # Landlock allow-list: the harness's install (read), its state
+            # dir and any build cache the env points at (write); never the tree.
+            reads = list(spec.read_roots)
+            rw = [state_dir] + [env[k] for k in LINUX_CACHE_VARS if env.get(k)]
+            prefix = [] if a.no_seal else seal.linux_prefix(reads, rw)
+        else:
+            reads = [p for p in spec.read_roots + [state_dir] if _needs_allow_back(p)]
+            prefix = [] if a.no_seal else seal.seal_prefix(reads, spec.write_deny_roots, watch.tag_file)
+        if not prefix and not a.no_seal and sys.platform in ("darwin", "linux"):
+            raise SystemExit("the integrity seal is unavailable (sandbox-exec on macOS, Landlock on "
+                             "Linux); refusing an unsealed run")
         cmd = prefix + spec.argv
         with open(os.path.join(unit_dir, "launch.json"), "w") as f:
             json.dump({"argv": spec.argv, "cwd": spec.cwd, "sealed": bool(prefix),
@@ -386,9 +399,10 @@ def header(a, adapter, units) -> dict:
                         "arm": a.arm, "reference_row": True, "never_ranked": True,
                         "agent_switches": {"thinking": None if a.thinking == "unset" else a.thinking,
                                            "turn_cap": a.cap, "seed": a.seed},
-                        # True only where a kernel seal wraps the harness (macOS
-                        # sandbox-exec); on Linux seal_prefix() is [] (README, Known gaps)
-                        "sealed": (not a.no_seal) and bool(seal.seal_prefix()),
+                        # True only where a kernel seal wraps the harness: macOS
+                        # sandbox-exec, Linux Landlock (linux_seal.py); seal_kind says which
+                        "sealed": (not a.no_seal) and bool(seal.seal_kind()),
+                        "seal_kind": None if a.no_seal else seal.seal_kind(),
                         "relocated": bool(a.relocate_root)},
             "tasks": [], "summary": {"total": len(units), "passed": 0, "failed": 0}}
 
