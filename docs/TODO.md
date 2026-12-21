@@ -525,6 +525,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   not the files a search opens. Excluded (a fail). A fix is in
   `agents/tools.py` or the container's mounts (era files or the image): not
   changed here.
+- [ ] **Next era, DNS through the runner's macOS seal.** The seal from
+  `agents/tools.py` `_eval_read_deny_prefix` denies outbound IP connections
+  but loopback, yet a measured agent's shell on the Mac can still RESOLVE
+  any name: getaddrinfo goes to the system resolver over the unix socket
+  `/var/run/mDNSResponder`, which the rule does not cover (measured
+  2026-12-21, Darwin 25: `example.com` resolves under the runner's seal). No
+  data reaches an outside server except the names themselves (a DNS
+  side channel), and no answer comes back but addresses. The xharness seal
+  closed it on 2026-12-21 (`evals/xharness/seal.py` `DNS_DENY`: the socket
+  plus the resolver's mach services; denying only the
+  `com.apple.mDNSResponder` mach service changes nothing). Add the same rules
+  to `_eval_read_deny_prefix` at the next era roll (an era file: not changed
+  here); `tests/test_xharness.py::test_seal_denies_dns_keeps_loopback` is the
+  test to copy.
 
 ## beast-den: what is owed (opened 2026-12-15)
 

@@ -96,7 +96,14 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   lever is the per-turn cap (the adapter's `models.yml` `maxTokens` follows
   `--cap`), hence the `_C32` arm beside `XH_OMP_DS1214D`.
 - The canary cannot see a client that ignores proxy variables (the seal still
-  blocks it) or DNS lookups (macOS resolves outside the seal).
+  blocks it) or DNS lookups. Since 2026-12-21 the seal denies name
+  resolution itself (`seal.py` `DNS_DENY`: the `/var/run/mDNSResponder`
+  socket and the resolver's mach services), so a sealed harness resolves no
+  name but `localhost`; it reaches the relay and canary by literal
+  127.0.0.1, and omp's startup lookups still go to the canary as CONNECTs
+  (8 per unit, refused). Rows made before that (none on macOS) had the gap.
+  The runner's own seal (`agents/tools.py`, an era file) still has it: a
+  next-era item in docs/TODO.md.
 - No seal on Linux: the same residual gap as the runner's (`evals/README.md`),
   and wider: the runner's bash guard refuses a command that names a sealed
   path, and a foreign harness has no such guard. In `XH_MINI_TOOL` one unit
