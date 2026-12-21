@@ -8,7 +8,8 @@ offline against `tests/fakes/scripted_engine.py`. First real-hardware row:
 `foreign_harness`, `evals/v5_board.py --add ... --foreign-harness TEXT`), then
 `Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day), `Q4-XH-OPENCODE`
 (`XH_OPENCODE_Q4`, 2026-12-20 UTC) and `Q4-XH-OMP` (`XH_OMP_Q4`, the same
-day, air-gapped).
+day, air-gapped); on the Spark pair, from the Mac under the seal,
+`DS1214D-XH-OMP-V152` (`XH_OMP_DS1214D`, 2026-12-21).
 
 **Rows are listed, never ranked.** Every results header carries
 `harness.reference_row: true` and `never_ranked: true`, `--model-name` must
@@ -94,16 +95,29 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   air-gapped reference row. In `XH_OMP_Q4` (container `--network none`, one
   unix socket to the model) it made exactly those 8 in every unit, 568 in
   all, each before its first model request.
-- **omp gives up after 3 empty capped replies in a row.** A reply that runs
-  to the cap with no text or tool call (all thinking) is discarded unseen, a
-  "reason only about the next step" note is added and the request retried;
-  the fourth in a row ends the run ("Length-stop recovery gave up").
+- **omp gives up at the 4th empty capped reply of a prompt, in a row or
+  not.** A reply that runs to the cap with no text or tool call (all
+  thinking) is discarded unseen, a "reason only about the next step" note
+  is added and the request retried; the fourth ends the run ("Length-stop
+  recovery gave up after 3 consecutive `length` responses").
   `INCOMPLETE_RECOVERY_MAX_RETRIES = 3` is a constant in omp 19.7.1
   (`packages/coding-agent/src/session/session-maintenance.ts`); no setting,
   flag or env var changes it, and `compaction.enabled: false` removes the
-  retries altogether. 23 of 24 fails in `XH_OMP_Q4` stopped there. The one
-  lever is the per-turn cap (the adapter's `models.yml` `maxTokens` follows
-  `--cap`), hence the `_C32` arm beside `XH_OMP_DS1214D`.
+  retries altogether. Despite the message, the count is not of replies in a
+  row: it is cleared in `checkCompaction()` only when that sees a delivered
+  reply, and `checkCompaction()` runs at `agent_end` on the loop's last
+  message (`agent-session.ts`), so the tool-call turns between two capped
+  replies never clear it; only a capped reply that still carries a tool
+  call (it ends the loop on a delivered message) does. An omp bug (its own
+  comment says a delivered turn clears the counter); measured in
+  `XH_OMP_DS1214D`: 14 of 14 units with four empty capped replies ended,
+  4 of them with delivered turns in between (one, 195_riscv_insn_budget,
+  never had more than two in a row), and none with three or fewer.
+  23 of 24 fails in `XH_OMP_Q4` and 12 of 12 in `XH_OMP_DS1214D` stopped
+  there. The one lever is the per-turn cap (the adapter's `models.yml`
+  `maxTokens` follows `--cap`), hence the `_C32` arm beside
+  `XH_OMP_DS1214D`; no patch to omp (an upstream report is owed,
+  docs/TODO.md).
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups. Since 2026-12-21 the seal denies name
   resolution itself (`seal.py` `DNS_DENY`: the `/var/run/mDNSResponder`

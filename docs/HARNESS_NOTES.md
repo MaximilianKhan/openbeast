@@ -1364,6 +1364,26 @@ variables at once against the runner, so none reads the worth of a single
 assist. Unit lists: each row's note in board.json; integrity reads in
 `evals/audit/reviews/q4-xh-*-audit-2026-12-19.md`.
 
+### Foreign-harness reference row on the Spark pair: omp on DeepSeek-V4.1-Flash-1214-DERISKED (2026-12-21)
+
+Entered 2026-12-21 from the board. Max un-parked omp that morning as an
+ablation arm only (never a default). The arm runs omp 19.7.1 (the pinned
+darwin-arm64 binary) on the Mac harness host under the xharness seal
+(sandbox-exec read denies, loopback only, name resolution denied since #536)
+against the pair's default, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+2.9 bpw, abliterated), on Mia's two-Spark 1214 recipe v1.5.2 (f8a3630, image
+`...-d8a2bd6625aa`, session cache on), at T2's budget through the relay
+(thinking on, 8,192-token cap, turns 40/60/100, wall ×2, `--jobs 4`,
+unseeded). Tree `e44a1e2b`, harness11 (era f6f53e9a), run straight after
+DS1214D-T2NN-H11-CACHE-V152 on the same serve. The only other omp row is
+Q4-XH-OMP (47/71), Qwen4-35B-A3B abliterated on the RTX 5090, run
+2026-12-19/20 by the weekend queue.
+
+| Arm | Base | What it measures | Reading |
+|---|---|---|---|
+| `XH_OMP_DS1214D` (`evals/xharness/arms.json`) | DS1214D-T2-H11-CACHE-V152 65/71 (our runner, same pack, recipe, serve and budget); also Q4-XH-OMP 47/71 (another model, the same harness) | omp's own prompt, tools (bash, read, write, edit) and loop, including its length-stop recovery, against the runner's whole stack (turn notices, act nudge, capped-reply recovery, plan re-show, edit diagnostics). About ten variables at once: a reference reading, never the effect of one assist. | **59/71 raw, 59 scored, SCORE 83.9 (SOLVE 78.5, LANG 100.0)**, efficiency 39 (31–44) (DS1214D-XH-OMP-V152; listed, never ranked). 1 gained (183_heston_little_trap) and 7 lost (168_linearizability_kv_a, _d, _e, _f, 175_crdt_orset_rga, 176_intermittent_500s_a, 195_riscv_insn_budget), sign test p 0.035; under the flip rule against V152 and V141, 0 gained and 4 lost (168_linearizability_kv_f, 175, 176, 195), p 0.062, not separated from noise. **All 12 fails ended on omp's length-stop give-up**, none at a wall or turn limit, none with a changed graded file (11 never wrote it), 9 of them after at most one tool call. **Of the 14 units that ended on the give-up: 2 passed anyway (163_bigint_divmod_a, _e), 7 failed where the control passes (168_linearizability_kv_a, _d, _e, _f, 175, 176, 195: the give-up cost them; in the control six of those seven needed 6 to 13 empty capped replies on the way to their pass), 5 failed where the control fails too (168_linearizability_kv_b, _c, 173, 190, 192).** So the whole −6 is the give-up: a harness-configuration loss, the question `XH_OMP_DS1214D_C32` (cap 32,768, the one lever) asks. **omp counts per prompt, not per run of capped replies:** its counter is cleared only when an agent loop ends on a delivered reply, so tool turns between capped replies do not clear it; 4 of the 14 gave up on non-consecutive replies (163_bigint_divmod_a, _e, 173, 195; 195 a control pass with at most two in a row). An omp bug; no setting moves it; README and arms.json corrected, upstream report owed (TODO). 86 of 771 replies at the cap (78 empty, 8 with a call); 11.0 agent-hours against 20.0; 35.2 completion tokens per agent-second against 31.2. Integrity: 663 calls read, 0 flagged, 0 withheld, no sealed read, no network command; 568 canary hits, omp's 8 startup calls per unit, refused; Sparks' MemAvailable ≥ 5.68 GiB (floor 3.5). Detail: `evals/audit/reviews/ds1214d-xh-omp-v152-*`. |
+| `XH_OMP_DS1214D_C32` | `XH_OMP_DS1214D` | One variable: the per-turn cap 8,192 to 32,768 (the adapter's `models.yml` `maxTokens` follows it). | Running since 2026-12-21 15:18 PST. **Expected:** most of the seven give-up losses come back if a 32K reply lets the model reach a tool call inside omp's three retries (the control's capped replies before a pass were 6 to 13 at 8K, so 2 to 4 at 32K); against that, T2_c32 on the stock pack lost 4 through the wall, as each 32K capped reply costs about 4 times the time. |
+
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
 Max (2026-12-16): "please keep building out our ablation report on
