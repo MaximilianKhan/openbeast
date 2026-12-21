@@ -13,6 +13,15 @@ from them was refused with HTTP 400. The same schema with each `$ref`
 replaced by the definition it names means exactly the same thing, so the
 gate rewrites it before the request reaches the engine.
 
+Second fix, same pass: TensorFold matches a string `pattern` against the
+WHOLE value, while JSON Schema searches anywhere in it. NOCA's `"\\S"` ("has a
+non-space character") therefore allowed exactly one character: forced tool
+calls came back as `"description": "G"`, `"conclusion": "S"` (2026-12-20).
+Wrapping it as `[\\s\\S]*(?:P)[\\s\\S]*` stopped multi-line values, so
+a pattern not anchored at both ends (`^...$`) is dropped instead. That only
+loosens the grammar; the client still validates what it gets. Anchored
+patterns are kept: the engine reads those correctly.
+
 Only local refs (`#/$defs/<name>`, `#/definitions/<name>`) are inlined. The
 schema is left exactly as sent when a ref is recursive, points anywhere
 else, names a missing definition, or the inlined schema would pass
@@ -51,6 +60,34 @@ def _resolve(node, defs, stack):
     return {k: _resolve(v, defs, stack) for k, v in node.items() if k not in ("$defs", "definitions")}
 
 
+def _anchored(p: str) -> bool:
+    """^...$ with the $ not escaped."""
+    if not (p.startswith("^") and p.endswith("$")):
+        return False
+    i, n = len(p) - 2, 0
+    while i >= 0 and p[i] == "\\":
+        n += 1
+        i -= 1
+    return n % 2 == 0
+
+
+def drop_unanchored(node) -> int:
+    """Remove string `pattern`s not anchored at both ends, in place; the count."""
+    n = 0
+    if isinstance(node, list):
+        for x in node:
+            n += drop_unanchored(x)
+    elif isinstance(node, dict):
+        p = node.get("pattern")
+        if isinstance(p, str) and not _anchored(p):
+            del node["pattern"]
+            n += 1
+        for k, v in list(node.items()):
+            if k not in ("enum", "const", "default", "examples"):
+                n += drop_unanchored(v)
+    return n
+
+
 def inline(schema):
     """(schema without local refs, True) or (the schema as sent, False)."""
     if not isinstance(schema, dict):
@@ -75,12 +112,15 @@ def inline(schema):
 
 
 def inline_tools(body: dict) -> int:
-    """Rewrite body["tools"][*].function.parameters in place; the number rewritten."""
+    """Rewrite body["tools"][*].function.parameters in place (refs inlined,
+    unanchored patterns dropped); the number of tool schemas changed."""
     n = 0
     for t in body.get("tools") or []:
         fn = t.get("function") if isinstance(t, dict) else None
         if isinstance(fn, dict) and isinstance(fn.get("parameters"), dict):
             new, changed = inline(fn["parameters"])
+            if drop_unanchored(new):
+                changed = True
             if changed:
                 fn["parameters"] = new
                 n += 1

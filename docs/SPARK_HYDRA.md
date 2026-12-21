@@ -2955,7 +2955,16 @@ replaces each local ref with the definition it names before forwarding. The
 schema means the same. The same request then returned a valid `propose_plan`
 call from DeepSeek-V4.1-Flash-1214-DERISKED. Recursive, dangling or non-local
 refs and very large results are forwarded as sent; eval requests are never
-touched. Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
+touched.
+
+The same step drops any string `pattern` that is not anchored at both ends
+(`^…$`). TensorFold matches a pattern against the whole value where JSON
+Schema searches inside it, so NOCA's `"\\S"` ("has a non-space character")
+allowed exactly one character and every free-text field of a forced call
+came back one letter long (`"conclusion": "S"`, 2026-12-20). A wrapped
+`[\\s\\S]*(?:P)[\\s\\S]*` fixed the length but stopped newlines, so the
+pattern is removed instead: the grammar gets looser and the client still
+validates the result. Anchored patterns stay (the engine reads them right). Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
 `systemctl --user restart openbeast`. Counted per device as
 `openbeast_edge_schemas_inlined_total`.
 

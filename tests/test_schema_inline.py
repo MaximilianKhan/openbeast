@@ -68,6 +68,21 @@ def test_oversized_stays_as_sent(monkeypatch):
     assert not changed and out == NOCA_PLAN
 
 
+def test_unanchored_patterns_are_dropped_anchored_kept():
+    sch = {"type": "object", "properties": {
+        "desc": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
+        "half": {"type": "string", "pattern": "^abc"},
+        "esc": {"type": "string", "pattern": "^a\\$"},
+        "lit": {"enum": [{"pattern": "\\S"}]}}}
+    assert si.drop_unanchored(sch) == 3
+    p = sch["properties"]
+    assert "pattern" not in p["desc"] and p["desc"]["minLength"] == 1
+    assert p["id"]["pattern"] == "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    assert "pattern" not in p["half"] and "pattern" not in p["esc"]          # "\\$" is a literal $
+    assert p["lit"]["enum"] == [{"pattern": "\\S"}]                          # values are not schemas
+
+
 def test_inline_tools_counts_and_skips_plain():
     body = {"tools": [{"type": "function", "function": {"name": "propose_plan", "parameters": copy.deepcopy(NOCA_PLAN)}},
                       {"type": "function", "function": {"name": "clarify", "parameters": {"type": "object"}}}]}
@@ -142,6 +157,8 @@ def test_the_gate_inlines_by_default(gate):
     edge, seen = gate()
     assert _post(edge).status_code == 200
     assert "$ref" not in json.dumps(seen["body"]["tools"])
+    step = seen["body"]["tools"][0]["function"]["parameters"]["properties"]["steps"]["items"]["properties"]
+    assert "pattern" not in step["id"]          # "^[A-Za-z0-9]" has no closing $: dropped
     assert sum(edge._METRICS["schemas_inlined"].values()) == 1
 
 
