@@ -175,6 +175,7 @@ changes. Upgrade on purpose:
 | HTTP 413 from the gate on long tasks | Screenshots are sent inline, and long histories can pass the gate's body cap (8 MiB). NOCA compacts its context at 70% by default. Raise the cap for the device if it recurs |
 | A task fails at once with `model_http_400` | Run `noca.sh exec -- task events openbeast --task-id <id>`. A forced tool call with a `$ref` schema is refused by TensorFold; beast-gate inlines those (`GATE_SCHEMA_INLINE`, SPARK_HYDRA.md E7c). Check that it is not turned off on the rig |
 | `run` exits with code 3 | The agent is waiting for you: `noca.sh feedback`, then `noca.sh respond` |
+| `run` exits with code 4 | The task paused itself and no question is open (a step or time limit, or a cooperative pause): `noca.sh resume --task-id ID` to continue, or `noca.sh stop --task-id ID`. Before 2026-12-21 this case was reported as "waiting for you" |
 
 ## 10. Remove
 

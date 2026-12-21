@@ -17,7 +17,7 @@
 #   scripts/noca.sh up [--run]               Docker engine, gateway, router, target VM, sandbox "openbeast", link, probe
 #   scripts/noca.sh run "<task>" [--task-id ID] [--no-wait]
 #   scripts/noca.sh status [--task-id ID]    gateway, router, VM, sandbox (and one task)
-#   scripts/noca.sh result|events|feedback|stop --task-id ID
+#   scripts/noca.sh result|events|feedback|stop|resume --task-id ID
 #   scripts/noca.sh respond --task-id ID --request-id R (--approve | --deny | --message TEXT)
 #   scripts/noca.sh view                     the target VM's desktop (noVNC) details
 #   scripts/noca.sh down [--run]             stop router, gateway, VM (and Docker Desktop if this started it)
@@ -500,6 +500,26 @@ try: print((json.load(sys.stdin).get("state") or "").lower())
 except Exception: print("")'
 }
 
+pending_requests() {   # how many feedback requests await an answer; "?" when it cannot tell
+  _noca task feedback list "$NOCA_SANDBOX" --task-id "$1" -o json 2>/dev/null | "$PY" -c '
+import json, sys
+DONE = {"answered", "responded", "resolved", "closed", "cancelled", "canceled",
+        "expired", "approved", "denied", "rejected", "done", "completed"}
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print("?"); sys.exit()
+if isinstance(d, dict):
+    lists = [v for v in d.values() if isinstance(v, list)]
+    d = lists[0] if len(lists) == 1 else (None if lists else [])
+if not isinstance(d, list) or not all(isinstance(r, dict) for r in d):
+    print("?"); sys.exit()
+open_ = [r for r in d
+         if str(r.get("status") or r.get("state") or "pending").lower() not in DONE
+         and not r.get("response") and not r.get("answer")]
+print(len(open_))'
+}
+
 cmd_run() {
   local q="" id="" wait=1
   while [ $# -gt 0 ]; do
@@ -523,6 +543,14 @@ cmd_run() {
       completed|succeeded|done) _noca task result "$NOCA_SANDBOX" --task-id "$id"; return 0 ;;
       failed|stopped|cancelled|canceled|interrupted|error) _noca task result "$NOCA_SANDBOX" --task-id "$id" || true; return 1 ;;
       *input*|*approval*|*feedback*|*waiting*|*paused*)
+        if [ "$(pending_requests "$id")" = 0 ]; then
+          # Paused with no question open: the agent stopped itself (a step or
+          # time limit, or a cooperative pause), it is not waiting for you.
+          say "the task is paused and nothing is waiting for an answer."
+          say "  resume: scripts/noca.sh resume --task-id $id"
+          say "  or end: scripts/noca.sh stop --task-id $id   (events: scripts/noca.sh events --task-id $id)"
+          return 4
+        fi
         _noca task feedback list "$NOCA_SANDBOX" --task-id "$id" || true
         say "the agent is waiting for you. Answer, then resume:"
         say "  scripts/noca.sh respond --task-id $id --request-id <id> --approve   (or --deny, or --message \"…\")"
@@ -619,9 +647,10 @@ case "$CMD" in
   up) cmd_up "$@" ;;
   run) cmd_run "$@" ;;
   status) cmd_status "$@" ;;
-  result|events|feedback|stop)
+  result|events|feedback|stop|resume)
     need_task_id "${1:-}" "${2:-}" "$CMD"
     case "$CMD" in
+      resume) _noca task start "$NOCA_SANDBOX" --task-id "$2"; say "resumed $2: scripts/noca.sh status --task-id $2" ;;
       feedback) _noca task feedback list "$NOCA_SANDBOX" --task-id "$2" ;;
       events) _noca task events "$NOCA_SANDBOX" --task-id "$2" --limit "${NOCA_EVENTS:-100}" ;;
       *) _noca task "$CMD" "$NOCA_SANDBOX" --task-id "$2" ;;

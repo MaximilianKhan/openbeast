@@ -21,7 +21,7 @@ image.
   - install --run: refuses a sha256 that does not match the pin, installs a
     matching one and links ~/.local/bin/noca, never over a foreign file
   - run: waits to completion and prints the result; stops with exit 3 when
-    the agent waits for an answer
+    the agent waits for an answer, exit 4 when it paused with nothing open
 
 Run: python3 -m pytest tests/test_noca_sh.py -q
 """
@@ -79,7 +79,9 @@ elif a[:2] == ["task", "status"]:
     s = seq.pop(0) if len(seq) > 1 else seq[0]
     st["task"] = seq; save(); out({"state": s})
 elif a[:2] == ["task", "result"]: print("RESULT: the desktop shows a file manager")
-elif a[:3] == ["task", "feedback", "list"]: print("req-1 approval: run `ls`")
+elif a[:3] == ["task", "feedback", "list"]:
+    reqs = st.get("feedback", [{"id": "req-1", "kind": "approval", "status": "pending"}])
+    out({"requests": reqs}) if js else print("\n".join("%s %s: run `ls`" % (r["id"], r.get("kind")) for r in reqs) or "no requests")
 '''
 
 STUB = r'''#!/usr/bin/env python3
@@ -379,3 +381,15 @@ def test_run_waits_and_stops_for_answers(tmp_path, gate):
     e.set_state(task=["running", "awaiting_input"])
     rc, out = e.run("run", "Open the terminal.", "--task-id", "t2")
     assert rc == 3 and "req-1 approval" in out and "respond --task-id t2" in out, out
+    # Paused with every request answered (or none): not "waiting for you".
+    e.set_state(task=["running", "paused"], feedback=[{"id": "req-1", "status": "answered"}])
+    rc, out = e.run("run", "Open the terminal.", "--task-id", "t3")
+    assert rc == 4 and "nothing is waiting" in out and "resume --task-id t3" in out, out
+    assert "waiting for you" not in out, out
+    # Paused with an open request: still waiting for you.
+    e.set_state(task=["running", "paused"], feedback=[{"id": "req-2", "status": "pending"}])
+    rc, out = e.run("run", "Open the terminal.", "--task-id", "t4")
+    assert rc == 3 and "waiting for you" in out, out
+    rc, out = e.run("resume", "--task-id", "t3")
+    assert rc == 0, out
+    assert [c["argv"] for c in e.calls()][-1][:4] == ["task", "start", "openbeast", "--task-id"], out
