@@ -22,6 +22,14 @@ a pattern not anchored at both ends (`^...$`) is dropped instead. That only
 loosens the grammar; the client still validates what it gets. Anchored
 patterns are kept: the engine reads those correctly.
 
+Third fix, same pass: the engine's grammar emits an object's properties in
+the order the schema lists them. NOCA's PlanStep lists the optional
+`description` before the required `id`; the model writes `id` first, and
+`description` can then never follow, so every plan failed NOCA's
+validation (2026-12-20). Property order has no meaning in JSON Schema, so
+each object's required properties are moved to the front, the rest keeping
+their order.
+
 Only local refs (`#/$defs/<name>`, `#/definitions/<name>`) are inlined. The
 schema is left exactly as sent when a ref is recursive, points anywhere
 else, names a missing definition, or the inlined schema would pass
@@ -88,6 +96,27 @@ def drop_unanchored(node) -> int:
     return n
 
 
+def required_first(node) -> int:
+    """Move each object's required properties to the front, in place; the
+    number of objects reordered."""
+    n = 0
+    if isinstance(node, list):
+        for x in node:
+            n += required_first(x)
+    elif isinstance(node, dict):
+        props, req = node.get("properties"), node.get("required")
+        if isinstance(props, dict) and isinstance(req, list) and req:
+            keys = list(props)
+            want = [k for k in keys if k in req] + [k for k in keys if k not in req]
+            if want != keys:
+                node["properties"] = {k: props[k] for k in want}
+                n += 1
+        for k, v in list(node.items()):
+            if k not in ("enum", "const", "default", "examples"):
+                n += required_first(v)
+    return n
+
+
 def inline(schema):
     """(schema without local refs, True) or (the schema as sent, False)."""
     if not isinstance(schema, dict):
@@ -120,6 +149,8 @@ def inline_tools(body: dict) -> int:
         if isinstance(fn, dict) and isinstance(fn.get("parameters"), dict):
             new, changed = inline(fn["parameters"])
             if drop_unanchored(new):
+                changed = True
+            if required_first(new):
                 changed = True
             if changed:
                 fn["parameters"] = new

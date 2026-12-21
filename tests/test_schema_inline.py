@@ -83,6 +83,16 @@ def test_unanchored_patterns_are_dropped_anchored_kept():
     assert p["lit"]["enum"] == [{"pattern": "\\S"}]                          # values are not schemas
 
 
+def test_required_properties_move_to_the_front():
+    sch = {"type": "object", "required": ["id"], "properties": {
+        "description": {"type": "string"}, "id": {"type": "string"}, "profile": {"type": "string"},
+        "nested": {"type": "object", "required": ["b"], "properties": {"a": {}, "b": {}}}}}
+    assert si.required_first(sch) == 2
+    assert list(sch["properties"]) == ["id", "description", "profile", "nested"]
+    assert list(sch["properties"]["nested"]["properties"]) == ["b", "a"]
+    assert si.required_first(sch) == 0                                         # already in order
+
+
 def test_inline_tools_counts_and_skips_plain():
     body = {"tools": [{"type": "function", "function": {"name": "propose_plan", "parameters": copy.deepcopy(NOCA_PLAN)}},
                       {"type": "function", "function": {"name": "clarify", "parameters": {"type": "object"}}}]}
