@@ -18,12 +18,26 @@ client (OpenCode, Open WebUI) sees no tool call, and the turn ends with
 nothing run; the leaked text in the history then tends to be copied on the
 next turn. This module turns such a block back into structured tool calls.
 
+Why the engine leaves such a block as text: TensorFold keeps a DSML call as
+reply text when it names a tool the request did not offer (by design:
+MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks#67, #296), and prints it
+with a space after each marker (`<｜DSML｜ calls>`). Deep into a long
+session the model drifts to tool names it knows from the system prompt
+rather than the client's: `bash` where OpenCode 2.3 offers `shell` and the
+MCP tool `openbeast-tools_bash` (2026-12-20, ~175K tokens). So a name that
+is not offered is mapped to the one offered tool it plainly means
+(resolve_name): `<prefix>_<name>` (an MCP server's prefix), else a known
+synonym (bash/shell), and only when the call's arguments fit that tool's
+schema. A call to a tool the client really withheld (e.g. `write` in
+OpenCode's plan mode) has no such match and stays text.
+
 What it repairs, and what it never touches:
   - only a reply to a request that offered tools (and not tool_choice none);
   - only a block that parses COMPLETELY: every invoke closed, every
     parameter closed, nothing but whitespace and the calls opener/closer
     around them. A call cut by the output cap stays text (it is not a call);
-  - only invokes that name a tool the request offered;
+  - only invokes that name a tool the request offered, or map to exactly one
+    offered tool (resolve_name) whose schema their arguments fit;
   - reasoning is never touched; a reply without the DSML marker passes
     through byte for byte (streamed events are relayed as they arrived).
 
@@ -71,10 +85,50 @@ def _value(raw: str, string: str | None):
     return v
 
 
+# Names a model uses for the same tool under different clients.
+_SYNONYMS = {"bash": ("shell",), "shell": ("bash",),
+             "read_file": ("read",), "read": ("read_file",),
+             "write_file": ("write",), "write": ("write_file",),
+             "edit_file": ("edit",), "edit": ("edit_file",)}
+
+
+def _schemas(tools) -> dict:
+    """{name: (properties or None, required)} from a mapping, or from a bare
+    set of names (no schema: any arguments fit)."""
+    if isinstance(tools, dict):
+        return tools
+    return {n: (None, frozenset()) for n in (tools or ())}
+
+
+def _fits(args: dict, schema) -> bool:
+    props, required = schema
+    if props is not None and not set(args) <= set(props):
+        return False
+    return set(required or ()) <= set(args)
+
+
+def resolve_name(name: str, args: dict, tools) -> str | None:
+    """The offered tool an invoke means: itself when offered; else the ONE
+    offered `<prefix>_<name>` whose schema the arguments fit; else the ONE
+    offered synonym that fits. None when there is no single fit."""
+    tools = _schemas(tools)
+    if name in tools:
+        return name
+    for cands in ([t for t in tools if t.endswith("_" + name) and t != name],
+                  [t for t in _SYNONYMS.get(name, ()) if t in tools]):
+        fit = [t for t in cands if _fits(args, tools[t])]
+        if len(fit) == 1:
+            return fit[0]
+        if len(cands) > 0 and len(fit) > 1:
+            return None
+    return None
+
+
 def parse_block(text: str, tool_names) -> list[dict] | None:
     """The calls in a DSML block (text starting at the marker), as
     [{"name", "arguments" (a JSON string)}], or None when the block is not
-    a complete, well-formed set of calls to offered tools."""
+    a complete, well-formed set of calls to offered tools. `tool_names` is a
+    set of names or {name: (properties or None, required)}."""
     if not tool_names or not _START.match(text):
         return None
     t = _MARK.sub(lambda m: "<" + m.group(1) + "\x00", text)
@@ -83,8 +137,6 @@ def parse_block(text: str, tool_names) -> list[dict] | None:
         rest.append(t[pos:m.start()])
         pos = m.end()
         name, body = m.group(1).strip(), m.group(2)
-        if name not in tool_names:
-            return None
         args, bpos, leftover = {}, 0, []
         for p in _PARAM.finditer(body):
             leftover.append(body[bpos:p.start()])
@@ -93,6 +145,9 @@ def parse_block(text: str, tool_names) -> list[dict] | None:
         leftover.append(body[bpos:])
         if "".join(leftover).strip():
             return None                 # an unclosed or unknown element
+        name = resolve_name(name, args, tool_names)
+        if name is None:
+            return None                 # no offered tool it plainly means
         calls.append({"name": name, "arguments": json.dumps(args, ensure_ascii=False)})
     rest.append(t[pos:])
     if not calls or _WRAPPER.sub("", "".join(rest)).strip():
@@ -152,7 +207,7 @@ class StreamHealer:
     parsed) or as the original text (it did not)."""
 
     def __init__(self, tool_names):
-        self.tools = frozenset(tool_names or ())
+        self.tools = tool_names if isinstance(tool_names, dict) else frozenset(tool_names or ())
         self.buf = b""
         self.held = ""          # reply text that may be the start of a marker
         self.capture = None     # the block, once a marker was seen

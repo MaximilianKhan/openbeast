@@ -1096,18 +1096,25 @@ def _sanitize_body(raw: bytes, device: dict,
             _generations(body, path), defaulted)
 
 
-def _offered_tools(body: dict) -> frozenset:
-    """The function names a chat body offers the model; empty when it offers
-    none or forbids calls (tool_choice "none"). The DSML repair only ever
-    produces calls to these."""
+def _offered_tools(body: dict) -> dict:
+    """The functions a chat body offers the model, as {name: (parameter
+    names or None, required names)}; empty when it offers none or forbids
+    calls (tool_choice "none"). The DSML repair only ever produces calls to
+    these, with arguments that fit."""
     if body.get("tool_choice") == "none" or not isinstance(body.get("tools"), list):
-        return frozenset()
-    names = set()
+        return {}
+    out = {}
     for t in body["tools"]:
         fn = t.get("function") if isinstance(t, dict) else None
-        if isinstance(fn, dict) and isinstance(fn.get("name"), str):
-            names.add(fn["name"])
-    return frozenset(names)
+        if not (isinstance(fn, dict) and isinstance(fn.get("name"), str)):
+            continue
+        ps = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {}
+        props = ps.get("properties")
+        req = ps.get("required")
+        out[fn["name"]] = (frozenset(props) if isinstance(props, dict) else None,
+                           frozenset(r for r in req if isinstance(r, str))
+                           if isinstance(req, list) else frozenset())
+    return out
 
 
 # What the audit row records as "model". The field is client-supplied and

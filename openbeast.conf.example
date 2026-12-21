@@ -586,11 +586,11 @@
 #GATE_DEFAULT_MAX_TOKENS=8192
 
 # beast-gate's DSML repair (default on). Deep into a long conversation
-# DeepSeek V4.1 sometimes writes its tool-call markup in a form the engine
-# does not parse (e.g. `<｜DSML｜ calls>`); the call then reaches the client
-# as text and nothing runs. With this on, the gate turns such a block back
-# into tool_calls, but only when it parses completely and names a tool the
-# request offered. Eval requests (X-OpenBeast-Gate-Defaults: off) are never
+# DeepSeek V4.1 calls tools by names the client does not offer (`bash` where
+# OpenCode offers `shell`); the engine keeps such a call as text
+# (`<｜DSML｜ calls>`) and nothing runs. With this on, the gate turns the block
+# into tool_calls when it parses completely and each name is offered or maps
+# to exactly one offered tool whose schema the arguments fit. Eval requests (X-OpenBeast-Gate-Defaults: off) are never
 # touched. Restart the gate after a change. No trailing comment.
 # Env: $OPENBEAST_GATE_DSML_HEAL.
 #GATE_DSML_HEAL=off

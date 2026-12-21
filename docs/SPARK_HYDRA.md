@@ -2891,18 +2891,21 @@ center restarts.
 
 ### E7b. beast-gate's DSML repair
 
-**What goes wrong.** DeepSeek V4.1 writes a tool call as DSML markup
-(`<｜DSML｜tool_calls>`, `<｜DSML｜invoke name="…">`,
-`<｜DSML｜parameter …>`), which TensorFold's parser turns into OpenAI
-`tool_calls`. Deep into a long conversation the 2.9 bpw packs sometimes
-write a variant the parser does not recognise: on 2026-12-20, at about
-175K tokens in an OpenCode session on DeepSeek-V4.1-Flash-1214-DERISKED
-(Mia EXL3 v3, 2.9 bpw), the opener came out as `<｜DSML｜ calls>`, a token
-dropped and a space after each marker. The same leak shows in sessions on
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at 331K-428K
-tokens in November. The engine then returns the block as plain reply text;
-the client sees no tool call, runs nothing and ends the turn, and the
-leaked text in the history tends to be copied on the next turn.
+**What goes wrong.** DeepSeek V4.1 writes a tool call as DSML markup,
+which TensorFold's parser turns into OpenAI `tool_calls`, but only for a
+tool the request offered: a call to any other name is kept as reply text
+by design (MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks #67, #296),
+printed with a space after each marker (`<｜DSML｜ calls>`,
+`<｜DSML｜ invoke name="bash">`). Deep into a long session the model drifts
+to tool names it knows from the system prompt rather than the client's
+own: on 2026-12-20, at about 175K tokens in an OpenCode session on
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), it called `bash`,
+which OpenCode 2.3 does not offer (it offers `shell` and the MCP tool
+`openbeast-tools_bash`). November sessions on DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw) show the same at 331K-428K tokens
+(`write` in plan mode, `openbeast-tools_edit_file`). The client sees no
+tool call, runs nothing and ends the turn, and the leaked text in the
+history tends to be copied on the next turn.
 
 **What the gate does** (`agents/dsml_heal.py`, on by default since
 2026-12-20, Max). For a `/v1/chat/completions` request that offers tools
@@ -2911,14 +2914,19 @@ before a DSML marker is relayed at once; from the marker on, the reply is
 held until the choice finishes. If the held block parses completely (every
 invoke and parameter closed, nothing but whitespace and the
 opener/closer around them) and every invoke names a tool the request
-offered, it goes out as a `tool_calls` delta (ids `call_dsml_…`) with
+offered, or maps to exactly one offered tool whose schema its arguments
+fit (`<prefix>_<name>`, an MCP server's prefix, first: `bash` to
+`openbeast-tools_bash`; else a known synonym: `bash`/`shell`,
+`read_file`/`read`, `write_file`/`write`, `edit_file`/`edit`), it goes out
+as a `tool_calls` delta (ids `call_dsml_…`) with
 `finish_reason: "tool_calls"`; otherwise the same text goes out unchanged.
 Parameter values follow the engine's rule (patch 0100): `string="true"` is
 the text as written, otherwise JSON when it parses to a finite value. A
 non-streamed reply is held whole (up to 16 MiB) and repaired the same way.
 A reply without the marker is relayed byte for byte, and reasoning is
 never touched. A call cut by the output cap (`finish_reason: "length"`) is
-not a call and stays text.
+not a call and stays text, and so is a call to a tool the client withheld
+on purpose (`write` in OpenCode's plan mode has no offered match).
 
 **Evals are exempt.** A request with `X-OpenBeast-Gate-Defaults: off`
 (what `agents/runner.py` sends on every eval request) is never repaired, so
