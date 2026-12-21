@@ -1,0 +1,22 @@
+{
+  "_comment": "beast-noca pins (scripts/noca.sh, docs/BEAST_NOCA.md). Upgrade on purpose: a new NOCA release changes the agent, the controllers and the CLI together; update every field from that release's checksums.txt and agent-image.json, then run tests/test_noca_sh.py.",
+  "noca": {
+    "version": "0.0.1",
+    "tag": "v0.0.1",
+    "commit_read": "ccf20b8",
+    "release_base": "https://github.com/NVIDIA/NOCA/releases/download/v0.0.1",
+    "cli_sha256": {
+      "darwin_arm64": "d3a7ad724c7c42ec81c119da6018d295fd037b01da12898aaeca379003e60e78",
+      "linux_arm64": "8c78470fe97987341f3aa5b54c583a70216168f040727c4fbc2c5f2a960a09a8",
+      "linux_amd64": "7e57c619beec8db9f9f73c8cbf0ab370159bd39ad82bba43dc2b57dc4801e187"
+    },
+    "agent_image": {
+      "repository": "ghcr.io/nvidia/noca",
+      "digest": "sha256:3428c54b5bf0eff4ce4fad57e80d9639af73d7c7da2b99664b2e1cd5e2c0354d",
+      "arm64": "sha256:564e038f86a8d94ad4cc721c69f7a0b349a58e0d586ce511f2ddd1f7abf77f73",
+      "amd64": "sha256:3f37f76646f58482aa8fe30f314cf8a1c969560223164b2560bea908d1f80bdb",
+      "revision": "9f8e5467dd15b950cb00017c225e88d0e4275787"
+    },
+    "openshell": "v0.1.4"
+  }
+}

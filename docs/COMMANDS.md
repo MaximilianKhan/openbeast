@@ -80,6 +80,19 @@ cd <project> && opencode                 # pick an openbeast-rig/<model> (the ac
 curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
 ```
 
+beast-noca from the Mac: NVIDIA NOCA, a computer-use agent, driving an isolated
+VM on our models ([BEAST_NOCA.md](BEAST_NOCA.md)). Changing commands are dry
+runs without `--run`:
+
+```bash
+openbeast-client noca key --api-key-stdin                   # once: the mac-noca gate key (clients.sh enroll mac-noca on the rig)
+openbeast-client noca install --run                         # once: pinned NOCA CLI, cosign, multipass
+openbeast-client noca doctor                                # what is missing; whether the model accepts screenshots
+openbeast-client noca up --run                              # Docker, gateway, router → gate, VM, sandbox, link, probe
+openbeast-client noca run "Describe the desktop. Change nothing."   # waits; exit 3 = the agent asks you something
+openbeast-client noca down --run
+```
+
 beast-chat and beast-den from the Mac ([BEAST_DEN.md §11](BEAST_DEN.md#11-the-client-cli)).
 The rig must run beast-chat (and, for `den`, `BEAST_DEN=true`, off by
 default). Each area uses its own 0600 key file, never the inference key:
