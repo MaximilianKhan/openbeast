@@ -41,6 +41,11 @@ By hand, into a harness root outside the repo (no install script yet):
 
 Offline: add `--find-links <wheel dir> --offline` to the uv install.
 
+omp on macOS: `gh release download v19.7.1 -R can1357/oh-my-pi -p
+omp-darwin-arm64 -p SHA256SUMS.txt` into an empty directory, check the binary
+against `SHA256SUMS.txt` and `pins.json`, then copy it to
+`<root>/omp-19.7.1/bin/omp` (mode 555).
+
 On a Linux rig the arms run inside the eval-host image
 (`scripts/eval-host-container.sh`), so the mini venv must be built there,
 from the image's own cpython (a venv records its base's path):
@@ -80,6 +85,16 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   air-gapped reference row. In `XH_OMP_Q4` (container `--network none`, one
   unix socket to the model) it made exactly those 8 in every unit, 568 in
   all, each before its first model request.
+- **omp gives up after 3 empty capped replies in a row.** A reply that runs
+  to the cap with no text or tool call (all thinking) is discarded unseen, a
+  "reason only about the next step" note is added and the request retried;
+  the fourth in a row ends the run ("Length-stop recovery gave up").
+  `INCOMPLETE_RECOVERY_MAX_RETRIES = 3` is a constant in omp 19.7.1
+  (`packages/coding-agent/src/session/session-maintenance.ts`); no setting,
+  flag or env var changes it, and `compaction.enabled: false` removes the
+  retries altogether. 23 of 24 fails in `XH_OMP_Q4` stopped there. The one
+  lever is the per-turn cap (the adapter's `models.yml` `maxTokens` follows
+  `--cap`), hence the `_C32` arm beside `XH_OMP_DS1214D`.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups (macOS resolves outside the seal).
 - No seal on Linux: the same residual gap as the runner's (`evals/README.md`),
