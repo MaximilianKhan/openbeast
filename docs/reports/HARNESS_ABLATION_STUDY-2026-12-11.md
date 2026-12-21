@@ -1010,6 +1010,7 @@ Three limits on what the rule can carry:
 | 1 | DS1214-T2-H11-CACHE | 9 | 7 / 1 / 1 |
 | 1 | DS1214D-T2-H11-CACHE-V141 (DERISKED, recipe v1.4.1) | 6 | 6 / 0 / 0 |
 | 1 | DS1214D-T2-H11-CACHE-V142 (DERISKED, recipe v1.4.2) | 8 | 7 / 1 / 0 |
+| 1 | DS1214D-T2-H11-CACHE-V152 (DERISKED, recipe v1.5.2, added 2026-12-21) | 6 | 5 / 0 / 1 |
 | 1 | DS1214-T2-H11-CACHE-V142 (stock 1214, recipe v1.4.2) | 8 | 8 / 0 / 0 |
 | 1 | DS1214-T2-H11-CACHE-V145 (stock 1214, recipe v1.4.5) | 9 | 7 / 0 / 2 |
 | 1 | DS1214-T2NN-H11-CACHE-V145 (stock 1214, recipe v1.4.5, act nudge off) | 6 | 6 / 0 / 0 |
@@ -1122,6 +1123,7 @@ or the per-model reports; "not recorded" means no whole-run count exists):
 | 1 | DS1214D-T2-H11-CACHE-V141 (DERISKED, recipe v1.4.1) | TensorFold | 138 / 1,033 | 13.4% |
 | 1 | DS1214D-T2-H11-CACHE-V142 (DERISKED, recipe v1.4.2) | TensorFold | 141 / 1,075 | 13.1% |
 | 1 | DS1214D-T2-H11-CACHE-V142-W8 (DERISKED, recipe v1.4.2) | TensorFold | 189 / 1,494 | 12.7% |
+| 1 | DS1214D-T2-H11-CACHE-V152 (DERISKED, recipe v1.5.2, added 2026-12-21) | TensorFold | 140 / 1,121 | 12.5% |
 | 1 | DS1214-T2-H11-CACHE-V142 (stock 1214, recipe v1.4.2) | TensorFold | 143 / 1,140 | 12.5% |
 | 1 | DS1214-T2-H11-CACHE-V142-W8 (stock 1214, recipe v1.4.2) | TensorFold | 213 / 1,404 | 15.2% |
 | 1 | DS1214-T2-H11-CACHE-V142-W8-C32 (stock 1214, recipe v1.4.2, the cap at 32,768) | TensorFold | 139 / 1,461 | 9.5% |
@@ -1373,6 +1375,7 @@ are listed:
 | DS1214D-T2-H11-CACHE-V141 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | weights and serving recipe (v1.4.1) together | DS1214-T2-H11-CACHE (62) | 65 | +3 | 5 / 2 | the model's ranked row (its only row) |
 | DS1214D-T2-H11-CACHE-V142 | the same | serving recipe v1.4.1 to v1.4.2 (the same 0086) | DS1214D-T2-H11-CACHE-V141 (65) | 63 | -2 | 1 / 3 | a recipe revision: competes, listed; V141 ranks on the higher SCORE (94.9 against 90.3) |
 | DS1214D-T2-H11-CACHE-V142-W8 | the same | wall, four times | DS1214D-T2-H11-CACHE-V142 (63) | 67 | +4 | 4 / 0 | `budget_of`: listed, not ranked (repointed from V141 on 2026-12-17) |
+| DS1214D-T2-H11-CACHE-V152 | the same | serving recipe v1.4.1 to v1.5.2 (0086 kept; 0094 to 0118 added; the vision sidecar on, idle) | DS1214D-T2-H11-CACHE-V141 (65) | 65 | 0 | 4 / 4 | a recipe revision (2026-12-21), the served recipe's reading and the control of its v1.5.2 arms: competes, listed; V141 ranks on the higher SCORE (94.9 against 89.7) |
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | serving recipe 67f7fe4 to v1.4.2 (0086 added) | DS1214-T2-H11-CACHE (62) | 63 | +1 | 2 / 1 | a recipe revision and the pack's v1.4.2 control (section 12, arm 3): competes, listed; DS1214-T2-H11 ranks on the higher SCORE (92.3 against 90.3) |
 | DS1214-T2-H11-CACHE-V142-W8 (entered 2026-12-18) | the same | wall, four times (section 12, arm 4) | DS1214-T2-H11-CACHE-V142 (63) | 66 | +3 | 3 / 0 | `budget_of`: listed, not ranked; SCORE 93.7 |
 | DS1214-T2-H11-CACHE-V142-W8-C32 (entered 2026-12-19) | the same | per-turn cap 8,192 to 32,768 at four times the wall (section 12, arm 5) | DS1214-T2-H11-CACHE-V142-W8 (66) | 64 | −2 | 2 / 4 | `budget_of` DS1214-T2-H11-CACHE-V142 (the board's base must not be a budget reading): listed, not ranked; SCORE 90.8 |
@@ -1689,7 +1692,7 @@ is the last of the Spark queue.
 
 ### 10.6 Serving recipe and engine version
 
-Mia's two-Spark recipe for the 1214 packs has moved four times under this
+Mia's two-Spark recipe for the 1214 packs has moved five times under this
 study, and each move is a serving variable the rows must name:
 
 | Recipe | Session cache | Cut tool call (cut by the reply cap) reaches the harness as | Rows |
@@ -1699,6 +1702,7 @@ study, and each move is a serving variable the rows must name:
 | v1.4.1 (3f1096c) | on | withheld by patch 0086 when its arguments do not parse: an empty capped reply, which gets the capped-think nudge (0 parse errors) | DS1214D-T2-H11-CACHE-V141 |
 | v1.4.2 (e3eaf5b), pinned 2026-12-16, session marks off | on | as v1.4.1 (the review found no change on the text-serving path; 0 parse errors in all three v1.4.2 rows) | DS1214D-T2-H11-CACHE-V142, DS1214D-T2-H11-CACHE-V142-W8, DS1214-T2-H11-CACHE-V142, DS1214-T2-H11-CACHE-V142-W8, DS1214-T2-H11-CACHE-V142-W8-C32 |
 | v1.4.5 (e3571c7), pinned 2026-12-18, session marks off, 0106's caps and the loop guard off | on | as v1.4.2, and also withheld when the reply ends in a bare tool-call opener (0108); a DSML parameter without `string=` now parses (0100); 0 parse errors in DS1214-T2-H11-CACHE-V145 | DS1214-T2-H11-CACHE-V145 (the parity control) and the v1.4.5 Spark arms (section 12) |
+| v1.5.2 (f8a3630), pinned 2026-12-20 for the DERISKED pack, the pair's default; session marks off, 0106's caps and the loop guard off, the vision sidecar on | on | as v1.4.5 (0094 to 0118 kept as shipped); 0 parse errors in DS1214D-T2-H11-CACHE-V152 | DS1214D-T2-H11-CACHE-V152 (added 2026-12-21: 65/71 against 65 on v1.4.1, 4 gained and 4 lost, not separated from a redraw) and the DERISKED v1.5.2 arms queued after it |
 
 Consequences for reading the rows:
 
@@ -1916,6 +1920,7 @@ before. A dash means the run recorded no usable figure.
 | Q4-T2-C16-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 79.7 | 81.5 | 74.2 | 53,574,613 | 3,083,265 | 222.2 | budget reading of Q4-T2-H11 |
 | DS1214D-T2-H11-CACHE-V142-W8 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 67/71 | 67 | 97.8 | 100.0 | 91.1 | 40,972,915 | 3,115,916 | 1392.8 | budget reading of DS1214D-T2-H11-CACHE-V142 |
 | DS1214D-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 21,952,780 | 2,147,700 | 1011.4 | arm |
+| DS1214D-T2-H11-CACHE-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 65/71 | 65 | 89.7 | 87.7 | 95.6 | 23,346,931 | 2,239,999 | 1012.1 | arm (added 2026-12-21) |
 | Q4-T2-LOOSE-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 81.7 | 81.5 | 82.2 | 128,239,601 | 6,238,315 | 502.1 | budget reading of Q4-T2-H11 |
 | Q4-T2-J4-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 52 | 78.3 | 81.5 | 68.4 | 59,567,378 | 2,540,191 | 381.4 | repeat of Q4-T2-H11 |
 | Q4-T2-J4-T10-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 51/71 | 52 | 78.5 | 78.5 | 78.5 | 53,831,143 | 2,298,379 | 339.4 | repeat of Q4-T2-H11 |

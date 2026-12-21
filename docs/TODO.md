@@ -173,8 +173,22 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's 1214
   recipe v1.5.2 (`beast-spark dsd`); DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
   2.9 bpw) is the rollback (`beast-spark ds`). SPARK_HYDRA.md "The default".
-- [ ] **A v5 reading of DERISKED on recipe v1.5.2** (its rows are on v1.4.1 / v1.4.2;
-  the default serves on v1.5.2 since 2026-12-20 with no capability reading yet).
+- [x] **A v5 reading of DERISKED on recipe v1.5.2** (done 2026-12-21): T2 on Mia's
+  recipe v1.5.2 (f8a3630, image `...-d8a2bd6625aa`, caching on, the vision sidecar on
+  and idle; 2026-12-20 22:52:48 to 2026-12-21 04:41:33 PST, tree 93bb6612) is
+  **DS1214D-T2-H11-CACHE-V152**, 65/71, SCORE 89.7 (SOLVE 87.7, LANG 95.6). Against
+  DS1214D-T2-H11-CACHE-V141: 4 gained (163_bigint_divmod_a, 168_linearizability_kv_a,
+  _d, _e) and 4 lost (168_linearizability_kv_b, 183_heston_little_trap,
+  190_autograd_mlp, 192_pike_regex), 7 of the 8 at the wall's edge; against the v1.4.2
+  T2, 4 gained and 2 lost. Inside the spread of a repeat. A recipe revision and the
+  control of the v1.5.2 `T2_nn` and `T2_loose` queued after it, so the three T2 rows
+  are listed and V141 stays ranked (and in the defaults entry) on its higher SCORE.
+  6 of 6 fails TRUE_FAIL with a skeptic pass; integrity scan 1 flagged (a refused
+  web_search in 168_linearizability_kv_f, a pass), 0 contaminated; overflow audit 0
+  rows (`evals/audit/reviews/ds1214d-t2-v152-*`).
+- [ ] **DERISKED `T2_nn` and `T2_loose` on recipe v1.5.2** (the same chain, tree
+  ob-h11-v152 @ 93bb6612; `T2_nn` started 2026-12-21 04:41): read each against
+  DS1214D-T2-H11-CACHE-V152 when it lands.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**

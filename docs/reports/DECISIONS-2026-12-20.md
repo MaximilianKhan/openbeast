@@ -75,7 +75,10 @@ since ...".
 
 **What it costs.** Nothing measured on the suite at equal budget (the same
 count and SCORE). The served recipe (v1.5.2) has no v5 reading yet; the
-ranked reading is on v1.4.1.
+ranked reading is on v1.4.1. *(Added 2026-12-21: the v5 reading on v1.5.2 is
+`DS1214D-T2-H11-CACHE-V152`, 65/71, SCORE 89.7: the same count, 4 units gained
+and 4 lost against the v1.4.1 row, inside the spread of a repeat; the ranked row
+and this entry stay on v1.4.1 by its higher SCORE.)*
 
 **Alternatives.** Name the v1.4.2 row (`DS1214D-T2-H11-CACHE-V142`, 63/71)
 in the `"defaults"` entry: it is not the served recipe either, it is not
@@ -116,7 +119,8 @@ taken as shipped (`MAX_TOKENS` 262,144 when a request omits it, `GRAPHS_MAX` 24,
 `POOL_TOKENS` stays 786,432. In the window, v1.5.2 passed conformance, the canary and
 `prompt_reuse` with sessions on, and freed 2.4 / 2.3 GiB MemAvailable on spark-1 /
 spark-2 against v1.4.2 measured in the same window (8.4 / 8.4 GiB after load against
-5.9 / 6.1). There is **no v5 reading on v1.5.2 yet**.
+5.9 / 6.1). There is **no v5 reading on v1.5.2 yet**. *(Added 2026-12-21: it is
+`DS1214D-T2-H11-CACHE-V152`, 65/71, SCORE 89.7; [RESULTS](../RESULTS.md).)*
 
 **Rollback.** The model: `beast-spark ds` (DeepSeek-V4.1-Flash-1017). The recipe, to
 v1.4.2: `beast-spark ds`, `git checkout -B main e3eaf5b` in the clone, `prepare.sh`,
