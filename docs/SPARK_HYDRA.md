@@ -2940,6 +2940,25 @@ one is logged (`dsml repaired N tool call(s)`, no content). A session that
 already holds leaked text keeps copying it until compacted or restarted
 (`/compact` in OpenCode); the repair stops new leaks reaching the client.
 
+### E7c. beast-gate inlines `$ref` in tool schemas
+
+TensorFold forces a tool call (`tool_choice: "required"` or a named
+function) by compiling the tool's JSON schema into a grammar, and that
+compiler does not follow `$ref` into `$defs`. On 2026-12-20 every planning
+request from NVIDIA NOCA ([BEAST_NOCA.md](BEAST_NOCA.md)) came back HTTP 400:
+`the grammar cannot be enforced: Cannot find field $defs in
+#/$defs/PlanStep`. Pydantic writes nested models that way, so any
+Pydantic-based agent meets it.
+
+The gate (`agents/schema_inline.py`, `GATE_SCHEMA_INLINE`, on by default)
+replaces each local ref with the definition it names before forwarding. The
+schema means the same. The same request then returned a valid `propose_plan`
+call from DeepSeek-V4.1-Flash-1214-DERISKED. Recursive, dangling or non-local
+refs and very large results are forwarded as sent; eval requests are never
+touched. Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
+`systemctl --user restart openbeast`. Counted per device as
+`openbeast_edge_schemas_inlined_total`.
+
 ## F. The Mac client
 
 **From the Mac: quick reference.** Every command here runs on the Mac.
