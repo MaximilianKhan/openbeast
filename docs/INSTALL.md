@@ -1178,6 +1178,15 @@ What lands on the client:
   `~/Documents` and similar folders, so a client run from a clone there loses
   its tools with "Operation not permitted". A client installed before this
   (2026-11-27) moves to the copy at its next `openbeast-client update`.
+  The venv's `python3` is a link to the interpreter it was built with (on a
+  Mac, usually Homebrew's `python@3.13`). If Homebrew removes that formula
+  (`brew autoremove` or `brew cleanup` once nothing else depends on it), the
+  link dangles: opencode reports `openbeast-tools` failed with `NotFound:
+  ChildProcess.spawn`, and autosync stops updating the model list.
+  `openbeast-client status` names the cause and prints the fix: `brew install
+  python@3.13 && openbeast-client update` (installed on request, autoremove
+  then keeps it), or re-run `setup-client.sh`, which rebuilds the venv.
+  Restart opencode afterwards (`opencode service restart`).
 - `~/.openbeast-client.env` (mode 0600) — the rig URLs and, if keyed, the bearer.
 - A **non-clobbering merge** into `~/.config/opencode/opencode.json`: the
   `openbeast-rig` provider pointed at `https://<rig>:8443/v1`, the full model

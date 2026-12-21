@@ -145,6 +145,36 @@ def test_502_says_the_dashboard_is_down_not_unpublished(tmp_path):
     assert "not published" not in out, out
 
 
+def _orphan_venv(home):
+    """The venv's python3 points at an interpreter that was removed (brew autoremove)."""
+    venv = home / ".openbeast-client" / "venv"
+    (venv / "bin" / "python3").unlink()
+    os.symlink("/nonexistent/python@3.13/bin/python3.13", venv / "bin" / "python3")
+    (venv / "pyvenv.cfg").write_text("home = /nonexistent\nversion = 3.13.1\n")
+
+
+def test_status_names_a_venv_whose_python_was_removed(tmp_path):
+    rig = FakeRig({"/health": [(200, '{"status":"ok"}')],
+                   "/v1/models": [(200, {"data": [{"id": "qwen"}]})],
+                   "/api/slot": [(200, _SLOT_LLAMA)]})
+    try:
+        home, _, stub = _home(tmp_path, rig.url, rig.url + "/api/slot")
+        _orphan_venv(home)
+        out = _run(home, stub, "status")
+    finally:
+        rig.close()
+    assert "the venv's Python is gone" in out and "/nonexistent/python@3.13" in out, out
+    assert "setup-client.sh" in out and "no venv at" not in out, out
+
+
+def test_update_and_agent_refuse_an_orphaned_venv_with_the_fix(tmp_path):
+    home, _, stub = _home(tmp_path, "http://127.0.0.1:9", "http://127.0.0.1:9/api/slot")
+    _orphan_venv(home)
+    for cmd in (("update", "--no-pull"), ("agent", "hi")):
+        out = _run(home, stub, *cmd)
+        assert "the venv's Python is gone" in out, (cmd, out)
+
+
 def test_404_is_still_not_published(tmp_path):
     out, _ = _status_with_slot(tmp_path, [(404, "")])
     assert "beast-slot status not published" in out and "--publish-slot" in out, out
