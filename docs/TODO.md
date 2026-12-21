@@ -186,9 +186,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   6 of 6 fails TRUE_FAIL with a skeptic pass; integrity scan 1 flagged (a refused
   web_search in 168_linearizability_kv_f, a pass), 0 contaminated; overflow audit 0
   rows (`evals/audit/reviews/ds1214d-t2-v152-*`).
-- [ ] **DERISKED `T2_nn` and `T2_loose` on recipe v1.5.2** (the same chain, tree
-  ob-h11-v152 @ 93bb6612; `T2_nn` started 2026-12-21 04:41): read each against
-  DS1214D-T2-H11-CACHE-V152 when it lands.
+- [x] **DERISKED `T2_nn` on recipe v1.5.2** (done 2026-12-21): the same chain and
+  tree (ob-h11-v152 @ 93bb6612), 2026-12-21 04:41:43 to 10:40:31 PST, is
+  **DS1214D-T2NN-H11-CACHE-V152**, 63/71, SCORE 91.8 (SOLVE 93.8, LANG 85.8).
+  Against DS1214D-T2-H11-CACHE-V152: 2 gained (183_heston_little_trap,
+  190_autograd_mlp) and 4 lost (122_gemm_blocked_c, 122_gemm_blocked_e,
+  168_linearizability_kv_d, 168_linearizability_kv_e), single seed, not separated
+  from a redraw. A portable harness switch, so it competes (the V145 `T2_nn`
+  precedent); below V141's 94.9, so V141 keeps the rank and the defaults entry.
+  Audit: `evals/audit/reviews/ds1214d-t2nn-v152-*`; ledger: HARNESS_NOTES.md.
+- [ ] **DERISKED `T2_loose` on recipe v1.5.2**: not run. The chain
+  (`~/openbeast-runs/spark-v152-arms.sh`) ended on its STOP flag after `T2_nn`
+  (10:40:31 PST, "STOP flag: queue ends here"). Requeue it from the same tree
+  against DS1214D-T2-H11-CACHE-V152 when the pair is free.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
