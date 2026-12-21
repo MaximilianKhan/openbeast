@@ -649,6 +649,29 @@ session's location" (2026-12-20, DeepSeek-V4.1-Flash-1214 to
 1214-DERISKED). Aliases follow later switches, leave when the id is served
 again, and are kept per rig in the registry (`retired`).
 
+**tok/s in OpenCode.** OpenCode 2.x shows generation speed only in each
+reply's own footer line ("· N tok/s", its `session.tps` setting, on by
+default); its sidebar and prompt footer show context and cost, never speed.
+Every sync installs the TUI plugin `scripts/opencode/openbeast-tps` into
+`~/.openbeast-client/opencode-plugins/openbeast-tps` and lists that directory
+in `~/.config/opencode/cli.json` ("plugins", OpenCode's file for TUI-only
+plugins; the user's own entries and settings are kept, a cli.json with
+comments is left alone). It adds a **Speed** block to the session sidebar
+(last turn, session average, time to first token) and the last turn's tok/s
+to the prompt footer. The rate is OpenCode's own: generated tokens (output
+plus reasoning) over the time from the first token to the end of the stream;
+prefill is the separate "to first token" line. Restart opencode to load it
+(`opencode service restart`, then reopen the TUI). Off: add
+`"-openbeast.tps"` to "plugins" in cli.json. Tests: `tests/test_opencode_tps.py`
+(the arithmetic, with node) and `tests/test_client_rigs.py`.
+
+**No language servers in OpenCode 2.x.** OpenCode V2 accepts an `lsp`
+block in opencode.json but "does not run language servers, expose LSP tools,
+or produce LSP diagnostics" (its V1 migration guide), so the client writes
+none. The v5 languages' servers (pyright, gopls, clangd, rust-analyzer, zls)
+are installed on the 5090 rig for other tools; reaching them from OpenCode 2.x
+needs an MCP bridge (open, docs/TODO.md).
+
 `autosync` runs a copy of `scripts/lib/client_rigs.py` and the files it reads
 (`opencode.json`, `system-prompt*.md`) from `~/.openbeast-client/autosync`,
 never the checkout (macOS denies a launchd agent `~/Documents`). `update`,

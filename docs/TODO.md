@@ -5993,3 +5993,12 @@ storage. New MCP tool: `semantic_search(query, codebase_path)`.
 - [x] **8 more skills authored** (Tier 1 + Tier 2 from frontier-model behaviors) — `codebase-onboarding`, `spec-extraction`, `git-discipline`, `long-context-synthesis` (Tier 1, universal); `test-driven-development`, `architecture-proposal`, `performance-optimization`, `api-design` (Tier 2, situational). Total: 14 skills.
 - [x] **AGENTS.md at project root** — auto-loaded by OpenCode; nudges the model toward skills with a task→skill mapping. Pairs with the MCP tools to make skills first-class for any OpenCode session in this repo.
 - [x] **Rust + Zig variant rollout complete** (2026-05-06) — all 13 variant base tasks now cover 6 languages (python/go/c/cpp/rust/zig); 77 variant entries audited end-to-end with reference impls. Zig 0.16.0 installed via mise; Rust 1.95.0 from pacman. Effective test units: 197 → 223. The cross-language matrix can now surface failure modes specific to ownership/borrow-checking (Rust) and explicit error unions / compile-time checks (Zig). Audit script persisted at `tests/audit_variants.py`.
+
+- [ ] **LSP for the six v5 languages in OpenCode 2.x** (Max, 2026-12-20). OpenCode
+  V2 ignores `lsp` config (it runs no language servers). Options: an MCP bridge per
+  language (for example an LSP-to-MCP server wrapping pyright, gopls, clangd,
+  rust-analyzer and zls, giving definition, references, hover and diagnostics as
+  tools), or diagnostics through the existing tools (`bash` running the compiler or
+  type checker). Needs a choice of bridge and a pinned, offline-installable binary
+  (beast-ark) before it is wired into `client_rigs.sync_opencode`.
+

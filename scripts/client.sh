@@ -170,11 +170,12 @@ _rigs() { OB_TS_BIN="$TS_BIN" OB_REPO="$REPO" "$PY_BIN" "$RIGS_PY" "$@"; }
 # The copy mirrors the repo layout so OB_REPO can point at it. Refreshed by
 # `autosync install` and by every catalog sync while autosync is installed.
 AS_SNAP="$CLIENT_DIR/autosync"
-AS_FILES="scripts/lib/client_rigs.py opencode.json system-prompt.md system-prompt-tools.md"
+AS_FILES="scripts/lib/client_rigs.py opencode.json system-prompt.md system-prompt-tools.md scripts/opencode/openbeast-tps/tui.tsx scripts/opencode/openbeast-tps/tps.js"
 _as_snapshot() {
   mkdir -p "$AS_SNAP/scripts/lib" && chmod 700 "$CLIENT_DIR" "$AS_SNAP" 2>/dev/null
   for _f in $AS_FILES; do
     [ -f "$REPO/$_f" ] || continue
+    mkdir -p "$AS_SNAP/$(dirname "$_f")" || return 1
     cp "$REPO/$_f" "$AS_SNAP/$_f.new" && mv -f "$AS_SNAP/$_f.new" "$AS_SNAP/$_f" || return 1
   done
 }

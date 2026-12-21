@@ -843,3 +843,36 @@ def test_autosync_install_on_linux_quotes_the_unit(tmp_path, rig_a):
     assert rc == 0 and not snap.exists(), out
     assert not (udir / "openbeast-client-autosync.service").exists()
     assert not (udir / "openbeast-client-autosync.timer").exists()
+
+
+# ---- tok/s in OpenCode's sidebar and prompt footer (2026-12-20) ----------------
+
+def test_sync_installs_the_tps_plugin_and_lists_it_in_cli_json(tmp_path, rig_a):
+    """OpenCode 2.x shows tok/s only in each reply's footer line; the
+    openbeast-tps TUI plugin adds it to the sidebar and the prompt footer. A
+    sync copies it out of the checkout and lists it in cli.json, keeping the
+    user's own plugins and settings, once."""
+    e = Env(tmp_path, rig_a)
+    cli = e.xdg / "opencode" / "cli.json"
+    cli.write_text(json.dumps({"plugins": ["opencode-acme-cli"], "session": {"tps": True}}))
+    rc, out = e.run("refresh-config")
+    assert rc == 0 and "opencode tok/s: sidebar + prompt footer plugin" in out, out
+    pdir = e.home / ".openbeast-client" / "opencode-plugins" / "openbeast-tps"
+    for name in ("tui.tsx", "tps.js"):
+        assert (pdir / name).read_text() == open(os.path.join(REPO, "scripts", "opencode", "openbeast-tps", name)).read()
+    c = json.loads(cli.read_text())
+    assert c["plugins"] == ["opencode-acme-cli", str(pdir)] and c["session"] == {"tps": True}, c
+    rc, out = e.run("refresh-config")
+    assert json.loads(cli.read_text())["plugins"] == ["opencode-acme-cli", str(pdir)]     # not twice
+
+
+def test_tps_plugin_is_created_without_a_cli_json_and_never_edits_jsonc(tmp_path, rig_a):
+    e = Env(tmp_path, rig_a)
+    cli = e.xdg / "opencode" / "cli.json"
+    rc, out = e.run("refresh-config")
+    assert rc == 0, out
+    assert len(json.loads(cli.read_text())["plugins"]) == 1
+    jsonc = '{\n  // mine\n  "plugins": []\n}\n'
+    cli.write_text(jsonc)
+    rc, out = e.run("refresh-config")
+    assert rc == 0 and "not plain JSON" in out and cli.read_text() == jsonc, out
