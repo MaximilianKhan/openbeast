@@ -9,6 +9,7 @@
 
 1. [DeepSeek-V4.1-Flash-1214-DERISKED is the Spark pair default](#1-deepseek-v41-flash-1214-derisked-is-the-spark-pair-default)
 2. [The Spark pair serves it by default: beast-spark dsd, recipe v1.5.2](#2-the-spark-pair-serves-it-by-default-beast-spark-dsd-recipe-v152)
+3. [Vision on for DERISKED, for beast-noca](#3-vision-on-for-derisked-for-beast-noca)
 
 ---
 
@@ -120,3 +121,46 @@ spark-2 against v1.4.2 measured in the same window (8.4 / 8.4 GiB after load aga
 **Rollback.** The model: `beast-spark ds` (DeepSeek-V4.1-Flash-1017). The recipe, to
 v1.4.2: `beast-spark ds`, `git checkout -B main e3eaf5b` in the clone, `prepare.sh`,
 then `beast-spark dsd` (SPARK_HYDRA, "Recipe rollback").
+
+## 3. Vision on for DERISKED, for beast-noca
+
+**Decision (Max, 2026-12-20 evening).** Turn on Mia's vision sidecar for the
+default serve, so that NVIDIA NOCA ([BEAST_NOCA.md](../BEAST_NOCA.md)) can use
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) both to
+plan and to act on screenshots. The alternative, Qwen3.8 27B Vision on the
+RTX 5090, would have displaced the 5090 default.
+
+**Applied 21:51 PST**, after Max released the Sparks, in the untracked
+`scripts/local.sh` of the DERISKED clone (backup
+`local.sh.bak-20261220-novision`), then a restart of
+`beast-recipe-dsv41-1214d.service` under the model-switch lock. The serve was
+back in 5.5 minutes:
+
+```
+VISION=1                 # was 0
+VISION_ON_WORKER=1       # sidecar dsv41-vision on spark-2, off the command center host
+VISION_IDLE_UNLOAD_S=60  # weights unloaded after 60 s idle; no preload at boot
+VISION_MAX_IMAGES=8      # bounds peak embedding memory
+```
+
+**Measured in the window:**
+
+| Check | Result |
+|---|---|
+| Image understanding through beast-gate | correct on a 64x32 probe (x3), on 4 and on 8 screenshots of 1280x800 (9 s for 4) |
+| Vision weights | 0.90 GiB of shard 41 (`vision.*`, `aligner.*`); the sidecar reports 0.98 GiB CUDA allocated; load 5.5 s |
+| MemAvailable after boot | spark-1 9.0 GiB, spark-2 8.5 GiB |
+| spark-2 at worst | 5.86 GiB (probes), 4.93 GiB (4 screenshots), 4.96 GiB (8 screenshots): above the 3.5 GiB floor |
+| spark-2 idle (weights unloaded) | 7.0 GiB; the sidecar keeps about 1 GiB of CUDA runtime |
+| spark-1 | 8.7-9.0 GiB throughout (the sidecar is on spark-2) |
+| memguard | no event |
+| Tool calls | unchanged (`bash {"command":"ls"}` round trip) |
+
+The old note "no 6 GiB vision sidecar beside the command center" overstated
+the cost: the weights are 0.9 GiB and the process keeps about 1 GiB idle.
+
+**Rollback.** `VISION=0` in `local.sh` (or restore the backup), then
+`systemctl --user restart beast-recipe-dsv41-1214d.service` under
+`flock ${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock`. No v5 row is affected:
+eval requests carry no images.
+

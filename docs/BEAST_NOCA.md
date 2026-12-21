@@ -96,12 +96,13 @@ input there. The planner (`noca/planning`) only needs text and tool calls.
 
 | Option | State | What it costs |
 |---|---|---|
-| DeepSeek-V4.1-Flash-1214-DERISKED with Mia's vision sidecar | Mia's recipe supports it (`VISION=1`: up to 50 images, the sidecar optionally on spark-2 with `VISION_ON_WORKER=1`, idle unload with `VISION_IDLE_UNLOAD_S`). **Off on our pair:** the adopted recipe runs `VISION=0` to save memory, and on 2026-12-20 the gate answered a test image with "this server accepts text parts only" | A serving window: set `VISION=1`, `VISION_ON_WORKER=1` and `VISION_IDLE_UNLOAD_S=60` in the adopted `dsv41-1214d` recipe, run `beast-spark dsd`, then check memory against the 3.5 GB floor on both Sparks. Rollback: `VISION=0` |
+| DeepSeek-V4.1-Flash-1214-DERISKED with Mia's vision sidecar | **On since 2026-12-20** (Max): `VISION=1`, `VISION_ON_WORKER=1` (sidecar on spark-2), `VISION_IDLE_UNLOAD_S=60`, `VISION_MAX_IMAGES=8`. Measured: correct answers on 1, 4 and 8 screenshots of 1280x800; spark-2 at worst 4.96 GiB free (floor 3.5); idle 7.0 GiB (docs/reports/DECISIONS-2026-12-20.md section 3) | Nothing further. Rollback: `VISION=0` in the clone's `local.sh` and a restart of the unit |
 | Qwen3.8 27B Vision on the RTX 5090 (`serve-qwen38-27b-vision-q5.sh`) | Works (docs/MODELS.md "Vision") | Displaces the 5090 default (Qwen4) while NOCA runs. Route it with `noca.sh routes --run --general <id> --planning <DeepSeek id>`, with a second provider for the rig's gate (`noca.sh exec -- router provider create …`) |
 
 `noca.sh doctor` sends the model behind `noca/general` a small image and
-reports either "accepts screenshots" or the refusal. Until vision is on, the
-first task fails at its first screenshot.
+reports either "accepts screenshots" or the refusal. Without vision, the
+first task fails at its first screenshot. The first image after 60 s idle
+takes about 5.5 s more while the sidecar reloads its weights.
 
 ## 5. Daily use
 
