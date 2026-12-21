@@ -290,3 +290,40 @@ def test_the_gate_repairs_a_json_reply(gate):
     assert o["choices"][0]["finish_reason"] == "tool_calls"
     assert o["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "bash"
     assert o["choices"][0]["message"]["content"] is None
+
+
+# ---- unoffered names (the 2026-12-20 cause: `bash` where OpenCode offers `shell`) ----
+
+OPENCODE = {"shell": (frozenset({"command", "description", "timeout"}), frozenset({"command"})),
+            "openbeast-tools_bash": (frozenset({"command", "timeout"}), frozenset({"command"})),
+            "read": (frozenset({"filePath", "offset", "limit"}), frozenset({"filePath"})),
+            "openbeast-tools_edit_file": (frozenset({"path", "old", "new"}), frozenset({"path"}))}
+
+
+def test_an_unoffered_name_maps_to_the_one_tool_it_means():
+    calls = dh.parse_block(LEAKED, OPENCODE)
+    assert [c["name"] for c in calls] == ["openbeast-tools_bash"]          # the MCP prefix first
+    only_shell = {"shell": OPENCODE["shell"]}
+    assert dh.parse_block(LEAKED, only_shell)[0]["name"] == "shell"         # else the synonym
+    assert dh.resolve_name("edit_file", {"path": "a"}, OPENCODE) == "openbeast-tools_edit_file"
+
+
+def test_no_single_fit_stays_text():
+    two = {"a_bash": OPENCODE["openbeast-tools_bash"], "b_bash": OPENCODE["openbeast-tools_bash"]}
+    assert dh.parse_block(LEAKED, two) is None                               # ambiguous
+    wrong_args = {"openbeast-tools_bash": (frozenset({"cmd"}), frozenset({"cmd"}))}
+    assert dh.parse_block(LEAKED, wrong_args) is None                        # arguments do not fit
+    plan_mode = {"read": OPENCODE["read"], "grep": (None, frozenset())}
+    write = LEAKED.replace('name="bash"', 'name="write"')
+    assert dh.parse_block(write, plan_mode) is None                          # withheld on purpose
+
+
+def test_the_gate_maps_an_unoffered_bash_through_opencode_tools(gate):
+    edge = gate()
+    tools = [{"type": "function", "function": {"name": n, "parameters": {
+        "type": "object", "properties": {k: {"type": "string"} for k in props},
+        "required": sorted(req)}}} for n, (props, req) in OPENCODE.items()]
+    _upstream(edge, _split(_sse(_tokens(LEAKED))))
+    r = _post(edge, {"model": "m", "stream": True, "messages": [], "tools": tools})
+    _, calls, fins, *_ = _read(r.content)
+    assert fins == ["tool_calls"] and calls[0]["name"] == "openbeast-tools_bash", r.content[:300]
