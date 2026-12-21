@@ -12,9 +12,22 @@ process, plus three additions:
     harness that measures it, as it may not rewrite runner.py);
   * the per-agent tag file deny (run_eval AgentWatch), per unit.
 
-The network rule is unchanged: outbound only to loopback, so the harness can
-reach the relay and nothing else. [] on Linux (no kernel seal there; the
-same residual gap as the runner's, evals/README.md).
+  * no name resolution (DNS_DENY): the runner's rule denies outbound IP
+    connections but loopback, yet on macOS getaddrinfo() asks the system
+    resolver over the unix socket /var/run/mDNSResponder (measured on
+    Darwin 25: denying only the com.apple.mDNSResponder mach service
+    changes nothing; denying the socket makes every public name fail), so
+    a sealed harness could still send names out through the host's DNS.
+    The socket and the resolver's mach services are denied. "localhost"
+    still resolves (libinfo answers it locally) and the relay and canary
+    are reached by literal 127.0.0.1 anyway. A direct DNS query to a
+    server is an IP connection, which the network rule already denies.
+
+The network rule is otherwise unchanged: outbound only to loopback, so the
+harness can reach the relay and nothing else. [] on Linux (no kernel seal
+there; the same residual gap as the runner's, evals/README.md). The
+runner's own seal (agents/tools.py, an era file) has the DNS gap; the fix
+there is a next-era item (docs/TODO.md).
 """
 from __future__ import annotations
 
@@ -34,6 +47,13 @@ _MU = threading.Lock()
 
 class SealError(RuntimeError):
     pass
+
+
+#: The system resolver, closed to the harness (module docstring).
+DNS_DENY = ('(deny network-outbound (literal "/private/var/run/mDNSResponder"))'
+            '(deny mach-lookup (global-name "com.apple.mDNSResponder")'
+            ' (global-name "com.apple.mDNSResponderHelper")'
+            ' (global-name "com.apple.dnssd.service"))')
 
 
 def _base_profile() -> list[str]:
@@ -73,6 +93,7 @@ def sealed_roots() -> list[str]:
 def seal_prefix(read_roots=(), write_deny_roots=(), tag_file: str | None = None) -> list[str]:
     """argv prefix that runs a command under the seal, or [] where there is
     none (Linux, or sandbox-exec unusable)."""
+    read_roots = list(read_roots)
     base = _base_profile()
     if not base:
         return []
@@ -80,14 +101,14 @@ def seal_prefix(read_roots=(), write_deny_roots=(), tag_file: str | None = None)
         raise SealError(f"unexpected seal prefix shape: {base[:2]}")
     sealed = sealed_roots()
     sb = _tools._sbpl_str
-    add: list[str] = []
+    add: list[str] = [DNS_DENY]
     for r in read_roots:
         rp = os.path.realpath(r)
         for s in sealed:
             if _inside(rp, s) or _inside(s, rp):
                 raise SealError(f"allow-back {rp} overlaps the sealed root {s}")
         add.append(f'(allow file-read* (subpath "{sb(rp)}"))')
-    if add:
+    if read_roots:                      # re-deny after the allow-backs
         for pat in _tools._EVAL_KEY_PATTERNS:
             add.append(f'(deny file-read* (regex #"{sb(pat)}"))')
         for s in sealed:

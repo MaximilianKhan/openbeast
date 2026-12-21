@@ -190,6 +190,62 @@ def test_arms_fill_unset_flags_only():
     assert a.base_url is None                # never from the arm file
 
 
+# --- seal: no name resolution, loopback by IP still open (macOS) -------------------
+_DNS_PROBE = r"""
+import socket, sys
+out = {}
+try:
+    socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)
+    out["public"] = "resolved"
+except OSError as e:
+    out["public"] = "fail: %s" % e
+try:
+    out["localhost"] = sorted({a[4][0] for a in socket.getaddrinfo("localhost", 80, proto=socket.IPPROTO_TCP)})
+except OSError as e:
+    out["localhost"] = "fail: %s" % e
+s = socket.create_connection(("127.0.0.1", int(sys.argv[2])), timeout=5)
+s.sendall(b"ping")
+out["loopback"] = s.recv(4).decode()
+s.close()
+print(__import__("json").dumps(out))
+"""
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the kernel seal is macOS only (sandbox-exec)")
+def test_seal_denies_dns_keeps_loopback(tmp_path):
+    import socket
+    import subprocess
+    import threading
+
+    from xharness import seal
+    prefix = seal.seal_prefix()
+    if not prefix:
+        pytest.skip("sandbox-exec unusable here")
+    assert seal.DNS_DENY in prefix[2]
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def echo():
+        c, _ = srv.accept()
+        c.sendall(c.recv(4))
+        c.close()
+    t = threading.Thread(target=echo, daemon=True)
+    t.start()
+    probe = tmp_path / "probe.py"
+    probe.write_text(_DNS_PROBE)
+    # A real public name (it resolves unsealed on a connected host; the
+    # resolver's cache lives in mDNSResponder, which the seal closes too).
+    name = "example.com"
+    r = subprocess.run(prefix + [sys.executable, "-I", str(probe), name, str(srv.getsockname()[1])],
+                       capture_output=True, text=True, timeout=60)
+    srv.close()
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out["public"].startswith("fail"), out          # the resolver is closed
+    assert "127.0.0.1" in out["localhost"], out           # localhost still answers locally
+    assert out["loopback"] == "ping", out                 # the relay's path stays open
+
 # --- adapters --------------------------------------------------------------------
 def _ctx(tmp_path) -> UnitCtx:
     return UnitCtx(uid="u1", task_text="Create /tmp/eval_x/a.py", relay_url="http://127.0.0.1:1/v1",
