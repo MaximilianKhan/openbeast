@@ -638,6 +638,17 @@ openbeast-client autosync uninstall
 openbeast-client uninstall
 ```
 
+**Retired model ids.** When a rig stops serving a model id (a switch on the
+Sparks, a new served name), the client keeps that id in opencode's catalog for
+30 days (the newest 6 at most) as an alias row: its `id`, which is what
+opencode sends, is the model served now, and its name reads `<old id>  [no
+longer on <rig>: sends <served id>]`. opencode remembers each session's model
+and seeds a new session with the last one's, so dropping the row made every
+session, old and new, fail with "Model unavailable … not available in this
+session's location" (2026-12-20, DeepSeek-V4.1-Flash-1214 to
+1214-DERISKED). Aliases follow later switches, leave when the id is served
+again, and are kept per rig in the registry (`retired`).
+
 `autosync` runs a copy of `scripts/lib/client_rigs.py` and the files it reads
 (`opencode.json`, `system-prompt*.md`) from `~/.openbeast-client/autosync`,
 never the checkout (macOS denies a launchd agent `~/Documents`). `update`,

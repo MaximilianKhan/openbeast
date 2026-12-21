@@ -391,6 +391,40 @@ def remember(rig, p):
         rig["last"]["gate_max_tokens"] = g
     if not rig.get("model_pinned"):
         rig["default_model"] = p["ids"][0]
+    retire(rig, prev.get("ids") or [], p["ids"])
+
+
+# A model id the rig stopped serving stays in opencode's catalog for a while,
+# as an alias row whose `id` (what opencode sends) is the model served now.
+# opencode remembers the model of every session and seeds a new session from
+# the last one, so dropping the row outright left every session, old and new,
+# on "Model unavailable … not available in this session's location" after a
+# switch (2026-12-20: DeepSeek-V4.1-Flash-1214 to 1214-DERISKED).
+RETIRED_DAYS = 30
+RETIRED_MAX = 6
+
+
+def retire(rig, old_ids, new_ids):
+    """Record the ids that left (old_ids minus new_ids) as retired, all pointing
+    at new_ids[0]; drop retired ids that are served again, older than
+    RETIRED_DAYS, or beyond the newest RETIRED_MAX."""
+    if not new_ids:
+        return
+    now = _now()
+    ret = {k: dict(v) for k, v in (rig.get("retired") or {}).items()
+           if isinstance(v, dict) and k not in new_ids}
+    for i in old_ids:
+        if i not in new_ids:
+            ret[i] = {"since": now}
+    cutoff = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(days=RETIRED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    keep = sorted((k for k in ret if str(ret[k].get("since", "")) >= cutoff),
+                  key=lambda k: ret[k]["since"], reverse=True)[:RETIRED_MAX]
+    ret = {k: dict(ret[k], to=new_ids[0]) for k in keep}
+    if ret:
+        rig["retired"] = ret
+    else:
+        rig.pop("retired", None)
 
 
 def gate_default(slot):
@@ -468,6 +502,15 @@ def catalog(name, rig, static, live_now):
     dm = default_model(rig, static)
     if dm not in rows:
         rows[dm] = {"name": "%s  [%s]" % (dm, name)}
+    # retired ids (retire()): opencode sends the row's `id`, the served model
+    for old, r in sorted((rig.get("retired") or {}).items()):
+        to = (r or {}).get("to")
+        if old in rows or to not in rows:
+            continue
+        row = {"id": to, "name": "%s  [no longer on %s: sends %s]" % (old, name, to)}
+        if rows[to].get("limit"):
+            row["limit"] = dict(rows[to]["limit"])
+        rows[old] = row
     return rows
 
 
