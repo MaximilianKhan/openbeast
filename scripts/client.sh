@@ -121,6 +121,27 @@ TS_BIN="$(_find_ts || true)"
 if [ -x "$VENV/bin/python3" ]; then PY_BIN="$VENV/bin/python3"
 else PY_BIN="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || echo python3)"; fi
 
+# A venv whose interpreter was removed under it. The venv's python3 is a
+# symlink to the interpreter it was built with (on a Mac, Homebrew's
+# python@3.13), and `brew autoremove` / `brew cleanup` delete that formula
+# when nothing else depends on it. The link then dangles: opencode's
+# openbeast-tools fails with "NotFound: ChildProcess.spawn" and the autosync
+# job dies, with no word from this CLI. Prints the fix and returns 0 when so.
+_venv_orphaned() {
+  [ -L "$VENV/bin/python3" ] && [ ! -e "$VENV/bin/python3" ] || return 1
+  _vo_target="$(readlink "$VENV/bin/python3")"
+  case "$_vo_target" in /*) ;; *) _vo_target="$(readlink "$VENV/bin/$_vo_target" 2>/dev/null || printf '%s' "$_vo_target")" ;; esac
+  _vo_ver="$(sed -n 's/^version *= *\([0-9]*\.[0-9]*\).*/\1/p' "$VENV/pyvenv.cfg" 2>/dev/null)"
+  echo "  ✗ the venv's Python is gone: $VENV/bin/python3 -> $_vo_target (removed, e.g. by brew autoremove)." >&2
+  echo "    openbeast-tools (opencode) and autosync cannot start until it is back. Fix:" >&2
+  if [ -n "$_vo_ver" ] && [ "$(uname -s)" = Darwin ]; then
+    echo "      brew install python@$_vo_ver && openbeast-client update" >&2
+    echo "    (installed on request, so brew autoremove keeps it), or rebuild the venv:" >&2
+  fi
+  echo "      $REPO/scripts/setup-client.sh --host <rig-fqdn>" >&2
+  return 0
+}
+
 # The rig registry (several rigs, one active): scripts/lib/client_rigs.py.
 RIGS_PY="$REPO/scripts/lib/client_rigs.py"
 RIG_REGISTRY="${XDG_CONFIG_HOME:-$HOME/.config}/openbeast/rigs.json"
@@ -302,6 +323,8 @@ for p in ("mcp", "openai"):
     if u.find_spec(p) is None:
         sys.exit(1)' 2>/dev/null; then
       echo "  ✓ venv has mcp + openai"; ok=$((ok+1))
+    elif _venv_orphaned 2>&1; then
+      bad=$((bad+1))
     elif [ ! -x "$VENV/bin/python3" ]; then
       echo "  ✗ no venv at $VENV — run scripts/setup-client.sh"; bad=$((bad+1))
     else
@@ -554,6 +577,7 @@ if backend != "llama" and served:
   agent)
     # CLI agent on THIS machine, thinking via the rig — without agent.sh or
     # conf.sh (rig-shaped). runner.py resolves OPENBEAST_API_KEY from env.
+    _venv_orphaned && exit 1
     [ -x "$VENV/bin/python3" ] || { echo "venv missing — run scripts/setup-client.sh" >&2; exit 1; }
     [ -n "${OPENBEAST_AGENT_INFERENCE_URL:-}" ] || { echo "OPENBEAST_AGENT_INFERENCE_URL not set — run scripts/setup-client.sh" >&2; exit 1; }
     # Tier-3 awareness pack on zig tasks, same as the rig's agent.sh
@@ -614,6 +638,7 @@ if backend != "llama" and served:
     # cannot take the lock (starlette, jiter, rpds-py need >=3.11): say so,
     # instead of letting pip die with a resolver error that reads like a
     # hostile mirror.
+    _venv_orphaned && exit 1
     if [ -x "$VENV/bin/python3" ] && ! "$VENV/bin/python3" -c \
          'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
       echo "  x $VENV is $("$VENV/bin/python3" -V 2>&1 | head -1); the pinned deps need Python 3.11+." >&2
