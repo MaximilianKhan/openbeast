@@ -55,7 +55,7 @@ Mac (operator)                                         Spark pair
 | Need | Why | Check |
 |---|---|---|
 | Mac on Apple silicon (the operator host) | NOCA's operator runs on macOS arm64 or Linux. A Linux operator cannot yet deploy NOCA's controllers to a Linux target (NOCA v0.0.1). NOCA's router needs port 8090, which beast-gate holds on spark-1 | `noca.sh doctor` |
-| A Linux Docker engine on a Unix socket | OpenShell runs the agent sandbox in it. Docker Desktop is used if installed; Colima also works (`DOCKER_HOST`) | `doctor`: "Docker engine" |
+| A current Linux Docker engine on a Unix socket | OpenShell runs the agent sandbox in it. **Colima** (`brew install colima`, no sudo; NOCA's own macOS path) is preferred and started by `up`. Docker Desktop works only with a current engine: 4.9.1's engine 20.10 failed sandbox creation with `BoundaryConfigWriteFailed … getent unable to find entry "10002:10002"` (2026-12-20); `doctor` refuses an engine older than 23 | `doctor`: "Docker engine" |
 | Cosign | NOCA checks the agent image's signature, even when the image is cached | `doctor`: "cosign" |
 | Multipass | Creates the target VM | `doctor`: "multipass" |
 | A beast-gate device key for NOCA | See section 3 | `doctor`: "gate device key" |
