@@ -570,6 +570,13 @@ OpenBeast rig; every tool runs HERE, on this machine.
   `openbeast-tools_fetch`, `openbeast-tools_start_agent`,
   `openbeast-tools_skill`, `openbeast-tools_start_skill_agent`, and the rest.
   opencode's own built-in tools are also available.
+- When the `openbeast-lsp` server is present, its tools are language-server
+  lookups for Python, Go, C, C++, Rust and Zig (read-only):
+  `openbeast-lsp_find_symbol`, `openbeast-lsp_find_referencing_symbols`,
+  `openbeast-lsp_find_declaration`, `openbeast-lsp_get_symbols_overview`,
+  `openbeast-lsp_get_diagnostics_for_file` and the rest. Prefer them over
+  grep for "where is this defined / used" and for type errors before running
+  a build; paths are relative to the project root.
 - "Where files go" above describes the Open WebUI chat workspace. It does not
   exist here: there is no `.manifest.jsonl`, and a relative path is resolved
   against the tool server's working directory, which need not be the project
@@ -680,6 +687,64 @@ def _same_plugin_entry(e):
     if p.startswith("file://"):
         p = p[len("file://"):]
     return os.path.realpath(os.path.expanduser(p)) == os.path.realpath(TPS_PLUGIN_DIR)
+
+
+# ---- openbeast-lsp: language servers as MCP tools (Serena, read-only) ----------------
+#
+# OpenCode 2.x runs no language servers, so definitions, references and
+# diagnostics reach the model only as MCP tools. scripts/lsp-bridge.sh installs
+# a pinned Serena into LSP_HOME with a read-only fixed tool set and no
+# dashboard (docs/LSP_BRIDGE.md); every sync then keeps one MCP entry,
+# `openbeast-lsp`, next to openbeast-tools. Ours is recognised by its command
+# path; a user's own `openbeast-lsp` entry is never touched. Uninstalled
+# (no binary) -> our entry is removed.
+
+LSP_HOME = os.path.join(CLIENT_DIR, "lsp")
+LSP_KEY = "openbeast-lsp"
+LSP_PATH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
+                 os.path.join(HOME, "go", "bin"), os.path.join(HOME, ".cargo", "bin"),
+                 os.path.join(HOME, ".local", "bin"))
+
+
+def _lsp_entry():
+    serena = os.path.join(LSP_HOME, "bin", "serena")
+    home = os.path.join(LSP_HOME, "serena-home")
+    if not (os.access(serena, os.X_OK) and os.path.isfile(os.path.join(home, "serena_config.yml"))):
+        return None
+    path = [os.path.join(LSP_HOME, "bin")] + [d for d in LSP_PATH_DIRS if os.path.isdir(d)]
+    return {"type": "local",
+            "command": [serena, "start-mcp-server", "--context", "ide", "--project-from-cwd",
+                        "--enable-web-dashboard", "false", "--open-web-dashboard", "false",
+                        "--mode", "no-onboarding"],
+            "environment": {"SERENA_HOME": home, "PATH": ":".join(path)},
+            "codemode": False}
+
+
+def sync_lsp_entry(cfg):
+    """Keep the managed openbeast-lsp MCP entry in step with the install.
+    Returns 'added', 'updated', 'unchanged', 'removed', None (nothing to do)
+    or why it did nothing."""
+    mcp = cfg.get("mcp")
+    if mcp is None:
+        mcp = cfg["mcp"] = {}
+    if not isinstance(mcp, dict):
+        return "skipped: opencode.json's mcp is not an object"
+    box = mcp.get("servers") if isinstance(mcp.get("servers"), dict) else mcp
+    cur = box.get(LSP_KEY)
+    ours = (isinstance(cur, dict) and isinstance(cur.get("command"), list) and cur["command"]
+            and str(cur["command"][0]).startswith(LSP_HOME + os.sep))
+    want = _lsp_entry()
+    if cur is not None and not ours:
+        return "skipped: %s in opencode.json is not ours (left alone)" % LSP_KEY
+    if want is None:
+        if ours:
+            del box[LSP_KEY]
+            return "removed"
+        return None
+    if cur == want:
+        return "unchanged"
+    box[LSP_KEY] = want
+    return "updated" if cur else "added"
 
 
 def sync_tps_plugin(repo=None, path=None):
@@ -870,11 +935,12 @@ def sync_opencode(reg, live, switched=False, path=None, legacy=False):
             cfg[k] = want                   # `use` means: default to that rig
     # The soul rides along with every sync (setup, use, rig add/remove,
     # refresh-config, update), so a pulled checkout's prompt reaches opencode.
-    soul, souls, tps = None, [], None
+    soul, souls, tps, lsp = None, [], None, None
     if not legacy:
         souls = soul_files()
         soul = apply_soul(cfg, souls)
         tps = sync_tps_plugin()
+        lsp = sync_lsp_entry(cfg)
     real = os.path.realpath(path)
     mode = 0o600 if (any_key or akey) else (os.stat(real).st_mode & 0o777)
     try:
@@ -884,7 +950,7 @@ def sync_opencode(reg, live, switched=False, path=None, legacy=False):
         pass
     _write_private(real, json.dumps(cfg, indent=2) + "\n", mode)
     return {"providers": sorted(want_ids), "nokey": notes, "default": cfg.get("model"),
-            "rows": len(amodels), "soul": soul, "souls": souls, "tps": tps}
+            "rows": len(amodels), "soul": soul, "souls": souls, "tps": tps, "lsp": lsp}
 
 
 # ---- env ----------------------------------------------------------------------------
@@ -1107,6 +1173,13 @@ def _report_sync(res):
         say("  ok opencode tok/s: sidebar + prompt footer plugin (%s, listed in %s)" % (_tilde(TPS_PLUGIN_DIR), _tilde(CLI_CONFIG)))
     elif t:
         say("  ! opencode tok/s plugin %s" % t)
+    lsp = res.get("lsp")
+    if lsp in ("added", "updated", "unchanged"):
+        say("  ok opencode language servers: %s MCP entry (Serena, read-only; %s)" % (LSP_KEY, _tilde(LSP_HOME)))
+    elif lsp == "removed":
+        say("  ok opencode language servers: %s entry removed (Serena no longer installed)" % LSP_KEY)
+    elif lsp:
+        say("  ! opencode language servers: %s" % lsp)
     for n in res["nokey"]:
         say("  - no provider for '%s' (no device key yet): openbeast-client rig add %s --api-key-stdin" % (n, n))
 

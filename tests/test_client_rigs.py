@@ -876,3 +876,47 @@ def test_tps_plugin_is_created_without_a_cli_json_and_never_edits_jsonc(tmp_path
     cli.write_text(jsonc)
     rc, out = e.run("refresh-config")
     assert rc == 0 and "not plain JSON" in out and cli.read_text() == jsonc, out
+
+
+# ---- openbeast-lsp (Serena) MCP entry, 2026-12-20 -----------------------------------
+
+def _fake_serena(e):
+    lsp = e.home / ".openbeast-client" / "lsp"
+    (lsp / "bin").mkdir(parents=True)
+    (lsp / "serena-home").mkdir()
+    (lsp / "bin" / "serena").write_text("#!/bin/sh\nexit 0\n")
+    (lsp / "bin" / "serena").chmod(0o755)
+    (lsp / "serena-home" / "serena_config.yml").write_text("agent_interface: tools\n")
+    return lsp
+
+
+def test_lsp_entry_follows_the_install_and_never_touches_a_users_own(tmp_path, rig_a):
+    e = Env(tmp_path, rig_a)
+    rc, out = e.run("refresh-config")
+    assert rc == 0, out
+    assert "openbeast-lsp" not in e.cfg()["mcp"]["servers"]            # not installed: no entry
+    lsp = _fake_serena(e)
+    rc, out = e.run("refresh-config")
+    assert rc == 0 and "openbeast-lsp MCP entry" in out, out
+    ent = e.cfg()["mcp"]["servers"]["openbeast-lsp"]
+    assert ent["command"][0] == str(lsp / "bin" / "serena")
+    assert ent["command"][1:5] == ["start-mcp-server", "--context", "ide", "--project-from-cwd"]
+    assert ["--enable-web-dashboard", "false"] == ent["command"][5:7]
+    assert ent["environment"]["SERENA_HOME"] == str(lsp / "serena-home")
+    assert ent["environment"]["PATH"].startswith(str(lsp / "bin") + ":")
+    assert e.cfg()["mcp"]["servers"]["users-own"] == {"type": "local", "command": ["x"]}
+    before = e.oc.read_text()
+    e.run("refresh-config")
+    assert e.oc.read_text() == before                                  # steady state
+    (lsp / "bin" / "serena").unlink()                                   # uninstalled
+    rc, out = e.run("refresh-config")
+    assert "openbeast-lsp" not in e.cfg()["mcp"]["servers"] and "entry removed" in out, out
+    cfg = e.cfg()                                                       # a user's own entry of that name
+    cfg["mcp"]["servers"]["openbeast-lsp"] = {"type": "local", "command": ["/opt/mine/serena"]}
+    e.oc.write_text(json.dumps(cfg))
+    _fake_serena_again = (lsp / "bin" / "serena")
+    _fake_serena_again.write_text("#!/bin/sh\nexit 0\n")
+    _fake_serena_again.chmod(0o755)
+    rc, out = e.run("refresh-config")
+    assert e.cfg()["mcp"]["servers"]["openbeast-lsp"] == {"type": "local", "command": ["/opt/mine/serena"]}
+    assert "not ours (left alone)" in out, out
