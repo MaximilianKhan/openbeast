@@ -92,6 +92,8 @@ if name == "docker":
 elif name == "multipass": print("multipass 1.15.0")
 elif name == "cosign": print("GitVersion: v3.1.3")
 elif name == "lsof": sys.exit(1)        # as the real one does when nothing listens
+elif name == "brew":
+    if "--cask" in sys.argv: print("sudo: a password is required"); sys.exit(1)
 '''
 
 
@@ -340,6 +342,22 @@ def test_install_checks_the_pin_and_never_clobbers(tmp_path, gate):
     foreign.unlink()
     rc, out = e.run("install", "--run", extra={"NOCA_RELEASE_BASE": base})
     assert rc == 0 and os.readlink(foreign) == str(e.noca), out
+
+
+def test_install_gets_the_cli_even_when_a_brew_step_fails(tmp_path, gate):
+    e = Env(tmp_path, gate, noca=False)
+    (e.bin / "brew").write_text(STUB)
+    (e.bin / "brew").chmod(0o755)
+    os.remove(e.bin / "multipass")
+    rel, data, sha = _release(tmp_path)
+    (rel / ("noca_0.0.1_%s.tar.gz" % _plat())).write_bytes(data)
+    pins = json.loads((e.repo / "scripts/noca/pins.json").read_text())
+    pins["noca"]["cli_sha256"][_plat()] = sha
+    (e.repo / "scripts/noca/pins.json").write_text(json.dumps(pins))
+    rc, out = e.run("install", "--run", extra={"NOCA_RELEASE_BASE": "file://%s" % rel})
+    assert e.noca.exists(), out
+    if _plat().startswith("darwin"):
+        assert "needs your admin password" in out and rc == 0, out
 
 
 def test_run_waits_and_stops_for_answers(tmp_path, gate):
