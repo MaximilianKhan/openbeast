@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "Foreign-harness reference arms. Every row they make is LISTED beside the board, never ranked. `args` fill only the drive.py flags left unset; --base-url, --served-model and --harness-root always come from the command line. Budgets are T2's (cap 8192, thinking on, 15 turns per wall-second rule, wall x2).",
+ "note": "Foreign-harness reference arms. Every row they make is LISTED beside the board, never ranked. `args` fill only the drive.py flags left unset; --base-url, --served-model and --harness-root always come from the command line. Budgets are T2's (cap 8192, thinking on, 15 turns per wall-second rule, wall x2), except where an arm's id ends _C32 (cap 32768, nothing else changed).",
  "arms": [
   {"id": "XH_MINI_TOOL", "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF), llama.cpp, RTX 5090",
    "read_against": "Q4-T2-H11 (54/71)",
@@ -21,6 +21,14 @@
   {"id": "XH_OMP_Q4", "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF), llama.cpp, RTX 5090",
    "read_against": "Q4-T2-H11 (54/71); air-gapped reference row only",
    "args": {"adapter": "omp", "suite": "v5", "cap": 8192, "thinking": "on",
-            "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 1}}
+            "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 1}},
+  {"id": "XH_OMP_DS1214D", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe v1.5.2, Spark pair",
+   "read_against": "DS1214D-T2-H11-CACHE-V152 (65/71, the same recipe); Q4-XH-OMP (47/71, the other omp row); reference row only",
+   "args": {"adapter": "omp", "suite": "v5", "cap": 8192, "thinking": "on",
+            "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}},
+  {"id": "XH_OMP_DS1214D_C32", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe v1.5.2, Spark pair",
+   "read_against": "XH_OMP_DS1214D (one variable: the per-turn cap 8,192 to 32,768, the cap T2_loose and T2_c32 use; omp's length-stop recovery gives up after 3 consecutive capped replies with no text or tool call, a hard-coded limit no setting changes, and its own advice is a larger max output); T2_loose on v1.5.2 when it lands; reference row only",
+   "args": {"adapter": "omp", "suite": "v5", "cap": 32768, "thinking": "on",
+            "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}}
  ]
 }
