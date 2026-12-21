@@ -464,11 +464,13 @@ them is in [`docs/TODO.md`](docs/TODO.md).
 1. **Everyday (the pair is built).** On spark-1, run
    `~/openbeast/scripts/healthcheck.sh` and expect "All 10 services healthy".
    Start, stop and restart only through the `systemctl --user` units on
-   spark-1: the enabled inference unit drives both ranks (it starts rank 1 on
-   spark-2 over ssh, then rank 0): `deepseek-v41-inference` for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the
-   rollback (the default since 2026-12-20, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
-   abliterated), runs on Mia's two-Spark recipe as [SPARK_HYDRA](docs/SPARK_HYDRA.md) describes), or `spark-hydra-inference` for GLM. `beastds` / `beastglm`
-   switch, and `openbeast` is the command center.
+   spark-1: the selected inference unit drives both ranks (it starts rank 1 on
+   spark-2 over ssh, then rank 0): `beast-recipe-dsv41-1214d` for DeepSeek-V4.1-Flash-1214-DERISKED
+   (Mia EXL3 v3, 2.9 bpw, abliterated), the default since 2026-12-20 (Mia's two-Spark 1214 recipe
+   v1.5.2; `beastdsd` serves it and makes it the boot selection), `deepseek-v41-inference` for
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback (`beastds`), or
+   `spark-hydra-inference` for GLM (`beastglm`). `openbeast` is the command center
+   ([SPARK_HYDRA](docs/SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)).
    Never `docker stop` a rank.
 2. **Use it from a client.** Open WebUI is at
    `https://spark-1.<tailnet>.ts.net`. For a Mac or Linux box, enroll a device
@@ -478,7 +480,7 @@ them is in [`docs/TODO.md`](docs/TODO.md).
    `openbeast-client use beast` and `use spark-hydra` switch between this
    pair and the 5090 rig. Any OpenAI-compatible tool can use
    `https://spark-1.<tailnet>.ts.net:8443/v1` with that key as a bearer token.
-   The Mac's active OpenCode model follows the pair: `openbeast-rig/DeepSeek-V4.1-Flash-1017` with the 1017 pack, `openbeast-rig/GLM-5.3-Flash-EXL3` while GLM is selected (`openbeast-client autosync`, PR #215, keeps it in step after a switch).
+   The Mac's active OpenCode model follows the pair: `openbeast-rig/DeepSeek-V4.1-Flash-1214-DERISKED` by default, `openbeast-rig/DeepSeek-V4.1-Flash-1017` after `beastds`, `openbeast-rig/GLM-5.3-Flash-EXL3` while GLM is selected (`openbeast-client autosync`, PR #215, keeps it in step after a switch).
 3. **First build from bare boxes (the GLM recipe first, then DeepSeek on top: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), the default since 2026-12-20, and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback).** Follow the ordered checklist,
    [Install everything, fresh](docs/SPARK_HYDRA.md#install-everything-fresh):
    root setup, firewall, fabric MTU, weights, the recipe and its unit, the

@@ -8,6 +8,7 @@
 ## Contents
 
 1. [DeepSeek-V4.1-Flash-1214-DERISKED is the Spark pair default](#1-deepseek-v41-flash-1214-derisked-is-the-spark-pair-default)
+2. [The Spark pair serves it by default: beast-spark dsd, recipe v1.5.2](#2-the-spark-pair-serves-it-by-default-beast-spark-dsd-recipe-v152)
 
 ---
 
@@ -86,3 +87,36 @@ ranking and the rule decides exact ties only.
 --write`; on the Sparks, switch the served model back to
 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the runbook's
 DeepSeek path ([SPARK_HYDRA](../SPARK_HYDRA.md)).
+
+## 2. The Spark pair serves it by default: beast-spark dsd, recipe v1.5.2
+
+**Decision (Max, 2026-12-20 ~14:40 and ~15:10 PST).** The pair serves
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) by default, on
+Mia's two-Spark 1214 recipe at its latest release, **v1.5.2** (`f8a3630`, tag v1.5.2 =
+upstream HEAD on 2026-12-20; image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`), not on
+v1.4.2, where its rows were measured. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+2.9 bpw) stays the one-command rollback. Nothing is deleted.
+
+**How.** `beast-spark dsd` (`beastdsd`) serves the adopted recipe `dsv41-1214d` and
+makes it the boot selection: its unit, which has no `[Install]` section, is linked into
+`~/.config/systemd/user/default.target.wants` (what `systemctl --user add-wants` does)
+and 1017's and GLM's units are disabled. `beast-spark ds` (`beastds`) and `beast-spark glm`
+remove the link once they serve. `boot-check` points `openbeast.conf` at the selection.
+`AGENT_PROFILE=deepseek-best` (the T2 setup) stays in `openbeast.conf`; clients follow
+the served id through `/api/slot`. Runbook:
+[SPARK_HYDRA](../SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked).
+
+**The recipe upgrade.** `~/openbeast-runs/ds1214d-v152-window.sh` on spark-1 moved the
+DERISKED clone from v1.4.2 (`e3eaf5b`) to v1.5.2. v1.4.3 to v1.5.2 changed no prepared
+key, session identity or served id; v1.4.3's opt-in thinking caps and loop guard stay
+pinned off (`THINKING_BUDGET_LOW/MEDIUM=0`, `LOOP_GUARD=0`); v1.4.6 to v1.5.2 defaults are
+taken as shipped (`MAX_TOKENS` 262,144 when a request omits it, `GRAPHS_MAX` 24,
+`PROGRAMS_MAX` 64, derived runtime floors, the v1.5.2 memory-reclaim defaults);
+`POOL_TOKENS` stays 786,432. In the window, v1.5.2 passed conformance, the canary and
+`prompt_reuse` with sessions on, and freed 2.4 / 2.3 GiB MemAvailable on spark-1 /
+spark-2 against v1.4.2 measured in the same window (8.4 / 8.4 GiB after load against
+5.9 / 6.1). There is **no v5 reading on v1.5.2 yet**.
+
+**Rollback.** The model: `beast-spark ds` (DeepSeek-V4.1-Flash-1017). The recipe, to
+v1.4.2: `beast-spark ds`, `git checkout -B main e3eaf5b` in the clone, `prepare.sh`,
+then `beast-spark dsd` (SPARK_HYDRA, "Recipe rollback").
