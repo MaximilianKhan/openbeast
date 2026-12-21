@@ -59,6 +59,8 @@ ENV_FILE = os.path.join(HOME, ".openbeast-client.env")
 CLIENT_DIR = os.path.join(HOME, ".openbeast-client")
 SOUL_DIR = os.path.join(CLIENT_DIR, "prompts")
 OC_CONFIG = os.path.join(CFG_HOME, "opencode", "opencode.json")
+# OpenCode 2.x keeps TUI-only settings and TUI plugins in cli.json beside it.
+CLI_CONFIG = os.path.join(CFG_HOME, "opencode", "cli.json")
 LOCK = os.path.join(OB_DIR, ".lock")
 AS_LOG = os.path.join(CLIENT_DIR, "autosync.log")
 AS_NOTICE = os.path.join(CLIENT_DIR, "autosync.notice")
@@ -660,6 +662,77 @@ def remove_soul(cfg):
     return n
 
 
+# ---- tok/s in the sidebar and the prompt footer (an OpenCode 2.x TUI plugin) ----
+# OpenCode prints tok/s only in each reply's own footer line (its session.tps
+# setting); its sidebar and prompt footer show context and cost, never speed.
+# scripts/opencode/openbeast-tps is a TUI plugin that adds both. It is copied
+# out of the checkout (a background TUI may not read ~/Documents on macOS) and
+# listed in cli.json, OpenCode's file for TUI-only plugins. docs/BEAST_SLOT.md.
+TPS_PLUGIN_SRC = os.path.join("scripts", "opencode", "openbeast-tps")
+TPS_PLUGIN_FILES = ("tui.tsx", "tps.js")
+TPS_PLUGIN_DIR = os.path.join(CLIENT_DIR, "opencode-plugins", "openbeast-tps")
+
+
+def _same_plugin_entry(e):
+    p = e if isinstance(e, str) else (e.get("package") if isinstance(e, dict) else None)
+    if not isinstance(p, str):
+        return False
+    if p.startswith("file://"):
+        p = p[len("file://"):]
+    return os.path.realpath(os.path.expanduser(p)) == os.path.realpath(TPS_PLUGIN_DIR)
+
+
+def sync_tps_plugin(repo=None, path=None):
+    """Copy the plugin into TPS_PLUGIN_DIR (only files whose content changed)
+    and list it in cli.json's "plugins". Everything else in cli.json is the
+    user's: a cli.json that is not a JSON object with a list (or no) "plugins"
+    is left alone. Returns 'unchanged', 'updated', or why it did nothing."""
+    repo = repo or REPO
+    path = path or CLI_CONFIG
+    have = 0
+    for name in TPS_PLUGIN_FILES:
+        src, dest = os.path.join(repo, TPS_PLUGIN_SRC, name), os.path.join(TPS_PLUGIN_DIR, name)
+        try:
+            with open(src) as f:
+                text = f.read()
+        except OSError:
+            text = None
+        if text is not None:
+            try:
+                with open(dest) as f:
+                    same = f.read() == text
+            except OSError:
+                same = False
+            if not same:
+                _mkdir_private(CLIENT_DIR)
+                os.makedirs(TPS_PLUGIN_DIR, exist_ok=True)
+                _write_private(dest, text, 0o644)
+        have += os.path.isfile(dest)
+    if have < len(TPS_PLUGIN_FILES):
+        return "skipped: the plugin files are missing from this checkout"
+    cfg = {}
+    if os.path.exists(path):
+        try:
+            with open(path) as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            return "skipped: %s is not plain JSON (comments?)" % _tilde(path)
+        if not isinstance(cfg, dict):
+            return "skipped: %s is not a JSON object" % _tilde(path)
+    plugins = cfg.get("plugins")
+    if plugins is None:
+        plugins = []
+    elif not isinstance(plugins, list):
+        return "skipped: 'plugins' in %s is not a list" % _tilde(path)
+    if any(_same_plugin_entry(e) for e in plugins):
+        return "unchanged"
+    cfg["plugins"] = plugins + [TPS_PLUGIN_DIR]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    mode = (os.stat(path).st_mode & 0o777) if os.path.exists(path) else 0o644
+    _write_private(path, json.dumps(cfg, indent=2) + "\n", mode)
+    return "updated"
+
+
 def opencode_version(binary="opencode"):
     try:
         out = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=20).stdout
@@ -797,10 +870,11 @@ def sync_opencode(reg, live, switched=False, path=None, legacy=False):
             cfg[k] = want                   # `use` means: default to that rig
     # The soul rides along with every sync (setup, use, rig add/remove,
     # refresh-config, update), so a pulled checkout's prompt reaches opencode.
-    soul, souls = None, []
+    soul, souls, tps = None, [], None
     if not legacy:
         souls = soul_files()
         soul = apply_soul(cfg, souls)
+        tps = sync_tps_plugin()
     real = os.path.realpath(path)
     mode = 0o600 if (any_key or akey) else (os.stat(real).st_mode & 0o777)
     try:
@@ -810,7 +884,7 @@ def sync_opencode(reg, live, switched=False, path=None, legacy=False):
         pass
     _write_private(real, json.dumps(cfg, indent=2) + "\n", mode)
     return {"providers": sorted(want_ids), "nokey": notes, "default": cfg.get("model"),
-            "rows": len(amodels), "soul": soul, "souls": souls}
+            "rows": len(amodels), "soul": soul, "souls": souls, "tps": tps}
 
 
 # ---- env ----------------------------------------------------------------------------
@@ -1028,6 +1102,11 @@ def _report_sync(res):
         return
     say("  ok opencode: providers %s; default %s" % (", ".join(res["providers"]), res["default"]))
     _report_soul(res.get("soul"), res.get("souls") or [])
+    t = res.get("tps")
+    if t in ("unchanged", "updated"):
+        say("  ok opencode tok/s: sidebar + prompt footer plugin (%s, listed in %s)" % (_tilde(TPS_PLUGIN_DIR), _tilde(CLI_CONFIG)))
+    elif t:
+        say("  ! opencode tok/s plugin %s" % t)
     for n in res["nokey"]:
         say("  - no provider for '%s' (no device key yet): openbeast-client rig add %s --api-key-stdin" % (n, n))
 
