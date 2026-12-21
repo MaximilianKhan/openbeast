@@ -91,7 +91,7 @@ if name == "docker":
     if "--format" in sys.argv: print("linux")
 elif name == "multipass": print("multipass 1.15.0")
 elif name == "cosign": print("GitVersion: v3.1.3")
-elif name == "lsof": pass
+elif name == "lsof": sys.exit(1)        # as the real one does when nothing listens
 '''
 
 
@@ -276,6 +276,7 @@ def test_doctor_names_a_model_without_vision(tmp_path):
         e = Env(tmp_path, g)
         rc, out = e.run("doctor")
         assert rc != 0 and "refuses images" in out and "accepts text parts only" in out, out
+        assert "port 8090 free" in out and "gate device key" in out, out       # doctor ran every check
         g.vision = True
         rc, out = e.run("doctor")
         assert rc == 0 and "accepts screenshots" in out and out.rstrip().endswith("ready"), out
