@@ -236,7 +236,8 @@ cmd_doctor() {
   if cosign_bin >/dev/null; then ok "cosign: $(cosign_bin)"; else bad "cosign not found (NOCA checks /usr/bin, /usr/local/bin, /opt/homebrew/bin) — install --run"; fails=$((fails+1)); fi
   if command -v multipass >/dev/null 2>&1 && multipass version >/dev/null 2>&1; then ok "multipass: $(multipass version 2>/dev/null | head -1)"; else bad "multipass missing or its daemon is down — install --run"; fails=$((fails+1)); fi
   if command -v lsof >/dev/null 2>&1; then
-    local who; who="$(lsof -nP -iTCP:8090 -sTCP:LISTEN 2>/dev/null | awk 'NR==2{print $1}')"
+    # lsof exits 1 when nothing listens: that is the good case, not an error
+    local who; who="$( (lsof -nP -iTCP:8090 -sTCP:LISTEN 2>/dev/null || true) | awk 'NR==2{print $1}')"
     if [ -z "$who" ]; then ok "port 8090 free for NOCA's router"
     elif [ "$who" = noca ]; then ok "port 8090: NOCA's router is running"
     else bad "port 8090 is held by '$who' (NOCA's router needs it; on spark-1 that is beast-gate: run NOCA from the Mac)"; fails=$((fails+1)); fi
