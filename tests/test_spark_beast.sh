@@ -1,5 +1,5 @@
 #!/bin/bash
-# spark-beast.sh (beastup / beastdown / beastglm / beastds / beasthy4 / beaststatus):
+# spark-beast.sh (beastup / beastdown / beastglm / beastds / beastdsd / beasthy4 / beaststatus):
 # which helpers each command calls, in which order, and what it refuses.
 # Hermetic: systemctl, curl, flock and the installed helpers
 # (spark-deepseek-pack.sh, activate-stock.sh, restore-glm.sh) are recording
@@ -32,13 +32,15 @@ case "$op" in
   # show -p LoadState / -p ActiveState --value UNIT ($ST/<unit>.activating: starting, or a
   # Restart=on-failure unit in auto-restart)
   show) u=${!#}
-        if [[ "$*" == *ActiveState* ]]; then
+        if [[ "$*" == *FragmentPath* ]]; then [[ -f "$ST/$u.installed" ]] && echo "/units/$u"
+        elif [[ "$*" == *ActiveState* ]]; then
           if [[ -f "$ST/$u.active" ]]; then echo active; elif [[ -f "$ST/$u.activating" ]]; then echo activating; else echo inactive; fi
         else [[ -f "$ST/$u.installed" ]] && echo loaded || echo not-found; fi ;;
   # $ST/fail-cc-restart: restarting openbeast.service fails (its stop timed out, 2026-11-23);
   # $ST/fail-cc-start: so does starting it.
   restart) for u; do echo "restart $u" >> "$LOG"; if [[ "$u" == openbeast.service && -f "$ST/fail-cc-restart" ]]; then exit 1; fi; done ;;
   reset-failed) echo "reset-failed $*" >> "$LOG" ;;
+  daemon-reload) echo "daemon-reload" >> "$LOG" ;;
   is-active) q=0; [[ "$1" == --quiet ]] && { q=1; shift; }
              [[ -f "$ST/$1.active" ]] && { ((q)) || echo active; exit 0; }; ((q)) || echo inactive; exit 3 ;;
   # systemd 255 has no is-activating verb (spark-1: "Unknown command verb"): as the real one, exit 1
@@ -66,6 +68,7 @@ elif [[ -f "$ST/spark-hydra-inference.service.active" ]]; then id=GLM-5.3-Flash-
 elif [[ -f "$ST/hy4-vllm-inference.service.active" ]]; then id=Hy4-flash-NVFP4
 elif [[ -f "$ST/beast-recipe-demo.service.active" ]]; then id=demo-served
 elif [[ -f "$ST/beast-recipe-other.service.active" ]]; then id=other-served
+elif [[ -f "$ST/beast-recipe-dsv41-1214d.service.active" ]]; then id=DeepSeek-V4.1-Flash-1214-DERISKED
 else exit 7; fi
 echo "{\"data\":[{\"id\":\"$id\"}]}"
 S
@@ -162,9 +165,9 @@ if ! SB_WAIT_S=0 run up && grep -q "GLM-5.3-Flash-EXL3 is not on" "$T/out" && ! 
   pass "up: another id on :8000 is not 'ready' (the command center is not started)"
 else fail "up wrong id: $(calls) / $(cat "$T/out")"; fi
 
-# beastup with nothing selected: DeepSeek-V4.1-Flash (Mia EXL3), the default
+# beastup with nothing selected and no DERISKED recipe adopted here: DeepSeek-V4.1-Flash-1017
 reset
-if run up && [[ "$(calls)" == activate ]] && grep -q 'selecting DeepSeek-V4.1-Flash (Mia EXL3), the default' "$T/out" \
+if run up && [[ "$(calls)" == activate ]] && grep -q 'no model selected: selecting the default (ds)' "$T/out" \
    && grep -q 'selected: ds' "$T/out"; then pass "up with no selection: DeepSeek, the default (activate-stock.sh, never restore-glm)"
 else fail "up none: $(calls) / $(cat "$T/out")"; fi
 
@@ -258,8 +261,8 @@ if run up && [[ "$(calls)" == "stop $HY4U;start deepseek-v41-inference.service;s
   pass "up with Hy4 running: Hy4 stopped, the SELECTED model (never Hy4) started"
 else fail "up from hy4: $(calls) / $(cat "$T/out")"; fi
 reset; touch "$ST/$HY4U.installed" "$ST/$HY4U.active"
-if run up && [[ "$(calls)" == "stop $HY4U;activate" ]] && grep -q 'selecting DeepSeek' "$T/out"; then
-  pass "up with nothing selected and Hy4 running: DeepSeek, the default (Hy4 is never picked)"
+if run up && [[ "$(calls)" == "stop $HY4U;activate" ]] && grep -q 'selecting the default (ds)' "$T/out"; then
+  pass "up with nothing selected and Hy4 running: the default (ds: no DERISKED recipe adopted here; Hy4 is never picked)"
 else fail "up none hy4: $(calls) / $(cat "$T/out")"; fi
 # after a Hy4 session openbeast.conf names Hy4: `up` points it back at the selected model and RESTARTS the command center
 reset; touch "$ST/$HY4U.installed" "$ST/$HY4U.active" "$ST/deepseek-v41-inference.service.enabled"
@@ -281,14 +284,15 @@ if grep -q "$HY4U.*not installed" <<<"$s1" && grep -q "$HY4U  *active / static" 
    && grep -q 'selected: ds' <<<"$s2"; then pass "status: Hy4's unit (not installed / active, static), the selection stays ds"
 else fail "status hy4: $s1 / $s2"; fi
 
-# aliases: the six lines for ~/.bashrc
+# aliases: the seven lines for ~/.bashrc
 want='alias beastup="$HOME/.local/bin/beast-spark up"
 alias beastdown="$HOME/.local/bin/beast-spark down"
 alias beastglm="$HOME/.local/bin/beast-spark glm"
 alias beastds="$HOME/.local/bin/beast-spark ds"
+alias beastdsd="$HOME/.local/bin/beast-spark dsd"
 alias beasthy4="$HOME/.local/bin/beast-spark hy4"
 alias beaststatus="$HOME/.local/bin/beast-spark status"'
-if [[ "$(bash "$SB" aliases | grep '^alias')" == "$want" ]]; then pass "aliases: the six beast* lines (beasthy4 among them)"; else fail "aliases: $(bash "$SB" aliases)"; fi
+if [[ "$(bash "$SB" aliases | grep '^alias')" == "$want" ]]; then pass "aliases: the seven beast* lines (beasthy4 and beastdsd among them)"; else fail "aliases: $(bash "$SB" aliases)"; fi
 
 # install: beast-spark, the two pack tools, the aliases once
 mkdir -p "$T/inst/prep"; echo "# mine" > "$T/inst/bashrc"
@@ -296,15 +300,15 @@ inst() { SB_BIN_DIR="$T/inst/bin" SB_PREP="$T/inst/prep" SB_BASHRC="$T/inst/bash
 if inst && inst && cmp -s "$SB" "$T/inst/bin/beast-spark" && [[ -x "$T/inst/bin/beast-spark" ]] \
    && cmp -s "$REPO_DIR/scripts/backends/spark-deepseek-pack.sh" "$T/inst/prep/spark-deepseek-pack.sh" \
    && cmp -s "$REPO_DIR/scripts/backends/spark-deepseek-prepare-local.sh" "$T/inst/prep/spark-deepseek-prepare-local.sh" \
-   && [[ -x "$T/inst/prep/spark-deepseek-pack.sh" ]] && [[ "$(grep -c '^alias beast' "$T/inst/bashrc")" == 6 ]] && grep -qx "# mine" "$T/inst/bashrc" \
+   && [[ -x "$T/inst/prep/spark-deepseek-pack.sh" ]] && [[ "$(grep -c '^alias beast' "$T/inst/bashrc")" == 7 ]] && grep -qx "# mine" "$T/inst/bashrc" \
    && [[ -L "$T/inst/bin/beast-recipe" && "$(readlink "$T/inst/bin/beast-recipe")" == "$REPO_DIR/scripts/beast-recipe.sh" ]] \
    && "$T/inst/bin/beast-recipe" show --keys >/dev/null 2>&1; then
   pass "install (twice): beast-spark, the pack tools, the aliases once, and beast-recipe linked onto PATH (and it runs)"
 else fail "install: $(cat "$T/out") / $(cat "$T/inst/bashrc")"; fi
-# an older install (five aliases, no beasthy4): install adds only the missing line
-{ echo "# mine"; bash "$SB" aliases | grep -v beasthy4; } > "$T/inst/bashrc"
-if inst && [[ "$(grep -c '^alias beast' "$T/inst/bashrc")" == 6 && "$(grep -c beasthy4 "$T/inst/bashrc")" == 1 ]] && grep -q "aliases: 1 added" "$T/out"; then
-  pass "install over an older install: beasthy4 added once, the other aliases not duplicated"
+# an older install (five aliases, no beasthy4, no beastdsd): install adds only the missing lines
+{ echo "# mine"; bash "$SB" aliases | grep -v -e beasthy4 -e beastdsd; } > "$T/inst/bashrc"
+if inst && [[ "$(grep -c '^alias beast' "$T/inst/bashrc")" == 7 && "$(grep -c beasthy4 "$T/inst/bashrc")" == 1 && "$(grep -c beastdsd "$T/inst/bashrc")" == 1 ]] && grep -q "aliases: 2 added" "$T/out"; then
+  pass "install over an older install: beasthy4 and beastdsd added once, the other aliases not duplicated"
 else fail "install older: $(cat "$T/out") / $(cat "$T/inst/bashrc")"; fi
 cp "$SB" "$T/inst/lonely.sh"
 if ! SB_BIN_DIR="$T/inst/bin2" bash "$T/inst/lonely.sh" install > "$T/out" 2>&1 && grep -q "run install from a checkout" "$T/out"; then
@@ -628,6 +632,108 @@ reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-infer
 if SB_DEN_SPARK="$T/no-such-den-spark.sh" run down && [[ "$(calls)" == "stop openbeast.service;stop deepseek-v41-inference.service;stop spark-hydra-inference.service" ]]; then
   pass "no den in the checkout: down is exactly as before"
 else fail "down without a den: $(calls)"; fi
+
+# ---- dsd: DeepSeek-V4.1-Flash-1214-DERISKED (the adopted recipe dsv41-1214d), served AND the boot selection
+# (Max 2026-12-20). A recipe unit has no [Install]: selected = linked into default.target.wants.
+DU=beast-recipe-dsv41-1214d.service
+DSD_SERVED=DeepSeek-V4.1-Flash-1214-DERISKED
+WANTS="$T/units/default.target.wants"
+printf '# hand-adopted\nUNIT=%s\nSERVED=%s\nBACKEND=tensorfold\nWAIT_S=10\nSLOTS=4\n' "$DU" "$DSD_SERVED" > "$T/recipes.d/dsv41-1214d.env"
+dsd_reset() { reset; rm -rf "$WANTS" "$T/recipes.d/.previous"; mkdir -p "$T/units"; : > "$T/units/$DU"; touch "$ST/$DU.installed"; }
+# from 1017 (serving, enabled): 1017 stopped, DERISKED started and waited for, openbeast.conf set, then the boot
+# selection moves: the recipe linked into default.target.wants, 1017's unit disabled
+dsd_reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if run dsd && [[ "$(calls)" == "stop deepseek-v41-inference.service;start $DU;disable deepseek-v41-inference.service;daemon-reload;restart openbeast.service" ]] \
+   && [[ -L "$WANTS/$DU" && "$(readlink "$WANTS/$DU")" == "$T/units/$DU" ]] && [[ ! -f "$ST/deepseek-v41-inference.service.enabled" ]] \
+   && [[ "$(conf_model)" == "\"$DSD_SERVED\"" && "$(conf_backend)" == '"tensorfold"' && "$(conf_slots)" == 4 ]] \
+   && grep -q "selected: dsv41-1214d  (recipe: $DSD_SERVED, started at boot)" "$T/out" && grep -q "$DU  *active (recipe dsv41-1214d) \[boot selection\]" "$T/out" \
+   && grep -q "Back to DeepSeek-V4.1-Flash-1017: beast-spark ds" "$T/out"; then
+  pass "dsd from 1017: switched, then the boot selection (wants link, 1017 disabled); openbeast.conf at DERISKED, 4 slots"
+else fail "dsd from 1017: $(calls) / $(conf_model) / $(ls -l "$WANTS" 2>&1) / $(cat "$T/out")"; fi
+# again while it serves: nothing restarts, the selection stays (no second daemon-reload)
+if run dsd && [[ "$(calls)" == "stop deepseek-v41-inference.service;start $DU;disable deepseek-v41-inference.service;daemon-reload;restart openbeast.service;start openbeast.service" ]] \
+   && grep -q "already serving" "$T/out"; then pass "dsd while it serves and is selected: only the command center is started"
+else fail "dsd no-op: $(calls) / $(cat "$T/out")"; fi
+# DERISKED serving but not yet selected (a window brought it up with beast-spark dsv41-1214d): dsd only selects it
+dsd_reset; touch "$ST/$DU.active" "$ST/deepseek-v41-inference.service.enabled"
+sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"
+if run dsd && [[ "$(calls)" == "disable deepseek-v41-inference.service;daemon-reload;restart openbeast.service" ]] && [[ -L "$WANTS/$DU" ]]; then
+  pass "dsd while DERISKED already serves as a plain recipe: no unit stopped or started, only the boot selection moves"
+else fail "dsd select-only: $(calls) / $(cat "$T/out")"; fi
+# a failing DERISKED start: 1017 comes back and stays the boot selection (no link written)
+dsd_reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/fail-recipe"
+if ! run dsd && [[ "$(calls)" == "stop deepseek-v41-inference.service;start $DU;stop $DU;start deepseek-v41-inference.service" ]] \
+   && [[ ! -e "$WANTS/$DU" && -f "$ST/deepseek-v41-inference.service.enabled" ]] && [[ "$(conf_model)" == '"DeepSeek-V4.1-Flash-1017"' ]]; then
+  pass "dsd failing: 1017 restored, still enabled for boot, no wants link"
+else fail "dsd failure: $(calls) / $(ls "$WANTS" 2>&1) / $(cat "$T/out")"; fi
+# not adopted on this Spark: refused before anything stops
+dsd_reset; mv "$T/recipes.d/dsv41-1214d.env" "$T/dsd.env.aside"; touch "$ST/deepseek-v41-inference.service.active"
+if ! run dsd && [[ -z "$(calls)" ]] && grep -q "no adopted recipe 'dsv41-1214d'" "$T/out" && grep -q "the rollback is beast-spark ds" "$T/out"; then
+  pass "dsd without the recipe adopted: refused, nothing stopped"
+else fail "dsd not adopted: $(calls) / $(cat "$T/out")"; fi
+mv "$T/dsd.env.aside" "$T/recipes.d/dsv41-1214d.env"
+# DSD_RECIPE in beast-spark.env points dsd at another adopted recipe
+dsd_reset; printf 'DSD_RECIPE=demo\n' > "$T/beast-spark.env"; touch "$ST/$RU.installed"; : > "$T/units/$RU"
+if run dsd && [[ -L "$WANTS/$RU" && ! -e "$WANTS/$DU" ]] && [[ "$(conf_model)" == '"demo-served"' ]]; then pass "DSD_RECIPE=demo in beast-spark.env: dsd serves and selects demo"
+else fail "DSD_RECIPE: $(calls) / $(cat "$T/out")"; fi
+rm -f "$T/beast-spark.env" "$T/units/$RU"
+
+# up with DERISKED selected and nothing running (a reboot whose unit failed, or after down): the recipe unit
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"
+sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"
+if run up && [[ "$(calls)" == "start $DU;restart openbeast.service" ]] && [[ -f "$ST/$DU.active" ]]; then pass "up with DERISKED selected: its unit started, the command center after it"
+else fail "up dsd: $(calls) / $(cat "$T/out")"; fi
+# up with nothing selected, DERISKED adopted here: the default is dsd
+dsd_reset
+if run up && [[ "$(calls)" == "start $DU;daemon-reload;restart openbeast.service" ]] && [[ -L "$WANTS/$DU" ]] \
+   && grep -q 'no model selected: selecting the default (dsv41-1214d)' "$T/out"; then pass "up with no selection: DERISKED, the default (served and selected)"
+else fail "up none -> dsd: $(calls) / $(cat "$T/out")"; fi
+# down keeps the DERISKED selection
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active"
+if run down && [[ -L "$WANTS/$DU" && ! -f "$ST/$DU.active" ]] && grep -q 'selected: dsv41-1214d' "$T/out"; then pass "down: DERISKED stopped, still the boot selection"
+else fail "down dsd: $(calls) / $(cat "$T/out")"; fi
+
+# ds, the rollback, from a serving and selected DERISKED: DERISKED stopped, 1017 activated and enabled, the wants link gone
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active"
+sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/" "$T/openbeast.conf"
+if run ds && [[ "$(calls)" == "stop $DU;activate;daemon-reload" ]] && [[ ! -e "$WANTS/$DU" && -f "$ST/deepseek-v41-inference.service.enabled" ]] \
+   && grep -q 'selected: ds' "$T/out" && grep -q "the recipe dsv41-1214d ($DU) no longer starts at boot" "$T/out"; then
+  pass "ds (rollback) from DERISKED: 1017 activated and selected, DERISKED no longer started at boot"
+else fail "ds rollback: $(calls) / $(ls "$WANTS" 2>&1) / $(cat "$T/out")"; fi
+# ds failing from a serving DERISKED: DERISKED started again, openbeast.conf back at it, still the boot selection
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active" "$ST/fail-activate"
+sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"
+if ! run ds && [[ "$(calls)" == "stop $DU;activate;stop deepseek-v41-inference.service;start $DU;restart openbeast.service" ]] \
+   && [[ -f "$ST/$DU.active" && -L "$WANTS/$DU" ]] && [[ "$(conf_model)" == "\"$DSD_SERVED\"" ]] && grep -q "the recipe dsv41-1214d is serving again" "$T/out"; then
+  pass "ds failing from DERISKED: DERISKED back, openbeast.conf at it, still the boot selection"
+else fail "ds failure from dsd: $(calls) / $(conf_model) / $(cat "$T/out")"; fi
+# glm from DERISKED: the wants link goes too
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active"
+if run glm && [[ ! -e "$WANTS/$DU" ]] && grep -q 'selected: glm' "$T/out" && [[ "$(calls)" == "stop $DU;restore-glm;daemon-reload" ]]; then
+  pass "glm from DERISKED: GLM selected, DERISKED no longer started at boot"
+else fail "glm from dsd: $(calls) / $(cat "$T/out")"; fi
+
+# boot-check with DERISKED selected: a conf naming it is left alone while its unit is still starting
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"
+sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"; cp "$T/openbeast.conf" "$T/conf.before"
+if run boot-check && cmp -s "$T/openbeast.conf" "$T/conf.before" && [[ -z "$(calls)" ]]; then pass "boot-check: DERISKED selected and named, its unit not up yet: untouched"
+else fail "boot-check dsd noop: $(calls) / $(cat "$T/out")"; fi
+# ... a conf still naming Hy4 (a reboot after beasthy4) goes to DERISKED (tensorfold, its 4 slots)
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$HY4U.installed"
+sed -i.bak 's/^INFERENCE_MODEL=.*/INFERENCE_MODEL="Hy4-flash-NVFP4"/; s/^INFERENCE_BACKEND=.*/INFERENCE_BACKEND=vllm/' "$T/openbeast.conf"
+if run boot-check && [[ "$(conf_model)" == "\"$DSD_SERVED\"" && "$(conf_backend)" == '"tensorfold"' && "$(conf_slots)" == 4 && -z "$(calls)" ]]; then
+  pass "boot-check: a stale Hy4 conf goes to the selected DERISKED (tensorfold, 4 slots); no unit touched"
+else fail "boot-check hy4 -> dsd: $(conf_model) $(conf_backend) $(conf_slots) / $(cat "$T/out")"; fi
+# ... and a conf naming 1017, which does not run, too (a reboot after a 1017 window that ended without beastds)
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"
+if run boot-check && [[ "$(conf_model)" == "\"$DSD_SERVED\"" && "$(conf_slots)" == 4 ]] && grep -q "it pointed at DeepSeek-V4.1-Flash-1017, which does not run" "$T/out"; then
+  pass "boot-check: a conf naming 1017 (not running) goes to the selected DERISKED"
+else fail "boot-check 1017 -> dsd: $(conf_model) / $(cat "$T/out")"; fi
+# ... but never while 1017 runs (someone serves it by hand): left alone
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/deepseek-v41-inference.service.active"; cp "$T/openbeast.conf" "$T/conf.before"
+if run boot-check && cmp -s "$T/openbeast.conf" "$T/conf.before"; then pass "boot-check: 1017 running: openbeast.conf naming it is left alone"
+else fail "boot-check 1017 running: $(cat "$T/out")"; fi
+rm -rf "$WANTS"; rm -f "$T/recipes.d/dsv41-1214d.env" "$T/units/$DU"
 
 # install wires boot-check into openbeast.service (a drop-in), once
 rm -rf "$T/units"

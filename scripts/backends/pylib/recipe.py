@@ -86,7 +86,7 @@ MIA_UNIT_SPEC = {
 }
 DEFAULT_KEY_FILE = "~/.config/openbeast/tensorfold-api-key"
 # beast-spark's own verbs: a recipe with one of these names could never be switched to by name
-RESERVED_NAMES = {"up", "down", "glm", "ds", "deepseek", "hy4", "status", "aliases", "install", "recipe", "help",
+RESERVED_NAMES = {"up", "down", "glm", "ds", "deepseek", "dsd", "derisked", "hy4", "status", "aliases", "install", "recipe", "help",
                   "boot-check"}
 # a cluster.env node: an ssh target (user@host, alias, IP); never an option or shell
 NODE_RE = re.compile(r"^[A-Za-z0-9_@][A-Za-z0-9._@-]*$")

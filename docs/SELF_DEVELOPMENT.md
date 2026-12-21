@@ -244,8 +244,8 @@ opencode --version
 | Provider | one, `spark-hydra-local` (`@ai-sdk/openai-compatible`) |
 | `baseURL` | `http://127.0.0.1:8000/v1`: TensorFold directly. No gate, tailnet or LAN in the path |
 | `apiKey` | `"{file:~/.config/openbeast/tensorfold-api-key}"`: opencode reads the 0600 key file; the key is not in the config |
-| Models | `DeepSeek-V4.1-Flash-1017` (context 524288, output 32768); `GLM-5.3-Flash-EXL3` (context 1048576, output 32768) |
-| Default model | `spark-hydra-local/DeepSeek-V4.1-Flash-1017` (since 2026-11-18, with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the pair's default; GLM was the default for part of that day) |
+| Models | `DeepSeek-V4.1-Flash-1214-DERISKED` (context 524288, output 32768; since 2026-12-20); `DeepSeek-V4.1-Flash-1017` (context 524288, output 32768); `GLM-5.3-Flash-EXL3` (context 1048576, output 32768) |
+| Default model | `spark-hydra-local/DeepSeek-V4.1-Flash-1214-DERISKED` since 2026-12-20, with DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) the pair's default (`beastdsd`); `spark-hydra-local/DeepSeek-V4.1-Flash-1017` from 2026-11-18 (now the rollback, `beastds`; GLM was the default for part of that day). Pick the id the pair serves: `beaststatus` |
 | Other | `autoupdate: false` (never reaches for the network), `share: "disabled"` |
 
 Only the model the pair currently serves answers: which one is the

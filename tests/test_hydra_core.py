@@ -160,14 +160,24 @@ def test_example_config_is_uncensored_preferred(tmp_path, monkeypatch):
         assert d.ok and fams == {"qwen3.8-27b-uncensored"}, (d.route, ids(d), d.trace.excluded)
     assert cases[1].route == "beast:long" and "glm53-flash-unc@sparks" in cases[1].trace.excluded
     assert "same_family" in cases[1].trace.excluded["deepseek-v41-flash@sparks"]
-    # beast:spark: the pair serves ONE of GLM / DeepSeek. Both READY (a
-    # hypothetical): the uncensored GLM first. GLM MISMATCH (DeepSeek is what
-    # the pair serves, its default): the stock DeepSeek answers.
+    # beast:spark: the pair serves ONE of DERISKED / GLM / 1017. All READY (a
+    # hypothetical): the two uncensored ones before the stock 1017. GLM and 1017
+    # MISMATCH (DERISKED is what the pair serves, its default since 2026-12-20):
+    # DERISKED answers. Only 1017 served (the rollback): the stock 1017 answers.
     sp = {"model": "beast:spark", "messages": []}
-    assert ids(decide(cfg, st, sp)) == ["glm53-flash-unc@sparks", "deepseek-v41-flash@sparks"]
-    st.health["glm53-flash-unc@sparks"].h.state = core.MISMATCH
+    dsd, glm_id, ds_id = "deepseek-v41-flash-1214-derisked@sparks", "glm53-flash-unc@sparks", "deepseek-v41-flash@sparks"
+    assert cfg.deployments[dsd].family in unc and cfg.deployments[dsd].upstream == "DeepSeek-V4.1-Flash-1214-DERISKED"
+    got = ids(decide(cfg, st, sp))
+    assert set(got[:2]) == {dsd, glm_id} and got[2:] == [ds_id], got
+    st.health[glm_id].h.state = core.MISMATCH
+    st.health[ds_id].h.state = core.MISMATCH
     d = decide(cfg, st, sp)
-    assert d.ok and ids(d) == ["deepseek-v41-flash@sparks"], (ids(d), d.trace.excluded)
+    assert d.ok and ids(d) == [dsd], (ids(d), d.trace.excluded)
+    st.health[ds_id].h.state = st.health[dsd].h.state
+    st.health[dsd].h.state = core.MISMATCH
+    d = decide(cfg, st, sp)
+    assert d.ok and ids(d) == [ds_id], (ids(d), d.trace.excluded)
+    st.health[glm_id].h.state = st.health[ds_id].h.state
     # beast:max is quality-first and no longer rewritten by the phone rule
     assert decide(cfg, st, {"model": "beast:max", "messages": []},
                   caller=core.Caller(trusted=True, device="max-phone")).route == "beast:max"

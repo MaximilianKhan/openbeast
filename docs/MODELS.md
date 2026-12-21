@@ -95,8 +95,10 @@ other rig GPU, and the last rollback path of the 5090 (changed 2026-08-19 from H
 speed *and* headroom — see the Qwen3.8-27B-Uncensored section below); the dense
 **Qwen3.6-27B Q5_K_XL** tops the v4 capability board (the rig lineup), and the **35B-A3B MoE**
 variants trade a little accuracy for 30–50% more speed per token. The DGX
-Spark pair serves its own models (below); its default, DeepSeek-V4.1-Flash-1017
-(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), leads the v5 board.
+Spark pair serves its own models (below); its default since 2026-12-20,
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), holds the highest v5 reading
+measured (67/71 at four times the wall); DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw),
+the default before it, is the rollback.
 
 **Qwen3.8's v5 result (2026-11-23; the 5090 default until 2026-11-24):** 51/71 scored (54 raw), SCORE
 75.0 (52/71, 75.6 until the integrity rescan of 2026-11-25 excluded two more units, one a pass), under campaign arm Q_T2 (T2's switches at one stream: thinking on,
@@ -546,7 +548,16 @@ touching the server. This is the designed-for hook for future always-on
 long-horizon jobs.
 
 **DGX Spark pair (spark-hydra):** the pair does not run these serve scripts.
-It serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default (served id
+Since 2026-12-20 (Max) it serves **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+abliterated)** by default: served id `DeepSeek-V4.1-Flash-1214-DERISKED`, the adopted recipe
+`dsv41-1214d` (unit `beast-recipe-dsv41-1214d`, clone `~/openbeast-recipes/dsv41-1214d-mia`) on
+Mia's 1214 recipe v1.5.2 (f8a3630, image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`), four
+streams, 524,288-token context, the session cache on, thinking on, `AGENT_PROFILE=deepseek-best`
+(the T2 setup). `beast-spark dsd` (`beastdsd`) serves it and makes it the boot selection. Its
+measured rows (below) are on recipe v1.4.1 and v1.4.2; there is no v5 reading on v1.5.2 yet
+([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)).
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, the default from 2026-11-18 to
+2026-12-20, is the one-command rollback, `beast-spark ds` (`beastds`): served id
 `DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`, eight streams
 (`PARALLEL=8` since the 2026-11-23 [tuning session](reports/DEEPSEEK_TUNING-2026-11-23.md); four before),
 524,288-token context of the model's 1,048,576 window, thinking on); its pack
@@ -600,10 +611,10 @@ wall with the same turns and the same 8,192-token per-turn cap; ranks stay at eq
 shown beside the ranked row, not in its place
 ([highest reading per model](RESULTS.md#highest-measured-reading-per-model-any-budget)). The wall is a
 time limit of the eval only: in interactive use no wall stops a task, so with the same cap and turns
-it is the closer reading of what this pack does for a user who lets it take its time. It is measured,
-not the default ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
-switch is `beast-spark` on spark-1 (`beastds`, `beastglm`, `beastup`,
-`beastdown`, `beaststatus`). The recommended agent setup for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is
+it is the closer reading of what this pack does for a user who lets it take its time. It is the
+pair's default since 2026-12-20 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
+switch is `beast-spark` on spark-1 (`beastdsd`, `beastds`, `beastglm`, `beastup`,
+`beastdown`, `beaststatus`). The recommended agent setup for both DeepSeek variants is
 `AGENT_PROFILE=deepseek-best` (below). Hy4-flash (NVFP4), Tencent's model in
 atakans' NVFP4 build on vLLM, is staged on the pair (`beasthy4`, never a
 boot default) and measured: 60/71, SCORE 83.4 under arm H_T2 (T2 exactly),
