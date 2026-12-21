@@ -1,0 +1,30 @@
+{
+  "_comment": "openbeast-lsp: Serena as the language-server bridge for OpenCode 2.x (scripts/lsp-bridge.sh, docs/LSP_BRIDGE.md). Upgrade on purpose: new tag, its commit and its uv.lock sha256, then tests/test_lsp_bridge.py.",
+  "serena": {
+    "version": "2.1.0",
+    "tag": "v2.1.0",
+    "repo": "https://github.com/oraios/serena.git",
+    "commit": "5e4f5cd173c7ff3eed37ee3f1de6c266b937c5dc",
+    "uv_lock_sha256": "24bbc88ca06a3b1bb84635829b9571a1132ee0d78d5ef5f45a673d9ae4d65837",
+    "python": "3.12",
+    "license": "GPL-3.0-or-later (Serena application) / MIT (SolidLSP); run as a separate process, not linked into OpenBeast"
+  },
+  "fixed_tools": [
+    "get_symbols_overview",
+    "find_symbol",
+    "find_declaration",
+    "find_implementations",
+    "find_referencing_symbols",
+    "get_diagnostics_for_file",
+    "get_diagnostics_for_symbol",
+    "restart_language_server"
+  ],
+  "servers": {
+    "python": {"bin": "pyright-langserver", "how": "Serena fetches the pyright npm package into SERENA_HOME on first use (needs node/npm once, online); install --run pre-warms it"},
+    "go": {"bin": "gopls", "brew": "gopls", "linux": "go install golang.org/x/tools/gopls@latest"},
+    "c": {"bin": "clangd", "brew": "llvm (or Xcode's /usr/bin/clangd)", "linux": "apt install clangd"},
+    "cpp": {"bin": "clangd", "brew": "llvm (or Xcode's /usr/bin/clangd)", "linux": "apt install clangd"},
+    "rust": {"bin": "rust-analyzer", "brew": "rust-analyzer", "linux": "rustup component add rust-analyzer"},
+    "zig": {"bin": "zls", "brew": "zls", "linux": "a zls release matching `zig version` (major.minor)", "needs": "zig on PATH; zls major.minor must equal zig's"}
+  }
+}
