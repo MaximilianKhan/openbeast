@@ -88,7 +88,8 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps({"tool": os.path.basename(sys.argv[0]), "argv": sys.argv[1:]}) + "\n")
 name = os.path.basename(sys.argv[0])
 if name == "docker":
-    if "--format" in sys.argv: print("linux")
+    if "version" in sys.argv: print(os.environ.get("FAKE_ENGINE", "27.3.1"))
+    elif "--format" in sys.argv: print("linux")
 elif name == "multipass": print("multipass 1.15.0")
 elif name == "cosign": print("GitVersion: v3.1.3")
 elif name == "lsof": sys.exit(1)        # as the real one does when nothing listens
@@ -288,6 +289,14 @@ def test_doctor_names_a_model_without_vision(tmp_path):
         assert KEY not in out
     finally:
         g.close()
+
+
+def test_doctor_flags_an_engine_too_old_for_openshell(tmp_path, gate):
+    e = Env(tmp_path, gate)
+    rc, out = e.run("doctor", extra={"FAKE_ENGINE": "20.10.16", "NOCA_SKIP_VISION_PROBE": "1"})
+    assert rc != 0 and "too old for OpenShell" in out, out
+    rc, out = e.run("doctor", extra={"FAKE_ENGINE": "27.3.1", "NOCA_SKIP_VISION_PROBE": "1"})
+    assert "Docker engine 27.x" in out and "too old" not in out, out
 
 
 def test_key_stdin_stores_0600_and_refuses_junk(tmp_path, gate):

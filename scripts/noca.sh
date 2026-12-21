@@ -95,12 +95,19 @@ platform() {
   printf '%s_%s\n' "$os" "$arch"
 }
 
+# Colima first: it is what NOCA's macOS quickstart uses, and an old Docker
+# Desktop engine (20.10, seen 2026-12-20) fails OpenShell's sandbox staging
+# with "getent unable to find entry 10002:10002" (BoundaryConfigWriteFailed).
+COLIMA_SOCK="$HOME/.colima/default/docker.sock"
+DESKTOP_SOCK="$HOME/.docker/run/docker.sock"
 docker_host() {
   if [ -n "${DOCKER_HOST:-}" ]; then printf '%s\n' "$DOCKER_HOST"; return; fi
-  if [ -S "$HOME/.docker/run/docker.sock" ]; then printf 'unix://%s\n' "$HOME/.docker/run/docker.sock"; return; fi
-  if [ -S "$HOME/.colima/default/docker.sock" ]; then printf 'unix://%s\n' "$HOME/.colima/default/docker.sock"; return; fi
+  if [ -S "$COLIMA_SOCK" ] || command -v colima >/dev/null 2>&1; then printf 'unix://%s\n' "$COLIMA_SOCK"; return; fi
+  if [ -S "$DESKTOP_SOCK" ]; then printf 'unix://%s\n' "$DESKTOP_SOCK"; return; fi
   printf 'unix:///var/run/docker.sock\n'
 }
+# OpenShell needs a current engine; 20.10 broke sandbox staging (above).
+docker_engine_major() { DOCKER_HOST="$(docker_host)" docker version --format '{{.Server.Version}}' 2>/dev/null | cut -d. -f1; }
 
 cosign_bin() {
   local c
@@ -229,7 +236,10 @@ cmd_doctor() {
     bad "noca not installed — scripts/noca.sh install --run"; fails=$((fails+1))
   fi
   if command -v docker >/dev/null 2>&1 && [ "$(DOCKER_HOST="$(docker_host)" docker info --format '{{.OSType}}' 2>/dev/null || true)" = linux ]; then
-    ok "Docker engine: $(docker_host)"
+    local maj; maj="$(docker_engine_major || true)"
+    if [ -n "$maj" ] && [ "$maj" -lt 23 ] 2>/dev/null; then
+      bad "Docker engine $maj.x at $(docker_host) is too old for OpenShell (sandbox staging fails): use Colima (brew install colima) or update Docker"; fails=$((fails+1))
+    else ok "Docker engine${maj:+ $maj.x}: $(docker_host)"; fi
   else
     bad "no Linux Docker engine at $(docker_host) — scripts/noca.sh up --run starts Docker Desktop on a Mac"; fails=$((fails+1))
   fi
@@ -409,7 +419,18 @@ router_restart() {
 ensure_docker() {
   local dh; dh="$(docker_host)"
   if DOCKER_HOST="$dh" docker info >/dev/null 2>&1; then ok "Docker engine up ($dh)"; return 0; fi
-  if [ "$(uname -s)" = Darwin ] && [ -d /Applications/Docker.app ]; then
+  if [ "$(uname -s)" = Darwin ] && command -v colima >/dev/null 2>&1; then
+    if [ "$RUN" -eq 1 ]; then
+      say "  → start Colima (4 CPU, 8 GiB, 60 GiB; stopped again by: scripts/noca.sh down --run)"
+      colima start --cpu "${NOCA_COLIMA_CPU:-4}" --memory "${NOCA_COLIMA_MEM:-8}" --disk "${NOCA_COLIMA_DISK:-60}" >/dev/null 2>&1 \
+        || die "colima start failed (run it yourself to see why)"
+      state_set STARTED_COLIMA 1
+      DOCKER_HOST="unix://$COLIMA_SOCK" docker info >/dev/null 2>&1 || die "Colima started but its Docker socket does not answer"
+      ok "Docker engine up (Colima)"
+    else
+      say "  would: start Colima and wait for its engine"
+    fi
+  elif [ "$(uname -s)" = Darwin ] && [ -d /Applications/Docker.app ]; then
     if [ "$RUN" -eq 1 ]; then
       say "  → start Docker Desktop (stopped again by: scripts/noca.sh down --run)"
       open -g -a Docker
@@ -560,6 +581,10 @@ import json,sys; d=json.load(sys.stdin)
 for x in d.get("vms",[]):
     if sys.argv[1] in (x.get("id"), x.get("display_name")): print(x.get("display_name") or x.get("id"))' "$v" | head -1)"
     do_or_say "stop the target VM ${inst:-$v} (multipass stop)" -- multipass stop "${inst:-$v}"
+  fi
+  if [ "$(state_get STARTED_COLIMA)" = 1 ]; then
+    do_or_say "stop Colima (this wrapper started it)" -- colima stop
+    [ "$RUN" -eq 1 ] && state_del STARTED_COLIMA
   fi
   if [ "$(state_get STARTED_DOCKER)" = 1 ] && [ "$(uname -s)" = Darwin ]; then
     do_or_say "quit Docker Desktop (this wrapper started it)" -- sh -c 'osascript -e "quit app \"Docker\"" && true'
