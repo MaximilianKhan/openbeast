@@ -566,7 +566,10 @@ def test_autosync_follows_a_model_switch_and_is_quiet_otherwise(tmp_path, rig_a)
     assert rc == 0 and "now serves DeepSeek-V4.1-Flash-1017 at 524288 ctx" in out, out
     cfg = e.cfg()
     rows = cfg["provider"]["openbeast-rig"]["models"]
-    assert set(rows) == {"DeepSeek-V4.1-Flash-1017"}, rows
+    # the id that left stays as an alias row sending the served id (retired ids)
+    assert set(rows) == {"DeepSeek-V4.1-Flash-1017", "GLM-5.3-Flash-EXL3"}, rows
+    assert rows["GLM-5.3-Flash-EXL3"]["id"] == "DeepSeek-V4.1-Flash-1017"
+    assert "id" not in rows["DeepSeek-V4.1-Flash-1017"]
     assert rows["DeepSeek-V4.1-Flash-1017"]["limit"]["context"] == 524288
     assert cfg["model"] == "openbeast-rig/DeepSeek-V4.1-Flash-1017"
     # same model, new window (a restart with another CONTEXT) is a change too
@@ -627,8 +630,55 @@ def test_a_slot_that_does_not_answer_keeps_the_backend(tmp_path, rig_a):
     rig_a.model = "DeepSeek-V4.1-Flash-1017"
     rc, out = e.run("refresh-config")
     assert rc == 0, out
-    assert set(e.cfg()["provider"]["openbeast-rig"]["models"]) == {"DeepSeek-V4.1-Flash-1017"}
+    rows = e.cfg()["provider"]["openbeast-rig"]["models"]
+    assert set(rows) == {"DeepSeek-V4.1-Flash-1017", "GLM-5.3-Flash-EXL3"}, rows
+    assert rows["GLM-5.3-Flash-EXL3"]["id"] == "DeepSeek-V4.1-Flash-1017"   # retired alias, no llama rows
     assert e.reg()["rigs"]["spark-hydra"]["last"]["backend"] == "tensorfold"
+
+
+def test_a_retired_id_stays_as_an_alias_to_the_served_model(tmp_path, rig_a):
+    """2026-12-20: the Sparks moved from DeepSeek-V4.1-Flash-1214 to
+    1214-DERISKED. opencode seeds a new session with the last session's model,
+    so the dropped row left every session on "Model unavailable". The old id
+    stays as a row whose `id` (what opencode sends) is the served model; it
+    follows later switches, leaves when served again, and expires."""
+    import importlib.util
+    e = Env(tmp_path, rig_a)
+    rig_a.model = "DeepSeek-V4.1-Flash-1214"
+    rig_a.slot["model"] = {"id": rig_a.model, "ctx": 524288}
+    e.run("refresh-config")
+    for m in ("DeepSeek-V4.1-Flash-1214-DERISKED", "DeepSeek-V4.1-Flash-1017"):
+        rig_a.model = m
+        rig_a.slot["model"] = {"id": m, "ctx": 524288}
+        rc, out = e.run("autosync", "run")
+        assert rc == 0 and "now serves %s" % m in out, out
+    rows = e.cfg()["provider"]["openbeast-rig"]["models"]
+    # both earlier ids point at what serves NOW, not at the model they were retired for
+    assert rows["DeepSeek-V4.1-Flash-1214"]["id"] == "DeepSeek-V4.1-Flash-1017", rows
+    assert rows["DeepSeek-V4.1-Flash-1214-DERISKED"]["id"] == "DeepSeek-V4.1-Flash-1017", rows
+    assert rows["DeepSeek-V4.1-Flash-1214"]["limit"]["context"] == 524288
+    assert e.cfg()["model"] == "openbeast-rig/DeepSeek-V4.1-Flash-1017"
+    before = e.oc.read_text()
+    rc, out = e.run("autosync", "run")
+    assert rc == 0 and out.strip() == "" and e.oc.read_text() == before, out   # steady: no rewrite
+    # served again: a real row, no longer an alias
+    rig_a.model = "DeepSeek-V4.1-Flash-1214"
+    rig_a.slot["model"] = {"id": rig_a.model, "ctx": 524288}
+    e.run("autosync", "run")
+    rows = e.cfg()["provider"]["openbeast-rig"]["models"]
+    assert "id" not in rows["DeepSeek-V4.1-Flash-1214"], rows
+    assert rows["DeepSeek-V4.1-Flash-1017"]["id"] == "DeepSeek-V4.1-Flash-1214"
+    # expiry and cap, on the function itself
+    spec = importlib.util.spec_from_file_location("cr", os.path.join(REPO, "scripts", "lib", "client_rigs.py"))
+    cr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cr)
+    rig = {"retired": {"old": {"since": "2000-01-01T00:00:00Z", "to": "x"}}}
+    cr.retire(rig, ["a%d" % i for i in range(10)], ["new"])
+    assert "old" not in rig["retired"] and len(rig["retired"]) == cr.RETIRED_MAX
+    assert all(v["to"] == "new" for v in rig["retired"].values())
+    rig = {"retired": {"old": {"since": "2000-01-01T00:00:00Z", "to": "x"}}}
+    cr.retire(rig, [], ["new"])
+    assert "retired" not in rig
 
 
 def test_autosync_repairs_a_tensorfold_rig_left_with_llama_rows(tmp_path, rig_a):
