@@ -195,10 +195,12 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   from a redraw. A portable harness switch, so it competes (the V145 `T2_nn`
   precedent); below V141's 94.9, so V141 keeps the rank and the defaults entry.
   Audit: `evals/audit/reviews/ds1214d-t2nn-v152-*`; ledger: HARNESS_NOTES.md.
-- [ ] **DERISKED `T2_loose` on recipe v1.5.2**: not run. The chain
+- [ ] **DERISKED `T2_loose` on recipe v1.5.2**: queued. The chain
   (`~/openbeast-runs/spark-v152-arms.sh`) ended on its STOP flag after `T2_nn`
-  (10:40:31 PST, "STOP flag: queue ends here"). Requeue it from the same tree
-  against DS1214D-T2-H11-CACHE-V152 when the pair is free.
+  (10:40:31 PST) on purpose, so the omp ablation arms (XH_OMP_DS1214D, then
+  XH_OMP_DS1214D_C32) run first; their launcher (`xh-spark-omp-run.sh`) then
+  relaunches the chain with `ARMS=T2_loose` from the same tree, read against
+  DS1214D-T2-H11-CACHE-V152.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
