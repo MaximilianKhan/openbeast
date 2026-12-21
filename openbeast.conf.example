@@ -595,6 +595,13 @@
 # Env: $OPENBEAST_GATE_DSML_HEAL.
 #GATE_DSML_HEAL=off
 
+# beast-gate inlines local $refs ($defs) in tool schemas (default on).
+# TensorFold cannot enforce tool_choice "required" on a schema with $ref
+# ("Cannot find field $defs", HTTP 400), and Pydantic-based agents such as
+# NVIDIA NOCA always send them. The inlined schema means the same. Eval
+# requests are never touched. Env: $OPENBEAST_GATE_SCHEMA_INLINE.
+#GATE_SCHEMA_INLINE=off
+
 # Largest request body the gate accepts, in bytes (default 8388608 = 8 MiB;
 # a bigger body gets 413). Raise it only for clients that send large inline
 # images or audio. No trailing comment, as above.

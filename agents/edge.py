@@ -110,6 +110,7 @@ from starlette.routing import Route
 from hydra_caller import HEADER as _HYDRA_CALLER_HEADER
 from hydra_caller import CallerToken
 import dsml_heal
+import schema_inline
 import gate_limits
 from mediapolicy import remote_media
 
@@ -274,6 +275,19 @@ def dsml_heal_default(env=os.environ) -> bool:
 
 
 DSML_HEAL = dsml_heal_default()
+
+
+def schema_inline_default(env=os.environ) -> bool:
+    """GATE_SCHEMA_INLINE: whether the gate inlines local `$ref`s in tool
+    schemas (agents/schema_inline.py). On unless off / 0 / false / no.
+    TensorFold cannot enforce a forced tool call (tool_choice "required")
+    on a schema with `$ref`, and Pydantic-based agents (NOCA) always send
+    them. Skipped for requests that opt out of gate defaults (evals)."""
+    v = env.get("OPENBEAST_GATE_SCHEMA_INLINE", "").split("#", 1)[0].strip().lower()
+    return v not in ("off", "0", "false", "no")
+
+
+SCHEMA_INLINE = schema_inline_default()
 # The two defaults above are what the gate STARTED with. .run/gate-limits.json
 # (agents/gate_limits.py, written by scripts/limits.sh) overrides either with
 # no restart; the file is stat-ed per request and re-read when it changed. A
@@ -709,6 +723,8 @@ _METRICS = {
     "max_tokens_defaulted": {},  # (device, uid) -> count
     # Tool calls repaired from leaked DSML text (GATE_DSML_HEAL).
     "dsml_healed": {},        # (device, uid) -> count
+    # Tool schemas rewritten without $ref (GATE_SCHEMA_INLINE).
+    "schemas_inlined": {},    # (device, uid) -> count
 }
 
 
@@ -1080,6 +1096,8 @@ def _sanitize_body(raw: bytes, device: dict,
     if path == "/v1/chat/completions":
         _apply_thinking_default(body, thinking)
         if info is not None:
+            if info.get("schema_inline") and isinstance(body.get("tools"), list):
+                info["schemas_inlined"] = schema_inline.inline_tools(body)
             info["tools"] = _offered_tools(body)
     defaulted = (path in _MAX_TOKENS_PATHS
                  and _apply_max_tokens_default(body, max_tokens))
@@ -1495,7 +1513,7 @@ async def gate(request: Request):
         opted_out = (request.headers.get(GATE_DEFAULTS_HEADER, "")
                      .strip().lower() == "off")
         thinking = None if opted_out else live_thinking_default()
-        info: dict = {}
+        info: dict = {"schema_inline": SCHEMA_INLINE and not opted_out}
         max_tokens = 0 if opted_out else device_max_tokens(
             device, live_max_tokens_default())
         if raw and path in JSON_PATHS:
@@ -1566,6 +1584,8 @@ async def gate(request: Request):
             released["held"] = gens
         if defaulted:
             _bump("max_tokens_defaulted", (device_id, uid))
+        if info.get("schemas_inlined"):
+            _add("schemas_inlined", (device_id, uid), info["schemas_inlined"])
         headers = _upstream_headers(request, device, request_id)
         registry.touch(device_id, uid)
 
@@ -1888,7 +1908,9 @@ async def metrics(request: Request):
             ("max_tokens_defaulted", "openbeast_edge_max_tokens_defaulted_total",
              "Requests forwarded with the gate's default max_tokens."),
             ("dsml_healed", "openbeast_edge_dsml_healed_total",
-             "Tool calls repaired from DSML text that leaked into a reply.")):
+             "Tool calls repaired from DSML text that leaked into a reply."),
+            ("schemas_inlined", "openbeast_edge_schemas_inlined_total",
+             "Tool schemas forwarded with their local $refs inlined.")):
         lines += [f"# HELP {name} {helptext}", f"# TYPE {name} counter"]
         for (dev,), n in series(metric):
             lines.append(f'{name}{{device="{_esc(dev)}"}} {n}')

@@ -1074,6 +1074,9 @@ export OPENBEAST_PROBE_HOST
 #       WebUI thinking filter does the same for WebUI chats, and this host's
 #       own agents send it. Empty = nothing injected anywhere. Eval runs
 #       never follow it. spark-1: on (docs/SPARK_HYDRA.md).
+#   GATE_SCHEMA_INLINE on|off                             default on
+#       beast-gate inlines local $refs in tool schemas: TensorFold cannot
+#       force a tool call on a schema with $ref. Eval runs never follow it.
 #   GATE_DSML_HEAL on|off                                 default on
 #       beast-gate turns DeepSeek DSML tool calls that leaked into reply text
 #       into tool_calls (agents/dsml_heal.py). Eval runs never follow it.
@@ -1283,6 +1286,22 @@ case "$_ob_dh" in
      _ob_underive GATE_DSML_HEAL ;;
 esac
 unset _ob_dh _ob_dh_env
+# GATE_SCHEMA_INLINE: beast-gate inlines local $refs in tool schemas
+# (agents/schema_inline.py), on by default; exported only when set on/off.
+_ob_si_env=0
+if _ob_si="$(_ob_override GATE_SCHEMA_INLINE)"; then
+  _ob_si_env=1
+else
+  _ob_si="$(_ob_conf_value GATE_SCHEMA_INLINE || true)"
+fi
+_ob_si="$(printf '%s' "${_ob_si%%[[:space:]#]*}" | tr 'A-Z' 'a-z')"
+case "$_ob_si" in
+  on|off) _ob_derive GATE_SCHEMA_INLINE "$_ob_si" "$_ob_si_env" ;;
+  "") _ob_underive GATE_SCHEMA_INLINE ;;
+  *) _OB_CONF_PROBLEMS+=("GATE_SCHEMA_INLINE='$_ob_si' is not on or off — ignoring it (the gate's default, on)")
+     _ob_underive GATE_SCHEMA_INLINE ;;
+esac
+unset _ob_si _ob_si_env
 # ── beast-hydra + beast-instinct (docs/BEAST_HYDRA_PLAN.md §6.7,
 #    docs/BEAST_INSTINCT_PLAN.md §5.2/§5.9) ─────────────────────────────────
 # Both are OPT-IN. With HYDRA and INSTINCT off (the default) this block
