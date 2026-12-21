@@ -47,6 +47,7 @@ The steps, with the exact commands, are
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
 | keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |
+| let an agent drive a desktop, browser and terminal on an isolated VM, on our models | [BEAST_NOCA.md](BEAST_NOCA.md) (NVIDIA NOCA through beast-gate: `openbeast-client noca`) |
 | change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
 | contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
 
@@ -137,6 +138,7 @@ backing it up, restoring it after an OS reinstall).
 | [BEAST_ISLAND.md](BEAST_ISLAND.md) | beast-island: runtime offline mode |
 | [BEAST_DOCS.md](BEAST_DOCS.md) | beast-docs: platform docs mirrored offline |
 | [BEAST_APPS.md](BEAST_APPS.md) | beast-apps: external apps through MCP servers |
+| [BEAST_NOCA.md](BEAST_NOCA.md) | beast-noca: NVIDIA NOCA (computer-use agent) run from the Mac, its model router pointed at beast-gate with its own device key; `scripts/noca.sh` / `openbeast-client noca`; the vision requirement, security boundaries, pins, offline plan |
 | [BEAST_ARK.md](BEAST_ARK.md) | beast-ark: pinned open-source software on a drive |
 | [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) | beast-diffusion (experiment): one service on the 5090, in place of the LLM. Clips with sound, pictures and picture edits, an enhancement pass kept beside the original, a prompt catalog, metrics, settings, the API |
 | [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md) | Operating beast-diffusion on the 5090 rig as we run it: cold start from a powered-off machine with the expected output of each step, the checks, stopping and powering down, updating the copy the rig runs, the memory rule, troubleshooting, a rebuild from nothing |

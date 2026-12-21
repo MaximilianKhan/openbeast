@@ -60,6 +60,10 @@
 #                                beast-den terminals: list one rig's or every
 #                                rig's (den key file), attach over ssh to
 #                                scripts/den.sh on the rig (rig add --ssh)
+#   client.sh noca <cmd> [args…] NVIDIA NOCA (computer-use agent) on the active
+#                                rig's models through its gate: doctor, install,
+#                                up, run "<task>", status, down
+#                                (scripts/noca.sh, docs/BEAST_NOCA.md)
 #   client.sh uninstall          remove client mode entirely
 #
 # Several rigs (docs/SPARK_HYDRA.md § F2): the registry is
@@ -886,6 +890,13 @@ PLIST
     _relocate asked || true
     ;;
 
+  noca)
+    # NVIDIA NOCA on this machine, model calls through the active rig's gate
+    # (scripts/noca.sh, docs/BEAST_NOCA.md). It reads the rig from the env file.
+    [ -x "$REPO/scripts/noca.sh" ] || { echo "scripts/noca.sh missing — openbeast-client update" >&2; exit 1; }
+    exec "$REPO/scripts/noca.sh" "$@"
+    ;;
+
   chat|den)
     # beast-chat Continue and beast-den from this machine
     # (scripts/lib/client_chat.py, docs/BEAST_DEN.md "The client CLI").
@@ -903,7 +914,7 @@ PLIST
     ;;
 
   *)
-    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
+    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|noca|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
     exit 2
     ;;
 esac
