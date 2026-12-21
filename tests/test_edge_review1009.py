@@ -157,13 +157,13 @@ class TestSanitizeOffTheLoop:
         seen = []
         real = edge._sanitize_body
 
-        def spy(raw, device, path, thinking=None, max_tokens=0):
+        def spy(raw, device, path, thinking=None, max_tokens=0, info=None):
             try:
                 asyncio.get_running_loop()
                 seen.append("loop")
             except RuntimeError:
                 seen.append("thread")
-            return real(raw, device, path, thinking, max_tokens)
+            return real(raw, device, path, thinking, max_tokens, info)
 
         monkeypatch.setattr(edge, "_sanitize_body", spy)
         return seen
