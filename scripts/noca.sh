@@ -275,13 +275,6 @@ cmd_install() {
   local p sha url tmp got
   p="$(platform)"
   say "beast-noca install (NOCA $NOCA_TAG, $p)"
-  if [ "${p%%_*}" = darwin ] && command -v brew >/dev/null 2>&1; then
-    cosign_bin >/dev/null || do_or_say "brew install cosign" -- brew install cosign
-    command -v multipass >/dev/null 2>&1 || do_or_say "brew install --cask multipass" -- brew install --cask multipass
-  else
-    cosign_bin >/dev/null || warn "install cosign (https://docs.sigstore.dev/cosign/system_config/installation/)"
-    command -v multipass >/dev/null 2>&1 || warn "install multipass for managed target VMs"
-  fi
   sha="$(pin "cli_sha256.$p" 2>/dev/null || true)"
   [ -n "$sha" ] || die "no pinned NOCA CLI for $p in $PINS"
   url="$NOCA_RELEASE_BASE/noca_${NOCA_VERSION}_${p}.tar.gz"
@@ -308,8 +301,21 @@ cmd_install() {
   if [ -L "$link" ] && [ "$(readlink "$link")" = "$NOCA_BIN" ]; then ok "$link → pinned noca"
   elif [ -e "$link" ]; then warn "$link exists and is not ours: left alone (this wrapper uses $NOCA_BIN)"
   else do_or_say "link $link → $NOCA_BIN" -- sh -c 'mkdir -p "$1" && ln -s "$2" "$3"' _ "$HOME/.local/bin" "$NOCA_BIN" "$link"; fi
+  # The prerequisites last, and never fatal: Multipass's installer needs an
+  # admin password (sudo), which a non-interactive run cannot give.
+  if [ "${p%%_*}" = darwin ] && command -v brew >/dev/null 2>&1; then
+    cosign_bin >/dev/null || do_or_say "brew install cosign" -- brew_quiet install cosign \
+      || warn "brew install cosign failed: run it yourself"
+    command -v multipass >/dev/null 2>&1 || do_or_say "brew install --cask multipass (asks for your admin password)" -- brew_quiet install --cask multipass \
+      || warn "brew install --cask multipass failed (it needs your admin password): run it yourself in a terminal"
+  else
+    cosign_bin >/dev/null || warn "install cosign (https://docs.sigstore.dev/cosign/system_config/installation/)"
+    command -v multipass >/dev/null 2>&1 || warn "install multipass for managed target VMs"
+  fi
   [ "$RUN" -eq 1 ] || say "(dry run: add --run to do it)"
 }
+
+brew_quiet() { HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew "$@" 2>&1 | tail -3; return "${PIPESTATUS[0]}"; }
 
 cmd_key() {
   case "${1:-}" in
