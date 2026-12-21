@@ -104,10 +104,13 @@ path on both Sparks). It serves through the adopted recipe `dsv41-1214d`:
 | Agent setup | `AGENT_PROFILE=deepseek-best` in `~/openbeast/openbeast.conf`: the T2 setup ([E2b](#e2b-deepseek-best-configuration-v5-t2)), the same line as for 1017 |
 | Memory | about 3.5 GiB free per Spark is the accepted floor for the 1214 family (Max, 2026-12-16); memguard 2.5 GiB. With vision on (2026-12-20): 9.0 / 8.5 GiB free on spark-1 / spark-2 after boot, spark-2 at 7.0 GiB with the sidecar idle (it keeps about 1 GiB of CUDA runtime), 4.96 GiB at worst under 8 screenshots of 1280x800 in one request |
 
-**Measured.** Its v5 rows were served on recipe v1.4.1 and v1.4.2: DS1214D-T2-H11-CACHE-V141 65/71
+**Measured.** Its v5 rows were served on recipe v1.4.1, v1.4.2 and v1.5.2: DS1214D-T2-H11-CACHE-V141 65/71
 (ranked), DS1214D-T2-H11-CACHE-V142 63/71 and its four-times-wall reading DS1214D-T2-H11-CACHE-V142-W8
-67/71 ([MODELS.md](MODELS.md), [RESULTS.md](RESULTS.md)). **There is no v5 reading on v1.5.2 yet**: the
-window below checked conformance, the canary, prompt reuse and memory, not capability.
+67/71, and **on v1.5.2, the served recipe, DS1214D-T2-H11-CACHE-V152 (2026-12-21): 65/71, SCORE 89.7**,
+the same count as the ranked row with 4 units gained and 4 lost, inside the spread of a repeat; served
+with the vision sidecar on and idle, through the gate with its eval opt-out
+([MODELS.md](MODELS.md), [RESULTS.md](RESULTS.md)). The window below checked conformance, the canary,
+prompt reuse and memory; that row is the capability reading.
 
 **How the default is recorded.** A recipe unit has no `[Install]` section, so it cannot be enabled.
 `beast-spark dsd` makes it the boot selection the way `systemctl --user add-wants default.target`

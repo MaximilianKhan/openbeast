@@ -554,7 +554,9 @@ abliterated)** by default: served id `DeepSeek-V4.1-Flash-1214-DERISKED`, the ad
 Mia's 1214 recipe v1.5.2 (f8a3630, image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`), four
 streams, 524,288-token context, the session cache on, thinking on, `AGENT_PROFILE=deepseek-best`
 (the T2 setup). `beast-spark dsd` (`beastdsd`) serves it and makes it the boot selection. Its
-measured rows (below) are on recipe v1.4.1 and v1.4.2; there is no v5 reading on v1.5.2 yet
+measured rows (below) are on recipe v1.4.1, v1.4.2 and, since 2026-12-21, v1.5.2:
+DS1214D-T2-H11-CACHE-V152, 65/71, SCORE 89.7, the served recipe's v5 reading; the ranked row stays
+the v1.4.1 run on its higher SCORE
 ([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)).
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, the default from 2026-11-18 to
 2026-12-20, is the one-command rollback, `beast-spark ds` (`beastds`): served id
@@ -605,7 +607,10 @@ read as an effect of the weights. Its T2 again on recipe v1.4.2 (e3eaf5b), DS121
 (2026-12-17: 63/71, SCORE 90.3, 1 gained and 3 lost against DS1214D-T2-H11-CACHE-V141, inside the spread
 of a repeat), is listed beside it, and the board ranks the v1.4.1 row by its higher SCORE; the wall-only
 budget reading on v1.4.2, DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17: 67/71, SCORE 97.8, 4 gained and
-0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too. **That reading is the highest we
+0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too. Its T2 on recipe v1.5.2
+(f8a3630), the recipe the pair serves, DS1214D-T2-H11-CACHE-V152 (2026-12-21: 65/71, SCORE 89.7, 4 gained
+and 4 lost against DS1214D-T2-H11-CACHE-V141, inside the spread of a repeat), is listed as well; the
+v1.4.1 row keeps the rank on its higher SCORE. **That reading is the highest we
 have measured for any DeepSeek variant and for any local model on the v5 board**, at four times the unit
 wall with the same turns and the same 8,192-token per-turn cap; ranks stay at equal budget, so it is
 shown beside the ranked row, not in its place
