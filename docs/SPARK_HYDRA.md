@@ -2964,7 +2964,13 @@ allowed exactly one character and every free-text field of a forced call
 came back one letter long (`"conclusion": "S"`, 2026-12-20). A wrapped
 `[\\s\\S]*(?:P)[\\s\\S]*` fixed the length but stopped newlines, so the
 pattern is removed instead: the grammar gets looser and the client still
-validates the result. Anchored patterns stay (the engine reads them right). Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
+validates the result. Anchored patterns stay (the engine reads them right).
+
+Third, it moves each object's required properties to the front. The
+grammar emits properties in schema order: NOCA's plan step lists the
+optional `description` before the required `id`, the model writes `id`
+first, and `description` could then never follow, so every plan failed
+NOCA's validation. Property order has no meaning in JSON Schema. Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
 `systemctl --user restart openbeast`. Counted per device as
 `openbeast_edge_schemas_inlined_total`.
 
