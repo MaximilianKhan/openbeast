@@ -11,6 +11,18 @@ Qwen3.8, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and the rest, 
 
 Status key: **IDEA** (noted) · **BUILDING** · **ARM** (being measured) · **ADOPTED** · **REJECTED**.
 
+Note (2026-12-21): every SCORE in this log was read under the v5 LANG rule of
+its date. Until 2026-12-21 LANG averaged over the multi-language tasks with at
+least one pass, so a first, partial solve could lower SCORE; since then LANG
+counts every multi-language task, an unsolved one at 0, and SCORE is monotonic
+in passes (Max: `docs/reports/DECISIONS-2026-12-21.md`; `evals/README.md`,
+"Scoring (v5)"). The fix changed the SCORE of 45 of the 92 board runs and the
+order: the shipped 5090 default Q4-T2-H11 (78.0) is the Mix-33G ranked row and
+tops the 5090 rows, where Q4-T2-J4-AL-H11 (78.7 then, 76.1 now) ranked from
+2026-12-18. Raw and scored counts do not change. The entries keep the figures
+they were read with; the current SCORE of every row is in the generated
+blocks of `docs/RESULTS.md`, with the board's confidence tiers.
+
 ---
 
 ## Headroom — the gap the harness work is chasing (2026-11-16, updated 2026-11-17 evening; DeepSeek rows 2026-11-21)
@@ -758,7 +770,11 @@ Run notes for the methods section (2026-12-08):
 
 - **Exclusions move SCORE without a pass moving.** INK-T2-STOCK-H11 scores
   79.1 on 52 passes where INK-T2-STOCK scored 78.2 on 53, because two
-  contaminated fails left the denominator. A paper table should carry raw
+  contaminated fails left the denominator. (Corrected 2026-12-21: an excluded
+  unit counts as a fail, so nothing leaves the denominator; the higher SCORE on
+  fewer passes came from which tasks passed and from the LANG rule of the day.
+  Since the LANG fix the two read 76.4 and 75.3: the 52 passes cover more
+  tasks, SOLVE 78.5 against 75.4.) A paper table should carry raw
   counts beside SCORE, and the agent shell on Linux needs a network deny so
   that these exclusions stop occurring (5 units across the last 3 rows).
 - **A mid-run pace is not a forecast.** Q4Q5_T2 on harness11 stood at 41
@@ -1169,7 +1185,7 @@ shipped default); the rule and the per-setting evidence table are in
 
 | Row | Setting | Evidence | Verdict | Effect |
 |---|---|---|---|---|
-| Q4-T2-J4-FA-H11, Q4-T2-J4-FA-H11-S1 | forced-act turn (thinking off) | Basalt: 67 of 68 forced turns still thought (I_UP8k); vLLM ignores `enable_thinking` on Hy4 | **model-specific**, tagged | the Mix-33G ranked row moves to Q4-T2-J4-AL-H11 (78.7), #6 to #8; FA is its one-model reading |
+| Q4-T2-J4-FA-H11, Q4-T2-J4-FA-H11-S1 | forced-act turn (thinking off) | Basalt: 67 of 68 forced turns still thought (I_UP8k); vLLM ignores `enable_thinking` on Hy4 | **model-specific**, tagged | the Mix-33G ranked row moves to Q4-T2-J4-AL-H11 (78.7), #6 to #8 (Q4-T2-H11, 78.0, #6, since the LANG fix of 2026-12-21); FA is its one-model reading |
 | DS-T2-FA-H11 (DeepSeek-1017's ranked row, #1, until the tag) | the same forced-act turn | as above | **model-specific**, tagged by Max 2026-12-18 (about 11:45 PST) after this table first reported it | the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ranked row moves to DS-T2 (65/71, 94.9), still #1: tied with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9) on SCORE and passes; `best_per_model` then sorts by the model key, and "DeepSeek-V4.1-Flash (Mia EXL3)" sorts before "DeepSeek-V4.1-Flash-1214-DERISKED (...)" (a space before a hyphen), so DS-T2 prints #1; the earlier date (2026-11-19 against 2026-12-16) agrees but is not what decides across models; FA is its one-model reading |
 | Q4-T2-J4-RB-H11 | server thinking budget 8,192 (cap 16,384) | honoured on llama.cpp (236 budget-ended replies) and the 1214 engine (Gate 0 above, 2026-12-17); Basalt in source; GLM's engine unverified | model-specific until probed everywhere | none: a budget reading, never ranked |
 | Q4-T2-J4-REX-H11 | reasoning effort xhigh | the levels are each template's | model-specific | none: a serving repeat, never ranked |
@@ -1189,7 +1205,10 @@ it ties DS1214D-T2-H11-CACHE-V141 (65/71, 94.9) on SCORE and passes, and
 "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)".
 (The earlier date also favours DS-T2, but across models the date is not
 part of the sort.) Top five after the tag: DS-T2 94.9, DS1214D-T2-H11-CACHE-V141
-94.9, DS1214-T2-H11 92.3, HY4-T2 83.4, GLM-T2-H11 82.8.
+94.9, DS1214-T2-H11 92.3, HY4-T2 83.4, GLM-T2-H11 82.8. (Since 2026-12-20 the
+tie goes to the shipped default, DS1214D-T2-H11-CACHE-V141; since 2026-12-19
+the stock 1214 pack ranks DS1214-T2NN-H11-CACHE-V145, 93.2; DS1214-T2-H11 reads
+89.1 under the LANG rule of 2026-12-21.)
 
 ### Best-of-k and the turn hint: Qwen4 on the RTX 5090 (2026-12-17; both read 2026-12-19)
 
@@ -1347,12 +1366,12 @@ on, the 8,192-token cap, turns 40/60/100, wall ×2, one stream), one after
 another from one launcher, and each is listed, never ranked. They read
 against the two one-stream T2 draws (54 and 54 raw):
 
-| Row | Harness | Raw / scored | SCORE | Flip rule vs the T2 draws (G / L, p) | Withheld | Fails on the harness's own stop after capped replies | Agent-hours | Turns |
+| Row | Harness | Raw / scored | SCORE (LANG rule of 2026-12-21; before it 74.9, 68.9, 75.8, 71.9) | Flip rule vs the T2 draws (G / L, p) | Withheld | Fails on the harness's own stop after capped replies | Agent-hours | Turns |
 |---|---|---|---|---|---|---|---|---|
-| Q4-XH-MINI-TOOL | mini-swe-agent 2.4.6, tool mode | 49 / 48 | 74.9 | 2 / 5, p 0.23 | 1 (sealed read) | 18 of 22 (format-error limit) | 1.95 | 920 |
-| Q4-XH-MINI-TEXT | mini-swe-agent 2.4.6, text mode | 48 / 46 | 68.9 | 1 / 6, p 0.06 | 2 (sealed reads) | 21 of 23 (format-error limit) | 2.87 | 1,260 |
-| Q4-XH-OPENCODE | OpenCode 2.3.2, headless | 52 / 52 | 75.8 | 1 / 3, p 0.31 | 0 | 15 of 19 (output limit) | 3.38 | 1,391 |
-| Q4-XH-OMP | omp 19.7.1, headless, air-gapped | 47 / 47 | 71.9 | 0 / 5, p 0.031 | 0 | 23 of 24 (length-stop recovery) | 2.24 | 800 |
+| Q4-XH-MINI-TOOL | mini-swe-agent 2.4.6, tool mode | 49 / 48 | 72.5 | 2 / 5, p 0.23 | 1 (sealed read) | 18 of 22 (format-error limit) | 1.95 | 920 |
+| Q4-XH-MINI-TEXT | mini-swe-agent 2.4.6, text mode | 48 / 46 | 66.4 | 1 / 6, p 0.06 | 2 (sealed reads) | 21 of 23 (format-error limit) | 2.87 | 1,260 |
+| Q4-XH-OPENCODE | OpenCode 2.3.2, headless | 52 / 52 | 72.9 | 1 / 3, p 0.31 | 0 | 15 of 19 (output limit) | 3.38 | 1,391 |
+| Q4-XH-OMP | omp 19.7.1, headless, air-gapped | 47 / 47 | 66.0 | 0 / 5, p 0.031 | 0 | 23 of 24 (length-stop recovery) | 2.24 | 800 |
 
 Pairwise between the four, on the units both scored, every reading is
 inside the spread of a repeat (p 0.06 to 0.50). In all four the largest

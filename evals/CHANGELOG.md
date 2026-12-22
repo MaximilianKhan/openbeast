@@ -1,5 +1,21 @@
 # Eval suite changelog
 
+## v5.0: LANG over every multi-language task, and confidence tiers (2026-12-21) — no era move
+
+No era file changed; no pass count changes. Max's decisions
+([DECISIONS-2026-12-21](../docs/reports/DECISIONS-2026-12-21.md)).
+
+- **LANG counts every multi-language base** (`scoring.compute_solve_breadth`
+  with `lang_multi_only=True`), an unsolved one at 0. Before, it averaged over
+  bases with a pass, so a first, partial pass could lower SCORE. SCORE is now
+  monotonic in passes. 45 of 92 board runs change SCORE and the ranked order
+  moves: Q4-T2-H11, the shipped 5090 default, tops the 5090 rows. The v4
+  rule is unchanged; `evals/ablation.py` uses the same v5 rule for its arm
+  scores.
+- **Confidence tiers** (`evals/v5_board.py`, `confidence_tiers`): a tier
+  beside every rank, from a paired bootstrap over the base tasks plus the run
+  noise of the board's replicate pairs ([README](README.md#scoring-v5)).
+
 ## v5.0: the turn-economy hint pack and best-of-k (2026-12-17) — no era move
 
 No era file changed; era `f6f53e9a3829b1fd` (harness11) holds, and no

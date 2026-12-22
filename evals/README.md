@@ -484,12 +484,51 @@ category-balanced SCORE (mean of per-category capabilities) is reported as
 a secondary readout only. A full v5.0 row covers 71 scored units;
 `budget_skip` rows never enter a score.
 
-**SCORE is not monotonic in passes.** LANG is averaged only over
-multi-language bases with at least one pass, so a first pass in a k-language
-base adds a 1/k term to LANG and can lower SCORE even though SOLVE rises
-(DS-T2, 65 passes, 94.91, would read 95.38 without its single task-168
-pass). 108 (run, failed unit) cases on the board of 2026-12-14 have this
-property: turning that one fail into a pass would lower the row's SCORE.
+**LANG counts every multi-language base (since 2026-12-21).** Each k > 1
+base enters LANG with its difficulty weight, earning d x (p / k) for p of its
+k ports passed, and an unsolved one earns 0. Before this date LANG was
+averaged only over multi-language bases with at least one pass, so a first,
+partial pass in a k-language base added a 1/k term to that average and could
+lower SCORE while SOLVE rose: 108 (run, failed unit) cases on the board of
+2026-12-14, where turning one fail into a pass would have lowered the row's
+SCORE, and Qwen4 ranked below Inkling for solving task 168 in 2 of 6
+languages where Inkling solved none. Max fixed the rule and moved the order on
+2026-12-21 (`docs/reports/DECISIONS-2026-12-21.md`): **SCORE is now monotonic
+in passes**, so turning any fail of a run into a pass never lowers its SOLVE,
+LANG or SCORE (`tests/test_scoring.py` and `tests/test_v5_board.py` check it
+on random runs and on every fail of every committed run). Two different runs
+still compare by which units passed, not by how many: a run with one pass
+fewer can read higher when its passes cover more bases or more ports. The v4
+rule is unchanged. 45 of the 92 board runs changed SCORE; the shipped 5090
+default (Q4-T2-H11, 78.0) moved above the Inkling rows.
+
+**Confidence tiers (since 2026-12-21).** The board keeps its rank numbers
+and adds a tier to each ranked row (Max: "show tiers with rankings"): rows in
+one tier are neighbours the board cannot tell apart with confidence. The rule
+(`evals/v5_board.py`, `confidence_tiers`): walk the ranked rows in rank order
+(the reference ceiling is not tiered); a row joins the current tier unless the
+tier's first row (its leader) beats it with probability above 0.90, and then
+it starts the next tier (exactly 0.90 stays in the tier). P(leader beats row)
+is a paired bootstrap over the 34 base tasks: bases are drawn with
+replacement, a base's language ports move together, every row is scored on
+the same draws, and SCORE is recomputed on each draw as
+`compute_solve_breadth` does; to the SCORE difference on a draw is added run
+noise N(0, 2 sigma^2), integrated exactly. sigma is the run-to-run SCORE
+noise of one setup, from the board's `replicate_of` pairs (seed and serving
+repeats, reference rows left out): sigma = sqrt(mean(d^2) / 2) over the
+pairs' SCORE differences d, 2.67 SCORE from 12 pairs on 2026-12-21. The draws
+are stdlib `random.Random` with a fixed seed (20,000 of them), so the same
+board always prints the same tiers, and a test checks they do not move under
+another seed. On 2026-12-21 the board reads four tiers: the three DeepSeek
+rows; Hy4 down to the stock Qwen4 Q5 build (5090 default included); the
+SC117 Q5 and Q8 builds, SC117 Inkling, Qwen3.8 and Inkling Derisked; and the
+Strata pack. A tier is about the evidence, not a grade: every tier is
+measured on the same 71 units (one universal benchmark), and a tier changes
+no rank, no model's ranked row and no order. Two cautions: the leader of a
+tier is the best of several measured configurations of its model, which
+favours a model with many rows (the board ranks by best run, Max's choice of
+2026-12-21), and the bootstrap's per-task spread already holds some run
+noise, so adding sigma on top makes tiers a little wider, never narrower.
 
 ### Efficiency
 

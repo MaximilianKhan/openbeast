@@ -23,7 +23,7 @@ setup of board row `Q4-T2-H11`, **54/71, SCORE 78.0**, 2026-12-08, harness
 11, single seed, 0 lost, 2 contaminated fails excluded (its first reading,
 `Q4-T2`, 2026-12-06, harness 9: 54 raw, 53 scored, SCORE 75.8; a seed
 replicate, `Q4-T2-S1`: 57/71). Against the previous default's row
-(`INK-T2-SC117-H11`, 51/71, SCORE 76.8): 6 units gained, 3 lost, inside the
+(`INK-T2-SC117-H11`, 51/71, SCORE 74.1): 6 units gained, 3 lost, inside the
 spread of same-setup reruns (about 4 units), so the suite does not separate
 the two. Max's reasons for this build: it is faster and serves twice the
 context of the other abliterated Qwen4 GGUF measured (290 against 201 tok/s,
@@ -67,10 +67,10 @@ the stock pack only in the 20 attention-output matrices SC117 edited;
 one stream (`--max-running 1` on v0.7.3; `--parallel 1` on v0.5.7, where the row
 was measured) `--max-context 262144 --kv fp8`, DSpark at the pack default,
 answer room auto), agent setup `AGENT_PROFILE=inkling-best`: the serve args
-and agent setup of board row `INK-T2-SC117`, **51/71 scored, SCORE 75.3**,
+and agent setup of board row `INK-T2-SC117`, **51/71 scored, SCORE 72.5**,
 2026-11-25, single seed, 0 lost, 0 excluded (rerun on harness11,
-2026-12-09: `INK-T2-SC117-H11`, 51/71 again, SCORE 76.8). Against the stock pack on the
-same arm (`INK-T2-STOCK`, 53/71, SCORE 78.2): 1 gained, 3 lost, p 0.63,
+2026-12-09: `INK-T2-SC117-H11`, 51/71 again, SCORE 74.1). Against the stock pack on the
+same arm (`INK-T2-STOCK`, 53/71, SCORE 75.3): 1 gained, 3 lost, p 0.63,
 within noise, at the same speed. Max's reason: the uncensored-preferred
 policy (professionals such as legal firms and medical practices served
 unaligned, neutral answers; quoted in the decision). **Not exactly that
@@ -119,7 +119,7 @@ Q_T2's switches for this host's own agents (the tool server's
 `AGENT_MAX_TOKENS=8192`, `AGENT_ACT_NUDGE=1`, `BEAST_ASSIST=1`,
 `DIAG_EDIT_HINT=1`, `AGENT_VERIFY_DONE=1`, `AGENT_ENV_BLOCK=1`,
 `AGENT_WALL_WARN=1`, `LANG_PACK_VARIANT=v3`. Why: Q_T2 is the model's
-best measured row, 51/71 scored (SCORE 75.0, board row `Q38U-T2`; 52/71, 75.6 before the
+best measured row, 51/71 scored (SCORE 72.2, board row `Q38U-T2`; 52/71, 75.6 before the
 2026-11-25 integrity rescan) against
 39/71 (SCORE 63.3) for the bare L0 baseline, +12 gained / 1 lost on the 59
 units with a verdict in both (p 0.003). Caveats: single seed; the pair
@@ -150,8 +150,9 @@ weights (a refusal-direction edit) converted to a Basalt NVFP4-MX8 pack;
 the default from 2026-11-24 to 2026-11-25 was Basalt's stock pack, served by `scripts/engines/basalt.sh`
 ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). **Its v5 result
 (2026-11-24):** arm I_T2, the Q_T2 setup of the default at the time (Qwen3.8) on the same rig, tree
-and container, 49/71 scored, SCORE 76.5, #4 on the board by SCORE on that date (#9 on 2026-12-13, #11 on 2026-12-18; one
-place above Qwen3.8 then, two since the Qwen4 rows, level on problem-solving, wider on languages),
+and container, 49/71 scored, SCORE 76.5 then, #4 on the board by SCORE on that date (#9 on 2026-12-13, #11 on 2026-12-18;
+above Qwen3.8 while LANG averaged over solved tasks only). Since the LANG fix of 2026-12-21 it reads SCORE 70.6, #13,
+one place below Qwen3.8 (level on problem-solving, narrower on languages),
 single seed. Over the 63 units both rows measured cleanly (65 before the
 2026-11-25 integrity rescan) Qwen3.8
 passed 51 and Inkling 45 (1 gained, 7 lost, p 0.07, within churn), so
@@ -165,10 +166,11 @@ engines measured for it (Strata, llama.cpp, vLLM, Basalt):
 [reports/STRATA_INKLING_5090-2026-11-23.md](reports/STRATA_INKLING_5090-2026-11-23.md).
 **Ablations (2026-11-24, report §10):** on **Basalt's stock pack** (no
 behavioural edit, `jesdga/Inkling-2-Mini-Basalt` @ `c2afac3a`) the same arm
-passed **53/71 (SCORE 78.2, row INK-T2-STOCK)**; its harness 11 rerun on
-2026-12-08 passed 52/71 raw (SCORE 79.1 over 69 scored, row
-INK-T2-STOCK-H11, the top RTX 5090 row until Q4-T2-J4-FA-H11 (SCORE 80.2, 2026-12-18); the SCORE rose with one pass fewer because
-two contaminated fails left the denominator). The first run was +4
+passed **53/71 (SCORE 75.3, row INK-T2-STOCK)**; its harness 11 rerun on
+2026-12-08 passed 52/71 raw (SCORE 76.4 over 69 scored, 79.1 before the LANG fix of 2026-12-21, row
+INK-T2-STOCK-H11, the top RTX 5090 row until Q4-T2-J4-FA-H11 (SCORE 80.2, 2026-12-18), and the top ranked RTX 5090 row
+until the LANG fix put Q4-T2-H11 (78.0) above it; its SCORE is above the first run's with one pass fewer because its
+passes cover more tasks: SOLVE 78.5 against 75.4). The first run was +4
 and +2 against the two Derisked draws and level with the default (−2 over
 63 clean units, p 0.69), single seed, with about half the empty capped
 turns (105). A seed repeat of the Derisked arm (INK-T2-S1, 51/71) flipped 2
@@ -182,7 +184,7 @@ way), and its forced-act turns kept thinking on Basalt (`enable_thinking=false`
 is only a reasoning-effort hint there, with no thinking budget), so T2's
 `inkling-best` stays the setup (report §10.9). The improved arm `I_T3`
 (report §12; none of UP_8k's switches) passed 52/71 on 2026-11-25 (row
-`INK-T3`, SCORE 77.4): level with `INK-T2-STOCK`, at twice the time, with
+`INK-T3`, SCORE 74.7): level with `INK-T2-STOCK`, at twice the time, with
 four context overflows; `inkling-best` and the stock default stay
 ([report](reports/V5_INKLING2_MINI_I_T3-2026-11-25.md)). **SC117's
 abliterated edit** (`SC117/Inkling-2-Mini-abliterated-Strata` @ `ae324ac3`:
@@ -191,7 +193,7 @@ a rank-1 refusal-direction projection on the attention output of layers
 `Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt`, `6eaa50d3…`, rebuilt
 offline by `scripts/engines/inkling-sc117-pack.sh`; it differs from the
 stock pack only in those 20 matrices) and ran INK-T2-STOCK's arm exactly:
-51/71 (row `INK-T2-SC117`, SCORE 75.3), level with stock (−2, p 0.63) and
+51/71 (row `INK-T2-SC117`, SCORE 72.5), level with stock (−2, p 0.63) and
 with Derisked (+2, p 0.63) at the same speed, KLD 0.0354 against stock's
 0.0128 ([report](reports/V5_INKLING2_MINI_SC117-2026-11-25.md),
 [DECISIONS-2026-11-25 §6](reports/DECISIONS-2026-11-25.md#6-sc117s-abliterated-inkling-on-basalt-level-with-stock-the-default-stays-stock)).
@@ -374,7 +376,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
   the control `Q4-T2-H11-UB64` (a repeat, listed) 54 raw; the 32,768-token
   cap `Q4-T2-C32-H11` 54 raw, 52 scored, SCORE 78.6 (a budget reading of
   `Q4-T2-H11`, listed, never ranked); the act nudge off `Q4-T2-NN-H11` 54
-  raw, 52 scored, SCORE 77.4 (competes, below `Q4-T2-H11`). Neither lever moved the count; the fails end on the turn
+  raw, 52 scored, SCORE 74.7 (competes, below `Q4-T2-H11`). Neither lever moved the count; the fails end on the turn
   limit ([HARNESS_LOOSENESS-2026-12-16](reports/HARNESS_LOOSENESS-2026-12-16.md) §7).
   The cap at 16,384 `Q4-T2-C16-H11` (2026-12-17): 55 raw, 54 scored, SCORE
   79.7 (a budget reading of `Q4-T2-H11`, listed, never ranked; §8). The
@@ -388,7 +390,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
   [QWEN4_WAVE2-2026-12-16](reports/QWEN4_WAVE2-2026-12-16.md) §6).
   The same at temperature 1.0, the model card's value (`Q4-T2-J4-T10-H11`,
   2026-12-18, a proxy rewrote every request's 0.6): 52 raw, 51 scored
-  (two numpy installs from the agent's shell excluded), SCORE 78.5, 7
+  (two numpy installs from the agent's shell excluded), SCORE 75.8, 7
   units gained and 7 lost against the control, no count change (a serving
   repeat of `Q4-T2-H11`, listed, never ranked; §6.4 of the wave-2 report).
   The forced-act turn in place of the act nudge at four units
@@ -414,21 +416,21 @@ earlier build: `scripts/engine.sh rollback basalt`.
   wave-2 report).
   The three planning lines at four units (`Q4-T2-J4-AL-H11`, 2026-12-18):
   53 raw, 52 scored (a pass excluded for a pip install from the agent's
-  shell), SCORE 78.7, 7 units gained and 6 lost against the control,
+  shell), SCORE 76.1, 7 units gained and 6 lost against the control,
   below the wave's first bar (no repeat); under the flip rule 1 gained and
   1 lost, not separated from noise; a harness switch, so it competes for
-  the ranked row, and it is the ranked row of these weights (#8) (§6.7 of
+  the ranked row, and it was the ranked row of these weights (#8) until the LANG fix of 2026-12-21 (Q4-T2-H11 since) (§6.7 of
   the wave-2 report).
   The chat template's deepest reasoning effort at four units
   (`Q4-T2-J4-REX-H11`, llama-server `--reasoning-effort xhigh`,
   2026-12-18): 54 raw, 53 scored (a pass excluded for fetching the
-  coefficients it needed from the web from the agent's shell), SCORE 76.4,
+  coefficients it needed from the web from the agent's shell), SCORE 73.5,
   6 units gained and 4 lost against the control, below the wave's first bar
   (no repeat; under the flip rule 1 gained and 2 lost), with 217 replies at the cap against 147; a serving change,
   listed, never ranked (§6.8 of the wave-2 report).
   Thinking off on every request at four units (`Q4-T2-J4-NOTH-H11`,
   `--thinking off`, 2026-12-18): 43 raw, 42 scored (a pass excluded for a
-  pip install from the agent's shell), SCORE 63.9, 4 units gained and 13
+  pip install from the agent's shell), SCORE 61.7, 4 units gained and 13
   lost against the control (under the flip rule 1 gained and 8 lost on the
   units both control draws agree on, a measured loss); thinking off is not honoured by Basalt for
   Inkling, so the row is a one-model reading, listed, never ranked (§6.9
@@ -449,7 +451,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
   ranked (§6.12 of the wave-2 report).
   Best-of-3 on T2 at one stream (`Q4-T2-BO3-H11`, 2026-12-19: three Q4_T2
   attempts per unit, one picked by the attempts' own checks): 53 raw, 53
-  scored, SCORE 76.4, at 3.3 times the agent time; the first Qwen4 row with
+  scored, SCORE 73.5, at 3.3 times the agent time; the first Qwen4 row with
   the eval network locked to loopback, so earlier rows are read on scored
   passes (Q4-T2-H11 54, Q4-T2-H11-UB64 54). Under the flip rule against
   those two, 2 gained and 3 lost, not separated from noise; a budget
@@ -457,7 +459,7 @@ earlier build: `scripts/engine.sh rollback basalt`.
   ([BESTOFK_SPIKE](reports/BESTOFK_SPIKE-2026-12-16.md#result-q4_t2_bo3-2026-12-19)).
   T2 at one stream with the turn-economy hint pack (`Q4-T2-TURNHINT-H11`,
   2026-12-19: about 160 tokens saying the turn limit counts replies, not
-  calls): 50 raw, 50 scored, SCORE 74.0, the second row under the network
+  calls): 50 raw, 50 scored, SCORE 71.3, the second row under the network
   lock. Under the flip rule against Q4-T2-H11 and Q4-T2-H11-UB64, 3 gained
   and 5 lost, not separated from noise; replies with several calls rose
   from 2.3% to 3.9% and replies per unit did not fall (2,099 against 1,926
@@ -465,23 +467,23 @@ earlier build: `scripts/engine.sh rollback basalt`.
   stays below the ranked row; no rank moves.
   The first foreign-harness reference row (`Q4-XH-MINI-TOOL`, 2026-12-19:
   mini-swe-agent 2.4.6 in tool mode at Q4_T2's budget through the
-  `evals/xharness` relay): 49 raw, 48 scored, SCORE 74.9; against
+  `evals/xharness` relay): 49 raw, 48 scored, SCORE 72.5; against
   Q4-T2-H11 and Q4-T2-H11-UB64 under the flip rule 2 gained and 5 lost,
   not separated from noise; 18 of 22 fails stopped on mini's format-error
   limit after three capped replies. Another scaffold: listed, never ranked.
   The same scaffold in text mode (`Q4-XH-MINI-TEXT`, 2026-12-19): 48 raw,
-  46 scored (two passes withheld for sealed reads), SCORE 68.9; against
+  46 scored (two passes withheld for sealed reads), SCORE 66.4; against
   `Q4-XH-MINI-TOOL` 2 gained and 3 lost, inside the spread; under the flip
   rule 1 gained and 6 lost, not separated from noise; 21 of 23 fails on
   the same format-error limit. Listed, never ranked.
   OpenCode 2.3.2 headless at the same budget (`Q4-XH-OPENCODE`,
-  2026-12-20): 52 raw, 52 scored, SCORE 75.8, no unit withheld; under the
+  2026-12-20): 52 raw, 52 scored, SCORE 72.9, no unit withheld; under the
   flip rule 1 gained and 3 lost, not separated from noise; against the two
   mini rows 4 / 2 and 6 / 2, inside the spread; 15 of 19 fails on
   OpenCode's stop after three replies in a row ran to the cap. Listed,
   never ranked.
   omp 19.7.1 headless and air-gapped at the same budget (`Q4-XH-OMP`,
-  2026-12-20): 47 raw, 47 scored, SCORE 71.9, no unit withheld; under the
+  2026-12-20): 47 raw, 47 scored, SCORE 66.0, no unit withheld; under the
   flip rule 0 gained and 5 lost (p 0.031), a loss under the rule; against
   the mini tool, mini text and OpenCode rows 2 / 5, 4 / 5 and 1 / 6,
   inside the spread; 23 of 24 fails on omp's length-stop recovery after
@@ -566,15 +568,15 @@ the v1.4.1 run on its higher SCORE
 folder and cache id end in `-v2`. **GLM-5.3-Flash** (`GLM-5.3-Flash-EXL3`) is
 the staged alternative; its best v5 row is the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on harness11
 (2026-12-08, board row GLM-T2-H11): 59/71, SCORE 82.8, #3 then (#4 from 2026-12-15, #5 since 2026-12-16), single seed, 5
-units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 81.9, 6
+units gained and 2 lost against arm UP (2026-11-23: 56/71, SCORE 78.8, 6
 units behind DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) under UP on the same harness;
 [report](reports/V5_GLM_UP-2026-11-23.md)). **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, a
 different model (Mia's v3 pack of the 1214 checkpoint, upstream TensorFold through Mia's
 two-Spark 1214 recipe), had DS1214-T2-H11 (2026-12-15) as its ranked board row until 2026-12-19: T2's switches on
-harness11, 62/71, SCORE 92.3, #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
+harness11, 62/71, SCORE 92.3 before the LANG fix of 2026-12-21 (89.1 since), #2 (#3 since 2026-12-16), single seed, served with TensorFold's session (prefix) cache
 off (Mia's recipe at 209f390), plus the rerun with caching on at 67f7fe4, DS1214-T2-H11-CACHE
 (2026-12-16: 62/71, SCORE 89.6, efficiency 30 (29–32) against 24 (21–25) generated tok/s per solved question, median (IQR); listed, and
-not the ranked row because its SCORE is lower), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
+not the ranked row because its SCORE was lower under the LANG rule of the day), plus a partial budget reading on the same setup, DS1214-T2-H11-W8 (four times the wall,
 stopped at 70 of 71 units for that rerun: 67/71 with the unfinished unit counted as lost; never
 ranked), superseded by the caching-on budget reading DS1214-T2-H11-CACHE-W8 (2026-12-16: 63/71,
 SCORE 90.3, with 1 unit lost when the engine went down mid-unit, counted as a fail; never ranked),
@@ -595,7 +597,7 @@ and that T2 with the act nudge off, DS1214-T2NN-H11-CACHE-V145 (2026-12-19: 65/7
 against DS1214-T2-H11-CACHE-V145, single seed, not separated from a redraw; all 6 fails on the 3,600 s wall; a
 portable harness switch, so it competes, and its higher SCORE makes it the pack's ranked row since 2026-12-19,
 still #3; the shipped DeepSeek setup stays T2 (with the nudge)),
-and that T2 with the per-turn cap at 32,768, DS1214-T2C32-H11-CACHE-V145 (2026-12-19: 58/71, SCORE 83.2, 2 gained
+and that T2 with the per-turn cap at 32,768, DS1214-T2C32-H11-CACHE-V145 (2026-12-19: 58/71, SCORE 80.0, 2 gained
 and 6 lost against DS1214-T2-H11-CACHE-V145, single seed, 4 below the lowest of the pack's four T2 readings; all 13
 fails on the 3,600 s wall, 6 of them with no file written; a budget reading of the v1.4.5 T2, listed, never ranked);
 it is measured, not the default. **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**,

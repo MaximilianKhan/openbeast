@@ -147,15 +147,16 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   on a 5090 writes `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh`; the
   agent setup is `AGENT_PROFILE=qwen4-best`; the weight is
   `scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf` (33.1 GB).
-  v5 54/71, SCORE 78.0 (row `Q4-T2-H11`), which the suite does not separate
-  from the previous default's 51/71. What it costs: 290 tok/s against about
+  v5 54/71, SCORE 78.0 (row `Q4-T2-H11`; the top 5090 row since the LANG
+  fix of 2026-12-21, tier 2 of the board's confidence tiers), which the
+  suite does not separate from the previous default's 51/71 (SCORE 74.1). What it costs: 290 tok/s against about
   420 to 460, and a live card peak of 29,616 MiB (a 256K prompt, `-ub
   128`) against the rule for this card, never past 30 of 32 GB (a soak was
   proposed and waived), so nothing else may hold the card while it serves.
   **Applied on the reference rig 2026-12-14 21:10 PST**
   (`docs/reports/DECISIONS-2026-12-14.md`, "Applied").
 - **RTX 5090, rollback and speed profile:** SC117's abliterated Inkling 2
-  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71 on Basalt
+  Mini on Basalt, the default 2026-11-25 to 2026-12-14 (v5 51/71, SCORE 74.1, on Basalt
   v0.5.7: about 420 to 460 tok/s, card peak 24,336 MiB; on v0.7.3, the pin
   since 2026-12-15: 469 / 287 tok/s code / prose on short prompts, prefill
   up to 25% faster, peak 24,815 MiB at a 243K prompt,
