@@ -1,5 +1,19 @@
 # TODO
 
+## Solve-rate campaign: the new v5 headline (opened 2026-12-21)
+
+Plan, rule, spec and queue: [`docs/reports/SOLVE_RATE_PLAN-2026-12-21.md`](reports/SOLVE_RATE_PLAN-2026-12-21.md).
+Sets: `evals/solve_rate/sets-2026-12-21.json`.
+
+- [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
+  ~132 h), queued, NOT started. Launch only after `q4-omp-flaky-run.out` shows
+  "stopping the default stack the baseline restored" (deadlock guard).
+- [ ] **Spark default**: `~/openbeast-runs/spark-sr-1214d.sh` (1214-DERISKED,
+  15 units x 5, ~19 h, no switch), queued, NOT started; it waits for T2_loose.
+- [ ] **Spark switches** (1017, 1214, Hy4, GLM; ~90 h): NEEDS MAX'S GO.
+- [ ] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3),
+  once the repeats are in.
+
 ## DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): what is owed (opened 2026-12-15)
 
 Row DS1214-T2-H11 (62/71, SCORE 92.3) is on the board; the 9 fails passed
