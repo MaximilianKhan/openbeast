@@ -217,7 +217,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   DS1214D-T2-H11-CACHE-V152.
 - [x] **omp on DERISKED, `XH_OMP_DS1214D`** (done 2026-12-21, 10:44:14 to
   15:18:12 PST, tree `.claude/worktrees/xh-omp-ds1214d` @ e44a1e2b): board row
-  **DS1214D-XH-OMP-V152**, 59/71, SCORE 83.9, foreign harness, listed, never
+  **DS1214D-XH-OMP-V152**, 59/71, SCORE 80.5 (83.9 before #543), foreign harness, listed, never
   ranked. Against DS1214D-T2-H11-CACHE-V152: 1 gained, 7 lost; every fail
   ended on omp's length-stop give-up (14 units ended there: 2 passed, 7 lost
   where the control passes, 5 fail in the control too). Audit:
