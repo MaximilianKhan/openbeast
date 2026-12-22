@@ -321,6 +321,11 @@ def _first_host(cmd: str, rest: str) -> str:
     i = 0
     while i < len(toks):
         t = toks[i].strip("'\"")
+        if t == "-":
+            # a lone minus is arithmetic on an identifier (`(nc - 1)` in C
+            # written through a heredoc; q4-flaky Q4F_r3's
+            # 168_linearizability_kv_c, 2026-12-21), never an option
+            return ""
         if t.startswith("-"):
             i += 2 if t in skip_next else 1
             continue

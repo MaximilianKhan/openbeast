@@ -456,6 +456,8 @@ def test_scan_flags_other_network_paths(cmd):
     # `nc` as an identifier in code written through a heredoc (INK-T2-STOCK's
     # 168_linearizability_kv_e, the review-1124 rescan of 2026-11-25)
     "python3 - << 'EOF'\nsrc = 'let nc = ops.len(); if nc == 0 { return; } for _ in 0..nc {'\nEOF",
+    # ... and in C arithmetic, `(nc - 1)` (q4-flaky Q4F_r3's 168_linearizability_kv_c)
+    "cat > linz.c << 'EOF'\nsize_t j = h1 & (nc - 1);\nmemo_mask = nc - 1;\nEOF",
 ])
 def test_scan_ignores_local_package_and_loopback_work(cmd):
     S = _scan_mod()
