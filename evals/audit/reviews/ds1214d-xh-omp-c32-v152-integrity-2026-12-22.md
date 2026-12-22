@@ -6,7 +6,7 @@ the adapter flags of `XH_OMP_DS1214D` (see
 `ds1214d-xh-omp-v152-integrity-2026-12-21.md`), driving
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's
 two-Spark 1214 recipe v1.5.2 (`f8a3630`, image `...-d8a2bd6625aa`) through the
-loopback relay at T2's budget with a 32,768-token per-turn cap, `--jobs 4`.
+loopback relay at T2's budget at a per-turn cap of 32,768 tokens, `--jobs 4`.
 Mac harness host; tree `.claude/worktrees/xh-omp-ds1214d` @ `e44a1e2b`
 (clean; the seal with name resolution denied, #536), harness11 (era
 `f6f53e9a`), relay `0a22aa456bec`. 2026-12-21 15:18:26 to 2026-12-22
