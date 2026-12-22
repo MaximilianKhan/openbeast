@@ -82,6 +82,16 @@ which flip only on budget rows). They are kept: more repeats never hurt. So
 Qwen4 is repeated on 33 units, and only 190_autograd_mlp still has to run.
 The rule does not read the baseline's repeats, and they do not change it.
 
+The baseline finished on 2026-12-21 at 22:18
+([Q4_FLAKY_BASELINE-2026-12-21](Q4_FLAKY_BASELINE-2026-12-21.md)).
+
+- Its repeats read 19, 17, 18, 21 and 19 scored, out of 32.
+- One pass is withheld after the integrity scan: Q4F_r1's 124_rkf45, so that
+  unit reads 4/4.
+- Read the repeats with
+  `evals/solve_rate/exclusions-q4flaky.json` (`ablation.py --exclusions`).
+- Apply the same file wherever this campaign reads them.
+
 ### 2.2 Set sizes and cost
 
 The repeats use the setup of the model's ranked row, on the harness11 tree at

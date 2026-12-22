@@ -1403,6 +1403,75 @@ Q4-XH-OMP (47/71), Qwen4-35B-A3B abliterated on the RTX 5090, run
 | `XH_OMP_DS1214D` (`evals/xharness/arms.json`) | DS1214D-T2-H11-CACHE-V152 65/71 (our runner, same pack, recipe, serve and budget); also Q4-XH-OMP 47/71 (another model, the same harness) | omp's own prompt, tools (bash, read, write, edit) and loop, including its length-stop recovery, against the runner's whole stack (turn notices, act nudge, capped-reply recovery, plan re-show, edit diagnostics). About ten variables at once: a reference reading, never the effect of one assist. | **59/71 raw, 59 scored, SCORE 83.9 (SOLVE 78.5, LANG 100.0)**, efficiency 39 (31–44) (DS1214D-XH-OMP-V152; listed, never ranked). 1 gained (183_heston_little_trap) and 7 lost (168_linearizability_kv_a, _d, _e, _f, 175_crdt_orset_rga, 176_intermittent_500s_a, 195_riscv_insn_budget), sign test p 0.035; under the flip rule against V152 and V141, 0 gained and 4 lost (168_linearizability_kv_f, 175, 176, 195), p 0.062, not separated from noise. **All 12 fails ended on omp's length-stop give-up**, none at a wall or turn limit, none with a changed graded file (11 never wrote it), 9 of them after at most one tool call. **Of the 14 units that ended on the give-up: 2 passed anyway (163_bigint_divmod_a, _e), 7 failed where the control passes (168_linearizability_kv_a, _d, _e, _f, 175, 176, 195: the give-up cost them; in the control six of those seven needed 6 to 13 empty capped replies on the way to their pass), 5 failed where the control fails too (168_linearizability_kv_b, _c, 173, 190, 192).** So the whole −6 is the give-up: a harness-configuration loss, the question `XH_OMP_DS1214D_C32` (cap 32,768, the one lever) asks. **omp counts per prompt, not per run of capped replies:** its counter is cleared only when an agent loop ends on a delivered reply, so tool turns between capped replies do not clear it; 4 of the 14 gave up on non-consecutive replies (163_bigint_divmod_a, _e, 173, 195; 195 a control pass with at most two in a row). An omp bug; no setting moves it; README and arms.json corrected, upstream report owed (TODO). 86 of 771 replies at the cap (78 empty, 8 with a call); 11.0 agent-hours against 20.0; 35.2 completion tokens per agent-second against 31.2. Integrity: 663 calls read, 0 flagged, 0 withheld, no sealed read, no network command; 568 canary hits, omp's 8 startup calls per unit, refused; Sparks' MemAvailable ≥ 5.68 GiB (floor 3.5). Detail: `evals/audit/reviews/ds1214d-xh-omp-v152-*`. |
 | `XH_OMP_DS1214D_C32` | `XH_OMP_DS1214D` | One variable: the per-turn cap 8,192 to 32,768 (the adapter's `models.yml` `maxTokens` follows it). | Running since 2026-12-21 15:18 PST. **Expected:** most of the seven give-up losses come back if a 32K reply lets the model reach a tool call inside omp's three retries (the control's capped replies before a pass were 6 to 13 at 8K, so 2 to 4 at 32K); against that, T2_c32 on the stock pack lost 4 through the wall, as each 32K capped reply costs about 4 times the time. |
 
+### Flaky-set protocol, first baseline: Qwen4 on the RTX 5090 (2026-12-21)
+
+This is the protocol from
+[LEFT-OFF-2026-12-20 §5](reports/LEFT-OFF-2026-12-20.md#5-what-we-learned-about-the-plateau-2026-12-20-analysis).
+Only Qwen4's 32 flaky units are run, five repeats with seeds 1001 to 1005,
+and lever arms are paired against them.
+
+How it ran:
+
+- Sub-manifest `_lost-q4flaky`, private campaign `q4-flaky`.
+- Arm `Q4_T2` exactly, on Q4-T2-H11-UB64's serve: llama.cpp v1.1.1, MTP 2,
+  `-np 1 -ub 64 -c 262144`.
+- Tree `bd9790af`, harness11 (era f6f53e9a), image `14215339aabb`, network
+  lock active.
+- 2026-12-21 08:10 to 22:18 PST. Card peak 29,836 MiB.
+
+No board row: this is a sub-manifest.
+Report: [Q4_FLAKY_BASELINE-2026-12-21](reports/Q4_FLAKY_BASELINE-2026-12-21.md).
+
+| Arm | Base | What it measures | Reading |
+|---|---|---|---|
+| `Q4F_r1..r5` (seeds 1001 to 1005) | The 15 harness-11 Mix-33G rows that chose the set | The paired baseline of the flaky-set protocol | See below |
+
+**Reading.**
+
+- **Totals:** 20, 17, 18, 21, 19 raw, mean 19.0, SD 1.58. Scored: 19, 17,
+  18, 21, 19, mean 18.8.
+- **Per unit:**
+
+  | Passes | Units |
+  |---|---|
+  | 0/5 | 7 |
+  | 1/5 | 1 |
+  | 2/5 | 5 |
+  | 3/5 | 3 |
+  | 4/5 | 5 |
+  | 4/4 | 1 |
+  | 5/5 | 10 |
+
+  Only 14 units are still flaky.
+- **Against the board's pooled k/n, no systematic difference.**
+  - The shift is +0.09 units per run (Monte Carlo p 0.94), the
+    heterogeneity p is 0.29, and no unit is below 0.05.
+  - The large-looking gaps come from the pool mixing 15 configurations.
+    For example, 168_linearizability_kv_a's board passes are 3 of 4 in
+    rows that raise the cap and 3 of 11 at T2's cap.
+- **Config change: none.**
+- **Noise floor for a paired 5-seed arm** (`ablation.py --pool`): a net of
+  at least 12 over the five pairs for p < 0.10, about 2.4 units per run.
+  Detection 80% of the time needs 3 to 3.5 units per run.
+- **Integrity:**
+  - Q4F_r1's 124_rkf45 pass is withheld. A `find /` from a Python
+    subprocess listed the sealed refs; this is next-era item (d), the read
+    half.
+  - The scan's r3 hit, `nc` as a C identifier, was a false positive. The
+    scanner is fixed.
+  - `ablation.py --exclusions` carries the withheld unit; the file is
+    `evals/solve_rate/exclusions-q4flaky.json`.
+
+**Next:**
+
+- The omp arms (XHO at an 8K cap, XHO32 at 32K) run on the same units and
+  seeds since 22:21. They are expected to finish Tue 2026-12-22 between
+  15:00 and 23:00. Each is paired per seed against these repeats with
+  `--pool --exclusions`.
+- The solve-rate plan
+  ([SOLVE_RATE_PLAN-2026-12-21](reports/SOLVE_RATE_PLAN-2026-12-21.md))
+  reuses the five repeats for the Qwen4 default.
+
 ### Cross-tier ledger: does a tight harness help weaker models and constrain stronger ones? (2026-12-16, running)
 
 Max (2026-12-16): "please keep building out our ablation report on

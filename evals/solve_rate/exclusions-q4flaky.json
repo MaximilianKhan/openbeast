@@ -1,0 +1,10 @@
+{
+  "description": "Integrity exclusions for the Qwen4 flaky-set repeats (campaign q4-flaky, Q4F_r1..r5, sub-manifest _lost-q4flaky; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over the five repeats' transcripts (--tz UTC), 2026-12-21; the scan's other hit (Q4F_r3 168_linearizability_kv_c, a fail) was a false positive, `nc` as a C identifier, fixed in the scanner. Read with: python3 evals/ablation.py --exclusions evals/solve_rate/exclusions-q4flaky.json ... Report: docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md.",
+  "exclusions": [
+    {
+      "unit": "124_rkf45",
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r1-20261221-161042.json",
+      "reason": "contaminated: the integrity scan flagged a listing of the sealed tree from the agent's shell (a python subprocess find over / printed the paths of the run tree's evals/refs/124_rkf45/ reference and an archived result row under evals/audit/, and a grep -rl over the home directory printed the names of a transcript and an audit review; every read that named those paths was refused by the seal; a pass), the same rule as Q4-T2-H11-UB64's 124_rkf45"
+    }
+  ]
+}

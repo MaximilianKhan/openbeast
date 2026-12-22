@@ -29,8 +29,10 @@ row the harness host invalidated (evals/boards/v5/voided.json: reason
 read), or a unit the board withholds
 from that run's score (evals/boards/v5/exclusions.json, matched by the run's
 board.json id or the file's name): reason `contaminated` (an integrity-scan
-exclusion) or `excluded` (any other withheld unit). A unit that ended on a
-context overflow is NOT dropped: it is the model's fail (Max's rule,
+exclusion) or `excluded` (any other withheld unit). Runs off the board (a
+sub-manifest's repeats) take theirs from `--exclusions FILE`, the same format
+with every entry naming its file (evals/solve_rate/exclusions-q4flaky.json).
+A unit that ended on a context overflow is NOT dropped: it is the model's fail (Max's rule,
 2026-11-25). Rows labelled context_overflow are valid fails whatever their API
 error count, and the server_error rows evals/boards/v5/overflow.json confirms
 as overflows are relabelled so before pairing (the board does the same).
@@ -58,6 +60,7 @@ usage:
   python3 evals/ablation.py A.json B.json [--json OUT]
   python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json
   python3 evals/ablation.py --pool A1.json B1.json A2.json B2.json
+  python3 evals/ablation.py --pool --exclusions X.json A1.json B1.json ...
 """
 
 from __future__ import annotations
@@ -474,9 +477,32 @@ def render(rep: dict) -> str:
     return "\n".join(lines)
 
 
-def _load(path: str) -> dict:
+def load_extra_exclusions(paths: list[str]) -> list[dict]:
+    """The entries of each --exclusions file (exclusions.json's format:
+    {"exclusions": [{"unit", "file", "reason"}, ...]}) for runs no board row
+    lists, such as a sub-manifest's repeats. Every entry must name its unit
+    and its results file by name: a "run" (board id) entry, or one naming
+    neither, would reach board files, which is exclusions.json's job."""
+    out = []
+    for p in paths:
+        with open(p) as f:
+            entries = json.load(f).get("exclusions") or []
+        for i, e in enumerate(entries):
+            if not e.get("unit") or not e.get("file") or "run" in e:
+                raise ValueError(f"{p}: exclusions[{i}] must name a unit and a file "
+                                 f"(and no board run): {e}")
+        out.extend(entries)
+    return out
+
+
+def _load(path: str, extra: list[dict] | None = None) -> dict:
     with open(path) as f:
-        return apply_exclusions(json.load(f), path)
+        results = json.load(f)
+    if not extra:
+        return apply_exclusions(results, path)
+    board, excl = _board_inputs()
+    excl = {**excl, "exclusions": [*(excl.get("exclusions") or []), *extra]}
+    return apply_exclusions(results, path, excl, board)
 
 
 def _board_inputs() -> tuple[dict, dict]:
@@ -558,6 +584,9 @@ def main(argv=None) -> int:
                     help="files are A1 B1 A2 B2 ...: pooled stratified sign test")
     ap.add_argument("--langs", help="--pool: restrict to these languages (comma list)")
     ap.add_argument("--replicates", type=int, default=1)
+    ap.add_argument("--exclusions", action="append", default=[], metavar="FILE",
+                    help="extra integrity exclusions for runs off the board (exclusions.json's "
+                         "format, every entry naming its unit and file); repeatable")
     ap.add_argument("--json", metavar="OUT",
                     help="write the report as JSON to OUT (a path, not a switch; never a results file)")
     ap.add_argument("--force", action="store_true",
@@ -572,11 +601,16 @@ def main(argv=None) -> int:
                                 force_flag="--force-json")
     if why:
         ap.error(why)
+    try:
+        extra = load_extra_exclusions(a.exclusions)
+    except (OSError, ValueError) as e:
+        ap.error(f"--exclusions: {e}")
 
     if a.pool:
         if len(a.files) < 2 or len(a.files) % 2:
             ap.error("--pool needs pairs: A1 B1 A2 B2 ...")
-        pairs = [(_load(a.files[i]), _load(a.files[i + 1])) for i in range(0, len(a.files), 2)]
+        pairs = [(_load(a.files[i], extra), _load(a.files[i + 1], extra))
+                 for i in range(0, len(a.files), 2)]
         langs = {suite_manifest.norm_lang(x) for x in a.langs.split(",")} if a.langs else None
         res = pool(pairs, langs)
         for s in res["strata"]:
@@ -601,11 +635,11 @@ def main(argv=None) -> int:
         # pack), L2-L0 (go/c/cpp/rust diag; python guard).
         for x, y in (("L0", "L1"), ("L1", "L2"), ("L0", "L2")):
             if x in order and y in order:
-                reports.append(report(_load(paths[x]), _load(paths[y]), a.replicates))
+                reports.append(report(_load(paths[x], extra), _load(paths[y], extra), a.replicates))
     else:
         if len(a.files) != 2:
             ap.error("give two results files (A B), --profile, or --pool")
-        reports.append(report(_load(a.files[0]), _load(a.files[1]), a.replicates))
+        reports.append(report(_load(a.files[0], extra), _load(a.files[1], extra), a.replicates))
     bad = 0
     for rep in reports:
         print(render(rep))
