@@ -9,7 +9,7 @@
 # until a [HW] build proves a newer set on the GPU host.
 # Container-only: never installed into the rig's environment.
 # [HW] freeze with hashes on the build host before relying on it.
-transformers==5.10.2
+transformers==5.25.0
 peft==0.19.1
 accelerate==1.15.0
 safetensors==0.6.2
