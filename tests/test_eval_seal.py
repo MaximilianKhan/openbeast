@@ -209,6 +209,20 @@ def test_eval_shell_has_no_network_but_loopback(evalmode, local_http):
     assert "LOCAL-OK" in tools.bash(f"curl -sS -m 10 http://localhost:{local_http}/")
 
 
+@pytest.mark.skipif(not DARWIN, reason="the network deny is sandbox-exec (macOS)")
+def test_eval_shell_cannot_resolve_names(evalmode, local_http):
+    """Next era (2026-12-21): the resolver socket is closed; localhost and
+    loopback stay open (unit 176)."""
+    probe = ("import socket\n"
+             "try:\n socket.getaddrinfo('example.com', 443); print('RESOLVED')\n"
+             "except OSError as e:\n print('NORESOLVE', e)\n"
+             "print('LOCALHOST', socket.getaddrinfo('localhost', 80)[0][4][0])\n")
+    out = tools.bash(f"python3 -I -c \"{probe}\"")
+    assert "NORESOLVE" in out and "RESOLVED" not in out.replace("NORESOLVE", ""), out
+    assert "LOCALHOST" in out, out
+    assert "LOCAL-OK" in tools.bash(f"curl -sS -m 10 http://localhost:{local_http}/")
+
+
 def test_eval_network_rule_is_in_the_profile(evalmode):
     if not DARWIN:
         assert tools._eval_read_deny_prefix() == []
@@ -216,6 +230,7 @@ def test_eval_network_rule_is_in_the_profile(evalmode):
     prof = tools._eval_read_deny_prefix()[-1]
     assert '(deny network-outbound (remote ip "*:*"))' in prof
     assert prof.index('(deny network-outbound') < prof.index('(allow network-outbound (remote ip "localhost:*"))')
+    assert '(deny network-outbound (literal "/private/var/run/mDNSResponder"))' in prof
 
 
 @pytest.fixture
