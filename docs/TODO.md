@@ -222,10 +222,15 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   ended on omp's length-stop give-up (14 units ended there: 2 passed, 7 lost
   where the control passes, 5 fail in the control too). Audit:
   `evals/audit/reviews/ds1214d-xh-omp-v152-*`; ledger: HARNESS_NOTES.md.
-- [ ] **`XH_OMP_DS1214D_C32`** (running since 15:18 PST, out
-  `~/openbeast-runs/xh-ds1214d-omp-c32-miav152`): board it against
-  DS1214D-XH-OMP-V152; the question is how many of the 7 give-up losses
-  (168_linearizability_kv_a, _d, _e, _f, 175, 176, 195) come back at 32K.
+- [x] **`XH_OMP_DS1214D_C32`** (done 2026-12-21 15:18:26 to 2026-12-22
+  00:46:11 PST, the same tree): board row **DS1214D-XH-OMP-C32-V152**,
+  61/71, SCORE 85.1, foreign harness, listed, never ranked. Of the 7
+  give-up losses at 8K, 3 came back (175, 176, 195), 3 ran out the wall at
+  32K (168_linearizability_kv_a, _e, _f) and 1 still gave up (_d); give-ups
+  14 to 2, wall ends 0 to 9 (1 passed). Against DS1214D-T2-H11-CACHE-V152:
+  0 gained, 4 lost. Audit: `evals/audit/reviews/ds1214d-xh-omp-c32-v152-*`;
+  ledger: HARNESS_NOTES.md. The relay's stats-write race seen in this arm
+  is fixed (#547, #548).
 - [ ] **omp counts length-stop retries per prompt, not per run** (found
   2026-12-21 in `XH_OMP_DS1214D`): the counter in omp 19.7.1 is cleared only
   in `checkCompaction()` at `agent_end`, so tool turns between capped replies
