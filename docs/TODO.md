@@ -559,7 +559,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   not the files a search opens. Excluded (a fail). A fix is in
   `agents/tools.py` or the container's mounts (era files or the image): not
   changed here.
-- [ ] **Next era, DNS through the runner's macOS seal.** The seal from
+- [ ] **Next era, DNS through the runner's macOS seal** (Max approved 2026-12-21; ready as draft PR on branch `era-next/runner-seal-dns`, merge only in the era roll). The seal from
   `agents/tools.py` `_eval_read_deny_prefix` denies outbound IP connections
   but loopback, yet a measured agent's shell on the Mac can still RESOLVE
   any name: getaddrinfo goes to the system resolver over the unix socket
