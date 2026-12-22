@@ -1188,6 +1188,17 @@ def _eval_read_deny_prefix() -> list[str]:
     # loopback stays open for units that serve and probe local HTTP (176).
     rules.append('(deny network-outbound (remote ip "*:*"))')
     rules.append('(allow network-outbound (remote ip "localhost:*"))')
+    # No name resolution (measured 2026-12-21, Darwin 25): getaddrinfo asks
+    # the system resolver over the unix socket /var/run/mDNSResponder, which
+    # the IP rule above does not cover, so any name still went out through
+    # the host's DNS. Deny the socket and the resolver's mach services
+    # (denying only com.apple.mDNSResponder changes nothing). "localhost"
+    # still resolves (libinfo answers it locally). Same rule as
+    # evals/xharness/seal.py DNS_DENY.
+    rules.append('(deny network-outbound (literal "/private/var/run/mDNSResponder"))'
+                 '(deny mach-lookup (global-name "com.apple.mDNSResponder")'
+                 ' (global-name "com.apple.mDNSResponderHelper")'
+                 ' (global-name "com.apple.dnssd.service"))')
     # The harness's per-agent tag file: denying it marks every process this
     # shell starts, in the kernel, so run_eval can find one that detached and
     # scrubbed its environment (sandbox_check; evals/run_eval.py AgentWatch).
