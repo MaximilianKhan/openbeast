@@ -330,6 +330,30 @@ def test_board_exclusions_drop_the_unit_as_contaminated():
     assert [t.get("reason") for t in b2["tasks"]] == ["contaminated", None]
 
 
+def test_extra_exclusions_for_runs_off_the_board(tmp_path, capsys):
+    """--exclusions: a sub-manifest's repeats carry their integrity exclusions
+    in a sidecar file, every entry naming its results file."""
+    a = _results([_row("u1_f", False), _row("u2_f", True)], "L0")
+    b = _results([_row("u1_f", True), _row("u2_f", False)], "L1")
+    pa, pb = tmp_path / "eval-m-L0-1.json", tmp_path / "eval-m-L1-1.json"
+    pa.write_text(json.dumps(a))
+    pb.write_text(json.dumps(b))
+    side = tmp_path / "x.json"
+    side.write_text(json.dumps({"exclusions": [
+        {"unit": "u2_f", "file": "eval-m-L0-1.json", "reason": "contaminated: listed refs"}]}))
+    out = tmp_path / "rep.json"
+    assert A.main(["--pool", "--exclusions", str(side), "--json", str(out), str(pa), str(pb)]) == 0
+    res = json.loads(out.read_text())
+    assert (res["b"], res["c"]) == (1, 0)          # u2_f's pair dropped, u1_f a rescue
+    assert A.main(["--pool", "--json", str(out), str(pa), str(pb)]) == 0
+    assert (json.loads(out.read_text())["b"], json.loads(out.read_text())["c"]) == (1, 1)
+    # an entry that could reach a board row is refused
+    side.write_text(json.dumps({"exclusions": [{"unit": "u2_f", "run": "R-L0", "reason": "x"}]}))
+    with pytest.raises(SystemExit):
+        A.main(["--pool", "--exclusions", str(side), str(pa), str(pb)])
+    assert "must name a unit and a file" in capsys.readouterr().err
+
+
 def test_voided_rows_are_dropped_from_the_pair():
     """voided.json: the harness host invalidated the rows; the board drops them
     so the rerun stands, and a pair must not read them as verdicts."""
