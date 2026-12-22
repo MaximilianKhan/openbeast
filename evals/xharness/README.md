@@ -9,7 +9,8 @@ offline against `tests/fakes/scripted_engine.py`. First real-hardware row:
 `Q4-XH-MINI-TEXT` (`XH_MINI_TEXT`, the same day), `Q4-XH-OPENCODE`
 (`XH_OPENCODE_Q4`, 2026-12-20 UTC) and `Q4-XH-OMP` (`XH_OMP_Q4`, the same
 day, air-gapped); on the Spark pair, from the Mac under the seal,
-`DS1214D-XH-OMP-V152` (`XH_OMP_DS1214D`, 2026-12-21).
+`DS1214D-XH-OMP-V152` (`XH_OMP_DS1214D`, 2026-12-21) and its 32K-cap
+sibling `DS1214D-XH-OMP-C32-V152` (`XH_OMP_DS1214D_C32`, 2026-12-21/22).
 
 **Rows are listed, never ranked.** Every results header carries
 `harness.reference_row: true` and `never_ranked: true`, `--model-name` must
@@ -117,7 +118,12 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   there. The one lever is the per-turn cap (the adapter's `models.yml`
   `maxTokens` follows `--cap`), hence the `_C32` arm beside
   `XH_OMP_DS1214D`; no patch to omp (an upstream report is owed,
-  docs/TODO.md).
+  docs/TODO.md). Measured in `XH_OMP_DS1214D_C32` (61/71 against 59): the
+  give-ups fell from 14 units to 2 (one of them, 168_linearizability_kv_b,
+  again on non-consecutive capped replies), and 3 of the 8K arm's 7
+  give-up losses came back; but a 32K capped reply takes about 15 minutes
+  on the Spark pair (median 897 s), so 9 units ran out the 3,600 s wall
+  instead (1 passed). The cap trades the give-up for the wall.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups. Since 2026-12-21 the seal denies name
   resolution itself (`seal.py` `DNS_DENY`: the `/var/run/mDNSResponder`
