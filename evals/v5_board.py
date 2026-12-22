@@ -43,8 +43,11 @@ lost. --check fails on an entry naming a file or unit the board does not have,
 or a unit no later file of the run reran (voided_problems).
 
 SCORE is the v5 capability (evals/README.md "Scoring (v5)"):
-0.75 x SOLVE + 0.25 x LANG, LANG over multi-language bases only, computed by
-scoring.compute_solve_breadth on rows enriched from the suite manifest.
+0.75 x SOLVE + 0.25 x LANG, LANG over every multi-language base (an unsolved
+one at 0, since 2026-12-21: before, LANG averaged over solved bases only, so a
+first, partial solve could lower SCORE), computed by
+scoring.compute_solve_breadth on rows enriched from the suite manifest. SCORE
+is monotonic in passes: turning any fail into a pass never lowers it.
 
 WEIGHTS. Every run names its exact weights with "weights_id", an entry of
 evals/boards/v5/weights.json (repo + revision, format, bpw, variant, stock or
@@ -839,11 +842,19 @@ def experiment_reasons(header: dict, rows: dict) -> list[str]:
 def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
               exclusions: dict | None = None, overflow: list[dict] | None = None) -> dict:
     """A run's numbers. An excluded unit counts as NOT passed (the
-    conservative figure for the pass count only: SCORE is not guaranteed to
-    fall, because LANG averages only over solved multi-language bases);
-    `passed_raw` keeps the unadjusted count. A unit
-    that ended on a context overflow (overflow.json) is a counted fail and is
-    listed in `overflow` with its original label."""
+    conservative figure: since the LANG fix of 2026-12-21 SCORE is monotonic
+    in passes, so an exclusion never raises it); `passed_raw` keeps the
+    unadjusted count. A unit that ended on a context overflow (overflow.json)
+    is a counted fail and is listed in `overflow` with its original label."""
+    return score_rows(run, manifest, base_dir, exclusions, overflow)[0]
+
+
+def score_rows(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
+               exclusions: dict | None = None, overflow: list[dict] | None = None
+               ) -> tuple[dict, list[dict]]:
+    """score_run's numbers and the scored rows behind them: one
+    {id, base_id, variant_count, difficulty, passed} per manifest unit, the
+    input of scoring.compute_solve_breadth."""
     exclusions = exclusions or {}
     excluded = {e["unit"]: e.get("reason", "excluded")
                 for e in exclusions.get("exclusions", []) if applies(e, run)}
@@ -909,7 +920,7 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
     if run.get("reference"):
         out["passed_strict_wall"] = sum(1 for u in manifest if rows.get(u, {}).get("passed")
                                         and not rows[u].get("over_budget"))
-    return out
+    return out, scored
 
 
 def display_name(run: dict, weights: dict) -> str:

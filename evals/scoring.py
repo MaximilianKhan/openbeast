@@ -710,7 +710,8 @@ def v5_score_note(results: dict) -> dict | None:
     manifest. A row carries the TASK's variant count (run_eval: 6 for bases
     158 and 159) while the v5 manifest holds 5 of those variants, so
     score_run reads their LANG at p/6 and evals/v5_board.py at p/5 (audit
-    2026-12-13: 87.18 against the board's 88.46 for DS-T). Nothing here
+    2026-12-13: 87.18 against the board's 88.46 for DS-T; 84.02 against
+    85.13 since the v5 LANG fix of 2026-12-21). Nothing here
     changes a score: it is what `--score` prints next to one."""
     sv = _suite_version(results)
     if is_v4_era(sv):
