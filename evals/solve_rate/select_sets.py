@@ -6,10 +6,11 @@ The rule is fixed before any repeat is seen, and reads only the committed
 board (evals/boards/v5/board.json and its result files, with the board's own
 validity: infra rows, voided rows, overflow relabel, exclusions):
 
-  siblings(m)  every board row of the model's weights (model, weights_id) that
-               is not the reference, not a budget reading, not a model-specific
-               setting and not a foreign harness. Seed and serving replicates
-               ARE siblings: they are repeats of the same setup.
+  siblings(m)  every board row of the model's weights (model, weights_id) in
+               the v5-thinking-first campaign that is not the reference, not a
+               budget reading, not a model-specific setting and not a foreign
+               harness. Seed and serving replicates ARE siblings: they are
+               repeats of the same setup.
   D(m)         units whose valid outcome differs across siblings(m) (at least
                one pass and one fail), plus units with no valid outcome there.
   R(m)         units whose Rasch-predicted pass probability for m lies in
@@ -155,6 +156,8 @@ def select():
     out = []
     for key, ranked in best.items():
         wid = key[1]
+        if wid not in PLAN:
+            raise SystemExit(f"{wid}: a ranked model this plan does not know; add it to PLAN")
         tag, arm, machine = PLAN[wid]
         sib = [r for r in runs if r["key"] == key and r["sibling"]]
         th = sum(theta[r["id"]] for r in sib) / len(sib)
