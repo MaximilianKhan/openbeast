@@ -236,6 +236,7 @@ class Relay:
         self.text_path = os.path.join(log_dir, "relay.log")
         self._mu = threading.Lock()
         self._log_mu = threading.Lock()
+        self._stats_mu = threading.Lock()
         self.turns = 0
         self.inflight = 0
         self.tokens_prompt = 0
@@ -310,19 +311,25 @@ class Relay:
         return True
 
     def _write_stats(self):
-        if self._gone("stats"):
-            return
-        tmp = self.stats_path + ".tmp"
-        try:
-            with open(tmp, "w") as f:
-                json.dump(self.snapshot(), f)
-            os.replace(tmp, self.stats_path)
-        except FileNotFoundError:          # dir removed between the check and the write
+        # One writer at a time: concurrent settles (two requests in flight as a
+        # unit's wall strikes) shared the one tmp name, so the second
+        # os.replace found it already moved (FileNotFoundError, 163_bigint_divmod_a
+        # in XH_OMP_DS1214D_C32, the unit dir intact). The snapshot is taken
+        # under the same lock, so the last file written is the latest state.
+        with self._stats_mu:
+            if self._gone("stats"):
+                return
+            tmp = self.stats_path + ".tmp"
             try:
-                os.remove(tmp)
-            except OSError:
-                pass
-            self._gone("stats")
+                with open(tmp, "w") as f:
+                    json.dump(self.snapshot(), f)
+                os.replace(tmp, self.stats_path)
+            except FileNotFoundError:      # dir removed between the check and the write
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                self._gone("stats")
 
     def _append(self, path: str, text: str, what: str):
         if self._gone(what):
