@@ -43,8 +43,29 @@ lost. --check fails on an entry naming a file or unit the board does not have,
 or a unit no later file of the run reran (voided_problems).
 
 SCORE is the v5 capability (evals/README.md "Scoring (v5)"):
-0.75 x SOLVE + 0.25 x LANG, LANG over multi-language bases only, computed by
-scoring.compute_solve_breadth on rows enriched from the suite manifest.
+0.75 x SOLVE + 0.25 x LANG, LANG over every multi-language base (an unsolved
+one at 0, since 2026-12-21: before, LANG averaged over solved bases only, so a
+first, partial solve could lower SCORE), computed by
+scoring.compute_solve_breadth on rows enriched from the suite manifest. SCORE
+is monotonic in passes: turning any fail into a pass never lowers it.
+
+CONFIDENCE TIERS (Max's decision, 2026-12-21: "show tiers with rankings").
+Every ranked row keeps its rank number and also gets a tier (the board's Tier
+column, "tier" on each ranked row in --json, and build()["tiers"] with the
+details). The rule, confidence_tiers(): walk the ranked rows (references
+skipped) in rank order; a row joins the current tier unless that tier's leader
+(its first row) beats it with probability above 0.90, and otherwise starts the
+next tier (P exactly 0.90: the same tier). P(leader beats row) is a paired
+bootstrap over the 34 base tasks (bases drawn with replacement, a base's
+language variants moving together, every row on the same draws) of the SCORE
+difference recomputed on each draw as compute_solve_breadth does, with
+Gaussian run noise N(0, 2 sigma^2) added to the difference and integrated
+exactly. sigma is the run-to-run SCORE noise of one setup, estimated from the
+board's replicate_of pairs (non-reference): sigma = sqrt(mean(d^2) / 2) over
+the pairs' SCORE differences d (replicate_sigma). The draws come from
+random.Random(TIER_SEED), TIER_RESAMPLES of them, stdlib only, so a board
+always prints the same tiers. Tiers never change a rank, the ranked row of a
+model or the order: they say which neighbours the board cannot tell apart.
 
 WEIGHTS. Every run names its exact weights with "weights_id", an entry of
 evals/boards/v5/weights.json (repo + revision, format, bpw, variant, stock or
@@ -190,7 +211,9 @@ import argparse
 import contextlib
 import copy
 import json
+import math
 import os
+import random
 import re
 import shutil
 import sys
@@ -839,11 +862,19 @@ def experiment_reasons(header: dict, rows: dict) -> list[str]:
 def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
               exclusions: dict | None = None, overflow: list[dict] | None = None) -> dict:
     """A run's numbers. An excluded unit counts as NOT passed (the
-    conservative figure for the pass count only: SCORE is not guaranteed to
-    fall, because LANG averages only over solved multi-language bases);
-    `passed_raw` keeps the unadjusted count. A unit
-    that ended on a context overflow (overflow.json) is a counted fail and is
-    listed in `overflow` with its original label."""
+    conservative figure: since the LANG fix of 2026-12-21 SCORE is monotonic
+    in passes, so an exclusion never raises it); `passed_raw` keeps the
+    unadjusted count. A unit that ended on a context overflow (overflow.json)
+    is a counted fail and is listed in `overflow` with its original label."""
+    return score_rows(run, manifest, base_dir, exclusions, overflow)[0]
+
+
+def score_rows(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
+               exclusions: dict | None = None, overflow: list[dict] | None = None
+               ) -> tuple[dict, list[dict]]:
+    """score_run's numbers and the scored rows behind them: one
+    {id, base_id, variant_count, difficulty, passed} per manifest unit, the
+    input of scoring.compute_solve_breadth (the tiers resample them)."""
     exclusions = exclusions or {}
     excluded = {e["unit"]: e.get("reason", "excluded")
                 for e in exclusions.get("exclusions", []) if applies(e, run)}
@@ -909,7 +940,8 @@ def score_run(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
     if run.get("reference"):
         out["passed_strict_wall"] = sum(1 for u in manifest if rows.get(u, {}).get("passed")
                                         and not rows[u].get("over_budget"))
-    return out
+    out["tier"] = None          # set on the ranked rows by build() (confidence_tiers)
+    return out, scored
 
 
 def display_name(run: dict, weights: dict) -> str:
@@ -997,6 +1029,130 @@ def _neg_date(r: dict) -> tuple:
     return tuple(-int(x) for x in re.findall(r"\d+", r.get("date") or "")) or (0,)
 
 
+# --- confidence tiers (2026-12-21) ------------------------------------------------------
+
+TIER_THRESHOLD = 0.90     # a row starts a new tier when its tier's leader beats it with P > this
+TIER_RESAMPLES = 20000    # paired bootstrap draws over the base tasks
+TIER_SEED = 20261221      # fixed: the same board always prints the same tiers
+
+
+def replicate_sigma(runs: list[dict]) -> dict:
+    """The run-to-run SCORE noise of one setup, from the board's replicate_of
+    pairs (non-reference): each pair's SCORE difference d is the difference of
+    two draws, Var(d) = 2 sigma^2, so sigma = sqrt(mean(d^2) / 2). With no pair
+    sigma is 0 (the tiers then rest on the bootstrap alone)."""
+    by = {r["id"]: r for r in runs}
+    pairs = [{"run": r["id"], "of": r["replicate_of"],
+              "diff": round(r["score"] - by[r["replicate_of"]]["score"], 2)}
+             for r in runs if r.get("replicate_of") and not r["reference"]
+             and r["replicate_of"] in by and not by[r["replicate_of"]]["reference"]]
+    ms = sum(p["diff"] ** 2 for p in pairs) / len(pairs) if pairs else 0.0
+    return {"sigma": math.sqrt(ms / 2), "pairs": pairs}
+
+
+def base_parts(scored: list[dict]) -> dict:
+    """{base: (d, k, p)} from compute_solve_breadth's input rows: the base's
+    difficulty weight, its variant count and its passes (the same grouping and
+    fallbacks as scoring.compute_solve_breadth)."""
+    by: dict = {}
+    for t in scored:
+        by.setdefault(t.get("base_id") or t.get("id"), []).append(t)
+    return {b: (scoring.DIFFICULTY_WEIGHTS.get(ents[0].get("difficulty", "medium"), 1.5),
+                ents[0].get("variant_count") or len(ents),
+                sum(1 for x in ents if x.get("passed")))
+            for b, ents in by.items()}
+
+
+def resampled_scores(scored_by_run: dict, resamples: int, seed: int) -> dict:
+    """{run id: [SCORE on each bootstrap draw]}: every draw resamples the base
+    tasks with replacement (a base's language variants move together) and
+    recomputes the v5 capability of compute_solve_breadth(lang_multi_only=True)
+    on it, unrounded: SOLVE over the drawn bases, LANG over the drawn
+    multi-language bases (an unsolved one at 0; 0 with none drawn). Every run
+    sees the same draws (a paired bootstrap). Per-base contributions are
+    precomputed, so a draw costs one pass over its indices per run."""
+    parts = {rid: base_parts(sc) for rid, sc in scored_by_run.items()}
+    if not parts:
+        return {}
+    key = (tuple(sorted((rid, tuple(sorted(pt.items()))) for rid, pt in parts.items())), resamples, seed)
+    if key not in _DRAWS_CACHE:      # a process builds the same board many times (the tests): draw once
+        _DRAWS_CACHE.clear()
+        _DRAWS_CACHE[key] = _draw_scores(parts, resamples, seed)
+    return {rid: list(v) for rid, v in _DRAWS_CACHE[key].items()}
+
+
+_DRAWS_CACHE: dict = {}
+
+
+def _draw_scores(parts: dict, resamples: int, seed: int) -> dict:
+    bases = sorted(next(iter(parts.values())))
+    for rid, pt in parts.items():
+        if sorted(pt) != bases:
+            raise ValueError(f"run {rid}: its scored bases differ from the other ranked rows'")
+        if any(pt[b][:2] != parts[next(iter(parts))][b][:2] for b in bases):
+            raise ValueError(f"run {rid}: a base's weight or variant count differs between ranked rows")
+    first = parts[next(iter(parts))]
+    dvec = [first[b][0] for b in bases]
+    mvec = [first[b][0] if first[b][1] > 1 else 0.0 for b in bases]
+    svec = {rid: [pt[b][0] if pt[b][2] >= 1 else 0.0 for b in bases] for rid, pt in parts.items()}
+    lvec = {rid: [pt[b][0] * pt[b][2] / pt[b][1] if pt[b][1] > 1 else 0.0 for b in bases]
+            for rid, pt in parts.items()}
+    sw, lw = 100 * scoring.SOLVE_WEIGHT, 100 * scoring.LANG_WEIGHT
+    rng = random.Random(seed)
+    nb, idx_all = len(bases), range(len(bases))
+    out = {rid: [] for rid in parts}
+    for _ in range(resamples):
+        idx = rng.choices(idx_all, k=nb)
+        dsum = sum(map(dvec.__getitem__, idx))
+        msum = sum(map(mvec.__getitem__, idx))
+        for rid in parts:
+            solve = sum(map(svec[rid].__getitem__, idx)) / dsum
+            lang = sum(map(lvec[rid].__getitem__, idx)) / msum if msum else 0.0
+            out[rid].append(sw * solve + lw * lang)
+    return out
+
+
+def p_beats(a: list[float], b: list[float], sigma: float) -> float:
+    """P(row a's SCORE > row b's): the mean over the paired draws of
+    P(D + e > 0), D = a - b on the draw and e ~ N(0, 2 sigma^2) the two runs'
+    noise, integrated exactly: Phi(D / (sigma sqrt 2)) = (1 + erf(D / 2 sigma)) / 2.
+    With sigma 0 a draw counts 1 when D > 0, 1/2 on a tie, 0 below."""
+    tot = 0.0
+    for x, y in zip(a, b):
+        d = x - y
+        if sigma > 0:
+            tot += 0.5 * (1 + math.erf(d / (2 * sigma)))
+        else:
+            tot += 1.0 if d > 0 else (0.5 if d == 0 else 0.0)
+    return tot / len(a) if a else 0.5
+
+
+def confidence_tiers(best: list[dict], scored_by_run: dict, sigma: float,
+                     threshold: float = TIER_THRESHOLD, resamples: int = TIER_RESAMPLES,
+                     seed: int = TIER_SEED) -> list[dict]:
+    """The tiers of the ranked rows (module docstring, CONFIDENCE TIERS): in
+    rank order, a row joins the current tier unless the tier's leader (its
+    first row) beats it with P > threshold (P exactly at the threshold: the
+    same tier), and otherwise starts the next tier. One entry per ranked row
+    (references skipped): {run, tier (1 = top), leader, p_leader (P the
+    tier's leader beats the row; None for a leader), p_prev (for a leader
+    below tier 1: P the previous tier's leader beats it)}."""
+    ranked = [r for r in best if not r["reference"]]
+    draws = resampled_scores({r["id"]: scored_by_run[r["id"]] for r in ranked}, resamples, seed)
+    out, leader, tier = [], None, 0
+    for r in ranked:
+        p = p_beats(draws[leader], draws[r["id"]], sigma) if leader else None
+        if leader is None or p > threshold:
+            tier += 1
+            out.append({"run": r["id"], "tier": tier, "leader": r["id"], "p_leader": None,
+                        "p_prev": round(p, 4) if p is not None else None})
+            leader = r["id"]
+        else:
+            out.append({"run": r["id"], "tier": tier, "leader": leader, "p_leader": round(p, 4),
+                        "p_prev": None})
+    return out
+
+
 def build(board: dict | None = None, base_dir: str = BOARD_DIR,
           manifest: dict | None = None, exclusions: dict | None = None,
           weights: dict | None = None, overflow: list[dict] | None = None) -> dict:
@@ -1015,9 +1171,9 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         problems += exclusions_problems(board, exclusions, manifest)
     if problems:
         raise ValueError("weights.json / board.json / exclusions.json: " + "; ".join(problems))
-    runs = []
+    runs, scored = [], {}
     for r in board["runs"]:
-        s = score_run(r, manifest, base_dir, exclusions, overflow)
+        s, scored[r["id"]] = score_rows(r, manifest, base_dir, exclusions, overflow)
         s["weights_id"] = r["weights_id"]
         s["weights"] = {**weights[r["weights_id"]], "id": r["weights_id"],
                         "hub_url": hub_url(weights[r["weights_id"]])}
@@ -1028,8 +1184,14 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         runs.append(s)
     used = {r["weights_id"] for r in runs}
     best = best_per_model(runs, board.get("defaults", []))
+    noise = replicate_sigma(runs)
+    tiers = confidence_tiers(best, scored, noise["sigma"])
+    for r, t in zip((r for r in best if not r["reference"]), tiers):
+        r["tier"] = t["tier"]
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
+            "tiers": {"threshold": TIER_THRESHOLD, "resamples": TIER_RESAMPLES, "seed": TIER_SEED,
+                      "sigma": round(noise["sigma"], 4), "sigma_pairs": noise["pairs"], "rows": tiers},
             "one_model": one_model_readings(runs, best),
             "weights": {wid: {**w, "id": wid, "hub_url": hub_url(w),
                               "runs": [r["id"] for r in runs if r["weights_id"] == wid]}
@@ -1126,11 +1288,11 @@ def _with_notes(lines: list[str], notes: list[str]) -> str:
 
 
 def render_board(b: dict, prefix: str = "") -> str:
-    head = ("| # | Model | Weights | Host | Best configuration | Passed | SCORE | "
+    head = ("| # | Tier | Model | Weights | Host | Best configuration | Passed | SCORE | "
             + " | ".join(lbl for _, lbl in LANGS)
             + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result file | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             head, "|" + "---:|---|---|---|---|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
+             head, "|" + "---:|---:|---|---|---|---|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
     rank = 0
     runs = {r["id"]: r for r in b["runs"]}
     beside = b.get("one_model", {})
@@ -1155,14 +1317,35 @@ def render_board(b: dict, prefix: str = "") -> str:
             rank += 1
             num, model = str(rank), f"**{r['display']}**"
             passed, score = f"**{r['passed']}/{r['units']}**{m}", f"**{r['score']:.1f}**"
-        lines.append(f"| {num} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | {passed} | {score} | "
+        tier = str(r["tier"]) if num.isdigit() and r.get("tier") else "—"
+        lines.append(f"| {num} | {tier} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | {passed} | {score} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {_eff_cell(r)} | "
                      f"{_units_at_once(r)} | {r['date']} | {_files(r, prefix)} | {_status(r)} |")
     for name in b["not_yet_run"]:
-        cells = ["—", name, "", "", "not yet run on v5"] + [""] * (2 + len(LANGS) + 6)
+        cells = ["—", "—", name, "", "", "not yet run on v5"] + [""] * (2 + len(LANGS) + 6)
         lines.append("| " + " | ".join(cells).rstrip() + " |")
     extra = [ONE_MODEL_NOTE] if beside else []
+    extra += [tier_note(b)] if b.get("tiers") else []
     return _with_notes(lines, notes + _eff_notes(shown) + extra + _eff_foot(prefix))
+
+
+def tier_note(b: dict) -> str:
+    """The line under the board that says what a tier is and where each tier
+    after the first begins (module docstring, CONFIDENCE TIERS)."""
+    t = b["tiers"]
+    runs = {r["id"]: r for r in b["runs"]}
+    starts = [f"tier {x['tier']} at {x['run']} ({runs[x['run']]['score']:.1f}; "
+              f"P {x['p_prev']:.3f} that tier {x['tier'] - 1}'s first row is above it)"
+              for x in t["rows"] if x["p_prev"] is not None]
+    n = len(t["sigma_pairs"])
+    return ("Tier: the ranked rows in one tier are not told apart with confidence. Walking down the "
+            "ranking, a row starts a new tier only when the first row of the current tier beats it "
+            f"with probability above {t['threshold']:.2f}: a paired bootstrap over the "
+            f"{b['bases']} base tasks ({t['resamples']:,} draws, a base's language ports together, "
+            f"SCORE recomputed on each) plus run-to-run noise (σ = {t['sigma']:.2f} SCORE, from the "
+            f"board's {n} seed and serving replicate pair{'s' * (n != 1)}). Ranks stay ordered by SCORE. "
+            + ("Boundaries: " + "; ".join(starts) + "." if starts else "One tier.")
+            + " (evals/README.md, \"Scoring (v5)\")")
 
 
 ONE_MODEL_NOTE = ("— *(one-model reading)*: a row whose setting depends on one model or engine "

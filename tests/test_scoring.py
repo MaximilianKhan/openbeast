@@ -186,6 +186,39 @@ class TestV5Scoring(unittest.TestCase):
         self.assertEqual((solve, lang), (50.0, 0.0))
         self.assertAlmostEqual(cap, SOLVE_WEIGHT * 50, places=2)
 
+    def test_lang_counts_unsolved_multi_bases_at_zero(self):
+        # since 2026-12-21: LANG over EVERY k>1 base; before, only over solved ones, so a first, partial
+        # solve of base "c" (1 of 6) lowered LANG from 100 to 58.33 and SCORE with it
+        before = self._multi("b", 6, 6) + self._multi("c", 6, 0)
+        after = self._multi("b", 6, 6) + self._multi("c", 6, 1)
+        s0, l0, c0 = compute_solve_breadth(before, lang_multi_only=True)
+        s1, l1, c1 = compute_solve_breadth(after, lang_multi_only=True)
+        self.assertEqual((s0, l0), (50.0, 50.0))
+        self.assertEqual((s1, l1), (100.0, 58.33))
+        self.assertGreater(c1, c0)
+
+    def test_v5_capability_is_monotonic_in_passes(self):
+        """Property: on random v5 runs (singletons and multi-language bases of every difficulty), turning any
+        fail into a pass never lowers SOLVE, LANG or SCORE, and always raises SCORE."""
+        import random
+        rng = random.Random(20261221)
+        for trial in range(300):
+            tasks = []
+            for b in range(rng.randint(1, 12)):
+                k, diff = rng.choice((1, 1, 2, 3, 5, 6)), rng.choice(("easy", "medium", "hard"))
+                for i in range(k):
+                    t = {"id": f"{b}_{i}", "difficulty": diff, "passed": rng.random() < 0.5}
+                    if k > 1:
+                        t.update(base_id=f"b{b}", variant_count=k)
+                    tasks.append(t)
+            s0, l0, c0 = compute_solve_breadth(tasks, lang_multi_only=True)
+            for i, t in enumerate(tasks):
+                if t["passed"]:
+                    continue
+                s1, l1, c1 = compute_solve_breadth(tasks[:i] + [{**t, "passed": True}] + tasks[i + 1:],
+                                                   lang_multi_only=True)
+                self.assertTrue(s1 >= s0 and l1 >= l0 and c1 > c0, (trial, t, (s0, l0, c0), (s1, l1, c1)))
+
     def test_score_run_applies_v5_rules_by_suite_version(self):
         tasks = [{"id": "s", "difficulty": "hard", "passed": True}] + self._multi("b", 6, 3)
         v4 = score_run({"suite_version": "v4", "tasks": tasks})
@@ -344,8 +377,9 @@ _DS_T = os.path.join(_BOARD, "eval-deepseek-v4-1-flash-v5-thinking-first-t-20261
 def test_score_on_a_v5_file_names_the_board_as_scorer_of_record(monkeypatch, tmp_path, capsys):
     """A v5 row carries the TASK's variant count (6 for bases 158 and 159) and
     the v5 manifest holds 5 of those variants, so score_run reads LANG at 5/6
-    where evals/v5_board.py reads 5/5: 87.18 against the board's 88.46 for
-    DS-T. The formulas stay as they are; --score now says so."""
+    where evals/v5_board.py reads 5/5: 84.02 against the board's 85.13 for
+    DS-T (87.18 against 88.46 before the v5 LANG fix of 2026-12-21). The
+    formulas stay as they are; --score now says so."""
     import json
     import scoring
     with open(_DS_T) as f:
@@ -354,13 +388,13 @@ def test_score_on_a_v5_file_names_the_board_as_scorer_of_record(monkeypatch, tmp
     _cli(monkeypatch, tmp_path, "--score", _DS_T)
     out = capsys.readouterr()
     assert out.out == want                                   # stdout: the entry, unchanged
-    assert json.loads(out.out)["capability"] == 87.18
+    assert json.loads(out.out)["capability"] == 84.02
     assert "evals/v5_board.py" in out.err and "scorer of record" in out.err
-    assert "10 of its 71 scored rows" in out.err and "88.46" in out.err
+    assert "10 of its 71 scored rows" in out.err and "85.13" in out.err
     note = scoring.v5_score_note(res)
     assert note["differ"] == sorted(f"{b}_{v}" for b in ("158_karatsuba_bytes", "159_ntt_convolution")
                                     for v in "abcde")
-    assert note["capability_manifest_counts"] == 88.46 and note["capability"] == 87.18
+    assert note["capability_manifest_counts"] == 85.13 and note["capability"] == 84.02
 
 
 def test_score_on_a_v4_file_is_byte_identical_and_silent(monkeypatch, tmp_path, capsys):

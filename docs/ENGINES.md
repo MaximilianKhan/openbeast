@@ -380,8 +380,7 @@ SC117's abliteration (profile `inkling2-mini-sc117`, row `INK-T2-SC117`, Max,
 DECISIONS-2026-11-25 §7; the uncensored-preferred policy); from 2026-11-24
 the stock Inkling 2 Mini on Basalt's NVFP4-MX8 pack, now the rollback (Max's decision,
 [DECISIONS-2026-11-24 §10](reports/DECISIONS-2026-11-24.md#10-stock-inkling-2-mini-on-basalt-is-the-rtx-5090-default);
-serve args and agent setup of board row `INK-T2-STOCK`, 53/71 scored, SCORE
-78.2, single seed). **The default build is not that row's build:** it is the
+serve args and agent setup of board row `INK-T2-STOCK`, 53/71 scored, SCORE 75.3, single seed). **The default build is not that row's build:** it is the
 pin plus the PR #632 patch (§11), which `INK-T2-STOCK` ran without, and no
 board row has measured pin + #632 at these args yet (the profile's
 `PATCHES` key names the build, and the launch refuses any other; I_T3,
