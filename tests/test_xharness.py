@@ -133,6 +133,26 @@ def test_relay_streams_and_withholds_usage(engine, tmp_path):
     assert relay.snapshot()["tokens_total"] > 0       # the relay still counted it
 
 
+def test_relay_late_settle_after_unit_teardown(tmp_path, capsys):
+    import shutil
+    unit = tmp_path / "unit"
+    relay = Relay("http://127.0.0.1:1/v1", RelayPolicy(max_turns=5), str(unit))
+    assert relay.reserve() is None
+    assert relay.settle(True, {"model": "m"}, {"prompt_tokens": 3, "completion_tokens": 4}) == 1
+    st = json.load(open(unit / "stats.json"))        # normal case still writes
+    assert st["iterations"] == 1 and st["tokens_total"] == 7
+    assert "[iter 1/5]" in open(unit / "relay.log").read()
+    assert not (unit / "stats.json.tmp").exists()
+    shutil.rmtree(unit)                               # the unit hit its wall and was torn down
+    assert relay.reserve() is None
+    assert relay.settle(True, {"model": "m"}, {"prompt_tokens": 1, "completion_tokens": 1}) == 2
+    relay.settle(False)
+    relay.log({"kind": "turn", "turn": 2})
+    assert not unit.exists()                          # never recreated
+    assert relay.snapshot()["iterations"] == 2        # the counters still moved
+    assert "unit dir gone" in capsys.readouterr().err
+
+
 # --- canary ------------------------------------------------------------------------
 def test_canary_records_proxied_request():
     c = Canary()

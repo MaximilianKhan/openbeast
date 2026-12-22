@@ -298,11 +298,40 @@ class Relay:
                     "errors_since_turn": self.errors_since_turn, "refused": self.refused,
                     "exhausted": self.exhausted, "response_models": dict(self.response_models)}
 
+    def _gone(self, what: str) -> bool:
+        """True (and one stderr line) when the unit dir was torn down under us.
+
+        A unit that hits its wall is removed while a late request may still be
+        settling; its bookkeeping then has nowhere to go and must not crash the
+        handler thread. The dir is never recreated."""
+        if os.path.isdir(self.log_dir):
+            return False
+        print(f"xh-relay: unit dir gone, late {what} not written", file=sys.stderr)
+        return True
+
     def _write_stats(self):
+        if self._gone("stats"):
+            return
         tmp = self.stats_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(self.snapshot(), f)
-        os.replace(tmp, self.stats_path)
+        try:
+            with open(tmp, "w") as f:
+                json.dump(self.snapshot(), f)
+            os.replace(tmp, self.stats_path)
+        except FileNotFoundError:          # dir removed between the check and the write
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            self._gone("stats")
+
+    def _append(self, path: str, text: str, what: str):
+        if self._gone(what):
+            return
+        try:
+            with self._log_mu, open(path, "a") as f:
+                f.write(text)
+        except FileNotFoundError:
+            self._gone(what)
 
     def _finish_text(self):
         s = self.snapshot()
@@ -313,9 +342,7 @@ class Relay:
             f.write(f"API_ERRORS: {s['upstream_errors']}\n")
 
     def log(self, row: dict):
-        line = json.dumps(row, ensure_ascii=False)
-        with self._log_mu, open(self.log_path, "a") as f:
-            f.write(line + "\n")
+        self._append(self.log_path, json.dumps(row, ensure_ascii=False) + "\n", "log row")
 
     def reserve(self) -> str | None:
         """Take a turn slot; the refusal text when there is none."""
@@ -358,8 +385,7 @@ class Relay:
                 m = result.get("model")
                 if m:
                     self.response_models[m] = self.response_models.get(m, 0) + 1
-        with self._log_mu, open(self.text_path, "a") as f:
-            f.write(f"[iter {n}/{self.policy.max_turns or 0}]\n")
+        self._append(self.text_path, f"[iter {n}/{self.policy.max_turns or 0}]\n", "iter line")
         self._write_stats()
         return n
 
