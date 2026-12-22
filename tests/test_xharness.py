@@ -153,6 +153,38 @@ def test_relay_late_settle_after_unit_teardown(tmp_path, capsys):
     assert "unit dir gone" in capsys.readouterr().err
 
 
+def test_relay_concurrent_settles_share_no_tmp(tmp_path, monkeypatch):
+    # XH_OMP_DS1214D_C32, 163_bigint_divmod_a: two requests settling at once both wrote
+    # stats.json.tmp and the second os.replace found it gone (FileNotFoundError in the
+    # handler thread) with the unit dir intact. Writes are serialized now, and the last
+    # file written carries every settled turn.
+    import threading
+    import time as _time
+    from xharness import relay as relay_mod
+    real_replace = relay_mod.os.replace
+    def slow_replace(a, b):
+        _time.sleep(0.02)                             # widen the window the race needed
+        return real_replace(a, b)
+    monkeypatch.setattr(relay_mod.os, "replace", slow_replace)
+    unit = tmp_path / "unit"
+    relay = Relay("http://127.0.0.1:1/v1", RelayPolicy(max_turns=50), str(unit))
+    errs, n = [], 8
+    for _ in range(n):
+        assert relay.reserve() is None
+    def one():
+        try:
+            relay.settle(True, {"model": "m"}, {"prompt_tokens": 1, "completion_tokens": 1})
+        except Exception as e:                        # noqa: BLE001 - the regression is any raise
+            errs.append(e)
+    ts = [threading.Thread(target=one) for _ in range(n)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert errs == []
+    st = json.load(open(unit / "stats.json"))
+    assert st["iterations"] == n and st["tokens_total"] == 2 * n
+    assert not (unit / "stats.json.tmp").exists()
+
+
 # --- canary ------------------------------------------------------------------------
 def test_canary_records_proxied_request():
     c = Canary()
