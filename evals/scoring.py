@@ -234,8 +234,11 @@ def compute_solve_breadth(tasks: list[dict], lang_multi_only: bool = False
     lang_multi_only (v5, brief §6.6): LANGUAGE_BREADTH is taken over
     multi-language bases only (k > 1). Under v4 a solved singleton earned
     LANG = 100 by construction, so a suite with many singletons read as
-    "language-broad" for solving Python tasks. With no solved k>1 base,
-    LANG is 0 (nothing that could be carried across languages was).
+    "language-broad" for solving Python tasks. Since 2026-12-21 (Max) v5
+    LANG is over EVERY multi-language base, an unsolved one earning 0:
+    before, LANG averaged only over solved bases, so a first, partial solve
+    lowered it and SCORE was not monotonic in passes (108 cases on the board
+    of 2026-12-14). The v4 path (lang_multi_only False) is unchanged.
     """
     by_base: dict = defaultdict(list)
     for t in tasks:
@@ -252,8 +255,13 @@ def compute_solve_breadth(tasks: list[dict], lang_multi_only: bool = False
         solve_total += d
         if p >= 1:
             solve_earned += d
-            if lang_multi_only and k <= 1:
-                continue
+        if lang_multi_only:
+            # v5 (Max 2026-12-21): every multi-language base counts, an
+            # unsolved one at 0, so one more pass can never lower LANG.
+            if k > 1:
+                lang_total += d
+                lang_earned += d * (p / k)
+        elif p >= 1:
             lang_total += d
             lang_earned += d * (p / max(1, k))
 
