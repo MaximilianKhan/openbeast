@@ -213,6 +213,41 @@ In client mode it reads the laptop's own mirror (`~/.openbeast/docs`), like
 every tool. The `platform-docs` skill teaches when to use it and the
 `scripts/docs.sh` equivalent for bash.
 
+## Long-output spill (opt-in, `OPENBEAST_MCP_SPILL`)
+
+Off by default. With `OPENBEAST_MCP_SPILL=1` in the environment of the
+process that runs the tools (the stdio MCP server OpenCode starts, or the
+`:3001` identity tool server), a `bash`, `grep`, `fetch` or `list_files`
+result longer than `OPENBEAST_MCP_SPILL_CHARS` (default 8000) is saved in
+full to `<workspace>/.openbeast/spill/<time>-<tool>-<id>.log` (dir 0700, file
+0600, a `.gitignore` of `*` inside), and the model gets the head, the tail
+and a pointer:
+
+    … [91234 of 100000 chars omitted (2000 lines in all) — full output saved to
+    .openbeast/spill/20261216-231502-123456789-bash-a1b2c3.log; continue with
+    read_file('.openbeast/spill/…log', offset=41) or grep(pattern, '.openbeast/spill/…log')] …
+
+- **Workspace** is the tools' own base directory (`tools._base_dir()`): the
+  caller's shard on `:3001`, `AGENT_WORKDIR` for a spawned agent,
+  `OPENBEAST_FILES_DIR` on the rig, else the process cwd (OpenCode's project
+  directory on a client). The pointer is relative to it, so `read_file`
+  resolves it back to the same file in each case and `:3001` never names its
+  files root. `OPENBEAST_MCP_SPILL_DIR` puts spills elsewhere (the pointer is
+  then absolute).
+- **Not `read_file`:** it already pages (offset/limit, a 50K per-call cap)
+  and is the read-back path.
+- **Bounds:** the newest `OPENBEAST_MCP_SPILL_KEEP` (default 50) spill files
+  are kept per directory; head and tail are a quarter of the threshold each
+  (`OPENBEAST_MCP_SPILL_HEAD` / `_TAIL` override). A spill that cannot be
+  written returns the output unchanged.
+- **Not in evals:** it lives in `agents/mcp_server.py`'s wrappers, not in
+  `agents/tools.py` (era-hashed), and the eval runner calls `tools.py`
+  directly. Client-facing: it changes what OpenCode sees on the machine
+  that sets the flag. A `grep` over the workspace can match old spill files
+  (`.openbeast/` is not in grep's exclude list, which lives in the era-locked
+  `tools.py`); point grep at the source directory.
+- Tests: `tests/test_mcp_spill.py`.
+
 ## The WebUI-only tool: `weather`
 
 The WebUI tool server (`:3001`, `agents/openapi_tools.py`) serves the 19 MCP
