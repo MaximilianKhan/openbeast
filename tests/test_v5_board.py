@@ -145,10 +145,10 @@ def test_reference_is_marked_and_unranked(tmp_path):
     assert ref["reference"] and ref["passed"] == 3 and ref["passed_strict_wall"] == 2
     text = v5_board.render_board(b)
     lines = [ln for ln in text.splitlines() if ln.startswith("| ")]
-    assert lines[1].startswith("| 1 | **Model M**") and lines[2].startswith("| 2 | **Model N**")
-    assert lines[3].startswith("| ref | *Ref Model* (reference)")
+    assert lines[1].startswith("| 1 | 1 | **Model M**") and lines[2].startswith("| 2 | 1 | **Model N**")
+    assert lines[3].startswith("| ref | — | *Ref Model* (reference)")
     assert "reference ceiling, not ranked" in lines[3]
-    assert lines[4].startswith("| — | Model Q |  |  | not yet run on v5")
+    assert lines[4].startswith("| — | — | Model Q |  |  | not yet run on v5")
     # every row has the header's column count
     assert len({ln.count("|") for ln in lines}) == 1
     assert "2/3 at the 1× wall" in v5_board.render_runs(b)
@@ -1491,8 +1491,8 @@ def test_a_model_specific_setting_is_a_one_model_reading_never_ranked(tmp_path):
     md = v5_board.render_board(b)
     lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
     assert len({ln.count("|") for ln in lines}) == 1                            # one column count
-    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | **Model N**"))
-    assert lines[i + 1].startswith("| — | *Model N* (one-model reading) |") and "*3/3*" in lines[i + 1]
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | 1 | **Model N**"))
+    assert lines[i + 1].startswith("| — | — | *Model N* (one-model reading) |") and "*3/3*" in lines[i + 1]
     assert f"model-specific setting ({why}): a one-model reading, never the ranked row" in lines[i + 1]
     assert "| ref |" in lines[i + 2]                                             # numbering not consumed
     assert v5_board.ONE_MODEL_NOTE in md and "one-model reading" in v5_board.render_runs(b)
@@ -1592,17 +1592,17 @@ def test_committed_board_portability_rule():
     assert not any(r.get("model_specific") for r in b["best"])
     assert not any(b2["highest"] in tagged for b2 in b["highest"])
     md = v5_board.render_board(b)
-    assert "| — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
-    ranked = [ln for ln in md.splitlines() if ln.startswith("| 6 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
+    assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
+    ranked = [ln for ln in md.splitlines() if ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
     assert len(ranked) == 1 and "**54/71**" in ranked[0] and "**78.0**" in ranked[0]
     # DeepSeek-V4.1-Flash-1017: DS-T2 ranks, DS-T2-FA-H11 right after it with no rank. Its tie with
     # DS1214D-T2-H11-CACHE-V141 (SCORE and passes equal) fell to the model key until 2026-12-20; since then it goes to
     # the shipped default (Max, 2026-12-20), so DS1214D-T2-H11-CACHE-V141 is #1 and DS-T2 #2, the portable rule intact
     lines = md.splitlines()
-    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | **DeepSeek-V4.1-Flash-1017"))
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | 1 | **DeepSeek-V4.1-Flash-1017"))
     assert "**65/71**" in lines[i] and "**94.9**" in lines[i]
-    assert lines[i + 1].startswith("| — | *DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)* (one-model reading) |")
-    assert lines[i - 1].startswith("| 1 | **DeepSeek-V4.1-Flash-1214-DERISKED")
+    assert lines[i + 1].startswith("| — | — | *DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)* (one-model reading) |")
+    assert lines[i - 1].startswith("| 1 | 1 | **DeepSeek-V4.1-Flash-1214-DERISKED")
     assert "the 2× DGX Spark default since 2026-12-20" in lines[i - 1]
     dd, d2 = b["best"][0], b["best"][1]
     assert (dd["id"], d2["id"]) == ("DS1214D-T2-H11-CACHE-V141", "DS-T2")
@@ -1869,7 +1869,7 @@ def test_committed_overflow_ledger_covers_every_server_error_row():
     assert sum(e["verdict"] == "not_overflow" and e["label"] == "server_error" for e in led) >= 16
 
 
-# --- the LANG fix (Max, 2026-12-21) ---------------------------------------------------------
+# --- the LANG fix and the confidence tiers (Max, 2026-12-21) ----------------------------------
 
 def _committed_scored():
     bd, man = v5_board.load_board(), v5_board.load_manifest()
@@ -1899,3 +1899,119 @@ def test_score_is_monotonic_in_passes_on_the_committed_board():
             flips += 1
     assert flips > 1000
 
+
+def test_resampled_scores_match_compute_solve_breadth():
+    """The tiers' fast path (per-base contributions) is compute_solve_breadth on the drawn bases: the same SCORE
+    on the identity draw and on the bootstrap draws (a drawn base's copies renamed so each counts once)."""
+    import random
+    from scoring import compute_solve_breadth
+    _bd, scored = _committed_scored()
+    ids = ["DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11", "INK-T2", "Q4ST-T2-H11", "GLM-L0"]
+    sub = {k: scored[k] for k in ids}
+    board_scores = {r["id"]: r["score"] for r in v5_board.build()["runs"]}
+    for k in ids:   # the identity draw: every base once
+        assert len(v5_board.base_parts(sub[k])) == 34
+        assert compute_solve_breadth(sub[k], lang_multi_only=True)[2] == board_scores[k]
+    draws = v5_board.resampled_scores(sub, 25, seed=11)
+    bases = sorted(v5_board.base_parts(sub[ids[0]]))
+    rng = random.Random(11)
+    for n in range(25):
+        idx = rng.choices(range(len(bases)), k=len(bases))
+        for k in ids:
+            by = {}
+            for t in sub[k]:
+                by.setdefault(t["base_id"], []).append(t)
+            rows = [{**t, "base_id": f"{bases[i]}#{j}"} for j, i in enumerate(idx) for t in by[bases[i]]]
+            assert abs(compute_solve_breadth(rows, lang_multi_only=True)[2] - draws[k][n]) < 0.006, (k, n)
+
+
+def _synthetic_scored(n_bases, solved, lang_frac=1.0):
+    """34-style synthetic rows: n_bases two-language hard bases; the first `solved` bases pass in both languages
+    (or only the first port when lang_frac < 1)."""
+    rows = []
+    for b in range(n_bases):
+        for v, lang in enumerate(("py", "go")):
+            ok = b < solved and (v == 0 or lang_frac >= 1)
+            rows.append({"id": f"{b}_{lang}", "base_id": f"base-{b:02d}", "variant_count": 2,
+                         "difficulty": "hard", "passed": ok})
+    return rows
+
+
+def test_confidence_tiers_on_a_synthetic_board():
+    best = [{"id": i, "reference": False} for i in ("A", "B", "C", "D")] + [{"id": "REF", "reference": True}]
+    scored = {"A": _synthetic_scored(34, 34), "B": _synthetic_scored(34, 33),
+              "C": _synthetic_scored(34, 17), "D": _synthetic_scored(34, 0), "REF": _synthetic_scored(34, 34)}
+    # sigma 0: B differs from A on one base, drawn at least once in ~64% of draws (a tie otherwise, counted 1/2):
+    # P ~ 0.82, the same tier. C and D are far below their leaders: new tiers. The reference is never tiered.
+    t = v5_board.confidence_tiers(best, scored, 0.0, resamples=4000, seed=1)
+    assert [(x["run"], x["tier"], x["leader"]) for x in t] == [
+        ("A", 1, "A"), ("B", 1, "A"), ("C", 2, "C"), ("D", 3, "D")]
+    p_b = t[1]["p_leader"]
+    assert 0.78 < p_b < 0.86 and t[0]["p_leader"] is None and t[2]["p_prev"] > 0.999 and t[3]["p_prev"] > 0.999
+    # the threshold is strict: P exactly at it keeps the row in the tier (two identical rows: P = 1/2)
+    same = {"A": scored["A"], "B": scored["A"]}
+    tied = v5_board.confidence_tiers(best[:2], same, 0.0, threshold=0.5, resamples=200, seed=1)
+    assert [x["tier"] for x in tied] == [1, 1] and tied[1]["p_leader"] == 0.5
+    # just below P, the row starts a new tier
+    assert [x["tier"] for x in v5_board.confidence_tiers(best[:2], scored, 0.0, threshold=p_b - 1e-3,
+                                                         resamples=4000, seed=1)] == [1, 2]
+    # large run noise: nothing separates C from A any more... but D (0 against 50) still does from A
+    t = v5_board.confidence_tiers(best, scored, 30.0, resamples=2000, seed=1)
+    assert [x["tier"] for x in t] == [1, 1, 1, 2]
+    # partial language coverage costs LANG only: C1 solves C's bases in one language of two, so on any draw where
+    # C reads f (SOLVE = LANG = f, every base two-language) C1 reads 0.75 f + 0.25 f / 2, 12.5 f below
+    lo = v5_board.resampled_scores({"C": scored["C"], "C1": _synthetic_scored(34, 17, 0.5)}, 3, seed=3)
+    for c, c1 in zip(lo["C"], lo["C1"]):
+        assert c - c1 == pytest.approx(12.5 * c / 100, rel=1e-9)
+
+
+def test_replicate_sigma():
+    runs = [{"id": "a", "score": 80.0, "reference": False}, {"id": "a2", "score": 83.0, "reference": False,
+                                                              "replicate_of": "a"},
+            {"id": "b", "score": 70.0, "reference": False}, {"id": "b2", "score": 69.0, "reference": False,
+                                                             "replicate_of": "b"},
+            {"id": "r", "score": 100.0, "reference": True}, {"id": "r2", "score": 90.0, "reference": True,
+                                                             "replicate_of": "r"}]
+    s = v5_board.replicate_sigma(runs)
+    assert s["sigma"] == pytest.approx(((9 + 1) / 2 / 2) ** 0.5) and [p["run"] for p in s["pairs"]] == ["a2", "b2"]
+    assert v5_board.replicate_sigma(runs[:1]) == {"sigma": 0.0, "pairs": []}
+
+
+def test_synthetic_board_rows_carry_a_tier(tmp_path):
+    b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+    assert [(r["id"], r["tier"]) for r in b["best"]] == [("M-strong", 1), ("N", 1), ("REF", None)]
+    assert b["tiers"]["sigma"] == 0.0 and [x["run"] for x in b["tiers"]["rows"]] == ["M-strong", "N"]
+    md = v5_board.render_board(b)
+    assert "| 1 | 1 | **Model M** |" in md and "| 2 | 1 | **Model N** |" in md and "| ref | — | *Ref Model* (reference) |" in md
+    assert "| — | — | Model Q |  |  | not yet run on v5 |" in md and "One tier." in md
+
+
+def test_committed_board_tiers():
+    """The tiers of the committed board (2026-12-21): sigma from its 12 replicate pairs, four tiers, the same on
+    another seed; every ranked row carries its tier in --json and the board prints it beside the rank."""
+    import time
+    b = v5_board.build()
+    t = b["tiers"]
+    assert (t["threshold"], t["resamples"], len(t["sigma_pairs"]), round(t["sigma"], 2)) == (0.9, 20000, 12, 2.67)
+    got = [(x["run"], x["tier"]) for x in t["rows"]]
+    assert got == [("DS1214D-T2-H11-CACHE-V141", 1), ("DS-T2", 1), ("DS1214-T2NN-H11-CACHE-V145", 1),
+                   ("HY4-T2", 2), ("GLM-T2-H11", 2), ("Q4-T2-H11", 2), ("INK-T2-STOCK-H11", 2), ("Q4Q5S-T2", 2),
+                   ("Q4Q5-T2", 3), ("INK-T2-SC117-H11", 3), ("Q4Q8-T2", 3), ("Q38U-T2", 3), ("INK-T2", 3),
+                   ("Q4ST-T2-H11", 4)]
+    assert [(r["id"], r["tier"]) for r in b["best"] if not r["reference"]] == got
+    assert all(r["tier"] is None for r in b["runs"] if r["id"] not in dict(got))
+    # stable across seeds (the boundary nearest the threshold, Q4Q5-T2, reads ~0.90 to 0.91)
+    _bd, scored = _committed_scored()
+    t0 = time.monotonic()
+    other = v5_board.confidence_tiers(b["best"], scored, t["sigma"], seed=7)
+    assert time.monotonic() - t0 < 2.0
+    assert [(x["run"], x["tier"]) for x in other] == got
+    assert all(x["p_prev"] > 0.9 for x in other if x["p_prev"] is not None)
+    md = v5_board.render_board(b)
+    assert any(ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**") for ln in md.splitlines())
+    assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
+    assert "tier 2 at HY4-T2" in md and "σ = 2.67 SCORE" in md
+    out = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_board.py"), "--json"],
+                         capture_output=True, text=True, check=True).stdout
+    j = json.loads(out)
+    assert [(r["id"], r["tier"]) for r in j["best"] if not r["reference"]] == got and j["tiers"]["rows"][3]["p_prev"] > 0.9
