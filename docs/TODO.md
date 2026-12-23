@@ -9,7 +9,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   ~132 h), queued, NOT started. Launch only after `q4-omp-flaky-run.out` shows
   "stopping the default stack the baseline restored" (deadlock guard).
 - [ ] **Spark default**: `~/openbeast-runs/spark-sr-1214d.sh` (1214-DERISKED,
-  15 units x 5, ~19 h, no switch), queued, NOT started; it waits for T2_loose.
+  15 units x 5, ~19 h, no switch): started 2026-12-23 01:09 PST, after T2_loose
+  ended (repeat 1 running).
 - [ ] **Spark switches** (1017, 1214, Hy4, GLM; ~90 h): NEEDS MAX'S GO.
 - [ ] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3),
   once the repeats are in.
@@ -209,12 +210,19 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   from a redraw. A portable harness switch, so it competes (the V145 `T2_nn`
   precedent); below V141's 94.9, so V141 keeps the rank and the defaults entry.
   Audit: `evals/audit/reviews/ds1214d-t2nn-v152-*`; ledger: HARNESS_NOTES.md.
-- [ ] **DERISKED `T2_loose` on recipe v1.5.2**: queued. The chain
-  (`~/openbeast-runs/spark-v152-arms.sh`) ended on its STOP flag after `T2_nn`
-  (10:40:31 PST) on purpose, so the omp ablation arms (XH_OMP_DS1214D, then
-  XH_OMP_DS1214D_C32) run first; their launcher (`xh-spark-omp-run.sh`) then
-  relaunches the chain with `ARMS=T2_loose` from the same tree, read against
-  DS1214D-T2-H11-CACHE-V152.
+- [x] **DERISKED `T2_loose` on recipe v1.5.2** (done 2026-12-23): relaunched by the
+  omp launcher after the two omp arms, the same tree (ob-h11-v152 @ 93bb6612),
+  2026-12-22 00:46:33 to 2026-12-23 00:57:58 PST (24 h 11 min, all of it the six
+  serial 168 units), is **DS1214D-T2LOOSE-H11-CACHE-V152**, 67/71, SCORE 97.8
+  (SOLVE 100.0, LANG 91.1), a budget reading (`budget_of` the V152 T2): listed,
+  never ranked. Against DS1214D-T2-H11-CACHE-V152: 6 gained (every unit it failed,
+  each past its wall), 4 lost (163_bigint_divmod_a, 168_linearizability_kv_a, _d,
+  _e); flip rule against V152 and V141: +2/−0, p 0.25, not separated. 68.2
+  agent-hours against 20.0. The END line's rc=1 is run_eval's exit for 4 failed
+  units, not a lost unit (0 lost). Ties V142-W8's 97.8, which stays the pack's
+  highest reading; V141 keeps the rank and the defaults entry. Audit:
+  `evals/audit/reviews/ds1214d-t2loose-v152-*` (4/4 TRUE_FAIL, re-graded in
+  isolation while the solve-rate repeat held the fixtures); ledger: HARNESS_NOTES.md.
 - [x] **omp on DERISKED, `XH_OMP_DS1214D`** (done 2026-12-21, 10:44:14 to
   15:18:12 PST, tree `.claude/worktrees/xh-omp-ds1214d` @ e44a1e2b): board row
   **DS1214D-XH-OMP-V152**, 59/71, SCORE 80.5 (83.9 before #543), foreign harness, listed, never
@@ -571,7 +579,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   that T2 is in (DS1214-T2-H11-CACHE-V145, 62/71, 2026-12-19), `T2_nn` is in
   (DS1214-T2NN-H11-CACHE-V145, 65/71, 2026-12-19), `T2_c32` is in
   (DS1214-T2C32-H11-CACHE-V145, 58/71, 2026-12-19, a budget reading) and
-  `T2_loose` runs since 2026-12-19 23:19.
+  `T2_loose` ran from 2026-12-19 23:19 until it was interrupted at 15 h 27 min
+  (63 of 66 finished units passed; not boarded, `docs/reports/LEFT-OFF-2026-12-20.md`).
+  The DERISKED pack's `T2_loose` on v1.5.2 finished 2026-12-23
+  (DS1214D-T2LOOSE-H11-CACHE-V152, 67/71, a budget reading).
 - [ ] **Next era, a shell search that opens sealed files.** In Q4-T2-H11-UB64
   `124_rkf45` a `find / ... | xargs grep -l` printed the paths of three files
   of the run's own `evals/refs/`: the guard checks the paths a command names,
