@@ -221,6 +221,11 @@ def write_manifests(sets, outdir):
                             f"({s['weights_id']}), {len(keep)} units to repeat, rule of "
                             "docs/reports/SOLVE_RATE_PLAN-2026-12-21.md (evals/solve_rate/sets-2026-12-21.json)")
         m["units"] = [u for u in man["units"] if u["id"] in keep]
+        # A handful of units covers no floor: relax it to zero the way
+        # campaign.write_sub_manifest does, or run_eval refuses the suite
+        # at start (2026-12-23: every Spark repeat, 1 s each).
+        m["coverage_floor"] = {k: 0 for k in man.get("coverage_floor") or {}} or {
+            "cell_min": 0, "categories": 0, "languages": 0}
         assert len([u for u in m["units"] if u.get("role", "scored") == "scored"]) == len(keep), s["tag"]
         with open(os.path.join(outdir, f"_lost-sr-{s['tag']}.json"), "w") as f:
             json.dump(m, f, indent=1)
