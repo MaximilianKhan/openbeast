@@ -10,7 +10,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   "stopping the default stack the baseline restored" (deadlock guard).
 - [ ] **Spark default**: `~/openbeast-runs/spark-sr-1214d.sh` (1214-DERISKED,
   15 units x 5, ~19 h, no switch): started 2026-12-23 01:09 PST, after T2_loose
-  ended (repeat 1 running).
+  ended (repeat 1: 9/15 scorable; repeat 2 running since 06:46). The v1.6.1
+  recipe upgrade is armed to follow it (see "Mia's 1214 recipe v1.6.1" below).
 - [ ] **Spark switches** (1017, 1214, Hy4, GLM; ~90 h): NEEDS MAX'S GO.
 - [ ] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3),
   once the repeats are in.
@@ -2559,6 +2560,39 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
   dsv41 images hold about 1.35 GB of their own each.
   [Review](reports/MIA_1214_RECIPE_V145-2026-12-18.md).
+- [ ] **Mia's 1214 recipe v1.6.1 (`1035d44`) for the default DeepSeek-V4.1-Flash-1214-DERISKED: upgrade QUEUED, armed
+  2026-12-23 07:59 PST** (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
+  run"). [Review](reports/MIA_1214_RECIPE_V161-2026-12-23.md).
+  - The Mac launcher `~/openbeast-runs/ds1214d-v161-window.sh` (log `ds1214d-v161-window.out`, STOP flag
+    `~/openbeast-runs/ds1214d-v161.STOP`) waits for `spark-sr-1214d.sh` to exit. It then runs the spark-1 window of the
+    same name (tmux `ds1214d-v161`), verifies the result from the Mac and runs `spark-v161-arms.sh` (T2).
+  - Rollback is automatic, to `f8a3630` (v1.5.2), image `...-d8a2bd6625aa`.
+  - The new image is `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`.
+  - ETA: the window starts about Thu 2026-12-24 05:15 and is done by about 08:30; T2 ends about 14:30.
+  - The new keys are pinned to v1.5.2's behaviour: `TOOL_GRAMMAR=0`, `SESSION_DISK=1`, and `TEMPERATURE/TOP_P/TOP_K/MIN_P`
+    empty, so the sampling stays `SERVE_EXTRA` 1.0 / 0.95 / 20, each flag once.
+  - Patch `0125` writes a new prepared folder (about 101 GiB a rank) and a new session identity (at most 64 GiB). spark-1
+    had 216 GiB free; the worst case leaves about 41 GiB.
+
+  **For the row agent, only after the window's `DONE:` line and the Mac's "verified" line:**
+  - [ ] the row **DS1214D-T2-H11-CACHE-V161**, read against DS1214D-T2-H11-CACHE-V152 (65/71): count
+    `tool_call_parse_error` (`0131`'s DSML orphan recovery) and label the row "Mia v1.6.1 (1035d44)", with
+    `serving-recipe.json` as the source. Cite the efficiency with the review's caveat: the v1.5.2 serve after V152's T2
+    ran with CUDA graphs off after a 905 capture failure, which `0134`/`0135` fix.
+  - [ ] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`: the header (pin `1035d44`, tag v1.6.1,
+    patches 0001-0135 without 0089, the window, the V161 row), `TITLE`, `IMAGE=...-84df67098562`, the local.sh notes
+    (the V161 block).
+  - [ ] `scripts/backends/data/recipe-engines.json` and the `scripts/engine.sh` / `scripts/engines/` entries
+    (`tf-dsv41-mia1214*`): the DERISKED image and pin; the stock entry stays v1.4.5 until its own window.
+  - [ ] docs/SPARK_HYDRA.md "The default: DeepSeek-V4.1-Flash-1214-DERISKED": v1.6.1 as the serving recipe, a "The
+    upgrade window, v1.5.2 to v1.6.1" paragraph with the window's numbers (`MEMORY VERDICT`, disk), and the recipe
+    rollback paragraph moved to v1.6.1 -> v1.5.2 (`f8a3630`, `...-d8a2bd6625aa`).
+  - [ ] AGENTS.md "Spark pair" default paragraph: "Mia's 1214 recipe v1.6.1", the image tag, and the V161 reading next to
+    V152's. Also BEAST_RECIPE.md's engine table row.
+  - [ ] Read the window's `MEMORY VERDICT` and the key-folder lines (before/after) in `ds1214d-v161-window.out`.
+  - [ ] Later, Max decides: purge the `f8a3630`-era prepared/session folders once V161 is in (about 101 GiB a rank;
+    nothing deleted so far). Then move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
+    this one: disk, and the unit's `PREPARE=0` (see the review's Follow-ups).
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
   1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
