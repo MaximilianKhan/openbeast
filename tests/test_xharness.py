@@ -324,8 +324,10 @@ def test_omp_versions_are_separate_pins_and_dirs(tmp_path):
     assert not set(old.pin()["sha256"].values()) & set(new.pin()["sha256"].values())
     assert new.identity(str(tmp_path))["external"] == "omp"
     arms = {a["id"]: a["args"] for a in json.load(open(drive.ARMS_PATH))["arms"]}
-    a, b = dict(arms["XH_OMP_DS1214D"]), dict(arms["XH_OMP198_DS1214D"])
-    assert a.pop("adapter") == "omp" and b.pop("adapter") == "omp198" and a == b
+    for old_id, new_id in (("XH_OMP_DS1214D", "XH_OMP198_DS1214D"), ("XH_OMP_Q4", "XH_OMP198_Q4"),
+                           ("XH_OMP_Q4_C32", "XH_OMP198_Q4_C32")):
+        a, b = dict(arms[old_id]), dict(arms[new_id])
+        assert a.pop("adapter") == "omp" and b.pop("adapter") == "omp198" and a == b, new_id
 
 
 @pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp", "omp198"])
