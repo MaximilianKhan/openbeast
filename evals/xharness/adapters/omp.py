@@ -11,7 +11,8 @@ switch below set (registry.npmjs.org, the catalog.stencil.so model catalog,
 which is a hard-coded URL with no setting, and six built-in providers'
 discovery hosts). All are refused (canary 403; the seal denies a direct
 connect) and the run goes on, so they cost nothing but are recorded per unit
-(xharness.canary_hits):
+(xharness.canary_hits). omp 19.8.14 (adapter omp198) makes 7: the npm
+registry lookup is gone, the rest are the same.
 
   models.offline          auxiliary roles stay on the relay's model
   startup.checkUpdate, update.auto          no update check
@@ -38,7 +39,7 @@ from __future__ import annotations
 import json
 import os
 
-from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, sha256_file
+from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pins, sha256_file
 
 TOOLS = "bash,read,write,edit"
 
@@ -66,9 +67,19 @@ SETTINGS = {
 
 
 class OmpAdapter(Adapter):
+    """`pin_key` picks the pins.json entry: "omp" is 19.7.1 (the rows made before
+    2026-12-24), "omp198" is 19.8.14, the first pinned release with upstream's fix of
+    the length-stop counter (PR #23962, our report #23861). Same flags, settings and
+    install layout (<root>/omp-<version>/bin/omp); a different version is a different row."""
     harness = "omp"
-    name = "omp"
     mode = "print-json"
+
+    def __init__(self, pin_key: str = "omp"):
+        self.pin_key = pin_key
+        self.name = pin_key
+
+    def pin(self) -> dict:
+        return pins()[self.pin_key]
 
     def binary(self, root: str) -> str:
         return os.path.join(self.install_dir(root), "bin", "omp")

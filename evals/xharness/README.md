@@ -40,6 +40,7 @@ By hand, into a harness root outside the repo (no install script yet):
 <root>/mini-swe-agent-2.4.6/venv/    uv venv -p 3.12 venv && uv pip install -p venv -r evals/xharness/mini-requirements.lock
 <root>/opencode-2.3.2/bin/opencode   the deployed binary; its sha256 must match pins.json
 <root>/omp-19.7.1/bin/omp            the signed release binary; its sha256 must match pins.json
+<root>/omp-19.8.14/bin/omp           adapter omp198 (XH_OMP198_* arms): the same, pins.json "omp198"
 ```
 
 Offline: add `--find-links <wheel dir> --offline` to the uv install.
@@ -47,7 +48,11 @@ Offline: add `--find-links <wheel dir> --offline` to the uv install.
 omp on macOS: `gh release download v19.7.1 -R can1357/oh-my-pi -p
 omp-darwin-arm64 -p SHA256SUMS.txt` into an empty directory, check the binary
 against `SHA256SUMS.txt` and `pins.json`, then copy it to
-`<root>/omp-19.7.1/bin/omp` (mode 555).
+`<root>/omp-19.7.1/bin/omp` (mode 555). omp 19.8.14 (adapter `omp198`): the
+same with `v19.8.14`, into `<root>/omp-19.8.14/bin/omp`; `SHA256SUMS.txt.p7s`
+also verifies (`openssl cms -verify -binary -inform DER -CAfile <SSL.com RSA
+root> -purpose any -content SHA256SUMS.txt -in SHA256SUMS.txt.p7s`; signer
+Stencil Labs, Inc.).
 
 On a Linux rig the arms run inside the eval-host image
 (`scripts/eval-host-container.sh`), so the mini venv must be built there,
@@ -124,6 +129,24 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   give-up losses came back; but a 32K capped reply takes about 15 minutes
   on the Spark pair (median 897 s), so 9 units ran out the 3,600 s wall
   instead (1 passed). The cap trades the give-up for the wall.
+- **omp 19.8.14 (adapter `omp198`, since 2026-12-24) has the counter
+  fixed.** Upstream PR #23962 (merge commit f7438897, in v19.8.12 and
+  later; our report can1357/oh-my-pi#23861) moves the reset to
+  `noteAssistantTurn()`, called on every assistant `message_end`
+  (`agent-session.ts`), so any delivered turn, tool-call turns mid-run
+  included, clears the count; the cap is still
+  `INCOMPLETE_RECOVERY_MAX_RETRIES = 3` (in the binary: `var bxn = 3`) and
+  still needs four empty capped replies in a row. One change the other
+  way: a `length` reply whose tool call was cut (the call never runs) no
+  longer clears it (19.7.1 cleared it at `agent_end`). Pinned by
+  `tests/test_xharness.py::test_omp_length_stop_counter` (with
+  `OPENBEAST_XH_ROOT`: two capped replies, a tool turn, two more: 19.7.1
+  gives up, 19.8.14 does not; four in a row: both give up). Its startup makes 7
+  outbound attempts, not 8 (the npm registry lookup is gone; the
+  `catalog.stencil.so` catalog and the six providers remain), measured
+  with the canary on the scripted e2e unit. The flags, settings and
+  `models.yml` are unchanged from 19.7.1; every flag the adapter passes is
+  in 19.8.14's `--help`, and every settings key it writes is in the binary.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups. Since 2026-12-21 the seal denies name
   resolution itself (`seal.py` `DNS_DENY`: the `/var/run/mDNSResponder`

@@ -6,7 +6,8 @@ sweep, grade), so an adapter never sees the real endpoint or its key.
 Install layout under --harness-root (evals/xharness/README.md, Install):
   mini-swe-agent-<v>/venv/      a private venv (never the eval venv)
   opencode-<v>/bin/opencode     the pinned binary
-  omp-<v>/bin/omp               the pinned binary (signature-checked download)
+  omp-<v>/bin/omp               the pinned binary (signature-checked download); one dir per
+                                pinned version (pins.json "omp" 19.7.1, "omp198" 19.8.14)
 Pins: evals/xharness/pins.json.
 """
 from __future__ import annotations
@@ -97,4 +98,4 @@ def registry() -> dict:
     from .omp import OmpAdapter
     from .opencode import OpenCodeAdapter
     return {"mini_tool": MiniAdapter("tool"), "mini_text": MiniAdapter("text"),
-            "opencode": OpenCodeAdapter(), "omp": OmpAdapter()}
+            "opencode": OpenCodeAdapter(), "omp": OmpAdapter("omp"), "omp198": OmpAdapter("omp198")}

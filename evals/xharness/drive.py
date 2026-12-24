@@ -430,7 +430,7 @@ def apply_arm(a) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--adapter", choices=("mini_tool", "mini_text", "opencode", "omp"))
+    ap.add_argument("--adapter", choices=("mini_tool", "mini_text", "opencode", "omp", "omp198"))
     ap.add_argument("--arm", help="fill unset flags from evals/xharness/arms.json")
     ap.add_argument("--base-url", help="the REAL endpoint (only the relay talks to it)")
     ap.add_argument("--api-key-env", default="OPENBEAST_API_KEY",

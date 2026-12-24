@@ -33,6 +33,10 @@
   {"id": "XH_OMP_DS1214D_C32", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe v1.5.2, Spark pair",
    "read_against": "XH_OMP_DS1214D (one variable: the per-turn cap 8,192 to 32,768, the cap T2_loose and T2_c32 use; omp's length-stop recovery gives up at the 4th capped reply with no text or tool call in a prompt (in a row or not: tool turns between do not clear its count, evals/xharness/README.md), a hard-coded limit no setting changes, and its own advice is a larger max output); T2_loose on v1.5.2 when it lands; reference row only",
    "args": {"adapter": "omp", "suite": "v5", "cap": 32768, "thinking": "on",
+            "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}},
+  {"id": "XH_OMP198_DS1214D", "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), TensorFold, Mia's 1214 recipe as served at the run (v1.6.1 if its upgrade window held, else v1.5.2: the launcher records which in serving-recipe.json), Spark pair",
+   "read_against": "XH_OMP_DS1214D (59/71, omp 19.7.1): one variable (the omp version, 19.7.1 to 19.8.14, whose length-stop counter now clears on every delivered turn, upstream PR #23962 for our report #23861) if the run serves recipe v1.5.2; two variables (omp version + recipe) if it serves v1.6.1, where the in-recipe control is DS1214D-T2-H11-CACHE-V161; XH_OMP_DS1214D_C32 (61/71); reference row only",
+   "args": {"adapter": "omp198", "suite": "v5", "cap": 8192, "thinking": "on",
             "turns_per_wall_s": 15.0, "wall_scale": 2.0, "jobs": 4}}
  ]
 }
