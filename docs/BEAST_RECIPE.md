@@ -62,7 +62,7 @@ The worked examples, all committed under `recipes/`:
 | `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
 | `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash-1017 EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
 | `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `e3571c7` (v1.4.5) image; the clone is at `e3eaf5b` (v1.4.2), which serves today and is the rollback) |
-| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (the plan reads the shared engine entry, now v1.4.5's unbuilt image; this recipe stays at `e3eaf5b` (v1.4.2), whose image is on both Sparks; weights on both Sparks) |
+| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (the plan reads the shared engine entry, now v1.4.5's unbuilt image; this recipe is pinned at `1035d44` (v1.6.1, since 2026-12-24; the pair's default), whose image `...-84df67098562` is on both Sparks; weights on both Sparks) |
 | `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
 | `minimax-m31-flash-exl3-3.06-tp2` | MiniMax-M3.1-Flash EXL3 3.06 bpw (Mia EAQ @ c33e7a66) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (a new architecture on the pair, ~171 GB to fetch) |
 

@@ -2606,8 +2606,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
   dsv41 images hold about 1.35 GB of their own each.
   [Review](reports/MIA_1214_RECIPE_V145-2026-12-18.md).
-- [ ] **Mia's 1214 recipe v1.6.1 (`1035d44`) for the default DeepSeek-V4.1-Flash-1214-DERISKED: upgrade QUEUED, armed
-  2026-12-23 07:59 PST** (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
+- [ ] **Mia's 1214 recipe v1.6.1 (`1035d44`) for the default DeepSeek-V4.1-Flash-1214-DERISKED: UPGRADED 2026-12-24**
+  (the window ran 06:06 to 07:18 PST and ended `DONE:`; the default serves on v1.6.1, Max approved; armed
+  2026-12-23 07:59 PST). Open: only the gate's schema pass below (PENDING) and the folder purge / stock clone. (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
   run"). [Review](reports/MIA_1214_RECIPE_V161-2026-12-23.md).
   - The Mac launcher `~/openbeast-runs/ds1214d-v161-window.sh` (log `ds1214d-v161-window.out`, STOP flag
     `~/openbeast-runs/ds1214d-v161.STOP`) waits for `spark-sr-1214d.sh` to exit. It then runs the spark-1 window of the
@@ -2629,19 +2630,25 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     review expected did not show (V152's own graph state unknown). Listed; V141 keeps the rank and the defaults
     entry. 7 of 7 fails TRUE_FAIL with a skeptic pass; integrity scan 0 flagged, 0 contaminated; overflow 0 rows
     (`evals/audit/reviews/ds1214d-t2-v161-*`).
-  - [ ] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`: the header (pin `1035d44`, tag v1.6.1,
+  - [x] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env` (2026-12-24; `GATE_SCHEMA_COMPAT=1` kept): the header (pin `1035d44`, tag v1.6.1,
     patches 0001-0135 without 0089, the window, the V161 row), `TITLE`, `IMAGE=...-84df67098562`, the local.sh notes
     (the V161 block).
-  - [ ] `scripts/backends/data/recipe-engines.json` and the `scripts/engine.sh` / `scripts/engines/` entries
-    (`tf-dsv41-mia1214*`): the DERISKED image and pin; the stock entry stays v1.4.5 until its own window.
-  - [ ] docs/SPARK_HYDRA.md "The default: DeepSeek-V4.1-Flash-1214-DERISKED": v1.6.1 as the serving recipe, a "The
+  - [x] `scripts/backends/data/recipe-engines.json` (2026-12-24): the DERISKED pin and image in `tf-dsv41-mia1214`'s
+    recipe and checked notes; `scripts/engine.sh` / `scripts/engines/` name no 1214 pin; the stock entry stays v1.4.5
+    until its own window.
+  - [x] (2026-12-24) docs/SPARK_HYDRA.md "The default: DeepSeek-V4.1-Flash-1214-DERISKED": v1.6.1 as the serving recipe, a "The
     upgrade window, v1.5.2 to v1.6.1" paragraph with the window's numbers (`MEMORY VERDICT`, disk), and the recipe
-    rollback paragraph moved to v1.6.1 -> v1.5.2 (`f8a3630`, `...-d8a2bd6625aa`).
-  - [ ] AGENTS.md "Spark pair" default paragraph: "Mia's 1214 recipe v1.6.1", the image tag, and the V161 reading next to
+    rollback paragraph moved to v1.6.1 -> v1.5.2 (`f8a3630`, `...-d8a2bd6625aa`; now a re-prepare of about 1 h: the
+    v1.5.2 prepared folder was deleted on 2026-12-24).
+  - [x] (2026-12-24) AGENTS.md "Spark pair" default paragraph: "Mia's 1214 recipe v1.6.1", the image tag, and the V161 reading next to
     V152's. Also BEAST_RECIPE.md's engine table row.
-  - [ ] Read the window's `MEMORY VERDICT` and the key-folder lines (before/after) in `ds1214d-v161-window.out`.
-  - [ ] **beast-gate's tool-schema pass for the v1.6.1 serve: declare it OFF, but only after the forced-call check
-    passes** (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
+  - [x] Read the window's `MEMORY VERDICT` and the key-folder lines (before/after) in `ds1214d-v161-window.out`
+    (2026-12-24): steady 9.1 / 7.0 GiB after load against 8.9 / 7.0 for `f8a3630`, after `prompt_reuse` 8.4 / 6.4
+    against 8.5 / 6.6 (spark-1 / spark-2): keep; free disk 215 -> 112 GiB on spark-1, 292 -> 191 GiB on spark-2.
+  - [ ] **PENDING (2026-12-24): beast-gate's tool-schema pass for the v1.6.1 serve: declare it OFF, but only after the
+    forced-call check passes.** `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
+    (`XH_OMP198_DS1214D`, started 13:28) ends tonight; then the #559 gate deploy, then
+    `scripts/check-forced-schemas.py` (needs 24/24), then the steps below (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
     does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
     `dsv41-1214d` registry entry on spark-1 has no `GATE_SCHEMA_COMPAT` line, which beast-spark reads as on, and a
     redundant pass is harmless (the inlined schema means the same). Order:
@@ -2666,8 +2673,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
        keeps `gate_schema_compat: true` while it names the stock clone's v1.4.5. If a later rollback puts the clone back
        on `f8a3630`, remove the registry line first (or set it to 1): v1.5.2 needs the pass.
     5. Any FAIL: leave everything ON, open a Mia issue with the `--json` output, and note it here.
-  - [ ] Later, Max decides: purge the `f8a3630`-era prepared/session folders once V161 is in (about 101 GiB a rank;
-    nothing deleted so far). Then move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
+  - [x] The `f8a3630`-era (v1.5.2) prepared folder was deleted on 2026-12-24, so a recipe rollback to v1.5.2 now
+    re-prepares (about 1 h; SPARK_HYDRA "Recipe rollback (v1.6.1 to v1.5.2)"); the 1017 rollback is unchanged.
+  - [ ] Later: move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
     this one: disk, and the unit's `PREPARE=0` (see the review's Follow-ups).
 - [ ] **beast-gate: tool-schema pass per serve: deploy to spark-1 and the rig** (PR "beast-gate: the tool-schema pass
   is off by default, on per serve", 2026-12-23; not deployed when merged). The new gate turns the pass off unless the

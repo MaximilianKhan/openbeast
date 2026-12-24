@@ -223,9 +223,9 @@ Never print secrets. To show configuration, filter:
 The pair serves one model at a time. Three can be **selected** (started at boot):
 **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**, **the default since
 2026-12-20** (Max): the adopted recipe `dsv41-1214d` (unit `beast-recipe-dsv41-1214d`, model id
-`DeepSeek-V4.1-Flash-1214-DERISKED`, Mia's 1214 recipe v1.5.2 in `~/openbeast-recipes/dsv41-1214d-mia`,
-524,288-token window, four streams, session cache on, thinking on; measured on recipe v1.5.2 at 65/71
-under T2 (DS1214D-T2-H11-CACHE-V152, 2026-12-21), on v1.4.1 at 65/71 (the ranked row) and on v1.4.2 at
+`DeepSeek-V4.1-Flash-1214-DERISKED`, Mia's 1214 recipe v1.6.1 (since 2026-12-24) in `~/openbeast-recipes/dsv41-1214d-mia`,
+524,288-token window, four streams, session cache on, thinking on; measured on recipe v1.6.1 at 64/71
+under T2 (DS1214D-T2-H11-CACHE-V161, 2026-12-24), on v1.5.2 at 65/71 (DS1214D-T2-H11-CACHE-V152), on v1.4.1 at 65/71 (the ranked row) and on v1.4.2 at
 63/71 under T2 and 67/71 at four times the wall);
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, **the rollback** (unit
 `deepseek-v41-inference`, model id `DeepSeek-V4.1-Flash-1017`, 524,288-token window, eight streams;

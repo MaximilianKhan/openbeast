@@ -2,11 +2,12 @@
 
 **2026-12-20, the default moves to DeepSeek-V4.1-Flash-1214-DERISKED (Max).** The pair's default is
 now **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)** on Mia's 1214 recipe
-**v1.5.2** (`f8a3630`, image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`): `beast-spark dsd`
+**v1.6.1** (`1035d44`, image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`) since 2026-12-24 (Max
+approved the upgrade; v1.5.2, `f8a3630`, served it 2026-12-20 to 2026-12-24): `beast-spark dsd`
 (`beastdsd`) serves it and makes it the boot selection. **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ
 v1.1-v2, 2.9 bpw)**, the default from 2026-11-18, is the one-command rollback: `beast-spark ds`
 (`beastds`). How the default is recorded, what boot does, the switch and rollback commands and the
-upgrade window that moved the recipe from v1.4.2: [The default: DeepSeek-V4.1-Flash-1214-DERISKED](#the-default-deepseek-v41-flash-1214-derisked).
+upgrade windows that moved the recipe from v1.4.2 to v1.5.2 and from v1.5.2 to v1.6.1: [The default: DeepSeek-V4.1-Flash-1214-DERISKED](#the-default-deepseek-v41-flash-1214-derisked).
 The paragraphs below that call 1017 "the default" describe 2026-11-18 to 2026-12-20.
 
 **2026-11-23, GLM serving window ([report](reports/GLM_SERVING_WINDOW-2026-11-23.md)).** The pair now serves
@@ -96,21 +97,23 @@ path on both Sparks). It serves through the adopted recipe `dsv41-1214d`:
 
 | Piece | Where (spark-1 unless named) |
 |---|---|
-| Recipe clone | `~/openbeast-recipes/dsv41-1214d-mia`, Mia's [1214 recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) at tag **v1.5.2** (`f8a3630`, patches 0001-0118 without 0089), our overrides in its untracked `scripts/local.sh` ([the table below](#deepseek-v41-flash-1214-mias-1214-recipe)) |
-| Image | `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa` on both Sparks (v1.4.2's `...-61b951c4bf15` kept: the tested recipe rollback) |
+| Recipe clone | `~/openbeast-recipes/dsv41-1214d-mia`, Mia's [1214 recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) at tag **v1.6.1** (`1035d44`, patches 0001-0135 without 0089) since 2026-12-24, our overrides in its untracked `scripts/local.sh` ([the table below](#deepseek-v41-flash-1214-mias-1214-recipe)) |
+| Image | `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562` on both Sparks since 2026-12-24 (v1.5.2's `...-d8a2bd6625aa` kept: the recipe rollback, which now needs a re-prepare, [below](#recipe-rollback-v161-to-v152)) |
 | Unit | `~/.config/systemd/user/beast-recipe-dsv41-1214d.service` (`WorkingDirectory` = the clone, `ExecStart ./start.sh $SERVE_EXTRA`, `PREPARE=0`, `Restart=on-failure`); `SERVE_EXTRA` (sampling 1.0 / 0.95 / 20) in `~/.config/openbeast/dsv41-1214d-serve.env` |
 | Registry | `~/.config/openbeast/recipes.d/dsv41-1214d.env`: `SERVED=DeepSeek-V4.1-Flash-1214-DERISKED`, `BACKEND=tensorfold`, `SLOTS=4`, `WAIT_S=3600` |
 | Serving | 4 streams, 524,288 tokens a conversation, pool 786,432, session (prefix) cache on (`SESSION_SLOTS=1`), thinking on, effort high; containers `dsv41-1214d-mul1-tf` on both Sparks. **Vision on since 2026-12-20** (for [beast-noca](BEAST_NOCA.md)): the `dsv41-vision` sidecar on spark-2 (`VISION_ON_WORKER=1`), weights unloaded after 60 s idle (`VISION_IDLE_UNLOAD_S=60`), at most 8 images a request (`VISION_MAX_IMAGES=8`); rollback `VISION=0` in `local.sh` (backup `local.sh.bak-20261220-novision`) and a restart of the unit |
 | Agent setup | `AGENT_PROFILE=deepseek-best` in `~/openbeast/openbeast.conf`: the T2 setup ([E2b](#e2b-deepseek-best-configuration-v5-t2)), the same line as for 1017 |
 | Memory | about 3.5 GiB free per Spark is the accepted floor for the 1214 family (Max, 2026-12-16); memguard 2.5 GiB. With vision on (2026-12-20): 9.0 / 8.5 GiB free on spark-1 / spark-2 after boot, spark-2 at 7.0 GiB with the sidecar idle (it keeps about 1 GiB of CUDA runtime), 4.96 GiB at worst under 8 screenshots of 1280x800 in one request |
 
-**Measured.** Its v5 rows were served on recipe v1.4.1, v1.4.2 and v1.5.2: DS1214D-T2-H11-CACHE-V141 65/71
+**Measured.** Its v5 rows were served on recipe v1.4.1, v1.4.2, v1.5.2 and v1.6.1: DS1214D-T2-H11-CACHE-V141 65/71
 (ranked), DS1214D-T2-H11-CACHE-V142 63/71 and its four-times-wall reading DS1214D-T2-H11-CACHE-V142-W8
-67/71, and **on v1.5.2, the served recipe, DS1214D-T2-H11-CACHE-V152 (2026-12-21): 65/71, SCORE 89.7**,
-the same count as the ranked row with 4 units gained and 4 lost, inside the spread of a repeat; served
-with the vision sidecar on and idle, through the gate with its eval opt-out
-([MODELS.md](MODELS.md), [RESULTS.md](RESULTS.md)). The window below checked conformance, the canary,
-prompt reuse and memory; that row is the capability reading.
+67/71, DS1214D-T2-H11-CACHE-V152 (v1.5.2, 2026-12-21) 65/71, SCORE 89.7, and **on v1.6.1, the served
+recipe, DS1214D-T2-H11-CACHE-V161 (2026-12-24): 64/71, SCORE 90.8**: against V152, 1 unit gained and 2
+lost. The solve rate of the same T2 setup on v1.5.2 (five repeats, [report](reports/SOLVE_RATE_DS1214D-2026-12-24.md))
+is E 64.2 of 71, 90% range 62.4 to 66.0, so 64 sits inside it: the step to v1.6.1 shows no regression.
+The ranked row stays V141 (the higher SCORE). Served with the vision sidecar on and idle, through the
+gate with its eval opt-out ([MODELS.md](MODELS.md), [RESULTS.md](RESULTS.md)). The windows below checked
+conformance, the canary, prompt reuse and memory; those rows are the capability readings.
 
 **How the default is recorded.** A recipe unit has no `[Install]` section, so it cannot be enabled.
 `beast-spark dsd` makes it the boot selection the way `systemctl --user add-wants default.target`
@@ -144,7 +147,25 @@ On clients nothing changes: `openbeast-client` reads the served id from `/api/sl
 within 30 s; else `openbeast-client refresh-config`), and the gate, the device keys and
 `AGENT_PROFILE=deepseek-best` stay as they are.
 
-**Recipe rollback (v1.5.2 to v1.4.2), by hand, only if v1.5.2 misbehaves.** The unit starts with
+<a id="recipe-rollback-v161-to-v152"></a>**Recipe rollback (v1.6.1 to v1.5.2), by hand, only if v1.6.1 misbehaves.** The unit starts with
+`PREPARE=0`, so the prepared folder must match the revision before the unit starts. v1.6.1's patch
+`0125` moved every prepared key's folder, and the v1.5.2 prepared folder was deleted on 2026-12-24 for
+disk, so this rollback **re-prepares (about 1 h, about 101 GiB a rank written again)**; image
+`...-d8a2bd6625aa` is still on both Sparks, so nothing is built or downloaded:
+
+```bash
+beastds                                                         # 1017 serves while the clone moves
+cd ~/openbeast-recipes/dsv41-1214d-mia && git checkout -B main f8a363081c04248f061b7432c17afa0036156c00
+HF_HUB_OFFLINE=1 PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh   # ~1 h: writes the v1.5.2 prepared folder again
+beastdsd                                                        # DERISKED on v1.5.2, the boot selection again
+```
+
+The V161 block in `local.sh` (`TOOL_GRAMMAR=0`, `SESSION_DISK=1`, `TEMPERATURE= TOP_P= TOP_K= MIN_P=`) is
+unknown to v1.5.2's `config.sh` and harmless there. The model rollback, 1017 (`beast-spark ds`), is
+unchanged and needs none of this. Or, on spark-1: `MODE=rollback ~/openbeast-runs/ds1214d-v161-window.sh`
+(in tmux), which does the same steps and verifies them.
+
+**Recipe rollback (v1.5.2 to v1.4.2), historical (2026-12-20 to 2026-12-24).** The unit starts with
 `PREPARE=0`, so the prepared folder must match the revision before the unit starts:
 
 ```bash
@@ -180,6 +201,28 @@ Mia's recipe from v1.4.2 to v1.5.2 and what we kept:
 Not changed by any of them: `prepared_state` keys (the prepared folder is re-written only because the
 image changed), session identity, served id, port, `CONTAINER_NAME`, `STATE_DIR`, `CACHE_ROOT`. The
 window's log and DONE line are under `~/openbeast-runs/ds1214d-v152-window-*.log`.
+
+**The upgrade window, v1.5.2 to v1.6.1 (2026-12-24, 06:06 to 07:18 PST).** `~/openbeast-runs/ds1214d-v161-window.sh`
+on spark-1, a copy of the v1.5.2 window with the same steps, started by a Mac launcher after the
+solve-rate repeats on v1.5.2 ended ([review and steps](reports/MIA_1214_RECIPE_V161-2026-12-23.md)): the
+clone fast-forwarded to `1035d44` (tag v1.6.1), the image `...-84df67098562` built on spark-1 and loaded on
+spark-2, `HF_HUB_OFFLINE=1 ./scripts/prepare.sh`, a first start that wrote the new prepared folder
+(patch `0125`'s v3 framing), conformance, the canary, the smoke tests on :8000 and through the gate,
+`prompt_reuse`, the rollback test on `f8a3630`, 1017 through `beast-spark ds`, then `beast-spark dsd`.
+DONE line: sessions on (`SESSION_SLOTS=1`, `SESSION_MARKS=0`, pool 786,432),
+`THINKING_BUDGET_LOW/MEDIUM=0`, `LOOP_GUARD=0`, `TOOL_GRAMMAR=0`, `SESSION_DISK=1`, sampling 1.0 / 0.95 /
+20 once each (`SERVE_EXTRA`), the boot selection unchanged. Memory (steady, spark-1 / spark-2): 9.1 / 7.0
+GiB after the first start, 8.4 / 6.4 GiB after `prompt_reuse`, against 8.9 / 7.0 and 8.5 / 6.6 GiB for
+`f8a3630` in the same window: no memory cost worth a change. What v1.6.1 changes and what we pinned:
+
+| Release | Change | For us |
+|---|---|---|
+| v1.6.0 | patches 0119-0133 (session `forgetDamaged`, prefill share, prompt cancel on disconnect, body deadline, a per-file digest cache and a "v3" pack identity, C=1 decode kernels, `top_k` 1-64 on the fused draft-sampling path, DSML orphan-parameter recovery, a native Engram epilogue kernel, forced-tool-grammar fixes for Mia issues #303-305, vision queue and memory guard); new keys `TOOL_GRAMMAR`, `SESSION_DISK`, `TEMPERATURE` / `TOP_P` / `TOP_K` / `MIN_P`, opt-ins `PREPARED_ONLY`, `PF_MOE_FP8`, `ENGRAM_WKV_FP8` | pinned to what v1.5.2 did: `TOOL_GRAMMAR=0`, `SESSION_DISK=1`, the four sampling keys empty (sampling stays in `SERVE_EXTRA`, 1.0 / 0.95 / 20); every opt-in off; a new image and a new prepared folder (`0125`) |
+| v1.6.1 | patches 0134 (one failed CUDA graph capture no longer turns graphs off) and 0135 (the root cause of that capture failure); `VISION_ON_WORKER=auto` (opt-in) | applies (graphs stay on); `VISION_ON_WORKER=1` kept |
+
+`GATE_SCHEMA_COMPAT` stays 1 on this serve for now: patch `0123` should make beast-gate's schema pass
+unneeded, but the forced-schema check (`scripts/check-forced-schemas.py`) and the gate deploy wait until
+the Spark arm running on the pair on 2026-12-24 has ended ([E7c](#e7c-beast-gate-inlines-ref-in-tool-schemas), docs/TODO.md).
 
 On spark-1, the deployed runtime checkout lives at `~/openbeast-recipes/deepseek-prep/runtime`. The canary, conformance records and rollback helper sit under `~/openbeast-recipes/deepseek-prep/`, and its user unit is under `~/.config/systemd/user/`. These paths are host-local deployment artifacts.
 
@@ -254,7 +297,7 @@ Each cell gives two runs. The differences are inside run-to-run noise. A first v
 DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) and DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) are different models from DeepSeek-V4.1-Flash-1017. They are not packs of the 1017 recipe: they run through a separate recipe, [MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks). That recipe uses upstream TensorFold @ `83b5b7f1` plus Mia's `zig/patches-upstream`, with its own image `tensorfold-dsv41:dsv41-mul1-tp2-<hash>`. Each model has its own clone under `~/openbeast-recipes/` on spark-1, its own `scripts/local.sh`, user unit (`beast-recipe-<name>.service`, `WorkingDirectory` = the clone) and `beast-spark` registry entry (`~/.config/openbeast/recipes.d/<name>.env`). Each also has its own `STATE_DIR`, `CACHE_ROOT`, `CONTAINER_NAME` and `MASTER_PORT`, so it never touches 1017's prepared marker or container. The repo records them as two recipes ([BEAST_RECIPE.md](BEAST_RECIPE.md)):
 
 - `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2` is pinned at `e3571c7` (v1.4.5) since 2026-12-18.
-- `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` is pinned at `f8a3630` (v1.5.2) since 2026-12-20, the pair's default ([above](#the-default-deepseek-v41-flash-1214-derisked)); it was at `e3eaf5b` (v1.4.2) before.
+- `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` is pinned at `1035d44` (v1.6.1) since 2026-12-24, the pair's default ([above](#the-default-deepseek-v41-flash-1214-derisked)); it was at `f8a3630` (v1.5.2) from 2026-12-20, and at `e3eaf5b` (v1.4.2) before.
 
 **State on spark-1, checked 2026-12-18 09:40 PST:**
 
@@ -2993,8 +3036,8 @@ needs no pass; every older engine does.
   recipe's `GATE_SCHEMA_COMPAT`, else from its engine entry's
   `gate_schema_compat` in `recipe-engines.json`, else 0. An entry with no line
   (`dsv41-1214d` is hand-written and predates the key) counts as on.
-- Every recipe and engine entry in the repo says 1 today, the DERISKED v1.5.2
-  serve included. The v1.6.1 recipe says 0 only after
+- Every recipe and engine entry in the repo says 1 today, the DERISKED serve
+  on v1.6.1 included (since 2026-12-24). That recipe says 0 only after
   `scripts/check-forced-schemas.py` passes against the v1.6.1 engine with the
   pass off (docs/TODO.md, the v1.6.1 item).
 - `GATE_SCHEMA_INLINE=on|off` in `openbeast.conf` forces the pass either way

@@ -553,11 +553,12 @@ long-horizon jobs.
 Since 2026-12-20 (Max) it serves **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
 abliterated)** by default: served id `DeepSeek-V4.1-Flash-1214-DERISKED`, the adopted recipe
 `dsv41-1214d` (unit `beast-recipe-dsv41-1214d`, clone `~/openbeast-recipes/dsv41-1214d-mia`) on
-Mia's 1214 recipe v1.5.2 (f8a3630, image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`), four
+Mia's 1214 recipe v1.6.1 (1035d44, image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`; since 2026-12-24, v1.5.2 before), four
 streams, 524,288-token context, the session cache on, thinking on, `AGENT_PROFILE=deepseek-best`
 (the T2 setup). `beast-spark dsd` (`beastdsd`) serves it and makes it the boot selection. Its
-measured rows (below) are on recipe v1.4.1, v1.4.2 and, since 2026-12-21, v1.5.2:
-DS1214D-T2-H11-CACHE-V152, 65/71, SCORE 89.7, the served recipe's v5 reading; the ranked row stays
+measured rows (below) are on recipe v1.4.1, v1.4.2, v1.5.2 (DS1214D-T2-H11-CACHE-V152, 65/71, SCORE
+89.7) and, since 2026-12-24, v1.6.1: DS1214D-T2-H11-CACHE-V161, 64/71, SCORE 90.8, the served recipe's
+v5 reading, inside the solve rate's 90% range on v1.5.2 (E 64.2, 62.4 to 66.0); the ranked row stays
 the v1.4.1 run on its higher SCORE
 ([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)).
 **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**, the default from 2026-11-18 to

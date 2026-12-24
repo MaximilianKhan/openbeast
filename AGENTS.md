@@ -165,12 +165,14 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   `AGENT_PROFILE=inkling-best`. The stock pack is the rollback before it
   (`--profile inkling2-mini-stock`).
 - **Spark pair:** DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on
-  Mia's 1214 recipe v1.5.2 (TensorFold, image `tensorfold-dsv41:dsv41-mul1-tp2-d8a2bd6625aa`), since
-  2026-12-20 (Max): `beast-spark dsd` (`beastdsd`) on spark-1 serves it and makes it the boot
-  selection; openbeast.conf keeps `AGENT_PROFILE=deepseek-best` (the T2 setup). Its v5 reading on
-  v1.5.2 is DS1214D-T2-H11-CACHE-V152 (65/71, SCORE 89.7, 2026-12-21); the ranked row stays the
-  v1.4.1 run DS1214D-T2-H11-CACHE-V141 (65/71, SCORE 94.9), and on v1.4.2 it read 63/71 (its
-  T2_w8 67/71). **Rollback:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default
+  Mia's 1214 recipe v1.6.1 (`1035d44`; TensorFold, image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`),
+  the default since 2026-12-20 (Max), on v1.6.1 since 2026-12-24: `beast-spark dsd` (`beastdsd`) on
+  spark-1 serves it and makes it the boot selection; openbeast.conf keeps `AGENT_PROFILE=deepseek-best`
+  (the T2 setup). Its v5 reading on v1.6.1 is DS1214D-T2-H11-CACHE-V161 (64/71, SCORE 90.8,
+  2026-12-24), inside the solve rate's 90% range on v1.5.2 (E 64.2, 62.4 to 66.0); on v1.5.2 it read
+  65/71 (DS1214D-T2-H11-CACHE-V152); the ranked row stays the v1.4.1 run DS1214D-T2-H11-CACHE-V141
+  (65/71, SCORE 94.9), and on v1.4.2 it read 63/71 (its T2_w8 67/71). The recipe rollback to v1.5.2
+  (`f8a3630`) needs a re-prepare of about 1 h (docs/SPARK_HYDRA.md). **Rollback:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default
   2026-11-18 to 2026-12-20, one command: `beast-spark ds` (`beastds`). docs/SPARK_HYDRA.md
   "The default: DeepSeek-V4.1-Flash-1214-DERISKED".
 - **llama.cpp with an unset conf** (the 5090's fallback, and what
