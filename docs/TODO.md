@@ -2621,10 +2621,14 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     had 216 GiB free; the worst case leaves about 41 GiB.
 
   **For the row agent, only after the window's `DONE:` line and the Mac's "verified" line:**
-  - [ ] the row **DS1214D-T2-H11-CACHE-V161**, read against DS1214D-T2-H11-CACHE-V152 (65/71): count
-    `tool_call_parse_error` (`0131`'s DSML orphan recovery) and label the row "Mia v1.6.1 (1035d44)", with
-    `serving-recipe.json` as the source. Cite the efficiency with the review's caveat: the v1.5.2 serve after V152's T2
-    ran with CUDA graphs off after a 905 capture failure, which `0134`/`0135` fix.
+  - [x] the row **DS1214D-T2-H11-CACHE-V161** (done 2026-12-24): T2 on v1.6.1 (2026-12-24 07:20:48 to 13:21:51 PST,
+    tree ob-h11-v152 @ 93bb6612, the same as V152), **64/71, SCORE 90.8** (SOLVE 90.8, LANG 91.1), 0 lost, nothing
+    excluded. Against V152 (65): 1 gained (190_autograd_mlp), 2 lost (168_linearizability_kv_a, _d, both wall-edge
+    passes in V152). Inside the v1.5.2 solve rate's 90% range (E 64.2, 62.4 to 66.0): no regression. 0
+    `tool_call_parse_error` events (as in V152). Efficiency 28 (26–29)‡ against V152's 30 (28–33)‡: the rise the
+    review expected did not show (V152's own graph state unknown). Listed; V141 keeps the rank and the defaults
+    entry. 7 of 7 fails TRUE_FAIL with a skeptic pass; integrity scan 0 flagged, 0 contaminated; overflow 0 rows
+    (`evals/audit/reviews/ds1214d-t2-v161-*`).
   - [ ] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`: the header (pin `1035d44`, tag v1.6.1,
     patches 0001-0135 without 0089, the window, the V161 row), `TITLE`, `IMAGE=...-84df67098562`, the local.sh notes
     (the V161 block).
