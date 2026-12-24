@@ -240,14 +240,33 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   0 gained, 4 lost. Audit: `evals/audit/reviews/ds1214d-xh-omp-c32-v152-*`;
   ledger: HARNESS_NOTES.md. The relay's stats-write race seen in this arm
   is fixed (#547, #548).
-- [ ] **omp counts length-stop retries per prompt, not per run** (found
+- [x] **omp counts length-stop retries per prompt, not per run** (found
   2026-12-21 in `XH_OMP_DS1214D`): the counter in omp 19.7.1 is cleared only
   in `checkCompaction()` at `agent_end`, so tool turns between capped replies
   never clear it, against its own comment and its "3 consecutive" message
   (evals/xharness/README.md, known gaps). No setting moves it and we do not
-  patch omp. Owed, with Max's OK (an outward action): an issue on
-  can1357/oh-my-pi with the four units' turn sequences; and check any newer
-  omp pin for the fix before the parked omp frontend pilot.
+  patch omp. Reported upstream as can1357/oh-my-pi#23861; fixed by PR #23962
+  (merge commit f7438897, 2026-12-23, released in v19.8.12). omp 19.8.14 is
+  pinned beside 19.7.1 as adapter `omp198` (pins.json; the old arms keep
+  19.7.1), and `tests/test_xharness.py::test_omp_length_stop_counter` pins
+  both behaviours.
+- [ ] **`XH_OMP198_DS1214D`: omp 19.8.14 (the fixed counter) on the Spark
+  default, cap 8,192, otherwise `XH_OMP_DS1214D`** (Max 2026-12-23: "queue
+  the omp rerun whenever you think is best"). QUEUED the night of 2026-12-23 PST:
+  `~/openbeast-runs/xh-spark-omp198-run.sh` (log `xh-spark-omp198-run.out`,
+  STOP flag `~/openbeast-runs/xh-spark-omp198.STOP`) waits, holding nothing,
+  for `spark-sr-1214d.sh`, `ds1214d-v161-window.sh` and `spark-v161-arms.sh`
+  to exit; then it verifies the serve on recipe v1.6.1 (1035d44, image
+  `...-84df67098562`) or, if the window rolled back, on v1.5.2 (f8a3630,
+  `...-d8a2bd6625aa`), and logs which. ETA: start about Thu 2026-12-24 16:00
+  PST, 5 to 10 h (the 19.7.1 8K arm took 4 h 34 min; fewer give-ups mean
+  longer units). What it measures: how much of omp's gap to our harness
+  was the counter bug. On v1.5.2 it is one variable against
+  DS1214D-XH-OMP-V152 (59/71); on v1.6.1 it is two (omp version + recipe),
+  and the in-recipe control is DS1214D-T2-H11-CACHE-V161. The launcher
+  prints passed N/71, the integrity scan and the give-up count. Row label
+  owed: `DS1214D-XH-OMP198-V161` or `-V152`, listed, never ranked; quote
+  give-ups against the 14 units of DS1214D-XH-OMP-V152.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**

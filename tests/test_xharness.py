@@ -308,14 +308,27 @@ def _ctx(tmp_path) -> UnitCtx:
 
 def test_registry_and_missing_install(tmp_path):
     reg = registry()
-    assert sorted(reg) == ["mini_text", "mini_tool", "omp", "opencode"]
+    assert sorted(reg) == ["mini_text", "mini_tool", "omp", "omp198", "opencode"]
     for name, ad in reg.items():
         assert ad.problem(str(tmp_path)), name           # nothing installed there
         ident = ad.identity(str(tmp_path))
         assert ident["version"] == ad.pin()["version"]
 
 
-@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp"])
+def test_omp_versions_are_separate_pins_and_dirs(tmp_path):
+    """XH_OMP198_* run omp 19.8.14 (the length-stop fix); the older omp arms keep 19.7.1."""
+    reg = registry()
+    old, new = reg["omp"], reg["omp198"]
+    assert old.pin()["version"] == "19.7.1" and new.pin()["version"] == "19.8.14"
+    assert old.install_dir("/r") == "/r/omp-19.7.1" and new.install_dir("/r") == "/r/omp-19.8.14"
+    assert not set(old.pin()["sha256"].values()) & set(new.pin()["sha256"].values())
+    assert new.identity(str(tmp_path))["external"] == "omp"
+    arms = {a["id"]: a["args"] for a in json.load(open(drive.ARMS_PATH))["arms"]}
+    a, b = dict(arms["XH_OMP_DS1214D"]), dict(arms["XH_OMP198_DS1214D"])
+    assert a.pop("adapter") == "omp" and b.pop("adapter") == "omp198" and a == b
+
+
+@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp", "omp198"])
 def test_adapter_spec_uses_relay_and_dummy_key(name, tmp_path):
     for d in ("state", "unit", "out", "root"):
         os.makedirs(tmp_path / d, exist_ok=True)
@@ -334,7 +347,7 @@ HELLO = [{"bash": "cat > @ROOT@/eval_hello.py <<'EOF2'\ndef greet(name):\n"
          {"done": "done"}]
 
 
-@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp"])
+@pytest.mark.parametrize("name", ["mini_tool", "mini_text", "opencode", "omp", "omp198"])
 def test_e2e_scripted(name, tmp_path):
     root = os.environ.get("OPENBEAST_XH_ROOT")
     if not root:
@@ -360,8 +373,46 @@ def test_e2e_scripted(name, tmp_path):
     assert res["harness"]["reference_row"] and res["harness"]["never_ranked"]
     assert row["relocated"] and row["xharness"]["end"] == "exit"
     assert row["passed"], row["validation_output"]
-    if name != "omp":     # omp's startup lookups are known (see adapters/omp.py)
+    if not name.startswith("omp"):     # omp's startup lookups are known (see adapters/omp.py)
         assert row["xharness"]["canary_hits"] == []
+
+
+# Four reasoning-only capped replies, never more than two in a row: omp 19.7.1 counts them
+# across the tool turn between and gives up at the fourth (the bug we reported upstream,
+# can1357/oh-my-pi#23861); 19.8.14 (PR #23962) clears the count on the delivered tool turn.
+_CAPPED = {"think": "still reasoning about the task", "finish_reason": "length"}
+LENGTH_STOPS = [_CAPPED, _CAPPED, {"bash": "echo probe"}, _CAPPED, _CAPPED] + HELLO
+LENGTH_STOPS_IN_A_ROW = [_CAPPED] * 4 + HELLO          # the cap itself still holds in 19.8.14
+
+
+@pytest.mark.parametrize("name,script,gives_up", [("omp", LENGTH_STOPS, True),
+                                                  ("omp198", LENGTH_STOPS, False),
+                                                  ("omp198", LENGTH_STOPS_IN_A_ROW, True)])
+def test_omp_length_stop_counter(name, script, gives_up, tmp_path):
+    root = os.environ.get("OPENBEAST_XH_ROOT")
+    if not root:
+        pytest.skip("OPENBEAST_XH_ROOT not set (no outside harness installed)")
+    prob = registry()[name].problem(root)
+    if prob:
+        pytest.skip(f"{name}: {prob}")
+    reloc = tmp_path / "reloc"
+    unit = "01_create_file"
+    eng = ScriptedEngine([{k: (v.replace("@ROOT@", str(reloc / unit)) if isinstance(v, str) else v)
+                           for k, v in s.items()} for s in script])
+    eng.start()
+    try:
+        rc = drive.main(["--adapter", name, "--base-url", eng.url, "--served-model", "scripted-model",
+                         "--model-name", f"scripted xh-{name}", "--suite", "none", "--units", unit,
+                         "--jobs", "1", "--harness-root", root, "--out", str(tmp_path / "out"),
+                         "--relocate-root", str(reloc)])
+    finally:
+        eng.stop()
+    assert rc == 0
+    row = json.load(open(glob.glob(str(tmp_path / "out" / "eval-*.json"))[0]))["tasks"][0]
+    stdout = "".join(open(p, errors="replace").read()
+                     for p in glob.glob(str(tmp_path / "out" / "**" / "harness.stdout"), recursive=True))
+    assert ("Length-stop recovery gave up" in stdout) == gives_up
+    assert row["passed"] == (not gives_up), row["validation_output"]
 
 
 # --- the Linux seal (Landlock) ------------------------------------------------------
