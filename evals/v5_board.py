@@ -108,6 +108,21 @@ model's base row. A budget reading may say what its budget is with
 "budget" (one plain line, e.g. "four times the unit wall; turns and the
 8,192-token per-turn cap unchanged"), which the highest-reading block prints.
 
+EXPECTED SOLVE RATE (2026-12-24, docs/reports/SOLVE_RATE_PLAN-2026-12-21.md
+section 3). A ranked row is one run, and the best of several. board.json
+"solve_rate" records, per model (one entry per weights, keyed to the ranked
+setup's run), a campaign that reran the units whose outcome varies with k
+seeds: the fixed units' pass/fail counts, one P/F/- string per repeated unit,
+the recipe, the seeds, the report and the stated headline. solve_rate_stats()
+computes E = fixed passes + the sum of per-unit pass rates, the 90% range
+E +/- t(0.95, k-1) * sd / sqrt(k) (sd = max(sample SD of the per-repeat totals,
+a Jeffreys floor), clipped to what the fixed units allow), pass^k and pass@k;
+solve_rate_problems() refuses an entry whose inputs do not reproduce its
+headline. The <!-- v5-solve-rate --> block (README.md, docs/RESULTS.md) prints
+it beside each ranked model's row, or "not measured yet". It changes no rank,
+no tier and no model's ranked row (Max: rank by best run; one universal
+benchmark).
+
 HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
 model's highest reading at any budget is a fact worth seeing: the
 <!-- v5-highest --> block (README.md and docs/RESULTS.md) lists, for every
@@ -167,7 +182,8 @@ SCORE 94.9, and the model key had listed DS-T2 first
 (docs/reports/DECISIONS-2026-12-20.md).
 
 The board is generated between markers in README.md and docs/RESULTS.md
-(<!-- v5-board:start --> / <!-- v5-board:end -->); docs/RESULTS.md also holds
+(<!-- v5-board:start --> / <!-- v5-board:end -->), with the expected solve rate
+beside it (<!-- v5-solve-rate:start --> / <!-- v5-solve-rate:end -->); docs/RESULTS.md also holds
 every run of every model (<!-- v5-runs:start --> / <!-- v5-runs:end -->),
 each run's token usage (<!-- v5-tokens:start --> / <!-- v5-tokens:end -->), its
 efficiency (<!-- v5-efficiency:start --> / <!-- v5-efficiency:end -->) and
@@ -269,7 +285,7 @@ MANIFEST = os.path.join(EVALS_DIR, "suites", "v5.json")
 # Docs that hold a generated block, and the path prefix from that doc to the
 # repo root (for links to the result files).
 DOCS = {"README.md": "", os.path.join("docs", "RESULTS.md"): "../"}
-BLOCKS = {"v5-board": "board", "v5-highest": "highest", "v5-runs": "runs", "v5-tokens": "tokens",
+BLOCKS = {"v5-board": "board", "v5-solve-rate": "solve_rate", "v5-highest": "highest", "v5-runs": "runs", "v5-tokens": "tokens",
           "v5-efficiency": "efficiency", "v5-weights": "weights", "v5-defaults": "defaults"}
 # Where a weights cell links when the weights have no Hub revision (the
 # generated "Weights used" block), relative to the repo root.
@@ -485,6 +501,143 @@ def foreign_harness_problems(board: dict) -> list[str]:
         if others:
             bad.append(f"run {r.get('id')}: a foreign-harness row is never also {', '.join(others)}")
     return bad
+
+
+# --- solve rate (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3) -----------------
+
+# t(0.95, df): the one-sided 95% quantile of Student's t, for a two-sided 90% range
+# over k repeats (df = k - 1). The stdlib has no t distribution; k outside this table
+# is refused by solve_rate_problems().
+T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895, 8: 1.860, 9: 1.833}
+SOLVE_RATE_REQUIRED = ("run", "date", "k", "seeds", "fixed", "repeats", "recipe", "report", "headline")
+_OUTCOME = {"P": 1, "F": 0}       # "-": a repeat that has no valid outcome for the unit
+
+
+def solve_rate_stats(entry: dict) -> dict:
+    """The headline numbers of one solve-rate campaign, computed from its inputs
+    (plan section 3): E, the 90% range, pass^k, pass@k, the single-run totals.
+
+    entry["fixed"] = {"pass": n, "fail": m}: the units not repeated, at their
+    fixed outcome; entry["repeats"] = {unit: "PPFPP"}: one letter per repeat in
+    seed order, P pass, F fail, - no valid outcome (imputed with s/n in S_r)."""
+    k, fixed = entry["k"], entry["fixed"]["pass"]
+    s = {u: sum(_OUTCOME.get(c, 0) for c in x) for u, x in entry["repeats"].items()}
+    n = {u: sum(c in _OUTCOME for c in x) for u, x in entry["repeats"].items()}
+    rate = {u: s[u] / n[u] for u in s}
+    e = fixed + sum(rate.values())
+    totals = [sum(_OUTCOME[x[r]] if x[r] in _OUTCOME else rate[u] for u, x in entry["repeats"].items())
+              for r in range(k)]
+    mean = sum(totals) / k
+    sample_sd = math.sqrt(sum((t - mean) ** 2 for t in totals) / (k - 1))
+    floor = math.sqrt(sum(((s[u] + 0.5) / (n[u] + 1)) * (1 - (s[u] + 0.5) / (n[u] + 1)) for u in s))
+    sd = max(sample_sd, floor)
+    half = T95[k - 1] * sd / math.sqrt(k)
+    lo_clip, hi_clip = fixed, fixed + len(s)
+    units = fixed + entry["fixed"]["fail"] + len(s)
+    return {"units": units, "k": k, "e": e, "lo": max(lo_clip, e - half), "hi": min(hi_clip, e + half),
+            "sd": sd, "sd_sample": sample_sd, "sd_floor": floor,
+            "pass_all": fixed + sum(1 for u in s if n[u] and s[u] == n[u]),
+            "pass_any": fixed + sum(1 for u in s if s[u] >= 1),
+            "single_runs": [round(fixed + t, 2) for t in totals],
+            "short": sorted(u for u in s if n[u] < k),          # the † units: fewer than k valid repeats
+            "repeated": len(s), "fixed_pass": fixed, "fixed_fail": entry["fixed"]["fail"]}
+
+
+def _r1(x: float) -> float:
+    return float(Decimal(str(x)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> list[str]:
+    """Why board.json "solve_rate" is not usable ([] = fine). Each entry must name a
+    ranked-kind board run (the setup the repeats ran), cover every unit of the suite
+    exactly once (fixed + repeated), give k seeds and k outcomes per unit, name a
+    report file of the repository, and state a headline that its inputs reproduce
+    (E and the range to one decimal, pass^k and pass@k exactly). One entry per
+    weights: the board prints it beside that model's ranked row."""
+    bad = []
+    ids = {r["id"]: r for r in board.get("runs", [])}
+    seen = set()
+    for i, e in enumerate(board.get("solve_rate", [])):
+        where = f"solve_rate[{i}]"
+        missing = [x for x in SOLVE_RATE_REQUIRED if e.get(x) in (None, "", [], {})]
+        if missing:
+            bad.append(f"{where}: missing {', '.join(missing)}")
+            continue
+        where = f"solve_rate {e['run']}"
+        r = ids.get(e["run"])
+        if r is None:
+            bad.append(f"{where}: not a board run")
+            continue
+        kinds = [x for x in ("reference", "replicate_of", "budget_of", "model_specific", "foreign_harness")
+                 if r.get(x)]
+        if kinds:
+            bad.append(f"{where}: the run is {', '.join(kinds)}; name a ranked-kind run")
+        if r["weights_id"] in seen:
+            bad.append(f"{where}: two solve-rate entries for weights {r['weights_id']}")
+        seen.add(r["weights_id"])
+        k = e["k"]
+        if not isinstance(k, int) or (k - 1) not in T95:
+            bad.append(f"{where}: k = {k!r} is outside 2..{max(T95) + 1}")
+            continue
+        if len(e["seeds"]) != k or len(set(e["seeds"])) != k:
+            bad.append(f"{where}: needs {k} distinct seeds, has {e['seeds']!r}")
+        if not _DATE.match(str(e["date"])):
+            bad.append(f"{where}: date {e['date']!r} is not YYYY-MM-DD")
+        doc = str(e["report"]).split("#", 1)[0]
+        if not doc or os.path.isabs(doc) or not os.path.isfile(os.path.join(root, doc)):
+            bad.append(f"{where}: report {e['report']!r} does not name a file of the repository")
+        unknown = sorted(u for u in e["repeats"] if u not in manifest)
+        if unknown:
+            bad.append(f"{where}: units not in the suite: {', '.join(unknown)}")
+        for u, x in e["repeats"].items():
+            if not isinstance(x, str) or len(x) != k or set(x) - set("PF-"):
+                bad.append(f"{where}: {u}: {x!r} is not {k} letters of P, F or -")
+            elif "-" * k == x:
+                bad.append(f"{where}: {u}: no valid repeat")
+        fx = e["fixed"]
+        if not all(isinstance(fx.get(x), int) and fx[x] >= 0 for x in ("pass", "fail")):
+            bad.append(f"{where}: fixed needs integer pass and fail counts")
+            continue
+        if fx["pass"] + fx["fail"] + len(e["repeats"]) != len(manifest):
+            bad.append(f"{where}: fixed {fx['pass']} + {fx['fail']} and {len(e['repeats'])} repeated units "
+                       f"do not make the suite's {len(manifest)}")
+        if any(b for b in bad if b.startswith(where)):
+            continue
+        st, h = solve_rate_stats(e), e["headline"]
+        want = {"e": _r1(st["e"]), "lo": _r1(st["lo"]), "hi": _r1(st["hi"]),
+                "pass_all": st["pass_all"], "pass_any": st["pass_any"]}
+        off = [f"{x} {h.get(x)!r} (inputs give {v!r})" for x, v in want.items() if h.get(x) != v]
+        if off:
+            bad.append(f"{where}: headline does not match its inputs: " + "; ".join(off))
+    return bad
+
+
+def solve_rate_rows(board: dict, best: list[dict]) -> list[dict]:
+    """For every ranked model, in rank order: its ranked row and its solve rate,
+    or None when that model has not been measured yet. The reference ceiling has
+    no solve rate (it is not a local model). Never changes a rank."""
+    ids = {r["id"]: r for r in board.get("runs", [])}
+    by_w = {ids[e["run"]]["weights_id"]: e for e in board.get("solve_rate", [])}
+    out = []
+    for r in best:
+        if r["reference"]:
+            continue
+        e = by_w.get(r["weights_id"])
+        sr = None
+        if e:
+            st = solve_rate_stats(e)
+            sr = {"run": e["run"], "date": e["date"], "k": e["k"], "seeds": e["seeds"],
+                  "recipe": e["recipe"], "arm": e.get("arm"), "report": e["report"],
+                  "e": _r1(st["e"]), "lo": _r1(st["lo"]), "hi": _r1(st["hi"]),
+                  "pct": _r1(100 * st["e"] / st["units"]),
+                  "pass_all": st["pass_all"], "pass_any": st["pass_any"],
+                  "flaky": st["pass_any"] - st["pass_all"], "sd": round(st["sd"], 2),
+                  "single_runs": st["single_runs"], "repeated": st["repeated"],
+                  "fixed_pass": st["fixed_pass"], "fixed_fail": st["fixed_fail"], "short": st["short"],
+                  "units": st["units"]}
+        out.append({"model": r["model"], "display": r["display"], "ranked": r["id"],
+                    "passed": r["passed"], "units": r["units"], "score": r["score"], "solve_rate": sr})
+    return out
 
 
 def hub_url(w: dict) -> str | None:
@@ -1169,6 +1322,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         + model_specific_problems(board) + foreign_harness_problems(board)
     if check_exclusions:
         problems += exclusions_problems(board, exclusions, manifest)
+    problems += solve_rate_problems(board, manifest)
     if problems:
         raise ValueError("weights.json / board.json / exclusions.json: " + "; ".join(problems))
     runs, scored = [], {}
@@ -1193,6 +1347,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
             "tiers": {"threshold": TIER_THRESHOLD, "resamples": TIER_RESAMPLES, "seed": TIER_SEED,
                       "sigma": round(noise["sigma"], 4), "sigma_pairs": noise["pairs"], "rows": tiers},
             "one_model": one_model_readings(runs, best),
+            "solve_rate": solve_rate_rows(board, best),
             "weights": {wid: {**w, "id": wid, "hub_url": hub_url(w),
                               "runs": [r["id"] for r in runs if r["weights_id"] == wid]}
                         for wid, w in weights.items() if wid in used},
@@ -1374,6 +1529,56 @@ HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, f
                 "out of this table. "
                 "Single seed: the spread of a repeat is several units (docs/RESULTS.md, "
                 "\"Every v5 configuration measured\").")
+
+
+SOLVE_RATE_NOTE = (
+    "Beside the board, not a ranking: the rank stays by each model's best run (the board above) and the tiers are "
+    "unchanged. Expected solved (E) is the number of the 71 units one run of the model's ranked setup solves on "
+    "average: the units that vary across runs are rerun with k seeds and counted at their pass rate, the rest at "
+    "their fixed outcome. The 90% range is where that long-run average lies (E ± t·sd/√k, sd the larger of the "
+    "repeats' sample SD and a Jeffreys floor); it is not the spread of one run, which the single-run totals show. "
+    "pass^k: units solved in every one of the k runs (what an agent can be left alone with); pass@k: solved at least "
+    "once (what the model can do); always pass^k ≤ E ≤ pass@k. A best run above E is expected: the ranked row is "
+    "the best of a model's measured rows (the winner's curse). \"not measured yet\": no solve-rate campaign has finished "
+    "for that model; no number is imputed. Method: docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3; "
+    "how to read it: evals/README.md, \"Expected solve rate\".")
+
+
+def _num(x: float) -> str:
+    return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
+
+
+def render_solve_rate(b: dict, prefix: str = "") -> str:
+    """Each ranked model's ranked row beside its expected solve rate over k seeds
+    (board.json "solve_rate"), or "not measured yet". Never re-ranks."""
+    rows = b.get("solve_rate", [])
+    ks = sorted({x["solve_rate"]["k"] for x in rows if x["solve_rate"]})
+    k = str(ks[0]) if len(ks) == 1 else "k"
+    lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
+             f"| # | Model | Ranked row (best run) | Passed | SCORE | Expected solved, {k} seeds (90% range) | "
+             f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | Measured on | Report |",
+             "|---:|---|---|---:|---:|---|---:|---:|---|---|---|"]
+    notes = []
+    for i, x in enumerate(rows, 1):
+        head = f"| {i} | {x['display']} | {x['ranked']} | {x['passed']}/{x['units']} | {x['score']:.1f} | "
+        s = x["solve_rate"]
+        if not s:
+            lines.append(head + "not measured yet | — | — | — | — | — |")
+            continue
+        mark = ""
+        if s["short"]:
+            mark = "†" * (len(notes) + 1)
+            notes.append(f"{mark} {x['display']}: {len(s['short'])} unit{'s' * (len(s['short']) != 1)} with fewer "
+                         f"than {s['k']} valid repeats ({', '.join(s['short'])}); pass^{s['k']} leans optimistic and "
+                         f"pass@{s['k']} pessimistic.")
+        ksfx = f" (k = {s['k']})" if k == "k" else ""
+        on = (f"{s['recipe']}; the setup of {s['run']}" + (f" (arm {s['arm']})" if s.get("arm") else "")
+              + f"; seeds {s['seeds'][0]}–{s['seeds'][-1]}; {s['repeated']} units repeated, "
+              f"{s['fixed_pass'] + s['fixed_fail']} fixed; {s['date']}")
+        lines.append(head + f"**{s['e']:.1f} of {s['units']}** ({s['pct']:.1f}%; "
+                     f"{s['lo']:.1f}–{s['hi']:.1f}){ksfx}{mark} | **{s['pass_all']}** | **{s['pass_any']}** | "
+                     + ", ".join(_num(t) for t in s["single_runs"]) + f" | {on} | [report]({prefix}{s['report']}) |")
+    return _with_notes(lines, [SOLVE_RATE_NOTE] + notes)
 
 
 def render_highest(b: dict, prefix: str = "") -> str:
@@ -1681,7 +1886,7 @@ def render_defaults(b: dict, prefix: str = "") -> str:
     return _with_notes(lines, _eff_notes(shown) + _eff_foot(prefix) if shown else [])
 
 
-RENDER = {"board": render_board, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
+RENDER = {"board": render_board, "solve_rate": render_solve_rate, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
           "efficiency": render_efficiency, "weights": render_weights, "defaults": render_defaults}
 
 
@@ -1696,9 +1901,10 @@ def splice(text: str, name: str, body: str) -> str | None:
 
 # The blocks each doc must carry. README.md shows the board and the highest readings;
 # docs/RESULTS.md holds every generated block.
-REQUIRED_BLOCKS = {"README.md": ("v5-board", "v5-highest"),
+REQUIRED_BLOCKS = {"README.md": ("v5-board", "v5-solve-rate", "v5-highest"),
                    os.path.join("docs", "RESULTS.md"): tuple(BLOCKS)}
-_BLOCK_WHY = {"v5-highest": " (each ranked model's highest reading at any budget)",
+_BLOCK_WHY = {"v5-solve-rate": " (the expected solve rate over repeated seeds, beside each ranked row)",
+              "v5-highest": " (each ranked model's highest reading at any budget)",
               "v5-weights": " (the weights behind every row)",
               "v5-tokens": " (the token usage of every run)",
               "v5-efficiency": " (the efficiency of every run, generated tok/s per solved question, median (IQR))",

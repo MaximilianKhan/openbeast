@@ -20,8 +20,13 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   two DeepSeek packs at ~6 h per repeat (~30 h each, not 24.2 / 21.9 h): the
   six 168_linearizability_kv variants in their sets share one fixture and
   run serially, which the plan's packing model missed (report, "Timing").
-- [ ] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3),
-  once the repeats are in.
+- [x] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3):
+  2026-12-24, `board.json` `"solve_rate"` (per-unit inputs + the stated
+  headline, recomputed and checked by `evals/v5_board.py`), printed in the
+  generated `v5-solve-rate` block of README.md and docs/RESULTS.md beside
+  each ranked row; models without a campaign read "not measured yet". Each
+  later campaign adds one entry (its per-unit P/F strings and headline),
+  then `python3 evals/v5_board.py --write`.
 
 ## DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): what is owed (opened 2026-12-15)
 
