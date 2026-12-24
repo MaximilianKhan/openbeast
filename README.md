@@ -467,7 +467,7 @@ them is in [`docs/TODO.md`](docs/TODO.md).
    spark-1: the selected inference unit drives both ranks (it starts rank 1 on
    spark-2 over ssh, then rank 0): `beast-recipe-dsv41-1214d` for DeepSeek-V4.1-Flash-1214-DERISKED
    (Mia EXL3 v3, 2.9 bpw, abliterated), the default since 2026-12-20 (Mia's two-Spark 1214 recipe
-   v1.5.2; `beastdsd` serves it and makes it the boot selection), `deepseek-v41-inference` for
+   v1.6.1 since 2026-12-24; `beastdsd` serves it and makes it the boot selection), `deepseek-v41-inference` for
    DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback (`beastds`), or
    `spark-hydra-inference` for GLM (`beastglm`). `openbeast` is the command center
    ([SPARK_HYDRA](docs/SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)).

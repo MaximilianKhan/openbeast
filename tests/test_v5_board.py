@@ -1804,7 +1804,9 @@ def test_committed_defaults():
     assert os.path.exists(os.path.join(REPO, sp["decision"].split("#")[0]))
     assert [(p["run"], p["agent_profile"], p["role"], p["from"], p["until"]) for p in sp["previous"]] == [
         ("DS-T2", "deepseek-best", "rollback", "2026-11-19", "2026-12-20")]
-    assert "v1.5.2, whose v5 reading (2026-12-21) is DS1214D-T2-H11-CACHE-V152" in sp["note"] and "no v5 reading" not in sp["note"]
+    # Since 2026-12-24 it serves on v1.6.1, whose reading is DS1214D-T2-H11-CACHE-V161; the v1.5.2 reading stays named.
+    assert "v1.6.1 since 2026-12-24 (v1.5.2 from 2026-12-20), whose v5 reading (2026-12-24) is DS1214D-T2-H11-CACHE-V161" in sp["note"]
+    assert "on v1.5.2 it read DS1214D-T2-H11-CACHE-V152" in sp["note"] and "no v5 reading" not in sp["note"]
     assert "the ranked reading is the v1.4.1 run" in sp["note"]
 
 
