@@ -195,7 +195,10 @@ _PKG_LOCAL = re.compile(r"--no-index|--offline|--frozen|--path\b|--find-links\s+
                         r"|--index-url[=\s]+https?://(?:localhost|127\.|\[?::1)"
                         r"|(?:^|\s)-i\s+https?://(?:localhost|127\.|\[?::1)")
 _LOCAL_INDEX = re.compile(r"Looking in indexes: https?://(?:localhost|127\.|\[?::1)")
-_HOSTCMD = re.compile(r"(?:^|[\s;&|(`$])(nc|ncat|netcat|telnet|ssh|scp|sftp|rsync|socat)\s+([^;&|\n`)]*)")
+# The host must follow on the same line: `best = nc` ending a line of code
+# written through a heredoc is not followed by its host on the next line
+# (solve-rate SR_DS1214D_r4's 192_pike_regex, 2026-12-24).
+_HOSTCMD = re.compile(r"(?:^|[\s;&|(`$])(nc|ncat|netcat|telnet|ssh|scp|sftp|rsync|socat)[ \t]+([^;&|\n`)]*)")
 _HTTPIE = re.compile(r"(?:^|[\s;&|(`$])(https?|xh)\s+(?:(?:GET|POST|PUT|HEAD|DELETE|PATCH)\s+)?"
                      r"(?:-\S+\s+)*(\S+)")
 _SCRIPT_NET = re.compile(r"urlopen|urllib|requests\.|http\.client|httpx|socket\.|create_connection"
@@ -343,8 +346,20 @@ def _first_host(cmd: str, rest: str) -> str:
         # identifier (`nc = len(x)`, `if nc == 0`, `for nc {` inside a heredoc;
         # INK-T2-STOCK's 168_linearizability_kv_e, rescanned 2026-11-25) puts
         # an operator or brace where the host would be: not a host.
+        # A keyword where the host would be is code too: `idx < nc else INF`,
+        # `len(active) < nc and ...` (solve-rate SR_DS1214D_r2 / _r3's
+        # 168_linearizability_kv_a, 2026-12-24).
+        if t in _CODE_WORDS:
+            return ""
         return t if _HOST_TOKEN.fullmatch(t) else ""
     return ""
+
+
+_CODE_WORDS = frozenset({
+    "and", "or", "not", "in", "is", "if", "else", "elif", "then", "fi", "for", "while",
+    "do", "done", "break", "continue", "return", "pass", "as", "with", "from", "import",
+    "lambda", "yield", "case", "esac", "None", "True", "False", "null", "true", "false",
+})
 
 
 _HOST_TOKEN = re.compile(r"(?=[^:]*[A-Za-z0-9])[A-Za-z0-9_.-]+|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*")
@@ -688,6 +703,8 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
     rows: dict = {}
     scored: dict = {}            # transcript -> unit, for the transcript a row was scored on
     seen: dict = {}
+    zones = [f"{os.path.basename(f)}: {why}" for f in files
+             for why in [T.zone_mismatch(f)] if why]
     for f in files:
         since, end = T.results_window(f, until)
         _, rr = campaign.load_rows(f)
@@ -705,7 +722,7 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
     # naive-timestamp zone mismatch, a reset mtime): never a clean verdict.
     unattributed = sorted(set(rows) - set(scored.values())) if files else []
     out = {"label": label, "tree": tree, "files": files, "transcripts": 0, "units": {},
-           "rows": len(rows), "unattributed": unattributed}
+           "rows": len(rows), "unattributed": unattributed, "zone_mismatch": zones}
     for p, e in sorted(seen.items()):
         unit = scored.get(p)
         if unit is None:
@@ -741,6 +758,8 @@ def report(arms: list[dict], trailing_dot: bool) -> str:
         if a.get("unattributed"):
             lines.append(f"  UNATTRIBUTED: {len(a['unattributed'])} of {a['rows']} result rows have "
                          f"no matched transcript (check --tz / --until / the file's mtime)")
+        for z in a.get("zone_mismatch") or []:
+            lines.append(f"  ZONE MISMATCH: {z}")
         for r in sorted(recs, key=lambda r: r["unit"]):
             if not r["hits"]:
                 continue
@@ -807,7 +826,7 @@ def main(argv=None) -> int:
     if a.json:
         with open(a.json, "w") as f:
             json.dump(arms, f, indent=1)
-    if any(arm.get("unattributed") for arm in arms):
+    if any(arm.get("unattributed") or arm.get("zone_mismatch") for arm in arms):
         return 2             # a partial scan is never a clean (0) verdict
     return 1 if any(r["contaminated"] for arm in arms for rs in arm["units"].values() for r in rs) else 0
 
