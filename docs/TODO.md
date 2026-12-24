@@ -6,8 +6,9 @@ Plan, rule, spec and queue: [`docs/reports/SOLVE_RATE_PLAN-2026-12-21.md`](repor
 Sets: `evals/solve_rate/sets-2026-12-21.json`.
 
 - [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
-  ~132 h), queued, NOT started. Launch only after `q4-omp-flaky-run.out` shows
-  "stopping the default stack the baseline restored" (deadlock guard).
+  ~132 h), RUNNING since 2026-12-24 10:38 PST (log `sr-5090-run.out`, STOP
+  flag `sr-5090.STOP`). The omp 19.8.14 flaky-set repeats wait behind it
+  (see `XH_OMP198_Q4` below).
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
   **E 64.2 of 71 (90% range 62.4 to 66.0), pass^5 60, pass@5 69**; repeats
@@ -279,6 +280,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   prints passed N/71, the integrity scan and the give-up count. Row label
   owed: `DS1214D-XH-OMP198-V161` or `-V152`, listed, never ranked; quote
   give-ups against the 14 units of DS1214D-XH-OMP-V152.
+- [ ] **`XH_OMP198_Q4` / `XH_OMP198_Q4_C32`: omp 19.8.14 on Qwen4 Mix-33G,
+  flaky-set protocol** (Max 2026-12-24: "rerun omp on 19.8.14 after the
+  solve-rate"). Ten repeats, 8K and 32K interleaved, seeds 1001..1005, on the
+  32 flaky units (`_lost-q4flaky`), paired unit for unit with Q4_T2's
+  Q4F_r1..r5 (harness11 era). They supersede the 19.7.1 repeats (XHO_r1 read
+  12/32 with 18 give-ups; the other nine never ran). QUEUED 2026-12-24 on the
+  rig: a starter outside `~/openbeast-runs` (so the solve-rate's launcher
+  never sees a waiting script; the 12-21 deadlock) starts
+  `~/openbeast-runs/q4-omp198-flaky-run.sh` (log `q4-omp198-flaky-run.out`,
+  STOP flag `q4-omp198-flaky.STOP`) once `sr-5090-run.sh` has exited with its
+  restore logged. Same container, air gap, Linux seal, VRAM guard (30,000
+  MiB) and network lock as the 19.7.1 launcher; it restores the Qwen4
+  default at the end. Readout: per-unit k/5 for Q4_T2, omp 8K, omp 32K, plus
+  give-up counts. Listed, never ranked.
 - [x] **Qwen4 looser-harness arms, first three** (HARNESS_LOOSENESS-2026-12-16,
   the rig, 2026-12-16 16:45 to 2026-12-17 08:27 UTC, `-ub 64`): added as
   **Q4-T2-H11-UB64** (the control, `replicate_of: Q4-T2-H11`), **Q4-T2-C32-H11**
