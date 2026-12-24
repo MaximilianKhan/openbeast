@@ -2590,9 +2590,54 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   - [ ] AGENTS.md "Spark pair" default paragraph: "Mia's 1214 recipe v1.6.1", the image tag, and the V161 reading next to
     V152's. Also BEAST_RECIPE.md's engine table row.
   - [ ] Read the window's `MEMORY VERDICT` and the key-folder lines (before/after) in `ds1214d-v161-window.out`.
+  - [ ] **beast-gate's tool-schema pass for the v1.6.1 serve: declare it OFF, but only after the forced-call check
+    passes** (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
+    does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
+    `dsv41-1214d` registry entry on spark-1 has no `GATE_SCHEMA_COMPAT` line, which beast-spark reads as on, and a
+    redundant pass is harmless (the inlined schema means the same). Order:
+    1. The gate deploy below ("beast-gate: tool-schema pass per serve") is done and `scripts/limits.sh schema` on
+       spark-1 prints `"schema_compat": true` for `beast-recipe-dsv41-1214d.service`.
+    2. After the V161 T2 arm has ended (never during a measured arm: it adds load), on spark-1, the engine itself on
+       loopback, where no gate pass exists:
+       `~/openbeast/scripts/check-forced-schemas.py --repeat 3 --named` (it reads
+       `~/.config/openbeast/tensorfold-api-key`; `--url http://127.0.0.1:8000` is the default). Four cases, each a
+       forced call (`tool_choice: "required"`, and with `--named` a named function): `ref` (a `$defs`/`$ref` schema),
+       `pattern` (an unanchored `"\\S"`), `order` (an optional property listed before the required one) and `noca`
+       (all three, NOCA's plan shape). Each must return a call whose arguments are schema-valid and not cut short.
+       Needed: `ALL PASS: 24/24`. Through the gate with the pass skipped for these requests, the same with a device
+       key: `--url http://127.0.0.1:8090 --key-file <device key file> --gate-defaults-off`.
+    3. Only on ALL PASS: append `GATE_SCHEMA_COMPAT=0` to `~/.config/openbeast/recipes.d/dsv41-1214d.env` on spark-1
+       (beast-spark's registry, not the checkout), run `beast-spark dsd` (already serving: it rewrites
+       `.run/gate-serve.json` live, no model restart), and check `scripts/limits.sh schema` says
+       `"schema_compat": false`. Then once more through the gate WITHOUT `--gate-defaults-off` (the pass now off for
+       every request): `ALL PASS` again.
+    4. In the repo (the recipe.env edit above): `GATE_SCHEMA_COMPAT=0  # VERIFIED <date>: scripts/check-forced-schemas.py
+       ALL PASS 24/24 on 1035d44 with the pass off` in the DERISKED `recipe.env`. The engine entry `tf-dsv41-mia1214`
+       keeps `gate_schema_compat: true` while it names the stock clone's v1.4.5. If a later rollback puts the clone back
+       on `f8a3630`, remove the registry line first (or set it to 1): v1.5.2 needs the pass.
+    5. Any FAIL: leave everything ON, open a Mia issue with the `--json` output, and note it here.
   - [ ] Later, Max decides: purge the `f8a3630`-era prepared/session folders once V161 is in (about 101 GiB a rank;
     nothing deleted so far). Then move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
     this one: disk, and the unit's `PREPARE=0` (see the review's Follow-ups).
+- [ ] **beast-gate: tool-schema pass per serve: deploy to spark-1 and the rig** (PR "beast-gate: the tool-schema pass
+  is off by default, on per serve", 2026-12-23; not deployed when merged). The new gate turns the pass off unless the
+  serve declares it (`.run/gate-serve.json`), so the declaration must exist before the new `agents/edge.py` starts.
+  Deploy when no measured arm runs on that host (eval checkout hygiene), never by editing `~/openbeast` by hand.
+  - spark-1, after the V161 window and its T2 arm:
+    1. `grep -n GATE_SCHEMA_INLINE ~/openbeast/openbeast.conf`: expect nothing (an `on`/`off` line forces the pass over
+       every declaration; remove it only if Max agrees).
+    2. `cd ~/openbeast && git pull --ff-only && beast-spark install` (the running gate keeps its old code, pass on).
+    3. `beast-spark boot-check`: writes `.run/gate-serve.json` for the model `openbeast.conf` names, with no restart
+       (DERISKED: on; its registry entry has no key). Check: `scripts/limits.sh schema`.
+    4. `systemctl --user restart openbeast` (boot-check runs again as its ExecStartPre), then
+       `scripts/limits.sh schema` and the gate's `/gate/health` (local token) show `"schema_inline": {"on": true,
+       "source": "serve"}`. spark-2: `ssh <spark-2> 'cd ~/openbeast && git pull --ff-only'` (same commit; it runs no
+       gate).
+  - the rig (5090, llama.cpp Qwen4): `git pull --ff-only`, then `scripts/limits.sh schema on` at once (covers a
+    healthcheck restart of the gate before the next `./start.sh`), then restart the stack when no arm runs: start.sh
+    declares the pass on for every engine it launches (llama.cpp rejects an unanchored pattern; Basalt was never
+    checked).
+  - Clients: nothing to do. `agents/edge.py` ships to clients but only a rig runs the gate.
 - [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
   1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better

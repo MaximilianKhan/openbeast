@@ -2953,8 +2953,8 @@ request from NVIDIA NOCA ([BEAST_NOCA.md](BEAST_NOCA.md)) came back HTTP 400:
 #/$defs/PlanStep`. Pydantic writes nested models that way, so any
 Pydantic-based agent meets it.
 
-The gate (`agents/schema_inline.py`, `GATE_SCHEMA_INLINE`, on by default)
-replaces each local ref with the definition it names before forwarding. The
+The gate (`agents/schema_inline.py`; on per serve, see "Which serves get
+it" below) replaces each local ref with the definition it names before forwarding. The
 schema means the same. The same request then returned a valid `propose_plan`
 call from DeepSeek-V4.1-Flash-1214-DERISKED. Recursive, dangling or non-local
 refs and very large results are forwarded as sent; eval requests are never
@@ -2973,9 +2973,44 @@ Third, it moves each object's required properties to the front. The
 grammar emits properties in schema order: NOCA's plan step lists the
 optional `description` before the required `id`, the model writes `id`
 first, and `description` could then never follow, so every plan failed
-NOCA's validation. Property order has no meaning in JSON Schema. Off: `GATE_SCHEMA_INLINE=off` in `openbeast.conf`, then
-`systemctl --user restart openbeast`. Counted per device as
-`openbeast_edge_schemas_inlined_total`.
+NOCA's validation. Property order has no meaning in JSON Schema. Counted
+per device as `openbeast_edge_schemas_inlined_total`.
+
+**Which serves get it (Max, 2026-12-23).** The pass is off by default and on
+only for a serve that declares it needs it. Mia's 1214 recipe v1.6.1 (patch
+`0123`) does all three in the engine (Mia issues #303-305), so a serve on it
+needs no pass; every older engine does.
+
+- The declaration is `.run/gate-serve.json` in `~/openbeast` (`schema_compat`
+  true or false, the serve's name). The gate re-reads it on every request, the
+  way it reads `.run/gate-limits.json`: no restart.
+- beast-spark writes it at every switch (beside `INFERENCE_SLOTS`, on the
+  already-serving path too) and in `boot-check`. 1017, GLM and Hy4 declare on
+  (`DS_GATE_SCHEMA_COMPAT`, `GLM_GATE_SCHEMA_COMPAT`, `HY4_GATE_SCHEMA_COMPAT`
+  =0 in `beast-spark.env` turn one off). A recipe declares what its registry
+  entry (`~/.config/openbeast/recipes.d/<name>.env`) says in
+  `GATE_SCHEMA_COMPAT=0|1`. `beast-recipe adopt` writes that line from the
+  recipe's `GATE_SCHEMA_COMPAT`, else from its engine entry's
+  `gate_schema_compat` in `recipe-engines.json`, else 0. An entry with no line
+  (`dsv41-1214d` is hand-written and predates the key) counts as on.
+- Every recipe and engine entry in the repo says 1 today, the DERISKED v1.5.2
+  serve included. The v1.6.1 recipe says 0 only after
+  `scripts/check-forced-schemas.py` passes against the v1.6.1 engine with the
+  pass off (docs/TODO.md, the v1.6.1 item).
+- `GATE_SCHEMA_INLINE=on|off` in `openbeast.conf` forces the pass either way
+  over any declaration (restart the gate after a change). `scripts/limits.sh
+  schema` shows the declaration and `schema on|off|clear` changes it by hand
+  until the next switch. `/gate/health` (local token) reports
+  `"schema_inline": {"on": ..., "source": "env" | "serve" | "default"}`.
+- Eval requests are never touched, whatever the declaration.
+- The check, on spark-1 against the engine itself (loopback, no gate):
+  `~/openbeast/scripts/check-forced-schemas.py --repeat 3 --named`. It sends
+  four forced calls (a `$ref` schema, an unanchored pattern, an optional
+  property before the required one, and NOCA's plan shape with all three),
+  each as `tool_choice: "required"` and as a named function, and checks each
+  answer against the schema and for its bug's symptom (a one-letter value, a
+  property that never came). Offline: it needs only the engine. Exit 0 = all
+  passed.
 
 ## F. The Mac client
 

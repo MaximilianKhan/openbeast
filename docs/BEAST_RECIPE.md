@@ -479,7 +479,10 @@ anything is written; `--force` overrides both. A recipe off the pair gets its
 model for a unit that cannot come up. `adopt --run` installs the rendered unit into `~/.config/systemd/user` (a
 `daemon-reload`; no `[Install]`, so it enables and starts nothing, safe on a
 live pair) and writes `~/.config/openbeast/recipes.d/<name>.env` (UNIT, SERVED,
-BACKEND, WAIT_S, and TENSORFOLD_VERSION for a native recipe; parsed by
+BACKEND, WAIT_S, SLOTS, GATE_SCHEMA_COMPAT (the recipe's, else its engine entry's
+`gate_schema_compat`, else 0: whether beast-gate runs its tool-schema pass for
+this serve; beast-spark writes `.run/gate-serve.json` from it, SPARK_HYDRA.md
+E7c), and TENSORFOLD_VERSION for a native recipe; parsed by
 `beast-spark`, never sourced; beast-spark checks the installed `tensorfold
 --version` against TENSORFOLD_VERSION before it stops anything, because
 `~/.local/bin/tensorfold` is one link per Spark): after that,

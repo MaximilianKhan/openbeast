@@ -87,6 +87,7 @@ scripts/limits.sh thinking on|off|none    the gate's thinking default (none = ad
 scripts/limits.sh thinking default        back to INFERENCE_THINKING
 scripts/limits.sh device <id> 16k|0|default   one device's own cap (0 = never add one)
 scripts/limits.sh reset                   drop every live override
+scripts/limits.sh schema [on|off|clear]   the serve's declaration for the gate's tool-schema pass
 scripts/limits.sh --json                  the same facts, for a program
 ```
 
@@ -118,6 +119,14 @@ limit". The code is `agents/gate_limits.py`.
 
 **`device`** is `scripts/clients.sh max-tokens`, which the gate also
 hot-reloads. A device's own cap wins over the gate-wide one.
+
+**`schema`** is not a limit: it shows and sets `.run/gate-serve.json`, the
+serving engine's declaration of whether it needs beast-gate's tool-schema
+pass (inline `$ref`s, drop unanchored patterns, required properties first;
+off when nothing declares it). The model switch writes it (beast-spark on the
+Spark pair, `start.sh` for an engine it launches), so a hand change lasts
+until the next switch. `GATE_SCHEMA_INLINE=on|off` in `openbeast.conf` forces
+the pass over it. [SPARK_HYDRA.md E7c](SPARK_HYDRA.md#e7c-beast-gate-inlines-ref-in-tool-schemas).
 
 **Thinking.** `on` and `off` set the gate's default for requests that name no
 thinking mode; `none` makes the gate add nothing, so the engine decides. A

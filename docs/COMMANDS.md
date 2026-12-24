@@ -384,6 +384,8 @@ cd ~/openbeast && ./scripts/limits.sh                   # reply and reasoning li
 cd ~/openbeast && ./scripts/limits.sh reply 32k         # the cap for requests that send none; live, no restart ('default' = back to the conf, 'off' = none)
 cd ~/openbeast && ./scripts/limits.sh thinking off      # the gate's thinking default: on | off | none | default
 cd ~/openbeast && ./scripts/limits.sh device <id> 16k   # one device's own cap (0 = never capped, default = the gate's)
+cd ~/openbeast && ./scripts/limits.sh schema            # the serve's declaration for beast-gate's tool-schema pass (on|off|clear by hand; the switch rewrites it)
+cd ~/openbeast && ./scripts/check-forced-schemas.py     # forced tool calls against the engine (loopback :8000), no gate pass: all must pass before a serve declares GATE_SCHEMA_COMPAT=0
 cd ~/openbeast && ./scripts/clients.sh list             # enrolled devices (no keys shown)
 cd ~/openbeast && ./scripts/clients.sh enroll <id> --label "text"   # prints a new key ONCE: write it straight to a 0600 file on the device
 cd ~/openbeast && ./scripts/clients.sh revoke <id>      # hot-reloaded by the gate, no restart
