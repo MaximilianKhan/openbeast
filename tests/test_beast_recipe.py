@@ -633,6 +633,7 @@ def test_adopt_and_rollback_run(stubs, tmp_path):
     assert "UNIT=beast-recipe-glm53-flash-exl3-native-tp2.service" in entry and "SERVED=glm-5.3-flash-ablit" in entry
     assert "TENSORFOLD_VERSION=1.2.10" in entry                  # beast-spark checks it before stopping anything
     assert re.search(r"^SLOTS=[1-9]\d*$", entry, re.M)            # beast-spark sets INFERENCE_SLOTS from it
+    assert re.search(r"^GATE_SCHEMA_COMPAT=1$", entry, re.M)       # beast-spark writes .run/gate-serve.json from it
     # adopt checks the engine and the checkout on every node, installs the unit (the path beast-spark NAME
     # needs), daemon-reloads
     assert (home / ".config/systemd/user/beast-recipe-glm53-flash-exl3-native-tp2.service").is_file()
@@ -652,6 +653,25 @@ def test_adopt_and_rollback_run(stubs, tmp_path):
     assert "beast-spark ds" in dry.stdout and calls(stubs) == []
     ok = cli(["rollback", "--run"], stubs, env={"BEAST_RECIPE_STATE_DIR": str(state)})
     assert ok.returncode == 0 and calls(stubs) == ["beast-spark ds"]
+
+
+def test_gate_schema_compat_recipe_then_engine_then_off():
+    """GATE_SCHEMA_COMPAT (2026-12-23): the recipe's own 0/1 wins, else the engine entry's gate_schema_compat,
+    else off (beast-gate's default). Every recipe and engine today lacks Mia's patch 0123: all on."""
+    data = recipe.load_data()
+    assert all(e.get("gate_schema_compat") is True for e in data["engines"])
+    for r in recipe.list_recipes():
+        assert r.get("GATE_SCHEMA_COMPAT") == "1", r.name
+        assert recipe.gate_schema_compat(r, recipe.engine_by_id(data, r.get("ENGINE"))) is True
+    r = recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2")
+    eng = recipe.engine_by_id(data, r.get("ENGINE"))
+    r.values["GATE_SCHEMA_COMPAT"] = "0"                           # what the v1.6.1 recipe will say
+    assert recipe.gate_schema_compat(r, eng) is False
+    del r.values["GATE_SCHEMA_COMPAT"]
+    assert recipe.gate_schema_compat(r, eng) is True               # the engine entry's
+    assert recipe.gate_schema_compat(r, {}) is False               # nothing declares: off
+    with pytest.raises(recipe.RecipeError, match="not a valid switch"):
+        recipe.parse_recipe("GATE_SCHEMA_COMPAT=yes\n", Path("x/recipe.env"))
 
 
 def test_adopt_write_family_is_valid_intake_data(tmp_path, monkeypatch, stubs):
