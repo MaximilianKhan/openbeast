@@ -73,6 +73,15 @@
 # GLM 4 (the glm53 recipe's PARALLEL on two Sparks), Hy4 4 (its
 # --max-num-seqs), a recipe its SLOTS= line (else 4); DS_SLOTS / GLM_SLOTS /
 # HY4_SLOTS in beast-spark.env override.
+# beast-gate's serve declaration follows every switch too (with INFERENCE_SLOTS, and in
+# boot-check): .run/gate-serve.json in the command center's checkout, schema_compat = whether
+# the engine needs the gate's tool-schema pass (agents/schema_inline.py; off when nothing
+# declares it, Max 2026-12-23). The gate re-reads the file per request, no restart. DeepSeek-1017,
+# GLM and Hy4: on (DS_ / GLM_ / HY4_GATE_SCHEMA_COMPAT=0|1 in beast-spark.env override); a recipe:
+# its registry entry's GATE_SCHEMA_COMPAT (beast-recipe adopt writes it), on when the entry has
+# none (an entry from before the key: no engine then did the pass itself). Mia's 1214 recipe
+# v1.6.1 (patch 0123) does it engine-side: its entry says GATE_SCHEMA_COMPAT=0 once the forced-call
+# check passes (scripts/check-forced-schemas.sh, docs/TODO.md).
 # After a reboot the SELECTED unit serves (DERISKED, DeepSeek or GLM); openbeast.conf
 # is pointed back at it by `beast-spark boot-check`, which `beast-spark
 # install` wires in as openbeast.service's ExecStartPre (a drop-in).
@@ -89,7 +98,7 @@ set -euo pipefail
 
 # Test seams: SB_PREP, SB_DS_PACK, SB_DS_ID, SB_CONF, SB_URL, SB_KEY_FILE,
 # SB_WAIT_S, SB_HY4_WAIT_S, SB_LOCK, SB_BIN_DIR, SB_BASHRC, SB_OB_CONF, SB_CHECKOUT, SB_RECIPES_D,
-# SB_TENSORFOLD_BIN, SB_UNIT_DIR.
+# SB_TENSORFOLD_BIN, SB_UNIT_DIR, SB_GATE_SERVE, SB_GATE_LIMITS_PY.
 PREP="${SB_PREP:-$HOME/openbeast-recipes/deepseek-prep}"
 CONF="${SB_CONF:-$HOME/.config/openbeast/beast-spark.env}"
 V2_PACK="$HOME/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw-v2"
@@ -137,6 +146,9 @@ conf_value() {  # KEY
 DS_PACK="${SB_DS_PACK:-$(conf_value DS_PACK)}"
 DS_ID="${SB_DS_ID:-$(conf_value DS_ID)}"
 if [[ -z "$DS_PACK" ]]; then DS_PACK=$V2_PACK; DS_ID=${DS_ID:-$V2_ID}; fi
+# beast-gate's serve declaration (agents/gate_limits.py): next to the command center's .run/gate-limits.json
+GATE_SERVE="${SB_GATE_SERVE:-$(dirname "$OB_CONF")/.run/gate-serve.json}"
+GATE_LIMITS_PY="${SB_GATE_LIMITS_PY:-$CHECKOUT/agents/gate_limits.py}"
 # The adopted recipe `dsd` serves and selects: DeepSeek-V4.1-Flash-1214-DERISKED, the pair's default since 2026-12-20
 DSD_RECIPE="${SB_DSD_RECIPE:-$(conf_value DSD_RECIPE)}"
 DSD_RECIPE="${DSD_RECIPE:-dsv41-1214d}"
@@ -331,9 +343,55 @@ slots_of() {
   [[ "$v" =~ ^[1-9][0-9]{0,2}$ ]] && echo "$v"
   return 0
 }
+# schema_compat_of UNIT: 1 when the engine behind UNIT needs beast-gate's tool-schema pass, else 0.
+schema_compat_of() {
+  local v=""
+  case "$1" in
+    "$DS_UNIT") v=$(conf_value DS_GATE_SCHEMA_COMPAT); v=${v:-1} ;;    # 1017: the TensorFold fork, no 0123
+    "$GLM_UNIT") v=$(conf_value GLM_GATE_SCHEMA_COMPAT); v=${v:-1} ;;  # GLM: Mia's GLM TensorFold, no 0123
+    "$HY4_UNIT") v=$(conf_value HY4_GATE_SCHEMA_COMPAT); v=${v:-1} ;;  # vLLM: never checked, kept as it was
+    *) local n u _s _b _w
+       while read -r n u _s _b _w; do
+         # no key: an entry adopted before it existed, when no engine did the pass itself
+         [[ "$u" == "$1" ]] && { v=$(recipe_value "$RECIPES_D/$n.env" GATE_SCHEMA_COMPAT); v=${v:-1}; break; }
+       done < <(recipe_units) ;;
+  esac
+  case "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" in 0|off|false|no) echo 0 ;; *) echo 1 ;; esac
+}
+# gate_serve_set UNIT: .run/gate-serve.json = what UNIT's engine needs from beast-gate. Live (the gate
+# re-reads it per request). Never fails a switch: a checkout without the writer only logs.
+gate_serve_set() {
+  local c want
+  [[ -n "$1" ]] || return 0
+  c=$(schema_compat_of "$1"); want=$(served_of "$1")
+  if [[ ! -f "$GATE_LIMITS_PY" ]]; then
+    log "WARNING: no $GATE_LIMITS_PY: beast-gate's serve declaration not written (git pull the checkout)"; return 0
+  fi
+  if python3 -I "$GATE_LIMITS_PY" serve-set "$GATE_SERVE" "$( ((c)) && echo on || echo off)" \
+       "${want:-$1}" "beast-spark: $1" >/dev/null 2>&1; then
+    log "beast-gate: schema_compat $( ((c)) && echo on || echo off) for $1 ($GATE_SERVE)"
+  else
+    log "WARNING: beast-gate's serve declaration for $1 not written ($GATE_LIMITS_PY serve-set failed: an older checkout?)"
+  fi
+  return 0
+}
+# gate_serve_follow_conf: the declaration for the unit whose served id openbeast.conf names (boot-check)
+gate_serve_follow_conf() {
+  local m u n ru rs _b _w; m=$(ob_conf_get INFERENCE_MODEL)
+  [[ -n "$m" ]] || return 0
+  for u in "$DS_UNIT" "$GLM_UNIT" "$HY4_UNIT"; do
+    [[ "$(served_of "$u")" == "$m" ]] && { gate_serve_set "$u"; return 0; }
+  done
+  while read -r n ru rs _b _w; do
+    [[ -n "$n" && "$rs" == "$m" ]] && { gate_serve_set "$ru"; return 0; }
+  done < <(recipe_units)
+  log "boot-check: no unit serves $m: beast-gate's serve declaration left as it is"
+}
 # slots_set UNIT: INFERENCE_SLOTS in openbeast.conf = what UNIT serves. SLOTS_CHANGED=1 when it moved.
+# beast-gate's serve declaration follows UNIT as well (gate_serve_set: live, no restart needed).
 SLOTS_CHANGED=0
 slots_set() {
+  gate_serve_set "$1"
   local v old; v=$(slots_of "$1")
   [[ -n "$v" && -f "$OB_CONF" ]] || return 0
   old=$(ob_conf_get INFERENCE_SLOTS)
@@ -648,6 +706,7 @@ hy4_exit() {
       [[ -n "$HY4_PREV_MODEL" ]] && { ob_conf_set INFERENCE_MODEL "$HY4_PREV_MODEL" || true; }
       [[ -n "$HY4_PREV_BACKEND" ]] && { ob_conf_set INFERENCE_BACKEND "$HY4_PREV_BACKEND" || true; }
       [[ -n "$HY4_PREV_SLOTS" ]] && { ob_conf_set INFERENCE_SLOTS "$HY4_PREV_SLOTS" || true; }
+      gate_serve_set "$HY4_PREV_UNIT"
     fi
     if [[ -n "$HY4_PREV_UNIT" ]]; then
       local back="beast$HY4_PREV"; [[ "$HY4_PREV" == ds || "$HY4_PREV" == glm ]] || back="beast-spark $HY4_PREV"
@@ -727,6 +786,7 @@ recipe_exit() {
       [[ -n "$R_PREV_MODEL" ]] && { ob_conf_set INFERENCE_MODEL "$R_PREV_MODEL" || true; }
       [[ -n "$R_PREV_BACKEND" ]] && { ob_conf_set INFERENCE_BACKEND "$R_PREV_BACKEND" || true; }
       [[ -n "$R_PREV_SLOTS" ]] && { ob_conf_set INFERENCE_SLOTS "$R_PREV_SLOTS" || true; }
+      gate_serve_set "$R_PREV_UNIT"
     fi
     if [[ -n "$R_PREV_UNIT" ]]; then
       log "restoring $R_PREV ($R_PREV_UNIT), which served when the switch began"
@@ -833,6 +893,8 @@ cmd_boot_check() {
   [[ -f "$OB_CONF" ]] || return 0
   conf_back
   (( CONF_BACK )) || log "boot-check: openbeast.conf names $(ob_conf_get INFERENCE_MODEL | sed 's/^$/no model/'): nothing to point back"
+  # conf_back's slots_set already wrote it when it moved the conf; this covers a conf that did not move
+  (( CONF_BACK )) || gate_serve_follow_conf
   return 0
 }
 

@@ -8,8 +8,10 @@ NOCA's planner). The gate inlines local refs; the schema means the same.
   - NOCA's planner schema loses every $ref and $defs, keeps its meaning
   - sibling keywords beside $ref survive; nested and chained refs resolve
   - recursive, dangling, non-local and oversized cases stay exactly as sent
-  - through the gate: the upstream body is inlined by default, untouched for
-    eval requests (X-OpenBeast-Gate-Defaults: off) and with the flag off
+  - through the gate (2026-12-23): OFF by default; on when the serve declares
+    it (.run/gate-serve.json schema_compat, live), an explicit
+    OPENBEAST_GATE_SCHEMA_INLINE wins either way, and eval requests
+    (X-OpenBeast-Gate-Defaults: off) are never touched
 
 Run: python3 -m pytest tests/test_schema_inline.py -q
 """
@@ -108,9 +110,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_edge import DEVICE_KEY, _registry  # noqa: E402
 
 
+def _declare(tmp_path, compat):
+    """The serve's declaration, as beast-spark / start.sh write it (None: no file)."""
+    import gate_limits
+    path = gate_limits.serve_path_for(str(tmp_path / ".run"))
+    if compat is None:
+        gate_limits.write(path, {}, gate_limits.clean_serve)
+    else:
+        gate_limits.write(path, {"schema_compat": compat, "serve": "test"}, gate_limits.clean_serve)
+
+
 @pytest.fixture
 def gate(tmp_path, monkeypatch):
-    def make(env=None):
+    def make(env=None, declared=None):
+        _declare(tmp_path, declared)
         monkeypatch.setenv("OPENBEAST_REPO_DIR", str(tmp_path))
         monkeypatch.delenv("OPENBEAST_EDGE_ALLOW_ANON", raising=False)
         monkeypatch.delenv("OPENBEAST_API_KEY", raising=False)
@@ -163,19 +176,54 @@ def _post(edge, headers=None):
                       headers={"Authorization": f"Bearer {DEVICE_KEY}", **(headers or {})})
 
 
-def test_the_gate_inlines_by_default(gate):
-    edge, seen = gate()
+def _inlined(seen):
+    return seen["body"]["tools"][0]["function"]["parameters"] != NOCA_PLAN
+
+
+def test_the_gate_inlines_when_the_serve_declares_it(gate):
+    edge, seen = gate(declared=True)
     assert _post(edge).status_code == 200
     assert "$ref" not in json.dumps(seen["body"]["tools"])
     step = seen["body"]["tools"][0]["function"]["parameters"]["properties"]["steps"]["items"]["properties"]
     assert "pattern" not in step["id"]          # "^[A-Za-z0-9]" has no closing $: dropped
     assert sum(edge._METRICS["schemas_inlined"].values()) == 1
+    assert edge.live_schema_inline() == (True, "serve")
 
 
-@pytest.mark.parametrize("why", ["flag off", "eval header"])
-def test_the_gate_leaves_it_alone(gate, why):
-    edge, seen = gate("off" if why == "flag off" else None)
-    hdrs = {"x-openbeast-gate-defaults": "off"} if why == "eval header" else None
-    assert _post(edge, hdrs).status_code == 200
+@pytest.mark.parametrize("env,declared,want,source", [
+    (None, None, False, "default"),     # nothing declares: off (Max 2026-12-23)
+    (None, False, False, "serve"),      # an engine that does the pass itself (Mia v1.6.1, patch 0123)
+    (None, True, True, "serve"),
+    ("off", True, False, "env"),        # the explicit env wins over the serve, both ways
+    ("on", False, True, "env"),
+    ("on", None, True, "env"),
+    ("bogus", True, True, "serve"),     # not on/off: the serve decides
+])
+def test_who_decides(gate, env, declared, want, source):
+    edge, seen = gate(env, declared)
+    assert edge.live_schema_inline() == (want, source)
+    assert _post(edge).status_code == 200
+    assert _inlined(seen) is want
+
+
+@pytest.mark.parametrize("env,declared", [(None, True), ("on", None), ("on", True)])
+def test_eval_requests_are_never_touched(gate, env, declared):
+    edge, seen = gate(env, declared)
+    assert _post(edge, {"x-openbeast-gate-defaults": "off"}).status_code == 200
     assert seen["body"]["tools"][0]["function"]["parameters"] == NOCA_PLAN
     assert not edge._METRICS["schemas_inlined"]
+
+
+def test_the_declaration_is_live(gate, tmp_path):
+    """A switch rewrites .run/gate-serve.json; the running gate follows it on the next request."""
+    edge, seen = gate()
+    _post(edge)
+    assert not _inlined(seen)
+    _declare(tmp_path, True)
+    _post(edge)
+    assert _inlined(seen)
+    _declare(tmp_path, False)
+    _post(edge)
+    assert not _inlined(seen)
+    _declare(tmp_path, None)
+    assert edge.live_schema_inline() == (False, "default")

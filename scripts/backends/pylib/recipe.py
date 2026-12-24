@@ -165,6 +165,11 @@ KEYS: dict[str, tuple[str, str]] = {
     "AUTO_TOOL_CHOICE": ("bool", "vLLM --enable-auto-tool-choice"),
     "IMAGE": ("text", "the engine image the launch runs (docker tag)"),
     "BASE_IMAGE": ("text", "the base image by digest the IMAGE is built from"),
+    # what the engine needs from beast-gate (beast-spark writes it into .run/gate-serve.json at each switch)
+    "GATE_SCHEMA_COMPAT": ("switch", ("1 = the engine needs beast-gate's tool-schema pass (inline local $refs, drop "
+                                      "unanchored patterns, required properties first: agents/schema_inline.py); "
+                                      "0 = its forced-tool grammar does all three (Mia's 1214 recipe v1.6.1, patch "
+                                      "0123). Empty = the engine entry's gate_schema_compat, else 0")),
     # the baseline a candidate recipe must beat (check --bench compares)
     "BASELINE_FROM": ("name", "the recipe whose measured speed this one is compared with"),
     "BASELINE_TOKS_1": ("float", "the baseline's decode tok/s, 1 stream"),
@@ -178,6 +183,7 @@ VALIDATORS = {
     "int": re.compile(r"^[0-9]{1,18}$"),
     "float": re.compile(r"^[0-9]{1,6}(\.[0-9]{1,4})?$"),
     "bool": re.compile(r"^(true|false)$"),
+    "switch": re.compile(r"^(0|1)$"),
     "size": re.compile(r"^[0-9]+[KMGT]?$"),
     "json": re.compile(r"^(off|[{][A-Za-z0-9_\":,. -]{1,300}[}])$"),
     "path": re.compile(r"^(~/|/)[A-Za-z0-9._/@+-]{1,300}$"),
@@ -442,6 +448,16 @@ def load_data(path: Path | None = None) -> dict:
     _inherit_families(d, p)
     validate_data(d, p)
     return d
+
+
+def gate_schema_compat(r: "Recipe", eng: dict | None) -> bool:
+    """Whether the recipe's serve needs beast-gate's tool-schema pass: the recipe's GATE_SCHEMA_COMPAT, else
+    its engine entry's gate_schema_compat (data/recipe-engines.json), else False (the gate's default since
+    2026-12-23: a serve that declares nothing gets no pass)."""
+    v = r.get("GATE_SCHEMA_COMPAT")
+    if v in ("0", "1"):
+        return v == "1"
+    return bool(eng) and eng.get("gate_schema_compat") is True
 
 
 def engine_by_id(data: dict, eid: str) -> dict | None:
@@ -1376,6 +1392,7 @@ def plan(r: Recipe, data: dict, sparks: int | None = None, counts: list[int] | N
                    "version": p.get("version") or "", "rank_env": renv,
                    "why": p.get("why") or "", "launch_note": p.get("launch_note") or "", "reads": p["reads"]},
         "better_path": better,
+        "gate_schema_compat": gate_schema_compat(r, engine_by_id(data, p["engine"])),
         "hardware_why": hardware_why(r, data, p, sparks) if p["verdict"] == "NEEDS-MORE-HARDWARE" else [],
         "alternatives": [{"engine": x["engine"], "status": x["status"], "reads": x["reads"], "verdict": x["verdict"],
                           "n": x.get("n"), "why": x["why"],
@@ -2226,6 +2243,8 @@ def cmd_adopt(args) -> int:
              f"BACKEND={'vllm' if launcher == 'd2-vllm' else 'tensorfold'}\nWAIT_S=2400\n"
              # the streams it serves: beast-spark writes INFERENCE_SLOTS from it (the gate's per-device cap)
              f"SLOTS={int(r.num('PARALLEL') or 4)}\n"
+             # whether the engine needs beast-gate's tool-schema pass: beast-spark writes .run/gate-serve.json from it
+             f"GATE_SCHEMA_COMPAT={1 if gate_schema_compat(r, eng) else 0}\n"
              + (f"TENSORFOLD_VERSION={tfv}\n" if tfv else ""))
     f = state_dir() / f"{r.name}.env"
     if args.run:

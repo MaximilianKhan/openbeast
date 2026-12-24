@@ -25,6 +25,20 @@ writes it. Stdlib only: the dashboard loads this file by path.
 It holds no secret and names no device. Per-device caps stay in the device
 registry (`scripts/clients.sh max-tokens`), which wins over this for that
 device.
+
+The serve declaration: `.run/gate-serve.json`, a second file with the same
+live re-read, written by whatever starts the model (beast-spark's switches on
+the Spark pair, start.sh for an engine this stack manages) or by hand
+(`scripts/limits.sh schema on|off|clear`). It says what the SERVE needs from
+the gate, not what an operator wants:
+
+    {"schema_compat": true, "serve": "dsv41-1214d", "why": "..."}
+
+- schema_compat: whether the engine needs beast-gate's tool-schema pass
+  (agents/schema_inline.py: inline local $refs, drop unanchored patterns,
+  required properties first). Absent, or the file missing: the gate's default,
+  OFF. An explicit OPENBEAST_GATE_SCHEMA_INLINE wins over the file.
+- serve / why: free text for /gate/health and the logs (at most 200 chars).
 """
 from __future__ import annotations
 
@@ -34,6 +48,7 @@ import sys
 import tempfile
 
 FILENAME = "gate-limits.json"
+SERVE_FILENAME = "gate-serve.json"
 THINKING = ("on", "off", "none")
 # A cap above this is a typo, not a wish: the pair's whole KV pool is 524,288.
 MAX_CAP = 1 << 20
@@ -41,6 +56,26 @@ MAX_CAP = 1 << 20
 
 def path_for(run_dir: str) -> str:
     return os.path.join(run_dir, FILENAME)
+
+
+def serve_path_for(run_dir: str) -> str:
+    return os.path.join(run_dir, SERVE_FILENAME)
+
+
+def clean_serve(doc) -> dict:
+    """The serve declaration's known keys, valid values only: schema_compat a
+    JSON bool, serve / why short strings."""
+    out: dict = {}
+    if not isinstance(doc, dict):
+        return out
+    v = doc.get("schema_compat")
+    if isinstance(v, bool):
+        out["schema_compat"] = v
+    for k in ("serve", "why"):
+        t = doc.get(k)
+        if isinstance(t, str) and t.strip():
+            out[k] = t.strip()[:200]
+    return out
 
 
 def clean(doc) -> dict:
@@ -58,18 +93,18 @@ def clean(doc) -> dict:
     return out
 
 
-def read(path: str) -> dict:
+def read(path: str, cleaner=clean) -> dict:
     try:
         with open(path, encoding="utf-8") as f:
-            return clean(json.load(f))
+            return cleaner(json.load(f))
     except (OSError, ValueError):
         return {}
 
 
-def write(path: str, doc: dict) -> dict:
+def write(path: str, doc: dict, cleaner=clean) -> dict:
     """Replace the file atomically with the cleaned document; an empty one
     removes the file. Returns what is now in force from the file."""
-    doc = clean(doc)
+    doc = cleaner(doc)
     if not doc:
         try:
             os.unlink(path)
@@ -97,8 +132,9 @@ def write(path: str, doc: dict) -> dict:
 class Live:
     """The file as of now, re-read only when (mtime, size, inode) moved."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str, cleaner=clean):
         self.path = path
+        self.cleaner = cleaner
         self._stamp = None
         self._doc: dict = {}
 
@@ -110,8 +146,12 @@ class Live:
             return self._doc
         stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
         if stamp != self._stamp:
-            self._stamp, self._doc = stamp, read(self.path)
+            self._stamp, self._doc = stamp, read(self.path, self.cleaner)
         return self._doc
+
+    def schema_compat(self):
+        """The serve declaration's schema_compat: True, False, or None (none)."""
+        return self.get().get("schema_compat")
 
     def max_tokens(self, default: int) -> int:
         v = self.get().get("max_tokens_default")
@@ -140,9 +180,33 @@ def parse_tokens(raw: str):
     return n if 0 < n <= MAX_CAP else None
 
 
+_ON = ("on", "1", "true", "yes")
+_OFF = ("off", "0", "false", "no")
+
+
 def main(argv=None) -> int:
-    """get FILE | set FILE KEY VALUE | unset FILE KEY  (scripts/limits.sh)"""
+    """get FILE | set FILE KEY VALUE | unset FILE KEY  (scripts/limits.sh)
+    serve-get FILE | serve-set FILE on|off|clear [SERVE [WHY]]  (the serve
+    declaration: beast-spark, start.sh, scripts/limits.sh schema)"""
     a = list(sys.argv[1:] if argv is None else argv)
+    if len(a) == 2 and a[0] == "serve-get":
+        print(json.dumps(read(a[1], clean_serve), sort_keys=True))
+        return 0
+    if 3 <= len(a) <= 5 and a[0] == "serve-set":
+        v = a[2].strip().lower()
+        if v == "clear":
+            print(json.dumps(write(a[1], {}, clean_serve), sort_keys=True))
+            return 0
+        if v not in _ON + _OFF:
+            print("schema_compat is on, off or clear, not %r" % a[2], file=sys.stderr)
+            return 2
+        doc = {"schema_compat": v in _ON}
+        if len(a) >= 4:
+            doc["serve"] = a[3]
+        if len(a) == 5:
+            doc["why"] = a[4]
+        print(json.dumps(write(a[1], doc, clean_serve), sort_keys=True))
+        return 0
     if len(a) >= 2 and a[0] == "get":
         print(json.dumps(read(a[1]), sort_keys=True))
         return 0

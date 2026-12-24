@@ -9,7 +9,15 @@
 #   scripts/limits.sh thinking default        back to INFERENCE_THINKING
 #   scripts/limits.sh device <id> 16k|0|default   one device's own cap (0 = never add one)
 #   scripts/limits.sh reset                   drop every live override
+#   scripts/limits.sh schema [on|off|clear]   the serve's declaration for the gate's tool-schema pass
 #   scripts/limits.sh --json                  the same facts as `show`, for a program
+#
+# `schema` writes .run/gate-serve.json, the SERVE's declaration (whether its
+# engine needs beast-gate's tool-schema pass: inline $refs, drop unanchored
+# patterns, required first; off when nothing declares it). It is live too, but
+# the next model switch (beast-spark) or start.sh with an engine it launches
+# writes it again: for a lasting choice set GATE_SCHEMA_INLINE=on|off in
+# openbeast.conf (explicit, wins over the declaration; restart the gate).
 #
 # `reply` and `thinking` take effect on the NEXT request, with no restart: they
 # write .run/gate-limits.json, which beast-gate re-reads when it changes
@@ -34,7 +42,7 @@ GL="$REPO_DIR/agents/gate_limits.py"
 PY="${PY:-python3}"
 
 _die() { echo "limits.sh: $*" >&2; exit 2; }
-_usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+_usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # What the gate starts with: env > openbeast.conf > AGENT_PROFILE, resolved by
 # lib/conf.sh in read-only mode (it writes nothing, generates no secret).
@@ -181,6 +189,17 @@ n=m.parse_tokens(sys.argv[2]); print("" if n is None else n)' "$GL" "$2")"
   reset)
     [[ $# -eq 0 ]] || _die "reset takes no argument"
     rm -f "$FILE"; _show 0 ;;
+  schema)
+    SFILE="$RUN_DIR/gate-serve.json"
+    if [[ $# -eq 1 ]]; then
+      case "$1" in on|off|clear) "$PY" "$GL" serve-set "$SFILE" "$1" "by hand" "scripts/limits.sh schema $1" >/dev/null || exit 2 ;;
+        *) _die "usage: limits.sh schema [on|off|clear]" ;; esac
+    elif [[ $# -gt 1 ]]; then _die "usage: limits.sh schema [on|off|clear]"; fi
+    forced="$(OB_CONF_READONLY=1 bash -c 'REPO_DIR="$1"; source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1 || true
+      printf %s "${OPENBEAST_GATE_SCHEMA_INLINE:-}"' _ "$REPO_DIR")"
+    echo "serve declaration ($SFILE): $("$PY" "$GL" serve-get "$SFILE")"
+    if [[ -n "$forced" ]]; then echo "GATE_SCHEMA_INLINE=$forced (openbeast.conf / env) forces the pass $forced over the declaration"
+    else echo "GATE_SCHEMA_INLINE unset: the declaration decides (no schema_compat = off); live, no restart"; fi ;;
   -h|--help|help) _usage ;;
-  *) _die "unknown command '$CMD' (show | reply | thinking | device | reset | --json | --help)" ;;
+  *) _die "unknown command '$CMD' (show | reply | thinking | device | reset | schema | --json | --help)" ;;
 esac

@@ -1822,6 +1822,25 @@ fi
 # only on the tailnet side (setup-tailscale.sh points :8443 here).
 if [[ "${EDGE_GATE:-false}" == "true" ]]; then
   echo "Starting beast-gate on http://localhost:${EDGE_PORT}..."
+  # The serve's declaration for the gate's tool-schema pass (.run/gate-serve.json,
+  # agents/gate_limits.py; the pass is off when nothing declares it). An engine
+  # this stack launches is declared here, at every start. An unmanaged one (the
+  # Spark pair) is declared by its switch (beast-spark), so it is left alone.
+  # GATE_SCHEMA_INLINE=on|off in openbeast.conf forces either way.
+  if [[ $MANAGED -eq 1 ]]; then
+    case "${INFERENCE_BACKEND:-llama}" in
+      # llama.cpp's json-schema-to-grammar rejects a pattern not anchored ^...$
+      # (it resolves local $refs and puts required properties first itself)
+      llama) _OB_GS=on ;;
+      # never checked against the three cases: on, as before 2026-12-23
+      basalt|vllm|tensorfold|maya) _OB_GS=on ;;
+      *) _OB_GS=off ;;
+    esac
+    python3 "$SCRIPT_DIR/agents/gate_limits.py" serve-set "$RUN_DIR/gate-serve.json" "$_OB_GS" \
+      "${INFERENCE_BACKEND:-llama}" "start.sh: the engine this stack launches" >/dev/null \
+      || echo "Warning: beast-gate's serve declaration not written ($RUN_DIR/gate-serve.json)" >&2
+    unset _OB_GS
+  fi
   # Upstream on the probe host for the same reason as the router's above.
   # Under HYDRA=true the gate's upstream is hydra (CONSUMER_BASE) and it
   # vouches for the device it authenticated with X-Hydra-Caller.

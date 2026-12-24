@@ -733,6 +733,47 @@ else fail "boot-check 1017 -> dsd: $(conf_model) / $(cat "$T/out")"; fi
 dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/deepseek-v41-inference.service.active"; cp "$T/openbeast.conf" "$T/conf.before"
 if run boot-check && cmp -s "$T/openbeast.conf" "$T/conf.before"; then pass "boot-check: 1017 running: openbeast.conf naming it is left alone"
 else fail "boot-check 1017 running: $(cat "$T/out")"; fi
+
+# ---- beast-gate's serve declaration (.run/gate-serve.json next to openbeast.conf): whether the serving
+# engine needs the gate's tool-schema pass. Off when nothing declares (the gate's default, 2026-12-23);
+# every serve here declares on except an entry with GATE_SCHEMA_COMPAT=0 (Mia's v1.6.1 recipe, patch 0123).
+GS="$T/.run/gate-serve.json"
+gs() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("schema_compat"), d.get("serve"))' "$GS" 2>/dev/null; }
+export SB_GATE_LIMITS_PY="$REPO_DIR/agents/gate_limits.py"
+# the hand-adopted DERISKED entry has no key (an entry from before it): on, as the live v1.5.2 serve needs
+dsd_reset; rm -rf "$T/.run"; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if run dsd && [[ "$(gs)" == "True $DSD_SERVED" ]] && grep -q "beast-gate: schema_compat on for $DU" "$T/out"; then
+  pass "gate declaration: dsd with a registry entry from before the key: schema_compat on"
+else fail "gate declaration dsd legacy: $(gs) / $(cat "$T/out")"; fi
+# the v1.6.1 entry says GATE_SCHEMA_COMPAT=0: off, live (no extra restart: the already-serving path)
+cp "$T/recipes.d/dsv41-1214d.env" "$T/dsd.env.bak"; echo GATE_SCHEMA_COMPAT=0 >> "$T/recipes.d/dsv41-1214d.env"
+dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active"; sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"
+if run dsd && [[ "$(gs)" == "False $DSD_SERVED" ]] && [[ "$(calls)" != *"start $DU"* && "$(calls)" != *"stop $DU"* ]]; then
+  pass "gate declaration: an entry with GATE_SCHEMA_COMPAT=0 declares off; already serving: the model is not restarted"
+else fail "gate declaration dsd off: $(gs) / $(calls) / $(cat "$T/out")"; fi
+# boot-check writes it for the unit openbeast.conf names (a reboot, a hand restart of the command center)
+rm -rf "$T/.run"
+if run boot-check && [[ "$(gs)" == "False $DSD_SERVED" ]]; then pass "gate declaration: boot-check writes it for the serve openbeast.conf names"
+else fail "gate declaration boot-check: $(gs) / $(cat "$T/out")"; fi
+cp "$T/dsd.env.bak" "$T/recipes.d/dsv41-1214d.env"
+# 1017 (the rollback): on; DS_GATE_SCHEMA_COMPAT=0 in beast-spark.env overrides
+reset; rm -rf "$WANTS" "$T/.run"; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if run ds && [[ "$(gs)" == "True DeepSeek-V4.1-Flash-1017" ]]; then pass "gate declaration: 1017 declares on"
+else fail "gate declaration 1017: $(gs) / $(cat "$T/out")"; fi
+echo DS_GATE_SCHEMA_COMPAT=0 > "$T/beast-spark.env"
+if run ds && [[ "$(gs)" == "False DeepSeek-V4.1-Flash-1017" ]]; then pass "gate declaration: DS_GATE_SCHEMA_COMPAT=0 in beast-spark.env turns it off for 1017"
+else fail "gate declaration 1017 override: $(gs) / $(cat "$T/out")"; fi
+rm -f "$T/beast-spark.env"
+# GLM: on
+reset; rm -rf "$T/.run"; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if run glm && [[ "$(gs)" == "True GLM-5.3-Flash-EXL3" ]]; then pass "gate declaration: GLM declares on"
+else fail "gate declaration glm: $(gs) / $(cat "$T/out")"; fi
+# a checkout without the writer: the switch stands, a warning says why
+SB_GATE_LIMITS_PY="$T/nocheckout/gate_limits.py"; export SB_GATE_LIMITS_PY
+reset; rm -rf "$T/.run"; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if run ds && [[ ! -e "$GS" ]] && grep -q "serve declaration not written" "$T/out"; then pass "gate declaration: no writer in the checkout: a warning, never a failed switch"
+else fail "gate declaration no writer: $(cat "$T/out")"; fi
+unset SB_GATE_LIMITS_PY
 rm -rf "$WANTS"; rm -f "$T/recipes.d/dsv41-1214d.env" "$T/units/$DU"
 
 # install wires boot-check into openbeast.service (a drop-in), once

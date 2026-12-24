@@ -595,11 +595,17 @@
 # Env: $OPENBEAST_GATE_DSML_HEAL.
 #GATE_DSML_HEAL=off
 
-# beast-gate inlines local $refs ($defs) in tool schemas (default on).
-# TensorFold cannot enforce tool_choice "required" on a schema with $ref
-# ("Cannot find field $defs", HTTP 400), and Pydantic-based agents such as
-# NVIDIA NOCA always send them. The inlined schema means the same. Eval
-# requests are never touched. Env: $OPENBEAST_GATE_SCHEMA_INLINE.
+# beast-gate's tool-schema pass: inline local $refs ($defs), drop string
+# patterns not anchored at both ends, required properties first. Leave this
+# unset: the SERVE decides. The model switch (beast-spark on the Spark pair,
+# start.sh for an engine this stack launches) writes .run/gate-serve.json
+# with schema_compat on for every engine that needs it (TensorFold without
+# Mia's patch 0123: "Cannot find field $defs", HTTP 400 on a forced call;
+# llama.cpp rejects an unanchored pattern), off for one that does all three
+# itself. No declaration = off. Set it only to force the pass on or off over
+# the serve (restart the gate after a change); `scripts/limits.sh schema
+# on|off|clear` changes the declaration live. Eval requests are never
+# touched. Env: $OPENBEAST_GATE_SCHEMA_INLINE.
 #GATE_SCHEMA_INLINE=off
 
 # Largest request body the gate accepts, in bytes (default 8388608 = 8 MiB;
