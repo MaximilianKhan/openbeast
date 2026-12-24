@@ -1268,5 +1268,52 @@
         }
       ]
     }
+  ],
+  "solve_rate": [
+    {
+      "run": "DS1214D-T2-H11-CACHE-V141",
+      "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
+      "arm": "T2",
+      "recipe": "Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe",
+      "date": "2026-12-24",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 56,
+        "fail": 0
+      },
+      "repeats": {
+        "122_gemm_blocked_c": "PPPPP",
+        "122_gemm_blocked_d": "PPFPP",
+        "122_gemm_blocked_e": "PPPPP",
+        "163_bigint_divmod_a": "FFPPP",
+        "168_linearizability_kv_a": "PFPPF",
+        "168_linearizability_kv_b": "FFPFP",
+        "168_linearizability_kv_c": "FFFFF",
+        "168_linearizability_kv_d": "FFFFF",
+        "168_linearizability_kv_e": "PFFPP",
+        "168_linearizability_kv_f": "PFFPP",
+        "173_taskgroup_cancel": "FFPFF",
+        "183_heston_little_trap": "PFFFF",
+        "190_autograd_mlp": "PPPPP",
+        "192_pike_regex": "FFFPF",
+        "195_riscv_insn_budget": "PPPPP"
+      },
+      "headline": {
+        "e": 64.2,
+        "lo": 62.4,
+        "hi": 66.0,
+        "pass_all": 60,
+        "pass_any": 69
+      },
+      "report": "docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md",
+      "note": "The Spark pair default's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 15 units of U(ds1214d) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on the T2 setup of the ranked row, served on recipe v1.5.2 (the ranked row ran on v1.4.1); the other 56 units at their fixed outcome (56 pass). Every repeat complete, no row infra, invalid, overflowed or contaminated, nothing excluded. Shown beside the ranked row; it changes no rank and no tier."
+    }
   ]
 }

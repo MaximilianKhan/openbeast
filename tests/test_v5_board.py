@@ -338,7 +338,7 @@ def test_render_is_idempotent(tmp_path):
 
 
 RESULTS_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in v5_board.BLOCKS)
-README_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in ("v5-board", "v5-highest"))
+README_SKELETON = "x\n" + "".join(f"<!-- {n}:start -->\n<!-- {n}:end -->\n" for n in ("v5-board", "v5-solve-rate", "v5-highest"))
 
 
 def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
@@ -391,6 +391,8 @@ def test_update_docs_detects_and_fixes_drift(tmp_path):
     assert "docs/RESULTS.md: no v5-tokens block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
     (root / "docs" / "RESULTS.md").write_text(RESULTS_SKELETON)
     assert "README.md: no v5-highest block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
+    # the expected solve rate sits beside the board in README.md too (2026-12-24)
+    assert "README.md: no v5-solve-rate block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
     (root / "README.md").write_text(README_SKELETON)
     assert sorted(v5_board.update_docs(b, write=True, root=str(root))) == sorted(v5_board.DOCS)
     assert v5_board.update_docs(b, write=False, root=str(root)) == []
@@ -2060,3 +2062,115 @@ def test_committed_board_tiers():
                          capture_output=True, text=True, check=True).stdout
     j = json.loads(out)
     assert [(r["id"], r["tier"]) for r in j["best"] if not r["reference"]] == got and j["tiers"]["rows"][3]["p_prev"] > 0.9
+
+
+# --- expected solve rate beside the board (2026-12-24) ------------------------------------
+
+def _sr_entry(**kw):
+    """Model M's solve rate on the three-unit suite: 1_a_py fixed pass, two units repeated k = 5,
+    one repeat of 2_b without a valid outcome."""
+    e = {"run": "M-weak", "arm": "T2", "recipe": "recipe v1", "date": "2026-12-24", "k": 5,
+         "seeds": [1001, 1002, 1003, 1004, 1005], "fixed": {"pass": 1, "fail": 0},
+         "repeats": {"1_a_go": "PFPFP", "2_b": "PP-PF"}, "report": "docs/RESULTS.md"}
+    st = v5_board.solve_rate_stats(e)
+    e["headline"] = {"e": v5_board._r1(st["e"]), "lo": v5_board._r1(st["lo"]), "hi": v5_board._r1(st["hi"]),
+                     "pass_all": st["pass_all"], "pass_any": st["pass_any"]}
+    e.update(kw)
+    return e
+
+
+def test_solve_rate_stats_follow_the_plan():
+    """Plan section 3: E = fixed passes + per-unit rates; a missing outcome is imputed with s/n in S_r;
+    sd = max(sample SD of S_r, Jeffreys floor); range E ± t(0.95,4)·sd/√5 clipped to the fixed bounds;
+    pass^k needs s = n, pass@k s ≥ 1; a unit with n < k is a † unit."""
+    st = v5_board.solve_rate_stats(_sr_entry())
+    assert st["e"] == pytest.approx(1 + 3 / 5 + 3 / 4)
+    assert st["single_runs"] == pytest.approx([3, 2, 2.75, 2, 2])            # fixed pass + S_r
+    assert st["sd_sample"] == pytest.approx((0.95 / 4) ** 0.5)
+    floor = ((3.5 / 6) * (2.5 / 6) + (3.5 / 5) * (1.5 / 5)) ** 0.5
+    assert st["sd_floor"] == pytest.approx(floor) and st["sd"] == pytest.approx(floor)   # the floor binds here
+    half = 2.132 * floor / 5 ** 0.5
+    assert st["lo"] == pytest.approx(st["e"] - half) and st["hi"] == pytest.approx(st["e"] + half)
+    # clipped to [fixed passes, fixed passes + |U|]
+    hi = v5_board.solve_rate_stats(_sr_entry(fixed={"pass": 2, "fail": 0}, repeats={"2_b": "PPPPF"}))
+    assert hi["e"] == pytest.approx(2.8) and hi["hi"] == 3 and hi["lo"] < 2.8
+    assert (st["pass_all"], st["pass_any"], st["short"], st["units"]) == (1, 3, ["2_b"], 3)
+    assert st["pass_all"] <= st["e"] <= st["pass_any"]
+
+
+def test_committed_solve_rate_reproduces_the_report():
+    """The Spark default's campaign (docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md): E 64.2 of 71, 90% range
+    62.4 to 66.0, pass^5 60, pass@5 69, single runs 65/61/64/66/65, sd 1.92, on recipe v1.5.2."""
+    bd = v5_board.load_board()
+    assert v5_board.solve_rate_problems(bd, v5_board.load_manifest()) == []
+    (e,) = bd["solve_rate"]
+    assert e["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "spark-pair")
+    assert e["seeds"] == [1001, 1002, 1003, 1004, 1005] and "v1.5.2" in e["recipe"]
+    st = v5_board.solve_rate_stats(e)
+    assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"])) == (64.2, 62.4, 66.0)
+    assert (st["pass_all"], st["pass_any"], st["single_runs"]) == (60, 69, [65, 61, 64, 66, 65])
+    assert round(st["sd"], 2) == 1.92 and st["short"] == []
+    b = v5_board.build()
+    rows = {x["ranked"]: x["solve_rate"] for x in b["solve_rate"]}
+    assert rows["DS1214D-T2-H11-CACHE-V141"]["e"] == 64.2
+    # only the Spark default is measured: the 5090 default and every other ranked model are pending
+    q4 = next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
+    assert rows[q4] is None and sum(v is not None for v in rows.values()) == 1
+    md = v5_board.render_solve_rate(b)
+    assert "**64.2 of 71** (90.4%; 62.4–66.0)" in md and "65, 61, 64, 66, 65" in md
+    assert md.count("not measured yet |") == len(rows) - 1
+
+
+def test_solve_rate_never_reranks(tmp_path):
+    """Max: rank by best run, tiers unchanged. Adding a solve rate changes no rank, no ranked row, no tier."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    before = v5_board.build(copy_board(bd), base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    bd["solve_rate"] = [_sr_entry()]
+    after = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert [(r["id"], r.get("tier")) for r in after["best"]] == [(r["id"], r.get("tier")) for r in before["best"]]
+    assert v5_board.render_board(after) == v5_board.render_board(before)
+    rows = after["solve_rate"]
+    # the reference ceiling has no row; Model M's ranked row (M-strong) carries the entry keyed to M-weak
+    assert [x["ranked"] for x in rows] == [r["id"] for r in after["best"] if not r["reference"]]
+    by = {x["model"]: x["solve_rate"] for x in rows}
+    assert by["Model M"]["run"] == "M-weak" and by["Model N"] is None
+    md = v5_board.render_solve_rate(after)
+    lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
+    assert len({ln.count("|") for ln in lines}) == 1
+    assert "| Model N | N | 2/3 |" in md and "not measured yet" in md
+    assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in md
+    assert "pass^5" in lines[0] and "5 seeds" in lines[0]
+
+
+def copy_board(bd):
+    return json.loads(json.dumps(bd))
+
+
+def test_solve_rate_problems_refuse_bad_entries(tmp_path):
+    bd = board(tmp_path)
+    bd["runs"].append({"id": "M-s1", "model": "Model M", "weights_id": "m-29", "config": "seed 1",
+                       "replicate_of": "M-weak", "files": bd["runs"][0]["files"]})
+    bd["solve_rate"] = [_sr_entry()]
+    assert v5_board.solve_rate_problems(bd, MANIFEST) == []
+    good = _sr_entry()
+    for change, why in (({"run": "nope"}, "not a board run"),
+                        ({"run": "REF"}, "the run is reference"),
+                        ({"run": "M-s1"}, "the run is replicate_of"),
+                        ({"k": 11}, "is outside"),
+                        ({"seeds": [1, 2, 3, 4]}, "needs 5 distinct seeds"),
+                        ({"date": "24 Dec"}, "is not YYYY-MM-DD"),
+                        ({"report": "docs/NOPE.md"}, "does not name a file"),
+                        ({"repeats": {"1_a_go": "PFPF", "2_b": "PP-PF"}}, "is not 5 letters"),
+                        ({"repeats": {"1_a_go": "PFPFP", "2_b": "-----"}}, "no valid repeat"),
+                        ({"repeats": {"1_a_go": "PFPFP", "9_z": "PPPPP"}}, "units not in the suite"),
+                        ({"fixed": {"pass": 2, "fail": 0}}, "do not make the suite's 3"),
+                        ({"headline": {**good["headline"], "e": 2.9}}, "headline does not match"),
+                        ({"headline": {**good["headline"], "pass_all": 2}}, "headline does not match"),
+                        ({"headline": None}, "missing headline")):
+        bd["solve_rate"] = [{**good, **change}]
+        assert any(why in p for p in v5_board.solve_rate_problems(bd, MANIFEST)), (change, why)
+    bd["solve_rate"] = [good, {**good, "run": "M-strong"}]
+    assert any("two solve-rate entries" in p for p in v5_board.solve_rate_problems(bd, MANIFEST))
+    with pytest.raises(ValueError):
+        v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)

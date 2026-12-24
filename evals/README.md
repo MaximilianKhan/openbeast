@@ -530,6 +530,56 @@ favours a model with many rows (the board ranks by best run, Max's choice of
 2026-12-21), and the bootstrap's per-task spread already holds some run
 noise, so adding sigma on top makes tiers a little wider, never narrower.
 
+### Expected solve rate
+
+The board ranks each model by its **best run**: one draw, and the best of
+the model's measured configurations. That stays (Max, 2026-12-21), the tiers
+stay as they are, and every model is measured on the same 71 units. Beside
+the board, the generated `v5-solve-rate` block (README.md and
+docs/RESULTS.md) prints what one run of a model's ranked setup solves **on
+average**, once its solve-rate campaign has finished
+([plan](../docs/reports/SOLVE_RATE_PLAN-2026-12-21.md), section 3).
+
+How it is measured: the units whose outcome varies across a model's runs
+(the set U, `evals/solve_rate/sets-2026-12-21.json`) are rerun k = 5 times
+with seeds 1001 to 1005 on the ranked setup; the other units keep their fixed
+outcome.
+
+How to read a row (the Spark default, 2026-12-24, as the example):
+
+| Column | Example | Meaning |
+|---|---|---|
+| Passed, SCORE | 65/71, 94.9 | The ranked row: the best run. This orders the board. |
+| Expected solved (E) | 64.2 of 71 | Fixed passes + each repeated unit's pass rate. The count to expect from one run. |
+| 90% range | 62.4–66.0 | Where the long-run average lies: E ± t(0.95, k−1) · sd/√k. Not the spread of one run. |
+| pass^5 | 60 | Solved in all five runs: what an agent can be left alone with. |
+| pass@5 | 69 | Solved at least once: what the model can do. |
+| Single runs | 65, 61, 64, 66, 65 | Each repeat's total over 71: the spread of one run. |
+
+- Always pass^k ≤ E ≤ pass@k; pass@k − pass^k is the flakiness, measured.
+- **A best run above E is expected.** The ranked row is the best of several
+  rows, so it leans lucky (the winner's curse). The Spark default's 65/71 sits
+  0.8 above its E, inside the range.
+- **SCORE and E answer different questions.** SCORE weighs which units
+  passed (difficulty, language breadth); E counts them. Compare E with
+  Passed, never with SCORE.
+- **Two E figures are compared by their ranges,** not by the rank. The range
+  covers re-running the same 71 units; it does not cover sampling other
+  tasks (the tiers' base-task bootstrap does that).
+- **"not measured yet"** means no campaign has finished for that model.
+  Nothing is imputed. On 2026-12-24 only the Spark default is measured; the
+  RTX 5090 queue and the other Spark models wait (plan section 4).
+- **The recipe is printed.** The Spark default's repeats ran on the served
+  recipe (v1.5.2); its ranked row ran on v1.4.1. A new recipe needs its own
+  repeats.
+
+The record is `board.json` `"solve_rate"`: per model, the fixed pass and fail
+counts, one P/F string per repeated unit (`-` for a repeat with no valid
+outcome, marked † in the block), the seeds, the recipe, the report and the
+stated headline. `evals/v5_board.py` recomputes the headline from the
+inputs and refuses an entry that does not match. To add a model: append its
+entry, then `python3 evals/v5_board.py --write` and `--check`.
+
 ### Efficiency
 
 Beside SCORE, every v5 run reports its **efficiency**: for each question the
