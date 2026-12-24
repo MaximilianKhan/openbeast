@@ -4,7 +4,7 @@
 # but only after agents/ imports cleanly against them.
 openai==3.57.0
 mcp==2.3.0
-fastapi==0.165.0
+fastapi==0.168.1
 uvicorn==0.54.0
 PyJWT==2.15.1
 # httpx: direct runtime dep of router.py + edge.py — was riding TRANSITIVELY
