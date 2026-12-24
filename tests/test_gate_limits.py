@@ -147,3 +147,25 @@ def test_limits_sh_says_when_the_gate_is_off(rig):
     (rig.dir / "openbeast.conf").write_text("EDGE_GATE=false\n")
     rc, out = rig()
     assert rc == 0 and "beast-gate is off" in out, out
+
+
+# ---- the serve declaration (.run/gate-serve.json): what the serving engine needs from the gate
+
+def test_serve_declaration_clean_and_cli(tmp_path):
+    p = str(tmp_path / ".run" / gl.SERVE_FILENAME)
+    assert gl.serve_path_for(str(tmp_path / ".run")) == p
+    assert gl.clean_serve({"schema_compat": "yes", "serve": 3, "x": 1}) == {}       # a bool only
+    assert gl.clean_serve({"schema_compat": False, "serve": " s ", "why": "w" * 300}) == \
+        {"schema_compat": False, "serve": "s", "why": "w" * 200}
+    assert gl.main(["serve-set", p, "on", "dsv41-1214d", "beast-spark"]) == 0
+    live = gl.Live(p, gl.clean_serve)
+    assert live.schema_compat() is True and live.get()["serve"] == "dsv41-1214d"
+    assert gl.main(["serve-set", p, "off"]) == 0
+    assert live.schema_compat() is False and "serve" not in live.get()
+    assert gl.main(["serve-set", p, "maybe"]) == 2 and live.schema_compat() is False
+    assert gl.main(["serve-set", p, "clear"]) == 0
+    assert not os.path.exists(p) and live.schema_compat() is None
+    # the limits file and the serve file never read each other's keys
+    lim = gl.Live(gl.path_for(str(tmp_path / ".run")))
+    gl.write(gl.path_for(str(tmp_path / ".run")), {"max_tokens_default": 8192})
+    assert gl.read(gl.path_for(str(tmp_path / ".run")), gl.clean_serve) == {} and lim.schema_compat() is None

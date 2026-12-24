@@ -75,6 +75,12 @@ Env (resolved from openbeast.conf by scripts/lib/conf.sh):
                                agents/dsml_heal.py). Skipped for requests
                                that send x-openbeast-gate-defaults: off
                                (every eval request)
+  OPENBEAST_GATE_SCHEMA_INLINE "on" / "off": force the tool-schema pass
+                               (agents/schema_inline.py) on or off. Unset
+                               (the default) = the serve decides: on when
+                               .run/gate-serve.json says schema_compat true
+                               (the model switch writes it), else OFF.
+                               Never for eval requests
   OPENBEAST_EDGE_ALLOW_ANON    "true" = while there is NO registry file, serve
                                every caller as the "anon" device (default
                                false = fail closed). Ignored for good once
@@ -277,14 +283,31 @@ def dsml_heal_default(env=os.environ) -> bool:
 DSML_HEAL = dsml_heal_default()
 
 
-def schema_inline_default(env=os.environ) -> bool:
-    """GATE_SCHEMA_INLINE: whether the gate inlines local `$ref`s in tool
-    schemas (agents/schema_inline.py). On unless off / 0 / false / no.
-    TensorFold cannot enforce a forced tool call (tool_choice "required")
-    on a schema with `$ref`, and Pydantic-based agents (NOCA) always send
-    them. Skipped for requests that opt out of gate defaults (evals)."""
+def schema_inline_default(env=os.environ) -> bool | None:
+    """GATE_SCHEMA_INLINE: the operator's explicit choice for the gate's
+    tool-schema compatibility pass (agents/schema_inline.py: inline local
+    `$ref`s, drop string patterns not anchored at both ends, required
+    properties first). True for on / 1 / true / yes, False for off / 0 /
+    false / no, None when unset or anything else: then the serve decides.
+
+    The pass is OFF by default (Max, 2026-12-23) and ON for the serves that
+    declare they need it, in .run/gate-serve.json (agents/gate_limits.py,
+    written by beast-spark's switches and start.sh; live, no restart). An
+    engine whose forced-tool grammar does all three itself (Mia's 1214 recipe
+    v1.6.1, patch 0123) declares it off. Why each engine needs it:
+    TensorFold before 0123 cannot enforce tool_choice "required" on a schema
+    with `$ref` and reads an unanchored pattern as a whole-value match;
+    llama.cpp's grammar rejects a pattern without ^...$. Skipped for
+    requests that opt out of gate defaults (evals)."""
     v = env.get("OPENBEAST_GATE_SCHEMA_INLINE", "").split("#", 1)[0].strip().lower()
-    return v not in ("off", "0", "false", "no")
+    if v in ("on", "1", "true", "yes"):
+        return True
+    if v in ("off", "0", "false", "no"):
+        return False
+    if v:
+        print(f"[beast-gate] GATE_SCHEMA_INLINE={v[:32]!r} is not on or off: "
+              "the serve's declaration decides", file=sys.stderr, flush=True)
+    return None
 
 
 SCHEMA_INLINE = schema_inline_default()
@@ -293,6 +316,21 @@ SCHEMA_INLINE = schema_inline_default()
 # no restart; the file is stat-ed per request and re-read when it changed. A
 # missing or malformed file overrides nothing.
 LIVE_LIMITS = gate_limits.Live(gate_limits.path_for(RUN_DIR))
+# What the serving engine needs from the gate (.run/gate-serve.json): written
+# by the model switch, re-read the same way.
+LIVE_SERVE = gate_limits.Live(gate_limits.serve_path_for(RUN_DIR), gate_limits.clean_serve)
+
+
+def live_schema_inline() -> tuple[bool, str]:
+    """(whether the schema pass runs, where that came from): the explicit
+    env (OPENBEAST_GATE_SCHEMA_INLINE / openbeast.conf GATE_SCHEMA_INLINE),
+    else the serve's declaration, else off."""
+    if SCHEMA_INLINE is not None:
+        return SCHEMA_INLINE, "env"
+    v = LIVE_SERVE.schema_compat()
+    if v is not None:
+        return v, "serve"
+    return False, "default"
 
 
 def live_max_tokens_default() -> int:
@@ -1513,7 +1551,7 @@ async def gate(request: Request):
         opted_out = (request.headers.get(GATE_DEFAULTS_HEADER, "")
                      .strip().lower() == "off")
         thinking = None if opted_out else live_thinking_default()
-        info: dict = {"schema_inline": SCHEMA_INLINE and not opted_out}
+        info: dict = {"schema_inline": not opted_out and live_schema_inline()[0]}
         max_tokens = 0 if opted_out else device_max_tokens(
             device, live_max_tokens_default())
         if raw and path in JSON_PATHS:
@@ -1939,6 +1977,10 @@ async def health(request: Request):
         "started_with": {"thinking_default": THINKING_DEFAULT,
                          "max_tokens_default": MAX_TOKENS_DEFAULT},
         "live_override": LIVE_LIMITS.get(),
+        # the tool-schema pass: on/off, and whether the env, the serve's
+        # declaration (.run/gate-serve.json) or the default (off) decided
+        "schema_inline": dict(zip(("on", "source"), live_schema_inline())),
+        "serve": LIVE_SERVE.get(),
     })
 
 
