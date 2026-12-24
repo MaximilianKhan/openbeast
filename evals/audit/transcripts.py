@@ -99,6 +99,30 @@ def results_window(results_path: str, until: float | None = None) -> tuple[float
     return _ts(head.get("timestamp")), end if end is not None else os.path.getmtime(results_path)
 
 
+def zone_mismatch(results_path: str) -> str | None:
+    """Why the zone naive timestamps are read in is not the zone that wrote
+    `results_path`, or None. run_eval writes `saved` with the writer's UTC
+    offset and `timestamp` (and the transcripts' starts) without one; read in
+    the wrong zone, the window's start moves while its end does not, and
+    another run's transcripts of the same units in the same tree can be
+    matched with no unattributed row to warn (solve-rate SR_DS1214D_r1
+    scanned with --tz UTC on 2026-12-24 matched SR_DS1214D_r3's transcripts)."""
+    try:
+        with open(results_path) as f:
+            saved = json.load(f).get("saved")
+        d = datetime.fromisoformat(str(saved).replace("Z", "+00:00")) if saved else None
+    except (OSError, ValueError):
+        return None
+    if d is None or d.tzinfo is None:
+        return None
+    wall = d.replace(tzinfo=None)
+    read = wall.replace(tzinfo=DEFAULT_TZ) if DEFAULT_TZ is not None else wall.astimezone()
+    if read.utcoffset() == d.utcoffset():
+        return None
+    return (f"saved at UTC offset {d.strftime('%z')}, but naive times are read at "
+            f"{read.strftime('%z')}: pass --tz with the writing host's zone")
+
+
 def match_transcripts(unit_texts: dict, index: list[dict]) -> dict:
     """{unit: transcript path} — the latest transcript per unit whose task
     text equals the unit's (or extends it: a harness may append to it)."""

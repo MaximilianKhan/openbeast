@@ -8,11 +8,18 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
 - [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
   ~132 h), queued, NOT started. Launch only after `q4-omp-flaky-run.out` shows
   "stopping the default stack the baseline restored" (deadlock guard).
-- [ ] **Spark default**: `~/openbeast-runs/spark-sr-1214d.sh` (1214-DERISKED,
-  15 units x 5, ~19 h, no switch): started 2026-12-23 01:09 PST, after T2_loose
-  ended (repeat 1: 9/15 scorable; repeat 2 running since 06:46). The v1.6.1
-  recipe upgrade is armed to follow it (see "Mia's 1214 recipe v1.6.1" below).
-- [ ] **Spark switches** (1017, 1214, Hy4, GLM; ~90 h): NEEDS MAX'S GO.
+- [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
+  2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
+  **E 64.2 of 71 (90% range 62.4 to 66.0), pass^5 60, pass@5 69**; repeats
+  9, 5, 8, 10, 9 of 15; 0 infra, 0 overflow, 0 contaminated, nothing
+  excluded. Report:
+  [`docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md`](reports/SOLVE_RATE_DS1214D-2026-12-24.md).
+  The v1.6.1 recipe window started after it (06:06 PST, see "Mia's 1214
+  recipe v1.6.1" below).
+- [ ] **Spark switches** (1017, 1214, Hy4, GLM): NEEDS MAX'S GO. Re-plan the
+  two DeepSeek packs at ~6 h per repeat (~30 h each, not 24.2 / 21.9 h): the
+  six 168_linearizability_kv variants in their sets share one fixture and
+  run serially, which the plan's packing model missed (report, "Timing").
 - [ ] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3),
   once the repeats are in.
 

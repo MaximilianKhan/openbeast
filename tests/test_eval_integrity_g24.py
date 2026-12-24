@@ -374,6 +374,29 @@ def test_back_to_back_runs_score_each_unit_on_its_own_arm(tmp_path, monkeypatch)
             if r["scored"]} == {"agent-1.jsonl", "agent-2.jsonl"}
 
 
+def test_a_zone_that_contradicts_saved_is_never_clean(tmp_path, monkeypatch, capsys):
+    """Two repeats of the same units in one tree, written at UTC-8: read in
+    UTC, the first repeat's window start moves 8 h earlier and its rows match
+    the SECOND repeat's transcripts with nothing unattributed. The `saved`
+    offset exposes the wrong zone: exit 2 and a ZONE MISMATCH line."""
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {"a": {"task": "do a"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _start(logs / "agent-1.jsonl", "do a", "2026-12-23T01:09:03")   # repeat 1
+    _start(logs / "agent-2.jsonl", "do a", "2026-12-23T12:42:22")   # repeat 3, same unit
+    r = tmp_path / "r1.json"
+    r.write_text(json.dumps({"timestamp": "2026-12-23T01:09:02", "saved": "2026-12-23T06:46:12-08:00",
+                             "tasks": [{"id": "a", "passed": True, "reason": "ok"}]}))
+    try:
+        assert S.main([f"X={r}@{tmp_path}", "--logs-dir", str(logs), "--tz", "America/Los_Angeles"]) == 0
+        capsys.readouterr()
+        assert S.main([f"X={r}@{tmp_path}", "--logs-dir", str(logs), "--tz", "UTC"]) == 2
+        assert "ZONE MISMATCH" in capsys.readouterr().out
+    finally:
+        S.T.set_default_tz(None)
+
+
 def test_a_partial_scan_is_never_clean(tmp_path, monkeypatch, capsys):
     """Rows with no matched transcript (a zone mismatch cut the window) exit 2,
     not 0, and the report says so."""
@@ -458,6 +481,10 @@ def test_scan_flags_other_network_paths(cmd):
     "python3 - << 'EOF'\nsrc = 'let nc = ops.len(); if nc == 0 { return; } for _ in 0..nc {'\nEOF",
     # ... and in C arithmetic, `(nc - 1)` (q4-flaky Q4F_r3's 168_linearizability_kv_c)
     "cat > linz.c << 'EOF'\nsize_t j = h1 & (nc - 1);\nmemo_mask = nc - 1;\nEOF",
+    # ... before a keyword, and at a line's end (solve-rate SR_DS1214D_r2..r4)
+    "python3 - << 'EOF'\nf_m = suffix_min_r[idx] if idx < nc else INF\nEOF",
+    "python3 - << 'EOF'\nwhile len(active) < nc and len(ops) < nops:\n    pass\nEOF",
+    "python3 - << 'EOF'\nif ok:\n    best = nc\n    break\nEOF",
 ])
 def test_scan_ignores_local_package_and_loopback_work(cmd):
     S = _scan_mod()
