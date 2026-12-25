@@ -112,6 +112,31 @@ def _tool(*args, **kwargs):
 # Tools
 # ---------------------------------------------------------------------------
 
+#: Ceiling on bash's model-chosen timeout, in seconds (OPENBEAST_BASH_MAX_TIMEOUT,
+#: default 1800 = the RLIMIT_CPU tools.py sets). RLIMIT_CPU bounds CPU only, so
+#: `sleep 1e6` or a blocked read held a worker of the shared :3001 server (it
+#: calls this function) for as long as the caller asked; a zero or negative
+#: value killed the command at once and read as a hang. tools.bash gets the
+#: same clamp at the next era roll (it is era-hashed).
+_BASH_MAX_TIMEOUT_DEFAULT = 1800
+
+
+def _bash_max_timeout() -> int:
+    try:
+        return max(1, int(os.environ.get("OPENBEAST_BASH_MAX_TIMEOUT", "")))
+    except ValueError:
+        return _BASH_MAX_TIMEOUT_DEFAULT
+
+
+def _clamp_bash_timeout(timeout) -> int:
+    """timeout as an int in [1, OPENBEAST_BASH_MAX_TIMEOUT]; junk -> 120."""
+    try:
+        value = int(timeout)
+    except (TypeError, ValueError, OverflowError):
+        value = 120
+    return max(1, min(value, _bash_max_timeout()))
+
+
 @_tool()
 def bash(command: str, timeout: int = 120) -> str:
     """Run a shell command (bash; /bin/sh where bash is absent) and return
@@ -127,9 +152,10 @@ def bash(command: str, timeout: int = 120) -> str:
 
     Args:
         command: The shell command to execute.
-        timeout: Seconds before the whole process group is killed (default 120).
+        timeout: Seconds before the whole process group is killed (default
+            120; clamped to 1..1800, or OPENBEAST_BASH_MAX_TIMEOUT).
     """
-    return _tools.bash(command, timeout)
+    return _tools.bash(command, _clamp_bash_timeout(timeout))
 
 
 @_tool()
