@@ -8,6 +8,7 @@
     pinned read-only fixed tool set, no dashboard, project data outside the
     project; the template's list items under replaced keys are dropped
   - doctor reports the language servers it finds and is "ready" with Serena
+  - gopls is pinned to a release the eval hosts' go can build
 
 Run: python3 -m pytest tests/test_lsp_bridge.py -q
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -126,3 +128,13 @@ def test_doctor_is_ready_with_serena_and_names_servers(tmp_path):
     assert rc == 0 and out.rstrip().endswith("ready"), out
     assert "go: gopls" in out and "rust: rust-analyzer" in out and "cpp: clangd" in out
     assert "zig: no zig" in out
+
+
+def test_gopls_is_pinned_to_a_release_the_eval_go_builds():
+    pins = json.load(open(os.path.join(REPO, "scripts/lsp-bridge/pins.json")))
+    go = pins["servers"]["go"]
+    assert "@latest" not in go["linux"] and go["linux"].endswith("gopls@" + go["version"]), go
+    lock = open(os.path.join(REPO, "evals/toolchains.lock")).read()
+    have = {tuple(int(x) for x in v.split(".")) for v in re.findall(r"^go\s+\S+\s+(\d+\.\d+\.\d+)", lock, re.M)}
+    need = tuple(int(x) for x in go["min_go"].split("."))
+    assert have and all(need <= h for h in have), (need, have)

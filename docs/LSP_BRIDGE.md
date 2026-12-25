@@ -40,7 +40,7 @@ session.
 | Language | Server | Where it comes from |
 |---|---|---|
 | Python | pyright | Serena fetches it from npm into its home. `install --run` pre-fetches it, so later use is offline |
-| Go | gopls | `brew install gopls`; on Linux `go install golang.org/x/tools/gopls@latest` |
+| Go | gopls | `brew install gopls`; on Linux `GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.17.1`, the pin in `scripts/lsp-bridge/pins.json` (the newest gopls whose `go.mod` asks for at most the eval hosts' go 1.23.3; v0.18.0 and later need 1.23.4) |
 | C, C++ | clangd | Xcode's `/usr/bin/clangd` or `brew install llvm`; on Linux `apt install clangd` |
 | Rust | rust-analyzer | `brew install rust-analyzer`; on Linux `rustup component add rust-analyzer` |
 | Zig | zls | a zls whose major.minor equals `zig version`. Off on a machine with no zig (the Mac today) |
