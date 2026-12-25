@@ -2201,7 +2201,7 @@ matter:
 | Key | Meaning |
 |---|---|
 | `TENSORFOLD_ENGINE` | `native` (default) or `container` (the frozen 0.x engine, which pip-installs from GitHub/PyPI at every start: needs the internet every time). A real container run also needs its dependencies pinned: `TENSORFOLD_IMAGE_PREBUILT=true` (an image that already holds them, pinned by `TENSORFOLD_IMAGE_ID`; nothing installed at start, so it is also the offline route), `TENSORFOLD_PIP_LOCK=FILE` (hash-locked requirements), or the acknowledged `TENSORFOLD_ALLOW_UNPINNED_DEPS=true` |
-| `TENSORFOLD_VERSION`, `TENSORFOLD_BIN` | the installed version (both Sparks run `1.2.10`, read 2026-11-22; `1.3.4` is `install-native.sh`'s default since 2026-11-23), `~/.local/bin/tensorfold` |
+| `TENSORFOLD_VERSION`, `TENSORFOLD_BIN` | the installed version: rank 0's `tensorfold --version`, the same on every Spark (both Sparks run `1.2.10`, read 2026-11-22; `1.3.4` is `install-native.sh`'s default since 2026-11-23). Empty in `spark.env.example` on purpose: a copied value would refuse the build a new Spark joins; `engine.sh install tensorfold` writes it. `~/.local/bin/tensorfold` |
 | `TENSORFOLD_API_KEY_FILE` | 0600 key file; the native engine is keyed |
 | `SPARK_IFACE`, `SPARK_IB_HCA` | this node's fabric netdev(s) and RoCE device(s); several rails comma-separated |
 | `SPARK_HEAD_IP` | rank 0's fabric address. **The same on every node** (`check` enforces it) |
