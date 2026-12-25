@@ -646,14 +646,23 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   tabulated from the relay logs and grader lines; the auditor and skeptic
   pass with rebuilds (tool: 122_gemm_blocked_e, 123_nbody_d; text:
   158_karatsuba_bytes_a, 122_gemm_blocked_d) is not done.
-- [ ] **The netlock watcher's event format.** `scripts/eval-netlock.sh
-  watch` asks `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
-  29 has no `.Status` on an events message, so the stream ends at once and
-  the loop restarts every 2 s (33,445 journal lines from 2026-12-18 16:07 to
-  2026-12-19 11:30). Each restart re-syncs, so the lock held, by polling
-  instead of events. Fix: `{{.Action}} {{.ID}}` (or `{{json .}}`), a test
-  that the format parses, then reinstall the unit on the rig between arms
-  (the installed copy runs from `NETLOCK_SBIN`, not the checkout).
+- [x] **The netlock watcher's event format.** `scripts/eval-netlock.sh
+  watch` asked `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
+  29 has no `.Status` (nor the legacy `.ID`) on an events message, so the
+  stream ended at once and the loop restarted every 2 s (33,445 journal
+  lines from 2026-12-18 16:07 to 2026-12-19 11:30). Each restart re-synced,
+  so the lock held, by polling instead of events. **Fixed in code
+  2026-12-25** (review U034-8, U022-15): `{{.Action}} {{.Actor.ID}}`, with a
+  test that renders it against a Docker 29 event. The same change quotes the
+  unit's `Environment=` lines (U066-1, C03-2: unquoted, systemd kept only the
+  first label, so the installed unit never locked the probe, and only the
+  first `NETLOCK_ALLOW` pair) and reads the `--after-pid` start time past a
+  comm with spaces (U066-12). **Device, owed:** reinstall on the rig between
+  arms, never mid-arm (`sudo NETLOCK_MODEL_PORTS=<the gate's port>
+  ./scripts/eval-netlock.sh install --after-pid <launcher pid>`; the
+  installed copy runs from `NETLOCK_SBIN`, not the checkout), then
+  `systemctl show openbeast-evalnet -p Environment` shows both labels,
+  `probe` reads PROBE LOCKED, and the journal no longer restarts every 2 s.
 - [ ] **Best-of-k selector: no checks in 12 units.** `dest_paths()` in
   `evals/xharness/bestofk.py` takes every path the task text names; where
   that includes a directory (`/tmp/eval_divmod`, `/tmp/eval_shopd500`,

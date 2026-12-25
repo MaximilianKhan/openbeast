@@ -234,7 +234,11 @@ image changes, so the era and the image tag stay the same.
   never runs before the lock.
 - **Another endpoint.** An eval run from the container against a Spark
   over the tailnet needs `NETLOCK_ALLOW="<ipv4>:<port>"` in the unit
-  (`install` writes the current value). Addresses are read at run time and
+  (`install` writes the current value; several endpoints are one
+  space-separated list, e.g. one pair per Spark). `install` writes every
+  `Environment=` line quoted, so a list survives systemd whole, and refuses
+  a value with `"`, `\`, `%` or a newline (systemd would rewrite it).
+  `systemctl show openbeast-evalnet -p Environment` shows what the unit got. Addresses are read at run time and
   never written into the repo. `NETLOCK_MODEL_PORTS` is still required
   there; it exempts only loopback ports, so the local gate's port is the
   usual value.

@@ -13,7 +13,10 @@ itself was exercised with real nft in an isolated network namespace on the rig
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -235,8 +238,9 @@ def test_install_never_starts_the_watcher_directly(rig):
     assert f"ExecStart={env['NETLOCK_SBIN']} watch" in unit
     assert "Restart=always" in unit and "WantedBy=multi-user.target" in unit
     # the installed copy has no checkout: the unit carries the model ports and the deny list
-    assert "Environment=NETLOCK_MODEL_PORTS=8091" in unit
-    assert "Environment=NETLOCK_LOOPBACK_DENY=3000 3001 8888" in unit
+    env_ = unit_environment(unit)
+    assert env_["NETLOCK_MODEL_PORTS"] == "8091"
+    assert env_["NETLOCK_LOOPBACK_DENY"] == "3000 3001 8888"
     assert Path(env["NETLOCK_SBIN"]).is_file()
     sc = read(tmp / "systemctl.log")
     assert "enable openbeast-evalnet.service" in sc
@@ -244,6 +248,103 @@ def test_install_never_starts_the_watcher_directly(rig):
     run_log = read(tmp / "systemd-run.log")
     assert "--unit=openbeast-evalnet-arm" in run_log
     assert run_log.strip().endswith("wait-start 555 4242")
+
+
+def unit_environment(unit: str) -> dict[str, str]:
+    """The environment systemd builds from a unit's Environment= lines: each line is a
+    whitespace-separated list of assignments, double quotes group words (shlex is close
+    enough for the quoted values the script writes), and a word that is not NAME=VALUE
+    with a valid name is dropped, as systemd drops it with a warning."""
+    out: dict[str, str] = {}
+    for ln in unit.splitlines():
+        if not ln.startswith("Environment="):
+            continue
+        for word in shlex.split(ln[len("Environment="):]):
+            name, sep, value = word.partition("=")
+            if sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                out[name] = value
+    return out
+
+
+def test_unit_keeps_every_label_and_allow_pair(rig):
+    """U066-1 / C03-2: unquoted, systemd kept only the first label (so the probe was never
+    locked by the installed unit) and only the first NETLOCK_ALLOW pair."""
+    env, tmp = rig
+    r = run(["install"], env, NETLOCK_ALLOW="192.0.2.10:18080 192.0.2.11:18080")
+    assert r.returncode == 0, r.stderr
+    unit = read(tmp / "units" / "openbeast-evalnet.service")
+    env_lines = [ln for ln in unit.splitlines() if ln.startswith("Environment=")]
+    assert len(env_lines) == 5
+    for ln in env_lines:
+        assert re.fullmatch(r'Environment="NETLOCK_[A-Z_]+=[^"\\%]*"', ln), ln
+    got = unit_environment(unit)
+    assert got["NETLOCK_LABELS"] == "openbeast.eval-host=1 openbeast.eval-netlock-probe=1"
+    assert got["NETLOCK_ALLOW"] == "192.0.2.10:18080 192.0.2.11:18080"
+    assert got["NETLOCK_LEVEL"] == "2"
+
+
+@pytest.mark.parametrize("bad", ['a"b=1', "a\\b=1", "a%nb=1"])
+def test_unit_refuses_values_systemd_would_rewrite(rig, bad):
+    env, tmp = rig
+    r = run(["install"], env, NETLOCK_LABELS=bad)
+    assert r.returncode != 0 and "not writing the unit" in r.stderr
+    # nothing half-installed: neither the unit nor the copy
+    assert not (tmp / "units" / "openbeast-evalnet.service").exists()
+    assert not Path(env["NETLOCK_SBIN"]).exists()
+
+
+def test_install_reads_the_start_time_past_a_comm_with_spaces(rig):
+    """U066-12: field 22 counted from the end of the comm, not awk's $22."""
+    env, tmp = rig
+    (tmp / "proc" / "556").mkdir()
+    (tmp / "proc" / "556" / "stat").write_text(
+        "556 (tmp ux: (server)) S " + " ".join(["0"] * 18) + " 4343 0 0\n")
+    r = run(["install", "--after-pid", "556"], env)
+    assert r.returncode == 0, r.stderr
+    assert read(tmp / "systemd-run.log").strip().endswith("wait-start 556 4343")
+
+
+# ---- the watcher's docker events format (U034-8, U022-15) ------------------------------------
+
+# A container start event as Docker 29 (API 1.52) sends it: no legacy status / id / from.
+DOCKER29_EVENT = json.loads("""{
+  "Type": "container", "Action": "start",
+  "Actor": {"ID": "%s", "Attributes": {"image": "openbeast-eval-host:t", "openbeast.eval-host": "1"}},
+  "scope": "local", "time": 1766600000, "timeNano": 1766600000000000000
+}""" % ID_A)
+
+
+def render_go_fields(template: str, msg: dict) -> str:
+    """Render a template made only of {{.Field.Sub}} actions the way text/template does
+    against the message: an unknown field is an error (docker then ends the stream)."""
+    def field(m):
+        v = msg
+        for part in m.group(1).split("."):
+            if not isinstance(v, dict) or part not in v:
+                raise KeyError(f"can't evaluate field {part}")
+            v = v[part]
+        return str(v)
+    rest = re.sub(r"\{\{\s*\.([A-Za-z][A-Za-z0-9_.]*)\s*\}\}", field, template)
+    assert "{{" not in rest, f"template has an action this renderer does not model: {template}"
+    return rest
+
+
+def events_format() -> str:
+    m = re.search(r"^EVENTS_FORMAT='([^']*)'$", SCRIPT.read_text(), re.M)
+    assert m, "EVENTS_FORMAT not found"
+    return m.group(1)
+
+
+def test_watcher_events_format_renders_against_a_docker29_event():
+    fmt = events_format()
+    assert render_go_fields(fmt, DOCKER29_EVENT) == f"start {ID_A}"
+    # the old format is what broke: Docker 29 has no .Status (nor .ID) on an event
+    with pytest.raises(KeyError):
+        render_go_fields("{{.Status}} {{.ID}}", DOCKER29_EVENT)
+    # the watcher really passes it to docker events
+    text = SCRIPT.read_text()
+    assert '--format "$EVENTS_FORMAT"' in text
+    assert "{{.Status}}" not in text
 
 
 def test_install_without_pid_still_waits_for_running_arms(rig):
