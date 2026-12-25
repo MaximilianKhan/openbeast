@@ -673,13 +673,13 @@ With no python at all: `cd /Volumes/ARK && sha256sum -c SHA256SUMS`
 
 ```
 $ ./ark restore jq --from /Volumes/ARK
-jq: source at /home/max/src/jq (jq-1.8.2 34f7186b8674, verified)
-jq 1.8.2: /home/max/.local/opt/jq-1.8.2  (linked into /home/max/.local/bin: jq)
+jq: source at ~/src/jq (jq-1.8.2 34f7186b8674, verified)
+jq 1.8.2: ~/.local/opt/jq-1.8.2  (linked into ~/.local/bin: jq)
 $ jq --version
 jq-1.8.2
 
 $ ./ark restore tensorfold --from /Volumes/ARK --kinds file
-tensorfold 1.2.7: /home/max/.local/opt/tensorfold-1.2.7  (linked into /home/max/.local/bin: tensorfold-native)
+tensorfold 1.2.7: ~/.local/opt/tensorfold-1.2.7  (linked into ~/.local/bin: tensorfold-native)
 $ tensorfold-native --version
 tensorfold-native 1.2.7
 
@@ -732,6 +732,9 @@ $ ./ark serve /Volumes/ARK --tailnet
 beast-ark serving /Volumes/ARK at http://100.101.102.103:8780/ (read-only; Ctrl-C stops)
   images: 100.101.102.103:8780/<repo>:<tag>   pip: http://100.101.102.103:8780/pypi/simple/   npm: …/npm/   go: …/goproxy
 ```
+
+`100.101.102.103` here and in §9 is Tailscale's own documentation
+example address; the box prints its real tailnet IP.
 
 See §9.
 

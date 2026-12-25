@@ -84,10 +84,10 @@ drive is there. The same goes for tailscale not having its address yet.
 `scripts/video.sh install` turns autostart on. `autostart off` turns it off;
 `autostart status` (and `status`) says which.
 
-It is a user unit, and on this rig lingering is off (`loginctl show-user max
--p Linger` says `no`), so it starts when `max` logs in, as the watchdog timer
+It is a user unit, and on this rig lingering is off (`loginctl show-user "$USER"
+-p Linger` says `no`), so it starts when the owner logs in, as the watchdog timer
 does. To start it at boot with nobody logged in:
-`sudo loginctl enable-linger max` (the owner's call).
+`sudo loginctl enable-linger "$USER"` (the owner's call).
 
 ## Rules, before anything else
 
@@ -117,7 +117,7 @@ does. To start it at boot with nobody logged in:
 
 | | |
 |---|---|
-| Name | `beast` on the tailnet and in SSH configs. The machine's own hostname is `omarchy`. User `max` |
+| Name | `beast` on the tailnet and in SSH configs. The machine's own hostname and the login are in the private `~/.config/openbeast/DEVICES.md` |
 | System | Omarchy 4.6.0 (Arch Linux), kernel 7.3.6-11-omarchy (updated 2026-12-04 with `omarchy-update`) |
 | Card | NVIDIA GeForce RTX 5090, 32 GB, driver 620.73.04. Since the 2026-12-04 update the module is prebuilt with the kernel (`linux-omarchy-nvidia-open`); `nvidia-open-dkms` is gone |
 | Memory | 123 GB RAM |
@@ -180,7 +180,7 @@ Then, from any device on the tailnet:
 ssh beast
 ```
 
-The page starts by itself once `max` is logged in (its unit, above). The
+The page starts by itself once the owner is logged in (its unit, above). The
 engine never starts by itself.
 
 ### 2. Check the data drive is mounted
@@ -403,7 +403,7 @@ checking the queue is empty and telling the owner the rig is in use.
 | `beast-diffusion did not start` | the service failed to start | `tail -50 ~/beast-video/run/server.log`. Usual causes: port 3010 still held by an old service (`ss -ltnp \| grep 3010`), or a Python error after an update (roll back) |
 | The page opens but the catalog and results are empty | the data drive was not mounted and the service is using `~/beast-video/data` | `down`, mount the drive (step 2), `up`. Then remove the stray `~/beast-video/data` once you have confirmed it holds nothing worth keeping |
 | The page does not open from another device | the service is on loopback, or the device is off the tailnet | `cat ~/beast-video/run/server.bind` must not be `127.0.0.1`. If it is: `down` (empty queue), then `up` with `BEAST_VIDEO_BIND=tailnet` |
-| `not installed yet: scripts/video.sh install` | you are not `max`, or `BEAST_VIDEO_HOME` points elsewhere | run as `max` with no `BEAST_VIDEO_HOME` set |
+| `not installed yet: scripts/video.sh install` | you are not the rig's owner account, or `BEAST_VIDEO_HOME` points elsewhere | run as the owner account with no `BEAST_VIDEO_HOME` set |
 | A job fails with a missing-file error from the engine | a weights file is absent or the drive is not mounted | [Weights](#weights) |
 | A job fails with "the engine lost this job while it was rendering (did it restart?)" | the engine died mid-render, most often out of memory | `scripts/video.sh status`; `up` again if the engine is down; `dmesg \| grep -i -E 'oom\|killed'` needs sudo. Queue the job again |
 | Jobs wait and nothing renders | the engine is down while the service is up | `curl -s http://$A:3010/healthz` shows `"engine":false`. `scripts/video.sh up` starts the missing half |

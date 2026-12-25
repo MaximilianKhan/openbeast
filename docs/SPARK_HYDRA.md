@@ -858,7 +858,7 @@ One ordered pass from bare DGX OS to the full working pair, including every
 optional piece. Each step names the host, the online command, the offline
 variant and the section with the detail. Commands run in a shell **on the
 host named** (ssh in first, and quote remote commands: [F1](#f1-ssh-from-the-mac)).
-Steps marked **sudo** need Max's password at a terminal on that box
+Steps marked **sudo** need the admin's password at a terminal on that box
 (`ssh -t`). Updating a pair that is already built is the other checklist,
 [G6](#g6-updating).
 
@@ -870,7 +870,7 @@ nvidia-container-toolkit 1.20, python3.12 3.12.3 with `python3-venv` and
 smartmontools, netplan 1.1.2, nftables, ufw (installed, inactive) and the RDMA
 tools (`ibdev2netdev`, `ibv_devinfo`, perftest). OpenBeast adds exactly two
 system packages, in step 4: `libnccl2 2.28.9-1+cuda13.0` (held) and
-`tailscale 1.104.7`. Everything else lives in `max`'s home: the Python lock
+`tailscale 1.104.7`. Everything else lives in the owner's home (`~`): the Python lock
 in `~/.local` (pip `--user`, 43 packages, the `hf` CLI among them), native
 TensorFold in `~/.local/opt` and `~/.local/bin`, the compose images in Docker,
 and the user units in `~/.config/systemd/user`. Not installed on either Spark
@@ -895,7 +895,7 @@ this step: each later step fetches its own piece.
 
 **1. Cable, boot, NVIDIA Sync** (both Sparks + the Mac;
 [A2](#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks),
-[B1](#b1-first-boot)). Create the user `max` (in `sudo` and `docker`),
+[B1](#b1-first-boot)). Create the owner's user (in `sudo` and `docker`; its name is in the private `~/.config/openbeast/DEVICES.md`),
 connect the LAN, pair each Spark with NVIDIA Sync so it addresses both fabric
 rails, then check on each Spark: `ibdev2netdev` shows the cabled ports `(Up)`
 and `ip -4 -o addr show | grep 10.100` shows the rail addresses.
@@ -910,8 +910,8 @@ git clone /media/usb/openbeast.bundle ~/openbeast && git -C ~/openbeast log --on
 The two `log` lines must print the same commit.
 
 **3. The head's ssh key to the worker** (spark-1; [B1](#b1-first-boot) step 4):
-`ssh-keygen -t ed25519` if it has none, `ssh-copy-id max@10.100.216.2`, then
-`ssh max@10.100.216.2 true`. No network beyond the cable.
+`ssh-keygen -t ed25519` if it has none, `ssh-copy-id 10.100.216.2`, then
+`ssh 10.100.216.2 true`. No network beyond the cable.
 
 **4. Root setup, guard included, sudo** (each Spark;
 [B2](#b2-spark-root-setupsh-the-only-root-step-once-per-spark),
@@ -978,7 +978,7 @@ git -C ~/openbeast-recipes/glm53 checkout 33b50fd
 # the image, on BOTH Sparks. Online, the prebuilt image prepare.sh would pull, by digest:
 IMG=ghcr.io/miaai-lab/glm-5.3-flash-exl3-2x-dgx-sparks-tensorfold@sha256:cbb4b3c66273e2965dd40a7227e7a5243db333fe250113fb3987462ad4f12588
 docker pull "$IMG" && docker tag "$IMG" tensorfold-glm53:v0.6.0
-# or on spark-1 only, then over the cable: docker save tensorfold-glm53:v0.6.0 | ssh max@10.100.216.2 docker load
+# or on spark-1 only, then over the cable: docker save tensorfold-glm53:v0.6.0 | ssh 10.100.216.2 docker load
 # offline: docker load -i tensorfold-glm53-v0.6.0.tar on each Spark (H4)
 docker image inspect -f '{{.Id}}' tensorfold-glm53:v0.6.0   # sha256:ead0174052ac16b0… on both
 ```
@@ -1010,7 +1010,7 @@ cd ~/openbeast
 scripts/engine.sh install tensorfold --version 1.2.10         # online: download, verify, pin (or install-native.sh --version 1.2.10; the Sparks' release)
 scripts/engine.sh install tensorfold --from /media/usb/tf      # offline (H5)
 cp scripts/backends/spark.env.example scripts/backends/spark.env    # then edit it per node (D2 table)
-cp scripts/backends/cluster.env.example scripts/backends/cluster.env  # spark-1 only: CLUSTER_NODES="local max@10.100.216.2"
+cp scripts/backends/cluster.env.example scripts/backends/cluster.env  # spark-1 only: CLUSTER_NODES="local <user>@10.100.216.2"
 sudo scripts/backends/spark-guard.sh                           # RE-RUN after writing spark.env: it guards spark.env's master ports
 ```
 
@@ -1169,8 +1169,19 @@ How to reach each box:
   `~/.config/openbeast/DEVICES.md`, never in this repository.
 - **Away from home:** `.local` names never resolve. Use the tailnet names; see
   the ssh config in [F](#f1-ssh-from-the-mac).
-- **spark-1 to spark-2:** use the fabric address, `ssh max@10.100.216.2`.
+- **spark-1 to spark-2:** use the fabric address, `ssh 10.100.216.2`.
   Control traffic between the ranks never needs the LAN.
+
+Which values on this page are real: the tailnet addresses (100.64.10.x), the
+`*.example.ts.net` names and the LAN addresses (192.0.2.x) are documentation
+values; the real ones, and the login, are in the private
+`~/.config/openbeast/DEVICES.md`. `<user>` stands for that login, which is the
+same on every Spark. The ConnectX-7 rail addresses (10.100.216.x,
+10.100.217.x) are written out on purpose: they are the point-to-point link
+addresses NVIDIA Sync gave this pair, reach nothing beyond the cable, and are
+what the recipes and tests use. An ssh or git URL over the fabric leaves the
+user out (`ssh 10.100.216.2`, `10.100.216.1:git/openbeast.git`), because
+ssh's default, the local login, is the right one on the other Spark.
 
 ### What runs where
 
@@ -1285,7 +1296,7 @@ ip -4 -o addr show | grep 10.100  # the fabric addresses NVIDIA Sync assigned
 
 | What | Why | Where it lives (never in git, never on argv) |
 |---|---|---|
-| Linux user (`max`) on every Spark, in `sudo` and `docker` | everything runs as this user; root only for [B](#b-bare-boxes-to-root-setup) | — |
+| One Linux user (the same login) on every Spark, in `sudo` and `docker` | everything runs as this user; root only for [B](#b-bare-boxes-to-root-setup) | — |
 | An ssh key from the Mac, and one from spark-1 to every worker | NVIDIA Sync installs the Mac's key. The head's key is what lets `start.sh` and `spark-cluster.sh` reach the workers over the fabric | `~/.ssh/` |
 | Hugging Face account and token | downloading the weights. Only needed once, while the box is online | `~/.config/openbeast/hf-token` (0600). The recipe's `local.sh` reads it from there. `spark.env` names it with `HF_TOKEN_FILE` |
 | Tailscale account (the tailnet `example.ts.net`) | remote access, client mode, the published URLs | joined by `spark-root-setup.sh` (`tailscale up`, which prints a login URL on first run) |
@@ -1323,7 +1334,7 @@ has the commands.
 
 ### B1. First boot
 
-1. Boot each Spark, create the user (`max`), and connect the LAN.
+1. Boot each Spark, create the user (the same login on each), and connect the LAN.
 2. Pair each Spark with NVIDIA Sync on the Mac. Sync addresses the ConnectX
    rails (it owns `/etc/netplan/99-nvidia-sync-cluster.yaml`; nothing in
    OpenBeast edits it) and installs the ssh alias and key.
@@ -1341,8 +1352,8 @@ has the commands.
    ```bash
    # on spark-1
    ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ''        # only if it has none
-   ssh-copy-id max@10.100.216.2
-   ssh max@10.100.216.2 true && echo fabric-ssh-ok
+   ssh-copy-id 10.100.216.2
+   ssh 10.100.216.2 true && echo fabric-ssh-ok
    ```
 
 ### B2. `spark-root-setup.sh`: the only root step (once per Spark)
@@ -1438,7 +1449,7 @@ tailscale ip -4
 ```
 
 **The docker group and the user manager (reboot once).** If you were added to
-the `docker` group during setup (`sudo usermod -aG docker max`), the systemd
+the `docker` group during setup (`sudo usermod -aG docker "$USER"`), the systemd
 **user** manager that runs `openbeast` and `spark-hydra-inference` was started
 before the group change and cannot reach Docker. The symptoms are WebUI and
 SearXNG DOWN, and `.run/stack.log` saying "docker daemon not ready". Logging
@@ -1559,7 +1570,7 @@ spark-1's own key. Its warning explains how not to lock yourself out:
 
 1. Run it from an open ssh session.
 2. From the Mac, test a NEW key login before closing that session.
-3. From spark-1, also test `ssh max@10.100.216.2 true`.
+3. From spark-1, also test `ssh 10.100.216.2 true`.
 
 `--unharden-ssh` undoes it.
 
@@ -1907,8 +1918,8 @@ under the remote home:
 
 ```bash
 rsync -aH --partial --relative ~/./openbeast-models/glm53-flash-ablit-exl3 \
-  ~/./.cache/huggingface/hub/models--Mia-AiLab--GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit max@10.100.216.2:
-ssh max@10.100.216.2 'cd ~/openbeast && scripts/backends/model-fetch.sh --profile glm53-flash-ablit-exl3-tensorfold --verify'
+  ~/./.cache/huggingface/hub/models--Mia-AiLab--GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit 10.100.216.2:
+ssh 10.100.216.2 'cd ~/openbeast && scripts/backends/model-fetch.sh --profile glm53-flash-ablit-exl3-tensorfold --verify'
 ```
 
 `--verify` on spark-2 needs the lock in spark-2's own checkout. If it is
@@ -1945,7 +1956,7 @@ It syncs `~/openbeast-models/<profile>` (OpenBeast's layout). For the recipe,
 still make the HF-cache hard links on each worker as in C2. On our pair the
 hand-made rsync above did both at once. Untested on our pair, since the pair
 has never run `sync-weights`, though spark-1 does have a `cluster.env`
-(written 2026-11-15: `CLUSTER_NODES="local max@10.100.216.2"`,
+(written 2026-11-15: `CLUSTER_NODES="local <user>@10.100.216.2"`,
 `CLUSTER_NAME=spark-hydra`, `CLUSTER_REPO=~/openbeast`). Tested against stubs
 in `tests/test_spark_cluster.sh`.
 
@@ -1963,7 +1974,7 @@ their sha256, small files by their git blob SHA-1:
 
 ```bash
 D=.cache/huggingface/hub/models--incoai--GLM-5.3-Flash-DFlash2
-rsync -a --partial --relative ~/./$D max@10.100.216.2:     # or from a USB copy of the same dir
+rsync -a --partial --relative ~/./$D 10.100.216.2:     # or from a USB copy of the same dir
 cd ~/$D/blobs && for b in *; do
   case ${#b} in
     64) [ "$(sha256sum < "$b" | cut -c1-64)" = "$b" ] || echo "BAD $b" ;;
@@ -2068,7 +2079,7 @@ live values).** `scripts/config.sh` sources it, and
 
 ```bash
 # OpenBeast spark-hydra settings (written 2026-11-13). Sourced by scripts/config.sh.
-WORKER=max@10.100.216.2        # spark-2 over the ConnectX-7 link (rank 1)
+WORKER=<user>@10.100.216.2        # spark-2 over the ConnectX-7 link (rank 1)
 ABLIT=1                        # Mia's abliterated checkpoint @ 57edefd2 (staged locally, not re-downloaded)
 DRAFTER=dflash2                # Max 2026-11-13: DFlash2 — 4 streams
 DFLASH2_REVISION=6cc6c481eee930a5139619ed919f78726371adbc   # 2026-11-23: the Apache-2.0 release (same weights as the recipe's default bf582e4e, CC BY-NC-ND)
@@ -2211,7 +2222,7 @@ scripts/backends/tensorfold/spark-node.sh --profile NAME --rank 0 --stop        
 
 **The whole cluster from the head.** List the nodes in rank order in
 `scripts/backends/cluster.env` (copy `cluster.env.example`), for example
-`CLUSTER_NODES="local max@10.100.216.2"`, `CLUSTER_NAME=spark-hydra`,
+`CLUSTER_NODES="local <user>@10.100.216.2"`, `CLUSTER_NAME=spark-hydra`,
 `CLUSTER_REPO=~/openbeast`. A leading `~/` is sent as-is and expands on each
 node. Then:
 
@@ -2350,10 +2361,10 @@ leaves these lines alone, adjust them by hand after `beastglm` or `beastds`.
 | `SEARXNG_SECRET` | *(secret)* | SearXNG's secret key |
 | `EXTENSIONS` | `"dashboard"` | the dashboard serves beast-slot (`/api/slot`) |
 | `BEAST_CHAT` | `true` | the operator console |
-| `CHAT_OPERATORS` | `max@example.com` | tailnet logins that may read beast-chat |
+| `CHAT_OPERATORS` | `you@example.com` | tailnet logins that may read beast-chat |
 | `CHAT_LOGIN_FROM` | `unix` | beast-chat honours the login header only on `.run/chat.sock`; `:8445` proxies to that socket (`setup-tailscale.sh --publish-chat`), so the host-network containers below cannot claim a login ([BEAST_CHAT.md](BEAST_CHAT.md)) |
 | `BEAST_ARTIFACT` | `true` | the artifact gallery and `publish_artifact` |
-| `ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS` | `max@example.com` | who reads and administers artifacts |
+| `ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS` | `you@example.com` | who reads and administers artifacts |
 | `ARTIFACT_LOGIN_FROM` | `unix` | since 2026-12-04: beast-artifact honours the login header only on `.run/artifact.sock`; `:8446` proxies to that socket, mounted with sudo ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator), [G6](#g6-updating)) |
 | `LANG_PACKS`, `LANG_PACK_CONTEXT` | `off` | language assistance OFF on the pair (below) |
 | `BEAST_ASSIST`, `BEAST_ESCALATE` | `0` | ditto |
@@ -2663,7 +2674,7 @@ WebUI makes every tailnet device an admin, with `bash`.
 
 On spark-1:
 
-- The admin is `max@example.com`. Its initial password was left in
+- The admin is `you@example.com`. Its initial password was left in
   `~/.config/openbeast/webui-max-password` (0600). Change it in Settings →
   Account, then delete that file (`shred -u`).
 - The WebUI database is spark-1's own: accounts and chats from the beast rig do
@@ -2706,8 +2717,8 @@ engine up is this problem:
 ```bash
 # on spark-1; prints model ids only, never the key
 python3 - <<'EOF'
-import json, re, urllib.request
-c = {m[1]: m[2].strip().strip('"\'') for m in (re.match(r"\s*([A-Z_]+)=(.*)", l) for l in open("/home/max/openbeast/openbeast.conf")) if m}
+import json, os, re, urllib.request
+c = {m[1]: m[2].strip().strip('"\'') for m in (re.match(r"\s*([A-Z_]+)=(.*)", l) for l in open(os.path.expanduser("~/openbeast/openbeast.conf"))) if m}
 def call(path, body=None, tok=None):
     h = {"Content-Type": "application/json", **({"Authorization": "Bearer " + tok} if tok else {})}
     r = urllib.request.Request("http://127.0.0.1:3000" + path, json.dumps(body).encode() if body else None, h)
@@ -2806,7 +2817,7 @@ straight into a 0600 file on the device. On the Mac it is
 
 **Known issue:** plaintext copies of the `macbook` and `phone` keys are in
 `~/.config/openbeast/gate-keys/` on spark-1 (0600). They defeat the registry's
-hash-only design. They are readable by `max`, the uid the admin-tier `bash` /
+hash-only design. They are readable by the owner's login, the uid the admin-tier `bash` /
 `read_file` tools run as, so a prompt-injected admin chat could read a working
 device key. Once each device holds its key, delete the copies:
 `shred -u ~/.config/openbeast/gate-keys/*.key`. If one is lost, re-enroll to
@@ -3120,7 +3131,7 @@ spark-2, and `ssh spark-1` lost its user and key ("Permission denied
 (publickey)"). This happened once while the fix was being written.
 
 Check it with `ssh -G spark-1 | grep -E '^(hostname|user|hostkeyalias) '`
-(expect the tailnet name, `max`, `spark-aaaa.local`), then
+(expect the tailnet name, the owner's login, `spark-aaaa.local`), then
 `ssh spark-1 'echo ${SSH_CONNECTION%% *}'`. That should print the Mac's
 `100.x` tailnet address on every network. At home, Tailscale uses the direct
 LAN path (`tailscale status` shows `direct 192.0.2.x`), so nothing gets
@@ -3538,10 +3549,10 @@ DeepSeek (the default since 2026-11-18) is `deepseek-v41-inference` and
 ```bash
 journalctl --user -fu deepseek-v41-inference          # rank 0 + start.sh (DeepSeek, the default)
 docker logs -f dsv41-1017-exl3-tf                        # rank 0 container (DeepSeek)
-ssh max@10.100.216.2 'docker logs -f dsv41-1017-exl3-tf' # rank 1 (quote it)
+ssh 10.100.216.2 'docker logs -f dsv41-1017-exl3-tf' # rank 1 (quote it)
 journalctl --user -fu spark-hydra-inference           # the same, when GLM is selected
 docker logs -f glm53-flash-tf
-ssh max@10.100.216.2 'docker logs -f glm53-flash-tf'     # rank 1 (GLM; quote it)
+ssh 10.100.216.2 'docker logs -f glm53-flash-tf'     # rank 1 (GLM; quote it)
 tail -f ~/openbeast/.run/stack.log                   # the command center's supervisor
 journalctl --user -u openbeast --since today
 ```
@@ -3662,8 +3673,8 @@ stays down until step 5's start; skip the stop if the pin did not move.
 
 ```bash
 cd ~/openbeast && git pull --ff-only && ./scripts/pydeps.sh install     # spark-1
-ssh max@10.100.216.2 'cd ~/openbeast && git pull --ff-only'              # spark-2: same commit
-git -C ~/openbeast log --oneline -1; ssh max@10.100.216.2 'git -C ~/openbeast log --oneline -1'   # must match
+ssh 10.100.216.2 'cd ~/openbeast && git pull --ff-only'              # spark-2: same commit
+git -C ~/openbeast log --oneline -1; ssh 10.100.216.2 'git -C ~/openbeast log --oneline -1'   # must match
 ```
 
 `pydeps.sh install` puts the lock this commit ships into `~/.local`, with
@@ -3865,7 +3876,7 @@ Every row below was hit on the way to the live pair.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| WebUI / SearXNG DOWN; `.run/stack.log`: "docker daemon not ready" | the systemd user manager started before `max` joined the `docker` group | reboot once; `systemd-run --user --wait --pipe docker info` proves it |
+| WebUI / SearXNG DOWN; `.run/stack.log`: "docker daemon not ready" | the systemd user manager started before the owner joined the `docker` group | reboot once; `systemd-run --user --wait --pipe docker info` proves it |
 | `ssh spark-1` cannot resolve `spark-aaaa.local` | the short name still goes to NVIDIA Sync's mDNS name: mDNS right after a reboot, or away from home | point `spark-1` / `spark-2` at the tailnet names before the Sync `Include` ([F1](#f1-ssh-from-the-mac)); at home, `ssh -o HostName=192.0.2.153 spark-1` also works |
 | `ssh spark-1`: "Permission denied (publickey)" right after editing `~/.ssh/config` | the Sync `Include` ended up inside a `Host` block, so it applies only to that host | put `Host *` on the line before the `Include` ([F1](#f1-ssh-from-the-mac)) |
 | WebUI login works, but the model picker is **empty** (any device, any network); TensorFold's log shows `GET /v1/models … 401 - key=unauthenticated` at each login | the WebUI's **stored** connection key (its DB, not the env) is not the engine's key: compose's first-boot `not-needed` against a keyed engine | `./scripts/configure-webui.sh --sync-connection`, no restart ([E5](#e5-webui-auth-and-the-admin-account-before-publishing)); the watchdog does it by itself since 2026-11-25 |
@@ -4064,10 +4075,10 @@ root, so nobody else can change what sudo runs) and writes
 exact commands and no wildcard:
 
 ```
-max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update refresh
-max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier quiet
-max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier full
-max ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update reboot
+<user> ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update refresh
+<user> ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier quiet
+<user> ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update apply --tier full
+<user> ALL=(root) NOPASSWD: /usr/local/sbin/openbeast-spark-os-update reboot
 ```
 
 What that grants: whoever can ssh in as that user can install the updates the
@@ -4278,7 +4289,7 @@ and continues; re-run it once there is a route.
 recipe checks it by **tag**, so `docker load` satisfies it:
 
 ```bash
-docker save tensorfold-glm53:v0.6.0 | ssh max@10.100.216.2 docker load      # spark-1 -> spark-2 over the fabric
+docker save tensorfold-glm53:v0.6.0 | ssh 10.100.216.2 docker load      # spark-1 -> spark-2 over the fabric
 docker save -o tensorfold-glm53-v0.6.0.tar tensorfold-glm53:v0.6.0 && sha256sum tensorfold-glm53-v0.6.0.tar   # to a stick
 docker load -i tensorfold-glm53-v0.6.0.tar                                    # on the closed Spark
 docker image inspect -f '{{.Id}}' tensorfold-glm53:v0.6.0                     # must print the ID above
@@ -4473,10 +4484,10 @@ no network:
 ```bash
 ./scripts/ark.sh fetch --to /Volumes/ARK --profile core --platform linux-aarch64   # ~5.5 GiB + source
 # plug the drive into the Spark (or rsync it over the cable)
-/media/max/ARK/ark verify /media/max/ARK                       # re-hash; signatures re-checked
-/media/max/ARK/ark restore go --from /media/max/ARK            # → ~/.local/opt/go-1.27.4, ~/.local/bin/go
-/media/max/ARK/ark restore k3s --from /media/max/ARK           # + the air-gap image bundle (BEAST_ARK §8.4)
-/media/max/ARK/ark serve /media/max/ARK --tailnet              # registry + pip/npm/go mirrors for the other boxes
+/media/$USER/ARK/ark verify /media/$USER/ARK                       # re-hash; signatures re-checked
+/media/$USER/ARK/ark restore go --from /media/$USER/ARK            # → ~/.local/opt/go-1.27.4, ~/.local/bin/go
+/media/$USER/ARK/ark restore k3s --from /media/$USER/ARK           # + the air-gap image bundle (BEAST_ARK §8.4)
+/media/$USER/ARK/ark serve /media/$USER/ARK --tailnet              # registry + pip/npm/go mirrors for the other boxes
 ```
 
 The drive runs its own copy of the tool (`DRIVE/ark`), so it needs no
@@ -4614,7 +4625,7 @@ published, from the 2026-11-15 review:
   rendezvous (29551) was reachable from the tailnet. Fixed by `spark-guard.sh`
   (B3), which runs on both Sparks: `active` on 2026-11-15, and 29551 closed
   from the Mac.
-- **sshd accepts passwords** on both Sparks, and `max` is in `sudo` and
+- **sshd accepts passwords** on both Sparks, and the owner's login is in `sudo` and
   `docker`. Hardening is opt-in: `spark-guard.sh --harden-ssh`.
 - **Offline images for `spark-node.sh`**: pin `*_IMAGE_ID`, not a digest (H4).
   The container TensorFold engine needs GitHub and PyPI at every start.

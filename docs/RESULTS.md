@@ -1880,7 +1880,6 @@ mid-run at task 8/323).
 | | |
 |---|---|
 | **GPU** | NVIDIA GeForce RTX 5090 (Blackwell architecture) |
-| **GPU UUID** | `GPU-fef09a0c-f82c-f48a-5dd6-03942fdb2c66` |
 | **VRAM** | 32,607 MiB total |
 | **VBIOS** | 98.02.2E.40.E1 |
 | **Driver** | 595.71.05 |

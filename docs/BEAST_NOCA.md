@@ -13,8 +13,9 @@ Use it when a task needs a real desktop: a GUI application, a web page that
 needs a browser, or a multi-application workflow.
 
 One script does it: `scripts/noca.sh`, also available as
-`openbeast-client noca …`. Decided 2026-12-20 (Max); plan:
-<https://claude.ai/artifact/6JoWr7KJo26RPUmzVAXgKL>.
+`openbeast-client noca …`. Decided 2026-12-20 (Max); the decision record is
+[DECISIONS-2026-12-20 §3](reports/DECISIONS-2026-12-20.md#3-vision-on-for-derisked-for-beast-noca)
+(the planning notes were private and are not in the repository).
 
 ## 1. How it fits
 

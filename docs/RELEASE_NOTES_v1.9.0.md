@@ -125,7 +125,7 @@ DFlash2 is the configuration.
 ## Found on the hardware (all fixed or documented in SPARK_HYDRA.md)
 
 - **Docker access from the stack:** the systemd user manager started before
-  `max` joined the docker group, so Open WebUI and SearXNG could not reach
+  the owner's account joined the docker group, so Open WebUI and SearXNG could not reach
   Docker. One reboot fixes it.
 - **ufw:** it was active by default on the Sparks. The root setup adds the
   rules the ranks need.

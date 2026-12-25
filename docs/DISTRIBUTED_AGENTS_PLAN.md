@@ -34,7 +34,8 @@ OpenAI-compatible HTTP call — no NFS, no SSHFS, no shared drives.
    bash/read/write act on MAIN FS  ◀───── tokens only; never touches files
 ```
 
-Consistent with the no-compromise principle ([[max-intelligence-no-compromise]]):
+Consistent with the no-compromise principle (the largest model the hardware
+allows, never a smaller one for speed):
 the worker fleet runs the SAME large model class, just replicated onto more
 hardware for parallelism. This is the execution half of the "Mark of the Beast"
 multi-node vision.
@@ -136,8 +137,10 @@ Env override: `OPENBEAST_AGENT_INFERENCE_URL`.
   `EDGE_RATE_LIMIT=120`/min. A worker fleet running parallel agents — the
   entire premise of this document — starts getting 429s at the third
   concurrent agent unless the enrollment raises them
-  (`clients.sh enroll <id> --rate N`, and raise `EDGE_MAX_INFLIGHT`). Size
-  these deliberately before Phase 2.
+  (`clients.sh enroll <id> --rate N --max-inflight N`). Size these
+  deliberately before Phase 2. *Update 2026-12-25:* admission is per device
+  now: raise one worker's cap with `clients.sh enroll <id> --max-inflight N`
+  or `clients.sh max-inflight <id> N`, not the gate-wide `EDGE_MAX_INFLIGHT`.
 - **Upside now available:** spawned-agent inference lands in
   `.run/inference-audit.jsonl`, joinable on `device_uid` — per-agent token
   and latency accounting that did not exist when this plan was written.

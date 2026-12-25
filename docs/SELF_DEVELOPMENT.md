@@ -148,7 +148,7 @@ clone:
 
 ```bash
 # on spark-1 (or spark-2, which runs no OpenBeast services)
-git clone ~/git/openbeast.git ~/ob-work                 # the hub (11); from spark-2: max@10.100.216.1:git/openbeast.git
+git clone ~/git/openbeast.git ~/ob-work                 # the hub (11); from spark-2: 10.100.216.1:git/openbeast.git
 cd ~/ob-work
 git config user.name "spark-1 local model"              # spark-1 has no global git identity (checked 2026-11-18)
 git config user.email "<the address Max chose for offline commits>"
@@ -259,7 +259,7 @@ has no API of its own. The user unit `opencode-model-link.service` on spark-2
 
 ```
 /usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-  -L 127.0.0.1:8000:127.0.0.1:8000 max@10.100.216.1
+  -L 127.0.0.1:8000:127.0.0.1:8000 10.100.216.1
 ```
 
 over the direct ConnectX-7 link, so spark-2's opencode uses
@@ -424,7 +424,7 @@ host: it runs no OpenBeast services and had ~11 GiB available, against spark-1's
 ~9.7.
 
 ```bash
-ssh spark-2.example.ts.net 'git clone -q -b <branch> max@10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
+ssh spark-2.example.ts.net 'git clone -q -b <branch> 10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
 ssh spark-2.example.ts.net 'rm -rf ~/ob-test'          # clean up
 ```
 
@@ -895,14 +895,14 @@ introducing commit and the conflicting assumption.
 
 ### 8.11 Restore a toolchain from an ark drive, offline
 
-> The ark drive is mounted at /media/max/ARK. Restore zig and go into
+> The ark drive is mounted at /media/$USER/ARK. Restore zig and go into
 > ~/ob-work/opt (not ~/.local), verify the drive first, and show
 > `zig version` and `go version`. The network is off.
 
 ```bash
-/media/max/ARK/ark verify /media/max/ARK --quick        # fast presence check; drop --quick to re-hash
-/media/max/ARK/ark restore zig --from /media/max/ARK --prefix ~/ob-work/opt --bin ~/ob-work/bin --kinds file
-/media/max/ARK/ark restore go  --from /media/max/ARK --prefix ~/ob-work/opt --bin ~/ob-work/bin --kinds file
+/media/$USER/ARK/ark verify /media/$USER/ARK --quick        # fast presence check; drop --quick to re-hash
+/media/$USER/ARK/ark restore zig --from /media/$USER/ARK --prefix ~/ob-work/opt --bin ~/ob-work/bin --kinds file
+/media/$USER/ARK/ark restore go  --from /media/$USER/ARK --prefix ~/ob-work/opt --bin ~/ob-work/bin --kinds file
 ~/ob-work/bin/zig version && ~/ob-work/bin/go version
 ```
 
@@ -1214,9 +1214,18 @@ How each machine reaches the hub:
 | From | Remote URL | Path (verified 2026-11-18) |
 |---|---|---|
 | spark-1 | `~/git/openbeast.git` | local disk |
-| spark-2 | `max@10.100.216.1:git/openbeast.git` | ssh over the fabric. spark-2 → spark-1 ssh works with the existing keys |
-| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-aaaa.local`); after a reboot, if mDNS fails, `ssh://max@192.0.2.153/~/git/openbeast.git` |
+| spark-2 | `10.100.216.1:git/openbeast.git` | ssh over the fabric. spark-2 → spark-1 ssh works with the existing keys |
+| Mac, at home | `spark-1:git/openbeast.git` | ssh through the NVIDIA Sync alias (`spark-aaaa.local`); after a reboot, if mDNS fails, `ssh://<user>@192.0.2.153/~/git/openbeast.git` |
 | Mac, away | `spark-1.example.ts.net:git/openbeast.git` | ssh over the tailnet ([SPARK_HYDRA.md F1](SPARK_HYDRA.md#f1-ssh-from-the-mac)) |
+
+Addresses and names in these URLs: `192.0.2.153` and `*.example.ts.net` are
+documentation values (the real LAN address and tailnet name are in the
+private `~/.config/openbeast/DEVICES.md`), and `<user>` is the login there.
+The `10.100.216.x` / `10.100.217.x` fabric addresses are written out on
+purpose: they are the point-to-point ConnectX-7 link addresses NVIDIA Sync
+gave the pair and reach nothing beyond the cable. The fabric URLs carry no
+user because the login is the same on both Sparks, so ssh's default is right
+([SPARK_HYDRA.md, Names and addresses](SPARK_HYDRA.md#names-and-addresses)).
 
 None of these paths needs the internet. The LAN and the fabric are enough;
 the tailnet keeps working for existing direct connections
@@ -1374,7 +1383,7 @@ Keep spark-2 on the same commit (same check first: `git status --porcelain`
 there must print nothing):
 
 ```bash
-ssh spark-2 'cd ~/openbeast && git fetch max@10.100.216.1:git/openbeast.git offline/main && git switch -c offline-live FETCH_HEAD'
+ssh spark-2 'cd ~/openbeast && git fetch 10.100.216.1:git/openbeast.git offline/main && git switch -c offline-live FETCH_HEAD'
 # later rounds: ... && git merge --ff-only FETCH_HEAD
 ```
 
@@ -1463,7 +1472,7 @@ To feed a bundle into the hub: fetch it into a work clone as above, then
 |---|---|
 | `gh pr create`, PR review comments | review in a second session (11.3); findings as commits or in the merge message |
 | `gh pr merge --admin` into `main` | merge into `offline/main` on the hub; `main` waits for GitHub |
-| `git clone https://github.com/...` in CONTRIBUTING's spark-2 recipe | `git clone max@10.100.216.1:git/openbeast.git` |
+| `git clone https://github.com/...` in CONTRIBUTING's spark-2 recipe | `git clone 10.100.216.1:git/openbeast.git` |
 | `pip install`, `apt`, `docker pull` | staged wheelhouses, debs, images ([SPARK_HYDRA.md H](SPARK_HYDRA.md#h-fully-offline-operation), [PYTHON_OFFLINE.md](PYTHON_OFFLINE.md)) |
 | `web_search`, `fetch`, upstream docs | the repo's docs, `--help`, `scripts/docs.sh` mirrors, `language_reference` (2) |
 

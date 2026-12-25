@@ -50,7 +50,7 @@ LAN allowlist anywhere in the path.
 | 2026-11-23 10:11-19:00 | The GLM window (unkeyed). `beastds` restores DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at 19:00 and the 401s resume (15 in 19:00:49-19:00:55 as the WebUI restarts) | journal; `openbeast.conf.bak-20261123-*` |
 | 2026-11-24 08:50 | The command center restarts (`INFERENCE_SLOTS=8`); Open WebUI container recreated | `docker inspect`, conf mtime |
 | **2026-11-24 21:11:56** | **Max's phone (`phone-1`, 100.64.10.2, node `[PHONE]`) joins from 203.0.113.143, a cellular carrier address, over a direct UDP path** | spark-1 `tailscaled`: `magicsock: disco: node [PHONE] … now using 203.0.113.143:1245` |
-| 21:12:20-21:12:38 | Phone: `/auth` → sign-in as `maxjkh@…` (admin) → 200. `/api/models` 200 **with an empty list**, twice | Open WebUI access log; at the same seconds TensorFold logs `GET /v1/models 401 key=unauthenticated` (21:12:28, 21:12:38) |
+| 21:12:20-21:12:38 | Phone: `/auth` → sign-in as `<user>@…` (admin) → 200. `/api/models` 200 **with an empty list**, twice | Open WebUI access log; at the same seconds TensorFold logs `GET /v1/models 401 key=unauthenticated` (21:12:28, 21:12:38) |
 | 21:59:44 | The phone comes back (new carrier port 1223); the same empty list (`/v1/models` 401 at 21:59:44). `/api/v1/channels/` 403 (the Channels feature is off: by design, harmless) | WebUI log, TensorFold journal, tailscaled |
 | ~22:00 | Max gives up | |
 | 2026-11-24 23:04 | The MacBook is seen on the home LAN (192.0.2.136). It was **not** away: all of its gate traffic that evening is from home | tailscaled `[MACBK] now using 192.0.2.136` |
@@ -72,7 +72,7 @@ fingerprints (first 12 hex digits) and never printed.
 admin role admin
 models: []
 openai cfg: {'ENABLE_OPENAI_API': True, 'OPENAI_API_BASE_URLS': ['http://127.0.0.1:8000/v1'], 'OPENAI_API_KEYS': '<n=1>', 'OPENAI_API_CONFIGS': {}}
-user max... admin
+user <user>... admin
 user adm... admin
 ```
 
@@ -102,7 +102,7 @@ curl :8000/v1/models with the conf key   200
 **The phone's session, Open WebUI access log (UTC; 05:12 UTC = 21:12 PST):**
 
 ```
-05:12:26.549 authenticate_user: max@example.com
+05:12:26.549 authenticate_user: you@example.com
 05:12:26.755 100.64.10.2:0 "POST /api/v1/auths/signin HTTP/1.1" 200
 05:12:28.077 open_webui.routers.openai:get_all_models()
 05:12:28.082 100.64.10.2:0 "GET /api/models HTTP/1.1" 200
@@ -158,7 +158,7 @@ refused for its source address.
 | CORS / WebSocket / origin | No | `access-control-allow-origin: https://spark-1.example.ts.net`; `/ws/socket.io` WebSocket upgrade → `101 Switching Protocols` through `:443` |
 | TLS per hostname | No | cert `CN = spark-1.example.ts.net`, valid to 2027-02-13 |
 | spark-guard / ufw | No. ufw is disabled (`ENABLED=no`); spark-guard drops only the engine rendezvous ports and the fabric addresses off-fabric. Every `tailscale serve` port is outside it | `spark-guard.sh --render` |
-| Tailscale ACLs / tags | No. Every device is `maxjkh@` and every port answered the phone | tailscaled, WebUI log |
+| Tailscale ACLs / tags | No. Every device is `<user>@` and every port answered the phone | tailscaled, WebUI log |
 | HTTPS vs HTTP mixed content | No. The WebUI is served over HTTPS and calls only its own origin | access log |
 | Phone path vs laptop path | The phone hit root cause 1. The laptop was at home that evening, but would have hit root cause 2 for `ssh spark-1` away | tailscaled endpoints; `ssh -G spark-1` → `hostname spark-aaaa.local` |
 | **ssh short names resolve only at home** | **YES: root cause 2** | `ssh -G spark-1`: `hostname spark-aaaa.local` (from NVIDIA Sync's include) |
@@ -344,6 +344,6 @@ No sudo is needed for any of this.
    when the rig's stack starts. We did not touch it.
 
 One process note: the WebUI end-to-end check signed in as Max's own account.
-Its password was copied from spark-1's `~/.config/openbeast/webui-max-password`
-into a 0600 temp file on the Mac for the duration of one script, then
+Its password was copied from a 0600 password file on spark-1 (see
+[SPARK_HYDRA E5](../SPARK_HYDRA.md#e5-webui-auth-and-the-admin-account-before-publishing)) into a 0600 temp file on the Mac for the duration of one script, then
 deleted. It was never printed.

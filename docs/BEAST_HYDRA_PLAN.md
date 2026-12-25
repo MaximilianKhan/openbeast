@@ -412,7 +412,7 @@ ttft_timeout_s = 120
 labels      = ["local", "5090", "mtp"]
 
 [nodes.sparks]                                # TP=2 pair = ONE node (rank 0 serves HTTP)
-url         = "http://100.101.102.103:8000"   # spark-node.sh SPARK_SERVE_HOST:PORT (tailnet IP)
+url         = "http://<spark-1-tailnet-addr>:8000"   # spark-node.sh SPARK_SERVE_HOST:PORT (tailnet IP)
 engine      = "vllm"
 key_file    = "~/.config/openbeast/hydra/sparks.key"   # same value as the Spark's VLLM_API_KEY_FILE
 slots       = 8                               # = MAX_NUM_SEQS (profile)
@@ -425,14 +425,14 @@ idle_timeout_s    = 180
 labels      = ["remote", "gb10", "tp2"]
 
 [nodes.sparks-tf]                             # same boxes, TensorFold — mutually exclusive with vLLM
-url         = "http://100.101.102.103:8000"
+url         = "http://<spark-1-tailnet-addr>:8000"
 engine      = "tensorfold"                    # never gets a key; MUST be firewalled to the rig (DGX §7)
 enabled     = false
 exclusive_group = "spark-pair"
 slots       = 4
 
 [nodes.ti]                                    # 2× RTX 3090 Ti, llama.cpp --tensor-split
-url         = "http://100.64.10.3:8080"
+url         = "http://<ti-tailnet-addr>:8080"
 engine      = "llama"
 key_file    = "~/.config/openbeast/hydra/ti.key"
 slots       = 2

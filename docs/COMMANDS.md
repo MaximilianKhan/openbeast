@@ -21,7 +21,7 @@ Conventions used below:
   Mac's shell expands `~`, `$VAR` and globs before ssh sends them.
 - From spark-1, `ssh spark-2` reaches the worker over the fabric
   (10.100.216.2, the NVIDIA Sync alias). From spark-2, spark-1 is
-  `max@10.100.216.1`.
+  `10.100.216.1`.
 - `PY=~/.local/opt/openbeast-eval-venv/bin/python` on the Mac. On spark-2 the
   test venv is `~/obvenv` (pytest 9.0.3, Python 3.12.3). **spark-1 has no
   pytest** (checked 2026-11-18).
@@ -511,7 +511,7 @@ On spark-2, in a scratch clone (GNU userland, no services disturbed):
 
 ```bash
 ssh spark-2 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT
-  git clone -q ~/openbeast "$d/ob"            # or a branch from the hub: git clone -q -b <branch> max@10.100.216.1:git/openbeast.git "$d/ob"
+  git clone -q ~/openbeast "$d/ob"            # or a branch from the hub: git clone -q -b <branch> 10.100.216.1:git/openbeast.git "$d/ob"
   cd "$d/ob" && source ~/obvenv/bin/activate && nice -n 19 ./tests/run_tests.sh 2>&1 | tail -30'
 ```
 
@@ -564,7 +564,7 @@ one-time setup for a rebuilt spark-1 and the sync back to GitHub, is
 [SELF_DEVELOPMENT.md §11](SELF_DEVELOPMENT.md#11-developing-with-github-unreachable).
 
 ```bash
-# a work clone (spark-1; from spark-2 use max@10.100.216.1:git/openbeast.git; from the Mac spark-1:git/openbeast.git)
+# a work clone (spark-1; from spark-2 use 10.100.216.1:git/openbeast.git; from the Mac spark-1:git/openbeast.git)
 git clone ~/git/openbeast.git ~/ob-work && cd ~/ob-work
 git config user.name "spark-1 local model" && git config user.email "<address Max chose>"
 git switch -c fix/<topic> origin/offline/main

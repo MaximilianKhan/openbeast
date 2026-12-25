@@ -2839,7 +2839,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   no arm needs the gate restarted (the install restarts nothing):
   1. `cd ~/openbeast && git pull --ff-only` (spark-2 too, same commit).
   2. `beast-spark install`: writes `~/.config/systemd/user/openbeast.service.d/beast-spark.conf`
-     (`ExecStartPre=-/home/max/.local/bin/beast-spark boot-check`) and runs
+     (`ExecStartPre=-$HOME/.local/bin/beast-spark boot-check`, the path written out) and runs
      `systemctl --user daemon-reload`. Check: `systemctl --user cat openbeast | grep -n boot-check`.
   3. `beast-spark boot-check` by hand: with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving and the conf on it, it says
      "nothing to point back" and changes nothing (`git diff --no-index` of a copy taken before).
@@ -6124,7 +6124,7 @@ blocker; Max picks MIT/Apache-2.0), **(2) `bootstrap.sh` one-command install**,
 Studio" value prop, (5) reconcile contradictory eval numbers, (6) `.github/`
 CI + templates, (7) publish repo + v1.0 tag. Fixed this session: WEBUI_AUTH
 fresh-install regression (now defaults false, tailscale flips true), stale
-`/home/max/Documents/models` rename paths, README CUDA-PATH/arch trap.
+`~/Documents/models` rename paths, README CUDA-PATH/arch trap.
 Also: **process-supervision gap** — llama-server + mcpo run bare; add systemd
 units so they restart on crash/boot like the docker services do.
 

@@ -116,7 +116,7 @@ spawner, so every spawn path appears without changing the spawners.
 ### 2. Steering inbox (in `runner.py`)
 
 - `.run/sessions/<id>/inbox.jsonl`, append-only, one op per line:
-  `{"op":"say","text":..., "from":"maxjkh@…", "ts":...}`,
+  `{"op":"say","text":..., "from":"<user>@…", "ts":...}`,
   `{"op":"stop"}`, `{"op":"pause"}`, `{"op":"resume"}`.
 - Read **once per turn**, right where `_with_plan` assembles the request
   (`runner.py:456`). `say` ops append a user message tagged

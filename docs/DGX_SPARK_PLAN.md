@@ -100,7 +100,7 @@ keys and stops trying to own it.
 ```bash
 # openbeast.conf on the rig
 INFERENCE_BACKEND=vllm                    # or tensorfold
-INFERENCE_URL=http://100.101.102.103:8000 # rank 0's SPARK_SERVE_HOST:PORT, no /v1
+INFERENCE_URL=http://<spark-1-tailnet-addr>:8000 # rank 0's SPARK_SERVE_HOST:PORT, no /v1
 INFERENCE_SLOTS=8                         # = MAX_NUM_SEQS (vLLM) / --parallel (TensorFold)
 LLAMA_API_KEY=<the key in the Spark's VLLM_API_KEY_FILE>   # vLLM only
 ```

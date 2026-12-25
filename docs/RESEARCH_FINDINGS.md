@@ -225,7 +225,7 @@ on tool_choice forcing at the llama.cpp layer.
 A pre-flight call with `response_format: json_schema` forcing
 `{spawn: bool, task: str, workdir: str}`:
 - Spawn detection: **5/5** on explicit requests — and it writes a clean task
-  description AND extracts the workdir (e.g. pulled `/home/max/proj` from an
+  description AND extracts the workdir (e.g. pulled `~/proj` from an
   auth.py path).
 - Controls: **2/2** (math question, simple file read → spawn=false).
 
