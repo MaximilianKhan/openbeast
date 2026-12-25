@@ -2259,7 +2259,7 @@ How start and stop behave:
 
 | Engine | Ranks | |
 |---|---|---|
-| Mia-AiLab DeepSeek-V4.1 recipe (`tensorfold-dsv41`, the Zig fork + patches) | 2 | serves our pair's default (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)); its own scripts drive the ranks |
+| Mia-AiLab DeepSeek-V4.1 recipe (`tensorfold-dsv41`, the Zig fork + patches) | 2 | Mia's 1214 recipe (v1.6.1, `beast-spark dsd`) serves the pair's default, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw); the 1017 recipe serves the rollback, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; `beast-spark ds`); their own scripts drive the ranks |
 | Mia-AiLab GLM recipe (TensorFold v0.6.0 + patches) | 2 (`start.sh`), 3 (`start-tp3.sh`, experimental) | serves GLM, the alternative; its own scripts drive the ranks |
 | native TensorFold ≥ 1.0 (1.2.7) | GLM-5.3-Flash up to 16 (`TF_GLM_WORLD`); MiniMax-M3.1-Flash 2 only (`TF_MINIMAX_*`); Flash Next 1-2; Nemotron 1; other families `--tp` 2/4/8 | from the 1.2.7 binary's own messages and `capabilities --json`, kept as data (`data/spark-families.json`, native engine, `launcher_rules`, `read_from` 1.2.7). `spark-node.sh` refuses a size they reject while `TENSORFOLD_VERSION` is 1.2.7 and only warns on another release (1.3.4: re-read `tensorfold capabilities --json` there, VERIFY); the unwired Nemotron placement refuses on every release |
 | container TensorFold 0.x (@9cd52ab) | per `data/tensorfold.json`: GLM 2, most families 1-2, qwen3_5_moe 1 | the launcher refuses an excluded size at that commit, and warns at any other |
