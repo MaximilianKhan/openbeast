@@ -1,15 +1,26 @@
 # Self-development: OpenBeast's own model working on OpenBeast
 
-**State on 2026-11-18, with 2026-11-19 updates.** The Spark pair serves
-**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (`DeepSeek-V4.1-Flash-1017`, four streams, eight since 2026-11-23,
-524,288-token window, thinking on) on TensorFold by default since 2026-11-18:
-Max's decision after testing (v5 61/71, the board's #1 at the time; its ranked
-row since 2026-12-18 is DS-T2, the T2 row below, 65/71, SCORE 94.9; DS-T2-FA-H11 (64/71, SCORE 92.0 (95.4 before the LANG fix of 2026-12-21)), the ranked row from 2026-12-11, is a one-model reading since 2026-12-18 (the forced-act turn needs thinking off, which Basalt does not honour)). Since 2026-11-19 its
-shipped agent setup is v5 arm T2 (65/71), one line in `openbeast.conf`,
-`AGENT_PROFILE=deepseek-best` ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2));
-it is live on spark-1 since 2026-11-19 (E2b). GLM-5.3-Flash (`GLM-5.3-Flash-EXL3`, 1,048,576-token window) is staged as
-the alternative, and one command switches between the two (`beastds` /
-`beastglm`, only through beast-spark,
+**State on 2026-11-18, with 2026-11-19 updates; the serving lines re-checked
+2026-12-25.** The Spark pair's default model is the one recorded in
+`evals/boards/v5/board.json` ("defaults"), never a name kept by hand here; the
+id the pair actually serves is the one `beaststatus` (`beast-spark status`)
+prints after `serving on`. Since 2026-12-20 (Max) that is
+**DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**
+(`DeepSeek-V4.1-Flash-1214-DERISKED`, four streams, 524,288-token window,
+thinking on) on TensorFold, through Mia's 1214 recipe v1.6.1 (`1035d44`, since
+2026-12-24), switched to with `beastdsd`. Its ranked v5 row is
+DS1214D-T2-H11-CACHE-V141 (65/71, SCORE 94.9); on v1.6.1 it read 64/71
+(DS1214D-T2-H11-CACHE-V161). The rollback is
+**DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)**
+(`DeepSeek-V4.1-Flash-1017`, eight streams since 2026-11-23, the default
+2026-11-18 to 2026-12-20, ranked row DS-T2, 65/71, SCORE 94.9), switched to
+with `beastds`. Both DeepSeek variants use the agent setup of v5 arm T2, one
+line in `openbeast.conf`, `AGENT_PROFILE=deepseek-best`
+([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)),
+live on spark-1 since 2026-11-19. GLM-5.3-Flash (`GLM-5.3-Flash-EXL3`,
+1,048,576-token window, four streams) is staged as the alternative
+(`beastglm`). Switching is one command, only through beast-spark (`beastdsd` /
+`beastds` / `beastglm`,
 [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-deployment)). OpenCode on the Mac
 reaches the pair through beast-gate. Since 2026-11-18, opencode v2.3.2 also
 runs on both Sparks against the pair's loopback API, with no OpenBeast MCP
@@ -121,14 +132,16 @@ for f in spark-deepseek-pack.sh spark-deepseek-prepare-local.sh; do
   cp -p "$P/$f" "$P/$f.bak-$(date +%Y%m%d)"           # keep the copy that ran until now
 done
 ~/openbeast/scripts/backends/spark-beast.sh install   # beast-spark to ~/.local/bin, both pack tools to $P, the aliases once
-~/.local/bin/beast-spark status                       # selected: ds (the default), and what serves on :8000
+~/.local/bin/beast-spark status                       # selected: dsv41-1214d (the default), and what serves on :8000
 ```
 
 `spark-beast.sh install` replaces a file only when it differs, and refuses
 to run from anywhere but a checkout's `scripts/backends/`.
 
-`beast-spark` (aliases `beastglm` / `beastds`) is the only supported way to
-switch the pair between GLM-5.3-Flash and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw); it calls the
+`beast-spark` (aliases `beastdsd` / `beastds` / `beastglm`) is the only
+supported way to switch the pair between DeepSeek-V4.1-Flash-1214-DERISKED (the
+default, its recipe `dsv41-1214d`), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ
+v1.1-v2, 2.9 bpw, the rollback) and GLM-5.3-Flash; for 1017 and GLM it calls the
 two DeepSeek helpers from `~/openbeast-recipes/deepseek-prep/`, not from the
 checkout. On 2026-11-18 spark-1's installed `beast-spark` matched `main`,
 while both helpers there were older than `main`'s (shellcheck fixes only).
@@ -189,7 +202,7 @@ clone's own `agent.sh` would find no `openbeast.conf` and dial the llama.cpp
 default `http://localhost:8080/v1`, where nothing serves on a Spark. The live
 `~/openbeast/agent.sh` sources the live conf. That gives it
 `OPENBEAST_AGENT_INFERENCE_URL=http://127.0.0.1:8000/v1` and
-`OPENBEAST_INFERENCE_MODEL` (the served model: `DeepSeek-V4.1-Flash-1017` with the default, `GLM-5.3-Flash-EXL3` while GLM is selected). All file and shell work then
+`OPENBEAST_INFERENCE_MODEL` (the served model, the id `beaststatus` prints: `DeepSeek-V4.1-Flash-1214-DERISKED` with the default since 2026-12-20, `DeepSeek-V4.1-Flash-1017` after `beastds`, `GLM-5.3-Flash-EXL3` after `beastglm`). All file and shell work then
 happens in `-w`:
 
 ```bash
@@ -249,7 +262,7 @@ opencode --version
 | Other | `autoupdate: false` (never reaches for the network), `share: "disabled"` |
 
 Only the model the pair currently serves answers: which one is the
-selected inference unit (`beastds` / `beastglm`,
+selected inference unit (`beastdsd` / `beastds` / `beastglm`,
 [COMMANDS.md §3](COMMANDS.md#3-spark-1-start-stop-switch-changes-state)).
 Picking the other model in opencode gives an error, not a switch.
 
@@ -293,7 +306,7 @@ while GLM serves (an unauthenticated `/v1/models` returned 200 on
   `AGENTS.md` in the working directory by itself).
 - **Gate bypassed.** Requests go straight to TensorFold, so they are not in
   beast-gate's inference audit and not under its rate or in-flight caps. They
-  share the pair's streams (eight with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), four with GLM) with everyone else.
+  share the pair's streams (four with the default DeepSeek-V4.1-Flash-1214-DERISKED or with GLM, eight with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) with everyone else.
 
 **Use it from a clone**, never from `~/openbeast` on spark-1:
 
@@ -518,9 +531,18 @@ Run the narrow suites while iterating, then the full set before committing:
 | `extensions/dashboard` (`/api/slot`) | `tests/test_beast_slot.py`, `tests/test_dashboard_*.py` |
 | `skills/`, `scripts/skill-import.sh`, `IN_HOUSE_SKILLS.txt` | `tests/test_skill_import.sh` (GNU) |
 | `evals/` | `tests/test_scoring.py`, `test_suite_stats.py`, `test_fast_suite.py`, `test_eval_*.py`, `test_cache.py`, `test_benchmark_*.py`, `test_board_honesty.py`, `test_leaderboard_eligibility.py`, `test_v5_*.py`, `test_profile_planner.py`, plus `python3 evals/suite_stats.py --check` and `python3 evals/v5_board.py --check` |
+| `evals/xharness/` (the outside-harness arms, best-of-k) | `tests/test_xharness.py`, `tests/test_bestofk.py`, `tests/test_bestofk_e2e.py` |
+| `evals/ablation.py` | `tests/test_ablation.py` |
+| `evals/audit/` (the failure audit, overflow and capped-turn readers, Basalt logs) | `tests/test_eval_audit_tools.py`, `tests/test_overflow_audit.py`, `tests/test_capped_turns.py`, `tests/test_basalt_log.py` |
+| `evals/solve_rate/` | `tests/test_solve_rate_manifests.py` |
+| `evals/proxies/` (budget-schedule) | `tests/test_budget_schedule.py` |
+| `scratch/tier3_zig_ab.sh`, `scratch/tier3_verdict.py` (the Tier-3 harness) | `tests/test_tier3_harness.sh`, `tests/test_tier3_*.py` |
+| `agents/dsml_heal.py`, `agents/schema_inline.py` | `tests/test_dsml_heal.py`, `tests/test_schema_inline.py` |
+| `agents/webui_functions/`, the WebUI wiring in `scripts/lib/conf.sh` and docker-compose | `tests/test_webui_*.py` |
+| `scripts/noca.sh`, `openbeast-client noca` (beast-noca) | `tests/test_noca_sh.py` |
 | `.github/workflows/*` or a new named test step | `tests/test_ci_workflow.py` |
 | docs (`docs/*.md`, `README.md`, `AGENTS.md`): links, the TUTORIALS index, eval counts, the v5 board blocks (board, runs, tokens, efficiency median (IQR), weights, defaults: all generated by `python3 evals/v5_board.py --write`, never hand-edited), the ports table | `tests/test_docs_anchors.py`, `tests/test_tutorials_index.py`, `tests/test_suite_stats.py`, `tests/test_beast_slot_ports_doc.py`, `tests/test_v5_board.py`, `python3 evals/suite_stats.py --check` and `python3 evals/v5_board.py --check` (exit 1 on drift), or `scripts/gate.sh --quick` |
-| a live surface (only read-only, only on the live box) | `scripts/healthcheck.sh`, `scripts/backends/conformance.sh --model DeepSeek-V4.1-Flash-1017` (the served id, the default; `GLM-5.3-Flash-EXL3` when GLM is selected), `tests/test_smoke.sh` (needs a live stack) |
+| a live surface (only read-only, only on the live box) | `scripts/healthcheck.sh`, `scripts/backends/conformance.sh --model DeepSeek-V4.1-Flash-1214-DERISKED` (the served id of the default; `DeepSeek-V4.1-Flash-1017` after the rollback `beast-spark ds`, `GLM-5.3-Flash-EXL3` after `beast-spark glm`; `beaststatus` or `/api/slot`'s model id says which serves), `tests/test_smoke.sh` (needs a live stack) |
 | `scripts/backends/spark-deepseek-prepare-local.sh` | `tests/test_spark_deepseek_pack.sh` (static: the recipe's WORKER, BatchMode ssh, the offline kit check; the swap steps of `spark-deepseek-pack.sh` there need bash >= 4: Linux, or `brew install bash` on a Mac) |
 | `scripts/lib/client_rigs.py`, `scripts/client.sh` (rigs, autosync), `scripts/client-e2e.sh` | `tests/test_client_rigs.py` (autosync install/uninstall with launchctl/systemctl stubbed), `tests/test_client_cli.py`, `tests/test_setup_client.sh` |
 | `AGENT_PROFILE` / the daily-agent switches in `scripts/lib/conf.sh` (`AGENT_ACT_NUDGE`, `AGENT_VERIFY_DONE`, `AGENT_ENV_BLOCK`, `AGENT_WALL_WARN`, `DIAG_EDIT_HINT`, `LANG_PACK_VARIANT`), `agents/lang/pack_context.py` variants, `chat_server.AGENT_CHILD_KEEP` | `tests/test_agent_profile_conf.sh` (portable; the real conf.sh in `env -i`, then the real readers), `tests/test_agent_profile.py` (the profile equals campaign arm T2; the v3 pin; variant parity), `tests/test_pack_context.py`, `tests/test_escalate_conf.sh`, `tests/test_conf_secrets.sh` (no key is called unknown) |
@@ -1030,9 +1052,10 @@ validator toolchain, while the model can be anywhere `--base-url` reaches.
 | git | 179 (bisect), and `validator_seal()` reads `git worktree list` | already on every box |
 | `sandbox-exec` (macOS) or Landlock / user namespaces (Linux) | solution confinement; without it a confining validator returns `verdict="sandbox"` and fails the unit, never runs it unconfined | the OS |
 
-On 2026-11-15 the Sparks had gcc/g++ only (no zig, go or rust). A Spark is
-fine as the harness host for python, C and C++ units; the rest of the suite
-needs the toolchains staged first. Check with:
+On 2026-11-15 the Sparks had gcc/g++ only (no zig, go or rust); spark-1 has
+had zig 0.16.0 since 2026-12-04 ([§2](#2-what-works-with-the-network-off) is the
+current list). A Spark is fine as the harness host for the units whose
+toolchain is there; the rest of the suite needs the toolchains staged first. Check with:
 
 ```bash
 zig version; go version; rustc --version; cc --version | head -1
@@ -1048,10 +1071,15 @@ python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4
 python3 evals/run_eval.py --base-url http://127.0.0.1:8000/v1 --tasks 163,190 --no-cache
 ```
 
-`--model glm-5.3-flash` is a `benchmark_all.py` MODELS slug. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) has no
-slug yet (2026-11-18): name it with `--model-name "DeepSeek-V4.1-Flash-1017"
---base-url … --api-key-env <VAR>` and `--slots 4`, and only run against the
-pair while it is serving that model. `127.0.0.1:8000` needs the TensorFold key
+`--model glm-5.3-flash` is a `benchmark_all.py` MODELS slug. Neither DeepSeek
+variant has one (checked 2026-12-25). A Spark model's measured runs go through
+`evals/campaign.py` ([MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md)), which names the
+served model per arm; a bare profile names it with
+`--model-name "<the id beaststatus prints>"` (today
+`DeepSeek-V4.1-Flash-1214-DERISKED`; `DeepSeek-V4.1-Flash-1017` after `beastds`)
+`--base-url … --api-key-env <VAR>` and `--slots` set to the served stream
+count (4 for the default, 8 for 1017), and only runs against the pair while it
+is serving that model. `127.0.0.1:8000` needs the TensorFold key
 (`--api-key-env` naming a variable that holds the contents of
 `~/.config/openbeast/tensorfold-api-key`). Any profile loads the pair for
 hours: it is Max's call, never a side effect of another task.
