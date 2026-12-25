@@ -1087,6 +1087,14 @@ def main():
         print("--cache-only and --no-cache are mutually exclusive.", file=sys.stderr)
         sys.exit(2)
     if not args.cache_only:
+        # X03-1: no measured run while the keyless tool server answers on
+        # loopback (evals/seal_preflight.py). A cache replay runs no agent.
+        import seal_preflight  # noqa: PLC0415
+        why = seal_preflight.open_tool_server()
+        if why:
+            print(f"Refusing to start: {why}", file=sys.stderr)
+            sys.exit(2)
+    if not args.cache_only:
         # The eval host's toolchains (evals/toolchains.lock), before the
         # first run_eval pins them: setup when missing, then a re-exec under
         # the eval venv (docs/SPARK_HYDRA.md F6).

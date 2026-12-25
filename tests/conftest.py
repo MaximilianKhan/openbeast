@@ -57,6 +57,14 @@ os.environ["OPENBEAST_EVAL_NO_PROVISION"] = "1"
 os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(
     tempfile.mkdtemp(prefix="ob-test-evallock-"), "eval-arm.lock")
 
+# --- the open tool server check ----------------------------------------------------
+# evals/profile.py, campaign.py and benchmark_all.py refuse to start a measured
+# arm while the host's tool server answers on 127.0.0.1:3001 with no keys
+# (evals/seal_preflight.py, review X03-1). A test's outcome must not depend on
+# whether that server runs on the machine, so the check is waived for the
+# session; tests/test_seal_preflight.py deletes the variable.
+os.environ["OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER"] = "1"
+
 
 def pytest_configure(config):
     config.addinivalue_line(
