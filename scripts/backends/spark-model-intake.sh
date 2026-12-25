@@ -18,7 +18,7 @@
 # each shard's header (via pylib/model_inspect.py), tokenizer and template
 # files, SHA256SUMS, and data/spark-families.json: the families we serve (each
 # with its recipe, image, unit, served name and reference tensor-index
-# signature) and the engines we have (native TensorFold 1.2.7's families and
+# signature) and the engines we have (native TensorFold 1.2.10's families and
 # formats, read from `tensorfold capabilities --json` on spark-1). It never
 # writes, never reads weights (unless --checksums), never starts or stops a
 # unit, a container or the GPU.
