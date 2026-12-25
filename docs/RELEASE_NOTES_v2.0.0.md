@@ -1,6 +1,6 @@
 # OpenBeast v2.0.0 — the v5 board 🏁 · new defaults on both platforms · the engine plane ⚙️ · beast-den ⌨️
 
-**Six weeks, 395 pull requests. OpenBeast now measures what it ships on a
+**Six weeks, 396 pull requests. OpenBeast now measures what it ships on a
 new eval suite, picks its defaults from that board, and swaps, pins and
 rolls back its engines and models with one command each.**
 
@@ -27,8 +27,9 @@ of it since. The main changes:
   - beast-docs: offline platform docs;
   - beast-apps: external apps through MCP servers.
 
-v1.9.0 → v2.0.0: 395 merged pull requests, #143 to #565. Eleven of them
-(#164 to #174) landed through the integration PR #175.
+v1.9.0 → v2.0.0: 396 merged pull requests, #143 to #566 (plus #567, which
+adds these notes). Eleven of them (#164 to #174) landed through the
+integration PR #175.
 
 **Why 2.0.0 and not 1.10.0.**
 - The current eval suite changed from v4 to v5.
@@ -475,7 +476,7 @@ Each of these changes what an existing install does after it updates.
 ## Every pull request in this release
 
 <details>
-<summary>395 merged pull requests, #143 to #565</summary>
+<summary>396 merged pull requests, #143 to #566</summary>
 
 - #143 Review 2026-10-27: security, correctness, CI and docs fixes (era unchanged)
 - #155 spark-hydra: remote access through the gate, rig parity
@@ -872,5 +873,6 @@ Each of these changes what an existing install does after it updates.
 - #563 Board: DS1214D-T2-H11-CACHE-V161, DERISKED T2 on recipe v1.6.1 (64/71)
 - #564 Spark default: DERISKED serves on Mia's 1214 recipe v1.6.1
 - #565 Board: DS1214D-XH-OMP198-V161, omp 19.8.14 on the Spark default (59/71)
+- #566 Docs: record the filed omp length-stop follow-up (omp issue 24312)
 
 </details>
