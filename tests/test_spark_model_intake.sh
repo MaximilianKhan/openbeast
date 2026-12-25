@@ -54,6 +54,12 @@ mk(f"{T}/home/ref-ds", "deepseek_v41", "DeepseekV41ForCausalLM", ds_q, ds_keys)
 mk(f"{T}/ds-pack", "deepseek_v41", "DeepseekV41ForCausalLM", dict(ds_q, avg_bits=2.8), ds_keys)
 mk(f"{T}/ds-v11", "deepseek_v41", "DeepseekV41ForCausalLM", ds_q,
    [k.replace("layers.1.attn.wq_a.trellis", "layers.1.attn.wq_a.weight") for k in ds_keys])
+# DeepSeek-V4.1-Flash-1214: the model_type of 1017, another tensor index (a second deepseek_v41 family). The
+# second reference copy sits where the SHIPPED registry looks for the DERISKED pack (under INTAKE_HOME)
+ds1214_keys = ds_keys + [f"layers.{i}.attn.indexer.wq_b.{s}" for i in range(3) for s in ("trellis", "suh", "svh", "mul1")]
+for name in ("home/ref-ds1214", "home/Documents/weights/Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw",
+             "ds1214-pack"):
+    mk(f"{T}/{name}", "deepseek_v41", "DeepseekV41ForCausalLM", dict(ds_q, avg_bits=2.92), ds1214_keys)
 mk(f"{T}/home/ref-glm", "glm5_next", "Glm5NextForConditionalGeneration", glm_q, glm_keys)
 mk(f"{T}/glm-pack", "glm5_next", "Glm5NextForConditionalGeneration", glm_q, glm_keys)
 mk(f"{T}/glm-3bit", "glm5_next", "Glm5NextForConditionalGeneration", dict(glm_q, bits=3), glm_keys)
@@ -85,6 +91,11 @@ registry = {
     "pair": {"mem_total_gib": 121.69, "rank_weight_comfortable_gib": 92, "rank_weight_limit_gib": 100,
              "rank_weight_factor": 1.008},
     "families": [
+        # first, as in the shipped registry: tried before the 1017 family of the same model_type
+        dict(fam("deepseek-v41-1214", "deepseek_v41", "DeepseekV41ForCausalLM",
+                 {"quant_method": "exl3", "codebook": "mul1"}, ds1214_keys, "~/ref-ds1214",
+                 "beast-recipe.sh plan recipes/1214d; beast-spark dsd", False),
+             index_sha256=None, index_keys=None, index_status="VERIFY: measured on spark-1"),
         fam("deepseek-v41", "deepseek_v41", "DeepseekV41ForCausalLM", {"quant_method": "exl3"}, ds_keys, "~/ref-ds",
             "spark-deepseek-pack.sh use {dir} --dry-run", True),
         fam("glm53", "glm5_next", "Glm5NextForConditionalGeneration", glm_q, glm_keys, "~/ref-glm",
@@ -102,6 +113,18 @@ registry = {
                 {"name": "vllm-hy4", "title": "vLLM hy4", "launch": "hy4-vllm/start.sh", "profile_backend": "vllm",
                  "families": {"hy_v4_flash": ["modelopt-nvfp4"]}, "ranks": {"hy_v4_flash": [2]}}]}
 json.dump(registry, open(f"{T}/registry.json", "w"))
+nohost = json.loads(json.dumps(registry))          # the 1214 reference folder is not on this host
+nohost["families"][0]["reference_dirs"] = ["~/not-here"]
+json.dump(nohost, open(f"{T}/nohost.json", "w"))
+# four Sparks: a model only TP4 fits (a per-rank limit of 0.30 x its safetensors bytes, what intake weighs)
+w = sum(os.path.getsize(f"{T}/mystery/{n}") for n in os.listdir(f"{T}/mystery") if n.endswith(".safetensors")) / 1024 ** 3
+four = json.loads(json.dumps(registry))
+four["pair"].update(rank_weight_comfortable_gib=w * 0.30, rank_weight_limit_gib=w * 0.30, hosts=["s1", "s2"])
+four["engines"] = [{"name": "native-x", "title": "native TensorFold x", "launch": "spark-node.sh",
+                    "families": {"llama9": ["exl3"]}, "ranks": {"llama9": [1, 2, 4]}}]
+json.dump(four, open(f"{T}/two.json", "w"))
+four["pair"]["hosts"] = ["s1", "s2", "s3", "s4"]
+json.dump(four, open(f"{T}/four.json", "w"))
 registry["pair"]["rank_weight_limit_gib"] = 1e-9
 registry["pair"]["rank_weight_comfortable_gib"] = 1e-9
 json.dump(registry, open(f"{T}/tiny.json", "w"))
@@ -130,6 +153,47 @@ if [[ $rc == 1 ]] && grep -qx 'VERDICT: SAME FAMILY, NOT A DROP-IN deepseek-v41'
    && grep -q 'no Zig family serves deepseek_v41' <<<"$out"; then
   pass "index differs: SAME FAMILY, NOT A DROP-IN, diff +1 -1 by suffix, native's refusal named"
 else fail "same family (rc $rc): $out"; fi
+
+# --- two families of one model_type. A 1214 pack is the 1214 family's drop-in, routed to its own recipe (never the
+#     1017 pack tool); the registry has no index for that family yet, so it is read from the reference folder here
+run "$T/ds1214-pack"
+if [[ $rc == 0 ]] && grep -qx 'VERDICT: DROP-IN deepseek-v41-1214' <<<"$out" \
+   && grep -q '^Next       beast-recipe.sh plan recipes/1214d; beast-spark dsd' <<<"$out" \
+   && grep -q "reference index read from $T/home/ref-ds1214, not recorded in the registry (VERIFY" <<<"$out" \
+   && ! grep -q 'spark-deepseek-pack' <<<"$out"; then
+  pass "a 1214 pack: DROP-IN deepseek-v41-1214 (the deepseek_v41 family it matches), beast-spark dsd next"
+else fail "1214 drop-in (rc $rc): $out"; fi
+run "$T/ds-pack"
+if [[ $rc == 0 ]] && grep -qx 'VERDICT: DROP-IN deepseek-v41' <<<"$out" && ! grep -q 'also a drop-in' <<<"$out"; then
+  pass "a 1017 pack beside the 1214 family: the 1214 family is tried first and passed over, DROP-IN deepseek-v41"
+else fail "1017 beside 1214 (rc $rc): $out"; fi
+out=$(INTAKE_REGISTRY="$T/nohost.json" bash "$SMI" "$T/ds1214-pack" 2>&1); rc=$?
+if [[ $rc == 1 ]] && grep -qx 'VERDICT: SAME FAMILY, NOT A DROP-IN deepseek-v41' <<<"$out" \
+   && grep -q "not a drop-in for the family deepseek-v41-1214 either: the family's reference tensor index is not recorded yet" <<<"$out"; then
+  pass "no recorded 1214 index and no reference folder here: never a drop-in, the nearest family named, the reason given"
+else fail "1214 no host (rc $rc): $out"; fi
+
+# --- four Sparks: a model only TP4 fits. Two cabled: it needs 4 Sparks, not servable here; four: NEEDS A PROFILE at TP4
+out2=$(INTAKE_REGISTRY="$T/two.json" bash "$SMI" "$T/mystery" 2>&1); rc2=$?
+out4=$(INTAKE_REGISTRY="$T/four.json" bash "$SMI" "$T/mystery" 2>&1); rc4=$?
+if [[ $rc2 == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out2" && grep -q 'but it needs 4 Sparks: TP4' <<<"$out2" \
+   && grep -q '2 are cabled' <<<"$out2" && grep -q '^Next       when 4 Sparks are cabled' <<<"$out2" \
+   && grep -q 'TP4: [0-9.]* GiB/rank fits (needs 4 Sparks)' <<<"$out2" \
+   && [[ $rc4 == 1 ]] && grep -qx 'VERDICT: NEEDS A PROFILE' <<<"$out4" && grep -q 'claims model_type llama9 as exl3; TP4' <<<"$out4" \
+   && grep -q 'TP3: [0-9.]* GiB/rank does not fit (rank count not allowed)' <<<"$out4" && grep -q '4 Sparks cabled' <<<"$out4"; then
+  pass "a TP4-only model: needs 4 Sparks with two cabled, NEEDS A PROFILE at TP4 with four"
+else fail "tp4 (rc $rc2/$rc4): $out2 /// $out4"; fi
+# the per-rank rule is beast-recipe's: W / TP x (1 + 0.008 (TP - 1))
+if python3 -I - "$REPO_DIR/scripts/backends/pylib" <<'PY'
+import sys; sys.path.insert(0, sys.argv[1]); import model_intake as m, recipe
+pair = {"rank_weight_factor": 1.008, "rank_weight_comfortable_gib": 92, "rank_weight_limit_gib": 100, "hosts": ["a", "b"]}
+f = m.fit(360 * 1024 ** 3, pair, [2, 4])
+for tp in (1, 2, 3, 4):
+    assert f["rows"][tp]["per_rank_gib"] == round(recipe.per_rank_gib(360, tp, 0.008), 1), (tp, f["rows"][tp])
+assert f["tp"] is None and f["tp_more_sparks"] == 4 and f["rows"][4]["needs_sparks"] and not f["rows"][2]["needs_sparks"]
+PY
+then pass "fit: per-rank weights match recipe.per_rank_gib at TP 1..4; TP4 on a pair is 'needs 4 Sparks'"
+else fail "fit rule vs recipe.per_rank_gib"; fi
 
 # --- GLM at 3 bits: the recipe's quant fields and native's EXL3 variant both refuse it
 run "$T/glm-3bit"
@@ -167,6 +231,12 @@ if [[ $rc == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out" && grep -q 
    && grep -q 'kept on purpose' <<<"$out" && grep -q 'no registered Zig family serves model_type hy_v4_flash' <<<"$out"; then
   pass "shipped registry: a Hy4 EXL3 folder is NOT SERVABLE HERE (single-host, kept on purpose), TensorFold 1.2.10's refusal quoted"
 else fail "shipped hy4 exl3 (rc $rc): $out"; fi
+# ...and on a 1214 layout whose reference copy sits where the Sparks keep the DERISKED pack
+out=$(INTAKE_REGISTRY="$REPO_DIR/scripts/backends/data/spark-families.json" bash "$SMI" "$T/ds1214-pack" 2>&1); rc=$?
+if [[ $rc == 0 ]] && grep -qx 'VERDICT: DROP-IN deepseek-v41-1214' <<<"$out" && grep -q '^Next .*beast-spark dsd' <<<"$out" \
+   && grep -q 'not recorded in the registry' <<<"$out"; then
+  pass "shipped registry: a 1214 pack is the deepseek-v41-1214 family (its recipe, beast-spark dsd), not a 1017 pack swap"
+else fail "shipped 1214 (rc $rc): $out"; fi
 
 # --- (c) nothing claims it
 run "$T/mystery"
@@ -220,10 +290,21 @@ r = json.load(open(sys.argv[1]))
 need = {"name", "model_types", "quant", "index_sha256", "index_keys", "tp", "recipe", "image", "unit", "served_name", "swap"}
 for f in r["families"]:
     assert need <= set(f), (f.get("name"), need - set(f))
-    assert re.fullmatch(r"[0-9a-f]{64}", f["index_sha256"])
-assert {f["name"] for f in r["families"]} == {"deepseek-v41", "glm53", "hy4-vllm"}
+    # an index not measured yet is null AND says how to measure it, never a placeholder string
+    assert re.fullmatch(r"[0-9a-f]{64}", f["index_sha256"] or "") or (
+        f["index_sha256"] is None and "VERIFY" in f["index_status"]), f["name"]
+assert [f["name"] for f in r["families"]] == ["deepseek-v41-1214", "deepseek-v41", "glm53", "hy4-vllm"]
+d, old = r["families"][0], r["families"][1]     # the default is tried before the 1017 rollback (both deepseek_v41)
+assert d["served_name"] == "DeepSeek-V4.1-Flash-1214-DERISKED" and d["unit"] == "beast-recipe-dsv41-1214d"
+assert "beast-spark dsd" in d["swap"] and "plan recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2" in d["swap"]
+assert d["quant"] == {"quant_method": "exl3", "codebook": "mul1"} and d["model_types"] == old["model_types"]
+assert "rollback" in old["title"] and all("THE DEFAULT" not in t for t in old["known_packs"].values())
+assert "rollback" in old["known_packs"]["04c13f12b83d57487912d87d0f1677b076810954"]
 nat = r["engines"][0]
 assert nat["name"] == "native-1.2.10" and {"deepseek_v41", "hy_v4_flash"} <= set(nat["refuses"])
+lr = nat["launcher_rules"]                      # tensorfold/spark-node.sh's native rules, tagged with the release read
+assert re.fullmatch(r"\d+\.\d+\.\d+", lr["read_from"]) and lr["tp_flags"] == [1, 2, 4, 8]
+assert lr["families"]["glm5_next"]["place"] == "TF_GLM" and lr["families"]["nemotron_h"]["unwired"] is True
 assert {"dots_ocr", "qwen3", "glm5_next"} <= set(nat["families"]) and "hy_v4_flash" not in nat["families"]
 hy4 = next(f for f in r["families"] if f["name"] == "hy4-vllm")
 assert hy4["tp"] == 2 and hy4["formats"] == ["modelopt-nvfp4"] and "exl3" in hy4["formats_not_servable"]
@@ -232,7 +313,7 @@ assert hy4["index_keys"] == 254168
 v = next(e for e in r["engines"] if e["name"] == "vllm-hy4")
 assert v["families"] == {"hy_v4_flash": ["modelopt-nvfp4"]} and v["ranks"]["hy_v4_flash"] == [2]
 PY
-then pass "shipped registry: three families complete (hy4-vllm: NVFP4 at TP2, EXL3 not servable), native 1.2.10 with its refusals, vllm-hy4"
+then pass "shipped registry: four families complete (1214 first, 1017 the rollback; hy4-vllm: NVFP4 at TP2, EXL3 not servable), native 1.2.10 with its refusals and launcher rules, vllm-hy4"
 else fail "shipped registry"; fi
 
 # --- the local revision equals spark-deepseek-pack.sh's (GNU stat)
@@ -264,7 +345,7 @@ rev=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["local_rev"])' 
 for fpv in "$d" 0000000000000000000000000000000000000000000000000000000000000000; do
   python3 -I - "$T/registry.json" "$T/known-$fpv.json" "$rev" "$fpv" <<'PY'
 import json, sys
-r = json.load(open(sys.argv[1])); f = r["families"][0]
+r = json.load(open(sys.argv[1])); f = next(x for x in r["families"] if x["name"] == "deepseek-v41")
 f["known_packs"] = {sys.argv[3]: "Mia test pack"}; f["pack_fingerprints"] = {sys.argv[3]: sys.argv[4]}
 json.dump(r, open(sys.argv[2], "w"))
 PY

@@ -116,7 +116,7 @@ while [[ $# -gt 0 ]]; do
     --work) need_arg "$@"; WORK="$2"; shift ;;
     --prefix) need_arg "$@"; PREFIX="$2"; shift ;;
     --trust-uid) need_arg "$@"; TRUST_UIDS="0 $2"; shift ;;
-    -h|--help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option: $1 (--help)" ;;
   esac
   shift

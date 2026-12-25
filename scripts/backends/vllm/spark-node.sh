@@ -51,7 +51,7 @@ while [[ $# -gt 0 ]]; do
     --print)      PRINT=1; shift ;;
     --stop)       STOP=1; shift ;;
     --model)      echo "Error: --model is gone — the model comes from a profile: --profile NAME (scripts/backends/models/)" >&2; exit 2 ;;
-    -h|--help)    sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)    sed -n '2,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)            echo "Unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
