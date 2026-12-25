@@ -461,6 +461,61 @@ def test_serve_sampler_records_history_rollups_detail_and_stalls(monkeypatch, tm
     assert "engine:stalled" in c
 
 
+def test_den_is_in_the_service_watch_and_alerts_when_down(monkeypatch):
+    """beast-den (BEAST_DEN=true) is watched like the other services: its
+    health route is asked with beast-chat's locality token, and it is up only
+    on 200 with enabled: true (the rule of _den_up and /api/slot)."""
+    d = load(monkeypatch, OPENBEAST_BEAST_DEN="true", OPENBEAST_BEAST_CHAT="true")
+    den = {"answer": (200, '{"enabled": true, "terminals": 0}')}
+    asked = []
+
+    def get(url, timeout=2, auth=False):
+        if url.endswith("/api/den/health"):
+            asked.append(auth)
+            return den["answer"]
+        return None, ""
+    d._get = get
+    names = [w[0] for w in d._watch_requests()]
+    assert "den" in names and "chat" in names
+    s = d.ServeSampler()
+    now = time.time()
+    s._slow(now, True, {"name": None}, {})
+    assert s.watch.get()["den"]["state"] == "up" and asked and set(asked) == {"local"}
+    den["answer"] = (200, '{"enabled": false}')       # beast-chat up, its den off
+    s._slow(now + 15, True, {"name": None}, {})
+    w = s.watch.get()
+    assert w["den"]["state"] == "down" and w["den"]["label"] == "beast-den"
+    c = d.alert_conditions(d.alert_thresholds(conf={}), [], {"healthy": True, "gate": {"enabled": False}}, w, now + 15)
+    assert "svc:den" in c
+    den["answer"] = (404, "")                          # a beast-chat started before BEAST_DEN=true
+    s._slow(now + 30, True, {"name": None}, {})
+    assert s.watch.get()["den"]["state"] == "down"
+    # off by default: not watched at all
+    d2 = load(monkeypatch)
+    assert "den" not in [w[0] for w in d2._watch_requests()]
+
+
+def test_save_log_keeps_news_logged_while_it_saves(monkeypatch, tmp_path):
+    """The dirty flag is cleared before the snapshot, so an event logged while
+    the document is built is saved next round; a failed write is retried."""
+    d = load(monkeypatch, repo=tmp_path)
+    (tmp_path / ".run").mkdir()
+    d.event("first", kind="node")
+    real = d._write_power
+
+    def write_with_news(path, body):
+        d.event("logged during the save", kind="node")        # lands after the snapshot
+        return real(path, body)
+    monkeypatch.setattr(d, "_write_power", write_with_news)
+    assert d.save_log() > 0
+    assert d._log_dirty.is_set(), "news logged during a save must not be dropped by a late clear"
+    monkeypatch.setattr(d, "_write_power", real)
+    assert d.save_log() > 0 and not d._log_dirty.is_set()
+    monkeypatch.setattr(d, "_write_power", lambda path, body: 0)    # ENOSPC: nothing written
+    d.event("more", kind="node")
+    assert d.save_log() == 0 and d._log_dirty.is_set(), "a failed write is retried by the saver"
+
+
 # ═════════════════════════ HTTP: the v3 routes ═════════════════════════
 
 def _populated(monkeypatch, **env):

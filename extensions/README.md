@@ -108,15 +108,21 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   | `GET /api/daily` | the last 24 h (energy, tokens, requests, uptime %, incidents, node reachability, tokens per hour), the daily rollups (90 days kept) and the model-swap history |
   | **`GET /api/slot`** | the **beast-slot discovery contract** a remote client reads (`docs/BEAST_SLOT.md`); byte-identical to v1, pinned by a golden test |
 
-  `window` is one of `15m`, `1h`, `6h`, `24h`, `7d` (anything else is `1h`);
+  `window` is one of `15m`, `1h`, `6h`, `24h`, `7d` (anything else is `1h`;
+  `/api/power` has its own four, `15m` to `24h`, anything else `15m`);
   `limit` is clamped to 1-500; an unknown `kind` is all kinds. A query over
-  2 KiB or with more than 8 fields reads as no query. Nothing from a query
+  2 KiB or with more than 8 fields reads as no query (`/api/power` included). Nothing from a query
   reaches a probe: every route reads the samplers' state.
 
   **Pages (v3).** The overview leads with what matters, all above the fold
   on a 1440x900 screen and on a phone: the **verdict** (all systems
   nominal / degraded / critical / model down, with the reason), the served
-  model, engine, inference unit and its uptime, then one tile each for
+  model, engine (as configured: Basalt and Project Maya by name, though they
+  are probed as llama.cpp), inference unit and its uptime (on the Sparks: an
+  adopted recipe unit `beast-recipe-*` from the recipe registry
+  `~/.config/openbeast/recipes.d/*.env`, read as `beast-spark` reads it and
+  never sourced, ahead of the legacy units `deepseek-v41-inference`,
+  `hy4-vllm-inference` and `spark-hydra-inference`), then one tile each for
   tokens/s over all streams (with a 15-min sparkline, and the median
   stream's rate and the stream count under it), requests running and waiting, KV
   cache (context fill of the busiest slot on llama.cpp, which reports no KV
@@ -205,8 +211,8 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   | gate error spike | warning | upstream failures (error, timeout, bad status) in 5 min at least N and at least P % of requests; refusals and client disconnects are not errors | `GATE_ERRORS` (10), `GATE_ERROR_PCT` (20) |
   | gate down | critical | beast-gate on but not answering | `ENGINE_DOWN_S` |
   | KV cache full | warning | KV use at or above P % with requests waiting (TensorFold: pool use from `/health` only; its per-stream ratio is context fill, shown, not alerted) | `KV_PCT` (98), `KV_S` (60 s) |
-  | service down | warning | tools, WebUI, search, chat, artifact or instinct down | `SERVICE_S` (30 s) |
-  | streams far below baseline | warning | per-stream decode under P % of the model's baseline at that stream count (built in: DeepSeek-V4.1-Flash, Hy4; `DASHBOARD_STREAM_BASELINE="1:68,4:31,8:20"` for any model) | `SLOW_STREAM_PCT` (35), `SLOW_STREAM_S` (120 s) |
+  | service down | warning | tools, WebUI, search, chat, artifact, instinct or den down (den: up only when its health route answers `enabled: true`) | `SERVICE_S` (30 s) |
+  | streams far below baseline | warning | per-stream decode under P % of the model's baseline at that stream count (built in: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Hy4, matched by name in the served id; DeepSeek-V4.1-Flash-1214-DERISKED has no measured curve yet, so it gets no alert until one is set; `DASHBOARD_STREAM_BASELINE="1:68,4:31,8:20"` for any model) | `SLOW_STREAM_PCT` (35), `SLOW_STREAM_S` (120 s) |
   | processes in D state | warning / critical | at least N processes in uninterruptible sleep, naming the most common command (unkillable: a reboot clears them) | `DSTATE_N` (20), `DSTATE_CRIT_N` (200), `DSTATE_S` (60 s) |
   | load anomaly | warning | 1-min load above N per CPU | `LOAD_PER_CPU` (8); held 60 s |
   | kernel oops | critical | `/proc/sys/kernel/tainted` bit 128 (D: an oops or BUG since boot) | — |

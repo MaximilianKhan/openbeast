@@ -8,7 +8,18 @@ Stdlib only (no new dependency): http.server + subprocess + urllib. Routes:
   /api/cluster    this node and every peer (DASHBOARD_PEERS / cluster.env)
   /api/slot       the beast-slot contract (docs/BEAST_SLOT.md), unchanged
 
-  /api/power      the power chart series for one window (?window=15m|1h|6h|24h)
+  /api/power      the power chart series for one window (?window=15m|1h|6h|24h;
+                  anything else is 15m)
+
+  v3, read-only views of the samplers' state (?window=15m|1h|6h|24h|7d):
+  /api/serving    the engine's history, tokens per hour / day, engine detail
+  /api/node/<n>   one configured node (404 for any other name)
+  /api/history    up to 8 series from the history store (?metric=a,b)
+  /api/events     the persisted event log (?kind=&limit=)
+  /api/alerts     active alerts, recent raises and clears, thresholds
+  /api/daily      the last 24 h, the daily rollups, the model-swap history
+
+  The full route table, with every parameter: extensions/README.md.
 
 GET only. /api/status is a bounded, cached upstream gather (HTTP probes of
 the stack, at most GATHER_DEADLINE_S); its `gpu` block comes from the head
@@ -513,6 +524,14 @@ def _chat_local_token():
         return ""
 
 
+def _den_body_ok(body):
+    """A den health body that says the den can serve: JSON with enabled: true."""
+    try:
+        return json.loads(body).get("enabled") is True
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
 def _den_up():
     """Whether beast-den can serve: beast-chat is enabled and its den
     health route answers 200 with enabled: true. A beast-chat started
@@ -520,12 +539,7 @@ def _den_up():
     if not _bool_env("OPENBEAST_BEAST_CHAT", "BEAST_CHAT"):
         return False
     st, body = _fetch(_den_health_url(), auth="local")
-    if st != 200:
-        return False
-    try:
-        return json.loads(body).get("enabled") is True
-    except (ValueError, AttributeError):
-        return False
+    return st == 200 and _den_body_ok(body)
 
 
 def tool_metrics(top=False):
@@ -588,7 +602,7 @@ def status():
     cap = slot.get("capacity") or {}
     out["model"].update({"id": (slot.get("model") or {}).get("id"),
                          "ctx": (slot.get("model") or {}).get("ctx"),
-                         "engine": ENGINE_LABEL.get(_BACKEND, _BACKEND),
+                         "engine": ENGINE_DISPLAY,
                          "unit": live.get("unit")})
     out["serving"] = {"slots": slot.get("slots"), "capacity": cap,
                       "requests_running": (slot.get("slots") or {}).get("busy"),
@@ -1044,8 +1058,18 @@ def _tf_health(body):
 # "unreachable"; the page never errors over it.
 
 ENGINE_LABEL = {"llama": "llama.cpp", "vllm": "vLLM", "tensorfold": "TensorFold"}
-# The Spark pair's inference units (systemd --user), in the order shown.
+# The engine as a person reads it: the configured name (_ENGINE), not the
+# protocol fold (_BACKEND), so a Basalt or Maya rig is not labelled llama.cpp.
+# Every human-facing label (status, services row, swap log, alerts) uses this;
+# _BACKEND stays for protocol decisions and /api/slot is untouched.
+ENGINE_DISPLAY = (ENGINE_LABEL.get(_ENGINE)
+                  or {"basalt": "Basalt", "maya": "Project Maya"}.get(_ENGINE, _ENGINE))
+# The Spark pair's legacy inference units (systemd --user), in the order shown.
+# Adopted recipes (beast-recipe-*, the Spark default among them) come from the
+# recipe registry ahead of these: _recipe_units().
 INFERENCE_UNITS = ("deepseek-v41-inference", "hy4-vllm-inference", "spark-hydra-inference")
+_RECIPE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+_RECIPE_UNIT_RE = re.compile(r"^beast-recipe-[A-Za-z0-9._-]+\.service$")
 SAMPLE_S = 5.0            # node samplers (head and peers)
 SERVE_SAMPLE_S = 3.0      # engine / gate counters (tok/s, req/min)
 PEER_TIMEOUT_S = 6.0      # one peer run, whole (ssh connect is capped at 3 s)
@@ -2631,6 +2655,11 @@ def save_log(path=None, now=None, lock_timeout=-1):
     if not path:
         return 0
     now = time.time() if now is None else now
+    # Clear BEFORE the snapshot: news logged while the document is built
+    # sets the flag again and is saved next round, never dropped by a late
+    # clear. Every path that writes nothing sets it back, so a failed write
+    # (a full volume) is retried by the saver.
+    _log_dirty.clear()
     with _events_lock:
         evs, rss = list(_events), [e for e in _raises if e["t"] >= now - 2 * 86400]
     svc = _serve.watch.dump() if _serve is not None else {}
@@ -2641,14 +2670,18 @@ def save_log(path=None, now=None, lock_timeout=-1):
         doc["events"] = evs[:100]
         body = json.dumps(doc, separators=(",", ":")).encode()
         if len(body) > LOG_FILE_MAX:
+            _log_dirty.set()
             return 0
     if not _save_lock.acquire(timeout=lock_timeout):
+        _log_dirty.set()
         return 0
     try:
-        _log_dirty.clear()
-        return _write_power(path, body)
+        n = _write_power(path, body)
     finally:
         _save_lock.release()
+    if not n:
+        _log_dirty.set()
+    return n
 
 
 def load_log(path=None):
@@ -3070,8 +3103,14 @@ ALERT_RULES = ("peer", "engine", "stall", "temp", "mem", "throttle", "disk", "ga
 # is in the served model id wins; DASHBOARD_STREAM_BASELINE="1:68,4:31,8:20"
 # in openbeast.conf overrides for whatever model serves.
 STREAM_BASELINES = (
-    # docs/reports/DEEPSEEK_TUNING-2026-11-23.md, configuration F (PARALLEL=8)
-    ("DeepSeek-V4.1-Flash", ((1, 67.9), (4, 30.9), (6, 24.1), (8, 19.9))),
+    # The first entry whose name is in the served id wins, so the key names
+    # the variant exactly. DeepSeek-V4.1-Flash-1214-DERISKED (the Spark
+    # default, recipe v1.6.1: 4 streams, session cache, another kernel) has no
+    # curve measured yet and gets none (no slow-stream alert) rather than
+    # 1017's; DASHBOARD_STREAM_BASELINE sets one by hand until it is measured.
+    # DeepSeek-V4.1-Flash-1017: docs/reports/DEEPSEEK_TUNING-2026-11-23.md,
+    # configuration F (PARALLEL=8)
+    ("DeepSeek-V4.1-Flash-1017", ((1, 67.9), (4, 30.9), (6, 24.1), (8, 19.9))),
     # recipes/hy4-flash-exl3-tensorfold-tp2/recipe.env BASELINE_TOKS_1 / _4 (aggregate 77.8 / 4)
     ("Hy4", ((1, 31.4), (4, 19.4))),
 )
@@ -3804,9 +3843,46 @@ def _rate(ring, key, now, window=10.0):
     return None
 
 
-def _systemctl_units(units=INFERENCE_UNITS):
+_recipe_cache = {"key": None, "units": ()}
+
+
+def _recipe_units():
+    """The units of the adopted recipes, read the way spark-beast.sh's
+    recipe_units() does: every <name>.env in the registry (SB_RECIPES_D, else
+    ~/.config/openbeast/recipes.d), parsed and never sourced, whose name and
+    UNIT=beast-recipe-*.service are well formed; ".service" stripped, sorted
+    by file name like the shell glob. Cached by the files' mtimes, so a status
+    poll costs one directory scan."""
+    d = os.path.expanduser(os.environ.get("SB_RECIPES_D", "").strip() or "~/.config/openbeast/recipes.d")
+    try:
+        files = sorted((e.name, e.stat().st_mtime_ns) for e in os.scandir(d)
+                       if e.name.endswith(".env") and e.is_file())
+    except OSError:
+        files = []
+    key = (d, tuple(files))
+    if _recipe_cache["key"] == key:
+        return _recipe_cache["units"]
+    out = []
+    for name, _ in files:
+        unit = _kv_file(os.path.join(d, name)).get("UNIT", "")
+        if _RECIPE_NAME_RE.match(name[:-4]) and _RECIPE_UNIT_RE.match(unit):
+            u = unit[:-len(".service")]
+            if u not in out:
+                out.append(u)
+    _recipe_cache.update(key=key, units=tuple(out))
+    return _recipe_cache["units"]
+
+
+def _inference_unit_names():
+    """Every unit that can serve the model here: adopted recipes first, then
+    the legacy units."""
+    return _recipe_units() + tuple(u for u in INFERENCE_UNITS if u not in _recipe_units())
+
+
+def _systemctl_units(units=None):
     """{unit: (active_state, active_since_monotonic_s)} via one read-only
     `systemctl --user show`; {} without systemd."""
+    units = _inference_unit_names() if units is None else units
     try:
         r = subprocess.run(["systemctl", "--user", "show", "-p", "Id", "-p", "ActiveState",
                             "-p", "ActiveEnterTimestampMonotonic", *[u + ".service" for u in units]],
@@ -3849,7 +3925,7 @@ def inference_unit(units=None):
                 "uptime_s": round(age) if age is not None else None}
     units = _systemctl_units() if units is None else units
     up = _proc_uptime()
-    for u in INFERENCE_UNITS:
+    for u in _inference_unit_names():
         state, since = units.get(u, ("", None))
         if state == "active":
             age = up - since / 1e6 if up is not None and since else None
@@ -3861,18 +3937,36 @@ SLOW_S = 15.0                 # model id, the service watch, the tool counters
 
 
 def _watch_requests():
-    """The fixed (name, label, url, needle) probes of the service watch."""
-    out = [("tools", "tool server", f"http://{H}:3001/health", "ok"),
-           ("webui", "Open WebUI", f"http://{H}:3000/api/version", "version"),
-           ("search", "SearXNG", f"http://{H}:8888/", "")]
+    """The fixed (name, label, url, needle, auth) probes of the service watch.
+    needle: None = up on 200; a string = up on any status under 500 whose
+    body holds it ("" = any body); a callable = up on 200 when it accepts the
+    body. auth is the _fetch auth of the probe (False, or "local" for the
+    den, whose health route wants beast-chat's locality token)."""
+    out = [("tools", "tool server", f"http://{H}:3001/health", "ok", False),
+           ("webui", "Open WebUI", f"http://{H}:3000/api/version", "version", False),
+           ("search", "SearXNG", f"http://{H}:8888/", "", False)]
     if _bool_env("OPENBEAST_BEAST_CHAT", "BEAST_CHAT"):
-        out.append(("chat", "beast-chat", f"http://{H}:{_port_env('OPENBEAST_CHAT_PORT', 3003)}/api/chat/health", None))
+        out.append(("chat", "beast-chat", f"http://{H}:{_port_env('OPENBEAST_CHAT_PORT', 3003)}/api/chat/health",
+                    None, False))
     if _bool_env("OPENBEAST_BEAST_ARTIFACT", "BEAST_ARTIFACT"):
         out.append(("artifact", "beast-artifact",
-                    f"http://{H}:{_port_env('OPENBEAST_ARTIFACT_PORT', 3004)}/api/artifacts/health", None))
+                    f"http://{H}:{_port_env('OPENBEAST_ARTIFACT_PORT', 3004)}/api/artifacts/health", None, False))
     if _INSTINCT:
-        out.append(("instinct", "beast-instinct", f"http://{_LOOP}:{_INSTINCT_PORT}/health", None))
+        out.append(("instinct", "beast-instinct", f"http://{_LOOP}:{_INSTINCT_PORT}/health", None, False))
+    if _DEN:
+        # The same rule as _den_up: up only on 200 with enabled: true, so a
+        # beast-chat that lost (or never had) its den routes reads as down.
+        out.append(("den", "beast-den", _den_health_url(), _den_body_ok, "local"))
     return out
+
+
+def _watch_ok(status, body, needle):
+    """Whether one service-watch probe answer reads as up (_watch_requests)."""
+    if needle is None:
+        return status == 200
+    if callable(needle):
+        return status == 200 and needle(body)
+    return bool(status and status < 500 and (needle in body if needle else True))
 
 
 class ServeSampler:
@@ -4115,7 +4209,7 @@ class ServeSampler:
                          "waiting": int(waiting) if waiting is not None else None, "kv_pct": kv_pct,
                          "ctx_fill_pct": fill_pct, "stalled_s": stalled_s, "detail": win,
                          "streams": streams,
-                         "model_id": self.model_id, "engine": ENGINE_LABEL.get(_BACKEND, _BACKEND),
+                         "model_id": self.model_id, "engine": ENGINE_DISPLAY,
                          "lifetime_gen_tokens": int(gen_done if gen_done is not None else gen) if gen is not None else None,
                          "lifetime_prompt_tokens": int(prm_c) if prm_c is not None else None,
                          "lifetime_prompt_tokens_incl_cache": int(det["c"]["prompt_tokens"])
@@ -4157,7 +4251,7 @@ class ServeSampler:
         server's counters. Their fixed probes go out at once, bounded by
         GATHER_DEADLINE_S together (a hung service costs 3 s, not 2 s each)."""
         watch = _watch_requests()
-        reqs = [(f"{_INFER}/v1/models", True), (f"http://{H}:3001/metrics", False)] + [(u, False) for _, _, u, _ in watch]
+        reqs = [(f"{_INFER}/v1/models", True), (f"http://{H}:3001/metrics", False)] + [(u, a) for _, _, u, _, a in watch]
         with _prefetched(reqs):
             self._slow_gathered(now, healthy, unit, gate, watch)
 
@@ -4172,17 +4266,16 @@ class ServeSampler:
         if mid:
             self.model_id = str(mid)[:120]
         if healthy and mid:
-            prev = _swaps.seen(now, mid, unit.get("name"), ENGINE_LABEL.get(_BACKEND, _BACKEND))
+            prev = _swaps.seen(now, mid, unit.get("name"), ENGINE_DISPLAY)
             if prev is not None:
                 event(f"model swap: {prev['model']} -> {mid}" + (f" ({unit['name']})" if unit.get("name") else ""),
                       kind="swap", now=now)
-        self.watch.update("model", ENGINE_LABEL.get(_BACKEND, _BACKEND), "up" if healthy else "down", now, quiet=True)
+        self.watch.update("model", ENGINE_DISPLAY, "up" if healthy else "down", now, quiet=True)
         if _EDGE_GATE:
             self.watch.update("gate", "beast-gate", "up" if gate.get("up") else "down", now, quiet=True)
-        for name, label, url, needle in watch:
-            s, b = _fetch(url)
-            ok = s == 200 if needle is None else bool(s and s < 500 and (needle in b if needle else True))
-            self.watch.update(name, label, "up" if ok else "down", now)
+        for name, label, url, needle, auth in watch:
+            s, b = _fetch(url, auth=auth)
+            self.watch.update(name, label, "up" if _watch_ok(s, b, needle) else "down", now)
         isl = island_state().get("state")
         if isl:
             self.watch.update("island", "beast-island", isl, now, quiet=True)
@@ -4276,7 +4369,7 @@ def service_list(svc, gate):
     def row(name, label, port, state, detail=None):
         return {"name": name, "label": label, "port": port, "state": state, "detail": detail}
     model_port = _endpoint(_INFER).rsplit(":", 1)[-1]
-    out = [row("model", ENGINE_LABEL.get(_BACKEND, _BACKEND), int(model_port) if model_port.isdigit() else None,
+    out = [row("model", ENGINE_DISPLAY, int(model_port) if model_port.isdigit() else None,
                "up" if svc.get("model") else "down")]
     gate_on = _EDGE_GATE
     out.append(row("gate", "beast-gate", _port_env("OPENBEAST_EDGE_PORT", 8090),
@@ -4514,7 +4607,7 @@ def serving_status(window):
     prm_h = _store.buckets("serve:prompt_tokens", 86400, 3600, now) or []
     days = [{"day": r["day"], "gen_tokens": r["gen_tokens"], "prompt_tokens": r["prompt_tokens"],
              "requests": r["requests"]} for r in _daily.rows(14)]
-    doc.update({"generated_at": round(now), "engine": ENGINE_LABEL.get(_BACKEND, _BACKEND), "backend": _BACKEND,
+    doc.update({"generated_at": round(now), "engine": ENGINE_DISPLAY, "backend": _BACKEND,
                 "model_id": live.get("model_id"), "unit": live.get("unit"),
                 "now": {k: live.get(k) for k in ("tok_s", "tok_s_source", "prompt_tok_s", "running", "waiting",
                                                  "kv_pct", "ctx_fill_pct", "stalled_s", "healthy", "streams")},
@@ -4831,7 +4924,10 @@ class Handler(BaseHTTPRequestHandler):
         # /api/slot is the tailnet discovery contract, published to every
         # device and read by whatever name a client dials: never pinned.
         # The page and /api/status are rig-local, and Host-pinned.
-        if (not self.path.startswith("/api/slot")
+        # Exactly /api/slot (any query): /api/slots, /api/slot.json or a
+        # future /api/slot-history is not the contract and stays pinned.
+        path = self.path.split("?", 1)[0]
+        if (path != "/api/slot"
                 and not host_ok(self.headers.get_all("Host") or [])):
             body = (b"Invalid host header: the dashboard page answers only to "
                     b"loopback, this machine's name, *.ts.net names and IP "
@@ -4842,8 +4938,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        path = self.path.split("?", 1)[0]
-        if self.path.startswith("/api/slot"):
+        if path == "/api/slot":
             body = json.dumps(_slot_cached.get()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -4860,8 +4955,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/power":
             # The window is looked up in a fixed table; any other value is
             # the default. Nothing from the query reaches anything else.
-            q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-            w = (q.get("window") or ["15m"])[0]
+            q = _query(self.path.split("?", 1)[1] if "?" in self.path else "")
+            w = q.get("window", "15m")
             body = _json(_power_cached.get(w, _power_cached["15m"]).get())
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

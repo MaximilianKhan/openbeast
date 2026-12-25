@@ -31,7 +31,7 @@ _ENV = ("OPENBEAST_PROBE_HOST", "OPENBEAST_INFERENCE_URL", "OPENBEAST_INFERENCE_
         "OPENBEAST_EDGE_MAX_INFLIGHT", "OPENBEAST_EDGE_RATE_LIMIT", "OPENBEAST_BEAST_CHAT", "BEAST_CHAT",
         "OPENBEAST_BEAST_ARTIFACT", "BEAST_ARTIFACT", "OPENBEAST_EDGE_PORT", "OPENBEAST_DASHBOARD_DISK_PATH",
         "DASHBOARD_DISK_PATH", "OPENBEAST_DASHBOARD_KWH_PRICE", "DASHBOARD_KWH_PRICE",
-        "OPENBEAST_DASHBOARD_CURRENCY", "DASHBOARD_CURRENCY")
+        "OPENBEAST_DASHBOARD_CURRENCY", "DASHBOARD_CURRENCY", "OPENBEAST_BEAST_DEN", "SB_RECIPES_D")
 
 
 def load(monkeypatch, repo=None, **env):
@@ -40,6 +40,8 @@ def load(monkeypatch, repo=None, **env):
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setenv("OPENBEAST_REPO_DIR", str(repo) if repo else "/nonexistent-openbeast")
+    if "SB_RECIPES_D" not in env:       # never the machine's own recipe registry
+        monkeypatch.setenv("SB_RECIPES_D", "/nonexistent-openbeast-recipes.d")
     spec = importlib.util.spec_from_file_location("dashboard_v2", _PATH)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -421,6 +423,22 @@ def test_api_slot_is_byte_identical_to_v1_dashboard(monkeypatch, backend):
         live.close()
 
 
+def test_only_the_exact_slot_path_skips_the_host_pin(monkeypatch):
+    """/api/slot (with any query) is the unpinned contract; a name that only
+    starts with it is not, and is Host-pinned like every other route."""
+    d = load(monkeypatch, **_SLOT_ENV["vllm"])
+    d._get = _canned(_SLOT_ANS["vllm"])
+    live = Live(d)
+    try:
+        assert live.req("GET", "/api/slot?x=1", "client.lan")[2].decode() == _SLOT_GOLDEN["vllm"]
+        for p in ("/api/slots", "/api/slot.json", "/api/slotX", "/api/slot-history", "/api/slot/"):
+            assert live.req("GET", p, "client.lan")[0] == 400, p
+            st, _, body = live.req("GET", p, "127.0.0.1")
+            assert st == 404 and body.decode() != _SLOT_GOLDEN["vllm"], p
+    finally:
+        live.close()
+
+
 # ───────────────────────── /api/status v2 ─────────────────────────
 
 def test_status_keeps_v1_keys_and_adds_detail(monkeypatch, tmp_path):
@@ -520,6 +538,54 @@ def test_inference_unit_from_systemd(monkeypatch):
     units = {"deepseek-v41-inference": ("inactive", 0), "hy4-vllm-inference": ("active", 400_000_000)}
     assert d.inference_unit(units) == {"name": "hy4-vllm-inference", "active": True, "uptime_s": 600}
     assert d.inference_unit({})["name"] is None
+
+
+def test_inference_unit_finds_adopted_recipe_units(monkeypatch, tmp_path):
+    """The Spark default is served by an adopted recipe unit
+    (beast-recipe-dsv41-1214d), found in the recipe registry the way
+    spark-beast.sh recipe_units() reads it: parsed, never sourced, and only
+    well-formed names and UNIT values."""
+    reg = tmp_path / "recipes.d"
+    reg.mkdir()
+    (reg / "dsv41-1214d.env").write_text("UNIT=beast-recipe-dsv41-1214d.service\n"
+                                         "SERVED=DeepSeek-V4.1-Flash-1214-DERISKED\nBACKEND=tensorfold\n")
+    (reg / "bad.env").write_text("UNIT=sshd.service\n")                       # not a recipe unit
+    (reg / "Bad Name.env").write_text("UNIT=beast-recipe-x.service\n")        # not a recipe name
+    (reg / "evil.env").write_text("UNIT=beast-recipe-$(touch /tmp/x).service\n")
+    (reg / "notes.txt").write_text("UNIT=beast-recipe-txt.service\n")
+    d = load(monkeypatch, OPENBEAST_INFERENCE_BACKEND="tensorfold", SB_RECIPES_D=str(reg))
+    assert d._recipe_units() == ("beast-recipe-dsv41-1214d",)
+    names = d._inference_unit_names()
+    assert names[0] == "beast-recipe-dsv41-1214d" and names[1:] == d.INFERENCE_UNITS
+    monkeypatch.setattr(d, "_proc_uptime", lambda: 1000.0)
+    units = {"beast-recipe-dsv41-1214d": ("active", 100_000_000), "deepseek-v41-inference": ("inactive", 0)}
+    assert d.inference_unit(units) == {"name": "beast-recipe-dsv41-1214d", "active": True, "uptime_s": 900}
+    # systemctl is asked for the recipe unit too, in one read-only call
+    seen = []
+
+    class R:
+        stdout = "Id=beast-recipe-dsv41-1214d.service\nActiveState=active\nActiveEnterTimestampMonotonic=5\n"
+    monkeypatch.setattr(d.subprocess, "run", lambda argv, **kw: seen.append(argv) or R())
+    assert d._systemctl_units() == {"beast-recipe-dsv41-1214d": ("active", 5)}
+    assert "beast-recipe-dsv41-1214d.service" in seen[0] and "deepseek-v41-inference.service" in seen[0]
+    # a new adopted recipe is seen without a restart; a missing registry is no recipe
+    (reg / "aa-next.env").write_text("UNIT=beast-recipe-aa-next.service\n")
+    assert d._recipe_units() == ("beast-recipe-aa-next", "beast-recipe-dsv41-1214d")
+    monkeypatch.setenv("SB_RECIPES_D", str(tmp_path / "missing"))
+    assert d._recipe_units() == () and d._inference_unit_names() == d.INFERENCE_UNITS
+
+
+@pytest.mark.parametrize("backend,label", [("basalt", "Basalt"), ("maya", "Project Maya"), ("llama", "llama.cpp"),
+                                           ("vllm", "vLLM"), ("tensorfold", "TensorFold")])
+def test_engine_label_names_the_configured_engine(monkeypatch, backend, label):
+    """Basalt and Maya are probed as llama (_BACKEND) but labelled as
+    themselves on the page, the services row and the swap log."""
+    d = load(monkeypatch, OPENBEAST_INFERENCE_BACKEND=backend)
+    d._get = lambda url, timeout=2, auth=False: (None, "")
+    assert d.ENGINE_DISPLAY == label
+    assert d._BACKEND == ("llama" if backend in ("basalt", "maya") else backend)
+    rows = d.service_list({}, {"enabled": False})
+    assert rows[0]["name"] == "model" and rows[0]["label"] == label
 
 
 # ───────────────────────── the page script (node) ─────────────────────────
@@ -953,6 +1019,10 @@ def test_api_power_and_cluster_power_and_slot_unchanged(monkeypatch):
         doc = json.loads(body)
         assert st == 200 and doc["window"] == "1h" and doc["step_s"] == 5 and hdr["Cache-Control"] == "no-store"
         assert json.loads(live.req("GET", "/api/power?window=../../etc", "127.0.0.1")[2])["window"] == "15m"
+        # the shared query limits: over 8 fields or 2 KiB reads as no query (the default window)
+        many = "&".join(f"f{i}=1" for i in range(9)) + "&window=1h"
+        assert json.loads(live.req("GET", "/api/power?" + many, "127.0.0.1")[2])["window"] == "15m"
+        assert json.loads(live.req("GET", "/api/power?window=1h&p=" + "x" * 2100, "127.0.0.1")[2])["window"] == "15m"
         assert live.req("GET", "/api/power", "evil.example")[0] == 400
         cl = json.loads(live.req("GET", "/api/cluster", "127.0.0.1")[2])
         assert cl["power"]["cluster"]["nodes"] == 1 and set(cl["power"]["nodes"][0]["windows"]) == {"1m", "5m", "15m", "1h", "24h"}
