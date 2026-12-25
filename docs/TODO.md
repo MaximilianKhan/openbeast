@@ -657,8 +657,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   unit's `Environment=` lines (U066-1, C03-2: unquoted, systemd kept only the
   first label, so the installed unit never locked the probe, and only the
   first `NETLOCK_ALLOW` pair) and reads the `--after-pid` start time past a
-  comm with spaces (U066-12). **Device, owed:** reinstall on the rig between
-  arms, never mid-arm (`sudo NETLOCK_MODEL_PORTS=<the gate's port>
+  comm with spaces (U066-12). The reinstall is the open item below.
+- [ ] **Device, owed: reinstall the netlock unit on the rig.** The fixes
+  above are in the checkout only; the rig still runs the old installed copy.
+  Between arms, never mid-arm (`sudo NETLOCK_MODEL_PORTS=<the gate's port>
   ./scripts/eval-netlock.sh install --after-pid <launcher pid>`; the
   installed copy runs from `NETLOCK_SBIN`, not the checkout), then
   `systemctl show openbeast-evalnet -p Environment` shows both labels,

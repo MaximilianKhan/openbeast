@@ -1283,7 +1283,9 @@ no `.Status`), so its event loop restarts every 2 s, and each restart
 re-syncs the locked set. The set is therefore at most about 2 s behind a
 container start, by polling instead of events (33,445 such journal lines
 from 2026-12-18 16:07 to 2026-12-19 11:30); the eval container of each
-arm starts before its first unit and stays up for the run. Fix in TODO.
+arm starts before its first unit and stays up for the run. Fix in TODO
+(fixed in code 2026-12-25, `{{.Action}} {{.Actor.ID}}`; the rig reinstall is
+owed).
 
 ### Foreign-harness reference rows: mini-swe-agent on Qwen4 (2026-12-19)
 
