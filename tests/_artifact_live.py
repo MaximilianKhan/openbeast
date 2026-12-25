@@ -81,12 +81,27 @@ class IdentityProxy:
             protocol_version = "HTTP/1.1"
 
             def _do(self):
+                # The body is read from Content-Length only. A chunked request
+                # used to be forwarded with its Transfer-Encoding header and
+                # no body, so upstream waited 30 s for chunks that never came.
+                # This stand-in does not decode chunks: it refuses loudly.
+                if self.headers.get("Transfer-Encoding"):
+                    msg = b"IdentityProxy: chunked request bodies are not supported\n"
+                    self.send_response(411)
+                    self.send_header("Content-Length", str(len(msg)))
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(msg)
+                    self.close_connection = True
+                    return
                 n = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(n) if n else None
                 hdrs = {k: v for k, v in self.headers.items()
                         if k.lower() not in ("tailscale-user-login",
                                              "connection", "keep-alive",
-                                             "accept-encoding")}
+                                             "accept-encoding",
+                                             "transfer-encoding")}
                 hdrs["Tailscale-User-Login"] = who
                 c = http.client.HTTPConnection("127.0.0.1", up, timeout=30)
                 try:
