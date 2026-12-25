@@ -1,16 +1,17 @@
 # Disk prune / offload plan — 2026-09-11 (audit only, nothing deleted)
 
+*Edited 2026-12-25: the rows about the owner's personal files (trash, downloads,
+coursework, other projects) were removed; only OpenBeast-owned rows remain.*
+
 /home: 1.9 TB, 1.6 TB used, 243 GB free at audit time. Q4_K_M download in flight (−119 GB → ~124 GB free).
 
-## Tier 1 — delete now, zero risk (~186 GB)
+## Tier 1 — delete now, zero risk (~160 GB)
 | Item | Size | Note |
 |---|---|---|
-| `~/.local/share/Trash` | 90 GB | 4 Fable-Fusion GGUFs already retired from the catalog + old homework zips. Empty the trash. |
 | `~/.cache/huggingface/hub/models--google--gemma-4-31b-it` | 59 GB | Safetensors of Gemma 4 31B; we serve the GGUF (which is itself catalog-excluded). Re-downloadable. |
 | Docker: `docker system prune -a --volumes` | ~47 GB | 18 GB dead images (firesys/kind/aws-cli/postgres from 4-month-old projects), 24 GB build cache, 5 GB orphan volumes. Re-pulls open-webui + searxng on next start (2 min). |
 | `~/.cache/uv` + `~/.cache/pip` + `~/.cache/pypoetry` | 29 GB | Package caches; re-populate on demand. |
-| Rest of `~/.cache/huggingface/hub` (SmolLM3, bge-m3, bert-*, PUBMED dataset…) | ~25 GB | Old NLP-course artifacts. Re-downloadable. |
-| `~/Downloads/ubuntu-26.04-desktop-amd64.iso` | 6.5 GB | ISO. |
+| Rest of `~/.cache/huggingface/hub` (SmolLM3, bge-m3, bert-*, PUBMED dataset…) | ~25 GB | Old NLP artifacts. Re-downloadable. |
 
 ## Tier 2 — delete after a decision (~85 GB)
 | Item | Size | Decision needed |
@@ -35,14 +36,11 @@ Paper-campaign artifacts. Unique results live in the small files (results-*.txt,
 | `weights/research-staging/*IQ3*/*IQ2*/*Q2_K_XL*` (E32 pairs) | ~48 GB | ⚠ USED by the paused E32 chain — KEEP until campaign done |
 | `research/lowrank/experiments/32-…`, `34-…`, `e33`, `e16-08b` | ~20 GB | ACTIVE — keep |
 
-## Tier 4 — not mine to judge
-| Item | Size |
-|---|---|
-| `~/Documents/scu/CSEN-346`, `csen-342` | 190 GB (coursework) |
-| `~/Documents/projects` | 26 GB |
+## Tier 4: personal files
+Outside OpenBeast and left out of this public copy.
 
 ## Sequence
-1. Tier 1 today (+186 GB) — no drive needed.
+1. Tier 1 today (+160 GB) — no drive needed.
 2. Tier 2 pacman + hf_models when convenient (+95 GB).
 3. Tier 3 offload once the external drive is here; do it AFTER the E32 campaign completes so nothing it reads moves. `rsync -a --remove-source-files` per directory, verify, then delete.
 4. Phase D weight prune = Max's call.

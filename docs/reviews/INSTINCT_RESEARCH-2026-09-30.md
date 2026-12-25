@@ -212,7 +212,7 @@ Research report: beast-instinct (decision models and scoring for OpenBeast), as 
 - **No MIS.**
 - Pointwise prefix reuse relies on per-slot `cache_prompt`. On hybrid recurrent Qwen3.8 that depends on state checkpoints (our tree has recurrent rollback #28123). **Measure it; don't assume it.**
 
-**TensorFold** (local source `/tmp/claude-1000/obreview/tensorfold` @ `6b2e4c40`, 2026-09-29)
+**TensorFold** (a local source checkout in a session scratch directory, not kept, @ `6b2e4c40`, 2026-09-29)
 - Routes: `/v1/models`, `/health`, `/v1/chat/completions`, `/v1/completions` only.
 - `docs/api.md:39`: "Unsupported generation features include multiple choices through `n` and `logprobs`." `server/http.py` hard-codes `"logprobs": None`.
 - There is no grammar or json_schema and no scoring.
@@ -318,7 +318,7 @@ Research report: beast-instinct (decision models and scoring for OpenBeast), as 
 - Hybrid-model prefix reuse for pointwise scoring in llama.cpp.
 - Qwen3 / Qwen3Guard license texts.
 
-Scratch artifacts (downloaded SGLang sources used for the schema and flag verification): `/tmp/claude-1000/-home-max-Documents-openbeast/8d7ac45d-f255-4af1-83d2-99f1da1013b0/scratchpad/sg-main/` and `.../sg-v0.5.20/`. Repo files consulted: `/home/max/Documents/openbeast/agents/router.py`, `/home/max/Documents/openbeast/docs/ROUTER_SIDECAR_PLAN.md`, `/home/max/Documents/openbeast/docs/DGX_SPARK_PLAN.md`, `/home/max/Documents/openbeast/docs/BEAST_SLOT.md`, `/home/max/Documents/openbeast/llama.cpp/tools/server/README.md`, `/tmp/claude-1000/obreview/tensorfold/docs/api.md`.
+Scratch artifacts (downloaded SGLang sources used for the schema and flag verification): a session scratch directory (not kept). Repo files consulted: `agents/router.py`, `docs/ROUTER_SIDECAR_PLAN.md`, `docs/DGX_SPARK_PLAN.md`, `docs/BEAST_SLOT.md`, `llama.cpp/tools/server/README.md`, TensorFold's `docs/api.md` (the scratch checkout above).
 
 **Sources:**
 - https://www.lmsys.org/blog/2026-09-25-sglang-decision-models
