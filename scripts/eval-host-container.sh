@@ -54,7 +54,22 @@
 #
 # SECRETS. Only variable NAMES are passed (`docker run -e NAME`: the value
 # comes from this environment and never appears in an argv): every exported
-# *_API_KEY, plus each --pass NAME. Nothing reads openbeast.conf.
+# *_API_KEY, plus each --pass NAME. The stack's secrets on disk are hidden
+# from `run`, `shell` and `check`, which mount the checkout read-write: each
+# one present at launch gets /dev/null bound read-only over it, so it reads
+# as empty. That is openbeast.conf and the root .env / .env.* (the MCPO admin
+# key, the identity-JWT secret, the WebUI admin password, API keys), and
+# every *.token, *.key and *.password under <checkout>/.run and under
+# $OPENBEAST_RUN_DIR when that sits inside the checkout (the gate, chat,
+# artifact and hydra locality tokens, tool-audit.key, the den's files). The
+# rest of .run stays visible and writable: agents/eval_lock.py writes
+# <run>/eval-arm.lock there and the host's den must see it. A secret minted
+# after the container started is not covered; run arms from a clone or a
+# worktree (no openbeast.conf, no .run) where you can. The eval harness reads
+# none of these: in eval mode agents/runner.py takes no setting from
+# openbeast.conf. `xh` mounts the checkout read-only and its seal keeps the
+# harness out of it; its --mount refuses a read-write SRC that is the
+# checkout, inside it, above it, or the git common dir (add :ro).
 #
 # OFFLINE. `save` writes a gzipped `docker save` and its sha256; `load`
 # checks the sha256 before loading. That tarball is the offline path: build
@@ -167,6 +182,7 @@ run_args() {
   if [ -n "$common" ] && [ -d "$common" ]; then
     case "$common" in "$REPO_DIR"/*) ;; *) RUN+=(-v "$common:$common") ;; esac
   fi
+  secret_overlay_args
   [ -z "${OPENBEAST_EVAL_CONTAINER_CPUS:-}" ] || RUN+=(--cpus "$OPENBEAST_EVAL_CONTAINER_CPUS")
   [ -t 0 ] && [ -t 1 ] && RUN+=(-it)
   # names only: docker takes each value from this environment
@@ -177,6 +193,34 @@ run_args() {
     [ -z "${!v:-}" ] || RUN+=(-e "$v")
   done
   basalt_build_args
+}
+
+# /dev/null, read-only, over every stack secret in the mounted checkout (the
+# header's SECRETS). Files only, never the .run dir itself: eval-arm.lock
+# lives there and the host's den reads it.
+secret_files() {
+  local d f rd
+  local dirs=("$REPO_DIR/.run")
+  rd="${OPENBEAST_RUN_DIR:-}"
+  if [ -n "$rd" ] && [ -d "$rd" ]; then
+    rd="$(cd -P "$rd" && pwd -P)"
+    case "$rd/" in "$REPO_DIR"/*) [ "$rd" = "$REPO_DIR/.run" ] || dirs+=("$rd") ;; esac
+  fi
+  for f in "$REPO_DIR/openbeast.conf" "$REPO_DIR"/.env "$REPO_DIR"/.env.*; do
+    [ -f "$f" ] && printf '%s\0' "$f"
+  done
+  for d in "${dirs[@]}"; do
+    [ -d "$d" ] || continue
+    find "$d" -maxdepth 4 -type f \( -name '*.token' -o -name '*.key' -o -name '*.password' \) \
+      -print0 2>/dev/null || true
+  done
+}
+secret_overlay_args() {
+  local f
+  while IFS= read -r -d '' f; do
+    case "$f" in *:*) die "cannot hide a secret whose path holds ':' from the container: $f" ;; esac
+    RUN+=(-v "/dev/null:$f:ro")
+  done < <(secret_files)
 }
 
 # The Basalt build that serves, for the row's provenance (evals/run_eval.py
@@ -206,6 +250,41 @@ basalt_build_args() {
 # past it (--memory-swap = --memory): a runaway is ended, not paged.
 XH_MEMORY_DEFAULT=48g
 XH_PIDS_DEFAULT=8192
+
+# An absolute path with its symlinks resolved (cd -P for the dirs, readlink
+# for a symlinked leaf) as far as it exists; the part that does not exist yet
+# (docker creates a missing bind source) is kept as written.
+canon_path() {
+  local p="$1" rest base t n=0
+  while :; do
+    rest=""
+    while [ ! -d "$p" ]; do
+      rest="/$(basename "$p")$rest"; p="$(dirname "$p")"
+    done
+    base="$(cd -P "$p" && pwd -P)"
+    [ "$base" = / ] && base=""
+    p="$base$rest"
+    if [ ! -L "$p" ] || [ "$n" -ge 40 ]; then break; fi
+    t="$(readlink "$p")"; n=$((n + 1))
+    case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
+  done
+  printf '%s\n' "$p"
+}
+
+# Die when a host path the xh container would mount READ-WRITE overlaps the
+# checkout or its git common dir: it is one of them, inside one, or above one
+# (say $HOME). Each would hand the foreign harness a writable view of the
+# tree and evals/refs that the :ro checkout mount exists to deny (U066-28).
+refuse_rw_overlap() {
+  local what="$1" src="$2" hint="$3" common p
+  common="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [ -n "$common" ] && [ -d "$common" ]; then common="$(cd -P "$common" && pwd -P)"; else common=""; fi
+  for p in "$REPO_DIR" ${common:+"$common"}; do
+    case "$src/" in "$p"/*) die "xh: $what $src is or sits inside $p; $hint" ;; esac
+    case "$p/" in "$src"/*) die "xh: $what $src holds $p; $hint" ;; esac
+  done
+}
+
 xh_args() {
   local net=host hroot="" out="" common v m
   local mounts=()
@@ -218,6 +297,9 @@ xh_args() {
       --out) [ $# -ge 2 ] || die "--out needs a dir"; out="$2"; shift 2 ;;
       --mount) [ $# -ge 2 ] || die "--mount needs SRC:DST[:ro]"
                [[ "$2" =~ ^/[^:]+:/[^:]+(:ro)?$ ]] || die "--mount takes SRC:DST[:ro] (absolute paths), not $2"
+               [[ "$2" =~ (^|/)\.\.?(/|:|$) ]] && die "--mount takes paths without . or .. components, not $2"
+               m="${2%%:*}"
+               case "$2" in *:ro) ;; *) refuse_rw_overlap "--mount source" "$(canon_path "$m")" "mount it read-only (:ro)" ;; esac
                mounts+=("$2"); shift 2 ;;
       --pass) [ $# -ge 2 ] || die "--pass needs a variable name"
               [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "--pass takes a variable NAME, not $2"
@@ -226,11 +308,13 @@ xh_args() {
       *) die "xh: unknown option $1 (--harness-root DIR --out DIR [--network host|none] [--mount S:D[:ro]] [--pass NAME] -- CMD)" ;;
     esac
   done
-  [ -n "$hroot" ] && [ -d "$hroot" ] || die "xh: --harness-root DIR (an existing dir) is required"
-  [ -n "$out" ] && [ -d "$out" ] || die "xh: --out DIR (an existing dir) is required"
+  if [ -z "$hroot" ] || [ ! -d "$hroot" ]; then die "xh: --harness-root DIR (an existing dir) is required"; fi
+  if [ -z "$out" ] || [ ! -d "$out" ]; then die "xh: --out DIR (an existing dir) is required"; fi
   hroot="$(cd "$hroot" && pwd -P)"; out="$(cd "$out" && pwd -P)"
   case "$hroot/" in "$REPO_DIR"/*) die "xh: the harness root must sit outside the checkout" ;; esac
   case "$out/" in "$REPO_DIR"/*) die "xh: --out must sit outside the checkout (reference rows never land in evals/results)" ;; esac
+  # read-write too: not $HOME above the checkout, nor the git dir
+  refuse_rw_overlap "--out" "$out" "pick a dir beside the checkout"
   [ $# -gt 0 ] || die "xh ... -- CMD..."
   m="${OPENBEAST_XH_MEMORY:-$XH_MEMORY_DEFAULT}"
   [[ "$m" =~ ^[0-9]+[kmg]$ ]] || die "OPENBEAST_XH_MEMORY must look like 48g, not $m"

@@ -72,7 +72,11 @@ The container for an arm: `scripts/eval-host-container.sh xh --harness-root
 <root> --out <dir> [--network none] [--mount S:D[:ro]] -- python3 -u
 evals/xharness/drive.py ...` (the tree read-only, the root read-only, the out
 dir writable, nothing else of the host; memory and pids capped;
-`xh-args` prints the docker argv).
+`xh-args` prints the docker argv). A read-write `--mount` (and `--out`) is
+refused when its source, symlinks resolved, is the checkout, inside it, a
+dir above it such as `$HOME`, or the git common dir: it would hand the
+harness a writable view of the tree. Add `:ro` to mount such a path
+read-only.
 
 ## Run offline (scripted engine)
 
