@@ -690,8 +690,8 @@ End to end  (each command prints what it would do; add --run to act)
       [local] mkdir -p recipes/hy4-flash-exl3-tensorfold-tp2/runs && ~/.local/bin/tensorfold capabilities --json > recipes/hy4-flash-exl3-tensorfold-tp2/runs/capabilities-1.3.3.json   # after the install; then update scripts/backends/data/recipe-engines.json from it
   stage:  beast-recipe stage hy4-flash-exl3-tensorfold-tp2
       [local] (profile) # models/recipe-hy4-flash-exl3-tensorfold-tp2.env + recipes/hy4-flash-exl3-tensorfold-tp2/beast-recipe-hy4-flash-exl3-tensorfold-tp2.service: stage --run renders them when missing (= beast-recipe up hy4-flash-exl3-tensorfold-tp2 --write-profile); commit them, workers verify from the same commit
-      [local] (verify) cd /home/max/Documents/LibertAIDAI-Hy4-flash-EXL3-4bpw && systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G sha256sum -c --quiet -   # < recipes/hy4-flash-exl3-tensorfold-tp2/SHA256SUMS; read-only: the Hub's LFS hashes, before the lock trusts these bytes
-      [spark-2] (verify) cd /home/max/Documents/LibertAIDAI-Hy4-flash-EXL3-4bpw && systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G sha256sum -c --quiet -   # < recipes/hy4-flash-exl3-tensorfold-tp2/SHA256SUMS from the head; read-only
+      [local] (verify) cd ~/Documents/LibertAIDAI-Hy4-flash-EXL3-4bpw && systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G sha256sum -c --quiet -   # < recipes/hy4-flash-exl3-tensorfold-tp2/SHA256SUMS; read-only: the Hub's LFS hashes, before the lock trusts these bytes
+      [spark-2] (verify) cd ~/Documents/LibertAIDAI-Hy4-flash-EXL3-4bpw && systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G sha256sum -c --quiet -   # < recipes/hy4-flash-exl3-tensorfold-tp2/SHA256SUMS from the head; read-only
       [local] (weights) scripts/backends/model-fetch.sh --profile recipe-hy4-flash-exl3-tensorfold-tp2   # a local SOURCE: records models/recipe-hy4-flash-exl3-tensorfold-tp2.lock on the first run (commit it), verifies against it after; reads the folder, never writes it
       [spark-2] (verify) cd ~/openbeast && scripts/backends/model-fetch.sh --profile recipe-hy4-flash-exl3-tensorfold-tp2 --verify   # the worker's copy against the committed lock
       [local] (mirror) # a worker that lacks the copy: scripts/backends/spark-cluster.sh sync-weights --profile recipe-hy4-flash-exl3-tensorfold-tp2 (never onto a kept pack)
@@ -817,7 +817,7 @@ The rendered profile and unit:
 # Rendered by beast-recipe from recipes/glm53-flash-exl3-native-tp2/recipe.env.
 # Edit the recipe, not this file: beast-recipe up --write-profile renders it again.
 BACKEND=tensorfold
-SOURCE=/home/max/openbeast-models/glm53-flash-ablit-exl3
+SOURCE=/home/<user>/openbeast-models/glm53-flash-ablit-exl3
 SERVED_MODEL_NAME=glm-5.3-flash-ablit
 TENSOR_PARALLEL_SIZE=2
 MAX_MODEL_LEN=524288

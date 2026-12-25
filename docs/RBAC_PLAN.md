@@ -58,7 +58,7 @@ To demote/revoke: flip the role back to `user`, or delete the account.
 Since the Tailscale rollout the WebUI is multi-user (family accounts are the
 point), and since the default-tools change every model carries the full
 arsenal (`meta.toolIds = ["server:1"]`). The arsenal executes in MCPO **as
-the `max` Unix user**. Consequences today:
+the rig owner's Unix user**. Consequences today:
 
 - Any signed-in WebUI user — including a `user`-role family account — can
   ask the model to run `bash`, `edit_file`, `write_file` and it will execute
@@ -280,7 +280,7 @@ Defense in depth:
 
 ## Verification checklist
 1. Family test account in `family` group: chat works, web search works,
-   "list the files in /home/max" → model has no such tool (not "permission
+   "list the files in ~" → model has no such tool (not "permission
    denied" — the tool must not exist in its schema).
 2. Same prompt as admin → works.
 3. Direct `curl :3001/bash` with no key → 401, a wrong key → 403, the guest key → 404 (Phase 2).

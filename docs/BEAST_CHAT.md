@@ -176,8 +176,8 @@ Job started.
   ID:       20260914-210307-d02bc946
   Title:    T1.17 campaign
   PID:      208524 (process group 208524)
-  Workdir:  /home/max/Documents/openbeast
-  Log:      /home/max/Documents/openbeast/.run/sessions/20260914-210307-d02bc946.log
+  Workdir:  ~/Documents/openbeast
+  Log:      ~/Documents/openbeast/.run/sessions/20260914-210307-d02bc946.log
 ```
 
 What the wrapper guarantees, and why each one matters:

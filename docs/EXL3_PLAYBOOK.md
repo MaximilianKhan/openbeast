@@ -605,7 +605,7 @@ recipe check read from its source.
 ```bash
 cd ~/openbeast
 scripts/backends/model-inspect.sh ~/Documents/<folder> --write-profile <name> --backend tensorfold
-$EDITOR scripts/backends/models/<name>.env        # SOURCE=/home/max/Documents/<folder> (absolute), SERVED_MODEL_NAME,
+$EDITOR scripts/backends/models/<name>.env        # SOURCE=/home/<user>/Documents/<folder> (absolute), SERVED_MODEL_NAME,
                                                   # TENSOR_PARALLEL_SIZE (intake's TP), MAX_MODEL_LEN; resolve every "# VERIFY"
 python3 scripts/backends/pylib/obprofile.py check <name>
 scripts/backends/model-fetch.sh --profile <name> --verify --trust-first-use   # records models/<name>.lock (reads every byte: §4's caution)

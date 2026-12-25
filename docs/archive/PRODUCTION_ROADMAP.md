@@ -38,7 +38,7 @@ tool-less WebUI. Fixed: auth now defaults **false** (local-only, no login
 wall, auto-configures); `setup-tailscale.sh` flips it **true** when the
 WebUI goes tailnet-wide. Max's live remote instance pinned `true` in conf.
 
-**Also fixed:** stale `/home/max/Documents/models` paths (rename fallout) in
+**Also fixed:** stale `~/Documents/models` paths (rename fallout) in
 `wrap_up*.sh`, `SKILLS_PLAN.md`, `eval-task-author/SKILL.md`; README
 quick-start now exports the CUDA PATH and auto-detects GPU arch.
 

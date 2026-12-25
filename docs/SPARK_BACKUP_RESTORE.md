@@ -167,7 +167,7 @@ They never overlap: `/home/*/*` is the one line of
 From the **overlay**:
 
 - **The OS**, which is the golden image's job ([§3.2](#32-the-golden-base-image)).
-  Nothing outside `/home/max` is copied.
+  Nothing outside the owner's home (`~`) is copied.
 - **Everything recomputable offline** (class `rebuild`):
   - DeepSeek's rank files, token maps and served folders for every pack;
   - GLM's compiled kernels;
@@ -207,7 +207,7 @@ So the backup is **one** `rsync -aHAX` over all three trees:
 
 - `-H` sees the links only within one run.
 - `-a` keeps the symlinks.
-- `--numeric-ids` keeps uid 1000, which is `max` on both Sparks (MEASURED).
+- `--numeric-ids` keeps uid 1000, which is the same login on both Sparks (MEASURED).
 
 The inventory's NEW column counts each inode once. The test suite checks
 that a shard linked into three trees arrives as one inode, in the backup and
@@ -244,23 +244,23 @@ instructions, and the USB link is the bottleneck.
 
 **One-time preparation of the drive, on spark-1, as Max.** These are the
 only root steps of a backup. The key stick is formatted exFAT so that both
-the Mac and the Spark read it. GNOME mounts it at `/media/max/OBKEY` when
+the Mac and the Spark read it. GNOME mounts it at `/media/$USER/OBKEY` when
 its label is `OBKEY`.
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,TRAN,SERIAL             # /dev/sdX = the 4 TB SSD, /dev/sdY = the key stick: triple-check
 sudo cryptsetup luksFormat --type luks2 /dev/sdX # ERASES it. The passphrase is typed at the prompt, never on a command line
 U=$(sudo cryptsetup luksUUID /dev/sdX)
-K=/media/max/OBKEY/obbackup-luks-header-$U.img   # the key stick, mounted by the desktop
+K=/media/$USER/OBKEY/obbackup-luks-header-$U.img   # the key stick, mounted by the desktop
 sudo cryptsetup luksHeaderBackup /dev/sdX --header-backup-file "$K"
-sudo chown max: "$K" && sha256sum "$K" > "$K.sha256"
+sudo chown "$USER": "$K" && sha256sum "$K" > "$K.sha256"
 sudo cryptsetup luksDump "$K" | head -5          # a LUKS2 header, the drive's UUID
 sudo cryptsetup open --test-passphrase --header "$K" /dev/sdX && echo "header + passphrase: OK"
-sync && umount /media/max/OBKEY                  # then copy both files to the Mac, and put the stick away
+sync && umount /media/$USER/OBKEY                  # then copy both files to the Mac, and put the stick away
 sudo cryptsetup open /dev/sdX obbackup
 sudo mkfs.ext4 -m 0 -L obbackup /dev/mapper/obbackup      # -m 0: no root reserve on a data drive
-sudo mkdir -p /media/max/obbackup && sudo mount /dev/mapper/obbackup /media/max/obbackup
-sudo chown max:max /media/max/obbackup
+sudo mkdir -p /media/$USER/obbackup && sudo mount /dev/mapper/obbackup /media/$USER/obbackup
+sudo chown "$USER": /media/$USER/obbackup
 ```
 
 On the Mac: `shasum -a 256 -c obbackup-luks-header-*.img.sha256` after the
@@ -270,10 +270,10 @@ copy.
 GNOME desktop also offers to unlock a LUKS drive when it is plugged in.
 
 ```bash
-sudo mkdir -p /media/max/obbackup
-sudo cryptsetup open /dev/sdX obbackup && sudo mount /dev/mapper/obbackup /media/max/obbackup
+sudo mkdir -p /media/$USER/obbackup
+sudo cryptsetup open /dev/sdX obbackup && sudo mount /dev/mapper/obbackup /media/$USER/obbackup
 # ... back up / restore ...
-sudo umount /media/max/obbackup && sudo cryptsetup close obbackup
+sudo umount /media/$USER/obbackup && sudo cryptsetup close obbackup
 ```
 
 **When the header is damaged** (`cryptsetup open` says "not a valid LUKS
@@ -281,14 +281,14 @@ device"), first open the drive with the backup header and leave the drive
 untouched:
 
 ```bash
-sudo cryptsetup open --header /media/max/OBKEY/obbackup-luks-header-<UUID>.img /dev/sdX obbackup
+sudo cryptsetup open --header /media/$USER/OBKEY/obbackup-luks-header-<UUID>.img /dev/sdX obbackup
 ```
 
 When that works, write the header back. `luksHeaderRestore` asks for
 confirmation:
 
 ```bash
-sudo cryptsetup luksHeaderRestore /dev/sdX --header-backup-file /media/max/OBKEY/obbackup-luks-header-<UUID>.img
+sudo cryptsetup luksHeaderRestore /dev/sdX --header-backup-file /media/$USER/OBKEY/obbackup-luks-header-<UUID>.img
 ```
 
 **After any key change** (`luksAddKey`, `luksChangeKey`, `luksKillSlot`),
@@ -323,9 +323,9 @@ spark-1's root is plain ext4 on `nvme0n1p2`, with no LVM and no btrfs
 ```bash
 cd ~/openbeast
 scripts/backends/spark-backup.sh inventory                       # what will be in it; anything UNCOVERED?
-scripts/backends/spark-backup.sh run --to /media/max/obbackup    # dry run: drive checks, filter, images, volume
-scripts/backends/spark-backup.sh run --to /media/max/obbackup --apply
-scripts/backends/spark-backup.sh verify /media/max/obbackup/openbeast-backup/spark-aaaa/latest --deep
+scripts/backends/spark-backup.sh run --to /media/$USER/obbackup    # dry run: drive checks, filter, images, volume
+scripts/backends/spark-backup.sh run --to /media/$USER/obbackup --apply
+scripts/backends/spark-backup.sh verify /media/$USER/obbackup/openbeast-backup/spark-aaaa/latest --deep
 ```
 
 The pytorch image is now an ordinary `head` image, so `--with-optional-images`
@@ -334,11 +334,11 @@ is no longer needed for it.
 The drive's layout:
 
 ```text
-/media/max/obbackup/
+/media/$USER/obbackup/
   openbeast-backup/
     spark-aaaa/                       one directory per node, by hostname
       20261118T090000Z/               a generation (UTC)
-        home/                         the overlay, laid out as /home/max
+        home/                         the overlay, laid out as the home directory
         docker/                       <image>.tar.zst, volume-<name>.tar.zst, images.json, volumes.json
         system/                       read-only record: os/dgx release, dpkg, lsblk, fstab, efibootmgr, Secure Boot,
                                       fwupd-devices (firmware versions), netplan file names, fabric, units, git status
@@ -386,7 +386,7 @@ rebuilt by the head. So the **head's** backup populates spark-2. spark-2's
 own unique state is small:
 
 ```bash
-scripts/backends/spark-backup.sh run --to /media/max/obbackup --config-only --apply   # on spark-2, the drive moved: 1-2 GB
+scripts/backends/spark-backup.sh run --to /media/$USER/obbackup --config-only --apply   # on spark-2, the drive moved: 1-2 GB
 ```
 
 Before the first head backup, copy spark-2's `~/offline-stage/` to spark-1,
@@ -535,9 +535,10 @@ The bundle is a mode-600 tar on the **LUKS drive only**: it holds private
 keys.
 
 ```bash
-sudo sh -c 'umask 077; cd / && tar --numeric-owner -cf /media/max/obbackup/openbeast-golden/identity/spark-1.tar \
+D=/media/$USER/obbackup   # expanded here: under sudo, $USER would be root
+sudo sh -c 'umask 077; cd / && tar --numeric-owner -cf "$0"/openbeast-golden/identity/spark-1.tar \
   etc/machine-id etc/hostname etc/dgx-release etc/ssh/ssh_host_*_key etc/ssh/ssh_host_*_key.pub var/lib/tailscale \
-  etc/netplan/99-nvidia-sync-cluster.yaml etc/netplan/99-zz-openbeast-fabric-mtu.yaml'
+  etc/netplan/99-nvidia-sync-cluster.yaml etc/netplan/99-zz-openbeast-fabric-mtu.yaml' "$D"
 ```
 
 spark-2's bundle is written to its own home (mode 600), copied to the drive
@@ -568,7 +569,7 @@ on spark-1 with `scp`, and deleted. The plan prints both lines.
    - rename `.partial` to its final name.
 3. **Checks:**
    - `tar --list` shows hundreds of thousands of entries;
-   - it shows no `./home/max/<anything>`, `./var/lib/docker`,
+   - it shows no `./home/<user>/<anything>`, `./var/lib/docker`,
      `./etc/ssh/ssh_host_*` or `./var/lib/tailscale/<anything>`.
 4. Power off, pull the stick, and boot normally: nothing on spark-2 changed.
 
@@ -583,10 +584,10 @@ stick 1, offline:
 2. Replay `gpt.sfdisk` with `last-lba` and p2's size dropped, so p2 fills
    whatever disk this is. This **erases the internal SSD**. The partition
    GUIDs come back.
-3. `dd` the ESP back. Its FAT volume ID `9DA2-3597` is what `/etc/fstab`
+3. `dd` the ESP back. Its FAT volume ID (`<recorded ESP vol-id>`, read by `golden-image --plan`) is what `/etc/fstab`
    mounts.
 4. `mkfs.ext4 -U <the recorded root UUID> -L root`. The ESP's `grub.cfg`
-   finds root by that UUID (`search.fs_uuid d27bfd26-…`, MEASURED), and so
+   finds root by that UUID (`search.fs_uuid <recorded root UUID>`, MEASURED), and so
    does `/etc/fstab`. **Nothing inside the image is edited.**
 5. Mount at `/mnt/target`, then `tar --extract … --numeric-owner --xattrs
    --acls --same-permissions`.
@@ -658,7 +659,7 @@ details above. After an OTA on one node only, take a new image from that node.
 | NVIDIA Sync's other state | Spark: `~/.config/NVIDIA/Sync/cache/` (a probe script), `~/.ssh/authorized_keys` and the cluster key (MEASURED). Mac: `~/Library/Application Support/NVIDIA/Sync/` (CLAIMED) | none (user files) | restored with the overlay |
 | Serial | `/etc/dgx-release` `DGX_SERIAL_NUMBER` | from the bundle, or `--serial` | recorded only |
 | Docker engine ID, image store | `/var/lib/docker` | not in the image; Docker makes a new one | images re-loaded, compose pins rewritten to the loaded IDs |
-| Rank and role | `spark.env`, `cluster.env`, the DeepSeek recipe's `WORKER` / `FABRIC_PEER`, GLM's `WORKER=max@10.100.216.2` | n/a | **written by the restore** from the fleet file |
+| Rank and role | `spark.env`, `cluster.env`, the DeepSeek recipe's `WORKER` / `FABRIC_PEER`, GLM's `WORKER=<user>@10.100.216.2` | n/a | **written by the restore** from the fleet file |
 | Boot units | `default.target.wants/` links | n/a | the role's units enabled, and the inference unit the backup had enabled (DeepSeek's `deepseek-v41-inference`, the default since 2026-11-18, when the backup records neither or both) |
 | Shared on purpose | `tensorfold-api-key`, the cluster ssh key `id_ed25519_nvsync_cluster_assistant` (the same on both Sparks, MEASURED) | n/a | restored on both |
 
@@ -671,9 +672,9 @@ For the pair, with the SSD, stick 1, and the passphrase. Times are estimates;
 |---|---|---|---|
 | 1 | Golden restore of **spark-2** with `identity --bundle spark-2.tar` ([§3.2](#32-the-golden-base-image) C) | live USB | none |
 | 2 | Move the SSD and stick 1; golden restore of **spark-1** with `spark-1.tar` | live USB | none |
-| 3 | Boot both. Log in as `max` (the image's password). Mount the SSD on spark-1 ([§2.5](#25-secrets-luks2-and-where-the-passphrase-and-header-live)) | spark-1 | none |
-| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/max/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
-| 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* max@10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ max@10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from max@10.100.216.1:/media/max/obbackup/openbeast-backup/spark-aaaa/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
+| 3 | Boot both. Log in as the image's user (the image's password). Mount the SSD on spark-1 ([§2.5](#25-secrets-luks2-and-where-the-passphrase-and-header-live)) | spark-1 | none |
+| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
+| 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* 10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ 10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from 10.100.216.1:/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
 | 6 | Checks only (the golden image already holds the root setup; idempotent): `sudo scripts/backends/spark-root-setup.sh spark-N --guard --debs ~/offline-stage/debs --no-tailscale`, `sudo scripts/backends/spark-fabric-mtu.sh`; reboot both if either changed anything | both | none |
 | 7 | Head: `scripts/backends/spark-restore.sh rebuild --apply`: DeepSeek's rank files, offline, about 35 min, with no model running ([§3.5](#35-the-offline-rebuild)). DeepSeek, the default, needs it before it starts; skip it only to serve GLM (the alternative) sooner, and then run it before the first `beastds` | spark-1 | fabric only |
 | 8 | Head: `systemctl --user start deepseek-v41-inference openbeast` (DeepSeek, the default, once step 7 is done), or `beastup`. To serve GLM, the alternative, before the rebuild: `beastglm` (its kernels compile on this first start) | spark-1 | none |
@@ -743,7 +744,7 @@ uses it when `--fleet` is left out. Parsed, never sourced:
 
 ```bash
 FLEET_NAME=spark-hydra
-FLEET_USER=max
+FLEET_USER=<user>
 NODE_0=spark-1 head 10.100.216.1,10.100.217.1
 NODE_1=spark-2 worker 10.100.216.2,10.100.217.2
 ```
@@ -754,7 +755,7 @@ For node N, the restore writes:
   `SPARK_IB_HCA` from the ports Up on that node) and a managed ssh block for
   the peer. NVIDIA Sync's own `Host` entries win.
 - **head**: `cluster.env`, the DeepSeek recipe's `WORKER` / `FABRIC_PEER`,
-  GLM's `WORKER=max@10.100.216.2` in `glm53/scripts/local.sh`, and
+  GLM's `WORKER=<user>@10.100.216.2` in `glm53/scripts/local.sh`, and
   `TS_HOSTNAME`.
 - **worker**: the `opencode-model-link` unit, pointed at the head.
 

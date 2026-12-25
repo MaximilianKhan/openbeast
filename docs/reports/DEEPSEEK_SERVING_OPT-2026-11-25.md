@@ -89,7 +89,7 @@ export TF_FILL_CHUNKS=1 TF_FILL_FIRST=1 TF_FILL_CUT_IN=8192
 
 - `TF_FILL_*` must be **exported**: `start.sh` passes `env | grep ^TF_FILL_` to both ranks. With
   `TF_FILL_CHUNKS` set, the `PREFILL_INTERLEAVE_MS=250` interleave is off (the two are alternatives).
-- Spill: 64 GiB per Spark under `/home/max/openbeast-models/dsv41-tensorfold-spill` (local NVMe on both,
+- Spill: 64 GiB per Spark under `~/openbeast-models/dsv41-tensorfold-spill` (local NVMe on both,
   2.0-2.1 TB free), 50 GiB floor, 128 MiB pinned staging per rank. The engine log says `dsv41 spill: rank 0's
   store under /spill (64.0 GiB, staging 128 MiB); the ranks agreed`. The first start computed the
   weight-file digests (start.sh: "about a minute a Spark"); the start took 2 min 17 s, and later starts use

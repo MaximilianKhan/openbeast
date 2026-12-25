@@ -191,7 +191,7 @@ H
 ```
 
 ```
-Published "Hello, beast" → https://beast.tail1234.ts.net:8446/a/6f1c2a3e-…  (v1)
+Published "Hello, beast" → https://<rig>.<tailnet>.ts.net:8446/a/6f1c2a3e-…  (v1)
   id:    6f1c2a3e-…
 ```
 
@@ -358,7 +358,7 @@ prompted:
 
 ```bash
 git clone https://github.com/MaximilianKhan/openbeast && cd openbeast
-./scripts/setup-client.sh --host beast.tail1234.ts.net --api-key-stdin
+./scripts/setup-client.sh --host <rig>.<tailnet>.ts.net --api-key-stdin
 openbeast-client status
 ```
 
@@ -367,7 +367,7 @@ openbeast-client status
   ✓ env file (~/.openbeast-client.env)
   ✓ venv has mcp + openai
   ✓ tailscale up
-  ✓ rig model API reachable (https://beast.tail1234.ts.net:8443/v1)
+  ✓ rig model API reachable (https://<rig>.<tailnet>.ts.net:8443/v1)
   …then the rig's actually-loaded model, context and busy slots from /api/slot
 ```
 
