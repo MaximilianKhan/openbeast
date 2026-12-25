@@ -382,9 +382,34 @@ deletes old rank files automatically. Remove a pack only when no
 header (through `pylib/model_inspect.py`), the tokenizer and template files
 and `SHA256SUMS`. It checks them against `data/spark-families.json`: the
 families we serve, each with its recipe, image, unit, served name and the
-sha256 of its reference tensor key set, plus native 1.2.7's families and
-formats. It never reads weights unless you pass `--checksums`, never writes,
-and never touches a unit, docker or the GPU.
+sha256 of its reference tensor key set, plus native TensorFold's families,
+formats and rank counts (engine `native-1.2.10`). It never reads weights unless
+you pass `--checksums`, never writes, and never touches a unit, docker or the
+GPU.
+
+**Families that share a model_type.** DeepSeek-V4.1-Flash-1214-DERISKED (Mia
+EXL3 v3, 2.9 bpw), the pair's default, and DeepSeek-V4.1-Flash-1017 (Mia EXL3
+EAQ v1.1-v2, 2.9 bpw), the rollback, are both `deepseek_v41`, but run through
+different recipes: family `deepseek-v41-1214` (Mia's 1214 recipe, unit
+`beast-recipe-dsv41-1214d`, swap `beast-recipe.sh plan` then `beast-spark dsd`)
+and family `deepseek-v41` (the 1017 recipe, swap `spark-deepseek-pack.sh`).
+Intake tries every family of the model_type in registry order (1214 first) and
+the one the folder matches wins; when none matches it names the nearest (fewest
+mismatches, then the smallest index difference) and says why each other one
+failed. The 1214 family's index signature and pack fingerprints are **not
+measured yet** (`index_sha256` null, `index_status` VERIFY): until they are,
+intake reads the index of the first `reference_dirs` folder present where it
+runs (both Sparks hold both 1214 packs), warns that it did, and elsewhere never
+calls a folder a drop-in for that family. Measure it read-only on spark-1 with
+`spark-model-intake.sh --json ~/Documents/weights/Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw`
+and record `index_keys`, `index_sha256`, `known_packs` and `pack_fingerprints`.
+
+**Cluster sizes.** The fit is computed at every TP from 1 to the larger of the
+cabled Sparks (`pair.hosts`) and the engine's largest rank count (at most 8),
+with beast-recipe's per-rank rule (W / TP × (1 + 0.008 (TP − 1))). A size over
+the cabled count is never servable here: a model that only fits at TP4 on a
+pair reads `NOT SERVABLE HERE … it needs 4 Sparks`, with the profile command
+for when they are cabled. Add the new Sparks to `pair.hosts` once they are.
 
 ```bash
 scripts/backends/spark-model-intake.sh DIR [DIR ...]      # one verdict per folder
@@ -428,7 +453,7 @@ and deleted. Six folders took 2.2 s of wall time, reading headers only.
 | Folder | Verdict | Detail |
 |---|---|---|
 | `~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw` | DROP-IN deepseek-v41 | 210.6 GB in 39 shards, 192,495 keys, index `525efee7…`, local rev `5d70e783` (known: the stock pack); TP2 98.9 GiB/rank tight; SHA256SUMS 64 entries; disk head +212 GB, spark-2 +317 GB |
-| `…-EAQ-v1-2.9-bpw-v2` | DROP-IN deepseek-v41 | same index; local rev `04c13f12` (known: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), THE DEFAULT pack, and the pair's default model since 2026-11-18; GLM held the default for part of that day); warns that SHA256SUMS lists 1 file not in the folder (`.gitattributes`, which v1 has and v2 lacks) |
+| `…-EAQ-v1-2.9-bpw-v2` | DROP-IN deepseek-v41 | same index; local rev `04c13f12` (known: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), then the default pack and the pair's default model from 2026-11-18, the model rollback since 2026-12-20; GLM held the default for part of that day); warns that SHA256SUMS lists 1 file not in the folder (`.gitattributes`, which v1 has and v2 lacks) |
 | `~/Documents/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` | DROP-IN glm53 | EXL3 4 bpw, `mcg`, `glm53_routed_experts_only`; 175.6 GB in 83 shards, 150,226 keys, index `60b13aad…`, local rev `b2c37cff`; TP2 82.4 GiB/rank fits; no SHA256SUMS |
 | `~/openbeast-models/glm53-flash-ablit-exl3` | DROP-IN glm53 | identical to the above (the same files) |
 | `~/Documents/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold` | NOT A MODEL | "a recipe repository (start.sh, scripts/), not a checkpoint" |

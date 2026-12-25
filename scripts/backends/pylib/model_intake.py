@@ -14,8 +14,11 @@ One verdict per folder, on its last line:
 
   DROP-IN <family>            same model_type, the family's required quantization
                               fields and the reference checkpoint's exact tensor
-                              index: the family's recipe serves it as-is (for
-                              DeepSeek: spark-deepseek-pack.sh use DIR).
+                              index: the family's recipe serves it as-is (the
+                              printed swap: for DeepSeek-V4.1-Flash-1017,
+                              spark-deepseek-pack.sh use DIR; for the 1214 family,
+                              its beast-recipe and beast-spark dsd). Families that
+                              share a model_type are tried in registry order.
   NEEDS A PROFILE <engine>    no family of ours serves it, but an engine we have
                               claims its model_type and format: new profile or
                               recipe work (docs/EXL3_PLAYBOOK.md, case b).
@@ -23,7 +26,8 @@ One verdict per folder, on its last line:
                               or quantization variant: the recipe needs work
                               (case a, the hard half).
   NOT SERVABLE HERE           no engine we have reads it, or it does not fit the
-                              pair (case c, or memory).
+                              cabled Sparks (case c, or memory; a size that needs
+                              more Sparks than pair.hosts names says how many).
   INCOMPLETE                  shards named by the index missing or empty, or a
                               broken symlink: fix the copy first.
   NOT A MODEL                 no config.json (a recipe repo, an overlay kit, ...).
@@ -51,6 +55,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import model_inspect as mi  # noqa: E402
+from obprofile import MAX_SPARKS  # noqa: E402
 
 REGISTRY = Path(os.environ.get("INTAKE_REGISTRY") or HERE.parent / "data" / "spark-families.json")
 GIB = 1024 ** 3
@@ -289,16 +294,85 @@ def index_diff(keys: list[str], ref_dir: Path) -> dict | None:
             "examples_added": added[:4], "examples_removed": removed[:4]}
 
 
+def cabled(pair: dict) -> int:
+    """How many Sparks are cabled today: the registry's pair.hosts (2 when it names none)."""
+    return len(pair.get("hosts") or []) or 2
+
+
+def family_index(fam: dict) -> tuple[str | None, str | None]:
+    """(the family's reference index sha256, where it came from): the registry's index_sha256, else the index of
+    the first reference_dirs folder present where intake runs (a family not measured yet: index_status), else
+    (None, None)."""
+    if fam.get("index_sha256"):
+        return fam["index_sha256"], "registry"
+    for p in fam.get("reference_dirs", []):
+        k = index_keys(expand(p))
+        if k:
+            return keys_sha256(k), str(expand(p))
+    return None, None
+
+
+def index_distance(fam: dict, keys: list[str] | None) -> float:
+    """Keys in one index and not the other, against the family's first reference folder present here (inf: none)."""
+    if keys is None:
+        return float("inf")
+    for p in fam.get("reference_dirs", []):
+        ref = index_keys(expand(p))
+        if ref:
+            return len(set(keys) ^ set(ref))
+    return float("inf")
+
+
+def family_mismatch(fam: dict, archs: list[str], fmt: str, q: dict, keys: list[str] | None) -> list[str]:
+    """Why this folder is not a drop-in for this family (empty: it is, by layout)."""
+    why = []
+    fmts = fam.get("formats")
+    if fmts and fmt not in fmts:
+        why.append(f"format {fmt} (the family serves {', '.join(fmts)})")
+    if archs and fam.get("architectures") and archs != fam["architectures"]:
+        why.append(f"architectures {archs} (the family's: {fam['architectures']})")
+    why += [f"quantization {m}" for m in quant_mismatch(fam.get("quant") or {}, q)]
+    if keys is None:
+        why.append("no tensor index to compare")
+        return why
+    want, src = family_index(fam)
+    if want is None:
+        why.append("the family's reference tensor index is not recorded yet (index_status: VERIFY) and none of its "
+                   "reference_dirs is on this host, so nothing to compare against")
+    elif keys_sha256(keys) != want:
+        why.append(f"tensor index differs from the reference ({len(keys)} keys; reference "
+                   f"{fam.get('index_keys') if src == 'registry' else src})")
+    return why
+
+
 def fit(weight_bytes: int, pair: dict, tps: list[int]) -> dict:
-    factor = float(pair.get("rank_weight_factor", 1.0))
+    """Per-rank weights at every TP from 1 to the larger of the cabled Sparks and the largest allowed rank count
+    (at most obprofile.MAX_SPARKS). A size over the cabled count is never servable here: it reads 'needs N Sparks'
+    (tp_more_sparks names the smallest such size that would do). Per-rank bytes = W / tp x (1 + share x (tp - 1)),
+    beast-recipe's per_rank_gib, with share = rank_weight_factor - 1 (the replicated tensors)."""
+    share = float(pair.get("rank_weight_factor", 1.0)) - 1.0
     comfy, limit = float(pair["rank_weight_comfortable_gib"]), float(pair["rank_weight_limit_gib"])
+    have = cabled(pair)
+    top = min(MAX_SPARKS, max([have] + [t for t in tps if isinstance(t, int)]))
     rows = {}
-    for tp in (1, 2):
-        per = weight_bytes / tp * (factor if tp > 1 else 1.0) / GIB
+    for tp in range(1, top + 1):
+        per = weight_bytes / tp * (1 + share * (tp - 1)) / GIB
         v = "fits" if per <= comfy else "tight" if per <= limit else "does not fit"
-        rows[tp] = {"per_rank_gib": round(per, 1), "verdict": v, "allowed": tp in tps}
-    usable = [tp for tp in (1, 2) if rows[tp]["allowed"] and rows[tp]["verdict"] != "does not fit"]
-    return {"rows": rows, "tp": usable[0] if usable else None, "comfortable_gib": comfy, "limit_gib": limit}
+        rows[tp] = {"per_rank_gib": round(per, 1), "verdict": v, "allowed": tp in tps, "needs_sparks": tp > have}
+    usable = [tp for tp, x in rows.items() if x["allowed"] and x["verdict"] != "does not fit"]
+    here = [tp for tp in usable if tp <= have]
+    more = [tp for tp in usable if tp > have]
+    return {"rows": rows, "tp": here[0] if here else None, "tp_more_sparks": None if here or not more else more[0],
+            "cabled": have, "comfortable_gib": comfy, "limit_gib": limit}
+
+
+def _fit_rows(f: dict) -> str:
+    """The rows worth printing: up to the cabled count, or to the size that would serve it."""
+    upto = max(f.get("cabled") or 2, f.get("tp") or 0, f.get("tp_more_sparks") or 0)
+    return "; ".join(f"TP{tp}: {row['per_rank_gib']} GiB/rank {row['verdict']}"
+                     + ("" if row["allowed"] else " (rank count not allowed)")
+                     + (f" (needs {tp} Sparks)" if row.get("needs_sparks") and row["allowed"] else "")
+                     for tp, row in f["rows"].items() if tp <= upto)
 
 
 def engine_claims(reg: dict, mt: str, fmt: str, q: dict) -> list[dict]:
@@ -393,9 +467,24 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
         return r
 
     pair = reg["pair"]
-    fam = next((f for f in reg["families"] if mt in f.get("model_types", [])), None)
+    cands = [f for f in reg["families"] if mt in f.get("model_types", [])]
     claims = engine_claims(reg, mt, fmt, q)
     r["engines"] = claims
+    fam, why, others = None, [], []
+    if cands:
+        judged = [(f, family_mismatch(f, archs, fmt, q, keys)) for f in cands]
+        ok = [f for f, w in judged if not w]
+        # several families may share a model_type (DeepSeek-V4.1-Flash-1214 and -1017): the one the folder
+        # matches wins (a known pack's revision breaks a tie, then the registry's order); when none matches,
+        # the nearest: fewest mismatches, then the smallest tensor-index difference from a reference folder here
+        fam = (next((f for f in ok if r["local_rev"] and r["local_rev"] in (f.get("known_packs") or {})), None)
+               or (ok[0] if ok else min(judged, key=lambda fw: (len(fw[1]), index_distance(fw[0], keys)))[0]))
+        why = next(w for f, w in judged if f is fam)
+        others = [(f, w) for f, w in judged if f is not fam]
+        for f in ok:
+            if f is not fam:
+                r["warnings"].append(f"also a drop-in by layout for the family {f['name']} ({f['title']}): only the pack "
+                                     "revision tells them apart; record the pack in that family's known_packs")
     if fam:
         r["family"] = fam["name"]
         if fam.get("fit_note"):
@@ -407,21 +496,15 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
             r.update(verdict="NOT SERVABLE HERE", reasons=[f"{mt} as {fmt} ({scheme}): {nf}"])
             r["reasons"] += [e["refuses"][mt] for e in reg.get("engines", []) if mt in (e.get("refuses") or {})]
             return r
-        why = []
-        fmts = fam.get("formats")
-        if fmts and fmt not in fmts:
-            why.append(f"format {fmt} (the family serves {', '.join(fmts)})")
-        if archs and fam.get("architectures") and archs != fam["architectures"]:
-            why.append(f"architectures {archs} (the family's: {fam['architectures']})")
-        why += [f"quantization {m}" for m in quant_mismatch(fam.get("quant") or {}, q)]
-        if keys is None:
-            why.append("no tensor index to compare")
-        elif keys_sha256(keys) != fam.get("index_sha256"):
-            why.append(f"tensor index differs from the reference ({len(keys)} keys; reference {fam.get('index_keys')})")
+        want, src = family_index(fam)
+        if keys is not None and want and keys_sha256(keys) != want:
             ref = next((expand(p) for p in fam.get("reference_dirs", []) if (expand(p) / "model.safetensors.index.json")
                         .is_file()), None)
             if ref:
                 r["index_diff"] = index_diff(keys, ref)
+        if not why and src != "registry":
+            r["warnings"].append(f"{fam['name']}: reference index read from {src}, not recorded in the registry "
+                                 f"({fam.get('index_status', 'VERIFY')[:160]})")
         f = fit(wbytes, pair, [fam.get("tp", 2)])
         r["fit"] = f
         if not why:
@@ -435,6 +518,11 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
             elif known:
                 r["warnings"].append(f"this is a known pack: {known}")
             row = f["rows"][fam.get("tp", 2)]
+            if row["needs_sparks"]:
+                r.update(verdict="NOT SERVABLE HERE", reasons=[
+                    f"a {fam['title']} drop-in by layout, but the family serves it at TP{fam.get('tp', 2)}: needs "
+                    f"{fam.get('tp', 2)} Sparks, {f['cabled']} are cabled (the registry's pair.hosts)"])
+                return r
             if row["verdict"] == "does not fit":
                 r.update(verdict="NOT SERVABLE HERE", reasons=[
                     f"a {fam['title']} drop-in by layout, but {row['per_rank_gib']} GiB of weights per rank at "
@@ -472,11 +560,17 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
         c = ok[0]
         f = fit(wbytes, pair, c["ranks"])
         r["fit"] = f
-        if f["tp"] is None:
+        if f["tp"] is None and f["tp_more_sparks"]:
+            n = f["tp_more_sparks"]
             r.update(verdict="NOT SERVABLE HERE", reasons=[
-                f"{c['title']} reads {mt} as {fmt}, on {c['ranks']} rank(s), but it does not fit: "
-                + "; ".join(f"TP{tp} {row['per_rank_gib']} GiB/rank {row['verdict']}"
-                            + ("" if row["allowed"] else " (rank count not allowed)") for tp, row in f["rows"].items())])
+                f"{c['title']} reads {mt} as {fmt}, but it needs {n} Sparks: TP{n} "
+                f"({f['rows'][n]['per_rank_gib']} GiB/rank, {f['rows'][n]['verdict']}); {f['cabled']} are cabled "
+                "(the registry's pair.hosts: add the new Sparks there once they are cabled)"])
+            r["next"].append(f"when {n} Sparks are cabled: scripts/backends/model-inspect.sh {d} --write-profile NAME "
+                             f"--backend {c.get('backend', 'tensorfold')} (TP{n})")
+        elif f["tp"] is None:
+            r.update(verdict="NOT SERVABLE HERE", reasons=[
+                f"{c['title']} reads {mt} as {fmt}, on {c['ranks']} rank(s), but it does not fit: " + _fit_rows(f)])
         else:
             r["verdict"] = "NEEDS A PROFILE"
             r["reasons"].append(f"{c['title']} claims model_type {mt} as {fmt}; TP{f['tp']} "
@@ -492,6 +586,7 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
         r.update(verdict="SAME FAMILY, NOT A DROP-IN", reasons=[
             f"model_type {mt} is our {r['family']} family, but: " + "; ".join(r["family_mismatch"]),
             "the recipe must learn this layout (or quant variant): docs/EXL3_PLAYBOOK.md case (a), second half"])
+        r["reasons"] += [f"not a drop-in for the family {f['name']} either: " + "; ".join(w) for f, w in others]
         r["reasons"] += [c["why"] for c in claims if not c["ok"]]
         r["reasons"] += [e["refuses"][mt] for e in reg.get("engines", []) if mt in (e.get("refuses") or {})]
         return r
@@ -541,13 +636,12 @@ def render(r: dict) -> str:
                  f"{d['added_suffixes']}, removed {d['removed_suffixes']}")
     f = r.get("fit")
     if f:
-        L.append("Fit        " + "; ".join(
-            f"TP{tp}: {row['per_rank_gib']} GiB/rank {row['verdict']}" + ("" if row["allowed"] else " (not allowed)")
-            for tp, row in f["rows"].items())
-            + f"   (a rank gets ≤ {f['limit_gib']:.0f} GiB of weights, comfortable ≤ {f['comfortable_gib']:.0f})")
+        L.append("Fit        " + _fit_rows(f)
+                 + f"   (a rank gets ≤ {f['limit_gib']:.0f} GiB of weights, comfortable ≤ {f['comfortable_gib']:.0f}; "
+                 f"{f.get('cabled', 2)} Sparks cabled)")
     dk = r.get("disk")
     if dk:
-        L.append(f"Disk       head +{dk['head_extra_bytes'] / 1e9:.0f} GB, spark-2 +{dk['worker_extra_bytes'] / 1e9:.0f} GB"
+        L.append(f"Disk       head +{dk['head_extra_bytes'] / 1e9:.0f} GB, each worker +{dk['worker_extra_bytes'] / 1e9:.0f} GB"
                  + (f"; {dk['head_free_bytes'] / 1e9:.0f} GB free here" if dk.get("head_free_bytes") is not None else "")
                  + ({True: "; hard links possible", False: "; NOT on the cache's file system"}.get(r.get("hard_link"), "")))
     for w in r["warnings"]:
