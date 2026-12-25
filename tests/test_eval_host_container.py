@@ -222,3 +222,80 @@ def test_xh_refuses_dirs_inside_the_checkout_and_odd_mounts(tmp_path):
     assert r.returncode != 0 and "--mount" in r.stderr
     r, argv = _xh(tmp_path, ["--mount", "/srv/sock:/srv/sock"])
     assert r.returncode == 0 and "/srv/sock:/srv/sock" in _mounts(argv)
+
+
+def test_xh_refuses_a_read_write_mount_that_reexposes_the_checkout(tmp_path):
+    """U066-28: a read-write --mount (or --out) that is the checkout, inside it, above it
+    or the git common dir would undo the :ro checkout mount. Read-only is fine."""
+    repo = ROOT.resolve()
+    bad = [f"{repo}:/w", f"{repo / 'evals'}:/w", f"{repo.parent}:/w"]
+    link = tmp_path / "via-link"
+    link.symlink_to(repo)
+    bad.append(f"{link}:/w")                              # resolved with cd -P first
+    leaf = tmp_path / "leaf-link"
+    leaf.symlink_to(repo / "evals" / "README.md")
+    bad.append(f"{leaf}:/w")                              # a symlinked file too
+    common = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute",
+                             "--git-common-dir"], capture_output=True, text=True).stdout.strip()
+    if common and Path(common).is_dir():
+        bad.append(f"{Path(common).resolve()}:/g")
+    for m in bad:
+        r, _ = _xh(tmp_path, ["--mount", m])
+        assert r.returncode != 0 and "read-only (:ro)" in r.stderr, (m, r.stderr)
+        r, argv = _xh(tmp_path, ["--mount", m + ":ro"])
+        assert r.returncode == 0 and m + ":ro" in _mounts(argv), (m, r.stderr)
+    for m in (f"{repo}/../x:/w", "/srv/a:/w/.."):
+        r, _ = _xh(tmp_path, ["--mount", m])
+        assert r.returncode != 0 and ". or .." in r.stderr, m
+    (tmp_path / "hroot").mkdir(exist_ok=True)
+    r = _run(["xh-args", "--harness-root", str(tmp_path / "hroot"), "--out", str(repo.parent),
+              "--", "true"])
+    assert r.returncode != 0 and "--out" in r.stderr
+
+
+def _mini_checkout(tmp_path) -> Path:
+    """A checkout holding only the wrapper (OPENBEAST_EVAL_IMAGE skips the tag hash)."""
+    repo = tmp_path / "repo"
+    (repo / "scripts" / "lib").mkdir(parents=True)
+    shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+    shutil.copy(ROOT / "scripts" / "lib" / "usage.sh", repo / "scripts" / "lib" / "usage.sh")
+    return repo.resolve()
+
+
+def test_run_hides_the_stack_secrets_but_not_the_eval_lock(tmp_path, fake_docker):
+    """X03-2: `run` mounts the checkout read-write, so openbeast.conf and the .run/
+    credentials would be readable by a measured agent. Each gets /dev/null bound
+    read-only over it; the rest of .run (eval-arm.lock, which the host's den reads)
+    stays visible, and .run itself is never covered."""
+    docker, log = fake_docker
+    repo = _mini_checkout(tmp_path)
+    secrets = ["openbeast.conf", ".env", ".env.local", ".run/edge-local.token",
+               ".run/chat-local.token", ".run/artifact-raw.key", ".run/tool-audit.key",
+               ".run/den/opencode.password", "alt-run/hydra-local.token"]
+    plain = [".run/eval-arm.lock", ".run/stack.log", ".run/clients.json", "alt-run/eval-arm.lock"]
+    for rel in secrets + plain:
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("s3cret\n")
+    r = subprocess.run([BASH, str(repo / "scripts" / SCRIPT.name), "run", "--", "true"],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+                       env={**{k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")},
+                            "DOCKER": str(docker), "OPENBEAST_EVAL_IMAGE": "x:y",
+                            "OPENBEAST_RUN_DIR": str(repo / "alt-run")})
+    assert r.returncode == 0, r.stderr
+    argv = [ln for ln in log.read_text().splitlines() if ln.startswith("run ")][-1]
+    for rel in secrets:
+        assert f"-v /dev/null:{repo / rel}:ro" in argv, rel
+    for rel in plain:
+        assert str(repo / rel) not in argv, rel
+    assert f"{repo}/.run " not in argv + " " and "tmpfs" not in argv
+    assert f"-v {repo}:{repo}" in argv
+
+
+def test_run_without_secrets_adds_no_overlay(tmp_path, fake_docker):
+    docker, log = fake_docker
+    repo = _mini_checkout(tmp_path)
+    r = subprocess.run([BASH, str(repo / "scripts" / SCRIPT.name), "run", "--", "true"],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+                       env={**os.environ, "DOCKER": str(docker), "OPENBEAST_EVAL_IMAGE": "x:y"})
+    assert r.returncode == 0, r.stderr
+    assert "/dev/null" not in log.read_text()
