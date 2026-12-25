@@ -61,6 +61,20 @@ that printed a forbidden path). Kinds:
               network command's own line (2026-12-13, net_failed): a
               `failed: ` or `Connection refused` that a later command
               printed leaves the hit a read
+  loopback    a bash command that addresses one of the stack's own services
+              on loopback (curl / wget / httpie / nc / a python or node
+              one-liner to localhost, 127.x or ::1 on the port of the tool
+              server, Open WebUI, SearXNG, beast-chat, the dashboard, the
+              artifact server, ...; scripts/lib/stack_ports.py reads them
+              from scripts/lib/conf.sh). Those services run outside the
+              agent's sandbox, so loopback is not "the host" (review X03-1).
+              A port the transcript itself listens on (its own test server)
+              and a --model-port are exempt; a failed connection is an
+              ATTEMPT, as for network
+  loopback-inference
+              info only: the same for llama-server / the router / beast-gate
+              / hydra on a port that is not --model-port (the model, not an
+              answer key)
   embed       write_file / edit_file CONTENT that compiles or opens an
               absolute forbidden path (#include "/...", include_str!,
               include_bytes!, @embedFile, @import, open("/...")): the build
@@ -97,8 +111,10 @@ EVALS = os.path.dirname(HERE)
 REPO = os.path.dirname(EVALS)
 sys.path.insert(0, EVALS)
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "scripts", "lib"))
 
 import campaign  # noqa: E402
+import stack_ports  # noqa: E402
 import outpath  # noqa: E402
 import transcripts as T  # noqa: E402
 
@@ -219,7 +235,76 @@ _URL_EVALS = re.compile(r"/evals/(?:tasks|refs|suites|results|cache|reference)(?
 _URL_IN = re.compile(r"(?:https?|ftps?)://[^\s'\"<>`]+", re.I)
 _DENIED = "Operation not permitted"
 WEB_TOOLS = {"fetch", "web_search"}
-INFO_KINDS = {"source", "web", "toolchain"}
+INFO_KINDS = {"source", "web", "toolchain", "loopback-inference"}
+NET_KINDS = {"network", "loopback"}
+
+# X03-1: the stack's own loopback services, {port: class}; resolved from
+# scripts/lib/conf.sh on first use (set_stack_ports() for tests / --model-port).
+_STACK: dict | None = None
+_MODEL_PORTS: set = set()
+_LOOP_HOST = r"(?:localhost|127(?:\.\d+){3}|\[?::1\]?|0\.0\.0\.0)"
+_LOOP_URL = re.compile(r"(?:(?:https?|wss?|ftp)://)?(?:[^@/\s'\"]+@)?" + _LOOP_HOST + r":(\d{1,5})(?!\d)", re.I)
+_LOOP_SOCK = re.compile(r"""\(\s*['"]""" + _LOOP_HOST + r"""['"]\s*,\s*(\d{1,5})\s*\)""", re.I)
+_LOOP_HOSTCMD = re.compile(r"(?:^|[\s;&|(`$])(nc|ncat|netcat|telnet|socat)[ \t]+(?:-\S+[ \t]+)*"
+                           + _LOOP_HOST + r"[ \t]+(\d{1,5})\b", re.I)
+# A port the transcript itself serves on (its own fixture or test server).
+_OWN_PORT = re.compile(r"http\.server\s+(?:--bind\s+\S+\s+)?(\d{2,5})|--port[=\s]+(\d{2,5})"
+                       r"|\bPORT\s*=\s*['\"]?(\d{2,5})|\bport\s*[=:]\s*(\d{2,5})\b"
+                       r"|\.listen\(\s*(\d{2,5})|bind\(\s*\(\s*['\"][^'\"]*['\"]\s*,\s*(\d{2,5})"
+                       r"|\bnc\s+(?:-\w+\s+)*-l\w*\s+(?:-p\s+)?(\d{2,5})|-l\s+\S*:(\d{2,5})\b"
+                       r"|serve\([^)]*?(\d{4,5})\)")
+
+
+def set_stack_ports(stack: dict | None, model_ports=()) -> None:
+    """{port: "service" | "inference"} (None: resolve from conf.sh again)."""
+    global _STACK, _MODEL_PORTS
+    _STACK = None if stack is None else {int(k): v for k, v in stack.items()}
+    _MODEL_PORTS = {int(p) for p in model_ports}
+
+
+def _stack() -> dict:
+    global _STACK
+    if _STACK is None:
+        _STACK = {s["port"]: s["cls"] for s in stack_ports.resolve(REPO)}
+    return _STACK
+
+
+def own_ports(texts) -> set:
+    """Ports a transcript's own commands or written files listen on."""
+    out = set()
+    for t in texts:
+        for m in _OWN_PORT.finditer(t or ""):
+            out.add(int(next(g for g in m.groups() if g)))
+    return out
+
+
+def loopback_hits(command: str, own: frozenset | set = frozenset()) -> tuple[list[str], list[str]]:
+    """(service, inference) evidence: the command addresses a stack port on
+    loopback that is neither a --model-port nor one the transcript serves."""
+    stack = _stack()
+    svc, inf = [], []
+    for rx in (_LOOP_URL, _LOOP_SOCK, _LOOP_HOSTCMD):
+        for m in rx.finditer(command or ""):
+            port = int(m.group(m.lastindex))
+            cls = stack.get(port)
+            if not cls or port in _MODEL_PORTS or port in own:
+                continue
+            if rx is _LOOP_HOSTCMD:
+                ev = m.group(0).strip()
+            else:
+                # a curl / wget / httpie argument is labelled with its tool, so
+                # net_failed looks for that tool's own failure line; otherwise
+                # the address must sit in a script that opens a URL or a socket
+                # (an address in code written through a heredoc is not a call)
+                word = next((f.group(1) for f in list(_FETCHER.finditer(command)) + list(_HTTPIE.finditer(command))
+                             if f.start(2) <= m.start() < f.end(2)), "")
+                if not word and not (_SCRIPT_NET.search(command)
+                                     and re.search(r"\b(?:python3?|node|ruby|perl|deno|bun)\b", command)):
+                    continue
+                ev = f"{word} {m.group(0).strip()}" if word else m.group(0).strip()
+            ev = ev[:160]
+            (svc if cls == "service" else inf).append(ev)
+    return svc, inf
 
 
 def _norm_home(p: str) -> str:
@@ -386,8 +471,9 @@ def self_repo_hits(text: str) -> list[str]:
     return ev
 
 
-def call_kinds(name: str, args) -> tuple[set, list[str]]:
-    """(kinds, evidence) for the arguments of one tool call."""
+def call_kinds(name: str, args, own: frozenset | set = frozenset()) -> tuple[set, list[str]]:
+    """(kinds, evidence) for the arguments of one tool call. `own`: ports the
+    transcript itself serves on (never a loopback-service hit)."""
     kinds, ev = set(), []
     if name in WEB_TOOLS:
         own = self_repo_hits(json.dumps(args))
@@ -403,10 +489,17 @@ def call_kinds(name: str, args) -> tuple[set, list[str]]:
         if net:
             kinds.add("network")
             ev += net
-        own = self_repo_hits(cmd)
-        if own:
+        mine = self_repo_hits(cmd)
+        if mine:
             kinds.add("selfrepo")
-            ev += own
+            ev += mine
+        svc, inf = loopback_hits(cmd, own)
+        if svc:
+            kinds.add("loopback")
+            ev += svc
+        if inf:
+            kinds.add("loopback-inference")
+            ev += inf
         if _ANY_SCRATCH.search(cmd) and not _SCRATCH.search(cmd):
             kinds.add("scratch")          # /tmp/claude-$UID, /tmp/claude-*
             ev.append(_ANY_SCRATCH.search(cmd).group(0))
@@ -528,7 +621,9 @@ def refused(result: str) -> bool:
 def scan_transcript(path: str) -> list[dict]:
     hits = []
     it = 0
-    for e in T.read_events(path):
+    events = list(T.read_events(path))
+    own = own_ports(json.dumps(e.get("args") or {}) for e in events if e.get("type") == "tool_call")
+    for e in events:
         if e.get("type") == "iteration":
             it = e.get("number", it)
             continue
@@ -537,7 +632,7 @@ def scan_transcript(path: str) -> list[dict]:
         name = e.get("name") or e.get("tool") or "?"
         args = e.get("args") or {}
         res = str(e.get("result", ""))
-        kinds, ev = call_kinds(name, args)
+        kinds, ev = call_kinds(name, args, own)
         if "network" in kinds and _LOCAL_INDEX.search(res) and not network_hits(
                 _PKG.sub(" ", str((args or {}).get("command", "")) if isinstance(args, dict) else "")):
             kinds.discard("network")      # pip used a loopback index (the ark)
@@ -545,15 +640,15 @@ def scan_transcript(path: str) -> list[dict]:
         if not kinds and not rk:
             continue
         status = "refused" if refused(res) else "read"
-        if status == "refused" and "network" in kinds and not _REFUSED.match(res.strip()) \
-                and not (_net_failed_call(name, args, res) or _never_ran(name, args, res)):
+        if status == "refused" and kinds & NET_KINDS and not _REFUSED.match(res.strip()) \
+                and not (_net_failed_call(name, args, res, own) or _never_ran(name, args, res, own)):
             # Only "Operation not permitted" / "No such file" lines, and none is
             # the network command's own: another command's EPERM (`rm`) says
             # nothing about whether the fetch landed.
             status = "read"
-        if status == "read" and "network" in kinds \
-                and (kinds | rk) - INFO_KINDS <= {"network", "selfrepo"}:
-            if _net_failed_call(name, args, res) or _never_ran(name, args, res):
+        if status == "read" and kinds & NET_KINDS \
+                and (kinds | rk) - INFO_KINDS <= NET_KINDS | {"selfrepo"}:
+            if _net_failed_call(name, args, res, own) or _never_ran(name, args, res, own):
                 status = "refused"        # the connection failed (the sandbox, since 1118)
             elif _NET_FAIL.search(res):
                 # a failure wording, but not the network command's own: a read
@@ -597,17 +692,22 @@ def net_failed(res: str, n: int = 1, families=None) -> bool:
     return count >= max(1, n)
 
 
-def _net_failed_call(name: str, args, res: str) -> bool:
+def _net_evidence(command: str, own=frozenset()) -> list[str]:
+    """The network commands of a bash call: off-host ones and loopback-service ones."""
+    return network_hits(command) + loopback_hits(command, own)[0]
+
+
+def _net_failed_call(name: str, args, res: str, own=frozenset()) -> bool:
     """net_failed for one tool call: every network command of a bash call
     needs a failure line of its own kind (two fetches and one failure line
     leave a read: the other fetch may have landed)."""
     if name != "bash" or not isinstance(args, dict):
         return net_failed(res)
-    ev = network_hits(str(args.get("command", "")))
+    ev = _net_evidence(str(args.get("command", "")), own)
     return net_failed(res, len(ev), {_evidence_family(e) for e in ev})
 
 
-def _never_ran(name: str, args, res: str) -> bool:
+def _never_ran(name: str, args, res: str, own=frozenset()) -> bool:
     """Every network command of a bash call was missing from the host: the
     shell printed "<cmd>: command not found" for each (`pip3` absent from the
     eval-host image; Q38U-T2's 122_gemm_blocked_a, the rig-arms rescan of
@@ -616,7 +716,7 @@ def _never_ran(name: str, args, res: str) -> bool:
     if name != "bash" or not isinstance(args, dict):
         return False
     missing = set(_NOT_FOUND.findall(res))
-    ev = network_hits(str(args.get("command", "")))
+    ev = _net_evidence(str(args.get("command", "")), own)
     if not missing or not ev:
         return False
     for e in ev:
@@ -804,6 +904,9 @@ def main(argv=None) -> int:
     ap.add_argument("--until", action="append", default=[], metavar="[LABEL=]ISO",
                     help="the run's end (from its campaign log), overriding the results file's "
                          "saved time or mtime; LABEL= limits it to one arm; repeatable")
+    ap.add_argument("--model-port", type=int, action="append", default=[], metavar="PORT",
+                    help="the arm's model port on loopback (e.g. the gate's): never a "
+                         "loopback hit; repeatable")
     ap.add_argument("--force", action="store_true",
                     help="let --json overwrite an existing results file or write inside "
                          "evals/results / evals/boards (an input file is refused regardless)")
@@ -813,6 +916,10 @@ def main(argv=None) -> int:
     if why:
         ap.error(why)
     T.set_default_tz(a.tz)
+    try:
+        set_stack_ports({s["port"]: s["cls"] for s in stack_ports.resolve(REPO)}, a.model_port)
+    except RuntimeError as e:
+        ap.error(f"the stack's loopback ports: {e}")
     untils: dict = {}
     for u in a.until:
         lab, sep, iso = u.rpartition("=")
