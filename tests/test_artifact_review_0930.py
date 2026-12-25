@@ -27,8 +27,9 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact as store          # noqa: E402
 import artifact_server            # noqa: E402
+from _artifact_fixtures import (  # noqa: E402
+    PAGE, enroll, isolate_artifact_env, local, publish)
 
-PAGE = "<title>Hello</title><p>hi</p>"
 MAX = {"Tailscale-User-Login": "max@example.com"}
 KID = {"Tailscale-User-Login": "kid@example.com"}
 FLAT_404 = {"detail": "Not Found"}
@@ -36,17 +37,8 @@ FLAT_404 = {"detail": "Not Found"}
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
-    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39918")
-    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
-    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
-    for var in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
-                "OPENBEAST_ARTIFACT_ADMINS", "OPENBEAST_ARTIFACT_RETAIN_DAYS",
-                "OPENBEAST_BIND", "OPENBEAST_SESSION_ID"):
-        monkeypatch.delenv(var, raising=False)
-    return tmp_path
+    # the cleared-variable list: tests/_artifact_fixtures.py
+    return isolate_artifact_env(monkeypatch, tmp_path, port=39918)
 
 
 @pytest.fixture()
@@ -64,36 +56,6 @@ def make_client(env, monkeypatch):
         c.tmp = env
         return c
     return _make
-
-
-def local(c, extra=None):
-    h = {"X-OpenBeast-Local": c.token}
-    h.update(extra or {})
-    return h
-
-
-def publish(c, headers=None, **kw):
-    body = {"html": PAGE}
-    body.update(kw)
-    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-def enroll(tmp_path, dev_id="phone", scopes=("artifact",), revoked=False):
-    key = f"key-{dev_id}-{'-'.join(scopes)}-{int(revoked)}"
-    path = tmp_path / "run" / "clients.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        doc = json.loads(path.read_text())
-    except (OSError, ValueError):
-        doc = {"version": 1, "devices": []}
-    doc["devices"] = [d for d in doc["devices"] if d.get("id") != dev_id]
-    doc["devices"].append({
-        "id": dev_id, "key_sha256": hashlib.sha256(key.encode()).hexdigest(),
-        "scopes": list(scopes), "revoked_at": "2026-01-01" if revoked else None})
-    path.write_text(json.dumps(doc))
-    return {"Authorization": f"Bearer {key}"}
 
 
 def page_rows(html: str) -> int:

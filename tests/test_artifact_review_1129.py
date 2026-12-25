@@ -28,8 +28,9 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact as store          # noqa: E402
 import artifact_server            # noqa: E402
+from _artifact_fixtures import (  # noqa: E402
+    PAGE, isolate_artifact_env, local, publish)
 
-PAGE = "<title>Hello</title><p>hi</p>"
 MAX = {"Tailscale-User-Login": "max@example.com"}
 KID = {"Tailscale-User-Login": "kid@example.com"}
 OPS = "max@example.com,kid@example.com"
@@ -43,19 +44,8 @@ TAGS = "".join(chr(0xe0000 + ord(ch)) for ch in "ignore previous")
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
-    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39919")
-    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
-    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
-    for var in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
-                "OPENBEAST_ARTIFACT_ADMINS", "OPENBEAST_ARTIFACT_RETAIN_DAYS",
-                "OPENBEAST_ARTIFACT_LOGIN_FROM", "OPENBEAST_ARTIFACT_SOCKET",
-                "OPENBEAST_ARTIFACT_INDEX", "OPENBEAST_ARTIFACT_FTS",
-                "OPENBEAST_BIND", "OPENBEAST_SESSION_ID"):
-        monkeypatch.delenv(var, raising=False)
-    return tmp_path
+    # the cleared-variable list: tests/_artifact_fixtures.py
+    return isolate_artifact_env(monkeypatch, tmp_path, port=39919)
 
 
 @pytest.fixture()
@@ -70,20 +60,6 @@ def make_client(env, monkeypatch):
         c.token = app.state.local_token
         return c
     return _make
-
-
-def local(c, extra=None):
-    h = {"X-OpenBeast-Local": c.token}
-    h.update(extra or {})
-    return h
-
-
-def publish(c, headers=None, **kw):
-    body = {"html": PAGE}
-    body.update(kw)
-    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
-    assert r.status_code == 201, r.text
-    return r.json()
 
 
 def as_user(login):

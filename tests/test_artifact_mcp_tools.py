@@ -46,6 +46,7 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact  # noqa: E402
 import mcp_server  # noqa: E402
+from _artifact_fixtures import clear_artifact_env  # noqa: E402
 
 PAGE = "<title>Hello</title><p>hi</p>"
 
@@ -53,6 +54,7 @@ PAGE = "<title>Hello</title><p>hi</p>"
 @pytest.fixture()
 def rig(tmp_path, monkeypatch):
     """An enabled beast-artifact with its store in a temp dir."""
+    clear_artifact_env(monkeypatch)       # every inherited knob, BIND included
     monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
     monkeypatch.setenv("BEAST_ARTIFACT", "true")
