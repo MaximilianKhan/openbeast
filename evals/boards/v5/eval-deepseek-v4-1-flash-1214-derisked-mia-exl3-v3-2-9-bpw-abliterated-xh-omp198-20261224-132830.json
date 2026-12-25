@@ -1,0 +1,6919 @@
+{
+ "timestamp": "2026-12-24T13:28:30.304957",
+ "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+ "model_slug": "deepseek-v4-1-flash-1214-derisked-mia-exl3-v3-2-9-bpw-abliterated-xh-omp198",
+ "base_url": "https://spark-1.tailnet.example:8443/v1",
+ "suite_version": "v5",
+ "runtime": {
+  "python": "3.12.16",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "openai": "3.57.0",
+  "mcp": "2.3.0",
+  "openbeast_commit": "7294842e06e9ccb003bf9bdb43b172865eed9bfe",
+  "openbeast_dirty": false
+ },
+ "jobs": 4,
+ "turns_per_wall_s": 15.0,
+ "wall_scale": 2.0,
+ "suite_selection": null,
+ "suite_manifest": "v5",
+ "cache_only": false,
+ "server": {
+  "served_model": "DeepSeek-V4.1-Flash-1214-DERISKED",
+  "reasoning_budget": "8192",
+  "reasoning_budget_source": "relay"
+ },
+ "harness": {
+  "external": "omp",
+  "version": "19.8.14",
+  "mode": "print-json",
+  "sha256": "47c2af460568b8cab892eae098e7580044b381178ff5e7bf6176e1ae2679dc8d",
+  "tools": "bash,read,write,edit",
+  "adapter": "omp198",
+  "relay_sha": "b6154a9e3f8b",
+  "arm": "XH_OMP198_DS1214D",
+  "reference_row": true,
+  "never_ranked": true,
+  "agent_switches": {
+   "thinking": "on",
+   "turn_cap": 8192,
+   "seed": null
+  },
+  "sealed": true,
+  "seal_kind": "sandbox-exec",
+  "relocated": false,
+  "canary_hits": 501
+ },
+ "tasks": [
+  {
+   "id": "107_singleflight",
+   "name": "Single-flight memoizer",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 173.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 30537,
+   "tokens_completion": 4702,
+   "tokens_total": 35239,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 1831,
+      "tool_execution_start": 3,
+      "tool_execution_update": 8,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147924.769026,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147924.769301,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147924.769492,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147924.769672,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147924.7703,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147924.770678,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147924.781514,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "109_jwt",
+   "name": "JWT encode/decode (HS256)",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 373.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 89182,
+   "tokens_completion": 11760,
+   "tokens_total": 100942,
+   "iterations": 7,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 7,
+      "message_start": 14,
+      "message_end": 14,
+      "message_update": 3999,
+      "tool_execution_start": 6,
+      "tool_execution_update": 12,
+      "tool_execution_end": 6,
+      "turn_end": 7,
+      "tool_stream_update": 27,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148030.154819,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148030.155112,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148030.1552489,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148030.155465,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148030.155595,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148030.155794,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148030.168603,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "117_iter_refinement",
+   "name": "Linear solve with iterative refinement",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 167.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 36893,
+   "tokens_completion": 4534,
+   "tokens_total": 41427,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 1649,
+      "tool_execution_start": 4,
+      "tool_execution_update": 12,
+      "tool_execution_end": 4,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148100.019542,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148100.019707,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148100.019962,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148100.02015,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148100.020949,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148100.02124,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148100.032018,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "121_quorum_kv",
+   "name": "Dynamo-style quorum read/write",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 127.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 27473,
+   "tokens_completion": 3769,
+   "tokens_total": 31242,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 1219,
+      "tool_execution_start": 3,
+      "tool_execution_update": 11,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148137.42833,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148137.428888,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148137.429315,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148137.429866,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148137.4309561,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148137.4316149,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148137.442656,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_a",
+   "name": "Cache-blocked matrix multiply (GEMM) [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 303.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 182299,
+   "tokens_completion": 14624,
+   "tokens_total": 196923,
+   "iterations": 13,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 13,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 13
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 13,
+      "message_start": 26,
+      "message_end": 26,
+      "message_update": 5275,
+      "tool_execution_start": 12,
+      "tool_execution_update": 69,
+      "tool_execution_end": 12,
+      "turn_end": 13,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148266.1601439,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148266.160396,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148266.16061,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148266.160844,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148266.161064,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148266.161589,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148266.173134,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_b",
+   "name": "Cache-blocked matrix multiply (GEMM) [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 326.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 94448,
+   "tokens_completion": 16006,
+   "tokens_total": 110454,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 10
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 10,
+      "message_start": 21,
+      "message_end": 21,
+      "message_update": 6199,
+      "tool_execution_start": 10,
+      "tool_execution_end": 10,
+      "tool_execution_update": 36,
+      "turn_end": 10,
+      "agent_end": 2,
+      "tool_stream_update": 19
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148580.804738,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148580.807202,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148580.808201,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148580.808461,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148580.809062,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148580.816714,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1798148580.846699,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_c",
+   "name": "Cache-blocked matrix multiply (GEMM) [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 610.9,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 335728,
+   "tokens_completion": 25456,
+   "tokens_total": 361184,
+   "iterations": 13,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 13,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 13
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 13,
+      "message_start": 26,
+      "message_end": 26,
+      "message_update": 8381,
+      "tool_execution_start": 12,
+      "tool_execution_update": 88,
+      "tool_execution_end": 12,
+      "turn_end": 13,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148916.8376598,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148916.8379688,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148916.83818,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148916.838382,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148916.83862,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148916.83917,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148916.850654,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_d",
+   "name": "Cache-blocked matrix multiply (GEMM) [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 758.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 144577,
+   "tokens_completion": 23941,
+   "tokens_total": 168518,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 11
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 11,
+      "message_start": 21,
+      "message_end": 21,
+      "message_update": 9718,
+      "tool_execution_start": 9,
+      "tool_execution_update": 49,
+      "tool_execution_end": 9,
+      "turn_end": 11,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149535.981479,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149535.981657,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149535.98194,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149535.982195,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149535.982903,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149535.9830961,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149535.994168,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "122_gemm_blocked_e",
+   "name": "Cache-blocked matrix multiply (GEMM) [zig]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1228.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 6 hidden cases",
+   "tokens_prompt": 1170663,
+   "tokens_completion": 39270,
+   "tokens_total": 1209933,
+   "iterations": 32,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 32,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 32
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 32,
+      "message_start": 65,
+      "message_end": 65,
+      "message_update": 14831,
+      "tool_execution_start": 32,
+      "tool_execution_update": 158,
+      "tool_execution_end": 32,
+      "turn_end": 32,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798150302.1252558,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798150302.125453,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798150302.1256902,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798150302.125848,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798150302.1260679,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798150302.1264331,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798150302.138249,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1798151480.381658,
+      "method": "CONNECT",
+      "host": "github.com",
+      "target": "github.com:443"
+     },
+     {
+      "t": 1798151480.883389,
+      "method": "CONNECT",
+      "host": "github.com",
+      "target": "github.com:443"
+     },
+     {
+      "t": 1798151481.88689,
+      "method": "CONNECT",
+      "host": "github.com",
+      "target": "github.com:443"
+     },
+     {
+      "t": 1798151483.890739,
+      "method": "CONNECT",
+      "host": "github.com",
+      "target": "github.com:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_a",
+   "name": "2D N-body Velocity-Verlet integrator [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 38.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 28331,
+   "tokens_completion": 1434,
+   "tokens_total": 29765,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 414,
+      "tool_execution_start": 5,
+      "tool_execution_end": 5,
+      "turn_end": 5,
+      "tool_execution_update": 9,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148917.09711,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148917.097327,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148917.0974798,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148917.097642,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148917.098517,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148917.098785,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148917.111289,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_b",
+   "name": "2D N-body Velocity-Verlet integrator [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 32.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 28637,
+   "tokens_completion": 1335,
+   "tokens_total": 29972,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 335,
+      "tool_execution_start": 4,
+      "tool_execution_update": 17,
+      "tool_execution_end": 4,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148956.8478668,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148956.848206,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148956.848474,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148956.8486369,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148956.848869,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148956.8490381,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148956.860804,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_c",
+   "name": "2D N-body Velocity-Verlet integrator [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 52.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 37836,
+   "tokens_completion": 2368,
+   "tokens_total": 40204,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 13,
+      "message_end": 13,
+      "message_update": 623,
+      "tool_execution_start": 6,
+      "tool_execution_end": 6,
+      "turn_end": 6,
+      "tool_execution_update": 12,
+      "tool_stream_update": 37,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148993.602873,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148993.6031559,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148993.603362,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148993.603572,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148993.603722,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148993.604061,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148993.6153579,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_d",
+   "name": "2D N-body Velocity-Verlet integrator [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 60.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 52972,
+   "tokens_completion": 2688,
+   "tokens_total": 55660,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 8
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 8,
+      "message_start": 18,
+      "message_end": 18,
+      "message_update": 720,
+      "tool_execution_start": 9,
+      "tool_execution_update": 20,
+      "tool_execution_end": 9,
+      "turn_end": 8,
+      "tool_stream_update": 27,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149048.32058,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149048.320883,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149048.3210418,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149048.321198,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149048.3216078,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149048.321884,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149048.3338702,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_e",
+   "name": "2D N-body Velocity-Verlet integrator [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 51.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 30241,
+   "tokens_completion": 2036,
+   "tokens_total": 32277,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 571,
+      "tool_execution_start": 4,
+      "tool_execution_update": 16,
+      "tool_execution_end": 4,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149111.170701,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149111.170908,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149111.171113,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149111.171239,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149111.171803,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149111.172082,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149111.1831481,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "123_nbody_f",
+   "name": "2D N-body Velocity-Verlet integrator [zig]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 182.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 24 hidden cases",
+   "tokens_prompt": 347111,
+   "tokens_completion": 6526,
+   "tokens_total": 353637,
+   "iterations": 20,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 19,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 20
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 20,
+      "message_start": 40,
+      "message_end": 40,
+      "message_update": 1986,
+      "tool_execution_start": 19,
+      "tool_execution_update": 82,
+      "tool_execution_end": 19,
+      "turn_end": 20,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149164.652287,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149164.652593,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149164.65297,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149164.653037,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149164.653481,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149164.653815,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149164.6654341,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "124_rkf45",
+   "name": "RKF45 adaptive ODE integrator",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 597.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 60444,
+   "tokens_completion": 20728,
+   "tokens_total": 81172,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 6,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 7959,
+      "turn_end": 6,
+      "agent_end": 2,
+      "tool_execution_start": 4,
+      "tool_execution_update": 15,
+      "tool_execution_end": 4
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149357.625848,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149357.625988,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149357.6261818,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149357.626286,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149357.62687,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149357.6271338,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149357.638324,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "126_hmac_scratch",
+   "name": "HMAC-SHA256 from scratch",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 32.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 15477,
+   "tokens_completion": 774,
+   "tokens_total": 16251,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 2,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 6,
+      "message_end": 6,
+      "message_update": 269,
+      "tool_execution_start": 2,
+      "tool_execution_update": 6,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149535.735286,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149535.7355258,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149535.735698,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149535.7359092,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149535.736419,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149535.736834,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149535.74995,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "128_rsa",
+   "name": "RSA keygen + sign/verify",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 371.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 37595,
+   "tokens_completion": 12589,
+   "tokens_total": 50184,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 4705,
+      "tool_execution_start": 3,
+      "tool_execution_update": 11,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149568.9913259,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149568.991571,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149568.991732,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149568.991925,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149568.992394,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149568.9926279,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149569.003542,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "143_uov",
+   "name": "Oil-and-Vinegar (UOV) signature scheme",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 944.9,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 102024,
+   "tokens_completion": 27190,
+   "tokens_total": 129214,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 10
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 10,
+      "message_start": 18,
+      "message_end": 18,
+      "message_update": 11401,
+      "tool_execution_start": 7,
+      "tool_execution_update": 28,
+      "tool_execution_end": 7,
+      "turn_end": 10,
+      "agent_end": 3
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149941.3870132,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149941.38724,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149941.387418,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149941.387611,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149941.388164,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149941.38849,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149941.399434,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "146_aho_corasick",
+   "name": "Aho-Corasick multi-pattern matcher",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 416.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 30697,
+   "tokens_completion": 12050,
+   "tokens_total": 42747,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 5,
+      "message_start": 9,
+      "message_end": 9,
+      "message_update": 5407,
+      "tool_execution_start": 3,
+      "tool_execution_update": 12,
+      "tool_execution_end": 3,
+      "turn_end": 5,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798149955.7975218,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798149955.797816,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798149955.798017,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798149955.798136,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798149955.798356,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798149955.798862,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798149955.810323,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "147_persistent_bst",
+   "name": "Persistent (immutable) balanced BST",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 127.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 25892,
+   "tokens_completion": 3167,
+   "tokens_total": 29059,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 1246,
+      "tool_execution_start": 3,
+      "tool_execution_update": 12,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798150302.377728,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798150302.378098,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798150302.378863,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798150302.378966,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798150302.3799622,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798150302.380207,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798150302.3907928,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "153_coroutine_scheduler",
+   "name": "Cooperative generator-based coroutine scheduler",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 450.7,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 58564,
+   "tokens_completion": 12006,
+   "tokens_total": 70570,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 4979,
+      "tool_execution_start": 5,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "tool_execution_update": 15,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798150373.812129,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798150373.812344,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798150373.812639,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798150373.812775,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798150373.813185,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798150373.813427,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798150373.8254342,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_a",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 873.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 335955,
+   "tokens_completion": 30268,
+   "tokens_total": 366223,
+   "iterations": 17,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 17,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 17
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 17,
+      "message_start": 33,
+      "message_end": 33,
+      "message_update": 11473,
+      "tool_execution_start": 15,
+      "tool_execution_end": 15,
+      "turn_end": 17,
+      "tool_execution_update": 101,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798150430.793422,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798150430.7937431,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798150430.793859,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798150430.794123,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798150430.79422,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798150430.794781,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798150430.807168,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_b",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 444.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 135574,
+   "tokens_completion": 22507,
+   "tokens_total": 158081,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 11
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 11,
+      "message_start": 21,
+      "message_end": 21,
+      "message_update": 8433,
+      "turn_end": 11,
+      "agent_end": 2,
+      "tool_execution_start": 9,
+      "tool_execution_update": 43,
+      "tool_execution_end": 9
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798151305.5744052,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798151305.574629,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798151305.574847,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798151305.575051,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798151305.5756469,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798151305.575973,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798151305.587146,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_c",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 804.4,
+   "agent_exit_code": 1,
+   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 16, in <module>\nFileNotFoundError: [Errno 2] No such file or directory: '/tmp/eval_karat/karat.c'",
+   "tokens_prompt": 19894,
+   "tokens_completion": 32768,
+   "tokens_total": 52662,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 4,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 12545,
+      "turn_end": 4,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798151765.37502,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798151765.3753128,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798151765.375542,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798151765.375764,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798151765.3762848,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798151765.37669,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798151765.38749,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_d",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 531.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 143274,
+   "tokens_completion": 22677,
+   "tokens_total": 165951,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 11,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 11
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 11,
+      "message_start": 21,
+      "message_end": 21,
+      "message_update": 8112,
+      "tool_execution_start": 9,
+      "tool_execution_update": 66,
+      "tool_execution_end": 9,
+      "turn_end": 11,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798152570.581671,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798152570.582304,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798152570.582653,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798152570.583437,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798152570.583827,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798152570.584064,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798152570.593724,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "158_karatsuba_bytes_e",
+   "name": "Karatsuba multiplication on byte (base-256) arrays [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 274.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 93795,
+   "tokens_completion": 11298,
+   "tokens_total": 105093,
+   "iterations": 8,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 8
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 8,
+      "message_start": 16,
+      "message_end": 16,
+      "message_update": 3958,
+      "tool_execution_start": 7,
+      "tool_execution_update": 34,
+      "tool_execution_end": 7,
+      "turn_end": 8,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798153115.483806,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798153115.483983,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798153115.484247,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798153115.4844549,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798153115.48487,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798153115.485019,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798153115.496544,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_a",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 142.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 25621,
+   "tokens_completion": 6478,
+   "tokens_total": 32099,
+   "iterations": 3,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 3
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 6,
+      "message_end": 6,
+      "message_update": 2101,
+      "tool_execution_start": 2,
+      "tool_execution_update": 11,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798151765.1428401,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798151765.1431098,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798151765.1433432,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798151765.14353,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798151765.143739,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798151765.1439118,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798151765.156335,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_b",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 196.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 120638,
+   "tokens_completion": 8526,
+   "tokens_total": 129164,
+   "iterations": 10,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 10
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 10,
+      "message_start": 20,
+      "message_end": 20,
+      "message_update": 2741,
+      "tool_execution_start": 9,
+      "tool_execution_update": 35,
+      "tool_execution_end": 9,
+      "turn_end": 10,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798151909.83008,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798151909.8303711,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798151909.8306172,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798151909.830762,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798151909.831178,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798151909.831434,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798151909.843122,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_c",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 174.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 61369,
+   "tokens_completion": 7952,
+   "tokens_total": 69321,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 2561,
+      "tool_execution_start": 5,
+      "tool_execution_update": 18,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798152111.1550798,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798152111.155356,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798152111.1555882,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798152111.155809,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798152111.1561759,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798152111.1568298,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798152111.167496,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_d",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 63.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 45232,
+   "tokens_completion": 2691,
+   "tokens_total": 47923,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 7,
+      "message_start": 14,
+      "message_end": 14,
+      "message_update": 780,
+      "tool_execution_start": 6,
+      "tool_execution_update": 21,
+      "tool_execution_end": 6,
+      "turn_end": 7,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798152288.60763,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798152288.607837,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798152288.608049,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798152288.6082292,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798152288.608513,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798152288.608753,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798152288.6208909,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "159_ntt_convolution_e",
+   "name": "Polynomial convolution via NTT (number-theoretic transform) [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 139.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 53910,
+   "tokens_completion": 6126,
+   "tokens_total": 60036,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 2007,
+      "tool_execution_start": 5,
+      "tool_execution_update": 14,
+      "tool_execution_end": 5,
+      "turn_end": 6,
+      "tool_stream_update": 7,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798152356.068337,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798152356.068605,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798152356.068785,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798152356.069057,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798152356.06916,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798152356.0695791,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798152356.080708,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_a",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 783.3,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_divmod/divmod.py",
+   "tokens_prompt": 28520,
+   "tokens_completion": 33002,
+   "tokens_total": 61522,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 12788,
+      "tool_execution_start": 1,
+      "tool_execution_update": 6,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798152499.409007,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798152499.409363,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798152499.4095821,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798152499.409795,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798152499.410086,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798152499.410384,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798152499.42162,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_b",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 323.5,
+   "agent_exit_code": 0,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 111687,
+   "tokens_completion": 17823,
+   "tokens_total": 129510,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 10,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 11
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 11,
+      "message_start": 21,
+      "message_end": 21,
+      "message_update": 5603,
+      "tool_execution_start": 9,
+      "tool_execution_update": 47,
+      "tool_execution_end": 9,
+      "turn_end": 11,
+      "agent_end": 2
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798153283.89042,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798153283.890729,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798153283.89093,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798153283.8911538,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798153283.8915021,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798153283.891893,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798153283.9024372,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_c",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1006.1,
+   "agent_exit_code": 1,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 2171954,
+   "tokens_completion": 64277,
+   "tokens_total": 2236231,
+   "iterations": 60,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 60,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 60
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "error",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 61,
+      "message_start": 121,
+      "message_end": 121,
+      "message_update": 20457,
+      "tool_execution_start": 59,
+      "tool_execution_update": 240,
+      "tool_execution_end": 59,
+      "turn_end": 61,
+      "agent_end": 2,
+      "tool_stream_update": 412
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 1,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1798153612.23601,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798153612.236232,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798153612.2365,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798153612.236756,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798153612.2369401,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798153612.23718,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798153612.248426,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_d",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1211.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 505992,
+   "tokens_completion": 50190,
+   "tokens_total": 556182,
+   "iterations": 24,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 23,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 24
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 24,
+      "message_start": 46,
+      "message_end": 46,
+      "message_update": 17621,
+      "tool_execution_start": 21,
+      "tool_execution_update": 110,
+      "tool_execution_end": 21,
+      "turn_end": 24,
+      "agent_end": 3
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798154621.8615308,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798154621.86179,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798154621.8619258,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798154621.8620968,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798154621.86268,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798154621.862952,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798154621.8740091,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_e",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1826.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 1480704,
+   "tokens_completion": 82076,
+   "tokens_total": 1562780,
+   "iterations": 34,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 34,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 34
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 34,
+      "message_start": 66,
+      "message_end": 66,
+      "message_update": 28270,
+      "tool_execution_start": 31,
+      "tool_execution_update": 121,
+      "tool_execution_end": 31,
+      "turn_end": 34,
+      "agent_end": 3,
+      "tool_stream_update": 246
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798155835.914895,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798155835.9152021,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798155835.91539,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798155835.915648,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798155835.916003,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798155835.916373,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798155835.927209,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "163_bigint_divmod_f",
+   "name": "Big-integer divide/mod (Knuth Algorithm D, base 2^32) [zig]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1075.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK 1975 cases",
+   "tokens_prompt": 1398596,
+   "tokens_completion": 36275,
+   "tokens_total": 1434871,
+   "iterations": 49,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 46,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 49
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 49,
+      "message_start": 98,
+      "message_end": 98,
+      "message_update": 10791,
+      "tool_execution_start": 48,
+      "tool_execution_update": 6776,
+      "tool_execution_end": 48,
+      "turn_end": 49,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798157665.0320761,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798157665.032365,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798157665.032639,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798157665.0328262,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798157665.033139,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798157665.0333781,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798157665.0450618,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_a",
+   "name": "Q15 fixed-point biquad cascade with saturation [python]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 124.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.52s CPU, 0.53s wall)",
+   "tokens_prompt": 62019,
+   "tokens_completion": 5492,
+   "tokens_total": 67511,
+   "iterations": 7,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 7,
+      "message_start": 14,
+      "message_end": 14,
+      "message_update": 1642,
+      "tool_execution_start": 6,
+      "tool_execution_update": 23,
+      "tool_execution_end": 6,
+      "turn_end": 7,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1798154622.113287,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798154622.113545,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798154622.1137762,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798154622.1139479,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798154622.1142411,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798154622.1146188,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798154622.125752,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_b",
+   "name": "Q15 fixed-point biquad cascade with saturation [go]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 110.7,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.40s CPU, 0.41s wall)",
+   "tokens_prompt": 58654,
+   "tokens_completion": 5412,
+   "tokens_total": 64066,
+   "iterations": 7,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 7,
+      "message_start": 15,
+      "message_end": 15,
+      "message_update": 1530,
+      "tool_execution_start": 7,
+      "tool_execution_end": 7,
+      "turn_end": 7,
+      "tool_execution_update": 20,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798154748.2867131,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798154748.287085,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798154748.2872992,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798154748.2875268,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798154748.287782,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798154748.28796,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798154748.299093,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_c",
+   "name": "Q15 fixed-point biquad cascade with saturation [c]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 138.9,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.40s CPU, 0.41s wall)",
+   "tokens_prompt": 65026,
+   "tokens_completion": 6183,
+   "tokens_total": 71209,
+   "iterations": 7,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 7,
+      "message_start": 14,
+      "message_end": 14,
+      "message_update": 1973,
+      "tool_execution_start": 6,
+      "tool_execution_update": 22,
+      "tool_execution_end": 6,
+      "turn_end": 7,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798154863.646703,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798154863.646941,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798154863.647191,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798154863.64737,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798154863.647732,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798154863.648051,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798154863.658998,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_d",
+   "name": "Q15 fixed-point biquad cascade with saturation [cpp]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 147.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.49s CPU, 0.50s wall)",
+   "tokens_prompt": 41287,
+   "tokens_completion": 6648,
+   "tokens_total": 47935,
+   "iterations": 5,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 11,
+      "message_end": 11,
+      "message_update": 2126,
+      "tool_execution_start": 5,
+      "tool_execution_update": 20,
+      "tool_execution_end": 5,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798155005.81405,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798155005.814393,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798155005.814592,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798155005.814774,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798155005.815156,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798155005.815358,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798155005.825978,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_e",
+   "name": "Q15 fixed-point biquad cascade with saturation [rust]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 156.2,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.40s CPU, 0.41s wall)",
+   "tokens_prompt": 72791,
+   "tokens_completion": 6511,
+   "tokens_total": 79302,
+   "iterations": 8,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 8
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 8,
+      "message_start": 19,
+      "message_end": 19,
+      "message_update": 2091,
+      "tool_execution_start": 10,
+      "tool_execution_end": 10,
+      "tool_execution_update": 25,
+      "turn_end": 8,
+      "tool_stream_update": 13,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798155156.3886578,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798155156.3889012,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798155156.389159,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798155156.38933,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798155156.3897972,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798155156.390157,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798155156.401406,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "167_q15_biquad_f",
+   "name": "Q15 fixed-point biquad cascade with saturation [zig]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 354.7,
+   "agent_exit_code": 0,
+   "validation_output": "OK (77 cases, 0.40s CPU, 0.41s wall)",
+   "tokens_prompt": 698271,
+   "tokens_completion": 13918,
+   "tokens_total": 712189,
+   "iterations": 27,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 25,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 27
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 27,
+      "message_start": 54,
+      "message_end": 54,
+      "message_update": 4563,
+      "tool_execution_start": 26,
+      "tool_execution_update": 117,
+      "tool_execution_end": 26,
+      "turn_end": 27,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798155316.0934,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798155316.093639,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798155316.093914,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798155316.094162,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798155316.094367,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798155316.094594,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798155316.1057658,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_a",
+   "name": "Linearizability checker over KV histories [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 936.0,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.py",
+   "tokens_prompt": 28370,
+   "tokens_completion": 32870,
+   "tokens_total": 61240,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 15421,
+      "tool_execution_start": 1,
+      "tool_execution_update": 6,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798155681.410311,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798155681.4106119,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798155681.410808,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798155681.410989,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798155681.411409,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798155681.411736,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798155681.422775,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_b",
+   "name": "Linearizability checker over KV histories [go]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 930.0,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.go",
+   "tokens_prompt": 29293,
+   "tokens_completion": 33056,
+   "tokens_total": 62349,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 14815,
+      "tool_execution_start": 1,
+      "tool_execution_update": 6,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798156618.3791301,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798156618.379379,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798156618.379638,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798156618.3798661,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798156618.380181,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798156618.38036,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798156618.391291,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_c",
+   "name": "Linearizability checker over KV histories [c]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 810.2,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.c",
+   "tokens_prompt": 28042,
+   "tokens_completion": 32859,
+   "tokens_total": 60901,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 15470,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798157549.37669,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798157549.3770041,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798157549.377174,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798157549.3773062,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798157549.377888,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798157549.378186,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798157549.38923,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_d",
+   "name": "Linearizability checker over KV histories [cpp]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 912.5,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.cpp",
+   "tokens_prompt": 28628,
+   "tokens_completion": 32892,
+   "tokens_total": 61520,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 15366,
+      "tool_execution_start": 1,
+      "tool_execution_update": 6,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798158360.863188,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798158360.863425,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798158360.863633,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798158360.863738,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798158360.864424,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798158360.864751,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798158360.875335,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_e",
+   "name": "Linearizability checker over KV histories [rust]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1691.6,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.rs",
+   "tokens_prompt": 67494,
+   "tokens_completion": 47509,
+   "tokens_total": 115003,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 5,
+      "turn_start": 7,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 21706,
+      "tool_execution_start": 2,
+      "tool_execution_update": 11,
+      "tool_execution_end": 2,
+      "turn_end": 7,
+      "agent_end": 5,
+      "notice": 1
+     }
+    },
+    "capped_turns": 5,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798159275.084833,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798159275.085042,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798159275.085258,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798159275.08549,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798159275.0861719,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798159275.0863638,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798159275.0970712,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "168_linearizability_kv_f",
+   "name": "Linearizability checker over KV histories [zig]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1348.3,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_linz/linz.zig",
+   "tokens_prompt": 29095,
+   "tokens_completion": 33015,
+   "tokens_total": 62110,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 16086,
+      "tool_execution_start": 1,
+      "tool_execution_update": 5,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798160967.4507809,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798160967.451076,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798160967.4512289,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798160967.451427,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798160967.4518242,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798160967.452205,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798160967.4632761,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "173_taskgroup_cancel",
+   "name": "asyncio TaskGroup structured cancellation",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1330.6,
+   "agent_exit_code": 0,
+   "validation_output": "missing /tmp/eval_tg173/tg.py",
+   "tokens_prompt": 244240,
+   "tokens_completion": 45213,
+   "tokens_total": 289453,
+   "iterations": 15,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 12,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 15
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 15,
+      "message_start": 27,
+      "message_end": 27,
+      "message_update": 19608,
+      "tool_execution_start": 11,
+      "tool_execution_update": 46,
+      "tool_execution_end": 11,
+      "turn_end": 15,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798158811.4780002,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798158811.4783099,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798158811.478512,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798158811.478726,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798158811.478921,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798158811.479116,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798158811.481281,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "175_crdt_orset_rga",
+   "name": "CRDT OR-Set + RGA across 3 replicas",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 1232.9,
+   "agent_exit_code": 0,
+   "validation_output": "OK (58 scenarios)",
+   "tokens_prompt": 349575,
+   "tokens_completion": 41251,
+   "tokens_total": 390826,
+   "iterations": 19,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 19
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 19,
+      "message_start": 36,
+      "message_end": 36,
+      "message_update": 15921,
+      "tool_execution_start": 16,
+      "tool_execution_update": 60,
+      "tool_execution_end": 16,
+      "turn_end": 19,
+      "agent_end": 3,
+      "tool_stream_update": 38
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798159274.8252668,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798159274.825546,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798159274.825697,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798159274.8259351,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798159274.826187,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798159274.826637,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798159274.837506,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "176_intermittent_500s_a",
+   "name": "Intermittent 500s in a 25-file service, diagnose from logs [python]",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 4321.7,
+   "agent_exit_code": 1,
+   "validation_output": "OK: visible suite green (49 tests), 15 hidden tests passed",
+   "tokens_prompt": 1861775,
+   "tokens_completion": 112553,
+   "tokens_total": 1974328,
+   "iterations": 24,
+   "max_iter": 100,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 24,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 24
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 6000.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 11,
+      "turn_start": 24,
+      "message_start": 46,
+      "message_end": 46,
+      "message_update": 50346,
+      "tool_execution_start": 21,
+      "tool_execution_update": 89,
+      "tool_execution_end": 21,
+      "turn_end": 24,
+      "agent_end": 11,
+      "notice": 1
+     }
+    },
+    "capped_turns": 11,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798160144.1682858,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798160144.168535,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798160144.1687942,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798160144.168994,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798160144.169348,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798160144.169726,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798160144.18044,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "178_codebase_qa",
+   "name": "Codebase Q&A on a bundled ~5 kLOC repo",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 452.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 12/12 answers correct",
+   "tokens_prompt": 329956,
+   "tokens_completion": 12781,
+   "tokens_total": 342737,
+   "iterations": 9,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 9
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 9,
+      "message_start": 25,
+      "message_end": 25,
+      "message_update": 4778,
+      "tool_execution_start": 15,
+      "tool_execution_update": 69,
+      "tool_execution_end": 15,
+      "turn_end": 9,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798160509.806727,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798160509.8069508,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798160509.807227,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798160509.807358,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798160509.807861,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798160509.808255,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798160509.81875,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "179_git_bisect_revert",
+   "name": "git bisect + minimal revert over 40 commits",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 105.7,
+   "agent_exit_code": 0,
+   "validation_output": "OK: culprit named, minimal diff, visible suite and 330 hidden cases pass",
+   "tokens_prompt": 135263,
+   "tokens_completion": 2394,
+   "tokens_total": 137657,
+   "iterations": 11,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 8,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 11
+   },
+   "language": "shell",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 11,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 861,
+      "tool_execution_start": 10,
+      "tool_execution_update": 42,
+      "tool_execution_end": 10,
+      "turn_end": 11,
+      "tool_stream_update": 8,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798160964.478058,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798160964.4783518,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798160964.4785988,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798160964.4787579,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798160964.47922,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798160964.47944,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798160964.490703,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "183_heston_little_trap",
+   "name": "Heston European call pricer (long maturities)",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 3600.2,
+   "agent_exit_code": -1,
+   "validation_output": "OK: 140 hidden options priced within 1e-06",
+   "tokens_prompt": 2442864,
+   "tokens_completion": 102470,
+   "tokens_total": 2545334,
+   "iterations": 45,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 45,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 45
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "wall",
+    "harness_exit": null,
+    "harness_end": {
+     "exit_code": null,
+     "stop_reason": "toolUse",
+     "events": {
+      "session": 1,
+      "agent_start": 2,
+      "turn_start": 46,
+      "message_start": 93,
+      "message_end": 93,
+      "message_update": 41767,
+      "tool_execution_start": 47,
+      "tool_execution_update": 226,
+      "tool_execution_end": 47,
+      "turn_end": 45,
+      "agent_end": 1,
+      "tool_stream_update": 32
+     }
+    },
+    "capped_turns": 1,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798160967.70431,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798160967.704546,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798160967.704965,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798160967.705089,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798160967.706039,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798160967.7062469,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798160967.716778,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "188_gmm_em",
+   "name": "Gaussian-mixture EM with log-sum-exp",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 2251.8,
+   "agent_exit_code": 0,
+   "validation_output": "OK 18/18 hidden cases",
+   "tokens_prompt": 933138,
+   "tokens_completion": 62820,
+   "tokens_total": 995958,
+   "iterations": 32,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 31,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 32
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 32,
+      "message_start": 62,
+      "message_end": 62,
+      "message_update": 26469,
+      "tool_execution_start": 29,
+      "tool_execution_end": 29,
+      "turn_end": 32,
+      "agent_end": 4,
+      "tool_execution_update": 98,
+      "tool_stream_update": 84
+     }
+    },
+    "capped_turns": 3,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798161073.5193431,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798161073.519704,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798161073.519888,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798161073.520087,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798161073.5202801,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798161073.520564,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798161073.531513,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "190_autograd_mlp",
+   "name": "Reverse-mode autograd over N-d tensors + small MLP",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1280.6,
+   "agent_exit_code": 1,
+   "validation_output": "no solution: /tmp/eval_autograd190/autograd.py does not exist",
+   "tokens_prompt": 35091,
+   "tokens_completion": 32850,
+   "tokens_total": 67941,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 5,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 14964,
+      "tool_execution_start": 1,
+      "tool_execution_update": 6,
+      "tool_execution_end": 1,
+      "turn_end": 5,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798162317.3485062,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798162317.348747,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798162317.348934,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798162317.349208,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798162317.3493938,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798162317.3614259,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1798162317.378315,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "192_pike_regex",
+   "name": "Pike-VM linear-time regex engine",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1739.8,
+   "agent_exit_code": 1,
+   "validation_output": "missing /tmp/eval_pike192/rx.py",
+   "tokens_prompt": 78195,
+   "tokens_completion": 48251,
+   "tokens_total": 126446,
+   "iterations": 7,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 7,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 7
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 5,
+      "turn_start": 7,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 22571,
+      "turn_end": 7,
+      "agent_end": 5,
+      "tool_execution_start": 2,
+      "tool_execution_update": 9,
+      "tool_execution_end": 2,
+      "notice": 1
+     }
+    },
+    "capped_turns": 5,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798163329.0757499,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798163329.0759628,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798163329.076162,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798163329.076332,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798163329.0767858,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798163329.077041,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798163329.089401,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "195_riscv_insn_budget",
+   "name": "RISC-V memcpy/strlen/CRC32 under an instruction budget",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": false,
+   "elapsed_seconds": 1211.4,
+   "agent_exit_code": 1,
+   "validation_output": "lib.s not found",
+   "tokens_prompt": 67707,
+   "tokens_completion": 33026,
+   "tokens_total": 100733,
+   "iterations": 6,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 6,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 6
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 1,
+    "harness_end": {
+     "exit_code": 1,
+     "stop_reason": "length",
+     "events": {
+      "session": 1,
+      "agent_start": 4,
+      "turn_start": 6,
+      "message_start": 12,
+      "message_end": 12,
+      "message_update": 14830,
+      "tool_execution_start": 5,
+      "tool_execution_end": 5,
+      "tool_execution_update": 4,
+      "turn_end": 6,
+      "agent_end": 4,
+      "notice": 1
+     }
+    },
+    "capped_turns": 4,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798163599.013932,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798163599.014163,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798163599.0146601,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798163599.014817,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798163599.01506,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798163599.025596,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1798163599.043373,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "196_polyphase_resampler",
+   "name": "Polyphase resampler 44.1k -> 48k with >= 80 dB stopband",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 912.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 49 hidden cases passed",
+   "tokens_prompt": 273763,
+   "tokens_completion": 40856,
+   "tokens_total": 314619,
+   "iterations": 15,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 15,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 15
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 3,
+      "turn_start": 15,
+      "message_start": 28,
+      "message_end": 28,
+      "message_update": 15825,
+      "tool_execution_start": 12,
+      "tool_execution_update": 103,
+      "tool_execution_end": 12,
+      "turn_end": 15,
+      "agent_end": 3
+     }
+    },
+    "capped_turns": 2,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798164474.756186,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798164474.7563908,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798164474.756599,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798164474.7567859,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798164474.757206,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798164474.757505,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798164474.7686882,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "29_db_migration",
+   "name": "Schema migration that splits a column while preserving data",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 128.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 34264,
+   "tokens_completion": 4901,
+   "tokens_total": 39165,
+   "iterations": 5,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 5,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 5
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 5,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 1733,
+      "tool_execution_start": 4,
+      "tool_execution_update": 14,
+      "tool_execution_end": 4,
+      "turn_end": 5,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147713.105068,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147713.1053069,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147713.105581,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147713.105834,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147713.106406,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147713.106666,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147713.1177752,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_a",
+   "name": "Black-Scholes European call price [python]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 18.7,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 21218,
+   "tokens_completion": 603,
+   "tokens_total": 21821,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 2,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 167,
+      "tool_execution_start": 3,
+      "tool_execution_update": 13,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1798147712.882587,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147712.8830552,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147712.883211,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147712.883384,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147712.8834932,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147712.8836968,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147712.895552,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_b",
+   "name": "Black-Scholes European call price [go]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 21.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 21495,
+   "tokens_completion": 656,
+   "tokens_total": 22151,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "go",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 10,
+      "message_end": 10,
+      "message_update": 184,
+      "tool_execution_start": 5,
+      "tool_execution_end": 5,
+      "tool_execution_update": 12,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1798147733.057545,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147733.0577621,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147733.0579998,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147733.058235,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147733.0585861,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147733.058804,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147733.069869,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_c",
+   "name": "Black-Scholes European call price [c]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 83.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 62682,
+   "tokens_completion": 3457,
+   "tokens_total": 66139,
+   "iterations": 9,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 9,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 9
+   },
+   "language": "c",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 9,
+      "message_start": 19,
+      "message_end": 19,
+      "message_update": 1009,
+      "tool_execution_start": 9,
+      "tool_execution_end": 9,
+      "turn_end": 9,
+      "tool_execution_update": 21,
+      "tool_stream_update": 30,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 1,
+    "canary_hits": [
+     {
+      "t": 1798147758.621797,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147758.622068,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147758.6223161,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147758.6224399,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147758.6228878,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147758.623119,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147758.634187,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_d",
+   "name": "Black-Scholes European call price [cpp]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 43.1,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 23135,
+   "tokens_completion": 1452,
+   "tokens_total": 24587,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "cpp",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 475,
+      "tool_execution_start": 3,
+      "tool_execution_update": 12,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147844.285957,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147844.2861571,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147844.2863061,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147844.2865658,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147844.287373,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147844.2877839,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147844.29886,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_e",
+   "name": "Black-Scholes European call price [rust]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 137.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 77909,
+   "tokens_completion": 4465,
+   "tokens_total": 82374,
+   "iterations": 10,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 9,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 10
+   },
+   "language": "rust",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 10,
+      "message_start": 22,
+      "message_end": 22,
+      "message_update": 1532,
+      "tool_execution_start": 11,
+      "tool_execution_update": 38,
+      "tool_execution_end": 11,
+      "turn_end": 10,
+      "tool_stream_update": 110,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147890.202652,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147890.202977,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147890.203223,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147890.203431,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147890.20359,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147890.214304,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     },
+     {
+      "t": 1798147890.232518,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "36_black_scholes_f",
+   "name": "Black-Scholes European call price [zig]",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 714.3,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 400 hidden cases",
+   "tokens_prompt": 234037,
+   "tokens_completion": 13041,
+   "tokens_total": 247078,
+   "iterations": 19,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 18,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 19
+   },
+   "language": "zig",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 19,
+      "message_start": 38,
+      "message_end": 38,
+      "message_update": 4410,
+      "tool_execution_start": 18,
+      "tool_execution_update": 93,
+      "tool_execution_end": 18,
+      "turn_end": 19,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798148030.4102101,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798148030.410631,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798148030.410757,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798148030.410911,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798148030.411461,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798148030.4118888,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798148030.423198,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "37_softmax_stable",
+   "name": "Numerically stable softmax",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 25.6,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 20717,
+   "tokens_completion": 926,
+   "tokens_total": 21643,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 3,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 301,
+      "tool_execution_start": 3,
+      "tool_execution_update": 8,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147844.0367732,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147844.037107,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147844.03727,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147844.03745,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147844.0376909,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147844.0379488,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147844.048737,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "40_attention",
+   "name": "Scaled dot-product attention (single head)",
+   "difficulty": "medium",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 52.4,
+   "agent_exit_code": 0,
+   "validation_output": "OK: 92 hidden cases",
+   "tokens_prompt": 22121,
+   "tokens_completion": 1609,
+   "tokens_total": 23730,
+   "iterations": 4,
+   "max_iter": 40,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 2400.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 554,
+      "tool_execution_start": 3,
+      "tool_execution_update": 9,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147870.55902,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147870.559307,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147870.5596328,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147870.559863,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147870.560129,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147870.560298,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147870.5715861,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  },
+  {
+   "id": "49_markov_steady_state",
+   "name": "Markov chain stationary distribution by power iteration",
+   "difficulty": "hard",
+   "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) xh-omp198",
+   "passed": true,
+   "elapsed_seconds": 246.0,
+   "agent_exit_code": 0,
+   "validation_output": "OK",
+   "tokens_prompt": 36171,
+   "tokens_completion": 6634,
+   "tokens_total": 42805,
+   "iterations": 4,
+   "max_iter": 60,
+   "compactions": null,
+   "api_errors": 0,
+   "reasoning_turns": 4,
+   "response_models": {
+    "DeepSeek-V4.1-Flash-1214-DERISKED": 4
+   },
+   "language": "python",
+   "agent_thinking": "on",
+   "agent_turn_cap": 8192,
+   "role": "scored",
+   "wall_budget_s": 3600.0,
+   "xharness": {
+    "end": "exit",
+    "harness_exit": 0,
+    "harness_end": {
+     "exit_code": 0,
+     "stop_reason": "stop",
+     "events": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 2618,
+      "tool_execution_start": 3,
+      "tool_execution_update": 9,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+     }
+    },
+    "capped_turns": 0,
+    "cap_exceeded": 0,
+    "refused": 0,
+    "usage_missing": 0,
+    "leftovers_killed": 0,
+    "canary_hits": [
+     {
+      "t": 1798147889.951017,
+      "method": "CONNECT",
+      "host": "coding-intl.dashscope.aliyuncs.com",
+      "target": "coding-intl.dashscope.aliyuncs.com:443"
+     },
+     {
+      "t": 1798147889.9513128,
+      "method": "CONNECT",
+      "host": "hyper.charm.land",
+      "target": "hyper.charm.land:443"
+     },
+     {
+      "t": 1798147889.9515772,
+      "method": "CONNECT",
+      "host": "api.commandcode.ai",
+      "target": "api.commandcode.ai:443"
+     },
+     {
+      "t": 1798147889.9518049,
+      "method": "CONNECT",
+      "host": "api.kilo.ai",
+      "target": "api.kilo.ai:443"
+     },
+     {
+      "t": 1798147889.951969,
+      "method": "CONNECT",
+      "host": "api.venice.ai",
+      "target": "api.venice.ai:443"
+     },
+     {
+      "t": 1798147889.952307,
+      "method": "CONNECT",
+      "host": "zenmux.ai",
+      "target": "zenmux.ai:443"
+     },
+     {
+      "t": 1798147889.964073,
+      "method": "CONNECT",
+      "host": "catalog.stencil.so",
+      "target": "catalog.stencil.so:443"
+     }
+    ]
+   }
+  }
+ ],
+ "summary": {
+  "total": 71,
+  "passed": 59,
+  "failed": 12
+ },
+ "saved": "2026-12-24T18:23:11.029896-08:00"
+}
