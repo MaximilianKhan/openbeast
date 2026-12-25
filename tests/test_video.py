@@ -2931,6 +2931,42 @@ def test_the_page_starts_without_an_engine_and_says_so(tmp_path):
     assert rc == 0 and "stopped beast-diffusion" in out, out
 
 
+def test_a_page_unit_for_another_home_is_never_started_or_stopped(tmp_path):
+    # On the rig the real beast-diffusion-page.service is enabled. Its name is
+    # fixed per user, but it serves the home `autostart on` wrote into it: a
+    # second home (this test's) must start its own detached page and leave the
+    # unit alone, or `page` waits on a bind file the unit never writes here and
+    # `down` stops the rig's real page.
+    import json
+    import os
+    import urllib.request
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    calls = tmp_path / "systemctl.calls"
+    (fake / "systemctl").write_text(
+        "#!/usr/bin/env bash\n"
+        f'printf "%s\\n" "$*" >> "{calls}"\n'
+        'case "$*" in\n'
+        '  *"show -p Environment"*) echo "BEAST_VIDEO_HOME=/elsewhere/beast-video BEAST_VIDEO_PORT=3010" ;;\n'
+        "esac\n"
+        "exit 0\n")                                   # enabled, active, start and stop all "succeed"
+    (fake / "systemctl").chmod(0o755)
+    path = f"{fake}{os.pathsep}{os.environ.get('PATH', '')}"
+    port = _free_port()
+    try:
+        rc, out = _video_sh(tmp_path, "page", port=port, PATH=path)
+        assert rc == 0 and "engine stopped" in out, out
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=5) as r:
+            assert json.loads(r.read())["ok"] is True
+        rc, out = _video_sh(tmp_path, "status", port=port, PATH=path)
+        assert "autostart   off" in out, out
+    finally:
+        rc, out = _video_sh(tmp_path, "down", port=port, PATH=path)
+    assert rc == 0 and "stopped beast-diffusion" in out and "its unit" not in out, out
+    made = calls.read_text().splitlines()
+    assert not [c for c in made if c.split()[1:2] in (["start"], ["stop"], ["enable"], ["disable"])], made
+
+
 def test_the_page_never_starts_on_an_empty_folder_when_the_data_is_required(tmp_path):
     # The unit sets BEAST_VIDEO_REQUIRE_DATA=1: the data drive is mounted nofail,
     # and a page started before it unlocks would show an empty catalog.

@@ -79,8 +79,17 @@ py312() {
 UNIT="beast-diffusion-page.service"
 unit_file() { printf '%s/systemd/user/%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}" "$UNIT"; }
 have_user_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; }
-unit_enabled() { have_user_systemd && systemctl --user is-enabled --quiet "$UNIT" 2>/dev/null; }
-unit_active() { have_user_systemd && systemctl --user is-active --quiet "$UNIT" 2>/dev/null; }
+# The unit has one fixed name per user, but it serves ONE home and port: the
+# ones `autostart on` wrote into it. Another BEAST_VIDEO_HOME (a second copy,
+# a test's throwaway home) must never start, stop or report that unit: its
+# pid and bind files live in the unit's home, not this one, so `page` would
+# wait on a bind file that never appears and `down` would stop the real page.
+unit_ours() {
+  local env; env=" $(systemctl --user show -p Environment --value "$UNIT" 2>/dev/null) "
+  [[ "$env" == *" BEAST_VIDEO_HOME=$BV_HOME "* && "$env" == *" BEAST_VIDEO_PORT=$PORT "* ]]
+}
+unit_enabled() { have_user_systemd && systemctl --user is-enabled --quiet "$UNIT" 2>/dev/null && unit_ours; }
+unit_active() { have_user_systemd && systemctl --user is-active --quiet "$UNIT" 2>/dev/null && unit_ours; }
 
 # The Python that runs the page: its own venv when installed, else any python3
 # that already has the four packages (an OpenBeast host has them from the lock).
