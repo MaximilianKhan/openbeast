@@ -949,11 +949,14 @@ curl -s http://127.0.0.1:3004/api/artifacts/health
 # check greps nothing on a perfectly healthy server and cannot tell you
 # anything. Pass it through a 0600 config file, never -H: /proc makes argv
 # world-readable (see "The CLI — scripts/artifact.sh" above).
-printf 'header = "X-OpenBeast-Local: %s"\n' "$(cat .run/artifact-local.token)" \
-  > /tmp/art.cfg && chmod 600 /tmp/art.cfg
-curl -sD- -o /dev/null -K /tmp/art.cfg \
+# The file is created 0600 under a random name (umask 077 + mktemp, as
+# scripts/artifact.sh does): a fixed /tmp name chmodded after the write is
+# readable in between and can be pre-planted as a symlink.
+cfg=$(umask 077; mktemp)
+printf 'header = "X-OpenBeast-Local: %s"\n' "$(cat .run/artifact-local.token)" > "$cfg"
+curl -sD- -o /dev/null -K "$cfg" \
   http://127.0.0.1:3004/raw/<id>/v/1/ | grep -i 'content-security-policy'
-rm -f /tmp/art.cfg
+rm -f "$cfg"
 
 # publishing is loopback-only: from another tailnet device, want 404
 curl -o /dev/null -w '%{http_code}\n' -X POST https://beast:8446/api/artifacts

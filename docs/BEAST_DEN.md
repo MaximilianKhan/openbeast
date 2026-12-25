@@ -989,7 +989,7 @@ a test or a doctor check, in the order rig, then spark-2, then spark-1.
 | 6 | **Injection controls.** No model-originated input path; the den CLI off the model's `PATH`; input to eval and watch terminals refused; no eval entry points | Built and tested, except: confirm that `scripts/` is not on the model `bash` tool's `PATH` on each host (`den-exec` removes only `scripts/den`) |
 | 7 | **Secrets.** Scrollback in memory only; `OPENBEAST_DEN_TERMINAL` makes key-printing commands refuse; the phone view blanks when hidden | Built for `clients.sh`; `scripts/limits.sh` and any other key-printing command still to do |
 | 8 | **Tailnet policy (D5).** Tags; grants for the owner's personal devices only to `:8445`; phones denied `:22`; shared-in nodes denied; Funnel off; Tailscale SSH off on the Sparks | Policy written: template, offline checker, doctor rows ([TAILNET_POLICY.md](TAILNET_POLICY.md)). Owed, by the owner: tag the hosts, paste the policy into the admin console, `tailscale set --ssh=false` on the Sparks if it is on, set `TAILNET_POLICY_FILE` |
-| 9 | **Debt paid (D4).** Plaintext gate keys and the WebUI password file shredded; `rig_pull` restricted; `MCPO_ADMIN_KEY` set on spark-1 | D4: the owner's own steps; owed (sudo and live changes) |
+| 9 | **Debt paid (D4).** Plaintext gate keys and the WebUI password file shredded; `rig_pull` restricted; `MCPO_ADMIN_KEY` set on spark-1 | D4: the owner's own steps; owed (sudo and live changes), one checklist in [TODO.md "Secrets debt"](TODO.md#secrets-debt-owner-max-sudo) |
 | 10 | **Supply chain and offline.** tmux and xterm.js pinned in the ark and installed offline; no auto-update; the LAN break-glass drilled with the WAN unplugged | Pinned and installable offline (`scripts/den/install-deps.sh`, [BEAST_DEN_DEPS.md](BEAST_DEN_DEPS.md)), run on macOS arm64 from the real tarballs; the run on the rig (x86_64) and the Sparks (aarch64) and the drill are owed |
 
 Plus the resource bar of [§15](#15-the-memory-budget-and-not-a-rescue-channel)
@@ -1025,7 +1025,7 @@ hosts).
 | D1 | **Build beast-den entirely, and offer herdr as an option** for people whose stack already uses it (a fork: our den, with herdr-core integrated behind it) | the den on tmux (default) and `DEN_BACKEND=herdr` ([HERDR_BACKEND.md](HERDR_BACKEND.md)) | a herdr run on Linux |
 | D2 | **Mode O**: den terminals run as the operator account, on every host | mode O; mode S built as an option, installed nowhere | nothing, unless the owner later wants mode S |
 | D3 | **Restart later**: beast-chat is not restarted now | nothing is deployed | the beast-chat restart on each host where it runs, at a time the owner picks relative to the eval queue |
-| D4 | **The owner pays the debt**: shred the plaintext gate keys and the WebUI password file, restrict `rig_pull`, set `MCPO_ADMIN_KEY` on spark-1 | nothing (sudo and live steps) | all of it (gate 9 of [§17](#17-the-security-bar-before-a-spark)) |
+| D4 | **The owner pays the debt**: shred the plaintext gate keys and the WebUI password file, restrict `rig_pull`, set `MCPO_ADMIN_KEY` on spark-1 | nothing (sudo and live steps) | all of it (gate 9 of [§17](#17-the-security-bar-before-a-spark)); tracked in [TODO.md "Secrets debt"](TODO.md#secrets-debt-owner-max-sudo) |
 | D5 | **The policy is written** | `scripts/tailnet/policy.example.hujson`, `policy-check.py`, doctor rows ([TAILNET_POLICY.md](TAILNET_POLICY.md)) | tag the hosts, apply the policy in the console, Tailscale SSH off on the Sparks, `TAILNET_POLICY_FILE` on the owner's Mac |
 | D6 | **Built**: device classes | `clients.sh --class` (laptop, phone or server), `clients.sh class <id>` ([§12](#12-the-device-matrix)) | enrolling the real devices |
 | D7 | **Built**: push on app open by default, instant iOS opt-in | `DEN_PUSH_IOS` ([§9](#9-push)) | the acceptance on a real iPhone |
@@ -1046,7 +1046,8 @@ The questions as they were first put, kept for the record:
   beast-chat on each host where it runs. When, relative to the eval queue.
 - **D4. Pay down the debt.** Shred the plaintext gate keys and the WebUI
   password file, restrict `rig_pull`, set the MCPO keys on spark-1. Sudo or
-  live changes.
+  live changes, tracked as one checklist in
+  [TODO.md "Secrets debt"](TODO.md#secrets-debt-owner-max-sudo).
 - **D5. A tailnet policy.** Tags, grants, phones denied `:22`, shared-in
   nodes denied. None was documented in the repository.
 - **D6. Which devices get `den` and which `den-read`.**

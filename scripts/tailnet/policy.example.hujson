@@ -96,11 +96,11 @@
     //                        is the normal path; this is the tailnet fallback)
     //   rig   → spark :8443 the rig's beast-chat running T2 against spark-1's
     //                        gate (D9), with its own den-rig device key
-    // NOT spark → rig :22. A Spark runs den agents; ssh from it to the rig
-    // (the old rig_pull key logs in as a docker/wheel user) is root on the
-    // rig for a prompt-injected agent. The checker warns (TP05) on any rule
-    // that opens it; if a pull really needs it, restrict that key on the rig
-    // first (restrict, from=, command="rrsync -ro <dir>": docs/TODO.md).
+    // NOT spark → rig :22. A Spark runs den agents; an unrestricted ssh key
+    // from it to the rig is the rig for a prompt-injected agent. The checker
+    // warns (TP05) on any rule that opens it; if a pull really needs it,
+    // restrict that key on the rig first (restrict, from=, a forced
+    // read-only command: docs/TODO.md "Secrets debt").
     {
       "src": ["tag:openbeast-spark"],
       "dst": ["tag:openbeast-spark"],

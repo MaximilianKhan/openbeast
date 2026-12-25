@@ -63,6 +63,46 @@ All 62 alerts open on main that day were triaged. The 52 filelock alerts
   them up at their next update (`scripts/pydeps.sh install` from the new
   lock in that checkout). Device step: that update.
 
+## Secrets debt (owner Max, sudo)
+
+One checklist for every key or secret on the hosts that still needs a live
+step. Merged 2026-12-25 from four items that tracked the same work with
+different states: beast-den's D4 ("The key debt", below), "Plaintext
+secrets on spark-1", "Rotate the Hugging Face token" and "Restrict
+spark-1's `rig_pull` key". It is gate 9 of
+[BEAST_DEN.md §17](BEAST_DEN.md#17-the-security-bar-before-a-spark) (D4).
+
+This repository is public, so each line says only what is owed and why.
+The host-specific steps (host paths, addresses, the check and the rollback)
+are in the owner's private device notes, `~/.config/openbeast/DEVICES.md`,
+under "Secrets debt (moved from docs/TODO.md, 2026-12-25)"; never copy them
+back here. Do each step between eval arms, never during one. The four
+Sparks arriving 2026-12-26 get their keys under the same rule: a key that
+logs in from one host to another is restricted to its one job before it is
+used, and no plaintext copy of a device key stays on a server.
+
+- [ ] **Restrict the spark-1 -> rig pull key** (2026-11-24 review,
+  security-01, high; a live change on the rig). It logs in with more rights
+  than the pull needs and has no forced command; restrict it to the one
+  read-only pull, then document the key's purpose in `SPARK_HYDRA.md` E7
+  and list it in the secrets row of `SPARK_BACKUP_RESTORE.md`. Last read
+  2026-11-24.
+- [ ] **Shred the plaintext gate key copies on spark-1** (2026-11-24 review,
+  security-07). Two device keys still had a plaintext copy on spark-1 on
+  the last read (2026-11-24); no service reads them (the gate checks
+  hashes). First confirm each device holds its key; a device that does not
+  gets `clients.sh rotate <device>` instead, with no copy left behind
+  ([`SPARK_HYDRA.md` E7](SPARK_HYDRA.md#e7-device-keys-for-beast-gate)).
+  The Mac's copy there has also been stale since its 2026-11-17 rotation.
+- [ ] **Delete the WebUI password file on spark-1** once the password is
+  changed ([`SPARK_HYDRA.md` E5](SPARK_HYDRA.md#e5-webui-auth-and-the-admin-account-before-publishing)).
+- [ ] **Set `MCPO_ADMIN_KEY` on spark-1** (beast-den D4).
+- [x] **Rotate the Hugging Face token: declined** by Max on 2026-12-17 ("no
+  HF rotation"). The token stays as it is. Reopen and rotate it per
+  [`SPARK_HYDRA.md` G7](SPARK_HYDRA.md#g7-rotating-keys-and-secrets) (then
+  revoke the old one and take a fresh backup) if it is ever exposed, or if a
+  backup copy leaves the owner's hands.
+
 ## DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): what is owed (opened 2026-12-15)
 
 Row DS1214-T2-H11 (62/71, SCORE 92.3) is on the board; the 9 fails passed
@@ -717,9 +757,10 @@ rig, then spark-2, then spark-1, never during an eval arm.
   to run: set `BEAST_DEN=true` (and the keys for that host) in
   `openbeast.conf`, then restart beast-chat. Nothing of the den runs until
   then.
-- [ ] **The key debt (D4, gate 9 of BEAST_DEN.md §17).** Shred the plaintext
-  gate keys and the WebUI password file, restrict `rig_pull`, set
-  `MCPO_ADMIN_KEY` on spark-1. Sudo and live changes.
+- [ ] **The key debt (D4, gate 9 of BEAST_DEN.md §17).** Tracked as one
+  checklist in [Secrets debt](#secrets-debt-owner-max-sudo) above: the
+  plaintext gate key copies, the WebUI password file, the spark-1 -> rig
+  pull key, `MCPO_ADMIN_KEY` on spark-1.
 - [ ] **Apply the tailnet policy (D5, gate 8).** Tag the rig and the Sparks,
   paste `scripts/tailnet/policy.example.hujson` (adapted) into the admin
   console, `tailscale set --ssh=false` on the Sparks if Tailscale SSH is on,
@@ -1172,11 +1213,8 @@ the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the sa
 - [ ] **Firmware download, once, onto the backup SSD** (the one online step,
   done ahead of time): NVIDIA's latest DGX Spark recovery image (stick 3) and
   the LVFS `.cab` files for the five devices (§8, questions 3 and 5).
-- [ ] **Rotate the Hugging Face token.** It sits in
-  `~/.config/openbeast/hf-token` on spark-1 and in every encrypted backup.
-  Replace it per
-  [`SPARK_HYDRA.md` G7](SPARK_HYDRA.md#g7-rotating-keys-and-secrets), revoke
-  the old token on huggingface.co, and take a fresh backup.
+- [x] **Rotate the Hugging Face token:** declined 2026-12-17, recorded in
+  [Secrets debt](#secrets-debt-owner-max-sudo).
 
 - [ ] **MTU 9000 performance A/B.** The MTU is live; whether it is faster is
   unmeasured. Run the `SPARK_HYDRA.md` B4 measurement script (~45K-token TTFT,
@@ -1196,27 +1234,8 @@ the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the sa
   mount needed `sudo tailscale serve` (the operator may not serve a socket, #381). Still unset on 2026-11-19. Until then beast-artifact honours
   the login header from any loopback peer (`SPARK_HYDRA.md` G6 "Pending on the
   live pair", Known issues).
-- [ ] **Plaintext secrets on spark-1:** two key files in
-  `~/.config/openbeast/gate-keys/` and `webui-max-password` are still there
-  (2026-11-19). Shred the keys once the devices hold them (E7); delete the
-  password file once it is changed (E5). The Mac's copy there is also stale
-  since its 2026-11-17 rotation (`SPARK_HYDRA.md` G7).
-  **Re-read 2026-11-24 (review, security-07):** `macbook.key` (Nov 15
-  12:37) and `phone.key` (Nov 15 10:27) are still in
-  `spark-1:~/.config/openbeast/gate-keys/` (0600, max), readable by the
-  admin-tier tools that run as max (E7). Safe any time (no service reads
-  these copies; the gate checks hashes in `~/openbeast/.run/clients.json`):
-  1. Confirm each device holds its key: on the Mac
-     `test -s ~/.config/openbeast/spark-hydra-gate.key && echo present`
-     and a chat through the gate answers 200; the phone's client answers.
-  2. On spark-1: `shred -u ~/.config/openbeast/gate-keys/macbook.key ~/.config/openbeast/gate-keys/phone.key`,
-     then `ls -la ~/.config/openbeast/gate-keys/` (no `.key` left).
-  3. If a device does not hold its key, rotate instead
-     (`clients.sh rotate macbook` / `phone`), carry the new key straight to
-     the device, and do not leave a copy in `gate-keys/`.
-  Never `cat` a key to check it (G7). Rollback: none needed for the shred
-  (the devices hold the keys); a lost device key is fixed by `clients.sh
-  rotate <device>`, which revokes the old hash.
+- [ ] **Plaintext secrets on spark-1** (the gate key copies and the WebUI
+  password file): tracked in [Secrets debt](#secrets-debt-owner-max-sudo).
 - [ ] **The beast-docs mirror on spark-1** (`SPARK_HYDRA.md` H8): syncing on
   2026-12-04 (four sources complete that day; `dgx-spark` and the Apple
   sources wait for Max to accept their terms). zig 0.16.0 is installed
@@ -1651,95 +1670,27 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   server log: the adapter runs the container in the foreground, so Basalt's
   log goes to the stack's inference log like llama-server's (no
   `docker logs` needed).
-- [ ] **Rig firewall: deny the Basalt sandbox's bridge before the switch**
-  (2026-11-24 review, security-02). The rig's ufw has
-  `-A ufw-user-input -p udp -d 172.17.0.1 --dport 53 -s 172.16.0.0/12 -j ACCEPT`
-  (and the same for 192.168.0.0/16), and its host resolver answers on
-  172.17.0.1:53: any container on a Docker network in those ranges can send
-  a raw DNS query out, around the sandbox's `--dns 127.0.0.1`. The
-  adapter's launch probe now sends exactly that query (and to the bridge
-  gateway, and TCP to the gateway's port 22) and **refuses to serve while
-  it is answered**, so the switch needs this first. The adapter's network
-  is on a fixed interface, `ob-basalt0`, so one rule closes it without
-  touching other Docker networks' DNS. On the rig, Max, `sudo`, any time
-  (the rule names an interface that does not exist until the first adapter
-  launch; the I_T3 eval runs on `strata-bench-net` and is not affected):
-  1. `sudo ufw status numbered`: note the two `172.17.0.1 53/udp` ALLOW rules.
-  2. `sudo ufw insert 1 deny in on ob-basalt0`
-  3. `sudo ufw status numbered`: the deny is rule 1, ahead of those ALLOWs.
-  4. At the switch's first launch the log says `sandbox probe: no DNS, no
-     TCP out, no raw DNS answer`; a `REFUSING … udp53 … ANSWERED` means the
-     rule is missing or behind the ALLOW.
-  Undo: `sudo ufw delete deny in on ob-basalt0`. The eval network
-  `strata-bench-net` (172.23.0.0/16, no NAT) is inside the same 172.16/12
-  ALLOW, so the eval serves have the same path; narrowing that ALLOW is a
-  separate host change (review finding security-03).
-- [ ] **Rig firewall: narrow the `allow-docker-dns` rules to `docker0`**
-  (2026-11-24 review, security-03; Max, `sudo`, **only after `I_T3` ends**
-  and before any further rig arm). Confirmed read only: `/etc/ufw/user.rules`
-  holds two rules commented `allow-docker-dns`, `udp 53` to `172.17.0.1`
-  from `172.16.0.0/12` and from `192.168.0.0/16`, with no interface, so
-  `strata-bench-net` (`br-f471e6a45884`, 172.23.0.0/16, where I_T3's
-  `basalt-serve` runs now) matches them; the host resolver at
-  172.17.0.1:53 answers public names (example.com: 2 answers, queried
-  from the host). Not yet tested from inside a container. Steps:
-  1. `sudo cp -a /etc/ufw/user.rules /etc/ufw/user.rules.bak-$(date +%Y%m%d-%H%M)`
-     (and `user6.rules` the same way).
-  2. `sudo ufw status numbered`: note the two `172.17.0.1 53/udp` ALLOW
-     rules (comment `allow-docker-dns`).
-  3. `sudo ufw allow in on docker0 from 172.17.0.0/16 to 172.17.0.1 port 53 proto udp comment 'allow-docker-dns-docker0'`
-  4. Delete the two old rules by number (`sudo ufw delete <n>`, highest
-     number first, re-reading `status numbered` between deletes).
-  5. Check: on `docker0` a container still resolves (`docker run --rm alpine nslookup example.com`);
-     on each no-egress net a probe gets no answer:
-     `docker run --rm --network strata-bench-net alpine nslookup -timeout=3 example.com 172.17.0.1`
-     must time out (repeat for `openbeast-basalt-net` / `ob-basalt0` once it exists).
-  6. If another compose network (a user-defined bridge in 172.16/12 or
-     192.168/16) needs the host resolver, add a rule for that bridge's
-     interface by name rather than restoring the range.
-  Rollback: `sudo cp -a /etc/ufw/user.rules.bak-<ts> /etc/ufw/user.rules`
-  (and `user6.rules`), `sudo ufw reload`, then `sudo ufw status numbered`
-  shows the two range rules again.
-- [ ] **Restrict spark-1's `rig_pull` key on the rig** (2026-11-24 review,
-  security-01, high). Confirmed read only: `beast:~/.ssh/authorized_keys`
-  line 2 (comment `spark-1`) carries only
-  `from="100.64.10.1,192.0.2.153",no-agent-forwarding,no-X11-forwarding,no-port-forwarding`:
-  no `command=`, no `restrict`, no `no-pty` (192.0.2.153 here and in step 3
-  is a documentation value; the real LAN address is in the private
-  `~/.config/openbeast/DEVICES.md`, never in this repository). It logs in as max, who is in
-  `docker` and `wheel` on the rig, so the login is root-equivalent through
-  docker. The private key `spark-1:~/.ssh/id_ed25519_rig_pull` (0600,
-  created 2026-11-22) has **no passphrase**, and spark-1's `~/.ssh/config`
-  maps `Host beast` to it. The repo does not document it (`git grep
-  rig_pull` is empty; `SPARK_BACKUP_RESTORE.md` lists only the cluster
-  key). With `SPARK_HYDRA.md` E7 (spark-1's admin-tier tools run as max and
-  can be prompt-injected), a prompt-injected admin chat on spark-1 reaches
-  root on the rig and its live eval containers. Safe window: editing
-  `authorized_keys` does not touch the eval, but do it **after `I_T3`
-  ends** so nothing on the rig changes mid-arm. Steps:
-  1. Find what spark-1 pulls with it (the name says spark-1 pulls from the
-     rig; read spark-1's shell history and scripts for `ssh beast` /
-     `rsync beast:`). Write the answer down before restricting.
-  2. On the rig: `cp -a ~/.ssh/authorized_keys ~/.ssh/authorized_keys.bak-$(date +%Y%m%d-%H%M)`.
-     Keep a second ssh session to the rig open from the Mac (its own key,
-     line 1, is not changed) until step 4 passes.
-  3. Rewrite line 2's options to
-     `restrict,from="100.64.10.1,192.0.2.153",command="/usr/bin/rrsync -ro <dir>"`
-     (rrsync ships with rsync; `-ro` read only, rooted at the one
-     directory the pull needs). If the pull is not rsync, use a small
-     wrapper that allows only the needed command via
-     `$SSH_ORIGINAL_COMMAND`. Stronger: a separate rig user that is not in
-     `docker` or `wheel`, owning or reading only that directory.
-  4. Check from spark-1: the real pull works; `ssh beast id` and
-     `ssh beast docker ps` are refused (rrsync rejects them).
-  5. Document the key (purpose, the forced command, `from=`) in
-     `SPARK_HYDRA.md` (E7 known issues) and add
-     `~/.ssh/id_ed25519_rig_pull` to the secrets row of
-     `SPARK_BACKUP_RESTORE.md`.
-  Rollback: `cp -a ~/.ssh/authorized_keys.bak-<ts> ~/.ssh/authorized_keys`
-  on the rig (from the still-open session). Option: give the key a
-  passphrase only if the pull is interactive (an unattended pull cannot
-  use one).
+- [x] **Rig firewall: deny the Basalt sandbox's bridge before the switch**
+  (2026-11-24 review, security-02). Done before the 2026-11-25 switch: its
+  launch log read `sandbox probe: no DNS, no TCP out, no raw DNS answer`
+  after the deny rule on the adapter's bridge `ob-basalt0`
+  ([ENGINES.md](ENGINES.md), "The rig switch (2026-11-25)"). The probe gates
+  every launch, so a missing rule makes the adapter refuse to serve. The
+  host's rule listing and the undo were moved to the private device notes
+  on 2026-12-25.
+- [ ] **Rig firewall: narrow the Docker DNS allow rules to `docker0`**
+  (2026-11-24 review, security-03, low; Max, `sudo`, between rig arms). Two
+  DNS allow rules on the rig are keyed by source range, not by interface,
+  so a no-egress Docker network in those ranges (the eval network
+  `strata-bench-net` among them) can still reach the host resolver. The
+  Basalt adapter's own network is covered by the item above; the eval
+  network is not. The steps, the check from inside a container and the
+  rollback are in the private device notes (`~/.config/openbeast/DEVICES.md`).
+  Needs a read of the rig's current rules first.
+- [ ] **Restrict the spark-1 -> rig pull key** (security-01, high, owner Max,
+  a live change on the rig; steps in the private device notes
+  `~/.config/openbeast/DEVICES.md`). Tracked in
+  [Secrets debt](#secrets-debt-owner-max-sudo).
 - [ ] **Harden the rig's eval serve script for the next arms** (2026-11-24
   review, security-06, low; availability, not escape). Confirmed with
   `docker inspect basalt-serve` during I_T3: `PidsLimit` unset, `Memory 0`,
@@ -4826,8 +4777,7 @@ test bed with the provider CLI present.
 
 Full mapping and evidence in [SOC2_READINESS.md](SOC2_READINESS.md). These are
 the gaps a security reviewer at a regulated customer will find, ranked by how
-early they will find them. Raised because OpenBeast is being taken into private
-equity diligence conversations.
+early they will find them.
 
 1. **beast-gate is off by default** (`EDGE_GATE=false`), so a default install
    has no per-device identity, no admission control and **no inference audit
