@@ -1,10 +1,11 @@
 #!/bin/bash
 # spark-deepseek-pack.sh: the DeepSeek pack swap. Hermetic: a scratch local.sh,
 # a fake recipe runtime, pack folders and HF cache in a scratch dir; systemctl,
-# curl, ssh, rsync and flock are stubs. Covered: the managed local.sh block,
-# the local revision, staging (hard links; a foreign file refused), the GLM
-# refusal, the model-switch lock, "already serving" against the prepared
-# marker, the REV-collision fingerprint, a signal while preparing, wait_ready's
+# curl, ssh, rsync, docker and flock are stubs. Covered: the managed local.sh
+# block, the local revision, staging (hard links; a foreign file refused), the
+# GLM refusal, the refusal beside an adopted recipe (the default 1214-DERISKED),
+# Hy4 or a 1214 container, the model-switch lock, "already serving" against the
+# prepared marker, the REV-collision fingerprint, a signal while preparing, wait_ready's
 # served id, and verify's logs. The real prepare/restart on both Sparks has its
 # run record in docs/SPARK_HYDRA.md "DeepSeek packs: spark-deepseek-pack".
 set -uo pipefail
@@ -105,6 +106,12 @@ shift
 exec bash -c "$*"
 S
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/rsync"
+# docker ps --format ...: the names in $ST/containers
+cat > "$T/bin/docker" <<'S'
+#!/bin/bash
+[[ "$1" == ps ]] && cat "$ST/containers" 2>/dev/null
+exit 0
+S
 chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH"
 RT="$T/prep/runtime"
@@ -151,7 +158,7 @@ WORKER_CACHE_DIR=$T/hf/worker-rank-cache-${REVA:0:8}
 MODEL_SRC=$T/docs/packA
 S
 cp "$RT/scripts/local.sh" "$T/local.orig"
-export SDP_KEY_FILE="$T/key" SDP_LOCK="$T/model.lock" SDP_OPENBEAST="$T/ob" SDP_PREPARE="$T/no-prepare.sh"
+export SDP_RECIPES_D="$T/recipes.d" SDP_KEY_FILE="$T/key" SDP_LOCK="$T/model.lock" SDP_OPENBEAST="$T/ob" SDP_PREPARE="$T/no-prepare.sh"
 printf '#!/bin/bash\necho "no prepare in tests" >&2; exit 1\n' > "$T/no-prepare.sh"; chmod +x "$T/no-prepare.sh"
 echo SECRETKEY123 > "$T/key"
 mkpack "$T/docs/packB" b 3500   # another size listing: another REV
@@ -170,6 +177,44 @@ if [[ $rc == 0 ]] && grep -q "real run needs beast-spark ds first" <<<"$out" && 
   pass "use --dry-run while GLM serves: the plan, with the note"
 else fail "dry with GLM (rc $rc): $out"; fi
 rm -f "$ST/spark-hydra-inference.service.active"
+
+# the default recipe (DeepSeek-V4.1-Flash-1214-DERISKED) serving: refused, no flag goes past it
+mkdir -p "$T/recipes.d"
+printf 'UNIT=beast-recipe-dsv41-1214d.service  # the default\nSERVED=DeepSeek-V4.1-Flash-1214-DERISKED\n' > "$T/recipes.d/dsv41-1214d.env"
+printf 'UNIT=not a unit\nSERVED=x\n' > "$T/recipes.d/broken.env"
+touch "$ST/beast-recipe-dsv41-1214d.service.active"
+use "$T/docs/packB" --id org/b
+if [[ $rc != 0 ]] && grep -q "the recipe dsv41-1214d (beast-recipe-dsv41-1214d.service) serving" <<<"$out" && grep -q "beast-spark ds" <<<"$out" \
+   && ! grep -q broken <<<"$out" && [[ ! -s "$ST/sc.log" ]] && cmp -s "$RT/scripts/local.sh" "$T/local.orig" && [[ ! -e "$T/hf/hub/models--org--b" ]]; then
+  pass "use while the default recipe serves: refused (beast-spark ds), nothing stopped, staged or rewritten"
+else fail "use with the recipe (rc $rc): $out / $(cat "$ST/sc.log")"; fi
+use "$T/docs/packB" --id org/b --stop-glm
+if [[ $rc != 0 ]] && grep -q "the recipe dsv41-1214d" <<<"$out" && [[ ! -s "$ST/sc.log" ]]; then
+  pass "use --stop-glm while a recipe serves: still refused (the flag is GLM's only)"
+else fail "stop-glm with the recipe (rc $rc): $out"; fi
+use "$T/docs/packB" --id org/b --dry-run
+if [[ $rc == 0 ]] && grep -q "note: the recipe dsv41-1214d (beast-recipe-dsv41-1214d.service) serving; the real run needs beast-spark ds first" <<<"$out" \
+   && grep -q "^MODEL_ID=org/b" <<<"$out"; then
+  pass "use --dry-run while the recipe serves: the plan, with the note"
+else fail "dry with the recipe (rc $rc): $out"; fi
+rm -f "$ST/beast-recipe-dsv41-1214d.service.active"
+# Hy4, and a 1214 container with no unit (a recipe served by hand): refused too
+touch "$ST/hy4-vllm-inference.service.active"
+use "$T/docs/packB" --id org/b
+if [[ $rc != 0 ]] && grep -q "Hy4 (hy4-vllm-inference.service) serving" <<<"$out" && [[ ! -s "$ST/sc.log" ]]; then pass "use while Hy4 serves: refused"
+else fail "use with Hy4 (rc $rc): $out"; fi
+rm -f "$ST/hy4-vllm-inference.service.active"
+printf 'opencode-x\ndsv41-1214d-mul1-tf\n' > "$ST/containers"
+use "$T/docs/packB" --id org/b
+if [[ $rc != 0 ]] && grep -q "the container dsv41-1214d-mul1-tf serving" <<<"$out" && ! grep -q opencode-x <<<"$out" && [[ ! -s "$ST/sc.log" ]]; then
+  pass "use while a dsv41-1214d-mul1-tf container runs (no unit): refused"
+else fail "use with the container (rc $rc): $out"; fi
+# 1017's own container is the one being swapped: not a refusal
+printf 'dsv41-1017-exl3-tf\n' > "$ST/containers"
+use "$T/docs/packB" --id org/b --dry-run
+if [[ $rc == 0 ]] && ! grep -q "note:" <<<"$out"; then pass "use with only 1017's container running (and the recipe inactive): no refusal"
+else fail "1017 container (rc $rc): $out"; fi
+rm -f "$ST/containers"
 
 # the selected pack, prepared: nothing to do
 printf 'model=org/a@%s w=spark-2\n' "$REVA" > "$ST/prepared"
@@ -228,6 +273,8 @@ else fail "wait_ready accepted GLM"; fi
 echo DeepSeek-V4.1-Flash-1017 > "$ST/served"
 if SDP_WAIT_TRIES=2 SDP_WAIT_STEP=0 "$RUNB" "$SDP" _wait_ready; then pass "wait_ready: DeepSeek-V4.1-Flash-1017 listed: ready"
 else fail "wait_ready refused DeepSeek"; fi
+if grep -q 'SDP_WAIT_TRIES:-240}' "$SDP"; then pass "wait_ready: 240 x 5 s by default, beast-spark's 20 min for the same unit"
+else fail "wait_ready default: $(grep -n SDP_WAIT_TRIES "$SDP")"; fi
 if ! grep -q SECRETKEY123 "$ST/curl.argv" && grep -q 'Authorization: Bearer SECRETKEY123' "$ST/curl.fd3"; then
   pass "wait_ready: the API key goes through curl --config on fd 3, never argv"
 else fail "key in argv: $(cat "$ST/curl.argv")"; fi
@@ -251,6 +298,9 @@ if "$RUNB" "$SDP" _verify "$T/vout" >/dev/null 2>&1 && grep -q 391 "$T/vout/cana
 else fail "verify pass"; fi
 sed -i.bak 's/= 391/= 390/' "$T/prep/verify-chat.py"
 if ! "$RUNB" "$SDP" _verify "$T/vout" >/dev/null 2>&1; then pass "verify: a wrong canary answer fails"; else fail "verify accepted 390"; fi
+# 391 inside another number (a timestamp, a token count) is not the answer
+sed -i.bak 's/= 390/= 3910 at 13915 ms/' "$T/prep/verify-chat.py"
+if ! "$RUNB" "$SDP" _verify "$T/vout" >/dev/null 2>&1; then pass "verify: 391 inside 3910 or 13915 is not the canary's answer"; else fail "verify accepted 3910"; fi
 
 # --- spark-deepseek-prepare-local.sh (pinned to the recipe commit and prepare.sh's sha256, so checked statically)
 PL="$REPO_DIR/scripts/backends/spark-deepseek-prepare-local.sh"

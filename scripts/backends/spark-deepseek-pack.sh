@@ -10,12 +10,17 @@
 #   scripts/backends/spark-deepseek-pack.sh use ... --dry-run         # print the plan, change nothing
 #   scripts/backends/spark-deepseek-pack.sh use ... --stop-glm        # GLM is serving: stop it for this swap
 #
-# ONLY WHILE DEEPSEEK IS THE MODEL. `use` swaps DeepSeek's pack; it is not a
-# model switch. While GLM's spark-hydra-inference is active it refuses: run
-# `beast-spark ds` (beastds) first, which stops GLM, selects a pack and
-# activates DeepSeek, or pass --stop-glm to stop GLM explicitly (the boot
-# selection and the command center then still point at GLM until `beast-spark
-# ds`). `use` holds ${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock, shared with
+# ONLY WHILE DEEPSEEK-1017 IS THE MODEL. `use` swaps the pack of the rollback,
+# DeepSeek-V4.1-Flash-1017 (deepseek-v41-inference); it is not a model switch.
+# While another model serves it refuses before anything changes: an adopted
+# recipe (every UNIT= of ~/.config/openbeast/recipes.d/*.env, the default
+# DeepSeek-V4.1-Flash-1214-DERISKED's beast-recipe-dsv41-1214d among them, or a
+# running dsv41-1214*-mul1-tf container), Hy4 (hy4-vllm-inference) or GLM
+# (spark-hydra-inference). Run `beast-spark ds` (beastds) first, which stops
+# them, selects a pack and activates DeepSeek-1017. For GLM alone --stop-glm
+# stops it explicitly (the boot selection and the command center then still
+# point at GLM until `beast-spark ds`); there is no such flag for a recipe or
+# Hy4. `use` holds ${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock, shared with
 # beast-spark, so two model or pack switches never overlap.
 #
 # WHAT A PACK IS. Any EXL3 quantization of DeepSeek-V4.1-Flash-1017 with the
@@ -60,11 +65,14 @@
 #      run when one exists. Thinking off, so the runs are comparable.
 #
 # The served model name stays DeepSeek-V4.1-Flash-1017 (SERVED_NAME), so the
-# gate, the command center and enrolled clients need no change. DeepSeek is the
-# pair's default model since 2026-11-18 (DeepSeek-V4.1-Flash (Mia EXL3)); GLM is
-# the other model this pair serves, staged as the alternative: `beast-spark glm`
-# switches to it, `beast-spark ds` back to DeepSeek (spark-beast.sh; restore-glm.sh
-# and activate-stock.sh are its internals).
+# gate, the command center and enrolled clients need no change. The pair's
+# default since 2026-12-20 is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+# 2.9 bpw) on Mia's 1214 recipe v1.6.1, an adopted recipe (`beast-spark dsd`,
+# unit beast-recipe-dsv41-1214d) that this tool never touches. The pack this
+# tool swaps is the rollback's, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+# 2.9 bpw; `beast-spark ds`, the default 2026-11-18 to 2026-12-20); GLM is the
+# other staged model (`beast-spark glm`). spark-beast.sh; restore-glm.sh and
+# activate-stock.sh are its internals.
 #
 # Offline: nothing here reaches the network beyond the spark-1 <-> spark-2 link.
 # Disk: a pack costs its folder (hard-linked into the cache) plus ~106 GB
@@ -79,6 +87,9 @@ LOCAL_SH="${SDP_LOCAL_SH:-$RT/scripts/local.sh}"
 WORKER="${SDP_WORKER:-spark-2}"
 UNIT="${SDP_UNIT:-deepseek-v41-inference.service}"
 GLM_UNIT="${SDP_GLM_UNIT:-spark-hydra-inference.service}"
+HY4_UNIT="${SDP_HY4_UNIT:-hy4-vllm-inference.service}"
+RECIPES_D="${SDP_RECIPES_D:-$HOME/.config/openbeast/recipes.d}"
+DOCKER="${SDP_DOCKER:-docker}"
 LOCK="${SDP_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/spark-model.lock}"
 OB="${SDP_OPENBEAST:-$HOME/openbeast}"
 KEY_FILE="${SDP_KEY_FILE:-$HOME/.config/openbeast/tensorfold-api-key}"
@@ -223,10 +234,32 @@ stage_snapshot() {  # host("" = here) src id rev
   else ssh -o BatchMode=yes "$host" "bash -s -- $(printf '%q ' "$src" "$d" "$rev")" <<<"$STAGE_SH"; fi
 }
 
-# Until /v1/models lists $SERVED (not merely "something answers").
+# The other models that hold both GB10s and :8000 while they serve: every adopted
+# recipe's unit (the UNIT= of each ~/.config/openbeast/recipes.d/*.env, the same
+# validation as spark-beast.sh's recipe_units; inlined, since this file is
+# installed away from the checkout) and Hy4's. GLM has its own branch (--stop-glm).
+# A running dsv41-1214*-mul1-tf container counts too: a recipe served by hand
+# from its clone has no unit. Prints one "what" per line.
+other_serving() {
+  local f n u
+  for f in "$RECIPES_D"/*.env; do
+    [[ -f "$f" ]] || continue
+    n=$(basename "$f" .env); u=$(sed -n 's/^UNIT=//p' "$f" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//')
+    [[ "$n" =~ ^[a-z0-9][a-z0-9._-]*$ && "$u" =~ ^beast-recipe-[A-Za-z0-9._-]+\.service$ ]] || continue
+    systemctl --user is-active --quiet "$u" 2>/dev/null && echo "the recipe $n ($u)"
+  done
+  systemctl --user is-active --quiet "$HY4_UNIT" 2>/dev/null && echo "Hy4 ($HY4_UNIT)"
+  if command -v "$DOCKER" >/dev/null 2>&1; then
+    "$DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -E '^dsv41-1214[a-z0-9]*-mul1-tf$' | sed 's/^/the container /' || true
+  fi
+}
+
+# Until /v1/models lists $SERVED (not merely "something answers"). 240 x 5 s =
+# 20 min, beast-spark's WAIT_S for the same unit: a slow but healthy load (a cold
+# page cache after a prepare) is not a failure that triggers a rollback.
 wait_ready() {
   local _
-  for _ in $(seq 1 "${SDP_WAIT_TRIES:-120}"); do
+  for _ in $(seq 1 "${SDP_WAIT_TRIES:-240}"); do
     api_get /v1/models 2>/dev/null | python3 -I -c 'import json,sys; sys.exit(0 if sys.argv[1] in [m["id"] for m in json.load(sys.stdin)["data"]] else 1)' "$SERVED" 2>/dev/null && return 0
     systemctl --user is-failed --quiet "$UNIT" && return 1
     sleep "${SDP_WAIT_STEP:-5}"
@@ -246,7 +279,8 @@ prepare_and_start() {  # src [start: 1|0]
 # can kill tee with SIGPIPE and fail a run that passed.
 verify() {  # outdir
   python3 "$PREP/verify-chat.py" "$URL" "$KEY_FILE" 2>&1 | tee "$1/canary.log" || return 1
-  grep -q 391 "$1/canary.log" || return 1
+  # 391 as a whole number (17 x 23), never a digit run inside a timestamp or a count
+  grep -qE '(^|[^0-9])391([^0-9]|$)' "$1/canary.log" || return 1
   (cd "$OB" && scripts/backends/conformance.sh --url "$URL" --model "$SERVED" --backend tensorfold \
      --key-file "$KEY_FILE" --out "$1/conformance") | tee "$1/conformance.log" || return 1
   grep -q '^VERDICT: PASS' "$1/conformance.log"
@@ -283,6 +317,16 @@ cmd_use() {
     esac
   done
   [[ -n "$src" ]] || die "use: a pack folder (or 'stock') is required"
+  # A pack swap, never a model switch: a recipe or Hy4 serving means DeepSeek-1017
+  # is not the model. Starting its unit beside one stacks two models on unified
+  # memory (the box freezes rather than OOMs), so there is no flag to go ahead.
+  local others; others=$(other_serving | paste -sd, - | sed 's/,/, /g')
+  if [[ -n "$others" ]]; then
+    if (( dry )); then log "note: $others serving; the real run needs beast-spark ds first"
+    else
+      die "$others serving: this tool swaps DeepSeek-V4.1-Flash-1017's pack only while DeepSeek-1017 is the model. Run 'beast-spark ds' (beastds) to switch to it (it stops the recipe or Hy4 first; set DS_PACK/DS_ID in ~/.config/openbeast/beast-spark.env for this pack), then the default back with 'beast-spark dsd'. Nothing was changed"
+    fi
+  fi
   # A pack swap, never a model switch: GLM serving means DeepSeek is not the model.
   if systemctl --user is-active --quiet "$GLM_UNIT"; then
     if (( dry )); then log "note: GLM ($GLM_UNIT) is active; the real run needs beast-spark ds first (or --stop-glm)"
