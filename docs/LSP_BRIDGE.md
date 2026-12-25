@@ -51,6 +51,8 @@ session.
 scripts/lsp-bridge.sh install                    # the plan
 scripts/lsp-bridge.sh install --run --with-servers   # pinned Serena + config + pyright; on a Mac also gopls and rust-analyzer
 scripts/lsp-bridge.sh doctor                     # Serena, config, and each language's server
+scripts/lsp-bridge.sh stage DIR --run            # online: an offline bundle (see Offline below)
+scripts/lsp-bridge.sh install --from DIR --run   # offline: install from that bundle
 openbeast-client update                          # or refresh-config: adds the openbeast-lsp entry to opencode.json
 opencode service restart                         # then reopen OpenCode
 scripts/lsp-bridge.sh uninstall --run            # the next sync removes the entry
@@ -99,12 +101,57 @@ values stay.
 
 - **Network:** Serena has no telemetry in its config. With the dashboard off
   it opens no port and no browser. Network use is the install (GitHub, PyPI)
-  and the first pyright fetch (npm), both done by `install --run`. Language
+  and the first pyright fetch (npm), both done by `install --run`; an
+  offline machine installs from a bundle instead (next section). Language
   servers that Serena would otherwise download (clangd) are found on PATH
   first.
 - **Licence:** the Serena application is GPL-3.0-or-later (its SolidLSP
   library is MIT). OpenBeast runs it as a separate process and does not
   redistribute or link it.
+
+## Offline
+
+`install --run` needs GitHub, PyPI and npm. With `OFFLINE=true` it refuses
+at once and names the offline path, and `doctor` names it when Serena is
+missing. The offline path is a bundle, made on an online machine **of the
+same platform** (wheels are per OS and CPU) and carried over:
+
+```bash
+# online, e.g. a Mac with the bridge installed (so pyright is fetched)
+scripts/lsp-bridge.sh stage /Volumes/ark/openbeast-lsp --run
+# offline, same platform
+scripts/lsp-bridge.sh install --from /Volumes/ark/openbeast-lsp --run
+```
+
+`stage DIR --run` clones Serena at the pinned tag and checks the commit and
+the `uv.lock` sha256, builds Serena's wheel, downloads the `uv.lock` closure
+for the pinned python with `pip download --require-hashes` (so pip checks
+each file against the lock), packs `serena-home/language_servers` (pyright)
+when this machine has fetched it, and writes `MANIFEST.json`: the pins, the
+platform, the python and the sha256 of every file.
+
+`install --from DIR --run` checks before it installs anything: the manifest
+names the pinned commit and `uv.lock`, this platform and the pinned python
+minor; every file's sha256 matches, no file is unlisted; the bundled
+`uv.lock` is the pinned one, and every dependency wheel's sha256 is one that
+`uv.lock` records. Then `uv tool install --offline --no-index --find-links
+DIR/wheels`, and the pyright copy is unpacked into `serena-home`. Two items
+rest on the manifest alone, because no upstream file pins them: Serena's
+own wheel (built by `stage` from the checked commit) and the pyright
+archive. Not in the bundle:
+
+- **uv and python 3.12** must already be on the offline machine
+  (`uv python find 3.12`); install fails with that hint otherwise.
+- **node**, which pyright runs on.
+- **gopls, clangd, rust-analyzer, zls**: they come with the toolchains (the
+  rig has them; on a Mac, Homebrew while online). gopls is pinned (above).
+- A lock entry with no wheel for the platform would arrive as an sdist and
+  need a build backend offline; Serena v2.1.0's closure is not known to
+  have one, but it has not been staged end to end yet (2026-12-25).
+
+The bundle is not in beast-ark's catalog: the ark resolves its own pip
+closure for a `name==version` requirement, while this bundle is Serena's
+`uv.lock`. Keep the bundle directory on the ark drive beside the ark.
 
 ## Alternatives considered (2026-12-20)
 
@@ -120,6 +167,7 @@ values stay.
 ## Rig and Linux clients
 
 The client sync is the same on Linux. Install with
-`scripts/lsp-bridge.sh install --run` (needs `uv`, `git` and `npm`), and add
-the servers with the Linux commands above. On the rig, pyright, gopls, clangd,
+`scripts/lsp-bridge.sh install --run` (needs `uv`, `git` and `npm`), or
+offline with `install --from DIR --run` from a bundle staged on a Linux box
+of the same CPU, and add the servers with the Linux commands above. On the rig, pyright, gopls, clangd,
 rust-analyzer and zls are already present.
