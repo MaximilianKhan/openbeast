@@ -11,7 +11,7 @@ against `Qwen3.6-35B-A3B-UD-Q4_K_M.gguf`.
 
 ## Patch
 
-File: `/home/max/Documents/openbeast/llama.cpp/tools/imatrix/imatrix.cpp`
+File: `<home>/Documents/openbeast/llama.cpp/tools/imatrix/imatrix.cpp`
 (local research patch, uncommitted; builds in `build-moegram/`, CPU Release,
 GGML_CUDA=OFF, separate from other agents' build dirs).
 
@@ -97,7 +97,7 @@ LLAMA_IMATRIX_GRAM_DIR=.../data/gram35b build-moegram/bin/llama-imatrix \
 ```
 
 exit=0; ~9 min wall (CPU only); output 4.0 GB in
-`/home/max/Documents/openbeast/research/lowrank/data/gram35b/`:
+`<home>/Documents/openbeast/research/lowrank/data/gram35b/`:
 160 grams + `grams.json` + `diag.imatrix.gguf`.
 
 | kind | n | layers | count | logdet(damped) range |
@@ -165,7 +165,7 @@ routed-pair total and `G/count` is already the pooled E[x x^T].
 
 ## Artifacts
 
-- patch: `/home/max/Documents/openbeast/llama.cpp/tools/imatrix/imatrix.cpp` (uncommitted)
-- build: `/home/max/Documents/openbeast/llama.cpp/build-moegram/bin/llama-imatrix`
-- data: `/home/max/Documents/openbeast/research/lowrank/data/gram35b/` (4.0 GB)
-- gates: `/home/max/Documents/openbeast/research/lowrank/experiments/23-moe/validate_gram35b.py`
+- patch: `<home>/Documents/openbeast/llama.cpp/tools/imatrix/imatrix.cpp` (uncommitted)
+- build: `<home>/Documents/openbeast/llama.cpp/build-moegram/bin/llama-imatrix`
+- data: `<home>/Documents/openbeast/research/lowrank/data/gram35b/` (4.0 GB)
+- gates: `<home>/Documents/openbeast/research/lowrank/experiments/23-moe/validate_gram35b.py`

@@ -1,6 +1,6 @@
 # Experiment 25 - allocator-level concurrency fix for GGML_CUDA_GRAPH_OPT
 
-Date: 2026-08-04. Tree: `/home/max/Documents/openbeast/llama.cpp` @ `0ef6e55ed` + imatrix
+Date: 2026-08-04. Tree: `<home>/Documents/openbeast/llama.cpp` @ `0ef6e55ed` + imatrix
 Gram patch + Phase-1/2/2B/3 lora-fusion patches + this patch. LOCAL RESEARCH - never
 commit/push. Hardware: RTX 5090. Build dir: `build-alloc` (Release, CUDA arch 120).
 

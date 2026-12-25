@@ -1,46 +1,46 @@
 120 expert stacks, arch=qwen35moe
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
   id = np.where(d == 0, 0, 1 / d)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
   qs = np_roundf(blocks * id)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
   b = floored + np.floor(2 * (a - floored))
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
   qs = qs.astype(np.int8).view(np.uint8)
 blk.0.ffn_gate_exps.weight           cap_pe=0.443 cap_sh=0.100 44s
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
   id = np.where(d == 0, 0, 1 / d)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
   qs = np_roundf(blocks * id)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
   b = floored + np.floor(2 * (a - floored))
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
   qs = qs.astype(np.int8).view(np.uint8)
 blk.0.ffn_up_exps.weight             cap_pe=0.431 cap_sh=0.093 46s
 blk.1.ffn_down_exps.weight           cap_pe=0.219 cap_sh=0.022 51s
 blk.0.ffn_down_exps.weight           cap_pe=0.522 cap_sh=0.028 52s
 blk.1.ffn_gate_exps.weight           cap_pe=0.359 cap_sh=0.086 46s
 blk.1.ffn_up_exps.weight             cap_pe=0.358 cap_sh=0.085 48s
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
   id = np.where(d == 0, 0, 1 / d)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
   qs = np_roundf(blocks * id)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
   b = floored + np.floor(2 * (a - floored))
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
   qs = qs.astype(np.int8).view(np.uint8)
 blk.2.ffn_gate_exps.weight           cap_pe=0.334 cap_sh=0.082 47s
 blk.2.ffn_down_exps.weight           cap_pe=0.199 cap_sh=0.022 49s
 blk.2.ffn_up_exps.weight             cap_pe=0.334 cap_sh=0.081 45s
 blk.3.ffn_gate_exps.weight           cap_pe=0.334 cap_sh=0.086 46s
 blk.3.ffn_down_exps.weight           cap_pe=0.183 cap_sh=0.021 51s
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:386: RuntimeWarning: overflow encountered in divide
   id = np.where(d == 0, 0, 1 / d)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:387: RuntimeWarning: invalid value encountered in multiply
   qs = np_roundf(blocks * id)
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:47: RuntimeWarning: invalid value encountered in subtract
   b = floored + np.floor(2 * (a - floored))
-/home/max/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
+<home>/Documents/openbeast/llama.cpp/gguf-py/gguf/quants.py:392: RuntimeWarning: invalid value encountered in cast
   qs = qs.astype(np.int8).view(np.uint8)
 blk.3.ffn_up_exps.weight             cap_pe=0.330 cap_sh=0.081 46s
 blk.4.ffn_gate_exps.weight           cap_pe=0.326 cap_sh=0.085 46s

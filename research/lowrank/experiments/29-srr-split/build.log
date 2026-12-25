@@ -208,8 +208,8 @@ blk.8.ssm_out.weight capW=0.725 (205/208)
 blk.9.attn_gate.weight capW=0.897 (206/208)
 blk.9.attn_qkv.weight capW=0.771 (207/208)
 blk.9.ssm_out.weight capW=0.644 (208/208)
-deflated file updated in place: /home/max/Documents/openbeast/research/lowrank/experiments/29-srr-split/h27bf16-DEFLATED.gguf
-adapter: /home/max/Documents/openbeast/research/lowrank/experiments/29-srr-split/srr-carve-r128q8.gguf (336.5 MB)
+deflated file updated in place: <home>/Documents/openbeast/research/lowrank/experiments/29-srr-split/h27bf16-DEFLATED.gguf
+adapter: <home>/Documents/openbeast/research/lowrank/experiments/29-srr-split/srr-carve-r128q8.gguf (336.5 MB)
 total 547s
 === quantize 15:43:58
 === E29 BUILD DONE 15:45:09 12162412928 bytes

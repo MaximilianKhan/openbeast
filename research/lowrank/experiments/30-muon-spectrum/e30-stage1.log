@@ -1,4 +1,4 @@
-=== qwen36: /home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf
+=== qwen36: <home>/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf
 output.weight                                control srank=     13.5 (5.8s)
 token_embd.weight                            control srank=     97.4 (7.2s)
 blk.0.ffn_down.weight                        treat   srank=     39.7 (0.4s)
@@ -257,7 +257,7 @@ blk.63.attn_v.weight                         treat   srank=     22.3 (0.0s)
 blk.63.ffn_down.weight                       treat   srank=    388.5 (0.5s)
 blk.63.ffn_gate.weight                       treat   srank=     47.4 (0.4s)
 blk.63.ffn_up.weight                         treat   srank=     43.6 (0.4s)
-=== qwen38: /home/max/Documents/openbeast/weights/Qwen3.8-27B-UD-Q5_K_XL.gguf
+=== qwen38: <home>/Documents/openbeast/weights/Qwen3.8-27B-UD-Q5_K_XL.gguf
 output.weight                                control srank=     16.4 (5.3s)
 token_embd.weight                            control srank=     98.8 (7.0s)
 blk.0.ffn_down.weight                        treat   srank=     39.4 (0.4s)
