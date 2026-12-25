@@ -240,6 +240,30 @@ def test_kv_counts_sparse_attention_layers_never_zero():
     assert ssm["bytes"] is None and "per-sequence state" in ssm["why"]
 
 
+def test_native_tensorfold_ranks_come_from_the_registry():
+    """model_inspect reads native TensorFold's rank sizes from data/spark-families.json (the release is in the
+    engine's name); its constants are the fallback and must agree where both name a family."""
+    version, ranks = model_inspect.native_tf_ranks()
+    reg = json.loads((PYLIB.parent / "data" / "spark-families.json").read_text())
+    eng = next(e for e in reg["engines"] if e["name"].startswith("native-"))
+    assert eng["name"] == f"native-{version}"
+    for fam, ent in model_inspect.NATIVE_TF_RANKS.items():
+        assert ranks[fam]["tp"] == ent["tp"], fam
+        assert ranks[fam]["note"] == ent["note"]                    # the constant's note is kept
+    assert ranks["qwen4_exp"]["tp2_quant_methods"] == ["modelopt"]
+    assert ranks["qwen3_5"]["tp_by_format"]["exl3"] == [1]
+    assert model_inspect.MAX_SPARKS == obprofile.MAX_SPARKS
+
+
+def test_tensorfold_line_names_the_container_engine_and_beast_recipe(tmp_path):
+    r = run_inspect(make_ckpt(tmp_path / "g", glm(TR3), QWEN_TEMPLATE, expert_tensors()))
+    out = model_inspect.render(r)
+    line = next(x for x in out.splitlines() if x.startswith("tensorfold"))
+    assert "(container engine v0.5.0 (vendored @9cd52ab4daba))" in line
+    assert "native TensorFold 1.2.10 (data/spark-families.json), the default engine" in line
+    assert "scripts/beast-recipe.sh plan" in out
+
+
 def _sized(tmp_path, cfg, weight_bytes, name="ck"):
     """An inspected fixture whose fit is recomputed as if the weights were weight_bytes."""
     r = run_inspect(make_ckpt(tmp_path / name, cfg, QWEN_TEMPLATE))

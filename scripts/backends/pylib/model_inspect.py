@@ -40,7 +40,7 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 SPARK_BYTES = 128 * 10**9          # "128 GB unified memory" per DGX Spark (nominal, CPU + GPU share it)
 RUNTIME_OVERHEAD = 5 * 10**9       # per rank: CUDA context, activations, CUDA graphs, sampler (assumption)
-MAX_SPARKS = 8                     # a cluster is 1..8 Sparks, one GPU (= one TP rank) each
+MAX_SPARKS = obprofile.MAX_SPARKS  # a cluster is 1..8 Sparks, one GPU (= one TP rank) each (one definition)
 SPARK_COUNTS = range(1, MAX_SPARKS + 1)
 TP_SLACK_PER_EXTRA_RANK = 0.03     # replicated-tensor share of the weights (calibrated at TP=2; see tp_slack)
 MIN_USEFUL_CTX = 32768             # below this much KV room a model "fits" but is not useful for agents
@@ -715,9 +715,11 @@ def _exl3_norm(v):
 
 # Rank sizes of native TensorFold — the DEFAULT engine (spark.env TENSORFOLD_ENGINE=native) — for
 # the families whose limits its release states. data/tensorfold.json is the container engine's
-# (the 0.x Python package at one commit), and its rank lists differ. Read from tensorfold-native
-# 1.2.7's own refusals and `capabilities --json` (--tp 1/2/4/8); re-read them for a newer release.
-# Sizes are capped at our 8 Sparks. A family not listed falls back to the vendored list.
+# (the 0.x Python package at one commit), and its rank lists differ. native_tf_ranks() reads them
+# from data/spark-families.json's native engine entry (its name carries the release they were read
+# from, e.g. native-1.2.10); the constants below are only the FALLBACK when that file cannot be
+# read, plus the notes and tp2_quant_methods the data file does not carry (tests keep the rank
+# lists equal). Sizes are capped at MAX_SPARKS. A family not listed falls back to the vendored list.
 NATIVE_TF_VERSION = "1.2.7"
 NATIVE_TF_RANKS: dict[str, dict] = {
     "glm5_next": {"tp": list(range(2, MAX_SPARKS + 1)),
@@ -729,6 +731,31 @@ NATIVE_TF_RANKS: dict[str, dict] = {
                    "note": "multi-rank Nemotron is placed by TF_NEMOTRON_RANK/WORLD, which spark-node.sh does not "
                            "set yet"},
 }
+
+
+def native_tf_ranks() -> tuple[str, dict[str, dict]]:
+    """(release, {family: {"tp": [...], "tp_by_format": {fmt: [...]}, "note", "tp2_quant_methods"}}) of native
+    TensorFold, from data/spark-families.json's first native-* engine; the constants when it has none."""
+    eng = next((e for e in (_data("spark-families").get("engines") or [])
+                if str(e.get("name", "")).startswith("native-") and isinstance(e.get("ranks"), dict)), None)
+    if eng is None:
+        return NATIVE_TF_VERSION, NATIVE_TF_RANKS
+    out: dict[str, dict] = {}
+    for key, tps in eng["ranks"].items():
+        fam, _, fmt = str(key).partition("/")
+        ent = out.setdefault(fam, {k: v for k, v in NATIVE_TF_RANKS.get(fam, {}).items() if k != "tp"})
+        capped = [int(n) for n in tps if isinstance(n, int) and 1 <= n <= MAX_SPARKS]
+        if fmt:
+            ent.setdefault("tp_by_format", {})[fmt] = capped
+        else:
+            ent["tp"] = capped
+        if "note" not in ent and (eng.get("rank_notes") or {}).get(fam):
+            ent["note"] = eng["rank_notes"][fam]
+    return eng["name"].split("-", 1)[1], out
+
+
+# data/tensorfold.json's commit -> the release it is (spark.env.example TENSORFOLD_REF)
+CONTAINER_TF_RELEASES = {"9cd52ab4daba68ddd09be89be8f23ad43175e821": "v0.5.0"}
 
 
 def _listed(tps: list[int]) -> str:
@@ -796,16 +823,22 @@ def tensorfold_support(cfg: dict, q: dict, source_label: str, tp: int | None = N
         return tps, False
 
     ctps, cone = narrowed(sorted(int(x) for x in (fam.get("tp") or [])), fam.get("tp2_quant_methods"))
-    nat = NATIVE_TF_RANKS.get(fam_name)
+    nat_version, nat_ranks = native_tf_ranks()
+    nat = nat_ranks.get(mt) or nat_ranks.get(fam_name)
+    nat_tp = ((nat.get("tp_by_format") or {}).get(qm or "") or nat.get("tp")) if nat else None
+    if not nat_tp:
+        nat = None
     if nat:
-        tps, one = narrowed(list(nat["tp"]), nat.get("tp2_quant_methods"))
-        multi = nat.get("tp2_quant_methods")
+        # the formats a multi-rank run needs: native's own, else the 0.x family's (the registry records none)
+        multi = nat.get("tp2_quant_methods", fam.get("tp2_quant_methods"))
+        tps, one = narrowed(list(nat_tp), multi)
     else:
         tps, one, multi = ctps, cone, fam.get("tp2_quant_methods")
     if one:
         notes.append(f"this format runs on ONE rank only (more than one rank needs {', '.join(multi)} weights)")
     if tps:
-        engine = f"native TensorFold {NATIVE_TF_VERSION}, the default engine" if nat else "this engine"
+        engine = (f"native TensorFold {nat_version} (data/spark-families.json), the default engine" if nat
+                  else "this engine")
         notes.append(f"ranks: {_listed(tps)} — the only cluster sizes (TP = Sparks) {engine} runs it on"
                      + (f"; {nat['note']}" if nat else ""))
     if nat and ctps != tps:
@@ -830,7 +863,8 @@ def tensorfold_support(cfg: dict, q: dict, source_label: str, tp: int | None = N
         status = "unsupported"
         notes.append(f"TP={tp} is not allowed for this family")
     return {"engine": "tensorfold", "status": status, "family": fam_name, "vendored_commit": commit,
-            "notes": notes, "tested": is_tested, "ranks": tps or None, "container_ranks": ctps or None}
+            "notes": notes, "tested": is_tested, "ranks": tps or None, "container_ranks": ctps or None,
+            "native_version": nat_version if nat else None}
 
 
 # --------------------------------------------------------------------------- report
@@ -941,7 +975,17 @@ def render(r: dict) -> str:
             add(f"Suggest    {label} {s['parser'] or '(none)'}  [{s['confidence']}] — {s['why']}")
     for e in ("vllm", "tensorfold"):
         x = r["engines"][e]
-        add(f"{e:10} {x['status'].upper()} (vendored @{x['vendored_commit'][:12]}) — " + "; ".join(x["notes"]))
+        if e == "tensorfold":
+            # the family / quantization verdict is the frozen container engine's code (data/tensorfold.json);
+            # only the rank sizes are native's. What the Sparks can serve, engine by engine: beast-recipe
+            rel = CONTAINER_TF_RELEASES.get(x["vendored_commit"])
+            label = f"container engine{' ' + rel if rel else ''} (vendored @{x['vendored_commit'][:12]})"
+        else:
+            label = f"vendored @{x['vendored_commit'][:12]}"
+        add(f"{e:10} {x['status'].upper()} ({label}) — " + "; ".join(x["notes"]))
+        if e == "tensorfold":
+            add("           what the Sparks' engines (native TensorFold, the recipe images, vLLM) can serve, and on "
+                "how many Sparks: scripts/beast-recipe.sh plan")
     if r["generation_defaults"]:
         add(f"Sampling   generation_config defaults {json.dumps(r['generation_defaults'])} (vLLM applies these)")
     for wmsg in r["warnings"]:

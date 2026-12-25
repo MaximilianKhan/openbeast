@@ -331,7 +331,7 @@
      "scope": "glm53_routed_experts_only"
     }
    },
-   "_ranks_note": "ranks: the cluster sizes this engine runs a family on (family or family/format), from model_inspect.py NATIVE_TF_RANKS, data/tensorfold.json and docs/SPARK_HYDRA.md D2; a family not listed gets [1, 2] marked UNVERIFIED. exl3_variants: the quantization_config fields the engine requires, from data/tensorfold.json (the 0.x list; CLAIMED for native)."
+   "_ranks_note": "ranks: the cluster sizes this engine runs a family on (family or family/format), from data/tensorfold.json and docs/SPARK_HYDRA.md D2 (model_inspect.py reads them; its NATIVE_TF_RANKS is only the fallback, and a test keeps the two equal); a family not listed gets [1, 2] marked UNVERIFIED. exl3_variants: the quantization_config fields the engine requires, from data/tensorfold.json (the 0.x list; CLAIMED for native)."
   },
   {
    "name": "vllm-hy4",
