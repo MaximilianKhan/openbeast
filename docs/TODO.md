@@ -279,31 +279,24 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   last), not time. Integrity: 0 flagged and 0 withheld. Audit:
   `evals/audit/reviews/ds1214d-xh-omp198-v161-*`; the ledger is in
   HARNESS_NOTES.md.
-- [ ] **Upstream follow-up on can1357/oh-my-pi#23861: DRAFT, NOT FILED, needs
-  Max's OK.** The fix (PR #23962) is confirmed in the wild. What is left is
-  the limit itself, which is a feature request rather than a bug. Draft:
-
-  > Thanks for #23962. We re-ran our 71-unit suite on 19.8.14, with
-  > DeepSeek-V4.1-Flash, thinking on and an 8,192-token max_tokens. The
-  > counter now behaves as documented: every length-stop give-up came after
-  > four `length` replies in a row with no text and no tool call, and none
-  > came across tool turns, where 19.7.1 had 4 of 14 that way. The give-up
-  > still ends 12 of 71 sessions, though. They are mostly hard tasks where
-  > the model's first plan after reading the inputs runs past the cap
-  > several times in a row. Under our own harness the same model on the
-  > same server passes 4 of them after runs of 5 to 10 such replies in a
-  > row. Two requests:
-  > 1. Make `INCOMPLETE_RECOVERY_MAX_RETRIES` a setting (or an env var), so
-  >    a deployment with a small per-turn cap can allow more retries.
-  > 2. Optionally, carry the truncated reasoning, or a short note that the
-  >    last reply hit the cap, into the retry. Today each retry is a fresh
-  >    draw of the same long think, and the reasoning is discarded unseen.
-  > A smaller related point: a `length` reply whose content is text (in our
-  > case a tool call cut by the cap, which the server returned as text) is
-  > delivered as the final answer and ends the prompt. Treating a `length`
-  > reply with text as incomplete too would cover it.
-
-  File only with Max's OK. It names no host, model path or task content.
+- [x] **Upstream follow-up on can1357/oh-my-pi#23861: filed:
+  https://github.com/can1357/oh-my-pi/issues/24312** (2026-12-24, Max's OK;
+  a new issue, as #23861 is closed and the asks are new). It went through an
+  adversarial review of the v19.8.14 source (tag b5d5c078) first. Confirmed:
+  `INCOMPLETE_RECOVERY_MAX_RETRIES = 3` is read only as a constant, and no
+  setting, env var or flag overrides it. `noteAssistantTurn()` on
+  `message_end` resets the count on any delivered turn except a `length` turn
+  with a tool call. A `length` reply with text is kept as a truncated
+  deliverable and ends the loop. Refuted: the draft said each retry is a bare
+  redraw. omp already appends a `length-stop-retry` note to every retry
+  ("Attempt #n/3"), which was in our requests under both 19.7.1 and 19.8.14.
+  So that ask became "carry a tail of the cut reasoning", marked
+  lower-priority because our data does not separate it from the retry count.
+  Asks: (1) a configurable limit; (2) optionally, the reasoning tail; (3) a
+  print-mode `length` reply whose only text is a short preamble should be
+  retried, not delivered. The issue names no model, host, project or task.
+  Upstream at filing: 19.8.14 is the latest release, main does not touch the
+  path, and there is no duplicate.
 - [ ] **`XH_OMP198_Q4` / `XH_OMP198_Q4_C32`: omp 19.8.14 on Qwen4 Mix-33G,
   flaky-set protocol** (Max 2026-12-24: "rerun omp on 19.8.14 after the
   solve-rate"). Ten repeats, 8K and 32K interleaved, seeds 1001..1005, on the
