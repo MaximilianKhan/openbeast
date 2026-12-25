@@ -6,8 +6,10 @@ Sparks, and what does it take?** It then generates the recipe (a profile and a
 launch config) and wires the steps that apply it (stage, up, check, adopt,
 rollback) to the tools OpenBeast already has, with a dry run by default
 everywhere. It does not depend on Mia's recipes. When the only engine for a
-model is a Mia image (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) today), it says so and hands over to that
-image's unit.
+model is a Mia image (the `deepseek_v41` packs today: DeepSeek-V4.1-Flash-1214-DERISKED
+(Mia EXL3 v3, 2.9 bpw), the default, on Mia's 1214 recipe image, and DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, on Mia's dsv41 fork image), it says so and
+hands over to that image's unit.
 
 Built 2026-11-22 from the design in
 [OWN_RECIPES_INVESTIGATION-2026-11-22.md](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md)
@@ -164,9 +166,14 @@ unit, or a Mia recipe's unit; acceptance is `conformance.sh` and the
 | `hy4-vllm` | Hy4-flash NVFP4 | `hy4-vllm-inference.service` (the kit in `scripts/backends/hy4-vllm/`) | already selectable: `beast-spark hy4` |
 | `mia-unit:<unit>` | a Mia recipe image (DeepSeek's dsv41 fork, the GLM Python image) | that unit | already selectable: `beast-spark ds` / `glm` |
 
-Every unit beast-recipe renders has **no `[Install]` section**: it cannot be
-enabled and never starts at boot, exactly like `hy4-vllm-inference`. The boot
-selection stays DeepSeek or GLM.
+Every unit beast-recipe renders has **no `[Install]` section**, so `adopt`
+enables nothing and `beast-spark <name>` serves a recipe for now without
+changing the boot selection, exactly like `hy4-vllm-inference`. Only
+`beast-spark dsd` (`beastdsd`) makes a recipe the boot selection, by linking
+its unit into `~/.config/systemd/user/default.target.wants`: today that is
+`dsv41-1214d` (unit `beast-recipe-dsv41-1214d`), the pair's default since
+2026-12-20 (`DSD_RECIPE=<name>` in `beast-spark.env` names another).
+`beastds` and `beastglm` remove the link and select their own unit.
 
 ---
 
@@ -488,7 +495,8 @@ E7c), and TENSORFOLD_VERSION for a native recipe; parsed by
 `~/.local/bin/tensorfold` is one link per Spark): after that,
 `beast-spark <name>` (or `beast-spark recipe <name>`) switches to it the way
 `beast-spark hy4` does: it stops the model that serves (DeepSeek, GLM, Hy4 or
-another recipe; their boot enablement stays), starts the recipe's unit, waits
+another recipe; the boot selection stays as it is, a recipe's
+`default.target.wants` link included, and only `beast-spark dsd` changes it), starts the recipe's unit, waits
 for its served id, sets `INFERENCE_BACKEND` and `INFERENCE_MODEL` in
 openbeast.conf, restarts the command center, and on any failure before the
 recipe serves stops it and brings the previous model back. Once the recipe
@@ -845,11 +853,14 @@ MemAvailable bottomed at 18.3 / 19.4 GiB under the 4-stream bench plus a
 (`systemctl --user set-environment`); the committed render passes them through
 `TENSORFOLD_RANK_ENV` and has not yet been re-checked on the pair (TODO.md).
 
-### 4. DeepSeek-V4.1-Flash at 2.9 bpw (the default) and at 4.0 bpw
+### 4. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, and at 4.0 bpw
 
-At 2.9 bpw, the pack that serves today: SERVABLE-NOW on Mia's fork image
-(the only engine that serves `deepseek_v41` on a GB10), handed over to
-`beast-spark ds`.
+At 2.9 bpw, the 1017 pack, the pair's default 2026-11-18 to 2026-12-20 and
+its rollback since: SERVABLE-NOW on Mia's fork image (an engine that serves
+`deepseek_v41` on a GB10), handed over to `beast-spark ds`. The default since
+2026-12-20 is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), the
+adopted recipe `dsv41-1214d` on Mia's 1214 recipe image (`beast-spark dsd`;
+its plan row is in the table of recipes above).
 
 ```text
 VERDICT   SERVABLE-NOW at TP2

@@ -2766,7 +2766,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   1017 is tag `v1017` (= our `c7f2b85`).
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
   path" for the 1214 recipes, which it has never served. The matrix has no way to scope a family to a
-  checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-at-29-bpw-the-default-and-at-40-bpw)).
+  checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-1017-mia-exl3-eaq-v11-v2-29-bpw-the-rollback-and-at-40-bpw)).
 
 - [x] **spark-2: apply the `mstflint_access` blacklist (Max, sudo, no reboot).** Done: the file is in `/etc/modprobe.d` and the module is not loaded after the 2026-12-04 reboot. spark-1 has it
   since its 2026-11-25 17:16 reboot. The command and the post-reboot check are in
