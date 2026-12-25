@@ -511,7 +511,7 @@ Run the narrow suites while iterating, then the full set before committing:
 | the device classes and `max-inflight` of `scripts/clients.sh` (`--class`, `class`) | `tests/test_clients.sh` |
 | `docs/BEAST_DEN*.md`, `docs/HERDR_BACKEND.md`, `docs/TAILNET_POLICY.md` | `tests/test_den_docs.py` (the map links every den page; no built milestone is marked unbuilt), `tests/test_docs_anchors.py` |
 | `scripts/lib/client_chat.py`, the `chat`/`den` areas of `scripts/client.sh`, the chat and den fields of `client_rigs.py` | `tests/test_client_chat.py` (runs the CLI under `/bin/bash`, a fake beast-chat, a stub ssh) |
-| `agents/artifact*.py`, `scripts/artifact.sh` | `tests/test_artifact_*.py`, `tests/test_artifact_cli.sh` |
+| `agents/artifact*.py`, `scripts/artifact.sh` | `tests/test_artifact_*.py`, `tests/test_artifact_cli.sh`; a new artifact env knob goes into `ARTIFACT_ENV_CLEARED` in `tests/_artifact_fixtures.py`, the one list every artifact suite clears |
 | `agents/hydra*.py`, `scripts/hydra*.sh` | `tests/test_hydra_*.py`, `test_hydra_*.sh` |
 | `agents/instinct/`, `agents/router.py` | `tests/test_instinct_*.py`, `test_router*.py` |
 | `agents/weather.py` | `tests/test_weather.py` |

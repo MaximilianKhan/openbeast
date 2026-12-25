@@ -27,8 +27,9 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact as store          # noqa: E402
 import artifact_server            # noqa: E402
+from _artifact_fixtures import (  # noqa: E402
+    PAGE, enroll, isolate_artifact_env, local, publish)
 
-PAGE = "<title>Hello</title><p>hi</p>"
 MAX = {"Tailscale-User-Login": "max@example.com"}
 KID = {"Tailscale-User-Login": "kid@example.com"}
 FLAT_404 = {"detail": "Not Found"}
@@ -36,17 +37,8 @@ FLAT_404 = {"detail": "Not Found"}
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
-    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39918")
-    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
-    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
-    for var in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
-                "OPENBEAST_ARTIFACT_ADMINS", "OPENBEAST_ARTIFACT_RETAIN_DAYS",
-                "OPENBEAST_BIND", "OPENBEAST_SESSION_ID"):
-        monkeypatch.delenv(var, raising=False)
-    return tmp_path
+    # the cleared-variable list: tests/_artifact_fixtures.py
+    return isolate_artifact_env(monkeypatch, tmp_path, port=39918)
 
 
 @pytest.fixture()
@@ -64,36 +56,6 @@ def make_client(env, monkeypatch):
         c.tmp = env
         return c
     return _make
-
-
-def local(c, extra=None):
-    h = {"X-OpenBeast-Local": c.token}
-    h.update(extra or {})
-    return h
-
-
-def publish(c, headers=None, **kw):
-    body = {"html": PAGE}
-    body.update(kw)
-    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-def enroll(tmp_path, dev_id="phone", scopes=("artifact",), revoked=False):
-    key = f"key-{dev_id}-{'-'.join(scopes)}-{int(revoked)}"
-    path = tmp_path / "run" / "clients.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        doc = json.loads(path.read_text())
-    except (OSError, ValueError):
-        doc = {"version": 1, "devices": []}
-    doc["devices"] = [d for d in doc["devices"] if d.get("id") != dev_id]
-    doc["devices"].append({
-        "id": dev_id, "key_sha256": hashlib.sha256(key.encode()).hexdigest(),
-        "scopes": list(scopes), "revoked_at": "2026-01-01" if revoked else None})
-    path.write_text(json.dumps(doc))
-    return {"Authorization": f"Bearer {key}"}
 
 
 def page_rows(html: str) -> int:
@@ -743,9 +705,16 @@ def test_remote_writes_are_small_and_rate_limited(make_client, monkeypatch):
     c = make_client(operators="max@example.com")
     a = publish(c, headers=local(c, MAX))
     h = {**MAX, **enroll(c.tmp)}
-    big = {"tags": ["x"], "pad": "y" * (artifact_server.REMOTE_WRITE_MAX_BYTES)}
+    # control: the same key, the same field, a small body is accepted
+    r = c.patch(f"/api/artifacts/{a['id']}", json={"tags": ["x"]}, headers=h)
+    assert r.status_code == 200, r.text
+    big = {"tags": ["x" * (artifact_server.REMOTE_WRITE_MAX_BYTES)]}
     r = c.patch(f"/api/artifacts/{a['id']}", json=big, headers=h)
-    assert r.status_code == 404
+    assert r.status_code == 404 and r.json() == FLAT_404
+    # ... and it is the SIZE gate that refused it: every refusal is the same
+    # flat 404, so only the audit row can tell which one fired
+    row = [x for x in audit_rows(c.tmp) if x.get("method") == "PATCH"][-1]
+    assert row.get("denied") == "oversize", row
     monkeypatch.setattr(artifact_server, "REMOTE_WRITES_PER_MIN", 2)
     c2 = make_client(operators="max@example.com")
     for _ in range(2):

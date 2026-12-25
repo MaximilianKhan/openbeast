@@ -69,8 +69,8 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact as store          # noqa: E402
 import artifact_server            # noqa: E402
-
-PAGE = "<title>Hello</title><p>hi</p>"
+from _artifact_fixtures import (  # noqa: E402
+    PAGE, enroll, isolate_artifact_env, local, publish)
 MAX = {"Tailscale-User-Login": "max@example.com"}
 KID = {"Tailscale-User-Login": "kid@example.com"}
 STRANGER = {"Tailscale-User-Login": "nobody@example.com"}
@@ -98,23 +98,9 @@ EXPECTED_RAW_CSP = (
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
-    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
-    # A port nothing answers on: create_app() probes it before reusing a
-    # token file (D18), and a test must never depend on the real rig.
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39917")
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_OPERATORS", raising=False)
-    monkeypatch.delenv("OPENBEAST_CHAT_OPERATORS", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_ADMINS", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_RETAIN_DAYS", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_LOGIN_FROM", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_SOCKET", raising=False)
-    # Hermetic: never the checkout's own openbeast.conf, never the real
-    # `tailscale serve` (the shell's session link asks it about :8445).
-    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
-    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
-    return tmp_path
+    # The variable list lives in tests/_artifact_fixtures.py, once: the four
+    # copies of this fixture had drifted (OPENBEAST_BIND, the index knobs).
+    return isolate_artifact_env(monkeypatch, tmp_path, port=39917)
 
 
 @pytest.fixture()
@@ -137,6 +123,7 @@ def make_client(env, monkeypatch):
         # name a rebinding attack arrives under.
         c = TestClient(app, client=("127.0.0.1", 50000), base_url="http://127.0.0.1:3004")
         c.app_token = app.state.local_token      # type: ignore[attr-defined]
+        c.token = c.app_token                    # what the shared local() reads
         c.tmp = env                              # type: ignore[attr-defined]
         c.asgi_app = app                         # type: ignore[attr-defined]
         return c
@@ -149,43 +136,6 @@ def _raw_src(tag: str, artifact_id: str, n: int) -> str:
     m = re.search(r'src="(/raw/%s/v/%d/~[0-9a-f]{32}/)"'
                   % (re.escape(artifact_id), n), tag)
     return m.group(1) if m else ""
-
-
-def local(c, extra=None):
-    h = {"X-OpenBeast-Local": c.app_token}
-    h.update(extra or {})
-    return h
-
-
-def enroll(tmp_path, dev_id="phone", scopes=("artifact",), revoked=False,
-           login=None):
-    """Write an enrolled device into .run/clients.json (the schema
-    scripts/clients.sh owns) and return its bearer header. `login` binds the
-    key to one tailnet login (`clients.sh enroll ... --login`)."""
-    import hashlib
-    key = f"key-{dev_id}-{'-'.join(scopes)}-{int(revoked)}"
-    path = tmp_path / "run" / "clients.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        doc = json.loads(path.read_text())
-    except (OSError, ValueError):
-        doc = {"version": 1, "devices": []}
-    doc["devices"] = [d for d in doc["devices"] if d.get("id") != dev_id]
-    doc["devices"].append({
-        "id": dev_id, "key_sha256": hashlib.sha256(key.encode()).hexdigest(),
-        "scopes": list(scopes), "revoked_at": "x" if revoked else None,
-        **({"login": login} if login else {})})
-    path.write_text(json.dumps(doc))
-    os.chmod(path, 0o600)
-    return {"Authorization": f"Bearer {key}"}
-
-
-def publish(c, headers=None, **kw):
-    body = {"html": PAGE}
-    body.update(kw)
-    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
-    assert r.status_code == 201, r.text
-    return r.json()
 
 
 # --- isolation (the load-bearing part) ---------------------------------------
@@ -1440,6 +1390,9 @@ def test_main_refuses_a_taken_port_without_touching_the_token(env, monkeypatch,
     port = held.getsockname()[1]
     try:
         monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", str(port))
+        # main() binds _configured_host(): pin it to the held address, or a
+        # LAN OPENBEAST_BIND would bind fine and run uvicorn forever
+        monkeypatch.setenv("OPENBEAST_BIND", "127.0.0.1")
         run = tmp_path / "run"
         run.mkdir(parents=True, exist_ok=True)
         token_file = run / "artifact-local.token"

@@ -573,10 +573,12 @@ def test_the_leak_was_real_and_ordinary_includes_are_untouched(secret, tmp_path,
         pytest.skip("no C toolchain here that accepts the driver's flags")
     c = D.driver_for("c")
     # what the refusal prevents, demonstrated with the refusal switched off
-    monkeypatch.setattr(D.CDriver, "refusal", lambda self, s: None)
-    leaked = c.compile_source(f'#include "{secret}"\nint main(void){{return 0;}}\n')
+    # scoped, not monkeypatch.undo(): undo() would also revert conftest's
+    # autouse env isolation for the rest of the test
+    with monkeypatch.context() as m:
+        m.setattr(D.CDriver, "refusal", lambda self, s: None)
+        leaked = c.compile_source(f'#include "{secret}"\nint main(void){{return 0;}}\n')
     assert "hunter2" in leaked.detail, "gcc no longer echoes the file — revisit this test"
-    monkeypatch.undo()
     # negative controls: system and local includes are not the refusal's business
     ok = c.compile_source('#include <stdio.h>\n#include <sys/types.h>\n'
                           'int main(void){ puts("x"); return 0; }\n')

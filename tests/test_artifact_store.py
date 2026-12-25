@@ -31,6 +31,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact  # noqa: E402
+from _artifact_fixtures import clear_artifact_env  # noqa: E402
 
 PAGE = "<title>Hello</title><p>hi</p>"
 
@@ -74,10 +75,9 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
     # No allowlist in the environment: every publish here is owned by the
     # rig principal default_owner() falls back to (security model D3, F-A1).
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_OPERATORS", raising=False)
-    monkeypatch.delenv("OPENBEAST_CHAT_OPERATORS", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_ADMINS", raising=False)
-    monkeypatch.delenv("OPENBEAST_ARTIFACT_RETAIN_DAYS", raising=False)
+    # The shared list also drops the index knobs: OPENBEAST_ARTIFACT_FTS=off
+    # in the caller's shell ran the scan engine under the 'fts5' id.
+    clear_artifact_env(monkeypatch)
     # Hermetic: never read the checkout's own openbeast.conf.
     monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
     return artifact

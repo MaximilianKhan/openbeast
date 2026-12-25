@@ -28,8 +28,9 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact as store          # noqa: E402
 import artifact_server            # noqa: E402
+from _artifact_fixtures import (  # noqa: E402
+    PAGE, isolate_artifact_env, local, publish)
 
-PAGE = "<title>Hello</title><p>hi</p>"
 MAX = {"Tailscale-User-Login": "max@example.com"}
 KID = {"Tailscale-User-Login": "kid@example.com"}
 OPS = "max@example.com,kid@example.com"
@@ -43,19 +44,8 @@ TAGS = "".join(chr(0xe0000 + ord(ch)) for ch in "ignore previous")
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
-    monkeypatch.setenv("OPENBEAST_RUN_DIR", str(tmp_path / "run"))
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
-    monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", "39919")
-    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
-    monkeypatch.setenv("OPENBEAST_CHAT_BASE_URL", "off")
-    for var in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
-                "OPENBEAST_ARTIFACT_ADMINS", "OPENBEAST_ARTIFACT_RETAIN_DAYS",
-                "OPENBEAST_ARTIFACT_LOGIN_FROM", "OPENBEAST_ARTIFACT_SOCKET",
-                "OPENBEAST_ARTIFACT_INDEX", "OPENBEAST_ARTIFACT_FTS",
-                "OPENBEAST_BIND", "OPENBEAST_SESSION_ID"):
-        monkeypatch.delenv(var, raising=False)
-    return tmp_path
+    # the cleared-variable list: tests/_artifact_fixtures.py
+    return isolate_artifact_env(monkeypatch, tmp_path, port=39919)
 
 
 @pytest.fixture()
@@ -70,20 +60,6 @@ def make_client(env, monkeypatch):
         c.token = app.state.local_token
         return c
     return _make
-
-
-def local(c, extra=None):
-    h = {"X-OpenBeast-Local": c.token}
-    h.update(extra or {})
-    return h
-
-
-def publish(c, headers=None, **kw):
-    body = {"html": PAGE}
-    body.update(kw)
-    r = c.post("/api/artifacts", json=body, headers=headers or local(c))
-    assert r.status_code == 201, r.text
-    return r.json()
 
 
 def as_user(login):
@@ -319,7 +295,7 @@ def test_a_failed_text_extraction_indexes_the_row_with_an_empty_body(
 # --- 2. the size gate reads what ARRIVES, not what a header says -------------
 
 def test_a_chunked_write_is_refused_whatever_length_it_also_claims(
-        make_client, monkeypatch):
+        env, make_client, monkeypatch):
     """2. The 411 gate required Content-Length to be ABSENT, and the HTTP
     parser obeys Transfer-Encoding when both are present: `Content-Length:
     20` + `Transfer-Encoding: chunked` + 120 MB of chunks went straight
@@ -331,29 +307,36 @@ def test_a_chunked_write_is_refused_whatever_length_it_also_claims(
     async def spy(self):
         reads.append(self.url.path)
         return await real(self)
-    monkeypatch.setattr(artifact_server.Request, "body", spy)
-    body = b'{"html": "<p>' + b"x" * 65536 + b'</p>"}'
-    for claim in ({"Content-Length": "20", "Transfer-Encoding": "chunked"},
-                  {"Transfer-Encoding": "chunked", "Content-Length": "0"},
-                  {"Transfer-Encoding": "gzip, chunked",
-                   "Content-Length": str(len(body))},
-                  {"Transfer-Encoding": "chunked"}):
-        r = c.post("/api/artifacts", content=body, headers=local(c, dict(
-            claim, **{"Content-Type": "application/json"})))
-        assert r.status_code == 411, (claim, r.text)
-        assert "Content-Length" in r.json()["detail"]
-        assert r.headers["connection"] == "close"
-        # from anyone but the rig it is the flat 404 of every refusal
-        r = c.post("/api/artifacts", content=body, headers=dict(
-            MAX, **claim, **{"Content-Type": "application/json"}))
-        assert r.status_code == 404 and r.json() == FLAT_404
-        r = c.patch("/api/artifacts/whatever", content=b'{"pinned": true}',
-                    headers=local(c, claim))
-        assert r.status_code == 411, claim
+    # Scope the spy with a context, never monkeypatch.undo(): undo() would
+    # also revert the env fixture (FILES_DIR, RUN_DIR, CONF...) and the
+    # sized publish below would land in the real store and audit log.
+    with monkeypatch.context() as m:
+        m.setattr(artifact_server.Request, "body", spy)
+        body = b'{"html": "<p>' + b"x" * 65536 + b'</p>"}'
+        for claim in ({"Content-Length": "20", "Transfer-Encoding": "chunked"},
+                      {"Transfer-Encoding": "chunked", "Content-Length": "0"},
+                      {"Transfer-Encoding": "gzip, chunked",
+                       "Content-Length": str(len(body))},
+                      {"Transfer-Encoding": "chunked"}):
+            r = c.post("/api/artifacts", content=body, headers=local(c, dict(
+                claim, **{"Content-Type": "application/json"})))
+            assert r.status_code == 411, (claim, r.text)
+            assert "Content-Length" in r.json()["detail"]
+            assert r.headers["connection"] == "close"
+            # from anyone but the rig it is the flat 404 of every refusal
+            r = c.post("/api/artifacts", content=body, headers=dict(
+                MAX, **claim, **{"Content-Type": "application/json"}))
+            assert r.status_code == 404 and r.json() == FLAT_404
+            r = c.patch("/api/artifacts/whatever", content=b'{"pinned": true}',
+                        headers=local(c, claim))
+            assert r.status_code == 411, claim
     assert reads == []                  # refused UNREAD, every time
     assert store.count_artifacts() == 0
-    # a sized write is untouched
-    monkeypatch.undo()
+    # a sized write is untouched, and it still lands in the TEMP store: the
+    # spy's scope must not have taken the env fixture with it
+    tmp = os.path.realpath(str(env))
+    assert os.path.realpath(store.store_root()).startswith(tmp + os.sep)
+    assert os.path.realpath(artifact_server._run_dir()).startswith(tmp + os.sep)
     a = publish(c)
     assert c.delete(f"/api/artifacts/{a['id']}",
                     headers=local(c)).status_code == 200
@@ -548,6 +531,7 @@ def test_reindex_waits_for_the_cross_process_lock(env, monkeypatch):
     path = os.path.join(store.store_root(), ".index", "reconcile.lock")
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)      # "another process" is reconciling
+    unlock = None
     try:
         monkeypatch.setattr(store, "_REINDEX_WAIT_S", 0.3)
         with pytest.raises(store.ArtifactError, match="another process"):
@@ -556,10 +540,16 @@ def test_reindex_waits_for_the_cross_process_lock(env, monkeypatch):
         assert store.index_status()["artifacts"] == 2
         # a waiter gets it as soon as it is free
         monkeypatch.setattr(store, "_REINDEX_WAIT_S", 10.0)
-        threading.Timer(0.3, lambda: fcntl.flock(fd, fcntl.LOCK_UN)).start()
+        unlock = threading.Timer(0.3, lambda: fcntl.flock(fd, fcntl.LOCK_UN))
+        unlock.start()
         stats = store.reindex(full=True)
         assert stats["complete"] and stats["artifacts"] == 2
     finally:
+        # the timer must be gone before fd is: once closed, the number can be
+        # reused and a late flock() would unlock some other file's lock
+        if unlock is not None:
+            unlock.cancel()
+            unlock.join()
         os.close(fd)
 
 

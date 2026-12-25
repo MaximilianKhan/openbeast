@@ -46,6 +46,7 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 
 import artifact  # noqa: E402
 import mcp_server  # noqa: E402
+from _artifact_fixtures import clear_artifact_env  # noqa: E402
 
 PAGE = "<title>Hello</title><p>hi</p>"
 
@@ -53,6 +54,7 @@ PAGE = "<title>Hello</title><p>hi</p>"
 @pytest.fixture()
 def rig(tmp_path, monkeypatch):
     """An enabled beast-artifact with its store in a temp dir."""
+    clear_artifact_env(monkeypatch)       # every inherited knob, BIND included
     monkeypatch.setenv("OPENBEAST_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("OPENBEAST_ARTIFACT_BASE_URL", "https://beast:8446")
     monkeypatch.setenv("BEAST_ARTIFACT", "true")
@@ -88,7 +90,7 @@ def test_publish_refuses_pseudo_filesystem_paths(rig):
         assert isinstance(out, str)
         assert out.startswith("Error:"), (path, out)
         assert "pseudo-filesystem" in out, (path, out)
-        assert "http" not in out.lower() or "Published" not in out
+        assert "Published" not in out and "/a/" not in out, (path, out)
 
 
 def test_publish_refuses_a_named_pipe(rig):
@@ -750,9 +752,16 @@ def test_documented_mcp_signature_matches_the_real_one():
                             if hasattr(mcp_server.publish_artifact, "__wrapped__")
                             else mcp_server.publish_artifact)
     real = set(sig.parameters)
-    block = doc.split("publish_artifact(", 1)[1].split(")", 1)[0]
+    # Anchored on the code fence that OPENS with the call, not on the first
+    # "publish_artifact(" anywhere: a prose `publish_artifact()` earlier in
+    # the doc made the block empty and the subset check pass on nothing.
+    fenced = [b.strip() for b in doc.split("```")[1::2]]
+    sigs = [b for b in fenced if b.startswith("publish_artifact(")]
+    assert sigs, "the documented publish_artifact signature block is gone"
+    block = sigs[0][len("publish_artifact("):].split(")", 1)[0]
     documented = {seg.split("=")[0].strip()
                   for seg in block.replace("\n", " ").split(",") if seg.strip()}
+    assert {"path", "title"} <= documented, documented
     assert documented <= real, documented - real
     # `files=` is the specific one that was wrong: supporting files are CLI-only
     assert "files" not in real
@@ -790,17 +799,27 @@ def test_the_documented_csp_probe_presents_the_locality_token():
     doc = _doc()
     probe = [b for b in doc.split("```") if "content-security-policy" in b.lower()]
     assert probe, "the CSP verification command is gone"
+    checked = 0
     for block in probe:
-        cmd = [ln for ln in block.splitlines()
-               if "content-security-policy" in ln.lower() and "curl" in ln
-               or (ln.strip().startswith("curl") and "raw/" in ln)]
+        # whole commands, backslash continuations joined: the probe's curl
+        # and its raw/ URL sit on two lines, and the old per-line match
+        # found neither, so every block was skipped and the test passed
+        cmds = block.replace("\\\n", " ").splitlines()
+        cmd = [ln for ln in cmds if ln.strip().startswith("curl")
+               and "raw/" in ln]
         if not cmd:
             continue
+        checked += 1
+        # the probe itself reads the token from a -K file and greps the CSP
+        assert any("-K " in c and "content-security-policy" in c.lower()
+                   for c in cmd), cmd
         joined = block
         assert "artifact-local.token" in joined, joined
         # and it must NOT put the token in argv — /proc is world-readable
         assert '-H "X-OpenBeast-Local' not in joined
         assert "-K " in joined
+    # a reworded probe must not pass by skipping every block
+    assert checked >= 1, "no CSP block carries a curl probe any more"
 
 
 # --- review 2026-11-29: search from the model, and titles as hostile text -----

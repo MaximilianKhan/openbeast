@@ -8,24 +8,31 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents"))
+_TESTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(_TESTS), "agents"))
+sys.path.insert(0, _TESTS)
+
+from _artifact_fixtures import ARTIFACT_ENV_CLEARED, BASE_URL  # noqa: E402
 
 
 class TestPublisherIdentity(unittest.TestCase):
     def setUp(self):
         import tempfile
         self.tmp = tempfile.mkdtemp(prefix="artifact_owner_")
+        # Plain os.environ, saved and restored: this is a unittest class and
+        # runs standalone too (`python3 tests/test_artifact_owner.py`).
         self._env = {k: os.environ.get(k) for k in
-                     ("OPENBEAST_FILES_DIR", "OPENBEAST_ARTIFACT_OPERATORS",
-                      "OPENBEAST_CHAT_OPERATORS", "OPENBEAST_CONF",
-                      "OPENBEAST_ARTIFACT_ADMINS")}
+                     ("OPENBEAST_FILES_DIR", "OPENBEAST_CONF",
+                      "OPENBEAST_ARTIFACT_BASE_URL") + ARTIFACT_ENV_CLEARED}
+        for k in ARTIFACT_ENV_CLEARED:
+            os.environ.pop(k, None)
         os.environ["OPENBEAST_FILES_DIR"] = self.tmp
-        # Hermetic: never read the checkout's own openbeast.conf.
+        # Hermetic: never read the checkout's own openbeast.conf, and never
+        # ask the host's real `tailscale serve status` for the base URL (the
+        # PATH stubs in conftest.py exist only under pytest).
         os.environ["OPENBEAST_CONF"] = os.path.join(self.tmp, "no.conf")
-        os.environ.pop("OPENBEAST_ARTIFACT_ADMINS", None)
+        os.environ["OPENBEAST_ARTIFACT_BASE_URL"] = BASE_URL
         os.environ["OPENBEAST_ARTIFACT_OPERATORS"] = "max@example.com,other@example.com"
-        os.environ.pop("OPENBEAST_CHAT_OPERATORS", None)
         import artifact
         self.A = artifact
 

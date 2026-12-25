@@ -278,6 +278,10 @@ class World:
         self.tmp, self.shots = tmp, shots
         self.results: dict = {}
         self.procs: list[subprocess.Popen] = []
+        # Everything close() touches exists from the first line, so a failure
+        # anywhere in construction can tear down what was already started.
+        self.chrome = None
+        self.ntfy = self.model = self.chat_proxy = self.art_proxy = None
         self.root = os.path.join(tmp, "rig")
         self.run = os.path.join(self.root, ".run")
         self.work = os.path.join(self.root, "work")
@@ -303,7 +307,16 @@ class World:
             json.dump({"presets": [
                 {"name": "e2e-fail", "title": "E2E failing job",
                  "cmd": f"echo {JOB_OUT}; sleep 1; exit 3", "workdir": self.work}]}, f)
+        # The fixture binds `world` only once this returns, so a failure in
+        # _start() (a health assert, the token never appearing, Chromium)
+        # would orphan the nice'd servers and stub threads: close them here.
+        try:
+            self._start()
+        except BaseException:
+            self.close()
+            raise
 
+    def _start(self):
         self.ntfy = stub_ntfy()
         self.model = stub_model(self.root, self.work)
         self.chat_port = _free_port()
@@ -353,6 +366,8 @@ class World:
         end = time.monotonic() + 30
         while time.monotonic() < end and not os.path.exists(tok):
             time.sleep(0.1)
+        assert os.path.exists(tok), \
+            "chat_server wrote no local token in 30 s\n" + self._log("chat.log")
         self.chat_token = open(tok).read().strip()
         assert _wait_http(f"http://127.0.0.1:{self.chat_port}/api/chat/health"), \
             self._log("chat.log")
@@ -413,12 +428,17 @@ class World:
             json.dump(self.results, f, indent=1)
 
     def close(self):
-        try:
-            self.chrome.close()
-        except Exception:
-            pass
+        if self.chrome is not None:
+            try:
+                self.chrome.close()
+            except Exception:
+                pass
         # Every session this run spawned: its own process group.
-        for name in os.listdir(self.sdir):
+        try:
+            names = os.listdir(self.sdir)
+        except OSError:
+            names = []
+        for name in names:
             if not name.endswith(".json"):
                 continue
             try:
@@ -436,7 +456,8 @@ class World:
                 p.kill()
             p.wait(timeout=10)
         for t in (self.ntfy, self.model, self.chat_proxy, self.art_proxy):
-            t.close()
+            if t is not None:
+                t.close()
 
 
 @pytest.fixture(scope="module")
