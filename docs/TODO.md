@@ -2677,7 +2677,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
       `recipe_value` kept the comment as part of the value (fixed in the same PR; the registry line now has its comment
       above it).
     - Then through the gate without the header: 18/24 again (ref, pattern, noca pass; order is the TensorFold `minLength`
-      bug, the Mia issue draft in the report). A `tool_choice: auto` smoke through the gate returned a parsed
+      bug, filed as Mia issue #332 on 2026-12-24; once it is fixed, the check should reach 24/24). A `tool_choice: auto` smoke through the gate returned a parsed
       `get_weather({"city":"Paris"})`, `finish_reason: tool_calls`. MemAvailable 7.0 / 5.8 GiB.
     - The 1017 rollback (`beast-spark ds`) still declares on: `DS_GATE_SCHEMA_COMPAT` unset (no `beast-spark.env`), default 1.
     - Repo: the DERISKED `recipe.env` says `GATE_SCHEMA_COMPAT=0`. The engine entry `tf-dsv41-mia1214` keeps `true`, as
