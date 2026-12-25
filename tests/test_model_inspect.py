@@ -222,6 +222,24 @@ def test_fit_flags_tp_sizes_vllm_cannot_shard():
     assert model_inspect.fit(10**9, {"bytes": None}, None, 0.80)["tp3"]["vllm_heads_divisible"] is None
 
 
+def test_kv_counts_sparse_attention_layers_never_zero():
+    # GLM-5.3-Flash's text_config (the Hub pack @76c0b517): 34 linear_attention + 11 deepseek_sparse_attention,
+    # MLA latent 512, no rope dims. Those names once counted 0 layers and gave KV_BYTES_PER_TOKEN 0.
+    glm = {"num_hidden_layers": 45, "num_attention_heads": 64, "kv_lora_rank": 512, "qk_rope_head_dim": 0,
+           "layer_types": ["linear_attention"] * 34 + ["deepseek_sparse_attention"] * 11}
+    kv = model_inspect.kv_per_token(glm)
+    assert kv["attention_layers"] == 11 and kv["bytes"] == 512 * 11 * 2
+    assert "deepseek_sparse_attention" in kv["how"] and "does not know" in kv["how"]
+    # a name nobody knows still counts (KV is never silently dropped); a known one carries no note
+    odd = model_inspect.kv_per_token({"num_hidden_layers": 2, "num_attention_heads": 4, "num_key_value_heads": 4,
+                                      "head_dim": 8, "layer_types": ["brand_new_attn", "full_attention"]})
+    assert odd["attention_layers"] == 2 and odd["bytes"] == 2 * 2 * 4 * 8 * 2 and "brand_new_attn" in odd["how"]
+    # all linear / SSM: no per-token KV, reported as unknown with a reason, never as 0 bytes
+    ssm = model_inspect.kv_per_token({"num_hidden_layers": 2, "kv_lora_rank": 512,
+                                      "layer_types": ["linear_attention", "mamba"]})
+    assert ssm["bytes"] is None and "per-sequence state" in ssm["why"]
+
+
 def _sized(tmp_path, cfg, weight_bytes, name="ck"):
     """An inspected fixture whose fit is recomputed as if the weights were weight_bytes."""
     r = run_inspect(make_ckpt(tmp_path / name, cfg, QWEN_TEMPLATE))

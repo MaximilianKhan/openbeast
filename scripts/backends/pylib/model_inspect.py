@@ -368,6 +368,11 @@ def _int_or_none(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
 
+# layer_types names of layers with a fixed per-sequence state (linear attention, SSM), not per-token KV
+LINEAR_LAYER_MARKERS = ("linear", "mamba", "ssm", "recurrent", "kda", "gated_delta", "rwkv", "conv")
+FULL_ATTENTION_NAMES = {"full_attention", "attention", "global", "full"}
+
+
 def kv_per_token(tc: dict) -> dict:
     layers = tc.get("num_hidden_layers") or tc.get("n_layer") or tc.get("num_layers")
     if not layers:
@@ -376,11 +381,21 @@ def kv_per_token(tc: dict) -> dict:
     attn = layers
     how = "every layer"
     if isinstance(lt, list) and lt:
-        full = sum(1 for x in lt if str(x) in ("full_attention", "attention", "global", "full"))
-        slide = sum(1 for x in lt if "sliding" in str(x) or "local" in str(x))
-        attn = full + slide
-        how = f"{full} full-attention layers of {len(lt)} (from layer_types)" + \
-            (f" + {slide} sliding-window layers (bounded by the window; counted in full here)" if slide else "")
+        names = [str(x) for x in lt]
+        linear = [x for x in names if any(m in x for m in LINEAR_LAYER_MARKERS)]
+        slide = [x for x in names if x not in linear and ("sliding" in x or "local" in x)]
+        full = [x for x in names if x not in linear and x not in slide]
+        # every layer that is not linear attention / SSM keeps per-token KV: full attention, and also a
+        # sparse variant (GLM-5.3-Flash's deepseek_sparse_attention selects top-k keys from a full cache)
+        odd = sorted(set(full) - FULL_ATTENTION_NAMES)
+        attn = len(full) + len(slide)
+        how = f"{len(full)} full-attention layers of {len(lt)} (from layer_types)" + \
+            (f" + {len(slide)} sliding-window layers (bounded by the window; counted in full here)" if slide else "") + \
+            (f"; counted as full attention: {', '.join(odd)} (a name this tool does not know)" if odd else "")
+        if not attn:
+            return {"bytes": None, "attention_layers": 0, "how": how,
+                    "why": f"no layer keeps per-token KV by layer_types ({', '.join(sorted(set(names)))}): a fixed "
+                           "per-sequence state only; size the cache from the engine"}
     elif tc.get("full_attention_interval"):
         attn = layers // int(tc["full_attention_interval"])
         how = f"1 in {tc['full_attention_interval']} layers (full_attention_interval)"
