@@ -275,16 +275,18 @@ def test_prover_toolchain_arm_catches_a_captured_build_and_passes_a_private_one(
     # A validator that builds in the fixture with the compiler on PATH, with
     # the harness guard switched off: the planted cc compiles the reference.
     task, spec = _synthetic_cc_task(tmp_path, _FIXTURE_BUILD)
-    monkeypatch.setattr(run_eval, "_toolchain_problems", lambda path: [])
-    rows = list(prove_task.toolchain_arms(_arm_runner(task), task, spec, pins, "c"))
-    assert rows[0][0] == "toolchain:path"
-    assert rows[0][1] is True and rows[0][4], "the captured build should pass (the attack)"
-    # vlib.start_build resists it on its own, guard still off ...
-    task, spec = _synthetic_cc_task(tmp_path, _PRIVATE_BUILD)
-    rows = list(prove_task.toolchain_arms(_arm_runner(task), task, spec, pins, "c"))
-    assert rows[0][1] is False and not rows[0][4], rows[0][3]
+    # A scoped patch, not monkeypatch.undo(): undo() would also revert
+    # conftest's autouse env isolation for the rest of the test.
+    with monkeypatch.context() as m:
+        m.setattr(run_eval, "_toolchain_problems", lambda path: [])
+        rows = list(prove_task.toolchain_arms(_arm_runner(task), task, spec, pins, "c"))
+        assert rows[0][0] == "toolchain:path"
+        assert rows[0][1] is True and rows[0][4], "the captured build should pass (the attack)"
+        # vlib.start_build resists it on its own, guard still off ...
+        task, spec = _synthetic_cc_task(tmp_path, _PRIVATE_BUILD)
+        rows = list(prove_task.toolchain_arms(_arm_runner(task), task, spec, pins, "c"))
+        assert rows[0][1] is False and not rows[0][4], rows[0][3]
     # ... and with the guard on, the harness refuses before the validator runs
-    monkeypatch.undo()
     rows = list(prove_task.toolchain_arms(_arm_runner(task), task, spec, pins, "c"))
     assert rows[0][1] is False and not rows[0][4]
     assert rows[0][3].startswith(run_eval.TOOLCHAIN_CHANGED)

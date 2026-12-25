@@ -319,7 +319,7 @@ def test_a_failed_text_extraction_indexes_the_row_with_an_empty_body(
 # --- 2. the size gate reads what ARRIVES, not what a header says -------------
 
 def test_a_chunked_write_is_refused_whatever_length_it_also_claims(
-        make_client, monkeypatch):
+        env, make_client, monkeypatch):
     """2. The 411 gate required Content-Length to be ABSENT, and the HTTP
     parser obeys Transfer-Encoding when both are present: `Content-Length:
     20` + `Transfer-Encoding: chunked` + 120 MB of chunks went straight
@@ -331,29 +331,36 @@ def test_a_chunked_write_is_refused_whatever_length_it_also_claims(
     async def spy(self):
         reads.append(self.url.path)
         return await real(self)
-    monkeypatch.setattr(artifact_server.Request, "body", spy)
-    body = b'{"html": "<p>' + b"x" * 65536 + b'</p>"}'
-    for claim in ({"Content-Length": "20", "Transfer-Encoding": "chunked"},
-                  {"Transfer-Encoding": "chunked", "Content-Length": "0"},
-                  {"Transfer-Encoding": "gzip, chunked",
-                   "Content-Length": str(len(body))},
-                  {"Transfer-Encoding": "chunked"}):
-        r = c.post("/api/artifacts", content=body, headers=local(c, dict(
-            claim, **{"Content-Type": "application/json"})))
-        assert r.status_code == 411, (claim, r.text)
-        assert "Content-Length" in r.json()["detail"]
-        assert r.headers["connection"] == "close"
-        # from anyone but the rig it is the flat 404 of every refusal
-        r = c.post("/api/artifacts", content=body, headers=dict(
-            MAX, **claim, **{"Content-Type": "application/json"}))
-        assert r.status_code == 404 and r.json() == FLAT_404
-        r = c.patch("/api/artifacts/whatever", content=b'{"pinned": true}',
-                    headers=local(c, claim))
-        assert r.status_code == 411, claim
+    # Scope the spy with a context, never monkeypatch.undo(): undo() would
+    # also revert the env fixture (FILES_DIR, RUN_DIR, CONF...) and the
+    # sized publish below would land in the real store and audit log.
+    with monkeypatch.context() as m:
+        m.setattr(artifact_server.Request, "body", spy)
+        body = b'{"html": "<p>' + b"x" * 65536 + b'</p>"}'
+        for claim in ({"Content-Length": "20", "Transfer-Encoding": "chunked"},
+                      {"Transfer-Encoding": "chunked", "Content-Length": "0"},
+                      {"Transfer-Encoding": "gzip, chunked",
+                       "Content-Length": str(len(body))},
+                      {"Transfer-Encoding": "chunked"}):
+            r = c.post("/api/artifacts", content=body, headers=local(c, dict(
+                claim, **{"Content-Type": "application/json"})))
+            assert r.status_code == 411, (claim, r.text)
+            assert "Content-Length" in r.json()["detail"]
+            assert r.headers["connection"] == "close"
+            # from anyone but the rig it is the flat 404 of every refusal
+            r = c.post("/api/artifacts", content=body, headers=dict(
+                MAX, **claim, **{"Content-Type": "application/json"}))
+            assert r.status_code == 404 and r.json() == FLAT_404
+            r = c.patch("/api/artifacts/whatever", content=b'{"pinned": true}',
+                        headers=local(c, claim))
+            assert r.status_code == 411, claim
     assert reads == []                  # refused UNREAD, every time
     assert store.count_artifacts() == 0
-    # a sized write is untouched
-    monkeypatch.undo()
+    # a sized write is untouched, and it still lands in the TEMP store: the
+    # spy's scope must not have taken the env fixture with it
+    tmp = os.path.realpath(str(env))
+    assert os.path.realpath(store.store_root()).startswith(tmp + os.sep)
+    assert os.path.realpath(artifact_server._run_dir()).startswith(tmp + os.sep)
     a = publish(c)
     assert c.delete(f"/api/artifacts/{a['id']}",
                     headers=local(c)).status_code == 200
