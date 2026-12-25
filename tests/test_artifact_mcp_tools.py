@@ -801,12 +801,18 @@ def test_the_documented_csp_probe_presents_the_locality_token():
     assert probe, "the CSP verification command is gone"
     checked = 0
     for block in probe:
-        cmd = [ln for ln in block.splitlines()
-               if "content-security-policy" in ln.lower() and "curl" in ln
-               or (ln.strip().startswith("curl") and "raw/" in ln)]
+        # whole commands, backslash continuations joined: the probe's curl
+        # and its raw/ URL sit on two lines, and the old per-line match
+        # found neither, so every block was skipped and the test passed
+        cmds = block.replace("\\\n", " ").splitlines()
+        cmd = [ln for ln in cmds if ln.strip().startswith("curl")
+               and "raw/" in ln]
         if not cmd:
             continue
         checked += 1
+        # the probe itself reads the token from a -K file and greps the CSP
+        assert any("-K " in c and "content-security-policy" in c.lower()
+                   for c in cmd), cmd
         joined = block
         assert "artifact-local.token" in joined, joined
         # and it must NOT put the token in argv — /proc is world-readable
