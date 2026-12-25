@@ -64,3 +64,19 @@ def test_campaign_run_is_refused_while_the_tool_server_is_open(monkeypatch):
     import campaign
     monkeypatch.setattr(SP, "open_tool_server", lambda: "the tool server is open")
     assert campaign.main(["run", "--model-name", "M", "--base-url", "http://127.0.0.1:9/v1"]) == 2
+
+
+@pytest.mark.parametrize("extra", [[], ["--plan-only"]])
+def test_profile_is_refused_while_the_tool_server_is_open(monkeypatch, extra):
+    # --plan-only runs L0 (every unit, a live agent shell), so it is checked too
+    import importlib.util
+    import run_eval
+    spec = importlib.util.spec_from_file_location("ob_eval_profile", ROOT / "evals" / "profile.py")
+    P = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(P)           # never the stdlib `profile`
+    monkeypatch.setattr(run_eval, "_install_signal_reaper", lambda: None)
+    monkeypatch.setattr(run_eval, "detect_model", lambda url: "unknown")
+    monkeypatch.setattr(SP, "open_tool_server", lambda: "the tool server is open")
+    monkeypatch.setenv("OPENBEAST_EVAL_ENV_ERA", "1")   # main sets it; restored at teardown
+    assert P.main(["--model-name", "M", "--base-url", "http://127.0.0.1:9/v1",
+                   "--skip-preflight", *extra]) == 2
