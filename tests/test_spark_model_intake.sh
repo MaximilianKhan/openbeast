@@ -302,6 +302,9 @@ assert "rollback" in old["title"] and all("THE DEFAULT" not in t for t in old["k
 assert "rollback" in old["known_packs"]["04c13f12b83d57487912d87d0f1677b076810954"]
 nat = r["engines"][0]
 assert nat["name"] == "native-1.2.10" and {"deepseek_v41", "hy_v4_flash"} <= set(nat["refuses"])
+lr = nat["launcher_rules"]                      # tensorfold/spark-node.sh's native rules, tagged with the release read
+assert re.fullmatch(r"\d+\.\d+\.\d+", lr["read_from"]) and lr["tp_flags"] == [1, 2, 4, 8]
+assert lr["families"]["glm5_next"]["place"] == "TF_GLM" and lr["families"]["nemotron_h"]["unwired"] is True
 assert {"dots_ocr", "qwen3", "glm5_next"} <= set(nat["families"]) and "hy_v4_flash" not in nat["families"]
 hy4 = next(f for f in r["families"] if f["name"] == "hy4-vllm")
 assert hy4["tp"] == 2 and hy4["formats"] == ["modelopt-nvfp4"] and "exl3" in hy4["formats_not_servable"]
@@ -310,7 +313,7 @@ assert hy4["index_keys"] == 254168
 v = next(e for e in r["engines"] if e["name"] == "vllm-hy4")
 assert v["families"] == {"hy_v4_flash": ["modelopt-nvfp4"]} and v["ranks"]["hy_v4_flash"] == [2]
 PY
-then pass "shipped registry: four families complete (1214 first, 1017 the rollback; hy4-vllm: NVFP4 at TP2, EXL3 not servable), native 1.2.10 with its refusals, vllm-hy4"
+then pass "shipped registry: four families complete (1214 first, 1017 the rollback; hy4-vllm: NVFP4 at TP2, EXL3 not servable), native 1.2.10 with its refusals and launcher rules, vllm-hy4"
 else fail "shipped registry"; fi
 
 # --- the local revision equals spark-deepseek-pack.sh's (GNU stat)

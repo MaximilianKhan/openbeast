@@ -11,6 +11,12 @@
 #              MiniMax-M3.1-Flash with TF_MINIMAX_* (TP 2 only); other
 #              families with --tp 2/4/8 / --rank / --master (Flash Next: 2
 #              at most; Nemotron's TF_NEMOTRON_* is not wired: TP 1 only).
+#              These rules are DATA: data/spark-families.json, native engine,
+#              "launcher_rules", tagged with the release they were read from
+#              (1.2.7). They refuse only while spark.env TENSORFOLD_VERSION is
+#              that release; on another (1.3.4 is the installer's default)
+#              they warn, as the container branch does for TENSORFOLD_REF.
+#              Re-read them with `tensorfold capabilities --json` there.
 #   container  the frozen Python 0.x engine, pip-installed at a commit SHA
 #              into NVIDIA's PyTorch container. No auth. Kept for profiles
 #              that need it; everything below about TENSORFOLD_REF, the image
@@ -59,17 +65,22 @@
 # NCCL_IB_SUBNET_AWARE_ROUTING=1, and a cabled 3-Spark ring cannot rendezvous
 # here at all (one SPARK_HEAD_IP; spark-cluster.sh check flags it).
 #
-# SECURITY. TensorFold has NO API key and its rendezvous port (29551) is
-# unauthenticated. rank 0's HTTP binds SPARK_SERVE_HOST: wildcards (any
-# spelling) are refused, and a keyless server binds loopback only, behind
-# beast-gate, unless SPARK_ALLOW_KEYLESS_BIND=true; the rendezvous must be firewalled to the peer's
-# link address — the listener's bind address is not configurable (verify on
-# hardware with `ss -ltnp | grep 29551`). Put beast-gate or a firewall in
-# front of the HTTP port. Alpha software: TENSORFOLD_REF must be a full
-# 40-hex commit SHA (a tag or branch can be moved under us, and pip installs
-# whatever it names at start time; its dependencies need TENSORFOLD_IMAGE_PREBUILT
-# or a hash-locked TENSORFOLD_PIP_LOCK), and --no-update-check stops the server
-# phoning GitHub for newer releases.
+# SECURITY. The CONTAINER engine has no API key; native rank 0 serves with
+# --api-key-file TENSORFOLD_API_KEY_FILE unless SPARK_NO_API_KEY=true. Both
+# engines' rendezvous is unauthenticated: TENSORFOLD_MASTER_PORT, 29551 for
+# the container (its TCPStore), 29583 for native (NCCL_COMM_ID / --master-port),
+# and each rank's line to rank 0 on port + 1. rank 0's HTTP binds
+# SPARK_SERVE_HOST: wildcards (any spelling) are refused, and a keyless server
+# binds loopback only, behind beast-gate, unless SPARK_ALLOW_KEYLESS_BIND=true;
+# the rendezvous must be firewalled to the peers' link addresses — the
+# listener's bind address is not configurable (verify on hardware with
+# `ss -ltnp | grep -E '2955[12]|2958[34]'`). Put beast-gate or a firewall in
+# front of the HTTP port. The container engine is Alpha software:
+# TENSORFOLD_REF must be a full 40-hex commit SHA (a tag or branch can be
+# moved under us, and pip installs whatever it names at start time; its
+# dependencies need TENSORFOLD_IMAGE_PREBUILT or a hash-locked
+# TENSORFOLD_PIP_LOCK). Both engines run with --no-update-check, which stops
+# the server phoning GitHub for newer releases.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib.sh
@@ -85,7 +96,7 @@ while [[ $# -gt 0 ]]; do
     --print)   PRINT=1; shift ;;
     --stop)    STOP=1; shift ;;
     --ckpt)    echo "Error: --ckpt is gone — the checkpoint comes from a profile: --profile NAME (scripts/backends/models/)" >&2; exit 2 ;;
-    -h|--help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)         echo "Unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -156,7 +167,7 @@ if (( TP > 1 )); then
 fi
 if [[ "$ENGINE" == native ]]; then
   TENSORFOLD_BIN="${TENSORFOLD_BIN:-$HOME/.local/bin/tensorfold}"
-  sp_need TENSORFOLD_VERSION "the release install-native.sh installed (e.g. 1.2.10) — the launcher refuses any other binary"
+  sp_need TENSORFOLD_VERSION "the release install-native.sh installed (its default: 1.3.4; \`tensorfold --version\` on rank 0) — the launcher refuses any other binary"
   if [[ ! -x "$TENSORFOLD_BIN" ]]; then
     sp_err "no TensorFold binary at $TENSORFOLD_BIN — scripts/backends/tensorfold/install-native.sh"
   elif [[ -n "${TENSORFOLD_VERSION:-}" ]]; then
@@ -255,26 +266,40 @@ if [[ -n "$SP_MODEL_DIR" ]]; then
 fi
 if [[ -n "$SP_MODEL_DIR" ]] && (( TP > 1 )); then
   if [[ "$ENGINE" == native ]]; then
-    # tensorfold-native 1.2.7 (its own messages and `capabilities --json`):
-    # --tp takes 1, 2, 4 or 8; GLM-5.3-Flash is placed by TF_GLM_RANK/WORLD
-    # (at most 16 ranks), MiniMax-M3.1-Flash by TF_MINIMAX_RANK/WORLD at
-    # exactly 2, Nemotron by TF_NEMOTRON_RANK/WORLD; Flash Next runs on one
-    # GPU or --tp 2. Re-check these against a newer TENSORFOLD_VERSION.
-    case "$MODEL_TYPE" in
-      glm5_next) PLACE=TF_GLM ;;
-      minimax_m3_vl)
-        PLACE=TF_MINIMAX
-        [[ "$TP" == 2 ]] || sp_err "profile '$PF_PROFILE_NAME' is TENSOR_PARALLEL_SIZE=$TP, but native TensorFold serves MiniMax-M3.1-Flash at TP 2 only (TF_MINIMAX_WORLD=2)" ;;
-      nemotron_h)
-        sp_err "native TensorFold places Nemotron's ranks with TF_NEMOTRON_RANK / TF_NEMOTRON_WORLD, which this launcher does not set yet — serve it at TENSOR_PARALLEL_SIZE=1" ;;
-      qwen4_exp)
-        [[ "$TP" == 2 ]] || sp_err "profile '$PF_PROFILE_NAME' is TENSOR_PARALLEL_SIZE=$TP, but native TensorFold runs Flash Next (qwen4_exp) on 1 or 2 ranks only" ;;
-      *)
-        case "$TP" in
-          2|4|8) ;;
-          *) sp_err "profile '$PF_PROFILE_NAME' is TENSOR_PARALLEL_SIZE=$TP: native TensorFold's --tp takes 1, 2, 4 or 8 (tensorfold capabilities --json); only a family it places by environment (GLM-5.3-Flash) runs at $TP" ;;
-        esac ;;
-    esac
+    # The native rules are data (data/spark-families.json, native engine,
+    # launcher_rules), read from one release: --tp takes 1, 2, 4 or 8; GLM is
+    # placed by TF_GLM_RANK/WORLD (at most 16 ranks), MiniMax by
+    # TF_MINIMAX_RANK/WORLD at exactly 2, Nemotron by TF_NEMOTRON_RANK/WORLD
+    # (not wired here: a launcher fact, refused on any release); Flash Next
+    # runs on one GPU or --tp 2. On another release a rejected size warns.
+    _nr="$(python3 - "$HERE/../data/spark-families.json" "$MODEL_TYPE" "$TP" <<'PY' 2>/dev/null || true
+import json, sys
+d = json.load(open(sys.argv[1]))
+e = next(x for x in d["engines"] if str(x.get("name", "")).startswith("native-") and x.get("launcher_rules"))
+lr, mt, tp = e["launcher_rules"], sys.argv[2], int(sys.argv[3])
+f = (lr.get("families") or {}).get(mt) or {}
+ok = tp in f["tp"] if "tp" in f else (bool(f.get("place")) or tp in lr["tp_flags"])
+why = f.get("why") or lr["tp_flags_why"]
+print("\x1f".join([lr["read_from"], f.get("place") or "flags", "1" if f.get("unwired") else "0", "1" if ok else "0",
+                   " ".join(why.split())]))
+PY
+)"
+    IFS=$'\x1f' read -r _nv _place _unwired _ok _why <<< "$_nr"
+    if [[ -z "${_nv:-}" ]]; then
+      sp_err "cannot read the native rank rules (data/spark-families.json, native engine launcher_rules)"
+    else
+      PLACE="$_place"
+      if [[ "$_unwired" == 1 ]]; then
+        sp_err "$_why"
+      elif [[ "$_ok" != 1 ]]; then
+        _why="profile '$PF_PROFILE_NAME' is TENSOR_PARALLEL_SIZE=$TP, but $_why (rules read from native TensorFold $_nv)"
+        if [[ "${TENSORFOLD_VERSION:-}" == "$_nv" ]]; then
+          sp_err "$_why"
+        else
+          echo "Warning: TENSORFOLD_VERSION is ${TENSORFOLD_VERSION:-unset}, not $_nv, the release data/spark-families.json's native rules were read from — $_why there; check yours (tensorfold capabilities --json)." >&2
+        fi
+      fi
+    fi
   else
     # The container engine is the pip-installed 0.x at TENSORFOLD_REF;
     # data/tensorfold.json lists each family's ranks as read from one commit.

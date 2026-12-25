@@ -1301,6 +1301,17 @@ else
 fi
 _sp "$_TN" -- --profile "$_P/n2nem.env" --rank 1 --master 192.168.100.10 --env "$_K/spark-native.env" --print
 [[ $SPRC -eq 1 ]] && _has "$_O" "TF_NEMOTRON_RANK" && pass "native refuses Nemotron at TP > 1 (its env placement is not wired)" || fail "native nemotron (rc=$SPRC): $_O"
+# The native rules are data read from one release (spark-families.json launcher_rules.read_from, 1.2.7):
+# on another release a size they reject only warns, as the container branch does; the unwired
+# Nemotron placement is the launcher's own limit and refuses on every release.
+_sp "$_TN" TENSORFOLD_VERSION=1.3.4 TF_STUB_VERSION=1.3.4 -- --profile "$_P/n3new.env" --rank 1 --master 192.168.100.10 --env "$_K/spark-native.env" --print
+[[ $SPRC -eq 0 ]] && _has "$_O" "Warning: TENSORFOLD_VERSION is 1.3.4, not 1.2.7" && _has "$_O" "--tp 3" \
+  && pass "native at another release (1.3.4): a size the 1.2.7 rules reject warns, and the command is printed" || fail "native 1.3.4 tp 3 (rc=$SPRC): $_O"
+_sp "$_TN" TENSORFOLD_VERSION=1.3.4 TF_STUB_VERSION=1.3.4 -- --profile "$_P/n2nem.env" --rank 1 --master 192.168.100.10 --env "$_K/spark-native.env" --print
+[[ $SPRC -eq 1 ]] && _has "$_O" "TF_NEMOTRON_RANK" && pass "native at 1.3.4 still refuses Nemotron at TP > 1 (not wired: a launcher fact)" || fail "native 1.3.4 nemotron (rc=$SPRC): $_O"
+_sp "$_TN" -- --help
+[[ $SPRC -eq 0 ]] && _has "$_O" "SECURITY. The CONTAINER engine has no API key" && _has "$_O" "29583 for native" \
+  && _has "$_O" "phoning GitHub" && pass "tensorfold spark-node --help prints the whole header, SECURITY included" || fail "tf --help (rc=$SPRC): $_O"
 _sp "$_TN" -- --profile "$_P/c3q.env" --rank 1 --master 192.168.100.10 --env "$_K/spark.env" --print
 [[ $SPRC -eq 1 ]] && _has "$_O" "runs family qwen3_5 on 1 or 2 rank(s)" \
   && pass "container refuses TP 3 for a family its pinned engine runs on 1 or 2 ranks" || fail "container qwen3_5 tp3 (rc=$SPRC): $_O"

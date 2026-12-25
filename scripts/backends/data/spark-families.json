@@ -331,7 +331,45 @@
      "scope": "glm53_routed_experts_only"
     }
    },
-   "_ranks_note": "ranks: the cluster sizes this engine runs a family on (family or family/format), from data/tensorfold.json and docs/SPARK_HYDRA.md D2 (model_inspect.py reads them; its NATIVE_TF_RANKS is only the fallback, and a test keeps the two equal); a family not listed gets [1, 2] marked UNVERIFIED. exl3_variants: the quantization_config fields the engine requires, from data/tensorfold.json (the 0.x list; CLAIMED for native)."
+   "_ranks_note": "ranks: the cluster sizes this engine runs a family on (family or family/format), from data/tensorfold.json and docs/SPARK_HYDRA.md D2 (model_inspect.py reads them; its NATIVE_TF_RANKS is only the fallback, and a test keeps the two equal); a family not listed gets [1, 2] marked UNVERIFIED. exl3_variants: the quantization_config fields the engine requires, from data/tensorfold.json (the 0.x list; CLAIMED for native).",
+   "launcher_rules": {
+    "read_from": "1.2.7",
+    "source": "tensorfold-native 1.2.7's own refusals and capabilities --json on spark-1 (2026-11-16/17). NOT re-read on 1.2.10, 1.3.3 or 1.3.4: VERIFY with `tensorfold capabilities --json` and a refused --tp on a Spark at the pinned release, then set read_from to it. tensorfold/spark-node.sh refuses a layout these rules reject only while spark.env TENSORFOLD_VERSION equals read_from; on another release it warns",
+    "tp_flags": [
+     1,
+     2,
+     4,
+     8
+    ],
+    "tp_flags_why": "native TensorFold's --tp takes 1, 2, 4 or 8 (tensorfold capabilities --json); only a family it places by environment (GLM-5.3-Flash) runs at another size",
+    "families": {
+     "glm5_next": {
+      "place": "TF_GLM",
+      "why": "GLM-5.3-Flash is placed by TF_GLM_RANK / TF_GLM_WORLD / NCCL_COMM_ID, up to 16 ranks"
+     },
+     "minimax_m3_vl": {
+      "place": "TF_MINIMAX",
+      "tp": [
+       2
+      ],
+      "why": "native TensorFold serves MiniMax-M3.1-Flash at TP 2 only (TF_MINIMAX_WORLD=2)"
+     },
+     "qwen4_exp": {
+      "tp": [
+       1,
+       2
+      ],
+      "why": "native TensorFold runs Flash Next (qwen4_exp) on 1 or 2 ranks only"
+     },
+     "nemotron_h": {
+      "tp": [
+       1
+      ],
+      "unwired": true,
+      "why": "native TensorFold places Nemotron's ranks with TF_NEMOTRON_RANK / TF_NEMOTRON_WORLD, which this launcher does not set yet: serve it at TENSOR_PARALLEL_SIZE=1"
+     }
+    }
+   }
   },
   {
    "name": "vllm-hy4",
