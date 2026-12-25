@@ -288,7 +288,6 @@ sourced by `scripts/lib/engine.sh`. It defines `eng_<name>_*` functions (a
 | `owns_port <pid> <port>` | no | For servers that are not a descendant of the launcher (containers). Return 2 for "use the pid-tree check" |
 | `ready <url>` | no | Readiness. The default for a new engine is HTTP 200 on `/health` |
 | `spark_env <version> <ref>` | no | `KEY=VALUE` lines to keep `spark.env` in step |
-| `hydra_kind` | no | What beast-hydra calls it (`llama` / `vllm` / `tensorfold` / `openai`). Declared by every adapter; nothing reads it today |
 | `default_profile` | no | Print the profile this adapter ships by default (basalt). `engine.sh use default` writes it, and `use <engine>` falls back to it when neither `--profile` nor the conf names one |
 | `gate_binding <profile>` | no | `KEY=VALUE` lines a gate verdict is bound to (maya: the installed commit, the profile, its GGUF); return 1 for an invalid profile. Without it a verdict binds the host only |
 | `profile_locate <profile>` | no | An adapter with its own profile format (maya: GGUF weights from `weights.registry`) sets `SP_LOCATE_RC` (0 = every weight on this box). `engine.sh use` calls it in place of `model-fetch.sh --locate` |

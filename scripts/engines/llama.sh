@@ -16,7 +16,6 @@
 eng_llama_label()   { printf 'llama.cpp\n'; }
 eng_llama_hosts()   { printf 'rig spark mac\n'; }
 eng_llama_formats() { printf 'GGUF\n'; }
-eng_llama_hydra_kind() { printf 'llama\n'; }
 
 _eng_llama_src()  { printf '%s\n' "${OB_ENGINE_LLAMA_SRC:-$REPO_DIR/llama.cpp}"; }
 _eng_llama_url()  { printf '%s\n' "${OB_ENGINE_LLAMA_URL:-https://github.com/ggml-org/llama.cpp.git}"; }
