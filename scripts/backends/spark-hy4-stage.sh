@@ -105,7 +105,9 @@ serving_units() {
   local u out=""
   for u in deepseek-v41-inference.service spark-hydra-inference.service hy4-vllm-inference.service $(recipe_unit_names); do
     [[ " $out " == *" $u "* ]] && continue
-    "$SYSTEMCTL" --user is-active --quiet "$u" 2>/dev/null && out+="$u "
+    # up, or still coming up (a Type=oneshot recipe unit is "activating" for its whole load)
+    if "$SYSTEMCTL" --user is-active --quiet "$u" 2>/dev/null ||
+       [[ "$("$SYSTEMCTL" --user is-active "$u" 2>/dev/null || true)" == activating ]]; then out+="$u "; fi
   done
   echo "${out% }"
 }

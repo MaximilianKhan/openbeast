@@ -240,15 +240,21 @@ stage_snapshot() {  # host("" = here) src id rev
 # installed away from the checkout) and Hy4's. GLM has its own branch (--stop-glm).
 # A running dsv41-1214*-mul1-tf container counts too: a recipe served by hand
 # from its clone has no unit. Prints one "what" per line.
+# A unit up or still coming up: a recipe unit is Type=oneshot, so it is
+# "activating" (not "active") for its whole load, already holding both GB10s.
+unit_up() {
+  systemctl --user is-active --quiet "$1" 2>/dev/null && return 0
+  [[ "$(systemctl --user is-active "$1" 2>/dev/null || true)" == activating ]]
+}
 other_serving() {
   local f n u
   for f in "$RECIPES_D"/*.env; do
     [[ -f "$f" ]] || continue
     n=$(basename "$f" .env); u=$(sed -n 's/^UNIT=//p' "$f" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//')
     [[ "$n" =~ ^[a-z0-9][a-z0-9._-]*$ && "$u" =~ ^beast-recipe-[A-Za-z0-9._-]+\.service$ ]] || continue
-    systemctl --user is-active --quiet "$u" 2>/dev/null && echo "the recipe $n ($u)"
+    unit_up "$u" && echo "the recipe $n ($u)"
   done
-  systemctl --user is-active --quiet "$HY4_UNIT" 2>/dev/null && echo "Hy4 ($HY4_UNIT)"
+  unit_up "$HY4_UNIT" && echo "Hy4 ($HY4_UNIT)"
   if command -v "$DOCKER" >/dev/null 2>&1; then
     "$DOCKER" ps --format '{{.Names}}' 2>/dev/null | grep -E '^dsv41-1214[a-z0-9]*-mul1-tf$' | sed 's/^/the container /' || true
   fi

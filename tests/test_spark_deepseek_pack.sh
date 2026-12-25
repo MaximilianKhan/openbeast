@@ -79,7 +79,9 @@ cat > "$T/bin/systemctl" <<'S'
 shift  # --user
 op=$1; shift
 case "$op" in
-  is-active) [[ "$1" == --quiet ]] && shift; [[ -f "$ST/$1.active" ]] ;;
+  is-active) q=0; [[ "$1" == --quiet ]] && { q=1; shift; }
+             [[ -f "$ST/$1.active" ]] && { ((q)) || echo active; exit 0; }
+             [[ -f "$ST/$1.activating" ]] && ! ((q)) && echo activating; exit 3 ;;
   is-enabled) [[ -f "$ST/$1.enabled" ]] && echo enabled || { echo disabled; exit 1; } ;;
   is-failed) exit 1 ;;
   start|stop) for u; do echo "$op $u" >> "$ST/sc.log"; done ;;
@@ -198,6 +200,13 @@ if [[ $rc == 0 ]] && grep -q "note: the recipe dsv41-1214d (beast-recipe-dsv41-1
   pass "use --dry-run while the recipe serves: the plan, with the note"
 else fail "dry with the recipe (rc $rc): $out"; fi
 rm -f "$ST/beast-recipe-dsv41-1214d.service.active"
+# a recipe still loading (its oneshot unit "activating") holds the GB10s too
+touch "$ST/beast-recipe-dsv41-1214d.service.activating"
+use "$T/docs/packB" --id org/b
+if [[ $rc != 0 ]] && grep -q "the recipe dsv41-1214d (beast-recipe-dsv41-1214d.service) serving" <<<"$out" && [[ ! -s "$ST/sc.log" ]]; then
+  pass "use while the default recipe is still activating: refused"
+else fail "use with the recipe activating (rc $rc): $out"; fi
+rm -f "$ST/beast-recipe-dsv41-1214d.service.activating"
 # Hy4, and a 1214 container with no unit (a recipe served by hand): refused too
 touch "$ST/hy4-vllm-inference.service.active"
 use "$T/docs/packB" --id org/b

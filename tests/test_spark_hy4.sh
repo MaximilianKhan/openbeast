@@ -67,9 +67,9 @@ cat > "$T/bin/systemctl" <<'S'
 #!/bin/bash
 [[ "$1" == --user ]] && shift
 op=$1; shift
-[[ "${1:-}" == --quiet ]] && shift
+quiet=0; [[ "${1:-}" == --quiet ]] && { quiet=1; shift; }
 case "$op" in
-  is-active) [[ -f "$T/sys/$1.active" ]] ;;
+  is-active) [[ -f "$T/sys/$1.active" ]] && exit 0; [[ -f "$T/sys/$1.activating" ]] && ((! quiet)) && echo activating; exit 3 ;;
   is-enabled) echo static ;;
   daemon-reload) echo "systemctl daemon-reload" >> "$LOG" ;;
   *) echo "systemctl $op $*" >> "$LOG" ;;
@@ -277,6 +277,11 @@ if ! stage --run --only save && grep -q 'save: beast-recipe-dsv41-1214d.service 
   pass "save: refused while the default recipe's unit is active (no docker save); the plan notes it"
 else fail "recipe guard: $(out) / $(cat "$LOG")"; fi
 rm -f "$T/sys/beast-recipe-dsv41-1214d.service.active"
+touch "$T/sys/beast-recipe-dsv41-1214d.service.activating"; : > "$LOG"
+if ! stage --run --only save && grep -q 'save: beast-recipe-dsv41-1214d.service is active' "$T/out" && [[ ! -f "$TARF" ]]; then
+  pass "save: refused while the default recipe's unit is still activating"
+else fail "recipe activating guard: $(out) / $(cat "$LOG")"; fi
+rm -f "$T/sys/beast-recipe-dsv41-1214d.service.activating"
 
 # save + ship: the tar, its sha256 and MANIFEST; docker load on the worker; ids equal
 if stage --run --only save,ship && [[ -f "$TARF" && -f "$TARF.sha256" ]] && grep -q '^image_id=sha256:built$' "$HOME/Documents/hy4-vllm-image/MANIFEST" \
