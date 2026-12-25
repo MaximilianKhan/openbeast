@@ -524,8 +524,9 @@ scripts/backends/spark-hy4-stage.sh               # the plan + what is staged (w
 scripts/backends/spark-hy4-stage.sh --run --only weights,verify,mirror
 
 # 2. image: pull the base by digest, build, save the tar, load it on spark-2. The docker daemon is outside any
-#    scope, so these refuse while an inference unit is active; run them between models (beastdown first), or
-#    accept the risk with --while-serving.
+#    scope, so these refuse while an inference unit is active (DeepSeek-1017's, GLM's, Hy4's, or any adopted
+#    recipe's, every UNIT= of ~/.config/openbeast/recipes.d/*.env: the default's beast-recipe-dsv41-1214d too);
+#    run them between models (beastdown first), or accept the risk with --while-serving.
 scripts/backends/spark-hy4-stage.sh --run --only image,save,ship
 
 # 3. the runtime copy (~/openbeast-recipes/hy4-vllm) and the unit; daemon-reload; NOTHING is enabled
