@@ -190,6 +190,31 @@ Nothing to do by hand. Restart the stack (`./stop.sh && ./start.sh -d`).
   older code ignores `.index/` and `.trash/` (neither is a valid artifact
   id). Remove them by hand if you want the space back.
 
+## beast-artifact: owner-less pages and the operator allowlist (2026-12-25)
+
+Nothing to do by hand on a rig started by `start.sh`. Restart the artifact
+server (`./stop.sh && ./start.sh -d`) when you want it.
+
+- **A page with no recorded owner is the rig's.** A `meta.json` whose
+  `owner` is missing, empty or not a string (a hand edit, a partial restore)
+  used to be readable and writable by every identified login through the
+  model's tools, although the HTTP server already kept it to the rig and
+  admins. It is now the rig's everywhere, and the server stamps
+  `owner: "rig"` on such pages at its next start, one `reown` row in
+  `index.jsonl` per page (reason `migration-ownerless`). A non-admin who
+  could see such a page no longer can; `artifact.sh chown <id> <login>`
+  hands one back.
+- **The allowlist is read the same way everywhere.** The server takes
+  `ARTIFACT_OPERATORS` (else `CHAT_OPERATORS`) from the environment, then
+  from `openbeast.conf`, as the rest of the store did. A server started by
+  hand without `start.sh`'s environment now enforces the conf's list instead
+  of running without one. An entry that is not a login (`name@domain`) is
+  ignored, and the server names it on stderr at start; `doctor` warns about
+  it too.
+- **Bind your phone keys.** The examples now enroll with `--login`, and
+  `clients.sh` warns when an `artifact` key is enrolled without it:
+  `./scripts/clients.sh rotate <id> --login <login>` binds an existing one.
+
 ## Upgrading past v1.6.0: beast-artifact and beast-chat
 
 Nothing here needs a manual step unless you run more than one operator.

@@ -103,6 +103,7 @@ __all__ = [
     "is_admin", "set_pinned", "set_tags", "set_owner", "remove_version",
     "list_page", "migrate_legacy_owners", "sweep_retention", "human_ts",
     "publish_notice", "search_page", "reindex", "index_status",
+    "locking_status",
     "count_artifacts", "clean_text", "clean_json", "purge_trash",
 ]
 
@@ -294,6 +295,38 @@ def _lock_path(aid: str):
     return os.path.join(d, f"{aid}.lock")
 
 
+# Whether the cross-process lock is real here (U003-12). flock failing with
+# an errno that is not contention (ENOLCK, EOPNOTSUPP: NFS, SMB, some FUSE
+# mounts) leaves only the in-process mutex, and three processes write this
+# store (the server, the MCP host, the CLI). That used to happen silently;
+# now it is said once on stderr and reported by locking_status(), which the
+# server's trusted health answer carries. No O_EXCL fallback: stale-lock
+# handling would add risk for no deployment that needs it today.
+_LOCKING = {"mode": "flock" if fcntl is not None else "none",
+            "reason": "" if fcntl is not None else "no fcntl on this platform"}
+_LOCKING_MUTEX = threading.Lock()
+
+
+def _locking_degraded(err: OSError) -> None:
+    with _LOCKING_MUTEX:
+        if _LOCKING["mode"] == "none":
+            return
+        name = errno.errorcode.get(err.errno, str(err.errno))
+        _LOCKING.update(mode="none", reason=f"flock failed with {name}")
+    print(f"artifact: WARNING: the store at {store_root()} cannot be locked "
+          f"across processes (flock: {name}); only this process's own "
+          f"writes are serialized. Concurrent publishes from the server, the "
+          f"MCP tools and the CLI can lose a version. Keep the store on a "
+          f"local filesystem.", file=sys.stderr, flush=True)
+
+
+def locking_status() -> dict:
+    """{"mode": "flock" | "none", "reason": str}: whether publishes from
+    different processes are serialized on this store."""
+    with _LOCKING_MUTEX:
+        return dict(_LOCKING)
+
+
 def _flock_nb(path: str, aid: str, deadline: float):
     """LOCK_EX|LOCK_NB with a bounded retry. Returns the fd (locked, or
     unlocked on a filesystem with no working flock), or raises ArtifactError.
@@ -312,6 +345,7 @@ def _flock_nb(path: str, aid: str, deadline: float):
         except OSError as e:
             if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES,
                                errno.EINTR):
+                _locking_degraded(e)   # said once, and in health
                 return fd      # no locking on this filesystem; carry on
             left = deadline - time.monotonic()
             if left <= 0:
@@ -576,9 +610,16 @@ def _require_owner(meta, owner, admin: bool = False) -> str:
     """The ownership guard every mutator shares (D5/D22).
 
     `owner` is who is asking (the server passes the resolved principal);
-    absent, the resolved caller. An artifact with no recorded identity at all
-    is legacy and stays mutable — everything else is owner-only, and the
-    message says nothing about who the owner is, so a probe learns nothing.
+    absent, the resolved caller. Everything is owner-only, and the message
+    says nothing about who the owner is, so a probe learns nothing.
+
+    An artifact with no attributable owner (missing, empty, not a string: a
+    hand edit, a partial restore, pre-D3 data) is the RIG's (review U078-2).
+    It used to be open to every caller, which the HTTP server had already
+    closed for keyed operators while the in-process path the MCP tools use
+    (a second WebUI user's publish_artifact into that id) still allowed it.
+    The rig principal and admins keep the recovery path;
+    migrate_legacy_owners() stamps the owner on disk at the next start.
 
     `admin` (F-A1) is the explicit administrator path: the caller has already
     been established as the rig (locality token) or a configured admin, and
@@ -590,8 +631,8 @@ def _require_owner(meta, owner, admin: bool = False) -> str:
         who = RIG_OWNER
     if admin:
         return who
-    known = _owner_of(meta)
-    if known and who != known:
+    known = _owner_of(meta) or RIG_OWNER
+    if who != known:
         raise ArtifactError("not your artifact")
     return who
 
@@ -850,7 +891,11 @@ def publish(html, *, title=None, description=None, favicon=None,
     owner       an ASSERTION, not an identity, and it is IGNORED unless it
                 matches the resolved caller (D28). Attribution comes from
                 `default_owner()` — the identity the server put in the
-                ContextVar, else the rig's first operator, else "local".
+                ContextVar, else the rig principal RIG_OWNER ("rig", F-A1).
+                The HTTP server also checks a republish's ownership itself,
+                from the principal it resolved, before calling here
+                (U003-13); the check below is the backstop for every other
+                in-process caller.
                 Round one deleted the `owner` field from the HTTP body but
                 left this kwarg, so every in-process caller kept a primitive
                 that could publish a page under anyone's name. Ownership is
@@ -976,9 +1021,13 @@ def publish(html, *, title=None, description=None, favicon=None,
             # past this guard, which is exactly the forging primitive D28
             # closed, and test_publish_owner_kwarg_cannot_forge_attribution
             # catches it. Fixing it properly means giving publish a way to be
-            # told the principal that cannot also be used to claim one —
-            # a real change, not a patch, and not one to make at the end of
-            # three rounds of churn in this file.
+            # told the principal that cannot also be used to claim one — and
+            # inside one Python process nothing is unforgeable, so the HTTP
+            # half now decides it where the principal is known: the server's
+            # POST route runs this same check against the principal it
+            # resolved BEFORE calling publish (U003-13). What is left here is
+            # the backstop, and the rule for in-process callers (the MCP
+            # tools), whose identity IS the ContextVar their host sets.
             _require_owner(meta, resolved_owner,
                            admin=_rig_may_republish(meta, resolved_owner))
             # Backfill provenance, never rewrite it: the alias identifies the
@@ -1985,6 +2034,17 @@ def search_page(*, owner=None, viewer=None, limit=25, offset=0, admin=False,
                 finally:
                     if conn.in_transaction:
                         conn.execute("COMMIT")
+                # One os.stat per row the filters admit — O(total matches),
+                # not O(page), for every non-admin listing (review U003-9).
+                # Measured cost ~5 us a stat (10,000 rows ~ 50 ms), and it
+                # is the rule that closes the per-word total oracle on a
+                # page unshared behind the index's back, so it stays. Not a
+                # store generation counter: hand edits and processes started
+                # before an upgrade bypass the mutators, which is exactly
+                # what this sweep exists to catch. If fleet-scale stores
+                # make it hurt, cache the stamps per request burst (one
+                # sweep per few seconds per viewer filter) or compare the
+                # per-artifact directory mtimes, with a measurement first.
                 stale = [name for name, stamp in every or ()
                          if _disk_stamp(root, name) != stamp]
                 if stale:
@@ -2150,9 +2210,15 @@ def set_visibility(artifact_id, visibility, *, owner=None,
     """The ONLY way an artifact's visibility changes (D5), and owner-only.
 
     `owner` defaults to the resolved caller (`default_owner()`: the identity
-    the server put in the ContextVar, else the rig's first operator, else
-    "local"). Sharing someone else's private page is exactly the escalation
-    the republish hole gave away, so it is refused here too.
+    the server put in the ContextVar, else the rig principal RIG_OWNER).
+    Sharing someone else's private page is exactly the escalation the
+    republish hole gave away, so it is refused here too.
+
+    Setting the visibility a page already has changes nothing: no meta
+    write, no updated_at bump (the gallery's sort key, so a no-op used to
+    move the page to the top and reset its retention clock), no index sync
+    and no ledger row (review U003-8). The ownership check still runs first,
+    so a non-owner learns nothing from the answer.
     """
     if visibility not in VISIBILITIES:
         raise ArtifactError(
@@ -2164,6 +2230,8 @@ def set_visibility(artifact_id, visibility, *, owner=None,
             raise ArtifactError(f"no such artifact: {artifact_id}")
         who = _require_owner(meta, owner, admin)
         before = meta.get("visibility")
+        if before == visibility:
+            return meta
         meta["visibility"] = visibility
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)
@@ -2185,6 +2253,9 @@ def set_description(artifact_id, description, *, owner=None,
     publish and visibility and left this one open: a second operator holding
     the locality token could rewrite the subtitle of anyone's page, which is
     the gallery text every other operator reads.
+
+    The CLEANED value is compared with the stored one: an unchanged
+    description is not a write and does not bump updated_at (U003-8).
     """
     aid = _check_id(artifact_id)
     with _artifact_lock(aid):
@@ -2192,8 +2263,11 @@ def set_description(artifact_id, description, *, owner=None,
         if meta is None:
             raise ArtifactError(f"no such artifact: {artifact_id}")
         _require_owner(meta, owner, admin)
-        meta["description"] = (clean_text(description, MAX_DESCRIPTION)
-                               if description is not None else None) or None
+        cleaned = (clean_text(description, MAX_DESCRIPTION)
+                   if description is not None else None) or None
+        if cleaned == meta.get("description"):
+            return meta
+        meta["description"] = cleaned
         meta["updated_at"] = _now()
         _write_meta_or_raise(aid, meta)
         _index_sync(aid)
@@ -2530,12 +2604,33 @@ def remove_version(artifact_id, version, *, owner=None, admin=False) -> dict:
     return meta
 
 
+def _needs_rig_owner(meta) -> str:
+    """Why this record should be re-owned to the rig, or "".
+
+    "migration": the pre-F-A1 "local" owner. "migration-ownerless": no
+    attributable owner at all (missing, empty, whitespace, not a string),
+    which can_view() and _require_owner() already treat as the rig's
+    (U078-2). An owner that is a string nobody can spell (control
+    characters) is NOT rewritten: it is a real if damaged attribution, and
+    only an admin sees it, which is already closed."""
+    if not isinstance(meta, dict):
+        return ""
+    raw = meta.get("owner")
+    if _norm_login(raw) == LEGACY_LOCAL_OWNER:
+        return "migration"
+    if not isinstance(raw, str) or not raw.strip():
+        return "migration-ownerless"
+    return ""
+
+
 def migrate_legacy_owners() -> list:
-    """Re-own every page stored under the pre-F-A1 "local" owner to the rig
-    principal. Idempotent (a second run finds nothing), locked per id, and
-    written to the index.jsonl ledger — one row per page it touched. Returns
-    the ids it re-owned. Never raises: a page it cannot rewrite keeps its old
-    owner, which _owner_of() already reads as the rig."""
+    """Re-own to the rig principal every page stored under the pre-F-A1
+    "local" owner, and every page with no attributable owner at all
+    (U078-2). Idempotent (a second run finds nothing), locked per id, and
+    written to the index.jsonl ledger — one row per page it touched, its
+    `reason` saying which case it was. Returns the ids it re-owned. Never
+    raises: a page it cannot rewrite keeps its old owner, which _owner_of()
+    and the guards already read as the rig."""
     done = []
     try:
         names = os.listdir(store_root())
@@ -2548,24 +2643,26 @@ def migrate_legacy_owners() -> list:
             meta = get_meta(name)
         except Exception:
             continue
-        if not isinstance(meta, dict):
-            continue
-        if _norm_login(meta.get("owner")) != LEGACY_LOCAL_OWNER:
+        if not _needs_rig_owner(meta):
             continue
         try:
             with _artifact_lock(name):
                 meta = _read_meta(name)
-                if (not isinstance(meta, dict) or _norm_login(
-                        meta.get("owner")) != LEGACY_LOCAL_OWNER):
+                reason = _needs_rig_owner(meta)
+                if not reason:
                     continue
+                before = meta.get("owner")
                 meta["owner"] = RIG_OWNER
                 _write_meta(name, meta)
                 _index_sync(name)
         except Exception:
             continue
         _append_log({"ts": _now(), "id": name, "n": None, "owner": RIG_OWNER,
-                     "event": "reown", "from": LEGACY_LOCAL_OWNER,
-                     "to": RIG_OWNER, "reason": "migration"})
+                     "event": "reown",
+                     "from": (LEGACY_LOCAL_OWNER if reason == "migration"
+                              else None if not isinstance(before, str)
+                              else clean_text(before) or None),
+                     "to": RIG_OWNER, "reason": reason})
         done.append(name)
     return done
 
@@ -2871,8 +2968,8 @@ def _detect_base_url() -> str:
 
     The old default was https://<gethostname()>:8446, which is wrong on both
     counts that matter. The tailnet machine name is chosen independently of
-    the OS hostname (setup-tailscale.sh says so; this rig is `omarchy` on the
-    box and `beast.<tailnet>.ts.net` on the tailnet), and the serve
+    the OS hostname (setup-tailscale.sh says so; a rig can be `<os-hostname>`
+    on the box and `<rig>.<tailnet>.ts.net` on the tailnet), and the serve
     certificate is issued for the full ts.net name only — so every URL the
     model handed a user was a dead link or a certificate error. And on a rig
     that never ran --publish-artifact nothing listens on :8446 at all.
@@ -3013,9 +3110,9 @@ def can_view(meta, viewer_login, *, admin=False) -> bool:
     the old "no identity configured => single-user rig" branch handed every
     private artifact to any caller who simply omitted the login header.
 
-    A legacy artifact with no owner at all is still readable, but only by an
-    IDENTIFIED caller — and the server (D1) gives an anonymous request a 404
-    before it ever gets here, so `viewer_login` is never None on a real read.
+    A record with no attributable owner (missing, empty, not a string) is
+    the rig's, like every identity-less publish (U078-2): readable by the rig
+    principal and admins, not by every identified caller as it once was.
 
     "The owner" is meta["owner"] and nothing else (R6). meta["owner_webui_id"]
     is provenance, not a credential: flattening it into the same set as the
@@ -3031,9 +3128,7 @@ def can_view(meta, viewer_login, *, admin=False) -> bool:
         return False         # NEVER open to anonymous
     if admin:
         return True          # the explicit administrator path (F-A1)
-    owner = _owner_of(meta)
-    if not owner:
-        return True          # legacy/unowned: an identified caller may read
+    owner = _owner_of(meta) or RIG_OWNER     # unattributable: the rig's
     viewer = _norm_login(viewer_login)
     if viewer == LEGACY_LOCAL_OWNER:
         viewer = RIG_OWNER
@@ -3113,6 +3208,36 @@ LINK_GUARD = (
     b'a.rel="noopener noreferrer"}},true)})();</script>')
 
 
+def _start_tag_end(data: bytes, at: int) -> int:
+    """The offset of the `>` that ENDS the start tag beginning at `at`, or -1.
+
+    Quote-aware the way an HTML tokenizer is (U003-11): a quote opens a
+    value only right after `=` (whitespace allowed between), and a `>`
+    inside a quoted value does not end the tag. The first `>` after `<html`
+    put the link guard INSIDE `<html data-x="a>b">`, corrupting the
+    attribute and leaving the guard dead. An unquoted value or a stray quote
+    elsewhere is ordinary text, as it is to the browser."""
+    i, n = at, len(data)
+    after_eq = False
+    while i < n:
+        c = data[i]
+        if c == 0x3E:                                  # >
+            return i
+        if after_eq and c in (0x22, 0x27):             # " or '
+            close = data.find(bytes((c,)), i + 1)
+            if close < 0:
+                return -1
+            i = close + 1
+            after_eq = False
+            continue
+        if c == 0x3D:                                  # =
+            after_eq = True
+        elif c not in (0x20, 0x09, 0x0A, 0x0C, 0x0D):
+            after_eq = False
+        i += 1
+    return -1
+
+
 def wrap_skeleton(body_html, *, theme=None, link_guard=False) -> bytes:
     """Wrap an authored page fragment in the serve-time skeleton.
 
@@ -3144,16 +3269,17 @@ def wrap_skeleton(body_html, *, theme=None, link_guard=False) -> bytes:
         # Only the document's OWN start tag decides: a 2 KB substring scan
         # also matched a `:root[data-theme="dark"]` selector in <head> —
         # exactly the pages the stamp is for — and skipped them.
-        tag_end = data.find(b">", at)
+        # One quote-aware end for both the stamp check and the guard.
+        tag_end = _start_tag_end(data, at)
         own_tag = data[at:tag_end if tag_end >= 0 else len(data)]
         if stamp and b"data-theme" not in own_tag.lower():
             # Stamp THE document's tag, found above — never a "<html" that
             # happens to sit inside the leading comment.
             data = data[:at + 5] + stamp.encode() + data[at + 5:]
-        if guard:
-            end = data.find(b">", at)
-            if end >= 0:
-                data = data[:end + 1] + guard + data[end + 1:]
+            if tag_end >= 0:
+                tag_end += len(stamp)
+        if guard and tag_end >= 0:
+            data = data[:tag_end + 1] + guard + data[tag_end + 1:]
         return data
     head = (
         "<!doctype html>\n"

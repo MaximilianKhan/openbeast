@@ -796,11 +796,28 @@ if [[ "${BEAST_ARTIFACT:-false}" == "true" ]]; then
   # nobody from a phone, the operator included (integration-ops-1/-5). The
   # admin who may open rig pages is ARTIFACT_ADMINS, else the FIRST operator;
   # the server falls back to CHAT_OPERATORS, so any of the three counts.
-  _art_ops="${OPENBEAST_ARTIFACT_OPERATORS:-}${OPENBEAST_CHAT_OPERATORS:-}"
+  # Env first, then openbeast.conf, the way the server reads them since
+  # review U003-2 (artifact.operators()).
+  _art_list="${OPENBEAST_ARTIFACT_OPERATORS:-$(_ob_conf_value ARTIFACT_OPERATORS 2>/dev/null || true)}"
+  _art_chat="${OPENBEAST_CHAT_OPERATORS:-$(_ob_conf_value CHAT_OPERATORS 2>/dev/null || true)}"
+  _art_ops="${_art_list}${_art_chat}"
   _art_ops+="${OPENBEAST_ARTIFACT_ADMINS:-$(_ob_conf_value ARTIFACT_ADMINS 2>/dev/null || true)}"
-  if [[ -z "${_art_ops// /}" ]]; then
+  if [[ -z "${_art_ops//[ ,]/}" ]]; then
     warn "beast-artifact has no operator allowlist — private pages (the default) cannot be opened from a phone, by anyone" \
          "set ARTIFACT_OPERATORS=<your-tailnet-login> in openbeast.conf, then ./stop.sh && ./start.sh -d"
+  fi
+  # An entry that is not a login (name@domain) is dropped by the server: that
+  # reader gets the flat 404 (the server names it on stderr at start).
+  _art_bad=""
+  IFS=',' read -r -a _art_items <<< "${_art_list:-$_art_chat}"
+  for _art_i in ${_art_items[@]+"${_art_items[@]}"}; do
+    _art_i="${_art_i//[[:space:]]/}"
+    [[ -z "$_art_i" ]] && continue
+    [[ "$_art_i" =~ ^[^@]+@[^@.]+(\.[^@.]+)*$ ]] || _art_bad+="${_art_bad:+, }$_art_i"
+  done
+  if [[ -n "$_art_bad" ]]; then
+    warn "beast-artifact ignores operator allowlist entries that are not a tailnet login: $_art_bad" \
+         "write each as name@domain in ARTIFACT_OPERATORS (openbeast.conf), then ./stop.sh && ./start.sh -d"
   fi
   # No bind caveat any more: a login header counts from loopback OR from a
   # peer whose address is the one the socket was accepted on — which is how

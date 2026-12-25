@@ -22,8 +22,10 @@
              below is driven by `.list:empty`, so a stray newline or a
              placeholder comment inside the list would suppress it.
     COUNT    the number of rows, or "1–100 of 1002" when paged
-    VIEWER   the tailnet login the rows were filtered for; may be empty, in
-             which case its chip hides itself (`:empty`)
+    VIEWER   the login the rows were filtered for: the viewer's tailnet
+             login, or "rig" for the locality token. Never empty on a real
+             request (anonymous callers get the flat 404 first); the chip
+             still hides itself when it is (`:empty`)
     PAGER    server-rendered newer/older links, or empty
     FILTERS  server-rendered "q: … · clear" line for active filters, or empty
     Q        the current server-side search text (attribute-escaped)
@@ -31,7 +33,6 @@
              the other search controls' current values (attribute-escaped;
              they sit in data- attributes on the toolbar and the script
              copies them into the controls)
-    ADMIN    "1" when the viewer administers every page, else empty
 
   Row contract - one list item per artifact, everything inside one anchor:
 
@@ -343,7 +344,7 @@ code{
 <div class="section-head head">
   <p class="eyebrow sub">
     <span>{{COUNT}} published</span>
-    <span class="pill who" data-admin="{{ADMIN}}">{{VIEWER}}</span>
+    <span class="pill who">{{VIEWER}}</span>
   </p>
   <h1>Artifacts</h1>
 </div>

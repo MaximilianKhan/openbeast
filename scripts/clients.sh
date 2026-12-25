@@ -48,8 +48,11 @@
 #   artifact — lifecycle access to beast-artifact from that device's browser:
 #            pin, tags, share/unshare, rollback and delete, on pages its
 #            tailnet login owns (or administers). Never publishing — that
-#            stays on the rig. `enroll phone --scope artifact`, then paste
-#            the key into a page's Manage sheet. See docs/BEAST_ARTIFACT.md.
+#            stays on the rig. `enroll phone --scope artifact --login
+#            <login>` (bound to that tailnet login: no other login's header
+#            can use it), then paste the key into a page's Manage sheet. An
+#            existing unbound key: `rotate <id> --login <login>`. Enrolling
+#            an artifact key without --login warns. See docs/BEAST_ARTIFACT.md.
 #   den    — write access to beast-den's live terminals (start one, type into
 #            it, resize it, end it) through beast-chat. A den terminal is a
 #            shell on this host as the operator, so this is the strongest
@@ -163,6 +166,35 @@ _warn_gate_off() {
     echo "         (./stop.sh && ./start.sh -d), then re-run ./scripts/setup-tailscale.sh."
     echo ""
   } >&2
+}
+
+# An `artifact` key not bound to a login (no --login) manages the pages of
+# WHATEVER login the Tailscale-User-Login header names, and a process on the
+# rig can set that header (docs/BEAST_ARTIFACT.md, review U003-1). Still
+# accepted, so phones enrolled the old way keep working; said loudly instead.
+# Reads the record as stored, so a rotate that kept an earlier binding is
+# quiet. Never fails the command.
+_warn_unbound_artifact() {
+  [[ -f "$REGISTRY" ]] || return 0
+  OB_REG="$REGISTRY" OB_ID="$1" python3 - <<'PY' >&2 || true
+import json, os
+try:
+    with open(os.environ["OB_REG"], encoding="utf-8") as fh:
+        doc = json.load(fh)
+except (OSError, ValueError):
+    raise SystemExit(0)
+for d in doc.get("devices") or []:
+    if not isinstance(d, dict) or d.get("id") != os.environ["OB_ID"]:
+        continue
+    scopes = d.get("scopes") if isinstance(d.get("scopes"), list) else []
+    if "artifact" in scopes and not str(d.get("login") or "").strip():
+        i = d["id"]
+        print(f"WARNING: '{i}' carries the artifact scope but is not bound to a login.")
+        print("         Its key manages the pages of whichever login a request's")
+        print("         Tailscale-User-Login header names. Bind it (a new key):")
+        print(f"           ./scripts/clients.sh rotate {i} --login <your-tailnet-login>")
+        print("")
+PY
 }
 
 # 32 random bytes, hex. Same idiom as scripts/setup-mcpo-keys.sh / lib/conf.sh:
@@ -964,6 +996,7 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     echo "  On the client device, run (and paste the key above when prompted):"
     echo "    ./scripts/setup-client.sh --host $(_rig_host) --api-key-stdin"
     echo ""
+    _warn_unbound_artifact "$dev_id"
     _warn_gate_off
     ;;
 
@@ -1028,6 +1061,9 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
     if [[ ! -f "$REGISTRY" ]]; then _no_registry; exit 1; fi
     OB_CMD=scope OB_ID="$dev_id" OB_ACTION="$action" OB_SCOPE="$scope_name" \
       OB_EXPIRES="$expires" _registry_op
+    if [[ "$action" == add && "$scope_name" == artifact ]]; then
+      _warn_unbound_artifact "$dev_id"
+    fi
     ;;
 
   class)

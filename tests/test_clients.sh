@@ -301,6 +301,23 @@ if "$CLI" enroll bound --scope artifact --login Max@Example.com >/dev/null \
 else
   fail "--login did not bind the key"
 fi
+# An unbound artifact key still enrolls (old phones keep working) but says so
+# on stderr, and a bound one, or a rotate that kept its binding, is quiet.
+_unb_err="$("$CLI" enroll unbound-art --scope artifact 2>&1 >/dev/null)" || _unb_err="FAILED"
+_bnd_err="$("$CLI" enroll bound-art --scope artifact --login max@example.com 2>&1 >/dev/null)" || _bnd_err="FAILED"
+_rot_err="$("$CLI" rotate bound-art 2>&1 >/dev/null)" || _rot_err="FAILED"
+_add_err="$("$CLI" scope multi add artifact 2>&1 >/dev/null)" || _add_err="FAILED"
+if [[ "$_unb_err" == *"not bound to a login"* && "$_unb_err" == *"rotate unbound-art --login"* \
+      && "$_bnd_err" != *"not bound to a login"* && "$_bnd_err" != FAILED \
+      && "$_rot_err" != *"not bound to a login"* && "$_rot_err" != FAILED \
+      && "$_add_err" == *"not bound to a login"* ]]; then
+  pass "an artifact key without --login enrolls with a warning; a bound one is quiet"
+else
+  fail "unbound artifact warning wrong (unbound: ${_unb_err:0:80} | bound: ${_bnd_err:0:80} | rotate: ${_rot_err:0:80} | scope add: ${_add_err:0:80})"
+fi
+"$CLI" scope multi remove artifact >/dev/null 2>&1 || true
+"$CLI" remove unbound-art --yes >/dev/null
+"$CLI" remove bound-art --yes >/dev/null
 "$CLI" remove bound --yes >/dev/null
 if ! "$CLI" enroll bad-scope --scope "Chat Admin" >/dev/null 2>&1; then
   pass "an invalid scope name is refused at enroll"
