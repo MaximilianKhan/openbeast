@@ -3,7 +3,7 @@
 #
 #   ./scripts/docs.sh sources                          what can be mirrored
 #   ./scripts/docs.sh sync <source> [--max-pages N] [--root URL] [--accept-terms]
-#   ./scripts/docs.sh status [--json]                  pages, age, STALE flags
+#   ./scripts/docs.sh status [--json|--doctor]         pages, age, STALE flags
 #   ./scripts/docs.sh search <query> [--source S]      ranked hits + doc ids
 #   ./scripts/docs.sh read <doc-id|url>                one page as markdown
 #   ./scripts/docs.sh live <url|Symbol> [--source S]   the official page NOW

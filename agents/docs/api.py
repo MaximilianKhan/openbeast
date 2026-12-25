@@ -251,6 +251,32 @@ def status_rows(store: Optional[Store] = None) -> list:
     return rows
 
 
+def doctor_rows(store: Optional[Store] = None) -> list:
+    """One `kind|message|fix` line per mirrored source, for scripts/doctor.sh.
+
+    kind is `pass` or `warn`; a source past its refresh window (STALE) warns,
+    since offline recovery (docs/TAILSCALE_OFFLINE.md) reads that mirror and
+    nothing re-syncs it on a timer. Sources never mirrored give no line, so a
+    machine without beast-docs prints nothing. Local files only, no network.
+    """
+    out = []
+    for r in status_rows(store):
+        if not r.get("pages"):
+            continue
+        age = r.get("oldest_age_days")
+        age_s = "?" if age is None else f"{age:.0f}d"
+        refresh = r.get("refresh_days")
+        if r.get("stale"):
+            out.append(f"warn|beast-docs: {r['source']} is STALE: oldest page checked {age_s} ago, "
+                       f"refresh {refresh}d ({r['pages']} pages)"
+                       f"|./scripts/docs.sh sync {r['source']}   (while online; an offline box: "
+                       f"docs.sh pack on an online one, then docs.sh unpack here)")
+        else:
+            out.append(f"pass|beast-docs: {r['source']} {r['pages']} pages, oldest check {age_s} "
+                       f"(refresh {'?' if refresh is None else refresh}d)|")
+    return out
+
+
 def status_text(store: Optional[Store] = None) -> str:
     store = store or Store()
     rows = status_rows(store)

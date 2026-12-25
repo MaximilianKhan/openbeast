@@ -3,7 +3,8 @@
 
   sources [--json]                the configured sources (agents/docs/sources.toml)
   sync <source> [--max-pages N] [--root URL ...] [--accept-terms] [--force]
-  status [--json]                 every mirror: pages, age, STALE, partial/complete
+  status [--json|--doctor]        every mirror: pages, age, STALE, partial/complete
+                                  (--doctor: kind|message|fix lines for scripts/doctor.sh)
   search <query> [--source S] [--limit N] [--json]
   read <doc-id|url> [--max-chars N]
   live <url|symbol> [--source S] [--save [--accept-terms]]
@@ -52,6 +53,7 @@ def main(argv=None) -> int:
     p.add_argument("--quiet", action="store_true")
     p = sub.add_parser("status")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--doctor", action="store_true", help="kind|message|fix lines (scripts/doctor.sh)")
     p = sub.add_parser("search")
     p.add_argument("query", nargs="+")
     p.add_argument("--source", default="")
@@ -129,6 +131,11 @@ def main(argv=None) -> int:
         return 0
 
     if a.cmd == "status":
+        if a.doctor:
+            rows = api.doctor_rows(store)
+            if rows:
+                print("\n".join(rows))
+            return 0
         if a.json:
             print(json.dumps(api.status_rows(store), indent=1))
         else:

@@ -32,7 +32,7 @@ connected box and carried to an air-gapped one as a hash-verified tarball.
 ./scripts/docs.sh search "mcp servers" --source opencode
 ./scripts/docs.sh read swiftui:/documentation/swiftui/navigationstack
 ./scripts/docs.sh live NavigationStack --source swiftui     # the official page, now
-./scripts/docs.sh status                                    # pages, age, STALE flags
+./scripts/docs.sh status                                    # pages, age, STALE flags (--doctor: doctor.sh's rows)
 ./scripts/docs.sh pack mirror.tar.gz && ./scripts/docs.sh unpack mirror.tar.gz   # on the offline box
 ```
 
@@ -584,6 +584,11 @@ need authenticity, sign `<out>.sha256` the way `bundle.sh sign` does.
   carries "confirmed unchanged `<date>`".
 - `status` and every hit flag **STALE** once `checked_at` is older than the
   source's `refresh_days`, which is 14–60 days by source.
+- `scripts/doctor.sh` has a **beast-docs mirror** section: one row per
+  mirrored source, a WARN for each STALE one with the `docs.sh sync <source>`
+  to run while online (or `pack` / `unpack` from an online box). It reads
+  `docs.sh status --doctor` (`kind|message|fix` lines, local files only); a
+  machine with no store, or no source mirrored, gets no section.
 - `sync` is incremental through ETag and Last-Modified where the publisher
   sends them (Apple), and through the content hash where it does not
   (Android `.md.txt`).
@@ -823,5 +828,6 @@ yet. Which sources a machine holds differs per machine; `status` says.
   with headroom in those languages first.
 - **No bundle.sh integration yet.** `bundle.sh build --with-docs` should
   carry a docs tarball alongside the weights, signed by the same key.
-- **`doctor.sh` does not report mirror staleness yet.** `docs.sh status` is
-  the only report today.
+- **Staleness is reported, not repaired.** `doctor.sh` WARNs on every STALE
+  source since 2026-12-25 (§4); re-syncing it is still the operator's step,
+  done while online.

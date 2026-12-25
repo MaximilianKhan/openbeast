@@ -1640,6 +1640,27 @@ if [[ -f "$REPO_DIR/agents/lang/pack_context.py" ]]; then
   esac
 fi
 
+# ── beast-docs mirror (docs/BEAST_DOCS.md §8) ───────────────────────────────
+# Offline recovery reads the mirror (docs/TAILSCALE_OFFLINE.md reads the
+# `tailscale` source) and nothing re-syncs it on a timer, so a source past
+# its refresh window is a WARN here. Local files only; a machine with no
+# store prints nothing.
+_docs_root="${OPENBEAST_DOCS_DIR:-$HOME/.openbeast/docs}"
+_docs_root="${_docs_root/#\~/$HOME}"
+if [[ -d "$_docs_root" && -f "$SCRIPT_DIR/docs.sh" ]]; then
+  _docs_to=(); command -v timeout >/dev/null 2>&1 && _docs_to=(timeout 30)
+  _docs_rows="$(OPENBEAST_DOCS_DIR="$_docs_root" ${_docs_to[@]+"${_docs_to[@]}"} bash "$SCRIPT_DIR/docs.sh" status --doctor 2>/dev/null || true)"
+  if [[ -n "$_docs_rows" ]]; then
+    section "beast-docs mirror"
+    while IFS='|' read -r _dk _dmsg _dfix; do
+      case "$_dk" in
+        pass) pass "$_dmsg" ;;
+        warn) warn "$_dmsg" "$_dfix" ;;
+      esac
+    done <<< "$_docs_rows"
+  fi
+fi
+
 # ── Verdict ─────────────────────────────────────────────────────────────────
 [[ $QUIET -eq 1 ]] || echo ""
 echo "doctor: ${PASS} ok, ${WARN} warning(s), ${FAIL} failure(s)"
