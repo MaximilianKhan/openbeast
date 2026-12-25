@@ -213,7 +213,8 @@ backing it up, restoring it after an OS reinstall).
 Release notes: [v1.1.0](RELEASE_NOTES_v1.1.0.md) · [v1.3.0](RELEASE_NOTES_v1.3.0.md) ·
 [v1.4.0](RELEASE_NOTES_v1.4.0.md) · [v1.5.0](RELEASE_NOTES_v1.5.0.md) ·
 [v1.6.0](RELEASE_NOTES_v1.6.0.md) · [v1.7.0](RELEASE_NOTES_v1.7.0.md) ·
-[v1.8.0](RELEASE_NOTES_v1.8.0.md) · [v1.9.0](RELEASE_NOTES_v1.9.0.md).
+[v1.8.0](RELEASE_NOTES_v1.8.0.md) · [v1.9.0](RELEASE_NOTES_v1.9.0.md) ·
+[v2.0.0](RELEASE_NOTES_v2.0.0.md).
 Dated reviews and research notes are in [`reviews/`](reviews/), dated
 campaign reports in [`reports/`](reports/); superseded
 plans are in [`archive/`](archive/). Both are records: read them for why
