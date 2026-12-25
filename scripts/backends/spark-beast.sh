@@ -271,7 +271,9 @@ check_install() {
 served_of() { case "$1" in "$DS_UNIT") echo "$DS_SERVED" ;; "$GLM_UNIT") echo "$GLM_SERVED" ;; "$HY4_UNIT") echo "$HY4_SERVED" ;;
   *) recipe_units | awk -v u="$1" '!f && $2 == u { print $3; f = 1 }' ;; esac; }
 # recipe_value FILE KEY: the last KEY=value line, the value as written (no quotes, no comments)
-recipe_value() { sed -n "s/^$2=//p" "$1" | tail -1; }
+# recipe_value FILE KEY: the last KEY= value, a trailing " # comment" dropped (as conf_value does; a hand-added
+# "GATE_SCHEMA_COMPAT=0  # why" once read as on, 2026-12-24)
+recipe_value() { sed -n "s/^$2=//p" "$1" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//'; }
 # "name unit served backend wait" for every adopted recipe whose file is well formed
 recipe_units() {
   local f n u s b w
