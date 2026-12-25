@@ -5,6 +5,9 @@
 set -uo pipefail
 cd /home/max/Documents/openbeast
 S=scratch; R=evals/results
+# The merged verdict files live in the sealed audit tree (they hold v5
+# checker output): evals/audit/archive-ab-phaseB/.
+V=evals/audit/archive-ab-phaseB
 
 echo "=== 1. TRIPWIRE RERUNS (rerun-once rule, --no-cache) ==="
 echo "--- B0 tripwire: 122_gemm_blocked_d (uncensored, diag OFF)"
@@ -21,13 +24,13 @@ b0=$(grep -m1 "^Results:" /tmp/ab2-B0.log | awk '{print $2}')
 b0m=$(grep -m1 "^Results:" /tmp/ab2-B0-mini.log | awk '{print $2}')
 b1=$(grep -m1 "^Results:" /tmp/ab2-B1.log | awk '{print $2}')
 b1m=$(grep -m1 "^Results:" /tmp/ab2-B1-mini.log | awk '{print $2}')
-python3 $S/merge_minis.py "$a0" "$a0m" $S/verdict-A0.json
-python3 $S/merge_minis.py "$a1" "$a1m" $S/verdict-A1.json
-python3 $S/merge_minis.py "$b0" "$b0m" $S/verdict-B0.json
-python3 $S/merge_minis.py "$b1" "$b1m" $S/verdict-B1.json
+python3 $S/merge_minis.py "$a0" "$a0m" $V/verdict-A0.json
+python3 $S/merge_minis.py "$a1" "$a1m" $V/verdict-A1.json
+python3 $S/merge_minis.py "$b0" "$b0m" $V/verdict-B0.json
+python3 $S/merge_minis.py "$b1" "$b1m" $V/verdict-B1.json
 
 echo "=== 3. VERDICT (patched ab_verdict: B0 filter includes assumed_failed) ==="
-python3 $S/ab_verdict.py $S/verdict-A0.json $S/verdict-A1.json $S/verdict-B1.json $S/verdict-B0.json
+python3 $S/ab_verdict.py $V/verdict-A0.json $V/verdict-A1.json $V/verdict-B1.json $V/verdict-B0.json
 
 echo "=== 4. CELL SUMMARIES ==="
 for f in A0 A1 B0 B1; do

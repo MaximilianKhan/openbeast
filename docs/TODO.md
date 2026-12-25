@@ -666,9 +666,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   the 139 empty replies at the 32,768 cap in DS1214-T2-H11-CACHE-V142-W8-C32
   end in one line repeated (a sampling or repetition setting of the serving is
   worth a look; same audit).
-- [ ] **Next era, 124_rkf45's validator** checks only the endpoint of y' = -y:
-  in Q4-T2-LOOSE-H11 a wrong Fehlberg tableau passed (a validator note). Check
-  the step count or the per-step error (audit above).
+- [ ] **Next era, 124_rkf45's validator** is too weak to catch a wrong method:
+  one passed in Q4-T2-LOOSE-H11 (a validator note). The proposed check is in
+  the sealed review `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`
+  ("Systemic notes").
 - [ ] **Looser-harness arms, the rest:** the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
   `T2_loose`). `T2_w8_c32` ran on Mia's recipe v1.4.2 (done 2026-12-19:

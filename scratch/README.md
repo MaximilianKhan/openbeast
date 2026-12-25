@@ -26,7 +26,7 @@ here is running or scheduled.
 | `patchup_136.sh` · `patchup_replace.py` | Rerun and replace the one row a review subagent's `pkill` destroyed (2026-09-14) |
 | `iq_stability_repro.sh` · `iq_load.py` | The IQ-artifact CUDA launch-timeout repro and its load generator (`research/lowrank/experiments/32-*/iq-stability-repro.md`) |
 | `ab_verdict.py` · `run_verdict.sh` · `watch_rescues.py` · `merge_minis.py` | Verdict and analysis helpers |
-| `verdict-*.json` · `b0_*_zig.txt` | Earlier A/B records (Phase A′/B) |
+| `verdict-*.json` · `b0_*_zig.txt` | Earlier A/B records (Phase A′/B). Moved to the sealed `evals/audit/archive-ab-phaseB/` on 2026-12-25: their rows keep validator output of units still in v5 |
 | `flashnext_bench.sh` | One-shot decode and prefill bench of the Flash-Next model on `:8080` |
 | `gpu_handback.sh` | Wait for a cell to bank, then confirm the card is free |
 | `prune-2026-09-17.sh` | The disk prune Max approved (dry run by default) |

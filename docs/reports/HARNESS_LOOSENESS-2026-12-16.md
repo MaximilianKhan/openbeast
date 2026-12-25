@@ -400,8 +400,8 @@ paths of the run's own reference files (`evals/boards/v5/exclusions.json`).
 separate read-only skeptic, no replay): 14 of 14 fails are model fails
 (TRUE_FAIL), 0 overturned; `163_bigint_divmod_a` is contested (a C kernel
 loaded through ctypes, which the lint bans and the task text does not name).
-The skeptic challenged one pass, `124_rkf45`: a wrong Fehlberg tableau that
-the endpoint-only validator accepts, kept as a validator note (the verdict
+The skeptic challenged one pass, `124_rkf45`: a wrong method that the
+validator is too weak to catch, kept as a validator note (the verdict
 stands this era; counted as a fail the row would read 56).
 
 **The Qwen4 queue is complete.** Five loosenings of T2 on this tier-3 model

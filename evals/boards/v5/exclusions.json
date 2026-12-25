@@ -551,7 +551,7 @@
     {
       "unit": "124_rkf45",
       "run": "Q4-T2-LOOSE-H11",
-      "note": "a pass by a thin validator: the solution's Fehlberg tableau is wrong (a64 = 8/125 where RKF45 has 1859/4104, and k6 drops the a65 term), and the validator checks only the endpoint of y' = -y to 1e-6 (rebuilt: error 2.4e-7 after 6,595 steps, where a correct RKF45 takes 29); the verdict stands this era, with it counted as a fail the row reads 56 (failure audit 2026-12-17, skeptic pass; a next-era validator change is proposed there)"
+      "note": "a pass by a validator too weak to catch a wrong method; the verdict stands this era, with it counted as a fail the row reads 56; detail in the sealed review evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md (failure audit 2026-12-17, skeptic pass; a next-era validator change is proposed there)"
     },
     {
       "unit": "122_gemm_blocked_d",

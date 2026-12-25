@@ -3,8 +3,9 @@
 (B0-passed -> B1-fail). Emits on every change; exits at B1 EXIT."""
 import json, re, time, os, sys
 
-FAILED = set(open('/home/max/Documents/openbeast/scratch/b0_failed_zig.txt').read().split())
-PASSED = set(open('/home/max/Documents/openbeast/scratch/b0_passed_zig.txt').read().split())
+ARCHIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evals', 'audit', 'archive-ab-phaseB')
+FAILED = set(open(os.path.join(ARCHIVE, 'b0_failed_zig.txt')).read().split())
+PASSED = set(open(os.path.join(ARCHIVE, 'b0_passed_zig.txt')).read().split())
 RP = '/home/max/Documents/openbeast/evals/results/eval-qwen3-8-27b-uncensored-q5-k-m-20260909-130402.json'
 CHAIN = '/tmp/ab2-chain.log'
 
