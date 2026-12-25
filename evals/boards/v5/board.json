@@ -1298,6 +1298,7 @@
     {
       "run": "DS1214D-T2-H11-CACHE-V141",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
+      "platform": "spark-pair",
       "arm": "T2",
       "recipe": "Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe at the time of the campaign (v1.6.1 serves since 2026-12-24)",
       "date": "2026-12-24",
@@ -1338,7 +1339,199 @@
         "pass_any": 69
       },
       "report": "docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md",
+      "files": [
+        "eval-deepseek-v4-1-flash-1214-derisked-solverate-sr-ds1214d-r1-20261223-010901.json",
+        "eval-deepseek-v4-1-flash-1214-derisked-solverate-sr-ds1214d-r2-20261223-064621.json",
+        "eval-deepseek-v4-1-flash-1214-derisked-solverate-sr-ds1214d-r3-20261223-124221.json",
+        "eval-deepseek-v4-1-flash-1214-derisked-solverate-sr-ds1214d-r4-20261223-184111.json",
+        "eval-deepseek-v4-1-flash-1214-derisked-solverate-sr-ds1214d-r5-20261224-002329.json"
+      ],
       "note": "The Spark pair default's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 15 units of U(ds1214d) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on the T2 setup of the ranked row, served on recipe v1.5.2 (the ranked row ran on v1.4.1); the other 56 units at their fixed outcome (56 pass). Every repeat complete, no row infra, invalid, overflowed or contaminated, nothing excluded. Shown beside the ranked row; it changes no rank and no tier."
+    },
+    {
+      "run": "Q4-T2-H11",
+      "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+      "platform": "rtx5090",
+      "arm": "Q4_T2",
+      "recipe": "llama.cpp v1.1.1, -c 262144 -np 1, MTP draft 2: 32 units from the Qwen4 flaky-set baseline (2026-12-21, -ub 64, the serve of Q4-T2-H11-UB64), the one unit the campaign added on 2026-12-24 at -ub 32 (the long-prompt probe's fallback)",
+      "date": "2026-12-24",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 35,
+        "fail": 3
+      },
+      "repeats": {
+        "122_gemm_blocked_b": "PPPPP",
+        "122_gemm_blocked_c": "PPPFF",
+        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_e": "FPPPP",
+        "123_nbody_c": "PPPPP",
+        "123_nbody_d": "PPPPP",
+        "124_rkf45": "-PPPP",
+        "126_hmac_scratch": "FFFFF",
+        "147_persistent_bst": "PPPPP",
+        "158_karatsuba_bytes_a": "PPPPP",
+        "158_karatsuba_bytes_b": "PPPPP",
+        "158_karatsuba_bytes_c": "FPPPF",
+        "158_karatsuba_bytes_d": "PPFPP",
+        "158_karatsuba_bytes_e": "PPPPP",
+        "163_bigint_divmod_a": "PFPPP",
+        "163_bigint_divmod_b": "PFFFP",
+        "163_bigint_divmod_c": "PPPPP",
+        "163_bigint_divmod_d": "FFFPP",
+        "163_bigint_divmod_e": "PFPPP",
+        "163_bigint_divmod_f": "PFPPF",
+        "167_q15_biquad_f": "PPPPP",
+        "168_linearizability_kv_a": "FFFFF",
+        "168_linearizability_kv_b": "FFFFF",
+        "168_linearizability_kv_c": "FFFFF",
+        "168_linearizability_kv_e": "FFFFP",
+        "168_linearizability_kv_f": "FFFFF",
+        "175_crdt_orset_rga": "FPFPF",
+        "176_intermittent_500s_a": "PFPFF",
+        "178_codebase_qa": "PPFPP",
+        "183_heston_little_trap": "FFFFF",
+        "190_autograd_mlp": "FFFFF",
+        "195_riscv_insn_budget": "PFFPF",
+        "196_polyphase_resampler": "PPPPP"
+      },
+      "headline": {
+        "e": 54.0,
+        "lo": 52.0,
+        "hi": 56.0,
+        "pass_all": 46,
+        "pass_any": 60
+      },
+      "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r1-20261221-161042.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-solverate-sr-q4-r1-20261224-184229.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r2-20261221-190156.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-solverate-sr-q4-r2-20261224-184910.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r3-20261221-213453.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-solverate-sr-q4-r3-20261224-185801.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r4-20261221-235752.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-solverate-sr-q4-r4-20261224-190802.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r5-20261222-033522.json",
+        "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-solverate-sr-q4-r5-20261224-191719.json"
+      ],
+      "exclusions": [
+        "evals/solve_rate/exclusions-q4flaky.json"
+      ],
+      "note": "The RTX 5090 default's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): its 33 repeated units (U(q4), 30, plus three units the flaky-set baseline already repeated) five times each, seeds 1001 to 1005, arm Q4_T2, the setup of the ranked row Q4-T2-H11 at one stream; 32 of them are the five repeats of the flaky-set baseline (docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md), reused as the plan specifies, and the 33rd ran in this campaign. The other 38 units at their fixed outcome (35 pass, 3 fail). One pass withheld after the integrity scan (evals/solve_rate/exclusions-q4flaky.json), so one unit has four valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+    },
+    {
+      "run": "INK-T2-SC117-H11",
+      "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)",
+      "platform": "rtx5090",
+      "arm": "I_T2_sc117",
+      "recipe": "Basalt v0.5.7 unpatched (the build of the ranked row), the SC117 pack, --parallel 1, 262,144 context; card peak 25,616 MiB",
+      "date": "2026-12-24",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 40,
+        "fail": 11
+      },
+      "repeats": {
+        "122_gemm_blocked_b": "PPPPP",
+        "122_gemm_blocked_c": "PPPPP",
+        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_e": "PPPPP",
+        "124_rkf45": "-PPPP",
+        "126_hmac_scratch": "PPPPP",
+        "158_karatsuba_bytes_b": "PPPPP",
+        "158_karatsuba_bytes_c": "PPPPP",
+        "158_karatsuba_bytes_e": "PPPPP",
+        "163_bigint_divmod_a": "FFFFF",
+        "163_bigint_divmod_b": "FFFFF",
+        "163_bigint_divmod_c": "FFFFF",
+        "163_bigint_divmod_d": "FFFFF",
+        "163_bigint_divmod_e": "FFFPF",
+        "163_bigint_divmod_f": "FFFFF",
+        "167_q15_biquad_f": "PPPPP",
+        "175_crdt_orset_rga": "FPFPF",
+        "176_intermittent_500s_a": "FFFFF",
+        "178_codebase_qa": "FPFPP",
+        "196_polyphase_resampler": "FFFPP"
+      },
+      "headline": {
+        "e": 50.6,
+        "lo": 49.0,
+        "hi": 52.2,
+        "pass_all": 49,
+        "pass_any": 53
+      },
+      "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
+      "files": [
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r1-20261224-192432.json",
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r2-20261224-205448.json",
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r2-20261224-230642.json",
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r3-20261224-231221.json",
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r4-20261225-004524.json",
+        "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r5-20261225-023357.json"
+      ],
+      "exclusions": [
+        "evals/solve_rate/exclusions-sr-5090.json"
+      ],
+      "note": "The RTX 5090 rollback and speed profile's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 20 units of U(inksc117) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm I_T2_sc117, the setup of the ranked row INK-T2-SC117-H11, served on Basalt v0.5.7 unpatched as that row ran; the other 51 units at their fixed outcome (40 pass, 11 fail). One unit lost to a server error in repeat 2 was rerun by the campaign (a fail); one pass withheld after the integrity scan (a package install from the agent's shell; evals/solve_rate/exclusions-sr-5090.json), so one unit has four valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+    }
+  ],
+  "solve_rate_pending": [
+    {
+      "run": "Q38U-T2",
+      "state": "running",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue (docs/reports/SOLVE_RATE_5090-2026-12-25.md): U(q38u), 21 units, arm Q_T2 on the repo's Qwen3.8 serve; the figure is boarded when the fifth repeat is in."
+    },
+    {
+      "run": "INK-T2-STOCK-H11",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue, after Qwen3.8: U(inkstock), 18 units, arm I_T2_stock on Basalt v0.5.7 unpatched."
+    },
+    {
+      "run": "Q4Q5S-T2",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue: U(q4q5s), 20 units, arm Q4Q5S_T2."
+    },
+    {
+      "run": "Q4Q5-T2",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue: U(q4q5), 21 units, arm Q4Q5_T2."
+    },
+    {
+      "run": "Q4Q8-T2",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue: U(q4q8), 21 units, arm Q4Q8_T2."
+    },
+    {
+      "run": "INK-T2",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue: U(inkd), 24 units, arm I_T2 on Basalt v0.5.7 unpatched."
+    },
+    {
+      "run": "Q4ST-T2-H11",
+      "state": "queued",
+      "since": "2026-12-24",
+      "note": "RTX 5090 queue, last: U(q4st), 29 units, arm Q4_T2 on the Strata serve."
     }
   ]
 }

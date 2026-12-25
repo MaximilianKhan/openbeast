@@ -2152,8 +2152,9 @@ def test_committed_solve_rate_reproduces_the_report():
     62.4 to 66.0, pass^5 60, pass@5 69, single runs 65/61/64/66/65, sd 1.92, on recipe v1.5.2."""
     bd = v5_board.load_board()
     assert v5_board.solve_rate_problems(bd, v5_board.load_manifest()) == []
-    (e,) = bd["solve_rate"]
+    e = next(x for x in bd["solve_rate"] if x["run"] == "DS1214D-T2-H11-CACHE-V141")
     assert e["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "spark-pair")
+    assert e["platform"] == "spark-pair"
     assert e["seeds"] == [1001, 1002, 1003, 1004, 1005] and "v1.5.2" in e["recipe"]
     st = v5_board.solve_rate_stats(e)
     assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"])) == (64.2, 62.4, 66.0)
@@ -2162,12 +2163,38 @@ def test_committed_solve_rate_reproduces_the_report():
     b = v5_board.build()
     rows = {x["ranked"]: x["solve_rate"] for x in b["solve_rate"]}
     assert rows["DS1214D-T2-H11-CACHE-V141"]["e"] == 64.2
-    # only the Spark default is measured: the 5090 default and every other ranked model are pending
-    q4 = next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
-    assert rows[q4] is None and sum(v is not None for v in rows.values()) == 1
     md = v5_board.render_solve_rate(b)
-    assert "**64.2 of 71** (90.4%; 62.4–66.0)" in md and "65, 61, 64, 66, 65" in md
-    assert md.count("not measured yet |") == len(rows) - 1
+    assert "| DGX Spark pair | DS1214D-T2-H11-CACHE-V141 | 65/71 | 94.9 | **64.2 of 71** (90.4%; 62.4–66.0) |" in md
+    assert "65, 61, 64, 66, 65" in md
+    # every ranked row is measured, measuring, queued or not measured yet: nothing else
+    pend = {x["ranked"]: x["pending"] for x in b["solve_rate"]}
+    n_pend = sum(p is not None for p in pend.values())
+    assert md.count("not measured yet |") == len(rows) - sum(v is not None for v in rows.values()) - n_pend
+    assert md.count("measuring now (since ") + md.count("queued (since ") == n_pend
+
+
+def test_committed_solve_rate_rtx5090_campaign():
+    """The RTX 5090 campaign (docs/reports/SOLVE_RATE_5090-2026-12-25.md): the default Qwen4 Mix-33G on the setup
+    of Q4-T2-H11, 33 units repeated (32 from the flaky-set baseline), E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60;
+    the rollback Inkling SC117 on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53. Each has
+    one pass withheld by the integrity scan, so one † unit."""
+    bd = v5_board.load_board()
+    by = {e["run"]: e for e in bd["solve_rate"]}
+    q4, ink = by["Q4-T2-H11"], by["INK-T2-SC117-H11"]
+    assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
+    for e, n, head, single in ((q4, 33, (54.0, 52.0, 56.0, 46, 60), [55, 52, 53, 56, 54]),
+                               (ink, 20, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51])):
+        st = v5_board.solve_rate_stats(e)
+        assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == 1
+        assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),
+                st["pass_all"], st["pass_any"]) == head
+        assert st["single_runs"] == single and e["seeds"] == [1001, 1002, 1003, 1004, 1005]
+    b = v5_board.build()
+    row = {x["ranked"]: x for x in b["solve_rate"]}
+    assert row["Q4-T2-H11"]["platform"] == "rtx5090" and row["Q4-T2-H11"]["pending"] is None
+    assert row["Q38U-T2"]["solve_rate"] is None and row["Q38U-T2"]["pending"]["state"] == "running"
+    md = v5_board.render_solve_rate(b)
+    assert "| RTX 5090 | Q38U-T2 | 51/71 | 72.2 | measuring now (since 2026-12-24) | — |" in md
 
 
 def test_solve_rate_never_reranks(tmp_path):
@@ -2187,9 +2214,30 @@ def test_solve_rate_never_reranks(tmp_path):
     md = v5_board.render_solve_rate(after)
     lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
     assert len({ln.count("|") for ln in lines}) == 1
-    assert "| Model N | N | 2/3 |" in md and "not measured yet" in md
+    assert "| Model N | — | N | 2/3 |" in md and "not measured yet" in md
     assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in md
     assert "pass^5" in lines[0] and "5 seeds" in lines[0]
+
+
+def test_solve_rate_pending_states(tmp_path):
+    """A model whose repeats run or wait reads "measuring now" / "queued" with its date, never a figure."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    bd["solve_rate_pending"] = [{"run": "N", "state": "running", "since": "2026-12-24", "note": "seed 3 of 5"}]
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    by = {x["model"]: x for x in b["solve_rate"]}
+    assert by["Model N"]["solve_rate"] is None and by["Model N"]["pending"]["state"] == "running"
+    md = v5_board.render_solve_rate(b)
+    assert "| Model N | — | N | 2/3 | 87.5 | measuring now (since 2026-12-24) | — | — | — | — | — |" in md
+    bd["solve_rate_pending"][0]["state"] = "queued"
+    md = v5_board.render_solve_rate(v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS))
+    assert "queued (since 2026-12-24)" in md and "not measured yet" in md
+
+
+def test_platform_of_reads_the_host():
+    assert v5_board.platform_of({"host": "DGX Spark pair, TensorFold"}) == "spark-pair"
+    assert v5_board.platform_of({"host": "1× RTX 5090, llama.cpp"}) == "rtx5090"
+    assert v5_board.platform_of({"host": "Anthropic API"}) is None and v5_board.platform_of({}) is None
 
 
 def copy_board(bd):
@@ -2219,7 +2267,22 @@ def test_solve_rate_problems_refuse_bad_entries(tmp_path):
                         ({"headline": None}, "missing headline")):
         bd["solve_rate"] = [{**good, **change}]
         assert any(why in p for p in v5_board.solve_rate_problems(bd, MANIFEST)), (change, why)
+    for change, why in (({"platform": "rtx5090"}, "but the run's host is None"),
+                        ({"model": "Model N"}, "is not the run's"),
+                        ({"files": ["nope.json"]}, "is not in evals/solve_rate/results/"),
+                        ({"files": ["../board.json"]}, "is not in evals/solve_rate/results/")):
+        bd["solve_rate"] = [{**good, **change}]
+        assert any(why in p for p in v5_board.solve_rate_problems(bd, MANIFEST)), (change, why)
     bd["solve_rate"] = [good, {**good, "run": "M-strong"}]
     assert any("two solve-rate entries" in p for p in v5_board.solve_rate_problems(bd, MANIFEST))
+    bd["solve_rate"] = [good]
+    for pend, why in (({"run": "nope", "state": "running", "since": "2026-12-24"}, "is not a board run"),
+                      ({"run": "N", "state": "soon", "since": "2026-12-24"}, "is not one of"),
+                      ({"run": "N", "state": "queued", "since": "Dec 24"}, "is not YYYY-MM-DD"),
+                      ({"run": "M-strong", "state": "queued", "since": "2026-12-24"}, "already has a solve-rate entry")):
+        bd["solve_rate_pending"] = [pend]
+        assert any(why in p for p in v5_board.solve_rate_problems(bd, MANIFEST)), (pend, why)
+    bd["solve_rate_pending"] = []
+    bd["solve_rate"] = [good, {**good, "run": "M-strong"}]
     with pytest.raises(ValueError):
         v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)

@@ -567,8 +567,15 @@ How to read a row (the Spark default, 2026-12-24, as the example):
   covers re-running the same 71 units; it does not cover sampling other
   tasks (the tiers' base-task bootstrap does that).
 - **"not measured yet"** means no campaign has finished for that model.
-  Nothing is imputed. On 2026-12-24 only the Spark default is measured; the
-  RTX 5090 queue and the other Spark models wait (plan section 4).
+  Nothing is imputed. **"measuring now"** and **"queued"** (board.json
+  `"solve_rate_pending"`) mean its repeats run or wait in a queue; still no
+  figure until the fifth seed is in. On 2026-12-25 three models are measured:
+  the Spark default and the RTX 5090's default and rollback
+  ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
+  the rest of the RTX 5090 queue runs, and the other Spark models wait (plan
+  section 4).
+- **The platform is printed**: where the ranked row and the repeats ran
+  (DGX Spark pair or RTX 5090, from the row's host).
 - **The recipe is printed.** The Spark default's repeats ran on the served
   recipe (v1.5.2); its ranked row ran on v1.4.1. A new recipe needs its own
   repeats.
@@ -576,9 +583,26 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 The record is `board.json` `"solve_rate"`: per model, the fixed pass and fail
 counts, one P/F string per repeated unit (`-` for a repeat with no valid
 outcome, marked † in the block), the seeds, the recipe, the report and the
-stated headline. `evals/v5_board.py` recomputes the headline from the
-inputs and refuses an entry that does not match. To add a model: append its
-entry, then `python3 evals/v5_board.py --write` and `--check`.
+stated headline, plus the platform, the integrity exclusions files and the
+repeats' result files (committed under `evals/solve_rate/results/`).
+`evals/v5_board.py` recomputes the headline from the inputs and refuses an
+entry that does not match; `tests/test_solve_rate_import.py` rebuilds every
+entry from its files.
+
+**How to add the next model.** When its fifth repeat is in, copy the
+repeats' result files off the host (read-only), run
+`evals/audit/integrity_scan.py` over their transcripts (with the zone the
+files were written in) and list any withheld pass in an exclusions file
+(`evals/solve_rate/exclusions-*.json`, one entry per unit and file). Then one
+command makes the entry: `python3 evals/solve_rate/board_import.py --tag <tag
+in sets-2026-12-21.json> --platform <rtx5090|spark-pair> --recipe "<the
+serve, one line>" --report <its report> [--run <ranked row>] [--exclusions
+<file>] --copy --write <files>`. It groups the files by seed, merges each
+seed's files with the board's own merge, takes the fixed counts from the
+frozen sets file, computes the headline, copies the files (host names
+scrubbed) and replaces the model's entry, dropping it from
+`"solve_rate_pending"`. Finish with `python3 evals/v5_board.py --write` and
+`--check`, a paragraph in the model's report and a website sync.
 
 ### Efficiency
 

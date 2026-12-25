@@ -8,7 +8,14 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
 - [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
   ~132 h), RUNNING since 2026-12-24 10:38 PST (log `sr-5090-run.out`, STOP
   flag `sr-5090.STOP`). The omp 19.8.14 flaky-set repeats wait behind it
-  (see `XH_OMP198_Q4` below).
+  (see `XH_OMP198_Q4` below). Boarded so far (report
+  [`docs/reports/SOLVE_RATE_5090-2026-12-25.md`](reports/SOLVE_RATE_5090-2026-12-25.md),
+  interim): Qwen4 Mix-33G **E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60**;
+  Inkling SC117 **E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53**. Qwen3.8 is
+  running (board.json `"solve_rate_pending"`: "measuring now"); board it when
+  its fifth repeat is in, then each queued model, with
+  `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
+  and move its line out of `"solve_rate_pending"` (the importer does that).
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
   **E 64.2 of 71 (90% range 62.4 to 66.0), pass^5 60, pass@5 69**; repeats
