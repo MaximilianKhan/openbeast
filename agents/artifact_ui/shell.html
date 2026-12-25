@@ -235,6 +235,8 @@ details summary{cursor:pointer; color:var(--muted); font-size:13px;
 /* ── the artifact itself ───────────────────────────────────────────── */
 .stage{flex:1 1 auto; min-height:0; background:var(--panel)}
 iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)}
+.noscript{margin:0; padding:12px 16px; color:var(--muted); font-size:14px}
+.noscript a{color:var(--phosphor)}
 
 .sr-only{
   position:absolute; width:1px; height:1px; padding:0; margin:-1px;
@@ -325,10 +327,16 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)
 </div>
 
 <main class="stage">
+  <!-- No src in the markup (U012-9): the script below sets it ONCE, with
+       the saved theme already applied. A src here started loading the page
+       before the script ran, so a saved theme that differs from the device
+       loaded and ran the artifact twice. Without script: the link below. -->
   <iframe id="frame"
           title="{{TITLE}}"
-          src="{{RAW_URL}}"
+          data-src="{{RAW_URL}}"
           sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe>
+  <noscript><p class="noscript">Scripts are off in this browser:
+    <a href="{{RAW_URL}}">open the page itself</a>.</p></noscript>
 </main>
 
 <div class="sheet" id="sheet" hidden>
@@ -363,7 +371,8 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)
         <button class="btn" type="button" id="m-key-save">Save</button>
       </div>
       <small>Changes need a key enrolled on the rig with
-        <code>./scripts/clients.sh enroll phone --scope artifact</code>.
+        <code>./scripts/clients.sh enroll phone --scope artifact --login &lt;your-login&gt;</code>
+        (an existing phone: <code>./scripts/clients.sh rotate phone --login &lt;your-login&gt;</code>).
         It stays in this browser only.</small>
     </details>
     <p class="status" id="m-status" role="status"></p>
@@ -400,19 +409,22 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)
   paint();
 
   var frame = document.getElementById("frame");
-  var rawSrc = frame.getAttribute("src");
+  var rawSrc = frame.getAttribute("data-src") || "";
   function themed(t) {
     return rawSrc + (rawSrc.indexOf("?") === -1 ? "?" : "&") + "theme=" + t;
   }
   /* A SAVED preference reaches the frame too (browser-2): the framed page
      follows our color-scheme for its media queries, and a page that keys
-     off data-theme gets the stamp. Only when it differs from the device,
-     so the common case costs no second load. */
+     off data-theme gets the stamp. Only when it differs from the device:
+     the plain URL is the one a browser already has cached. Either way the
+     frame is navigated exactly ONCE here (U012-9). */
+  var first = rawSrc;
   if ((saved === "dark" || saved === "light") && window.matchMedia) {
     var device = window.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark" : "light";
-    if (saved !== device) { frame.setAttribute("src", themed(saved)); }
+    if (saved !== device) { first = themed(saved); }
   }
+  if (first) { frame.setAttribute("src", first); }
 
   themeBtn.addEventListener("click", function () {
     var next = active() === "dark" ? "light" : "dark";
@@ -463,17 +475,65 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)
   document.getElementById("m-vis").textContent =
     vis === "tailnet" ? "Make private" : "Share with tailnet";
   document.getElementById("m-tags").value = tags.join(", ");
+  /* The sheet is a MODAL (role=dialog, aria-modal), so it behaves like one
+     (U012-8): focus moves into it, Tab and Shift+Tab stay inside it, Escape
+     closes it, the page behind is inert while it is open, and closing hands
+     focus back to the Manage button. */
+  var behind = [document.querySelector(".bar"), document.querySelector(".strip"),
+                document.querySelector(".stage")];
+  function setInert(on) {
+    behind.forEach(function (el) {
+      if (!el) { return; }
+      if (on) { el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true"); }
+      else { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); }
+    });
+  }
+  function focusables() {
+    var list = sheet.querySelectorAll(
+      "button, input, select, textarea, summary, a[href], [tabindex]");
+    return Array.prototype.filter.call(list, function (el) {
+      return !el.disabled && el.getAttribute("tabindex") !== "-1" &&
+        el.getClientRects().length > 0;          /* not inside a closed <details> */
+    });
+  }
   function openSheet() {
     sheet.hidden = false;
+    setInert(true);
     document.getElementById("m-keybox").open = !getKey();
     say(getKey() ? "" : "Paste this device's artifact key first.");
+    (getKey() ? document.getElementById("m-pin")
+              : document.getElementById("m-key")).focus();
+  }
+  function closeSheet() {
+    if (sheet.hidden) { return; }
+    sheet.hidden = true;
+    setInert(false);
+    manageBtn.focus();
   }
   manageBtn.addEventListener("click", openSheet);
-  document.getElementById("m-close").addEventListener("click", function () {
-    sheet.hidden = true;
-  });
+  document.getElementById("m-close").addEventListener("click", closeSheet);
   sheet.addEventListener("click", function (e) {
-    if (e.target === sheet) { sheet.hidden = true; }
+    if (e.target === sheet) { closeSheet(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (sheet.hidden) { return; }
+    if (e.key === "Escape" || e.key === "Esc") {
+      e.preventDefault();
+      closeSheet();
+      return;
+    }
+    if (e.key !== "Tab") { return; }
+    var f = focusables();
+    if (!f.length) { return; }
+    var at = document.activeElement;
+    var inside = sheet.contains(at);
+    if (e.shiftKey && (!inside || at === f[0])) {
+      e.preventDefault();
+      f[f.length - 1].focus();
+    } else if (!e.shiftKey && (!inside || at === f[f.length - 1])) {
+      e.preventDefault();
+      f[0].focus();
+    }
   });
   document.getElementById("m-key-save").addEventListener("click", function () {
     var v = document.getElementById("m-key").value.trim();

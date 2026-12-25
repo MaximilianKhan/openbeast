@@ -250,3 +250,56 @@ def test_gallery_search_runs_under_the_csp_and_marks_the_hit(live):
             break
         time.sleep(0.1)
     assert "visibility=tailnet" in page.eval("location.search")
+
+
+def test_a_saved_theme_loads_the_frame_once(live):
+    """U012-9: the iframe's src was in the markup, so with a saved theme that
+    differs from the device the artifact started loading, then was loaded
+    again with ?theme=. The script now sets the src once."""
+    aid = live["pub"](PROBE, files={"dot.png": DOT})
+    first = live["browser"].new_page(scheme="dark")
+    first.goto(f"{live['base']}/a/{aid}")
+    first.eval("document.getElementById('theme').click()")   # saves "light"
+    assert first.eval("localStorage.getItem('openbeast.artifact.theme')") \
+        == "light"
+    page = live["browser"].new_page(scheme="dark")
+    page.goto(f"{live['base']}/a/{aid}", settle=3.0)
+    assert page.eval("document.getElementById('frame').getAttribute('src')"
+                     ".indexOf('theme=light') !== -1")
+    loads = [m for m in page.messages()
+             if isinstance(m, dict) and m.get("tag") == "load"]
+    assert len(loads) == 1, loads
+    assert "theme=light" in (loads[0].get("q") or "")
+
+
+def test_the_manage_sheet_takes_focus_traps_tab_and_closes_on_escape(live):
+    """U012-8: an aria-modal dialog that left focus behind it, ignored
+    Escape and let Tab walk into the page underneath."""
+    aid = live["pub"](PROBE, files={"dot.png": DOT})
+    page = live["browser"].new_page()
+    page.goto(f"{live['base']}/a/{aid}")
+    page.eval("document.getElementById('manage').click()")
+    assert page.eval("document.getElementById('sheet').hidden") is False
+    assert page.eval("document.getElementById('sheet')"
+                     ".contains(document.activeElement)") is True
+    assert page.eval("document.querySelector('.stage').hasAttribute('inert')")
+    # Tab from the last control wraps to the first, Shift+Tab the other way
+    page.eval("""(function(){
+      var s = document.getElementById('sheet');
+      var f = Array.prototype.filter.call(
+        s.querySelectorAll('button, input, summary, a[href]'),
+        function(e){ return e.getClientRects().length > 0; });
+      window.__first = f[0]; window.__last = f[f.length - 1];
+      window.__last.focus();
+      document.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'Tab', bubbles: true, cancelable: true}));
+    })()""")
+    assert page.eval("document.activeElement === window.__first") is True
+    page.eval("document.dispatchEvent(new KeyboardEvent('keydown',"
+              "{key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))")
+    assert page.eval("document.activeElement === window.__last") is True
+    page.eval("document.dispatchEvent(new KeyboardEvent('keydown',"
+              "{key: 'Escape', bubbles: true, cancelable: true}))")
+    assert page.eval("document.getElementById('sheet').hidden") is True
+    assert page.eval("document.activeElement.id") == "manage"
+    assert not page.eval("document.querySelector('.stage').hasAttribute('inert')")
