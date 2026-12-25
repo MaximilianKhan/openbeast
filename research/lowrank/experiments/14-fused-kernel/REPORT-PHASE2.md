@@ -1,7 +1,8 @@
 # Experiment 14 — Phase 2: fold t = A·x into the activation-quantize launch
 
-Date: 2026-08-04. Tree: `/home/max/Documents/openbeast/llama.cpp` @ `0ef6e55ed` + imatrix
-Gram patch (untouched) + Phase-1 patch + this patch. LOCAL RESEARCH — never commit/push.
+Date: 2026-08-04. Tree: llama.cpp @ `0ef6e55ed` (tag `b10254`) + [`kernels/0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch`](../../kernels/0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch) (see [`kernels/README.md`](../../kernels/README.md)).
+At the time: the imatrix Gram patch (untouched) + Phase-1 patch + this patch, uncommitted
+in a local llama.cpp tree; the vendored patch is the durable copy. File:line references below are relative to that patched tree.
 Hardware: RTX 5090. Rig: qwen3-0.6b Q2_K-imat, F16 adapters, 196 lora'd projections.
 Builds clean (`cmake --build build --config Release -j24 --target llama-server`), zero
 warnings; `test-backend-ops test -o MUL_MAT` passes.

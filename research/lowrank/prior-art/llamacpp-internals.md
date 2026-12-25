@@ -1,6 +1,6 @@
 # llama.cpp LoRA internals recon — can it serve y = Q·x + s·B·(A·x) unchanged?
 
-Source: `/home/max/Documents/openbeast/llama.cpp` @ `0ef6e55ed` (master, 2026-08-03). All line numbers against this commit. Everything below was read from the actual source, not recalled.
+Source: the llama.cpp checkout (`$LLAMA_CPP`, default `<repo>/llama.cpp`; see [`research/README.md`](../../README.md) "Paths") @ `0ef6e55ed` (master, 2026-08-03). All line numbers against this commit. Everything below was read from the actual source, not recalled.
 
 ## 1. The LoRA adapter path end-to-end
 

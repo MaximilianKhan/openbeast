@@ -52,13 +52,36 @@ from the campaign phase because the note itself carries none.
   was never committed; the re-audit it triggered is
   [`scratch/tier3-verdict-reaudit-2026-09-29.txt`](../scratch/tier3-verdict-reaudit-2026-09-29.txt).
   `evals/cache-quarantine-2026-09-29/` and `evals/results/` are rig-local
-  and gitignored. Paths under `/home/max/…` are the 5090 rig's.
+  and gitignored. `<home>` in a log or note stands for the 5090 rig's home
+  directory; see "Paths" below.
 - **Experiment ids and directory numbers** diverged mid-campaign: "E14" is
   the fused kernel (`14-fused-kernel`), "E14-cond" is task conditioning
   (`17-task-conditioned`), "E17"/"E18" are entropy reconstruction
   (`18-entropy-reconstruction`). Elsewhere the id is the directory number.
   `11-alternation` and `19-fisher-alloc` hold data and scripts only; their
   write-ups are in [`lowrank/JOURNAL.md`](lowrank/JOURNAL.md).
+
+## Paths
+
+The scripts under `lowrank/experiments/` find everything from their own
+location, so they run from any clone. Three environment variables override
+the defaults:
+
+| Variable | Default | What it is |
+|---|---|---|
+| `OPENBEAST_ROOT` | the repo root, four levels above the script | the openbeast checkout that holds `research/` and the gitignored run artifacts (`research/lowrank/data/`, logs, GGUFs) |
+| `LLAMA_CPP` | `$OPENBEAST_ROOT/llama.cpp` | the llama.cpp checkout: `gguf-py/`, `build/bin/` and, for the research kernels, `build-research/` (the patch is [`lowrank/kernels/`](lowrank/kernels/README.md)) |
+| `WEIGHTS` | `$OPENBEAST_ROOT/weights` | the weights directory (`research-staging/` holds the BF16 references) |
+
+The recipes in `lowrank/prior-art/` use `$LLAMA_CPP` and `$WEIGHTS` the same
+way. Historical logs and notes recorded absolute paths on the rig; those
+read `<home>/…` now, and `<home>/Documents/openbeast` is `$OPENBEAST_ROOT`
+there. `<home>/Documents/openbeast-research` was a second checkout of this
+tree that some E32-E34 runs used; its scripts now point at the in-repo
+copies (`lowrank/experiments/24-yaqa-lite/paired_stats.py`,
+`lowrank/experiments/04-served-v0/extract_adapter.py`).
+`tests/test_no_home_paths.py` fails on an absolute home path under
+`research/` or `skills/`.
 
 ## Top level
 

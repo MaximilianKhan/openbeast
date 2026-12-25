@@ -1,9 +1,11 @@
 # GGUF Tooling Recon — llama.cpp @ 0ef6e55ed (fresh master)
 
-Recon for the low-rank research pipeline: (a) read + dequantize GGUF tensors in numpy, (b) requantize to aggressive low-bit types, (c) write new GGUF files with arbitrary computed tensors (per-layer low-rank A/B factors). All paths absolute; verified against the live tree on 2026-08-03.
+Recon for the low-rank research pipeline: (a) read + dequantize GGUF tensors in numpy, (b) requantize to aggressive low-bit types, (c) write new GGUF files with arbitrary computed tensors (per-layer low-rank A/B factors). Verified against the live tree on 2026-08-03.
 
-Tree: `/home/max/Documents/openbeast/llama.cpp` (gguf-py at `gguf-py/gguf/`).
-Lab rat verified: `/home/max/Documents/openbeast/weights/Qwen3-0.6B-Q8_0.gguf` (see §5).
+Paths use two placeholders, defined in [`research/README.md`](../../README.md) ("Paths"): `$LLAMA_CPP` is the llama.cpp checkout (default `<repo>/llama.cpp`) and `$WEIGHTS` the weights directory (default `<repo>/weights`). Set them before pasting a recipe, e.g. `export LLAMA_CPP=$PWD/llama.cpp WEIGHTS=$PWD/weights` from the repo root.
+
+Tree: `$LLAMA_CPP` (gguf-py at `gguf-py/gguf/`).
+Lab rat verified: `$WEIGHTS/Qwen3-0.6B-Q8_0.gguf` (see §5).
 
 ---
 
@@ -113,7 +115,7 @@ Adapter KV (from `convert_lora_to_gguf.py` and `gguf-py/gguf/constants.py:310-31
 - **imatrix requirement** — `src/llama-quant.cpp:780` `tensor_requires_imatrix()`: types **IQ3_XXS, IQ2_XXS, IQ2_XS, IQ2_S, IQ1_M, IQ1_S REQUIRE an imatrix** (hard error without one); token_embd/output.weight are exempt (line 781). **Q2_K requires an imatrix ONLY for the Q2_K_S ftype** (line 793-796: "k-type quantizations don't require imatrix data"); plain `Q2_K` works without, but quality improves with one — provide it anyway.
 - IQ2_M / IQ2_S / IQ2_XS are ftype *mixes*: e.g. under IQ2_M, ffn_down of early layers and attn_v get bumped to IQ3_S (llama-quant.cpp:500-521). `--pure` disables mixing.
 - imatrix provenance is recorded in the output (`quantize.imatrix.file/dataset/entries_count/chunks_count`, quantize.cpp:77-80).
-- Build note: only `llama-server` exists in `/home/max/Documents/openbeast/llama.cpp/build/bin`. Build the tools first (recipe R5).
+- Build note: only `llama-server` exists in `$LLAMA_CPP/build/bin`. Build the tools first (recipe R5).
 
 ### imatrix generation — `llama-imatrix`
 
@@ -134,7 +136,7 @@ Adapter KV (from `convert_lora_to_gguf.py` and `gguf-py/gguf/constants.py:310-31
 
 ## 5. Lab rat verified — Qwen3-0.6B-Q8_0.gguf
 
-Opened with `gguf-py` from this tree (sys.path insert of `/home/max/Documents/openbeast/llama.cpp/gguf-py`). Results:
+Opened with `gguf-py` from this tree (sys.path insert of `$LLAMA_CPP/gguf-py`). Results:
 
 - **arch `qwen3`**, general.name "Qwen3 0.6B Instruct", file_type 7 (Q8_0), quantization_version 2.
 - hparams: 28 blocks, n_embd 1024, n_ff 3072, heads 16 / kv-heads 8, head dim (key_length) 128, ctx 40960, rope base 1e6, rms_eps 1e-6.
@@ -172,12 +174,12 @@ R1-R3 were executed live against the lab rat on 2026-08-03: R3 copy-through repr
 ### R1 — Read + dequantize any tensor to numpy float32
 
 ```python
-import sys
-sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+import os, sys
+sys.path.insert(0, os.path.expandvars("$LLAMA_CPP/gguf-py"))
 from gguf import GGUFReader
 from gguf.quants import dequantize
 
-r = GGUFReader("/home/max/Documents/openbeast/weights/Qwen3-0.6B-Q8_0.gguf")
+r = GGUFReader(os.path.expandvars("$WEIGHTS/Qwen3-0.6B-Q8_0.gguf"))
 t = next(t for t in r.tensors if t.name == "blk.0.ffn_down.weight")
 W = dequantize(t.data, t.tensor_type)   # float32, torch-order shape (out_in reversed from t.shape)
 print(t.name, list(t.shape), "->", W.shape, W.dtype)
@@ -187,7 +189,7 @@ arch = r.get_field("general.architecture").contents()   # 'qwen3'
 ### R2 — Write a LoRA-style adapter GGUF with computed A/B factors
 
 ```python
-import sys; sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+import os, sys; sys.path.insert(0, os.path.expandvars("$LLAMA_CPP/gguf-py"))
 import numpy as np, gguf
 
 w = gguf.GGUFWriter("qwen3-lowrank-adapter.gguf", "qwen3")   # arch must match base
@@ -208,7 +210,7 @@ Do NOT emit factors for `output.weight` on tied-embedding models (absent tensor 
 ### R3 — Write arbitrary tensors into a NEW full model GGUF (copy-through)
 
 ```python
-import sys; sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+import os, sys; sys.path.insert(0, os.path.expandvars("$LLAMA_CPP/gguf-py"))
 import gguf
 from gguf import GGUFReader, GGUFWriter, GGUFValueType
 from gguf.quants import dequantize, quantize
@@ -234,9 +236,9 @@ Python can only (re)quantize to Q8_0/Q4_0/Q5_0/BF16/etc. — K/IQ targets must g
 ### R4 — Fetch wikitext-2 + perplexity (with and without adapter)
 
 ```bash
-cd /home/max/Documents/openbeast/llama.cpp
+cd "$LLAMA_CPP"
 sh scripts/get-wikitext-2.sh          # -> wikitext-2-raw/wiki.test.raw (and prints usage)
-./build/bin/llama-perplexity -m /home/max/Documents/openbeast/weights/Qwen3-0.6B-Q8_0.gguf \
+./build/bin/llama-perplexity -m "$WEIGHTS"/Qwen3-0.6B-Q8_0.gguf \
     -f wikitext-2-raw/wiki.test.raw -ngl 99
 # base + low-rank correction:
 ./build/bin/llama-perplexity -m base.gguf --lora adapter.gguf -f wikitext-2-raw/wiki.test.raw -ngl 99
@@ -245,7 +247,7 @@ sh scripts/get-wikitext-2.sh          # -> wikitext-2-raw/wiki.test.raw (and pri
 ### R5 — imatrix + aggressive requant (Q2_K, IQ2_XS, IQ2_M)
 
 ```bash
-cd /home/max/Documents/openbeast/llama.cpp
+cd "$LLAMA_CPP"
 # tools are NOT built yet in this tree (only llama-server):
 cmake --build build --target llama-quantize llama-imatrix llama-perplexity -j
 
@@ -254,11 +256,11 @@ curl -L -o wikitext-2-raw-v1.zip https://huggingface.co/datasets/ggml-org/ci/res
 unzip -o wikitext-2-raw-v1.zip     # wikitext-2-raw/wiki.train.raw
 
 # imatrix (single pass prefill; ~minutes for 0.6B, ~15-45 min for 27B on one GPU)
-./build/bin/llama-imatrix -m /home/max/Documents/openbeast/weights/Qwen3-0.6B-Q8_0.gguf \
+./build/bin/llama-imatrix -m "$WEIGHTS"/Qwen3-0.6B-Q8_0.gguf \
     -f wikitext-2-raw/wiki.train.raw -o imatrix-qwen3-0.6b.gguf -ngl 99 --chunks 300
 
 # requants from the Q8_0 source (--allow-requantize is mandatory for quantized input)
-Q=./build/bin/llama-quantize; M=/home/max/Documents/openbeast/weights/Qwen3-0.6B-Q8_0.gguf; IM=imatrix-qwen3-0.6b.gguf
+Q=./build/bin/llama-quantize; M="$WEIGHTS"/Qwen3-0.6B-Q8_0.gguf; IM=imatrix-qwen3-0.6b.gguf
 $Q --allow-requantize --imatrix $IM $M qwen3-0.6b-Q2_K.gguf   Q2_K    8   # imatrix optional for Q2_K, use it anyway
 $Q --allow-requantize --imatrix $IM $M qwen3-0.6b-IQ2_XS.gguf IQ2_XS  8   # imatrix REQUIRED
 $Q --allow-requantize --imatrix $IM $M qwen3-0.6b-IQ2_M.gguf  IQ2_M   8   # imatrix REQUIRED (tensors = IQ2_S mix)
