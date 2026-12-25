@@ -808,6 +808,15 @@
 # Env override: $OPENBEAST_AGENT_INFERENCE_URL.
 #AGENT_INFERENCE_URL=https://worker.tailnet.ts.net:8443/v1
 
+# start_agent(base_url=...) is a parameter the MODEL fills, so an explicit
+# base_url is accepted only when its origin (scheme, host, port) is one this
+# install is configured for: the local server, AGENT_INFERENCE_URL,
+# INFERENCE_URL, beast-hydra, or an origin listed here (comma-separated).
+# Anything else is refused: a prompt injection must not be able to hand a
+# background agent's tool loop to an endpoint it controls.
+# Env override: $OPENBEAST_AGENT_BASE_URLS.
+#AGENT_BASE_URLS=https://<worker>:8443/v1
+
 # ---------------------------------------------------------------------------
 # beast-chat — operator console for this rig's sessions  (docs/BEAST_CHAT.md)
 # ---------------------------------------------------------------------------

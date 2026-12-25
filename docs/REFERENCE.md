@@ -163,6 +163,7 @@ conf key), so none of them creates or changes the file.
 | `MCPO_GUEST_KEY` | `OPENBEAST_MCPO_GUEST_KEY` | empty | Same, for the guest profile: `web_search`, `fetch` and `weather` only, everything else 404. **Either** key set turns on keyed enforcement; a missing key disables that profile (fail closed). Both empty = open server on loopback |
 | `IDENTITY_JWT_SECRET` | `OPENBEAST_IDENTITY_JWT_SECRET` | empty (header mode) | Shared HS256 secret: Open WebUI mints a signed JWT per tool call and the identity tool server verifies it, killing header forgery. Requests without a token stay anonymous; a present-but-invalid token is 401. Generate with `scripts/setup-mcpo-keys.sh --with-jwt` |
 | `AGENT_INFERENCE_URL` | `OPENBEAST_AGENT_INFERENCE_URL` | empty (local) | Distributed agents Phase 1 (opt-in): OpenAI-compatible endpoint a worker box serves — spawned agents (`start_agent`, `agent.sh`) send their *inference* there while still executing files/shell on this machine. Tokens (and the file contents agents read) flow over your tailnet. Empty = local model server. See `docs/DISTRIBUTED_AGENTS_PLAN.md` |
+| `AGENT_BASE_URLS` | `OPENBEAST_AGENT_BASE_URLS` | empty | Extra worker origins (comma-separated) an explicit `start_agent(base_url=...)` may name. The model fills `base_url`, so any URL whose origin is not the local server, `AGENT_INFERENCE_URL`, `INFERENCE_URL`, beast-hydra or one listed here is refused |
 
 **`FILES_DIR` / `OPENBEAST_FILES_DIR` — the chat model's private workspace.**
 A direct tool call from Open WebUI carries no conversation or user id (the

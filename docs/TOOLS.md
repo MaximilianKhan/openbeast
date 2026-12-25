@@ -92,7 +92,20 @@ custom; agents log to `agents/logs/agent-{id}.jsonl`.
 parameter (opt-in, distributed agents Phase 1) routes the spawned agent's
 *inference* to a worker box on your tailnet while it keeps executing on this
 machine; empty defaults to `OPENBEAST_AGENT_INFERENCE_URL`, else the local
-server. See `docs/DISTRIBUTED_AGENTS_PLAN.md`.
+server. See `docs/DISTRIBUTED_AGENTS_PLAN.md`. The model fills `base_url`, so
+an explicit value is accepted only when its origin (scheme, host, port) is
+one the install is configured for: the local server,
+`OPENBEAST_AGENT_INFERENCE_URL`, `OPENBEAST_INFERENCE_URL`, beast-hydra
+(`OPENBEAST_CONSUMER_BASE` / `OPENBEAST_HYDRA_URL`), or an origin listed in
+`AGENT_BASE_URLS` (`OPENBEAST_AGENT_BASE_URLS`, comma-separated). Anything
+else is refused with an error naming that setting: a prompt injection must
+not be able to point a background agent's whole tool loop at an endpoint it
+controls. Tailnet addresses are not allowed wholesale. The reply labels the
+endpoint `(local)` for any loopback host, `(via beast-hydra (routed))` for
+the hydra URL, and `(REMOTE worker ...)` otherwise.
+`bash`'s `timeout` is clamped to 1..1800 s on this server and on `:3001`
+(`OPENBEAST_BASH_MAX_TIMEOUT` sets the ceiling); the runner's own copy in
+`agents/tools.py` gets the same clamp at the next era roll.
 `detach=true` keeps the agent alive across a tool-server restart (default
 false: shutdown SIGTERMs the agents this server spawned); see
 `docs/BEAST_CHAT.md`.
@@ -108,7 +121,8 @@ skill library in `skills/`. `skill()` with no name returns the index (fresh
 disk re-scan every time, so no reload tool is needed); `skill(name)` loads
 one skill's full body, with fuzzy-match suggestions on a miss.
 `start_skill_agent(skill, task, ...)` spawns a background agent with the
-skill pre-activated (also accepts `base_url`). All custom. The former
+skill pre-activated (also accepts `base_url`, under the same rule, and
+`detach`). All custom. The former
 `list_skills` / `load_skill` / `reload_skills` trio was collapsed into
 `skill` (PRODUCTION_ROADMAP §B — fewer always-on meta-tools in a local
 model's context).
