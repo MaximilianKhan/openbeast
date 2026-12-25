@@ -693,6 +693,51 @@ def test_v3_renderers_write_hostile_strings_as_text(tmp_path):
     assert o["o"] == {"state": "degraded", "text": x}
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_power_chart_colours_ages_on_the_server_clock_and_zero_requests(tmp_path):
+    """Six Sparks (four arriving plus the pair) and the rig get distinct
+    colours; past eight the colours repeat dashed. Alert and swap ages run on
+    the server's clock (generated_at), not the viewer's. A day of 0 engine
+    requests reads 0, not the gate's count."""
+    js = r"""
+    const mkNodes = k => ({nodes: Array.from({length: k}, (_, i) => ({name: 'n' + i, values: [i + 1]})), total: [1], total_avg_w: 1});
+    const six = __obdash.chartModel(mkNodes(6)).series.map(s => s.cls);
+    const ten = __obdash.chartModel(mkNodes(10)).series.map(s => s.cls);
+    // a viewer clock one hour fast: the server says it is 10_000
+    const realNow = Date.now; Date.now = () => (10_000 + 3600) * 1000;
+    __obdash.renderStatus({generated_at: 10_000, model: {}, serving: {}, service_list: [], events: []});
+    __obdash.renderAlerts({active: [{key: 'k', rule: 'peer', level: 'warn', title: 't', since: 10_000 - 120}], counts: {}});
+    const since = document.getElementById('alert-list').textContent;
+    const days = document.getElementById('days'); days.appendChild(new El('tbody'));
+    const swaps = document.getElementById('swaps'); swaps.appendChild(new El('tbody'));
+    __obdash.renderHistory({last_24h: {}, days: [{day: '2026-12-25', requests: 0, gate_requests: 9}],
+                            swaps: [{model: 'm', unit: 'u', engine: 'e', from: 10_000 - 300}], generated_at: 10_000});
+    Date.now = realNow;
+    const row = days.children[0].children[0], sw = swaps.children[0].children[0];
+    process.stdout.write(JSON.stringify({six, ten, since, req: row.children[4].textContent, swap: sw.children[5].textContent}));
+    """
+    o = json.loads(_node(js, tmp_path, {}))
+    assert o["six"] == ["c0", "c1", "c2", "c3", "c4", "c5", "ln-total"]
+    assert len(set(o["six"])) == 7
+    assert o["ten"][:8] == [f"c{i}" for i in range(8)] and o["ten"][8:10] == ["c0 c-alt", "c1 c-alt"]
+    assert len(set(o["ten"])) == 11
+    assert "2m" in o["since"] and "1h" not in o["since"], o["since"]
+    assert o["req"] == "0"
+    assert o["swap"].startswith("5m"), o["swap"]
+
+
+def test_power_palette_and_stale_dimming_css():
+    css = open(os.path.join(DASH, "static", "app.css")).read()
+    for i in range(8):
+        assert f"#pw-svg .c{i} {{ stroke: var(--c{i}); }}" in css and f".pw-legend .c{i} {{ background: var(--c{i}); }}" in css
+    assert "#pw-svg .ln.c-alt" in css
+    # one dimming layer at a time: no rule dims the cluster panels inside an already dimmed page
+    assert '[data-stale="1"] :is(.hero' not in css
+    assert 'body:not([data-stale="1"]) :is(#nodes, .power, #home-nodes)[data-stale="1"]' in css
+    assert ".spark { display: block; width: 100%; height: 28px; overflow: visible; touch-action: pan-y; }" in css
+    assert "top: var(--topbar-h, 0px); z-index: 1; background: var(--panel)" in css
+
+
 def test_llama_window_with_no_finished_request_falls_back_to_lifetime_positions(monkeypatch):
     # llama.cpp counts a request's drafts only when it finishes: a quiet window has
     # no acceptance of its own, and the per-position bars are the lifetime ones, not 0 %.
@@ -891,7 +936,8 @@ def test_alert_links_stale_detail_and_unreachable_node(tmp_path):
     const url = __obdash.pageWants()[0][0];
     __obdash._pageOk.set(url, Date.now() - 3 * __obdash.pageWants()[0][2]);
     __obdash.renderPageStale();
-    const stale = {sec: sec.dataset.stale, note: document.getElementById('page-stale').textContent,
+    const stale = {sec: sec.dataset.stale, note: document.getElementById('page-stale-text').textContent,
+                   age: document.getElementById('page-stale-age').textContent,
                    hidden: document.getElementById('page-stale').hidden};
     __obdash._pageOk.set(url, Date.now()); __obdash.renderPageStale();
     stale.fresh = sec.dataset.stale;
@@ -911,6 +957,8 @@ def test_alert_links_stale_detail_and_unreachable_node(tmp_path):
     assert o["hostile"] == "#/nodes/a%22b%3Cc%3E%2Fd"
     assert o["href"] == "#/nodes/spark-2" and o["cls"] == "alert" and o["lvl"] == "crit"
     assert o["stale"]["sec"] == "1" and "detail stale" in o["stale"]["note"] and not o["stale"]["hidden"]
+    # the live region's text holds no ticking age (it would be re-announced every second)
+    assert "ago" not in o["stale"]["note"] and "last update" in o["stale"]["age"]
     assert o["stale"]["fresh"] == ""
     assert o["nd"] == "1" and "last reading 20s ago" in o["tiles"] and o["warn"] == [], "an old reading is no live alarm"
 

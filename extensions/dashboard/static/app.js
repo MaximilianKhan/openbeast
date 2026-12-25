@@ -71,6 +71,11 @@
     return now - t < 86400 * 0.9 && new Date(t * 1000).getDate() === new Date().getDate() ? hhmm(t) : dayLabel(t) + ' ' + hhmm(t);
   };
   const ago = s => !isNum(s) ? DASH : s < 5 ? 'just now' : dur(s) + ' ago';
+  // The server's clock, in epoch seconds: every age the page shows is measured
+  // against it (the skew is refreshed from /api/status generated_at), so a
+  // viewer whose clock is off still reads the same ages as the services page.
+  let serverSkew = 0;
+  const serverNow = () => Date.now() / 1000 + serverSkew;
   const unit = (v, f, u) => isNum(v) ? f(v) + u : DASH;
   const WIN_LABEL = { '1m': '1 min', '5m': '5 min', '15m': '15 min', '1h': '1 hour', '24h': '24 hours', '6h': '6 hours', '7d': '7 days' };
   const WIN_SHORT = { '1m': '1 min', '5m': '5 min', '15m': '15 min', '1h': '1 h', '24h': '24 h', '6h': '6 h', '7d': '7 d' };
@@ -141,7 +146,7 @@
   const SVC_TEXT = { up: 'up', down: 'down', off: 'off', online: 'online', islanded: 'islanded', stale: 'stale', unknown: 'n/a' };
   function serviceFields(s, now) {
     const state = Object.prototype.hasOwnProperty.call(SVC_TEXT, s.state) ? s.state : 'unknown';
-    now = isNum(now) ? now : Date.now() / 1000;
+    now = isNum(now) ? now : serverNow();
     // `since` is exact only once the dashboard saw the state change (last_change);
     // before that it is when the dashboard first saw this state: a lower bound.
     const exact = isNum(s.last_change);
@@ -406,10 +411,12 @@
   const agoLabel = s => s <= 0 ? 'now' : '−' + (s >= 3600 && s % 3600 === 0 ? (s / 3600) + 'h' : Math.round(s / 60) + 'm');
 
   // The chart's series and scale, from /api/power (pure: tested without a DOM).
+  // Eight node colours (c0..c7, app.css); from the ninth node on the colours
+  // repeat with a dashed stroke (c-alt), so no two series look alike.
   function chartModel(d) {
     const nodes = (d && Array.isArray(d.nodes)) ? d.nodes : [];
     const multi = nodes.length > 1;
-    const series = nodes.map((n, i) => ({ name: str(n.name, 64), cls: multi ? 'c' + (i % 4) : 'solo', values: Array.isArray(n.values) ? n.values : [], avg: n.avg_w }));
+    const series = nodes.map((n, i) => ({ name: str(n.name, 64), cls: multi ? 'c' + (i % 8) + (i >= 8 ? ' c-alt' : '') : 'solo', values: Array.isArray(n.values) ? n.values : [], avg: n.avg_w }));
     if (multi && Array.isArray(d.total)) series.push({ name: 'total', cls: 'ln-total', values: d.total, avg: d.total_avg_w });
     let max = 0;
     for (const s of series) { for (const v of s.values) if (isNum(v) && v > max) max = v; if (isNum(s.avg) && s.avg > max) max = s.avg; }
@@ -848,6 +855,7 @@
 
   // ------------------------------------------------------------ overview + the status document
   function renderStatus(st) {
+    if (isNum(st.generated_at)) serverSkew = st.generated_at - Date.now() / 1000;
     const m = st.model || {}, sv = st.serving || {}, slots = sv.slots || {}, cap = sv.capacity || {};
     const det = sv.detail || {};
     setId('host-chip', str(st.host && st.host.name, 64));
@@ -960,7 +968,7 @@
     const re = $('refused-empty'); if (re) re.hidden = reasons.length > 0;
 
     // Services page.
-    const nowS = isNum(st.generated_at) ? st.generated_at : Date.now() / 1000;
+    const nowS = isNum(st.generated_at) ? st.generated_at : serverNow();
     keyed($('services'), (st.service_list || []).map(s => serviceFields(s, nowS)), s => s.key, () => {
       const li = mk('li', 'svc');
       const dot = mk('i', 'dot', li); dot.setAttribute('aria-hidden', 'true');
@@ -996,20 +1004,18 @@
   }
 
   const LEVEL_TEXT = { crit: 'critical', warn: 'warning', info: 'info' };
-  function eventRows(box, ev, withKind) {
+  function eventRows(box, ev) {
     keyed(box, ev, e => (isNum(e.id) ? 'i' + e.id : e.t + '|' + str(e.text, 160)), () => {
       const li = mk('li');
-      mk('time', '', li); const sp = mk('span', 'e-text', li);
-      if (withKind) mk('span', 'e-kind', li);
+      mk('time', '', li); mk('span', 'e-text', li);
       return li;
     }, (li, e) => {
       li.dataset.level = e.level === 'warn' || e.level === 'crit' ? e.level : 'info';
       const t = isNum(e.t) ? new Date(e.t * 1000) : null;
       const tm = li.querySelector('time');
-      set(tm, t ? (withKind ? hhmmss(e.t) : when(e.t)) : DASH);
+      set(tm, t ? when(e.t) : DASH);
       if (t && tm && tm.setAttribute) tm.setAttribute('datetime', t.toISOString());
       set(li.querySelector('.e-text') || li.querySelector('span'), str(e.text, 160));
-      const k = li.querySelector('.e-kind'); if (k) set(k, str(e.kind, 16));
     });
   }
 
@@ -1050,7 +1056,7 @@
       set(el.querySelector('.a-level'), LEVEL_TEXT[lv]);
       set(el.querySelector('.a-title'), str(a.title, 80));
       set(el.querySelector('.a-detail'), str(a.detail, 160));
-      set(el.querySelector('.a-since'), isNum(a.since) ? 'since ' + hhmm(a.since) + ' · ' + dur(Date.now() / 1000 - a.since) : '');
+      set(el.querySelector('.a-since'), isNum(a.since) ? 'since ' + hhmm(a.since) + ' · ' + dur(serverNow() - a.since) : '');
     });
   }
 
@@ -1470,7 +1476,7 @@
       const c = tr.children;
       set(c[0], str(d.day, 10)); if (c[0].setAttribute) c[0].setAttribute('scope', 'row');
       set(c[1], energy(d.energy_wh, true)); set(c[2], big(d.gen_tokens)); set(c[3], big(d.prompt_tokens));
-      set(c[4], big(d.requests || d.gate_requests)); set(c[5], isNum(d.uptime_pct) ? pct(d.uptime_pct, d.uptime_pct >= 99.95 ? 0 : 2) : DASH);
+      set(c[4], big(isNum(d.requests) ? d.requests : d.gate_requests)); set(c[5], isNum(d.uptime_pct) ? pct(d.uptime_pct, d.uptime_pct >= 99.95 ? 0 : 2) : DASH);
       set(c[6], String(d.incidents || 0));
       if (tr.dataset) tr.dataset.bad = d.incidents ? '1' : '';
     });
@@ -1482,7 +1488,7 @@
       const c = tr.children;
       set(c[0], str(s.model, 120)); set(c[1], str(s.unit, 64)); set(c[2], str(s.engine, 24));
       set(c[3], when(s.from)); set(c[4], isNum(s.to) ? when(s.to) : 'serving now');
-      set(c[5], dur((isNum(s.to) ? s.to : (isNum(s.last_seen) ? s.last_seen : Date.now() / 1000)) - s.from));
+      set(c[5], dur((isNum(s.to) ? s.to : (isNum(s.last_seen) ? s.last_seen : serverNow())) - s.from));
       if (tr.dataset) tr.dataset.now = isNum(s.to) ? '' : '1';
     });
     const se = $('swaps-empty'); if (se) se.hidden = sw.length > 0;
@@ -1631,8 +1637,13 @@
     const v = worst ? '1' : '';
     const secs_ = Array.from(document.querySelectorAll ? document.querySelectorAll('[data-page]') : []);
     for (const sec of secs_) { const w = sec.dataset.page === route.page ? v : ''; if (sec.dataset.stale !== w) sec.dataset.stale = w; }
+    // #page-stale is a live region: only the stable part (#page-stale-text)
+    // changes when the state flips; the ticking age sits in an aria-hidden
+    // child (#page-stale-age), so a screen reader is not re-told every second.
     const el = $('page-stale');
-    if (el) { el.hidden = !worst; set(el, worst ? 'detail stale · last update ' + dur(worst / 1000) + ' ago' + (why ? ' · ' + why : '') : ''); }
+    if (el) el.hidden = !worst;
+    setId('page-stale-text', worst ? 'detail stale' + (why ? ' · ' + why : '') : '');
+    setId('page-stale-age', worst ? ' · last update ' + dur(worst / 1000) + ' ago' : '');
   }
 
   // ------------------------------------------------------------ polling
@@ -1717,6 +1728,17 @@
     for (const e of entries) { const fig = e.target.closest && e.target.closest('.cc'); if (fig) drawTs(fig); }
   });
   wireChart();
+  // The timeline's sticky day headers stick just under the sticky topbar (app.css .tl-day):
+  // its height, kept in --topbar-h as it wraps or the text size changes; 0 where it is not sticky.
+  const topbar = document.querySelector('.topbar');
+  const topbarH = () => {
+    let h = 0;
+    try { if (topbar && getComputedStyle(topbar).position === 'sticky') h = Math.ceil(topbar.getBoundingClientRect().height); } catch (e) { /* no layout */ }
+    document.documentElement.style.setProperty('--topbar-h', h + 'px');
+  };
+  topbarH();
+  if (topbar && typeof ResizeObserver === 'function') new ResizeObserver(topbarH).observe(topbar);
+  globalThis.addEventListener('resize', topbarH, { passive: true });   // a breakpoint can unstick it
   // Only #/... is a route: an in-page anchor (the skip link's #main) leaves the page shown as it is.
   // Back / Forward put the reader where they were on that page; a fresh link opens at the top.
   const saveY = () => { try { history.replaceState({ y: Math.round(globalThis.scrollY || 0) }, ''); } catch (e) { /* no history */ } };
