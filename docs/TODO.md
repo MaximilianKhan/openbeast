@@ -56,6 +56,12 @@ All 62 alerts open on main that day were triaged. The 52 filelock alerts
   `requirements.lock` as its header says. Device step: any host that still
   holds a Maya install (`~/.local/opt/maya-*`) reinstalls it from the new
   lock (`scripts/engine.sh install maya`).
+- [ ] **agents/ deps bundle: openai 3.66.0, fastapi 0.167.0, uvicorn 0.56.0,
+  httpx 0.29.0** (replaces Dependabot #557, #556, #555, #416; the newest
+  releases past the 14-day rule on 2026-12-24, every transitive pin
+  unchanged). Merged, not deployed: the rig, client and Spark venvs pick
+  them up at their next update (`scripts/pydeps.sh install` from the new
+  lock in that checkout). Device step: that update.
 
 ## DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): what is owed (opened 2026-12-15)
 
