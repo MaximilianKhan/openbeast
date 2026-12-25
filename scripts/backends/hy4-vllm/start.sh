@@ -49,6 +49,8 @@ FOREGROUND="${FOREGROUND:-1}"
 (( PRINT )) || rm -f "$HY4_STOP_MARK"
 
 hy4_check_settings
+# The worker's link address is site config: refuse first, before any ssh can fail and hide why.
+[[ -n "${HY4_HEAD_LINK:-}" ]] || hy4_need_peer
 on_worker() { "$HY4_SSH" -o BatchMode=yes -o ConnectTimeout=10 "$HY4_WORKER" "$@"; }
 # Rank 1 is polled every HY4_WORKER_POLL_EVERY-th poll (default 9: every 90 s at the default
 # HY4_POLL_S of 10). Each look is a fresh ssh (no ControlMaster, by rule), so it is kept rare;
@@ -89,7 +91,6 @@ wpath() { if [[ "$1" == "$HOME" || "$1" == "$HOME/"* ]]; then printf '%s' "$W_HO
 W_CACHE_DIR=$(wpath "$HY4_CACHE_DIR")
 
 # ---- 3. the QSFP link on each Spark: "<netdev> <ipv4> <hca,hca>"
-[[ -n "${HY4_HEAD_LINK:-}" ]] || hy4_need_peer
 read -r H_DEV H_IP H_HCAS <<<"${HY4_HEAD_LINK:-$(hy4_link "$HY4_PEER" || true)}"
 [[ -n "${H_HCAS:-}" ]] || die "no QSFP link to $HY4_PEER here (ip route get $HY4_PEER; ibdev2netdev): is the cable up? (HY4_PEER sets the worker's link address)"
 read -r W_DEV W_IP W_HCAS <<<"${HY4_WORKER_LINK:-$(on_worker "$(declare -f hy4_link); hy4_link $H_IP" || true)}"

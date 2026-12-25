@@ -608,7 +608,8 @@ What `start.sh` does, in order (refusing before anything starts):
 1. The weights are verified at 30f201ac on both Sparks (`.hy4-verified`), the
    image is present on both, the key file is readable.
 2. Nothing listens on `:8000` (`ss`).
-3. `HY4_PEER` is set (`hy4-vllm.env`, above). The QSFP link on each Spark: the
+3. `HY4_PEER` is set (`hy4-vllm.env`, above; checked first of all, before
+   any ssh, so an unreachable worker cannot hide why). The QSFP link on each Spark: the
    netdev and source address of the route to the peer (`ip -4 route get
    <HY4_PEER>` on the head, the same to the head's link address on the worker,
    over ssh), that netdev's RoCE device first, then every other Up RoCE device

@@ -319,11 +319,14 @@ stage --run --only image --image-from "$TARF"
 
 # --- 3. start.sh --print: the exact commands -------------------------------------------
 RT="$HOME/openbeast-recipes/hy4-vllm"
-# the worker's link address is site config (hy4-vllm.env), not a committed default
+# the worker's link address is site config (hy4-vllm.env), not a committed default; the refusal
+# comes before any ssh (the worker unreachable here must not hide it)
+touch "$T/ssh-down"
 if [[ -z "$(cfg 'echo $HY4_PEER')" ]] && ! bash "$RT/start.sh" --print > "$T/out" 2>&1 \
    && grep -q "HY4_PEER is not set: .*$HOME/.config/openbeast/hy4-vllm.env" "$T/out" && ! grep -q '^# worker' "$T/out"; then
   pass "HY4_PEER: no committed default; start.sh refuses and names hy4-vllm.env"
 else fail "peer unset: $(out)"; fi
+rm -f "$T/ssh-down"
 export HY4_HEAD_LINK="enp1s0f0np0 10.100.216.1 rocep1s0f0,roceP2p1s0f0" HY4_WORKER_LINK="enp1s0f1np1 10.100.216.2 rocep1s0f1,roceP2p1s0f1"
 printf 'MemTotal: 127598412 kB\nMemAvailable: 120000000 kB\n' > "$T/meminfo"; export HY4_MEMINFO="$T/meminfo" HY4_WORKER_MEMINFO="$T/meminfo"
 printf 'HY4_PEER=192.0.2.2  # <addr>\n' > "$HOME/.config/openbeast/hy4-vllm.env"
