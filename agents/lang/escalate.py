@@ -50,6 +50,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _AGENTS = os.path.dirname(_HERE)
@@ -459,7 +460,7 @@ def write_index(fresh: dict) -> dict:
 
 def load_index() -> dict:
     try:
-        return json.load(open(INDEX_PATH))
+        return json.loads(Path(INDEX_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"langs": {}}
 

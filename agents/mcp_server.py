@@ -580,16 +580,22 @@ def _install_stop_handlers() -> None:
 
 
 def _parse_agent_log(log_path: str, max_bytes: int = 10_000_000) -> list[dict]:
-    """Read and parse a JSONL agent log file. Caps read at max_bytes."""
+    """Read and parse a JSONL agent log file. Caps read at max_bytes.
+
+    Binary, decoded per line with errors="replace": a job session's raw
+    stdout log can hold any bytes, and the tail seek can land inside a
+    multi-byte character; either used to raise UnicodeDecodeError out of
+    check_agent / list_agents (a 500 on :3001) instead of a report."""
     events = []
     try:
         size = os.path.getsize(log_path)
-        with open(log_path, "r") as f:
+        with open(log_path, "rb") as f:
             # For very large logs, seek to the tail for recent events.
             # Always try to read the first line (start event) separately.
             if size > max_bytes:
-                # Read the first line for the start event
-                first_line = f.readline().strip()
+                # Read the first line for the start event (bounded too).
+                first_line = f.readline(max_bytes).decode(
+                    "utf-8", errors="replace").strip()
                 if first_line:
                     try:
                         obj = json.loads(first_line)
@@ -600,8 +606,8 @@ def _parse_agent_log(log_path: str, max_bytes: int = 10_000_000) -> list[dict]:
                 # Seek to tail for recent events
                 f.seek(max(0, size - max_bytes))
                 f.readline()  # skip partial line after seek
-            for line in f:
-                line = line.strip()
+            for raw in f:
+                line = raw.decode("utf-8", errors="replace").strip()
                 if line:
                     try:
                         obj = json.loads(line)
@@ -612,7 +618,7 @@ def _parse_agent_log(log_path: str, max_bytes: int = 10_000_000) -> list[dict]:
                     # .get on an event, so those lines are skipped here.
                     if isinstance(obj, dict):
                         events.append(obj)
-    except FileNotFoundError:
+    except OSError:
         pass
     return events
 
@@ -870,6 +876,47 @@ def _ledger_report(record: dict) -> str:
     return "\n".join(lines)
 
 
+#: tail_agent's last-N view reads the transcript from its END in growing
+#: blocks (from 256 KB) and stops at this many bytes: transcripts hold full
+#: tool output and reach hundreds of MB on long agents, and the old view read
+#: the whole file to keep 30 lines.
+_TAIL_VIEW_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _tail_lines(log_path: str, n: int,
+                max_bytes: int = _TAIL_VIEW_MAX_BYTES) -> tuple[list[str], int | None, bool]:
+    """(last n lines, total line count or None, fragment) of a file, read
+    from its end. The total is known only when the whole file was read.
+    `fragment` is True when the newest line alone is longer than max_bytes
+    and only its end could be returned."""
+    with open(log_path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        pos = f.tell()
+        data = b""
+        block = 256 * 1024
+        while pos > 0 and len(data) < max_bytes:
+            step = min(block, pos, max_bytes - len(data))
+            pos -= step
+            f.seek(pos)
+            data = f.read(step) + data
+            if data.count(b"\n") > n:
+                break
+            block *= 2
+    whole = pos == 0
+    fragment = False
+    if not whole:
+        cut = data.find(b"\n")
+        rest = data[cut + 1:] if cut != -1 else b""
+        if rest:
+            data = rest           # drop the partial first line
+        else:
+            fragment = True       # one line longer than max_bytes
+    text = data.decode("utf-8", errors="replace")
+    parts = text.split("\n")
+    lines = [p + "\n" for p in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+    return lines[-n:], (len(lines) if whole else None), fragment
+
+
 #: Hard ceiling on how far `tail_transcript` will grow a read while hunting
 #: for the end of one line. Generous on purpose — an agent that writes a big
 #: file logs the whole tool call as a single JSONL event — but finite, because
@@ -1026,7 +1073,10 @@ def _discover_skills(force: bool = False) -> dict:
             if not os.path.isfile(md_path):
                 continue
             try:
-                text = open(md_path).read()
+                # UTF-8 explicitly: under a C/POSIX locale the default codec
+                # is ASCII, and a SKILL.md with one non-ASCII character
+                # vanished from skill() without a word.
+                text = Path(md_path).read_text(encoding="utf-8")
             except Exception:
                 continue
             fm, body = _parse_frontmatter(text)
@@ -1656,20 +1706,23 @@ def tail_agent(agent_id: str, lines: int = 30, from_offset: int = 0) -> str:
             return header + "\n\n(no new events)"
         return header + "\n\n" + chunk["content"]
 
-    try:
-        with open(log_path, "r") as f:
-            all_lines = f.readlines()
-    except Exception as e:
-        return f"Error reading log: {e}"
-
     # lines=0 used to return every line and a negative value dropped lines
     # from the front; the view is "the last N", so N is at least 1.
     try:
         lines = max(1, int(lines))
     except (TypeError, ValueError):
         lines = 30
-    tail = all_lines[-lines:]
+    try:
+        tail, total, fragment = _tail_lines(log_path, lines)
+    except OSError as e:
+        return f"Error reading log: {e}"
+    if not tail:
+        return f"Agent {agent_id} — the transcript is empty."
     output = "".join(tail)
+    if fragment:
+        output = ("[...the start of this event is more than "
+                  f"{_TAIL_VIEW_MAX_BYTES} bytes back — open the transcript "
+                  f"directly: {log_path}...]\n" + output)
 
     # Cap output to avoid flooding context: whole events, newest first.
     cap = 50_000
@@ -1691,7 +1744,15 @@ def tail_agent(agent_id: str, lines: int = 30, from_offset: int = 0) -> str:
                       + f"\n[...event cut: {len(last) - cap} more characters — "
                         f"open the transcript directly: {log_path}...]\n")
 
-    header = f"Agent {agent_id} — last {len(tail)} of {len(all_lines)} events:\n\n"
+    if total is not None:
+        header = f"Agent {agent_id} — last {len(tail)} of {total} events:\n\n"
+    else:
+        try:
+            size = f"{os.path.getsize(log_path)} bytes"
+        except OSError:
+            size = "of unknown size"
+        header = (f"Agent {agent_id} — last {len(tail)} events (older events "
+                  f"not read; the transcript is {size}):\n\n")
     return header + output
 
 
