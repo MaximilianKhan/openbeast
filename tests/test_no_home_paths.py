@@ -19,13 +19,14 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 TREES = ("research", "skills")
 
-# A real account name after /home/ or /Users/: starts with a lowercase
-# letter. Placeholders (<home>, $HOME, ${USER}, ~/, /home/<user>/) never match.
-HOME_PATH = re.compile(r"/(?:home|Users)/[a-z][A-Za-z0-9._-]*/")
+# A real account name after /home/ or /Users/: starts with a letter (macOS
+# names may be capitalized). Placeholders (<home>, $HOME, ${USER}, ~/,
+# /home/<user>/) never match.
+HOME_PATH = re.compile(r"/(?:home|Users)/[A-Za-z][A-Za-z0-9._-]*/")
 
 # Generic example names that are not anyone's account.
 ALLOWED_NAMES = {"user", "username", "you", "yourname", "me", "runner",
-                 "ubuntu", "example", "someone"}
+                 "ubuntu", "example", "someone", "Shared"}
 
 # Cache fingerprints that the content-hash fingerprint change rewrites; a resume
 # compares the stored path, so they are not hand-edited here. Remove an entry
@@ -58,8 +59,9 @@ def _hits(text):
 def test_pattern_catches_real_paths_and_spares_placeholders():
     assert list(_hits("cd /home/alice/Documents/openbeast"))
     assert list(_hits("open('/Users/bob/x.txt')"))
+    assert list(_hits("/Users/Carol/Documents/openbeast"))
     for ok in ("<home>/Documents/openbeast", "$HOME/x", "~/x",
-               "/home/<user>/x", "/home/user/x", "${HOME}/x", "/homework/a/"):
+               "/home/<user>/x", "/home/user/x", "/Users/Shared/x", "${HOME}/x", "/homework/a/"):
         assert not list(_hits(ok)), ok
 
 
