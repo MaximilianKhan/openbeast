@@ -30,10 +30,13 @@
 # Every download, copy and checksum runs in a memory-capped user scope
 # (systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G; the far end of
 # the rsync too), so the page cache it fills is reclaimed inside it and never
-# taken from a serving model's MemAvailable (spark-1 serves DeepSeek, whose
-# memguard kills its rank under 2.5 GiB). The docker steps (image, save, ship)
-# run in the docker daemon, outside any scope: they refuse while an inference
-# unit is active unless --while-serving.
+# taken from a serving model's MemAvailable (the default, DeepSeek-V4.1-Flash-
+# 1214-DERISKED, runs with about 3.5 GiB free per Spark accepted and a memguard
+# that kills its rank under 2.5 GiB). The docker steps (image, save, ship) run
+# in the docker daemon, outside any scope: they refuse while an inference unit
+# is active (DeepSeek-1017's, GLM's, Hy4's, or any adopted recipe's: every UNIT=
+# of ~/.config/openbeast/recipes.d/*.env, the default's beast-recipe-dsv41-1214d
+# among them) unless --while-serving.
 #
 # Never touched, on either Spark: ~/Documents/LibertAIDAI-Hy4-flash-EXL3-4bpw
 # (the EXL3 pack, kept on purpose). No step deletes anything.
@@ -86,10 +89,25 @@ capped() {
 }
 # the same scope prefix for a command run on the worker (a string for ssh)
 remote_capped() { local c; if [[ "$HY4_SCOPE" == 1 ]]; then c=$(q "${SCOPE[@]}"); echo "nice -n 10 ${c% }"; else echo "nice -n 10"; fi; }
+# every adopted recipe's unit: the UNIT= of each recipes.d/*.env, validated as
+# spark-beast.sh's recipe_units does (a malformed file is skipped, never run)
+RECIPES_D="${HY4_RECIPES_D:-$HOME/.config/openbeast/recipes.d}"
+recipe_unit_names() {
+  local f n u
+  for f in "$RECIPES_D"/*.env; do
+    [[ -f "$f" ]] || continue
+    n=$(basename "$f" .env); u=$(sed -n 's/^UNIT=//p' "$f" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//')
+    [[ "$n" =~ ^[a-z0-9][a-z0-9._-]*$ && "$u" =~ ^beast-recipe-[A-Za-z0-9._-]+\.service$ ]] && echo "$u"
+  done
+  return 0
+}
 serving_units() {
   local u out=""
-  for u in deepseek-v41-inference.service spark-hydra-inference.service hy4-vllm-inference.service; do
-    "$SYSTEMCTL" --user is-active --quiet "$u" 2>/dev/null && out+="$u "
+  for u in deepseek-v41-inference.service spark-hydra-inference.service hy4-vllm-inference.service $(recipe_unit_names); do
+    [[ " $out " == *" $u "* ]] && continue
+    # up, or still coming up (a Type=oneshot recipe unit is "activating" for its whole load)
+    if "$SYSTEMCTL" --user is-active --quiet "$u" 2>/dev/null ||
+       [[ "$("$SYSTEMCTL" --user is-active "$u" 2>/dev/null || true)" == activating ]]; then out+="$u "; fi
   done
   echo "${out% }"
 }

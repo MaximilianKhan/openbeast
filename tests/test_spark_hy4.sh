@@ -67,9 +67,9 @@ cat > "$T/bin/systemctl" <<'S'
 #!/bin/bash
 [[ "$1" == --user ]] && shift
 op=$1; shift
-[[ "${1:-}" == --quiet ]] && shift
+quiet=0; [[ "${1:-}" == --quiet ]] && { quiet=1; shift; }
 case "$op" in
-  is-active) [[ -f "$T/sys/$1.active" ]] ;;
+  is-active) [[ -f "$T/sys/$1.active" ]] && exit 0; [[ -f "$T/sys/$1.activating" ]] && ((! quiet)) && echo activating; exit 3 ;;
   is-enabled) echo static ;;
   daemon-reload) echo "systemctl daemon-reload" >> "$LOG" ;;
   *) echo "systemctl $op $*" >> "$LOG" ;;
@@ -265,8 +265,25 @@ if stage --run --only image --while-serving && grep -q "^dh pull vllm/vllm-opena
 else fail "image: $(out) / $(cat "$LOG")"; fi
 rm -f "$T/sys/deepseek-v41-inference.service.active"
 
-# save + ship: the tar, its sha256 and MANIFEST; docker load on the worker; ids equal
 TARF="$HOME/Documents/hy4-vllm-image/${IMG//[:\/]/_}.tar"
+# save: refused while an adopted recipe serves (the default DeepSeek-V4.1-Flash-1214-DERISKED's unit);
+# an inactive or malformed recipe file blocks nothing
+mkdir -p "$HOME/.config/openbeast/recipes.d"
+printf 'UNIT=beast-recipe-dsv41-1214d.service  # the default\nSERVED=DeepSeek-V4.1-Flash-1214-DERISKED\n' > "$HOME/.config/openbeast/recipes.d/dsv41-1214d.env"
+printf 'UNIT=not a unit\n' > "$HOME/.config/openbeast/recipes.d/broken.env"
+touch "$T/sys/beast-recipe-dsv41-1214d.service.active"; : > "$LOG"
+if ! stage --run --only save && grep -q 'save: beast-recipe-dsv41-1214d.service is active' "$T/out" && [[ ! -f "$TARF" ]] && ! grep -q 'save' "$LOG" \
+   && stage && grep -q 'note .*beast-recipe-dsv41-1214d.service is active' "$T/out"; then
+  pass "save: refused while the default recipe's unit is active (no docker save); the plan notes it"
+else fail "recipe guard: $(out) / $(cat "$LOG")"; fi
+rm -f "$T/sys/beast-recipe-dsv41-1214d.service.active"
+touch "$T/sys/beast-recipe-dsv41-1214d.service.activating"; : > "$LOG"
+if ! stage --run --only save && grep -q 'save: beast-recipe-dsv41-1214d.service is active' "$T/out" && [[ ! -f "$TARF" ]]; then
+  pass "save: refused while the default recipe's unit is still activating"
+else fail "recipe activating guard: $(out) / $(cat "$LOG")"; fi
+rm -f "$T/sys/beast-recipe-dsv41-1214d.service.activating"
+
+# save + ship: the tar, its sha256 and MANIFEST; docker load on the worker; ids equal
 if stage --run --only save,ship && [[ -f "$TARF" && -f "$TARF.sha256" ]] && grep -q '^image_id=sha256:built$' "$HOME/Documents/hy4-vllm-image/MANIFEST" \
    && grep -q '^base=vllm/vllm-openai@sha256:5e2c1bad' "$HOME/Documents/hy4-vllm-image/MANIFEST" && grep -q '^dw load' "$LOG" \
    && [[ "$(DOCKER_STATE="$T/dw" docker image inspect -f x "$IMG")" == sha256:built ]]; then
