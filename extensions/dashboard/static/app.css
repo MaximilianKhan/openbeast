@@ -303,7 +303,7 @@ a.alert:hover .a-title { text-decoration: underline; text-underline-offset: 2px;
 .meter { display: block; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .07); overflow: hidden; }
 .meter > i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #2f8f45, var(--phosphor), var(--phosphor-bright)); box-shadow: 0 0 14px rgba(114, 255, 141, .35); transition: width .6s ease; }
 .spark-wrap { position: relative; display: block; min-width: 0; }
-.spark { display: block; width: 100%; height: 28px; overflow: visible; touch-action: none; }
+.spark { display: block; width: 100%; height: 28px; overflow: visible; touch-action: pan-y; }
 .spark .s-area { fill: rgba(114, 255, 141, .07); stroke: none; }
 .spark .s-line { fill: none; stroke: var(--phosphor); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .spark .s-cross { stroke: var(--phosphor-bright); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .6; }
@@ -385,7 +385,7 @@ a.alert:hover .a-title { text-decoration: underline; text-underline-offset: 2px;
 .events .e-text { overflow-wrap: anywhere; min-width: 0; }
 
 .timeline { margin: 0; padding: 0; list-style: none; display: grid; }
-.tl-day { position: sticky; top: 0; padding: 14px 0 6px; color: var(--phosphor); font: 700 .75rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.tl-day { position: sticky; top: var(--topbar-h, 0px); z-index: 1; background: var(--panel); padding: 14px 0 6px; color: var(--phosphor); font: 700 .75rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .tl-ev { display: grid; grid-template-columns: 5.6rem 6.5rem minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 8px 12px; border-left: 2px solid var(--line); margin-left: 4px; font: 500 .8125rem/1.45 var(--mono); }
 .tl-ev:hover { background: rgba(114, 255, 141, .03); }
 .tl-ev time { color: var(--phosphor-dim); font-variant-numeric: tabular-nums; }
@@ -461,7 +461,6 @@ a.alert:hover .a-title { text-decoration: underline; text-underline-offset: 2px;
 .node-name a { color: inherit; text-decoration: none; }
 .node-name a:hover { text-decoration: underline; }
 /* ---------------------------------------------------------------- power */
-/* ---------------------------------------------------------------- power */
 /* Flex, not a fixed grid: the chips drop under the big number whenever they would get narrow,
    at any screen width or text size. */
 .pw-lead { display: flex; flex-wrap: wrap; gap: var(--gap) clamp(18px, 3vw, 40px); align-items: center; }
@@ -514,25 +513,34 @@ a.alert:hover .a-title { text-decoration: underline; text-underline-offset: 2px;
 .pw-now-v[data-partial="partial"] { color: var(--amber); flex-wrap: wrap; row-gap: 6px; }
 .pw-now-v[data-partial="partial"]::after { content: "partial"; align-self: center; padding: 2px 8px; border: 1px solid rgba(230, 200, 110, .45); border-radius: 99px; font: 600 .75rem/1.3 var(--mono); letter-spacing: .04em; }
 #pw-svg .cross { stroke: var(--phosphor-bright); stroke-width: 1; opacity: .5; }
-#pw-svg .c0 { stroke: var(--aqua); } #pw-svg .c1 { stroke: var(--amber); } #pw-svg .c2 { stroke: #c9a2ff; } #pw-svg .c3 { stroke: #ff9ec7; }
+/* Eight node colours, each at least 8:1 against the plot (the page is dark only); from the ninth
+   node on they repeat dashed (.c-alt, app.js chartModel). */
+.power { --c0: var(--aqua); --c1: var(--amber); --c2: #c9a2ff; --c3: #ff9ec7;
+  --c4: #ff9f5a; --c5: #7fa6ff; --c6: #e3e3e3; --c7: #f07dff; }
+#pw-svg .c0 { stroke: var(--c0); } #pw-svg .c1 { stroke: var(--c1); } #pw-svg .c2 { stroke: var(--c2); } #pw-svg .c3 { stroke: var(--c3); }
+#pw-svg .c4 { stroke: var(--c4); } #pw-svg .c5 { stroke: var(--c5); } #pw-svg .c6 { stroke: var(--c6); } #pw-svg .c7 { stroke: var(--c7); }
+#pw-svg .ln.c-alt { stroke-dasharray: 6 3; }
 #pw-svg .solo { stroke: var(--phosphor); stroke-width: 2.2; }
 .pw-read { position: absolute; top: 8px; z-index: 2; padding: 6px 9px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0, 0, 0, .5); font: 500 .75rem/1.5 var(--mono); pointer-events: none; white-space: nowrap; max-width: calc(100% - 16px); overflow: hidden; }
 .pw-read b { color: var(--phosphor-bright); font-weight: 600; }
 .pw-legend { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; font: 500 .75rem/1.5 var(--mono); color: var(--muted); }
 .pw-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .pw-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: 0 0 auto; background: var(--phosphor); }
-.pw-legend .c0 { background: var(--aqua); } .pw-legend .c1 { background: var(--amber); } .pw-legend .c2 { background: #c9a2ff; } .pw-legend .c3 { background: #ff9ec7; }
+.pw-legend .c0 { background: var(--c0); } .pw-legend .c1 { background: var(--c1); } .pw-legend .c2 { background: var(--c2); } .pw-legend .c3 { background: var(--c3); }
+.pw-legend .c4 { background: var(--c4); } .pw-legend .c5 { background: var(--c5); } .pw-legend .c6 { background: var(--c6); } .pw-legend .c7 { background: var(--c7); }
+.pw-legend .c-alt { background-image: repeating-linear-gradient(90deg, transparent 0 6px, var(--panel) 6px 9px); }
 .pw-legend .total { background: var(--phosphor-bright); height: 4px; }
 .pw-foot { margin: 12px 0 0; color: var(--muted); font: 500 .75rem/1.55 var(--mono); overflow-wrap: anywhere; }
-[data-stale="1"] :is(.hero, .duo, #services, .power) { opacity: .55; }
-#nodes[data-stale="1"], .power[data-stale="1"] { opacity: .55; }
 
 .foot { width: var(--shell); margin: calc(var(--gap) * 1.5) auto 24px; padding-top: 14px; display: flex; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; color: var(--muted); font: 500 .75rem/1.6 var(--mono); border-top: 1px solid rgba(114, 255, 141, .14); overflow-wrap: anywhere; }
 .foot > span { min-width: 0; }
+/* One dimming layer at a time (opacity multiplies: .6 x .55 would be ~.33, unreadable muted
+   text): the whole page when /api/status stopped answering, else only the cluster panels when
+   /api/cluster did. */
 [data-stale="1"] main { opacity: .6; }
-#nodes[data-stale="1"], .power[data-stale="1"], #home-nodes[data-stale="1"] { opacity: .55; }
+body:not([data-stale="1"]) :is(#nodes, .power, #home-nodes)[data-stale="1"] { opacity: .55; }
 /* a detail page whose own feed stopped answering; a node that is not answering */
-.page[data-stale="1"] > :not(.page-head) { opacity: .55; }
+body:not([data-stale="1"]) .page[data-stale="1"] > :not(.page-head) { opacity: .55; }
 #nd-tiles[data-stale="1"] .stat, #nd-charts[data-stale="1"] .cc { opacity: .5; }
 #nd-tiles[data-stale="1"] .stat-v { color: var(--muted); }
 .page-stale { margin: 0 0 var(--gap); padding: 8px 12px; border: 1px solid rgba(230, 200, 110, .45); border-radius: var(--radius-sm); background: rgba(230, 200, 110, .08); color: var(--amber); font: 600 .75rem/1.4 var(--mono); overflow-wrap: anywhere; }

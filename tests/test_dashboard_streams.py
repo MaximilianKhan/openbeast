@@ -84,6 +84,10 @@ def test_stream_baseline_curve(monkeypatch):
     assert abs(d.stream_baseline(m, 5) - 27.5) < 0.01          # between 4 and 6
     assert abs(d.stream_baseline(m, 16) - 9.95) < 0.01         # saturated past 8
     assert d.stream_baseline("GLM-5.3-Flash-EXL3", 4) is None
+    # 1017's curve is 1017's only: the Spark default runs another recipe and
+    # has no curve measured yet, so it gets none rather than a wrong one
+    assert d.stream_baseline("DeepSeek-V4.1-Flash-1214-DERISKED", 4) is None
+    assert d.stream_baseline("DeepSeek-V4.1-Flash-1214-DERISKED", 4, ((1, 50.0), (4, 25.0))) == 25.0
     assert d.parse_stream_baseline("1:68, 4:31,bad,8:20") == ((1, 68.0), (4, 31.0), (8, 20.0))
     assert d.parse_stream_baseline("") is None
     assert d.stream_baseline("anything", 4, ((1, 10.0), (4, 5.0))) == 5.0
