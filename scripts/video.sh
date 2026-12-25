@@ -51,6 +51,14 @@
 #                        no sudo) needed
 #   BEAST_VIDEO_ENGINE_PORT  ComfyUI's loopback port      (default 8188)
 #   BEAST_VIDEO_TS_PORT  the tailnet HTTPS port           (default 8448)
+#   BEAST_VIDEO_ALLOWED_HOSTS  extra Host names the page answers to (comma
+#                        separated; with BEAST_VIDEO_BIND=tailnet this rig's
+#                        tailnet name is added by itself)
+#   BEAST_VIDEO_LEASE_REPO  the checkout whose GPU lease `up` honours
+#                        (scripts/gpu-lease.sh; default this one). A copy that
+#                        is not the stack's checkout points this at it
+#   BEAST_VIDEO_FORCE_DIR=1  start on a data folder other than the one used
+#                        last, although that one is missing now
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -122,6 +130,43 @@ py312() {
   return 1
 }
 
+# The data folder used last, kept in $RUN/data.dir. The default falls back to
+# $BV_HOME/data when the data drive is not mounted, and a page started that way
+# shows an empty catalog with no word of why: so a fallback away from a folder
+# that is missing now is refused, unless BEAST_VIDEO_FORCE_DIR=1 says it is meant.
+check_data_dir() {
+  local was; was="$(cat "$RUN/data.dir" 2>/dev/null || true)"
+  [[ -n "$was" && "$was" != "$BEAST_VIDEO_DIR" ]] || return 0
+  if [[ ! -d "$was/data" ]]; then
+    if [[ "${BEAST_VIDEO_FORCE_DIR:-0}" != 1 ]]; then
+      die "the data folder used last, $was, is missing now (is the data drive mounted?), and this would start on $BEAST_VIDEO_DIR instead. Mount it, or run with BEAST_VIDEO_FORCE_DIR=1 to use $BEAST_VIDEO_DIR."
+    fi
+    printf 'video.sh: WARNING: %s is missing; using %s (BEAST_VIDEO_FORCE_DIR=1)\n' "$was" "$BEAST_VIDEO_DIR" >&2
+  else
+    printf 'video.sh: WARNING: the data folder changed from %s to %s\n' "$was" "$BEAST_VIDEO_DIR" >&2
+  fi
+}
+record_data_dir() { mkdir -p "$RUN"; printf '%s\n' "$BEAST_VIDEO_DIR" > "$RUN/data.dir"; }
+
+# The GPU lease (scripts/gpu-lease.sh) that eval campaigns hold while they
+# measure: between two models nothing is on the card, so the nvidia-smi check
+# alone would let the engine take it mid-campaign. `check` exits 4 when
+# someone else holds the lease. Advisory, like the lease itself: a missing
+# script is a note, not a refusal.
+lease_check() {
+  local repo="${BEAST_VIDEO_LEASE_REPO:-$REPO}" out rc
+  if [[ ! -f "$repo/scripts/gpu-lease.sh" ]]; then
+    [[ -n "${BEAST_VIDEO_LEASE_REPO:-}" ]] && die "BEAST_VIDEO_LEASE_REPO=$repo has no scripts/gpu-lease.sh"
+    say "  note: no GPU lease to consult here (BEAST_VIDEO_LEASE_REPO names the stack's checkout)"
+    return 0
+  fi
+  out="$(bash "$repo/scripts/gpu-lease.sh" check 2>&1)" && rc=0 || rc=$?
+  if [[ "$rc" == 4 ]]; then
+    die "the GPU is leased: $out. An eval run holds the card; wait for it (scripts/gpu-lease.sh status in $repo)."
+  fi
+  return 0
+}
+
 # ---- the page's own unit -----------------------------------------------------
 # The page is a core surface: what was made must stay viewable while the card
 # is busy with an LLM or the engine is off. So it has its own systemd user
@@ -161,7 +206,21 @@ prepare_dirs() {
   if [[ "${BEAST_VIDEO_REQUIRE_DATA:-0}" == 1 && ! -d "$BEAST_VIDEO_DIR/data" ]]; then
     die "$BEAST_VIDEO_DIR/data is not there (is the data drive mounted?). Not starting on an empty folder."
   fi
+  check_data_dir
   mkdir -p "$RUN" "$BEAST_VIDEO_DIR/engine-output" "$BEAST_VIDEO_DIR/engine-input" "$BEAST_VIDEO_DIR/data"
+  record_data_dir
+}
+
+# The Host names the page answers to beyond loopback and *.ts.net
+# (agents/hostpolicy.py): listening on the tailnet, the rig is also opened by
+# its short MagicDNS name, which need not be the machine's own hostname.
+allowed_hosts() {
+  local out="${BEAST_VIDEO_ALLOWED_HOSTS:-}" name
+  if [[ "$BIND_SETTING" == "tailnet" ]] && command -v tailscale >/dev/null 2>&1; then
+    name="$(tailscale status --json 2>/dev/null | sed -n 's/.*"DNSName": *"\([^"]*\)\.".*/\1/p' | head -1)"
+    [[ -n "$name" ]] && out="${out:+$out,}$name,${name%%.*}"
+  fi
+  printf '%s' "$out"
 }
 
 write_model_paths() {
@@ -344,12 +403,14 @@ serve_page() {
   cd "$REPO" || exit 1
   echo $$ > "$RUN/server.pid"
   printf '%s\n' "$BIND" > "$RUN/server.bind"
+  local hosts; hosts="$(allowed_hosts)"
   # The engine folders first: these assignments run left to right, and
   # BEAST_VIDEO_DIR means the data folder from the next line on.
   BEAST_VIDEO_ENGINE_INPUT="$BEAST_VIDEO_DIR/engine-input" \
     BEAST_VIDEO_ENGINE_OUTPUT="$BEAST_VIDEO_DIR/engine-output" \
     BEAST_VIDEO_DIR="$BEAST_VIDEO_DIR/data" BEAST_VIDEO_PORT="$PORT" \
     BEAST_VIDEO_COMFY="http://127.0.0.1:$ENGINE_PORT" OPENBEAST_BIND="$BIND" \
+    BEAST_VIDEO_ALLOWED_HOSTS="${hosts:-}" \
     exec "$py" "$REPO/agents/video_server.py"
 }
 
@@ -415,6 +476,7 @@ Environment=BEAST_VIDEO_PORT=$PORT
 Environment=BEAST_VIDEO_ENGINE_PORT=$ENGINE_PORT
 Environment=BEAST_VIDEO_BIND=$BIND_SETTING
 Environment=BEAST_VIDEO_REQUIRE_DATA=1
+Environment=BEAST_VIDEO_ALLOWED_HOSTS=${BEAST_VIDEO_ALLOWED_HOSTS:-}
 ExecStart=$REPO/scripts/video.sh page --foreground
 # Not there yet at boot (the data drive still locked, tailscale without an
 # address): try again until it is.
@@ -486,6 +548,7 @@ cmd_up() {
       say "the GPU is in use:"; say "$held" | sed 's/^/  /'
       die "stop that first (an LLM: ./stop.sh). The video model needs the whole card. The page alone, to see results meanwhile: scripts/video.sh page"
     fi
+    lease_check
     # `cd; cmd &`, never `cd && cmd &`: the second backgrounds a subshell, so
     # $! is that shell (not the engine) and it keeps our stdout open.
     ( cd "$BV_HOME/ComfyUI" || exit 1

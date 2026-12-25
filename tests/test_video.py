@@ -3501,3 +3501,33 @@ def test_a_follow_up_is_refused_when_its_video_is_archived_meanwhile(svc):
     store.load = real
     assert not [j for j in store.all() if j.get("continues")]
 
+
+def test_the_page_refuses_a_silent_fallback_from_the_folder_used_last(tmp_path):
+    # The default data folder falls back to ~/beast-video/data when the data
+    # drive is not mounted: a page started that way shows an empty catalog.
+    run = tmp_path / "home" / "run"
+    run.mkdir(parents=True)
+    (run / "data.dir").write_text(str(tmp_path / "drive" / "beast-video") + "\n")   # its drive: gone
+    rc, out = _video_sh(tmp_path, "page", port=_free_port())
+    assert rc != 0 and "is missing now (is the data drive mounted?)" in out, out
+    assert "BEAST_VIDEO_FORCE_DIR=1" in out and not (tmp_path / "clips").exists()
+
+
+def test_up_honours_an_eval_runs_gpu_lease(tmp_path):
+    import os
+    home = tmp_path / "home"
+    (home / "venv" / "bin").mkdir(parents=True)
+    (home / "ComfyUI").mkdir()
+    (home / "venv" / "bin" / "python").write_text("#!/bin/sh\nexit 1\n")
+    (home / "venv" / "bin" / "python").chmod(0o755)
+    stack = tmp_path / "stack"
+    (stack / "scripts").mkdir(parents=True)
+    (stack / "scripts" / "gpu-lease.sh").write_text("echo 'HELD by pid 4242 — T2 campaign'\nexit 4\n")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "nvidia-smi").write_text("#!/bin/sh\nexit 0\n")              # an empty card: only the lease says no
+    (fake / "nvidia-smi").chmod(0o755)
+    rc, out = _video_sh(tmp_path, "up", port=_free_port(), BEAST_VIDEO_LEASE_REPO=str(stack),
+                        PATH=f"{fake}{os.pathsep}{os.environ.get('PATH', '')}")
+    assert rc != 0 and "the GPU is leased" in out and "T2 campaign" in out, out
+    assert "engine starting" not in out and not (home / "run" / "engine.pid").exists()
