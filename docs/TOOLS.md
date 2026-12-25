@@ -252,7 +252,11 @@ that.
   position is the device geolocation Open WebUI keeps when the user turns on
   **Settings → Interface → Allow User Location** (`user.info.location`). The
   tool server reads it for the calling user with the WebUI admin credentials
-  (`WEBUI_ADMIN_*`). That signin and lookup go straight to Open WebUI on
+  (`WEBUI_ADMIN_*`), and only when the user id is one the caller cannot
+  type: a verified JWT (`IDENTITY_JWT_SECRET`), or an admin-key or keyless
+  caller, who has `bash` anyway. In header mode a **guest** caller's id is
+  whatever its request said, so a guest there gets no position: the tool
+  answers for a named place, or asks which place. That signin and lookup go straight to Open WebUI on
   `127.0.0.1:3000`: they ignore `http_proxy` (an operator proxy set for
   `fetch` would otherwise receive the admin password in cleartext) and
   never follow a redirect (it would carry the admin bearer elsewhere).
@@ -270,7 +274,8 @@ that.
 - **RBAC:** it is a web read, so guests get it next to `web_search` and
   `fetch`: it is in `GUEST_TOOLS` and on the all-users connection that
   `configure-webui.sh` writes (re-run it after upgrading). It reads only
-  the caller's own WebUI record, with the admin credentials.
+  the caller's own WebUI record, with the admin credentials, and for a
+  guest only in JWT mode (see "Where the caller is").
 
 ## The autonomous runner's 10 tools
 
@@ -333,6 +338,13 @@ Two WebUI connections to the one identity server are configured by `scripts/conf
   covers both families because MagicDNS answers A *and* AAAA. This is what stops
   a model from using `fetch` to reach the rig's `:8443`, another tailnet peer's
   services, or the dashboard on `:8444`.
+- **The opt-in never reaches guests.** The env var is process-wide, and one
+  `:3001` process serves admins and guests, so `agents/openapi_tools.py`
+  refuses tailnet addresses for a guest-profile `fetch` whatever
+  `FETCH_ALLOW_TAILNET` says. It wraps `tools._vet_addr`, the check run on
+  every resolution and redirect hop whose vetted addresses are the only ones
+  dialled, so a redirect or a DNS flip cannot get around it. A per-request
+  flag inside `agents/tools.py` replaces the wrapper at the next era roll.
 
 > ✅ **Router is identity-aware (2026-07-08).** Open WebUI forwards
 > `X-OpenWebUI-User-Role` (`ENABLE_FORWARD_USER_INFO_HEADERS=true` in

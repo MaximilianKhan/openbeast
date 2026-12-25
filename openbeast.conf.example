@@ -719,6 +719,9 @@
 # for CGNAT changed across versions. Set true when the model should fetch
 # from tailnet hosts (e.g. a beast-slot client whose docs live on the rig).
 # web_search is unaffected (SEARXNG_URL may legitimately be a tailnet host).
+# The opt-in never applies to the GUEST profile of the identity tool server
+# (:3001): a guest's fetch refuses tailnet addresses whatever this says
+# (agents/openapi_tools.py, docs/RBAC_PLAN.md).
 #FETCH_ALLOW_TAILNET=false
 
 # Open WebUI login. Default OFF for local-only single-user installs (no

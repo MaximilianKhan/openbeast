@@ -103,7 +103,7 @@ manage. Assign in Admin Panel → Users → role dropdown (or the API).
 | Tier | WebUI role | Tools they get | How |
 |---|---|---|---|
 | **Owner** | `admin` | all 20 (bash, file r/w/edit, list_files, grep, fetch, web_search, weather, agent mgmt, skills, artifacts, language_reference, platform_docs) | `BYPASS_ADMIN_ACCESS_CONTROL` — automatic |
-| **Guest** (family) | `user` | **`web_search` + `fetch` + `weather`** (fetch scheme-filtered, private-network-blocked; weather reads only the caller's own WebUI location) | public grant on a filtered connection |
+| **Guest** (family) | `user` | **`web_search` + `fetch` + `weather`** (fetch scheme-filtered, private-network-blocked, tailnet-blocked even when `FETCH_ALLOW_TAILNET=true`, which applies to admins only; weather reads only the caller's own WebUI location, and in header mode none, since a guest's user id there is unverified) | public grant on a filtered connection |
 | *(pending)* | `pending` | none (no stack access) | default for new signups until approved |
 
 > ⚠️ **Admin accounts are NOT isolated from each other (review
