@@ -119,8 +119,16 @@ E +/- t(0.95, k-1) * sd / sqrt(k) (sd = max(sample SD of the per-repeat totals,
 a Jeffreys floor), clipped to what the fixed units allow), pass^k and pass@k;
 solve_rate_problems() refuses an entry whose inputs do not reproduce its
 headline. The <!-- v5-solve-rate --> block (README.md, docs/RESULTS.md) prints
-it beside each ranked model's row, or "not measured yet". It changes no rank,
-no tier and no model's ranked row (Max: rank by best run; one universal
+it beside each ranked model's row, with the platform the row ran on (from its
+host: "DGX Spark pair" or "RTX 5090"). An entry may name its "platform" (it
+must agree with the row's), its "exclusions" (integrity exclusions files of the
+repository) and its "files", the repeats' result files under
+evals/solve_rate/results/ (each must exist; tests/test_solve_rate_import.py
+rebuilds the entry from them with evals/solve_rate/board_import.py, the one
+command that makes an entry). board.json "solve_rate_pending" lists the models
+whose campaign is "running" or "queued" (run, state, since, note): the block
+prints that state in place of "not measured yet", never a figure. It changes no
+rank, no tier and no model's ranked row (Max: rank by best run; one universal
 benchmark).
 
 HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
@@ -510,6 +518,20 @@ def foreign_harness_problems(board: dict) -> list[str]:
 # is refused by solve_rate_problems().
 T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895, 8: 1.860, 9: 1.833}
 SOLVE_RATE_REQUIRED = ("run", "date", "k", "seeds", "fixed", "repeats", "recipe", "report", "headline")
+SOLVE_RATE_RESULTS_DIR = os.path.join(EVALS_DIR, "solve_rate", "results")
+# The platform of a ranked row, from its host (board.json "defaults" uses the same keys).
+SOLVE_RATE_PLATFORMS = {"spark-pair": "DGX Spark pair", "rtx5090": "RTX 5090"}
+SOLVE_RATE_STATES = {"running": "measuring now", "queued": "queued"}
+
+
+def platform_of(run: dict) -> str | None:
+    """"spark-pair" or "rtx5090" from a run's host line, None for any other host (the reference)."""
+    host = run.get("host") or ""
+    if host.startswith("DGX Spark pair"):
+        return "spark-pair"
+    if "RTX 5090" in host:
+        return "rtx5090"
+    return None
 _OUTCOME = {"P": 1, "F": 0}       # "-": a repeat that has no valid outcome for the unit
 
 
@@ -575,6 +597,16 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
         if r["weights_id"] in seen:
             bad.append(f"{where}: two solve-rate entries for weights {r['weights_id']}")
         seen.add(r["weights_id"])
+        if "platform" in e and e["platform"] != platform_of(r):
+            bad.append(f"{where}: platform {e['platform']!r}, but the run's host is {platform_of(r)!r}")
+        if e.get("model") is not None and e["model"] != r["model"]:
+            bad.append(f"{where}: model {e['model']!r} is not the run's {r['model']!r}")
+        for f in e.get("files") or []:
+            if os.path.basename(f) != f or not os.path.isfile(os.path.join(root, "evals", "solve_rate", "results", f)):
+                bad.append(f"{where}: file {f!r} is not in evals/solve_rate/results/")
+        for x in e.get("exclusions") or []:
+            if os.path.isabs(x) or not os.path.isfile(os.path.join(root, x)):
+                bad.append(f"{where}: exclusions {x!r} does not name a file of the repository")
         k = e["k"]
         if not isinstance(k, int) or (k - 1) not in T95:
             bad.append(f"{where}: k = {k!r} is outside 2..{max(T95) + 1}")
@@ -609,6 +641,19 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
         off = [f"{x} {h.get(x)!r} (inputs give {v!r})" for x, v in want.items() if h.get(x) != v]
         if off:
             bad.append(f"{where}: headline does not match its inputs: " + "; ".join(off))
+    for i, p in enumerate(board.get("solve_rate_pending", [])):
+        where = f"solve_rate_pending[{i}]"
+        r = ids.get(p.get("run"))
+        if r is None:
+            bad.append(f"{where}: {p.get('run')!r} is not a board run")
+            continue
+        if p.get("state") not in SOLVE_RATE_STATES:
+            bad.append(f"{where}: state {p.get('state')!r} is not one of {', '.join(SOLVE_RATE_STATES)}")
+        if not _DATE.match(str(p.get("since"))):
+            bad.append(f"{where}: since {p.get('since')!r} is not YYYY-MM-DD")
+        if r["weights_id"] in seen:
+            bad.append(f"{where}: {p['run']} already has a solve-rate entry (or a second pending line)")
+        seen.add(r["weights_id"])
     return bad
 
 
@@ -618,11 +663,13 @@ def solve_rate_rows(board: dict, best: list[dict]) -> list[dict]:
     no solve rate (it is not a local model). Never changes a rank."""
     ids = {r["id"]: r for r in board.get("runs", [])}
     by_w = {ids[e["run"]]["weights_id"]: e for e in board.get("solve_rate", [])}
+    pend = {ids[p["run"]]["weights_id"]: p for p in board.get("solve_rate_pending", [])}
     out = []
     for r in best:
         if r["reference"]:
             continue
         e = by_w.get(r["weights_id"])
+        p = pend.get(r["weights_id"])
         sr = None
         if e:
             st = solve_rate_stats(e)
@@ -632,11 +679,14 @@ def solve_rate_rows(board: dict, best: list[dict]) -> list[dict]:
                   "pct": _r1(100 * st["e"] / st["units"]),
                   "pass_all": st["pass_all"], "pass_any": st["pass_any"],
                   "flaky": st["pass_any"] - st["pass_all"], "sd": round(st["sd"], 2),
-                  "single_runs": st["single_runs"], "repeated": st["repeated"],
+                  "single_runs": st["single_runs"], "repeated": st["repeated"], "files": e.get("files", []),
                   "fixed_pass": st["fixed_pass"], "fixed_fail": st["fixed_fail"], "short": st["short"],
                   "units": st["units"]}
         out.append({"model": r["model"], "display": r["display"], "ranked": r["id"],
-                    "passed": r["passed"], "units": r["units"], "score": r["score"], "solve_rate": sr})
+                    "platform": platform_of(ids.get(r["id"], r)),
+                    "passed": r["passed"], "units": r["units"], "score": r["score"], "solve_rate": sr,
+                    "pending": {"state": p["state"], "since": p["since"], "run": p["run"],
+                                "note": p.get("note")} if p and not sr else None})
     return out
 
 
@@ -1540,7 +1590,9 @@ SOLVE_RATE_NOTE = (
     "pass^k: units solved in every one of the k runs (what an agent can be left alone with); pass@k: solved at least "
     "once (what the model can do); always pass^k ≤ E ≤ pass@k. A best run above E is expected: the ranked row is "
     "the best of a model's measured rows (the winner's curse). \"not measured yet\": no solve-rate campaign has finished "
-    "for that model; no number is imputed. Method: docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3; "
+    "for that model; no number is imputed. \"measuring now\" / \"queued\": its repeats are running or waiting in a "
+    "queue; the figure appears when the last seed is in. Platform: where the ranked row and the repeats ran. "
+    "Method: docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3; "
     "how to read it: evals/README.md, \"Expected solve rate\".")
 
 
@@ -1555,15 +1607,18 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
     ks = sorted({x["solve_rate"]["k"] for x in rows if x["solve_rate"]})
     k = str(ks[0]) if len(ks) == 1 else "k"
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             f"| # | Model | Ranked row (best run) | Passed | SCORE | Expected solved, {k} seeds (90% range) | "
+             f"| # | Model | Platform | Ranked row (best run) | Passed | SCORE | Expected solved, {k} seeds (90% range) | "
              f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | Measured on | Report |",
-             "|---:|---|---|---:|---:|---|---:|---:|---|---|---|"]
+             "|---:|---|---|---|---:|---:|---|---:|---:|---|---|---|"]
     notes = []
     for i, x in enumerate(rows, 1):
-        head = f"| {i} | {x['display']} | {x['ranked']} | {x['passed']}/{x['units']} | {x['score']:.1f} | "
+        plat = SOLVE_RATE_PLATFORMS.get(x.get("platform"), "—")
+        head = f"| {i} | {x['display']} | {plat} | {x['ranked']} | {x['passed']}/{x['units']} | {x['score']:.1f} | "
         s = x["solve_rate"]
         if not s:
-            lines.append(head + "not measured yet | — | — | — | — | — |")
+            p = x.get("pending")
+            state = f"{SOLVE_RATE_STATES[p['state']]} (since {p['since']})" if p else "not measured yet"
+            lines.append(head + f"{state} | — | — | — | — | — |")
             continue
         mark = ""
         if s["short"]:

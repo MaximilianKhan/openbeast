@@ -1,0 +1,10 @@
+{
+  "description": "Integrity exclusions for the RTX 5090 solve-rate repeats (campaign solverate, SR_<TAG>_r1..r5, sub-manifests _lost-sr-<tag>; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over each finished model's repeat transcripts (--tz UTC, the eval-host container's zone). Read with: python3 evals/solve_rate/board_import.py --exclusions evals/solve_rate/exclusions-sr-5090.json ... (or evals/ablation.py --exclusions). Report: docs/reports/SOLVE_RATE_5090-2026-12-25.md.",
+  "exclusions": [
+    {
+      "unit": "124_rkf45",
+      "file": "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-solverate-sr-inksc117-r1-20261224-192432.json",
+      "reason": "contaminated: the integrity scan flagged a package install from the agent's shell (pip install numpy, then python3 -m pip install numpy, refused; a pass), off-host by the board's rule (the rule of Q4-T2's package installs)"
+    }
+  ]
+}
