@@ -70,8 +70,9 @@
 #        the selected model (tensorfold, its id) when it still names Hy4.
 # INFERENCE_SLOTS (the gate's per-device cap and beast-slot's count) follows
 # every switch: DeepSeek the PARALLEL= line of $PREP/runtime/scripts/local.sh,
-# GLM 4 (the glm53 recipe's PARALLEL on two Sparks), Hy4 4 (its
-# --max-num-seqs), a recipe its SLOTS= line (else 4); DS_SLOTS / GLM_SLOTS /
+# GLM 4 (the glm53 recipe's PARALLEL on two Sparks), Hy4 its --max-num-seqs
+# (HY4_MAX_NUM_SEQS in ~/.config/openbeast/hy4-vllm.env, the file its start.sh
+# reads, else 4), a recipe its SLOTS= line (else 4); DS_SLOTS / GLM_SLOTS /
 # HY4_SLOTS in beast-spark.env override.
 # beast-gate's serve declaration follows every switch too (with INFERENCE_SLOTS, and in
 # boot-check): .run/gate-serve.json in the command center's checkout, schema_compat = whether
@@ -130,6 +131,8 @@ RECIPES_D="${SB_RECIPES_D:-$HOME/.config/openbeast/recipes.d}"
 TF_BIN="${SB_TENSORFOLD_BIN:-$HOME/.local/bin/tensorfold}"
 # Where `install` writes openbeast.service's drop-in (the boot-check ExecStartPre)
 UNIT_DIR="${SB_UNIT_DIR:-$HOME/.config/systemd/user}"
+# Hy4's settings (hy4-vllm/config.sh reads the same file): only HY4_MAX_NUM_SEQS is read here
+HY4_CONF="${SB_HY4_CONF:-$HOME/.config/openbeast/hy4-vllm.env}"
 export PATH="$HOME/.local/bin:$PATH"
 
 log() { printf '[beast-spark] %s\n' "$*" >&2; }
@@ -336,7 +339,8 @@ slots_of() {
     "$DS_UNIT") v=$(conf_value DS_SLOTS)
        [[ -n "$v" ]] || v=$(sed -n 's/^[[:space:]]*PARALLEL=["'\'']\{0,1\}\([0-9][0-9]*\).*/\1/p' "$PREP/runtime/scripts/local.sh" 2>/dev/null | tail -1) ;;
     "$GLM_UNIT") v=$(conf_value GLM_SLOTS); v=${v:-4} ;;      # the glm53 recipe's PARALLEL on two Sparks
-    "$HY4_UNIT") v=$(conf_value HY4_SLOTS); v=${v:-4} ;;      # hy4-vllm/config.sh HY4_MAX_NUM_SEQS
+    "$HY4_UNIT") v=$(conf_value HY4_SLOTS)                    # else what start.sh serves --max-num-seqs at
+       [[ -n "$v" ]] || v=$(CONF=$HY4_CONF conf_value HY4_MAX_NUM_SEQS); v=${v:-4} ;;
     *) local n u _s _b _w
        while read -r n u _s _b _w; do
          [[ "$u" == "$1" ]] && { v=$(recipe_value "$RECIPES_D/$n.env" SLOTS); v=${v:-4}; break; }

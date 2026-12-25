@@ -61,7 +61,7 @@ The full 1,048,576-token window was verified (a needle at 999,059 tokens, a cach
 and so was `KV_SHARD=1`, but 1M costs 0.88 GiB a rank on spark-1, the tightest host, so it waits for spark-1
 headless and/or the WebUI moving off it (the report's plan). Rollback: `local.sh.bak-20261123-tuning` and
 `INFERENCE_SLOTS=4` (the report). Since the 2026-11-24 review every `beast-spark` switch writes
-`INFERENCE_SLOTS` with the model (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the runtime's `PARALLEL`, 8; GLM 4; Hy4 4; a recipe its
+`INFERENCE_SLOTS` with the model (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the runtime's `PARALLEL`, 8; GLM 4; Hy4 its `--max-num-seqs`, `HY4_MAX_NUM_SEQS` in `~/.config/openbeast/hy4-vllm.env` (the one knob), else 4; a recipe its
 `SLOTS=`, else 4; `DS_SLOTS` / `GLM_SLOTS` / `HY4_SLOTS` in `beast-spark.env` override), so there is
 nothing to set by hand after `beastglm` / `beastds`.
 
