@@ -4,7 +4,7 @@
 # One run yields PPL20 + KLD + top-1 with printed stderr AND the
 # per-chunk cumulative rows that paired_stats.py consumes (R1 repair).
 set -euo pipefail
-cd /home/max/Documents/openbeast
+cd "${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
 E27=research/lowrank/experiments/27-bf16-rederivation
 label="$1"; model="$2"; shift 2
 log="$E27/kld-$label.log"

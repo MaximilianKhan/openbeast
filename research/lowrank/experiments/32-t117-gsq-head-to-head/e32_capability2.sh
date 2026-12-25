@@ -4,8 +4,9 @@
 # kernels) + --jobs 1, and a per-row validity stamp: any CUDA error in
 # the serve log or >10% zero-token failures marks the row INVALID.
 set -uo pipefail
-OB=/home/max/Documents/openbeast
-S=$OB/weights/research-staging
+OB=${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}
+WEIGHTS=${WEIGHTS:-$OB/weights}
+S=$WEIGHTS/research-staging
 cd $OB
 row() {
   local alias="$1" gguf="$2"

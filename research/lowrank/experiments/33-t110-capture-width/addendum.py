@@ -6,12 +6,14 @@ vs Qwen3.8 (q38-27b-Q2K-ours). Reference rows: Qwen3.8 UD-Q2_K_XL (Unsloth
 recipe) to show how much of the earlier same-d gap was the base recipe.
 Writes addendum_summary.txt."""
 import csv
+import os
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-PTS = "/home/max/Documents/openbeast/research/lowrank/data/spectra-e33/points.csv"
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or HERE.parents[3])
+PTS = str(REPO / "research/lowrank/data/spectra-e33/points.csv")
 LANES = {"h27b-Q2K": "heretic Q2_K(ours)", "q38-27b-Q2K-ours": "Qwen3.8 Q2_K(ours)",
          "q38-27b-UD-Q2KXL": "Qwen3.8 UD-Q2_K_XL"}
 rng = np.random.default_rng(0)

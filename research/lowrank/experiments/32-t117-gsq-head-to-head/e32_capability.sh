@@ -6,8 +6,9 @@
 # Order: IQ3 pair first (their card's task-lossless + beats-UD claims),
 # IQ2 pair second. ~3.5h/row on 3.8-class verbosity ≈ 14h total.
 set -uo pipefail
-OB=/home/max/Documents/openbeast
-S=$OB/weights/research-staging
+OB=${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}
+WEIGHTS=${WEIGHTS:-$OB/weights}
+S=$WEIGHTS/research-staging
 cd $OB
 row() { # row <alias> <gguf>
   local alias="$1" gguf="$2"

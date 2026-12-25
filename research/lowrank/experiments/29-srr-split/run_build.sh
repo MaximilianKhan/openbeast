@@ -2,7 +2,7 @@
 # E29 part 2 driver: carve+deflate (python) then quantize (MIXED recipe,
 # same imatrix + MTP pin as build_bases.sh).
 set -euo pipefail
-cd /home/max/Documents/openbeast
+cd "${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
 E29=research/lowrank/experiments/29-srr-split
 OMP_NUM_THREADS=24 python3 "$E29/e29_build.py"
 echo "=== quantize $(date +%H:%M:%S)"

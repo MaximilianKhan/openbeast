@@ -5,7 +5,7 @@
 # measure40.sh; logs go to kld100-<label>.log, rows to results-100ch.txt.
 # usage: measure100.sh <label> <model.gguf> [--lora adapter.gguf]
 set -euo pipefail
-cd /home/max/Documents/openbeast
+cd "${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
 E27=research/lowrank/experiments/27-bf16-rederivation
 label="$1"; model="$2"; shift 2
 log="$E27/kld100-$label.log"

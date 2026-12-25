@@ -3,7 +3,7 @@
 # Every base: ONE llama-quantize step from BF16, new 48-chunk BF16
 # imatrix, MTP pin blk.64=q5_k. Resume-safe: skips existing outputs.
 set -euo pipefail
-cd /home/max/Documents/openbeast
+cd "${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
 Q=llama.cpp/build/bin/llama-quantize
 BF16=weights/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-BF16.gguf
 IM=research/lowrank/data/gram27b-bf16/diag.imatrix.gguf

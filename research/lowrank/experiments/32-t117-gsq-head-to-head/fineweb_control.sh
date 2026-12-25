@@ -8,14 +8,16 @@
 # text. If GSQ-RCO's KLD deficit vs the bare UD baseline shrinks/flips on
 # FineWeb, (a) stands; if it persists, (b) task-overfit stands.
 set -uo pipefail
-OB=/home/max/Documents/openbeast
+OB=${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}
+LLAMA_CPP=${LLAMA_CPP:-$OB/llama.cpp}
+WEIGHTS=${WEIGHTS:-$OB/weights}
 E32=$OB/research/lowrank/experiments/32-t117-gsq-head-to-head
-S=$OB/weights/research-staging
+S=$WEIGHTS/research-staging
 D=$OB/research/lowrank/data
 FW=$E32/fineweb-edu-control.txt
 REF=$D/bf16ref38-fw40.logits
-PPL=$OB/llama.cpp/build/bin/llama-perplexity
-PS=$OB/../openbeast-research/research/lowrank/experiments/24-yaqa-lite/paired_stats.py
+PPL=$LLAMA_CPP/build/bin/llama-perplexity
+PS=$OB/research/lowrank/experiments/24-yaqa-lite/paired_stats.py
 OUT=$E32/results-fineweb-40ch.txt
 cd $OB
 echo "[$(date +%F' '%T)] fineweb control start (ref=$REF)"

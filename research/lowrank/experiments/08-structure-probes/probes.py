@@ -14,6 +14,7 @@ P2 (shared-basis viability): for each tensor kind, compare per-layer
     amortized) while per-layer A costs are equal. If shared capture ≈ own
     capture, rank amplification is real (12× at d=5120 per the survey).
 """
+import os
 import sys
 from pathlib import Path
 
@@ -23,8 +24,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 from extract_adapter import deq, index_2d, load_imatrix  # noqa: E402
 
-D = Path("/home/max/Documents/openbeast")
-REF = D / "weights/Qwen3-0.6B-Q8_0.gguf"
+D = Path(os.environ.get("OPENBEAST_ROOT") or HERE.parents[3])  # repo root
+WEIGHTS = Path(os.environ.get("WEIGHTS") or D / "weights")
+REF = WEIGHTS / "Qwen3-0.6B-Q8_0.gguf"
 QNT = D / "research/lowrank/experiments/04-served-v0/qwen3-0.6b-Q2_K-imat.gguf"
 IMA = D / "research/lowrank/data/qwen3-0.6b.imatrix.gguf"
 KINDS = ["attn_q", "attn_k", "attn_v", "attn_o",

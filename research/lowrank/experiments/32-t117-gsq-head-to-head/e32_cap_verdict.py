@@ -16,16 +16,17 @@ exit 0 = a paired verdict on two valid, complete rows; 1 = the verdict was
 refused (a row incomplete) or a row is INVALID — a pipeline step must not
 record either as a success.
 
-Two copies exist and are kept BYTE-IDENTICAL: openbeast-research (canonical,
-what the campaign runs) and openbeast research/lowrank/experiments/
-32-t117-gsq-head-to-head/. Neither carries its own row classifier any more:
-both import openbeast scratch/row_validity.py, so the "change both" rule that
-let the two drift (2026-09-29 review, research-stats-1/-5) has nothing left
-to guard.
+This file (research/lowrank/experiments/32-t117-gsq-head-to-head/) is the
+copy a clone runs. The campaign ran a byte-identical copy from a separate
+research checkout on the rig; neither carries its own row classifier any
+more: both import openbeast scratch/row_validity.py, so the "change both" rule
+that let the two drift (2026-09-29 review, research-stats-1/-5) has nothing
+left to guard. The openbeast root is $OPENBEAST_ROOT, else four levels above
+this file.
 """
 import glob, json, os, sys
 from math import comb
-OB = os.environ.get('OPENBEAST_ROOT', '/home/max/Documents/openbeast')
+OB = os.environ.get('OPENBEAST_ROOT') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..'))
 sys.path.insert(0, f'{OB}/evals')
 sys.path.insert(0, f'{OB}/scratch')
 import scoring  # noqa

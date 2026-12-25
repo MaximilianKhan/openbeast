@@ -3,8 +3,8 @@
 # Skips labels whose kld40-<label>.log already carries a final KLD line,
 # so it is resume-safe.
 set -uo pipefail
-E27=/home/max/Documents/openbeast/research/lowrank/experiments/27-bf16-rederivation
-EXP=/home/max/Documents/openbeast/research/lowrank/experiments
+E27=$(cd "$(dirname "$0")" && pwd)
+EXP=$(dirname "$E27")
 done_label() { grep -q "Mean    KLD" "$E27/kld40-$1.log" 2>/dev/null; }
 run() { # label model [extra args]
   local label="$1"; shift
