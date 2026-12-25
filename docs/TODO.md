@@ -2625,7 +2625,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   [Review](reports/MIA_1214_RECIPE_V145-2026-12-18.md).
 - [ ] **Mia's 1214 recipe v1.6.1 (`1035d44`) for the default DeepSeek-V4.1-Flash-1214-DERISKED: UPGRADED 2026-12-24**
   (the window ran 06:06 to 07:18 PST and ended `DONE:`; the default serves on v1.6.1, Max approved; armed
-  2026-12-23 07:59 PST). Open: only the gate's schema pass below (PENDING) and the folder purge / stock clone. (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
+  2026-12-23 07:59 PST). Open: only the folder purge / stock clone (the gate's schema pass is off since 2026-12-24, below). (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
   run"). [Review](reports/MIA_1214_RECIPE_V161-2026-12-23.md).
   - The Mac launcher `~/openbeast-runs/ds1214d-v161-window.sh` (log `ds1214d-v161-window.out`, STOP flag
     `~/openbeast-runs/ds1214d-v161.STOP`) waits for `spark-sr-1214d.sh` to exit. It then runs the spark-1 window of the
@@ -2662,8 +2662,28 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   - [x] Read the window's `MEMORY VERDICT` and the key-folder lines (before/after) in `ds1214d-v161-window.out`
     (2026-12-24): steady 9.1 / 7.0 GiB after load against 8.9 / 7.0 for `f8a3630`, after `prompt_reuse` 8.4 / 6.4
     against 8.5 / 6.6 (spark-1 / spark-2): keep; free disk 215 -> 112 GiB on spark-1, 292 -> 191 GiB on spark-2.
-  - [ ] **PENDING (2026-12-24): beast-gate's tool-schema pass for the v1.6.1 serve: declare it OFF, but only after the
-    forced-call check passes.** `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
+  - [x] **DONE 2026-12-24 ~20:20-21:10 PST: beast-gate's tool-schema pass for the v1.6.1 serve is OFF** (Max: "we can remove
+    our personal fix after you pull in the latest version of mia's recipe"; off per serve, the code kept). Not on 24/24 as
+    planned below: `order` fails engine-side whatever the gate does, and the pass breaks `pattern`, so off is strictly better.
+    - spark-1 `c9db7435` -> `489ef552` (`git pull --ff-only`, `pydeps.sh install` a no-op, `beast-spark install`,
+      `boot-check`), spark-2 the same commit. `systemctl --user restart openbeast` restarted the command center only
+      (gate, WebUI, SearXNG); the model container (`...-84df67098562`, `TENSORFOLD_TOOL_GRAMMAR=0`) was not restarted.
+      `openbeast.conf` has no `GATE_SCHEMA_INLINE`. New gate: `/gate/health` `"schema_inline": {"on": true, "source": "serve"}`.
+    - `check-forced-schemas.py --repeat 3 --named` through the gate with `--gate-defaults-off`: 18/24 (ref, pattern, noca
+      6/6 each; order 0/6), the same as the engine on loopback.
+    - `GATE_SCHEMA_COMPAT=0` appended to `~/.config/openbeast/recipes.d/dsv41-1214d.env` (backup `.bak-20261224-schema`),
+      then `beast-spark dsd` (live, no model restart): `limits.sh schema` `"schema_compat": false`, `/gate/health`
+      `{"on": false, "source": "serve"}`. A first try with an inline `# comment` on the line read as on: beast-spark's
+      `recipe_value` kept the comment as part of the value (fixed in the same PR; the registry line now has its comment
+      above it).
+    - Then through the gate without the header: 18/24 again (ref, pattern, noca pass; order is the TensorFold `minLength`
+      bug, the Mia issue draft in the report). A `tool_choice: auto` smoke through the gate returned a parsed
+      `get_weather({"city":"Paris"})`, `finish_reason: tool_calls`. MemAvailable 7.0 / 5.8 GiB.
+    - The 1017 rollback (`beast-spark ds`) still declares on: `DS_GATE_SCHEMA_COMPAT` unset (no `beast-spark.env`), default 1.
+    - Repo: the DERISKED `recipe.env` says `GATE_SCHEMA_COMPAT=0`. The engine entry `tf-dsv41-mia1214` keeps `true`, as
+      step 4 says, because it also covers the stock clone at v1.4.5. Only its note changed.
+    - Rollback: `scripts/limits.sh schema on` (live), or remove the registry line and `beast-spark dsd`.
+    The plan as written before the deploy: `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
     (`XH_OMP198_DS1214D`, 13:28 to 18:23 PST on 2026-12-24) has ended; then the #559 gate deploy, then
     `scripts/check-forced-schemas.py` (needs 24/24), then the steps below (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
     does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
@@ -2707,7 +2727,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     re-prepares (about 1 h; SPARK_HYDRA "Recipe rollback (v1.6.1 to v1.5.2)"); the 1017 rollback is unchanged.
   - [ ] Later: move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
     this one: disk, and the unit's `PREPARE=0` (see the review's Follow-ups).
-- [ ] **beast-gate: tool-schema pass per serve: deploy to spark-1 and the rig** (PR "beast-gate: the tool-schema pass
+- [ ] **beast-gate: tool-schema pass per serve: deploy to spark-1 (DONE 2026-12-24, see the v1.6.1 item above) and the rig (open)** (PR "beast-gate: the tool-schema pass
   is off by default, on per serve", 2026-12-23; not deployed when merged). The new gate turns the pass off unless the
   serve declares it (`.run/gate-serve.json`), so the declaration must exist before the new `agents/edge.py` starts.
   Deploy when no measured arm runs on that host (eval checkout hygiene), never by editing `~/openbeast` by hand.

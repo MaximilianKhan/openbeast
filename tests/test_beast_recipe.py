@@ -657,15 +657,18 @@ def test_adopt_and_rollback_run(stubs, tmp_path):
 
 def test_gate_schema_compat_recipe_then_engine_then_off():
     """GATE_SCHEMA_COMPAT (2026-12-23): the recipe's own 0/1 wins, else the engine entry's gate_schema_compat,
-    else off (beast-gate's default). Every recipe and engine today lacks Mia's patch 0123: all on."""
+    else off (beast-gate's default). Every engine entry is on (none names a 0123 build alone); every recipe is
+    on but the DERISKED one, which pins v1.6.1 (patch 0123) and says 0 since 2026-12-24 (check-forced-schemas)."""
     data = recipe.load_data()
     assert all(e.get("gate_schema_compat") is True for e in data["engines"])
+    v161 = "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"
     for r in recipe.list_recipes():
-        assert r.get("GATE_SCHEMA_COMPAT") == "1", r.name
-        assert recipe.gate_schema_compat(r, recipe.engine_by_id(data, r.get("ENGINE"))) is True
-    r = recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2")
+        want = r.name != v161
+        assert r.get("GATE_SCHEMA_COMPAT") == ("1" if want else "0"), r.name
+        assert recipe.gate_schema_compat(r, recipe.engine_by_id(data, r.get("ENGINE"))) is want, r.name
+    r = recipe.load_recipe(v161)
     eng = recipe.engine_by_id(data, r.get("ENGINE"))
-    r.values["GATE_SCHEMA_COMPAT"] = "0"                           # what the v1.6.1 recipe will say
+    assert r.get("GATE_SCHEMA_COMPAT") == "0"                      # the recipe's own 0 beats the engine's true
     assert recipe.gate_schema_compat(r, eng) is False
     del r.values["GATE_SCHEMA_COMPAT"]
     assert recipe.gate_schema_compat(r, eng) is True               # the engine entry's
