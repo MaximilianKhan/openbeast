@@ -519,5 +519,81 @@ class TestHydraWiring(unittest.TestCase):
         self.assertIn("X-Hydra-Caller", self._classify()["headers"])
 
 
+
+class TestSpawnIsDetached(unittest.TestCase):
+    """Review S4-03 (U006-3): the reply says the agent runs independently, so
+    the spawn must be detached or a :3001 restart SIGTERMs it."""
+
+    def test_spawn_sends_detach_true(self):
+        bodies = []
+
+        class Client:
+            async def post(self, url, json=None, headers=None, timeout=None):
+                bodies.append(json)
+
+                class R:
+                    status_code = 200
+                    text = '"Agent ID: 20261225-120000-deadbeef"'
+
+                    def json(self):
+                        return "Agent ID: 20261225-120000-deadbeef"
+                return R()
+        agent_id, err = asyncio.run(router._spawn(Client(), "a task", "."))
+        self.assertEqual(agent_id, "20261225-120000-deadbeef", err)
+        self.assertEqual(bodies, [{"task": "a task", "workdir": ".", "detach": True}])
+
+
+class TestBodyCap(unittest.TestCase):
+    """Review S4-03 (U006-2): bodies are capped before they are buffered,
+    by Content-Length and while draining a chunked body."""
+
+    def setUp(self):
+        self._old = router.MAX_BODY_BYTES
+        router.MAX_BODY_BYTES = 1024
+
+    def tearDown(self):
+        router.MAX_BODY_BYTES = self._old
+
+    def _post(self, path, content, headers=None):
+        from starlette.testclient import TestClient
+        rec = _Recorder()
+        with TestClient(router.app, base_url="http://127.0.0.1:8088") as c:
+            router.app.state.client = rec
+            r = c.post(path, content=content,
+                       headers={"Content-Type": "application/json", **(headers or {})})
+        return r, rec
+
+    def test_oversized_body_is_413_and_never_forwarded(self):
+        big = json.dumps({"messages": [{"role": "user", "content": "x" * 4096}]}).encode()
+        for path in ("/v1/chat/completions", "/v1/responses"):
+            r, rec = self._post(path, big)
+            self.assertEqual(r.status_code, 413, (path, r.text))
+            self.assertEqual(r.json()["error"]["type"], "request_too_large")
+            self.assertEqual(rec.sent, [])
+
+    def test_chunked_body_is_capped_while_draining(self):
+        def chunks():
+            for _ in range(8):
+                yield b" " * 512
+        r, rec = self._post("/v1/responses", chunks())
+        self.assertEqual(r.status_code, 413, r.text)
+        self.assertEqual(rec.sent, [])
+
+    def test_body_under_the_cap_still_proxies(self):
+        r, rec = self._post("/v1/responses", b'{"a":1}')
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(rec.sent[0]["content"], b'{"a":1}')
+
+    def test_env_sets_the_cap(self):
+        os.environ["OPENBEAST_ROUTER_MAX_BODY"] = "4096"
+        try:
+            self.assertEqual(router._max_body_default(), 4096)
+            os.environ["OPENBEAST_ROUTER_MAX_BODY"] = "junk"
+            self.assertEqual(router._max_body_default(), 8 * 1024 * 1024)
+        finally:
+            os.environ.pop("OPENBEAST_ROUTER_MAX_BODY", None)
+        self.assertEqual(router._max_body_default(), 8 * 1024 * 1024)
+
+
 if __name__ == "__main__":
     unittest.main()

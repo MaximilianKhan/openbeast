@@ -634,3 +634,121 @@ def test_guest_key_reaches_its_own_tools(workspace, monkeypatch):
         assert r.status_code == 200, (path, r.status_code, r.text)
         row = _rows(os.environ["OPENBEAST_TOOL_AUDIT_PATH"])[-1]
         assert row["profile"] == "guest" and row["ok"] is True, row
+
+
+# --- review S4-03 (X03-6, U006-15): the guest profile's two cross-boundary reads
+
+_TAILNET_IP = "100.100.1.1"
+
+
+def _resolve_to(ip):
+    def getaddrinfo(host, port, *a, **k):
+        return [(2, 1, 6, "", (ip, port or 80))]
+    return getaddrinfo
+
+
+def test_guest_fetch_never_reaches_the_tailnet_even_with_the_opt_in(workspace, monkeypatch):
+    """FETCH_ALLOW_TAILNET is process-wide; one :3001 process serves guests
+    and admins. The opt-in must reach the admin's fetch only."""
+    import mcp_server
+    monkeypatch.setenv("OPENBEAST_FETCH_ALLOW_TAILNET", "true")
+    monkeypatch.setattr(mcp_server._island, "web_refusal", lambda name: "")
+    monkeypatch.setattr(openapi_tools.impl, "fetch", mcp_server.fetch)
+    c = _keyed(monkeypatch)        # create_app re-installs the guard after reload
+    monkeypatch.setattr(_tools.socket, "getaddrinfo", _resolve_to(_TAILNET_IP))
+    monkeypatch.setattr(_tools, "_fetch_body", lambda *a, **k: "dialled")
+    url = {"url": "http://peer.example/slots"}
+    guest = c.post("/fetch", json=url, headers=GUEST)
+    assert guest.status_code == 200
+    assert "fetch blocked" in guest.json() and "guest profile" in guest.json(), guest.text
+    admin = c.post("/fetch", json=url, headers=ADMIN)
+    assert admin.json() == "dialled", admin.text          # the opt-in still works
+    # Negative control: without the opt-in the admin is refused as before.
+    monkeypatch.delenv("OPENBEAST_FETCH_ALLOW_TAILNET")
+    assert "fetch blocked" in c.post("/fetch", json=url, headers=ADMIN).json()
+
+
+def test_guest_tailnet_guard_covers_redirect_hops_on_the_resolver_thread(workspace, monkeypatch):
+    """Every hop (and the connect-time pin) resolves through _resolve_vetted on
+    a helper thread (_fetch_bounded). A fresh thread starts with an empty
+    context, so the guard has to travel with the call or a public page that
+    redirects to a tailnet host would get through."""
+    openapi_tools._install_guest_tailnet_guard()
+    monkeypatch.setenv("OPENBEAST_FETCH_ALLOW_TAILNET", "1")
+    monkeypatch.setattr(_tools.socket, "getaddrinfo", _resolve_to(_TAILNET_IP))
+    import time as _time
+    monkeypatch.setattr(_tools._fetch_state, "deadline", _time.monotonic() + 10,
+                        raising=False)
+    try:
+        ips, reason = _tools._fetch_bounded(_tools._resolve_vetted, "peer.example", 80, "http")
+        assert ips == [_TAILNET_IP] and reason is None          # admin: opt-in honoured
+        tok = openapi_tools._GUEST_NO_TAILNET.set(True)
+        try:
+            ips, reason = _tools._fetch_bounded(_tools._resolve_vetted, "peer.example",
+                                                80, "http")
+        finally:
+            openapi_tools._GUEST_NO_TAILNET.reset(tok)
+        assert ips is None and "guest profile" in reason
+        # A public address is untouched for the guest.
+        monkeypatch.setattr(_tools.socket, "getaddrinfo", _resolve_to("93.184.215.14"))
+        tok = openapi_tools._GUEST_NO_TAILNET.set(True)
+        try:
+            assert _tools._resolve_vetted("example.com", 80, "http")[1] is None
+        finally:
+            openapi_tools._GUEST_NO_TAILNET.reset(tok)
+    finally:
+        _tools._fetch_state.deadline = None
+
+
+def test_weather_position_needs_an_id_the_guest_cannot_type():
+    allowed = openapi_tools.weather_position_allowed
+    assert allowed("guest", identity_verified=True)
+    assert allowed("admin", identity_verified=False)
+    assert allowed("open", identity_verified=False)
+    assert not allowed("guest", identity_verified=False)
+
+
+def test_header_mode_guest_cannot_read_another_users_position(workspace, monkeypatch):
+    """A guest-key caller types X-OpenWebUI-User-Id; in header mode that id
+    is unverified, so no stored position is looked up for it."""
+    import weather as _weather
+    import mcp_server
+    asked = []
+
+    def caller_location(user_id, conf_path, *a, **k):
+        asked.append(user_id)
+        return (1.0, 2.0)
+    got = []
+    monkeypatch.setattr(_weather, "caller_location", caller_location)
+    monkeypatch.setattr(_weather, "weather",
+                        lambda location="", days=3, *, near=None, units="": got.append(near) or "w")
+    monkeypatch.setattr(mcp_server._island, "web_refusal", lambda name: "")
+    monkeypatch.setattr(openapi_tools.impl, "weather", mcp_server.weather)
+    c = _keyed(monkeypatch)
+    victim = {"X-OpenWebUI-User-Id": "8f0c1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b"}
+    assert c.post("/weather", json={}, headers={**GUEST, **victim}).status_code == 200
+    assert asked == [] and got == [None]
+    assert c.post("/weather", json={}, headers={**ADMIN, **victim}).status_code == 200
+    assert asked == [victim["X-OpenWebUI-User-Id"]] and got == [None, (1.0, 2.0)]
+
+
+def test_jwt_mode_guest_gets_its_own_position(workspace, monkeypatch):
+    import time as _time
+    import jwt as pyjwt
+    import weather as _weather
+    import mcp_server
+    secret = "s" * 40
+    monkeypatch.setenv("OPENBEAST_IDENTITY_JWT_SECRET", secret)
+    uid = "8f0c1a2b-3c4d-5e6f-7a8b-9c0d1e2f3a4b"
+    asked = []
+    monkeypatch.setattr(_weather, "caller_location",
+                        lambda user_id, *a, **k: asked.append(user_id) or None)
+    monkeypatch.setattr(_weather, "weather", lambda *a, **k: "w")
+    monkeypatch.setattr(mcp_server._island, "web_refusal", lambda name: "")
+    monkeypatch.setattr(openapi_tools.impl, "weather", mcp_server.weather)
+    c = _keyed(monkeypatch)
+    tok = pyjwt.encode({"sub": uid, "role": "user", "iss": "open-webui",
+                        "exp": int(_time.time()) + 300}, secret, algorithm="HS256")
+    r = c.post("/weather", json={}, headers={**GUEST, "X-OpenWebUI-User-Jwt": tok})
+    assert r.status_code == 200, r.text
+    assert asked == [uid]

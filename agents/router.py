@@ -52,8 +52,10 @@ Flow for POST /v1/chat/completions:
      model with enable_thinking=false + json_schema {spawn,task,workdir}
      (~500ms, proven 16/16). This call opts ITSELF out of thinking; it does not
      affect the user's normal thinking-on turns.
-  3. spawn=true  -> POST MCPO /start_agent {task,workdir}; return a synthetic
+  3. spawn=true  -> POST MCPO /start_agent {task,workdir,detach}; return a synthetic
      assistant reply ("started agent <id>"), honoring the stream flag.
+     The spawn is DETACHED: the reply tells the user it runs independently,
+     so a restart of the tool server must not SIGTERM it.
      The caller's identity headers travel WITH the spawn (the JWT in JWT
      mode, the plain X-OpenWebUI-User-*/Chat-Id headers otherwise), so the
      tool server audits the agent under the real account and anchors its
@@ -83,6 +85,8 @@ Env:
   OPENBEAST_ROUTER_PORT      listen port (default 8088)
   OPENBEAST_LLAMA_UPSTREAM   real llama-server (default http://127.0.0.1:8080)
   OPENBEAST_MCPO_URL         MCPO base for start_agent (default http://127.0.0.1:3001)
+  OPENBEAST_ROUTER_MAX_BODY  largest request body accepted, in bytes
+                             (default 8 MiB, beast-gate's cap); past it, 413
   OPENBEAST_ROUTER_ALLOWED_HOSTS  extra Host / Origin names to answer to,
                              comma-separated (default: loopback, this
                              machine's name, *.ts.net — agents/hostpolicy.py)
@@ -179,6 +183,20 @@ REQUIRE_IDENTITY = (
     os.environ.get("OPENBEAST_ROUTER_REQUIRE_IDENTITY", "").strip().lower() == "true"
     or _WEBUI_AUTH or bool(JWT_SECRET)
 )
+
+# Largest request body the router will hold (bytes). Every sibling proxy caps
+# the body before buffering it (beast-gate 8 MiB, hydra 32 MiB, the tool
+# server's PreBodyGate 16 MiB); this hop is the one every WebUI turn takes, so
+# an unbounded body here stalled every user's stream while it was read and
+# parsed. Default = beast-gate's cap.
+def _max_body_default() -> int:
+    try:
+        return max(1, int(os.environ.get("OPENBEAST_ROUTER_MAX_BODY", "")))
+    except ValueError:
+        return 8 * 1024 * 1024
+
+
+MAX_BODY_BYTES = _max_body_default()
 
 # The names this router answers to, and the only Origins it takes a POST from.
 ALLOWED_HOSTS = trusted_hosts(os.environ.get("OPENBEAST_ROUTER_ALLOWED_HOSTS", ""))
@@ -589,8 +607,13 @@ async def _spawn(client, task, workdir, identity=None):
     `identity` = the caller's identity headers (_identity_headers), sent
     alongside the admin key so the spawn is attributed and sharded."""
     try:
+        # detach: a router spawn is a background job by definition, and the
+        # reply promises it runs independently. Without it, a routine restart
+        # of the :3001 tool server SIGTERMed every agent the router started
+        # (mcp_server._cleanup_agents spares only detached agents).
         r = await client.post(f"{MCPO}/start_agent",
-                              json={"task": task, "workdir": workdir},
+                              json={"task": task, "workdir": workdir,
+                                    "detach": True},
                               headers={**(identity or {}), **MCPO_HEADERS},
                               timeout=30)
         txt = r.text
@@ -691,6 +714,38 @@ async def _proxy_through(request, client, body_bytes):
                              headers=hdrs, background=_Closer(resp))
 
 
+class BodyTooLarge(ValueError):
+    """A request body past MAX_BODY_BYTES (-> 413)."""
+
+
+async def _read_body(request, limit=None):
+    """The request body, or BodyTooLarge past `limit` bytes. Drained
+    INCREMENTALLY with a Content-Length pre-check, like beast-gate:
+    `await request.body()` buffers everything first, and a chunked request
+    has no Content-Length for a pre-check to see."""
+    if limit is None:
+        limit = MAX_BODY_BYTES
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        declared = 0          # unparseable: the drain below still bounds it
+    if declared > limit:
+        raise BodyTooLarge()
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > limit:
+            raise BodyTooLarge()
+    return bytes(buf)
+
+
+def _too_large():
+    return JSONResponse(
+        {"error": {"message": f"request body exceeds the router's "
+                   f"{MAX_BODY_BYTES}-byte limit (OPENBEAST_ROUTER_MAX_BODY)",
+                   "type": "request_too_large"}}, status_code=413)
+
+
 class _Closer:
     """Close the upstream streaming response after the client is served."""
     def __init__(self, resp): self.resp = resp
@@ -701,7 +756,10 @@ async def chat_completions(request: Request):
     client: httpx.AsyncClient = request.app.state.client
     if _cross_site(request.headers):
         return _cross_site_refusal()
-    raw = await request.body()
+    try:
+        raw = await _read_body(request)
+    except BodyTooLarge:
+        return _too_large()
     body, refusal = _vetted_body(raw)
     if refusal is not None:
         return refusal
@@ -778,7 +836,10 @@ async def root(request: Request):
 
 async def passthrough(request: Request):
     client: httpx.AsyncClient = request.app.state.client
-    raw = await request.body()
+    try:
+        raw = await _read_body(request)
+    except BodyTooLarge:
+        return _too_large()
     if request.method == "POST":
         # Same two refusals as the chat route: llama-server answers chat
         # under other names too (/chat/completions, /v1/responses,

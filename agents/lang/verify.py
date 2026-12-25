@@ -46,6 +46,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if os.path.dirname(_HERE) not in sys.path:
@@ -300,7 +301,7 @@ def _judge(claim: Claim, d, old_snips, old_variant) -> tuple[str, str, bool]:
 def check_doc_linkage(results: list[dict], pack_path: str) -> list[str]:
     """A verified claim the pack never mentions is knowledge we proved and
     then failed to deliver. Reported, not fatal."""
-    text = open(pack_path).read()
+    text = Path(pack_path).read_text(encoding="utf-8")
     missing = []
     for r in results:
         if r["verdict"] != VERIFIED:

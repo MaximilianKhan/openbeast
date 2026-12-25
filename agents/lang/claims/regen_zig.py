@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -31,7 +32,7 @@ COMMENT = ("GENERATED from tests/fixtures/zig016/MANIFEST.json by "
 
 
 def build() -> dict:
-    man = json.load(open(MANIFEST))
+    man = json.loads(Path(MANIFEST).read_text(encoding="utf-8"))
     return {
         "_comment": COMMENT,
         "lang": "zig",
@@ -62,7 +63,7 @@ def main() -> int:
         if not os.path.exists(OUT):
             print(f"{OUT} is missing", file=sys.stderr)
             return 1
-        if json.load(open(OUT)) != fresh:
+        if json.loads(Path(OUT).read_text(encoding="utf-8")) != fresh:
             print(f"{os.path.basename(OUT)} is stale — regenerate it "
                   f"(python3 agents/lang/claims/regen_zig.py)", file=sys.stderr)
             return 1

@@ -1620,6 +1620,14 @@ fi
 if [[ -n "$AGENT_INFERENCE_URL" ]]; then
   export OPENBEAST_AGENT_INFERENCE_URL="$AGENT_INFERENCE_URL"
 fi
+# The only endpoints an explicit start_agent(base_url=...) may name besides the
+# configured ones above (agents/mcp_server.py _agent_base_url_refusal): a
+# comma-separated list of worker origins. base_url is model-controlled, so an
+# unlisted URL is refused. Exported only when set, like the URL above.
+AGENT_BASE_URLS="${OPENBEAST_AGENT_BASE_URLS:-$(_ob_conf_value AGENT_BASE_URLS || true)}"
+if [[ -n "$AGENT_BASE_URLS" ]]; then
+  export OPENBEAST_AGENT_BASE_URLS="$AGENT_BASE_URLS"
+fi
 # RBAC Phase 2 — per-profile tool-server API keys (docs/RBAC_PLAN.md).
 # EITHER key set = keyed enforcement on the identity tool server (:3001):
 # admin key = all tools, guest key = web_search+fetch only; a missing key

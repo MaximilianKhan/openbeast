@@ -51,6 +51,10 @@ multi-node vision.
   expose a `base_url` param; resolution: explicit arg →
   `OPENBEAST_AGENT_INFERENCE_URL` → local default. The endpoint is recorded in
   the agent record + the log's spawn event and surfaced by `check_agent`.
+  Since 2026-12-25 an explicit `base_url` must match (by origin) a
+  configured endpoint or an origin in `AGENT_BASE_URLS`, or it is refused:
+  the parameter is model-controlled (docs/TOOLS.md, "Agent management").
+  `agent.sh --base-url` is operator input and unaffected.
 - ✅ (Phase 1, 2026-07-08) `AGENT_INFERENCE_URL` conf key resolved by
   `scripts/lib/conf.sh` (exported only when non-empty); `agent.sh` defaults
   `--base-url` from it (explicit `--base-url` still wins).

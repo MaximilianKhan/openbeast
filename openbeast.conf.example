@@ -719,6 +719,9 @@
 # for CGNAT changed across versions. Set true when the model should fetch
 # from tailnet hosts (e.g. a beast-slot client whose docs live on the rig).
 # web_search is unaffected (SEARXNG_URL may legitimately be a tailnet host).
+# The opt-in never applies to the GUEST profile of the identity tool server
+# (:3001): a guest's fetch refuses tailnet addresses whatever this says
+# (agents/openapi_tools.py, docs/RBAC_PLAN.md).
 #FETCH_ALLOW_TAILNET=false
 
 # Open WebUI login. Default OFF for local-only single-user installs (no
@@ -807,6 +810,15 @@
 # commented (the default) = agents use the local model server.
 # Env override: $OPENBEAST_AGENT_INFERENCE_URL.
 #AGENT_INFERENCE_URL=https://worker.tailnet.ts.net:8443/v1
+
+# start_agent(base_url=...) is a parameter the MODEL fills, so an explicit
+# base_url is accepted only when its origin (scheme, host, port) is one this
+# install is configured for: the local server, AGENT_INFERENCE_URL,
+# INFERENCE_URL, beast-hydra, or an origin listed here (comma-separated).
+# Anything else is refused: a prompt injection must not be able to hand a
+# background agent's tool loop to an endpoint it controls.
+# Env override: $OPENBEAST_AGENT_BASE_URLS.
+#AGENT_BASE_URLS=https://<worker>:8443/v1
 
 # ---------------------------------------------------------------------------
 # beast-chat — operator console for this rig's sessions  (docs/BEAST_CHAT.md)

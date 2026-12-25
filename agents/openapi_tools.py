@@ -25,8 +25,13 @@ the HTTP layer, which buys three things mcpo structurally can't provide:
              key configured = open loopback Phase-1 parity. Replaces the
              two-instance MCPO split. weather is a web read, but note it
              also signs in to Open WebUI AS ADMIN to read the CALLER'S OWN
-             user.info.location (agents/weather.py caller_location) — only
-             that user's record, keyed by the forwarded user id.
+             user.info.location (agents/weather.py caller_location), keyed
+             by the caller's user id. That lookup runs only when the id is
+             one a guest cannot type: a verified JWT, or an admin/open
+             caller (who has bash anyway). A header-mode guest gets no
+             position (weather_position_allowed). The guest's fetch never
+             reaches the tailnet, whatever FETCH_ALLOW_TAILNET says
+             (_guest_tailnet_guard).
   AUDIT      Every tool call is appended to .run/tool-audit.jsonl (0600)
              with ts/user/role/chat/tool/status/ms, an argument HMAC under
              the install's .run/tool-audit.key and a power-of-two size
@@ -82,6 +87,7 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from contextvars import ContextVar, copy_context
 from datetime import datetime
 
 import jwt as pyjwt
@@ -99,6 +105,70 @@ import tools as _tools     # noqa: E402
 from hostpolicy import PinnedHostMiddleware, trusted_hosts  # noqa: E402
 
 REPO_DIR = os.path.dirname(_HERE)
+
+# --- The guest profile never reaches the tailnet -----------------------------
+# OPENBEAST_FETCH_ALLOW_TAILNET is read from the environment by tools._vet_addr,
+# so it is process-wide: an operator who turns it on for the admin's agents
+# (beast-slot docs) used to give every guest WebUI account GET access to every
+# tailnet service through this one process. The guest tier is documented as
+# private-network-blocked (docs/RBAC_PLAN.md).
+#
+# tools.py is era-hashed, so the clean fix (a ContextVar inside _vet_addr) waits
+# for the next era. Until then this process wraps tools._vet_addr — the check
+# tools.fetch runs on EVERY resolution, redirect hops included, whose vetted
+# addresses are the only ones it then dials (so a DNS flip between check and
+# connect cannot slip through, which a pre-resolve here could not promise) —
+# and refuses tailnet addresses while _GUEST_NO_TAILNET is set. fetch resolves
+# on a helper thread (tools._fetch_bounded), which starts with an empty
+# context, so that call is wrapped to carry this request's context along.
+# Only processes that import this module are affected; eval runs never do.
+_GUEST_NO_TAILNET: ContextVar = ContextVar("openbeast_guest_no_tailnet",
+                                           default=False)
+
+
+def _is_tailnet_addr(addr: str) -> bool:
+    try:
+        ip = _tools._unwrap_v6(ipaddress.ip_address(str(addr).split("%")[0]))
+    except ValueError:
+        return False
+    return ((ip.version == 4 and ip in _tools._TS_CGNAT)
+            or (ip.version == 6 and ip in _tools._TS_ULA))
+
+
+def _install_guest_tailnet_guard() -> None:
+    vet = _tools._vet_addr
+    if getattr(vet, "_openbeast_guest_guard", False):
+        return                                # importlib.reload: once only
+
+    def guarded_vet(addr):
+        if _GUEST_NO_TAILNET.get() and _is_tailnet_addr(addr):
+            return (f"tailnet address {addr} (the guest profile never "
+                    f"reaches the tailnet)")
+        return vet(addr)
+    guarded_vet._openbeast_guest_guard = True
+
+    bounded = _tools._fetch_bounded
+
+    def bounded_in_context(fn, *args):
+        ctx = copy_context()
+        return bounded(lambda *a: ctx.run(fn, *a), *args)
+
+    _tools._vet_addr = guarded_vet
+    _tools._fetch_bounded = bounded_in_context
+
+
+_install_guest_tailnet_guard()
+
+
+def weather_position_allowed(profile: str, identity_verified: bool) -> bool:
+    """May weather look up the caller's stored position by their user id?
+
+    Yes when the id is verified (JWT mode), or the caller holds the admin
+    key or the server is keyless ("open"): those callers have bash and can
+    read anything the lookup could. A header-mode GUEST is the one caller
+    whose id is whatever it typed, so it gets no position: weather then
+    answers for a named place, or asks where."""
+    return identity_verified or profile in ("admin", "open")
 
 # The full WebUI tool surface — the 19 functions the MCP server exposes,
 # plus `weather` (20).
@@ -293,6 +363,9 @@ def _key_matches(token: str, key: str) -> bool:
 
 def create_app() -> FastAPI:
     """App factory — reads config at call time so tests can vary env."""
+    # Again here, not only at import: an importlib.reload(tools) (the test
+    # suite does it) puts back the unwrapped functions. Idempotent.
+    _install_guest_tailnet_guard()
     admin_key = os.environ.get("OPENBEAST_MCPO_ADMIN_KEY", "").strip()
     guest_key = os.environ.get("OPENBEAST_MCPO_GUEST_KEY", "").strip()
     # EITHER key present flips the server to keyed mode. It used to require
@@ -708,8 +781,13 @@ def create_app() -> FastAPI:
             wtoken = None
             if name == "weather":
                 import weather as _weather
-                wtoken = _weather.CALLER_NEAR.set(_weather.caller_location(
-                    user, os.path.join(REPO_DIR, "openbeast.conf")))
+                near = None
+                if weather_position_allowed(profile, bool(jwt_secret)):
+                    near = _weather.caller_location(
+                        user, os.path.join(REPO_DIR, "openbeast.conf"))
+                wtoken = _weather.CALLER_NEAR.set(near)
+            gtoken = (_GUEST_NO_TAILNET.set(True)
+                      if name == "fetch" and profile == "guest" else None)
             # Published pages are owned by their publisher: mcp_server's
             # tool functions never see the request, so hand the identity
             # down the same way the workspace shard travels. What travels is
@@ -750,6 +828,8 @@ def create_app() -> FastAPI:
                 if wtoken is not None:
                     import weather as _weather
                     _weather.CALLER_NEAR.reset(wtoken)
+                if gtoken is not None:
+                    _GUEST_NO_TAILNET.reset(gtoken)
                 if otoken is not None:
                     try:
                         import artifact as _artifact
