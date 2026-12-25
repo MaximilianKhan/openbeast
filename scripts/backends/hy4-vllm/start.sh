@@ -19,7 +19,8 @@
 #
 # Refuses before anything starts: the weights or the image missing on either
 # Spark, the weights not verified (spark-hy4-stage.sh writes .hy4-verified),
-# something already listening on the port, no QSFP link, or less memory
+# something already listening on the port, HY4_PEER unset (the worker's link
+# address: ~/.config/openbeast/hy4-vllm.env), no QSFP link, or less memory
 # available than vLLM asks for (HY4_MIN_AVAIL_GIB, config.sh) on either Spark
 # after HY4_MIN_AVAIL_WAIT_S. Offline: nothing reaches beyond the link
 # (HF_HUB_OFFLINE=1 in both containers).
@@ -48,7 +49,14 @@ FOREGROUND="${FOREGROUND:-1}"
 (( PRINT )) || rm -f "$HY4_STOP_MARK"
 
 hy4_check_settings
+# The worker's link address is site config: refuse first, before any ssh can fail and hide why.
+[[ -n "${HY4_HEAD_LINK:-}" ]] || hy4_need_peer
 on_worker() { "$HY4_SSH" -o BatchMode=yes -o ConnectTimeout=10 "$HY4_WORKER" "$@"; }
+# Rank 1 is polled every HY4_WORKER_POLL_EVERY-th poll (default 9: every 90 s at the default
+# HY4_POLL_S of 10). Each look is a fresh ssh (no ControlMaster, by rule), so it is kept rare;
+# a dead rank 1 also ends rank 0 quickly (its NCCL peer is gone), which is polled every time.
+WPOLL="${HY4_WORKER_POLL_EVERY:-9}"
+[[ "$WPOLL" =~ ^[1-9][0-9]*$ ]] || die "HY4_WORKER_POLL_EVERY must be a whole number of polls (1 or more), not $WPOLL"
 dk() { "$HY4_DOCKER" "$@"; }
 q() { printf '%q ' "$@"; }
 
@@ -74,6 +82,13 @@ port_busy() {
 if (( ! PRINT )) && port_busy; then
   die "something already listens on :$HY4_PORT (another model?): stop it first (beast-spark hy4 does), then start this"
 fi
+
+# The worker's own paths: HY4_CACHE_DIR under this account's home means the same place under the
+# worker account's home (asked once), not this home's path, which the worker may not have.
+W_HOME=$(on_worker 'printf %s "$HOME"' 2>/dev/null || true)
+[[ "$W_HOME" =~ ^/[A-Za-z0-9._/-]*$ ]] || die "$HY4_WORKER: could not read the worker account's home (ssh $HY4_WORKER 'echo \$HOME' said '$W_HOME')"
+wpath() { if [[ "$1" == "$HOME" || "$1" == "$HOME/"* ]]; then printf '%s' "$W_HOME${1#"$HOME"}"; else printf '%s' "$1"; fi; }
+W_CACHE_DIR=$(wpath "$HY4_CACHE_DIR")
 
 # ---- 3. the QSFP link on each Spark: "<netdev> <ipv4> <hca,hca>"
 read -r H_DEV H_IP H_HCAS <<<"${HY4_HEAD_LINK:-$(hy4_link "$HY4_PEER" || true)}"
@@ -105,6 +120,7 @@ fi
 
 # ---- 5. the two docker commands
 CACHE="$HY4_CACHE_DIR/$HY4_IMAGE_HASH"
+W_CACHE="$W_CACHE_DIR/$HY4_IMAGE_HASH"
 hy4_serve_args
 common=(--init --name "$HY4_CONTAINER" --label openbeast.hy4=1 --label "openbeast.hy4.revision=$HY4_REVISION"
   --gpus all --ipc host --network host --shm-size "$HY4_SHM" --memory "$HY4_DOCKER_MEMORY"
@@ -112,19 +128,19 @@ common=(--init --name "$HY4_CONTAINER" --label openbeast.hy4=1 --label "openbeas
   -e NCCL_IB_DISABLE=0 -e NCCL_IGNORE_CPU_AFFINITY=1 -e "NCCL_IB_GID_INDEX=$HY4_GID_INDEX"
   -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e VLLM_NO_USAGE_STATS=1 -e DO_NOT_TRACK=1
   -e FLASHINFER_WORKSPACE_BASE=/cache -e MAX_JOBS=4
-  -v "$HY4_MODEL_DIR:/model:ro" -v "$CACHE:/cache")
+  -v "$HY4_MODEL_DIR:/model:ro")
 [[ -n "${NCCL_DEBUG:-}" ]] && common+=(-e "NCCL_DEBUG=$NCCL_DEBUG")
 # NCCL / Gloo / torch on the QSFP rail, vLLM's own sockets on the rank's link address
 W_ENV=(-e "NCCL_SOCKET_IFNAME=$W_DEV" -e "GLOO_SOCKET_IFNAME=$W_DEV" -e "TP_SOCKET_IFNAME=$W_DEV" -e "NCCL_IB_HCA=$W_HCAS" -e "VLLM_HOST_IP=$W_IP")
 H_ENV=(-e "NCCL_SOCKET_IFNAME=$H_DEV" -e "GLOO_SOCKET_IFNAME=$H_DEV" -e "TP_SOCKET_IFNAME=$H_DEV" -e "NCCL_IB_HCA=$H_HCAS" -e "VLLM_HOST_IP=$H_IP")
 dist=(--nnodes 2 --master-addr "$H_IP" --master-port "$HY4_MASTER_PORT")
-WORKER_CMD=(docker run -d "${common[@]}" "${W_ENV[@]}" "$HY4_IMAGE" "${HY4_ARGS[@]}" "${dist[@]}" --node-rank 1 --headless)
-HEAD_CMD=("$HY4_DOCKER" run -d "${common[@]}" "${H_ENV[@]}" -e VLLM_API_KEY "$HY4_IMAGE" "${HY4_ARGS[@]}" "${dist[@]}"
+WORKER_CMD=(docker run -d "${common[@]}" -v "$W_CACHE:/cache" "${W_ENV[@]}" "$HY4_IMAGE" "${HY4_ARGS[@]}" "${dist[@]}" --node-rank 1 --headless)
+HEAD_CMD=("$HY4_DOCKER" run -d "${common[@]}" -v "$CACHE:/cache" "${H_ENV[@]}" -e VLLM_API_KEY "$HY4_IMAGE" "${HY4_ARGS[@]}" "${dist[@]}"
   --node-rank 0 --host "$HY4_HOST" --port "$HY4_PORT")
 
 if (( PRINT )); then
   echo "# worker ($HY4_WORKER), first:"
-  echo "mkdir -p $(q "$CACHE") && $(q "${WORKER_CMD[@]}")"
+  echo "mkdir -p $(q "$W_CACHE") && $(q "${WORKER_CMD[@]}")"
   echo "# head (here), then; VLLM_API_KEY comes from $HY4_KEY_FILE through the environment, never argv:"
   echo "mkdir -p $(q "$CACHE") && $(q "${HEAD_CMD[@]}")"
   exit 0
@@ -155,7 +171,7 @@ on_worker "docker rm -f $(q "$HY4_CONTAINER") >/dev/null 2>&1 || true"
 hy4_refuse_protected "$CACHE" "write the cache in"
 mkdir -p "$CACHE"
 log "starting rank 1 on $HY4_WORKER (headless)"
-on_worker "mkdir -p $(q "$CACHE") && $(q "${WORKER_CMD[@]}") >/dev/null" || die "rank 1 did not start on $HY4_WORKER"
+on_worker "mkdir -p $(q "$W_CACHE") && $(q "${WORKER_CMD[@]}") >/dev/null" || die "rank 1 did not start on $HY4_WORKER"
 stop_requested "after rank 1"
 log "starting rank 0 here, serving $HY4_SERVED on http://$HY4_HOST:$HY4_PORT once rank 1 has joined (first start: ~10 min of kernel autotune, kept in $CACHE)"
 export VLLM_API_KEY="$KEY"
@@ -167,14 +183,19 @@ unset VLLM_API_KEY KEY
 stop_requested "after rank 0"
 
 # ---- 7. memguard on both Sparks (they exit when the container ends)
+# Each Spark's guard and log live in its own account's cache dir. A guard that does not start on
+# the worker is fatal while HY4_MEMGUARD_GIB > 0: rank 1 unguarded is the case that can freeze a
+# Spark, so both ranks are stopped (HY4_MEMGUARD_GIB=0 serves without either guard).
 if awk -v g="$HY4_MEMGUARD_GIB" 'BEGIN { exit !(g > 0) }'; then
-  MG_LOG="$HY4_CACHE_DIR/memguard.log"
+  MG_LOG="$HY4_CACHE_DIR/memguard.log" W_MG_LOG="$W_CACHE_DIR/memguard.log"
   nohup bash "$HERE/memguard.sh" "$HY4_CONTAINER" "$HY4_MEMGUARD_GIB" "$HY4_MEMGUARD_HOLD_S" "$HY4_MEMGUARD_HARD_GIB" "$MG_LOG" \
     </dev/null >/dev/null 2>&1 &
-  on_worker "mkdir -p $(q "$HY4_CACHE_DIR") && cat > $(q "$HY4_CACHE_DIR/memguard.sh")" < "$HERE/memguard.sh" &&
-    on_worker "nohup bash $(q "$HY4_CACHE_DIR/memguard.sh") $(q "$HY4_CONTAINER" "$HY4_MEMGUARD_GIB" "$HY4_MEMGUARD_HOLD_S" "$HY4_MEMGUARD_HARD_GIB" "$MG_LOG") </dev/null >/dev/null 2>&1 &" ||
-    log "WARNING: memguard did not start on $HY4_WORKER"
-  log "memguard: floor $HY4_MEMGUARD_GIB GiB on both Sparks ($MG_LOG)"
+  if ! { on_worker "mkdir -p $(q "$W_CACHE_DIR") && cat > $(q "$W_CACHE_DIR/memguard.sh")" < "$HERE/memguard.sh" &&
+         on_worker "nohup bash $(q "$W_CACHE_DIR/memguard.sh") $(q "$HY4_CONTAINER" "$HY4_MEMGUARD_GIB" "$HY4_MEMGUARD_HOLD_S" "$HY4_MEMGUARD_HARD_GIB" "$W_MG_LOG") </dev/null >/dev/null 2>&1 &"; }; then
+    log "ERROR: memguard did not start on $HY4_WORKER ($W_CACHE_DIR/memguard.sh): stopping both ranks rather than serve rank 1 unguarded (HY4_MEMGUARD_GIB=0 turns the guard off)"
+    trap - TERM INT; stop_both; exit 1
+  fi
+  log "memguard: floor $HY4_MEMGUARD_GIB GiB on both Sparks (here $MG_LOG, $HY4_WORKER $W_MG_LOG)"
 fi
 
 (( FOREGROUND )) || { trap - TERM INT; log "started (FOREGROUND=0): logs: docker logs -f $HY4_CONTAINER; stop: $HERE/stop.sh"; exit 0; }
@@ -183,7 +204,7 @@ fi
 # deliberate RANK STATE: a rank that ended while the stop mark exists is a deliberate stop only
 # when the mark is recent (a stop.sh that failed long ago and left the pair running is not this
 # end) and neither rank was already dead when stop.sh looked (rank1=false ...: rank 1 is polled
-# every third poll, so a crash just before a stop would otherwise be recorded as clean).
+# every WPOLL-th poll, so a crash just before a stop would otherwise be recorded as clean).
 MARK_MAX_AGE="${HY4_STOP_MARK_MAX_AGE_S:-300}"
 deliberate() {
   stopping || return 1
@@ -207,7 +228,7 @@ while :; do
     if deliberate "rank 0" "$st"; then log "rank 0 ended ($st): stopped on purpose (stop.sh)"; rc=0; break; fi
     log "rank 0 ended ($st): stopping rank 1"; rc=1; break
   fi
-  if (( n % 3 == 0 )); then
+  if (( n % WPOLL == 0 )); then
     ws=$(on_worker "docker inspect -f '{{.State.Running}}' $(q "$HY4_CONTAINER")" 2>/dev/null || echo unknown)
     if [[ "$ws" == false || "$ws" == unknown ]]; then
       # unknown: ssh failed; one more look before ending a healthy pair over a blip

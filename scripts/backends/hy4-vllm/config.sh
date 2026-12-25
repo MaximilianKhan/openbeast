@@ -63,8 +63,12 @@ HY4_RUNTIME_DIR="${HY4_RUNTIME_DIR:-$HOME/openbeast-recipes/hy4-vllm}"  # where 
 # a deliberate stop is not a crash. start.sh clears it before every start.
 HY4_STOP_MARK="${HY4_STOP_MARK:-$HY4_CACHE_DIR/.stopping}"
 HY4_UNIT_DIR="${HY4_UNIT_DIR:-$HOME/.config/systemd/user}"
-HY4_WORKER="${HY4_WORKER:-spark-2}"          # ssh target (key login, BatchMode); NVIDIA Sync's alias = 10.100.216.2
-HY4_PEER="${HY4_PEER:-10.100.216.2}"         # the worker's address on the QSFP link, seen from the head
+# The pair Hy4 runs on (TP2: one head, one worker). The worker's link address is
+# site config, not code: set HY4_PEER=<addr> (and HY4_WORKER when the worker is not
+# spark-2) in ~/.config/openbeast/hy4-vllm.env. start.sh refuses while it is unset.
+# With more than two Sparks Hy4 still runs on one named pair (docs/SPARK_HYDRA.md).
+HY4_WORKER="${HY4_WORKER:-spark-2}"          # ssh target (key login, BatchMode)
+HY4_PEER="${HY4_PEER:-}"                     # the worker's address on the QSFP link, seen from the head: <addr>
 HY4_MASTER_PORT="${HY4_MASTER_PORT:-29501}"  # torch.distributed rendezvous: spark-guard keeps 29501-29502 on the fabric
 HY4_HOST="${HY4_HOST:-127.0.0.1}"            # beast-gate (:8443 on the tailnet) proxies to it
 HY4_PORT="${HY4_PORT:-8000}"
@@ -72,12 +76,12 @@ HY4_KEY_FILE="${HY4_KEY_FILE:-$HOME/.config/openbeast/tensorfold-api-key}"  # th
 HY4_CONTAINER="${HY4_CONTAINER:-hy4-vllm}"   # the same name on both Sparks
 # The recipe's flags (recipes/llm/hy4-flash-nvfp4-vllm-tp2.yaml @ e764efa).
 HY4_MAX_MODEL_LEN="${HY4_MAX_MODEL_LEN:-262144}"
-HY4_KV_BYTES="${HY4_KV_BYTES:-6G}"           # 578k tokens of KV (CLAIMED), 262,144 a request
+HY4_KV_BYTES="${HY4_KV_BYTES:-6G}"           # 578k tokens of KV (CLAIMED: the recipe's figure, not recorded here), 262,144 a request
 HY4_GMU="${HY4_GMU:-0.85}"
-HY4_MAX_NUM_SEQS="${HY4_MAX_NUM_SEQS:-4}"    # = the campaign arm's --jobs 4 --slots 4
+HY4_MAX_NUM_SEQS="${HY4_MAX_NUM_SEQS:-4}"    # = the campaign arm's --jobs 4 --slots 4; beast-spark reads it from hy4-vllm.env for INFERENCE_SLOTS
 HY4_MAX_BATCHED="${HY4_MAX_BATCHED:-8192}"
-# The model's own DFly drafter, 5 tokens: 17-38 tok/s against ~15 plain
-# (CLAIMED). "off" serves without it.
+# The model's own DFly drafter, 5 tokens: measured 31.4 tok/s at 1 stream, 77.8
+# aggregate at 4 (2026-11-21, docs/SPARK_HYDRA.md). "off" serves without it.
 _hy4_d='{"method":"dfly","num_speculative_tokens":5}'
 HY4_SPEC="${HY4_SPEC:-$_hy4_d}"
 _hy4_d='{"image":1,"video":0}'
@@ -111,6 +115,11 @@ HY4_SSH="${HY4_SSH:-ssh}"
 
 hy4_log() { printf '[%s] %s\n' "${HY4_TAG:-hy4-vllm}" "$*" >&2; }
 hy4_die() { hy4_log "ERROR: $*"; exit 1; }
+# hy4_need_peer: HY4_PEER is set and looks like an address (it reaches ip route get only).
+hy4_need_peer() {
+  [[ -n "$HY4_PEER" ]] || hy4_die "HY4_PEER is not set: put HY4_PEER=<the worker's QSFP link address> (and HY4_WORKER=<its ssh alias>) in ${HY4_CONF:-$HOME/.config/openbeast/hy4-vllm.env}"
+  [[ "$HY4_PEER" =~ ^[0-9A-Za-z.:-]+$ ]] || hy4_die "HY4_PEER=$HY4_PEER is not an address"
+}
 
 # hy4_protected PATH: true when PATH is, or is inside, or contains the kept
 # EXL3 pack. Every write / delete / prune path goes through this first.

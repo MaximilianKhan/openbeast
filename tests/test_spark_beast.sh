@@ -19,7 +19,8 @@ printf '# local\nCONTEXT=1048576\nPARALLEL=8   # streams\n' > "$T/prep/runtime/s
 V2=Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw-v2
 export SB_PREP="$T/prep" SB_DS_PACK="$T/pack" SB_DS_ID="$V2" SB_CONF="$T/beast-spark.env" SB_KEY_FILE="$T/key" \
        SB_WAIT_S=10 SB_HY4_WAIT_S=10 SB_LOCK="$T/model.lock" SB_OB_CONF="$T/openbeast.conf" ST="$T/state" LOG="$T/log" \
-       SB_BIN_DIR="$T/nobin" SB_CHECKOUT="$T/nocheckout" SB_RECIPES_D="$T/recipes.d" SB_UNIT_DIR="$T/units"
+       SB_BIN_DIR="$T/nobin" SB_CHECKOUT="$T/nocheckout" SB_RECIPES_D="$T/recipes.d" SB_UNIT_DIR="$T/units" \
+       SB_HY4_CONF="$T/hy4-vllm.env"
 echo SECRETKEY123 > "$T/key"
 # systemctl --user: state files $ST/<unit>.active / .enabled; every mutating call logged.
 cat > "$T/bin/systemctl" <<'S'
@@ -552,6 +553,7 @@ else fail "ds_exit wait_ready (rc $rc): $(cat "$T/out")"; fi
 # INFERENCE_SLOTS follows every switch: ds 8 (local.sh PARALLEL) -> glm 4 -> hy4 (HY4_SLOTS=3) -> recipe (SLOTS=6) -> ds 8
 printf 'UNIT=%s\nSERVED=demo-served\nBACKEND=tensorfold\nWAIT_S=10\nSLOTS=6\n' "$RU" > "$T/recipes.d/demo.env"
 printf 'HY4_SLOTS=3\n' > "$T/beast-spark.env"
+printf 'HY4_MAX_NUM_SEQS=6\n' > "$T/hy4-vllm.env"   # HY4_SLOTS in beast-spark.env still wins
 reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/$HY4U.installed" "$ST/$RU.installed"
 seq=""
 run glm && seq+="glm=$(conf_slots) "
@@ -571,6 +573,14 @@ if run up && [[ "$(conf_slots)" == 4 && "$(conf_model)" == '"GLM-5.3-Flash-EXL3"
   pass "up after Hy4 on GLM: openbeast.conf back at GLM's id and 4 slots, the command center restarted"
 else fail "up slots: $(conf_slots) $(conf_model) $(calls) / $(cat "$T/out")"; fi
 rm -f "$T/beast-spark.env"
+# no HY4_SLOTS: INFERENCE_SLOTS is what start.sh serves --max-num-seqs at (hy4-vllm.env), else 4
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/$HY4U.installed"
+printf 'HY4_PORT=8000\nHY4_MAX_NUM_SEQS="6"  # streams\n' > "$T/hy4-vllm.env"
+run hy4; s6=$(conf_slots); rm -f "$T/hy4-vllm.env"
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/$HY4U.installed"
+run hy4; s4=$(conf_slots)
+if [[ "$s6" == 6 && "$s4" == 4 ]]; then pass "slots: hy4 follows HY4_MAX_NUM_SEQS in hy4-vllm.env (one knob), 4 without it"
+else fail "hy4 slots from hy4-vllm.env: '$s6' '$s4' / $(cat "$T/out")"; fi
 printf '# adopted\nUNIT=%s\nSERVED=demo-served\nBACKEND=tensorfold\nWAIT_S=10\n' "$RU" > "$T/recipes.d/demo.env"
 
 # boot-check (openbeast.service ExecStartPre): after a reboot the enabled DeepSeek serves, openbeast.conf

@@ -61,7 +61,7 @@ The full 1,048,576-token window was verified (a needle at 999,059 tokens, a cach
 and so was `KV_SHARD=1`, but 1M costs 0.88 GiB a rank on spark-1, the tightest host, so it waits for spark-1
 headless and/or the WebUI moving off it (the report's plan). Rollback: `local.sh.bak-20261123-tuning` and
 `INFERENCE_SLOTS=4` (the report). Since the 2026-11-24 review every `beast-spark` switch writes
-`INFERENCE_SLOTS` with the model (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the runtime's `PARALLEL`, 8; GLM 4; Hy4 4; a recipe its
+`INFERENCE_SLOTS` with the model (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): the runtime's `PARALLEL`, 8; GLM 4; Hy4 its `--max-num-seqs`, `HY4_MAX_NUM_SEQS` in `~/.config/openbeast/hy4-vllm.env` (the one knob), else 4; a recipe its
 `SLOTS=`, else 4; `DS_SLOTS` / `GLM_SLOTS` / `HY4_SLOTS` in `beast-spark.env` override), so there is
 nothing to set by hand after `beastglm` / `beastds`.
 
@@ -452,6 +452,22 @@ no Hy4 script deletes anything (no `rm -r`, no `rsync --delete`, no image prune;
 `tests/test_spark_hy4.sh` checks both), and `spark-model-intake.sh` on that
 folder says NOT SERVABLE HERE with the reason.
 
+**Which pair: site config, and the four Sparks.** Hy4 runs tensor parallel 2
+(`--tensor-parallel-size 2`, `--nnodes 2`) on one named pair: the head is the
+Spark that runs the unit (spark-1, beside the command center), the worker is
+`HY4_WORKER` (an ssh alias, default `spark-2`) and `HY4_PEER` is the worker's
+address on the QSFP link as the head sees it. `HY4_PEER` has no committed
+default since the 2026-12-25 review: it is site config, so put it, and
+`HY4_WORKER` when the worker is not `spark-2`, in
+`~/.config/openbeast/hy4-vllm.env` on the head (`HY4_PEER=<addr>`, the address
+`ip -4 -o addr show` gives for the worker's QSFP netdev); `start.sh` refuses
+and names that file while it is unset. Offline this is the same one line. With
+four Sparks (arriving 2026-12-26) nothing changes for Hy4: it stays TP2 on one
+pair; if the pair or its cabling changes, update the two lines, then
+`spark-hy4-stage.sh --check` and stage the weights and the image on the new
+worker (`--only mirror,ship`) before `beasthy4`. Running it as TP4 would be a
+new recipe (the flags and `--nnodes` are fixed in the kit), not a setting.
+
 ### Measured, 2026-11-21/22
 
 | What | Result | Conditions |
@@ -506,7 +522,7 @@ a GPU that is not Hopper or data-center Blackwell.
 | `scripts/backends/hy4-vllm/stop.sh` | spark-1 (the unit's ExecStop) | writes the stop mark (`HY4_STOP_MARK`, `~/.cache/hy4-vllm/.stopping`: when, and each rank's `Running ExitCode` before the stop), then stops and removes both containers; idempotent |
 | `scripts/backends/hy4-vllm/memguard.sh` | both Sparks, beside each rank | kills the rank's container before the Spark runs out of memory |
 | `scripts/backends/hy4-vllm/hy4-vllm-inference.service` | `~/.config/systemd/user/` on spark-1 | the user unit: no `[Install]` (cannot be enabled), `Restart=no`, `Conflicts=` both other inference units. A deliberate stop (`beast-spark ds` / `glm` / `up` / `down`, `systemctl --user stop`) leaves it `inactive`, not `failed`: no `systemctl --user reset-failed` needed (before 2026-11-23 it did need one). A crash still shows `failed`. **On spark-1 only after `scripts/backends/spark-hy4-stage.sh install`:** as of 2026-11-23 the installed `~/openbeast-recipes/hy4-vllm/{start,stop,config}.sh` predate #285 (and this table's later fixes), so a deliberate stop still leaves the unit `failed` there until that install ([TODO](TODO.md), pending deploys) |
-| `scripts/backends/spark-beast.sh` | `~/.local/bin/beast-spark` | `beast-spark hy4` (`beasthy4`), and `ds` / `glm` / `up` / `down` stop Hy4 |
+| `scripts/backends/spark-beast.sh` | `~/.local/bin/beast-spark` | `beast-spark hy4` (`beasthy4`), and `dsd` / `ds` / `glm` / `up` / `down` and a recipe switch stop Hy4 |
 
 ### Stage (after the eval series; on spark-1)
 
@@ -579,8 +595,8 @@ restarts the command center. If anything fails before Hy4 serves, its trap
 stops Hy4, puts both keys back if they were changed, and starts the model that
 served before, waiting for its id. Once Hy4 serves, nothing rolls back: a
 command center that does not come up is retried once, then a WARNING and exit
-3 ([Everyday shortcuts](#quickstart), "The command center after a switch"). `beastds`, `beastglm`, `beastup` and
-`beastdown` stop Hy4 and, while `openbeast.conf` still names Hy4, point it
+3 ([Everyday shortcuts](#quickstart), "The command center after a switch"). `beastdsd`, `beastds`, `beastglm`, `beastup`,
+`beastdown` and a recipe switch stop Hy4 and, while `openbeast.conf` still names Hy4, point it
 back at the selected model (`INFERENCE_BACKEND=tensorfold`, its id; `beastup`
 then restarts the command center to read it); `activate-stock.sh` and
 `restore-glm.sh` rewrite `INFERENCE_MODEL` for their model, as before. `AGENT_PROFILE=deepseek-best` stays in
@@ -592,12 +608,16 @@ What `start.sh` does, in order (refusing before anything starts):
 1. The weights are verified at 30f201ac on both Sparks (`.hy4-verified`), the
    image is present on both, the key file is readable.
 2. Nothing listens on `:8000` (`ss`).
-3. The QSFP link on each Spark: the netdev and source address of the route to
-   the peer (`ip -4 route get 10.100.216.2` on the head, `… 10.100.216.1` on
-   the worker, over ssh), that netdev's RoCE device first, then every other Up
-   RoCE device (the second rail). Today: head `enp1s0f0np0` 10.100.216.1,
-   `rocep1s0f0,roceP2p1s0f0`; worker `enp1s0f1np1` 10.100.216.2,
-   `rocep1s0f1,roceP2p1s0f1` (the worker's cables sit on port f1).
+3. `HY4_PEER` is set (`hy4-vllm.env`, above; checked first of all, before
+   any ssh, so an unreachable worker cannot hide why). The QSFP link on each Spark: the
+   netdev and source address of the route to the peer (`ip -4 route get
+   <HY4_PEER>` on the head, the same to the head's link address on the worker,
+   over ssh), that netdev's RoCE device first, then every other Up RoCE device
+   (the second rail). Today: head `enp1s0f0np0`, `rocep1s0f0,roceP2p1s0f0`;
+   worker `enp1s0f1np1`, `rocep1s0f1,roceP2p1s0f1` (the worker's cables sit on
+   port f1). The worker account's home is asked once over ssh: its cache
+   (`/cache`), its copy of memguard.sh and its memguard log live under that
+   home, not under the head's path.
 4. Memory: each Spark must have `HY4_MIN_AVAIL_GIB` available, `auto` =
    ceil(0.85 x MemTotal) + 2 = **106 GiB** on a 121.7 GiB Spark (what vLLM asks
    for at start with `--gpu-memory-utilization 0.85`, plus 2), waiting up to
@@ -607,10 +627,16 @@ What `start.sh` does, in order (refusing before anything starts):
    cap), `--shm-size 16g`, `/dev/infiniband`, `IPC_LOCK`, the weights read-only
    at `/model`, the cache at `/cache`.
 6. memguard on both Sparks (`HY4_MEMGUARD_GIB` 2.5, hold 4 s, hard floor 1 GiB:
-   the DeepSeek recipe's levels), each exits when its container ends.
+   the DeepSeek recipe's levels), each exits when its container ends. A guard
+   that does not start on the worker stops both ranks and fails the start
+   (rank 1 unguarded can freeze its Spark); `HY4_MEMGUARD_GIB=0` serves with
+   no guard on either.
 7. Foreground: rank 0's log goes to the journal; when either rank ends, the
    other is stopped and the unit fails (`Restart=no`: an experimental start is
-   not retried in a loop).
+   not retried in a loop). Rank 0 is looked at every `HY4_POLL_S` (10 s), rank
+   1 every `HY4_WORKER_POLL_EVERY`-th poll (9: every 90 s, one ssh each, about
+   960 a day instead of 2,900; no ssh ControlMaster); a dead rank 1 also ends
+   rank 0 soon after, since its NCCL peer is gone.
 
 The flags, from the recipe (the same on both ranks, plus the rank's own):
 
@@ -743,7 +769,7 @@ has the detail. All run from the Mac unless marked "on spark-1".
 | `beastdsd` | `beast-spark dsd` | **The default since 2026-12-20:** serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) through the adopted recipe `dsv41-1214d` (as `beast-spark <recipe>` does: the model that served comes back on failure), then makes it the boot selection: its unit linked into `~/.config/systemd/user/default.target.wants`, 1017's and GLM's units disabled ([The default](#the-default-deepseek-v41-flash-1214-derisked)) |
 | `beastglm` | `beast-spark glm` | Switches to GLM-5.3-Flash, the staged alternative, through `rollback/restore-glm.sh`, waits for `GLM-5.3-Flash-EXL3` |
 | `beastds` | `beast-spark ds` | **The rollback:** switches to DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default 2026-11-18 to 2026-12-20 (or the `DS_PACK` / `DS_ID` in `~/.config/openbeast/beast-spark.env`), and selects it for boot (removing the DERISKED boot link once 1017 serves; DERISKED comes back if 1017 fails first): stops GLM or a recipe, re-selects that pack with `spark-deepseek-pack.sh use … --id …` if another pack is selected, then runs `activate-stock.sh` (canary, conformance, command center, boot selection), and waits for `DeepSeek-V4.1-Flash-1017`. If `activate-stock.sh` fails after its conformance and `openbeast.conf` (at the gate-key sync, the enablement lines or the command-center restart, which spark-1's copy of 2026-11-23 19:02 runs in that order, the restart last) while DeepSeek serves, `beast-spark` enables DeepSeek, disables GLM and restarts the command center itself: the switch stands. If anything fails earlier and GLM was serving when it began, it runs `restore-glm.sh` and waits for GLM |
-| `beasthy4` | `beast-spark hy4` | Serves Hy4-flash (NVFP4, vLLM TP2) for now, never as the selection: stops DeepSeek or GLM (their enablement stays), starts `hy4-vllm-inference`, waits for `Hy4-flash-NVFP4`, sets `INFERENCE_BACKEND=vllm` and `INFERENCE_MODEL`, restarts the command center; the model that served before comes back if anything fails before Hy4 serves (after that, a command center that will not start is a warning and exit 3, not a rollback) ([Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). `beastds` / `beastglm` / `beastup` / `beastdown` stop Hy4 (and point `openbeast.conf` back at the selected model) |
+| `beasthy4` | `beast-spark hy4` | Serves Hy4-flash (NVFP4, vLLM TP2) for now, never as the selection: stops DeepSeek or GLM (their enablement stays), starts `hy4-vllm-inference`, waits for `Hy4-flash-NVFP4`, sets `INFERENCE_BACKEND=vllm` and `INFERENCE_MODEL`, restarts the command center; the model that served before comes back if anything fails before Hy4 serves (after that, a command center that will not start is a warning and exit 3, not a rollback) ([Hy4-flash](#hy4-flash-nvfp4-vllm-tp2-measured)). `beastdsd` / `beastds` / `beastglm` / `beastup` / `beastdown` and a recipe switch stop Hy4 (and point `openbeast.conf` back at the selected model) |
 | `beaststatus` | `beast-spark status` | Shows the selected model and pack, the inference units (Hy4's too), and what `:8000` serves |
 | (no alias) | `beast-spark <recipe>` | Serves an **adopted beast-recipe recipe** the way `beasthy4` serves Hy4, never as the selection (only `beastdsd` selects a recipe, `dsv41-1214d`): `beast-recipe adopt <recipe> --run` first (SERVABLE-NOW plans only; it installs the recipe's unit, which has no `[Install]` section and so enables and starts nothing, and writes `~/.config/openbeast/recipes.d/<recipe>.env`, parsed, never sourced). The switch checks the installed `tensorfold --version` for a native recipe before it stops anything, stops the model that serves, starts `beast-recipe-<recipe>.service`, waits for its served id, sets `INFERENCE_BACKEND` and `INFERENCE_MODEL`, restarts the command center, and brings the previous model back if anything fails before the recipe serves (after that, a command center that will not start is a warning and exit 3, not a rollback). `beast-recipe rollback --run` returns to the selection before the last switch; `beastds` / `beastglm` / `beastup` / `beastdown` / `beasthy4` also stop a recipe ([BEAST_RECIPE.md](BEAST_RECIPE.md#adopt-recipe---run---force---write-family-and-rollback---run)) |
 

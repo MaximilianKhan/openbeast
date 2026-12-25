@@ -28,6 +28,11 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   two DeepSeek packs at ~6 h per repeat (~30 h each, not 24.2 / 21.9 h): the
   six 168_linearizability_kv variants in their sets share one fixture and
   run serially, which the plan's packing model missed (report, "Timing").
+- [ ] **Hy4 peer address on spark-1 (device step, before the next `beasthy4`
+  after `spark-hy4-stage.sh install`):** since the 2026-12-25 review
+  `HY4_PEER` has no committed default, so write `HY4_PEER=<addr>` (the
+  worker's QSFP link address) into `~/.config/openbeast/hy4-vllm.env` on
+  spark-1; `start.sh` refuses until it is set (SPARK_HYDRA.md, "Which pair").
 - [x] **Board code** for E / 90% range / pass^5 / pass@5 (spec: plan section 3):
   2026-12-24, `board.json` `"solve_rate"` (per-unit inputs + the stated
   headline, recomputed and checked by `evals/v5_board.py`), printed in the
