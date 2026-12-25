@@ -28,7 +28,7 @@
 //   :443  Open WebUI          :8443 beast-gate (inference, per-device keys)
 //   :8444 /api/slot           :8445 beast-chat (+ beast-den routes)
 //   :8446 beast-artifact      :8447 push (ntfy) or the status dashboard
-//   :8448 beast-diffusion (rig, opt-in)
+//   :8448 beast-diffusion (rig, opt-in; :3010 itself with BEAST_VIDEO_BIND=tailnet)
 //   :8889 SearXNG (client mode)
 //   :22   sshd (computers only; the den's ssh attach and break-glass)
 // Loopback-only ports (:3000-:3005, :8000, :8080, :8090, :8888) are never
@@ -71,11 +71,14 @@
       "dst": ["tag:openbeast-rig", "tag:openbeast-spark"],
       "ip":  ["tcp:8889"],
     },
+    // beast-diffusion has no accounts: :8448 when published with tailscale
+    // serve, :3010 when it listens on the tailnet itself (BEAST_VIDEO_BIND=
+    // tailnet). Drop the one the rig does not use. Never a Spark or the client.
     {
       "src": ["group:openbeast-owner"],
       "srcPosture": ["posture:openbeast-computer"],
       "dst": ["tag:openbeast-rig"],
-      "ip":  ["tcp:8448"],
+      "ip":  ["tcp:8448", "tcp:3010"],
     },
     // The owner's computers only → ssh. Phones are denied :22 by posture.
     {
@@ -148,7 +151,7 @@
     {
       "src": "tag:openbeast-spark",
       "accept": ["tag:openbeast-spark:22"],
-      "deny":   ["tag:openbeast-rig:22"],
+      "deny":   ["tag:openbeast-rig:22", "tag:openbeast-rig:3010", "tag:openbeast-rig:8448"],
     },
     {
       "src": "guest@example.net",
