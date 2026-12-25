@@ -264,7 +264,7 @@ canon_path() {
     base="$(cd -P "$p" && pwd -P)"
     [ "$base" = / ] && base=""
     p="$base$rest"
-    [ -L "$p" ] && [ "$n" -lt 40 ] || break
+    if [ ! -L "$p" ] || [ "$n" -ge 40 ]; then break; fi
     t="$(readlink "$p")"; n=$((n + 1))
     case "$t" in /*) p="$t" ;; *) p="$(dirname "$p")/$t" ;; esac
   done
@@ -278,7 +278,7 @@ canon_path() {
 refuse_rw_overlap() {
   local what="$1" src="$2" hint="$3" common p
   common="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
-  [ -n "$common" ] && [ -d "$common" ] && common="$(cd -P "$common" && pwd -P)" || common=""
+  if [ -n "$common" ] && [ -d "$common" ]; then common="$(cd -P "$common" && pwd -P)"; else common=""; fi
   for p in "$REPO_DIR" ${common:+"$common"}; do
     case "$src/" in "$p"/*) die "xh: $what $src is or sits inside $p; $hint" ;; esac
     case "$p/" in "$src"/*) die "xh: $what $src holds $p; $hint" ;; esac
@@ -308,8 +308,8 @@ xh_args() {
       *) die "xh: unknown option $1 (--harness-root DIR --out DIR [--network host|none] [--mount S:D[:ro]] [--pass NAME] -- CMD)" ;;
     esac
   done
-  [ -n "$hroot" ] && [ -d "$hroot" ] || die "xh: --harness-root DIR (an existing dir) is required"
-  [ -n "$out" ] && [ -d "$out" ] || die "xh: --out DIR (an existing dir) is required"
+  if [ -z "$hroot" ] || [ ! -d "$hroot" ]; then die "xh: --harness-root DIR (an existing dir) is required"; fi
+  if [ -z "$out" ] || [ ! -d "$out" ]; then die "xh: --out DIR (an existing dir) is required"; fi
   hroot="$(cd "$hroot" && pwd -P)"; out="$(cd "$out" && pwd -P)"
   case "$hroot/" in "$REPO_DIR"/*) die "xh: the harness root must sit outside the checkout" ;; esac
   case "$out/" in "$REPO_DIR"/*) die "xh: --out must sit outside the checkout (reference rows never land in evals/results)" ;; esac
