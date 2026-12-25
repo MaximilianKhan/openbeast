@@ -1,18 +1,21 @@
 # Two DGX Sparks as the inference plane — plan and runbook
 
-> **Current state (2026-11-19):** the pair serves **DeepSeek-V4.1-Flash-1017 (Mia
-> EXL3 EAQ v1.1-v2, 2.9 bpw)** by default (`DeepSeek-V4.1-Flash-1017`, unit `deepseek-v41-inference`,
-> 4 streams, a 524,288-token context of the model's 1,048,576, thinking on),
-> Max's decision on 2026-11-18 after testing (v5 61/71, the board's #1; 65/71
-> under arm T2 since 2026-11-19). GLM-5.3-Flash is the staged alternative
-> (`beastglm`). Switching goes only through `beast-spark`. How it actually runs,
+> **Current state (2026-12-25):** the pair serves **DeepSeek-V4.1-Flash-1214-DERISKED
+> (Mia EXL3 v3, 2.9 bpw, abliterated)** by default since 2026-12-20 (Max's decision),
+> on Mia's 1214 recipe v1.6.1 (`1035d44`) since 2026-12-24: the adopted recipe
+> `dsv41-1214d`, unit `beast-recipe-dsv41-1214d`, 4 streams, 524,288 tokens per
+> conversation, thinking on, selected with `beastdsd`. **DeepSeek-V4.1-Flash-1017
+> (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** is the one-command rollback (unit
+> `deepseek-v41-inference`, `beastds`), the default from 2026-11-18 to 2026-12-20.
+> GLM-5.3-Flash is the staged alternative (`beastglm`). Switching goes only
+> through `beast-spark`. The v5 rows are on the board ([`RESULTS.md`](RESULTS.md)). How it actually runs,
 > and how to operate it: [`SPARK_HYDRA.md`](SPARK_HYDRA.md). This plan is the
 > design record; where the two differ, SPARK_HYDRA.md is what is deployed.
 >
 > History: on 2026-11-13 the pair went live as `spark-hydra` with GLM-5.3-Flash
 > Ablit on Mia-AiLab's TensorFold v0.6.0 recipe, command center on spark-1 (T2).
 > It served DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, then EAQ v1.1-v2, 2.9 bpw)
-> from 2026-11-17, GLM again for part of 2026-11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision. §15 records why GLM was the
+> from 2026-11-17, GLM again for part of 2026-11-18, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by Max's decision, its default until 2026-12-20. §15 records why GLM was the
 > first choice.
 
 **Status (2026-09-29): milestone 1 is built and tested hermetically. Nothing
@@ -392,7 +395,7 @@ Docker 29.6, GB10 `compute_cap` 12.1, `nvidia-smi --query-gpu=memory.*`
   `repo@revision`, TensorFold tag and the serve flags into the era (M2).
 - `--jobs` must be explicit (the `/props` `total_slots` clamp is llama-only).
 - `runner.py`'s overflow patterns changed in this PR, which rotates the era
-  hash for *every* backend (runner.py is one of the six era files). Llama rows
+  hash for *every* backend (runner.py is one of the six era files at the time). Llama rows
   from before and after this merge are not paired across it.
 - **Model onboarding rotates the era again** (`4360ba71a5cc88b5` → the hash
   printed by `python3 -c "import sys; sys.path.insert(0,'evals'); import
@@ -650,9 +653,12 @@ profile.
 **Decision (Max, 2026-09-30):** the Sparks serve "GLM-5.3-Flash by
 orcarouter, or an EXL3 variant", and *all of our models are uncensored* —
 nothing stock is served or routed to. *(Superseded 2026-11-19: the pair's
-default is now DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), a **stock** pack (`ABLIT=0`),
+default became DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), a **stock** pack (`ABLIT=0`),
 chosen by Max after the v5 board (T2 65/71). The uncensored-only rule no
-longer describes what the Sparks serve. **Decided 2026-11-19 (Max, PR #245):
+longer describes what the Sparks serve. Since 2026-12-20 the default is
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), an **abliterated** pack,
+with 1017 the rollback ([SPARK_HYDRA.md](SPARK_HYDRA.md)), as the policy below
+prefers. **Decided 2026-11-19 (Max, PR #245):
 the fleet policy is now uncensored-preferred.** Stock models are allowed, and
 an uncensored one is preferred when both could serve. beast-hydra's
 `family_policy` defaults to it, and `"uncensored-only"` stays available as an

@@ -81,7 +81,6 @@
 eng_basalt_label()   { printf 'Basalt\n'; }
 eng_basalt_hosts()   { printf 'rig\n'; }
 eng_basalt_formats() { printf 'Basalt pack (.basalt: Inkling 2 Mini NVFP4-MX8), sm_120\n'; }
-eng_basalt_hydra_kind() { printf 'openai\n'; }
 
 # version <TAB> commit. Add a row only after a review like the Strata report §15.
 # v0.7.3 (2026-12-15): changelogs 0.6.0-0.7.3 read for flags we pass (only

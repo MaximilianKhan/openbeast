@@ -32,7 +32,6 @@
 eng_tensorfold_label()   { printf 'TensorFold\n'; }
 eng_tensorfold_hosts()   { printf 'spark rig mac\n'; }
 eng_tensorfold_formats() { printf 'MLX-affine 4/6/8-bit, NVFP4, EXL3 (no GGUF on CUDA)\n'; }
-eng_tensorfold_hydra_kind() { printf 'tensorfold\n'; }
 
 _eng_tf_installer() { printf '%s\n' "${OB_ENGINE_TF_INSTALLER:-$REPO_DIR/scripts/backends/tensorfold/install-native.sh}"; }
 _eng_tf_home() { printf '%s\n' "${OB_ENGINE_TF_HOME:-$HOME}"; }

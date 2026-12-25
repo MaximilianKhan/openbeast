@@ -5,7 +5,7 @@ serving Qwen4-35B-A3B abliterated on the RTX 5090 rig (`beast`; Basalt with
 Inkling 2 Mini is its rollback and speed profile, and llama.cpp with Qwen3.8
 is the default on other GPUs), TensorFold
 serving DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated; the default, on
-Mia's 1214 recipe v1.5.2), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; the rollback) or GLM-5.3-Flash across two DGX Sparks
+Mia's 1214 recipe v1.6.1 since 2026-12-24, v1.5.2 the recipe rollback), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; the rollback) or GLM-5.3-Flash across two DGX Sparks
 (`spark-hydra`, command center on spark-1), an MCP-based tool server,
 OpenCode + Open WebUI as frontends, the v5 eval suite (71 scored units over
 34 base tasks, drawn from a 151-task / 320-unit library), and 27 curated

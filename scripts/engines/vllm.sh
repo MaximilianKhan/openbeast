@@ -27,7 +27,6 @@
 eng_vllm_label()   { printf 'vLLM\n'; }
 eng_vllm_hosts()   { printf 'rig spark\n'; }
 eng_vllm_formats() { printf 'safetensors: BF16/FP8/NVFP4/AWQ/GPTQ (GGUF: plugin, experimental)\n'; }
-eng_vllm_hydra_kind() { printf 'vllm\n'; }
 
 _eng_vllm_repo() {
   local r="${OPENBEAST_ENGINE_VLLM_IMAGE:-$(ob_engine_conf_get ENGINE_VLLM_IMAGE)}"

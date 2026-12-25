@@ -103,7 +103,19 @@ flowchart LR
   plus `INFERENCE_URL` point the whole command center (WebUI, router, gate,
   spawned agents, `/api/slot`) at an OpenAI-compatible server on other boxes —
   live since v1.9.0 as spark-hydra: two DGX Sparks, tensor-parallel, with
-  their own command center on spark-1. Since 2026-12-20 the pair serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) by default, on Mia's 1214 recipe v1.5.2 (the adopted recipe `dsv41-1214d`, unit `beast-recipe-dsv41-1214d`, four streams, 524,288 tokens per conversation; `beast-spark dsd` serves it and makes it the boot selection by linking its unit into `default.target.wants`), by Max's decision; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is its one-command rollback (`beast-spark ds`). From 2026-11-18 to 2026-12-20 the pair served DeepSeek-V4.1-Flash-1017 by default (eight streams, four until the 2026-11-23 tuning session; 524,288 tokens per conversation), by Max's decision after testing (v5 61/71 then, the board's #1 at the time; 65/71 with its shipped agent setup, `AGENT_PROFILE=deepseek-best`; that row, DS-T2, SCORE 94.9, is its ranked row since 2026-12-18; DS-T2-FA-H11 (64/71, SCORE 92.0 (95.4 before the LANG fix of 2026-12-21)), the ranked row from 2026-12-11, is a one-model reading since 2026-12-18 (the forced-act turn needs thinking off, which Basalt does not honour)); GLM-5.3-Flash (1,048,576 tokens) is staged as the alternative, one command away through beast-spark (§3). A dedicated user unit on spark-1 manages both ranks. The command center then launches,
+  their own command center on spark-1. Since 2026-12-20 the pair serves DeepSeek-V4.1-Flash-1214-DERISKED
+  (Mia EXL3 v3, 2.9 bpw, abliterated) by default, by Max's decision. Since
+  2026-12-24 it runs on Mia's 1214 recipe v1.6.1 (`1035d44`); v1.5.2 is the
+  recipe rollback. The adopted recipe is `dsv41-1214d` (unit
+  `beast-recipe-dsv41-1214d`): four streams, 524,288 tokens per conversation.
+  `beast-spark dsd` serves it and makes it the boot selection by linking its
+  unit into `default.target.wants`. The one-command rollback is
+  DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), `beast-spark ds`:
+  eight streams, 524,288 tokens per conversation, the default from 2026-11-18
+  to 2026-12-20. GLM-5.3-Flash (1,048,576 tokens) is staged as the
+  alternative, one command away through beast-spark (§3). Each model's v5
+  rows and their history are on the board, [`RESULTS.md`](RESULTS.md).
+  A dedicated user unit on spark-1 manages both ranks. The command center then launches,
   supervises and kills no model server (`INFERENCE_MANAGED=false`);
   everything else in this picture is unchanged. Runbook:
   [`SPARK_HYDRA.md`](SPARK_HYDRA.md); original design notes:
@@ -413,8 +425,10 @@ gate). From Open WebUI: `:3000` → `:8000`, with tools through `:3001`.
 **The gate's in-flight cap is per device, and by default it is the whole
 server.** `EDGE_MAX_INFLIGHT` (concurrent generations per device key) defaults
 to `INFERENCE_SLOTS` when that is set, else 2 (`default_max_inflight()` in
-`agents/edge.py`). spark-1's conf sets `INFERENCE_SLOTS` to the model's
-streams (8 with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-23, 4 with GLM) and leaves the cap
+`agents/edge.py`). spark-1's `INFERENCE_SLOTS` follows the served model:
+`beast-spark` writes it on every switch (4 with the
+DeepSeek-V4.1-Flash-1214-DERISKED default, its recipe's `SLOTS`; 8 with the
+DeepSeek-V4.1-Flash-1017 rollback; 4 with GLM). The conf leaves the cap
 unset, so one device can hold all of the pair's streams. A second
 device has its own cap, so the gate admits it, and its requests queue at
 TensorFold behind the first device's. That is deliberate: a Mac
@@ -439,7 +453,7 @@ bootstrap.sh                 # git clone → working stack (--preflight, --minim
 
 scripts/                     # Server, ops, and feature CLIs
   serve.sh / run.sh          # Generic launchers (pick model with -m)
-  serve-<model>.sh           # Model-specific API servers (26 pre-configured)
+  serve-<model>.sh           # Model-specific API servers, one per pre-configured model (`ls scripts/serve-*.sh`)
   serve-bootstrap.sh         # Tiny 0.6B bridge for fast-boot (FAST_BOOT)
   configure-webui.sh         # Auto-configure Open WebUI (tools + system prompt)
   healthcheck.sh             # Watchdog (--restart): knows a LOADING model from a dead one

@@ -52,7 +52,6 @@
 eng_maya_label()   { printf 'Project Maya\n'; }
 eng_maya_hosts()   { printf 'rig\n'; }
 eng_maya_formats() { printf 'GGUF (GLM-5.3-Flash, Maya packs), EXL3\n'; }
-eng_maya_hydra_kind() { printf 'openai\n'; }
 
 # version <TAB> maya commit <TAB> llama.cpp commit its setup.py pins.
 # Add a row only after reading that version's setup.py / maya.py diff.
