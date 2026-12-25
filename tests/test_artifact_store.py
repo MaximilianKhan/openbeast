@@ -659,7 +659,10 @@ def test_can_view_fails_closed_for_anonymous(store):
     # ...not even a legacy record with no owner at all
     legacy = dict(owned, owner=None)
     assert store.can_view(legacy, None) is False
-    assert store.can_view(legacy, "anyone@example.com") is True   # identified
+    # U078-2: no recorded owner is the RIG's, not everyone's
+    assert store.can_view(legacy, "anyone@example.com") is False
+    assert store.can_view(legacy, "rig") is True
+    assert store.can_view(legacy, "anyone@example.com", admin=True) is True
     # tailnet is the one thing that is deliberately open
     assert store.can_view(dict(owned, visibility="tailnet"), None) is True
     assert store.can_view(None, None) is False
@@ -716,14 +719,16 @@ def test_set_visibility_by_another_owner_is_refused(store):
         store.set_visibility(r["id"], "tailnet", owner="kid@example.com")
     assert "not your artifact" in str(e.value)
     assert store.get_meta(r["id"])["visibility"] == "private"
-    # an unowned legacy record is nobody's, so it stays settable
+    # U078-2: an unowned legacy record is the RIG's — no longer anyone's
     legacy = store.publish(PAGE, artifact_id="legacy")
     meta = store.get_meta("legacy")
     meta["owner"] = None
     artifact._write_meta("legacy", meta)
-    assert store.set_visibility("legacy", "tailnet",
-                                owner="kid@example.com")["visibility"] \
-        == "tailnet"
+    with pytest.raises(artifact.ArtifactError):
+        store.set_visibility("legacy", "tailnet", owner="kid@example.com")
+    assert store.get_meta("legacy")["visibility"] == "private"
+    assert store.set_visibility("legacy", "tailnet")["visibility"] \
+        == "tailnet"                                  # the rig still may
     assert legacy["id"] == "legacy"
 
 
@@ -786,13 +791,16 @@ def test_remove(store):
         assert store.remove(a["id"]) is True
         assert store.get_meta(a["id"]) is None
         assert store.remove(a["id"]) is False       # gone stays gone
-    # an unowned legacy record is nobody's, so anyone identified may remove it
+    # U078-2: an unowned legacy record is the rig's: not kid's to remove,
+    # the rig's (no identity in context) and an admin's
     legacy = store.publish(PAGE, artifact_id="legacy-del")
     meta = store.get_meta("legacy-del")
     meta["owner"] = None
     artifact._write_meta("legacy-del", meta)
-    with as_user("kid@example.com"):
-        assert store.remove(legacy["id"]) is True
+    with as_user("kid@example.com"), pytest.raises(artifact.ArtifactError):
+        store.remove(legacy["id"])
+    assert store.get_meta(legacy["id"]) is not None
+    assert store.remove(legacy["id"]) is True
 
 
 def test_list_owner_filter_is_case_insensitive(store):
@@ -868,17 +876,131 @@ def test_set_current_by_another_owner_is_refused(store):
         assert store.set_current(r["id"], 1)["current"] == 1
 
 
-def test_mutators_leave_an_unowned_legacy_record_open(store):
-    """The legacy branch is deliberate and must stay: a record with no
-    recorded identity is nobody's, so an identified caller may still manage
-    it. Anything WITH an owner is owner-only."""
+@pytest.mark.parametrize("bad_owner", [None, "", "   ", 42, ["max"], {}])
+def test_an_unattributable_record_is_the_rigs_not_everyones(store, bad_owner):
+    """U078-2. This test used to say the opposite and call it deliberate:
+    a record with no recorded identity was nobody's, so ANY identified
+    caller could read and manage it. That was written when only the rig
+    wrote; with WebUI users publishing through the MCP tools, a private page
+    whose meta.json lost its owner (a hand edit, a partial restore) became
+    readable, listable and writable by every one of them — while the HTTP
+    server already kept it to the rig and admins. Now it fails closed: an
+    unattributable owner is the rig's, on every path."""
     store.publish(PAGE, artifact_id="legacy2")
     meta = store.get_meta("legacy2")
-    meta["owner"] = None
+    meta["owner"] = bad_owner
     artifact._write_meta("legacy2", meta)
     with as_user("kid@example.com"):
-        assert store.set_description("legacy2", "hi")["description"] == "hi"
-        assert store.set_current("legacy2", 1)["current"] == 1
+        with pytest.raises(artifact.ArtifactError):
+            store.set_description("legacy2", "hi")
+        with pytest.raises(artifact.ArtifactError):
+            store.set_current("legacy2", 1)
+        with pytest.raises(artifact.ArtifactError):
+            store.publish("<p>deface</p>", artifact_id="legacy2")
+        assert "legacy2" not in [r["id"] for r in store.list_artifacts(
+            viewer="kid@example.com")]
+    assert [v["n"] for v in store.get_meta("legacy2")["versions"]] == [1]
+    # the rig (no identity in context) and an admin still recover it
+    assert store.set_description("legacy2", "hi")["description"] == "hi"
+    assert store.set_current("legacy2", 1, owner="kid@example.com",
+                             admin=True)["current"] == 1
+    assert "legacy2" in [r["id"] for r in store.list_artifacts(viewer="rig")]
+
+
+def test_migration_stamps_the_rig_on_ownerless_records(store):
+    """U078-2: migrate_legacy_owners() (run at every server start) writes
+    the rig onto a record with no attributable owner, with a ledger row
+    whose reason says which case it was. Idempotent; a real owner and an
+    owner nobody can spell (control characters: admin-only already) are
+    left alone."""
+    for aid, owner in (("gone", None), ("empty", ""), ("num", 7),
+                       ("old", "local"), ("kept", "max@example.com"),
+                       ("weird", "max\x07@example.com")):
+        store.publish(PAGE, artifact_id=aid)
+        meta = store.get_meta(aid)
+        if owner is None:
+            meta.pop("owner", None)
+        else:
+            meta["owner"] = owner
+        artifact._write_meta(aid, meta)
+    done = store.migrate_legacy_owners()
+    assert sorted(done) == ["empty", "gone", "num", "old"]
+    for aid in done:
+        assert store.get_meta(aid)["owner"] == "rig"
+    assert store.get_meta("kept")["owner"] == "max@example.com"
+    assert store.get_meta("weird")["owner"] == "max\x07@example.com"
+    ledger = [json.loads(line) for line in open(
+        os.path.join(store.store_root(), "index.jsonl"))]
+    reasons = {r["id"]: r.get("reason") for r in ledger
+               if r.get("event") == "reown"}
+    assert reasons == {"gone": "migration-ownerless",
+                       "empty": "migration-ownerless",
+                       "num": "migration-ownerless", "old": "migration"}
+    assert store.migrate_legacy_owners() == []          # idempotent
+
+
+def test_unchanged_visibility_or_description_is_not_a_write(store):
+    """U003-8: re-sending the value a page already has bumped updated_at
+    (the gallery's sort key: the page jumped to the top) and reset the
+    retention clock."""
+    with as_user("max@example.com"):
+        r = store.publish(PAGE, description="  same  ")
+        before = store.get_meta(r["id"])
+        time.sleep(1.1)
+        store.set_visibility(r["id"], "private")
+        store.set_description(r["id"], "same")          # cleaned: unchanged
+        after = store.get_meta(r["id"])
+        assert after["updated_at"] == before["updated_at"]
+        assert after["description"] == "same"
+        # a real change still writes, and only it leaves a ledger row
+        store.set_visibility(r["id"], "tailnet")
+        assert store.get_meta(r["id"])["updated_at"] != before["updated_at"]
+    rows = [json.loads(line) for line in open(
+        os.path.join(store.store_root(), "index.jsonl"))]
+    vis = [x for x in rows if x.get("event") == "visibility"]
+    assert len(vis) == 1 and vis[0]["to"] == "tailnet"
+    # and a non-owner still learns nothing from a no-op: it is refused
+    with pytest.raises(artifact.ArtifactError):
+        store.set_visibility(r["id"], "tailnet", owner="kid@example.com")
+
+
+def test_the_link_guard_lands_after_a_quoted_gt_in_the_html_tag():
+    """U003-11: the end of <html …> was the first '>', so a '>' inside a
+    quoted attribute put the guard inside the attribute value."""
+    page = b'<html data-x="a>b" class=\'c>d\'><body>x</body></html>'
+    out = artifact.wrap_skeleton(page, theme="dark", link_guard=True)
+    tag = b'<html data-theme="dark" data-x="a>b" class=\'c>d\'>'
+    assert out.startswith(tag + artifact.LINK_GUARD), out[:120]
+    # the stamp check reads the WHOLE tag: a data-theme after the quoted '>'
+    page2 = b'<html data-x="a>b" data-theme="light"><body>x</body></html>'
+    out2 = artifact.wrap_skeleton(page2, theme="dark", link_guard=True)
+    assert out2.count(b"data-theme") == 1
+    assert out2.startswith(b'<html data-x="a>b" data-theme="light">'
+                           + artifact.LINK_GUARD)
+    # an unquoted value is plain text to the tokenizer: its '>' ends the tag
+    assert artifact._start_tag_end(b'<html a=b"c>', 0) == 11
+    assert artifact._start_tag_end(b'<html a="never closed', 0) == -1
+
+
+def test_a_filesystem_without_flock_is_said_once_and_reported(
+        store, monkeypatch, capsys):
+    """U003-12: flock failing with ENOLCK/EOPNOTSUPP (NFS, SMB) silently
+    left only the in-process mutex."""
+    import errno as _errno
+    assert store.locking_status()["mode"] == "flock"
+
+    def no_lock(fd, op):
+        raise OSError(_errno.ENOLCK, "no locks available")
+    monkeypatch.setattr(artifact.fcntl, "flock", no_lock)
+    # a private copy, so nothing this test degrades outlives it
+    monkeypatch.setattr(artifact, "_LOCKING",
+                        {"mode": "flock", "reason": ""})
+    store.publish(PAGE, artifact_id="nolock")             # still works
+    store.publish(PAGE, artifact_id="nolock")
+    err = capsys.readouterr().err
+    assert err.count("cannot be locked across processes") == 1
+    st = store.locking_status()
+    assert st["mode"] == "none" and "ENOLCK" in st["reason"]
 
 
 # --- R6: the publishing surface's id is PROVENANCE, never a credential -------
@@ -1140,7 +1262,7 @@ def test_artifact_url(store, monkeypatch):
 def test_the_default_url_is_the_name_tailscale_actually_serves(store, monkeypatch):
     """It was https://<gethostname()>:8446 — and the tailnet machine name is
     chosen independently of the OS hostname, with a certificate for the full
-    ts.net name only. On the rig this was written on that is `omarchy` vs
+    ts.net name only. On a rig that can be `<os-hostname>` vs
     `beast.example.ts.net`: every URL the model handed out was dead."""
     a = store.publish(PAGE)
     calls = _fresh_base_url(store, monkeypatch, SERVE_STATUS)

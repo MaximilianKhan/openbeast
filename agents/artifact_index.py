@@ -732,9 +732,11 @@ def search(conn, *, viewer=None, admin=False, owner=None, session=None,
     """
     where, args = ["a.ok = 1"], []
     if viewer is not None and not admin:
-        where.append("(a.visibility = 'tailnet' OR a.owner = '' "
-                     "OR a.owner = ?)")
-        args.append(viewer)
+        # A row with no recorded owner is the rig's (artifact.can_view,
+        # U078-2): only the rig principal itself, or an admin, sees it.
+        where.append("(a.visibility = 'tailnet' OR a.owner = ? "
+                     "OR (a.owner = '' AND ? = 'rig'))")
+        args.extend((viewer, viewer))
     if owner is not None:
         where.append("a.owner = ?")
         args.append(owner)

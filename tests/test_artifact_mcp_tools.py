@@ -909,3 +909,40 @@ def test_unknown_artifact_id_says_a_new_page_was_created(rig):
     # a new page with no id is not "unknown id"
     fresh = mcp_server.publish_artifact(path)
     assert fresh.startswith("Published") and "NEW page was created" not in fresh, fresh
+
+
+def test_a_second_webui_user_cannot_list_or_republish_an_ownerless_page(
+        surfaces, monkeypatch):
+    """U078-2: a record whose `owner` is missing (a hand edit, a partial
+    restore) was open to EVERY identified caller at the store layer, which is
+    the layer the tools use: a second WebUI user saw it in list_artifacts and
+    could publish a new version into it. The HTTP server already kept such a
+    page to the rig and admins; now every path does."""
+    tools, web, _app = surfaces
+    # kid is a real, listed operator: the refusal below is the ownership
+    # rule, not an unknown user
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_OPERATORS",
+                       "max@example.com,kid@example.com")
+    mine = _id_from(_publish_through_the_tool_server(
+        tools, _identity(), title="Ownerless report"))
+    meta = artifact.get_meta(mine)
+    meta.pop("owner", None)
+    artifact._write_meta(mine, meta)
+    other = _identity(email="kid@example.com", user="second-account-uuid")
+    r = tools.post("/list_artifacts", json={"limit": 25}, headers=other)
+    assert r.status_code == 200, r.text
+    assert mine not in r.json() and "Ownerless report" not in r.json()
+    r = tools.post("/write_file",
+                   json={"path": "deface.html", "content": "<title>X</title>x"},
+                   headers=other)
+    assert r.status_code == 200, r.text
+    r = tools.post("/publish_artifact",
+                   json={"path": "deface.html", "artifact_id": mine},
+                   headers=other)
+    assert r.status_code == 400, r.text
+    assert len(artifact.get_meta(mine)["versions"]) == 1
+    # control: kid still publishes a page of kid's own
+    _publish_through_the_tool_server(tools, other, title="Kid's own")
+    # and the next server start stamps the rig on the ownerless one
+    assert mine in artifact.migrate_legacy_owners()
+    assert artifact.get_meta(mine)["owner"] == "rig"
