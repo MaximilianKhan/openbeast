@@ -168,6 +168,13 @@ class FakeEngine:
         Path(dest).write_bytes(b"\0\0\0\x18ftypmp42" + b"v" * 5000)
 
 
+@pytest.fixture(autouse=True)
+def _test_host(monkeypatch):
+    """TestClient sends Host: testserver, a name the service would refuse
+    (Host pinning). Tests of the pinning itself clear this."""
+    monkeypatch.setenv("BEAST_VIDEO_ALLOWED_HOSTS", "testserver")
+
+
 @pytest.fixture()
 def svc(tmp_path, monkeypatch):
     monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
@@ -207,7 +214,7 @@ def test_a_picture_and_a_prompt_become_a_stored_clip(svc, tmp_path):
     job = r.json()
     assert job["status"] == "queued" and job["has_first"] and job["params"]["seed"] >= 0
     done = _wait(client, job["id"], {"done", "failed"})
-    assert done["status"] == "done" and done["video"] == f"files/{job['id']}/clip.mp4"
+    assert done["status"] == "done" and done["video"].split("?")[0] == f"files/{job['id']}/clip.mp4"
     # the engine got OUR graph, with the uploaded picture as the first frame
     g = engine.graphs[0]
     assert g["first"]["inputs"]["image"] == engine.uploaded[0][1]
@@ -506,12 +513,12 @@ def test_an_image_job_runs_to_a_downloadable_png(svc):
     r = _post(client, {"kind": "image", "prompt": "a mug", "turbo": True}, first=PNG)
     assert r.status_code == 201, r.text
     j = _wait(client, r.json()["id"], {"done"})
-    assert j["kind"] == "image" and j["image"].endswith("/image.png") and "video" not in j
+    assert j["kind"] == "image" and j["image"].split("?")[0].endswith("/image.png") and "video" not in j
     assert j["params"]["steps"] == 8 and j["has_first"]
     g = engine.graphs[-1]
     assert g["save"]["class_type"] == "SaveImage" and "lora" in g and "ref1" in g
     assert g["unet"]["inputs"]["unet_name"] == IMAGE_MODELS[0]
-    got = client.get(j["image"] + "?download=1")
+    got = client.get(j["image"] + "&download=1")
     assert got.status_code == 200 and got.headers["content-type"] == "image/png"
     assert f"beast-image-{j['id']}.png" in got.headers["content-disposition"]
     assert client.get(f"/files/{j['id']}/clip.mp4").status_code == 404
@@ -542,7 +549,7 @@ def test_a_job_from_before_image_mode_is_a_video(svc, tmp_path):
     client.app.state.store.save({"id": "20260101-000000-abcdef", "status": "done",
                                  "params": {}, "created": 1})
     j = client.get("/api/jobs/20260101-000000-abcdef").json()
-    assert j["kind"] == "video" and j["video"].endswith("clip.mp4")
+    assert j["kind"] == "video" and j["video"].split("?")[0].endswith("clip.mp4")
 
 
 def test_the_page_has_both_modes_and_sizes_a_reference_like_a_first_frame():
@@ -1898,7 +1905,7 @@ def test_a_sequence_renders_its_parts_in_order_and_joins_them(svc, tmp_path):
     assert seq["params"]["frames"] == 124 + 124 + 73 - 2 and seq["has_first"]
     done = _wait(client, seq["id"], {"done", "failed"})
     assert done["status"] == "done", done
-    assert done["video"] == f"files/{seq['id']}/clip.mp4" and done["seconds_taken"] is not None
+    assert done["video"].split("?")[0] == f"files/{seq['id']}/clip.mp4" and done["seconds_taken"] is not None
     ids = [p["id"] for p in done["parts"]]
     assert [p["status"] for p in done["parts"]] == ["done"] * 3 and [p["part"] for p in done["parts"]] == [1, 2, 3]
     assert joined == [ids]
@@ -2239,7 +2246,7 @@ def test_a_sequence_is_enhanced_part_by_part_and_joined(svc, tmp_path):
     assert client.post(f"/api/jobs/{seq['id']}/enhance").status_code == 409          # one at a time
     assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 409
     whole = _wait(client, kid["id"], {"done", "failed"})
-    assert whole["status"] == "done" and whole["video"] == f"files/{kid['id']}/clip.mp4"
+    assert whole["status"] == "done" and whole["video"].split("?")[0] == f"files/{kid['id']}/clip.mp4"
     # three enhancements, one per part, each of its own part and with its own preset's words
     graphs = engine.graphs[before:]
     assert len(graphs) == 3 and all(g["save"]["class_type"] == "SaveVideo" and "lora" in g for g in graphs)
@@ -2249,7 +2256,7 @@ def test_a_sequence_is_enhanced_part_by_part_and_joined(svc, tmp_path):
     assert [store.load(k)["enhances"] for k in kids] == parts and joined[-1] == kids
     # the sequence shows one enhanced version; its parts' are not results, and the original is as it was
     card = client.get(f"/api/jobs/{seq['id']}").json()
-    assert [e["id"] for e in card["enhanced"]] == [kid["id"]] and card["video"] == f"files/{seq['id']}/clip.mp4"
+    assert [e["id"] for e in card["enhanced"]] == [kid["id"]] and card["video"].split("?")[0] == f"files/{seq['id']}/clip.mp4"
     feed = client.get("/api/jobs").json()
     assert [j["id"] for j in feed["jobs"]] == [seq["id"]] and feed["active"] == 0
     assert client.get("/api/stats").status_code == 200
@@ -2437,7 +2444,7 @@ def test_a_finished_clip_is_followed_by_a_new_part_and_both_play_as_one(svc, tmp
     assert new["params"]["frames"] == 124 + 73 - 1 and new["params"]["prompt"] == "a harbour at dawn\n\nthe boat leaves"
     assert client.delete(f"/api/jobs/{src['id']}").status_code == 409    # not while its follow-up is being made
     done = _wait(client, new["id"], {"done", "failed"})
-    assert done["status"] == "done" and done["video"] == f"files/{new['id']}/clip.mp4"
+    assert done["status"] == "done" and done["video"].split("?")[0] == f"files/{new['id']}/clip.mp4"
     part = done["parts"][1]
     assert part["preset_name"] == "Leaves" and part["params"]["prompt"] == "the boat leaves"
     # it started on the video's last frame (cut from the clip: a clip made on its own saved none), and the two were joined
@@ -3366,3 +3373,131 @@ def test_stage_fills_what_an_offline_install_reads():
     assert "download -q --disable-pip-version-check --require-hashes --no-deps" in stage
     assert "pydeps.sh\" wheelhouse" in stage
     assert "mapfile" not in sh                                            # stage runs under macOS's bash 3.2 too
+
+
+# -- the guards in front of every route: Host pinning, cross-site writes, upload size --
+
+def test_a_write_from_another_sites_page_is_refused(svc):
+    client, _ = svc()
+    body = {"data": {"params": json.dumps({"prompt": "x"})}}
+    for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"},
+                    {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"},
+                    {"Sec-Fetch-Site": "cross-site", "Origin": "http://testserver"}):
+        r = client.post("/api/jobs", headers=headers, **body)
+        assert r.status_code == 403, (headers, r.text)
+        assert "another site" in r.json()["detail"]
+    for path in ("/api/jobs/20260101-000000-abcdef/cancel", "/api/jobs/20260101-000000-abcdef/redo"):
+        assert client.post(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.delete("/api/jobs/20260101-000000-abcdef",
+                         headers={"Origin": "https://evil.example"}).status_code == 403
+    assert client.put("/api/settings", json={}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert not client.get("/api/jobs").json()["jobs"]                    # nothing was queued
+    # reading stays open to a cross-site GET (a link, an <img>): it changes nothing
+    assert client.get("/api/jobs", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+
+
+def test_the_pages_own_writes_and_a_plain_client_pass(svc):
+    client, _ = svc()
+    body = {"data": {"params": json.dumps({"prompt": "x"})}}
+    for headers in ({"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"},
+                    {"Origin": "http://testserver"},            # an older browser: Origin only
+                    {"Sec-Fetch-Site": "same-origin"}, {}):    # curl and scripts send neither
+        r = client.post("/api/jobs", headers=headers, **body)
+        assert r.status_code == 201, (headers, r.text)
+
+
+@pytest.mark.parametrize("origin,host,same", [
+    ("http://testserver", "testserver", True),
+    ("https://rig.example.ts.net:8448", "rig.example.ts.net:8448", True),
+    ("https://rig.example.ts.net:8448", "rig.example.ts.net", True),       # a proxy that drops the port
+    ("https://rig.example.ts.net:8446", "rig.example.ts.net:8448", False),  # another service, same name
+    ("https://rig.example.ts.net", "rig.example.ts.net:443", True),
+    ("http://192.0.2.10:3010", "192.0.2.10:3010", True),
+    ("http://[::1]:3010", "[0:0:0:0:0:0:0:1]:3010", True),
+    ("http://evil.example", "testserver", False),
+    ("null", "testserver", False),
+    ("", "testserver", False),
+])
+def test_same_origin(origin, host, same):
+    assert vs.same_origin(origin, host) is same
+
+
+def test_the_host_header_is_pinned(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    monkeypatch.delenv("BEAST_VIDEO_ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("OPENBEAST_BIND", raising=False)
+    app = vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False)
+    for base in ("http://evil.example:3010", "http://testserver", "http://192.0.2.10:3010"):
+        r = TestClient(app, base_url=base).get("/api/jobs")
+        assert r.status_code == 400 and "BEAST_VIDEO_ALLOWED_HOSTS" in r.text, base
+    for base in ("http://127.0.0.1:3010", "http://localhost:3010", "https://rig.example.ts.net:8448"):
+        assert TestClient(app, base_url=base).get("/healthz").status_code == 200, base
+    # BEAST_VIDEO_BIND=tailnet: bound to an address, dialled by that literal (rebinding needs a name)
+    monkeypatch.setenv("OPENBEAST_BIND", "192.0.2.10")
+    monkeypatch.setenv("BEAST_VIDEO_ALLOWED_HOSTS", "beast")
+    app = vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False)
+    for base in ("http://192.0.2.10:3010", "http://beast:3010"):
+        assert TestClient(app, base_url=base).get("/healthz").status_code == 200, base
+    assert TestClient(app, base_url="http://evil.example:3010").get("/healthz").status_code == 400
+
+
+def test_an_upload_is_capped_before_it_is_read(svc, monkeypatch):
+    client, _ = svc()
+    monkeypatch.setattr(vs, "MAX_UPLOAD_BYTES", 1000)
+    big = PNG + b"\0" * 2000
+    for path, files in (("/api/jobs", {"first": ("a.png", big, "image/png")}),
+                        ("/api/sequences", {"first": ("a.png", big, "image/png")}),
+                        ("/api/enhance", {"picture": ("a.png", big, "image/png")})):
+        r = client.post(path, files=files)
+        assert r.status_code == 413, (path, r.text)
+    r = client.post("/api/jobs", content=iter([b"--x--\r\n"]),
+                    headers={"Content-Type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 411                                           # chunked: no length to check
+    assert vs.MAX_UPLOAD_BYTES < 1001 and vs.MAX_IMAGE_BYTES * 2 < 2 * 1024 ** 3
+
+
+def test_a_results_url_changes_when_it_is_made_again():
+    one = {"id": "20260101-000000-abcdef", "kind": "video", "status": "done", "params": {}, "finished": 1000.5}
+    first = vs.public(one)["video"]
+    assert first.startswith("files/20260101-000000-abcdef/clip.mp4?v=")
+    assert vs.public(dict(one, finished=2000.25))["video"] != first       # a redo: the browser fetches anew
+    img = vs.public(dict(one, kind="image"))["image"]
+    assert img.startswith("files/20260101-000000-abcdef/image.png?v=")
+
+
+def test_a_new_job_folder_never_lands_on_another(tmp_path, monkeypatch):
+    store = vs.Store(tmp_path / "jobs")
+    ids = iter(["20260101-000000-aaaaaa", "20260101-000000-aaaaaa", "20260101-000000-bbbbbb"])
+    (store.root / "20260101-000000-aaaaaa").mkdir()
+    monkeypatch.setattr(vs, "new_job_id", lambda: next(ids))
+    jid, d = store.new_dir()
+    assert jid == "20260101-000000-bbbbbb" and d.is_dir() and d.parent == store.root
+
+
+def test_the_official_enhance_base_can_be_renamed(monkeypatch):
+    monkeypatch.setenv("BEAST_ENHANCE_OFFICIAL_MODEL", "ltx-2.5-22b-dev-int8-v2.safetensors")
+    official = vs.Settings().enhance_bases["official"]
+    assert official["model"] == "ltx-2.5-22b-dev-int8-v2.safetensors"
+    assert official["distill_lora"] == "ltx-2.5-22b-distilled-lora-450-bf16.safetensors"
+
+
+def test_a_follow_up_is_refused_when_its_video_is_archived_meanwhile(svc):
+    client, _ = svc()
+    src = _post(client, {"prompt": "a harbour at dawn", "seconds": 3}).json()
+    _wait(client, src["id"], {"done"})
+    store = client.app.state.store
+    real, calls = store.load, []
+
+    def load(jid):
+        j = real(jid)
+        if jid == src["id"]:
+            calls.append(jid)
+            if len(calls) > 1 and j:                 # the look under the lock: put away since
+                j = dict(j, archived=time.time())
+        return j
+    store.load = load
+    r = _follow(client, src["id"])
+    assert r.status_code == 409 and "archive" in r.json()["detail"]
+    store.load = real
+    assert not [j for j in store.all() if j.get("continues")]
+
