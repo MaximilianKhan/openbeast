@@ -47,7 +47,7 @@ kernel read-deny of `evals/tasks`, `evals/refs` and `evals/suites`.
 | Guard | Test |
 |---|---|
 | Selection receives a `SealedTask`, the task with `validation`, `ref_stem` and `_path` removed. Reading any of them raises `GraderPeek`. `select()` refuses a plain dict. | `test_sealed_task_hides_the_grader`, `test_select_refuses_an_unsealed_task` |
-| While selection runs, `run_eval.run_validation` is swapped for a function that raises. | `test_grader_sealed_blocks_and_restores_run_validation`, `test_a_selector_that_reads_the_grader_fails_loudly` (e2e: no selection row is written) |
+| While a unit's selection runs, `run_eval.run_validation` raises in that unit's thread. One wrapper is installed for the run and a thread-local flag marks the selecting thread, so under `--jobs N` a sibling unit still grades normally (since 2026-12-25; before, a process-wide swap could make a sibling's grading raise). | `test_grader_sealed_blocks_and_restores_run_validation`, `test_grader_sealed_exception_leaves_the_grader_callable`, `test_grader_seal_is_per_thread`, `test_a_selector_that_reads_the_grader_fails_loudly` (e2e: no selection row is written) |
 | The selection record, with its sha256, goes into `ledger.jsonl` **before** the winner is restored and graded. A ledger edited later is refused. | `test_ledger_edit_is_detected` |
 | `run_eval`'s own unchanged `process()` grades only the winner, once. That row is the score. | e2e: the grader is called 0 times during selection and once afterwards, on the restored winner |
 | The oracle (every attempt graded) is a separate, later subcommand. It writes `oracle.jsonl` and never touches the ledger or the results file. | e2e: the ledger is byte-equal before and after `oracle` |

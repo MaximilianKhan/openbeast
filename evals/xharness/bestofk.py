@@ -33,9 +33,10 @@ sandbox denies reads of evals/tasks, evals/refs and evals/suites.
 Honesty, enforced, not promised:
   * selection gets a copy of the task without its grader fields (SealedTask:
     reading `validation`, `ref_stem` or `_path` raises);
-  * while selecting, run_eval.run_validation is replaced by a function that
-    raises (grader_sealed), so a code path that reached the grader would fail
-    the unit loudly instead of informing the choice;
+  * while a unit selects, run_eval.run_validation raises in that unit's
+    thread (grader_sealed: one wrapper for the run, a thread-local flag), so
+    a code path that reached the grader would fail the unit loudly instead
+    of informing the choice, while sibling units under --jobs N keep grading;
   * the selection record (with its sha256) is written to the ledger BEFORE
     the winner is restored and graded;
   * run_eval then grades ONLY the winner, once, through its own unchanged
@@ -136,19 +137,50 @@ class SealedTask(dict):
         return super().get(k, default)
 
 
+# The seal is per THREAD. run_eval grades units in a ThreadPoolExecutor
+# (--jobs N), and process() looks run_validation up as a module global, so a
+# process-wide swap would make a sibling unit's real grading raise while this
+# unit selects (and two overlapping selections could leave the refusing
+# function installed for the rest of the run). Instead ONE wrapper stays on
+# run_eval.run_validation for the whole run and refuses only in a thread whose
+# `selecting` flag is set; every other thread reaches the real grader.
+_SEAL = threading.local()
+_INSTALL_LOCK = threading.Lock()
+
+
+def _selecting() -> bool:
+    return getattr(_SEAL, "selecting", 0) > 0
+
+
+def install_grader_seal() -> None:
+    """Wrap run_eval.run_validation once (idempotent). Not done at import:
+    importing bestofk patches nothing."""
+    with _INSTALL_LOCK:
+        cur = run_eval.run_validation
+        if getattr(cur, "_bestofk_seal", False):
+            return
+        real = cur
+
+        def run_validation(*a, **kw):
+            if _selecting():
+                raise GraderPeek("run_validation called during selection")
+            return real(*a, **kw)
+
+        run_validation._bestofk_seal = True
+        run_validation.__wrapped__ = real
+        run_eval.run_validation = run_validation
+
+
 @contextlib.contextmanager
 def grader_sealed():
-    """run_eval's grader raises while this is held (selection time)."""
-    real = run_eval.run_validation
-
-    def refuse(*a, **kw):
-        raise GraderPeek("run_validation called during selection")
-
-    run_eval.run_validation = refuse
+    """run_eval's grader raises in THIS thread while this is held (selection
+    time); other threads' units keep grading normally."""
+    install_grader_seal()       # a no-op once cmd_run installed it
+    _SEAL.selecting = getattr(_SEAL, "selecting", 0) + 1
     try:
         yield
     finally:
-        run_eval.run_validation = real
+        _SEAL.selecting -= 1
 
 
 # --- paths -----------------------------------------------------------------------------
@@ -703,6 +735,7 @@ def cmd_run(a) -> int:
             bok.write({"type": "results_file", "path": os.path.abspath(path)})
 
     run_eval._write_results = write_results
+    install_grader_seal()                      # before any unit thread starts
     run_eval.run_agent = bok.run_agent
     print(f"best-of-{a.k}: seeds {seeds}; ledger {bok.ledger}")
     sys.argv = [os.path.join(EVALS_DIR, "run_eval.py")] + argv
