@@ -390,5 +390,5 @@ blk.62.attn_qkv.weight                       r=128  whitened-energy captured 0.2
 blk.62.attn_gate.weight                      r=128  whitened-energy captured 0.22
 blk.62.ssm_out.weight                        r=128  whitened-energy captured 0.32
 
-wrote /home/max/Documents/openbeast/research/lowrank/experiments/32-t117-gsq-head-to-head/adapter-fc-r128q8-UD-IQ2_S.gguf: 390 corrected tensors, alpha=128.0 (uniform), 900.8 MB (+0.30 bpw over corrected tensors), 727s
+wrote <home>/Documents/openbeast/research/lowrank/experiments/32-t117-gsq-head-to-head/adapter-fc-r128q8-UD-IQ2_S.gguf: 390 corrected tensors, alpha=128.0 (uniform), 900.8 MB (+0.30 bpw over corrected tensors), 727s
 mean whitened-energy captured: 0.21

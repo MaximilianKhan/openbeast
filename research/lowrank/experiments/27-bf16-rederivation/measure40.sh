@@ -4,7 +4,7 @@
 # to kld40-<label>.log, summary rows append to results-40ch.txt.
 # usage: measure40.sh <label> <model.gguf> [--lora adapter.gguf]
 set -euo pipefail
-cd /home/max/Documents/openbeast
+cd "${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
 E27=research/lowrank/experiments/27-bf16-rederivation
 label="$1"; model="$2"; shift 2
 log="$E27/kld40-$label.log"

@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """E30 stage 2: top-64 spectrum head on the pre-registered 24-tensor sample."""
 import json
+import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or Path(__file__).resolve().parents[4])
+LLAMA_CPP = Path(os.environ.get("LLAMA_CPP") or REPO / "llama.cpp")
+WEIGHTS = Path(os.environ.get("WEIGHTS") or REPO / "weights")
+sys.path.insert(0, str(LLAMA_CPP / "gguf-py"))
 from gguf import GGUFReader  # noqa: E402
 from gguf.quants import dequantize  # noqa: E402
 
 MODELS = {
-    "qwen36": "/home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf",
-    "qwen38": "/home/max/Documents/openbeast/weights/Qwen3.8-27B-UD-Q5_K_XL.gguf",
+    "qwen36": str(WEIGHTS / "Qwen3.6-27B-UD-Q5_K_XL.gguf"),
+    "qwen38": str(WEIGHTS / "Qwen3.8-27B-UD-Q5_K_XL.gguf"),
 }
 LAYERS = [2, 5, 8, 20, 26, 32, 44, 52, 60]          # pre-registered
 SUFFIXES = ("attn_q.weight", "ffn_down.weight")      # pre-registered

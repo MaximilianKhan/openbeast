@@ -6,15 +6,17 @@
 # usage: e16_08b.sh prep     (CPU: quantize NVFP4 base + ladder, extract adapter)
 #        e16_08b.sh measure  (GPU: KLD table + paired stats)
 set -uo pipefail
-OB=/home/max/Documents/openbeast; D=$OB/research/lowrank/data; cd $OB
+OB=${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}
+LLAMA_CPP=${LLAMA_CPP:-$OB/llama.cpp}
+WEIGHTS=${WEIGHTS:-$OB/weights}
+D=$OB/research/lowrank/data; cd "$OB"
 ED=$OB/research/lowrank/experiments/34-e16-nvfp4-08b          # artifacts (gitignored tree)
-EDR=$OB/../openbeast-research/research/lowrank/experiments/34-e16-nvfp4-08b
-Q=$OB/llama.cpp/build/bin/llama-quantize; PPL=$OB/llama.cpp/build/bin/llama-perplexity
-X=$OB/../openbeast-research/research/lowrank/experiments/04-served-v0/extract_adapter.py
-PS=$OB/../openbeast-research/research/lowrank/experiments/24-yaqa-lite/paired_stats.py
-BF=$OB/weights/research-staging/Qwen3.5-0.8B-BF16.gguf; IM=$D/gram08b/diag.imatrix.gguf
-W=$OB/weights/research-staging/e16-08b; mkdir -p $W
-export PYTHONPATH=$OB/llama.cpp/gguf-py
+Q=$LLAMA_CPP/build/bin/llama-quantize; PPL=$LLAMA_CPP/build/bin/llama-perplexity
+X=$OB/research/lowrank/experiments/04-served-v0/extract_adapter.py
+PS=$OB/research/lowrank/experiments/24-yaqa-lite/paired_stats.py
+BF=$WEIGHTS/research-staging/Qwen3.5-0.8B-BF16.gguf; IM=$D/gram08b/diag.imatrix.gguf
+W=$WEIGHTS/research-staging/e16-08b; mkdir -p $W
+export PYTHONPATH=$LLAMA_CPP/gguf-py
 # blk.24 = the MTP/nextn layer: no imatrix rows → pin q5_k (E22 convention). FIRST match wins in llama-quantize, so the pin precedes the kind overrides.
 PIN=(--tensor-type "blk\.24\.=q5_k")
 NV=(attn_qkv attn_gate ssm_out ffn_up ffn_gate ffn_down)   # all weight-matrix kinds → nvfp4 (norms/ssm_alpha/beta/embd/output at the carrier default)
@@ -46,7 +48,7 @@ measure() {
   m nvfp4all-fc128 $W/Qwen3.5-0.8B-NVFP4all.gguf --lora $ED/adapter-nvfp4all-fc-r128q8.gguf
   m q3km-fc128 $W/Qwen3.5-0.8B-Q3_K_M.gguf --lora $ED/adapter-q3km-fc-r128q8.gguf
   for t in Q3_K_M IQ3_XXS IQ3_XS IQ3_S Q4_K_S Q4_K_M IQ4_XS Q4_0 Q5_K_S Q5_K_M Q6_K; do m $(echo $t | tr 'A-Z' 'a-z') $W/Qwen3.5-0.8B-$t.gguf; done
-  m vendor-ud-q4kxl $OB/weights/research-staging/Qwen3.5-0.8B-UD-Q4_K_XL.gguf
+  m vendor-ud-q4kxl $WEIGHTS/research-staging/Qwen3.5-0.8B-UD-Q4_K_XL.gguf
   P=$ED/paired-e16-08b.txt; : > $P
   pair() { echo "=== $1 vs $2 (A-B) ===" >> $P; python3 $PS kld $ED/kld40-$1.log $ED/kld40-$2.log >> $P 2>&1; }
   pair nvfp4all-fc128 nvfp4all-bare; pair q3km-fc128 q3_k_m

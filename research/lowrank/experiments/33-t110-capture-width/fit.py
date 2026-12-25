@@ -24,6 +24,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -32,6 +33,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 HERE = Path(__file__).resolve().parent
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or HERE.parents[3])
 # "Primary" lanes: one Q2-class from-reference base per model, so that the
 # width axis is not confounded by base choice. Everything else is the
 # base/whitener axis (§4.2 caveat).
@@ -170,7 +172,7 @@ def ci(vals, q=(2.5, 97.5)):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--points", default="/home/max/Documents/openbeast/research/lowrank/data/spectra-e33/points.csv")
+    ap.add_argument("--points", default=str(REPO / "research/lowrank/data/spectra-e33/points.csv"))
     ap.add_argument("--boot", type=int, default=1000)
     ap.add_argument("--dvar", default="d_in",
                     choices=["d_in", "d_out", "d_min", "d_geo"])

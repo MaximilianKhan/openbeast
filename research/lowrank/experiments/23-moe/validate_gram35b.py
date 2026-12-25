@@ -15,16 +15,20 @@ Bonus: gate_exps in_sum2 must equal up_exps in_sum2 (same input, same routing).
 Exit nonzero on any gate failure.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or Path(__file__).resolve().parents[4])
+LLAMA_CPP = Path(os.environ.get("LLAMA_CPP") or REPO / "llama.cpp")
+WEIGHTS = Path(os.environ.get("WEIGHTS") or REPO / "weights")
+sys.path.insert(0, str(LLAMA_CPP / "gguf-py"))
 from gguf import GGUFReader  # noqa: E402
 
 GRAM_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else
-                "/home/max/Documents/openbeast/research/lowrank/data/gram35b")
+                REPO / "research/lowrank/data/gram35b")
 IMATRIX = GRAM_DIR / "diag.imatrix.gguf"
 
 N_CHUNKS, N_CTX, N_EXPERT_USED = 16, 512, 8

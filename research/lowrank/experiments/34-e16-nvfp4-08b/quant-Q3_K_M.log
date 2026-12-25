@@ -2,8 +2,8 @@ ggml_cuda_init: found 1 CUDA devices (Total VRAM: 32116 MiB):
   Device 0: NVIDIA GeForce RTX 5090, compute capability 12.0, VMM: yes, VRAM: 32116 MiB
 version: 0.4.0-dev (build 10865, commit d4389a4dd)
 built with GNU 16.2.1 for Linux x86_64
-llama_quantize: quantizing '/home/max/Documents/openbeast/weights/research-staging/Qwen3.5-0.8B-BF16.gguf' to '/home/max/Documents/openbeast/weights/research-staging/e16-08b/Qwen3.5-0.8B-Q3_K_M.gguf' as Q3_K_M
-llama_model_loader: loaded meta data with 44 key-value pairs and 335 tensors from /home/max/Documents/openbeast/weights/research-staging/Qwen3.5-0.8B-BF16.gguf (version GGUF V3 (latest))
+llama_quantize: quantizing '<home>/Documents/openbeast/weights/research-staging/Qwen3.5-0.8B-BF16.gguf' to '<home>/Documents/openbeast/weights/research-staging/e16-08b/Qwen3.5-0.8B-Q3_K_M.gguf' as Q3_K_M
+llama_model_loader: loaded meta data with 44 key-value pairs and 335 tensors from <home>/Documents/openbeast/weights/research-staging/Qwen3.5-0.8B-BF16.gguf (version GGUF V3 (latest))
 llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
 llama_model_loader: - kv   0:                       general.architecture str              = qwen35
 llama_model_loader: - kv   1:                               general.type str              = model
@@ -64,8 +64,8 @@ llama_tensor_get_type: blk.24.nextn.eh_proj.weight          - applying manual ov
 [   1/ 335] output_norm.weight                   - [  1024,      1,      1,      1], type =    f32, size =    0.004 MiB
 [   2/ 335] token_embd.weight                    - [  1024, 248320,      1,      1], type =   bf16, 
 ====== llama_model_quantize_impl: did not find weights for token_embd.weight
-converting to q6_K .. load_imatrix: imatrix datasets=['/home/max/Documents/openbeast/research/lowrank/data/wikitext-2-raw/wiki.train.raw']
-load_imatrix: loaded 186 importance matrix entries from /home/max/Documents/openbeast/research/lowrank/data/gram08b/diag.imatrix.gguf computed on 40 chunks
+converting to q6_K .. load_imatrix: imatrix datasets=['<home>/Documents/openbeast/research/lowrank/data/wikitext-2-raw/wiki.train.raw']
+load_imatrix: loaded 186 importance matrix entries from <home>/Documents/openbeast/research/lowrank/data/gram08b/diag.imatrix.gguf computed on 40 chunks
 prepare_imatrix: have 186 importance matrix entries
 size =   485.00 MiB ->   198.93 MiB
 [   3/ 335] blk.0.attn_gate.weight               - [  1024,   2048,      1,      1], type =   bf16, converting to q3_K .. size =     4.00 MiB ->     0.86 MiB

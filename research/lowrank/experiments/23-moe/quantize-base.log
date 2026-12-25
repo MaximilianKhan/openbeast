@@ -1,7 +1,7 @@
 llama_print_build_info: build = 10254 (0ef6e55ed)
 llama_print_build_info: built with GNU 16.1.1 for Linux x86_64
-llama_quantize: quantizing '/home/max/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf' to 'e23-base-Q2K.gguf' as Q2_K using 14 threads
-llama_model_loader: loaded meta data with 54 key-value pairs and 733 tensors from /home/max/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf (version GGUF V3 (latest))
+llama_quantize: quantizing '<home>/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf' to 'e23-base-Q2K.gguf' as Q2_K using 14 threads
+llama_model_loader: loaded meta data with 54 key-value pairs and 733 tensors from <home>/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf (version GGUF V3 (latest))
 llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
 llama_model_loader: - kv   0:                       general.architecture str              = qwen35moe
 llama_model_loader: - kv   1:                               general.type str              = model
@@ -68,7 +68,7 @@ llama_model_quantize_impl: have importance matrix data with 510 entries
 [   2/ 733] output_norm.weight                   - [  2048,      1,      1,      1], type =    f32, size =    0.008 MiB
 [   3/ 733] token_embd.weight                    - [  2048, 248320,      1,      1], type =   q8_0, 
 ====== llama_model_quantize_impl: did not find weights for token_embd.weight
-converting to q2_K .. load_imatrix: imatrix datasets=['/home/max/Documents/openbeast/research/lowrank/data/wikitext-2-raw/wiki.train.raw']
+converting to q2_K .. load_imatrix: imatrix datasets=['<home>/Documents/openbeast/research/lowrank/data/wikitext-2-raw/wiki.train.raw']
 load_imatrix: loaded 510 importance matrix entries from ../../data/gram35b/diag.imatrix.gguf computed on 16 chunks
 prepare_imatrix: have 510 importance matrix entries
 size =   515.31 MiB ->   159.14 MiB

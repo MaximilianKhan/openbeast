@@ -27,19 +27,19 @@
   [410/410] blk.64.attn_v.weight skip(no imatrix) (568s)
 [h27b-Q2K] DONE 568s
 Traceback (most recent call last):
-  File "/home/max/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 544, in <module>
+  File "<home>/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 544, in <module>
     main()
     ~~~~^^
-  File "/home/max/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 536, in main
+  File "<home>/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 536, in main
     cmd_compute(args)
     ~~~~~~~~~~~^^^^^^
-  File "/home/max/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 354, in cmd_compute
+  File "<home>/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 354, in cmd_compute
     _init(args.config, args.threads)
     ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/max/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 292, in _init
+  File "<home>/Documents/openbeast-research/research/lowrank/experiments/33-t110-capture-width/collect_points.py", line 292, in _init
     d, arch = index_2d(str(p))
               ~~~~~~~~^^^^^^^^
-  File "/home/max/Documents/openbeast-research/research/lowrank/experiments/04-served-v0/extract_adapter.py", line 53, in index_2d
+  File "<home>/Documents/openbeast-research/research/lowrank/experiments/04-served-v0/extract_adapter.py", line 53, in index_2d
     arch = r.get_field("general.architecture").contents()
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AttributeError: 'NoneType' object has no attribute 'contents'

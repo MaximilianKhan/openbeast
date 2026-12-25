@@ -230,7 +230,7 @@ with measured composition at 2–4-bit.** The near-misses:
 
 State (details in `llamacpp-internals.md` §type-add and
 `upstream-landscape.md` §3–4, all verified in our checkout
-`/home/max/Documents/openbeast/llama.cpp`):
+`$LLAMA_CPP`, default `<repo>/llama.cpp`; see [`research/README.md`](../../README.md) "Paths"):
 
 - Core type landed (`5eae9cb1d`, #19769): enum 40, ftype `MOSTLY_NVFP4`=39,
   4.5 bpw, 64-superblock (4 × 16-sub-block UE4M3 scales + packed E2M1).

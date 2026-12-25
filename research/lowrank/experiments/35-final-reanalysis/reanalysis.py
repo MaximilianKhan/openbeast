@@ -34,7 +34,12 @@ from scipy import stats
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXP = os.path.dirname(HERE)
-MAIN_EXP = "/home/max/Documents/openbeast/research/lowrank/experiments"
+# the experiments tree that holds the run artifacts (gitignored logs/ggufs);
+# a clone that has them in place needs no override
+REPO = os.environ.get("OPENBEAST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(EXP)))
+MAIN_EXP = os.path.join(REPO, "research/lowrank/experiments")
+LLAMA_CPP = os.environ.get("LLAMA_CPP") or os.path.join(REPO, "llama.cpp")
+WEIGHTS = os.environ.get("WEIGHTS") or os.path.join(REPO, "weights")
 sys.path.insert(0, os.path.join(EXP, "24-yaqa-lite"))
 from paired_stats import (parse_kld_rows, parse_ppl_stream,  # noqa: E402
                           per_chunk_from_cum, FLOAT)
@@ -467,9 +472,9 @@ def a4():
     print("\nReference file tensor-type census from the same log: "
           + "; ".join(h.split("- type")[1].strip() for h in hdr) + ".\n")
     # optional header read (no weights are loaded; GGUFReader memory-maps)
-    ref = "/home/max/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+    ref = os.path.join(WEIGHTS, "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf")
     try:
-        sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+        sys.path.insert(0, os.path.join(LLAMA_CPP, "gguf-py"))
         from gguf import GGUFReader
         r = GGUFReader(ref)
         c2 = {}
@@ -478,7 +483,7 @@ def a4():
             if m:
                 k = (m.group(1), t.tensor_type.name)
                 c2[k] = c2.get(k, 0) + 1
-        print(f"Source 2: GGUF header of `{ref}` read with gguf-py "
+        print(f"Source 2: GGUF header of `$WEIGHTS/{os.path.basename(ref)}` read with gguf-py "
               "(memory-mapped; only the tensor-info table is touched, no "
               "weights are read and nothing is loaded on a GPU):\n")
         print("| tensor kind | type | count |")

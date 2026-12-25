@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """E31: seeded-basis vs learned-factor dominant-subspace capture (PREREG.md)."""
 import json
+import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
-CACHE = "/home/max/Documents/openbeast/research/lowrank/data/cache27b"
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or Path(__file__).resolve().parents[4])
+CACHE = str(REPO / "research/lowrank/data/cache27b")
 LAYERS = [2, 5, 8, 20, 26, 32, 44, 52, 60]
 SUFFIXES = ("ffn_down.weight", "attn_qkv.weight")
 R = 128

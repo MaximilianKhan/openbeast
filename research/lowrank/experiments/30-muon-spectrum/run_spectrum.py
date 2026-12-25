@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """E30 stage 1: paired stable-rank census over 2-D tensors (see PREREG.md)."""
 import json
+import os
 import sys
+from pathlib import Path
 import time
 
 import numpy as np
 
-sys.path.insert(0, "/home/max/Documents/openbeast/llama.cpp/gguf-py")
+REPO = Path(os.environ.get("OPENBEAST_ROOT") or Path(__file__).resolve().parents[4])
+LLAMA_CPP = Path(os.environ.get("LLAMA_CPP") or REPO / "llama.cpp")
+WEIGHTS = Path(os.environ.get("WEIGHTS") or REPO / "weights")
+sys.path.insert(0, str(LLAMA_CPP / "gguf-py"))
 from gguf import GGUFReader  # noqa: E402
 from gguf.quants import dequantize  # noqa: E402
 
 MODELS = {
-    "qwen36": "/home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf",
-    "qwen38": "/home/max/Documents/openbeast/weights/Qwen3.8-27B-UD-Q5_K_XL.gguf",
+    "qwen36": str(WEIGHTS / "Qwen3.6-27B-UD-Q5_K_XL.gguf"),
+    "qwen38": str(WEIGHTS / "Qwen3.8-27B-UD-Q5_K_XL.gguf"),
 }
 TREAT_KEYS = ("attn_q.weight", "attn_k.weight", "attn_v.weight",
               "attn_output.weight", "ffn_gate.weight", "ffn_up.weight",

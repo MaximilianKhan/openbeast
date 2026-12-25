@@ -16,7 +16,7 @@
 0.08.733.212 I cmn          init: llama threadpool init, n_threads = 16
 0.08.733.249 I 
 0.08.733.317 I system_info: n_threads = 16 (n_threads_batch = 16) / 32 | CUDA : ARCHS = 1200 | USE_GRAPHS = 1 | BLACKWELL_NATIVE_FP4 = 1 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX_VNNI = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
-0.08.733.411 I perplexity: saving all logits to /home/max/Documents/openbeast/research/lowrank/data/bf16ref38-fw40.logits
+0.08.733.411 I perplexity: saving all logits to <home>/Documents/openbeast/research/lowrank/data/bf16ref38-fw40.logits
 0.08.733.416 I perplexity: tokenizing the input ..
 0.09.078.392 I perplexity: tokenization took 344.966 ms
 0.09.078.520 I perplexity: calculating perplexity over 40 chunks, n_ctx=512, batch_size=2048, n_seq=4

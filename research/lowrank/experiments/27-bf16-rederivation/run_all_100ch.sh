@@ -12,8 +12,8 @@ run() { # label model [extra args]
   echo "=== $label $(date +%H:%M:%S)"
   ./measure100.sh "$label" "$@" || echo "FAILED $label"
 }
-E27=/home/max/Documents/openbeast/research/lowrank/experiments/27-bf16-rederivation
-EXP=/home/max/Documents/openbeast/research/lowrank/experiments
+E27=$PWD   # the cd "$(dirname "$0")" above
+EXP=$(dirname "$E27")
 run MIXEDfc   "$E27/h27bf16-MIXED.gguf" --lora "$E27/mixed-fc-r128q8-bf16.gguf"
 run MIXEDbare "$E27/h27bf16-MIXED.gguf"
 run Q3_K_S    "$E27/h27bf16-Q3_K_S.gguf"

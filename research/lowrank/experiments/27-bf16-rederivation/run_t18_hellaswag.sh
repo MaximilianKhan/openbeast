@@ -4,9 +4,11 @@
 # tasks per config) on the flagship trio. Sequential, resume-safe.
 set -uo pipefail
 cd "$(dirname "$0")"
-E27=/home/max/Documents/openbeast/research/lowrank/experiments/27-bf16-rederivation
-DATA=/home/max/Documents/openbeast/research/lowrank/data/hellaswag_val_full.txt
-BIN=/home/max/Documents/openbeast/llama.cpp/build/bin/llama-perplexity
+E27=$PWD   # the cd "$(dirname "$0")" above
+OB=${OPENBEAST_ROOT:-$(cd "$E27/../../../.." && pwd)}
+LLAMA_CPP=${LLAMA_CPP:-$OB/llama.cpp}
+DATA=$OB/research/lowrank/data/hellaswag_val_full.txt
+BIN=$LLAMA_CPP/build/bin/llama-perplexity
 run() { # label model [extra]
   local label="$1"; shift
   local log="hswag-$label.log"

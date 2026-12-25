@@ -176,7 +176,7 @@ Source 1: `23-moe/quantize-ctrl.log` (llama-quantize, input = the vendor UD-Q4_K
 
 Reference file tensor-type census from the same log: f32:  361 tensors; q8_0:  251 tensors; q4_K:   80 tensors; q5_K:   37 tensors; q6_K:    4 tensors.
 
-Source 2: GGUF header of `/home/max/Documents/openbeast/weights/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf` read with gguf-py (memory-mapped; only the tensor-info table is touched, no weights are read and nothing is loaded on a GPU):
+Source 2: GGUF header of `$WEIGHTS/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf` read with gguf-py (memory-mapped; only the tensor-info table is touched, no weights are read and nothing is loaded on a GPU):
 
 | tensor kind | type | count |
 |---|---|---|

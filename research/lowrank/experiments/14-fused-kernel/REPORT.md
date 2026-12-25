@@ -1,7 +1,8 @@
 # Experiment 14 — Phase 1 fused adapter epilogue (B·t + scale + add into mmvq)
 
-Date: 2026-08-04. Tree: `/home/max/Documents/openbeast/llama.cpp` @ `0ef6e55ed` + local
-imatrix Gram patch (untouched) + this patch. LOCAL RESEARCH — never commit/push/PR.
+Date: 2026-08-04. Tree: llama.cpp @ `0ef6e55ed` (tag `b10254`) + [`kernels/0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch`](../../kernels/0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch) (see [`kernels/README.md`](../../kernels/README.md)).
+At the time: the imatrix Gram patch (untouched) + this patch, uncommitted in a local
+llama.cpp tree; the vendored patch is the durable copy of that work. File:line references below are relative to that patched tree.
 Design doc: `research/lowrank/prior-art/arxiv-kernels.md` (Phase 1, §f.4).
 Hardware: RTX 5090 (Blackwell, PDL + CUDA graphs active). Test rig: qwen3-0.6b Q2_K-imat
 + `adapter-fullcov-r64.gguf` (F16 factors, 196 lora'd projections, 28 layers x 7 proj).

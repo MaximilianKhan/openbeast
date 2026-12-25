@@ -52,11 +52,17 @@ os.environ.setdefault("OMP_NUM_THREADS", _thr)
 import numpy as np  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-ROOT_OB = Path("/home/max/Documents/openbeast")
-ROOT_RS = Path("/home/max/Documents/openbeast-research")
+# repo root; llama.cpp/ and weights/ sit inside it on the rig (gitignored)
+ROOT_OB = Path(os.environ.get("OPENBEAST_ROOT") or HERE.parents[3])
 DATA = ROOT_OB / "research/lowrank/data"
 EXP = ROOT_OB / "research/lowrank/experiments"
-W = ROOT_OB / "weights"
+W = Path(os.environ.get("WEIGHTS") or ROOT_OB / "weights")
+LLAMA_CPP = Path(os.environ.get("LLAMA_CPP") or ROOT_OB / "llama.cpp")
+
+
+def _rel(p):
+    """Provenance as a repo-relative path (no machine-specific prefix)."""
+    return os.path.relpath(p, ROOT_OB)
 # bulk outputs live OUTSIDE git (DATA-LOCATION.md): spectra/ + points.csv
 BULK = DATA / "spectra-e33"
 SPECTRA = BULK / "spectra"
@@ -203,7 +209,7 @@ LOGS = [
          config="q38-27b-UD-IQ2S", whitener="fc", r=128),
     dict(path=EXP / "32-t117-gsq-head-to-head/extract-UD-IQ3_S.log",
          config="q38-27b-UD-IQ3S", whitener="fc", r=128),
-    dict(path=ROOT_RS / "research/lowrank/experiments/24-yaqa-lite/extract-fc.log",
+    dict(path=EXP / "24-yaqa-lite/extract-fc.log",
          config="q35-08b-Q2K-rrinput", whitener="fc", r=128),
     # E34 (coordinator note 2026-09-11): fresh 0.8B fc r128 points, gram08b
     dict(path=EXP / "34-e16-nvfp4-08b/extract-nvfp4all.log",
@@ -294,8 +300,8 @@ _G = {}
 
 
 def _init(cfg_label, threads):
-    sys.path.insert(0, str(ROOT_OB / "llama.cpp/gguf-py"))
-    sys.path.insert(0, str(ROOT_RS / "research/lowrank/experiments/04-served-v0"))
+    sys.path.insert(0, str(LLAMA_CPP / "gguf-py"))
+    sys.path.insert(0, str(EXP / "04-served-v0"))
     from extract_adapter import deq, index_2d, load_imatrix, gram_whitener
     from gguf import GGUFReader
 
@@ -439,7 +445,7 @@ def cmd_assemble(args):
                 arch=cfg["arch"], d_model=cfg["d_model"], base=cfg["base"],
                 tensor=fn.stem, kind=str(z["kind"]), layer=int(z["layer"]),
                 d_in=int(z["n"]), d_out=int(z["m"]), method=str(z["method"]),
-                provenance=str(fn))
+                provenance=_rel(fn))
             for wh in ("none", "diag", "fc"):
                 if f"s2_{wh}" not in z.files:
                     continue
@@ -476,8 +482,8 @@ def cmd_assemble(args):
             for fn in sd.glob("*.npz"):
                 z = np.load(fn); shapes[fn.stem] = (int(z["m"]), int(z["n"]))
         if not shapes:
-            sys.path.insert(0, str(ROOT_OB / "llama.cpp/gguf-py"))
-            sys.path.insert(0, str(ROOT_RS / "research/lowrank/experiments/04-served-v0"))
+            sys.path.insert(0, str(LLAMA_CPP / "gguf-py"))
+            sys.path.insert(0, str(EXP / "04-served-v0"))
             from extract_adapter import index_2d
             q, _ = index_2d(str(cfg["quant"]))
             for n, t in q.items():
@@ -500,7 +506,7 @@ def cmd_assemble(args):
                              whitener=L["whitener"], r=int(m.group(2)),
                              capture=float(m.group(3)),
                              method="extract_adapter.py log (2-dec)",
-                             source="log", provenance=str(L["path"])))
+                             source="log", provenance=_rel(L["path"])))
     with open(HERE / "points_log.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols); w.writeheader()
         for p in lpts:

@@ -2,11 +2,12 @@
 # T1.17 step (d): score one artifact vs the 3.8 BF16 truth logits (40ch).
 # usage: measure38.sh <label> <model.gguf> [--lora adapter.gguf ...]
 set -euo pipefail
-OB=/home/max/Documents/openbeast
+OB=${OPENBEAST_ROOT:-$(cd "$(dirname "$0")/../../../.." && pwd)}
+LLAMA_CPP=${LLAMA_CPP:-$OB/llama.cpp}
 E32=$OB/research/lowrank/experiments/32-t117-gsq-head-to-head
 label="$1"; model="$2"; shift 2
 log="$E32/kld40-$label.log"
-$OB/llama.cpp/build/bin/llama-perplexity \
+$LLAMA_CPP/build/bin/llama-perplexity \
   -m "$model" "$@" \
   -f $OB/research/lowrank/data/wikitext-2-raw/wiki.test.raw \
   --kl-divergence \

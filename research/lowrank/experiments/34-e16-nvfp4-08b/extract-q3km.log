@@ -158,5 +158,5 @@ skip (no imatrix): blk.24.attn_output.weight
 skip (no imatrix): blk.24.attn_q.weight
 skip (no imatrix): blk.24.attn_v.weight
 
-wrote /home/max/Documents/openbeast/research/lowrank/experiments/34-e16-nvfp4-08b/adapter-q3km-fc-r128q8.gguf: 150 corrected tensors, alpha=128.0 (uniform), 86.9 MB (+1.40 bpw over corrected tensors), 139s
+wrote <home>/Documents/openbeast/research/lowrank/experiments/34-e16-nvfp4-08b/adapter-q3km-fc-r128q8.gguf: 150 corrected tensors, alpha=128.0 (uniform), 86.9 MB (+1.40 bpw over corrected tensors), 139s
 mean whitened-energy captured: 0.72

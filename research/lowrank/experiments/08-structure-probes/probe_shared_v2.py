@@ -8,6 +8,7 @@ layers and per-layer bytes shrink to A-only → the ~12× amplification
 lane at 27B is open. (v1 used exact SVD on the concat and ate the CPU —
 killed; this is the honorable replacement.)
 """
+import os
 import sys
 from pathlib import Path
 
@@ -17,8 +18,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 from extract_adapter import deq, index_2d, load_imatrix  # noqa: E402
 
-D = Path("/home/max/Documents/openbeast")
-ref, _ = index_2d(str(D / "weights/Qwen3-0.6B-Q8_0.gguf"))
+D = Path(os.environ.get("OPENBEAST_ROOT") or HERE.parents[3])  # repo root
+WEIGHTS = Path(os.environ.get("WEIGHTS") or D / "weights")
+ref, _ = index_2d(str(WEIGHTS / "Qwen3-0.6B-Q8_0.gguf"))
 qnt, _ = index_2d(str(D / "research/lowrank/experiments/04-served-v0/"
                        "qwen3-0.6b-Q2_K-imat.gguf"))
 imat = load_imatrix(str(D / "research/lowrank/data/"

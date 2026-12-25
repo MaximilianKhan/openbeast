@@ -217,6 +217,6 @@ falsifier also triggered: neither variant beats the same-size rival.
 - logs: `quantize-*.log`, `ppl-{ref-q4km,base,q3ks,ctrl,pe,sh}.log`,
   `extract.log`
 - reference logits: `../../data/q4ref35b-20.logits` (2.03 GB)
-- patched serve build: `/home/max/Documents/openbeast/.wt-e23`
+- patched serve build: `<home>/Documents/openbeast/.wt-e23`
   (HEAD 0ef6e55ed + one-branch `build_lora_mm_id` extension;
   `build/bin/llama-perplexity-{stock,sharedb}`)
