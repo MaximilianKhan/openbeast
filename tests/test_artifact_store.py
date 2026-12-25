@@ -351,8 +351,11 @@ def test_corrupt_record_does_not_poison_the_listing(store):
     assert rows["corrupt3"]["visibility"] == "private"
     assert [r["id"] for r in
             store.list_artifacts(owner="local")] == [good["id"]]
+    # corrupt3 has no owner, so it is the rig's (U078-2): not a listed
+    # stranger's to see, but the rig's own listing still carries it
     assert [r["id"] for r in
-            store.list_artifacts(viewer="max@example.com")] == ["corrupt3"]
+            store.list_artifacts(viewer="max@example.com")] == []
+    assert "corrupt3" in [r["id"] for r in store.list_artifacts(viewer="rig")]
     # ...and the store's read paths degrade the same way rather than blowing
     # up: an unparseable record is an ArtifactError (the server turns it into
     # a 404/500 of its choosing), never a raw ValueError out of json.

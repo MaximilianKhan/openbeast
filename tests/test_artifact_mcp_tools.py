@@ -939,7 +939,9 @@ def test_a_second_webui_user_cannot_list_or_republish_an_ownerless_page(
     r = tools.post("/publish_artifact",
                    json={"path": "deface.html", "artifact_id": mine},
                    headers=other)
-    assert r.status_code == 400, r.text
+    # the tool answers a store refusal as its own error string
+    out = r.json() if r.status_code == 200 else r.text
+    assert "not your artifact" in str(out) and "Published" not in str(out), out
     assert len(artifact.get_meta(mine)["versions"]) == 1
     # control: kid still publishes a page of kid's own
     _publish_through_the_tool_server(tools, other, title="Kid's own")
