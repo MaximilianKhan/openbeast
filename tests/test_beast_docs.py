@@ -1141,6 +1141,24 @@ def test_status_flags_stale_mirrors(env):
     assert "STALE" in api.search_text("NavigationStack")
 
 
+def test_doctor_rows_warn_on_a_stale_mirror_only(env):
+    # scripts/doctor.sh reads `docs.sh status --doctor`: kind|message|fix.
+    assert api.doctor_rows() == []                 # nothing mirrored: no line at all
+    _sync("swiftui")
+    rows = api.doctor_rows()
+    assert len(rows) == 1 and rows[0].startswith("pass|beast-docs: swiftui 5 pages"), rows
+    s = ST.Store()
+    m = s.load("swiftui")
+    for rec in m["pages"].values():
+        rec["checked_at"] = "2026-01-01T00:00:00Z"
+    s.save("swiftui", m)
+    kind, msg, fix = api.doctor_rows()[0].split("|")
+    assert kind == "warn" and "swiftui is STALE" in msg, msg
+    assert fix.startswith("./scripts/docs.sh sync swiftui"), fix
+    # never-mirrored sources stay silent, so the rows are only the mirrored one
+    assert len(api.doctor_rows()) == 1
+
+
 # ── live / offline / island ──────────────────────────────────────────────
 
 def test_live_fetches_through_the_adapter(env):
