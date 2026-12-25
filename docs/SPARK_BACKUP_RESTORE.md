@@ -83,9 +83,15 @@ have run only as `inventory` and as a dry run. The first real runs are
      firmware, or for a replacement unit. It can be made offline from the
      `tar.gz` on the SSD.
 6. **Recovery time for the pair (estimate, SSD):** about **2 to 2.5 hours**
-   from bare metal to GLM (the staged alternative) serving. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the
-   pair's default since 2026-11-18, is ready about 35 minutes later, once its
-   rank files are rebuilt ([§5.2](#52-recovery-time)).
+   from bare metal to GLM (the staged alternative) serving. The pair's
+   default since 2026-12-20, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+   2.9 bpw) on Mia's 1214 recipe v1.6.1 (unit `beast-recipe-dsv41-1214d`,
+   `beast-spark dsd`), is ready about 1 hour later, once its recipe's own
+   offline prepare has rewritten its prepared folders. The restore re-creates
+   its boot selection (the `default.target.wants` link `beast-spark dsd`
+   makes). The rollback, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+   2.9 bpw, `beast-spark ds`), needs its rank files rebuilt, about 35 minutes
+   ([§5.2](#52-recovery-time)).
 
 ---
 
@@ -98,12 +104,19 @@ spark-1 (`spark-aaaa`), 2026-11-18, every top-level entry was claimed
 (MEASURED). The classes changed on 2026-11-18, per Max's decision 4: model
 checkpoints are kept, and anything that rebuilds offline is not.
 
+The sizes, OS and driver versions and image tags below were **last measured
+on 2026-11-18**, before the 1214 recipes came to spark-1 (2026-12-14 on). A
+new `inventory` on spark-1 (read-only) refreshes them; it also lists whatever
+the 1214 deployment added that no items line claims yet.
+
 | Category | Size (unique) | Decision | Why |
 |---|---|---|---|
 | Weights: `Documents/` pack folders, `openbeast-models/deepseek-hf/hub` (DeepSeek base with the Engram shards, EAQ v1 and v1.1-v2 packs), `openbeast-models/glm53-flash-ablit-exl3`, `.cache/huggingface` (GLM layout plus the DFlash2 drafter blobs) | **722.6 GB** | **back up** | Days to re-download, and impossible offline. Hard-linked across the three trees: one rsync `-H` pass |
 | The DeepSeek kernel kit `tensorfold-dsv41/kit-abe07c7d/`, **with its `.git`** | 0.66 GB | **back up** | The offline rebuild refuses a kit without `.git`, because the recipe's `prepare.sh` would `git fetch` it (MEASURED, [§3.5](#35-the-offline-rebuild)) |
 | **Rank files of every pack**: rank 0 in `tensorfold-dsv41/<REV8>/rank-cache/` and rank 1 in `worker-rank-cache*/`. **Token maps** (`dsv41_token_map.json`) and **served folders** (`<REV8>/model/`: links into the snapshot, plus the recipe's chat template) | 424 GB (MEASURED: 99 GiB per rank file, four of them) | **rebuild** | Recomputed offline from the checkpoint by `spark-restore.sh rebuild`, which runs `spark-deepseek-prepare-local.sh`: about 15 min per rank file ([§3.5](#35-the-offline-rebuild)) |
 | GLM's compiled CUDA kernels `.cache/tensorfold-glm53/<image hash>/` | 0.17 GB | **rebuild** | Recompiled offline on GLM's first start, in a few minutes. Its `logs/` are kept |
+| The default's recipe: Mia's 1214 clone `~/openbeast-recipes/dsv41-1214d-mia` (its untracked `scripts/local.sh` included), its unit `beast-recipe-dsv41-1214d.service`, beast-spark's registry entry `~/.config/openbeast/recipes.d/dsv41-1214d.env`, the hf venv `~/.local/share/ds1214-hf-venv` its `prepare.sh` runs with, and the window scripts in `~/openbeast-runs` (not their logs or `backups/`) | small (not measured yet) | **back up** | The clone, its overrides and the registry are what `beast-spark dsd` selects; the venv and the windows are the documented recipe rollback ([SPARK_HYDRA.md](SPARK_HYDRA.md#recipe-rollback-v161-to-v152)) |
+| The 1214 recipes' prepared folders (the converted weights, about 100 GiB a rank) and NVMe session store: the head's `CACHE_ROOT` (`~/.cache/dsv41-1214*/`), the worker's `~/.cache/dsv41-tensorfold/{prepared,sessions}-*/` | about 300 GB a Spark (not measured for this layout) | **rebuild** | Written again offline by the recipe's own `prepare.sh` (about 1 h), [§3.5](#35-the-offline-rebuild); the session store refills as requests arrive |
 | Tools and config: `~/openbeast` (with `.git` and the **uncommitted** changes), `~/.local/{bin,opt,lib}` (native TensorFold 1.2.10, `beast-spark`, hf), `~/.opencode` (opencode v2.3.2), `~/.venvs/spark-tools`, `~/openbeast-recipes` (deepseek-prep runtime with `.git`, rollback, conformance records; glm53), units in `~/.config/systemd/user`, `.openbeast` (docs mirror), `backups/`, `Downloads/`; since #229 (2026-11-18, after this inventory) also the offline git hub `~/git` (head) and `~/live-aside` | 7.7 GB | **back up** | Small, and what makes the node "ours". `.venvs` would rebuild only with pip online, so it is kept |
 | Secrets: `openbeast.conf` (+ `.bak-*`), `~/.config/openbeast/{gate-keys/,tensorfold-api-key,hf-token,webui-max-password}`, `~/.ssh/{authorized_keys,id_ed25519_nvsync_cluster_assistant}`, `~/.gnupg` | 118 KB | **back up, encrypted drive** | Listed by path, never printed. `inventory` flags a secret readable by group or other |
 | Per-node files: `spark.env`, `cluster.env`, `~/.ssh/config`, `~/.ssh/known_hosts`, `default.target.wants/` links | 10 KB | **back up for the record, regenerate per node** | see [§3.3](#33-what-is-unique-per-node) |
@@ -666,7 +679,7 @@ details above. After an OTA on one node only, take a new image from that node.
 | Serial | `/etc/dgx-release` `DGX_SERIAL_NUMBER` | from the bundle, or `--serial` | recorded only |
 | Docker engine ID, image store | `/var/lib/docker` | not in the image; Docker makes a new one | images re-loaded, compose pins rewritten to the loaded IDs |
 | Rank and role | `spark.env`, `cluster.env`, the DeepSeek recipe's `WORKER` / `FABRIC_PEER`, GLM's `WORKER=<user>@10.100.216.2` | n/a | **written by the restore** from the fleet file |
-| Boot units | `default.target.wants/` links | n/a | the role's units enabled, and the inference unit the backup had enabled (DeepSeek's `deepseek-v41-inference`, the default since 2026-11-18, when the backup records neither or both) |
+| Boot units | `default.target.wants/` links | n/a | the role's units enabled, and **exactly one** inference unit: the one the backup had selected for boot. An adopted recipe's unit (`beast-recipe-dsv41-1214d`, the default) has no `[Install]`: the restore links it into `default.target.wants` as `beast-spark dsd` does and leaves DeepSeek's and GLM's units disabled; DeepSeek's `deepseek-v41-inference` (the rollback) or GLM's `spark-hydra-inference` are enabled. The backup records nothing: beast-spark's own default, the recipe `dsd` selects when the backup adopts it, else the rollback. It records several: beast-spark's order (a recipe, then DeepSeek's, then GLM's). `--inference-unit` overrides. A recipe selection whose clone, unit file or registry entry is not in the backup is refused before anything is written |
 | Shared on purpose | `tensorfold-api-key`, the cluster ssh key `id_ed25519_nvsync_cluster_assistant` (the same on both Sparks, MEASURED) | n/a | restored on both |
 
 ### 3.4 Bare metal to serving: the order
@@ -682,8 +695,8 @@ For the pair, with the SSD, stick 1, and the passphrase. Times are estimates;
 | 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
 | 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* 10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ 10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from 10.100.216.1:/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
 | 6 | Checks only (the golden image already holds the root setup; idempotent): `sudo scripts/backends/spark-root-setup.sh spark-N --guard --debs ~/offline-stage/debs --no-tailscale`, `sudo scripts/backends/spark-fabric-mtu.sh`; reboot both if either changed anything | both | none |
-| 7 | Head: `scripts/backends/spark-restore.sh rebuild --apply`: DeepSeek's rank files, offline, about 35 min, with no model running ([§3.5](#35-the-offline-rebuild)). DeepSeek, the default, needs it before it starts; skip it only to serve GLM (the alternative) sooner, and then run it before the first `beastds` | spark-1 | fabric only |
-| 8 | Head: `systemctl --user start deepseek-v41-inference openbeast` (DeepSeek, the default, once step 7 is done), or `beastup`. To serve GLM, the alternative, before the rebuild: `beastglm` (its kernels compile on this first start) | spark-1 | none |
+| 7 | Head, with no model running ([§3.5](#35-the-offline-rebuild)): the default's prepare, offline, about 1 h: `cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1 PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh` (the restore and `rebuild` print it). Then, for the rollback, `scripts/backends/spark-restore.sh rebuild --apply`: DeepSeek-V4.1-Flash-1017's rank files, offline, about 35 min; `beastds` needs it, the default does not. To serve GLM (the alternative) sooner, skip both and run them later with GLM stopped | spark-1 | fabric only |
+| 8 | Head: `beastdsd` (`beast-spark dsd`: DeepSeek-V4.1-Flash-1214-DERISKED, the default, served and its boot selection kept; `beast-spark up` is the same once the restore linked it), then `beaststatus`, which must read `selected: dsv41-1214d (recipe: DeepSeek-V4.1-Flash-1214-DERISKED, started at boot)`. The rollback is `beastds`; GLM, the alternative, `beastglm` (its kernels compile on this first start) | spark-1 | none |
 | 9 | Checks: `scripts/backends/spark-cluster.sh check`, `scripts/doctor.sh`, `scripts/backends/conformance.sh`, a chat from the Mac over the LAN | spark-1 | none |
 | 10 | When the internet is back, optionally: `scripts/setup-tailscale.sh` (serve config), Tailscale re-auth only for a fresh identity | spark-1 | online |
 
@@ -694,7 +707,8 @@ A **replacement unit** adds two steps:
   NVIDIA Sync pairing for its fabric addresses.
 
 A **lost SSD in one Spark** (the other fine) is steps 1, 3, 4 or 5, 6 and 8
-for that node alone.
+for that node alone (step 7's prepare too: the prepared folders are on both
+Sparks, and the recipe's prepare writes both).
 
 Steps 4 and 5 are idempotent on an already-restored node: present images are
 skipped, rsync copies only differences, and a non-empty WebUI volume is never
@@ -739,6 +753,38 @@ runs `scripts/backends/spark-deepseek-prepare-local.sh` for the pack
   <pack>` rebuilds their rank files when one is selected, from the same kept
   checkpoints.
 
+**The default, DeepSeek-V4.1-Flash-1214-DERISKED (the recipe dsv41-1214d).**
+The section above is the rollback's (DeepSeek-V4.1-Flash-1017). The
+default's per-rank inputs are not rank files: Mia's 1214 recipe writes its
+own prepared folders (the weights converted per rank, about 100 GiB each, the
+Engram per-rank packs, sm_121 Triton AOT assets) and copies the worker's
+share. Its unit starts with `PREPARE=0`, so the prepare must run before the
+first start. `rebuild` does **not** run it; it prints it, for every recipe
+the restored `recipes.d` adopts:
+
+```bash
+beast-spark down                                  # nothing may serve: the prepare needs the memory
+cd ~/openbeast-recipes/dsv41-1214d-mia
+HF_HUB_OFFLINE=1 PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh   # about 1 h, offline
+beastdsd && beaststatus                           # selected: dsv41-1214d (recipe: DeepSeek-V4.1-Flash-1214-DERISKED, ...)
+```
+
+What the backup must hold for this: the clone with its `local.sh` (under
+`openbeast-recipes/`), the image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`
+(the `tensorfold-dsv41:*` image line; the prepare finds it and builds
+nothing), the DERISKED pack and the Engram base shards (weights), and the
+venv. **Not verified yet (a device check):** that this `prepare.sh` makes no
+`git fetch` or download with the image present (the 1017 kit needed its
+`.git` for that reason), and which of the clone's `local.sh` keys, if any,
+name rank 1's host. The restore rewrites `WORKER` / `FABRIC_PEER` in the
+clone's `local.sh` when it sets them; when it sets neither (the override
+table in SPARK_HYDRA.md lists neither), the peer comes from Mia's
+`config.sh`, and the restore says so.
+
+`rebuild` refuses while **any** inference unit is active: DeepSeek's, GLM's,
+Hy4's, every adopted recipe's and any `beast-recipe-*.service` systemd
+lists.
+
 ---
 
 ## 4. The pair
@@ -761,8 +807,12 @@ For node N, the restore writes:
   `SPARK_IB_HCA` from the ports Up on that node) and a managed ssh block for
   the peer. NVIDIA Sync's own `Host` entries win.
 - **head**: `cluster.env`, the DeepSeek recipe's `WORKER` / `FABRIC_PEER`,
-  GLM's `WORKER=<user>@10.100.216.2` in `glm53/scripts/local.sh`, and
-  `TS_HOSTNAME`.
+  GLM's `WORKER=<user>@10.100.216.2` in `glm53/scripts/local.sh`, the same
+  keys in every adopted recipe clone's `scripts/local.sh` that sets them (the
+  clone is its unit's `WorkingDirectory`), and `TS_HOSTNAME`. A recipe's
+  peer is rewritten only when the fleet has as many nodes as the recipe's
+  `SPARKS` (`recipes/*/recipe.env`; 2 for every DeepSeek and GLM recipe);
+  otherwise its `local.sh` is restored as is, with a warning.
 - **worker**: the `opencode-model-link` unit, pointed at the head.
 
 | | head (spark-1) | worker (spark-2) |
@@ -796,6 +846,7 @@ For node N, the restore writes:
 | **0. First real backup** (not done yet) | the drive and key-stick prep in [§2.5](#25-secrets-luks2-and-where-the-passphrase-and-header-live), `run` (dry), `run --apply`, then `verify --deep`. Check `system/` and `docker/images.json` | once, at a quiet moment |
 | **G. Golden image round trip** (not done yet) | identity bundles (A) and the capture on spark-2 (B): no change to spark-2. The restore half (C) **erases spark-2's disk**, so it runs as the first part of drill 5 | the capture after each OTA; the restore with drill 5 |
 | **R. Offline rebuild** | on the head with DeepSeek stopped: move the serving pack's rank files aside (`mv` within the disk, seconds), `spark-restore.sh rebuild --apply` **with the Spark's internet unplugged**, time it, `beastds`, conformance, then delete the moved copies | once |
+| **R2. The default's offline prepare** (not done yet) | the same for the recipe dsv41-1214d: `beast-spark down`, the prepared folders moved aside on both Sparks, the [§3.5](#35-the-offline-rebuild) prepare **with the internet unplugged**, time it, `beastdsd`, `beaststatus`, conformance, then delete the moved copies. It settles whether that prepare is offline and how long it takes | once |
 | **1. Manifest check** | `verify GEN --deep`, and `sha256sum -c` in the golden image | monthly |
 | **2. Drift check** | `verify GEN --against-live` (read-only) | before relying on an old generation |
 | **3. Scratch restore** | into a scratch home on the head, with `--skip-images --no-units` (and `--skip-weights` to drill the config path alone); `diff -r` against the live trees | quarterly |
@@ -816,7 +867,8 @@ in drill 0). The fabric rate is MEASURED.
 | Root-setup checks, MTU check, reboot both | 10 min |
 | GLM's first start (kernel compile plus load), conformance | 15 to 20 min |
 | **The pair, bare metal to GLM serving** | **about 2 to 2.5 h** |
-| DeepSeek's rank files, rebuilt offline (before GLM starts, or later with GLM stopped); needed before DeepSeek, the default since 2026-11-18, serves | add about 35 min |
+| The default's prepare (DeepSeek-V4.1-Flash-1214-DERISKED, the recipe dsv41-1214d), offline, before it first serves (an estimate: the re-prepare SPARK_HYDRA.md gives; drill R2 will settle it) | add about 1 h |
+| The rollback's rank files (DeepSeek-V4.1-Flash-1017), rebuilt offline; needed only before `beastds` | add about 35 min |
 | A replacement unit's firmware via NVIDIA's recovery stick | add 20 to 40 min |
 
 Before Max's decisions, the estimate was 2.5 to 3.5 h, with an online first
@@ -842,7 +894,7 @@ ahead.
 | File | What |
 |---|---|
 | `scripts/backends/spark-backup.sh` | `inventory` (read-only), `run --to DIR [--apply]`, `verify GEN [--deep] [--against-live]`, `list DIR`, **`golden-image --plan [--to DRIVE]`** (read-only: prints the image procedure with this node's disk, UUIDs, DGX OS version and Secure Boot state; there is no apply). Never root, never writes outside `--to`, refuses non-POSIX filesystems and non-LUKS drives |
-| `scripts/backends/spark-restore.sh` | `--from GEN --index N [--fleet FILE] [--apply]` (the fleet defaults to the pair). **`rebuild [--apply]`** (head: the offline DeepSeek rebuild, with its checks). **`identity --target MNT (--bundle F \| --fresh --hostname H) [--serial S] [--apply]`** (the only root mode: from the live USB, on the mounted restored disk, never on `/`). All dry run by default |
+| `scripts/backends/spark-restore.sh` | `--from GEN --index N [--fleet FILE] [--apply]` (the fleet defaults to the pair). **`--inference-unit U`** (restore another boot selection than the backup's). **`rebuild [--apply]`** (head: the offline rebuild of DeepSeek-V4.1-Flash-1017's rank files, with its checks; it prints each adopted recipe's own offline prepare). **`identity --target MNT (--bundle F \| --fresh --hostname H) [--serial S] [--apply]`** (the only root mode: from the live USB, on the mounted restored disk, never on `/`). All dry run by default |
 | `scripts/backends/pylib/spark_backup.py` | the engine (stdlib, python >= 3.9) |
 | `scripts/backends/data/spark-backup.items` | **what a backup is**: `keep`, `secret`, `weights`, `node`, `rebuild`, `skip`, `image`, `volume` (`rankcache` unused) |
 | `scripts/backends/data/spark-golden.exclude` | what the golden image leaves out (GNU tar `--anchored --exclude-from`; one pattern per line, no comments) |
@@ -909,7 +961,7 @@ and the commands `DOCKER`, `RSYNC`, `ZSTD`, `FINDMNT`, `LSBLK`, `NVIDIA_SMI`,
 
 1. **When is the capture outage (drill G with drill 5)?** About 20 min for
    the capture, and about 2 h for the full drill on spark-2. The served model
-   (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default) is down for both.
+   (DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), the default) is down for both.
 2. **A second SSD** for an independent copy, kept elsewhere? One drive is one
    copy ([§2.8](#28-schedule-and-retention)).
 3. **NVIDIA's latest recovery image** (October 2026 or later): download it

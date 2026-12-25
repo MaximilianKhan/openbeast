@@ -53,8 +53,8 @@ keep      head    backups/                            # earlier Open WebUI volum
 secret    head    .config/openbeast/gate-keys/        # beast-gate device keys: the head serves the gate
 secret    head    .config/openbeast/webui-*           # Open WebUI admin password
 secret    all     .config/openbeast/                  # tensorfold-api-key, hf-token (both roles)
-node      all     .config/systemd/user/*.wants/       # which units start at boot: the restore enables per ROLE instead
-keep      all     .config/systemd/user/               # unit files: openbeast, deepseek-v41-inference, spark-hydra-inference, timers
+node      all     .config/systemd/user/*.wants/       # which units start at boot: the restore re-selects per ROLE instead (the head: the backup's selection, a recipe's link as beast-spark dsd makes it)
+keep      all     .config/systemd/user/               # unit files: openbeast, beast-recipe-* (dsv41-1214d: the default), deepseek-v41-inference (the rollback), spark-hydra-inference, hy4-vllm-inference, timers
 keep      all     .config/opencode/                   # opencode settings
 keep      all     .config/NVIDIA/                     # NVIDIA Sync's per-account state
 secret    all     .ssh/authorized_keys                # the Mac's key and the cluster key
@@ -71,9 +71,10 @@ skip      all     .sudo_as_admin_successful
 
 # ── Installed tools (all user-level, no root) ────────────────────────────────
 keep      all     .local/bin/                         # tensorfold link, beast-spark, hf, opencode link
-keep      all     .local/opt/                         # native TensorFold 1.2.7 (signed release) and its sha256
+keep      all     .local/opt/                         # native TensorFold 1.2.10 (signed release) and its sha256
 keep      all     .local/lib/                         # pip --user packages (hf CLI)
 keep      all     .local/share/opencode/              # opencode sessions and auth
+keep      head    .local/share/ds1214-hf-venv/        # the hf CLI the 1214 recipes' prepare.sh runs with (docs/SPARK_HYDRA.md recipe rollback); a venv holds absolute paths: the restore needs the same home
 skip      all     .local/share/                       # desktop state (keyrings, trash, gnome)
 skip      all     .local/state/
 keep      all     .opencode/                          # opencode v2.3.2 binary
@@ -92,7 +93,11 @@ skip      all     obtest-*                            # test clones (spark-2)
 skip      all     obengine-scratch-*                  # engine scratch trees (spark-2)
 
 # ── Recipes (head only: start.sh starts rank 1 over ssh) ─────────────────────
-keep      head    openbeast-recipes/                  # deepseek-prep (runtime, rollback, conformance records), glm53
+keep      head    openbeast-recipes/                  # every clone, its untracked scripts/local.sh included: dsv41-1214d-mia (Mia's 1214 recipe: the default, DeepSeek-V4.1-Flash-1214-DERISKED), dsv41-1214-mia, deepseek-prep (1017, the rollback: runtime, conformance records), glm53, hy4-vllm
+skip      head    openbeast-runs/backups/             # pre-upgrade copies the windows made (they can be large); the clones' current local.sh is kept above
+skip      head    openbeast-runs/*.log                # window logs: big, and the reports in docs/reports keep what they found
+skip      head    openbeast-runs/*.out
+keep      head    openbeast-runs/                     # the window and queue scripts (MODE=rollback ~/openbeast-runs/ds1214d-v161-window.sh: the recipe rollback)
 
 # ── Weights: one rsync -H pass, so Documents/, the HF caches and
 #    openbeast-models/ stay hard links of each other ──────────────────────────
@@ -106,6 +111,9 @@ keep      all     openbeast-models/*.lock             # model-fetch locks, when 
 weights   all     .cache/huggingface/                 # GLM HF-cache layout (hard links) and the DFlash2 drafter blobs
 keep      all     .cache/tensorfold-glm53/logs/       # GLM start logs
 rebuild   all     .cache/tensorfold-glm53/            # GLM's compiled CUDA kernels (~170 MB per image): recompiled offline on the first start, a few minutes
+rebuild   head    .cache/dsv41-1214*/                 # Mia's 1214 recipes' CACHE_ROOT on the head (prepared folders ~100 GiB a rank, the NVMe session store): the recipe's prepare.sh, offline (about 1 h), then its first start
+rebuild   all     .cache/dsv41-tensorfold/prepared-*/  # the 1214 recipes' prepared folders on the worker (~100 GiB a rank): written by the same prepare
+rebuild   all     .cache/dsv41-tensorfold/sessions-*/  # the 1214 recipes' NVMe session (prefix) store: refills as requests arrive
 keep      all     .cache/dsv41-tensorfold/            # DeepSeek logs
 skip      all     .cache/                             # pip, browser, mesa, thumbnails: rebuildable
 

@@ -18,8 +18,9 @@ copied from the node the backup came from.
     spark_backup.py verify GEN [--deep] [--against-live]
     spark_backup.py list DIR
     spark_backup.py restore --from GEN [--fleet FILE] --index N [--apply] [--yes]
-                        [--skip-weights] [--skip-images] [--force-volumes] [--no-units]
-    spark_backup.py rebuild [--apply]                        # head: DeepSeek's rank files, offline
+                        [--skip-weights] [--skip-images] [--force-volumes] [--no-units] [--inference-unit U]
+    spark_backup.py rebuild [--apply]                        # head: DeepSeek-V4.1-Flash-1017's rank files, offline;
+                                                             # prints each adopted recipe's own offline prepare
     spark_backup.py golden-image --plan [--to DRIVE]         # read-only: the DGX OS base-image procedure
     spark_backup.py identity --target MNT (--bundle F | --fresh --hostname H) [--serial S] [--apply]
                                                              # live USB, root: one node's identity into a restored image
@@ -62,11 +63,24 @@ ALL_CLASSES = FILE_CLASSES + ("image", "volume")
 ROLES = ("head", "worker", "all", "opt")
 LOCAL_SH = "openbeast-recipes/deepseek-prep/runtime/scripts/local.sh"
 GLM_LOCAL_SH = "openbeast-recipes/glm53/scripts/local.sh"
-# The pair's two inference units; exactly one is enabled (DeepSeek's is the default since 2026-11-18;
-# GLM's is the staged alternative).
+# The pair's boot selection, as beast-spark keeps it (scripts/backends/spark-beast.sh): exactly ONE inference
+# unit starts at boot. The default since 2026-12-20 is an adopted recipe, dsv41-1214d (unit
+# beast-recipe-dsv41-1214d: DeepSeek-V4.1-Flash-1214-DERISKED, Mia EXL3 v3, 2.9 bpw, `beast-spark dsd`). A recipe
+# unit has no [Install]: it is selected by a link in ~/.config/systemd/user/default.target.wants, with DeepSeek's
+# and GLM's units disabled. DeepSeek's unit (DeepSeek-V4.1-Flash-1017, Mia EXL3 EAQ v1.1-v2, 2.9 bpw,
+# `beast-spark ds`) is the rollback, enabled; GLM's (`beast-spark glm`) the staged alternative, enabled.
 GLM_UNIT = "spark-hydra-inference.service"
 DS_UNIT = "deepseek-v41-inference.service"
+HY4_UNIT = "hy4-vllm-inference.service"
 INFERENCE_UNITS = (GLM_UNIT, DS_UNIT)
+RECIPE_UNIT_RX = r"beast-recipe-[A-Za-z0-9._-]+\.service"
+RECIPE_NAME_RX = r"[a-z0-9][a-z0-9._-]*"
+RECIPES_D = ".config/openbeast/recipes.d"        # beast-spark's registry of adopted recipes: NAME.env, UNIT=...
+BEAST_SPARK_ENV = ".config/openbeast/beast-spark.env"
+DSD_RECIPE = "dsv41-1214d"                        # what `beast-spark dsd` selects unless beast-spark.env names another
+USER_UNITS = ".config/systemd/user"
+WANTS = USER_UNITS + "/default.target.wants"
+DS1214_VENV = ".local/share/ds1214-hf-venv"       # the hf CLI the 1214 recipes' prepare.sh runs with (docs/SPARK_HYDRA.md)
 DEFAULT_HEAD_UNITS = f"openbeast.service {DS_UNIT} openbeast-logrotate.timer openbeast-watchdog.timer"
 # Filesystems that keep what the backup depends on: owners and modes, hard
 # links (Documents/ and the HF caches are links of each other: without them
@@ -1214,31 +1228,187 @@ WantedBy=default.target
 """
 
 
-def backup_inference_unit(src: Source, meta: dict) -> tuple:
-    """(unit, how): the inference unit the backed-up head had enabled for boot, from the generation's own record:
-    BACKUP.json's enabled_user_units, else the *.wants links kept in home/ (class node), else the system record's
-    `systemctl --user list-unit-files`. DeepSeek's unit, the pair's default (since 2026-11-18), when none of them says."""
+def is_recipe_unit(u: str) -> bool:
+    return bool(re.fullmatch(RECIPE_UNIT_RX, u or ""))
+
+
+def recipe_registry(read, listdir) -> dict:
+    """{name: unit} of the adopted recipes in a home's recipes.d (beast-spark's own rule: a valid NAME and a
+    beast-recipe-*.service UNIT, else the entry is not a recipe). `read`/`listdir` take paths relative to the home."""
+    out = {}
+    for f in sorted(listdir(RECIPES_D) or []):
+        if not f.endswith(".env") or not re.fullmatch(RECIPE_NAME_RX, f[:-4]):
+            continue
+        u = env_value((read(f"{RECIPES_D}/{f}") or b"").decode(errors="replace"), "UNIT") or ""
+        if is_recipe_unit(u):
+            out[f[:-4]] = u
+    return out
+
+
+def dsd_recipe(read) -> str:
+    """The recipe `beast-spark dsd` selects: DSD_RECIPE in beast-spark.env, else dsv41-1214d."""
+    v = env_value((read(BEAST_SPARK_ENV) or b"").decode(errors="replace"), "DSD_RECIPE") or ""
+    return v if re.fullmatch(RECIPE_NAME_RX, v) else DSD_RECIPE
+
+
+def src_home(src: Source) -> tuple:
+    """(read, listdir) of the generation's home/, relative to it."""
+    return (lambda rel: src.read("home/" + rel)), (lambda rel: src.listdir("home/" + rel))
+
+
+def local_home(home: str) -> tuple:
+    """(read, listdir) of a home on this machine, relative to it."""
+    def read(rel):
+        try:
+            with open(os.path.join(home, rel), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def listdir(rel):
+        try:
+            return os.listdir(os.path.join(home, rel))
+        except OSError:
+            return None
+    return read, listdir
+
+
+def unit_workdir(unit_text: str, home: str) -> str:
+    """A unit's WorkingDirectory as a path relative to `home` ('' when it is not under it)."""
+    wd = env_value(unit_text, "WorkingDirectory") or ""
+    wd = wd.lstrip("-")
+    for pre in ("%h/", "~/", "$HOME/"):
+        if wd.startswith(pre):
+            return wd[len(pre):].rstrip("/")
+    if home and wd.startswith(home.rstrip("/") + "/"):
+        return wd[len(home.rstrip("/")) + 1:].rstrip("/")
+    return ""
+
+
+def recipe_clones(read, listdir, home: str) -> list:
+    """[(name, unit, clone)] for every adopted recipe: clone is its unit's WorkingDirectory relative to the home
+    ('' when the unit file or its WorkingDirectory is missing)."""
+    out = []
+    for name, unit in recipe_registry(read, listdir).items():
+        text = (read(f"{USER_UNITS}/{unit}") or b"").decode(errors="replace")
+        out.append((name, unit, unit_workdir(text, home) if text else ""))
+    return out
+
+
+def recipe_tp(unit: str, default: int = 2) -> int:
+    """How many Sparks the recipe that serves `unit` spans: SPARKS in the checkout's recipes/*/recipe.env whose
+    LAUNCHER names that unit (mia-unit:<unit>, or a d2 launcher's beast-recipe-<dir>), else `default`."""
+    rdir = os.path.join(os.path.dirname(os.path.dirname(BACKENDS)), "recipes")
+    try:
+        names = sorted(os.listdir(rdir))
+    except OSError:
+        return default
+    for d in names:
+        try:
+            with open(os.path.join(rdir, d, "recipe.env"), encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        la = env_value(text, "LAUNCHER") or ""
+        u = (la.split(":", 1)[1] + ".service") if la.startswith("mia-unit:") else \
+            (f"beast-recipe-{d}.service" if la.startswith("d2-") else "")
+        sp = env_value(text, "SPARKS") or ""
+        if u == unit and sp.isdigit():
+            return int(sp)
+    return default
+
+
+def unit_label(unit: str, name: str = "", dsd: str = DSD_RECIPE) -> str:
+    if unit == DS_UNIT:
+        return "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback (beast-spark ds)"
+    if unit == GLM_UNIT:
+        return "GLM-5.3-Flash, the staged alternative (beast-spark glm)"
+    if name and name == dsd:
+        return (f"the recipe {name}: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), the default "
+                "(beast-spark dsd)" if name == DSD_RECIPE else f"the recipe {name}, beast-spark dsd's (DSD_RECIPE)")
+    return f"the recipe {name or unit}"
+
+
+def backup_inference_unit(src: Source, meta: dict, override: str = "") -> tuple:
+    """(unit, how, recipe name or ''): the inference unit the backed-up head had selected for boot, from the
+    generation's own record: BACKUP.json's enabled_user_units, else the *.wants links kept in home/ (class node),
+    else the system record's `systemctl --user list-unit-files`. A beast-recipe-*.service counts only when the
+    backup's recipes.d adopts it (beast-spark's rule). Several selected: beast-spark's order (a recipe, then
+    DeepSeek's, then GLM's). None: beast-spark's own default, the recipe `dsd` selects (dsv41-1214d) when the
+    backup adopts it, else DeepSeek's unit, the rollback."""
+    read, listdir = src_home(src)
+    reg = recipe_registry(read, listdir)
+    by_unit = {u: n for n, u in reg.items()}
+    dsd = dsd_recipe(read)
+    if override:
+        u = reg.get(override, override)
+        if u in INFERENCE_UNITS or u in by_unit:
+            return u, "--inference-unit", by_unit.get(u, "")
+        die(f"--inference-unit {override!r}: not {DS_UNIT}, {GLM_UNIT} or a recipe the backup adopts "
+            f"({', '.join(sorted(reg)) or 'none'})")
     rec = meta.get("enabled_user_units")
     how = "BACKUP.json"
     if rec is None:
-        rec = src.listdir("home/.config/systemd/user/default.target.wants")
+        rec = src.listdir("home/" + WANTS)
         how = "the backup's default.target.wants links"
     if rec is None:
         text = (src.read("system/systemd-user-units.txt") or b"").decode()
         rec = [ln.split()[0] for ln in text.splitlines() if len(ln.split()) >= 2 and ln.split()[1] == "enabled"]
         how = "the backup's system record"
-    hits = [u for u in INFERENCE_UNITS if u in rec]
+    recipes = [u for n, u in reg.items() if u in rec]
+    stray = [u for u in rec if is_recipe_unit(u) and u not in by_unit]
+    hits = recipes + [u for u in (DS_UNIT, GLM_UNIT) if u in rec]
+    note = f" (ignored: {', '.join(stray)}, not adopted in the backup's recipes.d)" if stray else ""
     if len(hits) == 1:
-        return hits[0], how
-    return DS_UNIT, "the default (the backup records " + ("both" if hits else "neither") + ")"
+        return hits[0], how + note, by_unit.get(hits[0], "")
+    if hits:
+        return hits[0], f"{how}, which selects {len(hits)}: beast-spark's order, a recipe, then DeepSeek's, then GLM's" \
+            + note, by_unit.get(hits[0], "")
+    if dsd in reg:
+        return reg[dsd], f"the default (the backup records no selection): the recipe {dsd}, as beast-spark up picks" \
+            + note, dsd
+    return DS_UNIT, (f"the rollback (the backup records no selection and adopts no recipe {dsd}: "
+                     "beast-spark's own fallback)") + note, ""
 
 
 def head_units_for(fleet: dict, unit: str) -> list:
-    """The fleet's head units with the inference unit set to `unit` (one model is enabled, never both)."""
-    out = [u for u in fleet["head_units"] if u not in INFERENCE_UNITS]
-    if any(u in INFERENCE_UNITS for u in fleet["head_units"]):
+    """The fleet's head units with the inference unit set to `unit`: every inference unit the fleet file names
+    (GLM's, DeepSeek's, any beast-recipe-*) removed first, so exactly one is selected, never two."""
+    def inf(u):
+        return u in INFERENCE_UNITS or is_recipe_unit(u)
+    out = [u for u in fleet["head_units"] if not inf(u)]
+    if any(inf(u) for u in fleet["head_units"]):
         out.insert(min(1, len(out)), unit)
     return out
+
+
+def recipe_restore_problems(read, listdir, name: str, unit: str, home: str) -> list:
+    """What a recipe selection needs restored before its default.target.wants link is made: the registry entry,
+    the unit file, and the clone its WorkingDirectory names (with its scripts/local.sh)."""
+    probs = []
+    if not read(f"{RECIPES_D}/{name}.env"):
+        probs.append(f"~/{RECIPES_D}/{name}.env (beast-spark's registry entry) is missing")
+    text = (read(f"{USER_UNITS}/{unit}") or b"").decode(errors="replace")
+    if not text:
+        probs.append(f"the unit file ~/{USER_UNITS}/{unit} is missing")
+        return probs
+    clone = unit_workdir(text, home)
+    if not clone:
+        probs.append(f"{unit} has no WorkingDirectory under the home: cannot find the recipe clone")
+    elif listdir(clone) is None:
+        probs.append(f"the recipe clone ~/{clone} ({unit}'s WorkingDirectory) is missing")
+    elif not read(clone + "/scripts/local.sh"):
+        probs.append(f"~/{clone}/scripts/local.sh (our overrides, untracked) is missing")
+    return probs
+
+
+def peer_value(old: str, w: dict, user: str) -> str:
+    """A peer key's new value, in the form the old one had: user@ip, an IPv4 address, or the node name."""
+    if "@" in old:
+        return f"{user}@{w['ips'][0]}"
+    if re.fullmatch(r"[0-9.]+", old):
+        return w["ips"][0]
+    return w["name"]
 
 
 def node_files(src: Source, fleet: dict, me: dict, home: str, ifs: list, hcas: list) -> tuple:
@@ -1271,16 +1441,44 @@ def node_files(src: Source, fleet: dict, me: dict, home: str, ifs: list, hcas: l
         out.append((os.path.join(home, "openbeast/scripts/backends/cluster.env"), c, f"{n} node(s) in rank order"))
         ls = (src.read("home/" + LOCAL_SH) or b"").decode()
         if ls:
-            if n == 2:
+            if n == recipe_tp(DS_UNIT) == 2:
                 w = fleet["nodes"][1]
                 ls2 = set_env_key(set_env_key(ls, "WORKER", w["name"]), "FABRIC_PEER", w["ips"][0])
                 out.append((os.path.join(home, LOCAL_SH), ls2, f"the DeepSeek recipe's peer: {w['name']} at {w['ips'][0]}"))
             else:
                 warns.append(f"the DeepSeek recipe is a TWO-Spark (TP 2) recipe and this fleet has {n} node(s): "
                              "local.sh is restored as is; run it on a pair (docs §4.2)")
+        # every adopted recipe's clone (the default dsv41-1214d's included): its peer keys, when its local.sh sets
+        # them. Mia's 1214 recipes take rank 1's host from their config.sh unless local.sh overrides it.
+        read, listdir = src_home(src)
+        seen = {LOCAL_SH, GLM_LOCAL_SH}
+        for name, unit, clone in recipe_clones(read, listdir, home):
+            rls_path = f"{clone}/scripts/local.sh" if clone else ""
+            if not rls_path or rls_path in seen:
+                continue
+            seen.add(rls_path)
+            rls = (read(rls_path) or b"").decode(errors="replace")
+            keys = [k for k in ("WORKER", "FABRIC_PEER") if env_value(rls, k) is not None]
+            tp = recipe_tp(unit)
+            if not rls:
+                continue
+            if not keys:
+                warns.append(f"the recipe {name}'s local.sh sets no WORKER / FABRIC_PEER: its rank-1 host comes from "
+                             f"the recipe's own config.sh; on new fabric addresses check it before serving (docs §4.2)")
+            elif n == tp == 2:
+                w = fleet["nodes"][1]
+                r2 = rls
+                for k in keys:
+                    r2 = set_env_key(r2, k, peer_value(env_value(rls, k), w, fleet["user"]))
+                if r2 != rls:
+                    out.append((os.path.join(home, rls_path), r2, f"the recipe {name}'s peer ({', '.join(keys)}): "
+                                f"{w['name']} at {w['ips'][0]}"))
+            else:
+                warns.append(f"the recipe {name} spans {tp} Spark(s) and this fleet has {n} node(s): its local.sh is "
+                             "restored as is (docs §4.2)")
         gls = (src.read("home/" + GLM_LOCAL_SH) or b"").decode()
         if gls and env_value(gls, "WORKER") is not None:
-            if n == 2:
+            if n == recipe_tp(GLM_UNIT) == 2:
                 w = fleet["nodes"][1]
                 peer = f"{fleet['user']}@{w['ips'][0]}"
                 if env_value(gls, "WORKER") != peer:
@@ -1424,15 +1622,31 @@ def cmd_restore(args) -> int:
         print(f"   {e['ref']}  {e['id'][:19]}" + ("  (compose pin; rewritten to the loaded ID if the digest does not resolve)" if e.get("compose_ref") else ""))
     for e in ([] if args.skip_images else vols):
         print(f"   volume {e['name']}  (only into an empty or new volume; --force-volumes replaces)")
-    inf_unit, inf_how = backup_inference_unit(src, meta)
+    inf_unit, inf_how, inf_recipe = backup_inference_unit(src, meta, args.inference_unit or "")
+    read, listdir = src_home(src)
+    dsd = dsd_recipe(read)
     units = [] if args.no_units else (head_units_for(fleet, inf_unit) if role == "head" else fleet["worker_units"])
-    print(f"\n-- 4. systemctl --user daemon-reload; enable (NOT start): {' '.join(units) or 'none'}")
+    # a recipe unit has no [Install]: it is selected by a default.target.wants link (beast-spark dsd's way)
+    link = [u for u in units if is_recipe_unit(u)]
+    enable = [u for u in units if not is_recipe_unit(u)]
+    print(f"\n-- 4. systemctl --user daemon-reload; enable (NOT start): {' '.join(enable) or 'none'}")
+    for u in link:
+        print(f"   boot selection: {u} linked into ~/{WANTS} (as beast-spark dsd does; a recipe unit has no "
+              f"[Install]); {DS_UNIT} and {GLM_UNIT} left disabled")
     if role == "head":
-        print(f"   the inference unit is {inf_unit}, from {inf_how}")
+        print(f"   the inference unit is {inf_unit}: {unit_label(inf_unit, inf_recipe, dsd)}; from {inf_how}")
+        if inf_recipe and not args.no_units:
+            for pr in recipe_restore_problems(read, listdir, inf_recipe, inf_unit, home):
+                problems.append(f"the boot selection {inf_unit}: {pr} in the backup — restore it first, or pass "
+                                f"--inference-unit {DS_UNIT} (the rollback)")
+            tp = recipe_tp(inf_unit)
+            if tp != len(fleet["nodes"]):
+                print(f"   !! {inf_unit} serves on {tp} Spark(s); this fleet has {len(fleet['nodes'])}: check "
+                      "the recipe before starting it")
     print("\n-- 5. NOT in the backup: recomputed offline after the restore (docs §3.5)")
     for p, how in rebuild_rows(items, role) or [("nothing", "")]:
         print(f"   {p}" + (f": {how}" if how else ""))
-    print_manual_steps(fleet, me, meta, inf_unit)
+    print_manual_steps(fleet, me, meta, inf_unit, inf_recipe, dsd, src)
 
     if problems:
         print("\nPROBLEMS:")
@@ -1508,17 +1722,59 @@ def cmd_restore(args) -> int:
     sc = cmd("SYSTEMCTL", "systemctl") + ["--user"]
     if units:
         run_out(sc + ["daemon-reload"])
-    for u in units:
-        if os.path.exists(os.path.join(home, ".config/systemd/user", u)):
+    for u in enable:
+        if os.path.exists(os.path.join(home, USER_UNITS, u)):
             rc, _, err = run_out(sc + ["enable", u])
             print(f"   enable {u}: {'ok' if rc == 0 else err.strip()}")
         else:
-            print(f"   {u}: no unit file in ~/.config/systemd/user — skipped")
+            print(f"   {u}: no unit file in ~/{USER_UNITS} — skipped")
+    bad = 0
+    if role == "head" and units:
+        bad = select_boot_unit(home, inf_unit, inf_recipe, sc)
     print("\n== restored. Now the manual steps above (root, Tailscale, fabric), then the checks.")
+    return 1 if bad else 0
+
+
+def select_boot_unit(home: str, unit: str, recipe: str, sc: list) -> int:
+    """Leave exactly one inference unit selected for boot, as beast-spark does: a recipe's default.target.wants
+    link (every other recipe's link removed, DeepSeek's and GLM's units disabled), or DeepSeek's / GLM's unit
+    enabled (above) with every recipe link removed and the other unit disabled. 1 when the recipe could not be
+    linked."""
+    read, listdir = local_home(home)
+    wants = os.path.join(home, WANTS)
+    others = [u for u in INFERENCE_UNITS if u != unit]
+    for n, u in recipe_registry(read, listdir).items():
+        if u != unit and os.path.islink(os.path.join(wants, u)):
+            os.unlink(os.path.join(wants, u))
+            print(f"   boot selection: removed the link of the recipe {n} ({u})")
+    for u in others:
+        if run_out(sc + ["is-enabled", u])[1].strip() == "enabled":
+            rc, _, err = run_out(sc + ["disable", u])
+            print(f"   disable {u}: {'ok' if rc == 0 else err.strip()}")
+    if not recipe:
+        return 0
+    probs = recipe_restore_problems(read, listdir, recipe, unit, home)
+    if probs:
+        for p in probs:
+            print(f"   !! {unit} NOT selected: {p}")
+        print(f"   !! nothing is selected for boot: restore those, then beast-spark dsd (or beast-spark ds, the rollback)")
+        return 1
+    frag = os.path.join(home, USER_UNITS, unit)
+    os.makedirs(wants, exist_ok=True)
+    lp = os.path.join(wants, unit)
+    if os.path.islink(lp) and os.readlink(lp) == frag:
+        print(f"   boot selection: {unit} already linked")
+    else:
+        if os.path.lexists(lp):
+            os.unlink(lp)
+        os.symlink(frag, lp)
+        print(f"   boot selection: {unit} linked into ~/{WANTS}")
+    run_out(sc + ["daemon-reload"])
     return 0
 
 
-def print_manual_steps(fleet: dict, me: dict, meta: dict, inf_unit: str = DS_UNIT) -> None:
+def print_manual_steps(fleet: dict, me: dict, meta: dict, inf_unit: str = DS_UNIT, inf_recipe: str = "",
+                       dsd: str = DSD_RECIPE, src: Source | None = None) -> None:
     head = fleet["nodes"][0]
     print("\n-- 6. by hand, in this order (docs §3): root and identity come from the golden image and its identity step,")
     print("   never from this backup. After a golden-image restore the next two only CHECK (idempotent, offline):")
@@ -1526,12 +1782,28 @@ def print_manual_steps(fleet: dict, me: dict, meta: dict, inf_unit: str = DS_UNI
           "   # libnccl2 held, linger, Tailscale, spark-guard")
     print("   sudo scripts/backends/spark-fabric-mtu.sh   # MTU 9000 staged (the identity bundle carries it); reboot BOTH Sparks together")
     if me["role"] == "head":
-        print("   scripts/backends/spark-restore.sh rebuild --apply   # DeepSeek's rank files, offline, ~35 min; BEFORE starting a model")
+        print("   scripts/backends/spark-restore.sh rebuild --apply   # DeepSeek-V4.1-Flash-1017's rank files (the rollback, "
+              "beastds), offline, ~35 min; it prints each adopted recipe's prepare too")
+        clone = ""
+        if inf_recipe and src is not None:
+            read, _ = src_home(src)
+            clone = unit_workdir((read(f"{USER_UNITS}/{inf_unit}") or b"").decode(errors="replace"), meta.get("home", ""))
+        if inf_recipe:
+            print(f"   cd ~/{clone or '<the recipe clone>'} && " + recipe_prepare_cmd()
+                  + f"   # {inf_recipe}'s prepared state, offline (about 1 h for dsv41-1214d); BEFORE starting it")
         print("   scripts/setup-tailscale.sh                  # tailscale serve: WebUI, beast-gate :8443, :8444-8446, :8889 (online)")
-        model = ("DeepSeek-V4.1-Flash (Mia EXL3), the default; needs the rebuild above" if inf_unit == DS_UNIT
-                 else "GLM-5.3-Flash, the backup's selection (the alternative)")
-        print(f"   systemctl --user start {inf_unit.removesuffix('.service')} openbeast"
-              f"   # {model}; or ~/.local/bin/beast-spark up")
+        label = unit_label(inf_unit, inf_recipe, dsd)
+        if inf_recipe:
+            short = "dsd" if inf_recipe == dsd else "up"
+            print(f"   ~/.local/bin/beast-spark {short}   # {label}: serves the boot selection restored above"
+                  + ("; the alias is beastdsd" if short == "dsd" else ""))
+        elif inf_unit == DS_UNIT:
+            print(f"   ~/.local/bin/beast-spark ds   # {label}; needs the rebuild above; systemctl --user start "
+                  f"{inf_unit.removesuffix('.service')} openbeast is the same by hand")
+        else:
+            print(f"   systemctl --user start {inf_unit.removesuffix('.service')} openbeast"
+                  f"   # {label}, the backup's selection; or ~/.local/bin/beast-spark up")
+        print("   ~/.local/bin/beast-spark status   # beaststatus: the selection and what serves")
     else:
         print(f"   ssh {head['name']} true                    # from the head: confirm it reaches this worker over the fabric")
     print("   checks: scripts/backends/spark-cluster.sh check   (on the head)   ·   scripts/doctor.sh   ·   "
@@ -1539,6 +1811,31 @@ def print_manual_steps(fleet: dict, me: dict, meta: dict, inf_unit: str = DS_UNI
 
 
 # ── Offline rebuild of what the backup leaves out (docs §3.5) ────────────────
+
+def recipe_prepare_cmd() -> str:
+    """The offline prepare of a Mia 1214 recipe clone, as docs/SPARK_HYDRA.md gives it (run in the clone)."""
+    return f'HF_HUB_OFFLINE=1 PATH="$HOME/{DS1214_VENV}/bin:$PATH" ./scripts/prepare.sh'
+
+
+def busy_inference_units(home: str) -> list:
+    """Every inference unit active or on its way (recipe.any_inference_active's rule, through the SYSTEMCTL
+    seam): DeepSeek's, GLM's, Hy4's, every adopted recipe's UNIT, and any beast-recipe-*.service systemd lists."""
+    units = list(INFERENCE_UNITS) + [HY4_UNIT]
+    read, listdir = local_home(home)
+    units += [u for u in recipe_registry(read, listdir).values() if u not in units]
+    sc = cmd("SYSTEMCTL", "systemctl") + ["--user"]
+    _, lu, _ = run_out(sc + ["list-units", "--all", "--plain", "--no-legend", "beast-recipe-*.service"])
+    for line in lu.splitlines():
+        f = line.split()
+        if f and is_recipe_unit(f[0]) and f[0] not in units:
+            units.append(f[0])
+    busy = []
+    for u in units:
+        rc, out, _ = run_out(sc + ["is-active", u])
+        if out.strip() in ("active", "activating", "reloading", "deactivating"):
+            busy.append(u)
+    return busy
+
 
 def rebuild_rows(items: list, role: str) -> list:
     """The `rebuild` lines a restore of this role leaves to be recomputed, with how and how long."""
@@ -1586,22 +1883,33 @@ def cmd_rebuild(args) -> int:
     rc, out, _ = run_out(cmd("DOCKER", "docker") + ["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"])
     if not any(line.startswith("tensorfold-dsv41:") for line in out.splitlines()):
         problems.append("no tensorfold-dsv41 image here: run the restore's docker load first (the builders run in it, --network none)")
-    sc = cmd("SYSTEMCTL", "systemctl") + ["--user", "is-active"]
-    for u in INFERENCE_UNITS:
-        if run_out(sc + [u])[1].strip() == "active":
-            problems.append(f"{u} is running: stop it first (the rank-file builders need ~48 GB of the GB10's memory)")
+    for u in busy_inference_units(home):
+        problems.append(f"{u} is running: stop it first (beast-spark down; the rank-file builders need ~48 GB of the "
+                        "GB10's memory)")
     if not os.path.isfile(prep):
         problems.append(f"{prep}: not found")
+    tp = recipe_tp(DS_UNIT)      # the 1017 recipe's Spark count (recipes/*/recipe.env SPARKS): 2, the pair
     rank0 = os.path.join(hf, "tensorfold-dsv41", rev[:8], "rank-cache") if rev else ""
-    have0 = bool(rank0) and os.path.isdir(rank0) and any(f.startswith("rank0of2-") and f.endswith(".bin") for f in os.listdir(rank0))
+    have0 = bool(rank0) and os.path.isdir(rank0) and any(f.startswith(f"rank0of{tp}-") and f.endswith(".bin") for f in os.listdir(rank0))
     d1 = os.path.join(hf, wcd) if wcd else ""
-    have1 = bool(d1) and os.path.isdir(d1) and any(f.startswith("rank1of2-") and f.endswith(".bin") for f in os.listdir(d1))
+    have1 = bool(d1) and os.path.isdir(d1) and any(f.startswith(f"rank1of{tp}-") and f.endswith(".bin") for f in os.listdir(d1))
     print(f"   serving pack: {rev[:8] or '?'}   kit: {kits[-1] if kits else 'none'}   rank 0 file: "
           f"{'present' if have0 else 'to build'}   rank 1 file ({wcd or '?'}): {'present' if have1 else 'to build'}")
     print("   time: about 15 min per rank file (~106 GB each, CPU, in the image with --network none), plus about 4 min to "
           "copy rank 1 to the worker over the fabric: about 35 min; seconds when both are present")
     print(f"   runs: bash {shlex.quote(prep)}   (its own checks: pinned runtime commit and prepare.sh sha256, the image's "
           "patch label, the worker's files; it never fetches)")
+    read, listdir = local_home(home)
+    dsd = dsd_recipe(read)
+    clones = recipe_clones(read, listdir, home)
+    for name, unit, clone in clones:
+        # not run here: each recipe's own prepare.sh writes its prepared folders (Engram per-rank packs, the
+        # converted weights, ~100 GiB a rank) and copies to the worker; its unit starts with PREPARE=0
+        print(f"   NOT by this command: the recipe {name} ({unit}" + (", the default" if name == dsd else "")
+              + f"): its prepared state, by its own prepare, offline, before it starts (about 1 h for dsv41-1214d):")
+        print(f"      cd ~/{clone or '<its clone: the unit has no WorkingDirectory>'} && {recipe_prepare_cmd()}")
+        if clone and not os.path.isdir(os.path.join(home, DS1214_VENV)):
+            print(f"      !! ~/{DS1214_VENV} is missing: restore it from the head's backup (it holds the hf CLI)")
     if problems:
         print("\nPROBLEMS:")
         for p in problems:
@@ -1614,7 +1922,9 @@ def cmd_rebuild(args) -> int:
     rc = subprocess.call(["bash", prep])
     if rc != 0:
         die(f"{prep} failed (exit {rc}); it is safe to run again")
-    print("== rebuilt. DeepSeek can be selected (beastds) with no network.")
+    print("== rebuilt. DeepSeek-V4.1-Flash-1017, the rollback, can be selected (beastds) with no network.")
+    if dsd in dict((n, u) for n, u, _ in clones):
+        print(f"   The default, the recipe {dsd} (beastdsd), needs its own prepare (printed above) first.")
     return 0
 
 
@@ -1993,6 +2303,9 @@ def main(argv=None) -> int:
     p.add_argument("--skip-images", action="store_true")
     p.add_argument("--force-volumes", action="store_true")
     p.add_argument("--no-units", action="store_true")
+    p.add_argument("--inference-unit", default=None,
+                   help="the boot selection to restore instead of the backup's: deepseek-v41-inference.service, "
+                        "spark-hydra-inference.service, or an adopted recipe's name or unit")
     p = sub.add_parser("rebuild")
     p.add_argument("--apply", action="store_true")
     p = sub.add_parser("golden-image")
