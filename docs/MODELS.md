@@ -487,7 +487,8 @@ earlier build: `scripts/engine.sh rollback basalt`.
   flip rule 0 gained and 5 lost (p 0.031), a loss under the rule; against
   the mini tool, mini text and OpenCode rows 2 / 5, 4 / 5 and 1 / 6,
   inside the spread; 23 of 24 fails on omp's length-stop recovery after
-  replies that ran to the cap. Listed, never ranked.
+  replies that ran to the cap. Listed, never ranked. omp's three rows on
+  the Spark pair are under DeepSeek-V4.1-Flash-1214-DERISKED (below).
   The default keeps `Q4-T2-H11`'s setup (one unit, with the act nudge). The other builds of the model: SC117's UD-Q5_K_XL
   GGUF `Q4Q5-T2-H11` 55/71 at 131,072 context and 201 tok/s; the stock
   Unsloth Q5 `Q4Q5S-T2` 54/71; SC117's UD-Q8_K_XL `Q4Q8-T2` 53 raw at 102
@@ -611,13 +612,20 @@ read as an effect of the weights. Its T2 again on recipe v1.4.2 (e3eaf5b), DS121
 of a repeat), is listed beside it, and the board ranks the v1.4.1 row by its higher SCORE; the wall-only
 budget reading on v1.4.2, DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17: 67/71, SCORE 97.8, 4 gained and
 0 lost against DS1214D-T2-H11-CACHE-V142; never ranked), is listed too. Its T2 on recipe v1.5.2
-(f8a3630), the recipe the pair serves, DS1214D-T2-H11-CACHE-V152 (2026-12-21: 65/71, SCORE 89.7, 4 gained
+(f8a3630), the recipe the pair served until 2026-12-24, DS1214D-T2-H11-CACHE-V152 (2026-12-21: 65/71, SCORE 89.7, 4 gained
 and 4 lost against DS1214D-T2-H11-CACHE-V141, inside the spread of a repeat), is listed as well; the
 v1.4.1 row keeps the rank on its higher SCORE. **That reading is the highest we
 have measured for any DeepSeek variant and for any local model on the v5 board**, at four times the unit
 wall with the same turns and the same 8,192-token per-turn cap; ranks stay at equal budget, so it is
 shown beside the ranked row, not in its place
-([highest reading per model](RESULTS.md#highest-measured-reading-per-model-any-budget)). The wall is a
+([highest reading per model](RESULTS.md#highest-measured-reading-per-model-any-budget)). Three
+foreign-harness reference rows run omp (oh-my-pi) on this pack at T2's budget, sealed on the Mac harness
+host: DS1214D-XH-OMP-V152 (2026-12-21, omp 19.7.1, recipe v1.5.2: 59/71, SCORE 80.5), its cap sibling
+DS1214D-XH-OMP-C32-V152 (the per-turn cap at 32,768: 61/71, SCORE 85.1) and DS1214D-XH-OMP198-V161
+(2026-12-24, omp 19.8.14 with upstream's fix of the length-stop counter, recipe v1.6.1: 59/71, SCORE
+83.9). At the 8,192 cap most of their fails end on omp's length-stop give-up. Another scaffold, so each
+is listed, never ranked, and no rank moves
+([HARNESS_NOTES](HARNESS_NOTES.md#foreign-harness-reference-row-on-the-spark-pair-omp-on-deepseek-v41-flash-1214-derisked-2026-12-21)). The wall is a
 time limit of the eval only: in interactive use no wall stops a task, so with the same cap and turns
 it is the closer reading of what this pack does for a user who lets it take its time. It is the
 pair's default since 2026-12-20 ([RESULTS.md](RESULTS.md#every-v5-configuration-measured)). One model serves at a time, and the only supported
