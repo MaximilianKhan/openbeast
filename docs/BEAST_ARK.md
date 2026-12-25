@@ -733,6 +733,9 @@ beast-ark serving /Volumes/ARK at http://100.101.102.103:8780/ (read-only; Ctrl-
   images: 100.101.102.103:8780/<repo>:<tag>   pip: http://100.101.102.103:8780/pypi/simple/   npm: …/npm/   go: …/goproxy
 ```
 
+`100.101.102.103` here and in §9 is Tailscale's own documentation
+example address; the box prints its real tailnet IP.
+
 See §9.
 
 ### 7.6 lock and update (online)

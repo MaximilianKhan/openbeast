@@ -2839,7 +2839,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   no arm needs the gate restarted (the install restarts nothing):
   1. `cd ~/openbeast && git pull --ff-only` (spark-2 too, same commit).
   2. `beast-spark install`: writes `~/.config/systemd/user/openbeast.service.d/beast-spark.conf`
-     (`ExecStartPre=-%h/.local/bin/beast-spark boot-check`) and runs
+     (`ExecStartPre=-$HOME/.local/bin/beast-spark boot-check`, the path written out) and runs
      `systemctl --user daemon-reload`. Check: `systemctl --user cat openbeast | grep -n boot-check`.
   3. `beast-spark boot-check` by hand: with DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving and the conf on it, it says
      "nothing to point back" and changes nothing (`git diff --no-index` of a copy taken before).

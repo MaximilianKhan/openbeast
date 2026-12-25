@@ -87,7 +87,7 @@ drive is there. The same goes for tailscale not having its address yet.
 It is a user unit, and on this rig lingering is off (`loginctl show-user "$USER"
 -p Linger` says `no`), so it starts when the owner logs in, as the watchdog timer
 does. To start it at boot with nobody logged in:
-`sudo loginctl enable-linger max` (the owner's call).
+`sudo loginctl enable-linger "$USER"` (the owner's call).
 
 ## Rules, before anything else
 
