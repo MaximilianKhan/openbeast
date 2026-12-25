@@ -527,18 +527,43 @@ install_python() {
 
 # One setup at a time per prefix: two harnesses starting together would both
 # unpack into the same directories.
+#
+# A lock whose owner died is taken over, but only by ONE waiter at a time,
+# under a second mkdir lock ($LOCKDIR.reap), and only after re-reading the pid
+# under it. Without that, two waiters that both read the same dead pid could
+# each remove the lock, the second deleting the fresh lock the first had just
+# taken, and both would run setup (review U066-6). Renaming the stale dir
+# aside does not close that race on its own: the second waiter's rename would
+# move the first one's fresh lock. A reap lock left behind by a reaper killed
+# inside its few-millisecond window is cleared once it is a minute old.
+# OPENBEAST_EVAL_SETUP_WAIT: seconds to wait for a live holder (default 1800).
 LOCKDIR=""
+reap_stale_lock() {
+  local pid
+  if ! mkdir "$LOCKDIR.reap" 2>/dev/null; then
+    [ -n "$(find "$LOCKDIR.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ] \
+      && rm -rf "$LOCKDIR.reap"
+    return 1                                       # another waiter is reaping
+  fi
+  pid="$(cat "$LOCKDIR/pid" 2>/dev/null)"
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+    rm -rf "$LOCKDIR"                              # its owner is gone
+  fi
+  rm -rf "$LOCKDIR.reap"
+}
 take_lock() {
-  local i=0 pid
+  local i=0 pid wait="${OPENBEAST_EVAL_SETUP_WAIT:-1800}"
+  [[ "$wait" =~ ^[0-9]+$ ]] || die "OPENBEAST_EVAL_SETUP_WAIT must be a number of seconds, not $wait"
   LOCKDIR="$PREFIX/.setup.lock"
   while ! mkdir "$LOCKDIR" 2>/dev/null; do
     pid="$(cat "$LOCKDIR/pid" 2>/dev/null)"
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$LOCKDIR"; continue                  # its owner is gone
+      reap_stale_lock || sleep 1
+      continue
     fi
     [ "$i" -eq 0 ] && say "another setup (pid ${pid:-?}) holds $LOCKDIR; waiting"
     i=$((i + 1))
-    [ "$i" -lt 1800 ] || die "gave up waiting for $LOCKDIR"
+    [ "$i" -lt "$wait" ] || die "gave up waiting for $LOCKDIR"
     sleep 1
   done
   echo $$ > "$LOCKDIR/pid"

@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -427,6 +428,61 @@ def test_python_offline_needs_a_wheelhouse(host):
     r = host.run("setup", "--only", "python", "--from", str(mirror))
     assert r.returncode == 0, r.stdout + r.stderr
     assert f"install --from {wh}" in (host.tmp / "pydeps.log").read_text()
+
+
+# --- the setup lock (one setup per prefix) --------------------------------------------------
+
+def _dead_pid() -> int:
+    p = subprocess.Popen(["true"])
+    p.wait()
+    return p.pid
+
+
+def test_setup_takes_over_a_lock_whose_owner_died(host):
+    lock = host.prefix / ".setup.lock"
+    lock.mkdir(parents=True)
+    (lock / "pid").write_text(f"{_dead_pid()}\n")
+    r = host.run("setup", "--only", "zig", OPENBEAST_EVAL_SETUP_WAIT="5")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not lock.exists() and not (host.prefix / ".setup.lock.reap").exists()
+
+
+def test_setup_never_removes_a_live_holders_lock(host):
+    """U066-6: the takeover re-reads the pid under the reap lock, so a lock a live
+    setup holds is waited for, never deleted."""
+    lock = host.prefix / ".setup.lock"
+    lock.mkdir(parents=True)
+    (lock / "pid").write_text(f"{os.getpid()}\n")
+    r = host.run("setup", "--only", "zig", OPENBEAST_EVAL_SETUP_WAIT="1")
+    assert r.returncode != 0 and "gave up waiting" in r.stderr, r.stdout + r.stderr
+    assert (lock / "pid").read_text().strip() == str(os.getpid())
+    assert not (host.prefix / "zig-0.16.0").exists()
+
+
+def test_a_reaper_holding_the_reap_lock_blocks_the_takeover_until_it_is_stale(host):
+    lock = host.prefix / ".setup.lock"
+    lock.mkdir(parents=True)
+    (lock / "pid").write_text(f"{_dead_pid()}\n")
+    reap = host.prefix / ".setup.lock.reap"
+    reap.mkdir()
+    old = time.time() - 120                 # a reaper killed two minutes ago
+    os.utime(reap, (old, old))
+    r = host.run("setup", "--only", "zig", OPENBEAST_EVAL_SETUP_WAIT="5")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not reap.exists() and not lock.exists()
+
+
+def test_concurrent_setups_on_a_stale_lock_all_finish(host):
+    lock = host.prefix / ".setup.lock"
+    lock.mkdir(parents=True)
+    (lock / "pid").write_text(f"{_dead_pid()}\n")
+    env = host.env(OPENBEAST_EVAL_SETUP_WAIT="120")
+    procs = [subprocess.Popen([BASH, str(SCRIPT), "setup", "--only", "zig"], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+             for _ in range(4)]
+    outs = [p.communicate(timeout=300) for p in procs]
+    assert all(p.returncode == 0 for p in procs), outs
+    assert not lock.exists() and not (host.prefix / ".setup.lock.reap").exists()
 
 
 # --- the lock and the script themselves ----------------------------------------------------
