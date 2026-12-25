@@ -7,7 +7,8 @@
 # `beast-spark up` never picks it. Start it only through `beast-spark hy4`
 # (alias beasthy4): it stops the model that serves, starts this, waits for
 # Hy4-flash-NVFP4 on /v1/models, sets INFERENCE_MODEL, and puts the previous
-# model back if any of that fails. `beast-spark ds` / `glm` stop it again.
+# model back if any of that fails. `beast-spark dsd|ds|glm|up|down` and a
+# recipe switch stop it again.
 #
 # Installed by: scripts/backends/spark-hy4-stage.sh install (copies start.sh,
 # stop.sh, config.sh and memguard.sh to ~/openbeast-recipes/hy4-vllm and this

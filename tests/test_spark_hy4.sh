@@ -60,7 +60,8 @@ while [[ "$1" == -o ]]; do shift 2; done
 host=$1; shift
 echo "ssh $host" >> "$T/ssh.log"
 [[ -f "$T/ssh-down" ]] && exit 255
-cmd="$*"; cmd=${cmd//$T\/home/$T\/whome}
+# ssh-norewrite: the worker's home is a different path, and nothing maps the head's to it
+cmd="$*"; [[ -f "$T/ssh-norewrite" ]] || cmd=${cmd//$T\/home/$T\/whome}
 HOME="$T/whome" DOCKER_STATE="$T/dw" bash -c "$cmd"
 S
 cat > "$T/bin/systemctl" <<'S'
@@ -317,9 +318,19 @@ else fail "image-from bad sum: $(out)"; fi
 stage --run --only image --image-from "$TARF"
 
 # --- 3. start.sh --print: the exact commands -------------------------------------------
+RT="$HOME/openbeast-recipes/hy4-vllm"
+# the worker's link address is site config (hy4-vllm.env), not a committed default
+if [[ -z "$(cfg 'echo $HY4_PEER')" ]] && ! bash "$RT/start.sh" --print > "$T/out" 2>&1 \
+   && grep -q "HY4_PEER is not set: .*$HOME/.config/openbeast/hy4-vllm.env" "$T/out" && ! grep -q '^# worker' "$T/out"; then
+  pass "HY4_PEER: no committed default; start.sh refuses and names hy4-vllm.env"
+else fail "peer unset: $(out)"; fi
 export HY4_HEAD_LINK="enp1s0f0np0 10.100.216.1 rocep1s0f0,roceP2p1s0f0" HY4_WORKER_LINK="enp1s0f1np1 10.100.216.2 rocep1s0f1,roceP2p1s0f1"
 printf 'MemTotal: 127598412 kB\nMemAvailable: 120000000 kB\n' > "$T/meminfo"; export HY4_MEMINFO="$T/meminfo" HY4_WORKER_MEMINFO="$T/meminfo"
-RT="$HOME/openbeast-recipes/hy4-vllm"
+printf 'HY4_PEER=192.0.2.2  # <addr>\n' > "$HOME/.config/openbeast/hy4-vllm.env"
+if P=$(env -u HY4_HEAD_LINK -u HY4_WORKER_LINK bash "$RT/start.sh" --print 2>&1) && grep -q 'link: head enp1s0f0np0 ' <<<"$P"; then
+  pass "HY4_PEER from hy4-vllm.env: the link is found by the route to it"
+else fail "peer from env: $P"; fi
+rm -f "$HOME/.config/openbeast/hy4-vllm.env"
 P=$(bash "$RT/start.sh" --print 2>&1); rc=$?
 W=$(grep -A1 '^# worker' <<<"$P" | tail -1); H=$(grep -A1 '^# head' <<<"$P" | tail -1)
 W=${W//\\/}; H=${H//\\/}   # printf %q's backslashes (bash 3.2 and 5 quote differently)
@@ -446,7 +457,7 @@ else fail "sigterm between runs (rc $frc): $(out) / $(cat "$LOG")"; fi
 # a rank that crashed just before a deliberate stop: stop.sh records it dead, start.sh exits 1
 : > "$LOG"; HY4_POLL_S=1 FOREGROUND=1 bash "$RT/start.sh" > "$T/out" 2>&1 & FGPID=$!
 fg_wait_up; sleep 0.2
-echo stopped > "$T/dw/ctr-hy4-vllm"          # rank 1 dies; its next poll is up to 3 s away
+echo stopped > "$T/dw/ctr-hy4-vllm"          # rank 1 dies; its next poll is up to 9 s away
 bash "$RT/stop.sh" > /dev/null 2>&1; fg_rc
 if [[ "$frc" == 1 ]] && grep -q 'rank1 (exit code 1) had already ended before stop.sh' "$T/out"; then
   pass "foreground: a rank already dead when stop.sh ran (recorded in the mark) is a crash: exit 1"
@@ -458,6 +469,36 @@ echo stopped > "$T/dh/ctr-hy4-vllm"; fg_rc
 if [[ "$frc" == 1 ]] && grep -q 'the stop mark is 1[0-9][0-9][0-9]s old' "$T/out"; then
   pass "foreground: a stale stop mark (older than HY4_STOP_MARK_MAX_AGE_S) does not make a crash look clean"
 else fail "old mark (rc $frc): $(out)"; fi
+bash "$RT/stop.sh" > /dev/null 2>&1
+
+# --- 5c. the worker's own paths, memguard, the rank 1 poll -------------------------------
+# a worker whose home is another path: its cache mount, memguard.sh and memguard log are under
+# ITS home (asked once over ssh), not this home's path
+touch "$T/ssh-norewrite"
+P=$(bash "$RT/start.sh" --print 2>&1); W=$(grep -A1 '^# worker' <<<"$P" | tail -1); W=${W//\\/}
+if [[ "$W" == "mkdir -p $T/whome/.cache/hy4-vllm/"*"-v $T/whome/.cache/hy4-vllm/$(cfg 'echo $HY4_IMAGE_HASH'):/cache"* && "$W" != *"$T/home/.cache"* ]]; then
+  pass "worker paths: rank 1's autotune cache is under the worker account's home"
+else fail "worker cache path: $P"; fi
+rm -rf "$T/whome/.cache/hy4-vllm/memguard.sh"; : > "$LOG"
+if MEMGUARD_MAX_TICKS=4 HY4_MEMGUARD_GIB=2.5 startrc && [[ -f "$T/whome/.cache/hy4-vllm/memguard.sh" && ! -f "$HOME/.cache/hy4-vllm/memguard.sh" ]] \
+   && grep -q "memguard: floor 2.5 GiB on both Sparks (here $HOME/.cache/hy4-vllm/memguard.log, spark-2 $T/whome/.cache/hy4-vllm/memguard.log)" "$T/out"; then
+  pass "memguard: the worker's copy and its log land in the worker account's cache dir"
+else fail "worker memguard path: $(out)"; fi
+bash "$RT/stop.sh" > /dev/null 2>&1
+rm -f "$T/ssh-norewrite"
+# a memguard that cannot start on the worker: both ranks stopped, exit 1 (rank 1 is never left unguarded)
+rm -f "$T/whome/.cache/hy4-vllm/memguard.sh"; mkdir -p "$T/whome/.cache/hy4-vllm/memguard.sh"; : > "$LOG"
+if ! MEMGUARD_MAX_TICKS=4 HY4_MEMGUARD_GIB=2.5 startrc && grep -q 'ERROR: memguard did not start on spark-2' "$T/out" \
+   && [[ ! -f "$T/dh/ctr-hy4-vllm" && ! -f "$T/dw/ctr-hy4-vllm" ]]; then
+  pass "memguard: a worker guard that does not start stops both ranks, exit 1"
+else fail "memguard fatal: $(out) / $(cat "$LOG")"; fi
+rmdir "$T/whome/.cache/hy4-vllm/memguard.sh"
+# rank 1 is looked at every 9th poll by default (one ssh each): 18 polls cost 2 worker looks, not 6
+wlooks() { : > "$T/ssh.log"; HY4_POLL_S=0 HY4_MAX_POLLS=18 FOREGROUND=1 bash "$RT/start.sh" > "$T/out" 2>&1; wc -l < "$T/ssh.log" | tr -d ' '; }
+a=$(wlooks); b=$(HY4_WORKER_POLL_EVERY=1000 wlooks); c=$(HY4_WORKER_POLL_EVERY=3 wlooks)
+if (( a - b == 2 && c - b == 6 )) && ! HY4_WORKER_POLL_EVERY=0 bash "$RT/start.sh" --print > "$T/out" 2>&1 && grep -q 'HY4_WORKER_POLL_EVERY must be' "$T/out"; then
+  pass "rank 1 poll: every 9th poll by default (fewer ssh connections), HY4_WORKER_POLL_EVERY sets it, 0 is refused"
+else fail "worker poll: default $a, none $b, every 3rd $c / $(out)"; fi
 bash "$RT/stop.sh" > /dev/null 2>&1
 
 # --- 6. stop.sh: both ranks, idempotent --------------------------------------------------

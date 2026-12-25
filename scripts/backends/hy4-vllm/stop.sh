@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stop Hy4-flash (vLLM TP2) on both Sparks: rank 0 here, then rank 1 on the
 # worker; both containers removed. Idempotent (nothing running: exit 0). The
-# unit's ExecStop; `beast-spark ds|glm|down` stop the unit, which runs this.
+# unit's ExecStop; `beast-spark dsd|ds|glm|up|down` and a recipe switch stop
+# the unit, which runs this.
 # Each memguard.sh exits by itself once its container is gone. Touches no
 # weights, no image and no cache; writes only HY4_STOP_MARK (config.sh), which
 # tells the unit's start.sh that the stop is deliberate (exit 0, not "failed").
@@ -19,7 +20,7 @@ GRACE="${HY4_STOP_GRACE_S:-60}"
 # end is deliberate, so it exits 0 and the unit ends "inactive", not "failed".
 # It records when, and each rank's state BEFORE this stop ("rankN=<Running> <ExitCode>",
 # "gone -" / "unknown -" when there is no container or no answer): start.sh polls rank 1
-# only every third poll, so a rank that crashed just before a stop must still read as a
+# only every HY4_WORKER_POLL_EVERY-th poll (90 s by default), so a rank that crashed just before a stop must still read as a
 # crash (rankN=false ...), not as this stop. Written whole (temp file, then mv).
 r0=$("$HY4_DOCKER" inspect -f '{{.State.Running}} {{.State.ExitCode}}' "$HY4_CONTAINER" 2>/dev/null || echo "gone -")
 r1=$("$HY4_SSH" -o BatchMode=yes -o ConnectTimeout=10 "$HY4_WORKER" \
