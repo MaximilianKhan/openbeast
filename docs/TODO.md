@@ -742,6 +742,25 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   to `_eval_read_deny_prefix` at the next era roll (an era file: not changed
   here); `tests/test_xharness.py::test_seal_denies_dns_keeps_loopback` is the
   test to copy.
+- [ ] **Next era, the stack's loopback ports in the runner's macOS seal**
+  (review X03-1, 2026-12-25; era-next set S6-04). The bash profile in
+  `agents/tools.py` allows every loopback port after its outbound deny, and
+  the stack's services (the keyless `:3001` tool server, SearXNG,
+  beast-chat, Open WebUI, ...) run outside the sandbox. At the roll: emit one
+  outbound deny per stack port on localhost AFTER the loopback allow
+  (sandbox-exec is last-match-wins, so the later deny wins), ports from
+  `scripts/lib/stack_ports.py` at seal time (never hard-coded), the arm's
+  model port (the runner's base URL port) exempt, and refuse to seal when a
+  model port is a service port. Add a seal test that the profile denies the
+  tool server's port and keeps the model's. The non-era part landed first:
+  `evals/seal_preflight.py` (profile / campaign / benchmark_all refuse an
+  arm while the tool server answers keyless), `scripts/eval-netlock.sh`'s
+  per-port refusal and the integrity scan's `loopback` kind (evals/README.md
+  "Residual gaps"). **Device, at an era or campaign boundary Max picks:**
+  reinstall the netlock on the rig from a checkout that has it
+  (`sudo NETLOCK_MODEL_PORTS=<the gate's port> ./scripts/eval-netlock.sh
+  install --after-pid <launcher pid>`), then `probe` and `status`;
+  until then the rig runs the copy installed before, with loopback open.
 
 ## beast-den: what is owed (opened 2026-12-15)
 

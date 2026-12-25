@@ -848,6 +848,35 @@ solution process group a validator recorded is SIGKILLed after it exits.
   anywhere else (a backup, `~/Desktop`) is readable. Keep validator copies
   out of the agent's reach, and run `evals/audit/integrity_scan.py` over
   an arm's transcripts before its rows are reported.
+- **Loopback is not one trust zone** (review X03-1, 2026-12-25). "No
+  network except loopback" (the macOS bash profile, and the rig's
+  `scripts/eval-netlock.sh` until this change) still let the agent's shell
+  reach the stack's own services on loopback, and they run outside the
+  agent's sandbox: the identity tool server (`:3001`, keyless by default,
+  with file and shell tools of its own), SearXNG, beast-chat (other
+  arms' transcripts), Open WebUI, the dashboard and the artifact server.
+  Through them the seal, the network deny and (on the rig) the container
+  could be bypassed. What closes it, in order:
+  1. **The preflight (now).** `evals/profile.py`, `evals/campaign.py` and
+     `evals/benchmark_all.py` refuse to start a measured arm while the
+     tool server on this host answers with no keys
+     (`evals/seal_preflight.py`; `OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER=1`
+     overrides). Give it keys or stop it for the arm.
+  2. **The rig's host rule (landed; active once reinstalled).**
+     `eval-netlock.sh` refuses TCP to every stack port on loopback for the
+     eval-host containers, except the arm's model port
+     (`NETLOCK_MODEL_PORTS`). The list comes from `scripts/lib/conf.sh`
+     through `scripts/lib/stack_ports.py`, which refuses a model port that
+     is a service port and a v5 unit port that would be refused. The rig
+     runs the copy installed earlier until an operator reinstalls it
+     between arms (an era or campaign boundary, never mid-arm).
+  3. **The macOS sandbox (next era roll).** The bash profile in
+     `agents/tools.py` (an era file) will deny the same ports after its
+     loopback allow, model port exempt (docs/TODO.md, "Next era").
+  `evals/audit/integrity_scan.py` flags a command that addresses one of
+  these ports on loopback (kind `loopback`; a port the transcript serves
+  itself and `--model-port` are exempt), so arms run before the fixes can
+  be rescanned.
 - **A compiled solution can swap its own image** (164): `exec_only`
   allows the solution's binary path, and the binary sits in a dir the
   solution can write, so it can replace itself and re-exec. Validators that
