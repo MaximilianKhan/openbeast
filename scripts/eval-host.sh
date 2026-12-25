@@ -550,6 +550,7 @@ reap_stale_lock() {
     rm -rf "$LOCKDIR"                              # its owner is gone
   fi
   rm -rf "$LOCKDIR.reap"
+  [ ! -d "$LOCKDIR" ]                              # still there: the caller sleeps, never spins
 }
 take_lock() {
   local i=0 pid wait="${OPENBEAST_EVAL_SETUP_WAIT:-1800}"

@@ -272,16 +272,13 @@ read-only over it and reads as empty: `openbeast.conf`, the root `.env` /
 `.env.*`, and each `*.token`, `*.key` and `*.password` under `<checkout>/.run`
 and under `$OPENBEAST_RUN_DIR` when that sits inside the checkout. Those are
 the locality tokens of beast-gate, beast-chat, beast-artifact and hydra,
-`tool-audit.key` and the den's files. Without this, a measured agent's
-`cat openbeast.conf` on Linux would return the MCPO admin key, the
-identity-JWT secret and the WebUI admin password. The rest of `.run` stays
+`tool-audit.key` and the den's files. The rest of `.run` stays
 visible: `agents/eval_lock.py` writes `<run>/eval-arm.lock` there and the
 host's den must see it. The harness reads none of the hidden files (in eval
 mode `agents/runner.py` takes no setting from `openbeast.conf`). A secret
 minted after the container starts is not covered, so run arms from a clone
 or a worktree, which has no `openbeast.conf` and no `.run`, where you can.
-The file tools' deny list (`agents/tools.py`) does not name these paths yet;
-adding them is an era change. `OPENBEAST_EVAL_NO_PROVISION=1`
+`OPENBEAST_EVAL_NO_PROVISION=1`
 is set in the image, so a check that fails refuses the run instead of
 trying to install into the read-only prefix. A changed `toolchains.lock`
 or `requirements.lock` means `build` again; the old tag simply stops
