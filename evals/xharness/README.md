@@ -147,6 +147,20 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   with the canary on the scripted e2e unit. The flags, settings and
   `models.yml` are unchanged from 19.7.1; every flag the adapter passes is
   in 19.8.14's `--help`, and every settings key it writes is in the binary.
+  **Measured in `XH_OMP198_DS1214D`** (DS1214D-XH-OMP198-V161, 59/71, the
+  same count as 19.7.1's 8K row): 12 units ended on the give-up (19.7.1:
+  14), and every one of the 12 came after four empty capped replies in a
+  row. None came on replies that were not in a row (19.7.1: 4 of 14). The
+  fix removed the false give-ups. It did not remove the give-up: at 8K,
+  the retry limit of 3 is still what ends the long first thinks of the
+  168_linearizability_kv units. One more ending appeared: a fourth capped
+  reply that carried text (a tool call cut by the cap, which the server
+  returned as text) does not fire the recovery, and a reply with no call
+  ends omp's loop (173_taskgroup_cancel, exit 0).
+  A 19.8.14 unit also made one request outside its startup: 4 CONNECTs to
+  github.com:443, 0.5, 1 and 2 s apart, while omp served a `read`
+  (122_gemm_blocked_e). It is omp's own retrying request, and the canary
+  refused it.
 - The canary cannot see a client that ignores proxy variables (the seal still
   blocks it) or DNS lookups. Since 2026-12-21 the seal denies name
   resolution itself (`seal.py` `DNS_DENY`: the `/var/run/mDNSResponder`

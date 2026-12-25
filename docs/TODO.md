@@ -263,23 +263,47 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   pinned beside 19.7.1 as adapter `omp198` (pins.json; the old arms keep
   19.7.1), and `tests/test_xharness.py::test_omp_length_stop_counter` pins
   both behaviours.
-- [ ] **`XH_OMP198_DS1214D`: omp 19.8.14 (the fixed counter) on the Spark
-  default, cap 8,192, otherwise `XH_OMP_DS1214D`** (Max 2026-12-23: "queue
-  the omp rerun whenever you think is best"). QUEUED the night of 2026-12-23 PST:
-  `~/openbeast-runs/xh-spark-omp198-run.sh` (log `xh-spark-omp198-run.out`,
-  STOP flag `~/openbeast-runs/xh-spark-omp198.STOP`) waits, holding nothing,
-  for `spark-sr-1214d.sh`, `ds1214d-v161-window.sh` and `spark-v161-arms.sh`
-  to exit; then it verifies the serve on recipe v1.6.1 (1035d44, image
-  `...-84df67098562`) or, if the window rolled back, on v1.5.2 (f8a3630,
-  `...-d8a2bd6625aa`), and logs which. ETA: start about Thu 2026-12-24 16:00
-  PST, 5 to 10 h (the 19.7.1 8K arm took 4 h 34 min; fewer give-ups mean
-  longer units). What it measures: how much of omp's gap to our harness
-  was the counter bug. On v1.5.2 it is one variable against
-  DS1214D-XH-OMP-V152 (59/71); on v1.6.1 it is two (omp version + recipe),
-  and the in-recipe control is DS1214D-T2-H11-CACHE-V161. The launcher
-  prints passed N/71, the integrity scan and the give-up count. Row label
-  owed: `DS1214D-XH-OMP198-V161` or `-V152`, listed, never ranked; quote
-  give-ups against the 14 units of DS1214D-XH-OMP-V152.
+- [x] **`XH_OMP198_DS1214D`: omp 19.8.14 (the fixed counter) on the Spark
+  default, cap 8,192, otherwise `XH_OMP_DS1214D`** (Max 2026-12-23). Ran
+  2026-12-24 13:28:30 to 18:23:11 PST on recipe v1.6.1 (1035d44,
+  `...-84df67098562`), so it differs from DS1214D-XH-OMP-V152 in two
+  variables (omp and recipe). Boarded as **DS1214D-XH-OMP198-V161: 59/71,
+  SCORE 83.9**. It is listed and never ranked. The in-recipe control is
+  DS1214D-T2-H11-CACHE-V161 (64): 1 gained, 6 lost, p 0.062.
+  **Give-ups: 12 units (19.7.1: 14), each after four empty capped replies
+  in a row.** None came on replies that were not in a row (19.7.1: 4). The
+  fix works as designed, and the retry limit of 3 is now the whole cost.
+  The 12 fails are 11 give-ups and 1 cap-cut reply (173). None was the
+  model's own wrong file, a time limit or infra, and none wrote its graded
+  file. The late cluster of fails is unit order (the 168 family runs
+  last), not time. Integrity: 0 flagged and 0 withheld. Audit:
+  `evals/audit/reviews/ds1214d-xh-omp198-v161-*`; the ledger is in
+  HARNESS_NOTES.md.
+- [ ] **Upstream follow-up on can1357/oh-my-pi#23861: DRAFT, NOT FILED, needs
+  Max's OK.** The fix (PR #23962) is confirmed in the wild. What is left is
+  the limit itself, which is a feature request rather than a bug. Draft:
+
+  > Thanks for #23962. We re-ran our 71-unit suite on 19.8.14, with
+  > DeepSeek-V4.1-Flash, thinking on and an 8,192-token max_tokens. The
+  > counter now behaves as documented: every length-stop give-up came after
+  > four `length` replies in a row with no text and no tool call, and none
+  > came across tool turns, where 19.7.1 had 4 of 14 that way. The give-up
+  > still ends 12 of 71 sessions, though. They are mostly hard tasks where
+  > the model's first plan after reading the inputs runs past the cap
+  > several times in a row. Under our own harness the same model on the
+  > same server passes 4 of them after runs of 5 to 10 such replies in a
+  > row. Two requests:
+  > 1. Make `INCOMPLETE_RECOVERY_MAX_RETRIES` a setting (or an env var), so
+  >    a deployment with a small per-turn cap can allow more retries.
+  > 2. Optionally, carry the truncated reasoning, or a short note that the
+  >    last reply hit the cap, into the retry. Today each retry is a fresh
+  >    draw of the same long think, and the reasoning is discarded unseen.
+  > A smaller related point: a `length` reply whose content is text (in our
+  > case a tool call cut by the cap, which the server returned as text) is
+  > delivered as the final answer and ends the prompt. Treating a `length`
+  > reply with text as incomplete too would cover it.
+
+  File only with Max's OK. It names no host, model path or task content.
 - [ ] **`XH_OMP198_Q4` / `XH_OMP198_Q4_C32`: omp 19.8.14 on Qwen4 Mix-33G,
   flaky-set protocol** (Max 2026-12-24: "rerun omp on 19.8.14 after the
   solve-rate"). Ten repeats, 8K and 32K interleaved, seeds 1001..1005, on the
@@ -2647,7 +2671,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     against 8.5 / 6.6 (spark-1 / spark-2): keep; free disk 215 -> 112 GiB on spark-1, 292 -> 191 GiB on spark-2.
   - [ ] **PENDING (2026-12-24): beast-gate's tool-schema pass for the v1.6.1 serve: declare it OFF, but only after the
     forced-call check passes.** `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
-    (`XH_OMP198_DS1214D`, started 13:28) ends tonight; then the #559 gate deploy, then
+    (`XH_OMP198_DS1214D`, 13:28 to 18:23 PST on 2026-12-24) has ended; then the #559 gate deploy, then
     `scripts/check-forced-schemas.py` (needs 24/24), then the steps below (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
     does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
     `dsv41-1214d` registry entry on spark-1 has no `GATE_SCHEMA_COMPAT` line, which beast-spark reads as on, and a
