@@ -14,11 +14,15 @@
 # ~/.local/bin/tensorfold links the active one. A rollback relinks (after
 # re-checking SHA256SUMS) — instant and offline.
 #
-# Release facts (github.com/ashhart/TensorFold, read 2026-11-15): latest
-# v1.2.9 (2026-11-15); linux-x86_64 and linux-aarch64 archives; CUDA fatbins
-# for sm_80, sm_86, sm_120 (RTX 50 / RTX PRO Blackwell) and sm_121 (GB10),
-# no sm_90; NVIDIA driver R580+; serves MLX-affine 4/6/8-bit safetensors,
-# NVFP4 (ModelOpt), EXL3 (GLM-5.3-Flash) — not GGUF on CUDA.
+# Release facts as read on 2026-11-15 (github.com/ashhart/TensorFold; then
+# the latest was v1.2.9): linux-x86_64 and linux-aarch64 archives; CUDA
+# fatbins for sm_80, sm_86, sm_120 (RTX 50 / RTX PRO Blackwell) and sm_121
+# (GB10), no sm_90; NVIDIA driver R580+; serves MLX-affine 4/6/8-bit
+# safetensors, NVFP4 (ModelOpt), EXL3 (GLM-5.3-Flash) — not GGUF on CUDA.
+# NOT re-read for 1.3.4, install-native.sh's default and pin since
+# 2026-11-23 (the Sparks have 1.2.10 installed): the current releases, pins
+# and the ark's copies are in docs/ENGINES.md ("Native TensorFold") and
+# docs/SPARK_HYDRA.md H5; check a newer release's notes there, not here.
 #
 # Two modes, as for vLLM: unmanaged (the Sparks' spark-node.sh runs it as a
 # systemd --user unit; this adapter keeps spark.env's TENSORFOLD_VERSION in
@@ -188,7 +192,8 @@ eng_tensorfold_launch() {
   local -a CMD=("$b" serve "$SP_MODEL_DIR" --no-update-check
     --name "$PF_SERVED_MODEL_NAME" --host "$host" --port "$port")
   # No --drafter without a profile drafter: tensorfold-native (1.2.7, checked
-  # on spark-1) rejects `--drafter none` before loading anything ("none is
+  # on spark-1 2026-11-16; NOT re-checked on 1.3.4: VERIFY on a Spark) rejects
+  # `--drafter none` before loading anything ("none is
   # neither a directory nor a Hugging Face repo id"); `none` is the frozen
   # container engine's spelling only. An MTP family then drafts with its own
   # head, exactly as the cluster launcher (spark-node.sh) serves it.
