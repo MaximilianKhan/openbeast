@@ -90,3 +90,11 @@ def test_no_sealed_validator_detail_outside_the_sealed_trees():
             for m in rx.finditer(text)]
     assert not hits, "validator detail in unsealed files:\n" + "\n".join(hits[:20])
 
+
+def test_no_graded_rows_outside_the_sealed_trees():
+    # A results file's validation_output holds the checker's own assertion
+    # text; scratch/verdict-*.json kept it for v5 units until 2026-12-25
+    # (now evals/audit/archive-ab-phaseB/).
+    hits = [rel for rel, text in _unsealed_text_files()
+            if rel.endswith(".json") and '"validation_output"' in text]
+    assert not hits, "graded rows with validator output in unsealed files:\n" + "\n".join(hits[:20])
