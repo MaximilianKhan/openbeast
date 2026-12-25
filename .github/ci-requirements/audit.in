@@ -1,2 +1,7 @@
 # The dependency-audit job's tool (.github/workflows/pr-quality.yml).
 pip-audit==2.10.1
+# A floor on pip-audit's transitive lock library (via CacheControl's
+# filecache): 4.2.x carries the GHSA-jcf5-mpj4-xfg8 / GHSA-22wc-j8c9-7gxg
+# family of lock-race advisories (Dependabot alerts 4-63); 4.3.0 is the first
+# release with all of them fixed, published 2026-11-22 (past the 14-day rule).
+filelock==4.3.0
