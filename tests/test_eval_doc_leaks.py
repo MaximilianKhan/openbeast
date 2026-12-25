@@ -71,3 +71,22 @@ def test_no_sealed_168_design_outside_the_sealed_trees():
     hits = [f"{rel}: {m.group(0)}" for rel, text in _unsealed_text_files()
             if rel.endswith(".md") for m in rx.finditer(text)]
     assert not hits, "a sealed design in unsealed docs:\n" + "\n".join(hits[:20])
+
+
+# What a sealed validator checks, and with what input, stays in the sealed
+# reviews (evals/audit/reviews/). The public board notes (docs/RESULTS.md,
+# mirrored to the website) say only that a validator note exists. These are
+# the phrasings that once said more about 124_rkf45's validator. The
+# validators themselves are in the repository, so this keeps the docs from
+# restating them; it does not make them secret.
+VALIDATOR_DETAIL = [r"validator passes an? (?:float|scalar|list|vector)", r"endpoint-only validator",
+                    r"validator's endpoint check", r"checks only the endpoint", r"1859/4104",
+                    r"a64 = 8/125"]
+
+
+def test_no_sealed_validator_detail_outside_the_sealed_trees():
+    rx = re.compile("|".join(VALIDATOR_DETAIL), re.I)
+    hits = [f"{rel}: {m.group(0)}" for rel, text in _unsealed_text_files()
+            for m in rx.finditer(text)]
+    assert not hits, "validator detail in unsealed files:\n" + "\n".join(hits[:20])
+
