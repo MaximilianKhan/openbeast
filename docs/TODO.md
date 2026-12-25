@@ -29,6 +29,34 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   later campaign adds one entry (its per-unit P/F strings and headline),
   then `python3 evals/v5_board.py --write`.
 
+## Dependabot triage 2026-12-24: what is owed
+
+All 62 alerts open on main that day were triaged. The 52 filelock alerts
+(CI's pip-audit closure, `.github/ci-requirements/audit.*`) are fixed in
+#572; CI-only, nothing to deploy. Two remain, each waiting on something:
+
+- [ ] **Open-Jev image: transformers 5.10.2 → 5.25.0 at its first [HW]
+  build** (alert 64, high, GHSA-p9cj-vqc4-6qf6 / CVE-2026-145808; Dependabot
+  PR #545). The advisory is in the `transformers serve` CLI's `/load_model`
+  and `/v1/audio/transcriptions` handlers, which the image never runs: the
+  container starts `python -m jev.server`, offline, on loopback behind the
+  gate (`scripts/serve-openjev.sh`), so the alert was dismissed as not used.
+  The pin is the Open-Jev card's set on purpose
+  (`scripts/instinct/openjev/requirements.txt`), and the image has never been
+  built. When it is built on its GPU host, try transformers 5.25.0 (or the
+  newest past the 14-day rule) with peft 0.19.1 first; keep it if the loader
+  loads the checkpoint and scores, then freeze the set with hashes as that
+  file says, and merge or close #545. Device step: the build on the GPU host.
+- [ ] **Project Maya: pillow 13.0.0 has no patched release yet** (alert 65,
+  moderate, GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940: an `ImageMath` divide or
+  modulo of INT32_MIN by -1 raises SIGFPE). Maya is an opt-in, gated engine,
+  and nothing in this repo calls `ImageMath`; the alert stays open so it is
+  still visible when a fix ships. Then raise the pin in
+  `scripts/engines/maya/requirements.txt` (past the 14-day rule) and rebuild
+  `requirements.lock` as its header says. Device step: any host that still
+  holds a Maya install (`~/.local/opt/maya-*`) reinstalls it from the new
+  lock (`scripts/engine.sh install maya`).
+
 ## DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): what is owed (opened 2026-12-15)
 
 Row DS1214-T2-H11 (62/71, SCORE 92.3) is on the board; the 9 fails passed
