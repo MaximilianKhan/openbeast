@@ -23,11 +23,21 @@ goes through), [BEAST_RECIPE.md](BEAST_RECIPE.md) (the tool that plans and
 applies every case below), [ENGINES.md](ENGINES.md), [BEAST_ISLAND.md](BEAST_ISLAND.md)
 (running offline).
 
+> **Since 2026-12-20 the pair's default is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+> 2.9 bpw, abliterated)**, served through beast-recipe on Mia's 1214 recipe v1.6.1 (unit
+> `beast-recipe-dsv41-1214d`, selected with `beastdsd`). DeepSeek-V4.1-Flash-1017 (Mia EXL3
+> EAQ v1.1-v2, 2.9 bpw) is the rollback. Case (a1) below is the 1017-family path: its first
+> step, `beastds`, **switches the pair to the rollback model**, off the default. When the swap
+> is done, `beastdsd` re-selects the default. A 1214-family pack (intake says
+> `deepseek-v41-1214`) does not use `spark-deepseek-pack.sh`: it goes through beast-recipe
+> (`scripts/beast-recipe.sh init`, `plan`, `adopt`; [BEAST_RECIPE.md](BEAST_RECIPE.md)) and
+> "Families that share a model_type" in [§4](#4-the-intake-preflight-spark-model-intakesh) below.
+
 ## The answer in short
 
 | Case | What it is | Path today | Effort |
 |---|---|---|---|
-| **(a1)** DeepSeek pack | another EXL3 quant of DeepSeek-V4.1-Flash-1017 with the same tensor index | drag and drop: `spark-model-intake.sh DIR`, then `beastds` (DeepSeek selected) and `spark-deepseek-pack.sh use DIR` (verify, rollback, A/B bench built in) | about 20 min unattended, the first time (rank files) |
+| **(a1)** DeepSeek pack | another EXL3 quant of DeepSeek-V4.1-Flash-1017 with the same tensor index | drag and drop: `spark-model-intake.sh DIR`, then `beastds` (switches the pair to the 1017 rollback) and `spark-deepseek-pack.sh use DIR` (verify, rollback, A/B bench built in); `beastdsd` returns to the default. A 1214-family pack goes through beast-recipe instead | about 20 min unattended, the first time (rank files) |
 | **(a2)** GLM pack | another GLM-5.3-Flash EXL3 checkpoint in Mia's TR3 layout (4 bits, `mcg`, routed experts only), same tensor index | by hand, about 10 commands ([A GLM pack, by hand](#a-glm-pack-by-hand)); the recipe already serves any staged `MODEL_ID@MODEL_REVISION` | 30 min of commands plus a 2-6 min restart; a `spark-glm-pack.sh` would make it one command (about a day) |
 | **(a3)** same architecture, other layout | e.g. Mia's official EAQ v1.1 pack (27 BF16 linears), another quantizer's GLM EXL3, a GLM EXL3 that is not 4-bit TR3 | not a drop-in. Intake says "SAME FAMILY, NOT A DROP-IN" and shows the index difference. Some are a recipe setting away (EAQ v1.1: `EAQ_V1_1=1`), others need engine work | hours (a setting and a pack-tool exception) to weeks (a reader for a new layout) |
 | **(b)** an architecture a build already supports | native TensorFold 1.2.7 reads EXL3 for `glm5_next`, `minimax_m3_vl` (2 ranks) and `qwen3_5` (one GPU) | a profile and OpenBeast's own launcher ([D2](SPARK_HYDRA.md#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)): `model-inspect.sh --write-profile`, `model-fetch.sh --verify --trust-first-use`, `spark-cluster.sh start` | a day for the first one, because D2 has never served on this pair. VERIFY ON HARDWARE |
@@ -115,7 +125,7 @@ model to the recipe.
 ~/openbeast/scripts/backends/spark-model-intake.sh ~/Documents/<pack-folder>        # VERDICT: DROP-IN deepseek-v41
 cd ~/openbeast-recipes/deepseek-prep
 ./spark-deepseek-pack.sh use ~/Documents/<pack-folder> --dry-run   # the plan and the local.sh block, nothing changes
-beastds                                                            # the real swap needs DeepSeek selected and serving
+beastds                                                            # the real swap needs 1017 serving: this switches the pair to the rollback
 ./spark-deepseek-pack.sh use ~/Documents/<pack-folder> --bench     # swap, verify, A/B bench; rolls back on failure
 ```
 
@@ -177,7 +187,7 @@ difference grouped by key suffix. What the difference means:
   Mia's official EAQ v1.1 pack at `aee640e2`, whose 27 indexer and compressor
   linears are BF16 (CLAIMED, recipe `docs/requirements.md`). The image's
   mixed-pack loader reads it with `EAQ_V1_1=1` (patch `0024`). The -v2 folder
-  (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18) is *named* EAQ v1.1, but its index and config are byte-identical
+  (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default 2026-11-18 to 2026-12-20 and the rollback since) is *named* EAQ v1.1, but its index and config are byte-identical
   to v1's. MEASURED: both have index sha256 `525efee7…` over 192,495 keys.
   Teaching `spark-deepseek-pack.sh` the official v1.1 means accepting exactly
   that difference and setting `EAQ_V1_1=1` in its managed block. That is
@@ -534,7 +544,7 @@ this tool. Pull or bundle a commit that has it first.) Follow the verdict.
 ### 5.5 Case (a1): a DeepSeek pack
 
 ```bash
-beastds                                         # DeepSeek selected and serving first (it is the default; a no-op when it serves)
+beastds                                         # 1017 selected and serving first: this switches the pair OFF the 1214-DERISKED default
 cd ~/openbeast-recipes/deepseek-prep
 ./spark-deepseek-pack.sh list
 ./spark-deepseek-pack.sh use ~/Documents/<folder> --id ORG/NAME --dry-run
@@ -561,6 +571,9 @@ DS_ID=ORG/NAME          # the ID `./spark-deepseek-pack.sh list` shows
 Logs go to `runtime/runs/packs/REV8-<time>/` (`prepare.log`, `canary.log`,
 `conformance.log`, `bench.log`). Rollback is automatic on failure. By hand
 it is `./spark-deepseek-pack.sh use <previous folder>` or `use stock`.
+When you are done, `beastdsd` puts the pair back on its default,
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), and makes it the boot
+selection again.
 
 <a id="a-glm-pack-by-hand"></a>
 
@@ -790,8 +803,8 @@ list, before downloading 200 GB:
    want (§3.3).
 4. **Disk.** The folder on both hosts, plus rank files for DeepSeek-family
    packs (§3.4).
-5. **License and terms.** Gated repos, non-commercial drafters (DFlash2 is CC
-   BY-NC-ND), abliteration overlays and their responsible-use terms. Note the
+5. **License and terms.** Gated repos, non-commercial drafters (DFlash2's old pin
+   `bf582e4e` is CC BY-NC-ND; the pinned `6cc6c481` is Apache-2.0), abliteration overlays and their responsible-use terms. Note the
    license in the commit that adds the model.
 6. **Recipe availability.** Is there a recipe (Mia's lab, upstream TensorFold
    `MODELS`, a tested checkpoint in `data/tensorfold.json`) that has run this

@@ -37,14 +37,17 @@ prints the conf changes and the exact launch command.
 | **vllm** (`vllm/vllm-openai`, container) | yes — one GPU, TP 1, managed | yes — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | safetensors: BF16 / FP8 / **NVFP4** / AWQ / GPTQ. GGUF only through the out-of-tree `vllm-gguf-plugin` ("highly experimental") | TP 1 on this box: yes (`engine-serve.sh`). Otherwise unmanaged |
 | **maya** (Project Maya, built from a reviewed commit; opt-in, **gated**) | opt-in only after `scripts/engine-gate.sh` measured **≥ 1.5×** llama.cpp's decode tok/s on the same weights ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md)) | no | GGUF (GLM-5.3-Flash through `--gguf-dir`, Maya packs), EXL3. The adapter pins v1.1.65 (GLM big mode, never run). Inkling 2 Mini (`maya-ik2`, v1.1.72+) was measured outside the adapter and **not adopted** ([below](#evaluated-not-adopted)) | TP 1 on this box: yes, once the gate passes |
 | **basalt** (Basalt, built from a reviewed commit in a pinned env image; [below](#basalt-the-rtx-5090-default)) | **the RTX 5090's rollback and speed profile** since 2026-12-14 (its default engine 2026-11-24 to 2026-12-14; Inkling 2 Mini: SC117's abliterated pack, profile `inkling2-mini-sc117`, the stock pack the rollback before it). Reached by name: `use basalt --profile NAME`; `use default` no longer picks it. sm_120 only | no | Basalt packs (`.basalt`): Inkling 2 Mini NVFP4-MX8 | TP 1 on this box: yes, a hardened container (`engine-serve.sh`) |
-| **tensorfold** (native ≥ 1.0 release binary) | yes — sm_120 kernels ship. Single-GPU fits such as Qwen3.8-27B MLX-4bit are plausible, **not qualified on a 5090** | **default** — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | **MLX-affine 4/6/8-bit** safetensors, NVFP4 (ModelOpt), EXL3 (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), GLM-5.3-Flash). **No GGUF on CUDA** | TP 1 on this box: yes. Otherwise unmanaged |
+| **tensorfold** (native ≥ 1.0 release binary) | yes — sm_120 kernels ship. Single-GPU fits such as Qwen3.8-27B MLX-4bit are plausible, **not qualified on a 5090** | **default** — TP 1 managed, or TP 1..8 across Sparks (unmanaged, `spark-node.sh`) | **MLX-affine 4/6/8-bit** safetensors, NVFP4 (ModelOpt), EXL3 (DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated; the Spark default), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; the rollback), GLM-5.3-Flash). **No GGUF on CUDA** | TP 1 on this box: yes. Otherwise unmanaged |
 
-**The live Spark pair** serves **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** by default
-(unit `deepseek-v41-inference`) and GLM-5.3-Flash as the staged alternative
-(unit `spark-hydra-inference`), one at a time, each with TensorFold TP 2 from
-its own recipe's container image, unmanaged from this plane (the command
-center reaches it at `http://127.0.0.1:8000`). Switch between them only with
-`beast-spark` on spark-1 (`beastds` / `beastglm`), never with `engine.sh use`:
+**The live Spark pair** serves **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+abliterated)** by default, since 2026-12-20. It runs on Mia's 1214 recipe v1.6.1 (`1035d44`)
+through the adopted recipe unit `beast-recipe-dsv41-1214d`, which `beastdsd` makes the boot
+selection. **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** is the one-command
+rollback (unit `deepseek-v41-inference`, `beastds`), and GLM-5.3-Flash is the staged
+alternative (unit `spark-hydra-inference`, `beastglm`). One serves at a time, each with
+TensorFold TP 2 from its own recipe's container image, unmanaged from this plane (the command
+center reaches it at `http://127.0.0.1:8000`). Switch between them only with `beast-spark` on
+spark-1 (`beastdsd` / `beastds` / `beastglm`), never with `engine.sh use`:
 [SPARK_HYDRA.md](SPARK_HYDRA.md) (the live deployment note at its top,
 [DeepSeek deployment](SPARK_HYDRA.md#deepseek-deployment) and
 [D1](SPARK_HYDRA.md#d1-the-glm-recipe-the-alternative-deployment)).
@@ -130,10 +133,12 @@ always means a different checkpoint:
   verified with `scripts/backends/model-fetch.sh`. A managed engine serves only
   a verified local copy. It never downloads from the Hub at start.
 - The fleet policy is uncensored-preferred (Max, 2026-11-19; DGX_SPARK_PLAN
-  §15): a profile may name a stock checkpoint (the Spark pair's
-  DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) default and Hy4-flash (NVFP4) are stock),
+  §15): a profile may name a stock checkpoint (DeepSeek-V4.1-Flash-1017 (Mia EXL3
+  EAQ v1.1-v2, 2.9 bpw), the Spark pair's rollback, and Hy4-flash (NVFP4) are stock),
   and an uncensored variant of comparable quality is preferred when both
-  could serve. `family_policy = "uncensored-only"` restores the strict rule
+  could serve. The Spark default since 2026-12-20,
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), is abliterated, as the
+  policy prefers. `family_policy = "uncensored-only"` restores the strict rule
   ([BEAST_HYDRA.md](BEAST_HYDRA.md#family-policy)).
 
 ## Managed and unmanaged
