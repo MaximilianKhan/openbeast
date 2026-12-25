@@ -212,8 +212,13 @@ there too, enroll the phone with the `artifact` scope (one key can carry
 `chat` as well — `--scope chat --scope artifact`):
 
 ```bash
-./scripts/clients.sh enroll phone --label "My phone" --scope artifact   # prints the key once
+./scripts/clients.sh enroll phone --label "My phone" --scope artifact \
+    --login you@example.com          # your tailnet login; prints the key once
 ```
+
+`--login` binds the key to your login, so nobody else's header can use it.
+A phone enrolled without it: `./scripts/clients.sh rotate phone --login
+you@example.com` (a new key; paste it again).
 
 Open the page, tap **⋯**, paste the key under *Device key*. The Manage sheet
 then pins, tags, shares (with a confirm) and deletes (type the page id to

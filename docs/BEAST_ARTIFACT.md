@@ -309,6 +309,11 @@ titles never enter a model's context.
   this model) is re-owned to `rig` at server start: once, idempotent, locked
   per page, with a `reown` row in `index.jsonl` for each page and one audit
   summary row. Until that runs, `local` already reads as the rig.
+- **No owner at all** (an `owner` that is missing, empty or not a string: a
+  hand edit, a partial restore) is the rig's too: only the rig and admins
+  read or manage such a page, on every path. The same start-time pass
+  stamps `owner: "rig"` on it, with reason `migration-ownerless` in its
+  `reown` row.
 - **Owned by the first operator** (what the CLI wrote on an allowlisted rig
   before this model) is left alone, because nothing on disk tells a CLI
   publish from a browser publish by the same person. The rig may still add a
@@ -327,6 +332,13 @@ A login that is not in `ARTIFACT_OPERATORS` gets **404** on the gallery, the
 shell and the raw route alike. A listed login asking for someone else's
 `private` artifact also gets **404**, never 403 — a refusal that distinguishes
 "not yours" from "does not exist" tells a prober which ids are real.
+
+The server reads `ARTIFACT_OPERATORS` (else `CHAT_OPERATORS`) from its
+environment, then from `openbeast.conf`, so a server started by hand applies
+the conf's list too. Only entries shaped like a login (`name@domain`) count:
+any other entry is ignored, named on stderr at start and by `doctor`, and a
+list in which nothing is valid still refuses every login (it never falls
+open to "any identified login").
 
 ```bash
 ./scripts/artifact.sh visibility <id> tailnet     # share with the household
@@ -587,7 +599,10 @@ or `X-OpenBeast-Device-Key`. Rules:
   checked *before* its request body is validated, so a bad tag on someone
   else's private page cannot confirm the page exists. Your own page gets the
   readable 400. A page with no recorded owner (legacy) or an unparseable
-  `meta.json` is managed by the rig and admins only.
+  `meta.json` is managed by the rig and admins only — on every path, the
+  model's tools included: a record with no attributable owner is the rig's,
+  and the server re-owns it to `rig` at its next start (a `reown` ledger row
+  with reason `migration-ownerless`).
 - Missing, unknown, revoked and unscoped keys all get the same flat 404.
 - Bodies are capped at **64 KB**, and each device at **60 changes a minute**
   (429 past that).
@@ -727,6 +742,13 @@ is the same flat 404 as everything else.
 |---|---|
 | Run its own inline JavaScript | `fetch` / `XHR` / `WebSocket` anywhere — `connect-src 'none'` |
 | Load a script from the four allowlisted CDNs | Load a script from any other host (unpkg, esm.sh, your own server) |
+
+Claude's own artifact rules allow a fifth script host, `unpkg.com`. It is
+refused here on purpose, and the pinned CSP test
+(`tests/test_artifact_server.py`) keeps it that way: a page written for
+claude.ai with an unpkg script renders on OpenBeast with that script dead.
+Take the same package from `cdn.jsdelivr.net/npm/`, which serves the same
+npm files at the same versions.
 | Load a stylesheet from `fonts.googleapis.com` and its font files from `fonts.gstatic.com` | Load a stylesheet, image, or media file from any other external host |
 | Show images, audio and video embedded as `data:` URIs, or as `--file` supporting files (served with byte ranges, so video seeks and plays on iOS) | Read or write cookies, `localStorage`, `sessionStorage`, `IndexedDB` |
 | Use `eval` / `new Function` (runtime template compilers) | — |
@@ -796,7 +818,13 @@ sandbox instead — stricter on storage (there is none), identical on network.
   for that login, and only such a bound key carries the login's admin power,
   so a forged admin header plus somebody else's key buys nothing. An
   unbound key (enrolled without `--login`) still manages the header login's
-  own pages — bind every phone key to close that too.
+  own pages — whichever login that header names. Bind every phone key to
+  close that too: every enrollment example in these docs uses `--login`,
+  `scripts/clients.sh` warns when an `artifact` key is enrolled without it,
+  and `./scripts/clients.sh rotate <id> --login <login>` binds an existing
+  one (a new key; paste it into the Manage sheet again). Refusing unbound
+  keys outright is a separate decision, because it would strand every phone
+  enrolled the old way.
 - **The header counts only from a peer on the rig.** The server binds
   `OPENBEAST_BIND`, so `BIND_HOST=0.0.0.0` or a LAN address puts `:3004`
   off the box — and a LAN host (or a tailnet node dialling `100.x:3004`
@@ -867,8 +895,12 @@ the same switch beast-chat has as `CHAT_LOGIN_FROM` (docs/BEAST_CHAT.md):
   must be yours, and group/other write is stripped from it at start).
   `tailscaled` runs as root, so it can connect; nothing else can. TCP
   callers — the CLI, the model's tools, a container — need the locality
-  token or an `artifact`-scoped device key, which is what they already use
-  to write; header-only reads over TCP are anonymous (404).
+  token, which is what the CLI and the tools already use to write;
+  header-only requests over TCP are anonymous (404). A device key is **not**
+  a read identity: it only completes a lifecycle write for a login the
+  trusted header already named, so in `unix` mode a key over TCP gets the
+  same 404. A phone reaches the server through `:8446`, which is the
+  socket, so its key works there as before.
 
 The socket is named from the listener that accepted the connection
 (`scope["server"] == (ARTIFACT_SOCKET, None)`, `agents/loginsock.py`), never
