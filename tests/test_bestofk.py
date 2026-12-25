@@ -149,11 +149,87 @@ def test_select_refuses_an_unsealed_task():
         B.select({"id": "u", "task": "x", "validation": "v"}, [])
 
 
-def test_grader_sealed_blocks_and_restores_run_validation():
-    real = run_eval.run_validation
+def _real_grader(calls):
+    def grade(task, timeout_scale=1.0):
+        calls.append(task["id"])
+        return True, "OK"
+    return grade
+
+
+def test_grader_sealed_blocks_and_restores_run_validation(monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(run_eval, "run_validation", _real_grader(calls))
     with B.grader_sealed(), pytest.raises(B.GraderPeek):
         run_eval.run_validation({"id": "u"})
-    assert run_eval.run_validation is real
+    assert calls == []
+    # after the seal, the same attribute reaches the real grader again
+    assert run_eval.run_validation({"id": "u"}) == (True, "OK") and calls == ["u"]
+    # installing twice wraps once
+    w = run_eval.run_validation
+    B.install_grader_seal()
+    assert run_eval.run_validation is w
+
+
+def test_grader_sealed_exception_leaves_the_grader_callable(monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(run_eval, "run_validation", _real_grader(calls))
+    with pytest.raises(ValueError), B.grader_sealed():
+        raise ValueError("selection crashed")
+    assert run_eval.run_validation({"id": "after"}) == (True, "OK")
+    assert calls == ["after"]
+
+
+def test_grader_seal_is_per_thread(monkeypatch):
+    """--jobs N: while one unit's thread selects, a sibling unit's thread grades
+    normally, and overlapping selections never leave the seal stuck."""
+    import threading
+
+    calls: list = []
+    monkeypatch.setattr(run_eval, "run_validation", _real_grader(calls))
+    B.install_grader_seal()                   # as cmd_run does before run_eval.main()
+    in_sel, release = threading.Event(), threading.Event()
+    in_sel2, release2 = threading.Event(), threading.Event()
+    out: dict = {}
+
+    def selector(name, entered, go):
+        with B.grader_sealed():
+            entered.set()
+            go.wait(10)
+            try:
+                run_eval.run_validation({"id": name})
+                out[name] = "graded"
+            except B.GraderPeek:
+                out[name] = "peek"
+
+    def sibling():
+        try:
+            out["sib"] = run_eval.run_validation({"id": "sib"})
+        except B.GraderPeek:
+            out["sib"] = "peek"
+
+    t1 = threading.Thread(target=selector, args=("sel1", in_sel, release))
+    t2 = threading.Thread(target=selector, args=("sel2", in_sel2, release2))
+    t1.start()
+    assert in_sel.wait(10)
+    t2.start()
+    assert in_sel2.wait(10)                    # two selections overlap
+    t3 = threading.Thread(target=sibling)
+    t3.start()
+    t3.join(10)
+    assert out["sib"] == (True, "OK")          # the sibling unit got a real verdict
+    release.set()
+    t1.join(10)                                # the first selection ends first
+    release2.set()
+    t2.join(10)
+    assert out["sel1"] == "peek" and out["sel2"] == "peek"
+    assert calls == ["sib"]
+    # after both exit, every thread (this one included) reaches the real grader
+    assert run_eval.run_validation({"id": "later"}) == (True, "OK")
+    t4 = threading.Thread(target=sibling)
+    out.pop("sib")
+    t4.start()
+    t4.join(10)
+    assert out["sib"] == (True, "OK") and calls == ["sib", "later", "sib"]
 
 
 # --- select() on real files with a scripted executor -------------------------------------
