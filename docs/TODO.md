@@ -2667,8 +2667,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     (`XH_OMP198_DS1214D`, 13:28 to 18:23 PST on 2026-12-24) has ended; then the #559 gate deploy, then
     `scripts/check-forced-schemas.py` (needs 24/24), then the steps below (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
     does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
-    `dsv41-1214d` registry entry on spark-1 has no `GATE_SCHEMA_COMPAT` line, which beast-spark reads as on, and a
-    redundant pass is harmless (the inlined schema means the same). Order:
+    `dsv41-1214d` registry entry on spark-1 has no `GATE_SCHEMA_COMPAT` line, which beast-spark reads as on. A
+    redundant pass is NOT always harmless on v1.6.1. It drops the unanchored `"\\S"`, which leaves a bare `minLength`, and
+    that breaks the call (see below). Order:
     1. The gate deploy below ("beast-gate: tool-schema pass per serve") is done and `scripts/limits.sh schema` on
        spark-1 prints `"schema_compat": true` for `beast-recipe-dsv41-1214d.service`.
     2. After the V161 T2 arm has ended (never during a measured arm: it adds load), on spark-1, the engine itself on
@@ -2690,6 +2691,18 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
        keeps `gate_schema_compat: true` while it names the stock clone's v1.4.5. If a later rollback puts the clone back
        on `f8a3630`, remove the registry line first (or set it to 1): v1.5.2 needs the pass.
     5. Any FAIL: leave everything ON, open a Mia issue with the `--json` output, and note it here.
+    - **Read 2026-12-24 ~20:10-21:30 PST (Max approved a `TOOL_GRAMMAR=1` trial; it was not run, and nothing was restarted).**
+      Details are in docs/reports/MIA_1214_RECIPE_V161-2026-12-23.md, "TOOL_GRAMMAR and the forced-call check (2026-12-24)".
+      - Engine on loopback: 18/24. `ref`, `pattern` and `noca` pass. `order` fails 6/6.
+      - `TOOL_GRAMMAR` cannot fix `order`. It only switches grammar on for `tool_choice: auto` requests. Forced calls are held
+        by the grammar either way: probes with an enum-only and an integer 900-901 schema returned the impossible values.
+        `TOOL_GRAMMAR=1` would change every runner request, so it was not trialled. That is Max's call, with a T2 arm.
+      - Cause of the `order` failure: a top-level string parameter with `minLength` and no `pattern`. The forced DSML call
+        then escapes: the model writes `<｜DSML｜ parameter` with a space, the call is not parsed, and the reply runs to
+        `length`. With `minLength` removed, the full `order` schema passes: the required-first fix (#305) works.
+        Not yet filed as a Mia issue: the draft is in the report.
+      - Through the gate with the pass ON: 2/4. `pattern` now fails too, because the pass drops `"\\S"` and leaves a bare
+        `minLength:1`. On v1.6.1 the pass makes things worse. It no longer protects anything.
   - [x] The `f8a3630`-era (v1.5.2) prepared folder was deleted on 2026-12-24, so a recipe rollback to v1.5.2 now
     re-prepares (about 1 h; SPARK_HYDRA "Recipe rollback (v1.6.1 to v1.5.2)"); the 1017 rollback is unchanged.
   - [ ] Later: move the stock 1214 clone (still v1.4.5) to v1.6.1 in its own window. Not done in
