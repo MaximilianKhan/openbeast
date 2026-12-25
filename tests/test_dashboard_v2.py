@@ -553,6 +553,7 @@ def test_inference_unit_finds_adopted_recipe_units(monkeypatch, tmp_path):
     (reg / "Bad Name.env").write_text("UNIT=beast-recipe-x.service\n")        # not a recipe name
     (reg / "evil.env").write_text("UNIT=beast-recipe-$(touch /tmp/x).service\n")
     (reg / "notes.txt").write_text("UNIT=beast-recipe-txt.service\n")
+    (reg / "noserved.env").write_text("UNIT=beast-recipe-noserved.service\n")  # spark-beast skips it too
     d = load(monkeypatch, OPENBEAST_INFERENCE_BACKEND="tensorfold", SB_RECIPES_D=str(reg))
     assert d._recipe_units() == ("beast-recipe-dsv41-1214d",)
     names = d._inference_unit_names()
@@ -569,7 +570,7 @@ def test_inference_unit_finds_adopted_recipe_units(monkeypatch, tmp_path):
     assert d._systemctl_units() == {"beast-recipe-dsv41-1214d": ("active", 5)}
     assert "beast-recipe-dsv41-1214d.service" in seen[0] and "deepseek-v41-inference.service" in seen[0]
     # a new adopted recipe is seen without a restart; a missing registry is no recipe
-    (reg / "aa-next.env").write_text("UNIT=beast-recipe-aa-next.service\n")
+    (reg / "aa-next.env").write_text("UNIT=beast-recipe-aa-next.service\nSERVED=next\n")
     assert d._recipe_units() == ("beast-recipe-aa-next", "beast-recipe-dsv41-1214d")
     monkeypatch.setenv("SB_RECIPES_D", str(tmp_path / "missing"))
     assert d._recipe_units() == () and d._inference_unit_names() == d.INFERENCE_UNITS

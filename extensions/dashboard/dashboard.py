@@ -1070,6 +1070,7 @@ ENGINE_DISPLAY = (ENGINE_LABEL.get(_ENGINE)
 INFERENCE_UNITS = ("deepseek-v41-inference", "hy4-vllm-inference", "spark-hydra-inference")
 _RECIPE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _RECIPE_UNIT_RE = re.compile(r"^beast-recipe-[A-Za-z0-9._-]+\.service$")
+_RECIPE_SERVED_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 SAMPLE_S = 5.0            # node samplers (head and peers)
 SERVE_SAMPLE_S = 3.0      # engine / gate counters (tok/s, req/min)
 PEER_TIMEOUT_S = 6.0      # one peer run, whole (ssh connect is capped at 3 s)
@@ -3843,14 +3844,16 @@ def _rate(ring, key, now, window=10.0):
     return None
 
 
-_recipe_cache = {"key": None, "units": ()}
+# (key, units) as ONE value, swapped whole: a reader on another handler thread
+# never pairs a new key with the old units.
+_recipe_cache = [(None, ())]
 
 
 def _recipe_units():
     """The units of the adopted recipes, read the way spark-beast.sh's
     recipe_units() does: every <name>.env in the registry (SB_RECIPES_D, else
-    ~/.config/openbeast/recipes.d), parsed and never sourced, whose name and
-    UNIT=beast-recipe-*.service are well formed; ".service" stripped, sorted
+    ~/.config/openbeast/recipes.d), parsed and never sourced, whose name,
+    UNIT=beast-recipe-*.service and SERVED are well formed; ".service" stripped, sorted
     by file name like the shell glob. Cached by the files' mtimes, so a status
     poll costs one directory scan."""
     d = os.path.expanduser(os.environ.get("SB_RECIPES_D", "").strip() or "~/.config/openbeast/recipes.d")
@@ -3860,23 +3863,28 @@ def _recipe_units():
     except OSError:
         files = []
     key = (d, tuple(files))
-    if _recipe_cache["key"] == key:
-        return _recipe_cache["units"]
+    cached = _recipe_cache[0]
+    if cached[0] == key:
+        return cached[1]
     out = []
     for name, _ in files:
-        unit = _kv_file(os.path.join(d, name)).get("UNIT", "")
-        if _RECIPE_NAME_RE.match(name[:-4]) and _RECIPE_UNIT_RE.match(unit):
+        kv = _kv_file(os.path.join(d, name))
+        unit = kv.get("UNIT", "")
+        # spark-beast.sh skips a file whose SERVED is not well formed too
+        if (_RECIPE_NAME_RE.match(name[:-4]) and _RECIPE_UNIT_RE.match(unit)
+                and _RECIPE_SERVED_RE.match(kv.get("SERVED", ""))):
             u = unit[:-len(".service")]
             if u not in out:
                 out.append(u)
-    _recipe_cache.update(key=key, units=tuple(out))
-    return _recipe_cache["units"]
+    _recipe_cache[0] = (key, tuple(out))
+    return tuple(out)
 
 
 def _inference_unit_names():
     """Every unit that can serve the model here: adopted recipes first, then
     the legacy units."""
-    return _recipe_units() + tuple(u for u in INFERENCE_UNITS if u not in _recipe_units())
+    rec = _recipe_units()
+    return rec + tuple(u for u in INFERENCE_UNITS if u not in rec)
 
 
 def _systemctl_units(units=None):
