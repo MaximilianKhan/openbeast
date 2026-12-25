@@ -531,6 +531,7 @@ def test_reindex_waits_for_the_cross_process_lock(env, monkeypatch):
     path = os.path.join(store.store_root(), ".index", "reconcile.lock")
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)      # "another process" is reconciling
+    unlock = None
     try:
         monkeypatch.setattr(store, "_REINDEX_WAIT_S", 0.3)
         with pytest.raises(store.ArtifactError, match="another process"):
@@ -539,10 +540,16 @@ def test_reindex_waits_for_the_cross_process_lock(env, monkeypatch):
         assert store.index_status()["artifacts"] == 2
         # a waiter gets it as soon as it is free
         monkeypatch.setattr(store, "_REINDEX_WAIT_S", 10.0)
-        threading.Timer(0.3, lambda: fcntl.flock(fd, fcntl.LOCK_UN)).start()
+        unlock = threading.Timer(0.3, lambda: fcntl.flock(fd, fcntl.LOCK_UN))
+        unlock.start()
         stats = store.reindex(full=True)
         assert stats["complete"] and stats["artifacts"] == 2
     finally:
+        # the timer must be gone before fd is: once closed, the number can be
+        # reused and a late flock() would unlock some other file's lock
+        if unlock is not None:
+            unlock.cancel()
+            unlock.join()
         os.close(fd)
 
 

@@ -90,7 +90,7 @@ def test_publish_refuses_pseudo_filesystem_paths(rig):
         assert isinstance(out, str)
         assert out.startswith("Error:"), (path, out)
         assert "pseudo-filesystem" in out, (path, out)
-        assert "http" not in out.lower() or "Published" not in out
+        assert "Published" not in out and "/a/" not in out, (path, out)
 
 
 def test_publish_refuses_a_named_pipe(rig):
@@ -752,9 +752,16 @@ def test_documented_mcp_signature_matches_the_real_one():
                             if hasattr(mcp_server.publish_artifact, "__wrapped__")
                             else mcp_server.publish_artifact)
     real = set(sig.parameters)
-    block = doc.split("publish_artifact(", 1)[1].split(")", 1)[0]
+    # Anchored on the code fence that OPENS with the call, not on the first
+    # "publish_artifact(" anywhere: a prose `publish_artifact()` earlier in
+    # the doc made the block empty and the subset check pass on nothing.
+    fenced = [b.strip() for b in doc.split("```")[1::2]]
+    sigs = [b for b in fenced if b.startswith("publish_artifact(")]
+    assert sigs, "the documented publish_artifact signature block is gone"
+    block = sigs[0][len("publish_artifact("):].split(")", 1)[0]
     documented = {seg.split("=")[0].strip()
                   for seg in block.replace("\n", " ").split(",") if seg.strip()}
+    assert {"path", "title"} <= documented, documented
     assert documented <= real, documented - real
     # `files=` is the specific one that was wrong: supporting files are CLI-only
     assert "files" not in real
@@ -792,17 +799,21 @@ def test_the_documented_csp_probe_presents_the_locality_token():
     doc = _doc()
     probe = [b for b in doc.split("```") if "content-security-policy" in b.lower()]
     assert probe, "the CSP verification command is gone"
+    checked = 0
     for block in probe:
         cmd = [ln for ln in block.splitlines()
                if "content-security-policy" in ln.lower() and "curl" in ln
                or (ln.strip().startswith("curl") and "raw/" in ln)]
         if not cmd:
             continue
+        checked += 1
         joined = block
         assert "artifact-local.token" in joined, joined
         # and it must NOT put the token in argv — /proc is world-readable
         assert '-H "X-OpenBeast-Local' not in joined
         assert "-K " in joined
+    # a reworded probe must not pass by skipping every block
+    assert checked >= 1, "no CSP block carries a curl probe any more"
 
 
 # --- review 2026-11-29: search from the model, and titles as hostile text -----

@@ -705,9 +705,16 @@ def test_remote_writes_are_small_and_rate_limited(make_client, monkeypatch):
     c = make_client(operators="max@example.com")
     a = publish(c, headers=local(c, MAX))
     h = {**MAX, **enroll(c.tmp)}
-    big = {"tags": ["x"], "pad": "y" * (artifact_server.REMOTE_WRITE_MAX_BYTES)}
+    # control: the same key, the same field, a small body is accepted
+    r = c.patch(f"/api/artifacts/{a['id']}", json={"tags": ["x"]}, headers=h)
+    assert r.status_code == 200, r.text
+    big = {"tags": ["x" * (artifact_server.REMOTE_WRITE_MAX_BYTES)]}
     r = c.patch(f"/api/artifacts/{a['id']}", json=big, headers=h)
-    assert r.status_code == 404
+    assert r.status_code == 404 and r.json() == FLAT_404
+    # ... and it is the SIZE gate that refused it: every refusal is the same
+    # flat 404, so only the audit row can tell which one fired
+    row = [x for x in audit_rows(c.tmp) if x.get("method") == "PATCH"][-1]
+    assert row.get("denied") == "oversize", row
     monkeypatch.setattr(artifact_server, "REMOTE_WRITES_PER_MIN", 2)
     c2 = make_client(operators="max@example.com")
     for _ in range(2):
