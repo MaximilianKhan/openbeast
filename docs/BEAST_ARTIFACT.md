@@ -742,13 +742,6 @@ is the same flat 404 as everything else.
 |---|---|
 | Run its own inline JavaScript | `fetch` / `XHR` / `WebSocket` anywhere — `connect-src 'none'` |
 | Load a script from the four allowlisted CDNs | Load a script from any other host (unpkg, esm.sh, your own server) |
-
-Claude's own artifact rules allow a fifth script host, `unpkg.com`. It is
-refused here on purpose, and the pinned CSP test
-(`tests/test_artifact_server.py`) keeps it that way: a page written for
-claude.ai with an unpkg script renders on OpenBeast with that script dead.
-Take the same package from `cdn.jsdelivr.net/npm/`, which serves the same
-npm files at the same versions.
 | Load a stylesheet from `fonts.googleapis.com` and its font files from `fonts.gstatic.com` | Load a stylesheet, image, or media file from any other external host |
 | Show images, audio and video embedded as `data:` URIs, or as `--file` supporting files (served with byte ranges, so video seeks and plays on iOS) | Read or write cookies, `localStorage`, `sessionStorage`, `IndexedDB` |
 | Use `eval` / `new Function` (runtime template compilers) | — |
@@ -757,8 +750,14 @@ npm files at the same versions.
 | — | Navigate the top window from inside the shell's frame, or frame another page |
 | Be framed by the shell on this host | Be framed by any other origin (`frame-ancestors 'self'`) |
 
-The CDN allowlist is **Claude Code's, verbatim**, so a page written for one
-system renders in the other. The one deliberate difference: Claude gives every
+The script allowlist is four of the five script hosts Claude's artifact rules
+allow (cdnjs.cloudflare.com, cdn.jsdelivr.net/npm/, cdn.tailwindcss.com,
+code.jquery.com), so a page written for one system renders in the other. The
+fifth, `unpkg.com`, is refused on purpose, and the pinned CSP test
+(`tests/test_artifact_server.py`) keeps it that way: a page written for
+claude.ai with an unpkg script renders here with that script dead. Take the
+same package from `cdn.jsdelivr.net/npm/`, which serves the same npm files at
+the same versions. The other deliberate difference: Claude gives every
 artifact its own origin and therefore working `localStorage`. We serve one
 host with one cert and cannot mint origins, so isolation comes from the
 sandbox instead — stricter on storage (there is none), identical on network.
