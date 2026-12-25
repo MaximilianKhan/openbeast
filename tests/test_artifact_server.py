@@ -131,9 +131,14 @@ def make_client(env, monkeypatch):
 
 
 def _raw_src(tag: str, artifact_id: str, n: int) -> str:
-    """The iframe's src when it is this version's CAPABILITY path, else ""."""
+    """The iframe's source when it is this version's CAPABILITY path, else "".
+
+    The template carries it as data-src and the shell's script sets src
+    from it exactly once (U012-9), so an src in the markup is a failure."""
     import re
-    m = re.search(r'src="(/raw/%s/v/%d/~[0-9a-f]{32}/)"'
+    if re.search(r'\ssrc=', tag):
+        return ""
+    m = re.search(r'\sdata-src="(/raw/%s/v/%d/~[0-9a-f]{32}/)"'
                   % (re.escape(artifact_id), n), tag)
     return m.group(1) if m else ""
 
@@ -2971,3 +2976,255 @@ def test_the_gallery_and_the_shell_carry_the_brand_under_the_pinned_policy(make_
     assert re.search(r'<link rel="icon" href="data:image/svg\+xml,[^"]+">', shell.text)
     # the mark is the way back to the gallery
     assert re.search(r'<a class="brand" href="/"', shell.text)
+
+
+# --- review 2026-12-25 (set S4-07) --------------------------------------------
+
+def test_the_shell_offers_manage_only_to_who_the_api_lets_manage(make_client):
+    """U003-3: an owner-less page set CAN_MANAGE for every viewer, and every
+    action from that sheet then got the flat 404 from _managed_meta. Since
+    U078-2 such a page is the rig's: admins (and the rig) manage it, nobody
+    else even reads it unless it is shared."""
+    c = make_client(operators="max@example.com,kid@example.com")
+    a = publish(c, headers=local(c, MAX), visibility="tailnet")
+    meta = store.get_meta(a["id"])
+    meta.pop("owner", None)
+    store._write_meta(a["id"], meta)
+    kid = c.get(f"/a/{a['id']}", headers=KID)
+    assert kid.status_code == 200                    # shared: kid reads it
+    assert 'data-manage=""' in kid.text              # ...but cannot manage
+    admin = c.get(f"/a/{a['id']}", headers=MAX)      # max: the default admin
+    assert 'data-manage="1"' in admin.text
+    assert 'data-manage="1"' in c.get(f"/a/{a['id']}", headers=local(c)).text
+    # private and owner-less: not kid's to read at all any more
+    store.set_visibility(a["id"], "private", admin=True)
+    assert c.get(f"/a/{a['id']}", headers=KID).status_code == 404
+    assert c.get("/api/artifacts", headers=KID).json()["count"] == 0
+
+
+def test_the_iframe_is_navigated_by_the_script_not_the_markup(make_client):
+    """U012-9: src in the markup started the load before the script could
+    apply a saved theme, so that case loaded and ran the artifact twice."""
+    c = make_client()
+    a = publish(c)
+    body = c.get(f"/a/{a['id']}", headers=local(c)).text
+    tag = _iframe_tag(body)
+    assert not re.search(r"\ssrc=", tag), tag
+    assert _raw_src(tag, a["id"], 1)
+    # without script there is still a way to the page
+    m = re.search(r"<noscript>.*?</noscript>", body, re.S)
+    assert m and f'href="/raw/{a["id"]}/v/1/~' in m.group(0)
+    shell = open(os.path.join(REPO, "agents", "artifact_ui", "shell.html")).read()
+    assert 'frame.getAttribute("data-src")' in shell
+    assert shell.count('frame.setAttribute("src"') == 2   # once at load, the toggle
+
+
+def test_the_manage_sheet_behaves_as_a_modal(make_client):
+    """U012-8: role=dialog aria-modal, but no focus move, no Escape, Tab
+    walked into the page behind. Pinned at the source level here; the
+    browser suite drives it."""
+    shell = open(os.path.join(REPO, "agents", "artifact_ui", "shell.html")).read()
+    assert 'role="dialog" aria-modal="true"' in shell
+    assert '"keydown"' in shell and '"Escape"' in shell
+    assert 'manageBtn.focus()' in shell
+    assert 'setAttribute("inert"' in shell
+
+
+def test_the_gallery_has_no_dead_admin_placeholder(make_client):
+    """U012-19: {{ADMIN}} fed a data-admin attribute nothing read."""
+    gallery = open(os.path.join(REPO, "agents", "artifact_ui",
+                                "gallery.html")).read()
+    assert "{{ADMIN}}" not in gallery and "data-admin" not in gallery
+    c = make_client()
+    assert "data-admin" not in c.get("/", headers=local(c)).text
+
+
+def test_the_allowlist_comes_from_the_conf_too_and_is_validated(
+        make_client, env, monkeypatch, capsys):
+    """U003-2: the server read the allowlist from the ENVIRONMENT only and
+    accepted any string, while the store's operators()/admins() read env then
+    openbeast.conf and validated. A server started without start.sh's env
+    ran with no allowlist ("identified": any tailnet login reads tailnet
+    pages) while admins() named the conf's first operator."""
+    conf = env / "openbeast.conf"
+    conf.write_text("ARTIFACT_OPERATORS=max@example.com, not-a-login\n")
+    monkeypatch.setenv("OPENBEAST_CONF", str(conf))
+    c = make_client()                                  # nothing in the env
+    err = capsys.readouterr().err
+    assert "not-a-login" in err and "ignoring 1 operator allowlist entry" in err
+    a = publish(c, headers=local(c, MAX), visibility="tailnet")
+    assert c.get(f"/a/{a['id']}", headers=MAX).status_code == 200
+    assert c.get(f"/a/{a['id']}", headers=STRANGER).status_code == 404
+    assert c.get(f"/a/{a['id']}",
+                 headers={"Tailscale-User-Login": "not-a-login"}
+                 ).status_code == 404
+    h = c.get("/api/artifacts/health", headers=local(c)).json()
+    assert h["auth"] == "allowlist"
+    assert artifact_server._operators() == store.operators() \
+        == ["max@example.com"]
+
+
+def test_a_republish_is_checked_by_the_server_not_only_the_contextvar(
+        make_client, monkeypatch):
+    """U003-13: publish() authorised a republish against default_owner()
+    (the ContextVar) alone. With the ContextVar gone the store falls back to
+    the rig, and the rig may republish into the first operator's page — so a
+    local caller naming kid could add a version to boss's page. The server's
+    POST route now decides it from the principal it resolved."""
+    c = make_client(operators=R2_OPERATORS)            # boss is the admin
+    boss = {"Tailscale-User-Login": "boss@example.com"}
+    a = publish(c, headers=local(c, boss))
+    assert store.get_meta(a["id"])["owner"] == "boss@example.com"
+    _drop_the_contextvar(monkeypatch)
+    r = c.post("/api/artifacts", json={"html": "<p>deface</p>",
+                                       "artifact_id": a["id"]},
+               headers=local(c, KID))
+    assert r.status_code == 404 and r.json() == FLAT_404
+    assert [v["n"] for v in store.get_meta(a["id"])["versions"]] == [1]
+    # control: the rig itself still updates its first operator's page in
+    # place (store._rig_may_republish), and the owner still republishes
+    assert c.post("/api/artifacts", json={"html": "<p>v2</p>",
+                                          "artifact_id": a["id"]},
+                  headers=local(c)).status_code == 201
+    assert len(store.get_meta(a["id"])["versions"]) == 2
+
+
+def test_unix_mode_tcp_needs_the_token_a_device_key_is_not_a_read_identity(
+        make_client, monkeypatch):
+    """C02-1: the docs, the docstring and main()'s warning promised that in
+    unix mode a TCP caller could use an artifact-scoped device key. The code
+    never did; the texts now say so, and this pins the behaviour they
+    describe."""
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_LOGIN_FROM", "unix")
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_SOCKET", ART_SOCK)
+    c = make_client(operators="max@example.com")
+    a = publish(c, headers=local(c, MAX))
+    key = enroll(c.tmp, "maxphone", login="max@example.com")
+    assert c.get(f"/a/{a['id']}", headers={**MAX, **key}).status_code == 404
+    assert c.get(f"/a/{a['id']}", headers=key).status_code == 404
+    r = c.patch(f"/api/artifacts/{a['id']}", json={"pinned": True},
+                headers={**MAX, **key})
+    assert r.status_code == 404
+    assert c.get(f"/a/{a['id']}", headers=local(c)).status_code == 200
+    # on the socket the same key completes a write, as documented
+    sock = _scoped_client(c, client=None, server=(ART_SOCK, None))
+    r = sock.patch(f"/api/artifacts/{a['id']}", json={"pinned": True},
+                   headers={**MAX, **key})
+    assert r.status_code == 200, r.text
+
+
+def test_if_range_and_gzip_never_mix_representations(make_client):
+    """U003-6: a Range was answered from the identity bytes whatever
+    If-Range said, while the 200 beside it was gzip with Accept-Ranges."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX),
+                files={"data.json": "[" + "1," * 3000 + "1]",
+                       "pic.bin": {"b64": "AAEC" * 600}})
+    url = f"/raw/{a['id']}/v/1/data.json"
+    with c.stream("GET", url, headers=dict(MAX, **{"Accept-Encoding": "gzip"})) as r:
+        r.read()
+        assert r.headers["content-encoding"] == "gzip"
+        assert "accept-ranges" not in r.headers       # never beside gzip
+        gz_etag = r.headers["etag"]
+    plain = c.get(url, headers=dict(MAX, **IDENT))
+    assert plain.headers["accept-ranges"] == "bytes"
+    etag = plain.headers["etag"]
+    # If-Range = the identity validator: the range is honoured, and Vary says
+    # the 206 is one encoding of a negotiated resource
+    part = c.get(url, headers=dict(MAX, **IDENT, Range="bytes=0-4",
+                                   **{"If-Range": etag}))
+    assert part.status_code == 206 and part.content == b"[1,1,"
+    assert part.headers["vary"] == "Accept-Encoding"
+    # the -gz validator, a weak one, a date: the whole body instead
+    for stale in (gz_etag, "W/" + etag, "Wed, 21 Oct 2026 07:28:00 GMT"):
+        full = c.get(url, headers=dict(MAX, **IDENT, Range="bytes=0-4",
+                                       **{"If-Range": stale}))
+        assert full.status_code == 200, stale
+        assert full.content == plain.content
+    # unsatisfiable with a stale If-Range is a 200 too; without it, a 416
+    # that also names Vary for a compressible type
+    r416 = c.get(url, headers=dict(MAX, Range="bytes=999999-"))
+    assert r416.status_code == 416 and r416.headers["vary"] == "Accept-Encoding"
+    assert c.get(url, headers=dict(MAX, Range="bytes=999999-",
+                                   **{"If-Range": '"nope"'})).status_code == 200
+    # a binary is not negotiated: no Vary on its range answers
+    bpart = c.get(f"/raw/{a['id']}/v/1/pic.bin",
+                  headers=dict(MAX, Range="bytes=0-1"))
+    assert bpart.status_code == 206 and "vary" not in bpart.headers
+
+
+def test_a_gzip_body_is_compressed_once(make_client, monkeypatch):
+    """U003-7: every full GET of a text page re-gzipped it in the request
+    thread (up to 16 MB). Bodies are kept in a byte-bounded LRU keyed by
+    everything they depend on."""
+    import gzip as _gzip
+    c = make_client("max@example.com")
+    body = "<title>T</title>" + "<p>compressible words here</p>" * 400
+    a = publish(c, headers=local(c, MAX), html=body,
+                files={"data.json": "[" + "1," * 3000 + "1]"})
+    calls = []
+    real = artifact_server.gzip.compress
+    monkeypatch.setattr(artifact_server.gzip, "compress",
+                        lambda *x, **k: (calls.append(1), real(*x, **k))[1])
+    gz = dict(MAX, **{"Accept-Encoding": "gzip"})
+    url = f"/raw/{a['id']}/v/1/"
+    bodies = []
+    for _ in range(3):
+        with c.stream("GET", url, headers=gz) as r:
+            bodies.append(b"".join(r.iter_raw()))
+    assert len(calls) == 1 and len(set(bodies)) == 1
+    with c.stream("GET", url + "?theme=dark", headers=gz) as r:
+        dark = _gzip.decompress(b"".join(r.iter_raw()))
+    assert b'data-theme="dark"' in dark and len(calls) == 2  # its own entry
+    for _ in range(2):
+        with c.stream("GET", url + "data.json", headers=gz) as r:
+            r.read()
+    assert len(calls) == 3
+    # the same id published again from v1 is new bytes, not a stale hit
+    assert c.delete(f"/api/artifacts/{a['id']}", headers=local(c)).status_code == 200
+    publish(c, headers=local(c, MAX), artifact_id=a["id"],
+            html="<title>N</title>" + "<p>new words entirely</p>" * 400)
+    with c.stream("GET", url, headers=gz) as r:
+        fresh = _gzip.decompress(b"".join(r.iter_raw()))
+    assert b"new words entirely" in fresh
+
+
+def test_the_gzip_cache_is_bounded_by_bytes():
+    cache = artifact_server._GzipCache(1000)
+    cache.put("a", b"x" * 200)
+    cache.put("b", b"y" * 200)
+    assert cache.get("a") == b"x" * 200              # a is now the newest
+    cache.put("c", b"z" * 200)
+    cache.put("d", b"w" * 200)
+    cache.put("e", b"v" * 200)                       # 1000 > limit? no: ==
+    cache.put("f", b"u" * 200)                       # evicts the oldest: b
+    assert cache.get("b") is None and cache.get("a") is not None
+    assert cache.used <= 1000
+    cache.put("huge", b"h" * 251)                    # > a quarter: not kept
+    assert cache.get("huge") is None
+
+
+def test_a_tokened_raw_request_reads_the_record_once(make_client, monkeypatch):
+    """U003-14: the tokened routes resolved the record, then called the plain
+    route, which resolved it again (and raw_file's index.html branch a third
+    time)."""
+    c = make_client("max@example.com")
+    a = publish(c, headers=local(c, MAX), files={"x.css": "p{color:red}"})
+    base = _shell_raw_url(c, a)
+    reads = []
+    real = store.get_meta
+    monkeypatch.setattr(store, "get_meta",
+                        lambda *x, **k: (reads.append(x), real(*x, **k))[1])
+    for path in ("", "index.html", "x.css"):
+        reads.clear()
+        r = c.get(base + path, headers=MAX)
+        assert r.status_code == 200, path
+        assert len(reads) == 1, (path, len(reads))
+
+
+def test_health_says_whether_the_store_is_locked_across_processes(make_client):
+    """U003-12: the lock degrading to in-process only was silent."""
+    c = make_client()
+    h = c.get("/api/artifacts/health", headers=local(c)).json()
+    assert h["locking"] in ("flock", "none")
+    assert "locking" not in c.get("/api/artifacts/health").json()

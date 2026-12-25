@@ -10,9 +10,13 @@ the service:
              WITHOUT allow-same-origin gives the document an opaque origin —
              no cookies, no storage, no way to ride the viewer's tailnet
              identity into Open WebUI on :443 — and `connect-src 'none'`
-             closes fetch/XHR/WebSocket. Scripts may come only from the four
-             CDNs Claude Code allows, so a page written for one system
-             renders on the other.
+             closes fetch/XHR/WebSocket. Scripts may come only from four of
+             the five script hosts Claude's artifact rules allow
+             (cdnjs.cloudflare.com, cdn.jsdelivr.net/npm/, cdn.tailwindcss.com,
+             code.jquery.com). unpkg.com is refused ON PURPOSE (pinned by
+             tests/test_artifact_server.py): a page Claude wrote with an
+             unpkg script renders here with that script dead, so models are
+             told to use the other four (docs/BEAST_ARTIFACT.md).
   /raw/<id>/v/<n>/~<token>/…
              the SAME content under a capability path, and the one the shell's
              iframe uses. An opaque-origin document is cross-origin to
@@ -66,7 +70,8 @@ Auth (plan §5, as amended by the security model — IDENTITY IS REQUIRED):
           (lifecycle: pin, tags, visibility, rollback, delete) take the
           locality token OR an identified tailnet reader presenting an
           enrolled device key with the `artifact` scope (F-A2; enroll with
-          `scripts/clients.sh enroll phone --scope artifact`) — small bodies
+          `scripts/clients.sh enroll phone --scope artifact --login <login>`,
+          which binds the key to that login) — small bodies
           only, rate limited, and still owner-or-admin in the store.
           Ownership is the principal's — the publish body cannot name an
           owner.
@@ -87,8 +92,10 @@ the files are absent:
 
     gallery.html   {{ROWS}}      pre-rendered <a class="card"> rows
                    {{COUNT}}     number of artifacts shown
-                   {{VIEWER}}    viewer login, or "" on a single-user rig
-                   {{PAGER}} {{FILTERS}} {{ADMIN}}  see the template's header
+                   {{VIEWER}}    the resolved viewer login ("rig" for the
+                                 locality token); never "" — anonymous is
+                                 the flat 404 before any page renders
+                   {{PAGER}} {{FILTERS}}  see the template's header
                    {{Q}} {{TAG}} {{VIS}} {{SINCE}} {{UNTIL}} {{SORT}}
                                  the search form's current values (escaped)
     shell.html     {{TITLE}}           artifact title (escaped)
@@ -295,6 +302,47 @@ GZIP_FAST_OVER = 4 * 1024 * 1024
 _GZIP_TYPES = ("text/", "application/json", "application/javascript",
                "application/xml", "application/xhtml+xml", "image/svg+xml",
                "application/manifest+json")
+# Compressed bodies are kept (U003-7): every first view from each device used
+# to re-gzip up to 16 MB in a request thread. Bounded by BYTES, not entries
+# (one 16 MB report must not stand for one 2 KB page), least recently used
+# out first. A body bigger than a quarter of the budget is compressed and
+# served but never kept, so one huge file cannot flush everything else.
+GZIP_CACHE_BYTES = 64 * 1024 * 1024
+
+
+class _GzipCache:
+    """A small byte-bounded LRU of gzip bodies, keyed by everything the
+    served bytes depend on: (id, version, path, theme, the body's own ETag,
+    the skeleton revision). The ETag is in the key because an id can be
+    deleted and published again from v1 (campaign scripts use stable ids),
+    so (id, version, path) alone is not immutable; the recorded sha256 (a
+    page) or size+mtime (a file) is."""
+
+    def __init__(self, limit: int):
+        self.limit = int(limit)
+        self.used = 0
+        self._items: dict = {}           # insertion order = LRU order
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            body = self._items.pop(key, None)
+            if body is not None:
+                self._items[key] = body  # most recently used goes last
+            return body
+
+    def put(self, key, body: bytes) -> None:
+        if len(body) > self.limit // 4:
+            return
+        with self._lock:
+            old = self._items.pop(key, None)
+            if old is not None:
+                self.used -= len(old)
+            self._items[key] = body
+            self.used += len(body)
+            while self.used > self.limit and self._items:
+                oldest = next(iter(self._items))
+                self.used -= len(self._items.pop(oldest))
 
 # The four reasons this server refuses a request, and the ONLY values that
 # ever reach a metric label or the audit budget's keys (R5). They are set from
@@ -563,8 +611,11 @@ def login_source() -> str:
     which includes code in every network_mode: host container (Open WebUI
     Functions, SearXNG, a third-party inference image). `unix` honours it
     ONLY on OPENBEAST_ARTIFACT_SOCKET, the 0600 socket `tailscale serve`
-    (root) proxies :8446 to; TCP readers then need the locality token or an
-    artifact-scoped device key. The same design as beast-chat's
+    (root) proxies :8446 to; a TCP caller then needs the locality token,
+    and a header-only TCP request is ANONYMOUS (the flat 404). A device key
+    is not a read identity in either mode: it only completes a lifecycle
+    write for a login the trusted header already named, so over TCP in unix
+    mode it buys nothing (review C02-1). The same design as beast-chat's
     CHAT_LOGIN_FROM (docs/BEAST_CHAT.md).
     """
     v = (os.environ.get("OPENBEAST_ARTIFACT_LOGIN_FROM") or "loopback"
@@ -677,18 +728,46 @@ def _raw_key() -> bytes:
     return key.encode()
 
 
+def _operator_config() -> tuple[list[str], bool, list[str]]:
+    """The read allowlist: (valid logins in ORDER, configured?, dropped).
+
+    ONE definition with the store (review U003-2): store.operators(), which
+    reads env THEN openbeast.conf and keeps only valid_email() entries. This
+    used to be a second, env-only parse that accepted any string, so a server
+    started without start.sh's env (by hand, by a supervisor unit) ran with
+    no allowlist while store.admins() still named the conf's first operator,
+    and an entry with no domain was a reader here but not an operator there.
+
+    Order matters to the store (the FIRST operator is the default admin);
+    the read gate itself uses the set.
+
+    `configured` is True when an allowlist was SET, even if no entry in it
+    is valid: an all-invalid list keeps the gate in allowlist mode with
+    nobody on it, it never falls open to "any identified login". `dropped`
+    names the invalid entries of the list in force, for the startup line.
+    """
+    valid = store.operators()
+    raw_a = store.conf_value("ARTIFACT_OPERATORS") or ""
+    raw_c = store.conf_value("CHAT_OPERATORS") or ""
+
+    def entries(raw):
+        return [x.strip() for x in raw.split(",") if x.strip()]
+    # The source store.operators() took: ARTIFACT_OPERATORS when any of it
+    # is valid, else CHAT_OPERATORS, else whichever was set.
+    if store._logins(raw_a):
+        source = raw_a
+    elif store._logins(raw_c):
+        source = raw_c
+    else:
+        source = raw_a if entries(raw_a) else raw_c
+    dropped = [x for x in entries(source) if not store.valid_email(x)]
+    configured = bool(entries(raw_a) or entries(raw_c))
+    return valid, configured, dropped
+
+
 def _operators() -> list[str]:
-    """The read allowlist, in configured ORDER: the first entry is who a CLI
-    publish belongs to (plan §1, "owner = … the first ARTIFACT_OPERATORS
-    entry when published through the CLI"), so a set would be wrong."""
-    raw = (os.environ.get("OPENBEAST_ARTIFACT_OPERATORS", "").strip()
-           or os.environ.get("OPENBEAST_CHAT_OPERATORS", "").strip())
-    out: list[str] = []
-    for item in raw.split(","):
-        login = item.strip().lower()
-        if login and login not in out:
-            out.append(login)
-    return out
+    """The valid read allowlist, in configured order (see _operator_config)."""
+    return _operator_config()[0]
 
 
 def _esc(value) -> str:
@@ -967,7 +1046,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
     (D18); passing None keeps the safe default (reuse a live server's token,
     otherwise mint).
     """
-    operators = _operators()          # ordered; [0] owns CLI publishes
+    # Ordered: [0] is the default admin (store.admins()). Identity-less
+    # publishes are owned by the rig principal, never by an operator (F-A1).
+    operators, allowlist_on, dropped = _operator_config()
+    if dropped:
+        print(f"artifact: ignoring {len(dropped)} operator allowlist "
+              f"entr{'y' if len(dropped) == 1 else 'ies'} that "
+              f"{'is' if len(dropped) == 1 else 'are'} not a tailnet login "
+              f"(name@domain): {', '.join(repr(x[:64]) for x in dropped[:8])}"
+              f"{' …' if len(dropped) > 8 else ''}. Those readers get the "
+              f"flat 404; fix ARTIFACT_OPERATORS in openbeast.conf.",
+              file=sys.stderr, flush=True)
     login_from = login_source()
     login_socket = _login_socket()
     operator_set = set(operators)
@@ -1329,10 +1418,11 @@ def create_app(local_token: str | None = None) -> FastAPI:
     # rebinds to 127.0.0.1 becomes SAME-ORIGIN with this server, and
     # same-origin lets it set arbitrary request headers, including the
     # `Tailscale-User-Login` header that is the entire read gate. On a default
-    # single-user rig the owner string is the public constant LOCAL_LOGIN, so
-    # nothing even had to be guessed: the page could read the gallery and
-    # every `private` artifact, which is precisely what docs/BEAST_ARTIFACT.md
-    # promises it cannot do. Writes were never reachable (the locality token
+    # single-user rig the owner string was then the public constant "local"
+    # (it is RIG_LOGIN now, and neither reserved name is accepted from a
+    # header any more), so nothing even had to be guessed: the page could
+    # read the gallery and every `private` artifact, which is precisely what
+    # docs/BEAST_ARTIFACT.md promises it cannot do. Writes were never reachable (the locality token
     # is a 0600 file a browser cannot read), so this is a read-confidentiality
     # fix. A browser cannot forge `Host`; that is what makes this the fix.
     # The address we BIND is a Host we answer to. With BIND_HOST set to a LAN
@@ -1440,11 +1530,18 @@ def create_app(local_token: str | None = None) -> FastAPI:
     def resolve_principal(request: Request) -> Principal:
         """Header + token -> Principal (D1). Never raises; never trusts.
 
-        With an allowlist: a listed login is that operator; the locality
-        token alone is the first operator (who a CLI publish belongs to);
-        anything else — INCLUDING a caller who sent nothing — is anonymous.
-        Without an allowlist: identity is still REQUIRED, it is just not
-        checked against a list. Anonymous is never a viewer.
+        With an allowlist: a listed login (or an ARTIFACT_ADMINS one) is
+        that operator; the locality token alone is the RIG principal
+        (RIG_LOGIN, an admin: the owner of every identity-less publish,
+        F-A1); anything else — INCLUDING a caller who sent nothing — is
+        anonymous. Without an allowlist: identity is still REQUIRED, it is
+        just not checked against a list. The reserved rig names are never
+        accepted from a header, in either mode. Anonymous is never a viewer.
+
+        The only TCP identities are the locality token and a trusted
+        Tailscale-User-Login. A device key is NOT a read identity: it is the
+        second half of a lifecycle write (_remote_write_refusal), on top of
+        a login the header already established.
         """
         if _ambiguous_identity(request):
             # Belt to the middleware's brace: a route reached another way
@@ -1465,7 +1562,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # happened to list "local" must not reopen it either.
         if raw in store.RESERVED_LOGINS:
             raw = ""
-        if operators:
+        if allowlist_on:
             # An ARTIFACT_ADMINS login is an operator too: the docs promise it
             # "sees and manages every page", and an admin left off the read
             # allowlist got the flat 404 on everything (review A-artifact-2).
@@ -1845,7 +1942,6 @@ def create_app(local_token: str | None = None) -> FastAPI:
             "SINCE": _esc(since),
             "UNTIL": _esc(until),
             "SORT": _esc(sort if q else ""),
-            "ADMIN": "1" if admin else "",
         })
         return _ui_response(template, page_html)
 
@@ -1869,8 +1965,12 @@ def create_app(local_token: str | None = None) -> FastAPI:
             opts.append(f'<option value="{vn}"{sel}>v{vn}{_esc(label)}'
                         f'{" · " + _esc(ts) if ts else ""}</option>')
         owner = store._owner_of(meta)
-        can_manage = admin or (owner and owner == store._norm_login(viewer)) \
-            or not owner
+        # The same rule the API applies (_managed_meta): the recorded owner,
+        # or an admin. An owner-less page used to offer every viewer the
+        # Manage sheet, whose every action then got the flat 404 (U003-3);
+        # it is the rig's, so admins (the locality token included) keep it.
+        can_manage = bool(admin or (owner and
+                                    owner == store._norm_login(viewer)))
         template = _read_template("shell.html", _FALLBACK_SHELL)
         page = _fill(template, {
             "TITLE": _esc(store.clean_text(meta.get("title"),
@@ -1976,6 +2076,14 @@ def create_app(local_token: str | None = None) -> FastAPI:
                     RAW_HEADERS, ETag=etag, Vary="Accept-Encoding"))
         return None
 
+    def _if_range_holds(request: Request, etag: str) -> bool:
+        """No If-Range, or one that is exactly `etag` (a strong compare: a
+        weak W/ validator, a date or the -gz tag never matches)."""
+        raw = request.headers.get("if-range")
+        if raw is None:
+            return True
+        return bool(etag) and raw.strip() == etag
+
     def _accepts_gzip(request: Request) -> bool:
         for part in (request.headers.get("accept-encoding") or "").split(","):
             name, _, params = part.strip().partition(";")
@@ -1983,28 +2091,49 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 return params.replace(" ", "").lower() not in ("q=0", "q=0.0")
         return False
 
+    gz_cache = _GzipCache(GZIP_CACHE_BYTES)
+    app.state.gz_cache = gz_cache
+
+    def _compressible(ctype: str, size: int) -> bool:
+        return ctype.startswith(_GZIP_TYPES) and size >= GZIP_MIN_BYTES
+
     def _raw_response(data: bytes, ctype: str, request: Request | None = None,
-                      etag: str = "", ranges: bool = False) -> Response:
+                      etag: str = "", ranges: bool = False,
+                      cache_key=None) -> Response:
         """The whole body of a raw page or file: policy headers, the
-        validator, and gzip for text when the client takes it."""
+        validator, and gzip for text when the client takes it.
+
+        `cache_key` (id, version, path, theme) keeps the compressed body in
+        gz_cache, with the ETag and the skeleton revision added to the key;
+        no key, or no ETag, compresses per request as before."""
         headers = dict(RAW_HEADERS)
-        if ranges:
-            # browser-9: media (<video src="demo.mp4">) needs byte ranges —
-            # WebKit on iOS will not play a source without 206, and no
-            # browser can seek without them. raw_file answers the ranges.
-            headers["Accept-Ranges"] = "bytes"
-        compressible = ctype.startswith(_GZIP_TYPES) \
-            and len(data) >= GZIP_MIN_BYTES
-        if compressible:
+        encoded = False
+        if _compressible(ctype, len(data)):
             headers["Vary"] = "Accept-Encoding"
             if request is not None and request.method != "HEAD" \
                     and _accepts_gzip(request):
-                data = gzip.compress(
-                    data, compresslevel=1 if len(data) > GZIP_FAST_OVER else 5,
-                    mtime=0)
+                key = (tuple(cache_key) + (etag, _SKELETON_REV)
+                       if cache_key is not None and etag else None)
+                body = gz_cache.get(key) if key is not None else None
+                if body is None:
+                    body = gzip.compress(
+                        data, compresslevel=1 if len(data) > GZIP_FAST_OVER
+                        else 5, mtime=0)
+                    if key is not None:
+                        gz_cache.put(key, body)
+                data = body
+                encoded = True
                 headers["Content-Encoding"] = "gzip"
                 # A different representation needs a different validator.
                 etag = etag[:-1] + '-gz"' if etag else etag
+        if ranges and not encoded:
+            # browser-9: media (<video src="demo.mp4">) needs byte ranges —
+            # WebKit on iOS will not play a source without 206, and no
+            # browser can seek without them. raw_file answers the ranges.
+            # Never on a gzip body (U003-6): a range is answered from the
+            # IDENTITY bytes, so advertising ranges beside a gzip 200 invited
+            # a client to splice identity bytes onto a gzip prefix.
+            headers["Accept-Ranges"] = "bytes"
         if etag:
             headers["ETag"] = etag
         return Response(content=data, media_type=ctype, headers=headers)
@@ -2024,10 +2153,22 @@ def create_app(local_token: str | None = None) -> FastAPI:
 
     # GET + HEAD: `curl -I` and any probe that only wants the headers must
     # see the policy, not a 405.
+    #
+    # Each route resolves the record ONCE (visible_meta: one meta.json read
+    # and one visibility decision) and hands it to the _serve_* helper; the
+    # tokened routes used to resolve it, then call the plain route, which
+    # resolved it again, and raw_file's index.html branch a third time, each
+    # on a possibly different snapshot (U003-14).
+    def _read_gate(request: Request, artifact_id: str) -> dict:
+        return visible_meta(artifact_id, viewer_of(request), is_admin(request))
+
     @app.api_route("/raw/{artifact_id}/v/{n}/", methods=["GET", "HEAD"])
     def raw_page(request: Request, artifact_id: str, n: int, theme: str = ""):
-        viewer = viewer_of(request)
-        meta = visible_meta(artifact_id, viewer, is_admin(request))
+        return _serve_page(request, _read_gate(request, artifact_id),
+                           artifact_id, n, theme)
+
+    def _serve_page(request: Request, meta: dict, artifact_id: str, n: int,
+                    theme: str = "") -> Response:
         version = _version_or_current(meta, n, artifact_id)
         theme = theme if theme in ("dark", "light") else ""
         etag = _page_etag(meta, version, theme)
@@ -2042,7 +2183,9 @@ def create_app(local_token: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
         html = store.wrap_skeleton(data, theme=theme or None, link_guard=True)
-        return _raw_response(html, "text/html; charset=utf-8", request, etag)
+        return _raw_response(
+            html, "text/html; charset=utf-8", request, etag,
+            cache_key=(_meta_id(meta, artifact_id), version, "", theme))
 
     # --- raw, under the capability path --------------------------------------
     # Registered BEFORE the catch-all file route below, which would otherwise
@@ -2059,19 +2202,17 @@ def create_app(local_token: str | None = None) -> FastAPI:
                    methods=["GET", "HEAD"])
     def raw_page_tokened(request: Request, artifact_id: str, n: int,
                          token: str, theme: str = ""):
-        viewer = viewer_of(request)
-        _token_ok(visible_meta(artifact_id, viewer, is_admin(request)),
-                  artifact_id, n, token)
-        return raw_page(request, artifact_id, n, theme)
+        meta = _read_gate(request, artifact_id)
+        _token_ok(meta, artifact_id, n, token)
+        return _serve_page(request, meta, artifact_id, n, theme)
 
     @app.api_route("/raw/{artifact_id}/v/{n}/~{token}/{path:path}",
                    methods=["GET", "HEAD"])
     def raw_file_tokened(request: Request, artifact_id: str, n: int,
                          token: str, path: str):
-        viewer = viewer_of(request)
-        _token_ok(visible_meta(artifact_id, viewer, is_admin(request)),
-                  artifact_id, n, token)
-        response = raw_file(request, artifact_id, n, path)
+        meta = _read_gate(request, artifact_id)
+        _token_ok(meta, artifact_id, n, token)
+        response = _serve_file(request, meta, artifact_id, n, path)
         if path.strip().strip("/") not in ("", "index.html"):
             # A supporting file, not the page: loadable by the sandboxed
             # (and therefore cross-origin) document it belongs to.
@@ -2082,8 +2223,11 @@ def create_app(local_token: str | None = None) -> FastAPI:
     @app.api_route("/raw/{artifact_id}/v/{n}/{path:path}",
                    methods=["GET", "HEAD"])
     def raw_file(request: Request, artifact_id: str, n: int, path: str):
-        viewer = viewer_of(request)
-        meta = visible_meta(artifact_id, viewer, is_admin(request))
+        return _serve_file(request, _read_gate(request, artifact_id),
+                           artifact_id, n, path)
+
+    def _serve_file(request: Request, meta: dict, artifact_id: str, n: int,
+                    path: str) -> Response:
         version = _version_or_current(meta, n, artifact_id)
         # [26] `.strip("/")` alone left surrounding whitespace, so
         # /raw/<id>/v/<n>/%20index.html missed this delegation while the
@@ -2092,7 +2236,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
         # doctype/charset/viewport, in quirks mode. Both spellings must reach
         # raw_page so both get wrap_skeleton.
         if path.strip().strip("/") in ("", "index.html"):
-            return raw_page(request, artifact_id, n)
+            return _serve_page(request, meta, artifact_id, n)
         mid = _meta_id(meta, artifact_id)
         try:
             # A Range reads ONLY its bytes: slicing a whole-file read cost a
@@ -2106,16 +2250,27 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 request.state.extra = {"bytes": 0}
                 return fresh
             rng = _parse_range(request.headers.get("range"), size)
+            if rng is not None and not _if_range_holds(request, etag):
+                # RFC 9110 13.1.5: an If-Range that is not exactly this
+                # representation's strong validator means "send it all".
+                # That includes the -gz ETag of a gzip 200: its bytes are
+                # not the identity bytes a range is cut from (U003-6).
+                rng = None
+            # A range answer is identity-coded, but the 200 for the same URL
+            # may be gzip: a cache must key them apart.
+            vary = ({"Vary": "Accept-Encoding"}
+                    if _compressible(store.content_type_for(path), size)
+                    else {})
             if isinstance(rng, tuple):
                 data, ctype = store.read_file(mid, version, path, span=rng)
-                headers = dict(RAW_HEADERS, **{
+                headers = dict(RAW_HEADERS, **vary, **{
                     "Accept-Ranges": "bytes", "ETag": etag,
                     "Content-Range": f"bytes {rng[0]}-{rng[1]}/{size}"})
                 request.state.extra = {"bytes": len(data)}
                 return Response(content=data, status_code=206,
                                 media_type=ctype, headers=headers)
             if rng == "unsatisfiable":
-                headers = dict(RAW_HEADERS, **{
+                headers = dict(RAW_HEADERS, **vary, **{
                     "Accept-Ranges": "bytes",
                     "Content-Range": f"bytes */{size}"})
                 return Response(status_code=416, headers=headers)
@@ -2123,7 +2278,8 @@ def create_app(local_token: str | None = None) -> FastAPI:
         except store.ArtifactError:
             raise HTTPException(status_code=404, detail="Not Found")
         request.state.extra = {"bytes": len(data)}
-        return _raw_response(data, ctype, request, etag, ranges=True)
+        return _raw_response(data, ctype, request, etag, ranges=True,
+                             cache_key=(mid, version, path.strip(), ""))
 
     # --- api ----------------------------------------------------------------
 
@@ -2151,12 +2307,13 @@ def create_app(local_token: str | None = None) -> FastAPI:
         except Exception as e:
             return {"status": "error", "detail": str(e)}
         return {"status": "ok" if ok else "error", "artifacts": count,
-                "auth": "allowlist" if operators else "identified",
+                "auth": "allowlist" if allowlist_on else "identified",
                 "login_from": login_from,
                 "admins": len(store.admins()),
                 "retain_days": store.retain_days(),
                 "index": {k: v for k, v in store.index_status().items()
                           if k != "path"},
+                "locking": store.locking_status()["mode"],
                 "store": root}
 
     @app.get("/api/artifacts")
@@ -2267,6 +2424,28 @@ def create_app(local_token: str | None = None) -> FastAPI:
         else:
             raise HTTPException(status_code=400,
                                 detail="html or html_b64 is required")
+        who = owner_for(request)
+        if body.artifact_id:
+            # U003-13: the republish ownership decision is made HERE, from
+            # the principal this request resolved, not only from the store's
+            # ContextVar (default_owner()), which is the least stable corner
+            # of the framework (see the middleware). The store's own check
+            # stays as the backstop; this one does not depend on a ContextVar
+            # surviving BaseHTTPMiddleware into the threadpool. The same
+            # rule: owner-only, plus the rig into the first operator's or an
+            # admin's page (store._rig_may_republish). The flat 404 on a
+            # refusal, like every ownership refusal (D29).
+            try:
+                existing = store.get_meta(body.artifact_id)
+            except store.ArtifactError:
+                existing = None        # bad id or unreadable: the store decides
+            if existing:
+                try:
+                    store._require_owner(
+                        existing, who,
+                        admin=store._rig_may_republish(existing, who))
+                except store.ArtifactError as e:
+                    raise _store_error(e)
         try:
             files = _decode_files(body.files)
             result = store.publish(
@@ -2274,7 +2453,7 @@ def create_app(local_token: str | None = None) -> FastAPI:
                 favicon=body.favicon, files=files,
                 artifact_id=body.artifact_id, label=body.label,
                 visibility=body.visibility,
-                owner=owner_for(request),
+                owner=who,
                 source_session=body.source_session)
         except store.ArtifactError as e:
             raise _store_error(e)
@@ -2535,10 +2714,12 @@ def create_app(local_token: str | None = None) -> FastAPI:
             pass
         return "\n".join(lines) + "\n"
 
-    # F-A1 migration: pages stored under the pre-F-A1 "local" owner become
-    # the rig's. Idempotent (a second start finds nothing), per-id locked,
-    # one ledger row per page in the store's index.jsonl, and one summary row
-    # here so the operator reading the audit log sees it happened.
+    # F-A1 migration: pages stored under the pre-F-A1 "local" owner, and
+    # pages with no attributable owner at all (U078-2), become the rig's.
+    # Idempotent (a second start finds nothing), per-id locked, one ledger
+    # row per page in the store's index.jsonl (its `reason` says which case),
+    # and one summary row here so the operator reading the audit log sees it
+    # happened. `from` names the legacy spelling; the ledger has the rest.
     try:
         reowned = store.migrate_legacy_owners()
     except Exception:                                   # noqa: BLE001
@@ -2751,8 +2932,8 @@ def main() -> None:
     if login_source() == "unix" and not unix_path:
         print("WARNING: OPENBEAST_ARTIFACT_LOGIN_FROM=unix but "
               "OPENBEAST_ARTIFACT_SOCKET is unset — no connection can present "
-              "a tailnet login; only device keys and the locality token will "
-              "work.", file=sys.stderr)
+              "a tailnet login; only the locality token (this box) will "
+              "work, and every tailnet reader gets 404.", file=sys.stderr)
     app = create_app(local_token=_mint_local_token())
     _start_index_thread()
     _start_retention_thread(app)
