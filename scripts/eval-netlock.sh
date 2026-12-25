@@ -104,6 +104,10 @@ SBIN="${NETLOCK_SBIN:-/usr/local/sbin/openbeast-eval-netlock}"
 UNIT_DIR="${NETLOCK_UNIT_DIR:-/etc/systemd/system}"
 PROBE_LABEL="${NETLOCK_PROBE_LABEL:-openbeast.eval-netlock-probe=1}"
 PROBE_NET="${NETLOCK_PROBE_NETWORK:-host}"   # tests: container:NAME
+# docker events --format: .Action and .Actor.ID are the event message's own fields. The legacy
+# .Status / .ID / .From went with Docker 29: a template naming one fails, the stream ends at once
+# and the watcher restarted every 2 s, locking by re-sync instead of by event (U034-8, U022-15).
+EVENTS_FORMAT='{{.Action}} {{.Actor.ID}}'
 
 log() { echo "$(date '+%F %T') eval-netlock: $*"; }
 die() { echo "eval-netlock: $*" >&2; exit 1; }
@@ -233,13 +237,20 @@ watch() {
       sync_locked || log "sync failed; retrying on the next event or heartbeat"
       line=""
     done < <("$DOCKER" events --filter type=container --filter event=start --filter event=die \
-               --format '{{.Status}} {{.ID}}' 2>&1)
+               --format "$EVENTS_FORMAT" 2>&1)
     log "docker events ended; restarting it in 2 s"; sleep 2
     sync_locked || true
   done
 }
 
-starttime_of() { awk '{print $22}' "$PROC/$1/stat" 2>/dev/null; }
+starttime_of() {  # /proc/PID/stat field 22 (start time). Field 2, the comm, may hold spaces and
+  # parens ("tmux: server"), so split after its LAST ") ": field 22 is index 19 of the rest
+  # (scripts/lib/proc.sh ob_pid_start, inlined: the installed copy has no lib/) (U066-12)
+  local s f
+  s=$(cat "$PROC/$1/stat" 2>/dev/null) || return 0
+  read -r -a f <<< "${s##*) }"
+  printf '%s\n' "${f[19]:-}"
+}
 
 wait_start() {  # wait-start PID STARTTIME: PID gone (same process; 0 = none), no labelled container, then start the unit
   local pid=$1 st=$2 n=0
@@ -257,7 +268,21 @@ wait_start() {  # wait-start PID STARTTIME: PID gone (same process; 0 = none), n
   log "started $UNIT"
 }
 
+unit_env() {  # unit_env NAME VALUE: one quoted Environment= line
+  # systemd splits an unquoted Environment= value on spaces (NETLOCK_LABELS kept only its first label,
+  # NETLOCK_ALLOW its first pair) and expands % specifiers in it; '"' or '\' would end or escape the
+  # quotes. Refused rather than escaped: no label, port or IPv4:PORT pair needs them (U066-1, C03-2).
+  case $2 in
+    *[\"\\%]*|*$'\n'*) die "$1 '$2' contains a double quote, backslash, % or newline: not writing the unit" ;;
+  esac
+  printf 'Environment="%s=%s"\n' "$1" "$2"
+}
+
 unit_text() {
+  local env
+  env=$(unit_env NETLOCK_LABELS "$LABELS" && unit_env NETLOCK_ALLOW "$ALLOW" \
+        && unit_env NETLOCK_MODEL_PORTS "$MODEL_PORTS" && unit_env NETLOCK_LOOPBACK_DENY "$DENY" \
+        && unit_env NETLOCK_LEVEL "$LEVEL") || exit 1
   cat <<EOF
 [Unit]
 Description=OpenBeast eval-host network lock (loopback only, stack services refused; scripts/eval-netlock.sh)
@@ -266,11 +291,7 @@ Requires=docker.service
 
 [Service]
 Type=simple
-Environment=NETLOCK_LABELS=$LABELS
-Environment=NETLOCK_ALLOW=$ALLOW
-Environment=NETLOCK_MODEL_PORTS=$MODEL_PORTS
-Environment=NETLOCK_LOOPBACK_DENY=$DENY
-Environment=NETLOCK_LEVEL=$LEVEL
+$env
 ExecStart=$SBIN watch
 Restart=always
 RestartSec=2
@@ -292,8 +313,10 @@ install_unit() {
   command -v "$NFT" >/dev/null || die "no nft"
   loopback_deny          # resolved here, from the checkout: the unit carries the list
   rules > /dev/null
+  local text
+  text=$(unit_text) || exit 1   # rendered (and its values checked) before anything is copied
   install -m 0755 "$SELF" "$SBIN"
-  unit_text > "$UNIT_DIR/$UNIT"
+  printf '%s\n' "$text" > "$UNIT_DIR/$UNIT"
   "$SYSTEMCTL" daemon-reload
   "$SYSTEMCTL" enable "$UNIT" >/dev/null 2>&1
   # Never lock an arm mid-run: a transient unit starts the watcher once PID (if given) has exited and no
