@@ -63,11 +63,11 @@ def _env(tmp):
     return home, stub, repo
 
 
-def _run(home, stub, repo, *args, extra=None):
+def _run(home, stub, repo, *args, extra=None, cwd=None):
     env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % stub}
     env.update(extra or {})
     r = subprocess.run(["bash", str(repo / "scripts" / "lsp-bridge.sh"), *args],
-                       capture_output=True, text=True, env=env, timeout=120)
+                       capture_output=True, text=True, env=env, timeout=120, cwd=cwd)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -256,6 +256,41 @@ def test_install_from_refuses_an_unlisted_file(tmp_path):
     def add(d):
         (d / "wheels" / "stray.whl").write_bytes(b"x")
     _refused(tmp_path, {"after": add}, "files not in MANIFEST.json")
+
+
+def test_stage_to_a_relative_dir_writes_a_bundle_install_from_accepts(tmp_path):
+    # stage runs `uv export` from inside the clone: a relative DIR must still
+    # land in DIR, and the result must pass install --from's checks.
+    home, stub, repo = _env(tmp_path)
+    pins_path = repo / "scripts/lsp-bridge/pins.json"
+    pins = json.loads(pins_path.read_text())
+    dep = b"dependency wheel bytes"
+    lock = "version = 1\nwheels = [{ hash = \"sha256:%s\" }]\n" % _sha(dep)
+    pins["serena"]["uv_lock_sha256"] = _sha(lock.encode())
+    pins_path.write_text(json.dumps(pins))
+    (tmp_path / "upstream.lock").write_text(lock)
+    (stub / "git").write_text(
+        "#!/bin/sh\n"
+        "case \"$1\" in clone) for a; do last=$a; done; mkdir -p \"$last\"; cp '%s' \"$last/uv.lock\" ;;\n"
+        "  -C) echo %s ;; esac\n" % (tmp_path / "upstream.lock", pins["serena"]["commit"]))
+    (stub / "git").chmod(0o755)
+    (stub / "uv").write_text(
+        "#!/bin/sh\n"
+        "case \"$*\" in\n"
+        "  export*) while [ $# -gt 0 ]; do [ \"$1\" = -o ] && echo 'dep==1.0' > \"$2\"; shift; done ;;\n"
+        "  build*) while [ $# -gt 0 ]; do [ \"$1\" = --out-dir ] && echo own > \"$2/serena_agent-%s-py3-none-any.whl\"; shift; done ;;\n"
+        "  *'pip download'*) while [ $# -gt 0 ]; do [ \"$1\" = -d ] && printf 'dependency wheel bytes' > \"$2/dep-1.0-py3-none-any.whl\"; shift; done ;;\n"
+        "  *python_version*) echo %s.9 ;;\n"
+        "esac\n" % (pins["serena"]["version"], pins["serena"]["python"]))
+    (stub / "uv").chmod(0o755)
+    work = tmp_path / "work"
+    work.mkdir()
+    rc, out = _run(home, stub, repo, "stage", "bundle", "--run", extra={"UV": str(stub / "uv")}, cwd=work)
+    assert rc == 0 and "1 dependency wheels are uv.lock's" in out, out
+    d = work / "bundle"
+    assert (d / "constraints.txt").read_text().strip() == "dep==1.0"
+    assert set(json.loads((d / "MANIFEST.json").read_text())["files"]) >= {
+        "uv.lock", "constraints.txt", "wheels/dep-1.0-py3-none-any.whl"}
 
 
 def test_doctor_names_the_offline_path_when_serena_is_missing(tmp_path):

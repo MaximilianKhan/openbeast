@@ -233,7 +233,8 @@ EOF
 prefetch_pyright() { SERENA_HOME="$SERENA_HOME_DIR" "$SERENA_BIN" download-ls-dependencies python 2>&1 | tail -1; }
 
 install_from() {   # $1: a bundle made by `stage`; no network
-  local dir="$1"
+  local dir
+  dir="$(cd "$1" && pwd)"
   [ -n "$UV" ] || die "uv is required (brew install uv; offline: the ark's uv)"
   verify_bundle "$dir" | sed 's/^/  ✓ bundle: /'   # pipefail + set -e: a refusal ends here
   mkdir -p "$OB_LSP_HOME/bin" "$OB_LSP_HOME/tools"
@@ -327,6 +328,7 @@ cmd_stage() {
   [ -n "$UV" ] || die "uv is required (brew install uv)"
   if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then die "stage: $dir is not empty"; fi
   mkdir -p "$dir/wheels"
+  dir="$(cd "$dir" && pwd)"   # absolute: the uv export below runs from inside the clone
   tmp="$(mktemp -d)"
   fetch_verified_serena "$tmp"
   cp "$tmp/serena/uv.lock" "$dir/uv.lock"
