@@ -28,7 +28,9 @@ scripts/video.sh down
 ```
 
 The page alone, with the engine off and the card free for an LLM (this is
-how the rig sits most of the time, and it comes back by itself after a boot):
+how the rig sits most of the time; it comes back by itself after a boot, at
+boot with lingering on and at the owner's login without it: see [the
+unit](#the-page-and-the-engine-are-two-things)):
 
 ```bash
 cd ~/beast-video/app
@@ -60,8 +62,19 @@ The three states of the rig:
 | State | Commands, in `~/beast-video/app` unless said |
 |---|---|
 | LLM serving, page viewable (the usual one) | `scripts/video.sh engine-down`, then `cd ~/Documents/openbeast && ./start.sh -d` |
-| Making pictures and clips | `cd ~/Documents/openbeast && ./stop.sh`, then `BEAST_VIDEO_BIND=tailnet scripts/video.sh up` |
+| Making pictures and clips | `cd ~/Documents/openbeast && ./stop.sh`, then `BEAST_VIDEO_LEASE_REPO=~/Documents/openbeast BEAST_VIDEO_BIND=tailnet scripts/video.sh up` |
 | Everything off | `scripts/video.sh down`, and `./stop.sh` in the main checkout |
+
+**The GPU lease.** Eval campaigns hold `scripts/gpu-lease.sh`'s lease in
+the main checkout while they measure, and between two models the card is
+empty. So `up` asks that lease (`gpu-lease.sh check`) as well as the card,
+and refuses with "a measured job owns the card" while a campaign holds it:
+wait for the campaign. This copy is not the main checkout, so
+`BEAST_VIDEO_LEASE_REPO` names it; without it `up` sees only this copy's own
+leases (the eval-arm lock it sees from any checkout). The
+engine does not take the lease itself: a campaign started while a render
+runs is kept off by `gpu-lease.sh acquire`'s memory floor (it refuses a card
+already in use), not by a lease.
 
 After a reboot the LLM does not come back by itself: nothing is listening,
 so a plain `cd ~/Documents/openbeast && ./start.sh -d` starts the whole stack
@@ -162,7 +175,15 @@ A=$(cat ~/beast-video/run/server.bind)
 curl -s http://$A:3010/healthz
 ```
 
-There are no accounts: whoever can reach port 3010 on the tailnet can use it.
+There are no accounts: whoever can reach port 3010 on the tailnet can use it,
+so the tailnet policy opens `:3010` to the owner's computers only
+([TAILNET_POLICY.md](TAILNET_POLICY.md) §2). A web page open in a browser on
+one of those computers cannot use it in their place: the service answers only
+to known Host names and refuses writes a browser marks as coming from another
+site ([BEAST_DIFFUSION.md](BEAST_DIFFUSION.md), Status). A name the rig is
+opened by that it does not know (a new MagicDNS name, a proxy) gets "Invalid
+host header": add it with `BEAST_VIDEO_ALLOWED_HOSTS` and run `autostart on`
+again.
 
 ## Start it from a powered-off rig
 
@@ -324,13 +345,22 @@ To give the card back to the LLM instead of powering down:
 The rig runs a copy, not a checkout, so new code arrives as files. The
 running copy matched `origin/main` at `83e22c12` on 2026-11-30.
 
-Compare what runs with what you have (run the first line on the rig, the
-second in a checkout; the hashes should match):
+Compare what runs with what you have: the same files, hashed the same way on
+both sides (the first block on the rig, the second in a checkout; the lists
+should be identical):
 
 ```bash
-cd ~/beast-video/app && sha1sum agents/video_server.py agents/video/* scripts/video.sh
-git show origin/main:agents/video/page.html | shasum
+# on the rig
+cd ~/beast-video/app && find agents/video_server.py agents/video agents/brand scripts/video.sh \
+    -type f ! -name '*.pyc' | LC_ALL=C sort | xargs sha1sum
+
+# in a checkout
+D=$(mktemp -d) && git archive origin/main agents/video_server.py agents/video agents/brand scripts/video.sh \
+    | tar -x -C "$D" && (cd "$D" && find agents/video_server.py agents/video agents/brand scripts/video.sh \
+    -type f | LC_ALL=C sort | xargs sha1sum); rm -rf "$D"
 ```
+
+`diff` the two lists: a line that differs names a file that changed.
 
 **A change to `agents/video/page.html` only** needs no restart. The service
 reads the page from disk on each request. Copy it in and reload the browser:
@@ -408,6 +438,9 @@ checking the queue is empty and telling the owner the rig is in use.
 | The page opens but the catalog and results are empty | the data drive was not mounted and the service is using `~/beast-video/data` | `down`, mount the drive (step 2), `up`. Then remove the stray `~/beast-video/data` once you have confirmed it holds nothing worth keeping |
 | The page does not open from another device | the service is on loopback, or the device is off the tailnet | `cat ~/beast-video/run/server.bind` must not be `127.0.0.1`. If it is: `down` (empty queue), then `up` with `BEAST_VIDEO_BIND=tailnet` |
 | `not installed yet: scripts/video.sh install` | you are not the rig's owner account, or `BEAST_VIDEO_HOME` points elsewhere | run as the owner account with no `BEAST_VIDEO_HOME` set |
+| `the GPU lease is HELD by pid … — a measured job owns the card` | an eval campaign holds the GPU lease in the main checkout | wait for it; `scripts/gpu-lease.sh status` in the main checkout says who and since when. `--ignore-lease` only when you have looked |
+| `the data folder used last, … is missing now` | the data drive is not mounted, and the default fell back to `~/beast-video/data` | step 2: mount the drive. `BEAST_VIDEO_FORCE_DIR=1` only when the move to the other folder is meant |
+| `Invalid host header` in the browser | the page was opened by a name the service does not know | open it by its `*.ts.net` name or its address, or add the name with `BEAST_VIDEO_ALLOWED_HOSTS` (then `autostart on` again so the unit carries it) |
 | A job fails with a missing-file error from the engine | a weights file is absent or the drive is not mounted | [Weights](#weights) |
 | A job fails with "the engine lost this job while it was rendering (did it restart?)" | the engine died mid-render, most often out of memory | `scripts/video.sh status`; `up` again if the engine is down; `dmesg \| grep -i -E 'oom\|killed'` needs sudo. Queue the job again |
 | Jobs wait and nothing renders | the engine is down while the service is up | `curl -s http://$A:3010/healthz` shows `"engine":false`. `scripts/video.sh up` starts the missing half |

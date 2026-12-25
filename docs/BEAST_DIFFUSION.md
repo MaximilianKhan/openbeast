@@ -23,9 +23,16 @@ nothing installed has to: the script is `scripts/video.sh`
 `agents/video_server.py` and `agents/video/`, the settings are `BEAST_VIDEO_*`
 and `BEAST_IMAGE_*`, and the files live under `~/beast-video`.
 
-**Status: an experiment** (2026-11-27; image mode 2026-11-28). It is not
-wired into `start.sh`, `openbeast.conf` or the dashboard, and it has no
-accounts: whoever can reach its port can use it. Keep it on a tailnet you own.
+**Status: an experiment** (2026-11-27; image mode 2026-11-28). `start.sh`
+keeps the page up when beast-diffusion is set up (`BEAST_DIFFUSION_PAGE=auto|true|false`
+in `openbeast.conf`); it never starts the engine. There is no dashboard row
+and there are no accounts: whoever can reach its port can use it, so keep it
+on a tailnet you own, open to your own computers only
+([TAILNET_POLICY.md](TAILNET_POLICY.md) §2). The service answers only to
+known Host names (loopback, this machine, `*.ts.net`, the address it is bound
+to, `BEAST_VIDEO_ALLOWED_HOSTS`) and refuses a change that a browser says came
+from another site's page, so a web page open in the same browser cannot use
+it. Uploads are capped before they are read.
 
 ## What runs
 
@@ -94,8 +101,9 @@ this host holds the eval-arm lock (`python3 agents/eval_lock.py`);
 lease and never holds it for the engine's lifetime, so a later `./start.sh`
 is not refused because of it. The lease lives in the checkout's `.run/`
 (or `OPENBEAST_RUN_DIR`): run `up` from a copy on the rig and it sees that
-copy's leases, while the eval-arm lock has a host-wide copy and is seen
-from any checkout.
+copy's leases unless `BEAST_VIDEO_LEASE_REPO` names the stack's checkout
+([the runbook](BEAST_DIFFUSION_RUNBOOK.md#the-page-and-the-engine-are-two-things)),
+while the eval-arm lock has a host-wide copy and is seen from any checkout.
 
 ```bash
 scripts/video.sh install                     # once: engine, PyTorch, the service's venv (hash-checked)
@@ -115,14 +123,25 @@ Two ways to reach it from another device:
 
 - `BEAST_VIDEO_BIND=tailnet`: the service listens on the rig's Tailscale
   address. `http://<rig>.<tailnet>.ts.net:3010/`, plain HTTP inside the
-  tailnet's own encryption. Needs no sudo.
+  tailnet's own encryption. Needs no sudo. Every device the tailnet policy
+  lets reach `:3010` can use it, so this mode relies on the policy's `:3010`
+  row (the owner's computers only, [TAILNET_POLICY.md](TAILNET_POLICY.md) §2);
+  under Tailscale's default allow-all policy every node reaches it.
 - Default bind (loopback) plus `scripts/video.sh publish`: tailnet-only HTTPS
   on `:8448` through `tailscale serve`. On a rig whose serve config already
   mounts a Unix socket (beast-artifact's does), Tailscale wants root for any
   change: run `sudo tailscale serve --bg --https=8448 http://127.0.0.1:3010`.
 
 `scripts/video.sh unpublish` takes the `publish` mount away again; the port is
-`BEAST_VIDEO_TS_PORT` (default 8448). The other variables:
+`BEAST_VIDEO_TS_PORT` (default 8448).
+
+`scripts/video.sh` records the data folder it used last (`$BEAST_VIDEO_HOME/run/data.dir`)
+and refuses to start on another one while that one is missing (the data drive
+not mounted, so the default fell back to `$BEAST_VIDEO_HOME/data`):
+`BEAST_VIDEO_FORCE_DIR=1` says the change is meant.
+
+Every variable (`scripts/video.sh` reads the first group and hands the
+service what it needs; `agents/video_server.py` reads the rest):
 
 | Variable | Default | What |
 |---|---|---|
@@ -130,10 +149,23 @@ Two ways to reach it from another device:
 | `BEAST_VIDEO_WEIGHTS` | `openbeast.conf`'s `BEAST_VIDEO_WEIGHTS`, else the page unit's, else `WEIGHTS_DIR` (`scripts/lib/weights.sh`) | the folder holding the model repos |
 | `BEAST_VIDEO_DIR` | `openbeast.conf`'s `BEAST_VIDEO_DIR`, else the page unit's, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings (in its `data/`) |
 | `BEAST_VIDEO_WHEELHOUSE` | unset | the folder `scripts/video.sh stage` filled: `install` and `install-page` then contact no network |
+| `BEAST_VIDEO_WEIGHTS` | this rig's data drive, `/mnt/9100s4tb/weights` | the folder holding the model repos |
+| `BEAST_VIDEO_DIR` | this rig's data drive (`/mnt/9100s4tb/beast-video`) when it is mounted, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings (the service itself is handed its `data/` folder) |
+| `BEAST_VIDEO_FORCE_DIR` | unset | `1`: start on another data folder although the one used last is missing |
 | `BEAST_VIDEO_PORT` | 3010 | the service's port |
-| `BEAST_VIDEO_ENGINE_PORT` | 8188 | ComfyUI's loopback port |
+| `BEAST_VIDEO_BIND` | `127.0.0.1` | `tailnet`: listen on this rig's Tailscale address (the service gets it as `OPENBEAST_BIND`) |
+| `BEAST_VIDEO_TS_PORT` | 8448 | the HTTPS port of `publish` |
+| `BEAST_VIDEO_ENGINE_PORT` | 8188 | ComfyUI's loopback port (the service gets `BEAST_VIDEO_COMFY=http://127.0.0.1:<port>`) |
+| `BEAST_VIDEO_ALLOWED_HOSTS` | none | extra Host names the service answers to, comma separated. With `BEAST_VIDEO_BIND=tailnet`, `video.sh` adds the rig's tailnet name and its short form |
+| `BEAST_VIDEO_LEASE_REPO` | the checkout `video.sh` is in | the checkout whose GPU lease `up` honours |
+| `BEAST_VIDEO_REQUIRE_DATA` | unset (the unit sets `1`) | refuse to start while the data folder is missing |
+| `BEAST_VIDEO_ENGINE_INPUT`, `BEAST_VIDEO_ENGINE_OUTPUT` | set by `video.sh` to `engine-input/`, `engine-output/` beside `data/` | the engine's own folders, which the service empties as jobs end |
+| `BEAST_VIDEO_FFMPEG`, `BEAST_VIDEO_FFPROBE` | `ffmpeg`, `ffprobe` | what joins a sequence's parts |
 | `BEAST_VIDEO_MODEL`, `BEAST_VIDEO_TEXT_ENCODER`, `BEAST_VIDEO_VAE`, `BEAST_VIDEO_AUDIO_VAE` | the Sulphur-3 files | other files for clips |
-| `BEAST_ENHANCE_LORA_VIDEO`, `BEAST_ENHANCE_LORA_IMAGE`, `BEAST_ENHANCE_VAE_CRISP` | the CQ enhancer LoRAs, the uncensored repo's decoder | other files for enhancing (the base's own are under [Enhancing a result](#enhancing-a-result)) |
+| `BEAST_IMAGE_MODEL`, `BEAST_IMAGE_TEXT_ENCODER`, `BEAST_IMAGE_VAE`, `BEAST_IMAGE_TURBO_LORA` | the Qwen-Image 2.1 files | other files for pictures ([Image mode](#image-mode)) |
+| `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`, `BEAST_ENHANCE_DISTILL_LORA` | the uncensored LTX-2.5 build, no distilled LoRA | the "uncensored" enhance base |
+| `BEAST_ENHANCE_OFFICIAL_MODEL`, `BEAST_ENHANCE_OFFICIAL_TEXT_ENCODER`, `BEAST_ENHANCE_OFFICIAL_DISTILL_LORA` | Lightricks' int8 dev model, its text encoder, its distilled LoRA | the "official" enhance base |
+| `BEAST_ENHANCE_VAE`, `BEAST_ENHANCE_LORA_VIDEO`, `BEAST_ENHANCE_LORA_IMAGE`, `BEAST_ENHANCE_VAE_CRISP` | the enhancer author's decoder, the CQ enhancer LoRAs, the uncensored repo's decoder | shared by both bases ([Enhancing a result](#enhancing-a-result)) |
 
 Offline: everything above except `install` and the one download works with no
 internet. `install` needs GitHub, PyPI and the PyTorch index once, or none of
@@ -782,10 +814,16 @@ fabric far crisper, and both can over-texture a rough low-resolution source
 (rocks, stains). **Enhance again** after changing the setting gives the other
 to compare. The official base is the default for that reason (it was the
 uncensored build until 2026-11-29); it takes about three times as long on a
-picture (33 s against 12 s). A further base is one variable away: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER`,
-`BEAST_ENHANCE_VAE`, and `BEAST_ENHANCE_DISTILL_LORA` for a base that is not
-distilled (Lightricks' own dev model wants
-`ltx-2.5-22b-distilled-lora-450-bf16.safetensors` there, at half strength).
+picture (33 s against 12 s). The variables rename a base's files, they do
+not add a base: `BEAST_ENHANCE_MODEL`, `BEAST_ENHANCE_TEXT_ENCODER` and
+`BEAST_ENHANCE_DISTILL_LORA` replace the uncensored base's (the last for a
+base that is not distilled: Lightricks' own dev model wants
+`ltx-2.5-22b-distilled-lora-450-bf16.safetensors` there, at half strength),
+`BEAST_ENHANCE_OFFICIAL_MODEL`, `_TEXT_ENCODER` and `_DISTILL_LORA` the
+official one's (a requantised build, say), and `BEAST_ENHANCE_VAE` the
+decoder both use. A third base is a code change: a new entry in
+`Settings.enhance_bases` and in the `enhance_base` setting's allowed values
+(`agents/video_server.py`).
 
 **The graph** (`agents/video/enhance.py`) is the author's ComfyUI workflow
 rebuilt from ComfyUI's own nodes, so no custom node pack is installed:
@@ -900,7 +938,13 @@ The result is `files/<id>/image.png`.
 
 ## API
 
-All paths are relative to the service root.
+All paths are relative to the service root. A Host the service does not
+know gets 400 (`BEAST_VIDEO_ALLOWED_HOSTS` adds one). A POST, PUT or DELETE
+that a browser marks as coming from another site (`Sec-Fetch-Site`, or an
+`Origin` that is not the service's own) gets 403; a client that sends
+neither header, such as `curl`, is not refused. An upload to `api/jobs`,
+`api/sequences` or `api/enhance` needs a `Content-Length` (411 without one)
+of at most two pictures' worth, 81 MB (413 above it).
 
 | Call | What |
 |---|---|
@@ -928,7 +972,7 @@ All paths are relative to the service root.
 | `GET api/presets/<id>` | one preset with `history` (its earlier versions, oldest first) and `made_by_version` |
 | `PUT api/presets/<id>` | JSON with any of `name`, `description`, `params`, `enhance`. A real change makes a new `version` and moves the old one into `history`. `params` for a video preset that leave `seconds` out keep the length it had |
 | `DELETE api/presets/<id>` | remove it |
-| `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png` |
+| `GET files/<id>/clip.mp4` | the clip; byte ranges work; `?download=1` sends it as an attachment. A picture is `files/<id>/image.png`. A job's `video` and `image` carry `?v=<when it finished>`, so a redone sequence is fetched anew rather than from the browser's cache (`&download=1` on those) |
 
 ```bash
 curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
