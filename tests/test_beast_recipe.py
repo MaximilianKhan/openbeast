@@ -318,6 +318,29 @@ def test_worked_example_verdicts(data, name):
         assert phase in txt
 
 
+def test_fit_header_is_the_matrix_hardware(data):
+    """The printed fit rule is data/recipe-engines.json's hardware.spark, never a copy of it."""
+    r = recipe.load_recipe("glm53-flash-exl3-native-tp2")
+    head = next(x for x in recipe.render_plan(recipe.plan(r, data)).splitlines() if x.startswith("Fit per Spark"))
+    assert head.startswith("Fit per Spark  (W = checkpoint / TP x (1 + 0.008 (TP-1)); rule: W <= 92 fits, <= 100 tight; "
+                           "budget: W + KV + reserve + OS within 121.7 GiB, >= 6 GiB headroom")   # docs/BEAST_RECIPE.md
+    hw = data["hardware"]["spark"]
+    hw.update(replicated_share=0.01, rank_weight_comfortable_gib=90, mem_total_gib=119.5, headroom_comfortable_gib=5.5)
+    head = next(x for x in recipe.render_plan(recipe.plan(r, data)).splitlines() if x.startswith("Fit per Spark"))
+    assert "(1 + 0.01 (TP-1)); rule: W <= 90 fits" in head and "within 119.5 GiB, >= 5.5 GiB headroom" in head
+
+
+def test_one_cluster_ceiling(data):
+    import obprofile
+    assert recipe.MAX_SPARKS == obprofile.MAX_SPARKS == data["hardware"]["spark"]["max_sparks"]
+    d = json.loads(json.dumps(data))
+    d["hardware"]["spark"]["max_sparks"] = 6
+    with pytest.raises(recipe.RecipeError, match="max_sparks 6 is not obprofile.MAX_SPARKS"):
+        recipe.validate_data(d)
+    with pytest.raises(recipe.RecipeError, match=f"--sparks: 1..{obprofile.MAX_SPARKS}"):
+        recipe._counts(str(obprofile.MAX_SPARKS + 1))
+
+
 def test_deepseek_4_needs_four_sparks_and_says_why(data):
     p = recipe.plan(recipe.load_recipe("deepseek-v41-flash-exl3-4.0"), data)
     why = "\n".join(p["hardware_why"])

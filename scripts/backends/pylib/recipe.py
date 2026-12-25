@@ -60,6 +60,7 @@ GIB = 1024 ** 3
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 UNSAFE = re.compile(r"[\x00-\x1f\x7f]")
+MAX_SPARKS = obprofile.MAX_SPARKS     # the cluster ceiling, one definition (data hardware.spark.max_sparks must match)
 VERDICTS = ("SERVABLE-NOW", "SERVABLE-WITH-WORK", "NEEDS-MORE-HARDWARE", "BLOCKED")
 VERDICT_MEANING = {
     "SERVABLE-NOW": "an engine we already have serves it on this many Sparks and it fits: what is left is steps "
@@ -385,8 +386,8 @@ def _inherit_families(d: dict, p: Path) -> None:
 
 
 def _ranks_ok(v) -> bool:
-    return isinstance(v, list) and bool(v) and all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 8
-                                                   for n in v)
+    return isinstance(v, list) and bool(v) and all(isinstance(n, int) and not isinstance(n, bool)
+                                                   and 1 <= n <= MAX_SPARKS for n in v)
 
 
 def validate_data(d: dict, p: Path | str = "engine matrix") -> None:
@@ -395,6 +396,9 @@ def validate_data(d: dict, p: Path | str = "engine matrix") -> None:
 
     def bad(msg):
         raise RecipeError(f"{p}: {msg}")
+    ms = ((d.get("hardware") or {}).get("spark") or {}).get("max_sparks")
+    if ms is not None and ms != MAX_SPARKS:
+        bad(f"hardware.spark.max_sparks {ms} is not obprofile.MAX_SPARKS {MAX_SPARKS} (profiles, inspect and plan share it)")
     for gid, g in gaps.items():
         days = g.get("days")
         if not (isinstance(days, list) and len(days) == 2 and all(isinstance(x, (int, float)) for x in days)
@@ -408,17 +412,17 @@ def validate_data(d: dict, p: Path | str = "engine matrix") -> None:
             bad(f"{eid}: stage_gap {e['stage_gap']!r} is not a gap id")
         ds = e.get("d2_served")
         if ds is not None and not (isinstance(ds, dict) and all(
-                isinstance(k, str) and k.isdigit() and 1 <= int(k) <= 8 and isinstance(v, str) and v
+                isinstance(k, str) and k.isdigit() and 1 <= int(k) <= MAX_SPARKS and isinstance(v, str) and v
                 for k, v in ds.items())):
-            bad(f"{eid}: d2_served must map a cluster size \"1\"..\"8\" to where the serve is recorded")
+            bad(f"{eid}: d2_served must map a cluster size \"1\"..\"{MAX_SPARKS}\" to where the serve is recorded")
         for mt, f in (e.get("families") or {}).items():
             if f.get("serves", True) not in SERVES_VALUES:
                 bad(f"{eid}/{mt}: serves={f.get('serves')!r} is not one of true, generator-only, reference, source-build")
             if not _ranks_ok(f.get("ranks")):
-                bad(f"{eid}/{mt}: ranks must be a non-empty list of 1..8")
+                bad(f"{eid}/{mt}: ranks must be a non-empty list of 1..{MAX_SPARKS}")
             for fmt, rs in (f.get("ranks_by_format") or {}).items():
                 if fmt not in f.get("formats", []) or not _ranks_ok(rs):
-                    bad(f"{eid}/{mt}: ranks_by_format[{fmt}] must name a listed format and a list of 1..8")
+                    bad(f"{eid}/{mt}: ranks_by_format[{fmt}] must name a listed format and a list of 1..{MAX_SPARKS}")
             ww = f.get("with_work") or {}
             if ww and not (isinstance(ww.get("ranks", []), list) and all(isinstance(n, int) for n in ww.get("ranks", []))):
                 bad(f"{eid}/{mt}: with_work.ranks must be a list of ints")
@@ -595,7 +599,7 @@ def _vllm_family(e: dict, r: Recipe) -> tuple[dict | None, str]:
     if arch not in set(reg.get("generation_architectures", [])):
         return None, f"{arch or '?'} is not in vLLM's model registry @{commit} (data/vllm.json)"
     heads, kvh = int(r.num("ATTENTION_HEADS") or 0), int(r.num("KV_HEADS") or 0)
-    ranks = [n for n in range(1, 9) if not heads or (heads % n == 0 and (not kvh or kvh % n == 0 or n % kvh == 0))]
+    ranks = [n for n in range(1, MAX_SPARKS + 1) if not heads or (heads % n == 0 and (not kvh or kvh % n == 0 or n % kvh == 0))]
     return ({"formats": [fmt], "ranks": ranks, "rank_reason": f"vLLM's TP must divide the {heads or '?'} attention "
              f"heads{f' and the {kvh} KV heads' if kvh else ''}: {', '.join(map(str, ranks))}",
              "launch": {"memory_reserve_gib": 5, "source": "ESTIMATED: a fixed 5 GiB vLLM runtime reserve"}}, "")
@@ -1398,6 +1402,9 @@ def plan(r: Recipe, data: dict, sparks: int | None = None, counts: list[int] | N
                           "n": x.get("n"), "why": x["why"],
                           "gaps": [g["id"] for g in _row_gaps(x) if g.get("blocking")]} for x in c["ranked"]],
         "fit": fit, "projections": projections,
+        "hardware": {k: data["hardware"]["spark"][k] for k in ("replicated_share", "rank_weight_comfortable_gib",
+                                                               "rank_weight_limit_gib", "mem_total_gib",
+                                                               "headroom_comfortable_gib", "max_sparks")},
         "parallelism": {"tp": p.get("n"), "ep": r.flag("EXPERT_PARALLEL"), "pp": 1,
                         "allowed": [n for n, x in p["rows"].items() if x.get("allowed")]},
         "drafter": {"chosen": r.get("DRAFTER", "none"), "kind": k, "repo": drepo, "revision": drev,
@@ -1463,8 +1470,11 @@ def render_plan(pl: dict) -> str:
     if pl.get("retarget_note"):
         add(f"          {pl['retarget_note']}")
     add("")
-    add("Fit per Spark  (W = checkpoint / TP x (1 + 0.008 (TP-1)); rule: W <= 92 fits, <= 100 tight; "
-        "budget: W + KV + reserve + OS within 121.7 GiB, >= 6 GiB headroom; what of KV and reserve reaches the engine: the KV line below)")
+    hw = pl["hardware"]
+    add(f"Fit per Spark  (W = checkpoint / TP x (1 + {hw['replicated_share']:g} (TP-1)); rule: W <= "
+        f"{hw['rank_weight_comfortable_gib']:g} fits, <= {hw['rank_weight_limit_gib']:g} tight; budget: W + KV + reserve "
+        f"+ OS within {hw['mem_total_gib']:.1f} GiB, >= {hw['headroom_comfortable_gib']:g} GiB headroom; what of KV and "
+        "reserve reaches the engine: the KV line below)")
     add("  Sparks  W/rank  rule          W + KV + reserve + OS = used    headroom  engine allows")
     for n, x in sorted(pl["fit"].items()):
         if x.get("w_gib") is None:
@@ -1901,9 +1911,9 @@ def _counts(s: str | None) -> list[int] | None:
     try:
         v = sorted({int(x) for x in s.split(",") if x.strip()})
     except ValueError:
-        raise RecipeError(f"--sparks {s!r}: numbers 1..8, comma-separated") from None
-    if not v or v[0] < 1 or v[-1] > 8:
-        raise RecipeError("--sparks: 1..8")
+        raise RecipeError(f"--sparks {s!r}: numbers 1..{MAX_SPARKS}, comma-separated") from None
+    if not v or v[0] < 1 or v[-1] > MAX_SPARKS:
+        raise RecipeError(f"--sparks: 1..{MAX_SPARKS}")
     return v
 
 
@@ -2366,7 +2376,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("init", help="inspect a model and write recipes/<name>/recipe.env",
                        description="inspect a model (metadata only) and write recipes/<name>/recipe.env, then print the plan")
     p.add_argument("source", help="https://huggingface.co/ORG/REPO[/tree/REV] | ORG/REPO[@sha] | a local directory")
-    p.add_argument("--sparks", type=int, default=2, choices=range(1, 9), metavar="N", help="the target cluster size, 1..8")
+    p.add_argument("--sparks", type=int, default=2, choices=range(1, MAX_SPARKS + 1), metavar="N",
+                   help=f"the target cluster size, 1..{MAX_SPARKS}")
     p.add_argument("--name", help="the recipe name (default <repo>-<N>x)")
     p.add_argument("--engine", default="auto", help=engines_help)
     p.add_argument("--force", action="store_true", help="replace an existing recipes/<name>/recipe.env")
