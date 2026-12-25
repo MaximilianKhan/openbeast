@@ -1623,7 +1623,7 @@ def cmd_rebuild(args) -> int:
 GOLDEN_DIR = "openbeast-golden"
 IDENTITY_MEMBERS = (r"etc/machine-id", r"etc/hostname", r"etc/dgx-release",
                     r"etc/ssh/ssh_host_[a-z0-9]+_key(\.pub)?",
-                    r"var/lib/tailscale(/[A-Za-z0-9._-]+)*",
+                    r"var/lib/tailscale(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*",
                     r"etc/netplan/99-nvidia-sync-cluster\.yaml", r"etc/netplan/99-zz-openbeast-fabric-mtu\.yaml")
 FABRIC_NETPLAN = ("etc/netplan/99-nvidia-sync-cluster.yaml", "etc/netplan/99-zz-openbeast-fabric-mtu.yaml")
 DERIVED_STATE = ("var/lib/systemd/random-seed", "var/lib/NetworkManager/secret_key", "etc/docker/key.json",
@@ -1779,11 +1779,23 @@ def cmd_golden(args) -> int:
 IDENTITY_PARENTS = ("", ".", "etc", "etc/ssh", "etc/netplan", "var", "var/lib")
 
 
+HOSTNAME_RX = r"[a-z0-9][a-z0-9-]{0,62}"
+SERIAL_RX = r"[A-Za-z0-9-]{1,40}"
+
+
 def _ident_member(name: str, is_dir: bool = False) -> str:
-    n = name[2:] if name.startswith("./") else name
+    """The member's path when it is an allowlisted identity file (or one of their parent folders), else ''.
+    Never a name that could leave its folder: no absolute name, no '' / '.' / '..' component."""
+    n = name
+    while n.startswith("./"):
+        n = n[2:]
     n = n.rstrip("/")
+    if is_dir and n in ("", "."):
+        return "."
+    if not n or n.startswith("/") or any(c in ("", ".", "..") for c in n.split("/")):
+        return ""
     if is_dir and n in IDENTITY_PARENTS:
-        return n or "."
+        return n
     for rx in IDENTITY_MEMBERS:
         if re.fullmatch(rx, n):
             return n
@@ -1805,8 +1817,10 @@ def cmd_identity(args) -> int:
         die("give exactly one of --bundle FILE (this node's own identity, captured live) or --fresh (a new unit)")
     if args.fresh and not args.hostname:
         die("--fresh needs --hostname (the unit's factory name, spark-XXXX)")
-    if args.hostname and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", args.hostname):
+    if args.hostname and not re.fullmatch(HOSTNAME_RX, args.hostname):
         die(f"--hostname {args.hostname!r} is not a valid host name")
+    if args.serial and not re.fullmatch(SERIAL_RX, args.serial):
+        die(f"--serial {args.serial!r} is not a serial number (letters, digits and '-', at most 40)")
     files = {}
     if args.bundle:
         try:
@@ -1824,7 +1838,8 @@ def cmd_identity(args) -> int:
                     if not m.isfile():
                         problems.append(f"bundle member {m.name!r} is not a regular file: refused")
                         continue
-                    files[n] = (tf.extractfile(m).read(), m.mode & 0o7777, m.uid, m.gid)
+                    # never setuid/setgid/sticky from a header, whatever the bundle claims
+                    files[n] = (tf.extractfile(m).read(), m.mode & 0o0777, m.uid, m.gid)
         except (OSError, tarfile.TarError) as e:
             die(f"cannot read the bundle {args.bundle}: {e}")
         mid = (files.get("etc/machine-id") or (b"",))[0].decode(errors="replace").strip()
@@ -1835,8 +1850,14 @@ def cmd_identity(args) -> int:
     host = args.hostname or ((files.get("etc/hostname") or (b"",))[0].decode(errors="replace").strip())
     if not host:
         problems.append("no host name: the bundle has no etc/hostname; pass --hostname")
+    elif not re.fullmatch(HOSTNAME_RX, host):
+        # it goes into etc/hostname and etc/hosts as is
+        problems.append(f"the bundle's etc/hostname {host!r} is not a valid host name: pass --hostname")
     serial = args.serial or (env_value((files.get("etc/dgx-release") or (b"",))[0].decode(errors="replace"),
                                        "DGX_SERIAL_NUMBER") or "")
+    if serial and not re.fullmatch(SERIAL_RX, serial):
+        # it is written into etc/dgx-release as DGX_SERIAL_NUMBER="..." (a file tools source)
+        problems.append(f"the bundle's DGX_SERIAL_NUMBER {serial!r} is not a serial number: pass --serial")
     src = "the bundle " + os.path.basename(args.bundle) if args.bundle else "fresh"
     print(f"== identity for {host or '?'} into {t} (from {src})" + ("" if args.apply else "   [DRY RUN: nothing is written]"))
     plan = [
@@ -1865,12 +1886,15 @@ def cmd_identity(args) -> int:
         die("run it as root (sudo -i in the live session): the files are root's")
 
     def put(relp, data, mode, uid=0, gid=0):
-        p = os.path.join(t, relp)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.join(t, relp)), exist_ok=True)
+        # after makedirs: a symlink already in the restored tree could also point outside it
+        p = os.path.realpath(os.path.join(t, relp))
+        if not (p == t or p.startswith(t + os.sep)):
+            die(f"{relp}: resolves to {p}, outside --target {t}: refused")
         tmp = p + ".ob-new"
         with open(tmp, "wb") as f:
             f.write(data)
-        os.chmod(tmp, mode)
+        os.chmod(tmp, mode & 0o0777)
         if os.geteuid() == 0:
             os.chown(tmp, uid, gid)
         os.replace(tmp, p)

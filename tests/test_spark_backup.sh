@@ -315,6 +315,25 @@ cp "$T/spark-1.tar" "$T/evil.tar"; (cd "$T" && mkdir -p evil/etc && echo x > evi
 mkroot "$TG"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/evil.tar" --apply 2>&1)"; rc=$?
 check "identity: a bundle member that is not an identity file is refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'etc/shadow' is not an identity file\" <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+# a member that climbs out of var/lib/tailscale ('..' passes the old character class): refused, nothing written
+python3 - "$T/spark-1.tar" "$T/climb.tar" <<'P'
+import io, shutil, sys, tarfile
+shutil.copy(sys.argv[1], sys.argv[2])
+with tarfile.open(sys.argv[2], "a") as tf:
+    for name in ("var/lib/tailscale/../../../etc/x", "./var/lib/tailscale/./y", "/etc/z"):
+        ti = tarfile.TarInfo(name); data = b"pwned\n"; ti.size = len(data); ti.mode = 0o4755
+        tf.addfile(ti, io.BytesIO(data))
+P
+mkroot "$TG"
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/climb.tar" --apply 2>&1)"; rc=$?
+check "identity: '..', '.' and absolute bundle members are refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'var/lib/tailscale/../../../etc/x' is not an identity file\" <<< \"\$1\" && grep -q \"'./var/lib/tailscale/./y' is not an identity file\" <<< \"\$1\" && grep -q \"'/etc/z' is not an identity file\" <<< \"\$1\" && test ! -e '$T/etc/x' && test ! -e '$TG/etc/x' && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+# a bundle whose serial or host name would break etc/dgx-release / etc/hosts
+B2="$T/bundle-bad"; rm -rf "$B2"; cp -R "$B" "$B2"; printf 'DGX_SERIAL_NUMBER="1$(reboot)"\n' > "$B2/etc/dgx-release"; printf 'spark aaaa\n' > "$B2/etc/hostname"
+(cd "$B2" && COPYFILE_DISABLE=1 tar -cf "$T/bad.tar" etc/machine-id etc/hostname etc/dgx-release etc/ssh var/lib/tailscale etc/netplan)
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/bad.tar" --apply 2>&1)"; rc=$?
+check "identity: a bundle serial or host name that is not one is refused" bash -c "test $rc -ne 0 && grep -q 'is not a serial number: pass --serial' <<< \"\$1\" && grep -q 'is not a valid host name: pass --hostname' <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --serial '2"x' --apply 2>&1)"; rc=$?
+check "identity: --serial with a quote is refused" bash -c "test $rc -ne 0 && grep -q 'is not a serial number' <<< \"\$1\"" _ "$out"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --apply 2>&1)"; rc=$?
 check "identity --fresh without --hostname is refused" test "$rc" -ne 0
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --serial 2222 --apply 2>&1)"; rc=$?

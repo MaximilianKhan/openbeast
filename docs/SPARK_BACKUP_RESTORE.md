@@ -600,7 +600,13 @@ stick 1, offline:
    ```
 
    It refuses `--target /`, a target that is not a DGX OS root, and a bundle
-   member that is not one of the identity files. It then:
+   member that is not one of the identity files: an absolute name, or one
+   with a `.` or `..` component (`var/lib/tailscale/../../etc/x`), is not
+   one. Each file is written only when its real path, symlinks resolved, is
+   inside `--target`, with the mode the bundle gives minus setuid, setgid and
+   sticky. A host name or serial number (the bundle's or `--hostname` /
+   `--serial`) must look like one: `[a-z0-9][a-z0-9-]*` up to 63, and
+   `[A-Za-z0-9-]` up to 40. It then:
    - writes the node's own machine-id (or a new random one with `--fresh`);
    - writes its ssh host keys (or `ssh-keygen -A -f /mnt/target`);
    - writes its Tailscale state (or an empty `/var/lib/tailscale`);
