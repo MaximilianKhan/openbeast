@@ -424,6 +424,14 @@ def main(argv=None) -> int:
                 print(f"  - {p}")
             print("(--skip-preflight to run anyway; the profile's numbers then carry the risk)")
             return 2
+    # X03-1: no measured arm while the keyless tool server answers on
+    # loopback (evals/seal_preflight.py). --plan-only is no exception: it
+    # runs L0, every unit with a live agent shell.
+    import seal_preflight  # noqa: PLC0415
+    why = seal_preflight.open_tool_server()
+    if why:
+        print(f"REFUSED: {why}")
+        return 2
     # The eval-arm marker (agents/eval_lock.py, owner decision D8): while it
     # is held, beast-den refuses agent terminals and terminal input. Taken
     # after run_eval's signal reaper, so its handler chains to the reaper.

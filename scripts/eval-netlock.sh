@@ -14,7 +14,10 @@
 #     set locked          cgroup v2 ids of the running locked containers
 #     chain output        hook output: a socket whose cgroup is in @locked
 #                         goes to chain confine
-#     chain confine       accept loopback (lo to 127.0.0.0/8 or ::1), accept
+#     chain confine       refuse TCP to the stack's own loopback services
+#                         (NETLOCK_LOOPBACK_DENY: the tool server, SearXNG,
+#                         beast-chat, ...; never the arm's model port), then
+#                         accept loopback (lo to 127.0.0.0/8 or ::1), accept
 #                         NETLOCK_ALLOW pairs, reject the rest (TCP with a
 #                         reset, anything else with ICMP admin-prohibited) so
 #                         a call fails at once, as under sandbox-exec, instead
@@ -32,7 +35,8 @@
 # (the XH air-gapped arm) has its own namespace; locking it changes nothing.
 #
 # Usage (root for apply/sync/watch/revert/install/uninstall/wait-start):
-#   eval-netlock.sh rules                 print the ruleset (no root, no change)
+#   eval-netlock.sh rules                 print the ruleset (no root, no change;
+#                                         needs NETLOCK_MODEL_PORTS like every lock)
 #   eval-netlock.sh apply                 load the table, lock running containers
 #   eval-netlock.sh sync                  re-lock: @locked = running labelled containers
 #   eval-netlock.sh watch                 apply, then follow docker events (foreground)
@@ -55,7 +59,17 @@
 #                                         addresses (TCP and UDP) and reach
 #                                         loopback. 0 locked, 1 not
 #
-# Environment: NETLOCK_LABELS (space-separated key=value, default
+# The stack's services (the keyless :3001 tool server above all) run outside
+# the agent's sandbox, so loopback is not one trust zone (review X03-1).
+# NETLOCK_MODEL_PORTS (required: the arm's model port(s), e.g. beast-gate's)
+# stays open; every other stack port is refused. NETLOCK_LOOPBACK_DENY is
+# that list; unset, it is computed from the checkout's scripts/lib/conf.sh
+# by scripts/lib/stack_ports.py, which also refuses a model port that is a
+# service port and a v5 unit port that the lock would refuse. `install`
+# writes both into the unit (the installed copy has no checkout to read).
+#
+# Environment: NETLOCK_MODEL_PORTS, NETLOCK_LOOPBACK_DENY (space-separated
+# ports), NETLOCK_LABELS (space-separated key=value, default
 # "openbeast.eval-host=1 openbeast.eval-netlock-probe=1"), NETLOCK_ALLOW
 # (space-separated IPv4:PORT pairs also allowed, default none), NETLOCK_LEVEL
 # (cgroup depth of a container, default 2: system.slice/docker-ID.scope),
@@ -75,6 +89,9 @@ UNIT=openbeast-evalnet.service
 ARM_UNIT=openbeast-evalnet-arm
 LABELS="${NETLOCK_LABELS:-openbeast.eval-host=1 openbeast.eval-netlock-probe=1}"
 ALLOW="${NETLOCK_ALLOW:-}"
+MODEL_PORTS="${NETLOCK_MODEL_PORTS:-}"
+DENY="${NETLOCK_LOOPBACK_DENY:-}"
+STACK_PORTS="${NETLOCK_STACK_PORTS_PY:-$SCRIPT_DIR/lib/stack_ports.py}"
 LEVEL="${NETLOCK_LEVEL:-2}"
 HEARTBEAT="${NETLOCK_HEARTBEAT_S:-30}"
 RUN_DIR="${NETLOCK_RUN_DIR:-/run/openbeast-evalnet}"
@@ -99,9 +116,33 @@ valid_allow() {  # every NETLOCK_ALLOW entry is IPv4:PORT
   done
 }
 
+valid_port() { [[ $1 =~ ^[0-9]{1,5}$ ]] && ((10#$1 >= 1 && 10#$1 <= 65535)); }
+
+loopback_deny() {  # set DENY (the stack ports refused on loopback) once; die rather than lock without it
+  local p m args=()
+  [ -n "$MODEL_PORTS" ] || die "NETLOCK_MODEL_PORTS is empty: name the arm's model port(s) (the gate's, e.g. 8091), which stay open on loopback"
+  for p in $MODEL_PORTS; do valid_port "$p" || die "NETLOCK_MODEL_PORTS entry '$p' is not a port"; done
+  if [ -z "$DENY" ]; then
+    [ -f "$STACK_PORTS" ] || die "NETLOCK_LOOPBACK_DENY is empty and there is no $STACK_PORTS to read the stack's ports from (run install from a checkout)"
+    for p in $MODEL_PORTS; do args+=(--model-port "$p"); done
+    DENY=$(python3 "$STACK_PORTS" deny "${args[@]}") || die "the stack's loopback ports could not be resolved (stack_ports.py above): not locking"
+    [ -n "$DENY" ] || die "stack_ports.py gave no ports: not locking"
+  fi
+  for p in $DENY; do
+    valid_port "$p" || die "NETLOCK_LOOPBACK_DENY entry '$p' is not a port"
+    for m in $MODEL_PORTS; do
+      ((10#$p != 10#$m)) || die "port $p is both a model port and a refused stack port: not locking (the arm would lose its model)"
+    done
+  done
+  return 0
+}
+
 rules() {  # the whole ruleset; loading it replaces the table (and empties @locked)
-  local p
+  local p set
   valid_allow
+  loopback_deny
+  # shellcheck disable=SC2086  # DENY is a validated list of port numbers
+  set=$(printf '%s, ' $DENY); set=${set%, }
   [[ $LEVEL =~ ^[1-9]$ ]] || die "NETLOCK_LEVEL '$LEVEL' is not 1-9"
   echo "table inet $TABLE"
   echo "delete table inet $TABLE"
@@ -115,6 +156,9 @@ rules() {  # the whole ruleset; loading it replaces the table (and empties @lock
   echo "    socket cgroupv2 level $LEVEL @locked jump confine"
   echo "  }"
   echo "  chain confine {"
+  # before the loopback accept: the stack's own services (they run outside the agent's sandbox)
+  echo "    ip daddr 127.0.0.0/8 tcp dport { $set } counter reject with tcp reset comment \"eval-host tcp: a stack service on loopback\""
+  echo "    ip6 daddr ::1 tcp dport { $set } counter reject with tcp reset comment \"eval-host tcp: a stack service on loopback\""
   echo "    oifname \"lo\" ip daddr 127.0.0.0/8 accept"
   echo "    oifname \"lo\" ip6 daddr ::1 accept"
   for p in $ALLOW; do
@@ -216,7 +260,7 @@ wait_start() {  # wait-start PID STARTTIME: PID gone (same process; 0 = none), n
 unit_text() {
   cat <<EOF
 [Unit]
-Description=OpenBeast eval-host network lock (loopback only; scripts/eval-netlock.sh)
+Description=OpenBeast eval-host network lock (loopback only, stack services refused; scripts/eval-netlock.sh)
 After=docker.service
 Requires=docker.service
 
@@ -224,6 +268,8 @@ Requires=docker.service
 Type=simple
 Environment=NETLOCK_LABELS=$LABELS
 Environment=NETLOCK_ALLOW=$ALLOW
+Environment=NETLOCK_MODEL_PORTS=$MODEL_PORTS
+Environment=NETLOCK_LOOPBACK_DENY=$DENY
 Environment=NETLOCK_LEVEL=$LEVEL
 ExecStart=$SBIN watch
 Restart=always
@@ -244,6 +290,7 @@ install_unit() {
   done
   need_root install
   command -v "$NFT" >/dev/null || die "no nft"
+  loopback_deny          # resolved here, from the checkout: the unit carries the list
   rules > /dev/null
   install -m 0755 "$SELF" "$SBIN"
   unit_text > "$UNIT_DIR/$UNIT"
@@ -358,7 +405,7 @@ case "${1:-}" in
   uninstall) need_root uninstall; uninstall ;;
   status) status ;;
   probe) shift; probe "$@" ;;
-  unit) unit_text ;;
+  unit) loopback_deny; unit_text ;;
   -h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

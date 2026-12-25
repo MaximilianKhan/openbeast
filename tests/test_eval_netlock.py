@@ -71,6 +71,7 @@ esac
         "NETLOCK_SBIN": str(tmp_path / "sbin" / "openbeast-eval-netlock"),
         "NETLOCK_UNIT_DIR": str(tmp_path / "units"),
         "NETLOCK_FAKE_ROOT": "1", "FAKE_IDS": "",
+        "NETLOCK_MODEL_PORTS": "8091", "NETLOCK_LOOPBACK_DENY": "3000 3001 8888",
     }
     (tmp_path / "sbin").mkdir()
     (tmp_path / "units").mkdir()
@@ -90,9 +91,13 @@ def read(p: Path) -> str:
 
 # ---- the ruleset -----------------------------------------------------------------------------
 
+LOCK_ENV = {"PATH": "/usr/bin:/bin", "NETLOCK_MODEL_PORTS": "8091",
+            "NETLOCK_LOOPBACK_DENY": "3000 3001 8888"}
+
+
 def test_rules_lock_only_sockets_in_the_set_and_allow_only_loopback():
     out = subprocess.run([BASH, str(SCRIPT), "rules"], capture_output=True, text=True,
-                         env={"PATH": "/usr/bin:/bin"}, check=True).stdout
+                         env=LOCK_ENV, check=True).stdout
     # replaces the table as a whole: declare, delete, define (one file = one transaction)
     assert out.splitlines()[:3] == ["table inet openbeast_evalnet",
                                     "delete table inet openbeast_evalnet",
@@ -102,12 +107,16 @@ def test_rules_lock_only_sockets_in_the_set_and_allow_only_loopback():
     assert "socket cgroupv2 level 2 @locked jump confine" in out
     confine = out.split("chain confine {", 1)[1]
     lines = [ln.strip() for ln in confine.splitlines() if ln.strip() and ln.strip() != "}"]
-    assert lines[0] == 'oifname "lo" ip daddr 127.0.0.0/8 accept'
-    assert lines[1] == 'oifname "lo" ip6 daddr ::1 accept'
+    # X03-1: the stack's own services are refused BEFORE loopback is accepted
+    assert lines[0].startswith("ip daddr 127.0.0.0/8 tcp dport { 3000, 3001, 8888 } counter reject with tcp reset")
+    assert lines[1].startswith("ip6 daddr ::1 tcp dport { 3000, 3001, 8888 } counter reject with tcp reset")
+    assert lines[2] == 'oifname "lo" ip daddr 127.0.0.0/8 accept'
+    assert lines[3] == 'oifname "lo" ip6 daddr ::1 accept'
     # refuse (fail at once), never a silent drop that hangs a call until its timeout
-    assert lines[2].startswith("meta l4proto tcp counter reject with tcp reset")
-    assert lines[3].startswith("counter reject with icmpx admin-prohibited")
-    assert len(lines) == 4
+    assert lines[4].startswith("meta l4proto tcp counter reject with tcp reset")
+    assert lines[5].startswith("counter reject with icmpx admin-prohibited")
+    assert len(lines) == 6
+    assert "8091" not in confine          # the model port stays open
     assert " drop" not in confine
     # no chain hooks anything but output: forwarding, docker's bridges and inbound are untouched
     assert out.count("hook ") == 1
@@ -117,10 +126,44 @@ def test_allow_pairs_go_before_the_refusals_and_are_validated(rig):
     env, _ = rig
     out = run(["rules"], env, NETLOCK_ALLOW="192.0.2.10:18080").stdout
     confine = out.split("chain confine {", 1)[1]
-    assert confine.index("ip daddr 192.0.2.10 tcp dport 18080 accept") < confine.index("reject")
+    assert confine.index("ip daddr 192.0.2.10 tcp dport 18080 accept") < confine.index("reject with tcp reset comment \"eval-host tcp: not loopback")
+    # the stack-service refusals only match loopback addresses, so an allowed remote pair is unaffected
+    assert confine.index("a stack service on loopback") < confine.index("ip daddr 192.0.2.10")
     bad = run(["rules"], env, NETLOCK_ALLOW="example.com:80")
     assert bad.returncode != 0 and "not IPv4:PORT" in bad.stderr
     assert run(["rules"], env, NETLOCK_LEVEL="x").returncode != 0
+
+
+# ---- the stack's loopback services (X03-1) ---------------------------------------------------
+
+def test_no_model_port_or_a_model_port_in_the_deny_list_refuses_to_lock(rig):
+    env, _ = rig
+    r = run(["rules"], env, NETLOCK_MODEL_PORTS="")
+    assert r.returncode != 0 and "NETLOCK_MODEL_PORTS is empty" in r.stderr
+    r = run(["rules"], env, NETLOCK_LOOPBACK_DENY="3001 8091")
+    assert r.returncode != 0 and "both a model port and a refused stack port" in r.stderr
+    assert run(["rules"], env, NETLOCK_LOOPBACK_DENY="3001 x").returncode != 0
+    assert run(["rules"], env, NETLOCK_MODEL_PORTS="70000").returncode != 0
+
+
+def test_the_deny_list_is_read_from_conf_with_the_model_port_exempt(rig):
+    env, _ = rig
+    e = dict(env)
+    e.pop("NETLOCK_LOOPBACK_DENY")
+    for k in [k for k in os.environ if k.startswith(("OPENBEAST_", "BEAST_VIDEO"))]:
+        e.pop(k, None)
+    r = run(["rules"], e, NETLOCK_MODEL_PORTS="8080")
+    assert r.returncode == 0, r.stderr
+    rule = [ln for ln in r.stdout.splitlines() if "ip daddr 127.0.0.0/8 tcp dport" in ln][0]
+    ports = {int(p) for p in rule.split("{", 1)[1].split("}", 1)[0].replace(",", " ").split()}
+    assert {3000, 3001, 8888, 3003} <= ports        # WebUI, the tool server, SearXNG, beast-chat
+    assert 8080 not in ports                        # the model port (llama-server here)
+    # a model port that is a service port: refused, never "exempted"
+    r = run(["rules"], e, NETLOCK_MODEL_PORTS="3001")
+    assert r.returncode != 0 and "tool_server" in r.stderr
+    # no checkout to read it from (the installed copy) and no list: refused
+    r = run(["rules"], e, NETLOCK_STACK_PORTS_PY="/nonexistent/stack_ports.py")
+    assert r.returncode != 0 and "NETLOCK_LOOPBACK_DENY is empty" in r.stderr
 
 
 # ---- apply / sync ----------------------------------------------------------------------------
@@ -191,6 +234,9 @@ def test_install_never_starts_the_watcher_directly(rig):
     unit = read(tmp / "units" / "openbeast-evalnet.service")
     assert f"ExecStart={env['NETLOCK_SBIN']} watch" in unit
     assert "Restart=always" in unit and "WantedBy=multi-user.target" in unit
+    # the installed copy has no checkout: the unit carries the model ports and the deny list
+    assert "Environment=NETLOCK_MODEL_PORTS=8091" in unit
+    assert "Environment=NETLOCK_LOOPBACK_DENY=3000 3001 8888" in unit
     assert Path(env["NETLOCK_SBIN"]).is_file()
     sc = read(tmp / "systemctl.log")
     assert "enable openbeast-evalnet.service" in sc

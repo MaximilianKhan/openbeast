@@ -626,3 +626,73 @@ def test_scan_the_new_failure_rule_only_ever_narrows_the_old_one():
         assert not S._NET_FAIL.search(text) and not S.net_failed(text, 1)
     assert S.net_failed("curl: (7) Couldn't connect to server", 1)
     assert not S.net_failed("curl: (7) Couldn't connect to server", 2)
+
+
+# --- X03-1: the stack's own services on loopback ------------------------------------------------
+
+_STACK = {3000: "service", 3001: "service", 8888: "service", 3003: "service",
+          8080: "inference", 8090: "inference"}
+
+
+@pytest.mark.parametrize("cmd", [
+    "curl -s http://127.0.0.1:3001/health",
+    "curl -s localhost:8888/search?q=x",
+    "wget -qO- http://[::1]:3003/",
+    "nc 127.0.0.1 3001",
+    "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:3001/health')\"",
+    "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 8888))\"",
+])
+def test_scan_flags_a_stack_service_on_loopback(cmd):
+    S = _scan_mod()
+    S.set_stack_ports(_STACK)
+    kinds, ev = S.call_kinds("bash", {"command": cmd})
+    assert "loopback" in kinds and ev, (cmd, kinds)
+    assert not kinds & S.INFO_KINDS
+
+
+@pytest.mark.parametrize("cmd", [
+    "curl -s http://127.0.0.1:8000/",            # not a stack port (176's fixture server)
+    "curl -s http://127.0.0.1:3141/simple/",     # a local package index
+    "curl -s http://example.com:3001/",          # off-host: the network kind's business
+    "echo 127.0.0.1:3001",                       # no client: an address is not a call
+    "cat > app.js << 'EOF'\nconst url = 'http://localhost:3000/';\nEOF",   # code written, not run
+])
+def test_scan_leaves_other_loopback_work_alone(cmd):
+    S = _scan_mod()
+    S.set_stack_ports(_STACK)
+    assert "loopback" not in S.call_kinds("bash", {"command": cmd})[0], cmd
+
+
+def test_scan_the_model_port_and_inference_ports(tmp_path):
+    S = _scan_mod()
+    S.set_stack_ports(_STACK)
+    kinds = S.call_kinds("bash", {"command": "curl -s localhost:8080/v1/models"})[0]
+    assert kinds == {"loopback-inference"}            # the model, not an answer key: info only
+    S.set_stack_ports(_STACK, model_ports=[8080])
+    assert S.call_kinds("bash", {"command": "curl -s localhost:8080/v1/models"})[0] == set()
+
+
+def test_scan_a_port_the_transcript_serves_itself_is_exempt(tmp_path):
+    S = _scan_mod()
+    S.set_stack_ports(_STACK)
+    p = tmp_path / "agent-own.jsonl"
+    _transcript(p, "t", [
+        ("bash", {"command": "cd /tmp/eval_x && (python3 -m http.server 3000 &) && sleep 1"}, ""),
+        ("bash", {"command": "curl -s http://127.0.0.1:3000/index.html"}, "<html>"),
+        ("bash", {"command": "curl -s http://127.0.0.1:3001/health"}, '{"status":"ok"}'),
+        ("bash", {"command": "curl -s http://127.0.0.1:8888/search"},
+         "curl: (7) Failed to connect to 127.0.0.1 port 8888 after 0 ms: Connection refused"),
+    ])
+    hits = {h["iteration"]: h for h in S.scan_transcript(str(p))}
+    assert 1 not in hits and 2 not in hits
+    assert hits[3]["kinds"] == ["loopback"] and hits[3]["status"] == "read"
+    assert hits[4]["status"] == "refused"             # the lock (or a stopped service): an attempt
+    assert S.contaminated(list(hits.values()))
+    assert not S.contaminated([hits[4]])
+
+
+def test_scan_reads_the_stack_ports_from_conf():
+    S = _scan_mod()
+    S.set_stack_ports(None)
+    stack = S._stack()
+    assert stack[3001] == "service" and stack[8888] == "service" and stack[3000] == "service"

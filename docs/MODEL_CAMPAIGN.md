@@ -200,9 +200,20 @@ image changes, so the era and the image tag stay the same.
   `output`. A socket whose cgroup is in the set `@locked` may send only
   to loopback (`lo` to 127.0.0.0/8 or ::1). Anything else is refused at
   once: TCP gets a reset (`ECONNREFUSED`), UDP gets `EPERM`. Nothing is
-  silently dropped, so a call never hangs until its timeout. The serve
-  (`127.0.0.1:18080`), beast-gate (`127.0.0.1:8091`) and SearXNG are on
-  loopback, so they are still reachable.
+  silently dropped, so a call never hangs until its timeout.
+- **Not the stack's own services** (review X03-1). Loopback is not one
+  trust zone: the tool server, SearXNG, beast-chat, Open WebUI and the
+  others run outside the agent's sandbox. Before the loopback accept, TCP
+  to every stack port on `127.0.0.0/8` and `::1` is refused, except
+  `NETLOCK_MODEL_PORTS`, the arm's model port(s) (beast-gate's `8091` on
+  the rig). The port list is read from `scripts/lib/conf.sh` by
+  `scripts/lib/stack_ports.py` (`list` prints it). The lock refuses to load
+  with no model port, with a model port that is a service port, or with a
+  v5 unit port that would be refused (176's fixture server uses its own).
+  `install` writes `NETLOCK_MODEL_PORTS` and the resolved
+  `NETLOCK_LOOPBACK_DENY` into the unit, since the installed copy has no
+  checkout. A serve on a port outside the list (the launchers'
+  `127.0.0.1:18080`) stays reachable.
 - **Which containers.** Only those labelled `openbeast.eval-host=1` (and
   the probe's own label). A host-network container shares the host's
   namespace, so the only thing that marks its packets is the socket's
@@ -224,16 +235,18 @@ image changes, so the era and the image tag stay the same.
 - **Another endpoint.** An eval run from the container against a Spark
   over the tailnet needs `NETLOCK_ALLOW="<ipv4>:<port>"` in the unit
   (`install` writes the current value). Addresses are read at run time and
-  never written into the repo.
+  never written into the repo. `NETLOCK_MODEL_PORTS` is still required
+  there; it exempts only loopback ports, so the local gate's port is the
+  usual value.
 
 ```bash
 ./scripts/eval-netlock.sh probe            # docker group, no root: a throwaway container with the eval-host flags
                                            #   -> "PROBE LOCKED" (exit 0) or "PROBE NOT LOCKED" (exit 1)
-sudo ./scripts/eval-netlock.sh install --after-pid <launcher pid>   # copy to /usr/local/sbin, enable, arm
+sudo NETLOCK_MODEL_PORTS=8091 ./scripts/eval-netlock.sh install --after-pid <launcher pid>   # copy, enable, arm
 ./scripts/eval-netlock.sh status           # unit, last sync, each running eval-host container LOCKED / NOT LOCKED
 sudo ./scripts/eval-netlock.sh revert      # stop the units, delete the table: the old open network again
 sudo ./scripts/eval-netlock.sh uninstall   # revert + remove the unit and the copy
-./scripts/eval-netlock.sh rules            # the ruleset, printed (no root, nothing changed)
+NETLOCK_MODEL_PORTS=8091 ./scripts/eval-netlock.sh rules   # the ruleset, printed (no root, nothing changed)
 ```
 
 The ruleset was tested with real nft in an isolated network namespace on

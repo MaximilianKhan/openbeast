@@ -2199,6 +2199,14 @@ def main(argv=None) -> int:
     if not a.model_name:
         ap.error("--model-name (or --model) is required")
     camp = load_campaign(a.campaign)
+    if a.cmd in ("run", "rerun-lost") and not getattr(a, "dry_run", False):
+        # X03-1: no measured arm while the keyless tool server answers on
+        # loopback (evals/seal_preflight.py)
+        import seal_preflight  # noqa: PLC0415
+        why = seal_preflight.open_tool_server()
+        if why:
+            print(f"campaign: REFUSED: {why}", file=sys.stderr)
+            return 2
     if a.cmd == "run":
         if not a.base_url:
             ap.error("run needs --base-url (or --model)")
