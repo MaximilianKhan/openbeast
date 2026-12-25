@@ -172,7 +172,7 @@
    "title": "Upstream TensorFold @ 83b5b7f1 + Mia's 109 zig/patches (MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ e3571c7, v1.4.5; dsv41-serve)",
    "kind": "tensorfold-fork",
    "gate_schema_compat": true,
-   "gate_schema_compat_note": "true: forced tool calls (tool_choice required or named) compile the schema with no $ref resolution, a whole-value pattern match and schema property order (Mia issues #303-305, 2026-12-20). Only Mia's 1214 recipe v1.6.1 (patch 0123) does all three; its recipe says GATE_SCHEMA_COMPAT=0 once scripts/check-forced-schemas.sh passes against it",
+   "gate_schema_compat_note": "true: forced tool calls (tool_choice required or named) compile the schema with no $ref resolution, a whole-value pattern match and schema property order (Mia issues #303-305, 2026-12-20). Only Mia's 1214 recipe v1.6.1 (patch 0123) does all three: the DERISKED recipe (1035d44) says GATE_SCHEMA_COMPAT=0 since 2026-12-24, which overrides this entry (scripts/check-forced-schemas.py 18/24 with the pass off, only order failing on a TensorFold minLength bug; with the pass on, pattern breaks too). This entry stays true while it names the stock clone's v1.4.5",
    "version": "83b5b7f1+b8fada8cbca9",
    "status": "available",
    "installed_on": [],

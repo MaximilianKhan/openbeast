@@ -746,7 +746,7 @@ if run dsd && [[ "$(gs)" == "True $DSD_SERVED" ]] && grep -q "beast-gate: schema
   pass "gate declaration: dsd with a registry entry from before the key: schema_compat on"
 else fail "gate declaration dsd legacy: $(gs) / $(cat "$T/out")"; fi
 # the v1.6.1 entry says GATE_SCHEMA_COMPAT=0: off, live (no extra restart: the already-serving path)
-cp "$T/recipes.d/dsv41-1214d.env" "$T/dsd.env.bak"; echo GATE_SCHEMA_COMPAT=0 >> "$T/recipes.d/dsv41-1214d.env"
+cp "$T/recipes.d/dsv41-1214d.env" "$T/dsd.env.bak"; echo "GATE_SCHEMA_COMPAT=0  # a trailing comment is not part of the value" >> "$T/recipes.d/dsv41-1214d.env"
 dsd_reset; mkdir -p "$WANTS"; ln -s "$T/units/$DU" "$WANTS/$DU"; touch "$ST/$DU.active"; sed -i.bak "s/^INFERENCE_MODEL=.*/INFERENCE_MODEL=\"$DSD_SERVED\"/; s/^INFERENCE_SLOTS=.*/INFERENCE_SLOTS=4/" "$T/openbeast.conf"
 if run dsd && [[ "$(gs)" == "False $DSD_SERVED" ]] && [[ "$(calls)" != *"start $DU"* && "$(calls)" != *"stop $DU"* ]]; then
   pass "gate declaration: an entry with GATE_SCHEMA_COMPAT=0 declares off; already serving: the model is not restarted"
