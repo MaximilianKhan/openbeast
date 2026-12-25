@@ -188,7 +188,7 @@ by turn, a second variable). The Qwen4 `answer_room` arm is not queued:
 Both arms are defined in `evals/campaigns/v5-thinking-first.json` so the row
 names say which they are; a bare campaign run of either without the proxy is
 not the arm (the note says so). The ledger rows are in
-[HARNESS_NOTES.md](../HARNESS_NOTES.md#thinking-budget-per-request-deepseek-v41-flash-1214-on-the-spark-pair-2026-12-18-queued).
+[HARNESS_NOTES.md](../HARNESS_NOTES.md#thinking-budget-per-request-deepseek-v41-flash-1214-on-the-spark-pair-2026-12-18-never-run).
 
 ## 5. Risks and open questions
 

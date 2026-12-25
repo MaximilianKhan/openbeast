@@ -169,7 +169,7 @@ queued (plan section 4). How to read it: `evals/README.md`, "Expected solve rate
 
 | # | Model | Ranked row (best run) | Passed | SCORE | Expected solved, 5 seeds (90% range) | Solved every run (pass^5) | Solved at least once (pass@5) | Single runs | Measured on | Report |
 |---:|---|---|---:|---:|---|---:|---:|---|---|---|
-| 1 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | DS1214D-T2-H11-CACHE-V141 | 65/71 | 94.9 | **64.2 of 71** (90.4%; 62.4–66.0) | **60** | **69** | 65, 61, 64, 66, 65 | Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe; the setup of DS1214D-T2-H11-CACHE-V141 (arm T2); seeds 1001–1005; 15 units repeated, 56 fixed; 2026-12-24 | [report](../docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md) |
+| 1 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | DS1214D-T2-H11-CACHE-V141 | 65/71 | 94.9 | **64.2 of 71** (90.4%; 62.4–66.0) | **60** | **69** | 65, 61, 64, 66, 65 | Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe at the time of the campaign (v1.6.1 serves since 2026-12-24); the setup of DS1214D-T2-H11-CACHE-V141 (arm T2); seeds 1001–1005; 15 units repeated, 56 fixed; 2026-12-24 | [report](../docs/reports/SOLVE_RATE_DS1214D-2026-12-24.md) |
 | 2 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | DS-T2 | 65/71 | 94.9 | not measured yet | — | — | — | — | — |
 | 3 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | DS1214-T2NN-H11-CACHE-V145 | 65/71 | 93.2 | not measured yet | — | — | — | — | — |
 | 4 | Hy4-flash (NVFP4) | HY4-T2 | 60/71 | 83.4 | not measured yet | — | — | — | — | — |

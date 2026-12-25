@@ -1299,7 +1299,7 @@
       "run": "DS1214D-T2-H11-CACHE-V141",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
       "arm": "T2",
-      "recipe": "Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe",
+      "recipe": "Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), the served recipe at the time of the campaign (v1.6.1 serves since 2026-12-24)",
       "date": "2026-12-24",
       "k": 5,
       "seeds": [
