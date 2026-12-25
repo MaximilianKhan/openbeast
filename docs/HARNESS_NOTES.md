@@ -1464,6 +1464,38 @@ Not a harness arm: it measures the spread of one setup, the ranked row's.
   the ranked row (`board.json` `"solve_rate"`, the generated `v5-solve-rate`
   block). It is also the yardstick the v1.6.1 T2 (64/71) was read against.
 
+### Solve rate on the RTX 5090: the default and the rollback (2026-12-24 and 25, interim)
+
+The RTX 5090 queue of the solve-rate campaign
+([SOLVE_RATE_PLAN-2026-12-21](reports/SOLVE_RATE_PLAN-2026-12-21.md), section 4.1).
+Report: [SOLVE_RATE_5090-2026-12-25](reports/SOLVE_RATE_5090-2026-12-25.md), updated
+as models finish. Not a harness arm: it measures the spread of each ranked setup.
+
+- **Setup.** One stream, T2's switches, seeds 1001 to 1005, `--no-cache`, tree
+  `bd9790af`, harness11 (era f6f53e9a), the eval-host network lock on, the card
+  guarded at 30,000 MiB. Each model on the serve of its ranked row: Qwen4 Mix-33G
+  on llama.cpp v1.1.1 (arm `Q4_T2`, the setup of Q4-T2-H11), Inkling SC117 on
+  Basalt v0.5.7 unpatched (arm `I_T2_sc117`, INK-T2-SC117-H11).
+- **Qwen4 Mix-33G, the default: E 54.0 of 71, 90% range 52.0 to 56.0, pass^5 46,
+  pass@5 60**; single runs 55, 52, 53, 56, 54. 33 units repeated: the flaky-set
+  baseline's 32 (reused, as the plan says) plus 190_autograd_mlp, run here (0/5).
+  The best run (54) is E exactly; 14 flaky units.
+- **Inkling SC117, the rollback: E 50.6 of 71, 49.0 to 52.2, pass^5 49, pass@5
+  53**; single runs 49, 51, 49, 53, 51. 20 units; only 4 flaky. 9.3 h against
+  the plan's 7.8 h.
+- **The two ranges do not overlap:** the default's lead over its rollback is more
+  than a redraw on these units.
+- **Integrity.** One pass withheld per model, both 124_rkf45 in repeat 1 (Qwen4:
+  the baseline's sealed-tree listing; Inkling: a package install from the agent's
+  shell), so each has one † unit. One Inkling unit lost to server errors was
+  rerun by the campaign (a fail). The container writes its result files in UTC:
+  scan with `--tz UTC`.
+- **Board.** Both entries made by the new one-command importer
+  (`evals/solve_rate/board_import.py`), which also rebuilt the Spark default's
+  entry letter for letter from its five files. The block gained a Platform column
+  and "measuring now" / "queued" states (board.json `"solve_rate_pending"`):
+  Qwen3.8 is measuring, six RTX 5090 models are queued. No rank or tier changes.
+
 ### Flaky-set protocol, first baseline: Qwen4 on the RTX 5090 (2026-12-21)
 
 This is the protocol from
