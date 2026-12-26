@@ -2173,6 +2173,13 @@ _SECRET_NAME_RE = _re.compile(
     r"(?i)API[_-]?KEY|SECRET|PASSWORD|PASSWD|TOKEN|DEVICE[_-]KEY"
     r"|OPENBEAST[_-]LOCAL")
 _SECRET_FLAG_RE = _re.compile(r"(?i)api-?key|token|password|passwd|secret")
+# A token COUNT is not a credential: max_tokens: 4096, "tokens_total": 123
+# and --max-tokens 512 kept losing their numbers in exports and titles, the
+# very figures a bench job's transcript is exported for. Only an all-digit
+# value under a count-shaped name is exempt: a numeric password or PIN
+# (password=123456, PIN_TOKEN=9911) is still redacted.
+_COUNT_NAME_RE = _re.compile(
+    r"(?i)tokens|max[_-]?token|num[_-]?token|token[_-]?(?:count|limit|budget)")
 _ASSIGN_VALUE_RE = _re.compile(r"\"[^\"]*\"|'[^']*'|[^\s\"',;}]+")
 _FLAG_VALUE_RE = _re.compile(r"\"[^\"]*\"|'[^']*'|[^\s\"']+")
 # user:password@ in any URL (remotes, postgres://, redis://, proxies).
@@ -2210,6 +2217,9 @@ def _redact_named(text: str, sep_re, name_ok, value_re, name_group: int) -> str:
             continue
         v = value_re.match(text, m.end())
         if not v:
+            continue
+        if (v.group(0).strip("\"'").isdigit()
+                and _COUNT_NAME_RE.search(m.group(name_group))):
             continue
         out.append(text[cursor:m.end()])
         out.append("[redacted]")
@@ -3453,7 +3463,12 @@ def create_app() -> FastAPI:
             yield "retry: 2000\n\n"
             yield sse_frame("hello", {
                 "type": "hello", "session": session_id, "kind": kind,
-                "state": record.get("state"), "title": record.get("title"),
+                # Scrubbed as reader_view scrubs it: a job's title defaults
+                # to its shell command, inline HF_TOKEN=… and all.
+                "state": record.get("state"),
+                "title": (scrub_secrets(record["title"])
+                          if isinstance(record.get("title"), str)
+                          else record.get("title")),
                 "model": record.get("model"), "from": offset, "size": size,
                 "transcript": path, "poll_ms": int(poll * 1000),
                 # >0 when tail= started us past the beginning: the console
@@ -3535,8 +3550,9 @@ def create_app() -> FastAPI:
                         if kind == "agent":
                             name, payload = parse_agent_event(text, end, seq)
                         else:
-                            name, payload = "log", {"type": "log", "line": text,
-                                                    "offset": end, "seq": seq}
+                            name, payload = "log", {
+                                "type": "log", "line": job_reader_line(text),
+                                "offset": end, "seq": seq}
                         batch.append(sse_frame(name, payload, end))
                     yield "".join(batch)
                     last_out = time.monotonic()
@@ -4598,12 +4614,31 @@ def _inbox_path(session_id: str) -> str | None:
         return None
 
 
+#: The header line scripts/job.sh writes into every job transcript: the
+#: command verbatim, so an inline `HF_TOKEN=hf_… ./quantize.sh` sat on line
+#: 3 of what every reader streams.
+JOB_COMMAND_PREFIX = "--- command: "
+
+
+def job_reader_line(line: str) -> str:
+    """A job transcript line as a READ-tier caller may see it. Only the
+    command header is scrubbed: scrub_secrets walks the environment on every
+    call, and running it over every line of a 256 KiB replay would cost the
+    event loop for output the model never typed. The program's own output
+    passes through as the agent's does (the export scrubs everything)."""
+    if line.startswith(JOB_COMMAND_PREFIX):
+        return scrub_secrets(line)
+    return line
+
+
 def _preview_line(line: str, kind) -> str:
     """The list card's one-line preview. An agent's transcript is runner
     JSONL, so its raw last line read `{"type": "assistant", "content": …` on
     the phone; show the event's text (or its type) instead. Jobs are plain
-    text and pass through."""
-    if kind != "agent" or not line.startswith("{"):
+    text and pass through, the command header scrubbed (job_reader_line)."""
+    if kind != "agent":
+        return job_reader_line(line)
+    if not line.startswith("{"):
         return line
     try:
         ev = json.loads(line)

@@ -2631,3 +2631,55 @@ def test_stop_of_a_job_nobody_reaps_is_stopped_not_lost(rig, tmp_path, monkeypat
     finally:
         with contextlib.suppress(Exception):
             proc.kill()
+
+
+# ---------------------------------------------------------------------------
+# review 2026-12-24 (S4-08): job command header, token counts, console CSP
+# ---------------------------------------------------------------------------
+
+# A secret with no well-known prefix: only the NAME=value rule catches it.
+_INLINE = "HF_TOKEN=plainsecret0123456789"
+
+
+def test_job_stream_and_preview_scrub_the_command_header_and_title(rig):
+    """U004-1: reader_view scrubbed list/get, but the SSE hello title and
+    job.sh's '--- command: …' header line reached every reader raw."""
+    header = ["--- job x started 2026-12-24 10:00:00 ---", "--- workdir: /w",
+              f"--- command: {_INLINE} ./quantize.sh"]
+    sid = rig.session(kind="job", state="done", title=f"{_INLINE} ./quantize.sh",
+                      lines=header + ["quantizing", "--- job x DONE (exit 0) ---"])
+    frames = drain(rig.client, sid, frm=0)
+    raw = json.dumps(frames)
+    assert "plainsecret0123456789" not in raw
+    hello = [f for f in frames if f["event"] == "hello"][0]["data"]
+    assert hello["title"].startswith("HF_TOKEN=[redacted]")
+    logs = [f["data"]["line"] for f in frames if f["event"] == "log"]
+    assert logs[2] == "--- command: HF_TOKEN=[redacted] ./quantize.sh"
+    assert logs[3] == "quantizing"                # the output is untouched
+    # A job whose last line is still its header: the list preview.
+    short = rig.session(kind="job", state="running", lines=header)
+    rows = {r["id"]: r["last_line"] for r in
+            rig.client.get("/api/chat/sessions").json()["sessions"]}
+    assert "plainsecret0123456789" not in rows[short]
+    assert rows[short].startswith("--- command: HF_TOKEN=[redacted]")
+
+
+@pytest.mark.parametrize("text", [
+    "max_tokens: 4096", '{"tokens_total": 12345}', "--max-tokens 512",
+    "num_tokens=77", "TOKEN_LIMIT=8192", '"max_tokens": "2048"'])
+def test_scrub_keeps_token_counts(text):
+    """U004-8: a token COUNT is not a credential."""
+    assert chat_server.scrub_secrets(text) == text
+
+
+@pytest.mark.parametrize("text, secret", [
+    ("password=123456", "123456"), ("PIN_TOKEN=99118844", "99118844"),
+    ("HF_TOKEN=hf_abcdefABCDEF0123456789", "hf_abcdefABCDEF0123456789"),
+    ("max_tokens=abc123secretish", "abc123secretish"),
+    ("--token 12345678", "12345678")])
+def test_scrub_still_redacts_numeric_and_non_count_secrets(text, secret):
+    """...and only a count-shaped name with an all-digit value is exempt: a
+    numeric password or PIN is still redacted."""
+    out = chat_server.scrub_secrets(text)
+    assert secret not in out and "redacted" in out
+

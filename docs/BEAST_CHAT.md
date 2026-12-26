@@ -589,8 +589,13 @@ den's push topic). Agents keep only their inference key
 `job.sh run` from a terminal keeps your shell's environment. A job that needs
 a credential should read it from a 0600 file at run time. Do **not** write
 it into a preset's or a job's command: readers are served commands scrubbed of
-secret-shaped values, but the job's argv (`/bin/bash -lc <cmd>`) is visible to
-any process on the box via `ps`, and the 0600 audit log keeps it whole.
+secret-shaped values (the title, `meta.command`, the stream's `hello` frame
+and the `--- command:` header line `job.sh` writes into the transcript), but
+the job's argv (`/bin/bash -lc <cmd>`) is visible to any process on the box
+via `ps`, and the 0600 audit log and the transcript file keep it whole. The
+scrubber leaves token COUNTS alone (`max_tokens: 4096`, `--max-tokens 512`,
+`"tokens_total": 123`): only an all-digit value under a count-shaped name is
+exempt, so `password=123456` is still redacted.
 
 ### Presets: `.run/chat-presets.json`
 
