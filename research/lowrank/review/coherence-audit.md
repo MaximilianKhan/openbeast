@@ -8,6 +8,12 @@ Method: every number/verdict cross-checked against its newest source
 0.8B; E23 for MoE; DEPLOYABLE-WINS R7 arc for held-out).
 NO files were changed; this is the fix list.
 
+Applied (checked 2026-12): 28 of the 31 items carry an in-tree note
+citing this audit by item number. P2.11 and P2.12 landed through the
+round-2 paper review's repairs (draft/00-abstract.md rewrite; the held-out
+paragraph in draft/03-results-free-lever.md §3.1). P3.8's target, the
+docs/TODO.md vLLM entry, no longer exists in that file.
+
 Priorities: **P1** = factual error a reader hits as current truth ·
 **P2** = stale verdict / done-but-listed-open · **P3** = cosmetic.
 

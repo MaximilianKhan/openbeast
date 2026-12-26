@@ -1,5 +1,12 @@
 # Adversarial review — claims vs evidence, fairness of comparisons
 
+> RESOLUTIONS (noted 2026-12, after the adversarial-stats.md note of
+> 2026-08-04; historical text below untouched): this review predates E27
+> (27B re-derived BF16-pure, paired stats, the interpolation control),
+> which resolved its 27B headline items; see experiments/27-bf16-rederivation/README.md,
+> round 2 (adversarial-round2-{paper,experiments}.md) and coherence-audit.md.
+> The paper's statement of each result is ../paper/final/.
+
 Reviewer lens: every headline attacked for byte-fairness, rival selection,
 novelty, and arithmetic. Scope: `RESULTS_ROLLUP.md`, `JOURNAL.md`, all
 `experiments/*/README.md`, `upstream/*.md`, `prior-art/MANIFOLD-CANDIDATES.md`.
