@@ -76,6 +76,8 @@ def stubs(tmp_path):
                      '  *list-units*) [[ -n "$STUB_LIST_UNITS" ]] && echo "$STUB_LIST_UNITS"; exit 0 ;;\n'
                      '  *--version*) echo "tensorfold-native ${STUB_TF_VERSION:-1.2.10}" ;;\n'
                      '  *rev-parse*) echo "${STUB_WORKER_HEAD:-$(git rev-parse HEAD)}" ;;\n'
+                     '  *disk_free_kib*) [[ -n "$STUB_DISK_FREE_KIB" ]] && '
+                     '{ echo "disk_free_kib=$STUB_DISK_FREE_KIB"; echo "present_kib=${STUB_PRESENT_KIB:-0}"; } ;;\n'
                      'esac\n'
                      'cat > /dev/null 2>&1 < /dev/stdin || true\n'
                      + ('exit "${STUB_BEAST_SPARK_RC:-0}"\n' if name == "beast-spark" else "exit 0\n"))
@@ -1604,3 +1606,45 @@ def test_mirror_and_drafter_rsync_cap_the_worker_side_too(tmp_path, data):
         assert c.startswith(recipe.SCOPE) and recipe.is_light_step(c)
         assert "--rsync-path=systemd-run --user --scope --quiet -p MemoryMax=8G -p MemoryHigh=6G rsync" in argv, argv
         assert argv[-1].startswith("spark-2:")
+
+
+def test_disk_need(tmp_path, data):
+    rd = _hub_recipe(tmp_path, 159.2, "RANK_DISK_GIB=50\n")
+    n = recipe.disk_need(recipe.load_recipe(str(rd / "dl")), data)
+    assert (n["weights_gib"], n["rank_gib"], n["per_spark_gib"]) == (159.2, 50.0, 209.2)
+    loc = recipe.disk_need(recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"), data)
+    assert loc["per_spark_gib"] == 0.0 and "already on every Spark" in loc["weights_from"]
+    r = mk(tmp_path, f"MODEL_TYPE=x\nFORMAT=exl3\nRESIDENT_BYTES={10 * GIB}\nSOURCE=acme/x\nREVISION={SHA}\n", "res")
+    assert recipe.disk_need(r, data)["per_spark_gib"] is None, "a resident size is not the bytes on disk"
+    assert [recipe.disk_verdict(f, 100) for f in (130, 110, 99)] == ["fits", "tight", "no"]
+
+
+def test_plan_prints_the_disk_per_spark(data):
+    text = recipe.render_plan(recipe.plan(recipe.load_recipe("minimax-m31-flash-exl3-3.06-tp2"), data))
+    assert "Disk per Spark  159.2 GiB at ~/Documents/weights/" in text and "--force overrides" in text
+    loc = recipe.render_plan(recipe.plan(recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"), data))
+    assert "Disk per Spark  nothing to write" in loc
+
+
+def test_stage_run_stops_before_a_download_that_does_not_fit(stubs, tmp_path):
+    rd = _hub_recipe(tmp_path, 10, "RANK_DISK_GIB=999999\n")      # about 1 PiB of rank inputs: never free
+    out = cli(["stage", "dl", "--run"], stubs, env={"BEAST_RECIPES_DIR": str(rd)})
+    assert out.returncode == 1 and "not enough disk" in out.stderr and "local:" in out.stderr, out.stdout + out.stderr
+    assert "weights-download.sh" not in out.stdout.split("disk_free_kib", 1)[-1], out.stdout
+    assert not any("rsync" in c for c in calls(stubs))
+
+
+def test_stage_run_judges_the_workers_disk_for_the_mirror(stubs, tmp_path):
+    rd = _hub_recipe(tmp_path, 50)
+    env = {"BEAST_RECIPES_DIR": str(rd), "STUB_DISK_FREE_KIB": str(10 * 1048576)}
+    no = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env=env)
+    assert no.returncode == 1 and "spark-2: 10 GiB free" in no.stderr, no.stdout + no.stderr
+    assert not any(" rsync " in c for c in calls(stubs))
+    # a resumed mirror needs only the rest
+    ok = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env={**env, "STUB_PRESENT_KIB": str(45 * 1048576)})
+    assert ok.returncode == 0 and "tight" in ok.stdout, ok.stdout + ok.stderr
+    forced = cli(["stage", "dl", "--run", "--only", "mirror", "--force"], stubs, env=env)
+    assert forced.returncode == 0 and "WARNING (--force, not enough disk): spark-2" in forced.stdout
+    assert any("--rsync-path=systemd-run --user --scope --quiet" in c for c in calls(stubs))
+    unread = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env={"BEAST_RECIPES_DIR": str(rd)})
+    assert unread.returncode == 0 and "could not read the free space" in unread.stdout

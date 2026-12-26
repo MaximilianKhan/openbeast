@@ -375,7 +375,11 @@ The fit per Spark count, the engines that read the model and their verdicts
 (best first), the parallelism (TP, expert parallel, the allowed rank counts),
 the drafter options with licences, the KV dtype and pool, the licences, the
 verdict, the gap list with effort, and the exact command sequence for every
-phase. `--sparks 4` retargets the plan only. When the chosen TP differs from
+phase, and the disk each Spark needs (`Disk per Spark`: the checkpoint's
+on-disk bytes, `WEIGHT_BYTES` or the sizing estimate but never the resident
+size, nothing when `WEIGHTS_STATUS=local`, plus the optional `RANK_DISK_GIB`
+for rank inputs or caches the launch writes beside the pack; `stage --run`
+judges it against the free space). `--sparks 4` retargets the plan only. When the chosen TP differs from
 recipe.env's `SPARKS=`, it says to set `SPARKS=<the chosen TP>` (the acting
 commands follow recipe.env); when it does not (GLM at `--sparks 4` still
 chooses TP2, since TP3 and TP4 carry the topology gap), it says nothing needs
@@ -409,6 +413,17 @@ SERVABLE-NOW or SERVABLE-WITH-WORK (`--force` overrides), never runs a template
 line (one with a `<placeholder>`: it prints `MANUAL` and the line to fill in),
 and refuses while an inference unit is active unless `--while-serving` (only
 the scoped read-only `sha256sum` verifies run without it).
+
+**Disk.** Before any step writes, `stage --run` reads the free space (`df -Pk`)
+on the filesystem `WEIGHTS_DIR` is on, and the bytes already in it, on every
+Spark a selected step writes: the head (locally) for `weights`, `quantize` and
+`drafter`, the workers (over ssh) for `mirror` and `drafter`. It stops when a
+Spark has less free than the plan's `Disk per Spark` minus what is already
+there (a resumed download needs only the rest), and warns when less than 20
+GiB would be left (`--force` overrides both). A node whose free space cannot
+be read is named in a warning and not judged. On a Spark with about 112 GiB
+free, a native checkpoint of 159 GiB stops here, before the download begins,
+not partway through it.
 
 - **D2 recipes**: first the profile: when `models/<PROFILE>.env` is missing,
   `stage --run` renders it and the unit (exactly `up --write-profile`; commit
