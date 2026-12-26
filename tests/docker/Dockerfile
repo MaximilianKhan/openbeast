@@ -68,6 +68,8 @@ ENV PATH=/opt/venv/bin:$PATH
 
 # Not root: tests of file modes (0600 confs, 0700 dirs) mean nothing to root.
 # (useradd without -u: the base image's own `ubuntu` user already holds uid 1000.)
-RUN useradd -m -s /bin/bash gate
-USER gate
-WORKDIR /home/gate
+# The account is `user`, a generic name the privacy scan allows
+# (evals/privacy_scan.py HOME_OK): its home is /home/user (WORKDIR).
+RUN useradd -m -s /bin/bash user
+USER user
+WORKDIR /home/user
