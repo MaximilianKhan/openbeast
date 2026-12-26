@@ -236,7 +236,12 @@ def test_an_explicitly_emptied_setting_is_off_not_auto(monkeypatch, tmp_path):
     assert P.allow_list()[0] == "auto", "an ABSENT key should mean auto"
 
 
+_CPP = D.driver_for("cpp")
+
+
+@pytest.mark.skipif(not (_CPP and _CPP.available()), reason="g++ absent")
 def test_a_generated_pack_says_where_its_facts_came_from():
+    # The cpp claims are VERIFIED by compiling them, so this needs a g++.
     pack = P.render("cpp", "g++ (GCC) 16.2.1 20260810")
     assert pack and pack.kind == "generated"
     assert "16.2.1" in pack.text

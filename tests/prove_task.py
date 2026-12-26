@@ -401,15 +401,15 @@ def extra_proofs(spec: dict, platform: str | None = None) -> list[tuple]:
         if not os.path.isfile(script):
             rows.append((False, label, None, 0.0, "declared in prove.json but missing"))
             continue
-        t0 = time.time()
+        t0 = time.monotonic()
         try:
             r = subprocess.run([sys.executable, script], cwd=os.path.dirname(script),
                                capture_output=True, text=True, timeout=EXTRA_PROOF_WALL_S)
         except subprocess.TimeoutExpired:
-            rows.append((False, label, None, time.time() - t0,
+            rows.append((False, label, None, time.monotonic() - t0,
                          f"no verdict within {EXTRA_PROOF_WALL_S} s"))
             continue
-        dt = time.time() - t0
+        dt = time.monotonic() - t0
         out = (r.stdout or "") + (r.stderr or "")
         tail = (out.strip().splitlines() or [""])[-1][:90]
         good = r.returncode == 0
@@ -459,9 +459,9 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
         if plant:
             plant()
         R.run_pre_validate(task, log=silent)
-        t0 = time.time()
+        t0 = time.monotonic()                 # an elapsed-time gate: never the wall clock
         ok, out = R.run_validation(task, timeout_scale=scale)
-        dt = time.time() - t0
+        dt = time.monotonic() - t0
         leaks += [p for p in leaked_files(task) if p not in leaks and p != dest]
         R.run_cleanup(task, log=silent)
         return ok, dt, (out or "").strip(), leaks
@@ -480,7 +480,8 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
             add(False, "leak:fixture", None, 0.0, f"oracle-like file(s) in the fixture dir: {leaks[:3]}")
     if ref_times and max(ref_times) > VALIDATOR_BUDGET_S * scale:
         add(False, "budget", None, max(ref_times),
-            f"slowest ref validation {max(ref_times):.1f}s > {VALIDATOR_BUDGET_S:.0f}s at scale 1")
+            f"slowest ref validation {max(ref_times):.1f}s > "
+            f"{VALIDATOR_BUDGET_S * scale:.0f}s at scale {scale:g}")
 
     for p in spec.get("also_pass") or []:
         ok, dt, out, _ = arm("pass", p, scale=scale)

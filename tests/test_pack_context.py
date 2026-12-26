@@ -570,28 +570,45 @@ def _env(tmp_path, home=None, **extra):
     return env
 
 
-def _zig_matches():
-    """The scripts run a real python with this box's zig: skip the positive
-    case where an installed zig would (correctly) refuse the 0.16 pack —
-    and where there is no zig at all, which refuses it too."""
-    if not shutil.which("zig"):
-        return False
-    v = subprocess.run(["zig", "version"], capture_output=True, text=True).stdout.strip()
-    return v == "0.16.0"
+def _stub_zig(tmp_path, env, version="0.16.0"):
+    """Put a `zig` that only answers `zig version` first on PATH. The pack
+    check (pack_context._installed_zig) is `shutil.which("zig")` + `zig
+    version`, so this makes the positive cases hermetic: they used to skip
+    unless this box had the real zig 0.16.0, so on a client, CI or a Spark
+    nothing checked that the real scripts pass --context-file."""
+    bindir = tmp_path / f"zig-{version}-bin"
+    bindir.mkdir(exist_ok=True)
+    zig = bindir / "zig"
+    zig.write_text(f"#!/bin/sh\necho {version}\n")
+    zig.chmod(0o755)
+    env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '')}"
+    return env
 
 
 def test_agent_sh_passes_the_pack(tmp_path):
-    if not _zig_matches():
-        pytest.skip("zig 0.16.0 is not installed")
     root = _fake_tree(tmp_path)
     run = subprocess.run(["bash", str(root / "agent.sh"), "-w", str(tmp_path),
                           "write a zig tokenizer"],
-                         capture_output=True, text=True, env=_env(tmp_path), timeout=60)
+                         capture_output=True, text=True,
+                         env=_stub_zig(tmp_path, _env(tmp_path)), timeout=60)
     assert run.returncode == 0, run.stderr
     argv = json.loads(run.stdout.strip().splitlines()[-1])
     assert argv[:2] == ["--context-file", str(root / "agents" / "packs" / "zig-0.16.md")]
     assert argv[-1] == "write a zig tokenizer"
     assert f"awareness pack {LABEL}" in run.stderr
+
+
+def test_agent_sh_refuses_the_pack_for_another_zig(tmp_path):
+    """The negative control for the stub: a zig that is not 0.16.0 gets no
+    0.16 pack, so the positive case above is the stub's version speaking."""
+    root = _fake_tree(tmp_path)
+    run = subprocess.run(["bash", str(root / "agent.sh"), "-w", str(tmp_path),
+                          "write a zig tokenizer"],
+                         capture_output=True, text=True,
+                         env=_stub_zig(tmp_path, _env(tmp_path), "0.17.0"), timeout=60)
+    assert run.returncode == 0, run.stderr
+    argv = json.loads(run.stdout.strip().splitlines()[-1])
+    assert "--context-file" not in argv and argv[-1] == "write a zig tokenizer"
 
 
 def test_agent_sh_off_and_eval_leave_argv_alone(tmp_path):
@@ -605,11 +622,9 @@ def test_agent_sh_off_and_eval_leave_argv_alone(tmp_path):
 
 
 def test_client_sh_agent_passes_the_pack(tmp_path):
-    if not _zig_matches():
-        pytest.skip("zig 0.16.0 is not installed")
     root = _fake_tree(tmp_path)
-    env = _env(tmp_path, home=tmp_path / "home",
-               OPENBEAST_AGENT_INFERENCE_URL="http://rig.example:8443/v1")
+    env = _stub_zig(tmp_path, _env(tmp_path, home=tmp_path / "home",
+                                   OPENBEAST_AGENT_INFERENCE_URL="http://rig.example:8443/v1"))
     venv_bin = tmp_path / "home" / ".openbeast-client" / "venv" / "bin"
     venv_bin.mkdir(parents=True)
     os.symlink(sys.executable, venv_bin / "python3")

@@ -104,8 +104,11 @@ def test_ablation_never_overwrites_a_results_file(tmp_path, capsys):
         ablation.main(["--pool", "--json", a, b, c, a, b])
     assert open(a).read() == before
     out = tmp_path / "rep.json"
-    ablation.main([a, b, "--json", str(out), "--force"])
-    assert "mcnemar" in out.read_text() or out.read_text().startswith("{")
+    # the forced write is a real report, not just any JSON object
+    assert ablation.main([a, b, "--json", str(out), "--force"]) == 0
+    rep = json.loads(out.read_text())
+    assert {"a", "b", "provenance_mismatch", "contrasts"} <= set(rep), sorted(rep)
+    assert isinstance(rep["contrasts"], list)
 
 
 def test_integrity_scan_never_overwrites_an_input_or_a_results_file(tmp_path, capsys):

@@ -78,7 +78,7 @@ def _grandchild_cmd(pidfile: str) -> str:
     # and then sleeps far past the timeout.
     return (
         f"python3 -c \"import os,time; open('{pidfile}','w').write(str(os.getpid())); "
-        f"os.sync if False else None; time.sleep(120)\""
+        "time.sleep(120)\""
     )
 
 

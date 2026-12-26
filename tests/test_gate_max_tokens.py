@@ -36,11 +36,13 @@ COMP = {"model": "deepseek", "prompt": "hi"}
 CHAT_PATH, COMP_PATH = "/v1/chat/completions", "/v1/completions"
 
 
-def _gate(tmp_path, monkeypatch, default, *, device_override=None):
+def _gate(tmp_path, monkeypatch, default, *, device_override=None, thinking=None):
     monkeypatch.setenv("OPENBEAST_REPO_DIR", str(tmp_path))
     for k in ("OPENBEAST_EDGE_ALLOW_ANON", "OPENBEAST_API_KEY",
               "OPENBEAST_INFERENCE_THINKING"):
         monkeypatch.delenv(k, raising=False)
+    if thinking is not None:                 # set after the scrub, so it survives
+        monkeypatch.setenv("OPENBEAST_INFERENCE_THINKING", thinking)
     monkeypatch.setenv("OPENBEAST_EDGE_MAX_INFLIGHT", "4")
     if default is None:
         monkeypatch.delenv("OPENBEAST_GATE_DEFAULT_MAX_TOKENS", raising=False)
@@ -175,10 +177,7 @@ def test_gate_streaming_is_injected_too(tmp_path, monkeypatch):
 
 def test_gate_keeps_its_other_rewrites(tmp_path, monkeypatch):
     """Thinking default and the server-side slot still apply alongside."""
-    monkeypatch.setenv("OPENBEAST_INFERENCE_THINKING", "on")
-    edge = _gate(tmp_path, monkeypatch, "8192")
-    monkeypatch.setenv("OPENBEAST_INFERENCE_THINKING", "on")
-    importlib.reload(edge)
+    edge = _gate(tmp_path, monkeypatch, "8192", thinking="on")
     r, sent, _ = _forward(edge, {**CHAT, "id_slot": 3})
     assert r.status_code == 200, r.text
     assert sent["chat_template_kwargs"] == {"enable_thinking": True}

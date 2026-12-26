@@ -50,7 +50,12 @@ def _fresh_plan():
 def test_update_plan_registered_runner_only():
     names = [s["function"]["name"] for s in tools.TOOL_SCHEMAS]
     assert "update_plan" in names and "task_done" in names
-    assert len(names) == 10
+    # The exact runner registry (agents/tools.py, an era file): a failure
+    # names the added or missing tool (docs/TOOLS.md describes the runner set).
+    assert sorted(names) == sorted({
+        "bash", "read_file", "write_file", "list_files", "grep", "edit_file",
+        "fetch", "web_search", "update_plan", "task_done"}), names
+    assert len(names) == len(set(names)), "a tool is registered twice"
     assert tools.TOOL_HANDLERS["update_plan"] is tools.update_plan
     # Runner-only: the MCP/WebUI surfaces have no loop to re-inject into.
     import mcp_server

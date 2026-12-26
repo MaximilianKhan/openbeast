@@ -456,13 +456,14 @@ def test_voided_rows_are_dropped_from_the_pair():
 
 def test_committed_voided_ledger_reaches_the_cli_loader():
     import v5_board
+    # The board files are this test's fixtures and are committed (a client's
+    # sparse checkout has no evals/ or tests/ at all), so a missing one is a
+    # moved or renamed board file: a failure, never a silent skip.
     void = v5_board.load_voided()
-    if not void:
-        pytest.skip("no committed voided.json")
+    assert void, "evals/boards/v5/voided.json is committed and lists voided units"
     e = void[0]
     p = ROOT / "evals" / "boards" / "v5" / e["file"]
-    if not p.exists():
-        pytest.skip("voided file not present")
+    assert p.exists(), f"the voided ledger names {e['file']}, which is not on the board"
     res = A._load(str(p))
     got = {t["id"] for t in res["tasks"] if t.get("reason") == "voided"}
     assert got and got <= set(e["units"])
@@ -474,8 +475,8 @@ def test_cli_drops_q38u_l0s_contaminated_unit(capsys):
     d = ROOT / "evals" / "boards" / "v5"
     l0 = d / "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L0-20261122-083815.json"
     l2 = d / "diagnostics" / "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L2-20261122-192701.json"
-    if not (l0.exists() and l2.exists()):
-        pytest.skip("committed Q38U files not present")
+    for f in (l0, l2):
+        assert f.exists(), f"committed Q38U board file moved: {f.relative_to(ROOT)}"
     rep = A.report(A._load(str(l0)), A._load(str(l2)))
     assert ("163_bigint_divmod_e", "contaminated") in [tuple(x) for x in rep["dropped"]]
     rust = next(r for r in rep["contrasts"] if r["contrast"] == "rust")

@@ -2,9 +2,9 @@
 
 Every test here is OFFLINE and uses a SYNTHETIC lock. That is deliberate:
 resolving the real closure needs PyPI, and a test that reaches the network
-fails for reasons that have nothing to do with the code — the repo has been
-bitten four times today by checks that read the ambient environment instead of
-constructing their own case.
+fails for reasons that have nothing to do with the code — on the day this
+lock landed (2026-09-15, PR #79) the repo was bitten four times by checks that
+read the ambient environment instead of constructing their own case.
 
 What is worth pinning about this module:
 
@@ -21,6 +21,7 @@ What is worth pinning about this module:
     ever contradict it.
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -337,12 +338,31 @@ def test_render_carries_no_absolute_path():
             "packages": [{"name": "x", "version": "1",
                           "files": [{"filename": "x.whl", "sha256": H1}]}]}
     text = L.render(lock)
-    assert "/usr/" not in text and "/home/" not in text
+    assert not _ABS_PATH.search(text), _ABS_PATH.search(text)
 
 
 # --------------------------------------------------------------------------
 # the committed lock itself
 # --------------------------------------------------------------------------
+
+#: An absolute path into one machine's filesystem, at the start of a token
+#: (so a relative `agents/requirements.txt` or an `https://` URL never
+#: matches): a Linux or Spark home, a Mac account, /opt, /root, a temp dir,
+#: an interpreter under /usr, a Windows drive.
+_ABS_PATH = re.compile(
+    r"""(?:^|[\s"'=(,])(?:/(?:home|Users|root|opt|private|tmp|var|usr|mnt|srv|Volumes)/"""
+    r"""|[A-Za-z]:\\)""", re.M)
+
+
+def test_the_path_pattern_catches_each_kind_and_spares_relative_paths():
+    for leak in ("from /usr/lib/python3.14/site-packages/pip", "at /Users/a/x",
+                 "  /opt/venv/bin/pip", "(/root/.cache)", "C:\\Python\\pip",
+                 "/home/u/lock"):
+        assert _ABS_PATH.search(leak), leak
+    for fine in ("# from: agents/requirements.txt", "./scripts/pydeps.sh lock",
+                 "https://files.pythonhosted.org/packages/x.whl", "x-1-py3-none-any.whl"):
+        assert not _ABS_PATH.search(fine), fine
+
 
 def _repo(*parts):
     return os.path.join(os.path.dirname(os.path.dirname(
@@ -351,8 +371,9 @@ def _repo(*parts):
 
 def test_the_committed_lock_is_parseable_and_covers_requirements():
     lock, req = _repo("agents", "requirements.lock"), _repo("agents", "requirements.txt")
-    if not os.path.exists(lock):
-        pytest.skip("no committed lock")
+    # committed and required: bootstrap.sh refuses to install without it, so a
+    # missing lock is a failure here, never a skip
+    assert os.path.exists(lock), "agents/requirements.lock is committed and bootstrap needs it"
     problems = L.verify(lock, [req], ["huggingface_hub"])
     assert problems == [], problems
     pkgs = L.parse(lock)
@@ -366,10 +387,9 @@ def test_the_committed_lock_is_parseable_and_covers_requirements():
 
 def test_the_committed_lock_has_no_machine_specific_path():
     lock = _repo("agents", "requirements.lock")
-    if not os.path.exists(lock):
-        pytest.skip("no committed lock")
+    assert os.path.exists(lock), "agents/requirements.lock is committed and bootstrap needs it"
     text = open(lock, encoding="utf-8").read()
-    assert "/home/" not in text
+    assert not _ABS_PATH.search(text), _ABS_PATH.search(text)
     assert os.path.expanduser("~") not in text
 
 
