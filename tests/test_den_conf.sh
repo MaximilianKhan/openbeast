@@ -25,11 +25,9 @@ FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 SKIP=0
-# A failure under CI=true / --strict (tests/lib/skip.sh); the den's own label.
-skip() {
-  echo "  SKIPPED LOUDLY: $1"; SKIP=$((SKIP + 1))
-  if ob_strict_skips; then echo "  FAIL: skipped under CI=true or OB_STRICT_SKIPS=1: $1" >&2; FAIL=$((FAIL + 1)); fi
-}
+# A failure under CI=true / --strict (tests/lib/skip.sh). "  SKIP:" is the
+# line tests/run_tests.sh reads to report a partial run.
+skip() { ob_skip "$1"; SKIP=$((SKIP + 1)); }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/ob-den-conf-XXXXXX")"
 trap 'rm -rf "$T"' EXIT

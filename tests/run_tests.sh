@@ -40,151 +40,89 @@ if ! python3 -c "import pytest" 2>/dev/null; then
   HAVE_PYTEST=0
   OVERALL=1
   echo "ERROR: pytest is not installed for $(command -v python3) — the Python suites cannot run."
-  echo "       Install it:  python3 -m pip install pytest   (CI: .github/ci-requirements.txt)"
+  echo "       Install it, hash-pinned with pytest-timeout as CI did:"
+  echo "         python3 -m pip install --require-hashes -r .github/ci-requirements/test.txt"
   echo "       The shell suites run below; this run will end in SOME TESTS FAILED."
   echo ""
 fi
 
-# --- Script structure tests ---
-echo "--- Script structure tests ---"
-echo ""
-if bash "$REPO_DIR/tests/test_scripts.sh"; then
-  echo ""
-  echo "Script tests: ALL PASSED"
-else
-  echo ""
-  echo "Script tests: SOME FAILED"
-  OVERALL=1
+# Every pytest call goes through pyt(), so each gets the same options: -rfEs
+# (failures and skip reasons listed; CI had -rs) and, when pytest-timeout is installed, a
+# 300 s per-test timeout, so a hung den/chat/server test fails by name instead
+# of blocking the run forever. Never a bare --timeout: without the plugin
+# pytest refuses it as an unrecognized argument.
+PYTEST_OPTS=(-rfEs)
+if [[ $HAVE_PYTEST -eq 1 ]]; then
+  if python3 -c "import pytest_timeout" 2>/dev/null; then
+    PYTEST_OPTS+=(--timeout=300)
+  else
+    echo "WARN: pytest-timeout is not installed: the pytest runs below have NO per-test timeout"
+    echo "      (a hung test blocks the run). It is pinned in .github/ci-requirements/test.txt."
+    echo ""
+  fi
+fi
+pyt() { python3 -m pytest "${PYTEST_OPTS[@]}" "$@"; }
+
+# The files the named pytest blocks run. The full run ignores exactly these,
+# so every file runs once (they used to run twice: ~700 tests). The named
+# blocks stay so a failure is attributed by name.
+PY_HYDRA=("$REPO_DIR"/tests/test_hydra_*.py "$REPO_DIR"/tests/test_instinct_*.py
+          "$REPO_DIR/tests/test_router_instinct.py")
+PY_DOCS=("$REPO_DIR/tests/test_beast_docs.py" "$REPO_DIR/tests/test_platform_docs_tool.py")
+PY_ONBOARD=("$REPO_DIR/tests/test_model_profiles.py" "$REPO_DIR/tests/test_model_inspect.py"
+            "$REPO_DIR/tests/test_model_fetch.py" "$REPO_DIR/tests/test_conformance.py"
+            "$REPO_DIR/tests/test_use_model.py")
+PY_TOOLS=("$REPO_DIR/tests/test_tools.py")
+PY_APPS=("$REPO_DIR/tests/test_apps.py")
+PYTEST_IGNORES=()
+for _f in "${PY_HYDRA[@]}" "${PY_DOCS[@]}" "${PY_ONBOARD[@]}" "${PY_TOOLS[@]}" "${PY_APPS[@]}"; do
+  PYTEST_IGNORES+=("--ignore=$_f")
+done
+
+# --- The off-mode byte-identity proof (tests/test_hydra_instinct_wiring.sh) ---
+# Its side-by-side diff against a pre-wiring release runs only when
+# WIRING_BASELINE_REF is set. CI set it; with CI off, every local run skipped
+# it, and a row rename once went green through every local run. The pin lives
+# in tests/wiring-baseline.ref, which ci.yml reads too. A clone without the
+# tag (a shallow or tag-less copy) still runs the suite; the skipped proof is
+# then reported as partial below.
+if [[ -z "${WIRING_BASELINE_REF:-}" && -f "$REPO_DIR/tests/wiring-baseline.ref" ]]; then
+  _wref="$(tr -d '[:space:]' < "$REPO_DIR/tests/wiring-baseline.ref")"
+  if git -C "$REPO_DIR" rev-parse -q --verify "${_wref}^{commit}" >/dev/null 2>&1; then
+    export WIRING_BASELINE_REF="$_wref"
+  else
+    echo "NOTE: the wiring baseline $_wref is not in this clone (git fetch origin tag $_wref);"
+    echo "      the off-mode byte-identity proof will NOT RUN and the wiring suite is reported partial."
+    echo ""
+  fi
 fi
 
-echo ""
-echo ""
-
-# --- Per-device enrollment CLI tests ---
-echo "--- Client enrollment tests (scripts/clients.sh) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_clients.sh"; then
-  echo ""
-  echo "Client enrollment tests: ALL PASSED"
-else
-  echo ""
-  echo "Client enrollment tests: SOME FAILED"
-  OVERALL=1
-fi
-
-if bash "$REPO_DIR/tests/test_job_sh.sh"; then
-  echo ""
-  echo "Job session tests: ALL PASSED"
-else
-  echo ""
-  echo "Job session tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- beast-artifact CLI tests ---
-echo "--- Artifact CLI tests (scripts/artifact.sh) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_artifact_cli.sh"; then
-  echo ""
-  echo "Artifact CLI tests: ALL PASSED"
-else
-  echo ""
-  echo "Artifact CLI tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- Offline / bundle / fetch-weight fixes (2026-09-17 review) ---
-echo "--- Offline + bundle + fetch-weight tests (stubbed hf/pip/docker/git) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_offline_fixes.sh"; then
-  echo ""
-  echo "Offline fixes tests: ALL PASSED"
-else
-  echo ""
-  echo "Offline fixes tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- Remote-skill import gate (docs/EXTERNAL_SKILLS_PLAN.md) ---
-echo "--- Skill import gate tests (scripts/skill-import.sh; stub scanner + stub git) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_skill_import.sh"; then
-  echo ""
-  echo "Skill import tests: ALL PASSED"
-else
-  echo ""
-  echo "Skill import tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- BEAST_ESCALATE conf forwarding (review open-prs-5) ---
-echo "--- BEAST_ESCALATE conf forwarding (scripts/lib/conf.sh) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_escalate_conf.sh"; then
-  echo ""
-  echo "Escalate conf tests: ALL PASSED"
-else
-  echo ""
-  echo "Escalate conf tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- AGENT_PROFILE + daily-agent switches (v5 T2 as the DeepSeek default) ---
-echo "--- AGENT_PROFILE / daily-agent switch forwarding (scripts/lib/conf.sh) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_agent_profile_conf.sh"; then
-  echo ""
-  echo "Agent profile conf tests: ALL PASSED"
-else
-  echo ""
-  echo "Agent profile conf tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- Drive wear tracking tests ---
-echo "--- SSD/NVMe wear tests (scripts/ssd-wear.sh) ---"
-echo ""
-if bash "$REPO_DIR/tests/test_ssd_wear.sh"; then
-  echo ""
-  echo "SSD wear tests: ALL PASSED"
-else
-  echo ""
-  echo "SSD wear tests: SOME FAILED"
-  OVERALL=1
-fi
-
-echo ""
-echo ""
-
-# --- The 2026-09-29 review's hermetic shell suites ---
+# --- Shell suites ---
 # Each builds its own throwaway rig with stub binaries (no GPU, docker,
 # network or stack). test_lifecycle.sh and test_uninstall.sh are not listed:
-# test_scripts.sh above already runs both. CI runs these same files.
+# test_scripts.sh already runs both. CI runs these same files.
 #
-# A suite that exits 0 after printing "SKIP:" and no "N passed" summary line
-# ran no checks (a missing dependency). It is reported as NOT RUN, never as
-# ALL PASSED, and named again before the final banner.
+# Every suite gets the same reading of its log:
+#   exit 0, a "SKIP:" line and no non-zero "N passed" line: it ran no check
+#     (a missing dependency). NOT RUN, never ALL PASSED, named again before
+#     the final banner, and a failure under --strict.
+#   exit 0, a "SKIP:" line and a pass count: some of its checks did not run.
+#     PASSED (partial), also named before the final banner. Not a failure
+#     under --strict: there tests/lib/skip.sh has already failed a skipped
+#     dependency, so what is left is a skip that depends on the host itself.
 NOT_RUN=()
+PARTIAL=()
 _suite_log="$(mktemp "${TMPDIR:-/tmp}/openbeast-run-tests.XXXXXX")"
 for _suite in \
+  "test_scripts.sh|Script structure" \
+  "test_clients.sh|Client enrollment (scripts/clients.sh)" \
+  "test_job_sh.sh|Job session" \
+  "test_artifact_cli.sh|Artifact CLI (scripts/artifact.sh)" \
+  "test_offline_fixes.sh|Offline + bundle + fetch-weight (stubbed hf/pip/docker/git)" \
+  "test_skill_import.sh|Skill import gate (scripts/skill-import.sh; stub scanner + stub git)" \
+  "test_escalate_conf.sh|BEAST_ESCALATE conf forwarding (scripts/lib/conf.sh)" \
+  "test_agent_profile_conf.sh|AGENT_PROFILE / daily-agent switch forwarding (scripts/lib/conf.sh)" \
+  "test_ssd_wear.sh|SSD/NVMe wear (scripts/ssd-wear.sh)" \
   "test_conf_secrets.sh|Conf parsing + secrets-off-argv" \
   "test_gpu_ops.sh|GPU lease / update / ops" \
   "test_llama_serving.sh|llama-serving (serve.sh, run.sh, scorer, measure-vram, profilers)" \
@@ -233,12 +171,18 @@ for _suite in \
   bash "$REPO_DIR/tests/$_file" | tee "$_suite_log"
   _rc=${PIPESTATUS[0]}
   set -e
-  if [[ $_rc -eq 0 ]] && grep -qE '^ *SKIP:' "$_suite_log" && ! grep -qE '[0-9]+ passed' "$_suite_log"; then
-    _why="$(grep -E '^ *SKIP:' "$_suite_log" | head -1 | sed -E 's/^ *SKIP: *//')"
+  _skips="$(grep -cE '^ *SKIP:' "$_suite_log" || true)"
+  _why="$(grep -E '^ *SKIP:' "$_suite_log" | head -1 | sed -E 's/^ *SKIP: *//' || true)"
+  if [[ $_rc -eq 0 && $_skips -gt 0 ]] && ! grep -qE '(^|[^0-9])[1-9][0-9]* passed' "$_suite_log"; then
     echo ""
     echo "$_label tests: NOT RUN (skipped: $_why)"
     NOT_RUN+=("tests/$_file ($_why)")
     [[ $STRICT -eq 1 ]] && OVERALL=1
+  elif [[ $_rc -eq 0 && $_skips -gt 0 ]]; then
+    _more=""; [[ $_skips -gt 1 ]] && _more=" (+$((_skips - 1)) more SKIP lines)"
+    echo ""
+    echo "$_label tests: PASSED (partial: $_why$_more)"
+    PARTIAL+=("tests/$_file ($_why$_more)")
   elif [[ $_rc -eq 0 ]]; then
     echo ""
     echo "$_label tests: ALL PASSED"
@@ -252,147 +196,113 @@ for _suite in \
 done
 rm -f "$_suite_log"
 
-# --- beast-hydra / beast-instinct Python suites ---
-# Hermetic: fake engines, a stub scorer and uvicorn/TestClient on ephemeral
-# loopback ports. Also part of the full pytest run below; listed on its own
-# so a failure here is named, as in CI.
-if [[ $HAVE_PYTEST -eq 1 ]]; then
-  echo "--- beast-hydra / beast-instinct tests (tests/test_hydra_*.py, test_instinct_*.py, test_router_instinct.py) ---"
-  echo ""
-  if python3 -m pytest "$REPO_DIR"/tests/test_hydra_*.py "$REPO_DIR"/tests/test_instinct_*.py \
-       "$REPO_DIR/tests/test_router_instinct.py" -q; then
-    echo ""
-    echo "beast-hydra / beast-instinct tests: ALL PASSED"
-  else
-    echo ""
-    echo "beast-hydra / beast-instinct tests: SOME FAILED"
-    OVERALL=1
-  fi
-  echo ""
-  echo ""
-fi
-
-# --- beast-docs (docs/BEAST_DOCS.md) ---
-# Hermetic: a stub HTTP server on loopback serves synthetic DocC JSON,
-# Android-shaped markdown and HTML. Also part of the full pytest run below;
-# listed on its own so a failure here is named, as in CI.
-if [[ $HAVE_PYTEST -eq 1 ]]; then
-  echo "--- beast-docs tests (tests/test_beast_docs.py, test_platform_docs_tool.py) ---"
-  echo ""
-  if python3 -m pytest "$REPO_DIR/tests/test_beast_docs.py" "$REPO_DIR/tests/test_platform_docs_tool.py" -q; then
-    echo ""
-    echo "beast-docs tests: ALL PASSED"
-  else
-    echo ""
-    echo "beast-docs tests: SOME FAILED"
-    OVERALL=1
-  fi
-  echo ""
-  echo ""
-fi
-
-# --- Spark model onboarding (profiles, inspect, fetch, conformance) ---
-# Hermetic: a stub Hugging Face Hub and stub OpenAI servers on ephemeral
-# loopback ports. Also part of the full pytest run below; listed on its own
-# so a failure here is named, as in CI.
-if [[ $HAVE_PYTEST -eq 1 ]]; then
-  echo "--- Model onboarding tests (tests/test_model_{profiles,inspect,fetch}.py, test_conformance.py, test_use_model.py) ---"
-  echo ""
-  if python3 -m pytest "$REPO_DIR/tests/test_model_profiles.py" "$REPO_DIR/tests/test_model_inspect.py" \
-       "$REPO_DIR/tests/test_model_fetch.py" "$REPO_DIR/tests/test_conformance.py" \
-       "$REPO_DIR/tests/test_use_model.py" -q; then
-    echo ""
-    echo "Model onboarding tests: ALL PASSED"
-  else
-    echo ""
-    echo "Model onboarding tests: SOME FAILED"
-    OVERALL=1
-  fi
-  echo ""
-  echo ""
-fi
-
-# --- Python tool tests ---
-echo "--- Python tool tests ---"
-echo ""
-export OPENBEAST_SKIP_NETWORK_TESTS="${OPENBEAST_SKIP_NETWORK_TESTS:-1}"  # network tests opt-in (httpbin flakiness)
+# --- Python suites ---------------------------------------------------------
+# Network tests are opt-in (httpbin / example.com flakiness, offline Sparks);
+# tests/conftest.py sets the same default for a bare `pytest tests/`.
+export OPENBEAST_SKIP_NETWORK_TESTS="${OPENBEAST_SKIP_NETWORK_TESTS:-1}"
 # The identity tool server appends to .run/tool-audit.jsonl by default. The
-# pytest suites point it at their own tmp dirs, but the unittest fallback
-# below imports the same modules with nothing overriding it — and fixture
-# identities (alice, bob, '../../etc') landed in the REAL rig's audit trail.
-# Aim it at a throwaway file for the whole run unless the caller chose one.
+# pytest suites point it at their own tmp dirs, but a module imported with
+# nothing overriding it once wrote fixture identities (alice, bob,
+# '../../etc') into the REAL rig's audit trail. Aim it at a throwaway file for
+# the whole run unless the caller chose one.
 if [[ -z "${OPENBEAST_TOOL_AUDIT_PATH:-}" ]]; then
   _AUDIT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/ob-tests-audit-XXXXXX")"
   trap 'rm -rf "$_AUDIT_TMP"' EXIT
   export OPENBEAST_TOOL_AUDIT_PATH="$_AUDIT_TMP/tool-audit.jsonl"
 fi
-if [[ $HAVE_PYTEST -eq 1 ]]; then
-  if python3 -m pytest "$REPO_DIR/tests/test_tools.py" -v --tb=short; then
-    echo ""
-    echo "Tool tests: ALL PASSED"
-  else
-    echo ""
-    echo "Tool tests: SOME FAILED"
-    OVERALL=1
-  fi
-else
-  echo "Tool tests: NOT RUN (pytest is not installed)"
-fi
 
-# --- beast-apps (scripts/apps.sh, agents/apps/; docs/BEAST_APPS.md) ---------
-# Named so a failure here reads as "beast-apps", not as one line in the full
-# run below (which skips it, as CI does: it has its own CI step).
-if [[ $HAVE_PYTEST -eq 1 ]]; then
-  echo ""
-  echo "--- beast-apps tests (stub toolchains, stub MCP server, local registry) ---"
-  echo ""
-  if python3 -m pytest "$REPO_DIR/tests/test_apps.py" -q; then
+# One named pytest block: "label" "pytest args...". Not part of the full run
+# below (PYTEST_IGNORES leaves its files out), so it runs once, by name.
+py_block() {
+  local label="$1"; shift
+  if [[ $HAVE_PYTEST -eq 0 ]]; then
+    echo "$label tests: NOT RUN (pytest is not installed)"
+    return 0
+  fi
+  if pyt "$@"; then
     echo ""
-    echo "beast-apps tests: ALL PASSED"
+    echo "$label tests: ALL PASSED"
   else
     echo ""
-    echo "beast-apps tests: SOME FAILED"
+    echo "$label tests: SOME FAILED"
     OVERALL=1
   fi
-else
-  echo "beast-apps tests: NOT RUN (pytest is not installed)"
-fi
+  echo ""
+  echo ""
+}
+
+# beast-hydra / beast-instinct: fake engines, a stub scorer and
+# uvicorn/TestClient on ephemeral loopback ports.
+echo "--- beast-hydra / beast-instinct tests (tests/test_hydra_*.py, test_instinct_*.py, test_router_instinct.py) ---"
+echo ""
+py_block "beast-hydra / beast-instinct" "${PY_HYDRA[@]}" -q
+
+# beast-docs (docs/BEAST_DOCS.md): a stub HTTP server on loopback serves
+# synthetic DocC JSON, Android-shaped markdown and HTML.
+echo "--- beast-docs tests (tests/test_beast_docs.py, test_platform_docs_tool.py) ---"
+echo ""
+py_block "beast-docs" "${PY_DOCS[@]}" -q
+
+# Spark model onboarding: a stub Hugging Face Hub and stub OpenAI servers on
+# ephemeral loopback ports.
+echo "--- Model onboarding tests (tests/test_model_{profiles,inspect,fetch}.py, test_conformance.py, test_use_model.py) ---"
+echo ""
+py_block "Model onboarding" "${PY_ONBOARD[@]}" -q
+
+echo "--- Python tool tests (tests/test_tools.py) ---"
+echo ""
+py_block "Tool" "${PY_TOOLS[@]}" -v --tb=short
+
+# beast-apps (scripts/apps.sh, agents/apps/; docs/BEAST_APPS.md).
+echo "--- beast-apps tests (stub toolchains, stub MCP server, local registry) ---"
+echo ""
+py_block "beast-apps" "${PY_APPS[@]}" -q
 
 # --- Full Python suite -----------------------------------------------------
-# The block above runs ONE file. CI runs `pytest tests/ -q` as a separate step,
-# so for a long time every suite outside test_tools.py (the artifact, chat,
-# session, steering and identity suites — several hundred tests) was green in
-# CI and never executed by this script. A local runner that reports "ALL TESTS
-# PASSED" while skipping most of the tests is worse than having no runner, so
-# it now runs what CI runs.
+# Everything the named blocks above did not run. For a long time this script
+# ran only test_tools.py while CI ran `pytest tests/`, so several hundred
+# tests were green in CI and never executed here; then it ran all of tests/
+# AND the named blocks, so ~700 tests ran twice. Now each file runs once.
+#
+# Tests that skip without a browser or node are listed under NOT RUN: with CI
+# off, nothing else would say they have not run for months.
 if [[ $HAVE_PYTEST -eq 1 ]]; then
-  echo ""
-  echo "--- Full Python suite (everything CI runs) ---"
-  echo ""
-  if python3 -m pytest "$REPO_DIR/tests" -q --ignore="$REPO_DIR/tests/test_apps.py"; then
-    echo ""
-    echo "Full Python suite: ALL PASSED"
-  else
-    echo ""
-    echo "Full Python suite: SOME FAILED"
-    OVERALL=1
+  if ! python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from _cdp_pipe import find_chrome; sys.exit(find_chrome() is None)' \
+       "$REPO_DIR/tests" 2>/dev/null; then
+    echo "NOTE: no Chrome/Chromium found (set CHROME_BIN): the browser suites will skip."
+    NOT_RUN+=("browser suites: tests/test_*_browser.py, test_e2e_chat_artifact.py, test_chat_continue.py's console test (no Chrome/Chromium; set CHROME_BIN)")
+    [[ $STRICT -eq 1 ]] && OVERALL=1
   fi
-else
+  if ! command -v node >/dev/null 2>&1; then
+    echo "NOTE: node is not installed: the node-run tests will skip."
+    NOT_RUN+=("node-run tests: tests/test_chat_console_static.py's console helpers, test_dashboard_v2.py, test_dashboard_v3.py, test_opencode_tps.py, test_video.py (node is not installed)")
+    [[ $STRICT -eq 1 ]] && OVERALL=1
+  fi
+  echo "--- Full Python suite (every file the named blocks did not run) ---"
   echo ""
-  echo "Full Python suite: NOT RUN (pytest is not installed)"
 fi
+py_block "Full Python suite" "$REPO_DIR/tests" -q "${PYTEST_IGNORES[@]}"
 
-echo ""
+if [[ ${#PARTIAL[@]} -gt 0 ]]; then
+  echo "PASSED (partial): some checks were skipped, the rest passed:"
+  for _n in "${PARTIAL[@]}"; do echo "  $_n"; done
+  echo ""
+fi
 if [[ ${#NOT_RUN[@]} -gt 0 ]]; then
   echo "NOT RUN (skipped without running a check)$( [[ $STRICT -eq 1 ]] && echo ', a failure under --strict'):"
   for _n in "${NOT_RUN[@]}"; do echo "  $_n"; done
   echo ""
 fi
+_notes=()
+[[ ${#NOT_RUN[@]} -gt 0 ]] && _notes+=("${#NOT_RUN[@]} suites NOT RUN")
+[[ ${#PARTIAL[@]} -gt 0 ]] && _notes+=("${#PARTIAL[@]} partial")
+_note=""
+if [[ ${#_notes[@]} -gt 0 ]]; then
+  _note=" ($(IFS=,; echo "${_notes[*]}" | sed 's/,/, /g'))"
+fi
 echo "========================================"
-if [[ $OVERALL -eq 0 && ${#NOT_RUN[@]} -gt 0 ]]; then
-  echo " ALL TESTS PASSED (${#NOT_RUN[@]} suites NOT RUN)"
-elif [[ $OVERALL -eq 0 ]]; then
-  echo " ALL TESTS PASSED"
+if [[ $OVERALL -eq 0 ]]; then
+  echo " ALL TESTS PASSED$_note"
 elif [[ $HAVE_PYTEST -eq 0 ]]; then
   echo " SOME TESTS FAILED — the Python suites did NOT RUN (pytest is not installed)"
 else

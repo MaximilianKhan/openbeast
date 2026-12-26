@@ -842,7 +842,16 @@ def test_events_end_when_the_core_connection_is_replaced(holder, tmpd):
         holder._drop_conn()
     assert holder._connect() is not old               # a "restarted" core
     t0 = time.monotonic()
-    rest = list(gen)                                  # ends; never credits the old one
+    # Drained on a daemon thread with a deadline: the regression this test
+    # catches is a generator that never ends, which a bare list(gen) turns
+    # into a hang of the whole run instead of one failure (review U082-2).
+    rest, done = [], threading.Event()
+
+    def drain():
+        rest.extend(gen)                              # ends; never credits the old one
+        done.set()
+    threading.Thread(target=drain, daemon=True).start()
+    assert done.wait(10), "events() did not end after the core connection was replaced"
     assert time.monotonic() - t0 < 3
     assert all(item[0] == tid for item in rest)
 

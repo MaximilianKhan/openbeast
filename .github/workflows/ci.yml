@@ -433,9 +433,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           # Now the wiring is on main a PR base carries it, so the proof is
-          # pinned to v1.6.0 (the last release before it) and keeps running;
-          # the test allowlists the few unrelated exports added since.
-          ref=v1.6.0
+          # pinned to the last release before it (v1.6.0) and keeps running;
+          # the test allowlists the few unrelated exports added since. The pin
+          # is tests/wiring-baseline.ref, which tests/run_tests.sh reads too.
+          ref="$(tr -d '[:space:]' < tests/wiring-baseline.ref)"
           git fetch --no-tags --depth=1 origin "+refs/tags/$ref:refs/tags/$ref"
           if [[ -n "$BASE_SHA" ]]; then
             # Fetch the base only if it is not already here. (When this step
