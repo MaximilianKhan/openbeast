@@ -594,6 +594,8 @@ async function getUser(id: string): Promise<any> {
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import express from "express";
 import { z } from "zod";
 import axios, { AxiosError } from "axios";
 
@@ -722,6 +724,7 @@ async function runHTTP() {
   }
 
   const app = express();
+  app.use(localOnly);  // defined below
   app.use(express.json());
 
   app.post('/mcp', async (req, res) => {
@@ -735,9 +738,25 @@ async function runHTTP() {
   });
 
   const port = parseInt(process.env.PORT || '3000');
-  app.listen(port, () => {
-    console.error(`MCP server running on http://localhost:${port}/mcp`);
+  const host = process.env.OPENBEAST_BIND || '127.0.0.1';
+  app.listen(port, host, () => {
+    console.error(`MCP server running on http://${host}:${port}/mcp`);
   });
+}
+
+// An MCP server has no authentication of its own: stay on loopback
+// (OPENBEAST_BIND, default 127.0.0.1; never 0.0.0.0) and refuse a Host or
+// Origin that is not local, which stops DNS rebinding from a web page.
+// See mcp_best_practices.md, "DNS Rebinding Protection".
+const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+const LOCAL_ORIGIN = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+function localOnly(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const origin = req.headers.origin;
+  if (!LOCAL_HOST.test(req.headers.host ?? "") || (origin !== undefined && !LOCAL_ORIGIN.test(origin))) {
+    res.status(403).json({ error: "forbidden: non-local Host or Origin" });
+    return;
+  }
+  next();
 }
 
 // Choose transport based on environment
@@ -825,6 +844,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import express from "express";
 
 const app = express();
+app.use(localOnly);  // the Host/Origin check from the complete example above
 app.use(express.json());
 
 app.post('/mcp', async (req, res) => {
@@ -840,8 +860,17 @@ app.post('/mcp', async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.listen(3000);
+// Loopback only: with no host argument Express listens on every interface.
+app.listen(3000, process.env.OPENBEAST_BIND || '127.0.0.1');
 ```
+
+Recent SDK releases can also check `Host` and `Origin` themselves (DNS
+rebinding protection options on the transport, or a host-validation
+middleware); the option names have changed between versions, so read the
+README of the version you pin before relying on one. The explicit
+`localOnly` middleware above works with any version. In OpenBeast every
+service binds `OPENBEAST_BIND` (`docs/REFERENCE.md`, `BIND_HOST`); a server that
+must be reachable from another machine needs real authentication first.
 
 #### stdio (For Local Integrations)
 
@@ -943,7 +972,7 @@ Before finalizing your Node/TypeScript MCP server implementation, ensure:
 
 ### Advanced Features (where applicable)
 - [ ] Resources registered for appropriate data endpoints
-- [ ] Appropriate transport configured (stdio or streamable HTTP)
+- [ ] Appropriate transport configured (stdio, or streamable HTTP bound to loopback with the Host/Origin check)
 - [ ] Notifications implemented for dynamic server capabilities
 - [ ] Type-safe with SDK interfaces
 
