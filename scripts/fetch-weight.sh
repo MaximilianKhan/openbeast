@@ -182,7 +182,7 @@ cmd_fetch() {
 
   local hf; hf="$(command -v hf || command -v huggingface-cli || true)"
   if [[ -z "$hf" ]]; then
-    warn "the hf CLI is not installed (pip install --user huggingface_hub)"
+    warn "the hf CLI is not installed (pipx install huggingface-hub, or a venv: python3 -m venv ~/.venvs/hf && ~/.venvs/hf/bin/pip install huggingface-hub, then put ~/.venvs/hf/bin on PATH; scripts/weights-download.sh needs no hf CLI)"
     sideload_help "$name" "$repo" "$remote"
     exit 3
   fi
