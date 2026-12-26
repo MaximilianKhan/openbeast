@@ -515,7 +515,8 @@ main.denmain{display:flex;flex-direction:column;gap:8px;overflow:hidden}
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="ksT">
     <h2 id="ksT">Device key</h2>
     <p>Starting, sending, pausing, stopping and exporting need an enrolled device key with the
-       <code>chat</code> scope. Reading needs a tailnet login or the same key. Stored only in this browser.</p>
+       <code>chat</code> scope. Reading needs a tailnet login or the same key. Stored only in this browser;
+       with the den on, only in this tab (paste it again in a new one).</p>
     <label for="keyIn">Key</label>
     <input id="keyIn" type="password" autocomplete="off" spellcheck="false" placeholder="paste the key from clients.sh enroll">
     <div id="denKeyRow" hidden>
@@ -707,6 +708,36 @@ function lsGet(k, d){ try{ var v = localStorage.getItem(k); return v === null ? 
 function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
 
+// --- device keys ----------------------------------------------------------
+// A key that can type into a live terminal (the den and den-read scopes)
+// must not outlive the tab in plain localStorage, where any script on this
+// origin reads it. So the den key always lives in sessionStorage, and once
+// the den answers (D.on) the device key moves there too: a copy an older
+// console left in localStorage is moved over and deleted. With the den off
+// the device key stays in localStorage, as it always has. If sessionStorage
+// is unavailable a key is held in memory for this page only.
+var keyTab = false, keyMem = {};
+function keyGet(k){
+  if(keyMem[k] != null) return keyMem[k];
+  try{ var v = sessionStorage.getItem(k); if(v !== null) return v; }catch(e){}
+  return lsGet(k, "");
+}
+function keySet(k, v){
+  if(keyTab || k === "bc.denkey"){
+    lsDel(k);
+    try{ sessionStorage.setItem(k, v); delete keyMem[k]; }catch(e){ keyMem[k] = v; }
+    return;
+  }
+  try{ sessionStorage.removeItem(k); }catch(e){}
+  delete keyMem[k]; lsSet(k, v);
+}
+function keyDel(k){ delete keyMem[k]; try{ sessionStorage.removeItem(k); }catch(e){} lsDel(k); }
+function keysToTab(){
+  keyTab = true;
+  ["bc.devkey", "bc.denkey"].forEach(function(k){ var v = lsGet(k, ""); if(v) keySet(k, v); });
+}
+(function(){ var v = keyGet("bc.denkey"); if(v) keySet("bc.denkey", v); })();
+
 var OFF = function(id){ return "bc.off." + id; };
 var KEY = "bc.devkey", THEME = "bc.theme", FILTER = "bc.filter";
 var MAX_MSG = 4000;            // what an agent receives whole (server: 413 above)
@@ -766,18 +797,18 @@ function openSheetEl(s){ s.hidden = false; }
 function closeSheetEl(s){ s.hidden = true; }
 var sheet = $("#keySheet");
 function openSheet(){
-  $("#keyIn").value = lsGet(KEY, ""); $("#denKeyIn").value = lsGet("bc.denkey", "");
+  $("#keyIn").value = keyGet(KEY); $("#denKeyIn").value = keyGet("bc.denkey");
   openSheetEl(sheet); $("#keyIn").focus();
 }
 function closeSheet(){ closeSheetEl(sheet); }
 $("#keyBtn").addEventListener("click", openSheet);
 $("#keyCancel").addEventListener("click", closeSheet);
-$("#keyClear").addEventListener("click", function(){ lsDel(KEY); lsDel("bc.denkey"); closeSheet(); toast("device keys cleared"); });
+$("#keyClear").addEventListener("click", function(){ keyDel(KEY); keyDel("bc.denkey"); closeSheet(); toast("device keys cleared"); });
 $("#keySave").addEventListener("click", function(){
   var v = $("#keyIn").value.trim();
-  if(v) lsSet(KEY, v); else lsDel(KEY);
+  if(v) keySet(KEY, v); else keyDel(KEY);
   var dv = $("#denKeyIn").value.trim();
-  if(dv) lsSet("bc.denkey", dv); else lsDel("bc.denkey");
+  if(dv) keySet("bc.denkey", dv); else keyDel("bc.denkey");
   closeSheet(); toast(v ? "device key saved" : "device key cleared");
 });
 $("#notifyTest").addEventListener("click", function(){
@@ -801,13 +832,13 @@ document.addEventListener("keydown", function(e){
 // uses the device key. Either way it travels in a header, never in a URL.
 function denHeaders(h){
   h = h || {};
-  var k = lsGet("bc.denkey", "") || lsGet(KEY, "");
+  var k = keyGet("bc.denkey") || keyGet(KEY);
   if(k) h["X-OpenBeast-Device-Key"] = k;
   return h;
 }
 function authHeaders(h){
   h = h || {};
-  var k = lsGet(KEY, "");
+  var k = keyGet(KEY);
   // Reads carry it too. `tailscale serve` injects Tailscale-User-Login on the
   // published deployment; a browser pointed straight at loopback has no such
   // header, and identity is required on every route.
@@ -1477,7 +1508,7 @@ function renderPresets(rows, problem){
   });
 }
 function openNew(){
-  if(!lsGet(KEY, "")) toast("starting needs a device key — tap the key icon first", 4200);
+  if(!keyGet(KEY)) toast("starting needs a device key — tap the key icon first", 4200);
   NS.preset = ""; nsTab(NS.tab);
   openSheetEl($("#newSheet"));
   api("/api/chat/models").then(function(d){
@@ -1561,7 +1592,7 @@ $("#csGo").addEventListener("click", function(){
 // --- continue a finished agent (beast-den M0) ---------------------------
 function openContinue(){
   if(!S.id) return;
-  if(!lsGet(KEY, "")) toast("continuing needs a device key — tap the key icon first", 4200);
+  if(!keyGet(KEY)) toast("continuing needs a device key — tap the key icon first", 4200);
   $("#ctWd").placeholder = (S.rec && S.rec.workdir) ? ("default: " + S.rec.workdir) : "default: this session’s";
   openSheetEl($("#contSheet"));
   $("#ctMsg").focus();
@@ -1614,7 +1645,7 @@ var D = { on: false, tid: null, rec: null, term: null, fit: null, stream: null,
           renewT: null, resizeT: null, loaded: null, reader: false, ended: false };
 
 api("/api/den/health", { den: true }).then(function(){
-  D.on = true; $("#denKeyRow").hidden = false;
+  D.on = true; $("#denKeyRow").hidden = false; keysToTab();
   if(S.view === "list") $("#denBtn").hidden = false;
   if(/^#\/den/.test(location.hash)) route();
 }).catch(function(){});
@@ -1738,7 +1769,7 @@ function dnRecipeChanged(){
 }
 $("#dnRecipe").addEventListener("change", dnRecipeChanged);
 $("#denNewBtn").addEventListener("click", function(){
-  if(!lsGet(DENKEY, "") && !lsGet(KEY, "")) toast("starting a terminal needs a den key — tap the key icon first", 4200);
+  if(!keyGet(DENKEY) && !keyGet(KEY)) toast("starting a terminal needs a den key — tap the key icon first", 4200);
   dnRecipeChanged(); openSheetEl($("#denSheet"));
 });
 $("#dnCancel").addEventListener("click", function(){ closeSheetEl($("#denSheet")); });
@@ -1772,6 +1803,7 @@ $("#dnReview").addEventListener("click", function(){
 function denOpen(tid){
   S.view = "denterm"; D.tid = tid; D.ended = false;
   denChrome(true);
+  $("#conn").hidden = true;
   $("#denNewBtn").hidden = true;
   $("#back").hidden = false; $("#newBtn").hidden = true; $("#sessActs").hidden = true;
   $("#themeBtn").hidden = true; $("#rig").hidden = true; $("#foot").hidden = true;
@@ -1816,14 +1848,15 @@ function denSetPill(state){
   b.textContent = ""; b.appendChild(denPill(state));
 }
 function denTerm(rec){
-  var dark = getComputedStyle(document.documentElement).colorScheme !== "light";
   var T = window.Terminal, F = window.FitAddon && window.FitAddon.FitAddon;
   var term = new T({
     cols: (rec.size && rec.size[0]) || 120, rows: (rec.size && rec.size[1]) || 36,
     scrollback: 5000, cursorBlink: false, convertEol: false,
     fontFamily: "Geist Mono, ui-monospace, Menlo, monospace", fontSize: 13,
     allowProposedApi: false, disableStdin: false,
-    theme: dark ? { background: "#000000" } : { background: "#000000" },
+    // Always dark, in either page theme: a terminal program picks its own
+    // colours for a dark background, and xterm's defaults are light-on-black.
+    theme: { background: "#000000" },
     // OSC 8 and plain URLs: shown as links, opened only after a confirm,
     // and only http(s).
     linkHandler: { allowNonHttpProtocols: false, activate: function(ev, uri){
@@ -2002,6 +2035,9 @@ function denFlush(){
   // 48 KB goes in pieces.
   var bytes = new TextEncoder().encode(D.queue);
   var take = bytes.length > 49152 ? 49152 : bytes.length;
+  // Never cut inside a UTF-8 character: back off over continuation bytes
+  // (10xxxxxx), so both halves decode whole and a 429 re-queue is lossless.
+  while(take > 0 && take < bytes.length && (bytes[take] & 0xC0) === 0x80) take--;
   var chunk = bytes.subarray(0, take);
   D.queue = new TextDecoder().decode(bytes.subarray(take));
   D.inflight++; denQueued();
@@ -2011,6 +2047,9 @@ function denFlush(){
     .catch(function(e){
       if(e.status === 429){ D.queue = new TextDecoder().decode(chunk) + D.queue; return new Promise(function(r){ setTimeout(r, 500); }); }
       if(e.status === 409){ denDropWriter(e.message); return; }
+      // Any other failure drops the rest of the paste: sending it after a
+      // lost piece would reach the program out of order.
+      D.queue = "";
       toast(writeError(e), 3000);
     })
     .then(function(){ D.inflight--; denQueued(); if(D.queue) denFlush(); });
@@ -2069,10 +2108,10 @@ $("#denKill").addEventListener("click", function(){
     .catch(function(e){ toast(writeError(e), 4200); });
 });
 $("#denLock").addEventListener("click", function(){
-  var own = !!lsGet(DENKEY, "");
+  var own = !!keyGet(DENKEY);
   if(!confirm(own ? "Lock the den? This forgets the den key on this device."
                   : "Lock the den? The den uses this device's key, so this forgets it (beast-chat writes need it again too).")) return;
-  lsDel(DENKEY); if(!own) lsDel(KEY);
+  keyDel(DENKEY); if(!own) keyDel(KEY);
   denClose(); location.hash = "#/"; toast("den locked", 2000);
 });
 // Hidden: blank the screen and drop the stream (nothing on a lock screen or
@@ -2124,7 +2163,14 @@ window.addEventListener("hashchange", route);
 // on hide (so we are not the reason the radio stays up) and resume from the
 // stored offset on show — which is the entire point of byte offsets.
 document.addEventListener("visibilitychange", function(){
-  if(document.hidden){ saveOffset(true); closeStream(); setConn("paused", ""); return; }
+  // Only a LIVE session stream is paused: on the list, a den view or a
+  // finished session the pill used to read "paused" until the next route.
+  if(document.hidden){
+    var live = S.view === "session" && !!S.id && !S.terminal;
+    saveOffset(true); closeStream();
+    if(live) setConn("paused", "");
+    return;
+  }
   if(S.view === "session" && S.id && !S.terminal){
     openStream(S.offset || 0);
   } else if(S.view === "list"){ loadList(); loadRig(); }

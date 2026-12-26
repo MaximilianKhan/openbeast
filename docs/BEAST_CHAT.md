@@ -589,8 +589,14 @@ den's push topic). Agents keep only their inference key
 `job.sh run` from a terminal keeps your shell's environment. A job that needs
 a credential should read it from a 0600 file at run time. Do **not** write
 it into a preset's or a job's command: readers are served commands scrubbed of
-secret-shaped values, but the job's argv (`/bin/bash -lc <cmd>`) is visible to
-any process on the box via `ps`, and the 0600 audit log keeps it whole.
+secret-shaped values (the title, `meta.command`, the stream's `hello` frame
+and the header block `job.sh` writes into the transcript, every line of a
+multi-line command included), but
+the job's argv (`/bin/bash -lc <cmd>`) is visible to any process on the box
+via `ps`, and the 0600 audit log and the transcript file keep it whole. The
+scrubber leaves token COUNTS alone (`max_tokens: 4096`, `--max-tokens 512`,
+`"tokens_total": 123`): only an all-digit value under a count-shaped name is
+exempt, so `password=123456` is still redacted.
 
 ### Presets: `.run/chat-presets.json`
 
@@ -665,21 +671,30 @@ console agent in every respect:
   **not** carried over, so a follow-up after a model switch uses the new model;
 - because it is a fresh run, `runner.py` adds its environment block, which a
   resumed run skips;
-- the context is a **chain digest** (below). When the language pack applies
-  (a zig task or workdir), the pack and the digest are folded into the one
-  `--context-file`, through the same `_pack_context_args` path a new start
-  uses, so the pack survives every follow-up.
+- the context is a **chain digest** (below), handed to the runner as a
+  0600 `--context-file` in the log directory (`continue-<sha24>.txt`,
+  content-addressed so the dry run and the start plan the same argv), never
+  as `--context` on argv, where `/proc/<pid>/cmdline` shows it to every
+  local account. The operator's message is the runner's task argument and
+  stays on argv (`agents/runner.py` is era-locked). When the language pack
+  applies (a zig task or workdir), the pack and the digest are folded into
+  the one `--context-file`, through the same `_pack_context_args` path a new
+  start uses, so the pack survives every follow-up.
 
 **The chain digest** is built by `agents/chat_continue.py`. It describes the
 continued session and the sessions before it, following `continued_from`
 back for at most 8 sessions, newest first. For each one it gives:
 
 - its turn number and its state;
-- its task (from the transcript's `start` event, else the record's title);
+- its task (from the transcript's `start` event, else the record's title,
+  marked "(task taken from the session title)");
 - its outcome: the `task_done` summary, or the terminal state and the
   record's summary when it ended without one;
 - the files it touched, from the `path` arguments of its `read_file`,
-  `write_file` and `edit_file` calls, marked `edited` or `read`;
+  `write_file` and `edit_file` calls, marked `edited` or `read`: the newest
+  40, and the line says how many older ones it leaves out; for a long
+  transcript read at its two ends it is labelled "Files touched in the last
+  steps read", because only the tail's calls were seen;
 - its last 8 steps: assistant messages, tool calls with their results, and
   operator messages, each clipped.
 

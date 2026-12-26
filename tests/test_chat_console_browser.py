@@ -373,3 +373,41 @@ def test_offline_keeps_the_list_and_says_how_old_it_is(world):
         b.send("Network.emulateNetworkConditions", {
             "offline": False, "latency": 0, "downloadThroughput": -1,
             "uploadThroughput": -1})
+
+
+# ---------------------------------------------------------------------------
+# review 2026-12-24 (S4-08): no 'unsafe-inline' script, the paused pill
+# ---------------------------------------------------------------------------
+
+_CSPV = ("window.__cspv = [];"
+         "document.addEventListener('securitypolicyviolation', function(e){"
+         "  window.__cspv.push(e.violatedDirective + ' ' + e.blockedURI); });")
+_HIDE = ("Object.defineProperty(document, 'hidden', {configurable: true,"
+         " get: function(){ return %s; }});"
+         "document.dispatchEvent(new Event('visibilitychange'));")
+
+
+def test_console_runs_under_a_hash_only_script_src_and_hides_no_live_pill(world):
+    """U082-12: script-src admits the console's inline scripts by sha256 and
+    nothing else, and the page still runs with no CSP violation. U012-4:
+    backgrounding the LIST no longer leaves a stale 'paused' pill."""
+    b = world["b"]
+    added = b.send("Page.addScriptToEvaluateOnNewDocument", {"source": _CSPV})
+    try:
+        _session(world, "job", ["x"], state="done")
+        _open(world, "#/")
+        b.until("document.querySelectorAll('#view .card').length > 0")
+        assert b.eval("JSON.stringify(window.__cspv)") == "[]"
+        # An inline handler injected now is refused: no 'unsafe-inline'.
+        b.eval("(function(){var d=document.createElement('div');"
+               "d.innerHTML='<img src=x onerror=\"window.__ran=1\">';"
+               "document.body.appendChild(d);})()")
+        b.until("window.__cspv.length > 0", timeout=5)
+        assert b.eval("typeof window.__ran") == "undefined"
+        b.eval(_HIDE % "true")
+        assert b.eval("document.querySelector('#conn').hidden") is True
+        b.eval(_HIDE % "false")
+        assert b.eval("document.querySelector('#conn').hidden") is True
+    finally:
+        b.send("Page.removeScriptToEvaluateOnNewDocument",
+               {"identifier": added.get("identifier")})

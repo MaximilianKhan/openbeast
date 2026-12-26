@@ -113,18 +113,22 @@ Env:
   <run_dir>/chat-presets.json  operator-authored job presets (0600)
 """
 import asyncio
+import base64
 import contextlib
 import copy
+import functools
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
+import re as _re
 import shlex
 import signal
 import stat as _stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -234,22 +238,53 @@ STREAM_MAX_LINE = 1024 * 1024
 # <script src> or third-party webfont can never start working by accident.
 # font-src 'self' is for the two brand faces this server hands out itself
 # (/fonts/, from agents/brand/).
-CSP = ("default-src 'none'; "
-       "img-src 'self' data:; "
-       "font-src 'self'; "
-       "style-src 'unsafe-inline'; "
-       "script-src 'unsafe-inline'; "
-       "connect-src 'self'; "
-       "manifest-src 'self'; "
-       "worker-src 'self'; "
-       "base-uri 'none'; "
-       "form-action 'none'; "
-       "frame-ancestors 'none'")
-# The same policy with the den on (BEAST_DEN=true): the vendored xterm.js and
-# its stylesheet come from this origin (/vendor/xterm/, pinned by sha256 in
-# agents/chat_ui/vendor/xterm/VENDOR.lock). Still nothing from anywhere else.
-CSP_DEN = CSP.replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") \
-             .replace("script-src 'unsafe-inline'", "script-src 'self' 'unsafe-inline'")
+#
+# script-src never carries 'unsafe-inline'. The console's own inline
+# scripts are admitted by their sha256 (console_csp, computed from the bytes
+# actually served), so markup that reached the page some other way — an
+# escaping slip — cannot run, and cannot read the device key the page holds
+# (with the den on, a key that types into live terminals).
+_CSP_TEMPLATE = ("default-src 'none'; "
+                 "img-src 'self' data:; "
+                 "font-src 'self'; "
+                 "style-src {styles}; "
+                 "script-src {scripts}; "
+                 "connect-src 'self'; "
+                 "manifest-src 'self'; "
+                 "worker-src 'self'; "
+                 "base-uri 'none'; "
+                 "form-action 'none'; "
+                 "frame-ancestors 'none'")
+#: The policy of every response that is not the console page (the event
+#: stream): the same rules, and no script at all.
+CSP = _CSP_TEMPLATE.format(styles="'unsafe-inline'", scripts="'none'")
+_INLINE_SCRIPT_RE = _re.compile(
+    r"<script\b([^>]*)>(.*?)</script\s*>", _re.S | _re.I)
+
+
+@functools.lru_cache(maxsize=8)
+def console_csp(html: str, den: bool = False) -> str:
+    """The console page's CSP: script-src is the sha256 of each inline
+    <script> in `html` (the browser hashes the element's text after the
+    parser's newline normalisation, so CR LF is hashed as LF). With the den
+    on (BEAST_DEN=true), 'self' is added for the vendored xterm.js and its
+    stylesheet from /vendor/xterm/ (pinned by sha256 in
+    agents/chat_ui/vendor/xterm/VENDOR.lock). Still nothing from anywhere
+    else, and never 'unsafe-inline' for script."""
+    hashes = []
+    for attrs, body in _INLINE_SCRIPT_RE.findall(html):
+        if _re.search(r"\bsrc\s*=", attrs, _re.I):
+            continue
+        body = body.replace("\r\n", "\n").replace("\r", "\n")
+        digest = base64.b64encode(
+            hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii")
+        token = f"'sha256-{digest}'"
+        if token not in hashes:
+            hashes.append(token)
+    scripts = (["'self'"] if den else []) + hashes
+    return _CSP_TEMPLATE.format(
+        styles="'self' 'unsafe-inline'" if den else "'unsafe-inline'",
+        scripts=" ".join(scripts) or "'none'")
 
 
 def den_enabled() -> bool:
@@ -2157,8 +2192,6 @@ def chat_public_url(port: int) -> str:
 EXPORT_MAX_BYTES = 8 * 1024 * 1024
 _EXPORT_TEXT_MAX = 20000
 
-import re as _re
-
 # Every pattern below is LINEAR in its input (review B-chat-1). The old ones
 # opened with an unbounded `[A-Z0-9_-]*` at every word boundary, so one long
 # base64url blob or run of dashes cost O(n^2) — tens of seconds holding the
@@ -2173,6 +2206,13 @@ _SECRET_NAME_RE = _re.compile(
     r"(?i)API[_-]?KEY|SECRET|PASSWORD|PASSWD|TOKEN|DEVICE[_-]KEY"
     r"|OPENBEAST[_-]LOCAL")
 _SECRET_FLAG_RE = _re.compile(r"(?i)api-?key|token|password|passwd|secret")
+# A token COUNT is not a credential: max_tokens: 4096, "tokens_total": 123
+# and --max-tokens 512 kept losing their numbers in exports and titles, the
+# very figures a bench job's transcript is exported for. Only an all-digit
+# value under a count-shaped name is exempt: a numeric password or PIN
+# (password=123456, PIN_TOKEN=9911) is still redacted.
+_COUNT_NAME_RE = _re.compile(
+    r"(?i)tokens|max[_-]?token|num[_-]?token|token[_-]?(?:count|limit|budget)")
 _ASSIGN_VALUE_RE = _re.compile(r"\"[^\"]*\"|'[^']*'|[^\s\"',;}]+")
 _FLAG_VALUE_RE = _re.compile(r"\"[^\"]*\"|'[^']*'|[^\s\"']+")
 # user:password@ in any URL (remotes, postgres://, redis://, proxies).
@@ -2210,6 +2250,9 @@ def _redact_named(text: str, sep_re, name_ok, value_re, name_group: int) -> str:
             continue
         v = value_re.match(text, m.end())
         if not v:
+            continue
+        if (v.group(0).strip("\"'").isdigit()
+                and _COUNT_NAME_RE.search(m.group(name_group))):
             continue
         out.append(text[cursor:m.end()])
         out.append("[redacted]")
@@ -2764,7 +2807,6 @@ def create_app() -> FastAPI:
     den_on = den_enabled()
     if notifier is not None:
         notifier.continue_action = den_on
-    console_csp = CSP_DEN if den_on else CSP
     audit_path = os.path.join(run_dir, "chat-audit.jsonl")
     local_token = _mint_local_token(os.path.join(run_dir, "chat-local.token"))
 
@@ -3184,7 +3226,7 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=500,
                                     detail="console asset missing")
             return HTMLResponse(html, headers={
-                "Content-Security-Policy": console_csp,
+                "Content-Security-Policy": console_csp(html, den_on),
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",
@@ -3425,6 +3467,9 @@ def create_app() -> FastAPI:
         offset = start
         seq = 0
         closing_at = None
+        # Jobs: where job.sh's header block ends (_job_header_end), found on
+        # the first read and again after a replaced transcript.
+        header_end = None
         ident = _file_ident(path)
         last_auth = time.monotonic()
         opened = last_auth
@@ -3453,7 +3498,12 @@ def create_app() -> FastAPI:
             yield "retry: 2000\n\n"
             yield sse_frame("hello", {
                 "type": "hello", "session": session_id, "kind": kind,
-                "state": record.get("state"), "title": record.get("title"),
+                # Scrubbed as reader_view scrubs it: a job's title defaults
+                # to its shell command, inline HF_TOKEN=… and all.
+                "state": record.get("state"),
+                "title": (scrub_secrets(record["title"])
+                          if isinstance(record.get("title"), str)
+                          else record.get("title")),
                 "model": record.get("model"), "from": offset, "size": size,
                 "transcript": path, "poll_ms": int(poll * 1000),
                 # >0 when tail= started us past the beginning: the console
@@ -3506,6 +3556,7 @@ def create_app() -> FastAPI:
                     ident = now_ident
                     offset = 0
                     closing_at = None
+                    header_end = None
                     continue
 
                 # Off the event loop: the read is bounded now, but it is
@@ -3523,6 +3574,8 @@ def create_app() -> FastAPI:
                         read_lines_from, path, offset)
                 else:
                     lines = []
+                if lines and kind != "agent" and header_end is None:
+                    header_end = await asyncio.to_thread(_job_header_end, path)
                 if lines:
                     # One write per read chunk, not one per line: each yield
                     # is its own ASGI body message and socket write, and a
@@ -3535,8 +3588,11 @@ def create_app() -> FastAPI:
                         if kind == "agent":
                             name, payload = parse_agent_event(text, end, seq)
                         else:
-                            name, payload = "log", {"type": "log", "line": text,
-                                                    "offset": end, "seq": seq}
+                            name, payload = "log", {
+                                "type": "log",
+                                "line": job_reader_line(text, end,
+                                                        header_end or 0),
+                                "offset": end, "seq": seq}
                         batch.append(sse_frame(name, payload, end))
                     yield "".join(batch)
                     last_out = time.monotonic()
@@ -3547,7 +3603,12 @@ def create_app() -> FastAPI:
                 # sessions.get() already reconciles (liveness probe: /proc
                 # on Linux, a `ps` fork elsewhere); a second reconcile here
                 # repeated that probe on the event loop every idle poll.
-                fresh = sessions.get(session_id) or record
+                #
+                # Off the event loop as well: one JSON read + reconcile per
+                # idle poll per attached stream, inline, was what
+                # /api/chat/health (the watchdog's probe) queued behind.
+                fresh = await asyncio.to_thread(sessions.get, session_id) \
+                    or record
                 state = fresh.get("state")
                 if state in TERMINAL_STATES:
                     # Grace pass: the producer writes its last line and THEN
@@ -3613,7 +3674,7 @@ def create_app() -> FastAPI:
                                 f"most {MAX_MESSAGE_CHARS} characters per "
                                 f"message (this one is {len(text)}); "
                                 f"split it into several"))
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     raise HTTPException(
                         status_code=409,
@@ -3677,7 +3738,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     return {"stopped": True, "session": session_id,
                             "state": rec.get("state"),
@@ -3762,8 +3823,12 @@ def create_app() -> FastAPI:
         out["_preset_title"] = row.get("title") or name
         return out
 
-    def plan_session(body: dict) -> dict:
+    def plan_session(body: dict, *, context_via_file: bool = False) -> dict:
         """Validate a create request and work out EXACTLY what would run.
+
+        `context_via_file` (Continue only): a context that would ride on
+        argv as `--context TEXT` goes through `--context-file` instead (see
+        _write_context_file) — /proc/<pid>/cmdline is world-readable.
 
         Shared by the real spawn and by `dry_run`, so the argv the console's
         confirm dialog echoes is the argv that executes — except the
@@ -3864,6 +3929,8 @@ def create_app() -> FastAPI:
             # match the start's.
             ctx_args, pack_info = _pack_context_args(task, workdir, context)
             pack_label = pack_info.get("label") or ""
+            if context_via_file and ctx_args == ["--context", context]:
+                ctx_args = ["--context-file", _write_context_file(context)]
             cmd += ctx_args
             # `--` ends the runner's options. The task is a nargs='*'
             # positional, so without it a task that starts with '-' was
@@ -4178,7 +4245,7 @@ def create_app() -> FastAPI:
                         status_code=413,
                         detail=f"message too long — a follow-up is at most "
                                f"{MAX_MESSAGE_BYTES // 1024} KiB")
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if (rec.get("kind") or "agent") != "agent":
                     raise HTTPException(
                         status_code=409,
@@ -4225,7 +4292,11 @@ def create_app() -> FastAPI:
                     plan_body["base_url"] = target["base_url"]
                     if target.get("model") and "model" not in plan_body:
                         plan_body["model"] = target["model"]
-                plan = plan_session(plan_body)
+                # The digest (earlier transcripts: file contents, tool
+                # output) goes to the runner through a 0600 file, not argv.
+                # The message stays the task positional (runner.py is
+                # era-locked); docs/BEAST_DEN.md says so.
+                plan = plan_session(plan_body, context_via_file=True)
                 display = continue_display(plan, message, digest)
                 facts = {
                     "continued_from": link["continued_from"],
@@ -4281,7 +4352,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     raise HTTPException(
                         status_code=409,
@@ -4330,7 +4401,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 try:
                     out = await asyncio.to_thread(
                         publish_export, rec,
@@ -4394,8 +4465,10 @@ def create_app() -> FastAPI:
                     probe_http, base + "/health")
                 rig_cache["at"] = now
             try:
-                running = len(sessions.list_sessions(state="running",
-                                                     limit=1000))
+                # Off the loop: list_sessions reads and reconciles every
+                # ledger record, every 15 s per open console.
+                running = len(await asyncio.to_thread(
+                    sessions.list_sessions, state="running", limit=1000))
             except Exception:
                 running = -1
             host = base.split("//", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
@@ -4535,6 +4608,36 @@ def _inflight(lock, gauges):
             gauges["inflight"] -= 1
 
 
+def _write_context_file(text: str) -> str:
+    """A runner --context-file for `text`: 0600, in the 0700 log directory,
+    content-addressed (continue-<sha24>.txt), so a Continue dry run and its
+    start plan the same argv and plan_sha256. Never host-<sha24>.md: the
+    runner hash-checks that name as an eval pack (_PACK_NAME_RE)."""
+    data = text.encode("utf-8")
+    d = _log_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    path = os.path.join(
+        d, f"continue-{hashlib.sha256(data).hexdigest()[:24]}.txt")
+    try:
+        with open(path, "rb") as f:
+            if f.read(len(data) + 1) == data:
+                return path
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".continue-")   # 0600
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return path
+
+
 def _create_private(path: str) -> None:
     """Create `path` empty and 0600 if absent; tighten it to 0600 if not."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -4598,12 +4701,61 @@ def _inbox_path(session_id: str) -> str | None:
         return None
 
 
+#: The header line scripts/job.sh writes into every job transcript: the
+#: command verbatim, so an inline `HF_TOKEN=hf_… ./quantize.sh` sat on line
+#: 3 of what every reader streams.
+JOB_COMMAND_PREFIX = "--- command: "
+
+
+#: How far into a job transcript the header block is looked for.
+JOB_HEADER_WINDOW = 256 * 1024
+
+
+def _job_header_end(path: str):
+    """Byte offset just past the `---` line that closes job.sh's header
+    block (job/workdir/command lines, then `---`), or 0 when the transcript
+    has no such header in its first JOB_HEADER_WINDOW bytes, or None when
+    the block is still being written (ask again later).
+
+    A command typed into the console's textarea can span lines, and job.sh
+    echoes it verbatim: only its FIRST line starts with `--- command: `, so
+    a prefix test alone left `export HF_TOKEN=…` on line two unscrubbed."""
+    try:
+        with _open_transcript(path) as f:
+            buf = f.read(JOB_HEADER_WINDOW)
+    except OSError:
+        return 0
+    prefix = JOB_COMMAND_PREFIX.encode()
+    at = 0 if buf.startswith(prefix) else buf.find(b"\n" + prefix)
+    if at < 0:
+        return 0
+    end = buf.find(b"\n---\n", at + 1)
+    if end < 0:
+        return None if len(buf) < JOB_HEADER_WINDOW else 0
+    return end + len(b"\n---\n")
+
+
+def job_reader_line(line: str, end: int = 0, header_end: int = 0) -> str:
+    """A job transcript line as a READ-tier caller may see it. Only the
+    command header is scrubbed — the `--- command: ` line and, given the
+    header block's end (_job_header_end), every line that ends inside it:
+    scrub_secrets walks the environment on every call, and running it over
+    every line of a 256 KiB replay would cost the event loop for output the
+    model never typed. The program's own output passes through as the
+    agent's does (the export scrubs everything)."""
+    if line.startswith(JOB_COMMAND_PREFIX) or (end and end <= header_end):
+        return scrub_secrets(line)
+    return line
+
+
 def _preview_line(line: str, kind) -> str:
     """The list card's one-line preview. An agent's transcript is runner
     JSONL, so its raw last line read `{"type": "assistant", "content": …` on
     the phone; show the event's text (or its type) instead. Jobs are plain
-    text and pass through."""
-    if kind != "agent" or not line.startswith("{"):
+    text and pass through, the command header scrubbed (job_reader_line)."""
+    if kind != "agent":
+        return job_reader_line(line)
+    if not line.startswith("{"):
         return line
     try:
         ev = json.loads(line)

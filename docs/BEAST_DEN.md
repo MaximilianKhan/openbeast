@@ -162,11 +162,16 @@ visible, and that kind is governed separately:
    memory while the page is open. The view blanks when the page is hidden,
    and "Lock den" forgets the key, but a phone unlocked in someone else's
    hands shows what is on screen.
-4. The device keys sit in the browser's local storage, beside a page that
-   renders hostile terminal output. xterm.js renders to canvas and DOM text,
-   never HTML; titles render with `textContent`; the content security policy
-   loads scripts from this origin only. A browser bug that breaks those is
-   still a way to the key.
+4. The device keys sit in the browser beside a page that renders hostile
+   terminal output. With the den on they live in the tab's session storage,
+   not local storage: a key that types into terminals is gone when the tab
+   closes (a copy an older console left in local storage is moved over and
+   deleted), so a new tab asks for it again. xterm.js renders to canvas and
+   DOM text, never HTML; titles render with `textContent`; the content
+   security policy runs only scripts from this origin and the console's own
+   inline scripts, by their sha256 (never `'unsafe-inline'`), so injected
+   markup cannot run. A browser bug that breaks those is still a way to the
+   key.
 5. Den push titles name a host role and the last 8 characters of a terminal
    id. With `DEN_PUSH_IOS=instant`, the relay (ntfy.sh by default) learns
    that a den message exists and when, never its text ([§9](#9-push)).
@@ -557,9 +562,11 @@ device.
 `@xterm/addon-fit@0.11.0` (`addon-fit.js`, its licence), byte for byte from
 the npm tarballs, with `VENDOR.lock` recording each tarball's URL, the
 registry's integrity, its sha256, and each file's path and sha256. A file
-that does not match is not served. With the den on, the console's policy
-adds `'self'` to `script-src` and `style-src` and nothing else; nothing is
-loaded from a CDN. To refresh: download the exact tarball (or restore it
+that does not match is not served. The console's `script-src` is the
+sha256 of each of its own inline scripts, computed by `chat_server.console_csp`
+from the bytes it serves, and never `'unsafe-inline'`. With the den on, the
+policy adds `'self'` to `script-src` and `style-src` and nothing else; nothing
+is loaded from a CDN. To refresh: download the exact tarball (or restore it
 from the ark, [§22](#22-offline-install-tmux-and-xtermjs-from-the-ark)), check its sha512 against the registry's
 `dist.integrity`, copy the listed files unchanged, update `VENDOR.lock`, and
 run `tests/test_den_api.py` (it re-hashes every file).
@@ -621,7 +628,11 @@ The short form, because it is what makes the T2 harness multi-turn:
   `--context-file`.
 - Its context is a **chain digest**: for each of up to 8 sessions back, the
   task, the outcome, the files touched and the last 8 steps, newest first,
-  at most 64 KiB, secret-scrubbed, deterministic.
+  at most 64 KiB, secret-scrubbed, deterministic. It reaches the runner as a
+  0600 `--context-file` (`continue-<sha24>.txt` in the log directory), never
+  on argv, which other accounts on the host can read in `/proc` (mode S adds
+  such accounts). The follow-up message itself is still the runner's task
+  argument, so it is on argv: `agents/runner.py` is era-locked.
 - **It is a summary, not the history.** The model sees the digest and
   re-reads files when it needs them. `runner.py --resume` is not used: it
   rebuilds history lossily, frames the run as interrupted, skips the

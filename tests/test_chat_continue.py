@@ -26,7 +26,9 @@ Run: python3 -m pytest tests/test_chat_continue.py -q
 import hashlib
 import json
 import os
+import re
 import shlex
+import stat
 import sys
 import time
 
@@ -163,7 +165,14 @@ def test_1_continue_a_done_session_starts_a_new_linked_agent(rig, tmp_path):
     assert d["continued_from"] == src and d["chain_turn"] == 2
     assert d["chain_root"] == src
     assert d["argv"][-2:] == ["--", "now add a test for it"]
-    assert "--steer" in d["argv"] and "--context" in d["argv"]
+    assert "--steer" in d["argv"] and "--context" not in d["argv"]
+    # U004-6: the digest (earlier transcripts) reaches the runner through a
+    # 0600 content-addressed file, never argv (/proc/<pid>/cmdline).
+    path = d["argv"][d["argv"].index("--context-file") + 1]
+    assert re.fullmatch(r"continue-[0-9a-f]{24}\.txt", os.path.basename(path))
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    with open(path, "rb") as f:
+        assert hashlib.sha256(f.read()).hexdigest() == d["digest_sha256"]
     assert 0 < d["digest_bytes"] <= chat_continue.DIGEST_MAX_BYTES
     # the default workdir is the source session's
     assert d["workdir"] == str(tmp_path)
@@ -402,6 +411,58 @@ def test_build_digest_belt_clip_holds_the_cap(tmp_path):
     assert info["truncated"] is True and len(raw) == info["bytes"] <= 4096
     assert info["bytes"] > 4096 - 8                     # clipped AT the cap
     assert raw.decode("utf-8") == text
+
+
+def _line(ev):
+    return (json.dumps(ev) + "\n").encode("utf-8")
+
+
+def _padded(ev_head, size):
+    """One assistant line of exactly `size` bytes (newline included)."""
+    base = _line({"type": "assistant", "content": ev_head})
+    return _line({"type": "assistant",
+                  "content": ev_head + "p" * (size - len(base))})
+
+
+def test_tail_mode_labels_the_file_list_and_reads_a_whole_first_line(tmp_path,
+                                                                    monkeypatch):
+    """U003-15: in a long transcript only the tail's tool calls are read,
+    and a task with no parsed `start` comes from the record title — the
+    digest now says both. A tail that begins on a line boundary keeps that
+    first whole line (it used to be skipped as if partial)."""
+    monkeypatch.setattr(chat_continue, "HEAD_BYTES", 256)
+    monkeypatch.setattr(chat_continue, "TAIL_BYTES", 1024)
+    # The start line is longer than HEAD_BYTES, so it never parses.
+    head = _line({"type": "start", "task": "T" * 400})
+    head += _padded("head", 300)
+    first = _line({"type": "tool_call", "name": "edit_file",
+                   "args": {"path": "first-line.py"}, "result": "ok"})
+    tail = first + _padded("tail", 1024 - len(first))
+    assert len(tail) == 1024
+    t = tmp_path / "long.jsonl"
+    t.write_bytes(head + tail)
+    scan = chat_continue.scan_transcript(str(t), (str(tmp_path),))
+    assert scan["skipped_bytes"] == len(head) - 256
+    assert "first-line.py" in scan["files"], "the whole first tail line was skipped"
+    rec = {"id": "s1", "kind": "agent", "state": "done", "transcript": str(t),
+           "title": "the title task"}
+    text, _ = chat_continue.build_digest([rec], (str(tmp_path),))
+    assert "Task: the title task (task taken from the session title)" in text
+    assert "Files touched in the last steps read (newest first): first-line.py" in text
+
+
+def test_a_clipped_file_list_says_how_many_are_not_listed(tmp_path, monkeypatch):
+    monkeypatch.setattr(chat_continue, "FILES_MAX", 2)
+    t = tmp_path / "s.jsonl"
+    evs = [{"type": "start", "task": "touch three files"}] + [
+        {"type": "tool_call", "name": "read_file", "args": {"path": f"f{i}.py"},
+         "result": "x"} for i in range(3)]
+    t.write_text("".join(json.dumps(e) + "\n" for e in evs))
+    rec = {"id": "s1", "kind": "agent", "state": "done", "transcript": str(t)}
+    text, _ = chat_continue.build_digest([rec], (str(tmp_path),))
+    assert ("Files touched (the newest 2; 1 older not listed) (newest first): "
+            "f2.py (read), f1.py (read)") in text
+    assert "Task: touch three files\n" in text          # from the start event
 
 
 def test_utf8_clip_never_splits_a_character():

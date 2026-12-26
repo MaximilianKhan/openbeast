@@ -223,9 +223,12 @@ def test_off_by_default_leaves_every_den_route_absent(tmp_path, monkeypatch):
         assert r.status_code == 404 and r.json() == {"detail": "Not Found"}, path
     r = c.post("/api/den/terms", headers=key, json={"recipe": "shell"})
     assert r.status_code == 404
-    csp = c.get("/").headers["content-security-policy"]
-    assert csp == chat_server.CSP
-    assert "'self'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
+    page = c.get("/")
+    csp = page.headers["content-security-policy"]
+    assert csp == chat_server.console_csp(page.text, False)
+    script = csp.split("script-src", 1)[1].split(";", 1)[0]
+    assert "'self'" not in script and "'unsafe-inline'" not in script
+    assert script.split() and all(t.startswith("'sha256-") for t in script.split())
     paths = {getattr(r, "path", "") for r in rig._app.routes}
     assert not any(p.startswith(("/api/den", "/vendor")) for p in paths)
 
@@ -242,10 +245,19 @@ def test_false_and_junk_are_off(monkeypatch):
     assert chat_server.den_enabled() is False     # conf.sh's resolved value wins
 
 
-def test_on_the_console_may_load_the_vendored_script_and_nothing_else(world):
-    csp = world["rig"].client.get("/").headers["content-security-policy"]
-    script = csp.split("script-src", 1)[1].split(";", 1)[0]
-    assert script.strip() == "'self' 'unsafe-inline'"
+def test_on_the_console_may_load_the_vendored_script_and_its_own_inline_code(world):
+    """script-src is 'self' (the vendored xterm.js) plus the sha256 of each
+    inline script the console itself carries — never 'unsafe-inline', so
+    injected markup cannot run beside a key that types into terminals."""
+    page = world["rig"].client.get("/")
+    csp = page.headers["content-security-policy"]
+    assert csp == chat_server.console_csp(page.text, True)
+    script = csp.split("script-src", 1)[1].split(";", 1)[0].split()
+    assert script[0] == "'self'" and "'unsafe-inline'" not in script
+    inline = re.findall(r"<script\b[^>]*>(.*?)</script>", page.text, re.S)
+    want = {"'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'"
+            for b in inline}
+    assert set(script[1:]) == want and len(want) == 2
     assert "connect-src 'self'" in csp and "default-src 'none'" in csp
     assert "http" not in csp
 
@@ -574,6 +586,8 @@ def _den_js():
 def test_console_den_code_never_parses_markup():
     js = _den_js()
     assert "innerHTML" not in js and "outerHTML" not in js
+    # Keys go through keyGet/keySet (sessionStorage with the den on).
+    assert "localStorage" not in js
     assert "insertAdjacentHTML" not in js and "document.write" not in js
     assert "eval(" not in js and "new Function" not in js
     # OSC titles from the program are shown with textContent only.
