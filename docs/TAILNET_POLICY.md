@@ -41,7 +41,7 @@ Everything below is published by `tailscale serve`, tailnet-only
 | Port | Service | rig | Spark | Who (template) |
 |---|---|---|---|---|
 | `:443` | Open WebUI | yes | yes | the owner's devices |
-| `:8443` | beast-gate (inference, per-device keys) | yes | yes | the owner's devices; the rig → spark-1 ([D9](BEAST_DEN.md#10-continue-with-a-summary): the rig's beast-chat running T2 against spark-1's gate) |
+| `:8443` | beast-gate (inference, per-device keys) | yes | yes | the owner's devices; the rig → every tagged Spark ([D9](BEAST_DEN.md#10-continue-with-a-summary): the rig's beast-chat running T2 against a head's gate, spark-1's today; a worker runs no gate, so its `:8443` is closed) |
 | `:8444` | `/api/slot` | yes | yes | the owner's devices, the headless client |
 | `:8445` | beast-chat, with the den routes | yes | yes | the owner's devices, the headless client |
 | `:8446` | beast-artifact | yes | yes | the owner's devices |
@@ -50,10 +50,13 @@ Everything below is published by `tailscale serve`, tailnet-only
 | `:8889` | SearXNG for client mode | yes | yes | the owner's computers |
 | `:22` | sshd | yes | yes | the owner's computers; spark ↔ spark. **Not spark → rig** (review 2026-12-15): the template no longer opens it and carries a test that denies it; if a pull really needs it, restrict that key on the rig first (`restrict,from=…,command="rrsync -ro <dir>"`, docs/TODO.md) and expect TP05's warning |
 
-spark-2 runs no OpenBeast service today ([ARCHITECTURE.md](ARCHITECTURE.md)
-§3); its service ports are simply closed, and the policy may open them
-without harm. The fabric between the Sparks (the ConnectX-7 cable) is not on
-the tailnet and is not governed by this policy.
+A worker Spark (spark-2 today, and every worker of a larger cluster) runs no
+OpenBeast service ([ARCHITECTURE.md](ARCHITECTURE.md) §3); its service ports
+are simply closed, and the policy may open them without harm. The fabric
+between the Sparks (the ConnectX-7 cables, or a switch) is not on the tailnet
+and is not governed by this policy; neither is a LAN-side rendezvous between
+Sparks, which [spark-guard `--peer`](SPARK_HYDRA.md#b3-firewall-spark-guard)
+limits to the other Sparks' LAN addresses and never accepts on `tailscale0`.
 
 ## 3. Device classes
 

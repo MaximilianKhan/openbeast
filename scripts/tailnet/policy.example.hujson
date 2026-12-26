@@ -93,10 +93,14 @@
       "ip":  ["tcp:8444", "tcp:8445", "tcp:8447"],
     },
     // Machine to machine.
-    //   spark ↔ spark :22   the head starts rank 1 on the worker (the cable
-    //                        is the normal path; this is the tailnet fallback)
-    //   rig   → spark :8443 the rig's beast-chat running T2 against spark-1's
-    //                        gate (D9), with its own den-rig device key
+    //   spark ↔ spark :22   the head starts ranks 1..N-1 on its workers (the
+    //                        fabric is the normal path; this is the tailnet
+    //                        fallback). Every tagged Spark, any pair or cluster
+    //   rig   → spark :8443 the rig's beast-chat running T2 against a head's
+    //                        gate (D9: spark-1's today), with its own den-rig
+    //                        device key. It covers every tagged Spark's :8443
+    //                        (a second pair's head too); a worker runs no gate,
+    //                        so its :8443 is simply closed
     // NOT spark → rig :22. A Spark runs den agents; an unrestricted ssh key
     // from it to the rig is the rig for a prompt-injected agent. The checker
     // warns (TP05) on any rule that opens it; if a pull really needs it,
