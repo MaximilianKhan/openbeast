@@ -40,7 +40,14 @@ sees tool calls and results. Nothing here changes the rig.
 | `scripts/apps.sh refresh [server…] [--no-introspect] [--json]` | latest published version vs the pin; live `tools/list`; manifest + diff | 0 · 1 all failed |
 | `scripts/apps.sh upgrade <server> [--to V] [--accept-new-tools] [--reintrospect] [--ungated]` | moves a pin (up, or down: a rollback): re-probe, stage, re-read tools, rewrite the entry. `--reintrospect` re-reads the tools when the server is already at that version. `--ungated` upgrades even when the config can no longer hold the entry's ask/deny gates | 0 · 2 `--to` is not an exact version · 3 · 5 offline · 6 new ungated risky tools, or gates that cannot be written (without `--ungated`) |
 | `scripts/apps.sh tools <server> [--json]` | the recorded tool manifest (names, descriptions, schemas) | 0 · 2 none yet |
-| `scripts/apps.sh validate` | checks the catalog | 0 · 1 |
+| `scripts/apps.sh prune [--keep N] [--dry-run] [--json]` | deletes staged npm versions in `<state>/npm/` that nothing uses, and staging dirs a killed install left behind. Kept: each server's effective version, its pin's `previous` (a one-step rollback needs no download), every version an entry beast-apps wrote still runs, and the `N` newest other versions. Never touches opencode.json | 0 |
+| `scripts/apps.sh validate` | checks the catalog; warns (stderr, still exit 0) when a server's `checked` date is more than 60 days old | 0 · 1 |
+
+`--key K` names the opencode entry (default: the server id, or the server's
+`config_key`). It must be letters, digits, `_` and `-`, starting with a letter
+or digit, and never `servers` or `timeout`, which are keys of opencode's own
+`mcp` table (an entry called `servers` makes a v1 file read as v2, after which
+`disable` cannot find it): anything else exits 2 with nothing written.
 
 `--json` output is for the model. It never carries a credential: values of a
 server's `secret_env` (and of any variable named like `*KEY*`, `*TOKEN*`,
@@ -94,11 +101,14 @@ platforms = ["darwin", "linux"]
 probes   = ["node-18", "npx", "adb", "java-17", "android-emulator"]
 env      = {}                             # fixed env (workflows, telemetry off)
 env_passthrough = []                      # copied from YOUR shell at enable time
-secret_env = []                           # any of these present → config chmod 600
+secret_env = []                           # any of these present → config chmod 600; each
+                                          # must be named in env_passthrough or env
 ask_tools  = ["adb-shell"]                # → opencode "ask" rules (globs allowed)
 deny_tools = []                           # → opencode "deny" rules
 risk_patterns = ["shell", "exec"]         # a NEW tool matching these is flagged on refresh
 default_enabled = true                    # false → enable needs --accept-risk (and a `risk` text)
+npm_scripts = false                       # true → stage WITH install scripts (a native build step)
+config_key = "replicant"                  # optional: the opencode entry name (default: the id)
 notes    = "…"                            # shown on enable
 
 [probe.adb]
@@ -111,6 +121,14 @@ export_env = { ANDROID_HOME = "{dir}/.." }   # set in the MCP entry when found o
 fix      = "adb was not found … `brew install --cask android-platform-tools`."
 fix_off_path = "adb exists at {path} but is not on PATH. …"
 ```
+
+Types are checked, not guessed: `default_enabled`, `npm_scripts` and a
+probe's `required` are TOML booleans (`"false"` in quotes is an error, not a
+truthy string), `search` and `binary_names` are lists of strings,
+`export_env` and `env` are tables of strings, a probe's `timeout` is a
+positive number of seconds, and `risk`, `notes`, `docs`, `url`,
+`min_version` are strings. `validate` (and every command, since each loads
+the catalog) names each field that is wrong.
 
 How probes behave:
 
@@ -200,7 +218,17 @@ case through data, not code:
   catalog (or an overlay). `servers` is a preference list. When the preferred
   server is not the one you enabled, `refresh` says so.
 - **The catalog pin moves** (a repo update). `refresh` notices that your entry
-  still runs the old version and prints the `upgrade --to` command.
+  still runs the old version and prints the `upgrade --to` command. Versions
+  order as releases do: a prerelease sorts below its release (`2.3.0rc1` <
+  `2.3.0`, `1.0.0-beta.1` < `1.0.0`), a post-release or `+local` build at or
+  above it. So an `upgrade --to 2.3.0rc1` pin gives way once the catalog
+  moves to the final `2.3.0`, and `refresh` offers `2.3.0` as an update.
+- **An entry you removed by hand.** `upgrade` of a server whose recorded
+  entry is no longer in opencode.json moves the pin and says so, but does not
+  write the entry back: `enable` wires it again, `disable` drops the record.
+- **Old verifications.** `validate` and `refresh` warn when a server's
+  `checked` date is more than 60 days old (a date comparison, offline-safe):
+  re-read its source, `refresh` it online, bump `checked`.
 - **The catalog gains a gate** (a tool newly added to `ask_tools` or
   `deny_tools`). `refresh` compares the server's current gates with the rules
   actually in opencode.json and writes the missing ones (`gates added to
@@ -282,7 +310,11 @@ Guarantees:
   deleted, since each may hold a key), then writes atomically, keeping the
   file's mode, through a symlinked opencode.json to its target, under
   `~/.config/openbeast/.lock` (the lock `openbeast-client` holds while it
-  syncs, so the two never drop each other's write). The file becomes 600 when a secret env var is in the entry,
+  syncs, so the two never drop each other's write). beast-apps holds it
+  through a whole `enable`/`refresh`/`upgrade`, npm install included, so an
+  interactive `openbeast-client` command that finds it taken prints
+  `waiting for another openbeast / beast-apps config write to finish` and
+  waits; the 30 s autosync skips that run. The file becomes 600 when a secret env var is in the entry,
   on `enable` and on `upgrade` alike.
 - `upgrade` keeps the `env_passthrough` values recorded at enable when the
   shell you run it from does not set them (a fresh terminal does not drop the
@@ -313,12 +345,24 @@ is never run through npx:
 - `enable` and `upgrade` install that exact version into
   `<state>/npm/<server>@<version>/` with `npm install --prefix` from that
   directory (your `~/.npmrc` applies, no project's does), and record npm's
-  lockfile there. Offline, or with the package already cached, the install
+  lockfile there. The install runs with `--ignore-scripts`: no
+  `preinstall`/`install`/`postinstall` hook of the package or of any
+  transitive dependency runs (the usual payload of a compromised release).
+  None of the seeded npm servers needs one (replicant-mcp's `sharp` uses its
+  prebuilt binaries; `tesseract.js`' hook only prints a donation note). A
+  server that genuinely needs a build step sets `npm_scripts = true`. Offline, or with the package already cached, the install
   uses the local npm cache only (`--offline` / `--prefer-offline`).
 - The entry runs `node <state>/npm/…/node_modules/<pkg>/<bin>` by absolute
   path. No npm at launch, no lookup relative to the project; the server
   still starts in the project dir, so tools that work on "the project" (for
   replicant, `./gradlew`) are unchanged.
+- Introspection reads the server's output as UTF-8 with replacement (one
+  stray byte is never a 90 s timeout), starts it in its own process group
+  and, when done, stops the whole group (SIGTERM, 3 s, SIGKILL): helpers the
+  server spawned (uvx's tool process, a bridge, an adb server) do not
+  outlive the probe. An HTTP server gets one deadline for the whole exchange,
+  and a loopback URL (Figma's `127.0.0.1:3845`) is asked directly, never
+  through `HTTP(S)_PROXY`.
 - `refresh` and `upgrade` start servers from the state dir with a minimal
   environment (`PATH`, `HOME`, locale, proxy and CA settings, `npm_config_*`
   and `UV_*`, plus the server's own catalog env): a release nobody has
@@ -328,12 +372,22 @@ is never run through npx:
   so. Re-run `enable <capability>` to move it.
 
 uvx servers keep `uvx pkg@version`: `uv tool run` does not read the opened
-project's `uv.toml`/`pyproject.toml` (checked with uv 0.8.22: a project
-`index-url` is ignored).
+project's `uv.toml`/`pyproject.toml` (uv's documented rule: tool commands
+read user-level configuration only; checked with uv 0.8.22 and 0.13.9: a
+project `index-url`, and even an invalid project `uv.toml`, is ignored). That
+is a property of uv, not something the entry enforces, so
+`tests/test_apps.py` (`test_uvx_ignores_the_opened_projects_uv_config`, run
+where uv is installed) fails the day a uv release starts reading them, and
+`check` shows the uv version in use (the `uvx` probe). `UV_NO_CONFIG` is not
+set: it would also drop your own `~/.config/uv/uv.toml`, which may hold the
+offline mirror, and does nothing against project-level `UV_*` variables.
 
 The state dir is `$OPENBEAST_APPS_STATE`, else `~/.openbeast-client/apps/`. It
 holds `enabled.json`, `pins.json`, `manifests/`, `npm/` (staged npm servers,
 one dir per version, so a rollback needs no download) and `catalog.d/`.
+Old versions stay until `scripts/apps.sh prune` deletes the ones nothing
+uses; a staging dir (`<server>@<version>.tmp-<pid>`) whose install was killed
+is removed by the next staging of that server, or by `prune`.
 
 ## Offline
 

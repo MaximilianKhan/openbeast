@@ -10,12 +10,16 @@ Stdlib only; every wait is bounded by one overall deadline.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 import queue
+import signal
 import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PROTOCOL = "2025-06-18"
@@ -65,22 +69,34 @@ def list_tools_stdio(command: list[str], env: dict, timeout: float = 90.0,
                      cwd: str | None = None) -> tuple[dict, list[dict]]:
     deadline = time.monotonic() + timeout
     try:
+        # utf-8 with replacement, never the locale's strict codec: one stray
+        # byte must not kill the reader and turn into a 90 s "timed out".
+        # Its own session, so cleanup reaches what the server spawned too
+        # (uvx's tool process, a Blender bridge, an adb server).
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, env=env, cwd=cwd, text=True, bufsize=1)
+                                stderr=subprocess.PIPE, env=env, cwd=cwd, text=True, bufsize=1,
+                                encoding="utf-8", errors="replace", start_new_session=_POSIX)
     except OSError as e:
         raise MCPError(f"cannot start {command[0]}: {e}") from None
     lines: queue.Queue = queue.Queue()
     err_tail: list[str] = []
 
     def pump_out():
-        for ln in proc.stdout:
-            lines.put(ln)
-        lines.put(None)
+        try:
+            for ln in proc.stdout:
+                lines.put(ln)
+        except Exception:               # a closed or broken pipe: the end, said below
+            pass
+        finally:
+            lines.put(None)
 
     def pump_err():
-        for ln in proc.stderr:
-            err_tail.append(ln.rstrip())
-            del err_tail[:-20]
+        try:
+            for ln in proc.stderr:
+                err_tail.append(ln.rstrip())
+                del err_tail[:-20]
+        except Exception:
+            pass
 
     threading.Thread(target=pump_out, daemon=True).start()
     threading.Thread(target=pump_err, daemon=True).start()
@@ -141,16 +157,76 @@ def list_tools_stdio(command: list[str], env: dict, timeout: float = 90.0,
             proc.stdin.close()
         except OSError:
             pass
+        _stop(proc)
+
+
+_POSIX = os.name == "posix" and hasattr(os, "killpg")
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """End the server and everything in its process group: SIGTERM, 3 s,
+    SIGKILL, then reap it (no zombie). The group outlives a server that
+    exited on its own (its helpers may not have), so it is always signalled."""
+    def group(sig) -> bool:
+        if not _POSIX:
+            return False
+        try:
+            os.killpg(proc.pid, sig)
+            return True
+        except (ProcessLookupError, PermissionError):
+            return True                 # the group is gone already
+        except OSError:
+            return False
+    if not group(signal.SIGTERM):
         try:
             proc.terminate()
-            proc.wait(timeout=3)
-        except (OSError, subprocess.TimeoutExpired):
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        pass
+    if _POSIX:
+        group(signal.SIGKILL)           # helpers that ignored SIGTERM, and the server if it did
+    if proc.poll() is None:
+        try:
             proc.kill()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def _tail(lines: list[str]) -> str:
     t = [x for x in lines if x.strip()][-3:]
     return (" — stderr: " + " | ".join(t)[:400]) if t else ""
+
+
+_LOOPBACK_NAMES = ("localhost", "localhost.localdomain", "ip6-localhost")
+
+
+def _loopback(url: str) -> bool:
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host in _LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+# A loopback server (Figma's desktop server on 127.0.0.1:3845) is asked
+# directly, never through HTTP(S)_PROXY: a proxy cannot reach this machine's
+# loopback, and the request would leave the box.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _open(req: urllib.request.Request, timeout: float):
+    if _loopback(req.full_url):
+        return _DIRECT.open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
 
 
 def _http(url: str, msg: dict, session: str | None, timeout: float) -> tuple[dict | None, str | None]:
@@ -160,7 +236,7 @@ def _http(url: str, msg: dict, session: str | None, timeout: float) -> tuple[dic
         headers["Mcp-Session-Id"] = session
     req = urllib.request.Request(url, data=json.dumps(msg).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             sid = r.headers.get("Mcp-Session-Id") or session
             body = r.read(8 * 1024 * 1024).decode("utf-8", "replace")
             ctype = r.headers.get("Content-Type", "")
@@ -188,14 +264,24 @@ def _http(url: str, msg: dict, session: str | None, timeout: float) -> tuple[dic
 
 
 def list_tools_http(url: str, timeout: float = 30.0) -> tuple[dict, list[dict]]:
+    """`timeout` bounds the WHOLE exchange (initialize, the notification and
+    every tools/list page), not each request."""
+    deadline = time.monotonic() + timeout
+
+    def left(what: str) -> float:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+            raise MCPError(f"timed out after {timeout:.0f}s talking to {url} (before {what})")
+        return max(0.1, rem)
+
     init, sid = _http(url, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": _init_params()},
-                      None, timeout)
-    _http(url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, sid, timeout)
+                      None, left("initialize"))
+    _http(url, {"jsonrpc": "2.0", "method": "notifications/initialized"}, sid, left("notifications/initialized"))
     tools: list[dict] = []
     cursor, rid = None, 2
     for _ in range(MAX_PAGES):
         res, sid = _http(url, {"jsonrpc": "2.0", "id": rid, "method": "tools/list",
-                               "params": {"cursor": cursor} if cursor else {}}, sid, timeout)
+                               "params": {"cursor": cursor} if cursor else {}}, sid, left("tools/list"))
         page, cursor = _tools_page(res or {})
         tools.extend(page)
         rid += 1

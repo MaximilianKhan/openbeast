@@ -4,7 +4,9 @@
 # capability, a version bump or a new prerequisite is an edit here (or in a
 # local overlay, ~/.openbeast-client/apps/catalog.d/*.toml), never a code
 # change. `scripts/apps.sh validate` checks this file; tests/test_apps.py
-# runs it in CI.
+# runs it (tests/run_tests.sh locally; the beast-apps CI step when CI is on).
+# validate (and refresh) also warn when a server's `checked` date is more
+# than 60 days old: re-read its source, refresh it online, bump `checked`.
 #
 # Three tables:
 #   [capability.<id>]  what the user asks for ("ios-build"); `servers` lists
@@ -27,7 +29,9 @@
 # "{package}@{version}", ...] is NOT run through npx: enable installs that
 # exact version into <state>/npm/<server>@<version> and the entry runs its
 # bin with node, so the project opencode opens cannot substitute the code
-# (its node_modules/, .npmrc and node_modules/.bin never take part).
+# (its node_modules/, .npmrc and node_modules/.bin never take part). The
+# install runs with --ignore-scripts (no dependency's install hook runs);
+# `npm_scripts = true` on a server that genuinely needs a build step.
 #
 # Safety: `ask_tools` become opencode "ask" permission rules, `deny_tools`
 # become "deny" rules (globs allowed; the rule's action is <key>_<tool>).
@@ -290,6 +294,11 @@ fix = "npx is missing — it ships with Node.js: `brew install node`."
 kind = "command"
 what = "uvx (from uv)"
 command = ["uvx", "--version"]
+# recorded, not gated: the uvx servers rely on `uv tool run` ignoring the
+# opened project's uv.toml / pyproject.toml (docs/BEAST_APPS.md), so the
+# version in use is worth seeing in `check`. The pattern takes the first
+# version number in any output, so a reworded banner never fails the probe.
+version_regex = '(\d+\.\d+(?:\.\d+)?)'
 search = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.cargo/bin"]
 off_path = "warn"
 fix = "uvx is missing. Install uv with its official installer: `curl -LsSf https://astral.sh/uv/install.sh | sh` (not `pip install uv`, which may not create uvx)."

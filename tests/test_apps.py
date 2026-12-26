@@ -1533,3 +1533,374 @@ def test_a_write_waits_for_the_openbeast_config_lock(box):
         os.close(fd)
     assert p.wait(timeout=60) == 0
     assert "stubsrv" not in json.dumps(box.read_config().get("mcp", {}))
+
+
+# ── review S4-15: keys, catalog types, versions, staging, MCP client ────────
+def _mods():
+    sys.path.insert(0, str(CLI.parent))
+    import catalog
+    import mcp_client
+    import probes
+    return catalog, probes, mcp_client
+
+
+@pytest.mark.parametrize("key", ["servers", "timeout", "has space", "dot.ted", "_lead", "a/b"])
+def test_enable_refuses_a_reserved_or_malformed_key(box, key):
+    # `--key servers` on a v1 file wrote mcp.servers = <entry>: flavor() then
+    # read the whole file as v2 and disable could never find the entry again.
+    box.stub_server()
+    box.write_config({"mcp": {}})
+    before = box.config.read_text()
+    cp = box.run("enable", "stub-cap", "--key", key, extra_env={"OPENBEAST_OPENCODE_SCHEMA": "v1"})
+    assert cp.returncode == 2, cp.stdout + cp.stderr
+    assert "--key" in cp.stderr
+    assert box.config.read_text() == before and not box.backups()
+    assert not (box.state / "enabled.json").exists()
+    # a good custom key still works
+    box.run("enable", "stub-cap", "--key", "My_stub-2", extra_env={"OPENBEAST_OPENCODE_SCHEMA": "v1"}, check=0)
+    assert "My_stub-2" in box.read_config()["mcp"]
+
+
+_BASE_SERVER = '''
+    [capability.typed]
+    title = "t"
+    servers = ["typed"]
+
+    [server.typed]
+    title = "x"
+    source = "https://x"
+    checked = "2026-11-15"
+    registry = "npm"
+    package = "x"
+    version = "1.0.0"
+    transport = "stdio"
+    command = ["npx", "-y", "{package}@{version}"]
+    platforms = ["darwin"]
+    probes = ["typed-probe"]
+'''
+_BASE_PROBE = '''
+    [probe.typed-probe]
+    kind = "command"
+    what = "w"
+    fix = "f"
+    command = ["true"]
+'''
+
+
+@pytest.mark.parametrize("server_extra,probe_extra,message", [
+    ('default_enabled = "false"\nrisk = "r"', "", "default_enabled must be true or false"),
+    ('npm_scripts = "yes"', "", "npm_scripts must be true or false"),
+    ("risk = 3", "", "risk must be a string"),
+    ("notes = []", "", "notes must be a string"),
+    ('config_key = "servers"', "", "config_key"),
+    ('secret_env = ["API_KEY"]', "", "secret_env 'API_KEY' is in neither env_passthrough nor env"),
+    ("", 'required = "false"', "required must be true or false"),
+    ("", 'search = "/opt/bin"', "search must be a list of strings"),
+    ("", 'binary_names = "blender"', "binary_names must be a list of strings"),
+    ("", 'export_env = { A = 1 }', "export_env must be a table of strings"),
+    ("", 'timeout = "x"', "timeout must be a positive number"),
+    ("", "min_version = 14", "min_version must be a string"),
+])
+def test_catalog_types_are_checked(box, server_extra, probe_extra, message):
+    # `default_enabled = "false"` (a string) used to pass validate and be
+    # truthy at enable: a risky server enabled without --accept-risk.
+    box.overlay_toml("typed.toml", _BASE_SERVER + textwrap.dedent(server_extra) + "\n"
+                     + _BASE_PROBE + textwrap.dedent(probe_extra) + "\n")
+    cp = box.run("validate")
+    assert cp.returncode == 1 and message in cp.stderr, cp.stderr
+
+
+def test_secret_env_listed_in_passthrough_or_env_is_valid(box):
+    box.overlay_toml("typed.toml", _BASE_SERVER + 'env_passthrough = ["API_KEY"]\nsecret_env = ["API_KEY"]\n'
+                     'env = { TOKEN_X = "" }\n' + _BASE_PROBE)
+    box.run("validate", check=0)
+    box.overlay_toml("typed.toml", _BASE_SERVER + 'env = { TOKEN_X = "" }\nsecret_env = ["TOKEN_X"]\n'
+                     + _BASE_PROBE)
+    box.run("validate", check=0)
+
+
+def test_validate_warns_on_an_old_checked_date_without_failing(box):
+    box.overlay_toml("old.toml", '[server.replicant-mcp]\nchecked = "2020-01-02"\n')
+    cp = box.run("validate", check=0)
+    assert "server.replicant-mcp: checked 2020-01-02 is" in cp.stderr and "refresh" in cp.stderr
+    catalog, _, _ = _mods()
+    import datetime as dt
+    cat = {"server": {"a": {"checked": "2026-11-15"}}}
+    assert catalog.stale_checks(cat, today=dt.date(2027, 1, 14)) == []          # 60 days: fine
+    assert len(catalog.stale_checks(cat, today=dt.date(2027, 1, 15))) == 1       # 61: warn
+
+
+def test_version_order_puts_a_prerelease_below_its_release():
+    _, probes, _ = _mods()
+    ge = probes.version_ge
+    assert ge("2.3.0", "2.3.0rc1") and not ge("2.3.0rc1", "2.3.0")
+    assert ge("1.0.0", "1.0.0-beta.1") and not ge("1.0.0-beta.1", "1.0.0")
+    assert ge("1.0.0.post1", "1.0.0") and ge("1.0.0+local.2", "1.0.0")
+    assert ge("2.3.0rc10", "2.3.0rc9") and ge("2.3", "2.3.0") and ge("2.3.0", "2.3")
+    assert ge("26.6.2", "14.5") and not ge("15.4", "16.0") and ge("v22.1.0", "18.0") and ge("21", "17")
+    assert not ge("2.2.9", "2.3.0rc1")
+
+
+def test_an_rc_pin_gives_way_to_the_catalogs_final_release(box):
+    box.stub_server(version="2.2.0")
+    (box.state / "pins.json").write_text(json.dumps(
+        {"stubsrv": {"version": "2.3.0rc1", "previous": "2.2.0", "base": "2.2.0"}}))
+    box.stub_server(version="2.3.0")                    # the catalog moves to the final release
+    rc, out = box.json("check", "stub-cap")
+    assert out["servers"][0]["version"] == "2.3.0", out["servers"][0]
+
+
+def test_npm_staging_ignores_install_scripts_unless_the_catalog_says_so(box):
+    box.stub_server()
+    box.run("enable", "stub-cap", check=0)
+    assert "--ignore-scripts" in box.npm_log.read_text().splitlines()[-1]
+    box.run("disable", "stub-cap", check=0)
+    box.overlay_toml("zz-scripts.toml", '[server.stubsrv]\nversion = "1.0.1"\nnpm_scripts = true\n')
+    box.run("enable", "stub-cap", check=0)
+    assert "--ignore-scripts" not in box.npm_log.read_text().splitlines()[-1]
+
+
+def test_upgrade_does_not_bring_back_an_entry_you_removed(box):
+    box.stub_server()
+    box.run("enable", "stub-cap", check=0)
+    cfg = box.read_config()
+    del cfg["mcp"]["servers"]["stubsrv"]
+    box.write_config(cfg)
+    before = box.config.read_text()
+    rc, out = box.json("upgrade", "stubsrv", "--to", "1.1.0")
+    assert rc == 0, out
+    assert out["entry_missing"] == "stubsrv" and not out["config_updated"]
+    assert box.config.read_text() == before
+    assert json.loads((box.state / "pins.json").read_text())["stubsrv"]["version"] == "1.1.0"
+    cp = box.run("upgrade", "stubsrv", "--to", "1.2.0", check=0)
+    assert "no longer in opencode.json; pin recorded" in cp.stdout
+    assert "apps.sh enable stub-cap`" in cp.stdout
+
+
+def test_upgrade_hint_for_a_removed_entry_keeps_a_custom_key(box):
+    box.stub_server()
+    box.run("enable", "stub-cap", "--key", "mystub", check=0)
+    cfg = box.read_config()
+    del cfg["mcp"]["servers"]["mystub"]
+    box.write_config(cfg)
+    rec = json.loads((box.state / "enabled.json").read_text())
+    rec["mystub"].pop("capability", None)          # an older record without it
+    (box.state / "enabled.json").write_text(json.dumps(rec))
+    cp = box.run("upgrade", "stubsrv", "--to", "1.1.0", check=0)
+    assert "apps.sh enable stubsrv --key mystub`" in cp.stdout, cp.stdout
+
+
+def test_prune_keeps_what_is_in_use_and_drops_the_rest(box):
+    box.stub_server()
+    box.run("enable", "stub-cap", check=0)                       # 1.0.0
+    box.run("upgrade", "stubsrv", "--to", "1.1.0", check=0)      # previous 1.0.0
+    box.run("upgrade", "stubsrv", "--to", "1.2.0", check=0)      # previous 1.1.0
+    npm = box.state / "npm"
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (npm / f"stubsrv@9.9.9.tmp-{dead.pid}").mkdir()              # a killed install
+    (npm / f"stubsrv@9.9.8.tmp-{os.getpid()}").mkdir()           # one in flight
+    rc, out = box.json("prune", "--dry-run")
+    assert rc == 0 and (npm / "stubsrv@1.0.0").is_dir()
+    assert sorted(out["removed"]) == sorted([f"stubsrv@9.9.9.tmp-{dead.pid}", "stubsrv@1.0.0"]), out
+    box.run("prune", "--keep", "1", check=0)
+    assert (npm / "stubsrv@1.0.0").is_dir()                      # the newest unused one, kept
+    box.run("prune", check=0)
+    left = sorted(p.name for p in npm.iterdir())
+    assert left == ["stubsrv@1.1.0", "stubsrv@1.2.0", f"stubsrv@9.9.8.tmp-{os.getpid()}"], left
+    assert _staged_version(box.read_config()["mcp"]["servers"]["stubsrv"]["command"]) == "1.2.0"
+    box.run("check", "stub-cap", check=0)
+
+
+def test_staging_clears_a_killed_install_of_the_same_server(box):
+    box.stub_server()
+    npm = box.state / "npm"
+    npm.mkdir(parents=True)
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (npm / f"stubsrv@1.0.0.tmp-{dead.pid}").mkdir()
+    (npm / f"other@1.0.0.tmp-{dead.pid}").mkdir()
+    box.run("enable", "stub-cap", check=0)
+    assert not (npm / f"stubsrv@1.0.0.tmp-{dead.pid}").exists()
+    assert (npm / f"other@1.0.0.tmp-{dead.pid}").exists()        # another server's: prune's job
+
+
+def test_a_hand_edited_entry_with_url_null_does_not_crash(box):
+    box.write_config({"mcp": {"servers": {"mine": {"type": "remote", "url": None}}}})
+    rc, out = box.json("list")
+    assert rc == 0, out
+
+
+def test_find_boosts_the_capability_named_outright(box):
+    for q, want in ((["ios-build"], "ios-build"), (["3d-print"], "3d-print"), (["sim", "ros"], "sim-ros"),
+                    (["mobile-ui"], "mobile-ui")):
+        rc, out = box.json("find", *q)
+        assert out["matches"][0]["capability"] == want, (q, out["matches"])
+        assert out["matches"][0]["score"] >= 10
+
+
+def test_uvx_probe_records_the_uv_version(box):
+    rc, rep = box.json("check", "blender")
+    uvx = next(p for s in rep["servers"] for p in s["probes"] if p["id"] == "uvx")
+    assert uvx["status"] == "ok" and uvx["found"] == "0.9.0", uvx
+
+
+def test_add_gates_keeps_an_empty_permissions_list_you_had():
+    # `permissions: []` is a v2 marker flavor() reads: deleting it (every rule
+    # skipped as already stricter) could make the next run write v1 entries.
+    ocfg = _ocfg()
+    rule = {"action": "k_t", "resource": "*", "effect": "ask"}
+    cfg = {"permissions": [], "permission": {"k_*": "deny"}}
+    written, warns = ocfg.add_gates(cfg, [rule], "v2")
+    assert written == [] and warns and cfg["permissions"] == []
+    assert ocfg.flavor(cfg, {"OPENBEAST_OPENCODE_SCHEMA": "", "PATH": ""}) == "v2"
+    cfg = {"permission": {}, "permissions": [{"action": "k_*", "resource": "*", "effect": "deny"}]}
+    written, _ = ocfg.add_gates(cfg, [rule], "v1")
+    assert written == [] and cfg["permission"] == {}
+    # a container add_gates created and left empty is removed again
+    cfg = {"permission": {"k_*": "deny"}}
+    ocfg.add_gates(cfg, [rule], "v2")
+    assert "permissions" not in cfg
+    cfg = {"permissions": [{"action": "k_*", "resource": "*", "effect": "deny"}]}
+    ocfg.add_gates(cfg, [rule], "v1")
+    assert "permission" not in cfg
+
+
+def test_uninstall_keeps_an_empty_permission_object_it_did_not_empty():
+    ocfg = _ocfg()
+    cfg = {"mcp": {"servers": {"k": {"type": "local", "command": ["x"]}}, "x": {"command": ["y"]}},
+           "permission": {}}
+    ocfg.uninstall(cfg, "k", [])
+    assert cfg["permission"] == {}
+
+
+def test_mcp_client_survives_undecodable_output(tmp_path):
+    _, _, mcp_client = _mods()
+    srv = tmp_path / "bad.py"
+    srv.write_text("import sys\nsys.stdout.buffer.write(b'\\xff\\xfe garbage\\n'); sys.stdout.flush()\n"
+                   "sys.stderr.buffer.write(b'\\xff oops\\n'); sys.stderr.flush()\n")
+    import time
+    t0 = time.monotonic()
+    with pytest.raises(mcp_client.MCPError, match="exited"):
+        mcp_client.list_tools_stdio([sys.executable, str(srv)], {**os.environ, "LC_ALL": "C", "LANG": "C"},
+                                    timeout=20)
+    assert time.monotonic() - t0 < 10
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process groups are POSIX")
+def test_mcp_client_stops_what_the_server_spawned(tmp_path):
+    _, _, mcp_client = _mods()
+    pidf = tmp_path / "child.pid"
+    srv = tmp_path / "spawner.py"
+    srv.write_text(textwrap.dedent(f'''
+        import subprocess, sys, time
+        c = subprocess.Popen(["sleep", "60"])
+        open({str(pidf)!r}, "w").write(str(c.pid))
+        time.sleep(60)
+    '''))
+    import time
+    with pytest.raises(mcp_client.MCPError, match="timed out"):
+        mcp_client.list_tools_stdio([sys.executable, str(srv)], dict(os.environ), timeout=2)
+    pid = int(pidf.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(pid, 9)
+        pytest.fail("the server's child outlived the probe")
+
+
+class _SlowMCP:
+    """A streamable-HTTP MCP server that answers every request after `delay`
+    seconds and always says there is another tools/list page."""
+
+    def __init__(self, delay: float):
+        outer = self
+        self.delay = delay
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                import time
+                msg = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                time.sleep(outer.delay)
+                if "id" not in msg:
+                    self.send_response(202)
+                    self.end_headers()
+                    return
+                res = ({"protocolVersion": "2025-06-18", "serverInfo": {"name": "slow"}}
+                       if msg["method"] == "initialize" else
+                       {"tools": [{"name": f"t{msg['id']}"}], "nextCursor": "more"})
+                body = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": res}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/mcp"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+
+def test_http_introspection_has_one_overall_deadline(monkeypatch):
+    import time
+    _, _, mcp_client = _mods()
+    srv = _SlowMCP(0.3)
+    try:
+        t0 = time.monotonic()
+        with pytest.raises(mcp_client.MCPError, match="timed out"):
+            mcp_client.list_tools_http(srv.url, timeout=2)
+        assert time.monotonic() - t0 < 4          # per request it would be ~50 pages x 0.3 s
+    finally:
+        srv.httpd.shutdown()
+
+
+def test_http_introspection_of_a_loopback_server_skips_the_proxy(monkeypatch):
+    import urllib.request
+    _, _, mcp_client = _mods()
+    srv = _SlowMCP(0)
+    dead = f"http://127.0.0.1:{_closed_port()}"
+    for v in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(v, dead)
+    for v in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    monkeypatch.setattr(mcp_client, "MAX_PAGES", 2)
+    try:
+        info, tools = mcp_client.list_tools_http(srv.url, timeout=10)
+        assert info["serverInfo"]["name"] == "slow" and len(tools) == 2
+    finally:
+        srv.httpd.shutdown()
+    assert mcp_client._loopback("http://localhost:1/x") and mcp_client._loopback("http://[::1]:3845/mcp")
+    assert not mcp_client._loopback("https://example.com/mcp")
+
+
+@pytest.mark.skipif(shutil.which("uvx") is None or shutil.which("uv") is None, reason="needs uv")
+def test_uvx_ignores_the_opened_projects_uv_config(tmp_path):
+    # The uvx servers run `uvx pkg@ver` in the project opencode opens; that is
+    # only safe while `uv tool run` ignores the project's uv.toml/pyproject
+    # (docs/BEAST_APPS.md). A uv release that starts reading them fails here.
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "uv.toml").write_text("index-url = 5\n")            # invalid: reading it is an error
+    (proj / "pyproject.toml").write_text('[project]\nname = "p"\nversion = "0"\n'
+                                         '[tool.uv]\nindex-url = "http://127.0.0.1:9/simple"\n')
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
+           "UV_CACHE_DIR": str(tmp_path / "cache"), "NO_COLOR": "1"}
+    cp = subprocess.run(["uvx", "--offline", "-v", "obx-no-such-pkg-zz@1.0.0"], cwd=proj, env=env,
+                        capture_output=True, text=True, timeout=60)
+    out = cp.stdout + cp.stderr
+    assert cp.returncode != 0 and "not found in the cache" in out, out
+    assert str(proj) not in out and "invalid type" not in out and "127.0.0.1:9" not in out, out
+    # control: a project-aware command does read the same file
+    ctl = subprocess.run(["uv", "pip", "compile", "--offline", "-"], cwd=proj, env=env, input="",
+                         capture_output=True, text=True, timeout=60)
+    assert ctl.returncode != 0 and "invalid type" in (ctl.stdout + ctl.stderr), ctl.stderr

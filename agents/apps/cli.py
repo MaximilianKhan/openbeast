@@ -9,6 +9,7 @@
     apps.sh refresh [server...]          latest versions + live tool lists
     apps.sh upgrade <server> [--to V]    move a pin (explicit, never silent; down = rollback)
     apps.sh tools <server>               the recorded tool manifest
+    apps.sh prune [--keep N]             delete staged npm versions nothing uses
     apps.sh validate                     check the catalog itself
 
 Exit codes: 0 ok/READY · 1 error · 2 usage / unknown name · 3 MISSING
@@ -249,7 +250,7 @@ def user_configured(server: dict, others: dict) -> list[str]:
         cmd = " ".join(e.get("command") or []) if isinstance(e.get("command"), list) else ""
         if server.get("package") and server["registry"] != "app" and server["package"] in cmd:
             keys.append(k)
-        elif server.get("url") and e.get("url", "").rstrip("/") == server["url"].rstrip("/"):
+        elif server.get("url") and str(e.get("url") or "").rstrip("/") == server["url"].rstrip("/"):
             keys.append(k)
     return keys
 
@@ -321,6 +322,43 @@ def npm_prefix(env: dict, sid: str, version: str) -> str:
     return os.path.join(C.state_dir(env), "npm", f"{sid}@{version}")
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OSError):
+        return True                      # exists (another user's), or cannot tell: keep
+    return True
+
+
+def _tmp_pid(name: str) -> int | None:
+    """The pid in a staging dir name `<server>@<version>.tmp-<pid>`, else None."""
+    head, sep, pid = name.rpartition(".tmp-")
+    return int(pid) if sep and "@" in head and pid.isdigit() else None
+
+
+def clean_stale_tmp(env: dict, sid: str | None = None) -> list[str]:
+    """Remove `<server>@*.tmp-<pid>` staging dirs whose process is gone (an
+    install killed half way). A live pid's dir is another install in flight:
+    left alone. Returns the dirs removed."""
+    root = os.path.join(C.state_dir(env), "npm")
+    gone = []
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return gone
+    for n in sorted(names):
+        pid = _tmp_pid(n)
+        if pid is None or (sid is not None and not n.startswith(f"{sid}@")):
+            continue
+        if pid != os.getpid() and _pid_alive(pid):
+            continue
+        shutil.rmtree(os.path.join(root, n), ignore_errors=True)
+        gone.append(os.path.join(root, n))
+    return gone
+
+
 def _npm_bin(pkgdir: str, package: str) -> str | None:
     """The executable `npx <package>` would run (npm's own rule: a string
     `bin`, the only bin, or the one named after the unscoped package)."""
@@ -363,11 +401,19 @@ def stage_npm(s: dict, sid: str, version: str, env: dict, npx: str, path: str,
             npm = shutil.which("npm", path=path) or ""
         if not npm:
             return None, f"npm not found next to {npx} or on PATH (it ships with Node.js)"
+        clean_stale_tmp(env, sid)
         tmp = f"{prefix}.tmp-{os.getpid()}"
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp, mode=0o700)
+        # --ignore-scripts: no preinstall/install/postinstall hook of the
+        # package or ANY transitive dependency runs at enable/upgrade time
+        # (the usual payload of a compromised release). None of the seeded
+        # npm servers needs one (sharp, under replicant-mcp, ships prebuilt
+        # binaries; tesseract.js' hook only prints a donation note); a server
+        # that does sets `npm_scripts = true` in the catalog.
         cmd = [npm, "install", "--prefix", tmp, "--save-exact", "--no-audit", "--no-fund",
                "--no-update-notifier", "--loglevel=error",
+               *([] if s.get("npm_scripts") is True else ["--ignore-scripts"]),
                "--offline" if offline else "--prefer-offline", f"{pkg}@{version}"]
         try:
             cp = subprocess.run(cmd, cwd=tmp, env=child_env(env, {"PATH": path}), capture_output=True,
@@ -606,7 +652,7 @@ def _rules_txt(rules: list[dict]) -> str:
     return ", ".join(f"{r['action']}={r['effect']}" for r in rules)
 
 
-def reconcile_gates(ctx: "Ctx", targets: list, dry_run: bool = False) -> tuple[dict, list[str]]:
+def reconcile_gates(ctx: "Ctx", targets: list) -> tuple[dict, list[str]]:
     """Bring every wired entry in `targets` up to its server's CURRENT gates.
 
     A gate added to the catalog after an entry was enabled (e.g.
@@ -642,7 +688,7 @@ def reconcile_gates(ctx: "Ctx", targets: list, dry_run: bool = False) -> tuple[d
             mine[key]["rules"] = list(mine[key].get("rules") or []) + added
             secret = secret or private_config(s, (rec.get("entry") or {}).get("environment") or {}, ctx.cfg_path)
             msgs.append(f"gates added to {key} ({sid}): {_rules_txt(added)}")
-    if added_by and not dry_run:
+    if added_by:
         b = ocfg.backup(ctx.cfg_path)
         ocfg.write(ctx.cfg_path, cfg, secret=secret)
         ctx.st.save_enabled(mine)
@@ -761,6 +807,8 @@ def resolve_capability(ctx: Ctx, name: str) -> str | None:
 def cmd_validate(ctx: Ctx) -> int:
     print(f"catalog OK: {len(ctx.cat['capability'])} capabilities, {len(ctx.cat['server'])} servers, "
           f"{len(ctx.cat['probe'])} probes ({', '.join(ctx.cat['_sources'])})")
+    for w in C.stale_checks(ctx.cat):      # advice, never a failure: the catalog is still valid
+        print(f"warning: {w}", file=sys.stderr)
     return EXIT_OK
 
 
@@ -881,6 +929,10 @@ def cmd_enable(ctx: Ctx) -> int:
               f"Re-run with --accept-risk if you want it anyway.")
         return EXIT_RISK
     key = a.key or s.get("config_key") or sid
+    bad = C.key_problem(key)
+    if bad:
+        print(f"error: --key {bad}", file=sys.stderr)
+        return EXIT_USAGE
     try:
         cfg = ctx.cfg()
     except ocfg.ConfigError as e:
@@ -1081,6 +1133,11 @@ def cmd_refresh(ctx: Ctx) -> int:
         emit(out, a.json, "\n".join(L + [msg]))
         return EXIT_OK
     failures = 0
+    names = {sid for sid, _ in targets}
+    for w in C.stale_checks(ctx.cat):
+        if w.split(":", 1)[0].removeprefix("server.") in names:
+            out.setdefault("warnings", []).append(w)
+            L.append(f"! {w}")
     added_by, gmsgs = reconcile_gates(ctx, targets)
     L += gmsgs
     cfg_now, _ = ctx.cfg_or_empty()
@@ -1249,12 +1306,25 @@ def cmd_upgrade(ctx: Ctx) -> int:
         L.append(f"  ! --accept-new-tools: wired in UNGATED: {', '.join(risky)}")
     if not P.version_ge(target, s["version"]):
         L.append(f"  rollback below the catalog's {s['version']}: this pin is kept until the catalog pin moves")
+    cfg = None
     if rec:
         try:
             cfg = ctx.cfg()
         except ocfg.ConfigError as e:
             print(f"error: {e}", file=sys.stderr)
             return EXIT_ERR
+    if rec and ocfg.find_entry(cfg, rec["key"]) is None:
+        # You removed the entry by hand: an upgrade must not bring it back.
+        out["entry_missing"] = rec["key"]
+        # a record migrated from an older layout may lack `capability`; a
+        # custom --key must be passed again or enable wires the default name
+        again = f"{rec.get('capability') or sid}"
+        if rec["key"] != (s.get("config_key") or sid):
+            again += f" --key {rec['key']}"
+        L.append(f"  entry {rec['key']} is no longer in opencode.json; pin recorded; run "
+                 f"`scripts/apps.sh enable {again}` to wire it again (or "
+                 f"`scripts/apps.sh disable {rec['key']}` to drop the record).")
+    elif rec:
         key = rec["key"]
         # The layout the file has NOW, not the one recorded at enable time:
         # setup-client.sh moves v1 entries into mcp.servers once opencode 2.x
@@ -1301,6 +1371,95 @@ def cmd_tools(ctx: Ctx) -> int:
         print(f"{sid} {man['version']} — {man['tool_count']} tools (introspected {man['introspected_at']})")
         for t in man["tools"]:
             print(f"  {t['name']}: {t['description'].splitlines()[0][:110] if t['description'] else ''}")
+    return EXIT_OK
+
+
+def _staged_in_use(ctx: Ctx) -> dict[str, set[str]]:
+    """{server: versions prune must keep}: the effective version, the pin's
+    `previous` (a one-step rollback needs no download), and every version an
+    opencode entry beast-apps wrote still runs (enabled.json)."""
+    keep: dict[str, set[str]] = {}
+    pins = ctx.st.pins()
+    for sid in ctx.cat["server"]:
+        if ctx.cat["server"][sid]["registry"] != "npm":
+            continue
+        k = keep.setdefault(sid, set())
+        k.add(effective_version(ctx.cat, sid, ctx.st))
+        p = pins.get(sid)
+        if isinstance(p, dict) and isinstance(p.get("previous"), str):
+            k.add(p["previous"])
+    for rec in ctx.st.enabled().values():
+        sid = rec.get("server")
+        if isinstance(sid, str) and isinstance(rec.get("version"), str):
+            keep.setdefault(sid, set()).add(rec["version"])
+        for c in (rec.get("entry") or {}).get("command") or []:
+            # the dir the entry actually runs from, whatever the record says
+            if isinstance(c, str) and f"{os.sep}npm{os.sep}" in c:
+                d = c.split(f"{os.sep}npm{os.sep}", 1)[1].split(os.sep, 1)[0]
+                if "@" in d:
+                    sv, _, v = d.rpartition("@")
+                    keep.setdefault(sv, set()).add(v)
+    return keep
+
+
+def cmd_prune(ctx: Ctx) -> int:
+    """Delete staged npm versions (<state>/npm/<server>@<version>/) that
+    nothing uses, and staging dirs left by a killed install. Kept: what
+    _staged_in_use names, plus the `--keep` newest other versions of each
+    server. Never touches opencode.json. Runs under the config lock that
+    enable / upgrade hold from staging to the write, so a version staged a
+    moment ago and not pinned yet is never deleted under them."""
+    with ocfg.config_lock(ctx.env):
+        return _prune(ctx)
+
+
+def _prune(ctx: Ctx) -> int:
+    a = ctx.args
+    root = os.path.join(ctx.st.dir, "npm")
+    keep = _staged_in_use(ctx)
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        names = []
+    by_sid: dict[str, list[str]] = {}
+    stale_tmp = []
+    for n in names:
+        pid = _tmp_pid(n)
+        if pid is not None:
+            if not _pid_alive(pid):
+                stale_tmp.append(n)
+            continue
+        if "@" not in n.lstrip("@") or not os.path.isdir(os.path.join(root, n)):
+            continue
+        sid, _, v = n.rpartition("@")
+        by_sid.setdefault(sid, []).append(v)
+    remove, kept = list(stale_tmp), []
+    for sid, versions in sorted(by_sid.items()):
+        protected = keep.get(sid, set())
+        others = sorted((v for v in versions if v not in protected),
+                        key=P._vkey, reverse=True)
+        spare = set(others[:max(0, a.keep)])
+        for v in versions:
+            (kept if v in protected or v in spare else remove).append(f"{sid}@{v}")
+    freed = 0
+    for n in remove:
+        path = os.path.join(root, n)
+        for dp, _, fns in os.walk(path):
+            for fn in fns:
+                try:
+                    freed += os.lstat(os.path.join(dp, fn)).st_size
+                except OSError:
+                    pass
+        if not a.dry_run:
+            shutil.rmtree(path, ignore_errors=True)
+    out = {"state_dir": root, "removed": remove, "kept": kept, "bytes": freed, "dry_run": bool(a.dry_run)}
+    verb = "would remove" if a.dry_run else "removed"
+    L = [f"{'[dry run] ' if a.dry_run else ''}{verb} {len(remove)} staged dir(s) from {root} "
+         f"({freed / 1e6:.1f} MB)"]
+    L += [f"  - {n}" for n in remove]
+    if kept:
+        L.append("  kept: " + ", ".join(kept))
+    emit(out, a.json, "\n".join(L))
     return EXIT_OK
 
 
@@ -1353,6 +1512,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="upgrade even when the config can no longer hold the entry's ask/deny gates")
     sp = add("tools", cmd_tools, "show the recorded tool manifest", cfg=False)
     sp.add_argument("server")
+    sp = add("prune", cmd_prune, "delete staged npm versions nothing uses", cfg=False)
+    sp.add_argument("--keep", type=int, default=0, metavar="N",
+                    help="also keep the N newest unused versions of each server (default 0)")
+    sp.add_argument("--dry-run", action="store_true")
     add("validate", cmd_validate, "validate the catalog", json_=False, cfg=False)
     return p
 

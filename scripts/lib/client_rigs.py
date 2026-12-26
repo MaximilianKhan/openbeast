@@ -1891,7 +1891,18 @@ def _lock(wait=True):
     try:
         _mkdir_private(OB_DIR)
         fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
-        fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if not wait:
+                raise
+            # beast-apps holds this lock through a whole enable / refresh /
+            # upgrade (registry lookups, a server's tools/list, an npm
+            # install of up to 10 min): say why we stop instead of hanging
+            # silently, then wait.
+            print("waiting for another openbeast / beast-apps config write to finish "
+                  f"(lock {LOCK})...", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
     except BlockingIOError:
         os.close(fd)
         yield False

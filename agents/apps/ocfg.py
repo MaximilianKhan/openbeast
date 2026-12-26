@@ -272,7 +272,11 @@ def add_gates(cfg: dict, rules: list[dict], fl: str) -> tuple[list[dict], list[s
     written: list[dict] = []
     if not rules:
         return written, warns
+    # A container this call creates and leaves empty is removed again; one
+    # the user already had stays, even empty: an empty `permissions: []` is a
+    # v2 marker flavor() reads.
     if fl == "v2":
+        had = "permissions" in cfg
         perms = cfg.setdefault("permissions", [])
         if not isinstance(perms, list):
             raise ConfigError("`permissions` is not a list; refusing to touch it")
@@ -289,9 +293,10 @@ def add_gates(cfg: dict, rules: list[dict], fl: str) -> tuple[list[dict], list[s
                 continue
             perms.append(dict(r))      # last match wins: ours go last
             written.append(dict(r))
-        if not perms:
+        if not perms and not had:
             del cfg["permissions"]
         return written, warns
+    had = "permission" in cfg
     perm = cfg.setdefault("permission", {})
     if not isinstance(perm, dict):
         warns.append(f"`permission` is the string {perm!r}, not an object, so the per-tool "
@@ -313,7 +318,7 @@ def add_gates(cfg: dict, rules: list[dict], fl: str) -> tuple[list[dict], list[s
             rec["prev"] = have          # restored on uninstall
         perm[r["action"]] = r["effect"]
         written.append(rec)
-    if not perm:
+    if not perm and not had:
         del cfg["permission"]
     return written, warns
 
@@ -353,7 +358,7 @@ def uninstall(cfg: dict, key: str, rules: list[dict]) -> list[str]:
         if key not in ("servers", "timeout") and isinstance(mcp.get(key), dict):
             del mcp[key]
             gone.append(f"mcp.{key}")
-        if not mcp:
+        if not mcp and gone:
             del cfg["mcp"]
     perms = cfg.get("permissions")
     if isinstance(perms, list):
@@ -383,8 +388,8 @@ def uninstall(cfg: dict, key: str, rules: list[dict]) -> list[str]:
                 n += 1
         if n:
             gone.append(f"{n} permission gate(s)")
-        if not perm:
-            del cfg["permission"]
+            if not perm:
+                del cfg["permission"]       # emptied by us; an empty one of yours stays
     return gone
 
 

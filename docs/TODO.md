@@ -296,6 +296,30 @@ a credibility and fairness problem (review findings U095-15, X10-17).
   a magic link: README footnotes 4 to 6 corrected that day; Hermes' docs moved
   to hermesagent.com).
 
+## beast-apps pins: re-verify every 60 days (opened 2026-12-26)
+
+Every server in `agents/apps/catalog.toml` was last verified 2026-11-15.
+Upstream MCP servers change their tools between releases (two missing gates,
+`install_app_sim`/`launch_app_sim` and `mobile_batch_commands`, were found
+after the fact). `scripts/apps.sh validate` and `refresh` now warn once a
+server's `checked` date is more than 60 days old (review finding U009-17).
+
+- [ ] **Every 60 days (first due: 2027-01-14), on an online Mac with the
+  toolchains**: for each server, re-read its `source` (README, env-var and
+  security docs), run `scripts/apps.sh refresh <server>` and compare the live
+  tool list with the gates and `tests/fixtures/apps/<server>-<version>.tools.json`,
+  then bump `checked` (and the pin, through a reviewed PR, if a release is
+  worth taking). Not done in the 2026-12-26 review: the refresh starts each
+  server, which that review could not run on the Mac.
+- [ ] **Once, on that same online Mac**: `scripts/apps.sh enable` each of the
+  four npm servers (mobile-build-tools, replicant-mcp, mobile-mcp,
+  mcp-3d-printer-server) and confirm each one starts (`refresh <server>`)
+  now that staging runs `npm install --ignore-scripts` (review finding
+  U009-3). The 2026-12-26 registry audit found no dependency that needs its
+  install hook on macOS or Linux (replicant-mcp's `sharp` has prebuilt
+  binaries; `tesseract.js`' hook only prints a donation note), but nothing
+  was started. A server that fails gets `npm_scripts = true` in the catalog.
+
 ## Dependabot triage 2026-12-24: what is owed
 
 All 62 alerts open on main that day were triaged. The 52 filelock alerts
