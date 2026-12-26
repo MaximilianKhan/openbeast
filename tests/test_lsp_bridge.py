@@ -308,3 +308,77 @@ def test_gopls_is_pinned_to_a_release_the_eval_go_builds():
     have = {tuple(int(x) for x in v.split(".")) for v in re.findall(r"^go\s+\S+\s+(\d+\.\d+\.\d+)", lock, re.M)}
     need = tuple(int(x) for x in go["min_go"].split("."))
     assert have and all(need <= h for h in have), (need, have)
+
+
+def _online_stubs(tmp_path, stub, repo, fail_export=False):
+    """git and uv stubs for an online install --run: the clone carries a
+    uv.lock (made the pinned one) recording one dependency wheel's hash."""
+    pins_path = repo / "scripts/lsp-bridge/pins.json"
+    pins = json.loads(pins_path.read_text())
+    dep = b"dependency wheel bytes"
+    lock = "version = 1\nwheels = [{ hash = \"sha256:%s\" }]\n" % _sha(dep)
+    pins["serena"]["uv_lock_sha256"] = _sha(lock.encode())
+    pins_path.write_text(json.dumps(pins))
+    (tmp_path / "upstream.lock").write_text(lock)
+    (stub / "git").write_text(
+        "#!/bin/sh\n"
+        "case \"$1\" in clone) for a; do last=$a; done; mkdir -p \"$last\"; cp '%s' \"$last/uv.lock\" ;;\n"
+        "  -C) echo %s ;; esac\n" % (tmp_path / "upstream.lock", pins["serena"]["commit"]))
+    (stub / "git").chmod(0o755)
+    log = tmp_path / "uv.log"
+    (stub / "uv").write_text(
+        "#!/bin/sh\n"
+        "echo \"UV_OFFLINE=$UV_OFFLINE $*\" >> '%s'\n"
+        "case \"$*\" in\n"
+        "  export*) %s while [ $# -gt 0 ]; do [ \"$1\" = -o ] && echo 'dep==1.0' > \"$2\"; shift; done ;;\n"
+        "  build*) while [ $# -gt 0 ]; do [ \"$1\" = --out-dir ] && echo own > \"$2/serena_agent-%s-py3-none-any.whl\"; shift; done ;;\n"
+        "  *'pip download'*) while [ $# -gt 0 ]; do [ \"$1\" = -d ] && printf 'dependency wheel bytes' > \"$2/dep-1.0-py3-none-any.whl\"; shift; done ;;\n"
+        "  *python_version*) echo %s.9 ;;\n"
+        "  *'tool install'*) mkdir -p \"$UV_TOOL_BIN_DIR\"; printf '#!/bin/sh\\nexit 0\\n' > \"$UV_TOOL_BIN_DIR/serena\"; chmod +x \"$UV_TOOL_BIN_DIR/serena\" ;;\n"
+        "esac\n" % (log, "exit 1;" if fail_export else "", pins["serena"]["version"], pins["serena"]["python"]))
+    (stub / "uv").chmod(0o755)
+    return log, pins
+
+
+def test_online_install_checks_every_dependency_against_the_lock_hashes(tmp_path):
+    # U066-16: the online install used to export uv.lock --no-hashes as
+    # constraints and let uv fetch the closure checked by version only. It
+    # now downloads with pip --require-hashes, verifies the files as
+    # install --from does, and installs from them with no index.
+    home, stub, repo = _env(tmp_path)
+    log, pins = _online_stubs(tmp_path, stub, repo)
+    lsp = _fake_serena_install(home, tmp_path)     # Serena's python, for the config step
+    (lsp / "bin" / "serena").unlink()
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir()
+    rc, out = _run(home, stub, repo, "install", "--run",
+                   extra={"UV": str(stub / "uv"), "TMPDIR": str(tmpdir)})
+    assert rc == 0, out
+    assert "1 dependency wheels are uv.lock's" in out and "hash-checked against uv.lock" in out, out
+    calls = log.read_text().splitlines()
+    dl = [c for c in calls if "pip download" in c][0]
+    assert "--require-hashes" in dl, dl
+    inst = [c for c in calls if "tool install" in c][0]
+    assert inst.startswith("UV_OFFLINE=1 ") and "--no-index" in inst and "--find-links" in inst, inst
+    assert (lsp / "bin" / "serena").exists()
+    assert (lsp / "installed-commit").read_text().strip() == pins["serena"]["commit"]
+    assert list(tmpdir.iterdir()) == [], list(tmpdir.iterdir())    # the clone and bundle are gone
+
+
+def test_online_install_removes_its_clone_when_a_step_fails(tmp_path):
+    home, stub, repo = _env(tmp_path)
+    _online_stubs(tmp_path, stub, repo, fail_export=True)
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir()
+    rc, out = _run(home, stub, repo, "install", "--run",
+                   extra={"UV": str(stub / "uv"), "TMPDIR": str(tmpdir)})
+    assert rc != 0 and "uv export failed" in out, out
+    assert list(tmpdir.iterdir()) == [], list(tmpdir.iterdir())
+    assert not (home / ".openbeast-client" / "lsp" / "bin" / "serena").exists()
+
+
+def test_pyright_version_is_recorded():
+    # U074-14: the language servers are pinned too, not only Serena.
+    py = json.load(open(os.path.join(REPO, "scripts/lsp-bridge/pins.json")))["servers"]["python"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", py["version"]), py
+    assert "offline" in py and "pinned_by" in py, py
