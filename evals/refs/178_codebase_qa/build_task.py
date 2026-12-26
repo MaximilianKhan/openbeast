@@ -2,7 +2,8 @@
 """Build evals/tasks/178_codebase_qa.json from this directory.
 
     python3 build_task.py            # rebuild the task JSON and the ref arms
-    python3 build_task.py --check    # exit 1 if the committed JSON is stale
+    python3 build_task.py --check    # exit 1 if the task JSON or an arm is
+                                     # stale; writes nothing
 
 Inputs (all in this directory):
   repo/            the bundled ferrule repo the agent reads (shipped as a
@@ -129,17 +130,14 @@ def build():
         "prove": {"expect": PROVE_EXPECT},
     }
 
-    arms = os.path.join(HERE, "arms")
-    os.makedirs(arms, exist_ok=True)
+    # The arms as {file name under arms/: text}; main() writes or compares
+    # them, so --check never touches the tree (review U046-3).
+    arms = {}
 
     def dump(name, obj):
-        with open(os.path.join(arms, name), "w") as fh:
-            json.dump(obj, fh, indent=1)
-            fh.write("\n")
+        arms[name] = json.dumps(obj, indent=1) + "\n"
 
-    with open(os.path.join(arms, "answers.json"), "w") as fh:
-        json.dump(answers, fh, indent=1)
-        fh.write("\n")
+    dump("answers.json", answers)
     # Same answers in tolerated alternative spellings: must still pass.
     lenient = dict(answers)
     lenient["q2"] = str(answers["q2"])
@@ -173,23 +171,46 @@ def build():
         "q11": "DEAD/3",
         "q12": ["ferrule.storage.cached.CachedStore", "ferrule.storage.sqlite_store.SqliteStore"],
     })
-    with open(os.path.join(arms, "wrong_malformed.json"), "w") as fh:
-        fh.write("{'q1': 10,}\n")
-    return task
+    arms["wrong_malformed.json"] = "{'q1': 10,}\n"
+    return task, arms
+
+
+def outputs():
+    """{path: text} of everything build_task.py writes."""
+    task, arms = build()
+    out = {os.path.normpath(TASK_JSON): json.dumps(task, indent=1, ensure_ascii=False) + "\n"}
+    for name, text in arms.items():
+        out[os.path.join(HERE, "arms", name)] = text
+    return out
+
+
+def stale(out):
+    """The paths whose committed text differs from what build() renders."""
+    bad = []
+    for path, text in sorted(out.items()):
+        try:
+            with open(path) as fh:
+                same = fh.read() == text
+        except OSError:
+            same = False
+        if not same:
+            bad.append(path)
+    return bad
 
 
 def main():
-    task = build()
-    text = json.dumps(task, indent=1, ensure_ascii=False) + "\n"
+    out = outputs()
     if "--check" in sys.argv:
-        current = open(TASK_JSON).read() if os.path.exists(TASK_JSON) else ""
-        if current != text:
-            print("178_codebase_qa.json is stale; run build_task.py")
-            return 1
-        print("up to date")
-        return 0
-    with open(TASK_JSON, "w") as fh:
-        fh.write(text)
+        bad = stale(out)
+        for path in bad:
+            print(f"stale: {os.path.relpath(path)}")
+        print("up to date" if not bad else f"{len(bad)} stale file(s); run build_task.py")
+        return 1 if bad else 0
+    os.makedirs(os.path.join(HERE, "arms"), exist_ok=True)
+    for path, text in out.items():
+        with open(path, "w") as fh:
+            fh.write(text)
+    text = out[os.path.normpath(TASK_JSON)]
     print(f"wrote {os.path.relpath(TASK_JSON)} ({len(text)} bytes, {len(repo_files())} repo files)")
     return 0
 
