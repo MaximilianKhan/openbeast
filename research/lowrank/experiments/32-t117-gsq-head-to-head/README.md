@@ -86,7 +86,7 @@ e. v5-fast capability rows for the GSQ artifacts via temp serve scripts
 
 ## Status 2026-09-11
 KLD half FINAL (paired-wikitext-40ch.txt = canonical stats; 09-10 journal t values superseded).
-Running: capability rows (np1, v2/v3 chains), FineWeb control, PPL@2048 check, IQ stability repro — orchestrated by [`scratch/archive/post_e32.sh`](../../../../scratch/archive/post_e32.sh) (+ `_b`; moved from `scratch/` into `scratch/archive/`, see research/README.md). All of these finished; see "Final" below.
+Running: capability rows (np1, v2/v3 chains), FineWeb control, PPL@2048 check, IQ stability repro — orchestrated by [`scratch/archive/post_e32.sh`](../../../../scratch/archive/post_e32.sh) (+ `_b`; moved from `scratch/` into `scratch/archive/`, see research/README.md). All of these finished except the IQ2 capability pair (started 09-17, never completed); see "Final" below.
 
 ## Final (2026-09-15)
 
