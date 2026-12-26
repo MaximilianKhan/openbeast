@@ -274,7 +274,7 @@ The served name stays `DeepSeek-V4.1-Flash-1017`, so the gate, the command cente
 
 **Run record, 2026-11-17: EAQ v1.1 "-v2".** Max brought the folder `~/Documents/Mia-AiLab-DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1-2.9-bpw-v2` from a drive. It is Mia's experimental EAQ v1.1 build: 39 shards, with shards 1–10 and 35–39 identical to EAQ v1 and 11–34 rewritten. Its config, index, tokenizer, template and README are byte-identical to v1's. Its `SHA256SUMS` is v1's file carried over, so it fails on the 24 new shards and cannot verify them either way. The cache ID is `Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw-v2` at local REV `04c13f12b83d57487912d87d0f1677b076810954`. It loaded in 40 s and passed the canary and conformance (`conformance-v2/` on spark-1). The round trip v2 → `use stock` → v2 through the script also passed both times. Bench medians, thinking off, the same session:
 
-| Metric | EAQ v1 (45ee5d0f) | EAQ v1.1 -v2 (04c13f12) |
+| Metric | EAQ v1 (45ee5d0f) | EAQ v1.1-v2 (04c13f12) |
 |---|---|---|
 | Decode, 1 stream | 59.6 / 60.2 tok/s | 60.6 / 62.3 tok/s |
 | 2 streams aggregate | 86.6 / 85.6 tok/s | 90.2 / 90.8 tok/s |
