@@ -226,7 +226,7 @@ if command -v ufw >/dev/null; then
   while read -r iface; do
     addr="$(ip -4 -o addr show dev "$iface" | awk '{print $4}' | head -1)"
     [[ -n "$addr" ]] || { echo "  $iface is Up but has no IPv4 — skipped"; continue; }
-    # The link's own network (e.g. 10.100.216.0/24). A /16 or wider on a
+    # The link's own network (e.g. 192.0.2.0/24). A /16 or wider on a
     # ConnectX port is not a private point-to-point or fabric subnet: refuse it
     # rather than open a big range.
     net="$(python3 -c 'import ipaddress,sys; n=ipaddress.ip_interface(sys.argv[1]).network; print(n if n.prefixlen >= 20 and n.is_private else "")' "$addr")"

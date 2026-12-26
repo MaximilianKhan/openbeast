@@ -282,7 +282,7 @@ SSH_WARNING='
   !!
   !! Before you run it: keep one ssh session to this Spark OPEN, run it there,
   !! then from a NEW terminal check `ssh <this spark> true` from the Mac (and
-  !! `ssh max@10.100.216.2 true` from spark-1). If that fails, use the open
+  !! `ssh <user>@<peer fabric IPv4> true` from spark-1). If that fails, use the open
   !! session to run: sudo scripts/backends/spark-guard.sh --unharden-ssh'
 
 ssh_status() {
