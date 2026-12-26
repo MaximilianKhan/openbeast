@@ -726,6 +726,21 @@ else
   fi
   rm -f "$CLIENT_DIR/in-place"
 fi
+# Which release and commit the client runs (`openbeast-client version`). The
+# copy is a git checkout and answers for itself; the commit is ALSO recorded
+# in $CLIENT_DIR/source-commit, so a copy whose .git is gone, or a box with
+# no git left, still names it. Nothing is written when no commit is known.
+if [ -f "$CLIENT_REPO/scripts/lib/release.sh" ]; then
+  # shellcheck source=lib/release.sh
+  . "$CLIENT_REPO/scripts/lib/release.sh"
+  _src_commit="$(ob_release_commit "$CLIENT_REPO")"
+  if [ -n "$_src_commit" ]; then
+    printf '%s\n' "$_src_commit" > "$CLIENT_DIR/source-commit"
+  else
+    rm -f "$CLIENT_DIR/source-commit"
+  fi
+  echo "  ✓ $(ob_release_line "$CLIENT_REPO" "$CLIENT_DIR/source-commit")"
+fi
 
 # ---- 3. isolated venv with the pinned deps ----------------------------------
 VENV="$CLIENT_DIR/venv"

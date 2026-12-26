@@ -56,8 +56,8 @@ mk_checkout() {   # $1 = dir
   mkdir -p "$1/scripts/lib" "$1/agents" "$1/skills/demo" "$1/searxng" "$1/docs"
   install -m 755 "$REPO_DIR/scripts/setup-client.sh" "$REPO_DIR/scripts/client.sh" "$1/scripts/"
   install -m 644 "$REPO_DIR/scripts/lib/client_copy.sh" "$REPO_DIR/scripts/lib/curl_auth.sh" \
-                 "$REPO_DIR/scripts/lib/client_rigs.py" "$1/scripts/lib/"
-  install -m 644 "$REPO_DIR/system-prompt.md" "$REPO_DIR/system-prompt-tools.md" "$1/"
+                 "$REPO_DIR/scripts/lib/client_rigs.py" "$REPO_DIR/scripts/lib/release.sh" "$1/scripts/lib/"
+  install -m 644 "$REPO_DIR/system-prompt.md" "$REPO_DIR/system-prompt-tools.md" "$REPO_DIR/VERSION" "$1/"
   printf '#!/bin/bash\nexit 0\n' > "$1/scripts/pydeps.sh"; chmod +x "$1/scripts/pydeps.sh"
   echo '# tools' > "$1/agents/tools.py"; echo '# server' > "$1/agents/mcp_server.py"
   echo 'openai==1.0' > "$1/agents/requirements.txt"
@@ -191,6 +191,25 @@ if [[ $RC -eq 0 ]] && has "$OUT" "client copy created" && has "$OUT" "Client mod
 else
   fail "install to copy (rc=$RC, tools=$(_tools_py "$OC" 2>&1)): $OUT"
 fi
+# The release travels with the copy: VERSION is a root file (in every sparse
+# checkout), and the source commit is recorded beside it for a copy that
+# loses its .git.
+_sha="$(G -C "$SRC" rev-parse --short=12 HEAD)"; _ver="$(cat "$REPO_DIR/VERSION")"
+VOUT="$(env -i HOME="$H" PATH="$BIN:$GIT_DIR_BIN:/usr/bin:/bin" bash "$C/scripts/client.sh" version 2>&1)"
+if [[ -f "$C/VERSION" ]] && [[ "$(cat "$H/.openbeast-client/source-commit")" == "$_sha" ]] \
+   && has "$OUT" "release $_ver" && has "$VOUT" "openbeast-client $_ver" && has "$VOUT" "$_sha"; then
+  pass "the copy carries VERSION, records the source commit, and 'openbeast-client version' names both"
+else
+  fail "release in the copy (sha=$_sha): $VOUT"
+fi
+rm -rf "$T/nogit"; cp -R "$C" "$T/nogit"; rm -rf "$T/nogit/.git"
+VOUT="$(env -i HOME="$H" PATH="$BIN:$GIT_DIR_BIN:/usr/bin:/bin" bash "$T/nogit/scripts/client.sh" version 2>&1)"
+if has "$VOUT" "openbeast-client $_ver, $_sha"; then
+  pass "without .git, 'version' falls back to the recorded commit"
+else
+  fail "version without .git: $VOUT"
+fi
+rm -rf "$T/nogit"
 if [[ -z "$(G -C "$SRC" status --porcelain)" ]]; then
   pass "the checkout the installer ran from is untouched"
 else

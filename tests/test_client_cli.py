@@ -139,6 +139,38 @@ def test_one_503_then_an_answer_is_a_green_line(tmp_path):
     assert "✓ beast-slot: healthy | model qwen" in out, out
 
 
+def _version():
+    with open(os.path.join(REPO, "VERSION")) as fh:
+        return fh.read().strip()
+
+
+def test_release_skew_with_the_rig_is_named(tmp_path):
+    # contract v3: a rig on another release than this client gets one line.
+    slot = dict(_SLOT_LLAMA, beast_slot=3, release={"version": "1.9.0", "commit": "abc123abc123"})
+    out, _ = _status_with_slot(tmp_path, [(200, slot)])
+    assert "✓ beast-slot: healthy" in out, out
+    assert f"! rig runs release 1.9.0, this client {_version()}" in out, out
+    assert "rig publishes beast-slot v" not in out, out    # v3 is understood
+
+
+def test_same_release_or_no_release_field_is_quiet(tmp_path):
+    same = dict(_SLOT_LLAMA, beast_slot=3, release={"version": _version(), "commit": None})
+    for slot in (same, _SLOT_LLAMA, dict(_SLOT_LLAMA, release={"version": None})):
+        out, _ = _status_with_slot(tmp_path / str(id(slot)), [(200, slot)])
+        assert "✓ beast-slot: healthy" in out, out
+        assert "rig runs release" not in out, out
+
+
+def test_version_prints_the_release_offline(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    out = _run(home, stub, "version")
+    assert out.startswith(f"openbeast-client {_version()}"), out
+    assert "usage" in _run(home, stub, "version", "extra"), out
+
+
 def test_502_says_the_dashboard_is_down_not_unpublished(tmp_path):
     out, _ = _status_with_slot(tmp_path, [(502, "")])
     assert "dashboard behind it is not" in out and "ext.sh enable dashboard" in out, out
