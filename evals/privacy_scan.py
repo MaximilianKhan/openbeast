@@ -36,6 +36,16 @@ REPO = Path(__file__).resolve().parent.parent
 # an unedited provenance record (scratch/README.md), research logs are raw
 # tool output kept as evidence.
 EXCLUDE = ("scratch/archive/",)
+# Research cache fingerprints a resume compares by path; they leave this list
+# with tests/test_no_home_paths.py's PENDING (the same five files), when the
+# content-hash fingerprint change rewrites them. Never hand-edited.
+EXCLUDE_FILES = frozenset({
+    "research/lowrank/experiments/04-served-v0/codes-kron-clean/meta.json",
+    "research/lowrank/experiments/24-yaqa-lite/codes-input/meta.json",
+    "research/lowrank/experiments/24-yaqa-lite/codes-kron/meta.json",
+    "research/lowrank/experiments/26-lloyd-gauge/codes-repro/meta.json",
+    "research/lowrank/experiments/26-lloyd-gauge/state-lloyd/meta.json",
+})
 EXCLUDE_SUFFIX = {"research/": ".log"}
 
 # Generic home names the docs and fixtures use.
@@ -154,7 +164,7 @@ def tracked_files(repo: Path = REPO) -> list[str]:
                          check=True).stdout.decode()
     files = []
     for rel in out.split("\0"):
-        if not rel or rel.startswith(EXCLUDE):
+        if not rel or rel.startswith(EXCLUDE) or rel in EXCLUDE_FILES:
             continue
         if any(rel.startswith(d) and rel.endswith(sfx) for d, sfx in EXCLUDE_SUFFIX.items()):
             continue

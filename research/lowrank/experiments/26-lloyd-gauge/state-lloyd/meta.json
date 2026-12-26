@@ -1,6 +1,6 @@
 {
  "quant": "bfac8bce038dbe5a",
- "gram_dir": "~/Documents/openbeast/research/lowrank/data/gram08b",
+ "gram_dir": "/home/max/Documents/openbeast/research/lowrank/data/gram08b",
  "algo": "lloyd-v1-dmin-refit",
  "damp": 0.01,
  "ridge": 1e-08,

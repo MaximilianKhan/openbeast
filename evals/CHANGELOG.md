@@ -9,13 +9,14 @@ or board hash covers the result files' bytes. Review S6-21.
 - **The scrub.** 49 board files under `evals/boards/v5/` (diagnostics/
   included), 10 `evals/leaderboard.json` rows, the two sealed audit archives
   (`evals/audit/archive-ab-phaseB/`, `archive-ab-quarantine-preswap/`) and
-  five research `meta.json` files held absolute paths under a home directory
+  three audit reviews held absolute paths under a home directory
   (an account name), or a Claude scratchpad path that embeds one. They were
   rewritten by targeted text substitution, never a JSON round-trip, so no
   other byte moved: `inference_engine.binary` became
   `llama.cpp/build/bin/llama-server`, a scratchpad prefix `<scratchpad>`,
-  and any other home prefix `~/`. Three audit reviews quote the run tree as
-  `~/ob-...`. Git history keeps the old strings.
+  and any other home prefix `~/`. Git history keeps the old strings. The
+  five research cache fingerprints of `tests/test_no_home_paths.py`'s
+  PENDING list are left as they are (a resume compares the stored path).
 - **Engine labels backfilled (review U035-5).** Before engines were read
   from `/v1/models`, every header said `{"name": "llama.cpp", "binary": <the
   harness host's local path>}`, also for runs that TensorFold, vLLM or
@@ -33,7 +34,7 @@ or board hash covers the result files' bytes. Review S6-21.
   what a validator reads is unchanged.
 - **The guard.** `evals/privacy_scan.py` (tests/test_privacy_scan.py, in
   the full suite of `tests/run_tests.sh`) scans every tracked file outside
-  `scratch/archive/` and research logs against an allow list of documented
+  `scratch/archive/`, research logs and those five fingerprints against an allow list of documented
   placeholders, plus the local `~/.config/openbeast/DEVICES.md` values when
   that file exists (never printed). `v5_board.py --add` refuses a result
   file that fails it, or that holds any `.ts.net` name or scratchpad path.

@@ -79,6 +79,15 @@ def test_historical_records_are_out_of_scope():
     assert any(f.startswith("docs/") for f in files) and "tests/run_tests.sh" in files
 
 
+def test_the_pending_research_files_are_the_home_path_tests_own():
+    """The five research cache fingerprints are excluded for the reason
+    tests/test_no_home_paths.py gives (a resume compares the stored path);
+    the two lists move together."""
+    sys.path.insert(0, str(REPO / "tests"))
+    import test_no_home_paths
+    assert P.EXCLUDE_FILES == frozenset(test_no_home_paths.PENDING)
+
+
 def test_run_tests_runs_the_scan():
     """tests/run_tests.sh runs this file in its full Python suite (over
     tests/, minus the named blocks' files): it must never be --ignored."""
