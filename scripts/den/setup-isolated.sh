@@ -373,7 +373,9 @@ step "point $BASE/current at $VERSION" -- ln -sfn "$VERSION" "$BASE/current"
 # 4. sudoers
 step "check the sudoers rules" -- visudo -c -f "$WORKTMP/sudoers"
 step "install /etc/sudoers.d/beast-den" -- install -o root -g root -m 0440 "$WORKTMP/sudoers" /etc/sudoers.d/beast-den
-step "check the whole sudoers configuration" -- visudo -c
+# A clash with another drop-in fails only the whole-config check, after the
+# file is live: take it out again so sudo is not left broken for everyone.
+step "check the whole sudoers configuration" -- sh -c "visudo -c || { rm -f /etc/sudoers.d/beast-den; exit 1; }"
 
 # 5. the unit (not enabled)
 step "install $UNIT (not enabled: never at boot)" -- install -o root -g root -m 0644 "$WORKTMP/unit" "/etc/systemd/system/$UNIT"
