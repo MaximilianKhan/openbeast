@@ -62,7 +62,7 @@ S
 chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH" SG_LOG="$T/log" SG_LOADED="$T/loaded.nft" SG_ROOT="$T/root"
 export SPARK_ENV="$T/spark.env"    # absent unless a test writes it
-_run() { : > "$SG_LOG"; OUT="$(SPARK_GUARD_ROOT="$T/root" SUDO_USER=max bash "$SG" "$@" 2>&1)"; RC=$?; }
+_run() { : > "$SG_LOG"; OUT="$(SPARK_GUARD_ROOT="$T/root" SUDO_USER=ob bash "$SG" "$@" 2>&1)"; RC=$?; }
 _has() { grep -qF -- "$2" <<< "$1"; }
 _line() { grep -nF -- "$2" <<< "$1" | head -1 | cut -d: -f1; }
 
@@ -215,7 +215,7 @@ _run --remove
   && pass "--remove deletes the table, the unit and the file" || fail "remove (rc=$RC): $OUT $(cat "$SG_LOG")"
 _run --status
 _has "$OUT" "rules file: none" && pass "--status after --remove says not installed" || fail "status after remove: $OUT"
-OUT="$(SUDO_USER=max bash "$SG" --remove 2>&1)"; RC=$?
+OUT="$(SUDO_USER=ob bash "$SG" --remove 2>&1)"; RC=$?
 if [[ $EUID -ne 0 ]]; then
   [[ $RC -ne 0 ]] && _has "$OUT" "sudo" && pass "without root (and no test root) it refuses" || fail "non-root (rc=$RC): $OUT"
 fi
@@ -227,8 +227,8 @@ _run
 _run --harden-ssh --yes
 [[ $RC -ne 0 && ! -f "$DROP" ]] && _has "$OUT" "no public key" && _has "$OUT" "console" \
   && pass "--harden-ssh refuses when the user has no key (and says why loudly)" || fail "no key (rc=$RC): $OUT"
-mkdir -p "$T/root/home/max/.ssh"
-echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0lvzTyBz2nZJ7mN6pYk3m0Jb2s0aSXy0k8YyRb1Qy nvsync" > "$T/root/home/max/.ssh/authorized_keys"
+mkdir -p "$T/root/home/ob/.ssh"
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq0lvzTyBz2nZJ7mN6pYk3m0Jb2s0aSXy0k8YyRb1Qy nvsync" > "$T/root/home/ob/.ssh/authorized_keys"
 _run --status
 _has "$OUT" "password auth = yes" && _has "$OUT" "1 key(s)" && _has "$OUT" "consider: sudo" \
   && pass "--status reports password login and offers hardening only once a key exists" || fail "ssh status: $OUT"

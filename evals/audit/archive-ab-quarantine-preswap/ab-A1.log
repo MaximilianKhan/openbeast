@@ -9,7 +9,7 @@ NOTE: --suite v5-fast implies --no-leaderboard (fast-suite scores are imputed re
 
 Stopping any running llama-server...
 Starting scripts/serve-qwen-27b-q5.sh...
-  Server log: /home/max/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-020342.log
+  Server log: ~/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-020342.log
 Waiting for /health (up to 180s)...
 Model healthy. Running eval suite...
 
@@ -21,7 +21,7 @@ GPU:    NVIDIA GeForce RTX 5090 (32607 MiB, driver 610.57.04)
 Serve:  -np 6 -c 358400 kv q4_0 reasoning-budget -1
 Diag:   push-diagnostics ON (zig, rustc, go, gcc, shellcheck) — cache era diag1-28843372
 Suite:  v5-fast (112 pinned units = 92 discriminating + 20 tripwires; 179 imputed; leaderboard-ineligible partial of v4)
-Results: /home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-020345.json
+Results: ~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-020345.json
 ============================================================
 
 [1/112] Create a Python file (easy)
@@ -245,7 +245,7 @@ Received signal 15 — stopping llama-server and exiting...
   Agent finished in 279.2s
   PASS (279.2s)
   Server unhealthy — restarting...
-  Server log: /home/max/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-022631.log
+  Server log: ~/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-022631.log
   Waiting for /health (up to 180s)...
   Server recovered.
 

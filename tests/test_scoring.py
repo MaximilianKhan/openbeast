@@ -565,6 +565,54 @@ def test_compare_hosts_shows_score_and_keeps_suites_apart():
     assert "no v9 entries" in scoring.format_host_comparison(entries, suite="v9")
 
 
+# --- review U029-9 / U035-5: the engine a score entry records -------------------
+
+def test_an_absolute_engine_path_is_cut_to_its_repo_relative_part():
+    from scoring import portable_engine
+    home = "/ho" + "me/someone-real"          # built, so the privacy scan never sees a login here
+    eng = {"name": "llama.cpp", "binary": home + "/Documents/openbeast/llama.cpp/build/bin/llama-server",
+           "build": "10865"}
+    assert portable_engine(eng)["binary"] == "llama.cpp/build/bin/llama-server"
+    assert portable_engine({"binary": home + "/bin/llama-server"})["binary"] == "llama-server"
+    assert portable_engine({"binary": "llama.cpp/build/bin/llama-server"}) == {"binary": "llama.cpp/build/bin/llama-server"}
+    assert portable_engine(None) == {}
+
+
+def test_a_llama_cpp_default_header_yields_to_the_server_engine():
+    from scoring import portable_engine
+    old = {"name": "llama.cpp", "binary": "/x/llama.cpp/build/bin/llama-server"}
+    assert portable_engine(old, {"engine": "tensorfold"})["name"] == "tensorfold"
+    assert "binary" not in portable_engine(old, {"engine": "tensorfold"})
+    # a header with a build, or a server that was llama.cpp, keeps its name
+    assert portable_engine({**old, "build": "10865"}, {"engine": "vllm"})["name"] == "llama.cpp"
+    assert portable_engine(old, {"engine": "llamacpp"})["name"] == "llama.cpp"
+    assert portable_engine({"name": "basalt", "source": "/v1/models"}, {"engine": "basalt"}) == \
+        {"name": "basalt", "source": "/v1/models"}
+
+
+def test_a_rebuild_cannot_put_an_absolute_engine_path_back():
+    import json
+    import tempfile
+    from scoring import update_leaderboard
+    entry = score_run({"model": "m", "model_slug": "m", "suite_version": "v3.5", "tasks": [],
+                       "inference_engine": {"name": "llama.cpp", "binary": "/ho" + "me/zed/llama.cpp/build/bin/llama-server"}})
+    raw = {**entry, "inference_engine": {"binary": "/ho" + "me/zed/llama.cpp/build/bin/llama-server"}}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "lb.json")
+        update_leaderboard(raw, path=path, force=True)
+        text = open(path).read()
+    assert entry["inference_engine"]["binary"] == "llama.cpp/build/bin/llama-server"
+    assert "/ho" + "me/" not in text and json.loads(text)["entries"][0]["inference_engine"]["binary"] == \
+        "llama.cpp/build/bin/llama-server"
+
+
+def test_the_committed_leaderboard_has_no_absolute_engine_path():
+    import json
+    lb = json.load(open(os.path.join(os.path.dirname(__file__), "..", "evals", "leaderboard.json")))
+    bins = [e.get("inference_engine", {}).get("binary") for e in lb["entries"]]
+    assert bins and not [b for b in bins if b and b.startswith("/")]
+
+
 if __name__ == "__main__":
     # Through pytest: unittest.main() here ran only the TestCase classes and
     # exited before the function tests were even defined.

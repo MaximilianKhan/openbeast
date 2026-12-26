@@ -261,6 +261,7 @@ sys.path.insert(0, EVALS_DIR)
 
 import campaign  # noqa: E402  (infra_reason / load_rows / load_ledger: one definition of "lost")
 import scoring   # noqa: E402  (compute_solve_breadth, ineligibility_reasons)
+import privacy_scan  # noqa: E402  (no account, tailnet or address in a board file)
 
 BOARD_DIR = os.path.join(EVALS_DIR, "boards", "v5")
 BOARD_FILE = os.path.join(BOARD_DIR, "board.json")
@@ -2186,6 +2187,26 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
     return board
 
 
+def board_privacy_hits(path: str) -> list[str]:
+    """Why a result file must not enter the board on privacy grounds ([] =
+    clean): the repo-wide scan (evals/privacy_scan.py), plus two rules only a
+    board file has. It records the tailnet as a placeholder base_url, so any
+    .ts.net name is a leak, and no Claude scratchpad path belongs in one
+    (review U091-1: 45 committed files carried home paths before the
+    2026-12-26 scrub)."""
+    hits = privacy_scan.scan_file(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return hits
+    if ".ts.net" in text:
+        hits.append("a .ts.net name (a board file names the tailnet as a placeholder)")
+    if re.search(r"/tmp/claude-\d+/", text):
+        hits.append("a Claude scratchpad path")
+    return hits
+
+
 @contextlib.contextmanager
 def staged_board_dir(files: list[str], board_dir: str = BOARD_DIR):
     """A scratch view of board_dir (symlinks) with `files` laid over it by
@@ -2226,6 +2247,11 @@ def add_run_checked(board: dict, run_id: str, model: str, config: str, files: li
         if name in owners and not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):
             raise ValueError(f"{name} is already a result file of run {owners[name]}: "
                              "rename the new file (result names carry their run's timestamp)")
+    for src in files:
+        hits = board_privacy_hits(src)
+        if hits:
+            raise ValueError(f"{os.path.basename(src)} carries private data ({'; '.join(sorted(set(hits)))}): "
+                             "scrub it (evals/CHANGELOG.md 2026-12-26 shows the mapping) and add it again")
     trial = add_run(copy.deepcopy(board), run_id, model, config, files,
                     board_dir=board_dir, copy_files=False, **kw)
     with staged_board_dir(files, board_dir) as tmp:

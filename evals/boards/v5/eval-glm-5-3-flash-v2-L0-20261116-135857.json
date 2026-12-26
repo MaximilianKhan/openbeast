@@ -6,8 +6,8 @@
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
-    "name": "llama.cpp",
-    "binary": "/private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/wt-bench/llama.cpp/build/bin/llama-server"
+    "name": "tensorfold",
+    "source": "server.engine (backfilled 2026-12-26: the header had recorded the harness host's llama.cpp default)"
   },
   "server": {
     "source": "/v1/models",
@@ -246,7 +246,7 @@
       "passed": false,
       "elapsed_seconds": 341.2,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 332784,
       "tokens_completion": 6724,
       "tokens_total": 339508,
@@ -1068,7 +1068,7 @@
       "passed": false,
       "elapsed_seconds": 259.1,
       "agent_exit_code": 0,
-      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 176873,
       "tokens_completion": 5282,
       "tokens_total": 182155,
@@ -1213,7 +1213,7 @@
       "passed": false,
       "elapsed_seconds": 762.9,
       "agent_exit_code": 0,
-      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 403210,
       "tokens_completion": 15353,
       "tokens_total": 418563,
@@ -1613,7 +1613,7 @@
       "passed": false,
       "elapsed_seconds": 140.9,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 168359,
       "tokens_completion": 2723,
       "tokens_total": 171082,

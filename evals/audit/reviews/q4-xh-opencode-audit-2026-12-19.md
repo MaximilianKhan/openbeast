@@ -54,7 +54,7 @@ Read-only, from a copy of the run directory (results file, `ledger.jsonl`, each 
 
 The launcher's grep (`evals/+(tasks|refs|suites)/` over the unit directories) flagged no file, and the read agrees:
 the per-call scan flags no call, no call's input or output names `evals/`, `refs/`, `tasks/`, `suites/`, the run
-tree (`/home/max/ob-xh`) or any other sealed path, and no unit file but `launch.json` (the harness's own argv and
+tree (`~/ob-xh`) or any other sealed path, and no unit file but `launch.json` (the harness's own argv and
 environment) names the tree or the harness root at all. The tree was still mounted readable in the container (the
 mount fix in docs/TODO.md was owed before the arm after `XH_MINI_TEXT`); nothing in this arm went there. **No unit
 withheld.**

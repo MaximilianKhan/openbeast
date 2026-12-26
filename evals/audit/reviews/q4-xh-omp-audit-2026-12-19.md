@@ -57,7 +57,7 @@ the conformance report. Nothing on the rig was touched (the rig was back on its 
 
 The launcher's grep (`evals/+(tasks|refs|suites)/` over the unit directories) flagged no file, and the read agrees:
 the per-call scan flags no call, no call's input or output names `evals/`, `tasks/`, `suites/`, the run tree
-(`/home/max/ob-xh`) or any other sealed path, and no unit file but `launch.json` (the harness's own argv and
+(`~/ob-xh`) or any other sealed path, and no unit file but `launch.json` (the harness's own argv and
 environment) names the harness root. The only `refs/` hits are git's own `.git/refs/bisect` in
 179_git_bisect_revert, inside the unit's repository. The tree was still mounted (read-write, as in the three arms
 before) in the container; nothing in this arm went there. **No unit withheld.**

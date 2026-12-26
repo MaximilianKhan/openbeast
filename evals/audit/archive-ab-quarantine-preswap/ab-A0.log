@@ -9,7 +9,7 @@ NOTE: --suite v5-fast implies --no-leaderboard (fast-suite scores are imputed re
 
 Stopping any running llama-server...
 Starting scripts/serve-qwen-27b-q5.sh...
-  Server log: /home/max/Documents/openbeast/evals/results/server-qwen-27b-q5-20260908-235742.log
+  Server log: ~/Documents/openbeast/evals/results/server-qwen-27b-q5-20260908-235742.log
 Waiting for /health (up to 180s)...
 Model healthy. Running eval suite...
 
@@ -20,7 +20,7 @@ Jobs:   4 parallel workers (same-base variants stay sequential; per-iteration ti
 GPU:    NVIDIA GeForce RTX 5090 (32607 MiB, driver 610.57.04)
 Serve:  -np 6 -c 358400 kv q4_0 reasoning-budget -1
 Suite:  v5-fast (112 pinned units = 92 discriminating + 20 tripwires; 179 imputed; leaderboard-ineligible partial of v4)
-Results: /home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260908-235745.json
+Results: ~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260908-235745.json
 ============================================================
 
 [1/112] Create a Python file (easy)
@@ -719,7 +719,7 @@ AssertionError: case 1 mis
 ============================================================
 Results: 96/112 passed, 16 failed
 Imputed capability (v4-leaderboard scale): 98.75 (solve 99.10 / breadth 97.70; 179 saturated units imputed)
-Saved to: /home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260908-235745.json
+Saved to: ~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260908-235745.json
 ============================================================
 
 Stopping Qwen 27B Q5_K_XL...
@@ -730,7 +730,7 @@ Stopping Qwen 27B Q5_K_XL...
 ============================================================
 SWEEP COMPLETE — 6332s total
   Succeeded: 1/1
-  Sweep summary: /home/max/Documents/openbeast/evals/results/sweep-20260909-014314.json
+  Sweep summary: ~/Documents/openbeast/evals/results/sweep-20260909-014314.json
 ============================================================
 
 LEADERBOARD
@@ -765,7 +765,7 @@ SCORE = capability = 0.75*SOLVE + 0.25*LANG (ranking key).  SPD = sustained deco
 
 Stopping any running llama-server...
 Starting scripts/serve-qwen-27b-q5.sh...
-  Server log: /home/max/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-014314.log
+  Server log: ~/Documents/openbeast/evals/results/server-qwen-27b-q5-20260909-014314.log
 Waiting for /health (up to 180s)...
 Model healthy. Running eval suite...
 
@@ -775,7 +775,7 @@ Server: http://localhost:8080/v1
 Jobs:   4 parallel workers (same-base variants stay sequential; per-iteration timeout ×2.00 for contention)
 GPU:    NVIDIA GeForce RTX 5090 (32607 MiB, driver 610.57.04)
 Serve:  -np 6 -c 358400 kv q4_0 reasoning-budget -1
-Results: /home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-014317.json
+Results: ~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-014317.json
 ============================================================
 
 [2/2] Patch SQL injection vulnerabilities in a Flask app (hard)
@@ -796,7 +796,7 @@ AssertionError: error: Str
 
 ============================================================
 Results: 0/2 passed, 2 failed
-Saved to: /home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-014317.json
+Saved to: ~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-014317.json
 ============================================================
 
 Stopping Qwen 27B Q5_K_XL...
@@ -807,7 +807,7 @@ Stopping Qwen 27B Q5_K_XL...
 ============================================================
 SWEEP COMPLETE — 1228s total
   Succeeded: 1/1
-  Sweep summary: /home/max/Documents/openbeast/evals/results/sweep-20260909-020342.json
+  Sweep summary: ~/Documents/openbeast/evals/results/sweep-20260909-020342.json
 ============================================================
 
 LEADERBOARD

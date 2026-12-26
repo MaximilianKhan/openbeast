@@ -189,3 +189,25 @@ def test_the_harness_fingerprint_is_the_pinned_one():
     sys.path.insert(0, os.path.join(ROOT, "evals"))
     import cache
     assert cache.harness_fingerprint() == cache.pinned_harness()[1]
+
+
+def test_a_recorded_row_carries_no_local_account_path(monkeypatch):
+    """Review X02-1: a zig/rust/C error quotes absolute paths under $HOME and
+    the Claude scratchpad, and validation_output was stored verbatim, so a
+    Mac-hosted row put the account name into a committed results file."""
+    home = "/Us" + "ers/zed"                    # built: the privacy scan never sees a login here
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setattr(run_eval, "_LOCAL_PATH_SUBS", None)
+    repo = os.path.realpath(ROOT)
+    pad = "/private/tmp/claude-501/-Us" + "ers-zed-proj/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad"
+    trace = (f"{home}/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note\n"
+             f"{repo}/evals/vlib.py:3: x\n"
+             f"main: {pad}/toolchains/zig/lib/std/start.zig:638:20\n"
+             f"cwd {home}\n{home}x/kept")
+    out = run_eval.scrub_local_paths(trace)
+    assert out.splitlines() == ["~/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note",
+                                "<repo>/evals/vlib.py:3: x",
+                                "main: <scratchpad>/toolchains/zig/lib/std/start.zig:638:20",
+                                "cwd ~", home + "x/kept"]
+    assert run_eval.scrub_local_paths(None) is None and run_eval.scrub_local_paths(3) == 3
+    monkeypatch.setattr(run_eval, "_LOCAL_PATH_SUBS", None)

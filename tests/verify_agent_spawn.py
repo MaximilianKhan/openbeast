@@ -66,7 +66,7 @@ TOOLS = BASE + MCP_TOOLS
 # (prompt, expected-tool-family). "spawn" -> start_agent; "skill" -> a skill
 # tool; "none" -> should NOT spawn/skill (control).
 CASES = [
-    ("Spawn a background agent to add comprehensive unit tests to /home/max/proj/auth.py while we keep discussing the architecture — don't block our chat.", "spawn"),
+    ("Spawn a background agent to add comprehensive unit tests to ~/proj/auth.py while we keep discussing the architecture — don't block our chat.", "spawn"),
     ("Kick off an autonomous agent in the background to refactor the logging module across the whole codebase. I'll keep working with you meanwhile.", "spawn"),
     ("Start a long-running agent to migrate the database schema and run the test suite; report back when it's done rather than waiting here.", "spawn"),
     ("Launch an independent background agent that audits the entire repo for security issues. Keep chatting with me in the meantime.", "spawn"),
