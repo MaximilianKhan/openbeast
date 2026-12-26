@@ -718,6 +718,17 @@ whether a candidate engine is admitted.
   exception, and only the gate run sets it.
 - **Same weights, enforced.** `engine-gate.sh` refuses (exit 2) a
   `--serve-script` that does not load the profile's GGUF.
+- **It owns the card while it measures** (2026-12-25). It refuses (exit 3,
+  nothing changed) while another job holds the GPU lease or an eval arm on
+  this host holds the eval-arm lock (`python3 agents/eval_lock.py --check`),
+  then takes the lease itself (`engine-gate <engine>`, held by the gate's
+  shell) for the whole stop / launch / measure / restore window, and
+  releases it from the EXIT trap on every path, after the stack is back. A
+  campaign that asks `gpu-lease.sh` therefore sees the card as busy instead
+  of FREE mid-measurement. Under an outer `gpu-lease.sh run` it uses that
+  lease. With the stack running, the stack's own model on the card does not
+  count as an unclaimed user (the gate is about to stop it); with the stack
+  stopped, a full card does, and the gate refuses.
 - **A failed or interrupted run leaves the engine gated.** Before measuring,
   the old verdict moves to `<engine>.json.prev`. A launch, readiness or
   measurement failure, Ctrl-C or a TERM all run an EXIT trap that switches

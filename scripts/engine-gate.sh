@@ -12,9 +12,15 @@
 #   0. reads what the verdict will admit: the candidate adapter's binding
 #      for --profile (Maya: the installed commit, the profile, its GGUF), and
 #      refuses a --serve-script that does not load that GGUF (same weights)
-#   1. refuses while someone else's gpu-lease.sh lease holds the GPU, then
-#      moves any earlier verdict aside (<engine>.json.prev): a run that fails
-#      or is interrupted leaves the engine gated, never on an old PASS
+#   1. refuses while someone else's gpu-lease.sh lease holds the GPU or an
+#      eval arm holds the eval-arm lock (agents/eval_lock.py --check), then
+#      TAKES the lease itself ("engine-gate <engine>", held by this shell
+#      until it exits, released by the EXIT trap on every path), so a campaign
+#      that asks the lease sees the card as busy while the gate stops,
+#      launches and measures; under an outer `gpu-lease.sh run` it uses that
+#      lease. Then it moves any earlier verdict aside (<engine>.json.prev): a
+#      run that fails or is interrupted leaves the engine gated, never on an
+#      old PASS
 #   2. stops the stack, makes llama the engine (engine.sh use llama
 #      --no-restart), starts `start.sh -d <serve-script>`, waits for it, and
 #      measures it with scripts/tokps.py: the baseline
@@ -116,7 +122,7 @@ running=0
 ob_recorded_pid_ours "$RUN_DIR/supervisor.pid" 'start\.sh' 2>/dev/null && running=1
 
 echo "engine gate: $ENGINE ($PROFILE) vs llama.cpp ($SERVE), same weights, on $(hostname)"
-echo "  1. GPU lease check"
+echo "  1. GPU lease and eval-arm lock check; take the lease (engine-gate $ENGINE)"
 echo "  2. baseline:  $STOP; $ENGINE_SH use llama --no-restart; $START $SERVE; measure"
 echo "  3. candidate: $STOP; $ENGINE_SH use $ENGINE --profile $PROFILE --no-restart;"
 echo "                OPENBEAST_ENGINE_GATE=measuring $START; measure"
@@ -127,9 +133,22 @@ echo "  5. tokps.py gate --ratio $RATIO -> $VERDICT  (bound to $(hostname)${BIND
 echo "  measurement: $RUNS counted runs + 1 warm-up, prompt '$PROMPT', $MAXTOK tokens, at $URL"
 [[ $DRY -eq 1 ]] && { echo "(dry run — nothing changed)"; exit 0; }
 
-if [[ -x "$SCRIPT_DIR/gpu-lease.sh" ]]; then
-  _rc=0; _l="$("$SCRIPT_DIR/gpu-lease.sh" check 2>/dev/null)" || _rc=$?
-  [[ $_rc -ne 4 ]] || die "the GPU is leased — $_l. Nothing was changed."
+LEASE_SH="$SCRIPT_DIR/gpu-lease.sh"
+_lease_rc=0
+if [[ -x "$LEASE_SH" ]]; then
+  _l="$("$LEASE_SH" check 2>/dev/null)" || _lease_rc=$?
+  [[ $_lease_rc -ne 4 ]] || die "the GPU is leased — $_l. Nothing was changed."
+fi
+# An eval arm on this host (evals/profile.py, campaign.py) holds the eval-arm
+# lock whether or not it took the GPU lease: the gate stops and restarts the
+# very stack that arm is measuring.
+if [[ -f "$REPO_DIR/agents/eval_lock.py" ]]; then
+  _rc=0; _l="$(python3 "$REPO_DIR/agents/eval_lock.py" --check 2>&1)" || _rc=$?
+  case "$_rc" in
+    0) ;;
+    4) die "an eval arm is running on this host — ${_l#live: }. Nothing was changed." ;;
+    *) die "could not read the eval-arm lock (agents/eval_lock.py --check: rc=$_rc) — unknown is not free. Nothing was changed." ;;
+  esac
 fi
 mkdir -p "$GDIR"
 
@@ -155,7 +174,7 @@ _restore() {
 # unexpected error under set -e, Ctrl-C, TERM) switches back to llama.cpp
 # and restarts a stack that was running: without this the conf stayed on the
 # candidate, which every later plain start.sh refuses as gated.
-_DIRTY=0
+_DIRTY=0 _LEASED=0
 _on_exit() {
   local rc=$?
   trap - EXIT INT TERM
@@ -166,11 +185,40 @@ _on_exit() {
       _run "$START" >/dev/null 2>&1 || echo "engine-gate: restart failed — ./start.sh -d" >&2
     fi
   fi
+  # Last, after the stack is back: the restart above ran under our lease.
+  if [[ $_LEASED -eq 1 ]]; then
+    "$LEASE_SH" release >/dev/null 2>&1 \
+      || echo "engine-gate: could not release the GPU lease — scripts/gpu-lease.sh status" >&2
+  fi
   exit "$rc"
 }
 trap _on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# TAKE THE LEASE (step 1). Checking it was not enough: for the whole stop /
+# launch / measure window (up to 2 x --load-timeout plus the runs) anything
+# that asks the lease was told FREE, and a campaign could start a cell on the
+# card mid-measurement, contaminating both. acquire, called directly (never in
+# $(...)), records ITS parent, this shell, as the holder; the EXIT trap above
+# releases it. rc 0 from the check: an outer `gpu-lease.sh run` already holds
+# it for us. The stack's own model on the card is not "an unclaimed user":
+# the gate is about to stop it, so with the stack running the VRAM floor does
+# not apply; with it stopped, a full card is somebody else's and refused.
+if [[ -x "$LEASE_SH" && $_lease_rc -eq 3 ]]; then
+  _rc=0
+  if [[ $running -eq 1 ]]; then
+    OPENBEAST_LEASE_VRAM_FLOOR=999999999 "$LEASE_SH" acquire "engine-gate $ENGINE" >/dev/null || _rc=$?
+  else
+    "$LEASE_SH" acquire "engine-gate $ENGINE" >/dev/null || _rc=$?
+  fi
+  case "$_rc" in
+    0) _LEASED=1 ;;
+    4) die "the GPU was leased by another job just now ($("$LEASE_SH" status 2>/dev/null | head -n1)). Nothing was changed." ;;
+    5) die "the GPU is in use by something that holds no lease (above), and the stack is not running: stop it first. Nothing was changed." ;;
+    *) die "could not take the GPU lease (gpu-lease.sh acquire: rc=$_rc). Nothing was changed." ;;
+  esac
+fi
 _measure() { # _measure <label> <engine> <profile> <record>
   python3 "$TOKPS" measure --url "$URL" --runs "$RUNS" --prompt "$PROMPT" --max-tokens "$MAXTOK" \
     --label "$1" --engine "$2" --profile "$3" --record "$4"

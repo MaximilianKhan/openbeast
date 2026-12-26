@@ -177,7 +177,10 @@ echo ""
 echo "the engine gate (scripts/engine-gate.sh + tokps.py, a sandbox copy):"
 SB="$T/sb"; mkdir -p "$SB/scripts" "$SB/.run" "$SB/bin"
 cp -R "$REPO_DIR/scripts/lib" "$SB/scripts/"
-cp "$REPO_DIR/scripts/engine-gate.sh" "$REPO_DIR/scripts/tokps.py" "$SB/scripts/"
+cp "$REPO_DIR/scripts/engine-gate.sh" "$REPO_DIR/scripts/tokps.py" "$REPO_DIR/scripts/gpu-lease.sh" "$SB/scripts/"
+# The gate takes the GPU lease and reads the eval-arm lock: both in the
+# sandbox, never the rig's real .run/gpu.lease or ~/.local/state lock.
+mkdir -p "$SB/agents"; cp "$REPO_DIR/agents/eval_lock.py" "$SB/agents/"
 mkdir -p "$SB/scripts/engines"
 cp "$REPO_DIR/scripts/engines/llama.sh" "$SB/scripts/engines/"
 printf 'eng_fakeeng_label() { echo Fake; }\neng_fakeeng_hosts() { echo rig; }\neng_fakeeng_formats() { echo GGUF; }\neng_fakeeng_installed() { echo 0.1; }\n' \
@@ -220,6 +223,10 @@ for _ in $(seq 1 50); do [[ -s "$SB/port" ]] && break; sleep 0.1; done
 cat > "$SB/bin/engine-sh" <<SH
 #!/bin/bash
 echo "engine.sh \$* gate=\${OPENBEAST_ENGINE_GATE:-}" >> "$SB/calls"
+# What the lease says while the gate switches engines: its label, and
+# check's rc from here (0 = held by an ancestor of this call, the gate).
+_lrc=0; bash "$SB/scripts/gpu-lease.sh" check >/dev/null 2>&1 || _lrc=\$?
+echo "use \$2 label=\$(sed -n 's/^label=//p' "$SB/.run/gpu.lease" 2>/dev/null) check=\$_lrc" >> "$SB/lease-seen"
 [[ "\$1" == use ]] && echo "\$2" > "$SB/backend"
 exit 0
 SH
@@ -236,9 +243,10 @@ echo "stop" >> "$SB/calls"; rm -f "$SB/active"
 SH
 chmod +x "$SB/bin/engine-sh" "$SB/bin/start" "$SB/bin/stop"
 GATE_ENV=(OB_GATE_ENGINE_SH="$SB/bin/engine-sh" OB_ENGINE_START_CMD="$SB/bin/start" OB_ENGINE_STOP_CMD="$SB/bin/stop"
-          OB_GATE_URL="http://127.0.0.1:$(cat "$SB/port")" OB_GATE_POLL=0.1 OB_ENGINE_HOST_CLASS=rig)
+          OB_GATE_URL="http://127.0.0.1:$(cat "$SB/port")" OB_GATE_POLL=0.1 OB_ENGINE_HOST_CLASS=rig
+          OPENBEAST_RUN_DIR="$SB/.run" OPENBEAST_LEASE_VRAM_FLOOR=999999999 OPENBEAST_EVAL_LOCK="$SB/eval-arm.lock")
 _gate() { # _gate <candidate tok/s> [extra engine-gate.sh args]
-  echo "$1" > "$SB/cand_tps"; shift; : > "$SB/calls"; _RC=0
+  echo "$1" > "$SB/cand_tps"; shift; : > "$SB/calls"; : > "$SB/lease-seen"; _RC=0
   _OUT="$(env "${GATE_ENV[@]}" bash "$SB/scripts/engine-gate.sh" fakeeng --profile p1 \
           --serve-script serve-same-weights.sh --runs 2 "$@" 2>&1)" || _RC=$?
 }
@@ -253,6 +261,41 @@ if [[ $_RC -eq 1 && "$_OUT" == *"FAIL"*"1.45x"* ]] && grep -q '"pass": false' "$
 else
   fail "gate at 1.45x (rc=$_RC): $(tail -n 3 <<< "$_OUT" | tr '\n' ' ') :: $(tr '\n' ';' < "$SB/calls")"
 fi
+# The gate HOLDS the lease while it switches, launches and measures (a check
+# from inside its calls says OURS: the holder is the gate shell), and lets
+# it go at the end. /proc is what makes a holder live, so the rc part is
+# Linux-only.
+_ls="$(tr '\n' ';' < "$SB/lease-seen")"
+_want_rc=0; [[ -r /proc/self/stat ]] || _want_rc=3
+if [[ "$_ls" == *"use llama label=engine-gate fakeeng check=$_want_rc;"* \
+      && "$_ls" == *"use fakeeng label=engine-gate fakeeng check=$_want_rc;"* && ! -f "$SB/.run/gpu.lease" ]]; then
+  pass "the gate holds the GPU lease (engine-gate fakeeng) through both measurements and releases it after"
+else
+  fail "lease during the gate: $_ls / lease file $( [[ -f "$SB/.run/gpu.lease" ]] && echo left || echo gone)"
+fi
+# Somebody else's live lease: refused before anything is stopped.
+if [[ -r /proc/self/stat ]]; then
+  bash -c 'OPENBEAST_RUN_DIR="$2" OPENBEAST_LEASE_VRAM_FLOOR=999999999 "$1" acquire "campaign X" >/dev/null 2>&1; exec sleep 60' _ "$SB/scripts/gpu-lease.sh" "$SB/.run" &
+  _H=$!
+  for _ in $(seq 1 50); do grep -q '^label=campaign X$' "$SB/.run/gpu.lease" 2>/dev/null && break; sleep 0.1; done
+  _gate 31
+  if [[ $_RC -eq 3 && "$_OUT" == *"the GPU is leased"*"campaign X"* && ! -s "$SB/calls" ]] \
+     && grep -q '^label=campaign X$' "$SB/.run/gpu.lease"; then
+    pass "another job's live lease: the gate refuses before stopping anything, and leaves that lease alone"
+  else
+    fail "gate under a foreign lease (rc=$_RC): $(tail -n 2 <<< "$_OUT" | tr '\n' ' ') :: $(tr '\n' ';' < "$SB/calls")"
+  fi
+  kill "$_H" 2>/dev/null; wait "$_H" 2>/dev/null; rm -f "$SB/.run/gpu.lease"
+fi
+# An eval arm on this host (the eval-arm lock; a hand-written one counts).
+: > "$SB/eval-arm.lock"
+_gate 31
+if [[ $_RC -eq 3 && "$_OUT" == *"an eval arm is running on this host"* && ! -s "$SB/calls" && ! -f "$SB/.run/gpu.lease" ]]; then
+  pass "a live eval-arm lock: the gate refuses before stopping anything (and takes no lease)"
+else
+  fail "gate under the eval-arm lock (rc=$_RC): $(tail -n 2 <<< "$_OUT" | tr '\n' ' ') :: $(tr '\n' ';' < "$SB/calls")"
+fi
+rm -f "$SB/eval-arm.lock"
 _gate 31
 if [[ $_RC -eq 0 && "$_OUT" == *"PASS"* ]] && grep -q '"pass": true' "$_v" \
    && ( REPO_DIR="$SB"; source "$SB/scripts/lib/engine.sh"; ob_engine_gate_ok fakeeng 2>/dev/null ); then
@@ -344,8 +387,9 @@ for _ in $(seq 1 100); do grep -q 'use fakeeng' "$SB/calls" 2>/dev/null && break
 sleep 0.3; kill -TERM "$_G" 2>/dev/null; _RC=0; wait "$_G" || _RC=$?
 kill "$_SUP" 2>/dev/null; wait "$_SUP" 2>/dev/null; rm -f "$SB/.run/supervisor.pid" "$SB/cand_down"
 _tail="$(awk '/use fakeeng/ {seen = 1} seen' "$SB/calls" | tr '\n' ';')"
-if [[ $_RC -eq 143 && "$(cat "$SB/backend")" == llama && "$_tail" == *"use llama --no-restart"*";start  gate=;"* ]]; then
-  pass "TERM during the candidate's load: the trap switches back to llama and restarts the stack that was running"
+if [[ $_RC -eq 143 && "$(cat "$SB/backend")" == llama && "$_tail" == *"use llama --no-restart"*";start  gate=;"* \
+      && ! -f "$SB/.run/gpu.lease" ]]; then
+  pass "TERM during the candidate's load: the trap switches back to llama, restarts the stack that was running, releases the lease"
 else
   fail "TERM mid-gate (rc=$_RC, backend $(cat "$SB/backend")): $_tail / $(tail -n 3 "$T/gate-int.log" | tr '\n' ' ')"
 fi
