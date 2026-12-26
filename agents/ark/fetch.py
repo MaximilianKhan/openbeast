@@ -373,7 +373,10 @@ def fetch_oci(drive: S.Drive, a: C.Artifact, platforms: List[str], allow_unverif
     _seed_stage(drive, prev, digest, stage)
     res = oci.pull(a.image, a.tag_x, digest, want, drive.p(rel), stage, log=log)
     shutil.rmtree(stage, ignore_errors=True)
-    return {"entry": a.entry, "kind": "oci", "platform": ",".join(want), "version": a.owner.version,
+    # the platforms the archive really holds (oci.pull checks a single-platform
+    # image's config), never just the list that was asked for
+    return {"entry": a.entry, "kind": "oci", "platform": ",".join(sorted(res["platforms"])),
+            "version": a.owner.version,
             "image": a.image, "tag": a.tag_x, "digest": digest, "manifests": res["platforms"],
             "source": f"{a.image}@{digest}", "verified": verified, "files": [_rec(drive, rel)], "primary": rel}
 

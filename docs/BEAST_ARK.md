@@ -206,7 +206,7 @@ vulnerability DB), pinned by **digest**.
 | `image` | `registry/repo` with no tag (`docker.io/library/postgres`, `registry.k8s.io/kube-apiserver`) |
 | `tag` | the human name. The **digest** is the pin |
 | `digest` | the top-level digest (an index for multi-arch images). `lock` resolves it at the registry with a HEAD |
-| `platforms` | which children to keep: `linux/amd64`, `linux/arm64`. A Mac runs `linux/arm64` images in its VM, so its plan counts those |
+| `platforms` | which children to keep: `linux/amd64`, `linux/arm64`. A Mac runs `linux/arm64` images in its VM, so its plan counts those. When the digest is a single-platform manifest (no index), fetch reads its config and refuses it unless its `os/architecture` is every platform asked for; the lock records the platforms the archive really holds |
 | `platform_sizes` | `["linux/amd64=N", …]`, summed from the manifests at `lock` time |
 
 `kind = "pip" | "npm" | "gomod" | "cargo"`: a **package set**, resolved by
@@ -480,7 +480,9 @@ do APFS and ext4.
                        (two SHA256SUMS) never overwrite each other
   oci/<entry>/<image>_<tag>.oci.tar
                        OCI image layout, uncompressed tar: oci-layout, index.json (→ the pinned
-                       digest), blobs/sha256/…, plus a docker-archive manifest.json
+                       digest), blobs/sha256/…, plus a docker-archive manifest.json (one entry
+                       per kept platform: the plain tag on linux/amd64, the others <tag>-<arch>,
+                       so a manifest.json-reading `docker load` never leaves the tag on arm64)
   pkgs/pip/<entry>-<v>-<set>/<platform>/   wheels + requirements.ark.txt (--require-hashes)
   pkgs/npm/<entry>-<v>-<set>/<platform>/   package.json, package-lock.json, tarballs/
   pkgs/gomod/<entry>-<v>-<set>/any/goproxy/  a GOPROXY tree (cache/download)
@@ -739,7 +741,7 @@ is decompressed once.
 |---|---|---|
 | release files | `~/.local/opt/<entry>-<version>/`, plus `~/.local/opt/<entry>` → it, plus links in `~/.local/bin`. One entry's files merge into one root (kubeadm, kubelet and kubectl together). An existing `~/.local/bin/<name>` is replaced only when it is restore's own (a symlink into `--prefix`); your own file or a link elsewhere is refused (`… restore did not make; not replacing it`) | `--prefix`, `--bin`, `--platform` (default: this box), `--force` to replace your own |
 | git | `~/src/<entry>`, checked out at the pinned commit, re-checked, tagged | `--src`, `--force` to replace |
-| images | `--registry HOST:PORT` pushes every kept platform plus the index (digests unchanged; §8). `--docker` / `--podman` loads this box's platform as a one-platform tar that docker 20.10+ loads. With neither, it prints the `docker load` / `skopeo copy` lines | |
+| images | `--registry HOST:PORT` pushes every kept platform plus the index (digests unchanged; §8). `--docker` / `--podman` loads this box's platform as a one-platform tar that docker 20.10+ loads, under the plain tag. With neither, it prints that `--docker` line first, then `docker load` of the whole archive (every kept platform: the plain tag names linux/amd64, the others `<tag>-<arch>`) and `skopeo copy` | |
 | pip | a venv in `<prefix>/<entry>-<v>/venv`, `pip install --no-index --require-hashes` | `--python PATH`: the wheels' python, e.g. the archived CPython |
 | npm | tarballs into npm's cache, then `npm ci --offline` | |
 | gomod | prints the `GOPROXY=file://…` line | |

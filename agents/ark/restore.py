@@ -316,7 +316,10 @@ def restore_oci(drive: S.Drive, item: dict, registry: str, engine: str, plat: st
                     raise RestoreError(f"{engine} load failed: {r.stderr.strip()[-300:]}")
             return [f"{item['entry']}: {engine} load {ref} ({op}, manifest {mdig[:19]})"]
         return [f"{item['entry']}: OCI archive {path}",
-                f"  load it:  docker load -i {path}      (docker >= 25, OCI layout)",
+                f"  load it:  ark restore {item['entry']} --from {drive.root} --docker   (this box's platform, "
+                f"under the plain tag)",
+                f"  or:       docker load -i {path}      (every kept platform; the plain tag names linux/amd64, "
+                f"the others <tag>-<arch>)",
                 f"  or:       skopeo copy oci-archive:{path} docker://HOST:PORT/{repo}:{tag} --all",
                 f"  or:       ark restore {item['entry']} --from {drive.root} --registry HOST:PORT"]
     finally:
