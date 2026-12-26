@@ -350,6 +350,14 @@ def test_resume_takes_the_state_endpoint_and_checks_the_served_model(monkeypatch
     # --fresh-deadline needs a budget again
     with pytest.raises(SystemExit):
         _main(monkeypatch, ["--resume", str(state), "--no-provision", "--fresh-deadline"])
+    # a finished profile runs nothing, so a resume (the report again) needs
+    # no live endpoint: neither check refuses it
+    done = json.loads(state.read_text())
+    done["phase"] = "done"
+    state.write_text(json.dumps(done))
+    a = _main(monkeypatch, ["--resume", str(state), "--no-provision"], served="unknown",
+              admission="2 of 4 got 429")
+    assert a.base_url == "http://127.0.0.1:7/v1"
 
 
 def test_the_profile_report_equals_ablation_profile(tmp_path, monkeypatch):

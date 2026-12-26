@@ -534,7 +534,10 @@ def main(argv=None) -> int:
     if served != "unknown" and not os.environ.get("OPENBEAST_INFERENCE_MODEL"):
         os.environ["OPENBEAST_INFERENCE_MODEL"] = served
     a.served_model = None if served == "unknown" else served
-    if not a.skip_preflight:
+    # A finished profile runs nothing on --resume (it reprints the report and
+    # keeps its plan), so it needs no live endpoint: no check refuses it.
+    finished = st0 is not None and st0.get("phase") == "done"
+    if not a.skip_preflight and not finished:
         if st0 is None:
             problems = preflight(a.base_url, a.reasoning_budget, a.allow_uncapped)
         else:

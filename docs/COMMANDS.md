@@ -645,8 +645,8 @@ recommended daily config from it ([MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-
 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback; its name stays `DeepSeek-V4.1-Flash`,
 the campaign's) and `qwen4-35b-a3b-abl-mix33g` (the RTX 5090 default), beside
 `glm-5.3-flash`. `profile.py --model <slug>` and `campaign.py --model <slug>` fill
-the name, slots, key variable and (GLM's "0" only) declared reasoning budget from
-them; the DeepSeek entries declare none, because their 8192-token per-turn cap is
+the name, URL, slots and key variable from them (`profile.py` also takes a declared
+reasoning budget, GLM's "0" only; campaign arms declare their own); the DeepSeek entries declare none, because their 8192-token per-turn cap is
 applied by the harness (`OPENBEAST_AGENT_MAX_TOKENS`), so a profile states it. The Spark
 entries read the gate's URL from `$OPENBEAST_SPARK_URL` and the key from
 `$OPENBEAST_SPARK_API_KEY` (unset: refused with the variable's name; an explicit
