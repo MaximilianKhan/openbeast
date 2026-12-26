@@ -31,7 +31,13 @@ reach more than that node. The template replaces that with default deny.
 | TP08 | Funnel is off: no `nodeAttrs` grants `funnel`. | Every OpenBeast service is tailnet-only. `setup-tailscale.sh` never funnels |
 | TP09 | The policy carries tests, including a phone denied `:22`. A warning when absent. | The admin console runs the tests on every save and refuses a policy that fails one |
 
-TP01 is "the file parses". A failure of TP02 to TP08 makes the checker exit 1.
+TP01 is "the file parses". A file that cannot be read or is not HuJSON exits
+2. A grant or acl that does not parse (a named port such as `tcp:ssh`, an acl
+destination with no port) is a TP01 FAIL that names the rule, for example
+`acls[0]: bad port 'ssh'`, and exits 1, as a failure of TP02 to TP08 does.
+A legacy acl's `proto` is read: `icmp` (or `1`, `ipv6-icmp`, `58`) opens no
+port, the same as an `icmp:` entry in a grant, and `udp` (`17`) opens no TCP
+service.
 
 ## 2. Ports
 

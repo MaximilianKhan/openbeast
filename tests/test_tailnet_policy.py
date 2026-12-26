@@ -112,6 +112,25 @@ def test_hujson_garbage_is_exit_2(tmp_path):
     assert "TP01" in p.stdout
 
 
+@pytest.mark.parametrize("where", ["grants", "acls"])
+def test_a_named_port_is_a_tp01_fail_naming_the_rule(tmp_path, where):
+    doc = template()
+    if where == "grants":
+        doc["grants"].append({"src": ["group:openbeast-owner"], "dst": ["tag:openbeast-spark"],
+                              "ip": ["tcp:ssh"]})
+        idx = f"grants[{len(doc['grants']) - 1}]"
+    else:
+        doc["acls"] = [{"action": "accept", "src": ["group:openbeast-owner"],
+                        "dst": ["tag:openbeast-spark:ssh"]}]
+        idx = "acls[0]"
+    msgs = fails(pc.check(doc), "TP01")
+    assert msgs and idx in msgs[0] and "bad port 'ssh'" in msgs[0], msgs
+    assert "invalid literal" not in msgs[0]
+    f = tmp_path / "p.hujson"
+    f.write_text(json.dumps(doc))
+    assert run_cli(str(f)).returncode == 1     # it parses; a rule fails
+
+
 def test_missing_file_is_exit_2(tmp_path):
     assert run_cli(str(tmp_path / "nope.hujson")).returncode == 2
 
@@ -201,6 +220,25 @@ def test_tp04_icmp_is_not_a_port():
     doc["grants"].append({"src": ["group:openbeast-owner"], "dst": ["tag:openbeast-spark"],
                           "ip": ["icmp:*"]})
     assert not pc.check(doc).failed
+
+
+@pytest.mark.parametrize("proto", ["icmp", "1", "ipv6-icmp", "58"])
+def test_tp04_icmp_acl_is_not_a_port(proto):
+    """The legacy-acl twin of the grant test: an acl that only allows ping
+    to a server tag opens no port."""
+    doc = template()
+    doc["acls"] = [{"action": "accept", "src": ["group:openbeast-owner"], "proto": proto,
+                    "dst": ["tag:openbeast-spark:*"]}]
+    assert not pc.check(doc).failed
+
+
+def test_udp_acl_opens_no_tcp_service():
+    doc = template()
+    doc["acls"] = [{"action": "accept", "src": ["group:openbeast-owner"], "proto": "udp",
+                    "dst": ["tag:openbeast-spark:22,8445"]}]
+    assert not pc.check(doc).failed
+    doc["acls"][0]["proto"] = "tcp"          # the same acl over TCP is :22 for phones
+    assert fails(pc.check(doc), "TP05")
 
 
 def test_tp05_ssh_without_posture_lets_phones_in():
