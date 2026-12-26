@@ -1,6 +1,12 @@
 # Theory note — convergence of quantizer/corrector alternation with a
 # black-box quantizer (M12; ours to publish)
 
+> *Archived (noted 2026-12):* kept as written except the softened sentence at
+> the end of Claim 1. The paper ([final/sections/08-appendix-a.md](final/sections/08-appendix-a.md),
+> A.5) states Claim 1 without the certificate wording and amends Claim 3: at
+> its 8-iteration cap at 0.8B (A.4) the iterates settle onto a small limit
+> cycle, not a fixed point.
+
 Setting. Reference weights W in R^{m x n} fixed. An alternation round t:
   Q_{t+1} = quant(W - C_t)         (black-box quantizer, e.g. llama-quantize)
   C_{t+1} = corr(W - Q_{t+1})      (rank-r whitened correction, closed form)
@@ -32,7 +38,11 @@ by construction and takes values in a finite set
   { min over rank-r C of phi(W - Q - C) : Q in Q },
 so it is CONSTANT after finitely many rounds: the procedure terminates
 in the exact sense that no further round can improve the tracked
-iterate. This upgrades stop-on-worse from heuristic to certificate.
+iterate. Stop-on-worse itself stays a heuristic stopping rule (V_t is
+not monotone, so one worse round certifies nothing); best-iterate
+tracking guarantees only eventual constancy, after a number of rounds
+that cannot be observed. [softened 2026-12; the original read "This
+upgrades stop-on-worse from heuristic to certificate."]
 
 ## Claim 2 (one-step improvement condition — why round 1 pays)
 
