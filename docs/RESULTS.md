@@ -1402,7 +1402,9 @@ ranking of another. A score belongs to the weights it was measured on and
 does not transfer to another bpw, variant or pack. To add one: add its entry
 to `weights.json` (a new id and a label that tells it apart, for example
 `EXL3 3.5 bpw · … · stock`), then
-`python3 evals/v5_board.py --add <RUN> --model "<model>" --weights-id <id> --config "…" <result files>`
+`python3 evals/v5_board.py --add <RUN> --model "<model>" --weights-id <id> --hosts <class:count> --config "…" <result files>`
+(`--hosts`, the machines that served the run, for example `dgx-spark:4`, is
+required for a run dated 2026-12-26 or later)
 ([MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md#7a-the-board-row-and-its-weights)).
 
 <!-- v5-weights:start -->
