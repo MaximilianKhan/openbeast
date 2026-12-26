@@ -65,6 +65,16 @@ os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(
 # session; tests/test_seal_preflight.py deletes the variable.
 os.environ["OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER"] = "1"
 
+# --- live-network tests are opt-in -------------------------------------------------
+# A few tests (tests/test_tools.py's httpbin fetches, tests/test_fetch_guards.py's
+# example.com pair) reach the internet. tests/run_tests.sh always defaulted
+# them off, but a bare `python3 -m pytest tests/ -q` (the command AGENTS.md and
+# docs/SELF_DEVELOPMENT.md give) ran them, so on an offline Spark they failed
+# for reasons that are not regressions. conftest loads before any test module
+# is collected, so their import-time skipIf sees this default.
+# OPENBEAST_SKIP_NETWORK_TESTS=0 opts in.
+os.environ.setdefault("OPENBEAST_SKIP_NETWORK_TESTS", "1")
+
 
 def pytest_configure(config):
     config.addinivalue_line(

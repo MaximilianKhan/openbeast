@@ -9,8 +9,10 @@ reserved address space — whether named directly, via a hostname that
 resolves privately, or via a redirect hop.
 
 All guard tests are network-free (getaddrinfo is monkeypatched where a real
-resolution would leave the box). The one live-network assertion is gated
-behind OPENBEAST_SKIP_NETWORK_TESTS like the tests in test_tools.py.
+resolution would leave the box). The two live-network assertions
+(TestPublicUrlAllowed) are opt-in like the tests in test_tools.py: they run
+only with OPENBEAST_SKIP_NETWORK_TESTS=0 (tests/conftest.py and
+tests/run_tests.sh default it to 1), and skip when example.com is unreachable.
 
 Run: python -m pytest tests/test_fetch_guards.py -v
   or: python3 tests/test_fetch_guards.py
@@ -127,6 +129,17 @@ class TestRedirectRevalidation(unittest.TestCase):
 
 
 class TestPublicUrlAllowed(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Opted in on a box with no route out (an offline Spark): a skip with
+        # the reason, not two failures that are not regressions.
+        if os.environ.get("OPENBEAST_SKIP_NETWORK_TESTS") == "1":
+            return
+        try:
+            socket.create_connection(("example.com", 443), timeout=5).close()
+        except OSError as exc:
+            raise unittest.SkipTest(f"example.com:443 unreachable (offline?): {exc}")
+
     @unittest.skipIf(os.environ.get("OPENBEAST_SKIP_NETWORK_TESTS") == "1",
                      "network tests disabled (OPENBEAST_SKIP_NETWORK_TESTS=1)")
     def test_guard_allows_public_https(self):
