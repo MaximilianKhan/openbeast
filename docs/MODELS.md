@@ -207,6 +207,39 @@ agent answering); Qwen3.8 on llama.cpp with `qwen38-best` is the rollback
 below. What was checked and the conf backups: [TODO.md](TODO.md) "Switch
 the 5090 rig to Inkling 2 Mini (Basalt)".
 
+## Licences of the shipped weights
+
+**OpenBeast's Apache-2.0 licence covers OpenBeast's own code, not the model
+weights it serves.** Each weight carries its publisher's licence, and some
+publishers add an acceptable-use policy on top of it; those terms govern the
+weights. Read them on the card before you serve a model, above all for a
+business, legal or medical deployment. This table is a summary, not legal
+advice.
+
+What each card states, read from the Hub on 2026-12-25 (the card metadata,
+`cardData.license`, and its README; the same reading as the website's Models
+page). The link is the card at the revision this repo pins, or the base card
+where the pack itself has no public card:
+
+| Weights (role) | Licence | Stated by | Acceptable-use policy | Card at the pinned revision |
+|---|---|---|---|---|
+| Qwen4-35B-A3B abliterated, Mix-33G GGUF (RTX 5090 default) | Apache-2.0 | OrcaRouter's GGUF card and Qwen's Qwen4-35B-A3B card | none | [`orcarouter/Qwen4-35B-A3B-abliterated-GGUF` @ `b2a21ecd`](https://huggingface.co/orcarouter/Qwen4-35B-A3B-abliterated-GGUF/tree/b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a) |
+| Inkling 2 Mini SC117 abliterated, Basalt NVFP4-MX8 (RTX 5090 rollback and speed profile) | Apache-2.0 | SC117's card and Thinking Machines' release card | [Thinking Machines' Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/) (on the release card) | [`SC117/Inkling-2-Mini-abliterated-Strata` @ `ae324ac3`](https://huggingface.co/SC117/Inkling-2-Mini-abliterated-Strata/tree/ae324ac3676b97a3f67b475ffc2534c7521ff7c4) |
+| Inkling 2 Mini stock, Basalt NVFP4-MX8 (the earlier rollback) | Apache-2.0 | the Basalt pack card and Thinking Machines' release card | [Thinking Machines' Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/) | [`thinkingmachines/Inkling-2-Mini` @ `b85c3cfa`](https://huggingface.co/thinkingmachines/Inkling-2-Mini/tree/b85c3cfa615fc413cc9af3379f491b963f3b586a) |
+| Qwen3.8 27B Uncensored (MTP) Q5_K_M (the llama.cpp fallback) | Apache-2.0 | JonathanColetti's GGUF card and Qwen's Qwen3.8-27B card | none stated | [`JonathanColetti/Qwen3.8-27B-Uncensored-GGUF` @ `45d0fc0a`](https://huggingface.co/JonathanColetti/Qwen3.8-27B-Uncensored-GGUF/tree/45d0fc0ad6cfcf9eeee6008ddaea925536409b18) |
+| DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) (Spark default) | MIT | Mia's pack card, Blackfrost-Research's DERISKED FP8 card and DeepSeek's -1214 base card | none stated | [`Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw` @ `74ebd4e1`](https://huggingface.co/Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw/tree/74ebd4e12d3ab35b9ff3e4c9eb0f81baab623049) |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (Spark rollback) | MIT | DeepSeek's -1017 base card; the -v2 pack is a local rebuild of Mia's EAQ v1 pack, whose card stated MIT when its recipe was written and was not public on the Hub when re-read | none stated | [`deepseek-ai/DeepSeek-V4.1-Flash-1017` @ `1bae0e10`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/tree/1bae0e1088993b9b82de08f59de5be5a34e42170) |
+| GLM-5.3-Flash (Mia EXL3 4 bpw, abliterated) (Spark alternative) | MIT | Mia's abliterated pack card and Z.ai's GLM-5.3-Flash card | none stated | [`Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit` @ `57edefd2`](https://huggingface.co/Mia-AiLab/GLM-5.3-Flash-EXL3-4bpw-TensorFold-Ablit/tree/57edefd2f5d9b371c8345883304d5af68b52fa24) |
+
+The same facts are the sixth column of `scripts/weights.registry`, and
+`scripts/fetch-weight.sh` prints that column before it fetches a weight. A row
+whose cards no one here has read says `unread`: every other GGUF in the
+registry today (the older Qwen3.6 / Qwen3.8 / Gemma / community builds, the
+Flash-Next GGUF and the GLM big-mode GGUF). Read that card before serving it,
+and record the reading in the registry and in this table. The Spark packs are
+not registry rows (the Spark tooling fetches them,
+[SPARK_HYDRA.md](SPARK_HYDRA.md)), so this table is their record.
+
 ## Switching the RTX 5090 to its default, and back
 
 The switch is the conf keys `engine.sh use` writes plus one
@@ -1132,4 +1165,5 @@ OpenBeast at your weights instead of failing with a cryptic "model not found".
 
 Every shipped weight is **sha256-pinned** in `scripts/weights.registry`;
 `scripts/verify-weights.sh` checks a download against its pin (`--deep` for a
-full hash). See [`INSTALL.md`](INSTALL.md) for per-model download commands.
+full hash). The registry also records each weight's licence, or `unread`
+([Licences of the shipped weights](#licences-of-the-shipped-weights)). See [`INSTALL.md`](INSTALL.md) for per-model download commands.

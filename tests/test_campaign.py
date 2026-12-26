@@ -1712,7 +1712,7 @@ def test_the_sc117_pack_pin_is_one_value_everywhere():
     rows = [line.split("\t") for line in (root / "scripts" / "weights.registry").read_text().splitlines()
             if line and not line.startswith("#") and line.split("\t")[2:3] == [SC117_PACK]]
     assert len(rows) == 1
-    sha, size, _name, repo, remote = rows[0]
+    sha, size, _name, repo, remote, *_licence = rows[0]  # the sixth field is the licence (docs/MODELS.md)
     assert sha == SC117_SHA and int(size) == 19606374187
     assert repo == "derived" and remote == "scripts/engines/inkling-sc117-pack.sh"
     script = (root / remote).read_text()
