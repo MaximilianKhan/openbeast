@@ -117,6 +117,7 @@ def _client():
 
 @pytestmark_sdk
 def test_complete_example_registers_its_tool():
+    pytest.importorskip("httpx")  # the example imports it; mcp 2.x does not require it
     g = {}
     exec(_one("example_search_users").replace('if __name__ == "__main__":', "if False:"), g)
     tools = anyio.run(g["mcp"].list_tools)
