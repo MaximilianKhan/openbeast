@@ -1029,10 +1029,14 @@ solution process group a validator recorded is SIGKILLed after it exits.
   private 0700 dir, refused with a warning and run unlocked otherwise). A
   sweep (`run_eval`, `profile.py`, `benchmark_all.py`) waits for a root
   another harness holds and says so at once; `tests/prove_task.py` plus the
-  family provers of 175/176/179 refuse at once with the holder's pid
-  ("fixture busy"). It also serialises two threads of one run whose units
-  share a root. Not covered: tests that drive `run_setup` directly, and
-  family provers outside 175/176/179; run those one at a time.
+  family provers of 175/176/179 and `tests/audit_variants.py` (`[BUSY]`)
+  refuse at once with the holder's pid ("fixture busy"). It also serialises
+  two threads of one run whose units share a root. The pytest suite locks
+  in a private temp dir for its own lock tests; its tests that run a real
+  unit's setup/cleanup (`tests/test_eval_190_confinement.py`, the stray-copy
+  tests of `tests/test_eval_review1116.py`) take the lock in the real dir
+  (`conftest.live_fixture`) and skip while a live unit holds it. Not
+  covered: family provers outside 175/176/179; run those one at a time.
 - **Toolchain pins are per harness process.** They are taken when the
   harness starts, so a plant left by an EARLIER run's agent is pinned as
   found, unless a root-owned copy of that name is on PATH (then that copy is

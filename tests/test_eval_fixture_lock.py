@@ -60,10 +60,18 @@ def test_a_second_process_waits_for_the_fixture_root():
         with run_eval.fixture_lock(TASK, log=said.append):
             waited = time.monotonic() - t0
         assert waited >= 0.8, waited
-        assert any("Waiting for fixture /tmp/eval_lk_test_a" in s for s in said), said
+        assert any("Waiting for fixture /tmp/eval_lk_test_a" in s and str(holder.pid) in s
+                   for s in said), said
     finally:
         holder.kill()
         holder.wait()
+    # uncontended: no wait, no message; a task without fixtures locks nothing
+    said = []
+    with run_eval.fixture_lock(TASK, log=said.append) as lk:
+        assert lk.held == ["/tmp/eval_lk_test_a", "/tmp/eval_lk_test_b"]
+    assert said == []
+    with run_eval.fixture_lock({"id": "x", "setup": "true"}) as lk:
+        assert lk.held == []
 
 
 def test_the_lock_dies_with_its_holder():
@@ -72,10 +80,10 @@ def test_the_lock_dies_with_its_holder():
     assert holder.stdout.readline().strip() == "held"
     holder.kill()
     holder.wait()
-    t0 = time.monotonic()
-    with run_eval.fixture_lock(TASK, log=lambda *_: None):
+    said = []        # no wait loop: a dead holder's flock is gone (no wall bound)
+    with run_eval.fixture_lock(TASK, wait=False, log=said.append):
         pass
-    assert time.monotonic() - t0 < 0.5
+    assert said == []
 
 
 def test_threads_of_one_process_are_serialised_too():
@@ -147,22 +155,86 @@ def test_fixture_lock_refuses_a_second_process_and_is_reentrant(tmp_path, monkey
     assert run_eval._FIXTURE_LOCKS["/tmp/eval_locktest_1116"][1] == 0
 
 
-def test_fixture_lock_serializes_threads_of_one_process(tmp_path, monkeypatch):
-    import threading
-    monkeypatch.setenv("OPENBEAST_FIXTURE_LOCK_DIR", str(tmp_path / "locks"))
-    task = {"setup": "mkdir -p /tmp/eval_locktest_1116c"}
-    inside, overlap = [0], [False]
+def test_the_suite_locks_in_a_private_temp_dir_not_the_live_one():
+    """conftest points the session's lock dir away from ~/.cache, so the lock
+    tests never create or hold files a live sweep uses (review U084-5)."""
+    import conftest
+    assert os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] != conftest.REAL_FIXTURE_LOCK_DIR
+    assert "OPENBEAST_FIXTURE_LOCK_DIR" in conftest.SUITE_ENV_KEYS
 
-    def unit():
-        with run_eval.fixture_lock(task, wait=True, log=lambda *_: None):
-            inside[0] += 1
-            overlap[0] |= inside[0] > 1
-            time.sleep(0.05)
-            inside[0] -= 1
 
-    ts = [threading.Thread(target=unit) for _ in range(4)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join()
-    assert not overlap[0]
+HOLD_IN = textwrap.dedent('''
+    import os, sys, time
+    sys.path.insert(0, {evals!r}); sys.path.insert(0, {agents!r})
+    os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] = {lock_dir!r}
+    import run_eval
+    with run_eval.fixture_lock({task!r}):
+        print("held", flush=True)
+        time.sleep(30)
+''')
+
+
+def _hold(task, lock_dir):
+    src = HOLD_IN.format(evals=str(ROOT / "evals"), agents=str(ROOT / "agents"),
+                         lock_dir=str(lock_dir), task=task)
+    p = subprocess.Popen([sys.executable, "-c", src], stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip() == "held"
+    return p
+
+
+def test_live_fixture_skips_while_a_live_unit_holds_the_real_lock(tmp_path, monkeypatch):
+    """Tests that run a real unit's setup/cleanup take the lock in the REAL
+    dir (the one a sweep holds) and are skipped, never rm -rf, while a unit
+    on this host has it (review U084-1)."""
+    import conftest
+    real = tmp_path / "real-locks"
+    real.mkdir(mode=0o700)
+    monkeypatch.setattr(conftest, "REAL_FIXTURE_LOCK_DIR", str(real))
+    session_dir = os.environ["OPENBEAST_FIXTURE_LOCK_DIR"]
+    p = _hold(TASK, real)
+    try:
+        with pytest.raises(pytest.skip.Exception, match="a live unit holds the fixture"):
+            with conftest.live_fixture(run_eval, TASK):
+                raise AssertionError("ran under a live unit")
+        assert os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] == session_dir
+        # the session dir is a different lock: a plain fixture_lock there gets in
+        with run_eval.fixture_lock(TASK, wait=False):
+            pass
+    finally:
+        p.kill()
+        p.wait()
+    with conftest.live_fixture(run_eval, TASK) as lk:      # free again: it runs
+        assert lk.held == ["/tmp/eval_lk_test_a", "/tmp/eval_lk_test_b"]
+    assert os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] == session_dir
+
+
+def test_the_variant_audit_reports_busy_and_leaves_a_live_fixture_alone(tmp_path, monkeypatch):
+    """tests/audit_variants.py ran cleanup (rm -rf /tmp/eval_*) with no lock,
+    so it could delete a live unit's fixture mid-validation (review U077-1).
+    It now refuses with [BUSY], which counts as not passed."""
+    import importlib
+    monkeypatch.syspath_prepend(str(ROOT / "tests"))
+    av = importlib.import_module("audit_variants")
+    root = f"/tmp/eval_lk_audit_{os.getpid()}"
+    task = {"id": "31_is_power_of_two_zz", "language": "python",
+            "setup": f"mkdir -p {root}", "cleanup": f"rm -rf {root}",
+            "validation": {"type": "bash", "script": f"test -f {root}/pow2.py"}}
+    monkeypatch.setattr(av, "load_tasks", lambda ids: [dict(task)])
+    monkeypatch.setitem(av.LEGACY_TARGETS, "31_is_power_of_two", ("pow2", root))
+    os.makedirs(root, exist_ok=True)
+    live = os.path.join(root, "live_unit_file")
+    Path(live).write_text("a live unit's solution\n")
+    p = _hold(task, os.environ["OPENBEAST_FIXTURE_LOCK_DIR"])
+    try:
+        bad = av.audit(["31_is_power_of_two"])
+        assert len(bad) == 1 and bad[0].startswith("[BUSY] 31_is_power_of_two_zz"), bad
+        assert f"pid {p.pid}" in bad[0]
+        assert os.path.exists(live), "the audit deleted a fixture a live unit holds"
+    finally:
+        p.kill()
+        p.wait()
+        import shutil
+        shutil.rmtree(root, ignore_errors=True)
+    # free: the same unit runs (and passes: the reference lands at the dest)
+    assert av.audit(["31_is_power_of_two"]) == []
+    assert not os.path.exists(root)

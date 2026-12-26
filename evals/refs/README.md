@@ -71,7 +71,10 @@ python3 tests/prove_task.py --suite v5                  # every v5 unit that dec
 With no task ids the audit runs `declared_task_ids()`: every map entry
 plus every task that declares `ref_stem`/`dest`. It exits 1 when any unit
 is `[FAIL]` (setup or validation failed, or the toolchain is missing) or
-`[MISS]` (no reference file), unless `--advisory` is given; CI passes
+`[MISS]` (no reference file) or `[BUSY]` (another eval, sweep or prover on
+this host holds the unit's `/tmp/eval_*` fixture lock, so the unit was not
+run and its dirs were not touched; rerun when it finishes), unless
+`--advisory` is given; CI passes
 `--advisory`, and under GitHub Actions each failure becomes a warning
 annotation. A unit with nothing declared or mapped is `[SKIP]` and does not
 fail the run. The zig tutoring lint it prints is notes only: the gate for

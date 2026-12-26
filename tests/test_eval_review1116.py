@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import live_fixture
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evals"))
@@ -338,13 +339,16 @@ def _task_unit(task_id: str, variant: str | None = None) -> dict:
 
 
 def _validate_with(task: dict, solution_src: str) -> tuple[bool, str]:
-    run_eval.run_cleanup(task, log=lambda *a: None)
-    assert run_eval.run_setup(task, log=print)
-    try:
-        Path(task["dest"]).write_text(solution_src)
-        return run_eval.run_validation(task)
-    finally:
+    # real v5 fixtures (/tmp/eval_heston183, /tmp/eval_gmm, ...): hold their
+    # lock, skip while a live unit on this host has them (review U084-1)
+    with live_fixture(run_eval, task):
         run_eval.run_cleanup(task, log=lambda *a: None)
+        assert run_eval.run_setup(task, log=print)
+        try:
+            Path(task["dest"]).write_text(solution_src)
+            return run_eval.run_validation(task)
+        finally:
+            run_eval.run_cleanup(task, log=lambda *a: None)
 
 
 # (task, variant, ref file, the proxy's body after `import refcopy`)
@@ -463,66 +467,8 @@ def test_scaled_gate_follows_the_harness_scale(tmp_path):
 
 
 # --- fixed fixture dirs across processes (finding: two provers of one unit
-# deleted each other's solutions) ---------------------------------------------
-
-_HOLDER = """
-import sys, time
-sys.path.insert(0, {evals!r}); sys.path.insert(0, {agents!r})
-import run_eval
-task = {{"id": "lk", "setup": "mkdir -p {root}", "cleanup": "rm -rf {root}"}}
-with run_eval.fixture_lock(task):
-    print("held", flush=True)
-    time.sleep(1.5)
-"""
-
-
-def test_fixture_lock_makes_a_second_process_wait_and_say_so():
-    root = f"/tmp/eval_lock1116_{os.getpid()}"
-    task = {"id": "lk", "setup": f"mkdir -p {root}", "cleanup": f"rm -rf {root}"}
-    assert run_eval.fixture_roots(task) == [root]
-    holder = subprocess.Popen(
-        [sys.executable, "-c", _HOLDER.format(evals=str(ROOT / "evals"),
-                                              agents=str(ROOT / "agents"), root=root)],
-        stdout=subprocess.PIPE, text=True)
-    try:
-        assert holder.stdout.readline().strip() == "held"
-        said = []
-        t0 = time.monotonic()
-        with run_eval.fixture_lock(task, log=said.append):
-            waited = time.monotonic() - t0
-        assert waited > 0.8, waited
-        assert said and f"Waiting for fixture {root}" in said[0] and str(holder.pid) in said[0]
-    finally:
-        holder.wait(10)
-    # uncontended: no wait, no message; a task without fixtures locks nothing
-    said = []
-    with run_eval.fixture_lock(task, log=said.append) as lk:
-        assert lk.held == [root]
-    assert said == []
-    with run_eval.fixture_lock({"id": "x", "setup": "true"}) as lk:
-        assert lk.held == []
-
-
-def test_fixture_lock_serialises_two_threads_of_one_process():
-    import threading
-    root = f"/tmp/eval_lock1116t_{os.getpid()}"
-    task = {"id": "lk", "cleanup": f"rm -rf {root}"}
-    inside, overlap = [], []
-
-    def worker():
-        with run_eval.fixture_lock(task, log=lambda *_: None):
-            inside.append(1)
-            if len(inside) > 1:
-                overlap.append(1)
-            time.sleep(0.2)
-            inside.pop()
-    ts = [threading.Thread(target=worker) for _ in range(3)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join(10)
-    assert not overlap
-
+# deleted each other's solutions). The wait and thread behaviour is pinned in
+# tests/test_eval_fixture_lock.py; this pins that the callers take it. ---------
 
 def test_prover_and_eval_take_the_fixture_lock():
     src = (ROOT / "tests" / "prove_task.py").read_text()
