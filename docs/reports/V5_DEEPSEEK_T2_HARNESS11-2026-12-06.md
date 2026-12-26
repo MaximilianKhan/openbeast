@@ -1,5 +1,15 @@
 # DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), arm T2 on harness11: 61/71 (2026-12-06)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> Since 2026-12-18 DS-T2-FA-H11 is a one-model reading, never the ranked row
+> ([Board rules](../MODEL_CAMPAIGN.md#board-rules)), and DS-T2 ranks again; since 2026-12-20
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) is the Spark pair's default and
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) its rollback.
+
 The first harness11 parity row ([TODO.md](../TODO.md), "Parity reruns on
 harness11"). Board row **DS-T2-H11**: 61/71, SCORE 88.5, against **DS-T2**
 65/71, SCORE 94.9, on harness9. Same arm, same weights, same engine image,

@@ -1,5 +1,12 @@
 # v5 report: Inkling 2 Mini on the RTX 5090, the improved arm I_T3 (2026-11-25)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> The generated tables of §4 are regenerated from the board and carry the current SCOREs.
+
 > **Final for I_T3 (2026-11-25).** Arm `I_T3` of `v5-thinking-first` ran
 > Inkling 2 Mini on Basalt's stock NVFP4-MX8 pack, one RTX 5090, from the
 > rig's eval-host container: `I_T2_stock` (board row `INK-T2-STOCK`, 53/71,

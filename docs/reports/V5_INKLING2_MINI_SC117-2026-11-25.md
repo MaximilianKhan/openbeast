@@ -1,5 +1,16 @@
 # v5 report: SC117's abliterated Inkling 2 Mini on Basalt, arm I_T2_sc117 (2026-11-25)
 
+> **Superseded 2026-12-14:** Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G) on llama.cpp is the
+> RTX 5090 default ([DECISIONS-2026-12-14 §1](DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default));
+> this pack is its rollback and speed profile. The update below records the decision of 2026-11-25.
+>
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> The generated tables of §5 are regenerated from the board and carry the current SCOREs.
+
 > **Update, the same day: Max made this pack the RTX 5090 default**
 > ([DECISIONS-2026-11-25 §7](DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default): the
 > uncensored-preferred policy; profile `inkling2-mini-sc117`, the stock pack

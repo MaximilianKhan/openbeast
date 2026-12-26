@@ -1,5 +1,17 @@
 # v5 campaign report: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the DGX Spark pair (2026-11-20)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> Since 2026-12-18 DS-T2-FA-H11 is a one-model reading, never the ranked row
+> ([Board rules](../MODEL_CAMPAIGN.md#board-rules)), and DS-T2 ranks again; since 2026-12-20
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) is the Spark pair's default and
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) its rollback.
+>
+> The generated tables of §4 are regenerated from the board and carry the current SCOREs.
+
 > **Final (2026-11-21): the series is complete.** All ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms,
 > T, T_s1, T2, T3, U, UP, UPA, U_8k, UP_8k and UPA_8k, are finished,
 > scanned for integrity and on the board. T2 stays #1 and the default

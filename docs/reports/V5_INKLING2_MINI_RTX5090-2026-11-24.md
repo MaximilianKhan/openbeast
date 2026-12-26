@@ -1,5 +1,15 @@
 # v5 report: Inkling 2 Mini on the RTX 5090, arm I_T2 and its ablations (2026-11-24)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> Since the fix INK-T2 reads below Q38U-T2 on SCORE, so the disagreement between the board's
+> SCORE order and the paired reading of §5 no longer holds.
+>
+> The generated tables of §4 are regenerated from the board and carry the current SCOREs.
+
 > **Final for I_T2 (2026-11-24).** Arm `I_T2` of `v5-thinking-first` ran
 > Inkling 2 Mini (Blackfrost's Derisked weights, converted to a Basalt
 > NVFP4-MX8 pack) on Basalt v0.5.7, one RTX 5090, from the rig's eval-host
