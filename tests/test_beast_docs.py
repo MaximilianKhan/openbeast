@@ -1048,7 +1048,7 @@ def test_old_schema_index_is_rebuilt_on_first_search(env):
     assert _search_titles("NavigationStack")[0] == "NavigationStack"
 
 
-def test_search_on_a_read_only_store(env):
+def test_search_on_a_read_only_store(env, monkeypatch):
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         pytest.skip("root ignores file modes")
     _sync("swiftui")
@@ -1061,11 +1061,9 @@ def test_search_on_a_read_only_store(env):
         assert api.read_text("swiftui:/documentation/swiftui/navigationstack")
         assert os.stat(s.index_path()).st_mtime_ns == before       # a search writes nothing
         # built by the other mode and not writable here: a clear message, not a crash
-        os.environ["OPENBEAST_DOCS_NO_FTS"] = "1" if _sqlite_has_fts5() else "0"
-        try:
+        with monkeypatch.context() as m:
+            m.setenv("OPENBEAST_DOCS_NO_FTS", "1" if _sqlite_has_fts5() else "0")
             out = api.search_text("NavigationStack")
-        finally:
-            del os.environ["OPENBEAST_DOCS_NO_FTS"]
         if _sqlite_has_fts5():
             assert out.startswith("The documentation search index is unavailable") and "reindex" in out
     finally:
@@ -1101,21 +1099,19 @@ def test_index_lookups_do_not_scan_every_row(tmp_path, monkeypatch):
         assert cost[3000] < cost[300] * 1.5 + 100, (mode, cost)
 
 
-def test_exact_title_matches_method_symbols():
-    import tempfile
-    for mode in ("0", "1"):
-        os.environ["OPENBEAST_DOCS_NO_FTS"] = mode
+def test_exact_title_matches_method_symbols(tmp_path, monkeypatch):
+    for mode in (["0", "1"] if _sqlite_has_fts5() else ["1"]):
+        monkeypatch.setenv("OPENBEAST_DOCS_NO_FTS", mode)
+        idx = ST.Index(str(tmp_path / f"i{mode}.sqlite"))
         try:
-            idx = ST.Index(os.path.join(tempfile.mkdtemp(), "i.sqlite"))
             idx.upsert("swiftui", "u1", "swiftui:/a", "navigationDestination(for:destination:)", "",
                        "Associates a destination view with a presented data type.")
             idx.upsert("swiftui", "u2", "swiftui:/b", "Navigation guide", "",
                        "navigationDestination for destination, for destination.")
             top = idx.search("navigationDestination(for:destination:)")[0]
             assert top["doc_id"] == "swiftui:/a" and top["score"] == 1000.0, (mode, top)
-            idx.close()
         finally:
-            del os.environ["OPENBEAST_DOCS_NO_FTS"]
+            idx.close()
 
 
 def test_readers_parse_each_manifest_once(env, monkeypatch):

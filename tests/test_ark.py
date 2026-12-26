@@ -781,7 +781,9 @@ ESCAPES = {
     # the same chain built backwards: a resolves inside when made, outside once b exists
     "late-chain": [("a", "s", "b/.."), ("b", "s", "."), ("a/evil", "f", "ESCAPED")],
     "dotdot-name": [("../evil", "f", "ESCAPED")],
-    "absolute-name": [("/tmp/ark-evil-absolute", "f", "ESCAPED")],
+    # the member name is replaced per test by an absolute path inside tmp_path
+    # (still absolute, but unique, and an escape stays in the test's tree)
+    "absolute-name": [("<abs>", "f", "ESCAPED")],
     "absolute-link": [("l", "s", "/etc"), ("l/evil", "f", "ESCAPED")],
     "dotdot-link": [("l", "s", "../"), ("l/evil", "f", "ESCAPED")],
     "hardlink-out": [("h", "h", "../outside.txt")],
@@ -801,7 +803,10 @@ def test_safe_extract_refuses_every_escape(tmp_path, monkeypatch, case, data_fil
     dest = work / "dest"
     dest.mkdir(parents=True)
     (work / "outside.txt").write_text("outside")
-    src = _tar(tmp_path / "a.tar", ESCAPES[case])
+    abs_target = tmp_path / "abs-evil"
+    members = [(str(abs_target) if n == "<abs>" else n, k, v) for n, k, v in ESCAPES[case]]
+    assert case != "absolute-name" or os.path.isabs(members[0][0])
+    src = _tar(tmp_path / "a.tar", members)
     try:
         with tarfile.open(src, "r|") as t:
             F._safe_extract(t, str(dest))
@@ -813,7 +818,7 @@ def test_safe_extract_refuses_every_escape(tmp_path, monkeypatch, case, data_fil
     # link so it stays inside (a -> "b/.." lands as a -> "."): not refused,
     # but just as contained, which is what the asserts below hold.
     assert refused or (data_filter and case in ("late-chain", "dangling-out")), case
-    assert not (work / "evil").exists() and not Path("/tmp/ark-evil-absolute").exists()
+    assert not (work / "evil").exists() and not abs_target.exists()
     assert sorted(p.name for p in work.iterdir()) == ["dest", "outside.txt"]
     for p in dest.rglob("*"):                      # no link left pointing out of the target
         if p.is_symlink():
