@@ -13,7 +13,7 @@
 # After a change here, or after moving COMFY_REF (copy its requirements.txt
 # below the marker and update COMFY_REQ_SHA256), regenerate the lock on any
 # connected box with uv:   scripts/video/lock.sh
-torch==2.11.0+cu128
+torch==2.13.0
 torchvision==0.26.0+cu128
 torchaudio==2.11.0+cu128
 # ---- ComfyUI requirements.txt at COMFY_REF (verbatim) ----
