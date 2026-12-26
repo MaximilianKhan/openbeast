@@ -1,7 +1,8 @@
 #!/bin/bash
 # beast-hydra operator CLI (docs/BEAST_HYDRA_PLAN.md §6.9).
 #
-#   scripts/hydra.sh check [path]                 validate hydra.toml (or the implicit config)
+#   scripts/hydra.sh check [path] [--json]        validate hydra.toml (or the implicit config);
+#                                                 exit 3: open inbound before keyed remote nodes
 #   scripts/hydra.sh status [--json]              nodes, deployments, routes
 #   scripts/hydra.sh explain '<json>' | -f FILE [-H 'Header: v']...   dry-run a routing decision
 #   scripts/hydra.sh reload                       validate + swap (a bad file keeps the old config)
@@ -109,8 +110,11 @@ _admin() {
 
 _pretty() { "$PY" -m json.tool; }
 
+# --strict: the operator's check also fails (exit 3) on an open inbound
+# (empty LLAMA_API_KEY) in front of keyed remote nodes. start.sh runs the
+# plain --check, so that posture never stops a start (review U006-4).
 cmd_check() {
-  exec "$PY" "$REPO_DIR/agents/hydra.py" --check "$@"
+  exec "$PY" "$REPO_DIR/agents/hydra.py" --strict --check "$@"
 }
 
 cmd_status() {
@@ -194,7 +198,8 @@ cmd_tail() {
   if [[ -z "$audit" ]]; then
     audit="$(_admin GET /hydra/status 2>/dev/null | "$PY" -c 'import json,sys; print(json.load(sys.stdin).get("audit",""))' 2>/dev/null || true)"
   fi
-  [[ -n "$audit" ]] || audit="$REPO_DIR/.run/hydra-audit.jsonl"
+  # hydra puts a `.run/` audit path (the default) in its run dir
+  [[ -n "$audit" ]] || audit="$RUN_DIR/hydra-audit.jsonl"
   [[ -r "$audit" ]] || die "no audit at $audit yet"
   if [[ $follow -eq 1 ]]; then
     tail -n "$n" -F "$audit" | "$PY" -u -c "$_TAIL_FMT"

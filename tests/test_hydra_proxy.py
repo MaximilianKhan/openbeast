@@ -374,7 +374,58 @@ def test_ttft_timeout_is_504_without_failover_unless_opted_in(fleet):
 def test_nonstream_deadline(fleet):
     srv, rig, _, _ = fleet(lambda r: r["nodes"]["rig"].update(nonstream_timeout_s=0.4))
     rig.set_fault("ttft_ms:1500", 1)
-    assert post(srv, chat(model="solo")).status_code == 504
+    r = post(srv, chat(model="solo"))
+    assert r.status_code == 504 and "stream=true" in r.json()["error"]["message"]
+
+
+def test_a_long_nonstream_turn_on_a_ready_node_is_not_a_breaker_failure(fleet, tmp_path):
+    """Review U006-1: the runner's non-stream turns may run past hydra's
+    nonstream_timeout_s. Each cut counted, so fail_threshold long turns
+    opened the breaker on a node that was only generating."""
+    srv, rig, _, _ = fleet(lambda r: r["nodes"]["rig"].update(nonstream_timeout_s=0.4))
+    rig.set_fault("ttft_ms:1500")
+    assert [post(srv, chat(model="solo")).status_code for _ in range(4)] == [504] * 4   # threshold 3
+    hs = srv.hy.state.health["unc@rig"]
+    assert hs.breaker_state(time.monotonic()) == core.CLOSED and hs.h.fails == 0
+    row = wait_audit(tmp_path, lambda x: x["status"] == 504)
+    assert "probes READY: not a breaker failure" in row["attempts"][0]["why"], row
+    rig.set_fault(None)
+    assert post(srv, chat(model="solo")).status_code == 200
+
+
+def test_a_nonstream_deadline_on_a_node_gone_down_still_counts(fleet):
+    # the control: the node stopped probing READY while the turn ran
+    srv, rig, _, _ = fleet(lambda r: r["nodes"]["rig"].update(nonstream_timeout_s=3))
+    out = {}
+    t = threading.Thread(target=lambda: out.update(
+        r=post(srv, chat(model="solo"), {"X-Fake-Fault": "ttft_ms:8000"})))
+    t.start()
+    wait_admitted(srv, "rig")
+    rig.set_fault("health_down")
+    wait_ready(srv, ["unc@rig"], core.DOWN)
+    t.join(20)
+    assert out["r"].status_code == 504
+    assert srv.hy.state.health["unc@rig"].h.fail_total == 1
+    rig.set_fault(None)
+
+
+def test_a_streaming_first_byte_timeout_still_counts_on_a_ready_node(fleet):
+    srv, rig, _, _ = fleet(lambda r: r["nodes"]["rig"].update(ttft_timeout_s=0.4))
+    rig.set_fault("ttft_ms:1500", 1)
+    assert post(srv, chat(model="solo", stream=True)).status_code == 504
+    assert srv.hy.state.health["unc@rig"].h.fails == 1
+
+
+def test_a_loading_engine_is_503_with_retry_after(fleet, tmp_path):
+    """Review U006-10: '503 Loading model' on the last attempt became a 502
+    'every attempt failed', with no back-off hint."""
+    srv, rig, _, _ = fleet()
+    pause_probes(srv)
+    rig.set_fault("loading_503", 1)
+    r = post(srv, chat(model="solo"))
+    assert r.status_code == 503 and r.json()["error"]["type"] == "hydra_unavailable", r.text
+    assert r.headers["retry-after"] == "5"
+    assert wait_audit(tmp_path, lambda x: x["status"] == 503)["outcome"] == "loading"
 
 
 @pytest.mark.parametrize("fault", ["die_after_chunks:3", "stall_after_chunks:3:3000"])
@@ -525,7 +576,11 @@ def test_identity_headers_route_but_never_reach_a_node(fleet, tmp_path):
            "X-OpenWebUI-User-Role": "admin", "X-OpenWebUI-User-Email": "max@example.test",
            "X-OpenWebUI-User-Id": "u-1", "X-OpenWebUI-User-Jwt": "eyJ.identity.jwt",
            "X-OpenWebUI-Chat-Id": "c-1", "Tailscale-User-Login": "max@example.test",
-           "X-Conversation-Id": "conv-7"}
+           "X-Conversation-Id": "conv-7",
+           # a browser's own headers (review U006-5): cookies are not port-scoped
+           "Cookie": "owui-session=secret-cookie", "Origin": "http://127.0.0.1:3000",
+           "Referer": "http://127.0.0.1:3000/c/1", "Sec-Fetch-Site": "same-site",
+           "Sec-Fetch-Mode": "cors"}
     r = post(srv, chat(), who)
     assert r.status_code == 200
     # still used for the decision (the device rule matched) and the audit
@@ -533,9 +588,13 @@ def test_identity_headers_route_but_never_reach_a_node(fleet, tmp_path):
     row = audit_rows(tmp_path)[-1]
     assert row["trusted"] is True and row["device"] == "max-phone"
     fwd = posts(sparks)[-1]["headers"]
-    leaked = sorted(k for k in fwd if k.startswith(("x-openwebui-", "tailscale-", "x-openbeast-device")))
+    leaked = sorted(k for k in fwd if k.startswith(("x-openwebui-", "tailscale-", "x-openbeast-device",
+                                                    "cookie", "referer", "sec-fetch-")))
     assert not leaked, leaked
+    # Origin travels for a vouched caller only: it keeps the engine's CORS answer
+    assert fwd["origin"] == "http://127.0.0.1:3000"
     assert "eyJ.identity.jwt" not in json.dumps(posts(sparks)[-1])
+    assert "secret-cookie" not in json.dumps(posts(sparks)[-1])
     # negative control: a non-identity header still travels
     assert fwd["x-conversation-id"] == "conv-7" and fwd["x-openbeast-request-id"]
 
@@ -735,6 +794,22 @@ def test_unrouted_paths_and_host_pinning(fleet):
     assert r.status_code == 404 and r.json()["error"]["type"] == "hydra_not_routed"
     r = httpx.get(srv.url + "/health", headers={"Host": "evil.example.com"})
     assert r.status_code == 400, "DNS-rebinding hosts are refused"
+    assert "OPENBEAST_HYDRA_TRUSTED_HOSTS" in r.text, "the refusal names the knob"
+    # review U006-9: Starlette's TrustedHostMiddleware never matched a bracketed IPv6 literal
+    r = httpx.get(srv.url + "/health", headers={"Host": f"[::1]:{srv.port}"})
+    assert r.status_code == 200, r.text
+
+
+def test_the_audit_follows_the_run_dir(tmp_path):
+    """Review U006-8: the default `.run/` audit landed in the repo's .run
+    whatever OPENBEAST_HYDRA_RUN_DIR said."""
+    cfg = core.implicit_config({})
+    run = tmp_path / "run"
+    hy = hydra.Hydra(cfg, env={"OPENBEAST_HYDRA_RUN_DIR": str(run)})
+    assert cfg.settings.audit == ".run/hydra-audit.jsonl"
+    assert hy.run == run and hy.audit.path == run / "hydra-audit.jsonl"
+    assert hydra._audit_path("logs/a.jsonl", run) == hydra.REPO / "logs/a.jsonl"
+    assert hydra._audit_path(str(tmp_path / "abs.jsonl"), run) == tmp_path / "abs.jsonl"
 
 
 # ───────────────────────────── drain + lease ─────────────────────────────
@@ -795,6 +870,9 @@ def test_explain_and_metrics(fleet):
     r = httpx.post(srv.url + "/hydra/explain", json=body, headers=srv.local()).json()
     assert r["route"] == "beast:fast" and r["trace"]["rules"] == ["phone-fast"]
     assert r["attempts"][0]["d"] == "nvfp4@sparks" and r["body_edits"] == ["model"]
+    for bad in ({**body, "headers": "x"}, {**body, "pin": 7}):
+        r = httpx.post(srv.url + "/hydra/explain", json=bad, headers=srv.local())
+        assert r.status_code == 400 and r.json()["error"]["type"] == "hydra_bad_request", r.text
     post(srv, chat())
     m = httpx.get(srv.url + "/hydra/metrics", headers=srv.local()).text
     assert 'hydra_requests_total{route="beast",deployment="unc@rig",outcome="ok"} 1' in m
@@ -1161,6 +1239,47 @@ def _check(tmp_path, capsys, env, unknown_model="default"):
     p.write_text(core.to_toml(raw))
     rc = hydra._cmd_check(str(p), env, True)
     return rc, json.loads(capsys.readouterr().out)
+
+
+def test_explain_reports_an_unreadable_body_as_the_callers_error(fleet, monkeypatch, capsys, tmp_path):
+    """Review U006-11: proxy() guarded feature extraction, explain() did not
+    (a 500 on the admin route, a traceback from scripts/hydra.sh explain)."""
+    srv, _, _, _ = fleet()
+
+    def boom(*a, **k):
+        raise TypeError("unexpected shape")
+    monkeypatch.setattr(core, "extract_features", boom)
+    r = httpx.post(srv.url + "/hydra/explain", json=chat(), headers=srv.local())
+    assert r.status_code == 400 and "could not be read (TypeError)" in r.json()["error"]["message"]
+    monkeypatch.setenv("OPENBEAST_HYDRA_CONFIG", str(tmp_path / "absent.toml"))
+    assert hydra.main(["--explain", json.dumps(chat())]) == 2
+    assert "could not be read (TypeError)" in capsys.readouterr().err
+
+
+def _remote_keyed(tmp_path) -> Path:
+    raw = core.implicit_raw({})
+    raw["nodes"]["ti"] = {"url": "http://10.0.0.7:8080", "engine": "llama", "key_env": "TI_KEY"}
+    p = tmp_path / "hydra.toml"
+    p.write_text(core.to_toml(raw))
+    return p
+
+
+def test_strict_check_fails_on_an_open_inbound_before_keyed_remote_nodes(tmp_path, capsys):
+    """Review U006-4: scripts/hydra.sh check (--strict) fails, exit 3; the
+    plain --check that start.sh runs only warns, so the start is not refused."""
+    p = _remote_keyed(tmp_path)
+    assert hydra._cmd_check(str(p), {}, True, strict=True) == 3
+    doc = json.loads(capsys.readouterr().out)
+    assert not doc["ok"] and "ti" in doc["failing"][0] and "LLAMA_API_KEY" in doc["failing"][0], doc
+    assert hydra._cmd_check(str(p), {}, True) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] and any(w.startswith("open inbound") for w in doc["warnings"]), doc
+    assert hydra._cmd_check(str(p), {"LLAMA_API_KEY": "k"}, True, strict=True) == 0
+    capsys.readouterr()
+    # a loopback-only fleet is the llama-server posture: never a failing check
+    loop = tmp_path / "loop.toml"
+    loop.write_text(core.to_toml(core.implicit_raw({})))
+    assert hydra._cmd_check(str(loop), {}, True, strict=True) == 0
 
 
 def test_check_warns_when_the_agents_default_names_nothing(tmp_path, capsys):
@@ -1642,11 +1761,14 @@ def test_own_frontends_are_not_cross_site(fleet):
 
 
 def test_an_engines_cors_headers_are_not_relayed_to_an_unvouched_caller(fleet):
-    srv, _, _, _ = fleet(env_extra={"LLAMA_API_KEY": ""})
+    srv, rig, _, _ = fleet(env_extra={"LLAMA_API_KEY": ""})
     fault = {"X-Fake-Fault": "cors_headers"}
-    r = post(srv, chat(model="solo"), {**fault, "Origin": "http://localhost:3000"})
+    r = post(srv, chat(model="solo"), {**fault, "Origin": "http://localhost:3000",
+                                       "Cookie": "owui-session=secret-cookie"})
     assert r.status_code == 200 and r.json()["choices"]
     assert not [k for k in r.headers if k.lower().startswith("access-control-")], dict(r.headers)
+    fwd = posts(rig)[-1]["headers"]
+    assert "origin" not in fwd and "cookie" not in fwd, "an unvouched caller's browser headers stay here"
     # the router / gate vouch with the caller token and did their own browser check
     r = post(srv, chat(model="solo"), {**fault, "X-Hydra-Caller": "caller-secret",
                                        "Origin": "https://app.example"})

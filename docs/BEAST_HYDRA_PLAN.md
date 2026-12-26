@@ -72,7 +72,7 @@
 | F3 | Readiness differs per engine: llama 200 `{"status":"ok"}` with 503 "Loading model"; vLLM empty 200; TensorFold `ok:true`/`status:"ok"` | `scripts/lib/backend.sh:114-126` | Hydra's Python parser must match the bash one exactly, enforced by a parity test. |
 | F4 | TensorFold has no auth. vLLM's `--api-key` guards `/v1` only, so `/metrics` is open | DGX_SPARK_PLAN §6–7 | Never send a key to TensorFold. It must be firewalled to the rig. |
 | F5 | runner.py detects context overflow from the upstream error text | `agents/runner.py:289-310` | 4xx bodies pass through verbatim. Rewrapping them breaks compaction. |
-| F6 | runner.py uses the OpenAI SDK (`openai==3.66.0` today), non-streaming, with `max_retries` 1 (0 in an eval) and a read timeout of max(600 s, max_tokens / 8 tok/s), about 4,100 s at the default 32,768-token cap, so a long turn ends on its cap, not on the client. (Re-anchored 2026-12-25; this row first said SDK 3.22.0 with the default 600 s timeout.) | `runner.py` `_client_timeout_s` and the `OpenAI(...)` client, `agents/requirements.txt` | A non-stream "TTFT" is the whole generation. Hydra still bounds a non-stream attempt by `nonstream_timeout_s` <= the 580 s pre-commit budget (under the gate's 600 s read gap), so a turn that generates for longer is cut with 504 `hydra_timeout`: **open** (review finding U006-1; [BEAST_HYDRA.md, "Known limit"](BEAST_HYDRA.md#status)). Such turns need streaming (a runner change, so an era roll) or a raised gate and hydra budget, and a deadline hit on a node that is generating should not count as a breaker failure. The SDK retries hydra's 503s itself. |
+| F6 | runner.py uses the OpenAI SDK (`openai==3.66.0` today), non-streaming, with `max_retries` 1 (0 in an eval) and a read timeout of max(600 s, max_tokens / 8 tok/s), about 4,100 s at the default 32,768-token cap, so a long turn ends on its cap, not on the client. (Re-anchored 2026-12-25; this row first said SDK 3.22.0 with the default 600 s timeout.) | `runner.py` `_client_timeout_s` and the `OpenAI(...)` client, `agents/requirements.txt` | A non-stream "TTFT" is the whole generation. Hydra still bounds a non-stream attempt by `nonstream_timeout_s` <= the 580 s pre-commit budget (under the gate's 600 s read gap), so a turn that generates for longer is cut with 504 `hydra_timeout`: **open** (review finding U006-1; [BEAST_HYDRA.md, "Known limit"](BEAST_HYDRA.md#status)). Such turns need streaming (a runner change, so an era roll) or a raised gate and hydra budget. Since 2026-12-25 such a deadline hit no longer counts as a breaker failure when the node took the whole request and still probes READY, so long turns cannot open the breaker on a node that is only generating. The SDK retries hydra's 503s itself. |
 | F7 | The gate's httpx read timeout is 600 s and connect is 10 s; the read timeout is **per read gap**, not total | `edge.py:1136-1140` | Hydra's pre-commit budget and every idle timeout must stay under 600 s. |
 | F8 | `tailscale serve` proxies into 127.0.0.1, so a loopback peer proves nothing | `edge.py:480-492` docstring | Every `/hydra/*` admin route uses a local token. Loopback alone is never trusted. |
 | F9 | Extensions start after the inference wait | `start.sh:973-994` vs `:627`, `:683` | Hydra is a core process launched before the wait, never an extension. |
@@ -267,7 +267,7 @@ Complexity: S is under a day, M is 1 to 3 days, L is more than 3 days or researc
 | N17 | 4xx passthrough byte for byte; node 401/403 → AUTH_FAILED plus failover; node 404-model → MISMATCH plus failover | runner compaction keeps working, and callers never see a node's auth error as their own | S |
 | N18 | Prompt-scaled TTFT deadline (`prefill_tps_floor`); separate non-stream deadline | A 256K prefill on a Spark is not mistaken for a hang | S |
 | N19 | Defined mid-stream failure: SSE error event, no `[DONE]`, no replay | Truncation is loud, never silent | S |
-| N20 | Per-node keys (`key_env`, or `key_file` mode 0600); inbound key required; never forward the caller's key; never send a key to TensorFold | Node credentials live in exactly one place | S |
+| N20 | Per-node keys (`key_env`, or `key_file` mode 0600); an inbound key (`inbound_key_env`) callers must present when it is set, open when it is empty (the llama-server posture, §6.8), and `scripts/hydra.sh check` fails (exit 3) when it is empty in front of keyed remote nodes; never forward the caller's key; never send a key to TensorFold | Node credentials live in exactly one place | S |
 | N21 | Caller token (`X-Hydra-Caller`) that makes `X-OpenBeast-Device` and WebUI role trusted; spoofed headers stripped | Per-device and per-tier rules that cannot be forged by header | S |
 | N22 | Provenance headers (`X-Hydra-Route`, `-Deployment`, `-Node`, `-Engine`, `-Upstream-Model`, `-Attempts`, `-Config`, `-Request-Id`) | Every answer names where it came from | S |
 | N23 | Audit JSONL (no prompt text), `/hydra/status`, `/hydra/explain` (dry-run trace), `/hydra/decisions`, `/hydra/metrics` (Prometheus text) | Routing you can debug and measure | M |
@@ -383,7 +383,7 @@ schema = 1
 [hydra]
 default_route       = "beast"      # what an unknown/legacy model id resolves to
 unknown_model       = "default"    # "default" | "404"
-inbound_key_env     = "LLAMA_API_KEY"   # callers must present it; empty env = open (loopback only anyway)
+inbound_key_env     = "LLAMA_API_KEY"   # callers must present it; empty env = open (loopback only anyway; hydra.sh check fails it before keyed remote nodes)
 probe_interval_s    = 5            # READY/LOADING probe cadence
 probe_down_interval_s = 30         # DOWN/AUTH_FAILED probe cadence
 models_interval_s   = 60           # /v1/models re-check (catches a swapped model)
@@ -572,7 +572,7 @@ These tables work as a JSON schema. Validation rejects unknown keys at every lev
 |---|---|---|---|
 | `default_route` | str | `"beast"` | Must name a route |
 | `unknown_model` | enum `default\|404` | `default` | |
-| `inbound_key_env` | str | `LLAMA_API_KEY` | Env var name; an empty value means no inbound auth |
+| `inbound_key_env` | str | `LLAMA_API_KEY` | Env var name; an empty value means no inbound auth. hydra still starts so (`start.sh` runs the plain `--check`, which only warns), but `scripts/hydra.sh check` (`--strict`) fails with exit 3 when nodes that are not loopback hold a key |
 | `probe_interval_s` | float | 5 | 1 to 60 |
 | `probe_down_interval_s` | float | 30 | ≥ `probe_interval_s` |
 | `models_interval_s` | float | 60 | 10 to 3600 |
@@ -583,7 +583,7 @@ These tables work as a JSON schema. Validation rejects unknown keys at every lev
 | `default_max_tokens` | int | 4096 | ≥ 1 |
 | `list_deployments` | bool | true | |
 | `affinity_ttl_s` / `affinity_max` | float / int | 1800 / 4096 | |
-| `audit` | path | `.run/hydra-audit.jsonl` | Relative to the repo |
+| `audit` | path | `.run/hydra-audit.jsonl` | A path under `.run/` is in hydra's run dir (`OPENBEAST_HYDRA_RUN_DIR`, else `OPENBEAST_RUN_DIR`, else the repo's `.run`); any other relative path is relative to the repo. `instinct.key_file` stays repo-relative: beast-instinct writes it |
 | `audit_max_mb` | int | 50 | Rotates to `.1` |
 | `breaker.fail_threshold` / `open_s` / `success_threshold` | int / float / int | 5 / 30 / 2 | |
 
@@ -883,13 +883,14 @@ Nothing else changes: sampling, `chat_template_kwargs`, `reasoning_budget_tokens
 | Upstream outcome before commit | Action |
 |---|---|
 | Connect error or connect timeout | Breaker failure. Try the next attempt |
-| `/health`-style 503 "Loading model", or 502, 503 or 504 | Failure (a llama 503 loading also sets LOADING). Next attempt |
+| `/health`-style 503 "Loading model" | Deployment → LOADING, with no breaker failure. Next attempt. If every attempt that ran was loading (the rest skipped): **503** `hydra_unavailable` with `Retry-After: 5` (audit outcome `loading`) |
+| 502, 503 or 504 | Failure. Next attempt |
 | Other 5xx | Failure. Next attempt |
 | 401 or 403 | Node → AUTH_FAILED. Next attempt. If none remain: **502** `hydra_upstream_auth`. The node's 401 is never shown to the caller |
 | 404 whose body names the model (vLLM or TensorFold strict names) | Deployment → MISMATCH. Next attempt |
 | 429 | Next attempt, with no breaker failure |
 | Headers 2xx, then the connection drops before the first body byte | Failure. Next attempt |
-| TTFT deadline hit (streaming: no first byte within `effective_ttft`; non-stream: no complete body within `nonstream_timeout_s`) | Breaker failure. **504** `hydra_timeout` unless `route.retry_on_ttft_timeout` |
+| TTFT deadline hit (streaming: no first byte within `effective_ttft`; non-stream: no complete body within `nonstream_timeout_s`) | Breaker failure, except (a) the single candidate was already full (the engine's queue) and (b) a non-stream deadline on a node that took the whole request and still probes READY (a long generation, F6). **504** `hydra_timeout` unless `route.retry_on_ttft_timeout` |
 | Any other 4xx (400, 413, 422 …) | **Pass through**: status, body bytes and `content-type` unchanged, plus `X-Hydra-*` headers. No failover |
 | 2xx with a first body byte | **Commit**: send headers (upstream headers minus hop-by-hop, plus `X-Hydra-*`), then stream |
 
@@ -1044,11 +1045,13 @@ In the gate-off raw branch (`:433-438`), when `HYDRA=true`: refuse with "hydra h
 ### 6.8 Security
 
 - **Bind.** `127.0.0.1` only, not configurable. WebUI reaches it through `network_mode: host`.
-- **Inbound authentication.** `Authorization: Bearer $LLAMA_API_KEY`, compared in constant time, as bytes. That is the key every existing caller already sends (WebUI, the gate's `OPENBEAST_API_KEY`, runner, router). The posture is identical to llama-server's today.
+- **Inbound authentication.** `Authorization: Bearer $LLAMA_API_KEY`, compared in constant time, as bytes. That is the key every existing caller already sends (WebUI, the gate's `OPENBEAST_API_KEY`, runner, router). The posture is identical to llama-server's today: an empty key means no inbound auth. In front of keyed remote nodes that lends their keys to every local process, so hydra warns at start and `scripts/hydra.sh check` fails (exit 3) until the key is set.
+- **Host pinning.** `PinnedHostMiddleware` (`agents/hostpolicy.py`), like the router and the tool server: loopback names (`[::1]` included), this machine's name and `*.ts.net`, plus `OPENBEAST_HYDRA_TRUSTED_HOSTS`.
 - **Node keys.**
   - Each node has its own key, from `key_env` or `key_file` (0600, owned by the user, checked at load and reload).
   - Keys are never logged. Status shows `key: set|none`, and the audit records a 8-hex sha256 fingerprint only.
   - The inbound key is never forwarded upstream.
+  - Nor are a browser's own headers (`Cookie`, `Referer`, `Sec-Fetch-*`): cookies are not port-scoped, so a call to hydra on localhost carries other localhost services' cookies, and a remote node would get them in plain HTTP. `Origin` is dropped for an unvouched caller and kept for one with the caller token, whose engine CORS answer hydra relays.
   - A key is never sent to TensorFold.
 - **Trusted identity.** `X-OpenBeast-Device` and `X-OpenWebUI-User-*` are trusted only together with `X-Hydra-Caller`. Otherwise they are stripped, and rules keyed on them do not match. The admin surface uses the local token for everything (F8).
 - **SSRF.** Node URLs come only from config, validated to loopback, RFC1918 or tailnet. No request field can name a URL. `/pin/{d}` must name a configured deployment.
@@ -1117,7 +1120,7 @@ The body's `model` field is passed through as the engine returned it: the served
 
 | Command | What it does |
 |---|---|
-| `check [path]` | `agents/hydra.py --check` |
+| `check [path]` | `agents/hydra.py --strict --check`: exit 1 invalid, exit 3 open inbound before keyed remote nodes |
 | `status` | Tables |
 | `explain '<json>' \| -f file [-H 'Header: v']` | Decision trace |
 | `reload` | Validate and swap |

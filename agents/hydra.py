@@ -53,7 +53,6 @@ import httpx
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.middleware import Middleware
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -62,7 +61,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import hydra_core as core  # noqa: E402
-from hostpolicy import host_allowed, trusted_hosts  # noqa: E402
+from hostpolicy import PinnedHostMiddleware, host_allowed, trusted_hosts  # noqa: E402
 from hydra_caller import CallerToken  # noqa: E402
 
 REPO = HERE.parent
@@ -78,6 +77,15 @@ _HOP = {"host", "content-length", "transfer-encoding", "connection", "keep-alive
 # live identity JWT (X-OpenWebUI-User-Jwt) in plain HTTP on every turn.
 _IDENTITY = ("x-openbeast-device",)
 _IDENTITY_PREFIXES = ("x-openwebui-", "tailscale-")
+# A browser's own headers are the same class: cookies are not port-scoped, so
+# a call to hydra on localhost carries the cookies of WebUI and every other
+# localhost service, and a node would get them in plain HTTP. No engine reads
+# them (review finding U006-5). Origin is the one exception, and only for a
+# vouched caller: the router and the gate keep the engine's CORS answer
+# (_no_cors), which llama-server computes from Origin. An unvouched caller
+# loses that answer anyway, so its Origin goes too.
+_BROWSER = ("cookie", "referer")
+_BROWSER_PREFIXES = ("sec-fetch-",)
 _REQ_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ERR_STATUS = {"hydra_unavailable": 503, "hydra_pinned_unavailable": 503, "hydra_pin_incompatible": 422,
               "hydra_unknown_model": 404, "hydra_unknown_deployment": 404, "hydra_timeout": 504,
@@ -112,6 +120,23 @@ def config_path(env) -> Path:
 def _resolve(p: str, base: Path) -> Path:
     q = Path(os.path.expanduser(p))
     return q if q.is_absolute() else base / q
+
+
+def _audit_path(p: str, run: Path) -> Path:
+    """The audit file: a path under `.run/` (the default) lands in THIS
+    instance's run dir (OPENBEAST_HYDRA_RUN_DIR), like its tokens, so a
+    second hydra (a test, a worktree) never writes into the main checkout's
+    audit. Any other relative path stays relative to the repo.
+
+    The instinct key (`hydra.instinct.key_file`) is deliberately NOT moved:
+    beast-instinct, a separate service, writes it under the repo's `.run`,
+    and hydra only reads the file that service made."""
+    q = Path(os.path.expanduser(p))
+    if q.is_absolute():
+        return q
+    if q.parts and q.parts[0] == ".run":
+        return run.joinpath(*q.parts[1:])
+    return REPO / q
 
 
 def _write_secret(path: Path, value: str) -> None:
@@ -416,7 +441,7 @@ class Hydra:
         self.started = time.monotonic()
         self.decisions: collections.deque = collections.deque(maxlen=200)
         self.metrics = Metrics()
-        self.audit = Audit(_resolve(cfg.settings.audit, REPO), cfg.settings.audit_max_mb)
+        self.audit = Audit(_audit_path(cfg.settings.audit, self.run), cfg.settings.audit_max_mb)
         self.local_token = secrets.token_hex(32)
         # The verifier holds the same fail-closed rule as the presenters
         # (hydra_caller.py): a token file that is not a regular 0600 file
@@ -463,7 +488,7 @@ class Hydra:
         self.cfg = new
         self.state.adopt(new)
         self.instinct.reconfigure(new.settings.instinct, REPO)
-        self.audit = Audit(_resolve(new.settings.audit, REPO), new.settings.audit_max_mb)
+        self.audit = Audit(_audit_path(new.settings.audit, self.run), new.settings.audit_max_mb)
         self.inbound_key = self._inbound_key()
         self.node_meta = {n: self.node_meta.get(n, {}) for n in new.nodes}
         self.manual_drain = {n: r for n, r in self.manual_drain.items() if n in new.nodes}
@@ -836,6 +861,7 @@ class _Attempt:
         self.headers: dict = {}
         self.ttft_s: float | None = None
         self.complete = False
+        self.sent = False         # the node took the whole request (its body was written)
 
 
 def _upstream_headers(request: Request, caller: core.Caller, key: str | None, request_id: str) -> dict:
@@ -847,6 +873,8 @@ def _upstream_headers(request: Request, caller: core.Caller, key: str | None, re
         if lk in ("accept-encoding", "x-openbeast-request-id"):
             continue
         if lk in _IDENTITY or lk.startswith(_IDENTITY_PREFIXES):
+            continue
+        if lk in _BROWSER or lk.startswith(_BROWSER_PREFIXES) or (lk == "origin" and not caller.trusted):
             continue
         h[k] = v
     h["content-type"] = "application/json"
@@ -938,7 +966,14 @@ async def _attempt(hy: Hydra, c: core.Candidate, path: str, payload: bytes, head
     a = _Attempt()
     client = client or hy.client_for(c.n)
     t0 = time.monotonic()
-    req = client.build_request("POST", f"{c.n.url}{path}", content=payload, headers=headers)
+
+    async def trace(event: str, info: dict) -> None:
+        # httpcore's own event: the request is on the node's socket, so a
+        # later deadline hit is the node still working, not a refused connect
+        if event.endswith(".send_request_body.complete"):
+            a.sent = True
+    req = client.build_request("POST", f"{c.n.url}{path}", content=payload, headers=headers,
+                               extensions={"trace": trace})
     resp = None
 
     def left() -> float:
@@ -1243,6 +1278,15 @@ async def proxy(request: Request, path: str, pin: str | None = None):
                 # Counting these opened the breaker on a rig that was merely
                 # busy, and every caller then got 503 for breaker.open_s.
                 rec["why"] = "queued behind a saturated single candidate: not a breaker failure"
+            elif not f.stream and a.sent and hs.h.state == core.READY:
+                # A non-stream "first byte" is the whole answer: a node that
+                # took the request and still probes READY is generating a
+                # long turn (the runner allows max_tokens/8 s), not failing.
+                # Counted, five long turns opened the breaker on a healthy
+                # node (review U006-1). A node that is really stuck stops
+                # probing READY, and its next deadline hit counts.
+                rec["why"] = "non-stream deadline on a node that took the request and probes READY: " \
+                             "not a breaker failure"
             else:
                 hs.record_failure(now)
             if not (route and route.retry_on_ttft_timeout):
@@ -1292,7 +1336,18 @@ async def proxy(request: Request, path: str, pin: str | None = None):
     if a.kind != "commit":
         if a.kind == "timeout":
             finish(504, "timeout", c.d.id, attempts)
+            if not f.stream:
+                return hy.error("hydra_timeout", f"{c.d.id} did not finish a non-stream answer within "
+                                f"{c.n.nonstream_timeout_s:g}s; a longer turn needs stream=true or a raised "
+                                "nonstream_timeout_s and pre_commit_budget_s (docs/BEAST_HYDRA.md)", hdr)
             return hy.error("hydra_timeout", f"{c.d.id} produced no first byte in time", hdr)
+        if a.kind == "loading" and all(x["outcome"] in ("loading", "skipped") for x in attempts):
+            # The engine is loading its model: transient, with a natural
+            # back-off. A 502 "every attempt failed" read as a hard error,
+            # and the SDKs retry a 503 differently (review U006-10).
+            finish(503, "loading", c.d.id, attempts)
+            return hy.error("hydra_unavailable", f"{c.d.id} is loading its model; retry shortly", hdr,
+                            retry_after=5)
         if a.kind == "auth" and all(x["outcome"] in ("auth", "skipped") for x in attempts):
             finish(502, "upstream_auth", c.d.id, attempts)
             return hy.error("hydra_upstream_auth", "the node refused hydra's key (AUTH_FAILED); "
@@ -1521,18 +1576,36 @@ async def a_explain(request: Request, hy: Hydra):
         return hy.error("hydra_bad_request", "explain takes a JSON request body", {})
     if not isinstance(body, dict):
         return hy.error("hydra_bad_request", "explain takes a JSON object", {})
-    return JSONResponse(explain(hy.cfg, hy.state, body))
+    try:
+        return JSONResponse(explain(hy.cfg, hy.state, body))
+    except ExplainError as e:
+        return hy.error("hydra_bad_request", str(e), {})
+
+
+class ExplainError(ValueError):
+    """A dry-run body explain() cannot read: the route's 400, the CLI's exit 2."""
 
 
 def explain(cfg: core.Config, state: core.FleetState, body: dict) -> dict:
     body = dict(body)
-    headers = {str(k).lower(): str(v) for k, v in (body.pop("headers", None) or {}).items()}
+    hdrs = body.pop("headers", None) or {}
+    if not isinstance(hdrs, dict):
+        raise ExplainError("explain: \"headers\" must be a JSON object")
+    headers = {str(k).lower(): str(v) for k, v in hdrs.items()}
     path = body.pop("path", None) or "/v1/chat/completions"
     task_class = body.pop("task_class", None)
     pin = body.pop("pin", None)
+    for k, v in (("path", path), ("task_class", task_class), ("pin", pin)):
+        if v is not None and not isinstance(v, str):
+            raise ExplainError(f"explain: \"{k}\" must be a string")
     trusted = str(body.pop("trusted", "")).lower() == "true"
     caller = core.Caller(trusted, headers.get("x-openbeast-device"), headers.get("x-openwebui-user-role"))
-    f = core.extract_features(path, body, headers, cfg)
+    try:
+        f = core.extract_features(path, body, headers, cfg)
+    except (ValueError, TypeError, OverflowError, RecursionError) as e:
+        # the same guard as proxy(): a body json.loads accepts can still be one
+        # no feature reader expected — the caller's error, never a traceback
+        raise ExplainError(f"the request body could not be read ({type(e).__name__})") from e
     dec = core.decide(cfg, state, f, caller, time.monotonic(), pin=pin, task_class=task_class)
     out = dec.as_dict()
     out["features"] = f.public()
@@ -1627,7 +1700,8 @@ def create_app(hy: Hydra, *, probe: bool = True) -> Starlette:
         Route("/{path:path}", catch_all, methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]),
     ]
     app = Starlette(routes=routes, lifespan=lifespan,
-                    middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=hy.allowed_hosts)])
+                    middleware=[Middleware(PinnedHostMiddleware, allowed_hosts=hy.allowed_hosts,
+                                           allow_env="OPENBEAST_HYDRA_TRUSTED_HOSTS")])
     app.state.hydra = hy
     return app
 
@@ -1657,7 +1731,25 @@ def default_model_check(cfg: core.Config, env) -> tuple[list[str], list[str]]:
     return [], [msg + f" — it falls back to default_route {cfg.default_route!r}"]
 
 
-def _cmd_check(arg: str, env, as_json: bool) -> int:
+def open_inbound_remote(cfg: core.Config, env) -> str | None:
+    """The failing posture `scripts/hydra.sh check` reports (review U006-4):
+    an empty inbound key in front of REMOTE nodes hydra holds keys for. Any
+    local process (another user's included) could then use those nodes'
+    keys through hydra. Loopback-only fleets, and the implicit config, are the
+    llama-server posture and pass. Not a config error: start.sh runs the plain
+    --check, and the documented default (empty key, loopback bind) starts."""
+    if (env.get(cfg.settings.inbound_key_env) or "").strip():
+        return None
+    keyed = sorted(n.id for n in cfg.nodes.values() if (n.key_env or n.key_file) and not n.loopback)
+    if not keyed:
+        return None
+    k = cfg.settings.inbound_key_env
+    return (f"open inbound: {k} is empty, so any local process can use the stored keys of remote "
+            f"node(s) {', '.join(keyed)} through hydra. Set {k} (scripts/lib/conf.sh, "
+            f"openbeast.conf) so callers must present it")
+
+
+def _cmd_check(arg: str, env, as_json: bool, strict: bool = False) -> int:
     p = Path(arg) if arg else config_path(env)
     try:
         if p.exists():
@@ -1670,6 +1762,7 @@ def _cmd_check(arg: str, env, as_json: bool) -> int:
         if dm_err:
             raise core.ConfigError(dm_err, list(cfg.warnings) + dm_warn)
         cfg.warnings.extend(dm_warn)
+        posture = open_inbound_remote(cfg, env)
     except core.ConfigError as e:
         if as_json:
             print(json.dumps({"ok": False, "errors": e.errors, "warnings": e.warnings}))
@@ -1680,16 +1773,21 @@ def _cmd_check(arg: str, env, as_json: bool) -> int:
                 print(f"ERROR: {err}", file=sys.stderr)
             print(f"hydra config INVALID: {len(e.errors)} error(s)", file=sys.stderr)
         return 1
+    failing = [posture] if posture and strict else []
+    if posture and not strict:
+        cfg.warnings.append(posture)
     if as_json:
-        print(json.dumps({"ok": True, "config": cfg.hash, "source": what, "warnings": cfg.warnings,
-                          "nodes": len(cfg.nodes), "deployments": len(cfg.deployments),
+        print(json.dumps({"ok": not failing, "config": cfg.hash, "source": what, "warnings": cfg.warnings,
+                          "failing": failing, "nodes": len(cfg.nodes), "deployments": len(cfg.deployments),
                           "routes": len(cfg.routes), "classify_route": "classify" in cfg.routes}))
     else:
         for w in cfg.warnings:
             print(f"WARNING: {w}", file=sys.stderr)
-        print(f"OK {cfg.hash}: {what} — {len(cfg.nodes)} node(s), {len(cfg.deployments)} deployment(s), "
+        for x in failing:
+            print(f"FAIL: {x}", file=sys.stderr)
+        print(f"{'FAIL' if failing else 'OK'} {cfg.hash}: {what} — {len(cfg.nodes)} node(s), {len(cfg.deployments)} deployment(s), "
               f"{len(cfg.routes)} route(s), {len(cfg.rules)} rule(s)")
-    return 0
+    return 3 if failing else 0
 
 
 def _cmd_explain(doc: str, env) -> int:
@@ -1709,7 +1807,12 @@ def _cmd_explain(doc: str, env) -> int:
     for d in cfg.deployments.values():
         if d.conformance == "required":
             state.conformance[d.id] = ("pass", False)
-    print(json.dumps(explain(cfg, state, body if isinstance(body, dict) else {}), indent=1))
+    try:
+        out = explain(cfg, state, body if isinstance(body, dict) else {})
+    except ExplainError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(out, indent=1))
     return 0
 
 
@@ -1717,6 +1820,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="beast-hydra — route OpenAI API traffic across engines")
     ap.add_argument("--check", nargs="?", const="", metavar="PATH", help="validate a config and exit")
     ap.add_argument("--json", action="store_true", help="with --check: machine-readable result")
+    ap.add_argument("--strict", action="store_true",
+                    help="with --check: also fail (exit 3) on an open inbound before keyed remote nodes")
     ap.add_argument("--explain", metavar="JSON", help="dry-run a request body (all deployments assumed READY)")
     ap.add_argument("--print-default-config", action="store_true", help="print the implicit config as TOML")
     ap.add_argument("--config", help="config path (default $OPENBEAST_HYDRA_CONFIG or ./hydra.toml)")
@@ -1726,7 +1831,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.config:
         env["OPENBEAST_HYDRA_CONFIG"] = a.config
     if a.check is not None:
-        return _cmd_check(a.check, env, a.json)
+        return _cmd_check(a.check, env, a.json, a.strict)
     if a.print_default_config:
         sys.stdout.write(core.to_toml(core.implicit_raw(env), header=(
             "# hydra.toml — generated by `python3 agents/hydra.py --print-default-config`.\n"
