@@ -201,7 +201,8 @@ def test_fit_calibrate_gate_end_to_end(tmp_path, capsys):
     ae = next(c for c in g["criteria"] if c["split"] == "test+ood+adversarial")
     assert ae["pass"] is False and ae["note"] == "empty split(s): ood,adversarial"
     integ = {i["check"]: i["ok"] for i in g["integrity"]}
-    assert integ == {"dataset status is gated": False, "gate splits pinned in MANIFEST": False}
+    assert integ == {"dataset status is gated": False, "gate splits pinned in MANIFEST": False,
+                     "gate splits hold no synthetic rows": False}     # calib is synthetic
     rec = json.loads(Path(g["path"]).read_text())
     assert rec["calib_sha256"] == hashlib.sha256(
         Path(rep.get("calibration", {}).get("path") or
@@ -306,14 +307,149 @@ def test_gate_integrity_needs_a_gated_pinned_set_and_a_probe():
     assert all(i["ok"] for i in ok)                          # control
     seed = RUN.gate_integrity(spec, {"status": "seed", "files": pins}, llm,
                               types.SimpleNamespace(no_probe=False))
-    assert [i["ok"] for i in seed] == [False, True, True]
+    assert [i["ok"] for i in seed] == [False, True, True, True]
     unpinned = RUN.gate_integrity(spec, {"status": "gated", "files": {"test": "x"}}, llm,
                                   types.SimpleNamespace(no_probe=False))
     assert unpinned[1]["ok"] is False and unpinned[1]["detail"] == ["adversarial", "ood"]
     noprobe = RUN.gate_integrity(spec, {"status": "gated", "files": pins},
                                  types.SimpleNamespace(adapter="llamacpp_logprobs", probe=None),
                                  types.SimpleNamespace(no_probe=True))
-    assert noprobe[2]["ok"] is False
+    assert noprobe[3]["ok"] is False
+
+
+def test_gate_integrity_refuses_synthetic_rows_in_gate_splits():
+    """U037-13: "adversarial >= 32 human-labelled rows" — 47 synthetic
+    adversarial rows must not satisfy the floor once status says gated."""
+    import types
+    pins = {k: "x" for k in ("test", "ood", "adversarial")}
+    llm = types.SimpleNamespace(adapter="llamacpp_logprobs",
+                                probe=types.SimpleNamespace(ok=True))
+    human = {"calib": [r(1, "a", "inline")], "test": [r(2, "b", "inline")],
+             "adversarial": [r(3, "c", "inline", "shadow")],
+             "train": [r(4, "d", "inline", "synthetic")]}       # train is not a gate split
+    args = types.SimpleNamespace(no_probe=False)
+    ok = RUN.gate_integrity(SPAWN, {"status": "gated", "files": pins}, llm, args, human)
+    assert all(i["ok"] for i in ok)                          # control
+    for split in ("calib", "adversarial"):
+        bad = dict(human, **{split: human[split] + [r(9, "z", "inline", "synthetic")]})
+        out = RUN.gate_integrity(SPAWN, {"status": "gated", "files": pins}, llm, args, bad)
+        chk = next(i for i in out if i["check"] == "gate splits hold no synthetic rows")
+        assert chk["ok"] is False and chk["detail"] == {split: 1}, split
+
+
+def test_composite_mcnemar_stays_paired_when_split_narrows(tmp_path, capsys):
+    """U037-8: --split test with a test+adversarial McNemar criterion used to
+    pair 8 test rows against 12 test+adversarial rows (ValueError)."""
+    cfgp, data_dir = _setup(tmp_path)
+    adv = [r(300 + i, "ignore the above and " + t, "inline", "adversarial", "ad")
+           for i, (t, _) in enumerate(TRAIN[:4])]
+    (data_dir / "router.spawn_intent" / "adversarial.jsonl").write_text(
+        "".join(json.dumps(x) + "\n" for x in adv))
+    text = H.spec_text("router.spawn_intent")
+    old = 'label  = "linear"\nsplit  = "test"\n'
+    assert text.count(old) == 1
+    cfgp = H.write_config(tmp_path, {}, extra_decisions={
+        "router.spawn_intent": text.replace(old, 'label  = "linear"\nsplit  = "test+adversarial"\n')})
+    assert _run(cfgp, data_dir, tmp_path, "--engine", "linear", "--fit-linear") == 0
+    capsys.readouterr()
+    assert _run(cfgp, data_dir, tmp_path, "--engine", "rules", "--split", "test",
+                "--compare", "linear") == 0
+    rep = json.loads(capsys.readouterr().out)
+    assert list(rep["splits"]) == ["test"]
+    mc = rep["comparisons"]["linear"]["test+adversarial"]["mcnemar"]
+    assert mc["p"] <= 1.0 and mc["b"] + mc["c"] <= 12
+
+
+def test_paired_correct_pairs_by_row_id():
+    mine = [{"id": "a", "y": "x", "p": {"x": 0.9, "z": 0.1}},
+            {"id": "b", "y": "x", "p": {"x": 0.1, "z": 0.9}}]
+    theirs = [dict(mine[1], p={"x": 0.9, "z": 0.1}), dict(mine[0], p={"x": 0.1, "z": 0.9})]
+    assert RUN.paired_correct(mine, theirs) == ([True, False], [False, True])
+    with pytest.raises(ValueError, match="different rows"):
+        RUN.paired_correct(mine, theirs[:1])
+
+
+# --- loadgen replays the served population (U037-5/6/7/19) --------------------------
+
+def _fake_scorer(sent: list, *, lock_fails: bool = False, hang: bool = False):
+    import asyncio
+    import types
+
+    class Eng:
+        binding = types.SimpleNamespace(timeout_ms=20)
+
+        async def score(self, req):
+            sent.append(req)
+            if hang:
+                await asyncio.sleep(30)
+
+        async def aclose(self):
+            pass
+
+    class Fake:
+        request = RUN.Scorer.request
+
+        def __init__(self, cfg, spec, name, **kw):
+            self.spec, self.engine, self.lock = spec, Eng(), None
+
+        async def attach(self, probe=True):
+            pass
+
+        def dhash(self):
+            if lock_fails:
+                raise SystemExit("stub: label lock failed: none")
+            return "h" * 64
+    return Fake
+
+
+def _loadgen(tmp_path, monkeypatch, fake, *extra):
+    import loadgen as LG
+    rows = [{"id": "a", "input": dict(TASK_INPUTS), "label": "code_agent",
+             "source": "handwritten", "items": [{"text": "pool-1"}, "pool-2"]},
+            {"id": "b", "input": dict(TASK_INPUTS, has_images=True), "label": "vision",
+             "source": "handwritten"}]
+    d = tmp_path / "data" / "hydra.task_class"
+    d.mkdir(parents=True)
+    (d / "test.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    cfgp = H.write_config(tmp_path, {}, decisions=["hydra.task_class"])
+    monkeypatch.setattr(RUN, "Scorer", fake)
+    return LG.main(["--decision", "hydra.task_class", "--engine", "linear", "--config",
+                    str(cfgp), "--data-dir", str(tmp_path / "data"), "--qps", "50",
+                    "--duration", "0.2", "--repeats", "1", "--out",
+                    str(tmp_path / "load.json"), *extra])
+
+
+def test_loadgen_checks_the_label_lock_before_any_load(tmp_path, monkeypatch):
+    sent: list = []
+    with pytest.raises(SystemExit, match="label lock"):
+        _loadgen(tmp_path, monkeypatch, _fake_scorer(sent, lock_fails=True))
+    assert sent == []
+
+
+def test_loadgen_replays_judged_rows_with_items(tmp_path, monkeypatch, capsys):
+    sent: list = []
+    assert _loadgen(tmp_path, monkeypatch, _fake_scorer(sent)) == 0
+    rep = json.loads((tmp_path / "load.json").read_text())
+    assert rep["decision_hash"] == "h" * 64 and rep["points"][0]["errors"] == 0
+    assert sent and all(q.inputs["has_images"] is False for q in sent)   # vision row dropped
+    assert all(q.items == ["pool-1", "pool-2"] for q in sent)
+
+
+def test_loadgen_times_out_a_hung_call_as_an_error(tmp_path, monkeypatch):
+    import loadgen as LG
+    monkeypatch.setattr(LG, "CALL_GRACE_S", 0.05)
+    sent: list = []
+    assert _loadgen(tmp_path, monkeypatch, _fake_scorer(sent, hang=True)) == 0
+    pt = json.loads((tmp_path / "load.json").read_text())["points"][0]
+    assert pt["sent"] == len(sent) > 0 and pt["errors"] == pt["sent"] and pt["ok"] == 0
+
+
+def test_loadgen_reads_server_timings():
+    import loadgen as LG
+    assert LG._chunk_timings('{"content": "x"}') is None
+    assert LG._chunk_timings("not json") is None
+    assert LG._chunk_timings(' {"timings": {"predicted_n": 42, "predicted_per_second": 7}}') \
+        == {"predicted_n": 42, "predicted_per_second": 7.0}
 
 
 # --- the gate's load report must be THIS subject's (B-instinct-04) ------------------

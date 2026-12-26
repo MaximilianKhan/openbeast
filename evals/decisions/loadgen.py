@@ -14,6 +14,19 @@ at the intended QPS, which is what `latency_p95_ms@load` gates read.
 --with-primary-decode streams a long generation from the primary while the
 load runs and records its tok/s (interference, both directions). It talks to
 --primary-url only when given; never point it at a server you do not own.
+Its tok/s is the server's own count when the stream carries one: the request
+asks llama-server for `timings_per_token`, and the last `timings` seen gives
+predicted_n / predicted_per_second, so a drafter or MTP that sends several
+tokens per chunk is not undercounted (the stream is cut at the time budget,
+before the final chunk). Otherwise it falls back to one token per `data:`
+line and says so (`count`).
+
+The rows replayed are the rows the harness scores: `judged_rows` drops those
+whose facts force a mechanical label (the service never sends them to an
+engine), and each request is `Scorer.request(row)`, items included. Every call
+has its own timeout (the binding's deadline + CALL_GRACE_S), counted as an
+error, so an engine that ignores its deadline cannot hang the run. The
+decision_hash (and so the label lock) is checked before any load is sent.
 """
 from __future__ import annotations
 
@@ -31,8 +44,10 @@ import metrics as M  # noqa: E402
 import run as R  # noqa: E402
 
 from instinct.config import load_config  # noqa: E402
-from instinct.engines import ScoreReq  # noqa: E402
 from instinct.spec import load_spec  # noqa: E402
+
+# Seconds past the binding's own deadline before loadgen gives up on a call.
+CALL_GRACE_S = 5.0
 
 
 async def one_point(scorer, rows: list[dict], qps: float, duration: float, seed: int) -> dict:
@@ -45,13 +60,13 @@ async def one_point(scorer, rows: list[dict], qps: float, duration: float, seed:
 
     async def fire(r):
         nonlocal errors
+        req = scorer.request(r)
         t0 = time.perf_counter()
         try:
-            await scorer.engine.score(ScoreReq(
-                spec=scorer.spec, inputs=r["input"], label_ids=scorer.lock.ids if scorer.lock
-                else None, deadline_s=scorer.engine.binding.timeout_ms / 1000))
+            await asyncio.wait_for(scorer.engine.score(req),
+                                   timeout=req.deadline_s + CALL_GRACE_S)
             lat.append((time.perf_counter() - t0) * 1000)
-        except Exception:
+        except Exception:               # TimeoutError included: it is an error
             errors += 1
     t_start = time.perf_counter()
     next_t = t_start
@@ -75,31 +90,56 @@ async def one_point(scorer, rows: list[dict], qps: float, duration: float, seed:
 async def primary_decode(url: str, seconds: float) -> dict:
     import httpx
     toks, t0 = 0, time.perf_counter()
+    timings = None
     try:
         async with httpx.AsyncClient(timeout=seconds + 30, trust_env=False) as c:
             async with c.stream("POST", url.rstrip("/") + "/completion", json={
                     "prompt": "Write a long story about a lighthouse keeper.",
-                    "n_predict": 100000, "stream": True}) as r:
+                    "n_predict": 100000, "stream": True,
+                    "timings_per_token": True}) as r:
                 async for line in r.aiter_lines():
                     if line.startswith("data:"):
                         toks += 1
+                        timings = _chunk_timings(line[5:]) or timings
                     if time.perf_counter() - t0 > seconds:
                         break
     except Exception as exc:
         return {"error": exc.__class__.__name__}
     dt = time.perf_counter() - t0
-    return {"tokens": toks, "seconds": dt, "tok_s": toks / dt if dt else None}
+    if timings is not None:
+        n = timings["predicted_n"]
+        return {"tokens": n, "seconds": dt,
+                "tok_s": timings["predicted_per_second"] or (n / dt if dt else None),
+                "count": "server timings"}
+    return {"tokens": toks, "seconds": dt, "tok_s": toks / dt if dt else None,
+            "count": "sse lines (one token per chunk assumed)"}
+
+
+def _chunk_timings(payload: str) -> dict | None:
+    """llama-server's `timings` block from one SSE chunk, or None (every chunk
+    with `timings_per_token`, else only the final one)."""
+    try:
+        t = json.loads(payload).get("timings")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(t, dict) or not isinstance(t.get("predicted_n"), int):
+        return None
+    pps = t.get("predicted_per_second")
+    return {"predicted_n": t["predicted_n"],
+            "predicted_per_second": float(pps) if isinstance(pps, (int, float)) else None}
 
 
 async def main_async(a) -> int:
     cfg = load_config(a.config)
     spec = load_spec(Path(cfg.decisions_dir) / f"{a.decision}.toml")
     data, _ = R.load_dataset(Path(a.data_dir) / a.decision, spec)
+    data, _ = R.judged_rows(spec, data)
     rows = data.get(a.split) or data.get("test") or data.get("calib")
     if not rows:
         raise SystemExit("no rows to replay")
     scorer = R.Scorer(cfg, spec, a.engine)
     await scorer.attach(probe=False)
+    dhash = scorer.dhash()              # a failed label lock stops here, not after the load
     qps_list = [float(x) for x in a.qps.split(",") if x]
     intended = float(a.intended_qps) if a.intended_qps else qps_list[0]
     points = []
@@ -116,7 +156,7 @@ async def main_async(a) -> int:
     if decode_task:
         decode = await decode_task
     at = [p["p95_ms"] for p in points if p["qps"] == intended and p["p95_ms"] is not None]
-    report = {"decision": spec.id, "engine": a.engine, "decision_hash": scorer.dhash(),
+    report = {"decision": spec.id, "engine": a.engine, "decision_hash": dhash,
               "duration_s": a.duration,
               "repeats": a.repeats, "intended_qps": intended, "points": points,
               "p95_ms": max(at) if at else None,

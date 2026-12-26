@@ -13,7 +13,8 @@ this). Instinct is an eval **subject** here. It is never a grader.
 | `<decision>/calib/`, `gates/`, `linear/` | Records keyed by `decision_hash[:16]`. A gate record counts only once committed. |
 
 The harness enforces three rules, and tests pin each one:
-- `test` and `ood` never contain synthetic rows.
+- `test` and `ood` never contain synthetic rows, and a passing gate needs no
+  synthetic row in `calib` or in any split a gate criterion or `min_n` reads.
 - Splits are by source `group`, never by row.
 - The MANIFEST sha pins must match the files.
 
@@ -25,6 +26,8 @@ Runs write `.run/instinct/eval/<decision>/<ts>/{report.json,report.txt,samples.j
 **Current data status:**
 - `router.spawn_intent` is a **SEED**: mostly synthetic, and far below the gate floors.
 - `hydra.task_class` is a scaffold with no rows yet.
+- `hydra.pool_fit` is `rules` only and has no dataset here, by design
+  (`docs/BEAST_INSTINCT.md`). A model engine for it needs a set here first.
 
 Neither set supports a quality claim. See each decision's README for how it
 grows into a gate set.
