@@ -3228,9 +3228,11 @@ def create_app() -> FastAPI:
         notifier=notifier,
         operators=operators,
         poll=poll,
+        port=port,
         presets_path=presets_path,
         principal_or_none=principal_or_none,
         read_gate=read_gate,
+        registry=registry,
         run_dir=run_dir,
         sse_acquire=sse_acquire,
         steer_op=steer_op,
@@ -3238,75 +3240,8 @@ def create_app() -> FastAPI:
         write_gate=write_gate,
     )
     for group in (_console_routes, _ledger_routes, _spawn_routes,
-                  _flow_routes, _sheet_routes):
+                  _flow_routes, _sheet_routes, _ops_routes):
         group(app, shared)
-
-    # -- repo conventions --------------------------------------------------
-
-    @app.get("/api/chat/health")
-    def health(request: Request):
-        # The ONE ungated route, because start.sh / healthcheck.sh probe it
-        # from the box with no credential to learn the process is alive. To
-        # an unidentified caller that is all it says: liveness. Session
-        # counts, the ledger path and the auth posture are a map of the rig
-        # and need a read credential like everything else.
-        try:
-            principal = read_gate(request)
-        except HTTPException:
-            return {"status": "ok"}
-        try:
-            # ONE ledger scan (it reads and reconciles every record): the
-            # running count is a filter over the same rows, not a second scan.
-            # (list_sessions reads the whole ledger whatever `limit` says, so
-            # no limit here costs nothing and keeps the old counts exact.)
-            rows = sessions.list_sessions()
-            live = min(1000, sum(1 for r in rows if r.get("state") == "running"))
-            total = min(1000, len(rows))
-        except Exception:
-            live, total = -1, -1
-        return {
-            "status": "ok",
-            "port": port,
-            "sessions_dir": sessions.SESSIONS_DIR,
-            "running": live,
-            "sessions": total,
-            "reads": "operators" if operators.configured else "any-identified",
-            # Who may ASSERT a login: "loopback" means any process sharing
-            # the host's network namespace, host-network containers included
-            # (doctor warns when one is running).
-            "login_from": login_source(),
-            "devices": registry.configured,
-            "streams": max(0, gauges.get("sse_open", 0)),
-            "login": principal.get("login"),
-            "notify": notifier is not None,
-            # Only with the den on, so the answer with it off is unchanged:
-            # the console shows its Continue button on this.
-            **({"continue": True} if den_on else {}),
-        }
-
-    @app.get("/api/chat/metrics", response_class=PlainTextResponse)
-    def metrics(request: Request):
-        # Route names, outcome counts and live attachment counts are an
-        # operational map of this box. Read credential required, and 404 —
-        # not 403 — to everyone else.
-        read_gate(request)
-        lines = [
-            "# HELP openbeast_chat_requests_total Requests by route/outcome",
-            "# TYPE openbeast_chat_requests_total counter",
-        ]
-        with metrics_lock:
-            for (route, outcome), n in sorted(counters.items()):
-                lines.append(f'openbeast_chat_requests_total{{route="{route}",'
-                             f'outcome="{outcome}"}} {n}')
-            lines += [
-                "# HELP openbeast_chat_streams_open Live SSE attachments",
-                "# TYPE openbeast_chat_streams_open gauge",
-                f"openbeast_chat_streams_open {max(0, gauges.get('sse_open', 0))}",
-                "# HELP openbeast_chat_inflight Non-stream requests in flight",
-                "# TYPE openbeast_chat_inflight gauge",
-                f"openbeast_chat_inflight {max(0, gauges.get('inflight', 0))}",
-            ]
-        return "\n".join(lines) + "\n"
 
     # -- beast-den (opt-in, BEAST_DEN=true) ---------------------------------
     # Live terminals (agents/den_api.py): /api/den/* and /vendor/xterm/*,
@@ -4723,6 +4658,86 @@ def _sheet_routes(app: FastAPI, s: _ChatShared) -> None:
                                                "not accept it — check "
                                                "CHAT_NOTIFY_URL and the token")
                 return {"sent": True}
+
+
+def _ops_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Health (the one ungated route) and metrics."""
+    counters = s.counters
+    den_on = s.den_on
+    gauges = s.gauges
+    metrics_lock = s.metrics_lock
+    notifier = s.notifier
+    operators = s.operators
+    port = s.port
+    read_gate = s.read_gate
+    registry = s.registry
+
+    # -- repo conventions --------------------------------------------------
+
+    @app.get("/api/chat/health")
+    def health(request: Request):
+        # The ONE ungated route, because start.sh / healthcheck.sh probe it
+        # from the box with no credential to learn the process is alive. To
+        # an unidentified caller that is all it says: liveness. Session
+        # counts, the ledger path and the auth posture are a map of the rig
+        # and need a read credential like everything else.
+        try:
+            principal = read_gate(request)
+        except HTTPException:
+            return {"status": "ok"}
+        try:
+            # ONE ledger scan (it reads and reconciles every record): the
+            # running count is a filter over the same rows, not a second scan.
+            # (list_sessions reads the whole ledger whatever `limit` says, so
+            # no limit here costs nothing and keeps the old counts exact.)
+            rows = sessions.list_sessions()
+            live = min(1000, sum(1 for r in rows if r.get("state") == "running"))
+            total = min(1000, len(rows))
+        except Exception:
+            live, total = -1, -1
+        return {
+            "status": "ok",
+            "port": port,
+            "sessions_dir": sessions.SESSIONS_DIR,
+            "running": live,
+            "sessions": total,
+            "reads": "operators" if operators.configured else "any-identified",
+            # Who may ASSERT a login: "loopback" means any process sharing
+            # the host's network namespace, host-network containers included
+            # (doctor warns when one is running).
+            "login_from": login_source(),
+            "devices": registry.configured,
+            "streams": max(0, gauges.get("sse_open", 0)),
+            "login": principal.get("login"),
+            "notify": notifier is not None,
+            # Only with the den on, so the answer with it off is unchanged:
+            # the console shows its Continue button on this.
+            **({"continue": True} if den_on else {}),
+        }
+
+    @app.get("/api/chat/metrics", response_class=PlainTextResponse)
+    def metrics(request: Request):
+        # Route names, outcome counts and live attachment counts are an
+        # operational map of this box. Read credential required, and 404 —
+        # not 403 — to everyone else.
+        read_gate(request)
+        lines = [
+            "# HELP openbeast_chat_requests_total Requests by route/outcome",
+            "# TYPE openbeast_chat_requests_total counter",
+        ]
+        with metrics_lock:
+            for (route, outcome), n in sorted(counters.items()):
+                lines.append(f'openbeast_chat_requests_total{{route="{route}",'
+                             f'outcome="{outcome}"}} {n}')
+            lines += [
+                "# HELP openbeast_chat_streams_open Live SSE attachments",
+                "# TYPE openbeast_chat_streams_open gauge",
+                f"openbeast_chat_streams_open {max(0, gauges.get('sse_open', 0))}",
+                "# HELP openbeast_chat_inflight Non-stream requests in flight",
+                "# TYPE openbeast_chat_inflight gauge",
+                f"openbeast_chat_inflight {max(0, gauges.get('inflight', 0))}",
+            ]
+        return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------------------
