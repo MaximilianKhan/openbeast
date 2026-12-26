@@ -148,25 +148,6 @@ check_data_dir() {
 }
 record_data_dir() { mkdir -p "$RUN"; printf '%s\n' "$BEAST_VIDEO_DIR" > "$RUN/data.dir"; }
 
-# The GPU lease (scripts/gpu-lease.sh) that eval campaigns hold while they
-# measure: between two models nothing is on the card, so the nvidia-smi check
-# alone would let the engine take it mid-campaign. `check` exits 4 when
-# someone else holds the lease. Advisory, like the lease itself: a missing
-# script is a note, not a refusal.
-lease_check() {
-  local repo="${BEAST_VIDEO_LEASE_REPO:-$REPO}" out rc
-  if [[ ! -f "$repo/scripts/gpu-lease.sh" ]]; then
-    [[ -n "${BEAST_VIDEO_LEASE_REPO:-}" ]] && die "BEAST_VIDEO_LEASE_REPO=$repo has no scripts/gpu-lease.sh"
-    say "  note: no GPU lease to consult here (BEAST_VIDEO_LEASE_REPO names the stack's checkout)"
-    return 0
-  fi
-  out="$(bash "$repo/scripts/gpu-lease.sh" check 2>&1)" && rc=0 || rc=$?
-  if [[ "$rc" == 4 ]]; then
-    die "the GPU is leased: $out. An eval run holds the card; wait for it (scripts/gpu-lease.sh status in $repo)."
-  fi
-  return 0
-}
-
 # ---- the page's own unit -----------------------------------------------------
 # The page is a core surface: what was made must stay viewable while the card
 # is busy with an LLM or the engine is off. So it has its own systemd user
@@ -520,10 +501,15 @@ UNITEOF
 # make every later ./start.sh refuse until `engine-down`.
 measured_run_guard() {
   [[ "${1:-}" == --ignore-lease ]] && return 0
-  local out rc=0
-  if [[ -x "$REPO/scripts/gpu-lease.sh" ]]; then
-    out="$("$REPO/scripts/gpu-lease.sh" check 2>/dev/null)" || rc=$?
-    [[ $rc -ne 4 ]] || die "the GPU lease is $out — a measured job owns the card. Wait for it (scripts/gpu-lease.sh status), or: scripts/video.sh up --ignore-lease"
+  local out rc=0 lrepo="${BEAST_VIDEO_LEASE_REPO:-$REPO}"
+  # The rig's running copy is not the stack's checkout, whose .run/ holds the
+  # campaigns' lease: BEAST_VIDEO_LEASE_REPO names that checkout.
+  if [[ -n "${BEAST_VIDEO_LEASE_REPO:-}" && ! -f "$lrepo/scripts/gpu-lease.sh" ]]; then
+    die "BEAST_VIDEO_LEASE_REPO=$lrepo has no scripts/gpu-lease.sh"
+  fi
+  if [[ -f "$lrepo/scripts/gpu-lease.sh" ]]; then
+    out="$(cd "$lrepo" && bash scripts/gpu-lease.sh check 2>/dev/null)" || rc=$?
+    [[ $rc -ne 4 ]] || die "the GPU lease is $out — a measured job owns the card. Wait for it (scripts/gpu-lease.sh status in $lrepo), or: scripts/video.sh up --ignore-lease"
   fi
   if [[ -f "$REPO/agents/eval_lock.py" ]] && command -v python3 >/dev/null; then
     rc=0; out="$(python3 "$REPO/agents/eval_lock.py" --check 2>&1)" || rc=$?
@@ -548,7 +534,6 @@ cmd_up() {
       say "the GPU is in use:"; say "$held" | sed 's/^/  /'
       die "stop that first (an LLM: ./stop.sh). The video model needs the whole card. The page alone, to see results meanwhile: scripts/video.sh page"
     fi
-    lease_check
     # `cd; cmd &`, never `cd && cmd &`: the second backgrounds a subshell, so
     # $! is that shell (not the engine) and it keeps our stdout open.
     ( cd "$BV_HOME/ComfyUI" || exit 1

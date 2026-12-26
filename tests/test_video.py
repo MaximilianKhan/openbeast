@@ -3529,5 +3529,5 @@ def test_up_honours_an_eval_runs_gpu_lease(tmp_path):
     (fake / "nvidia-smi").chmod(0o755)
     rc, out = _video_sh(tmp_path, "up", port=_free_port(), BEAST_VIDEO_LEASE_REPO=str(stack),
                         PATH=f"{fake}{os.pathsep}{os.environ.get('PATH', '')}")
-    assert rc != 0 and "the GPU is leased" in out and "T2 campaign" in out, out
+    assert rc != 0 and "a measured job owns the card" in out and "T2 campaign" in out, out
     assert "engine starting" not in out and not (home / "run" / "engine.pid").exists()
