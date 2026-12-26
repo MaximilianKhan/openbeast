@@ -9,8 +9,9 @@ the Strata report §15.8 list: every hardening flag is on the server's command
 line and nothing loosens it; the probe checks the SAME sandbox before the
 server starts (names, TCP out, raw DNS to the gateway / docker0 / 1.1.1.1)
 and a probe that reaches out stops the launch; the key travels as a 0600
-file, never on argv; the profile carries INK-T2-STOCK's serve args and names
-the patched build it serves (PATCHES), and the launch refuses another build;
+file, never on argv; each profile carries its INK-T2 row's serve args (the
+default INK-T2-SC117, the stock rollback INK-T2-STOCK) and names the patched
+build it serves (PATCHES), and the launch refuses another build;
 the env image is pinned; only reviewed PR #632 patches (name, commit, body
 hash) are applied; install --from verifies the staged folder and refuses a
 mismatch or a tagged tarball; rollback picks the right one of two builds at
@@ -197,7 +198,20 @@ def test_print_has_every_hardening_flag_and_the_measured_serve(rig):
         assert s in r.stdout.replace("\\,", ","), s
 
 
-def test_launch_runs_the_probe_then_a_hardened_server(rig):
+# The hardening holds on both build records the adapter serves: the v0.5.7 rollback and the v0.7.3 pin
+# (since 2026-12-15, the --max-running code path), so a flag dropped only on one path fails here.
+BUILDS = pytest.mark.parametrize("build", ["v0.5.7", "v0.7.3"])
+SLOTS_FLAG = {"v0.5.7": "--parallel", "v0.7.3": "--max-running"}
+
+
+def _as_build(rig, build):
+    if build == "v0.7.3":
+        _v073_build(rig)
+
+
+@BUILDS
+def test_launch_runs_the_probe_then_a_hardened_server(rig, build):
+    _as_build(rig, build)
     r = _sh(rig, "ob_engine_call basalt launch", LLAMA_API_KEY=KEY)
     assert r.returncode == 0, r.stderr + r.stdout
     calls = _calls(rig)
@@ -225,13 +239,17 @@ def test_launch_runs_the_probe_then_a_hardened_server(rig):
     # The serve line is the measured one.
     tail = srv[srv.index(IMAGE) + 1:]
     assert tail[:2] == ["/opt/basalt/bin/basalt", "serve"]
-    for flag, value in (("--model", f"/models/{SC117_PACK}"), ("--alias", "inkling-2-mini"), ("--parallel", "1"),
+    other = ({"--parallel", "--max-running"} - {SLOTS_FLAG[build]}).pop()
+    assert other not in tail, other                                     # the one slots flag this build takes
+    for flag, value in (("--model", f"/models/{SC117_PACK}"), ("--alias", "inkling-2-mini"), (SLOTS_FLAG[build], "1"),
                         ("--max-context", "262144"), ("--kv", "fp8"), ("--answer-room", "auto"),
                         ("--api-key-file", "/run/basalt.key")):
         assert _opt(tail, flag) == [value], flag
 
 
-def test_the_key_is_a_0600_file_never_argv(rig):
+@BUILDS
+def test_the_key_is_a_0600_file_never_argv(rig, build):
+    _as_build(rig, build)
     r = _sh(rig, "ob_engine_call basalt launch", LLAMA_API_KEY=KEY)
     assert r.returncode == 0, r.stderr
     assert KEY not in rig["log"].read_text()
@@ -316,7 +334,8 @@ def test_a_wrong_size_pack_or_gpu_refuses(rig):
 
 
 def test_ready_needs_the_model_loaded():
-    # serve/handler.py:415-421 at 400b411c: status ok while loading, loaded true once ready.
+    # serve/handler.py:415-421 at 400b411c: status ok while loading, loaded true once ready. The v0.7.3 pin
+    # (fc721dec) keeps that /health shape: the source review in docs/reports/BASALT_V073_UPGRADE-2026-12-15.md §5.
     text = ADAPTER.read_text()
     m = re.search(r'eng_basalt_ready\(\) \{.*?\n\}', text, re.S)
     assert m and 'd.get("loaded") is True' in m.group(0) and 'd.get("status") == "ok"' in m.group(0)
@@ -734,7 +753,9 @@ def test_a_network_on_another_bridge_is_refused(rig):
 
 # --- the profile names the build it serves (engines-supply-01 / docs-01) -----------------
 
-def test_the_default_profile_names_the_patched_build():
+def test_the_stock_profile_names_the_patched_build():
+    """The stock profile (the rollback before SC117); the default SC117 profile's PATCHES is pinned in
+    test_sc117_profile_is_the_stock_serve_on_the_sc117_pack."""
     pf = _pf()
     assert pf["PATCHES"] == PROFILE_PATCHES
     text = PROFILE.read_text()

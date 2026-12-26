@@ -16,6 +16,7 @@ Run: pytest tests/test_v5_board.py
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -311,7 +312,16 @@ def test_committed_board_efficiency():
         "GLM-L0": (25, 26), "GLM-B": (35, 36), "GLM-C": (47, 51), "DS-T": (55, 61)}
     ref = runs["OPUS-REF"]["efficiency"]
     assert ref["gen_tps"]["n"] == 0 and v5_board._iqr(ref["seconds"], 60, 1) == "2.8 (0.7–4.6)"
-    assert {r["efficiency"]["jobs"] for r in runs.values() if not r["reference"]} == {1, 4}
+    # Units at once: every non-reference run records a positive --jobs, and the efficiency notes state the unit
+    # count for each value present. No fixed set (review U091-6): a new value (a four-Spark run at 8, say)
+    # passes only once the regenerated notes name it, which test_docs_are_current then holds the docs to.
+    non_ref = [r for r in runs.values() if not r["reference"]]
+    jobs = {r["efficiency"]["jobs"] for r in non_ref}
+    assert jobs and all(type(j) is int and j > 0 for j in jobs), jobs
+    units = v5_board._units_sentence(non_ref)
+    assert f"in this table {units}." in v5_board.render_efficiency(v5_board.build())
+    for j in jobs:
+        assert re.search(rf"(^|, ){j} on the |\brows? at {j}(,|$)", units), (j, units)
     # ‡ on the rows with wall-killed passes inside n (rule 6), none on rows without
     assert {k: v5_board._eff_cell(runs[k]) for k in ("DS-T2-FA-H11", "DS1214-T2-H11", "DS-T", "DS-T2-H11-X2")} == {
         "DS-T2-FA-H11": "30 (28–33)‡", "DS1214-T2-H11": "24 (21–25)‡", "DS-T": "34 (32–37)†",
@@ -684,10 +694,7 @@ def test_committed_board_numbers():
     b = v5_board.build()
     runs = {r["id"]: r for r in b["runs"]}
     assert b["units"] == 71 and b["bases"] == 34
-    assert {k: runs[k]["passed"] for k in runs} == {
-        "GLM-L0": 26, "GLM-A": 31, "GLM-B": 36, "GLM-C": 51, "GLM-E": 50, "DS-T": 61, "DS-T2": 65, "DS-T2-H9R": 62, "DS-T2-H11": 61, "DS-T2-H11-S1": 63, "DS-T2-H11-X2": 66, "DS-T2-H11-W8": 65, "DS-T2-FA-H11": 64, "DS1214-T2-H11": 62, "DS1214-T2-H11-W8": 67, "DS1214-T2-H11-CACHE": 62, "DS1214-T2-H11-CACHE-W8": 63, "DS1214D-T2-H11-CACHE-V141": 65, "DS1214D-T2-H11-CACHE-V142-W8": 67, "DS1214D-T2-H11-CACHE-V142": 63, "DS1214D-T2-H11-CACHE-V152": 65, "DS1214D-T2NN-H11-CACHE-V152": 63, "DS1214D-T2LOOSE-H11-CACHE-V152": 67, "DS1214D-XH-OMP-V152": 59, "DS1214D-XH-OMP-C32-V152": 61, "DS1214D-T2-H11-CACHE-V161": 64, "DS1214D-XH-OMP198-V161": 59, "DS1214-T2-H11-CACHE-V142": 63, "DS1214-T2-H11-CACHE-V142-W8": 66, "DS1214-T2-H11-CACHE-V142-W8-C32": 64, "DS1214-T2-H11-CACHE-V145": 62, "DS1214-T2NN-H11-CACHE-V145": 65, "DS1214-T2C32-H11-CACHE-V145": 58, "DS-Ts1": 61, "DS-T3": 65,
-        "DS-U": 59, "DS-UP": 62, "DS-UPA": 59, "DS-U8k": 63, "DS-UP8k": 65, "DS-UPA8k": 62, "HY4-T2": 60, "HY4-T2-H11": 55, "HY4-T2-W8": 60, "HY4-T2-X2": 61, "HY4-C": 55, "Q38U-L0": 39, "Q38U-T2": 51, "Q38U-T2-H11": 48, "Q38U-T2-X2": 55,
-        "GLM-UP": 56, "GLM-T2-H11": 59, "GLM-T2-W8": 57, "GLM-T2-X2": 57, "INK-T2": 49, "INK-T2-S1": 51, "INK-T2-STOCK": 53, "INK-T2-STOCK-H11": 52, "INK-UP8K": 49, "INK-T3": 52, "INK-T2-SC117": 51, "INK-T2-SC117-H11": 51, "INK-T2-SC117-X2": 52, "Q4-T2": 53, "Q4-T2-S1": 57, "Q4-T2-H11": 54, "Q4-T2-X2": 53, "Q4-T2-H11-UB64": 54, "Q4-T2-C32-H11": 52, "Q4-T2-NN-H11": 52, "Q4-T2-C16-H11": 54, "Q4-T2-LOOSE-H11": 57, "Q4-T2-J4-H11": 52, "Q4-T2-J4-T10-H11": 51, "Q4-T2-J4-FA-H11": 55, "Q4-T2-J4-FA-H11-S1": 54, "Q4-T2-J4-RB-H11": 55, "Q4-T2-J4-AL-H11": 52, "Q4-T2-J4-REX-H11": 53, "Q4-T2-J4-NOTH-H11": 42, "Q4-T2-J4-COMBO-H11": 47, "Q4-T2-BO3-H11": 53, "Q4-T2-TURNHINT-H11": 50, "Q4-XH-MINI-TOOL": 48, "Q4-XH-MINI-TEXT": 46, "Q4-XH-OPENCODE": 52, "Q4-XH-OMP": 47, "Q4-T2-J4-H11-S1": 54, "Q4Q5-T2": 53, "Q4Q5-T2-H11": 55, "Q4Q5-T2-X2": 53, "Q4Q5S-T2": 54, "Q4Q8-T2": 52, "Q4ST-T2-H11": 44, "Q4ST-T2-S1": 47, "OPUS-REF": 71}
+    # every run's passed count, weights and tokens: test_committed_run_numbers (tests/data/v5_board_expected.json)
     # DS-T2-H11 (2026-12-06): T2 again on harness11, the parity row. 4 units below DS-T2, none gained, and no tool
     # call was cut in the run, so the harness11 change did not act; the 4 are wall-bound units (MODEL_CAMPAIGN 7b).
     h11 = runs["DS-T2-H11"]
@@ -1466,14 +1473,10 @@ def test_committed_board_numbers():
     ink, inks = "inkling2-mini-blackfrost-derisked-basalt-nvfp4-mx8", "inkling2-mini-basalt-nvfp4-mx8-stock"
     insc = "inkling2-mini-sc117-abliterated-basalt-nvfp4-mx8"
     q4w = "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"
-    assert {k: runs[k]["weights_id"] for k in runs} == {
-        **{k: ds for k in runs if k.startswith("DS-")}, "DS1214-T2-H11": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw",
-        "DS1214D-T2-H11-CACHE-V141": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142-W8": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V142": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V152": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2NN-H11-CACHE-V152": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2LOOSE-H11-CACHE-V152": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-XH-OMP-V152": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-XH-OMP-C32-V152": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-T2-H11-CACHE-V161": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "DS1214D-XH-OMP198-V161": "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw",
-        "DS1214-T2-H11-CACHE-V142": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V142-W8-C32": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2NN-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw", "DS1214-T2C32-H11-CACHE-V145": "dsv41f-1214-mia-exl3-v3-2.9bpw",
-        **{k: glm for k in runs if k.startswith("GLM-")},
-        "HY4-T2": hy4, "HY4-T2-H11": hy4, "HY4-T2-W8": hy4, "HY4-T2-X2": hy4, "HY4-C": hy4, "Q38U-L0": q38, "Q38U-T2": q38, "Q38U-T2-H11": q38, "Q38U-T2-X2": q38, "INK-T2": ink, "INK-T2-S1": ink,
-        "INK-T2-STOCK": inks, "INK-T2-STOCK-H11": inks, "INK-UP8K": ink, "INK-T3": inks, "INK-T2-SC117": insc, "INK-T2-SC117-H11": insc, "INK-T2-SC117-X2": insc,
-        "Q4-T2": q4w, "Q4-T2-S1": q4w, "Q4-T2-H11": q4w, "Q4-T2-X2": q4w, "Q4-T2-H11-UB64": q4w, "Q4-T2-C32-H11": q4w, "Q4-T2-C16-H11": q4w, "Q4-T2-LOOSE-H11": q4w, "Q4-T2-J4-H11": q4w, "Q4-T2-J4-T10-H11": q4w, "Q4-T2-J4-FA-H11": q4w, "Q4-T2-J4-FA-H11-S1": q4w, "Q4-T2-J4-RB-H11": q4w, "Q4-T2-J4-AL-H11": q4w, "Q4-T2-J4-REX-H11": q4w, "Q4-T2-J4-NOTH-H11": q4w, "Q4-T2-J4-COMBO-H11": q4w, "Q4-T2-BO3-H11": q4w, "Q4-T2-TURNHINT-H11": q4w, "Q4-XH-MINI-TOOL": q4w, "Q4-XH-MINI-TEXT": q4w, "Q4-XH-OPENCODE": q4w, "Q4-XH-OMP": q4w, "Q4-T2-J4-H11-S1": q4w, "Q4-T2-NN-H11": q4w, "Q4Q5-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-H11": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5-T2-X2": "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "Q4Q5S-T2": "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "Q4Q8-T2": "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "Q4ST-T2-H11": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "Q4ST-T2-S1": "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "OPUS-REF": "anthropic-api-claude-opus-5-5"}
+    # each run's weights_id: test_committed_run_numbers; here the family rule (a DS- row is the 1017 pack, a GLM- row
+    # GLM-5.3-Flash's), which a new row of either family must keep without a hand edit
+    assert all(runs[k]["weights_id"] == ds for k in runs if k.startswith("DS-"))
+    assert all(runs[k]["weights_id"] == glm for k in runs if k.startswith("GLM-"))
     assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", ds, "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, q4w, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", insc, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, ink, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
@@ -1510,21 +1513,7 @@ def test_committed_board_numbers():
         and "400b411c58031d064812ea21a259b2381acdaa3e" in st["engine_version"]
     assert st["hub_url"] == ("https://huggingface.co/jesdga/Inkling-2-Mini-Basalt/blob/"
                              "c2afac3adb772e14d77b2ea2ac7068ad4460e932/Inkling-2-Mini-NVFP4-MX8.basalt")
-    # token usage (prompt, completion, units without usage), exact
-    assert {k: (runs[k]["tokens"]["prompt"], runs[k]["tokens"]["completion"], runs[k]["tokens"]["missing"])
-            for k in runs} == {
-        "GLM-L0": (16649273, 422241, 4), "GLM-A": (18725452, 448632, 2), "GLM-B": (55749046, 677770, 7),
-        "GLM-C": (14274788, 1056366, 20), "GLM-E": (16568150, 1226455, 17),
-        "DS-T": (16187228, 1232335, 16), "DS-T2": (28140397, 2636448, 0), "DS-Ts1": (18833187, 2868308, 0),
-        "DS-T3": (38279928, 2260595, 0), "DS-U": (23588215, 2792411, 0), "DS-UP": (24624938, 2878231, 0),
-        "DS-UPA": (28279120, 3264679, 0), "DS-U8k": (30429276, 2519544, 0), "DS-UP8k": (26876212, 2456141, 0),
-        "DS-UPA8k": (27402927, 2520048, 0), "HY4-T2": (47921687, 1605430, 0), "HY4-C": (35144307, 1967131, 0),
-        "Q38U-L0": (15413787, 3452557, 0), "Q38U-T2": (57838480, 4697822, 0), "Q38U-T2-H11": (72137746, 5037130, 0), "Q38U-T2-X2": (161829687, 7342679, 0), "GLM-UP": (17278440, 2144728, 0), "GLM-T2-H11": (20226521, 1910253, 0), "GLM-T2-W8": (56310460, 2960914, 0), "GLM-T2-X2": (123188153, 3583787, 0),
-        "INK-T2": (70883493, 5367401, 0), "INK-T2-S1": (64747685, 4959068, 0),
-        "INK-T2-STOCK": (64862866, 4900235, 0), "INK-UP8K": (73541527, 5300048, 0),
-            "INK-T3": (203079166, 8478549, 0), "INK-T2-SC117": (62001879, 4367930, 0), "INK-T2-SC117-H11": (71453629, 4046396, 0), "INK-T2-SC117-X2": (159758331, 5398558, 0),
-        "Q4-T2": (48211141, 2454614, 0), "DS-T2-H9R": (27014021, 2449093, 0), "DS-T2-H11": (28399916, 2637274, 0), "DS-T2-H11-S1": (34936464, 2679396, 0), "DS-T2-H11-X2": (111737853, 4985456, 0), "DS-T2-H11-W8": (46422871, 3804011, 0), "DS-T2-FA-H11": (29294011, 2493762, 0), "DS1214-T2-H11": (15866825, 1735494, 0), "DS1214-T2-H11-W8": (39878548, 3178553, 1), "DS1214-T2-H11-CACHE": (25020984, 2168576, 0), "DS1214-T2-H11-CACHE-W8": (35769017, 2840548, 0), "DS1214D-T2-H11-CACHE-V141": (21096033, 2155186, 0), "DS1214D-T2-H11-CACHE-V142-W8": (40972915, 3115916, 0), "DS1214D-T2-H11-CACHE-V142": (21952780, 2147700, 0), "DS1214D-T2-H11-CACHE-V152": (23346931, 2239999, 0), "DS1214D-T2NN-H11-CACHE-V152": (25457669, 2243675, 0), "DS1214D-T2LOOSE-H11-CACHE-V152": (68818335, 9535556, 0), "DS1214D-XH-OMP-V152": (15931107, 1394856, 0), "DS1214D-XH-OMP-C32-V152": (38951758, 2557286, 0), "DS1214D-T2-H11-CACHE-V161": (18652073, 2119517, 0), "DS1214D-XH-OMP198-V161": (18214622, 1512461, 0), "DS1214-T2-H11-CACHE-V142": (22804091, 2351297, 0), "DS1214-T2-H11-CACHE-V142-W8": (41041471, 3157431, 0), "DS1214-T2-H11-CACHE-V142-W8-C32": (39953663, 7866033, 0), "DS1214-T2-H11-CACHE-V145": (22484182, 2193517, 0), "DS1214-T2NN-H11-CACHE-V145": (20068318, 2291244, 0), "DS1214-T2C32-H11-CACHE-V145": (12373012, 2516060, 0), "HY4-T2-H11": (37819775, 1387436, 0), "HY4-T2-W8": (44681354, 1589255, 0), "HY4-T2-X2": (96282170, 1855854, 0), "Q4-T2-S1": (37679715, 2607363, 0), "Q4-T2-H11": (63308951, 2495092, 0),
-        "Q4Q5-T2": (73139032, 3917710, 0), "Q4Q5-T2-H11": (60663785, 3495278, 0), "Q4-T2-X2": (135415343, 2969088, 0), "Q4-T2-H11-UB64": (54858971, 2667736, 0), "Q4-T2-C32-H11": (61740842, 4630761, 0), "Q4-T2-NN-H11": (61706510, 2473315, 0), "Q4-T2-C16-H11": (53574613, 3083265, 0), "Q4-T2-LOOSE-H11": (128239601, 6238315, 0), "Q4-T2-J4-H11": (59567378, 2540191, 0), "Q4-T2-J4-T10-H11": (53831143, 2298379, 0), "Q4-T2-J4-FA-H11": (57183996, 2329055, 0), "Q4-T2-J4-FA-H11-S1": (47394783, 2833207, 0), "Q4-T2-J4-RB-H11": (63464688, 4135774, 0), "Q4-T2-J4-AL-H11": (64362941, 2572143, 0), "Q4-T2-J4-REX-H11": (73613012, 3511280, 0), "Q4-T2-J4-NOTH-H11": (81633819, 1495419, 0), "Q4-T2-J4-H11-S1": (54503254, 3409633, 0), "Q4-T2-J4-COMBO-H11": (64164500, 4068463, 0), "Q4-T2-BO3-H11": (163026710, 7441849, 0), "Q4-T2-TURNHINT-H11": (61668693, 2811091, 0), "Q4-XH-MINI-TOOL": (15810949, 1107737, 0), "Q4-XH-MINI-TEXT": (32255637, 2075041, 0), "Q4-XH-OPENCODE": (60354162, 2180981, 0), "Q4-XH-OMP": (15596911, 1782829, 0), "Q4Q5-T2-X2": (124591499, 4749776, 0), "INK-T2-STOCK-H11": (71306876, 5461334, 0), "Q4Q5S-T2": (47004991, 2813910, 0), "Q4Q8-T2": (46568186, 2916875, 0), "Q4ST-T2-H11": (67461405, 2961103, 0), "Q4ST-T2-S1": (61768608, 2721680, 0), "OPUS-REF": (0, 0, 71)}
+    # token usage (prompt, completion, units without usage) per run: test_committed_run_numbers
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
     assert runs["HY4-T2"]["tokens"]["per_pass"] == 825452 and runs["HY4-T2"]["tokens"]["total"] == 49527117
     assert runs["HY4-C"]["tokens"]["per_pass"] == 674753 and runs["HY4-C"]["tokens"]["total"] == 37111438
@@ -1533,6 +1522,41 @@ def test_committed_board_numbers():
     assert runs["INK-T2-S1"]["tokens"]["per_pass"] == 1366799 and runs["INK-T2-S1"]["tokens"]["total"] == 69706753
     assert runs["INK-T2-STOCK"]["tokens"]["per_pass"] == 1316285 and runs["INK-T2-STOCK"]["tokens"]["total"] == 69763101
     assert runs["INK-UP8K"]["tokens"]["per_pass"] == 1609012 and runs["INK-UP8K"]["tokens"]["total"] == 78841575
+
+
+EXPECTED_PATH = os.path.join(REPO, "tests", "data", "v5_board_expected.json")
+with open(EXPECTED_PATH) as _f:
+    EXPECTED = json.load(_f)["runs"]
+
+
+def _committed_runs():
+    if not hasattr(_committed_runs, "cache"):
+        _committed_runs.cache = {r["id"]: r for r in v5_board.build()["runs"]}
+    return _committed_runs.cache
+
+
+def _expected_entry(r: dict) -> dict:
+    t = r["tokens"]
+    return {"passed": r["passed"], "weights_id": r["weights_id"],
+            "tokens": [t["prompt"], t["completion"], t["missing"]]}
+
+
+def test_every_committed_run_has_an_expected_entry():
+    """Review U091-6: a new board row (the first four-Spark readings) is one reviewed entry in
+    tests/data/v5_board_expected.json, not hand edits to parallel literals here; this names what is
+    missing or stale (python3 tests/test_v5_board.py --print-expected prints the candidates)."""
+    runs = _committed_runs()
+    missing, stale = sorted(set(runs) - set(EXPECTED)), sorted(set(EXPECTED) - set(runs))
+    assert not missing and not stale, f"add to {EXPECTED_PATH}: {missing}; remove: {stale}"
+
+
+@pytest.mark.parametrize("run_id", list(EXPECTED))
+def test_committed_run_numbers(run_id):
+    """Each run's scored count, weights entry and token usage (prompt, completion, units
+    without usage), exact: one row fails on its own, with a readable diff."""
+    runs = _committed_runs()
+    assert run_id in runs, f"{run_id} is in {EXPECTED_PATH} but not on the board"
+    assert _expected_entry(runs[run_id]) == EXPECTED[run_id]
 
 
 def test_two_quantizations_of_one_model_are_two_rows(tmp_path):
@@ -2654,3 +2678,13 @@ def test_committed_derisked_entry_records_each_runs_serving():
     assert {r["recipe_tag"] for r in sv.values()} == {"v1.4.1", "v1.4.2", "v1.5.2", "v1.6.1"}
     assert v5_board.servings_problems(bd, weights) == []
     assert v5_board.hosts_problems(bd) == []
+
+
+if __name__ == "__main__":
+    # --print-expected: candidate entries for the runs tests/data/v5_board_expected.json lacks, to review
+    # (against the result file and the docs) before they are committed; never written to the file.
+    if sys.argv[1:] != ["--print-expected"]:
+        sys.exit("usage: python3 tests/test_v5_board.py --print-expected")
+    for rid, r in _committed_runs().items():
+        if rid not in EXPECTED:
+            print(f"  {json.dumps(rid)}: {json.dumps(_expected_entry(r))},")

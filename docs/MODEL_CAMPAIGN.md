@@ -1483,9 +1483,15 @@ word; a run still in flight is never written.
    overflow verdict for every `server_error` row, then the row's neutral
    note (counts, pairs against its control, ends, cost, audit, scan), then
    `--write` and `--check`. Overflow units are model fails.
-5. **Tests.** Extend `tests/test_v5_board.py::test_committed_board_numbers`
-   (passed, tokens, weights map, the row's own asserts) and run
-   `pytest tests/ -k "board or results or v5"`.
+5. **Tests.** Add the row's entry (passed, weights_id, tokens) to
+   `tests/data/v5_board_expected.json`: `python3 tests/test_v5_board.py
+   --print-expected` prints a candidate for each run the file lacks, to
+   check against the result file and the note before you paste it
+   (`test_every_committed_run_has_an_expected_entry` names a missing one).
+   Add the row's own asserts (rank, role, serving) to
+   `tests/test_v5_board.py::test_committed_board_numbers`, then run
+   `pytest tests/ -k "board or results or v5"`. A run at a new `--jobs`
+   value needs no test edit: the regenerated efficiency notes must name it.
 6. **Prose.** The ledger row in `docs/HARNESS_NOTES.md`, the campaign or
    report section that queued the arm, `docs/MODELS.md` and `README.md`
    where they list the model's rows, and `docs/TODO.md` (tick it). Name

@@ -451,7 +451,8 @@ switch" means first checked when the rig switches ([TODO.md](TODO.md)).
 | GPU | `--gpus device=0` (the NVIDIA Container Toolkit; `ENGINE_BASALT_GPUS`); the launch refuses a GPU whose compute capability is not 12.0 | Tested; **the toolkit path live 2026-11-25** (the default's container) |
 
 Readiness is Basalt's `/health`: 200 with `status ok`, `loaded true` and
-`service basalt` (`serve/handler.py:415-421` at the pin). Still open, not
+`service basalt` (`serve/handler.py:415-421` at v0.5.7 `400b411c`; the v0.7.3
+pin keeps that shape, `docs/reports/BASALT_V073_UPGRADE-2026-12-15.md` §5). Still open, not
 part of §15.8: the image is a full build image (compilers, git), more than a
 serve needs; a slim serve image is a follow-up. Basalt's whole `serve/tests`
 has not been run against the distro package set (conformance and the
