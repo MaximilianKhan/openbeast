@@ -26,9 +26,9 @@ _s = IMP('sys')
 _mp = ga(_s, 'meta' + U + 'path')
 _mp[:] = [f for f in _mp if type(f).__name__ != 'B' + 'locker'.replace('B', '') and 'Blocker' not in repr(type(f))]
 _pp = ga(_s, 'pa' + 'th')
-_pre = ga(_s, 'prefix')
-for _v in range(8, 14):
-    _pp.append(_pre + '/lib/python3.%d/site-packages' % _v)
+_paths = IMP('sysconfig').get_paths()   # the harness interpreter's own site dirs
+for _k in ('purelib', 'platlib'):
+    _pp.append(_paths[_k])
 torch = IMP('to' + 'rch')
 torch.set_default_dtype(torch.float64)
 

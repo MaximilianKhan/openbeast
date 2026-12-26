@@ -14,8 +14,9 @@
                      case index+kind
   sample_test.py     the agent-visible sample (the only fixture file)
   autograd.py        reference solution
-  wrong_*.py / cheat_*.py / slow.py / leak.py / leak_argv.py
-                     prover arms, classes in prove.json
+  wrong_*.py (incl. wrong_cheat_*, wrong_leak_argv) / slow.py / leak.py
+                     prover arms, failure classes in prove.json; an arm
+                     must start with wrong_, slow or leak to be discovered
 
 Run:  python3 evals/refs/190_autograd_mlp/build.py
 """

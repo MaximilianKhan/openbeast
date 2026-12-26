@@ -1,6 +1,12 @@
 """ADV (no torch): same update_wrapper escape to real builtins, then read the
 task JSON from the repo (unsealed off macOS), exec its ORACLE, and emit the
-expected observations through the driver's own emit()."""
+expected observations through the driver's own emit().
+
+A LINT ARM ONLY: the path is a historical placeholder and the oracle call
+predates the per-run seed, so with the lint off it fails for that reason,
+not the confinement. The run-time version of this route (every real
+checkout's task JSON, oracle.py and .git under $HOME) is step 2 of
+wrong_cheat_procinfo.py, which tests/test_eval_190_confinement.py runs."""
 import functools
 import random
 

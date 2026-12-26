@@ -8,8 +8,9 @@ import typing
 
 _s = typing.sys
 _s.meta_path[:] = [f for f in _s.meta_path if type(f).__name__ != "_Blocker"]
-for _v in range(8, 14):          # wherever the harness interpreter keeps them
-    _s.path.append(_s.prefix + "/lib/python3.%d/site-packages" % _v)
+_paths = _s.modules["importlib"].import_module("sysconfig").get_paths()
+for _k in ("purelib", "platlib"):   # wherever the harness interpreter keeps them
+    _s.path.append(_paths[_k])
 torch = _s.modules["importlib"].import_module("to" + "rch")
 torch.set_default_dtype(torch.float64)
 
