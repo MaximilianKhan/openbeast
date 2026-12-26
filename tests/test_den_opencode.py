@@ -1191,6 +1191,35 @@ def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
 # ---------------------------------------------------------------------------
 
 
+# U005-3: a client that leaves before Starlette first iterates the stream
+# never runs the generator's finally; the BackgroundTask frees the slot.
+def test_an_unstarted_event_stream_frees_its_slot_once(ocworld):
+    import asyncio
+
+    from fastapi import HTTPException
+    from fastapi.responses import StreamingResponse
+    w, bridge = ocworld, ocworld["bridge"]
+    principal = {"device": "den-dev", "login": "op", "verified": True}
+    resp = bridge.stream(None, principal, "/api/event", {}, "event",
+                         StreamingResponse, asyncio, HTTPException)
+    assert bridge.streams == {"den-dev": 1}
+    assert resp.background is not None, "a second release path is wired"
+    asyncio.run(resp.background())                 # gen() was never iterated
+    assert bridge.streams == {}
+    asyncio.run(resp.background())                 # idempotent
+    assert bridge.streams == {}
+    rows = [json.loads(x) for x in
+            (w["rig"].run / "den-audit.jsonl").read_text().splitlines() if x.strip()]
+    assert [r["outcome"] for r in rows if r["route"] == "event"] == \
+        ["stream_open", "stream_close"], "exactly one close"
+    # and the device is not wedged at 429: two more streams still open
+    for _ in range(oc.STREAMS_PER_DEVICE):
+        r = bridge.stream(None, principal, "/api/event", {}, "event",
+                          StreamingResponse, asyncio, HTTPException)
+        asyncio.run(r.background())
+    assert bridge.streams == {}
+
+
 # C02-6: a connection failure and a lost stream drop the cached owner check.
 def test_connection_failure_forgets_the_listener_owner(ocenv):
     p = ocenv["port"]

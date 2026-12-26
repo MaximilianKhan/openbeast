@@ -280,7 +280,10 @@ returns (an HTML or SVG file from the work tree, say) can run script on
 beast-chat's origin. A 401
 from OpenCode becomes 502 ("refused the den's password"), a dead service
 503. Event streams: at most 2 per device and 8 in all; each re-checks the
-caller's authorization every few seconds and ends on revocation. Reads count
+caller's authorization every few seconds and ends on revocation. A stream's
+slot and upstream connection are freed twice over, by the generator and by
+the response's background task, so a client that leaves before the first
+byte cannot leak the slot and wedge its device at 429 (review U005-3). Reads count
 against the den's read budget, writes against its write budget; every call
 is audited in `.run/den-audit.jsonl` by rule name and upstream status, never
 by body.

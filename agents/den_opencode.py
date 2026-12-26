@@ -1107,6 +1107,7 @@ class Bridge:
 
     def stream(self, request, principal, target, headers, label,
                StreamingResponse, asyncio, HTTPException):
+        from starlette.background import BackgroundTask  # noqa: PLC0415
         api = self.api
         dev = principal.get("device") or "local"
         with self.lock:
@@ -1129,13 +1130,31 @@ class Bridge:
                 conn.close()
                 raise OSError(f"upstream {resp.status}")
         except (OSError, http.client.HTTPException, den.DenError):
+            forget_owner()
             self._release(dev)
             api.audit(principal, label, None, "http_503")
             raise HTTPException(status_code=503, detail="the OpenCode service is not running")
         api.audit(principal, label, None, "stream_open")
+        st = {"sent": 0, "reason": "closed", "done": False}
+
+        def cleanup():
+            # Idempotent (review U005-3): the generator's finally and the
+            # response's BackgroundTask both call it. If the client goes away
+            # before Starlette first iterates gen(), its finally never runs
+            # and only the background task frees the device's stream slot
+            # and the upstream connection (the hazard edge.py guards too).
+            with self.lock:
+                if st["done"]:
+                    return
+                st["done"] = True
+            with contextlib.suppress(Exception):
+                conn.close()
+            forget_owner()
+            self._release(dev)
+            api.audit(principal, label, None, "stream_close", 0,
+                      {"bytes": st["sent"], "reason": st["reason"]})
 
         async def gen():
-            sent, reason = 0, "closed"
             last_auth = api.clock()
             try:
                 while True:
@@ -1146,7 +1165,7 @@ class Bridge:
                         try:
                             api.principal(request, "content")
                         except HTTPException:
-                            reason = "unauthorized"
+                            st["reason"] = "unauthorized"
                             yield "event: end\ndata: {\"reason\":\"unauthorized\"}\n\n"
                             return
                     try:
@@ -1154,20 +1173,17 @@ class Bridge:
                     except (OSError, ValueError):
                         line = b""
                     if not line:
-                        reason = "upstream"
+                        st["reason"] = "upstream"
                         return
-                    sent += len(line)
+                    st["sent"] += len(line)
                     yield line
             finally:
-                with contextlib.suppress(Exception):
-                    conn.close()
-                self._release(dev)
-                api.audit(principal, label, None, "stream_close", 0,
-                          {"bytes": sent, "reason": reason})
+                cleanup()
 
         return StreamingResponse(gen(), media_type="text/event-stream", headers={
             "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
-            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": RESP_CSP})
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": RESP_CSP},
+            background=BackgroundTask(cleanup))
 
     def _release(self, dev: str) -> None:
         with self.lock:
