@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free proof of 179_git_bisect_revert, driven by PROVE.json.
+"""Model-free proof of 179_git_bisect_revert, driven by prove.json.
 
 Exec mode: a "solution" here is not a file dropped at a path but a sequence
 of git operations, so each arm runs a shell script with cwd = the fixture
@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(a.repo, "evals"))
 sys.path.insert(0, os.path.join(a.repo, "agents"))
 import run_eval as R  # noqa: E402
 
-spec = json.load(open(os.path.join(HERE, "PROVE.json")))
+spec = json.load(open(os.path.join(HERE, "prove.json")))
 unit = spec["task"]
 (task,) = [t for t in R.load_tasks([unit]) if t["id"] == unit]
 

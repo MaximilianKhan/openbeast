@@ -275,9 +275,10 @@ def discover(task: dict, M, refs_dir: str) -> dict:
         ext = os.path.splitext(base)[1][1:]
     d, b = os.path.dirname(ref), os.path.basename(stem).split(".")[0]
     decl: dict = {}
-    # PROVE.json too: macOS matched it case-insensitively, Linux did not, so
-    # 163's failure classes vanished on the rig and every wrong arm read as
-    # "failure class not declared".
+    # Every family ships prove.json now (tests/test_prove_task.py pins it);
+    # PROVE.json is still read for an older checkout: macOS matched it
+    # case-insensitively, Linux did not, so 163's failure classes once
+    # vanished on the rig and every wrong arm read "failure class not declared".
     for name in ("prove.json", "PROVE.json"):
         pj = os.path.join(d, name)
         if os.path.isfile(pj):

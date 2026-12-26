@@ -12,6 +12,7 @@ class, too few wrong solutions, and a timed unit with no slow solution.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -281,7 +282,7 @@ def test_178_is_proven_by_its_own_prover():
     assert prove_task.family_prover(t, refs, prove_task.discover(t, M, refs)) \
         == str(ROOT / "evals" / "refs" / "178_codebase_qa" / "prove.py")
     # the failure classes live once, in the task JSON (review U046-10)
-    pj = json.loads((ROOT / "evals" / "refs" / "178_codebase_qa" / "PROVE.json").read_text())
+    pj = json.loads((ROOT / "evals" / "refs" / "178_codebase_qa" / "prove.json").read_text())
     assert "wrong" not in pj
     arms = {p.name for p in (ROOT / "evals" / "refs" / "178_codebase_qa" / "arms").glob("wrong_*.json")}
     assert arms == set(t["prove"]["expect"])
@@ -345,6 +346,15 @@ def test_upper_case_prove_json_is_read(tmp_path):
     spec = prove_task.discover({"id": "903_w", "ref_stem": "903_w/ref", "dest": "/tmp/x.py",
                                 "language": "python"}, M, str(refs))
     assert spec["wrong"] == [(str(refs / "903_w" / "wrong_a.py"), "^boom")]
+
+
+def test_every_shipped_declaration_is_lower_case_prove_json():
+    """Linux is case-sensitive: an upper-case PROVE.json once hid 163's
+    classes on the rig (review U041-8). The probe above stays for old
+    checkouts; the tree itself ships only prove.json."""
+    upper = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "evals" / "refs").rglob("*")
+                   if p.is_file() and p.name.lower() == "prove.json" and p.name != "prove.json")
+    assert not upper, upper
 
 
 def test_a_suite_with_an_unresolved_unit_exits_nonzero(tmp_path, monkeypatch):

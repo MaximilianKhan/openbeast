@@ -9,7 +9,7 @@ The task JSON is a build product. Sources:
                    byte-identical only there); every other build ships the
                    committed log
   src/hidden_tests.py, src/validator.py
-  ref/, ref_alt/, wrong_*/, hang/, leak/   prover overlays (see PROVE.json)
+  ref/, ref_alt/, wrong_*/, hang/, leak/   prover overlays (see prove.json)
 
 The fixture ships as one zlib'd tar in a heredoc: a Linux argv string is
 capped at 128 KiB (MAX_ARG_STRLEN), and setup and validation each travel as

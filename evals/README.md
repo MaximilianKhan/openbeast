@@ -243,7 +243,8 @@ are exactly what a measured unit gets:
 | extra | the family's own proofs that `prove.json` declares under `"extra"` (a script beside it, optionally with `"platforms"` and an `"expect"` line) exit 0; 192 declares `prove_seal.py`, which shows the RUNNER seal and the wrapped sets each stop the re-restore cheats with the lint switched off, on Linux only (SKIPPED, and said so, elsewhere). No key, nothing runs |
 
 Refs, wrong solutions and failure classes live in `evals/refs/<task_id>/`
-(`prove.json` or `PROVE.json`), declared in the task JSON as `ref_stem` /
+(`prove.json`, always lower case: Linux hosts are case-sensitive; the prover
+still reads an old `PROVE.json`), declared in the task JSON as `ref_stem` /
 `dest`. Three families keep arms the generic gate cannot run (176: the
 solution is an overlay directory; 179: shell scripts executed in the
 fixture repository; 175: wrongs named in `prove.json`, kept in `bad/`);

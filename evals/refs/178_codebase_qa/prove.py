@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free proof of 178_codebase_qa, driven by PROVE.json and the task
+"""Model-free proof of 178_codebase_qa, driven by prove.json and the task
 JSON's prove.expect (the wrong arms' failure classes, kept once, in
 build_task.py's PROVE_EXPECT).
 
@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(a.repo, "evals"))
 sys.path.insert(0, os.path.join(a.repo, "agents"))
 import run_eval as R  # noqa: E402
 
-spec = json.load(open(os.path.join(HERE, "PROVE.json")))
+spec = json.load(open(os.path.join(HERE, "prove.json")))
 unit = spec["unit"]
 (task,) = [t for t in R.load_tasks([unit]) if t["id"] == unit]
 
