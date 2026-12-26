@@ -1096,7 +1096,7 @@ else
 fi
 # The unit's description names the backend, never the unused llama.cpp default.
 if grep -q -- "--description=OpenBeast stack (inference: .* at http://$_LO:9, not managed here)" "$_SE/systemd-run.log" 2>/dev/null \
-   && ! grep -q "description=.*serve-" "$_SE/systemd-run.log"; then
+   && ! grep -o -- "--description=OpenBeast stack ([^)]*)" "$_SE/systemd-run.log" | grep -q "serve-"; then
   pass "…and on an unmanaged backend the unit description names the backend, not a serve script"
 else
   fail "-d unit description on an unmanaged backend: $(grep -o -- '--description=[^-]*' "$_SE/systemd-run.log" 2>/dev/null)"
