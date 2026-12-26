@@ -27,6 +27,23 @@ server or toolchain is needed. Pinned here:
  10. The decision rules: components within the seed noise are dropped,
      thinking is kept only beyond it and priced; the report renders the
      recommended config and the thinking-vs-no-thinking section.
+ 11. An arm's own concurrency (--jobs / --slots per arm).
+ 12. Per-model composites: every DeepSeek-V4.1-Flash variant (the Spark
+     default 1214-DERISKED and the 1017 rollback included) starts from T2.
+ 13. Hy4-flash (NVFP4): H_T2 and its served-model check.
+ 14. Qwen3.8 27B Uncensored MTP (the 5090 default 2026-11-23 to 11-24, now
+     the unset-conf fallback): Q_T2, T2 at one stream.
+ 15. Inkling 2 Mini on Basalt: I_T2.
+ 16. Qwen4-35B-A3B abliterated (Mix-33G GGUF, llama.cpp): Q4_T2.
+ 17. The speed-normalized (wall and budget) arms: _w8 and _x2.
+ 18. Qwen4 wave 2: the looser-harness arms.
+ 19. Qwen4 follow-ups: the seed draw, higher-fidelity builds, stock control.
+ 20. Inkling ablations: noise, pack control, UP_8k.
+ 21. Inkling's improved composite I_T3 and its follow-ups.
+ 22. SC117's abliterated weights on Basalt: I_T2_sc117.
+ 23. Hy4-flash-abliterated (Mix-256G GGUF): HG_T2.
+ 24. composite_by_model: the longest matching key wins, in any file order.
+ 25. Model-name refusals, the key variable in the state, refusals at start.
 """
 import copy
 import json
@@ -1015,7 +1032,7 @@ def test_eta_calibration_brings_an_arm_back_to_the_reference_jobs():
     assert abs(eta - 9.2) < 1e-9 and "x1.33 for --jobs 2 vs 4" in why
 
 
-# --- 11. per-model composite: DeepSeek-V4.1-Flash (Mia EXL3) starts from T2 -------------------
+# --- 12. per-model composite: DeepSeek-V4.1-Flash (Mia EXL3) starts from T2 -------------------
 #
 # T2 (T + 8192-token per-turn cap + act nudge) scored 65/71 against T's 61/71
 # (board row DS-T2, 2026-11-19), so it is DeepSeek's best-first composite:
@@ -1027,7 +1044,10 @@ DS = "DeepSeek-V4.1-Flash"
 def test_deepseek_composite_is_t2_every_other_model_keeps_t():
     camp = C.load_campaign(TF)
     assert camp["recommend"]["composite"] == "T"
-    for name in (DS, "deepseek-v4.1-flash", "DeepSeek-V4.1-Flash (Mia EXL3)"):
+    for name in (DS, "deepseek-v4.1-flash", "DeepSeek-V4.1-Flash (Mia EXL3)",
+                 # the Spark default and its rollback, by their full names
+                 "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw)",
+                 "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)"):
         assert C.composite_for(camp, name)[0] == "T2", name
     for name in ("GLM-5.3-Flash", "Fake-1", "DeepSeek-V4.1-Flashy", None):
         assert C.composite_for(camp, name) == ("T", "recommend.composite"), name
@@ -1117,7 +1137,7 @@ def test_deepseek_without_t2_falls_back_to_t_and_says_so(tmp_path):
     assert "Composite for" not in md and "stands in" not in md
 
 
-# --- 12. Hy4-flash (NVFP4): H_T2, the T2-equivalent composite against the Hy4 server ----------
+# --- 13. Hy4-flash (NVFP4): H_T2, the T2-equivalent composite against the Hy4 server ----------
 #
 # H_T2 is T2 exactly (same switches, same declared 8192 budget); it differs in the
 # model only, so its row compares with DS-T2. Thinking on reaches Hy4 as its template's
@@ -1173,7 +1193,7 @@ def test_hy4_thinking_needs_no_era_change():
     assert "reasoning_effort" not in src                        # the runner never names it: an era change would
 
 
-# --- 13. RTX 5090 default (Qwen3.8 27B Uncensored MTP): Q_T2, T2 at one stream --------------
+# --- 14. Qwen3.8 27B Uncensored MTP (5090 default 2026-11-23 to 11-24, now the unset-conf fallback): Q_T2, T2 at one stream ----
 #
 # Q_T2 is T2's switches exactly; only jobs/slots differ, because the rig's llama-server
 # serves one stream. served_model keeps it off any other server.
@@ -1205,7 +1225,7 @@ def test_q38_composite_is_q_t2_and_others_keep_theirs():
     assert C.served_model_mismatch(camp, ["Q_T2"], "Qwen3.8 27B Uncensored MTP Q5") == []
 
 
-# --- 13b. Inkling 2 Mini (Basalt, Derisked pack): I_T2, Q_T2's settings on the Basalt server ----
+# --- 15. Inkling 2 Mini (Basalt, Derisked pack): I_T2, Q_T2's settings on the Basalt server ----
 #
 # I_T2 is T2's switches at one stream, as Q_T2, so its row compares with Q38U-T2.
 # served_model keeps it off the Qwen serve (and any other).
@@ -1242,7 +1262,7 @@ def test_inkling_composite_is_i_t2_and_others_keep_theirs():
     assert not C.validate_campaign(camp)
 
 
-# --- 13b2. Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF, llama.cpp): Q4_T2 ----
+# --- 16. Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF, llama.cpp): Q4_T2 ----
 #
 # T2's switches at one stream, as Q_T2 and I_T2, so its row compares with theirs.
 # served_model keeps it off the default serve.
@@ -1280,7 +1300,7 @@ def test_qwen4_composite_is_q4_t2_and_others_keep_theirs():
     assert not C.validate_campaign(camp)
 
 
-# --- 13b2. The speed-normalized reading (2026-12-06): T2 and H_T2 at four times the wall, same turns ----
+# --- 17. The speed-normalized reading (2026-12-06): T2 and H_T2 at four times the wall, same turns ----
 
 def test_t2_seed_arm_is_t2_plus_a_seed():
     camp = C.load_campaign(TF)
@@ -1386,7 +1406,7 @@ def test_looser_arms_change_one_restriction_against_their_base():
     assert not C.validate_campaign(camp)
 
 
-# --- Qwen4 wave 2 (2026-12-16, docs/reports/QWEN4_WAVE2-2026-12-16.md) ----------------------------------------
+# --- 18. Qwen4 wave 2 (2026-12-16, docs/reports/QWEN4_WAVE2-2026-12-16.md) ----------------------------------------
 
 Q4J_ONE = {  # arm -> the env switches it changes against Q4_T2_j4 (args checked separately)
     "Q4J_fa": {"OPENBEAST_AGENT_ACT_NUDGE": "0", "OPENBEAST_AGENT_FORCE_ACT": "1", "OPENBEAST_AGENT_FORCE_ACT_AFTER": "2"},
@@ -1511,7 +1531,7 @@ def test_inkling_port_arms_are_conditional_and_one_step_from_their_control():
     assert not C.validate_campaign(camp)
 
 
-# --- 13b3. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
+# --- 19. Qwen4 follow-ups (2026-12-06): the seed draw, the higher-fidelity builds and the stock control ----
 
 Q4_FOLLOW = ("Q4_T2_s1", "Q4Q5_T2", "Q4Q5S_T2", "Q4Q8_T2")
 
@@ -1542,7 +1562,7 @@ def test_qwen4_follow_ups_are_q4_t2_with_one_declared_difference():
     assert not C.validate_campaign(camp)
 
 
-# --- 13c. Inkling ablations: I_T2_s1 (noise), I_T2_stock (pack control), I_UP8k (UP_8k) ----
+# --- 20. Inkling ablations: I_T2_s1 (noise), I_T2_stock (pack control), I_UP8k (UP_8k) ----
 #
 # Queued 2026-11-23 behind I_T2 on the rig. Each changes exactly one thing
 # against the arm it is read with; all stay one-stream on the Basalt alias.
@@ -1601,7 +1621,7 @@ def test_i_up8k_is_up_8k_at_one_stream_on_harness10():
     assert "9bcd5aa6" in spec["note"] and "no --arm-tree" in spec["note"]
 
 
-# --- 13d. Inkling's improved composite: I_T3 (turns, cap, the #588 patch) and its two follow-ups ----
+# --- 21. Inkling's improved composite: I_T3 (turns, cap, the #588 patch) and its two follow-ups ----
 #
 # I_T3 = I_T2_stock + --turns-per-wall-s 5 + a 16,384 cap (served with --answer-room 8192 from the
 # PR #632-patched Basalt tree); everything else is I_T2_stock's (= I_T2's switches, stock pack). I_T3_t15 and I_T3_8k each put one of
@@ -1656,7 +1676,7 @@ def test_i_t3_follow_ups_each_put_one_change_back():
     assert not C.validate_campaign(camp)
 
 
-# --- 13e. SC117's abliterated weights on Basalt: I_T2_sc117 (the pack is the only variable) ----
+# --- 22. SC117's abliterated weights on Basalt: I_T2_sc117 (the pack is the only variable) ----
 #
 # I_T2_stock exactly, served from the pack built by scripts/engines/inkling-sc117-pack.sh (SC117's 20 edited
 # attn.wo_ud tensors transplanted into the official checkpoint, then Basalt's converter).
@@ -1715,7 +1735,7 @@ def test_the_pr632_patch_file_is_the_pinned_diff():
                      "serve/tests/test_inkling2_dialect.py"]
 
 
-# --- 14. Hy4-flash-abliterated (Mix-256G GGUF): HG_T2, H_T2's settings on the GGUF server ------
+# --- 23. Hy4-flash-abliterated (Mix-256G GGUF): HG_T2, H_T2's settings on the GGUF server ------
 
 HG = "Hy4-flash-abliterated (Mix-256G GGUF)"
 
@@ -1740,7 +1760,7 @@ def test_hg_t2_is_abandoned_so_it_is_no_model_composite():
     assert C.served_model_mismatch(camp, ["HG_T2"], "Hy4-flash-abliterated-Mix-256G") == []
 
 
-# --- 15. composite_by_model: the longest matching key wins, in any file order ------
+# --- 24. composite_by_model: the longest matching key wins, in any file order ------
 
 def _cbm_camp(cbm):
     camp = copy.deepcopy(C.load_campaign(TF))
@@ -1778,7 +1798,7 @@ def test_a_context_overflow_is_never_lost():
     assert C.infra_reason({**row, "reason": "server_error"}) == "server_error"
 
 
-# --- review 1214: the arm's model, the key variable in the state, a refusal at start ------------
+# --- 25. review 1214: the arm's model, the key variable in the state, a refusal at start ------------
 
 def test_an_arm_refuses_a_model_name_that_names_another_pack():
     camp = C.load_campaign(TF)
@@ -1860,3 +1880,8 @@ def test_a_rerun_that_refuses_at_start_aborts(tree, tmp_path, monkeypatch):
         return real(py, tr, argv, *a, **k)
     monkeypatch.setattr(C, "run_eval_once", main_then_refuse)
     assert run(tree, "--only", "A") == 5
+    a = state(tree)["arms"]["A"]
+    assert a["status"] != "done"                            # a refused rerun never finishes the arm
+    assert len(a["reruns"]) == 1                            # one round recorded, no retry
+    assert a["reruns"][-1]["results"] is None and a["reruns"][-1]["rc"] == 1
+    assert "3_gamma" in (a.get("lost") or {})               # still lost: nothing reran it
