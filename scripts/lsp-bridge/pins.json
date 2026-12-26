@@ -20,8 +20,8 @@
     "restart_language_server"
   ],
   "servers": {
-    "python": {"bin": "pyright-langserver", "how": "Serena fetches the pyright npm package into SERENA_HOME on first use (needs node/npm once, online); install --run pre-warms it"},
-    "go": {"bin": "gopls", "brew": "gopls", "version": "v0.17.1", "min_go": "1.23.1", "linux": "GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.17.1", "why": "the newest gopls whose go.mod asks for no more than the eval hosts' go 1.23.3 (evals/toolchains.lock); v0.18.0 and later need go 1.23.4+"},
+    "python": {"bin": "pyright-langserver", "version": "1.1.403", "pinned_by": "Serena v2.1.0 (PYRIGHT_VERSION in src/solidlsp/language_servers/pyright_server.py at the pinned commit; read it again on every Serena upgrade)", "how": "Serena fetches that pyright into SERENA_HOME on first use (online once; pyright runs on node); install --run pre-warms it", "offline": "not in beast-ark: the stage bundle carries Serena's fetched copy (language_servers.tar.gz)"},
+    "go": {"bin": "gopls", "brew": "gopls", "version": "v0.17.1", "min_go": "1.23.1", "linux": "GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.17.1", "why": "the newest gopls whose go.mod asks for no more than the eval hosts' go 1.23.3 (evals/toolchains.lock); v0.18.0 and later need go 1.23.4+", "offline": "not in beast-ark (it carries go itself): build it on a connected box and carry the binary"},
     "c": {"bin": "clangd", "brew": "llvm (or Xcode's /usr/bin/clangd)", "linux": "apt install clangd"},
     "cpp": {"bin": "clangd", "brew": "llvm (or Xcode's /usr/bin/clangd)", "linux": "apt install clangd"},
     "rust": {"bin": "rust-analyzer", "brew": "rust-analyzer", "linux": "rustup component add rust-analyzer"},

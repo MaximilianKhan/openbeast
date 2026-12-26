@@ -263,6 +263,11 @@ EOF
     # are required" — the closure on THIS python needs a package the lock
     # does not name, and no bytes were compared at all.
     _err="$(mktemp)"
+    # Gone however this ends (it holds pip's output: paths, index URLs). The
+    # INT/TERM traps turn a signal into an exit, so the EXIT trap runs.
+    trap 'rm -f "$_err"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     _rc=0
     # shellcheck disable=SC2046  # flags are intentionally word-split
     "$PY" -m pip install $(_pip_flags) --require-hashes \

@@ -235,7 +235,7 @@ done
 
 # runner.py needs the openai package; use the eval venv when python3 lacks it.
 RPY=""
-for p in python3 "$HOME/.local/opt/openbeast-eval-venv/bin/python"; do
+for p in python3 "$HOME/.local/opt/openbeast-gate/venv/bin/python" "$HOME/.local/opt/openbeast-eval/venv/bin/python" "$HOME/.local/opt/openbeast-eval-venv/bin/python"; do
   if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import openai' 2>/dev/null; then RPY="$p"; break; fi
 done
 if [[ -n "$RPY" ]]; then

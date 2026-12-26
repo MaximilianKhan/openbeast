@@ -53,10 +53,10 @@ summary block to paste into the PR.
 ```bash
 # The tools the gate calls, at CI's exact pins (once, inside the venv):
 python -m pip install --require-hashes -r .github/ci-requirements/lint.txt              # ruff
-python -m pip install --require-hashes -r .github/ci-requirements/audit.txt             # pip-audit (only for --audit)
+python -m pip install --require-hashes -r .github/ci-requirements/audit.txt             # pip-audit (--audit, and a change to a requirements file)
 # ShellCheck is a system package: brew install shellcheck / apt install shellcheck
 
-scripts/gate.sh                      # ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/
+scripts/gate.sh                      # ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/, pip-audit of changed requirements files
 scripts/gate.sh --linux              # on a Mac: the same commit in a Linux image (docker), tests/run_tests.sh there
 scripts/gate.sh --audit              # adds the dependency audit of every tracked requirements file (ONLINE)
 
@@ -156,17 +156,36 @@ merges.
 
 #### For contributors
 
-1. **The gate, on the PR's head commit.** With the venv from
-   [Dev setup](#dev-setup) active (any Python ≥ 3.11 with the locked deps
-   and the test pins):
+1. **The gate, on the PR's head commit.** It needs a Python ≥ 3.11 with
+   the locked deps, the test pins and ruff. gate.sh takes `$PY` if set,
+   else the active venv (the one from [Dev setup](#dev-setup), with
+   `lint.txt` installed), else the gate venv
+   `~/.local/opt/openbeast-gate/venv`, else `python3`. `scripts/gate.sh
+   --setup` makes the gate venv once per box, from the eval prefix's pinned
+   cpython (`./scripts/eval-host.sh setup` makes that prefix,
+   `~/.local/opt/openbeast-eval`; its python is `$OPENBEAST_EVAL_PY` after
+   `eval "$(./scripts/eval-host.sh env)"`), with the lock and CI's test and
+   lint pins, all hash-checked (`--from DIR`: offline, from a wheelhouse).
+   The eval venv itself is not the gate's python: it carries the lock only,
+   and adding pytest to it would change the interpreter the eval harness
+   measures with.
 
    ```bash
-   scripts/gate.sh            # full: ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/
-   scripts/gate.sh --quick    # a docs-only PR: the doc-pinning tests instead of the whole pytest run
-   scripts/gate.sh --audit    # adds the dependency audit (ONLINE, opt-in; needs pip-audit from .github/ci-requirements/audit.txt)
+   ./scripts/eval-host.sh setup && scripts/gate.sh --setup   # once per box (or use the Dev setup venv)
+   scripts/gate.sh             # full: ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/, and pip-audit of any requirements file the change touches (ONLINE)
+   scripts/gate.sh --quick     # a docs-only PR: the doc-pinning tests instead of the whole pytest run
+   scripts/gate.sh --audit     # adds the weekly dependency audit of every requirements file (ONLINE, opt-in; needs pip-audit from .github/ci-requirements/audit.txt)
    ```
 
-   Not in the venv? Name the interpreter: `PY=/path/to/python scripts/gate.sh`.
+   **A skip is not a pass.** A required step that cannot run here
+   (shellcheck or pip-audit not installed, no base to compare with) is a
+   SKIP, and it fails the gate unless you pass `--allow-skip`; `--offline`
+   skips the online steps on your say-so. Either way the summary ends in
+   `gate: PASSED with skips`: name the skips in the PR. The pip-audit step is
+   CI's required "Dependency vulnerability audit": it runs only when a
+   tracked `*requirements*.{txt,lock}` differs from the merge base
+   (`--base REF`, default `origin/main`) and fails on an advisory the change
+   brings in.
 
    **Never run the checks in your working checkout only.** `gate.sh` makes a
    fresh `git worktree add --detach` of the commit, so a file that exists in
@@ -185,8 +204,10 @@ merges.
    copy). Either:
 
    - on a Mac (or any box with docker), `scripts/gate.sh --linux`: the same
-     commit in a Linux test image (`OB_GATE_IMAGE`, any image with the
-     locked deps and the test pins), re-committed as a git repo inside and
+     commit in the Linux test image built from `tests/docker/Dockerfile`
+     (`scripts/gate.sh --build-image`, ONLINE, once per Dockerfile/lock
+     change; offline, `docker load` one built elsewhere; `OB_GATE_IMAGE`
+     names another), re-committed as a git repo inside and
      run with `--network none`, then a hash-checked dry run of the lock there
      (ONLINE; `--offline` skips it). On Apple Silicon the image is aarch64
      Linux, the DGX Sparks' platform and CI's `ubuntu-24.04-arm` leg; or

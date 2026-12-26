@@ -39,8 +39,8 @@ session.
 
 | Language | Server | Where it comes from |
 |---|---|---|
-| Python | pyright | Serena fetches it from npm into its home. `install --run` pre-fetches it, so later use is offline |
-| Go | gopls | `brew install gopls`; on Linux `GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.17.1`, the pin in `scripts/lsp-bridge/pins.json` (the newest gopls whose `go.mod` asks for at most the eval hosts' go 1.23.3; v0.18.0 and later need 1.23.4) |
+| Python | pyright | pyright 1.1.403, the version Serena v2.1.0 pins (`PYRIGHT_VERSION` in its `solidlsp/language_servers/pyright_server.py`; recorded in `scripts/lsp-bridge/pins.json`, re-read on every Serena upgrade). Serena fetches it into its home on first use; `install --run` pre-fetches it, so later use is offline. Not in beast-ark: an offline machine gets it from the `stage` bundle |
+| Go | gopls | `brew install gopls`; on Linux `GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.17.1`, the pin in `scripts/lsp-bridge/pins.json` (the newest gopls whose `go.mod` asks for at most the eval hosts' go 1.23.3; v0.18.0 and later need 1.23.4). Not in beast-ark (the ark carries go itself): build it on a connected box and carry the binary |
 | C, C++ | clangd | Xcode's `/usr/bin/clangd` or `brew install llvm`; on Linux `apt install clangd` |
 | Rust | rust-analyzer | `brew install rust-analyzer`; on Linux `rustup component add rust-analyzer` |
 | Zig | zls | a zls whose major.minor equals `zig version`. Off on a machine with no zig (the Mac today) |
@@ -122,6 +122,14 @@ scripts/lsp-bridge.sh stage /Volumes/ark/openbeast-lsp --run
 # offline, same platform
 scripts/lsp-bridge.sh install --from /Volumes/ark/openbeast-lsp --run
 ```
+
+The online `install --run` goes through the same files: it builds such a
+bundle in a temporary directory (without the pyright archive), checks it the
+way `install --from` does, and installs from it with no index, so every
+dependency is checked against `uv.lock`'s hashes online too. (It used to
+export the lock without hashes as constraints and let uv fetch each package
+from PyPI, checked by version only.) The temporary directory is removed
+however the script ends.
 
 `stage DIR --run` clones Serena at the pinned tag and checks the commit and
 the `uv.lock` sha256, builds Serena's wheel, downloads the `uv.lock` closure

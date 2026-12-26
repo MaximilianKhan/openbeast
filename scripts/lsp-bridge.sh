@@ -43,6 +43,11 @@ SERENA_HOME_DIR="$OB_LSP_HOME/serena-home"
 UV="${UV:-$(command -v uv || true)}"
 PY="$(command -v python3 || echo python3)"
 RUN=0
+# Temp directories made below are removed however the script ends (a failed
+# `uv` under set -e used to exit before the `rm -rf`, leaving the clone).
+_CLEAN=""
+_cleanup() { local d; for d in $_CLEAN; do rm -rf "$d"; done; }   # mktemp paths: no spaces
+trap _cleanup EXIT
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  \342\234\223 %s\n' "$*"; }
@@ -232,7 +237,7 @@ EOF
 
 prefetch_pyright() { SERENA_HOME="$SERENA_HOME_DIR" "$SERENA_BIN" download-ls-dependencies python 2>&1 | tail -1; }
 
-install_from() {   # $1: a bundle made by `stage`; no network
+install_from() {   # $1: a bundle made by `stage` (or by install --run: $2=online); no network
   local dir
   dir="$(cd "$1" && pwd)"
   [ -n "$UV" ] || die "uv is required (brew install uv; offline: the ark's uv)"
@@ -244,6 +249,7 @@ install_from() {   # $1: a bundle made by `stage`; no network
       "serena-agent==$(pin serena.version)" 2>&1 | tail -2
   [ -x "$SERENA_BIN" ] || die "uv tool install left no $SERENA_BIN (is python $(pin serena.python) installed? uv python find $(pin serena.python))"
   printf '%s\n' "$(pin serena.commit)" > "$OB_LSP_HOME/installed-commit"
+  if [ "${2:-}" = online ]; then ok "installed $SERENA_BIN from the hash-checked files (uv: no index)"; return 0; fi
   ok "installed $SERENA_BIN from $dir (no network)"
   if [ -f "$dir/language_servers.tar.gz" ]; then
     mkdir -p "$SERENA_HOME_DIR"
@@ -254,82 +260,17 @@ install_from() {   # $1: a bundle made by `stage`; no network
   fi
 }
 
-cmd_install() {
-  local with_servers=0 from="" commit lock tmp
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --run) RUN=1 ;; --with-servers) with_servers=1 ;;
-      --from) [ $# -ge 2 ] || die "install: --from needs a directory"; from="$2"; shift ;;
-      *) die "install: unknown option $1" ;;
-    esac; shift
-  done
-  commit="$(pin serena.commit)"; lock="$(pin serena.uv_lock_sha256)"
-  say "openbeast-lsp install (Serena $(pin serena.tag), commit ${commit:0:12})"
-  if [ -x "$SERENA_BIN" ] && [ "$(cat "$OB_LSP_HOME/installed-commit" 2>/dev/null)" = "$commit" ]; then
-    ok "Serena $commit already installed"
-  elif [ -n "$from" ]; then
-    [ -d "$from" ] || die "install --from: no directory $from"
-    if [ "$RUN" -eq 1 ]; then install_from "$from"
-    else say "  would: check the bundle $from against the pins (commit, uv.lock, platform, every sha256), then uv tool install --offline from it into $OB_LSP_HOME"; fi
-  elif [ "$RUN" -eq 1 ]; then
-    is_offline && die "OFFLINE=true: install --run fetches from GitHub and PyPI. Install from a bundle instead: scripts/lsp-bridge.sh install --from DIR --run, with DIR made on an online machine of this platform by: scripts/lsp-bridge.sh stage DIR --run (docs/LSP_BRIDGE.md, Offline)"
-    [ -n "$UV" ] || die "uv is required (brew install uv)"
-    tmp="$(mktemp -d)"
-    fetch_verified_serena "$tmp"
-    (cd "$tmp/serena" && "$UV" export --frozen --no-dev --no-hashes --no-emit-project --format requirements-txt -o "$tmp/constraints.txt" >/dev/null)
-    mkdir -p "$OB_LSP_HOME/bin" "$OB_LSP_HOME/tools"
-    UV_TOOL_DIR="$OB_LSP_HOME/tools" UV_TOOL_BIN_DIR="$OB_LSP_HOME/bin" \
-      "$UV" tool install --force --python "$(pin serena.python)" --constraints "$tmp/constraints.txt" "$tmp/serena" 2>&1 | tail -2
-    [ -x "$SERENA_BIN" ] || { rm -rf "$tmp"; die "uv tool install left no $SERENA_BIN"; }
-    printf '%s\n' "$commit" > "$OB_LSP_HOME/installed-commit"
-    rm -rf "$tmp"
-    ok "installed $SERENA_BIN (dependencies at uv.lock's versions)"
-  else
-    say "  would: clone $(pin serena.repo) at $(pin serena.tag), check commit $commit and uv.lock, uv tool install into $OB_LSP_HOME"
-  fi
-  do_or_say "write Serena's config (read-only tools, no dashboard) in $SERENA_HOME_DIR" -- write_config
-  # pyright comes from npm on first use: fetch it now, while online (offline-first)
-  if [ -z "$from" ] && ! is_offline && command -v npm >/dev/null 2>&1; then
-    do_or_say "pre-fetch pyright into $SERENA_HOME_DIR" -- prefetch_pyright
-  fi
-  if [ "$with_servers" -eq 1 ]; then
-    if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
-      local f
-      for f in gopls rust-analyzer; do
-        command -v "$f" >/dev/null 2>&1 || do_or_say "brew install $f" -- env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew install "$f"
-      done
-      if command -v zig >/dev/null 2>&1 && ! zig_zls_match; then
-        warn "zig $(zig version) is here: install the zls release of the same major.minor (brew's zls follows the latest zig)"
-      fi
-    else
-      warn "--with-servers installs only on a Mac with Homebrew; on Linux see docs/LSP_BRIDGE.md"
-    fi
-  fi
-  [ "$RUN" -eq 1 ] && say "done. The next \`openbeast-client update\` or refresh-config adds openbeast-lsp to opencode." || say "(dry run: add --run to do it)"
-}
-
-cmd_stage() {
-  local dir="" tmp pyv plat
-  while [ $# -gt 0 ]; do
-    case "$1" in --run) RUN=1 ;; -*) die "stage: unknown option $1" ;; *) dir="$1" ;; esac; shift
-  done
-  [ -n "$dir" ] || die "stage: name a directory: scripts/lsp-bridge.sh stage DIR --run"
+# Write a bundle to $1 (absolute or relative; made if missing): the checked
+# Serena clone's uv.lock and constraints, Serena's wheel, its uv.lock closure
+# downloaded with pip --require-hashes, and MANIFEST.json. $2=1 also packs
+# Serena's pyright from $SERENA_HOME_DIR. Used by `stage` and by the online
+# `install --run` (which then installs from it with no index).
+build_bundle() {
+  local dir="$1" pack="$2" tmp pyv plat
   plat="$(host_platform)"
-  say "openbeast-lsp stage → $dir (Serena $(pin serena.tag), $plat, python $(pin serena.python))"
-  if [ "$RUN" -ne 1 ]; then
-    say "  would: clone $(pin serena.repo) at $(pin serena.tag), check commit and uv.lock, build Serena's wheel"
-    say "  would: download uv.lock's closure for python $(pin serena.python) on $plat (pip --require-hashes)"
-    say "  would: pack $SERENA_HOME_DIR/language_servers (pyright) when it is there"
-    say "  would: write $dir/MANIFEST.json (sha256 of every file)"
-    say "(dry run: add --run to do it)"
-    return 0
-  fi
-  is_offline && die "OFFLINE=true: stage downloads from GitHub and PyPI; run it on an online machine of the target's platform"
-  [ -n "$UV" ] || die "uv is required (brew install uv)"
-  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then die "stage: $dir is not empty"; fi
   mkdir -p "$dir/wheels"
   dir="$(cd "$dir" && pwd)"   # absolute: the uv export below runs from inside the clone
-  tmp="$(mktemp -d)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/ob-lsp.XXXXXX")"; _CLEAN="$_CLEAN $tmp"
   fetch_verified_serena "$tmp"
   cp "$tmp/serena/uv.lock" "$dir/uv.lock"
   (cd "$tmp/serena" && "$UV" export --frozen --no-dev --no-emit-project --format requirements-txt -o "$tmp/locked.txt" >/dev/null \
@@ -342,7 +283,9 @@ cmd_stage() {
     python -m pip download -q --isolated --no-deps --require-hashes --index-url https://pypi.org/simple/ \
       -r "$tmp/locked.txt" -d "$dir/wheels" || { rm -rf "$tmp"; die "pip download failed"; }
   pyv="$("$UV" run -q --no-project --python "$(pin serena.python)" -- python -c 'import platform; print(platform.python_version())')"
-  if [ -d "$SERENA_HOME_DIR/language_servers" ]; then
+  if [ "$pack" -eq 0 ]; then
+    :   # an online install: Serena's own pyright, if any, is already in place
+  elif [ -d "$SERENA_HOME_DIR/language_servers" ]; then
     tar -C "$SERENA_HOME_DIR" -czf "$dir/language_servers.tar.gz" language_servers
     ok "packed Serena's language servers from $SERENA_HOME_DIR"
   else
@@ -368,6 +311,83 @@ json.dump({"what": "openbeast-lsp offline bundle (scripts/lsp-bridge.sh stage)",
           open(os.path.join(d, "MANIFEST.json"), "w"), indent=1)
 print("  ✓ %s/MANIFEST.json: %d files" % (d, len(files)))
 EOF
+}
+
+cmd_install() {
+  local with_servers=0 from="" commit lock tmp
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --run) RUN=1 ;; --with-servers) with_servers=1 ;;
+      --from) [ $# -ge 2 ] || die "install: --from needs a directory"; from="$2"; shift ;;
+      *) die "install: unknown option $1" ;;
+    esac; shift
+  done
+  commit="$(pin serena.commit)"; lock="$(pin serena.uv_lock_sha256)"
+  say "openbeast-lsp install (Serena $(pin serena.tag), commit ${commit:0:12})"
+  if [ -x "$SERENA_BIN" ] && [ "$(cat "$OB_LSP_HOME/installed-commit" 2>/dev/null)" = "$commit" ]; then
+    ok "Serena $commit already installed"
+  elif [ -n "$from" ]; then
+    [ -d "$from" ] || die "install --from: no directory $from"
+    if [ "$RUN" -eq 1 ]; then install_from "$from"
+    else say "  would: check the bundle $from against the pins (commit, uv.lock, platform, every sha256), then uv tool install --offline from it into $OB_LSP_HOME"; fi
+  elif [ "$RUN" -eq 1 ]; then
+    is_offline && die "OFFLINE=true: install --run fetches from GitHub and PyPI. Install from a bundle instead: scripts/lsp-bridge.sh install --from DIR --run, with DIR made on an online machine of this platform by: scripts/lsp-bridge.sh stage DIR --run (docs/LSP_BRIDGE.md, Offline)"
+    [ -n "$UV" ] || die "uv is required (brew install uv)"
+    # Hash-checked, as the offline path is: build a bundle here (every
+    # dependency downloaded with pip --require-hashes against uv.lock's
+    # hashes), verify it, then install from it with no index. This used to
+    # export the lock --no-hashes as constraints and let uv fetch every
+    # transitive package from PyPI checked by version only.
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/ob-lsp.XXXXXX")"; _CLEAN="$_CLEAN $tmp"
+    build_bundle "$tmp/bundle" 0
+    install_from "$tmp/bundle" online
+    rm -rf "$tmp"
+    ok "dependencies hash-checked against uv.lock"
+  else
+    say "  would: clone $(pin serena.repo) at $(pin serena.tag), check commit $commit and uv.lock, download its closure hash-checked (pip --require-hashes), uv tool install from those files into $OB_LSP_HOME"
+  fi
+  do_or_say "write Serena's config (read-only tools, no dashboard) in $SERENA_HOME_DIR" -- write_config
+  # pyright comes from npm on first use: fetch it now, while online (offline-first)
+  if [ -z "$from" ] && ! is_offline && command -v npm >/dev/null 2>&1; then
+    do_or_say "pre-fetch pyright into $SERENA_HOME_DIR" -- prefetch_pyright
+  fi
+  if [ "$with_servers" -eq 1 ]; then
+    if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
+      local f
+      for f in gopls rust-analyzer; do
+        command -v "$f" >/dev/null 2>&1 || do_or_say "brew install $f" -- env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 brew install "$f"
+      done
+      if command -v zig >/dev/null 2>&1 && ! zig_zls_match; then
+        warn "zig $(zig version) is here: install the zls release of the same major.minor (brew's zls follows the latest zig)"
+      fi
+    else
+      warn "--with-servers installs only on a Mac with Homebrew; on Linux see docs/LSP_BRIDGE.md"
+    fi
+  fi
+  [ "$RUN" -eq 1 ] && say "done. The next \`openbeast-client update\` or refresh-config adds openbeast-lsp to opencode." || say "(dry run: add --run to do it)"
+}
+
+cmd_stage() {
+  local dir="" plat
+  while [ $# -gt 0 ]; do
+    case "$1" in --run) RUN=1 ;; -*) die "stage: unknown option $1" ;; *) dir="$1" ;; esac; shift
+  done
+  [ -n "$dir" ] || die "stage: name a directory: scripts/lsp-bridge.sh stage DIR --run"
+  plat="$(host_platform)"
+  say "openbeast-lsp stage → $dir (Serena $(pin serena.tag), $plat, python $(pin serena.python))"
+  if [ "$RUN" -ne 1 ]; then
+    say "  would: clone $(pin serena.repo) at $(pin serena.tag), check commit and uv.lock, build Serena's wheel"
+    say "  would: download uv.lock's closure for python $(pin serena.python) on $plat (pip --require-hashes)"
+    say "  would: pack $SERENA_HOME_DIR/language_servers (pyright) when it is there"
+    say "  would: write $dir/MANIFEST.json (sha256 of every file)"
+    say "(dry run: add --run to do it)"
+    return 0
+  fi
+  is_offline && die "OFFLINE=true: stage downloads from GitHub and PyPI; run it on an online machine of the target's platform"
+  [ -n "$UV" ] || die "uv is required (brew install uv)"
+  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then die "stage: $dir is not empty"; fi
+  build_bundle "$dir" 1
+  dir="$(cd "$dir" && pwd)"
   verify_bundle "$dir" | sed 's/^/  ✓ bundle: /'
   say "done. Carry $dir to the offline machine ($plat), then: scripts/lsp-bridge.sh install --from $dir --run"
 }
