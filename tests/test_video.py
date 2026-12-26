@@ -3,6 +3,7 @@
 The engine is a stand-in: nothing here needs a GPU, ComfyUI or the network.
 """
 import json
+import os
 import re
 import sys
 import threading
@@ -3002,6 +3003,76 @@ def test_the_page_never_starts_on_an_empty_folder_when_the_data_is_required(tmp_
 def test_up_without_an_engine_points_at_the_page(tmp_path):
     rc, out = _video_sh(tmp_path, "up", port=_free_port())
     assert rc != 0 and "the page alone: scripts/video.sh page" in out, out
+
+
+def _fake_engine(tmp_path):
+    """An "installed" engine whose python records a launch, plus an
+    nvidia-smi showing one 25 GB compute app (gpu_holders refuses then)."""
+    import os
+    home = tmp_path / "home"
+    (home / "venv" / "bin").mkdir(parents=True)
+    (home / "ComfyUI").mkdir()
+    launched = tmp_path / "launched"
+    py = home / "venv" / "bin" / "python"
+    py.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{launched}"\n')
+    py.chmod(0o755)
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    smi = fake / "nvidia-smi"
+    smi.write_text('#!/usr/bin/env bash\n[[ "$*" == *query-compute-apps* ]] && echo "4242, 25000, llama-server"\nexit 0\n')
+    smi.chmod(0o755)
+    return launched, f"{fake}{os.pathsep}{os.environ.get('PATH', '')}"
+
+
+def test_up_refuses_under_an_eval_arm_and_ignore_lease_overrides(tmp_path):
+    # gpu_holders sees only processes already on the card; an eval arm
+    # between two cells shows none. The eval-arm lock (a hand-written one
+    # counts as live) stops `up` before the engine is launched.
+    launched, path = _fake_engine(tmp_path)
+    lock = tmp_path / "eval-arm.lock"
+    lock.write_text("")
+    env = dict(port=_free_port(), PATH=path, OPENBEAST_EVAL_LOCK=str(lock),
+               OPENBEAST_RUN_DIR=str(tmp_path / "run"))
+    rc, out = _video_sh(tmp_path, "up", **dict(env))
+    assert rc != 0 and "an eval arm is running on this host" in out and "--ignore-lease" in out, out
+    assert not launched.exists()
+    # --ignore-lease: the operator looked. The next guard (a 25 GB process on
+    # the card) is then what stops it: the lock was passed, nothing launched.
+    rc, out = _video_sh(tmp_path, "up", "--ignore-lease", **dict(env))
+    assert rc != 0 and "the GPU is in use" in out and "eval arm" not in out, out
+    assert not launched.exists()
+    lock.unlink()
+    rc, out = _video_sh(tmp_path, "up", **dict(env))            # negative control: no lock
+    assert rc != 0 and "the GPU is in use" in out and "eval arm" not in out, out
+    rc, out = _video_sh(tmp_path, "up", "--bogus", **dict(env))
+    assert rc != 0 and "usage: video.sh up [--ignore-lease]" in out, out
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"),
+                    reason="gpu-lease.sh tells a live holder by /proc (Linux)")
+def test_up_refuses_under_somebody_elses_gpu_lease(tmp_path):
+    import subprocess
+    import time
+    launched, path = _fake_engine(tmp_path)
+    run = tmp_path / "run"
+    run.mkdir()
+    lease_sh = REPO / "scripts" / "gpu-lease.sh"
+    env = {**os.environ, "OPENBEAST_RUN_DIR": str(run), "OPENBEAST_LEASE_VRAM_FLOOR": "999999999"}
+    holder = subprocess.Popen(["bash", "-c", '"$1" acquire "campaign X" >/dev/null 2>&1; exec sleep 60',
+                               "_", str(lease_sh)], env=env)
+    try:
+        end = time.monotonic() + 10
+        while time.monotonic() < end and "campaign X" not in (
+                (run / "gpu.lease").read_text() if (run / "gpu.lease").exists() else ""):
+            time.sleep(0.05)
+        rc, out = _video_sh(tmp_path, "up", port=_free_port(), PATH=path, OPENBEAST_RUN_DIR=str(run),
+                            OPENBEAST_EVAL_LOCK=str(tmp_path / "none.lock"))
+        assert rc != 0 and "the GPU lease is HELD" in out and "campaign X" in out, out
+        assert not launched.exists()
+        assert "campaign X" in (run / "gpu.lease").read_text()      # checked, never taken or touched
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
 
 
 def test_the_script_keeps_the_page_apart_from_the_engine_and_the_stack():
