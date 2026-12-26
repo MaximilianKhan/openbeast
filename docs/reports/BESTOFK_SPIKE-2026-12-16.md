@@ -307,8 +307,16 @@ for network use.
   parallel, because the fixture paths are fixed. Units still parallelise with
   `--jobs` on a multi-slot serve.
 - **Disk.** Snapshots of every attempt go under
-  `evals/results/bestofk/<run>/snapshots/`, which is sealed from agents. Build
-  directories are copied too. Prune after the oracle step.
+  `evals/results/bestofk/<run>/snapshots/`. Written as "sealed from agents";
+  that holds on the macOS host only. **Corrected 2026-12-25:** inside the rig's
+  eval container that directory is in the mounted checkout and a later attempt
+  can list it (124_rkf45 in Q4-T2-BO3-H11: "Attempts can see each other's
+  snapshots" in the result above). Moving snapshots outside the mounted tree,
+  and counting only the files a task asks for in `dest_paths()`, are open in
+  `docs/TODO.md` ("Best-of-k snapshots are visible to later attempts",
+  "Best-of-k selector: no checks in 12 units") and come before the next
+  best-of-k arm. Build directories are copied too. Prune after the oracle
+  step.
 - **Shared state.** A check is replayed against files from another attempt. It
   runs confined like the agent, but outside the unit's wall. Any `/tmp` state
   outside the fixture roots, such as a server started and left behind, is not

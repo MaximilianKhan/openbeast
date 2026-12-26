@@ -163,6 +163,13 @@ replace the out-of-repo proxy of `Q4J_t10`.
 
 ### 4a. Gate 0 and the queued arms (2026-12-17 and 18)
 
+**Status (2026-12-25): `T2_rb` and `T2_ar` never ran.** They were moved to
+recipe v1.4.5 on 2026-12-18 and Max stopped every outstanding experiment on
+2026-12-20 before the queue reached them
+([LEFT-OFF-2026-12-20](LEFT-OFF-2026-12-20.md) section 2). Before they run,
+Gate 0 must be repeated on the serving recipe (v1.6.1 since 2026-12-24),
+with a T2 control on that recipe. The text below is kept as written.
+
 **Gate 0 on TensorFold** (2026-12-17, DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3,
 2.9 bpw) on Mia's 1214 recipe v1.4.2, through beast-gate, `--pad-chars
 400000`, cap 4,096): `/v1/models` reports `capabilities.thinking_budget:
@@ -192,7 +199,9 @@ not the arm (the note says so). The ledger rows are in
 
 ## 5. Risks and open questions
 
-- **The dsv41 engine may not support `thinking_budget`.** The API documents
+- **The dsv41 engine may not support `thinking_budget`.** *Closed on v1.4.2
+  (section 4a, Gate 0 HONOURED, 2026-12-17); re-probe Gate 0 on every recipe
+  revision (now v1.6.1).* The API documents
   the field for both backends, and the CUDA cut path exists, but no source we
   read says that the DeepSeek-V4.1 engine sets the capability flag. Gate 0
   decides. The refusal fallback keeps an arm alive if the flag is off, but such
