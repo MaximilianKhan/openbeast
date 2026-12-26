@@ -2200,25 +2200,32 @@ def test_committed_solve_rate_reproduces_the_report():
 def test_committed_solve_rate_rtx5090_campaign():
     """The RTX 5090 campaign (docs/reports/SOLVE_RATE_5090-2026-12-25.md): the default Qwen4 Mix-33G on the setup
     of Q4-T2-H11, 33 units repeated (32 from the flaky-set baseline), E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60;
-    the rollback Inkling SC117 on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53. Each has
-    one pass withheld by the integrity scan, so one † unit."""
+    the rollback Inkling SC117 on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53, each with
+    one pass withheld by the integrity scan (one † unit); the fallback Qwen3.8 27B Uncensored MTP on the setup of
+    Q38U-T2-H11 (printed beside its ranked row Q38U-T2), 21 units, E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59,
+    four passes withheld in three units. Inkling stock is the one model measuring now."""
     bd = v5_board.load_board()
     by = {e["run"]: e for e in bd["solve_rate"]}
-    q4, ink = by["Q4-T2-H11"], by["INK-T2-SC117-H11"]
+    q4, ink, q38 = by["Q4-T2-H11"], by["INK-T2-SC117-H11"], by["Q38U-T2-H11"]
     assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
-    for e, n, head, single in ((q4, 33, (54.0, 52.0, 56.0, 46, 60), [55, 52, 53, 56, 54]),
-                               (ink, 20, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51])):
+    for e, n, short, head, single in (
+            (q4, 33, 1, (54.0, 52.0, 56.0, 46, 60), [55, 52, 53, 56, 54]),
+            (ink, 20, 1, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51]),
+            (q38, 21, 3, (54.7, 52.9, 56.4, 46, 59), [56, 55.25, 54, 55, 53])):
         st = v5_board.solve_rate_stats(e)
-        assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == 1
+        assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == short
         assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),
                 st["pass_all"], st["pass_any"]) == head
         assert st["single_runs"] == single and e["seeds"] == [1001, 1002, 1003, 1004, 1005]
     b = v5_board.build()
     row = {x["ranked"]: x for x in b["solve_rate"]}
     assert row["Q4-T2-H11"]["platform"] == "rtx5090" and row["Q4-T2-H11"]["pending"] is None
-    assert row["Q38U-T2"]["solve_rate"] is None and row["Q38U-T2"]["pending"]["state"] == "running"
+    assert row["Q38U-T2"]["solve_rate"]["run"] == "Q38U-T2-H11" and row["Q38U-T2"]["pending"] is None
+    assert row["INK-T2-STOCK-H11"]["solve_rate"] is None and row["INK-T2-STOCK-H11"]["pending"]["state"] == "running"
+    assert [p["run"] for p in bd["solve_rate_pending"] if p["state"] == "running"] == ["INK-T2-STOCK-H11"]
     md = v5_board.render_solve_rate(b)
-    assert "| RTX 5090 | Q38U-T2 | 51/71 | 72.2 | measuring now (since 2026-12-24) | — |" in md
+    assert "| RTX 5090 | INK-T2-STOCK-H11 | 52/71 | 76.4 | measuring now (since 2026-12-26) | — |" in md
+    assert "| RTX 5090 | Q38U-T2 | 51/71 | 72.2 | **54.7 of 71** (77.0%; 52.9–56.4)" in md
 
 
 def test_solve_rate_never_reranks(tmp_path):

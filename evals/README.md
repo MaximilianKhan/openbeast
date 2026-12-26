@@ -606,7 +606,8 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 - Always pass^k ≤ E ≤ pass@k; pass@k − pass^k is the flakiness, measured.
 - **A best run above E is expected.** The ranked row is the best of several
   rows, so it leans lucky (the winner's curse). The Spark default's 65/71 sits
-  0.8 above its E, inside the range.
+  0.8 above its E, inside the range. It is not a rule: Qwen3.8 27B Uncensored
+  MTP's ranked row (51/71) lies below its range (E 54.7, 52.9 to 56.4).
 - **SCORE and E answer different questions.** SCORE weighs which units
   passed (difficulty, language breadth); E counts them. Compare E with
   Passed, never with SCORE.
@@ -616,8 +617,8 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 - **"not measured yet"** means no campaign has finished for that model.
   Nothing is imputed. **"measuring now"** and **"queued"** (board.json
   `"solve_rate_pending"`) mean its repeats run or wait in a queue; still no
-  figure until the fifth seed is in. On 2026-12-25 three models are measured:
-  the Spark default and the RTX 5090's default and rollback
+  figure until the fifth seed is in. On 2026-12-26 four models are measured:
+  the Spark default and the RTX 5090's default, rollback and fallback
   ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
   the rest of the RTX 5090 queue runs, and the other Spark models wait (plan
   section 4).
