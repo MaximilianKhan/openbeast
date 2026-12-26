@@ -698,34 +698,52 @@ def manifest_variant_counts(suite_version: str | None) -> dict:
         return {}
     scored = [u for u in units if isinstance(u, dict) and u.get("role", "scored") == "scored"
               and u.get("id") is not None]
+    from suite_manifest import unit_task as base   # the fallback resolve_units uses
     per_base: dict = defaultdict(int)
     for u in scored:
-        per_base[u.get("task")] += 1
-    return {u["id"]: per_base[u.get("task")] for u in scored}
+        per_base[base(u)] += 1
+    return {u["id"]: per_base[base(u)] for u in scored}
+
+
+def manifest_suite(suite_version: str | None) -> bool:
+    """True for a suite scored under the v5 rules whose manifest sits in
+    evals/suites/: its board of record is evals/v5_board.py
+    (evals/boards/<suite>/board.json), never leaderboard.json."""
+    return not is_v4_era(suite_version) and bool(manifest_variant_counts(suite_version))
+
+
+def with_manifest_counts(rows: list[dict], suite_version: str | None) -> tuple[list[dict], list[str]]:
+    """rows with each unit's variant_count taken from the suite manifest, and
+    the sorted ids whose recorded count differed. A row carries the TASK's
+    count (run_eval: 6 for bases 158 and 159) while the v5 manifest scores 5
+    of those variants; evals/v5_board.py divides LANG by the manifest's, so
+    score_run must too. The identity for a v4-era suite or one with no
+    manifest."""
+    if is_v4_era(suite_version):
+        return rows, []
+    counts = manifest_variant_counts(suite_version)
+    if not counts:
+        return rows, []
+    differ = sorted(t["id"] for t in rows if t.get("id") in counts
+                    and (t.get("variant_count") or 1) != counts[t["id"]])
+    return ([{**t, "variant_count": counts[t["id"]]} if t.get("id") in counts else t
+             for t in rows], differ)
 
 
 def v5_score_note(results: dict) -> dict | None:
-    """For a results file of a manifest suite (v5): how score_run's reading
-    differs from the board's, or None for a v4-era file or a suite with no
-    manifest. A row carries the TASK's variant count (run_eval: 6 for bases
-    158 and 159) while the v5 manifest holds 5 of those variants, so
-    score_run reads their LANG at p/6 and evals/v5_board.py at p/5 (audit
-    2026-12-13: 87.18 against the board's 88.46 for DS-T; 84.02 against
-    85.13 since the v5 LANG fix of 2026-12-21). Nothing here
-    changes a score: it is what `--score` prints next to one."""
+    """For a results file of a manifest suite (v5): what `--score` prints next
+    to the entry, or None for a v4-era file or a suite with no manifest.
+    `differ` lists the rows whose recorded variant count is not the
+    manifest's (run_eval stamps the task's: 6 for bases 158 and 159, where v5
+    scores 5). score_run rescores them with the manifest's count, as
+    evals/v5_board.py does (before 2026-12-25 it did not: 84.02 against the
+    board's 85.13 for DS-T). Nothing here changes a score."""
     sv = _suite_version(results)
-    if is_v4_era(sv):
-        return None
-    counts = manifest_variant_counts(sv)
-    if not counts:
+    if not manifest_suite(sv):
         return None
     rows = scored_rows(results.get("tasks", []))
-    differ = sorted(t["id"] for t in rows if t.get("id") in counts
-                    and (t.get("variant_count") or 1) != counts[t["id"]])
-    adjusted = [{**t, "variant_count": counts[t["id"]]} if t.get("id") in counts else t for t in rows]
-    return {"suite_version": sv, "rows": len(rows), "differ": differ,
-            "capability": compute_solve_breadth(rows, lang_multi_only=True)[2],
-            "capability_manifest_counts": compute_solve_breadth(adjusted, lang_multi_only=True)[2]}
+    _, differ = with_manifest_counts(rows, sv)
+    return {"suite_version": sv, "rows": len(rows), "differ": differ}
 
 
 def killed_units(tasks: list[dict]) -> int:
@@ -749,6 +767,9 @@ def score_run(results: dict) -> dict:
     # not outcomes of the scored suite. v4-era rows have none of them, so
     # this is the identity for them.
     tasks = scored_rows(all_rows)
+    # v5: LANG divides by the manifest's variant count, not the task file's,
+    # so this reading matches evals/v5_board.py (the identity for v4 rows).
+    tasks, _ = with_manifest_counts(tasks, sv)
     accuracy, breakdown = compute_accuracy(tasks)
     multi_only = not is_v4_era(sv)
     problem_solving, language_breadth, capability = compute_solve_breadth(
@@ -879,11 +900,48 @@ def load_leaderboard(path: str | None = None) -> list[dict]:
 
 
 def _atomic_write_json(path: str, payload: dict) -> None:
-    """tmp + os.replace so a crash mid-write never leaves a torn file."""
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(payload, f, indent=2)
-    os.replace(tmp, path)
+    """A unique temp file in the same directory, fsynced, then os.replace, so
+    a crash or power loss never leaves a torn or empty file and two writers
+    never share one temp file (a fixed `path + ".tmp"` let two scorers
+    interleave into it)."""
+    import tempfile
+    d = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(payload, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+@contextlib.contextmanager
+def _leaderboard_lock(path: str):
+    """An exclusive flock on `path + ".lock"` for a load-modify-write of the
+    leaderboard: two scorers finishing together in one checkout (a local and
+    a remote sweep, parallel arms) would otherwise both load the old file
+    and the later write would drop the other's entry. A no-op where fcntl
+    does not exist."""
+    try:
+        import fcntl
+    except ImportError:            # not POSIX: no lock, as before
+        yield
+        return
+    with open(path + ".lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+V5_BOARD_POINTER = ("the board of record for a manifest suite is evals/boards/<suite>/board.json, "
+                    "generated by `python3 evals/v5_board.py --write` (docs/RESULTS.md); "
+                    "leaderboard.json holds the frozen v4 and v3.5 rows only")
 
 
 def is_full_suite(entry: dict) -> bool:
@@ -904,7 +962,18 @@ def update_leaderboard(score_entry: dict, path: str = LEADERBOARD_PATH,
     units is REFUSED (aborted/smoke runs would otherwise enter with accuracy
     computed over the subset that happened to complete). So is an entry with
     `ineligible_reasons` (experiment arms, infrastructure rows — see
-    ineligibility_reasons). Pass force=True to override deliberately."""
+    ineligibility_reasons). Pass force=True to override deliberately.
+
+    A manifest suite (v5) is refused whatever `force` says: its board of
+    record is evals/v5_board.py, whose rules (merged repair files,
+    exclusions, the overflow ledger, best run per model) a second record
+    here would not follow, so the two could disagree."""
+    sv = score_entry.get("suite_version")
+    if manifest_suite(sv):
+        print(f"NOT RECORDED in leaderboard.json: {score_entry.get('model', '?')} is a {sv} "
+              f"run; {V5_BOARD_POINTER}. Its results file stays in evals/results/: "
+              f"add it to the board as docs/RESULTS.md describes.")
+        return load_leaderboard(path)
     if not force and score_entry.get("ineligible_reasons"):
         print(f"REFUSED leaderboard update for {score_entry.get('model', '?')}: "
               f"leaderboard-ineligible run ({'; '.join(score_entry['ineligible_reasons'])}). "
@@ -919,12 +988,13 @@ def update_leaderboard(score_entry: dict, path: str = LEADERBOARD_PATH,
               f"Partial/aborted runs must not enter the leaderboard "
               f"(use force=True to override). Existing leaderboard unchanged.")
         return load_leaderboard(path)
-    entries = load_leaderboard(path)
-    target = entry_dedup_key(score_entry)
-    entries = [e for e in entries if entry_dedup_key(e) != target]
-    entries.append(score_entry)
-    entries.sort(key=rank_key)
-    _atomic_write_json(path, {"updated_at": datetime.now().isoformat(), "entries": entries})
+    with _leaderboard_lock(path):
+        entries = load_leaderboard(path)
+        target = entry_dedup_key(score_entry)
+        entries = [e for e in entries if entry_dedup_key(e) != target]
+        entries.append(score_entry)
+        entries.sort(key=rank_key)
+        _atomic_write_json(path, {"updated_at": datetime.now().isoformat(), "entries": entries})
     return entries
 
 
@@ -965,6 +1035,15 @@ def efficiency_tps_pooled(e: dict) -> float | None:
 def _eff(e: dict) -> str:
     v = efficiency_tps_pooled(e)
     return "—" if v is None else f"{int(Decimal(repr(v)).quantize(Decimal(1), rounding=ROUND_HALF_UP)):,}"
+
+
+# LANG as each era defines it (compute_solve_breadth): v4 and v3.5 over the
+# solved bases; v5 (since 2026-12-21) over every multi-language base, an
+# unsolved one at 0. leaderboard.json holds v4-era rows only.
+LANG_LEGEND_V4 = "LANG (v4, v3.5) = % of language ports passed among solved problems."
+LANG_LEGEND_V5 = ("LANG (v5) = % of language ports passed over every multi-language base "
+                  "(an unsolved base scores 0).")
+LANG_LEGEND_TEXT = LANG_LEGEND_V4 + "  " + LANG_LEGEND_V5
 
 
 def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
@@ -1047,8 +1126,9 @@ def format_leaderboard(entries: list[dict], show_host: bool = False) -> str:
         for i, e in enumerate(legacy_rows, 1):
             lines.append(_row(i, e))
     lines.append("")
-    lines.append("SOLVE = % of base problems solved in >=1 language.  "
-                 "LANG = % of language ports passed among solved problems.")
+    if not is_v4_era(cur):
+        lines.append(f"The {cur} board is not here: {V5_BOARD_POINTER}.")
+    lines.append("SOLVE = % of base problems solved in >=1 language.  " + LANG_LEGEND_TEXT)
     lines.append("SCORE = capability = 0.75*SOLVE + 0.25*LANG (ranking key).  "
                  "SPD = sustained decode tok/s (server-measured; ~ = isolated-benchmark estimate, "
                  "pre-2026-07-08 runs had no decode log).  TOKENS = total prompt+completion.  WALL = total run time.")
@@ -1125,6 +1205,8 @@ def format_leaderboard_html(entries: list[dict], title: str = "OpenBeast leaderb
                      f"to suite {escape(cur)} rows.</p>" + table(legacy_rows))
     stamp = escape(datetime.now().strftime("%Y-%m-%d %H:%M"))
     t = escape(title)
+    pointer = ("" if is_v4_era(cur) else
+               f"<p>The {escape(cur)} board is not here: {escape(V5_BOARD_POINTER)}.</p>\n")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1144,23 +1226,42 @@ td.n{{text-align:right}}
 <h1>{t}</h1>
 <p>Generated {stamp} by evals/scoring.py --html. Ranked by Score (capability = 0.75·Solve + 0.25·Lang).</p>
 {"".join(parts)}
-<p>Solve = % of base problems solved in ≥1 language. Lang = % of language ports passed among
-solved problems. tok/s = sustained decode (~ = isolated-benchmark estimate). T/O = units whose
+{pointer}<p>Solve = % of base problems solved in ≥1 language. Lang (v4, v3.5) = % of language
+ports passed among solved problems; Lang (v5) = % of language ports passed over every
+multi-language base, an unsolved base scoring 0. tok/s = sustained decode (~ = isolated-benchmark estimate). T/O = units whose
 agent was killed at the wall timeout or by a signal: pass/fail still counts, their tokens are
 recorded as 0, and they are never cached.</p>
 </body></html>
 """
 
 
-def format_host_comparison(entries: list[dict]) -> str:
-    """Side-by-side comparison: one row per model, one column per host.
-    Cells show accuracy (with pass count and elapsed seconds for context).
-    Useful for comparing the SAME model across different GPU/system configs."""
+def format_host_comparison(entries: list[dict], suite: str | None = None) -> str:
+    """Side-by-side comparison of ONE suite: one row per model, one column
+    per host. Cells show SCORE (capability, the ranking key; legacy rows
+    scored before it fall back to accuracy), with the pass count and elapsed
+    seconds for context. Useful for comparing the SAME model across GPU or
+    system configs. `suite` defaults to the newest suite present among the
+    entries (leaderboard.json holds v4 and v3.5): suites have different task
+    sets, and keying by model alone let a model's v4 and v3.5 rows on one
+    host overwrite each other."""
     if not entries:
         return "(no entries to compare)"
+    if suite is None:
+        present = {str(e.get("suite_version")) for e in entries}
+        cur = current_suite_version()
+        suite = cur if cur in present else max(
+            present, key=lambda v: [int(x) if x.isdigit() else -1
+                                    for x in re.findall(r"\d+|[^\d.]+", v)])
+    entries = [e for e in entries if str(e.get("suite_version")) == suite]
+    if not entries:
+        return f"(no {suite} entries to compare)"
     hosts = sorted({entry_host_id(e) for e in entries})
     if len(hosts) < 2:
-        return f"Only one host present ({hosts[0] if hosts else 'none'}); nothing to compare."
+        return (f"Suite {suite}: only one host present ({hosts[0] if hosts else 'none'}); "
+                f"nothing to compare.")
+
+    def score(e: dict) -> float:
+        return e.get("capability", e.get("accuracy", 0))
 
     by_model: dict[str, dict[str, dict]] = {}
     for e in entries:
@@ -1170,12 +1271,8 @@ def format_host_comparison(entries: list[dict]) -> str:
 
     short = lambda s: s if len(s) <= 18 else s[:17] + "…"
     header = f"{'MODEL':<32}  " + "  ".join(f"{short(h):>22}" for h in hosts)
-    lines = [header, "-" * len(header)]
-    # Sort by best capability across any host (v2; falls back to accuracy for
-    # legacy rows scored before capability existed).
-    def model_rank(slug):
-        return -max(e.get("capability", e.get("accuracy", 0)) for e in by_model[slug].values())
-    for slug in sorted(by_model, key=model_rank):
+    lines = [f"Suite {suite}: SCORE per host (passed/total, seconds)", header, "-" * len(header)]
+    for slug in sorted(by_model, key=lambda s: -max(score(e) for e in by_model[s].values())):
         first_entry = next(iter(by_model[slug].values()))
         name = first_entry.get("model", slug)[:32]
         row = f"{name:<32}  "
@@ -1183,7 +1280,8 @@ def format_host_comparison(entries: list[dict]) -> str:
         for h in hosts:
             if h in by_model[slug]:
                 e = by_model[slug][h]
-                cells.append(f"{e['accuracy']:>5.1f} ({e['tasks_passed']:>3}/{e['tasks_total']:<3} {e['elapsed_total_seconds']:>5.0f}s)")
+                cells.append(f"{score(e):>5.1f} ({e.get('tasks_passed', 0):>3}/"
+                             f"{e.get('tasks_total', 0):<3} {e.get('elapsed_total_seconds', 0):>5.0f}s)")
             else:
                 cells.append(f"{'—':>22}")
         lines.append(row + "  ".join(cells))
@@ -1258,6 +1356,8 @@ def main():
     parser.add_argument("--host", help="Filter leaderboard to a specific host_id")
     parser.add_argument("--compare-hosts", action="store_true",
                         help="Side-by-side comparison: one row per model, one column per host")
+    parser.add_argument("--suite", help="With --compare-hosts: the suite to compare "
+                                        "(default: the newest suite on the leaderboard)")
     parser.add_argument("--show-host", action="store_true",
                         help="Include host column in the leaderboard table")
     parser.add_argument("--html", metavar="PATH",
@@ -1280,9 +1380,8 @@ def main():
             if note["differ"]:
                 msg += (f" {len(note['differ'])} of its {note['rows']} scored rows carry a "
                         f"variant count other than the {sv} manifest's (the task has more "
-                        f"language variants than the suite scores), which lowers LANG here: "
-                        f"capability {note['capability']} as printed, "
-                        f"{note['capability_manifest_counts']} with the manifest's counts.")
+                        f"language variants than the suite scores); they are scored here "
+                        f"with the manifest's counts, as the board scores them.")
             print(msg, file=sys.stderr)
         return
 
@@ -1297,7 +1396,8 @@ def main():
 
         by_key: dict[tuple, dict] = {}
         skipped_partial = 0
-        found = 0                # readable eval-*.json files, seatable or not
+        skipped_manifest = 0     # v5 files: evals/v5_board.py scores them
+        found = 0                # readable v4-era eval-*.json files, seatable or not
         for path in sorted(os.listdir(RESULTS_DIR)) if os.path.isdir(RESULTS_DIR) else []:
             if not path.startswith("eval-") or not path.endswith(".json"):
                 continue
@@ -1316,6 +1416,9 @@ def main():
                     raw = json.load(fh)
             except (OSError, json.JSONDecodeError):
                 continue
+            if manifest_suite(_suite_version(raw)):
+                skipped_manifest += 1          # scored by evals/v5_board.py
+                continue
             found += 1
             if ineligibility_reasons(raw):
                 skipped_partial += 1
@@ -1332,19 +1435,25 @@ def main():
         # result files, and a rebuild there used to write an EMPTY board
         # over the committed one ("Rebuilt leaderboard from 0 entries").
         if not found:
-            sys.exit(f"scoring.py: no eval-*.json result files in {RESULTS_DIR} — refusing to "
+            sys.exit(f"scoring.py: no eval-*.json result files of a v4-era suite in {RESULTS_DIR}"
+                     + (f" ({skipped_manifest} manifest-suite file(s): {V5_BOARD_POINTER})"
+                        if skipped_manifest else "")
+                     + f" — refusing to "
                      f"rebuild; {LEADERBOARD_PATH} is unchanged. Result files are not in the "
                      f"repo, so a fresh clone or worktree has none: run --rebuild in the "
                      f"checkout that holds the runs. (To start an empty board on purpose, "
                      f"delete leaderboard.json.)")
         entries = sorted(by_key.values(), key=rank_key)
-        _atomic_write_json(LEADERBOARD_PATH,
-                           {"updated_at": datetime.now().isoformat(), "entries": entries})
+        with _leaderboard_lock(LEADERBOARD_PATH):
+            _atomic_write_json(LEADERBOARD_PATH,
+                               {"updated_at": datetime.now().isoformat(), "entries": entries})
         n_hosts = len({entry_host_id(e) for e in entries})
         # `--html -` writes the page to stdout: keep this line out of it.
         print(f"Rebuilt leaderboard from {len(entries)} entries across {n_hosts} host(s)."
               + (f" ({skipped_partial} partial/fast-suite/ineligible file(s) excluded)"
-                 if skipped_partial else ""),
+                 if skipped_partial else "")
+              + (f" ({skipped_manifest} manifest-suite file(s) not seated: {V5_BOARD_POINTER})"
+                 if skipped_manifest else ""),
               file=sys.stderr if args.html == "-" else sys.stdout)
 
     # After --rebuild, never before it: `--rebuild --html board.html` used to
@@ -1371,7 +1480,7 @@ def main():
 
     if args.compare_hosts:
         entries = load_leaderboard()
-        print(format_host_comparison(entries))
+        print(format_host_comparison(entries, suite=args.suite))
         return
 
     if args.by_category:

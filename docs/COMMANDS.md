@@ -627,8 +627,9 @@ python3 evals/campaign.py run --campaign v5-thinking-first --model-name "<Model>
     --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
     --jobs 4 --slots 4 --dry-run                                                   # every arm's command and ETA
 python3 evals/campaign.py status --campaign v5-thinking-first --model-name "<Model>"   # arm table
-python3 evals/scoring.py --show                           # the leaderboard
-python3 evals/scoring.py --rebuild                        # rescore every results/eval-*.json
+python3 evals/v5_board.py --check                         # the v5 board of record (--write regenerates)
+python3 evals/scoring.py --show                           # the frozen v4 / v3.5 leaderboard
+python3 evals/scoring.py --rebuild                        # rescore every v4-era results/eval-*.json
 python3 tests/prove_task.py --unit <id>_<slug>            # model-free proof of one eval unit
 python3 tests/prove_task.py --suite v5 --json /tmp/proof.json   # the whole suite (~1 h)
 scripts/eval-era.sh                                       # the current era hash

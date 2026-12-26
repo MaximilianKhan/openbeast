@@ -92,25 +92,66 @@ def test_update_leaderboard_refuses_a_partial_v4_run(tmp_path):
     assert [(e["tasks_total"], e["tasks_passed"]) for e in entries] == [(106, 106)]
 
 
-def test_update_leaderboard_refuses_a_partial_v5_run(tmp_path):
-    """The partial-run guard is a lookup, not a v4 literal: a v5 row must
-    cover all of its scored units (71 today; probes excluded)."""
+def test_update_leaderboard_refuses_a_partial_run_of_any_sized_suite(tmp_path, monkeypatch):
+    """The partial-run guard is a lookup, not a v4 literal: a row of any suite
+    with an expected count must cover all of its scored units (probes
+    excluded). A manifest suite (v5) never seats here at all: its board of
+    record is evals/v5_board.py (test_scoring)."""
     lb = str(tmp_path / "leaderboard.json")
-    n = scoring.SUITE_EXPECTED_UNITS["v5"]
+    n = 9
+    monkeypatch.setitem(scoring.SUITE_EXPECTED_UNITS, "vsized", n)
     rows = [{"id": f"u{i}", "difficulty": "hard", "passed": True} for i in range(n)]
     probes = [{"id": f"p{i}", "difficulty": "easy", "passed": False, "role": "probe"}
               for i in range(7)]
     full = scoring.score_run({"timestamp": "2026-11-01T00:00:00", "model": "M5",
-                              "model_slug": "m5", "suite_version": "v5",
-                              "gpu": {"host_id": "rig"}, "harness": {"arm": "L0"},
-                              "tasks": rows + probes})
+                              "model_slug": "m5", "suite_version": "vsized",
+                              "gpu": {"host_id": "rig"}, "tasks": rows + probes})
     assert full["tasks_total"] == n and full["ineligible_reasons"] == []
     assert len(scoring.update_leaderboard(full, path=lb)) == 1
     partial = scoring.score_run({"timestamp": "2026-11-02T00:00:00", "model": "M5",
-                                 "model_slug": "m5", "suite_version": "v5",
+                                 "model_slug": "m5", "suite_version": "vsized",
                                  "gpu": {"host_id": "rig"}, "tasks": rows[:-1]})
     entries = scoring.update_leaderboard(partial, path=lb)
     assert [e["timestamp"] for e in entries] == ["2026-11-01T00:00:00"]
+
+
+def test_full_v5_run_is_not_seated(tmp_path, capsys):
+    lb = str(tmp_path / "leaderboard.json")
+    n = scoring.SUITE_EXPECTED_UNITS["v5"]
+    rows = [{"id": f"u{i}", "difficulty": "hard", "passed": True} for i in range(n)]
+    full = scoring.score_run({"timestamp": "2026-11-01T00:00:00", "model": "M5",
+                              "model_slug": "m5", "suite_version": "v5",
+                              "gpu": {"host_id": "rig"}, "harness": {"arm": "L0"},
+                              "tasks": rows})
+    assert full["tasks_total"] == n and full["ineligible_reasons"] == []
+    assert scoring.update_leaderboard(full, path=lb) == []
+    assert "NOT RECORDED" in capsys.readouterr().out
+
+
+def test_concurrent_updates_keep_every_entry(tmp_path):
+    """Two scorers in one checkout: the load-modify-write is locked, so no
+    entry is lost and no temp file is shared (X11-5)."""
+    import multiprocessing as mp
+    lb = str(tmp_path / "leaderboard.json")
+    ctx = mp.get_context("spawn")
+    procs = [ctx.Process(target=_seat_many, args=(lb, f"m{w}", 15)) for w in range(4)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join(60)
+        assert p.exitcode == 0
+    slugs = sorted(e["model_slug"] for e in scoring.load_leaderboard(lb))
+    assert slugs == sorted(f"m{w}-{i}" for w in range(4) for i in range(15))
+    assert not [f for f in tmp_path.iterdir() if f.name.endswith(".tmp")]
+
+
+def _seat_many(lb: str, prefix: str, n: int) -> None:
+    sys.path.insert(0, str(ROOT / "evals"))
+    import scoring as sc
+    for i in range(n):
+        sc.update_leaderboard({"gpu": {"host_id": "rig"}, "model_slug": f"{prefix}-{i}",
+                               "suite_version": "vtest", "capability": float(i),
+                               "ineligible_reasons": []}, path=lb)
 
 
 def test_update_leaderboard_refuses_cache_only_misses(tmp_path):

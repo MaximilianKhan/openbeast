@@ -1050,7 +1050,9 @@ def _leaderboard_policy(args, arms: list[str], is_pin: bool = True) -> bool:
         return False
     if args.suite and is_pin:
         # A pinned subset (v4-fast) is an imputed readout. A suite MANIFEST
-        # (--suite v5) is the full suite and may record.
+        # (--suite v5, or a bare sweep) is the full suite; it passes here, and
+        # scoring.update_leaderboard then leaves it out of leaderboard.json
+        # and prints where it goes: evals/v5_board.py is its board of record.
         print(f"NOTE: --suite {args.suite} implies --no-leaderboard (fast-suite "
               f"scores are imputed readouts, never leaderboard rows).")
         return False
