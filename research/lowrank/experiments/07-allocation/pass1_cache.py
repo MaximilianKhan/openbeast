@@ -4,7 +4,11 @@ allocation policies can be emitted/re-emitted in seconds (the v1 monolith
 died when the energy-greedy policy proved wrong mid-flight — never bind
 an expensive computation to a policy choice again).
 
-Writes per-tensor npz: U (n_out,K) f16, Afull (K,n_in) f16, s2 (K,) f64.
+Writes per-tensor npz: U (n_out,K) f16, Afull (K,n_in) f16, s2 (K,) f64,
+an index meta.json, and fingerprint.json (../_fp.py: content hashes of the
+ref, quant and imatrix plus kmax and the rsvd settings). A resumed run
+whose fingerprint differs exits instead of reusing stale spectra (the B8
+defect, review/adversarial-code.md).
 """
 import argparse
 import json
@@ -15,11 +19,27 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import _fp  # noqa: E402
+
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 from extract_adapter import deq, index_2d, kind_of, load_imatrix  # noqa: E402
 
 
-def rsvd_topk(Rd, k, iters=3, p=16, seed=0xBEA57):
+RSVD = {"iters": 3, "p": 16, "seed": 0xBEA57}
+FP_FILE = "fingerprint.json"
+
+
+def fingerprint(ref_gguf, quant_gguf, imatrix_gguf, kmax):
+    return _fp.make("e07-pass1-v1",
+                    ref=_fp.file_sha(ref_gguf),
+                    quant=_fp.file_sha(quant_gguf),
+                    imatrix=_fp.file_sha(imatrix_gguf),
+                    kmax=kmax, rsvd=RSVD)
+
+
+def rsvd_topk(Rd, k, iters=RSVD["iters"], p=RSVD["p"],
+              seed=RSVD["seed"]):
     rng = np.random.default_rng(seed)
     k = min(k + p, min(Rd.shape))
     Y = Rd @ rng.standard_normal((Rd.shape[1], k), dtype=np.float32)
@@ -40,7 +60,10 @@ def main():
     ap.add_argument("--kmax", type=int, default=192)
     args = ap.parse_args()
     cache = Path(args.cache_dir)
-    cache.mkdir(parents=True, exist_ok=True)
+    fp = fingerprint(args.ref_gguf, args.quant_gguf, args.imatrix_gguf,
+                     args.kmax)
+    _fp.check_or_write(cache, fp, "--cache-dir", fname=FP_FILE,
+                       legacy_glob="*.npz")
 
     ref, arch = index_2d(args.ref_gguf)
     qnt, _ = index_2d(args.quant_gguf)

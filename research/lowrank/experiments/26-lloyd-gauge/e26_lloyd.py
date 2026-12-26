@@ -26,7 +26,6 @@ code path, same grid) — the paired comparison vs RR isolates exactly
 the extra Lloyd iterations.
 """
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -36,6 +35,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import _fp  # noqa: E402
+
 sys.path.insert(0, str(HERE.parent / "24-yaqa-lite"))
 from e13b_yaqa import (_GRAM_SOURCE, gptq_hinv, q2k_pack_codes,  # noqa: E402
                        reround_tensor)
@@ -52,6 +54,7 @@ DAMP = 0.01          # E13 convention; the metric both steps descend
 RIDGE = 1e-8         # relative ridge on the per-row normal matrix
 MAX_ITERS_DEFAULT = 8
 J_RTOL = 1e-5
+S_DAMP = 0.01        # gptq_hinv's damping of S for the codes-step; fingerprinted
 
 
 def q2k_split(raw, n_out, n_in):
@@ -183,17 +186,15 @@ def main():
     man = json.loads((Path(args.gram_dir) / "grams.json").read_text())
     state = Path(args.state_dir)
     state.mkdir(parents=True, exist_ok=True)
-    fp = {"quant": hashlib.sha256(
-              Path(args.quant_gguf).read_bytes()).hexdigest()[:16],
-          "gram_dir": str(Path(args.gram_dir).resolve()),
-          "algo": "lloyd-v1-dmin-refit", "damp": DAMP, "ridge": RIDGE,
-          "max_iters": args.max_iters, "j_rtol": J_RTOL}
-    mfile = state / "meta.json"
-    if mfile.exists():
-        if json.loads(mfile.read_text()) != fp:
-            sys.exit(f"[state-dir] fingerprint mismatch vs {mfile}")
-    else:
-        mfile.write_text(json.dumps(fp, indent=1))
+    # inputs by content (quant, ref, Gram manifest), never by path, plus
+    # every knob that sets a cached (codes, d, dmin) triple
+    fp = _fp.make("lloyd-v1-dmin-refit",
+                  quant=_fp.file_sha(args.quant_gguf),
+                  ref=_fp.file_sha(args.ref_gguf),
+                  gram=_fp.manifest_sha(args.gram_dir),
+                  damp=DAMP, s_damp=S_DAMP, ridge=RIDGE,
+                  max_iters=args.max_iters, j_rtol=J_RTOL)
+    _fp.check_or_write(state, fp, "--state-dir", legacy_glob="*.npz")
 
     s_cache = {}
 
@@ -216,7 +217,8 @@ def main():
             S = 0.5 * (S + S.T)
             Sd = S.copy()
             Sd[np.diag_indices(n_in)] += DAMP * float(np.mean(np.diag(S)))
-            s_cache[src] = (Sd, gptq_hinv(S).astype(np.float32))
+            s_cache[src] = (Sd, gptq_hinv(S, damp=S_DAMP)
+                            .astype(np.float32))
         return s_cache[src]
 
     ref, _ = index_2d(args.ref_gguf)

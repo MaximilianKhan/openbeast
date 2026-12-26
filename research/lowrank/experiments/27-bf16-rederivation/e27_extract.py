@@ -9,6 +9,12 @@ moment they are computed, and a --time-budget makes the process exit 3
 writes the GGUF (exit 0). The final GGUF is byte-equivalent to a single
 uninterrupted run: the per-tensor computation is deterministic (fixed
 rsvd seed) and order-independent.
+
+The cache carries a provenance fingerprint (cache/meta.json, ../_fp.py):
+content hashes of the ref, quant, imatrix and Gram manifest, plus rank,
+rank map, Q8 flag and the rsvd settings. A resume whose fingerprint
+differs exits before any tensor is read (the B8 defect: a cache keyed by
+tensor name alone silently reuses stale factors).
 """
 import argparse
 import sys
@@ -18,12 +24,17 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import _fp                                        # noqa: E402
+
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 import extract_adapter as ex                      # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "llama.cpp" / "gguf-py"))
 import gguf                                       # noqa: E402
+
+RSVD = {"seed": 0xBEA57, "oversample": 32, "iters": 4}
 
 
 def main():
@@ -42,7 +53,14 @@ def main():
     args = ap.parse_args()
     rank_map = ex.parse_rank_map(args.rank_map) if args.rank_map else {}
     cache = Path(args.cache_dir)
-    cache.mkdir(parents=True, exist_ok=True)
+    fp = _fp.make("e27-v1",
+                  ref=_fp.file_sha(args.ref_gguf),
+                  quant=_fp.file_sha(args.quant_gguf),
+                  imatrix=_fp.file_sha(args.imatrix_gguf),
+                  gram=_fp.manifest_sha(args.gram_dir),
+                  rank=args.rank, rank_map=rank_map,
+                  q8_factors=args.q8_factors, rsvd=RSVD)
+    _fp.check_or_write(cache, fp, "--cache-dir", legacy_glob="*.npz")
 
     ref, arch = ex.index_2d(args.ref_gguf)
     qnt, _ = ex.index_2d(args.quant_gguf)
@@ -87,11 +105,11 @@ def main():
             d = np.sqrt(np.maximum(m2, 1e-8 * m2.max())).astype(cdtype)
             Rd = R * d[None, :]
             mode = "diag"
-        rng = np.random.default_rng(0xBEA57)
-        k = min(r_eff + 32, min(R.shape))
+        rng = np.random.default_rng(RSVD["seed"])
+        k = min(r_eff + RSVD["oversample"], min(R.shape))
         Y = Rd @ rng.standard_normal((R.shape[1], k),
                                      dtype=np.float32).astype(cdtype)
-        for _ in range(4):
+        for _ in range(RSVD["iters"]):
             Y = Rd @ (Rd.T @ Y)
             Y, _ = np.linalg.qr(Y)
         Q, _ = np.linalg.qr(Y)
