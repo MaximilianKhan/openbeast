@@ -165,7 +165,8 @@ What would change the answer: the components unpacked into plain files, and a
 committed lockfile for the scaffold. `frontend-design` covers the design half
 without any of this.
 
-**Conflicts with our 15 skills.** None of the nine collides by name. Three of
+**Conflicts with our 15 skills** (15 in-house at the time, 2026-10-02; 18 on
+2026-12-25). None of the nine collides by name. Three of
 upstream's own skills would have (`test-driven-development`), or would have
 overlapped ours (`systematic-debugging` with `debugging-methodology`,
 `requesting-code-review` with `code-review`); they were not imported and the
@@ -265,7 +266,7 @@ commit, in its own venv under `~/.local/share/openbeast/skillspector`.
 | A fixture that reads `~/.ssh/id_rsa` and posts it to a remote host | `DO_NOT_INSTALL`, score 65: P1, PE3 ×3, E1 | The scan catches the obvious attack |
 | Our `skills/security-audit` | `DO_NOT_INSTALL`, score 54: TM1, PE3 ×2, OH3 | False positive: a security checklist names `shell=True` and `/etc/shadow` |
 | Our `skills/code-review` | `CAUTION`, score 0, **zero findings** | `CAUTION` came from a backticked path that is not a bundled file |
-| All 15 repo skills | 2 `SAFE`, 12 `CAUTION`, 1 `DO_NOT_INSTALL`; findings in 5 | About 1.5 s per skill |
+| All 15 repo skills (the in-house set of 2026-10-02; 18 today) | 2 `SAFE`, 12 `CAUTION`, 1 `DO_NOT_INSTALL`; findings in 5 | About 1.5 s per skill |
 | Humanizer at `225a6f39ac85` | `CAUTION`, score 49: AR2 ×2, RP1 ×4, LP3 | AR2 is the phrase "without warning" inside an example sentence; RP1 is unpinned `npx` in the README |
 
 Three conclusions shaped the policy:
@@ -308,7 +309,7 @@ Three conclusions shaped the policy:
 - **Install the popular skills with `npx skills add`.** Rejected: it bypasses
   the pin, the scan, the review and the ledger, and most installers also add
   hooks or plugins.
-- **Do nothing.** We keep 15 in-house skills and write each new one from
+- **Do nothing.** We keep 15 in-house skills (2026-10-02; 18 today) and write each new one from
   scratch. Viable, and still the right answer for most of the catalog.
 
 ## 9. Risks and what is still open

@@ -174,8 +174,23 @@ this for you.
 2. Write `skills/my-skill/SKILL.md` with frontmatter + body
 3. Nothing to restart: `skill()` and `skill(name)` re-scan `skills/` on
    every call. Then add the name to `skills/IN_HOUSE_SKILLS.txt` (or `verify`
-   fails it as a skill with no provenance), and run
-   `scripts/generate-skill-index.py` if it should be on the always-on menu
+   fails it as a skill with no provenance).
+4. Decide the always-on menu. The menu is the generated `SKILL_INDEX` block
+   of `system-prompt-tools.md`, which `scripts/generate-skill-index.py`
+   rewrites (and `configure-webui.sh` runs it), and that file is never edited
+   without Max ([SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) §4). So:
+   - **Working without Max (offline, or a local model):** put
+     `prompt_index: false` in the new skill's frontmatter. The generator
+     leaves it off the menu, the skill is still reachable through `skill()` and
+     `skill(name)`, the index stays fresh and `tests/test_scripts.sh` passes.
+     Note on the branch that the skill is a menu candidate.
+   - **With Max:** he decides whether it joins the menu; then drop
+     `prompt_index: false` and run `scripts/generate-skill-index.py`.
+
+   Open question for Max (2026-12-25): is regenerating the marked block an
+   allowed exception (generator-only changes confined to the markers, hand
+   edits still forbidden)? Until he answers, the rule above holds, and the
+   answer goes into both this page and SELF_DEVELOPMENT.md §4.
 
 `tests/test_scripts.sh` validates that every `SKILL.md` parses cleanly and has
 the required frontmatter fields.
