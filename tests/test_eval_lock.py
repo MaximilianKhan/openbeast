@@ -238,6 +238,32 @@ def test_cli_prints_the_state(lockenv, capsys):
         assert json.loads(capsys.readouterr().out)["live"] is True
 
 
+def test_cli_check_exits_4_only_while_an_arm_holds_it(lockenv, tmp_path, capsys):
+    # The exit code scripts/update.sh, engine-gate.sh and video.sh up branch on.
+    assert eval_lock.main(["--check"]) == 0
+    assert capsys.readouterr().out.strip() == "none"
+    with eval_lock.hold("evals/campaign.py", "arm T2"):
+        assert eval_lock.main(["--check"]) == eval_lock.CHECK_LIVE_RC == 4
+        out = capsys.readouterr().out
+        assert out.startswith("live: ") and "evals/campaign.py" in out and "arm T2" in out
+    assert eval_lock.main(["--check"]) == 0          # released: free again
+    capsys.readouterr()
+    # A stale lock (its eval is gone) does not block, as for the den.
+    a, _ = lockenv
+    a.parent.mkdir(parents=True, exist_ok=True)
+    a.write_text(json.dumps({"v": 1, "holders": [{"pid": 2 ** 22 + 12345, "start": "x", "tool": "t"}]}))
+    assert eval_lock.main(["--check"]) == 0
+    assert capsys.readouterr().out.startswith("stale: ")
+    # The subprocess form the shell scripts use.
+    p = subprocess.run([sys.executable, os.path.join(AGENTS, "eval_lock.py"), "--check"],
+                       capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stdout + p.stderr
+    a.write_text("")                                 # a hand-written lock: live
+    p = subprocess.run([sys.executable, os.path.join(AGENTS, "eval_lock.py"), "--check"],
+                       capture_output=True, text=True, timeout=30)
+    assert p.returncode == 4 and p.stdout.startswith("live: "), p.stdout + p.stderr
+
+
 # --- the eval tools hold it -------------------------------------------------------
 
 def test_profile_holds_the_lock_around_the_measured_run(lockenv, monkeypatch):

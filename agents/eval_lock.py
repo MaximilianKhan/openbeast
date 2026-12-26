@@ -381,10 +381,27 @@ def hold(tool: str, detail: str = "", paths: list | None = None):
         h.restore_signals()
 
 
+#: `--check`'s exit code while an arm holds the lock. The same 4 as
+#: `scripts/gpu-lease.sh check` ("somebody else's, do not touch the card"),
+#: so a shell caller branches on both the same way.
+CHECK_LIVE_RC = 4
+
+
 def main(argv=None) -> int:
-    """`python3 agents/eval_lock.py [--json]`: print the marker's state."""
+    """`python3 agents/eval_lock.py [--json | --check]`: print the marker's state.
+
+    `--check` is the question a script that changes the GPU or the stack
+    asks first (scripts/update.sh, scripts/engine-gate.sh, scripts/video.sh
+    up): exit CHECK_LIVE_RC (4) with the reason while an arm holds the lock,
+    0 otherwise (none, or stale)."""
     argv = list(sys.argv[1:] if argv is None else argv)
     st = state()
+    if "--check" in argv:
+        if st["live"]:
+            print(f"live: {st['reason']}")
+            return CHECK_LIVE_RC
+        print("stale: " + st["reason"] if st["stale"] else "none")
+        return 0
     if "--json" in argv:
         print(json.dumps(st, indent=1))
     elif st["live"]:

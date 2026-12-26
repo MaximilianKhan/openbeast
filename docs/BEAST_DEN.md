@@ -807,7 +807,9 @@ until host rows are written for them:
   tooling's JSON (written by hand) counts as live. `--dry-run` writes
   nothing. An ignored SIGHUP (`nohup`) stays ignored for the eval's
   children. `OPENBEAST_EVAL_LOCK=a:b` overrides both paths, `off` writes
-  none; `python3 agents/eval_lock.py [--json]` prints the state, and doctor
+  none; `python3 agents/eval_lock.py [--json]` prints the state (`--check`
+  exits 4 while it is live: `scripts/update.sh`, `scripts/engine-gate.sh`
+  and `scripts/video.sh up` refuse on it), and doctor
   names a live holder (and a stale lock) in its den section. Waiting for
   the lock's flock gives up after 5 s (`FLOCK_TIMEOUT_S`), so a stuck
   process can never block a campaign start (the hold is then a warning).
