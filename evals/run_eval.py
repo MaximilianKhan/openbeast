@@ -3682,6 +3682,13 @@ def run_eval(
     import cache  # local import — keeps run_eval importable in environments without cache.py
     if cache_only and not use_cache:
         raise ValueError("cache_only requires use_cache=True (cache_only is meaningless without cache lookup)")
+    # A zero wall kills every agent at once (a whole run of -1 exits); a
+    # non-positive turn rate silently falls back to max_iter while the
+    # header records it. benchmark_all and profile call this directly.
+    if not wall_scale or wall_scale <= 0:
+        raise ValueError(f"wall_scale must be > 0, got {wall_scale!r}")
+    if turns_per_wall_s is not None and turns_per_wall_s <= 0:
+        raise ValueError(f"turns_per_wall_s must be > 0, got {turns_per_wall_s!r}")
     suite_pin = None
     manifest = None
     if suite:
@@ -4807,6 +4814,10 @@ def main():
             for p in host_problems:
                 print(f"  - {p}", file=sys.stderr)
             sys.exit(2)
+    if args.wall_scale <= 0:
+        parser.error("--wall-scale must be > 0")
+    if args.turns_per_wall_s is not None and args.turns_per_wall_s <= 0:
+        parser.error("--turns-per-wall-s must be > 0")
     arms = [a.strip() for a in args.arms.split(",") if a.strip()] if args.arms else None
     if arms and (args.packs or args.diag or args.escalate):
         parser.error("--arms defines each arm's treatment; drop --packs/--diag/--escalate")

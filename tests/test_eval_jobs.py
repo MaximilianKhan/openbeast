@@ -464,3 +464,79 @@ def test_run_records_engine_load(tmp_path, monkeypatch):
     load = results["harness"]["engine_load"]
     assert load["url"] == "http://slot.invalid/api/slot" and load["jobs"] == 2
     assert load["busy_at_start"] == 7 and load["samples_over_jobs"] >= 1
+
+
+# --- review U030: arm order, row switch stamps, argument bounds ---------------
+
+def test_board_arm_runs_first_whatever_the_arms_order(tmp_path, monkeypatch):
+    # U030-8: with --arms B,A and no cache, B used to run first, find no
+    # board row to share, and measure the identical python request twice.
+    run_eval = _load_run_eval(tmp_path, server_slots=8)
+    monkeypatch.setattr(run_eval, "BUILTIN_ARMS", {"A": {}, "B": {"diag": True}})
+    monkeypatch.setattr(run_eval, "BOARD_ARM", "A")
+    tracker = _Tracker(delay=0.0)
+    run_eval.run_agent = tracker.run_agent
+    out = run_eval.run_eval(model_name="fake-model", use_cache=False, jobs=1,
+                            arms=["B", "A"])
+    b = {t["id"]: t for t in out["arms"]["B"]["tasks"]}
+    assert b["10_aa_python"]["shared_from"] == "A" and b["20_solo"]["shared_from"] == "A"
+    ran_b = {u for u, a, ev in tracker.events if a == "B" and ev == "start"}
+    assert ran_b == {"10_aa_go", "10_bb_go", "10_cc_go"}
+    assert set(out["paths"]) == {"A", "B"}
+
+
+def test_every_agent_switch_is_stamped_on_every_row(tmp_path, monkeypatch):
+    # U030-9: rows carried the T2 switches but not the harness10 ones.
+    run_eval = _load_run_eval(tmp_path, server_slots=1)
+    for k, v in {"OPENBEAST_AGENT_FORCE_ACT": "1", "OPENBEAST_AGENT_FORCE_ACT_AFTER": "3",
+                 "OPENBEAST_AGENT_DONE_VERIFIED": "1", "OPENBEAST_AGENT_ALGO_LINES": "1",
+                 "OPENBEAST_AGENT_HIDE_WEB": "1", "OPENBEAST_AGENT_MAX_TOKENS": "0",
+                 "OPENBEAST_DIAG_EDIT_HINT": "1", "OPENBEAST_AGENT_ACT_NUDGE": "1"}.items():
+        monkeypatch.setenv(k, v)
+    for k in ("OPENBEAST_AGENT_VERIFY_DONE", "OPENBEAST_AGENT_ENV_BLOCK",
+              "OPENBEAST_AGENT_WALL_WARN", "OPENBEAST_AGENT_THINKING", "OPENBEAST_AGENT_SEED"):
+        monkeypatch.delenv(k, raising=False)
+    tracker = _Tracker(delay=0.0)
+    run_eval.run_agent = tracker.run_agent
+    out = run_eval.run_eval(model_name="fake-model", use_cache=False)
+    assert out["tasks"]
+    for r in out["tasks"]:
+        assert r["agent_force_act"] == 3 and r["agent_done_verified"] is True
+        assert r["agent_algo_lines"] is True and r["agent_hide_web"] is True
+        assert r["agent_turn_cap"] == 0            # 0 = no cap: a value, still stamped
+        assert r["agent_act_nudge"] is True and r["diag_edit_hint"] is True
+        assert "agent_diag_edit_hint" not in r     # the legacy name is kept
+        for unset in ("agent_verify_done", "agent_env_block", "agent_wall_warn"):
+            assert unset not in r
+        assert r["agent_thinking"] is None and r["agent_seed"] is None
+
+
+def test_tier_fallback_is_the_manifest_tier_table(tmp_path):
+    # U030-12: one table, suite_manifest.TIER_EST_S.
+    run_eval = _load_run_eval(tmp_path, server_slots=1)
+    import suite_manifest
+    assert not hasattr(run_eval, "_TIER_FALLBACK_S")
+    for tier, est in suite_manifest.TIER_EST_S.items():
+        assert run_eval.unit_est_s({"id": "x", "difficulty": tier}) == float(est)
+
+
+@pytest.mark.parametrize("kw", [{"wall_scale": 0}, {"wall_scale": -1.0},
+                                {"turns_per_wall_s": 0}, {"turns_per_wall_s": -15.0}])
+def test_run_eval_refuses_non_positive_wall_settings(tmp_path, kw):
+    # U030-11: --wall-scale 0 wall-killed every unit at once; a negative
+    # turn rate fell back to max_iter while the header recorded it.
+    run_eval = _load_run_eval(tmp_path, server_slots=1)
+    tracker = _Tracker(delay=0.0)
+    run_eval.run_agent = tracker.run_agent
+    with pytest.raises(ValueError):
+        run_eval.run_eval(model_name="fake-model", use_cache=False, **kw)
+    assert not tracker.events
+
+
+@pytest.mark.parametrize("flag", [["--wall-scale", "0"], ["--wall-scale", "-2"],
+                                  ["--turns-per-wall-s", "0"], ["--turns-per-wall-s=-1"]])
+def test_cli_refuses_non_positive_wall_settings(flag):
+    import subprocess
+    p = subprocess.run([sys.executable, str(ROOT / "evals" / "run_eval.py"), *flag, "--list"],
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 2 and "must be > 0" in p.stderr, p.stderr
