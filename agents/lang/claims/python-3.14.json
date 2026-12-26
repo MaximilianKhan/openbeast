@@ -21,7 +21,7 @@
     {
       "id": "asyncio-no-async-coroutine",
       "topic": "asyncio",
-      "note": "asyncio.async() was removed (it was a keyword after 3.5); ensure_future is the survivor",
+      "note": "asyncio.async() was removed when `async` became a reserved keyword in 3.7; ensure_future is the survivor",
       "old": [
         "import asyncio\nf = asyncio.async\n"
       ],
