@@ -363,8 +363,18 @@ def html_to_markdown(html: str, content_selectors=(), strip_selectors=(), root=N
     """{title, markdown, description, updated} for one HTML page. Pass
     `root` (from parse) to reuse a tree another pass already built."""
     root = root if root is not None else parse(html)
+    content = None
+    for sel in (*content_selectors, "main", "article", "body"):
+        content = select(root, sel)
+        if content is not None:
+            break
+    content = content or root
     title = ""
-    h1 = select(root, "h1")
+    # The content's own h1 first: a theme with an <h1> in its site header
+    # (chrome, dropped from the body) would otherwise title every page alike.
+    h1 = select(content, "h1")
+    if h1 is None:
+        h1 = select(root, "h1")
     if h1 is not None:
         # Rendered, not .text(): chrome nested in the heading (bookmark
         # buttons, tooltips, hidden widgets) is dropped the same way as in
@@ -388,12 +398,6 @@ def html_to_markdown(html: str, content_selectors=(), strip_selectors=(), root=N
             break
     m = re.search(r"Last updated (\d{4}-\d{2}-\d{2})", html)
     updated = m.group(1) if m else ""
-    content = None
-    for sel in (*content_selectors, "main", "article", "body"):
-        content = select(root, sel)
-        if content is not None:
-            break
-    content = content or root
     lines = _Render(strip_selectors).blocks(content)
     # The page title is printed once, at the top; drop the content's own copy.
     while lines and (not lines[0].strip() or lines[0].lstrip("# ").strip() == title):

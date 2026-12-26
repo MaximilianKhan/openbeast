@@ -198,6 +198,10 @@ class _R:
 
 
 def _availability(platforms) -> tuple:
+    """([availability strings], [(platform label, deprecation message)]).
+    The deprecations stay pairs: a message is grouped as it is, never
+    re-parsed out of a "name (message)" string, which lost the closing
+    paren of a message ending in a selector such as `(for:destination:)`."""
     avail, depr = [], []
     for p in _l(platforms):
         if not isinstance(p, dict) or not p.get("name"):
@@ -211,10 +215,7 @@ def _availability(platforms) -> tuple:
             s += " (beta)"
         avail.append(s)
         if p.get("deprecatedAt") or p.get("deprecated"):
-            d = f"{name} {p.get('deprecatedAt', '')}".strip()
-            if p.get("message"):
-                d += f" ({p['message']})"
-            depr.append(d)
+            depr.append((f"{name} {p.get('deprecatedAt', '')}".strip(), str(p.get("message") or "")))
     return avail, depr
 
 
@@ -243,9 +244,8 @@ def to_markdown(doc: dict, base: str = HOST) -> tuple:
         # One line per distinct message, not one per platform: seven copies
         # of "use NavigationStack instead" are noise.
         groups: dict = {}
-        for d in depr:
-            plat, _, msg = d.partition(" (")
-            groups.setdefault(msg.rstrip(")"), []).append(plat)
+        for plat, msg in depr:
+            groups.setdefault(msg, []).append(plat)
         text = "; ".join(", ".join(p) + (f" — {m}" if m else "") for m, p in groups.items())
         lines.append("**DEPRECATED:** " + (text or "see below"))
         summary = [ln for ln in r.blocks(doc.get("deprecationSummary")) if ln.strip()]

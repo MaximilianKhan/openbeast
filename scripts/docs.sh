@@ -12,6 +12,13 @@
 #   ./scripts/docs.sh unpack <tarball> [--sha256 H]    offline box, verified
 #   ./scripts/docs.sh reindex
 #
+# Exit codes (agents/docs/cli.py has the full list): 0 ok · 1 nothing found ·
+# 2 usage/config or no usable search index · 3 offline · 4 sync refused
+# (terms, scope, the source already being synced) · 5 bundle refused ·
+# 6 sync stopped by an outage (resumable) · 7 live printed the MIRROR copy
+# or a miss, not the live page. `pack` warns about, and records in
+# BUNDLE.json, every included source whose publisher restricts copying.
+#
 # Design: docs/BEAST_DOCS.md. The store is $OPENBEAST_DOCS_DIR (default
 # ~/.openbeast/docs) and lives OUTSIDE git — the pages belong to their
 # publishers; we ship the acquirer, as beast-lang does.

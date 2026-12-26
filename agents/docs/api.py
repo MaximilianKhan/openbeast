@@ -18,7 +18,7 @@ from typing import Optional
 from . import config as C
 from . import net
 from . import sync as S
-from .store import IndexUnavailable, Store, age_days
+from .store import IndexUnavailable, SourceBusy, Store, age_days
 
 DEFAULT_MAX_CHARS = 12000
 
@@ -89,11 +89,28 @@ def search_text(query: str, source: str = "", limit: int = 8, store: Optional[St
         rows = search(query, source, limit, store)
     except IndexUnavailable as e:
         return f"The documentation search index is unavailable: {e}\n"
+    on_disk = store.sources_on_disk()
+    want = [s.strip() for s in (source or "").split(",") if s.strip()]
+    missing = [w for w in want if w not in on_disk]
+    note = ""
+    if missing:
+        configured = _sources()
+        unknown = [w for w in missing if w not in configured]
+        unsynced = [w for w in missing if w in configured]
+        parts = []
+        if unknown:
+            parts.append(f"{', '.join(unknown)}: no such source (`docs.sh sources` lists them)")
+        if unsynced:
+            parts.append(f"{', '.join(unsynced)}: configured but not mirrored here "
+                         f"(`docs.sh sync <source>` when online)")
+        note = f"Not searched — {'; '.join(parts)}. Mirrored here: {', '.join(on_disk)}.\n"
     if not rows:
+        if missing and len(missing) == len(want):
+            return note
         scope = f" in {source}" if source else ""
         return (f"No mirrored documentation matches {query!r}{scope}. The mirror holds: "
-                f"{', '.join(store.sources_on_disk())}. Try other words, or `docs.sh live` "
-                f"when online.\n")
+                f"{', '.join(on_disk)}. Try other words, or `docs.sh live` "
+                f"when online.\n" + note)
     out = [f"=== platform docs: {len(rows)} result(s) for {query!r} (mirror {store.root}) ==="]
     for n, r in enumerate(rows, 1):
         dep = "  [DEPRECATED]" if r.get("deprecated") else ""
@@ -103,7 +120,7 @@ def search_text(query: str, source: str = "", limit: int = 8, store: Optional[St
             out.append(f"    {r['snippet']}")
     out.append("Read one: docs.sh read <doc_id>. This is the publisher's documentation, "
                "not compiler-verified; cite the URL and its date.")
-    return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n" + note
 
 
 def read_text(ref: str, max_chars: int = DEFAULT_MAX_CHARS, store: Optional[Store] = None) -> Optional[str]:
@@ -205,10 +222,15 @@ def live_text(ref: str, source: str = "", save: bool = False, max_chars: int = D
                     f"check its date below.\n\n" + mirrored)
         hits = search_text(ref, source or (src.name if len(cands) == 1 else ""), 5, store)
         return f"LIVE FETCH UNAVAILABLE ({why}), and {page} is not in the mirror.\n\n{hits}"
+    saved = ""
     if save:
-        S.save_live(src, store, out, accept_terms)
+        try:
+            S.save_live(src, store, out, accept_terms)
+            saved = " · saved to the mirror"
+        except SourceBusy as e:
+            saved = f" · NOT saved ({e})"
     head = (f"Source: {out['url']}\nLIVE · fetched {out['fetched_at']} from {out['fetched_from']}"
-            + (" · saved to the mirror" if save else "") + "\n"
+            + saved + "\n"
             + (f"License: {src.license}\n" if src.license else "") + "\n")
     return _clip(head + out["markdown"], max_chars)
 
@@ -229,7 +251,7 @@ def status_rows(store: Optional[Store] = None) -> list:
     srcs = _sources()
     rows = []
     for name in list(srcs) + [n for n in store.sources_on_disk() if n not in srcs]:
-        m = store.load(name)
+        m = store.peek(name)                 # read-only here: the cached parse
         pages = m["pages"]
         src = srcs.get(name)
         if not pages and not m.get("last_sync_at"):

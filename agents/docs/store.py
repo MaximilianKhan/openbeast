@@ -5,6 +5,8 @@
       <source>/manifest.json         URL -> {doc_id, file, fetched_at, checked_at,
                                      etag, last_modified, sha256, title, links}
       <source>/pages/<slug>.md       one page, markdown, provenance header on top
+      <source>/.lock                 the writers' lock (sync, live --save, unpack);
+                                     never packed
 
 The manifest is the source of truth, like beast-lang's library manifests: a
 page is described only after its bytes are on disk and hashed, so a manifest
@@ -20,6 +22,7 @@ it arrived.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import hashlib
 import io
@@ -38,7 +41,14 @@ from typing import Optional
 
 from . import config as C
 
+try:
+    import fcntl                      # POSIX; the rig, the Sparks and every Mac
+except ImportError:                   # pragma: no cover — Windows: no lock
+    fcntl = None
+
 SCHEMA = 1
+LOCK_NAME = ".lock"
+_SOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 BUNDLE_NAME = "BUNDLE.json"
 
 # Parsed manifests for READERS (search, read, live's fallback), keyed on the
@@ -108,13 +118,17 @@ def doc_id(source: str, url: str) -> str:
     return f"{source}:{urlsplit(url).path or '/'}"
 
 
+class SourceBusy(Exception):
+    """Another writer (a sync, live --save, an unpack) holds the source."""
+
+
 class Store:
     def __init__(self, root: Optional[str] = None):
         self.root = root or C.store_root()
 
     # manifests -------------------------------------------------------------
     def source_dir(self, name: str) -> str:
-        if not re.match(r"^[a-z0-9][a-z0-9_-]{0,47}$", name or ""):
+        if not _SOURCE_RE.match(name or ""):
             raise ValueError(f"bad source name {name!r}")
         return os.path.join(self.root, name)
 
@@ -170,12 +184,40 @@ class Store:
         _atomic_write(self.manifest_path(name),
                       json.dumps(m, indent=1, sort_keys=True).encode())
 
+    @contextlib.contextmanager
+    def lock(self, name: str):
+        """The one-writer lock of a source: an flock on <source>/.lock,
+        NON-blocking. A second writer fails fast with SourceBusy instead of
+        waiting behind an hour-long crawl or, without the lock, saving its
+        manifest over the other's (last writer wins, entries lost). The
+        kernel drops the lock when the process dies: no stale lock to clear."""
+        d = self.source_dir(name)
+        if fcntl is None:
+            yield
+            return
+        os.makedirs(d, exist_ok=True)
+        fd = os.open(os.path.join(d, LOCK_NAME), os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise SourceBusy(f"{name}: a sync (or live --save, or an unpack) of this source is "
+                                 f"in progress; try again when it ends") from None
+            yield
+        finally:
+            os.close(fd)
+
     def sources_on_disk(self) -> list:
+        """Source directories with a manifest, by name. Only valid source
+        names: a crashed unpack's `<name>.old-unpack` (or any stray
+        directory) is not a source, and listing one made every reader fail
+        in source_dir()."""
         try:
             names = sorted(os.listdir(self.root))
         except OSError:
             return []
-        return [n for n in names if os.path.isfile(os.path.join(self.root, n, "manifest.json"))]
+        return [n for n in names if _SOURCE_RE.match(n)
+                and os.path.isfile(os.path.join(self.root, n, "manifest.json"))]
 
     # pages -----------------------------------------------------------------
     def write_page(self, source: str, url: str, title: str, body_md: str, meta: dict) -> tuple:
@@ -575,7 +617,12 @@ class BundleError(Exception):
     pass
 
 
-def pack(store: Store, out_path: str, sources=None) -> dict:
+def pack(store: Store, out_path: str, sources=None, restricted=None) -> dict:
+    """`restricted`: {source name: licence line} for the sources whose
+    publisher restricts copying (requires_ack). Each packed source is
+    recorded in BUNDLE.json's `source_meta` with `restricted` true/false and
+    its licence, so the box that unpacks it can say so too."""
+    restricted = restricted or {}
     names = list(sources or store.sources_on_disk())
     if not names:
         raise BundleError("nothing to pack: no mirrored sources")
@@ -586,14 +633,16 @@ def pack(store: Store, out_path: str, sources=None) -> dict:
             raise BundleError(f"source {name!r} has no mirror here")
         for dp, _dn, fns in os.walk(d):
             for fn in sorted(fns):
-                if fn.startswith(".tmp-"):
+                if fn.startswith(".tmp-") or fn == LOCK_NAME:
                     continue
                 full = os.path.join(dp, fn)
                 if os.path.islink(full) or not os.path.isfile(full):
                     continue
                 files[os.path.relpath(full, store.root).replace(os.sep, "/")] = sha256_file(full)
     bundle = {"schema": SCHEMA, "kind": "openbeast-docs-bundle", "created_at": now_iso(),
-              "sources": names, "files": files}
+              "sources": names, "files": files,
+              "source_meta": {n: {"restricted": n in restricted, "license": restricted.get(n, "")}
+                              for n in names}}
     tmp = out_path + ".part"
     with tarfile.open(tmp, "w:gz") as tf:
         data = json.dumps(bundle, indent=1, sort_keys=True).encode()
@@ -606,7 +655,8 @@ def pack(store: Store, out_path: str, sources=None) -> dict:
     digest = sha256_file(out_path)
     with open(out_path + ".sha256", "w") as fh:
         fh.write(f"{digest}  {os.path.basename(out_path)}\n")
-    return {"path": out_path, "sha256": digest, "files": len(files), "sources": names}
+    return {"path": out_path, "sha256": digest, "files": len(files), "sources": names,
+            "restricted": [n for n in names if n in restricted]}
 
 
 def _unpack_limits(root: str) -> tuple:
@@ -706,16 +756,44 @@ def unpack(store: Store, tar_path: str, expect_sha256: str = "") -> dict:
             store.source_dir(name)                        # validates the name
             if not os.path.isfile(os.path.join(tree, name, "manifest.json")):
                 raise BundleError(f"source {name!r} has no manifest in the bundle")
-        for name in names:
-            dest = store.source_dir(name)
-            old = dest + ".old-unpack"
-            shutil.rmtree(old, ignore_errors=True)
-            if os.path.exists(dest):
-                os.replace(dest, old)
-            os.replace(os.path.join(tree, name), dest)
-            shutil.rmtree(old, ignore_errors=True)
+        recover_unpack(store)
+        with contextlib.ExitStack() as locks:
+            for name in names:                       # no sync may be writing what we replace
+                if os.path.isdir(store.source_dir(name)):
+                    locks.enter_context(store.lock(name))
+            for name in names:
+                dest = store.source_dir(name)
+                old = dest + ".old-unpack"
+                shutil.rmtree(old, ignore_errors=True)
+                if os.path.exists(dest):
+                    os.replace(dest, old)
+                os.replace(os.path.join(tree, name), dest)
+                shutil.rmtree(old, ignore_errors=True)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
     n = reindex(store, names)
+    meta = bundle.get("source_meta") if isinstance(bundle.get("source_meta"), dict) else {}
     return {"sha256": digest, "sources": names, "files": len(files), "indexed": n,
-            "created_at": bundle.get("created_at", "")}
+            "created_at": bundle.get("created_at", ""),
+            "restricted": [x for x in names if isinstance(meta.get(x), dict) and meta[x].get("restricted")]}
+
+
+def recover_unpack(store: Store) -> list:
+    """Put back each `<name>.old-unpack` whose `<name>` is missing: an unpack
+    that died between moving the live copy aside and swapping the new one
+    in. That copy is then the ONLY copy of the source, so it is restored,
+    never deleted. Returns the names restored."""
+    try:
+        entries = sorted(os.listdir(store.root))
+    except OSError:
+        return []
+    out = []
+    for e in entries:
+        name = e[:-len(".old-unpack")] if e.endswith(".old-unpack") else ""
+        if not _SOURCE_RE.match(name):
+            continue
+        dest = os.path.join(store.root, name)
+        if not os.path.exists(dest) and os.path.isfile(os.path.join(store.root, e, "manifest.json")):
+            os.replace(os.path.join(store.root, e), dest)
+            out.append(name)
+    return out

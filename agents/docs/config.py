@@ -81,6 +81,27 @@ def _parse_value(raw: str, where: str):
     raise ConfigError(f"{where}: unsupported TOML value {raw!r}")
 
 
+def _bracket_depth(s: str) -> int:
+    """'[' minus ']' OUTSIDE double-quoted strings: a selector string such as
+    "a[href" must not make a one-line array look unterminated."""
+    depth, in_str, esc = 0, False, False
+    for ch in s:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+    return depth
+
+
 def _strip_comment(line: str) -> str:
     in_str, esc = False, False
     for i, ch in enumerate(line):
@@ -109,9 +130,13 @@ def parse_toml_subset(text: str) -> dict:
         line = _strip_comment(line).rstrip()
         if pending:                     # a multi-line array continues
             pending += " " + line.strip()
-            if pending.count("[") == pending.count("]"):
+            if _bracket_depth(pending) == 0:
                 k, v = pending.split("=", 1)
-                (cur if cur is not None else doc)[k.strip()] = _parse_value(v, f"line {pending_at}")
+                k = k.strip()
+                target = cur if cur is not None else doc
+                if k in target:
+                    raise ConfigError(f"line {pending_at}: duplicate key {k!r}")
+                target[k] = _parse_value(v, f"line {pending_at}")
                 pending = ""
             continue
         if not line.strip():
@@ -130,7 +155,7 @@ def parse_toml_subset(text: str) -> dict:
         k = k.strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]+", k):
             raise ConfigError(f"line {n}: bad key {k!r}")
-        if v.strip().startswith("[") and v.count("[") != v.count("]"):
+        if v.strip().startswith("[") and _bracket_depth(v) != 0:
             pending, pending_at = s, n
             continue
         target = cur if cur is not None else doc
@@ -181,15 +206,24 @@ class Source:
         """Host AND port in `hosts`, path under an allow prefix and under no
         deny prefix — decided on the NORMALIZED URL (agents/docs/urls.py), so
         `/docs/../secret` and `/docs/%2e%2e/secret` are judged as `/secret`,
-        which is what a server would serve for them."""
+        which is what a server would serve for them. A prefix ending in `$`
+        matches that exact path only (robots.txt's anchor): `/documentation/swift$`
+        admits the Swift root page without admitting every `/documentation/swift*`."""
         from urllib.parse import urlsplit  # noqa: PLC0415
         n = U.normalize_url(url)
         if not n or not U.host_allowed(self.hosts, n):
             return False
         low = (urlsplit(n).path or "/").lower()
-        if any(low.startswith(d.lower()) for d in self.deny_prefixes):
+        if any(_prefix_match(low, d) for d in self.deny_prefixes):
             return False
-        return any(low.startswith(a.lower()) for a in self.allow_prefixes)
+        return any(_prefix_match(low, a) for a in self.allow_prefixes)
+
+
+def _prefix_match(path: str, prefix: str) -> bool:
+    p = prefix.lower()
+    if p.endswith("$"):
+        return path == p[:-1]
+    return path.startswith(p)
 
 
 _KNOWN = set(Source.__dataclass_fields__)

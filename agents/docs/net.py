@@ -7,7 +7,11 @@ drift silently. On top of it, beast-docs adds the one rule a crawler needs
 that a fetch tool does not: **nothing outside the source's `hosts` is ever
 contacted**, redirects included — host AND port (agents/docs/urls.py), and
 every URL is normalized before it is checked, so the URL checked is the URL
-requested.
+requested. A redirect hop on the source's own hosts is held to the same
+rules as the first request: robots.txt for the hop, and the source's scope
+(allow / deny prefixes) through the `redirect_scope` callback the crawler
+passes (sync.redirect_page), which maps the hop back to the page it stands
+for (a DocC JSON hop under /tutorials/data/ to its /documentation/ page).
 
 OPENBEAST_DOCS_ALLOW_PRIVATE=1 drops the address vet (not the host
 allowlist): for an intranet documentation server, and for the hermetic tests,
@@ -154,8 +158,8 @@ def _allow_private() -> bool:
 
 
 class _ScopedRedirect(urllib.request.HTTPRedirectHandler):
-    def __init__(self, hosts, vet):
-        self.hosts, self.vet = list(hosts), vet
+    def __init__(self, hosts, vet, fetcher=None):
+        self.hosts, self.vet, self.fetcher = list(hosts), vet, fetcher
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         norm = U.normalize_url(newurl)
@@ -166,6 +170,8 @@ class _ScopedRedirect(urllib.request.HTTPRedirectHandler):
             reason = self.vet(newurl)
             if reason:
                 raise Refused(f"redirect to {newurl}: {reason}")
+        if self.fetcher is not None:
+            self.fetcher.check_redirect(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -173,8 +179,13 @@ class Fetcher:
     """One crawl's HTTP client. Not thread-safe; one per sync."""
 
     def __init__(self, hosts, delay: float = 1.0, user_agent: str = C.USER_AGENT,
-                 sleep=time.sleep, clock=time.monotonic, robots_cache=None):
+                 sleep=time.sleep, clock=time.monotonic, robots_cache=None,
+                 redirect_scope=None):
         self.hosts = list(hosts)
+        # url -> the in-scope page URL a redirect hop stands for, or "" when
+        # the hop leaves the source's scope. None: hosts + robots only.
+        self.redirect_scope = redirect_scope
+        self._fetching_robots = 0       # >0 while a robots.txt request is open
         self.delay = max(0.0, float(delay))
         self.ua = user_agent
         self.sleep, self.clock = sleep, clock
@@ -184,13 +195,34 @@ class Fetcher:
         self.requests = 0
         if _allow_private():
             self._vet = None
-            self._opener = urllib.request.build_opener(_ScopedRedirect(self.hosts, None))
+            self._opener = urllib.request.build_opener(_ScopedRedirect(self.hosts, None, self))
         else:
             t = _tools()
             self._vet = t._fetch_url_blocked
             self._opener = urllib.request.build_opener(
                 t._PinnedHTTPHandler(), t._PinnedHTTPSHandler(),
-                _ScopedRedirect(self.hosts, self._vet))
+                _ScopedRedirect(self.hosts, self._vet, self))
+
+    def check_redirect(self, url: str) -> None:
+        """A same-host redirect hop obeys what the first request obeyed:
+        the source's scope (allow / deny prefixes, judged on the page the
+        hop stands for) and robots.txt for the hop AND that page. Raises
+        Refused (a verdict) or FetchError (robots unreachable: an outage)."""
+        if self._fetching_robots:
+            return                      # robots.txt itself: hosts + vet only, as before
+        checks = [url]
+        if self.redirect_scope is not None:
+            page = self.redirect_scope(url)
+            if not page:
+                raise Refused(f"redirect to {url} leaves this source's scope")
+            if page != url:
+                checks.append(page)
+        for u in checks:
+            rb = self.robots_for(u)
+            if rb.unreachable:
+                raise FetchError(f"redirect to {url}: robots.txt unreachable ({rb.note})")
+            if not rb.allowed(u):
+                raise Refused(f"redirect to {url}: robots.txt disallows {u} ({rb.note})")
 
     # politeness ------------------------------------------------------------
     def _wait(self, host: str) -> None:
@@ -218,7 +250,11 @@ class Fetcher:
                 return hit[1]
         robots_url = f"{host}/robots.txt"
         try:
-            r = self._request(robots_url, max_bytes=ROBOTS_MAX, check_robots=False)
+            self._fetching_robots += 1
+            try:
+                r = self._request(robots_url, max_bytes=ROBOTS_MAX, check_robots=False)
+            finally:
+                self._fetching_robots -= 1
             rb = parse_robots(r.body.decode("utf-8", "replace"))
             rb.note = f"{robots_url}: {len(rb.rules)} rule(s) for us"
         except urllib.error.HTTPError as e:
@@ -286,9 +322,12 @@ class Fetcher:
         # pinned connections register their sockets in tools._fetch_state;
         # the watchdog shuts them down at the deadline.
         socks: list = []
-        state = None
+        state = prev_socks = None
         if self._vet:
             state = _tools()._fetch_state
+            # A redirect hop may fetch robots.txt from inside this request:
+            # put the outer registration back afterwards, not None.
+            prev_socks = getattr(state, "socks", None)
             state.socks = socks
         expired = threading.Event()
 
@@ -325,6 +364,11 @@ class Fetcher:
                 buf = bytearray()
                 read = getattr(resp, "read1", resp.read)
                 while True:
+                    # Checked per chunk as well: without the pinned handlers
+                    # (OPENBEAST_DOCS_ALLOW_PRIVATE) no socket is registered,
+                    # so the watchdog alone cannot stop a dripping server.
+                    if expired.is_set():
+                        raise FetchError(f"{req.full_url}: exceeded the {DEADLINE:.0f}s deadline")
                     try:
                         chunk = read(65536)
                     except (OSError, ValueError) as e:
@@ -344,7 +388,7 @@ class Fetcher:
         finally:
             dog.cancel()
             if state is not None:
-                state.socks = None
+                state.socks = prev_socks
             for s in socks:
                 try:
                     s.close()
