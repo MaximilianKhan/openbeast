@@ -155,7 +155,8 @@ conf key), so none of them creates or changes the file.
 | `TAILNET_POLICY_FILE` | `OPENBEAST_TAILNET_POLICY_FILE` | unset | A local copy of the tailnet policy; `doctor` checks it offline with `scripts/tailnet/policy-check.py` and exits 1 on a failed rule. See `docs/TAILNET_POLICY.md` |
 | `ARTIFACT_LOGIN_FROM` | `OPENBEAST_ARTIFACT_LOGIN_FROM` | `loopback` | beast-artifact's twin of `CHAT_LOGIN_FROM`: where the `Tailscale-User-Login` header counts. `unix` honours it only on `ARTIFACT_SOCKET`, and `setup-tailscale.sh --publish-artifact` then mounts `:8446` at that socket. Publishing from the box is unchanged (locality token). After a change: `./stop.sh && ./start.sh`, then re-run `--publish-artifact`. Anything else warns and means `loopback` |
 | `ARTIFACT_SOCKET` | `OPENBEAST_ARTIFACT_SOCKET` | `<repo>/.run/artifact.sock` | The 0600 Unix socket beast-artifact listens on when `ARTIFACT_LOGIN_FROM=unix` (ignored otherwise); `~` expanded, a relative path anchored to the checkout |
-| `NTFY_PORT` | `OPENBEAST_NTFY_PORT` | `3005` | Loopback port of the opt-in `ntfy` extension. `setup-tailscale.sh --publish-ntfy` mounts `:8447` at it |
+| `NTFY_PORT` | `OPENBEAST_NTFY_PORT` | `3005` | Loopback port of the opt-in `ntfy` extension. `setup-tailscale.sh --publish-ntfy` mounts `:NTFY_TS_PORT` at it |
+| `NTFY_TS_PORT` | `OPENBEAST_NTFY_TS_PORT` | `8447` | Tailnet port `setup-tailscale.sh --publish-ntfy` / `--unpublish-ntfy` use, and doctor checks. Set it (e.g. `8448`) on a host whose `:8447` carries the status dashboard (spark-1, the rig); another OpenBeast surface's port is refused (extensions/ntfy/README.md § Port clash) |
 | `NTFY_BASE_URL` / `NTFY_UPSTREAM_BASE_URL` | `OPENBEAST_NTFY_BASE_URL` / `OPENBEAST_NTFY_UPSTREAM_BASE_URL` | empty | iOS instant delivery only: the URL the phone subscribes to, and `https://ntfy.sh` as the relay. Setting the upstream sends ntfy.sh a poll request (message id + a hash of the topic URL, not the content) per notification — read `extensions/ntfy/README.md` first; `doctor` warns when it is set under `OFFLINE=true` |
 | `NTFY_DEFAULT_ACCESS` | `OPENBEAST_NTFY_DEFAULT_ACCESS` | `read-write` (ntfy's default) | `deny-all` once you have created an ntfy user and token (then set `CHAT_NOTIFY_TOKEN_FILE`) |
 | `ROUTER_REQUIRE_IDENTITY` | `OPENBEAST_ROUTER_REQUIRE_IDENTITY` | automatic | The router only spawns for admin turns — the role comes from the plain `X-OpenWebUI-User-Role` header, or, when `IDENTITY_JWT_SECRET` is set, only from the verified `X-OpenWebUI-User-Jwt` (a plain role header is ignored there). A turn with **no** identity fails closed automatically when `WEBUI_AUTH=true` or `IDENTITY_JWT_SECRET` is set; `true` forces fail-closed on any rig. Only a single-user, auth-off rig lets an anonymous turn spawn. See `docs/RBAC_PLAN.md` |
@@ -1191,7 +1192,7 @@ with the read policy and running-session count, a **warning** when
 **failure** — not a warning — when `:8445` is published but nothing answers,
 because the mount makes it look reachable. The same pair for beast-artifact
 (`:8446` published over a dead server fails; `BEAST_ARTIFACT=true` with
-`:8446` unpublished warns) and for the ntfy extension (`:8447`); a `:8447`
+`:8446` unpublished warns) and for the ntfy extension (`:8447`, or `NTFY_TS_PORT`); a `:8447`
 that proxies to the dashboard's port (`DASHBOARD_PORT`, the status page
 mounted there by hand on spark-1 and the rig, [BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447))
 is checked as the dashboard (`/api/slot`), not as ntfy. It warns

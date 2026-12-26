@@ -1353,33 +1353,39 @@ if command -v tailscale >/dev/null 2>&1; then
       warn "BEAST_ARTIFACT=true but :8446 is not published — artifact links open only on this box" \
            "./scripts/setup-tailscale.sh --publish-artifact"
     fi
-    # :8447 is the ntfy extension (the phone app's subscription) — or, on a
-    # host without ntfy (spark-1, the rig), the status dashboard mounted there
-    # by hand (docs/BEAST_SLOT.md "The status dashboard"; setup-tailscale.sh
-    # refuses to re-point it). Judge what the mount proxies to, not the port:
-    # the rig's doctor failed "ntfy is NOT responding" on a 200 dashboard.
+    # :8447 is the ntfy extension's default port (the phone app's
+    # subscription) — or, on spark-1 and the rig, the status dashboard
+    # mounted there by hand (docs/BEAST_SLOT.md "The status dashboard";
+    # setup-tailscale.sh refuses to re-point it). Judge what the mount proxies
+    # to, not the port: the rig's doctor failed "ntfy is NOT responding" on a
+    # 200 dashboard. NTFY_TS_PORT moves ntfy off :8447 on such a host.
     _8447_tgt="$(_serve_target 8447 "$_serve")"
     _8447_tgt="${_8447_tgt%/}"
+    _ntfy_ts="${NTFY_TS_PORT:-8447}"
+    _dash_8447=0
     if [[ -n "$_8447_tgt" && "$_8447_tgt" == *":${DASHBOARD_PORT:-3002}" ]]; then
+      _dash_8447=1
       if probe "http://${HEALTH_HOST:-127.0.0.1}:${DASHBOARD_PORT:-3002}/api/slot" 'beast_slot'; then
         pass "the status dashboard is published on :8447 (tailnet-only, read-only; docs/BEAST_SLOT.md)"
       else
         fail ":8447 publishes the status dashboard ($_8447_tgt) but it is NOT responding" \
              "./scripts/ext.sh restart dashboard (or ./scripts/healthcheck.sh --restart)"
       fi
+    fi
+    if [[ $_dash_8447 -eq 1 && "$_ntfy_ts" == 8447 ]]; then
       if [[ " ${EXTENSIONS:-} " == *" ntfy "* ]]; then
         warn "the ntfy extension is on but :8447 carries the status dashboard — the phone app cannot subscribe there" \
-             "mount ntfy on another port by hand (tailscale serve --bg --https=<port> http://127.0.0.1:${NTFY_PORT:-3005}) or move the dashboard (docs/BEAST_SLOT.md)"
+             "publish ntfy on another port: NTFY_TS_PORT=8448 in openbeast.conf, then ./scripts/setup-tailscale.sh --publish-ntfy (extensions/ntfy/README.md § Port clash)"
       fi
-    elif echo "$_serve" | grep -qE ':8447[^0-9]'; then
+    elif echo "$_serve" | grep -qE ":${_ntfy_ts}[^0-9]"; then
       if probe "http://127.0.0.1:${NTFY_PORT:-3005}/v1/health" 'healthy'; then
-        pass "ntfy published on :8447 (tailnet-only)"
+        pass "ntfy published on :$_ntfy_ts (tailnet-only)"
       else
-        fail ":8447 is published but ntfy is NOT responding" \
+        fail ":$_ntfy_ts is published but ntfy is NOT responding" \
              "the phone app cannot subscribe — ./scripts/ext.sh enable ntfy && ./stop.sh && ./start.sh -d, or ./scripts/setup-tailscale.sh --unpublish-ntfy"
       fi
     elif [[ " ${EXTENSIONS:-} " == *" ntfy "* && -n "${CHAT_NOTIFY_URL:-}" ]]; then
-      warn "the ntfy extension is on but :8447 is not published — the phone app cannot subscribe" \
+      warn "the ntfy extension is on but :$_ntfy_ts is not published — the phone app cannot subscribe" \
            "./scripts/setup-tailscale.sh --publish-ntfy"
     fi
     # :443 is the WebUI. Published with login OFF, every tailnet device is the

@@ -944,15 +944,19 @@
 # serve` publishes :8445 under, else http://localhost:<CHAT_PORT>.
 # Env: $OPENBEAST_CHAT_PUBLIC_URL.
 #CHAT_PUBLIC_URL=
-# The ntfy extension's own port (loopback; --publish-ntfy mounts it at :8447)
+# The ntfy extension's own port (loopback; --publish-ntfy mounts it on the
+# tailnet at NTFY_TS_PORT, default :8447 — on spark-1 and the rig :8447 is the
+# status dashboard, so set NTFY_TS_PORT=8448 there; extensions/ntfy/README.md)
 # and, for iOS instant delivery only, its public base URL + upstream relay —
 # see the iOS caveat in extensions/ntfy/README.md before setting either.
 # NTFY_DEFAULT_ACCESS: read-write (default: anyone who reaches the port may
 # publish/subscribe — loopback plus your tailnet once published) or deny-all
 # once you have added an ntfy user + token (extensions/ntfy/README.md).
-# Env overrides: $OPENBEAST_NTFY_PORT / _BASE_URL / _UPSTREAM_BASE_URL /
-# _DEFAULT_ACCESS.
+# Env overrides: $OPENBEAST_NTFY_PORT / _TS_PORT / _BASE_URL /
+# _UPSTREAM_BASE_URL / _DEFAULT_ACCESS.
 #NTFY_PORT=3005
+#NTFY_TS_PORT=8447
+# (NTFY_BASE_URL's port is NTFY_TS_PORT.)
 #NTFY_BASE_URL=https://beast.<tailnet>.ts.net:8447
 #NTFY_UPSTREAM_BASE_URL=
 #NTFY_DEFAULT_ACCESS=read-write

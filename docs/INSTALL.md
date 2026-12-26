@@ -995,8 +995,10 @@ one for each opt-in publish flag:
 `:8447` is ntfy's port by default. On the reference rig and spark-1 the
 status dashboard is mounted on `:8447` by hand instead
 ([BEAST_SLOT.md](BEAST_SLOT.md)), and `setup-tailscale.sh --publish-ntfy`
-refuses while the dashboard holds the port: on such a host, move the
-dashboard off `:8447` first.
+refuses while the dashboard holds the port: on such a host, set
+`NTFY_TS_PORT=8448` in `openbeast.conf` so ntfy is published on its own port
+([extensions/ntfy/README.md § Port clash](../extensions/ntfy/README.md#port-clash-spark-1-and-the-rig-keep-the-dashboard-on-8447)),
+or move the dashboard off `:8447` first.
 
 The opt-in ones are for client devices (§8) and for a phone: watching and
 steering the rig's sessions, and reading published pages. `--publish-chat`

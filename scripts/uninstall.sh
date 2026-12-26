@@ -158,8 +158,14 @@ if command -v tailscale >/dev/null 2>&1; then
   # the machine — including ones that have nothing to do with OpenBeast.
   _serve="$(tailscale serve status 2>/dev/null || true)"
   _ours=0
-  for _row in "443|Open WebUI" "8443|inference" "8444|beast-slot" "8445|beast-chat" \
-              "8446|beast-artifact" "8447|ntfy" "8889|SearXNG"; do
+  # ntfy may sit on NTFY_TS_PORT instead of :8447 (spark-1 and the rig keep
+  # the status dashboard on :8447; extensions/ntfy/README.md § Port clash).
+  _nts="${OPENBEAST_NTFY_TS_PORT:-$(_conf_value NTFY_TS_PORT || echo 8447)}"
+  [[ "$_nts" =~ ^[0-9]+$ ]] || _nts=8447
+  _rows=("443|Open WebUI" "8443|inference" "8444|beast-slot" "8445|beast-chat"
+         "8446|beast-artifact" "8447|ntfy" "8889|SearXNG")
+  [[ "$_nts" == 8447 ]] || _rows+=("$_nts|ntfy")
+  for _row in "${_rows[@]}"; do
     _port="${_row%%|*}"
     # The default :443 entry prints WITHOUT a port token (as in
     # setup-tailscale.sh's mount table).
@@ -174,7 +180,7 @@ if command -v tailscale >/dev/null 2>&1; then
     [[ -n "$_m" ]] || continue
     keep "serve mount ${_m%% *} — not one of OpenBeast's ports; left published"
   done < <(grep -E '^[a-z+]+://' <<< "$_serve" \
-             | grep -vE '^https://[^ :]+(:(443|8443|8444|8445|8446|8447|8889))?( |$)' || true)
+             | grep -vE "^https://[^ :]+(:(443|8443|8444|8445|8446|8447|8889|$_nts))?( |\$)" || true)
 else
   say "  tailscale not installed — skipping"
 fi

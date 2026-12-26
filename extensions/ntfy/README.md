@@ -27,13 +27,39 @@ moment and check `./scripts/doctor.sh` before relying on it.
 #   CHAT_NOTIFY_URL=http://127.0.0.1:3005/openbeast-<long-random-topic>
 #   CHAT_NOTIFY_ON=failed,lost,done          # the default
 ./stop.sh && ./start.sh -d
-./scripts/setup-tailscale.sh --publish-ntfy   # :8447 on the tailnet, never public
+./scripts/setup-tailscale.sh --publish-ntfy   # :8447 (NTFY_TS_PORT) on the tailnet, never public
 ./scripts/doctor.sh                           # "notifications" rows
 ```
 
 Then, in the ntfy app on the phone (Android, iOS or desktop), add a
-subscription on the server `https://<rig>.<tailnet>.ts.net:8447` to the same
-topic.
+subscription on the server `https://<rig>.<tailnet>.ts.net:8447` (or
+`:<NTFY_TS_PORT>`, below) to the same topic.
+
+### Port clash: spark-1 and the rig keep the dashboard on `:8447`
+
+`:8447` is ntfy's default tailnet port, but on spark-1 and the RTX 5090 rig
+the status dashboard is mounted there by hand
+([docs/BEAST_SLOT.md § The status dashboard](../../docs/BEAST_SLOT.md#the-status-dashboard-8447)).
+On such a host `--publish-ntfy` (and `--unpublish-ntfy`) refuses with
+"`:8447 serves the status dashboard`" and never touches that mount, and a
+phone subscribed to `:8447` would reach the dashboard, not ntfy. Give ntfy
+its own tailnet port instead:
+
+```bash
+# openbeast.conf (or env OPENBEAST_NTFY_TS_PORT for one run)
+#   NTFY_TS_PORT=8448
+./scripts/setup-tailscale.sh --publish-ntfy   # mounts :8448 → 127.0.0.1:NTFY_PORT
+./scripts/setup-tailscale.sh --status         # :8447 dashboard, :8448 ntfy
+```
+
+The phone then subscribes on `https://<host>.<tailnet>.ts.net:8448`, and
+`NTFY_BASE_URL` (iOS, below) uses the same port. The ports of the other
+OpenBeast surfaces (`:443`, `:8443`–`:8446`, `:8889`) are refused. Without the
+script, the same mount by hand is
+`tailscale serve --bg --https=8448 http://127.0.0.1:3005` (3005 is
+`NTFY_PORT`). A tailnet policy that lists ports
+([docs/TAILNET_POLICY.md](../../docs/TAILNET_POLICY.md)) must allow the new one
+for the phone.
 
 ## Closed networks (`OFFLINE=true`)
 
@@ -68,7 +94,8 @@ A new ntfy *version* is a reviewed edit to the tag in `compose.yaml`;
 
 ## Ports
 
-`NTFY_PORT` (default 3005) moves the loopback port. `setup-tailscale.sh
+`NTFY_PORT` (default 3005) moves the loopback port. `NTFY_TS_PORT` (default
+8447) moves the tailnet port (§ Port clash, above). `setup-tailscale.sh
 --unpublish-ntfy` takes the tailnet mount down, and `./scripts/setup-tailscale.sh
 --status` lists it.
 
@@ -122,7 +149,7 @@ you must set:
 
 ```bash
 # openbeast.conf
-NTFY_BASE_URL=https://<rig>.<tailnet>.ts.net:8447    # the URL the phone subscribes to
+NTFY_BASE_URL=https://<rig>.<tailnet>.ts.net:8447    # the URL the phone subscribes to (:<NTFY_TS_PORT>)
 NTFY_UPSTREAM_BASE_URL=https://ntfy.sh
 ```
 

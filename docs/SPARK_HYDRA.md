@@ -1112,8 +1112,9 @@ tailscale serve --bg --https=8447 http://127.0.0.1:3002   # the dashboard; by ha
 ./scripts/setup-tailscale.sh --status
 ```
 
-A host that runs ntfy (`--publish-ntfy`, also `:8447`) mounts the dashboard on
-another port ([BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447)).
+A host that runs ntfy (`--publish-ntfy`, `:8447` by default) publishes it on
+another port with `NTFY_TS_PORT=8448` and keeps the dashboard on `:8447`
+([extensions/ntfy/README.md § Port clash](../extensions/ntfy/README.md#port-clash-spark-1-and-the-rig-keep-the-dashboard-on-8447)).
 
 With `ARTIFACT_LOGIN_FROM=unix` and `CHAT_LOGIN_FROM=unix` set before this
 run, `:8446` and `:8445` proxy to the 0600 sockets, not to loopback TCP.

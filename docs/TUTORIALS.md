@@ -329,7 +329,7 @@ on the rig; the phone's ntfy app subscribes to it over the tailnet:
 ./scripts/ext.sh enable ntfy
 echo 'CHAT_NOTIFY_URL=http://127.0.0.1:3005/openbeast-<long-random-topic>' >> openbeast.conf
 ./stop.sh && ./start.sh -d
-./scripts/setup-tailscale.sh --publish-ntfy                # :8447
+./scripts/setup-tailscale.sh --publish-ntfy                # :8447, or NTFY_TS_PORT (extensions/ntfy/README.md)
 ```
 
 In the ntfy app, subscribe to that topic on

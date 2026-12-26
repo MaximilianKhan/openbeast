@@ -956,6 +956,66 @@ def test_tailscale_status_lists_the_ntfy_row(ts_rig):
     assert rows["8447"] == "published" and rows["8446"] == "-", p.stdout
 
 
+_DASH_ON_8447_STUB = TAILSCALE_STUB.replace(
+    'if args[:2] == ["status", "--json"]:',
+    'if args[:2] == ["serve", "status"]:\n'
+    '    print("https://beast.example.ts.net:8447 (tailnet only)\\n'
+    '|-- / proxy http://127.0.0.1:3002")\n'
+    'if args[:2] == ["status", "--json"]:')
+
+
+def test_tailscale_ntfy_refuses_the_dashboard_on_8447(ts_rig):
+    """U054-1: spark-1 and the rig keep the status dashboard on :8447 by
+    hand. --publish-ntfy / --unpublish-ntfy refuse to touch it, and the
+    refusal names the way out (NTFY_TS_PORT)."""
+    ts_rig.set_state(auth=True, admin_pw="operator-chose-this")
+    _write_exec(ts_rig.bin / "tailscale", _DASH_ON_8447_STUB)
+    for flag in ("--publish-ntfy", "--unpublish-ntfy"):
+        p = ts_rig.run("setup-tailscale.sh", flag)
+        assert p.returncode == 1, (flag, p.stdout, p.stderr)
+        assert ":8447 serves the status dashboard" in p.stderr
+        assert "NTFY_TS_PORT=8448" in p.stderr
+    assert not any(k == "ts" and any(x == "--https=8447" for x in a)
+                   for k, a in _events(ts_rig)), _events(ts_rig)
+
+
+def test_tailscale_ntfy_ts_port_moves_ntfy_off_the_dashboard(ts_rig):
+    """U054-1: NTFY_TS_PORT=8448 publishes ntfy on :8448, leaves the
+    dashboard's :8447 alone, prints the :8448 URL and lists both rows."""
+    ts_rig.set_state(auth=True, admin_pw="operator-chose-this")
+    _write_exec(ts_rig.bin / "tailscale", _DASH_ON_8447_STUB)
+    env = {"OPENBEAST_NTFY_TS_PORT": "8448", "OPENBEAST_EXTENSIONS": "ntfy",
+           "OPENBEAST_CHAT_NOTIFY_URL": "http://127.0.0.1:3005/t"}
+    p = ts_rig.run("setup-tailscale.sh", "--publish-ntfy", env_extra=env)
+    assert p.returncode == 0, p.stderr
+    mounts = _serve_mounts(ts_rig)
+    assert mounts["8448"] == "http://127.0.0.1:3005", mounts
+    assert "8447" not in mounts, mounts
+    assert "https://beast.example.ts.net:8448" in p.stdout
+    p = ts_rig.run("setup-tailscale.sh", "--status", env_extra=env)
+    assert p.returncode == 0, p.stderr
+    labels = {ln.split()[0]: ln for ln in p.stdout.splitlines()
+              if ln.strip() and ln.split()[0].isdigit()}
+    assert "status dashboard" in labels["8447"], p.stdout
+    assert "ntfy push notifications" in labels["8448"], p.stdout
+    p = ts_rig.run("setup-tailscale.sh", "--unpublish-ntfy", env_extra=env)
+    assert p.returncode == 0, p.stderr
+    offs = [a for k, a in _events(ts_rig) if k == "ts" and "off" in a]
+    assert ["serve", "--https=8448", "off"] in offs, offs
+    assert not any("--https=8447" in a for a in offs), offs
+
+
+@pytest.mark.parametrize("bad", ["8445", "443", "nope", "70000"])
+def test_tailscale_ntfy_ts_port_refuses_a_surface_port(ts_rig, bad):
+    """NTFY_TS_PORT may not land on another surface's port (that mount would
+    silently replace beast-chat, the WebUI...) or be no port at all."""
+    p = ts_rig.run("setup-tailscale.sh", "--publish-ntfy",
+                   env_extra={"OPENBEAST_NTFY_TS_PORT": bad})
+    assert p.returncode == 2, (p.stdout, p.stderr)
+    assert "NTFY_TS_PORT" in p.stderr
+    assert not [a for k, a in _events(ts_rig) if k == "ts" and "serve" in a]
+
+
 # --- beast-hydra: never a raw inference port under HYDRA=true --------------
 # docs/BEAST_HYDRA_PLAN.md §6.7 / §10 decision 4. hydra holds the fleet's node
 # keys and trusts identity only through beast-gate.

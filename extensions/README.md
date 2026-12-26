@@ -332,8 +332,8 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   `--unpublish-slot` reverses either.) To see the page from another tailnet
   device, mount the whole dashboard on a port of its own, as spark-1 and the
   rig do on `:8447` (`tailscale serve --bg --https=8447
-  http://127.0.0.1:3002`; on a host that runs the ntfy extension pick another
-  port, `--publish-ntfy` owns `:8447`). The page and its JSON are
+  http://127.0.0.1:3002`; `--publish-ntfy` uses `:8447` by default, so on such
+  a host set `NTFY_TS_PORT=8448` for ntfy, [ntfy/README.md § Port clash](ntfy/README.md#port-clash-spark-1-and-the-rig-keep-the-dashboard-on-8447)). The page and its JSON are
   Host-pinned against DNS rebinding: they answer only to loopback, this
   machine's name, `*.ts.net` names and IP literals (400 otherwise; more names
   via `OPENBEAST_DASHBOARD_ALLOWED_HOSTS`, comma-separated). `/api/slot`

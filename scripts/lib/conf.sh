@@ -36,7 +36,7 @@
 #       (env OPENBEAST_CHAT_NOTIFY_*)  default empty / failed,lost,done / empty
 #   CHAT_PUBLIC_URL  (env OPENBEAST_CHAT_PUBLIC_URL) default empty = detect
 #       beast-chat push notifications; NTFY_PORT (default 3005) for the
-#       opt-in ntfy extension.
+#       opt-in ntfy extension, NTFY_TS_PORT (default 8447) its tailnet port.
 #   BEAST_DEN        (env OPENBEAST_BEAST_DEN)    default false
 #   DEN_WORK_ROOTS / DEN_MAX_TERMINALS / DEN_MEM_MAX / DEN_SPAWN_FLOOR_GIB /
 #   DEN_HOST_ROLE / DEN_NOTIFY_TOPIC  (env OPENBEAST_DEN_*)
@@ -1064,6 +1064,11 @@ ob_exec_chat_server() {
 # never fails `docker compose` (stop.sh passes every fragment on disk).
 NTFY_PORT="${OPENBEAST_NTFY_PORT:-$(_ob_conf_value NTFY_PORT || echo 3005)}"
 export OPENBEAST_NTFY_PORT="$NTFY_PORT"
+# The TAILNET port setup-tailscale.sh --publish-ntfy mounts it on (default
+# 8447; spark-1 and the rig keep the status dashboard there, so ntfy needs
+# another one on those hosts). Read by setup-tailscale.sh and doctor.sh.
+NTFY_TS_PORT="${OPENBEAST_NTFY_TS_PORT:-$(_ob_conf_value NTFY_TS_PORT || echo 8447)}"
+export OPENBEAST_NTFY_TS_PORT="$NTFY_TS_PORT"
 _NTFY_BASE="${OPENBEAST_NTFY_BASE_URL:-$(_ob_conf_value NTFY_BASE_URL || true)}"
 [[ -n "$_NTFY_BASE" ]] && export OPENBEAST_NTFY_BASE_URL="$_NTFY_BASE"
 _NTFY_UP="${OPENBEAST_NTFY_UPSTREAM_BASE_URL:-$(_ob_conf_value NTFY_UPSTREAM_BASE_URL || true)}"
@@ -2026,7 +2031,7 @@ _OB_CONF_EXTRA_KEYS="BEAST_ASSIST BEAST_ESCALATE CHAT_BASE_URL CHAT_PUBLIC_URL W
 # limits take no inline comment — openbeast.conf.example says so)...
 # (MEM_LIMIT_PCT is validated where it is resolved, above, and reported through
 # _OB_CONF_PROBLEMS.)
-_OB_CONF_INT_KEYS="ROUTER_PORT EDGE_PORT CHAT_PORT ARTIFACT_PORT NTFY_PORT DASHBOARD_PORT MEM_RESERVE_GB EDGE_RATE_LIMIT EDGE_MAX_INFLIGHT EDGE_MAX_BODY EDGE_READ_TIMEOUT EDGE_CONNECT_TIMEOUT ARTIFACT_RETAIN_DAYS"
+_OB_CONF_INT_KEYS="ROUTER_PORT EDGE_PORT CHAT_PORT ARTIFACT_PORT NTFY_PORT NTFY_TS_PORT DASHBOARD_PORT MEM_RESERVE_GB EDGE_RATE_LIMIT EDGE_MAX_INFLIGHT EDGE_MAX_BODY EDGE_READ_TIMEOUT EDGE_CONNECT_TIMEOUT ARTIFACT_RETAIN_DAYS"
 # ...and those whose reader strips a trailing `# comment` first.
 _OB_CONF_INT_KEYS_COMMENT_OK="HYDRA_READY_GRACE AGENT_LOG_RETENTION_DAYS ISLAND_GRACE LLAMA_LOAD_GRACE"
 # One-word keys read by their first word (_ob_word; BIND_HOST strips its own
