@@ -845,20 +845,23 @@ class Registry:
     terminals it lists are still running, and forgetting them would leave
     them uncounted and unkillable. A file that cannot be PARSED is moved
     aside to terms.json.corrupt-<ts>, only by a writer (edit(), under the
-    exclusive lock), and `recover(terms)`, when set, is then called to
-    re-adopt what the holder still holds (Den sets it). A reader (all())
-    never moves it: it raises DenError until the next write repairs it."""
+    exclusive lock) whose `recover(terms)` is set (Den sets it), which is
+    called first to re-adopt what the holder still holds (if it raises, the
+    file stays and nothing is written). A reader (all())
+    and a bare Registry's edit() never move it: they raise DenError until a
+    Den's next write repairs it."""
 
     def __init__(self, ddir: str | None = None) -> None:
         self.dir = ddir or den_dir()
         self.path = os.path.join(self.dir, "terms.json")
         self.lock_path = os.path.join(self.dir, ".terms.lock")
-        #: Called with the (empty) terms list after a corrupt file was moved
-        #: aside inside edit(); it may append entries.
+        #: Called with the (empty) terms list when edit() found a corrupt
+        #: file, BEFORE it is moved aside; it appends what the holder still
+        #: runs, and if it raises nothing is moved or written.
         self.recover = None
         #: The path the last corrupt registry was moved to, if any.
         self.set_aside: str | None = None
-        self._asides = 0
+        self._corrupt = False
 
     def _load(self, *, writer: bool = False) -> list:
         try:
@@ -877,16 +880,14 @@ class Registry:
             if not writer:
                 raise DenError(f"the den registry {self.path} is corrupt ({exc}); "
                                "the next write moves it aside") from exc
-            aside = f"{self.path}.corrupt-{int(time.time())}"
-            try:
-                os.replace(self.path, aside)
-            except OSError as e:
-                raise DenError(f"the den registry {self.path} is corrupt and "
-                               f"could not be moved aside: {e}") from e
-            self.set_aside = aside
-            self._asides += 1
-            print(f"[beast-den] the registry was corrupt; moved it to {aside}",
-                  file=sys.stderr)
+            if self.recover is None:
+                # A bare Registry (den_spark's shed note, a tool) cannot
+                # re-adopt what the holder runs: moving the file aside here
+                # and writing [] would orphan every live terminal. Only a
+                # Den's registry (recover set) repairs it.
+                raise DenError(f"the den registry {self.path} is corrupt ({exc}); "
+                               "the den's next write (den.sh ls) repairs it") from exc
+            self._corrupt = True          # edit() re-adopts, then moves it aside
             return []
         return [t for t in terms if isinstance(t, dict)
                 and TID_RE.match(str(t.get("tid", "")))]
@@ -899,11 +900,23 @@ class Registry:
         fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            n = self._asides
+            self._corrupt = False
             terms = self._load(writer=True)
-            repaired = self._asides != n
-            if repaired and self.recover is not None:
+            repaired = self._corrupt
+            if repaired:
+                # Re-adopt first: if the holder cannot be read, the corrupt
+                # file stays where it is and nothing is written over it.
                 self.recover(terms)
+                aside = f"{self.path}.corrupt-{int(time.time())}"
+                try:
+                    os.replace(self.path, aside)
+                except OSError as e:
+                    raise DenError(f"the den registry {self.path} is corrupt and "
+                                   f"could not be moved aside: {e}") from e
+                self.set_aside = aside
+                print(f"[beast-den] the registry was corrupt; moved it to {aside} "
+                      f"and re-adopted {len(terms)} terminal(s) the holder runs",
+                      file=sys.stderr)
             before = json.dumps(terms, sort_keys=True)
             yield terms
             if repaired or json.dumps(terms, sort_keys=True) != before:
@@ -1191,18 +1204,18 @@ class Den:
         self.last_seen: tuple | None = None
 
     def _recover(self, terms: list) -> None:
-        """A corrupt registry was just moved aside (Registry.edit, under the
-        exclusive lock): re-adopt every terminal the holder still runs, so
+        """A corrupt registry is about to be moved aside (Registry.edit, under
+        the exclusive lock): re-adopt every terminal the holder still runs, so
         none is left outside the registry, uncounted against the caps and
         invisible to the shedder, drain and `den.sh kill`. What the lost
         entry said (recipe, flags) is gone, so a recovered terminal is
         recipe `unknown` and READ-ONLY: it might have been eval-flagged or
         a watcher, and input is never guessed. Kill and read still work."""
-        try:
-            epoch = self.holder.epoch()
-            panes = self.holder.terminals() if epoch else {}
-        except (OSError, DenError):
-            return
+        # A holder that cannot be read raises (DenError, OSError): the edit
+        # then fails with the corrupt file left in place, never [] over
+        # terminals that still run.
+        epoch = self.holder.epoch()
+        panes = self.holder.terminals() if epoch else {}
         have = {t.get("tid") for t in terms}
         now = _now_iso()
         for tid, info in sorted(panes.items()):

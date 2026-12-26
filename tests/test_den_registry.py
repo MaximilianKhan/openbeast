@@ -149,7 +149,15 @@ def test_registry_corrupt_file_set_aside(env):
     with pytest.raises(DenError, match="corrupt"):
         reg.all()
     assert os.path.exists(reg.path)
-    # The next writer moves it aside, under the exclusive lock.
+    # A bare Registry cannot re-adopt what the holder runs, so its edit()
+    # refuses too rather than writing [] over live terminals.
+    with pytest.raises(DenError, match="corrupt"):
+        with reg.edit():
+            pass
+    assert os.path.exists(reg.path)
+    # A writer that can re-adopt (a Den sets recover) moves it aside, under
+    # the exclusive lock.
+    reg.recover = lambda terms: None
     with reg.edit() as terms:
         assert terms == []
     assert any(n.startswith("terms.json.corrupt-") for n in os.listdir(reg.dir))
@@ -199,6 +207,24 @@ def test_corrupt_registry_readopts_what_the_holder_still_runs(fake):
         d.send_input(a["tid"], b"x")                         # never guessed
     assert d.kill(a["tid"])["state"] == "exited"             # still killable
     assert h.killed == [a["tid"]]
+
+
+def test_corrupt_registry_is_kept_when_the_holder_cannot_be_read(fake, monkeypatch):
+    """Re-adoption runs BEFORE the file is moved aside: a holder that fails
+    then leaves the corrupt file in place, never [] written over terminals
+    that still run (review of PR 692)."""
+    d, h = fake
+    d.new("shell")
+    with open(d.registry.path, "w") as fh:
+        fh.write("garbage")
+
+    def broken():
+        raise DenError("holder unreadable")
+    monkeypatch.setattr(h, "epoch", broken)
+    with pytest.raises(DenError, match="holder unreadable"):
+        d.reconcile()
+    assert open(d.registry.path).read() == "garbage"
+    assert not [n for n in os.listdir(d.registry.dir) if ".corrupt-" in n]
 
 
 def test_corrupt_registry_still_counts_against_the_cap(fake, monkeypatch):

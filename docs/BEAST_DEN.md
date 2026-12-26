@@ -943,16 +943,16 @@ off unless its key or `DEN_SPARK=true` turns it on):**
   push; memory back at the resume line forgets the failures),
   so one briefly unreadable pid never exempts a terminal from the stop
   level for its whole life. The kill line's margin (floor + 1 GiB) is not a
-  setting, and a test keeps it at least 1 GiB above memguard's floor.
+  setting, and a test keeps it at least 1 GiB above memguard's floor. The
+  stopped list is kept in `<den>/shed-stopped.json`: a shedder that leaves
+  (beast-chat stops, `--for` ends, SIGTERM) resumes what it froze, and one
+  that died hands the list to the next. Mode S terminals cannot be frozen
+  (their processes are another account's), only ended at the kill line.
 - **Headroom warnings.** `./scripts/den-spark.sh status` (and doctor, with
   `DEN_SPARK` or `DEN_SHED` on) warns when `MemAvailable` now is under the
   spawn gate, and louder at or under the stop or kill line; `den-spark.sh
   budget --low GIB` warns the same way about a measured low. At the 1214
-  family's accepted 3.5 GiB floor the warning is the kill line's. The stopped list is
-  kept in `<den>/shed-stopped.json`: a shedder that leaves (beast-chat
-  stops, `--for` ends, SIGTERM) resumes what it froze, and one that died
-  hands the list to the next. Mode S terminals cannot be frozen (their
-  processes are another account's), only ended at the kill line.
+  family's accepted 3.5 GiB floor the warning is the kill line's.
 - **Per-terminal scopes** (`DEN_SCOPES`): `den-exec` re-execs each program in
   a `systemd-run --user --scope` under `beast-den.slice`, with `MemoryMax`
   from `DEN_MEM_MAX` and `OOMScoreAdjust=1000`.
