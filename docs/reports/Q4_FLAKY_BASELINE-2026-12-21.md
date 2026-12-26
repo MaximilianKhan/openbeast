@@ -86,7 +86,7 @@ How to read the columns:
 | 158_karatsuba_bytes_e | PPPPP | 5/5 | 13/15 | P | P | 1.00 |
 | 163_bigint_divmod_a | PFPPP | 4/5 | 11/14 | P | P | 1.00 |
 | 163_bigint_divmod_b | PFFFP | 2/5 | 5/15 | F | F | 1.00 |
-| 163_bigint_divmod_c | PPPPP | 5/5 | 7/15 | F | P | 0.05 |
+| 163_bigint_divmod_c | PPPPP | 5/5 | 7/15 | F | P | 0.055 |
 | 163_bigint_divmod_d | FFFPP | 2/5 | 10/15 | F | F | 0.35 |
 | 163_bigint_divmod_e | PFPPP | 4/5 | 9/15 | P | P | 0.61 |
 | 163_bigint_divmod_f | PFPPF | 3/5 | 9/15 | P | P | 1.00 |
@@ -105,6 +105,11 @@ How to read the columns:
 
 Units that never passed here: 122_gemm_blocked_d, 126_hmac_scratch,
 168_linearizability_kv_a, _b, _c and _f, and 183_heston_little_trap.
+(Note 2026-12-25: on this Linux eval host a threaded Rust solution of
+122_gemm_blocked_d stops at the validator's `dlsym` binary check with the
+verdict not measured; which of its five fails are that stop and which are
+true fails is not recorded here yet: SOLVE_RATE_PLAN-2026-12-21 section 2.3,
+item 5.)
 Units that passed every repeat: 122_gemm_blocked_b, 123_nbody_c, _d,
 124_rkf45 (4/4), 147_persistent_bst, 158_karatsuba_bytes_a, _b, _e,
 163_bigint_divmod_c, 167_q15_biquad_f and 196_polyphase_resampler.

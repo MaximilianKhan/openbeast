@@ -22,6 +22,13 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   its fifth repeat is in, then each queued model, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
+- [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
+  repeat runs on the Linux eval host, where a threaded Rust 122_gemm_blocked_d
+  stops at the validator's binary check (verdict not measured; plan section
+  2.3, item 5). For each 5090 model, read its failure audit and record in its
+  solve-rate report, per repeat, whether 122_gemm_blocked_d stopped at `dlsym`
+  (Qwen4 Mix-33G and Inkling SC117 are owed). The validator fix waits for the
+  era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
   **E 64.2 of 71 (90% range 62.4 to 66.0), pass^5 60, pass@5 69**; repeats
