@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The offline bundle: build it connected, install it from a USB stick.
 #
-#   ./scripts/bundle.sh build <dir> [--with-weights[=A,B]] [--no-images]
+#   ./scripts/bundle.sh build <dir> [--with-weights[=A,B]] [--no-images] [--no-source] [--force]
 #   ./scripts/bundle.sh show <dir>        what is in it
 #   ./scripts/bundle.sh verify <dir>      re-hash everything it claims
 #   ./scripts/bundle.sh install <dir> [--key <allowed-signers>] [--allow-unpinned-weights]
@@ -9,10 +9,10 @@
 #   ./scripts/bundle.sh verify <dir> [--key <allowed-signers>] [--identity ID]
 #
 # WHAT IT SOLVES. The closed-network review found exactly four fetches a first
-# install cannot do offline: llama.cpp source, the python wheels, the ~20 GB
-# weight, and the two container images. `OFFLINE=true` makes the installer
-# REFUSE those steps cleanly instead of stalling; this script is how you
-# satisfy them.
+# install cannot do offline: llama.cpp source, the python wheels, the default
+# weight (20-33 GB depending on SERVE_SCRIPT), and the container images.
+# `OFFLINE=true` makes the installer REFUSE those steps cleanly instead of
+# stalling; this script is how you satisfy them.
 #
 # NOTHING HERE IS TRUSTED BECAUSE IT ARRIVED. Every file is recorded with its
 # sha256 in MANIFEST.json, `verify` re-hashes before anything is used, and
@@ -81,7 +81,7 @@
 # So the signature matters MOST for images and source. That is not a reason to
 # skip it for the others — it is the reason it exists at all.
 #
-# WEIGHTS ARE OPT-IN. A 20 GB copy is a different operation from a 60 MB one,
+# WEIGHTS ARE OPT-IN. A 20-33 GB copy is a different operation from a 60 MB one,
 # and most transfers are a rebuild of a box that already has its weight. So
 # `build` skips weights unless asked, and SAYS SO in the manifest rather than
 # leaving a reader to discover it at install time.
@@ -124,6 +124,11 @@ _need_weights_dir() {
   # shellcheck source=scripts/lib/weights.sh
   OPENBEAST_WEIGHTS_MKDIR="$mk" source "$REPO_DIR/scripts/lib/weights.sh"
 }
+
+# Portable size and sha256 (GNU stat/sha256sum on a rig, BSD stat/shasum on
+# a Mac): a Darwin-built bundle installs on a Darwin box (built_on below).
+# shellcheck source=scripts/lib/filesum.sh
+source "$REPO_DIR/scripts/lib/filesum.sh"
 
 HELPER="$REPO_DIR/scripts/lib/bundle_manifest.py"
 # The ssh-signature namespace. A signature is only valid for the namespace it
@@ -394,6 +399,18 @@ for comp in doc.get("components", []):
 PYSHA
 }
 
+# _manifest_commit: the bundle's repo_commit, for error text only. Read from
+# the VERIFIED SNAPSHOT ($MANIFEST_FILE), never re-read from the medium, and
+# reduced to hex: a hostile stick must not be able to answer a second read
+# with different text, or put terminal escapes in front of the operator.
+_manifest_commit() {
+  "$PY" - "${MANIFEST_FILE:-/nonexistent}" <<'PYCOMMIT' 2>/dev/null || echo "?"
+import json, re, sys
+v = json.load(open(sys.argv[1], encoding="utf-8")).get("repo_commit", "")
+print(re.sub(r"[^0-9a-fA-F]", "", str(v))[:40] or "?")
+PYCOMMIT
+}
+
 CMD="${1:-show}"
 shift || true
 
@@ -434,7 +451,7 @@ case "$CMD" in
     done
     if [[ ${#_dirty[@]} -gt 0 ]]; then
       if [[ $FORCE -eq 1 ]]; then
-        for _c in "${_dirty[@]}"; do rm -rf "$DIR/$_c"; done
+        for _c in "${_dirty[@]}"; do rm -rf -- "${DIR:?}/${_c:?}"; done
         rm -f "$DIR/MANIFEST.json" "$DIR/MANIFEST.json.sig"
         warn "--force: cleared ${_dirty[*]} in $DIR before rebuilding"
       else
@@ -791,7 +808,7 @@ $(sed 's/^/         /' <<< "$_wa")
       [[ -n "$want" ]] || die "$rel is not recorded in the verified manifest — refusing to use it"
       cp -- "$DIR/$rel" "$dest" \
         || die "could not copy $rel into $_OB_PRIV (disk full? $(df -h "$_OB_PRIV" 2>/dev/null | awk 'NR==2{print $4 " free"}'))"
-      got="$(sha256sum "$dest" | awk '{print $1}')"
+      got="$(ob_sha256 "$dest")" || got="(unreadable: no sha256sum or shasum)"
       if [[ "$got" != "$want" ]]; then
         rm -f -- "$dest"
         die "$rel changed after it was verified (read twice, answered twice).
@@ -855,7 +872,7 @@ for c in doc.get("components", []):
         _stage_verified "source/$(basename "$_tar")" "$_tar_copy"
         _stage="$(mktemp -d "${TMPDIR:-/tmp}/ob-src-XXXXXX")"
         if ! tar -xzf "$_tar_copy" -C "$_stage"; then
-          rm -rf "$_stage"
+          rm -rf -- "${_stage:?}"
           die "the source archive did not extract cleanly (tar reported the
        error above). NOTHING was written to llama.cpp/, so re-running after
        fixing or rebuilding the bundle will work."
@@ -865,12 +882,12 @@ for c in doc.get("components", []):
         # run" read as "no symlinks" and the archive was accepted, links and
         # all. Plain `-type l` is POSIX, and a find that fails is a refusal.
         _links_all="$(find "$_stage" -type l 2>&1)" || {
-          rm -rf "$_stage"
+          rm -rf -- "${_stage:?}"
           die "could not scan the extracted source for symlinks — refusing it:
 $(head -3 <<< "$_links_all" | sed 's/^/         /')"; }
         _links="$(head -5 <<< "$_links_all")"
         if [[ -n "$_links" ]]; then
-          rm -rf "$_stage"
+          rm -rf -- "${_stage:?}"
           die "the source archive contains symlinks, which a legitimate
        llama.cpp archive does not:
 $(sed 's/^/         /' <<< "$_links")
@@ -885,7 +902,7 @@ $(sed 's/^/         /' <<< "$_links")
           mv "$_stage" "$REPO_DIR/llama.cpp"
           _stage=""
         fi
-        [[ -z "$_stage" ]] || rm -rf "$_stage"
+        [[ -z "$_stage" ]] || rm -rf -- "$_stage"
         ok "extracted $(basename "$_tar") into llama.cpp/"
         # Which engine that is, against THIS checkout's pin: the build box may
         # have been somewhere else, and nothing here would otherwise say so.
@@ -917,7 +934,7 @@ $(sed 's/^/         /' <<< "$_links")
           # manifest degrades to "?" instead of leaving a blank where the one
           # fact the reader needs to act should be. (The inline substitution
           # worked; I misread my own grep output as a bug in it.)
-          _b_commit="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]+"/MANIFEST.json")).get("repo_commit","?"))' "$DIR" 2>/dev/null || echo "?")"
+          _b_commit="$(_manifest_commit)"
           die "the bundle's lock differs from agents/requirements.lock here.
        The bundle was built at repo commit $_b_commit
        and this checkout pins something else. Installing anyway would put
@@ -1096,7 +1113,7 @@ for comp in doc.get("components", []):
        stack here would still ask for an image this bundle does not carry.
          this checkout wants:
 $(_compose_images | sed 's/^/           /')
-       Check out the commit the bundle was built from ($("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]+"/MANIFEST.json")).get("repo_commit","?"))' "$DIR" 2>/dev/null || echo "?")),
+       Check out the commit the bundle was built from ($(_manifest_commit)),
        or rebuild the bundle from this one."
         fi
       done < "$_imglist"
@@ -1189,7 +1206,7 @@ for comp in doc.get("components", []):
        stick itself vouches for it. NOT installed.
          - install with --key <allowed-signers> (a signed bundle), or
          - pass --allow-unpinned-weights if you built this stick yourself."
-          if [[ -f "$_dest" ]] && [[ "$(sha256sum "$_dest" | awk '{print $1}')" != "$_msha" ]]; then
+          if [[ -f "$_dest" ]] && [[ "$(ob_sha256 "$_dest" || true)" != "$_msha" ]]; then
             die "$_n already exists in $_wd and differs from the bundle's copy.
        An unsigned bundle never replaces an unpinned weight. Remove it yourself
        if the bundle's copy is the one you want."
@@ -1202,10 +1219,10 @@ for comp in doc.get("components", []):
           # truncated 20 GB x.gguf that every re-run reported as fine, and
           # llama-server later failed on. Existing is not the same as correct:
           # size first (free), then sha256 (a minute, once).
-          _have_bytes="$(stat -c%s "$_dest")"
+          _have_bytes="$(ob_fsize "$_dest")" || _have_bytes="unreadable"
           if [[ "$_have_bytes" == "$_mbytes" ]]; then
             echo "  $_n is already in $_wd — checking it (sha256)..."
-            _have_sha="$(sha256sum "$_dest" | awk '{print $1}')"
+            _have_sha="$(ob_sha256 "$_dest")" || _have_sha="(unreadable)"
           else
             _have_sha="(not hashed: $_have_bytes bytes, the manifest says $_mbytes)"
           fi
@@ -1225,7 +1242,7 @@ for comp in doc.get("components", []):
         cp -- "$_w" "$_OB_PARTIAL" \
           || die "could not copy $_n into $_wd (disk full? $(df -h "$_wd" 2>/dev/null | awk 'NR==2{print $4 " free"}')).
        Nothing was left behind under the weight's name — re-run once there is room."
-        _got="$(sha256sum "$_OB_PARTIAL" | awk '{print $1}')"
+        _got="$(ob_sha256 "$_OB_PARTIAL")" || _got="(unreadable: no sha256sum or shasum)"
         [[ "$_got" == "$_msha" ]] || die "$_n changed while being copied into $_wd.
        manifest $_msha
        copy     $_got
@@ -1264,14 +1281,6 @@ for comp in doc.get("components", []):
     ./scripts/doctor.sh                       # reports offline self-sufficiency
 EOF
     exit "$_final_rc"
-    ;;
-
-  -h|--help|help)
-    # The header block above, whole (lib/usage.sh) — lines 2-40 stopped
-    # mid-sentence, 43 lines short.
-    # shellcheck source=scripts/lib/usage.sh
-    source "$REPO_DIR/scripts/lib/usage.sh"
-    ob_usage "${BASH_SOURCE[0]}"
     ;;
 
   *)

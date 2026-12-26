@@ -255,6 +255,25 @@ def test_the_signature_is_never_recorded_as_a_component_file(tmp_path):
     assert problems == [], problems
 
 
+def test_a_nested_file_named_like_the_manifest_is_recorded_and_verifies(tmp_path):
+    """Only the ROOT MANIFEST.json and its signature are exempt. write used
+    to skip the basename at any depth while verify exempted only the root,
+    so a component carrying source/sub/MANIFEST.json (an upstream tree, an
+    image export) was written without it and then failed its own verify as
+    'present but NOT in the manifest'."""
+    root = _bundle(tmp_path, {"source/s.tar.gz": b"SRC",
+                              "source/sub/" + B.MANIFEST: b"{}",
+                              "source/sub/" + B.SIGNATURE: b"sig"})
+    doc = B.load(root)
+    paths = [f["path"] for c in doc["components"] for f in c["files"]]
+    assert "source/sub/" + B.MANIFEST in paths, paths
+    assert "source/sub/" + B.SIGNATURE in paths, paths
+    assert B.MANIFEST not in paths, paths
+    ok, problems = B.verify(root)
+    assert problems == [], problems
+    assert len(ok) == 3, ok
+
+
 # --------------------------------------------------------------------------
 # path containment (adversarial review, 2026-09-15 — all SHIPPED)
 # --------------------------------------------------------------------------

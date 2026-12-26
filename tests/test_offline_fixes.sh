@@ -1189,6 +1189,26 @@ if [[ $_rc -ne 0 ]] && has "$_out" "has no \`image:\` line for it" && has "$_out
 else
   fail "unmatched ref was silent (rc=$_rc): $_out"
 fi
+# U065-10: that message prints the build commit, which comes from the medium.
+# It is read from the verified snapshot and reduced to hex, so a hostile
+# manifest cannot put terminal escapes or prose in front of the operator.
+mk_bundle "$B" classic "reg.example/web:main@sha256:$(printf '9%.0s' {1..64})" "$ID_REC"; reset_box "$CLASSIC"
+"$REAL_PY" - "$B/MANIFEST.json" <<'PYEVIL'
+import json, sys
+d = json.load(open(sys.argv[1])); d["repo_commit"] = "cafe\x1b[2J\x1b]0;pwned\x07 rm -rf now"
+json.dump(d, open(sys.argv[1], "w"))
+PYEVIL
+printf '%s\t%s\n' "$ID_REC" "$ID_REC" > "$T/state/load_adds"
+echo "Loaded image ID: $ID_REC" > "$T/state/load_says"
+install_bundle "$B"
+# The script's own colours put escapes in $_out, so only the value is checked.
+_commit_shown="$(sed -n 's/.*built from (\([^)]*\)).*/\1/p' <<< "$_out")"
+if [[ $_rc -ne 0 ]] && has "$_out" "has no \`image:\` line for it" && [[ "$_commit_shown" =~ ^cafe[0-9a-fA-F]*$ ]] \
+   && [[ "$_out" != *$'\x07'* ]] && ! has "$_out" "pwned" && ! has "$_out" "rm -rf now"; then
+  pass "the build commit in an install message is hex only (no escapes or text from the medium)"
+else
+  fail "the build commit in an install message was printed raw (rc=$_rc): $(printf '%q' "$_out")"
+fi
 # 6: compose references an image that is not local and the bundle lacks it.
 mk_bundle "$B" classic "$REF_WEB" "$ID_REC"; reset_box "$CLASSIC" 0
 printf '%s\t%s\n' "$ID_REC" "$ID_REC" > "$T/state/load_adds"
@@ -1244,7 +1264,8 @@ fi
 # Build side: the store kind is detected and recorded (both kinds).
 SBB="$T/repo_build"; mkdir -p "$SBB/scripts/lib" "$SBB/agents"
 install -m 755 "$REPO_DIR/scripts/bundle.sh" "$SBB/scripts/bundle.sh"
-install -m 644 "$REPO_DIR/scripts/lib/conf.sh" "$REPO_DIR/scripts/lib/bundle_manifest.py" "$SBB/scripts/lib/"
+install -m 644 "$REPO_DIR/scripts/lib/conf.sh" "$REPO_DIR/scripts/lib/bundle_manifest.py" \
+  "$REPO_DIR/scripts/lib/filesum.sh" "$SBB/scripts/lib/"
 printf 'foo==1.0 \\\n    --hash=sha256:%s\n' "$(printf 'a%.0s' {1..64})" > "$SBB/agents/requirements.lock"
 printf 'services:\n  web:\n    image: %s\n' "$REF_WEB" > "$SBB/docker-compose.yml"
 cat > "$SBB/scripts/pydeps.sh" <<'STUB'
@@ -1548,6 +1569,21 @@ if [[ $_rc -eq 0 ]] && cmp -s "$WB/weights/w.gguf" "$WD/w.gguf" && has "$_out" "
   pass "a TRUNCATED existing weight is detected by size, said so, and replaced"
 else
   fail "truncated existing weight (rc=$_rc): $_out"
+fi
+# The same two re-runs in a macOS userland (U065-9): BSD stat has no -c and
+# there is no sha256sum. The weights loop sized an existing file with
+# `stat -c%s`, so under set -e a re-run on a Mac died before checking it.
+: > "$T/state/shasum.log"; install_w "$BSD:$T/bin"
+if [[ $_rc -eq 0 ]] && has "$_out" "matches the bundle — left alone" && [[ -s "$T/state/shasum.log" ]]; then
+  pass "macOS userland: an existing matching weight is sized and hashed (shasum) and left alone"
+else
+  fail "macOS userland existing weight (rc=$_rc): $_out"
+fi
+printf 'GGUF-GOOD' > "$WD/w.gguf"; install_w "$BSD:$T/bin"
+if [[ $_rc -eq 0 ]] && cmp -s "$WB/weights/w.gguf" "$WD/w.gguf" && has "$_out" "9 bytes, the manifest says 24"; then
+  pass "macOS userland: a truncated existing weight is detected by size and replaced"
+else
+  fail "macOS userland truncated weight (rc=$_rc): $_out"
 fi
 # Same size, different bytes: only the sha can tell.
 printf 'GGUF-EVIL-WEIGHT-CONTENT' > "$WD/w.gguf"; install_w

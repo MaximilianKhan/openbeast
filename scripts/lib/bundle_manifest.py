@@ -196,7 +196,13 @@ def walk_component(root: str, rel_dir: str) -> list:
         for name in sorted(files):
             full = os.path.join(dirpath, name)
             rel = os.path.relpath(full, root)
-            if os.path.basename(rel) in (MANIFEST, SIGNATURE):
+            # Only the ROOT manifest and its signature are skipped, the same
+            # rule verify() applies. Skipping the basename at any depth left a
+            # nested sub/MANIFEST.json (an upstream source tree, an image
+            # export) out of the manifest, and the next verify then called it
+            # "present but NOT in the manifest": a bundle that failed its own
+            # verification with no clue why.
+            if rel in (MANIFEST, SIGNATURE):
                 continue
             add_file(entries, root, rel)
     return sorted(entries, key=lambda e: e["path"])

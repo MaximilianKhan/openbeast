@@ -345,7 +345,7 @@ update_llama() {
          && cmake --build "$build" --config Release -j"$(nproc)" --target llama-server \
          && [[ -x "$build/bin/llama-server" ]]; }; then
     if [[ -d "$snap" ]]; then
-      rm -rf -- "$build/bin" && mv -- "$snap" "$build/bin"
+      rm -rf -- "${build:?}/bin" && mv -- "$snap" "$build/bin"
       die "rebuild FAILED — build/bin restored to the previous llama-server ($before); the rig is unchanged"
     fi
     die "rebuild did not produce llama-server"
