@@ -217,7 +217,12 @@ _serve_mounted() { # _serve_mounted <port>
 # Returns 1 (and adds PORT to TAKEDOWN_REFUSED) when it is still mounted.
 TAKEDOWN_REFUSED=""
 _take_down() { # _take_down <port>
-  _serve_mounted "$1" || return 0
+  # No mount seen: still send a quiet off. `serve status` errors are
+  # swallowed above, so an empty table is no proof the port is down.
+  if ! _serve_mounted "$1"; then
+    ts_admin serve --https="$1" off >/dev/null 2>&1 || true
+    return 0
+  fi
   ts_admin serve --https="$1" off || true   # its output and errors shown
   _serve_mounted "$1" || { echo "      Took the earlier :$1 mount down."; return 0; }
   {
