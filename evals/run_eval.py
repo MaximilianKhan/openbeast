@@ -3531,6 +3531,11 @@ def arm_env(spec: dict, base=None) -> dict:
     return env
 
 
+# agent_switches() meta key -> its per-row field, where that is not
+# agent_<key> (diag_edit_hint predates the prefix and keeps its name).
+_ROW_SWITCH_KEYS = {"diag_edit_hint": "diag_edit_hint"}
+
+
 def unit_est_s(task: dict, prior: dict | None = None) -> float:
     """Planning seconds for a unit: manifest/task est_s, else the unit's
     prior measured elapsed_seconds (cache), else its tier rate."""
@@ -3717,6 +3722,12 @@ def run_eval(
     if arms:
         ctxs = [ArmCtx(a, arm_env(arm_specs[a]), RESULTS_DIR, timestamp) for a in arms]
         board = (manifest or {}).get("board_arm", BOARD_ARM)
+        # The board arm runs first in every unit's group, whatever the
+        # --arms order: a treatment arm shares the board arm's row when
+        # their keys match, which needs that row to exist already (with
+        # --no-cache it is never in the cache). Stable, so the other arms
+        # keep their --arms order; each arm writes its own results file.
+        ctxs.sort(key=lambda c: c.name != board)
         # The board arm's context, even when this process does not RUN it
         # (a profile's L1+L2 pass after its L0 pass): shared rows and key
         # equality are decided against it.
@@ -4147,18 +4158,15 @@ def run_eval(
             # current run's values are the row's; legacy rows never had it.
             result.setdefault("agent_thinking", agent_meta["thinking"])
             result.setdefault("agent_seed", agent_meta["seed"])
-            if agent_meta["verify_done"]:
-                result.setdefault("agent_verify_done", True)
-            if agent_meta["diag_edit_hint"]:
-                result.setdefault("diag_edit_hint", True)
-            if agent_meta["env_block"]:
-                result.setdefault("agent_env_block", True)
-            if agent_meta["wall_warn"]:
-                result.setdefault("agent_wall_warn", True)
-            if agent_meta.get("turn_cap") is not None:
-                result.setdefault("agent_turn_cap", agent_meta["turn_cap"])
-            if agent_meta.get("act_nudge"):
-                result.setdefault("agent_act_nudge", True)
+            # Every other switch agent_switches() sets, as agent_<key> (the
+            # harness10 ones included: force_act, done_verified, algo_lines,
+            # hide_web), so a merged repair file or a per-row reader sees
+            # them without the header. Unset switches stay off the row, as
+            # before; a turn cap of 0 ("none") is a value and is stamped.
+            for k, v in agent_meta.items():
+                if k in ("thinking", "seed") or v is None or v is False:
+                    continue
+                result.setdefault(_ROW_SWITCH_KEYS.get(k, f"agent_{k}"), v)
             # role/stratum: the manifest's, else the task JSON's own
             # optional fields (a task may declare itself a probe).
             role = task.get("_role") or task.get("role")
