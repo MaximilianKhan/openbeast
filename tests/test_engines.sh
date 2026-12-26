@@ -326,8 +326,8 @@ check "empty conf: llama, managed, :8080 on the probe host (unchanged)" '[[ "$_o
 echo ""
 echo "engine.sh list / status / use (dry run and real)"
 _o="$(eng -- list)"
-check "list: host class + default, the three engines, llama active+default" \
-  '[[ "$_o" == *"Host class: rig (x86_64) — OpenBeast default here: llama"* && "$_o" == *$'"'"'\nvllm '"'"'* && "$_o" == *$'"'"'\ntensorfold '"'"'* ]] && grep -E "^llama .*managed,default" <<< "$_o" >/dev/null' "$_o"
+check "list: host class + default, every shipped engine, llama active+default" \
+  '[[ "$_o" == *"Host class: rig (x86_64) — OpenBeast default here: llama"* && "$_o" == *$'"'"'\nvllm '"'"'* && "$_o" == *$'"'"'\ntensorfold '"'"'* && "$_o" == *$'"'"'\nmaya '"'"'* && "$_o" == *$'"'"'\nbasalt '"'"'* ]] && grep -E "^llama .*managed,default" <<< "$_o" >/dev/null' "$_o"
 _o="$(eng -- status)"
 check "status: names the engine, the pin, and says NOT ready when nothing answers" \
   '[[ "$_o" == *"engine:    llama"* && "$_o" == *"pin:       "*@* && "$_o" == *"NOT ready"* ]]' "$_o"
