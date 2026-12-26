@@ -72,7 +72,9 @@ rotate_builtin() {
     line="${line#\"}"; line="${line%\"}"
     for f in $line; do          # unquoted on purpose: the ext-*.log glob
       [[ -f "$f" ]] || continue
-      [[ "$(stat -c %s -- "$f" 2>/dev/null || echo 0)" -ge "$max" ]] || continue
+      # wc -c, not GNU `stat -c %s`: on BSD stat (a Mac) that always failed,
+      # read as 0, and nothing ever rotated.
+      [[ "$(wc -c < "$f" 2>/dev/null | tr -d ' ' || echo 0)" -ge "$max" ]] || continue
       rotate_one "$f" "$keep"
       echo "rotated $f"
     done
