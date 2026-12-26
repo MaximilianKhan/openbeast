@@ -1,4 +1,6 @@
-# The dependency-audit job's tool (.github/workflows/pr-quality.yml).
+# The audit jobs' tool: .github/workflows/pr-quality.yml (the PR gate) and
+# .github/workflows/dependency-audit.yml (weekly), both through
+# .github/scripts/audit_all.sh; also `scripts/gate.sh --audit`.
 pip-audit==2.10.1
 # A floor on pip-audit's transitive lock library (via CacheControl's
 # filecache): 4.2.x carries the GHSA-jcf5-mpj4-xfg8 / GHSA-22wc-j8c9-7gxg
