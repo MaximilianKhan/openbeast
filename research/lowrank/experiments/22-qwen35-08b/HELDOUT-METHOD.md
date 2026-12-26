@@ -12,9 +12,13 @@ what the record can and cannot verify. Raw numbers: `heldout-results.txt`
 - **Calibration (wiki)**: `data/wikitext-2-raw/wiki.train.raw` — the
   campaign's standard calibration corpus.
 - **Calibration (code)**: `experiments/17-task-conditioned/code-train.txt`
-  (3.0 MB, drawn from our own repos — see E14-cond README).
+  (3.0 MB of llama.cpp C/C++ source — see E14-cond README and MANIFEST.md).
 - **Held-out eval (code)**: `experiments/17-task-conditioned/code-test.txt`
-  (0.4 MB, DISJOINT from code-train by E14-cond's construction). This is
+  (0.4 MB). Byte-disjoint from code-train by construction (both are slices
+  of one dump, with a 242,502-byte gap) and intended file-disjoint; the file
+  list was not recorded, so file-disjointness is checked only at the two cut
+  points, and 0.7% of long lines (23 of 3,166) recur in code-train as
+  boilerplate (E14-cond MANIFEST.md, corrected 2026-12-26). This is
   the corpus on which wiki-calibrated RR scored 3.470 vs bare 3.083.
 - **On-distribution eval**: wikitext-2-test (full corpus, 580×512).
 
