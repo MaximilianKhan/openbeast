@@ -101,4 +101,3 @@ def test_strata_set_records_its_serve_override(monkeypatch):
     _manifest, sets = select_sets.select()
     assert sets[0]["arm"] == "Q4_T2"
     assert "Strata" in sets[0]["serve_override"] and "--skip-preflight" in sets[0]["serve_override"]
-
