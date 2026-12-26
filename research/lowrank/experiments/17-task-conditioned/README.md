@@ -65,7 +65,8 @@ Per-workload correction adapters at zero serving-stack cost: a
 code-serving deployment ships a code-conditioned adapter for ~10% extra
 on-task quality at the same bytes; llama.cpp's per-request lora API
 means beast-slot could select the adapter per client workload. Queued
-as a beast-slot enhancement candidate.
+as a beast-slot enhancement candidate. [Noted 2026-12: never queued;
+now a parked idea in `../../TODO.md` (PARKED / IDEAS).]
 
 ## Paper role
 

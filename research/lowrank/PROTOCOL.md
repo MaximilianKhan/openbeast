@@ -48,6 +48,14 @@ class). Every rerun follows these standards or is not a result.
    twice (M4/M5 pre-specified 0.6B, ran 0.8B, no deviation note).
    Deviations from the registered spec get their own line.
 
+## Build pinning (added 2026-12 from prior-art/recon-2026-09-08.md, HYGIENE)
+- Every results table records the llama.cpp build or commit per row.
+- Rows from builds that differ in model-graph semantics never share a
+  table (e.g. pre- and post-b10829 builds for `qwen35`/`qwen35moe`, whose
+  norm changed at b10829). Paired A-vs-B on one build stays valid.
+- An absolute KLD number against a reference implementation comes from a
+  post-fix build only.
+
 ## Claims
 9. Novelty claims require a tracker/GitHub sweep (not just arXiv).
 10. "Law" requires >=3 scale points + stated functional form + fit

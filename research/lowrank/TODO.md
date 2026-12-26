@@ -2,7 +2,8 @@
 
 > **Parked 2026-10-09.** No GPU run is in progress or half-banked. The ordered
 > list of what to run when the card is free, with times and the reason for
-> each, is the "GPU BACKLOG" section at the top of `docs/TODO.md`.
+> each, is the "GPU BACKLOG — parked 2026-10-09" section of `docs/TODO.md`
+> (search for GPU BACKLOG).
 
 ## 📄 WRITTEN UP 2026-10-09 — paper/final/paper.pdf + ../FINDINGS.md
 
@@ -21,7 +22,7 @@ for the write-up. Still open, and stated as open in the paper's §7
 - [ ] before an arXiv submission: a venue decision and Max's read. The
   reference list is now full entries from arXiv metadata (all 50 ids resolve
   and match the text, `paper/final/refs.json`, 2026-10-09); left there: confirm
-  the three withheld venues (LoftQ, LQ-LoRA, Punica — `refs/review.json`)
+  the three withheld venues (LoftQ, LQ-LoRA, Punica — `paper/final/refs/review.json`)
 
 ### Experiments the 2026-10-09 referee review asks for (none run; GPU needed)
 
@@ -258,6 +259,14 @@ Also feeds paper figure F5 (tok/s vs rank) with real curvature.
   testbed; pass 2 material.
 - Rank-adaptive serving (load more rank when VRAM allows) — the "10×" end
   of the range likely lives here + extreme-quant hybrid.
+- Per-workload correction adapters selected by beast-slot (code-conditioned
+  vs wiki-conditioned, E14-cond): see
+  `experiments/17-task-conditioned/README.md`. Parked 2026-12, not queued;
+  before any work, check that per-request LoRA selection works on the
+  current engines (llama.cpp, Basalt, TensorFold).
+- [ ] Before any paper revival: resolve `[source:]` brackets to bibliography
+  keys (round-2 paper review item 9). Not converted now, by decision
+  (2026-12).
 
 ## 🔴 REVIEW REPAIRS QUEUE (2026-08-04 adversarial review — do before new claims)
 - [x] Paired per-chunk statistics for MIXED+fc vs Q3_K_S — DONE in E27
