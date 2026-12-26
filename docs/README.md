@@ -209,6 +209,7 @@ backing it up, restoring it after an OS reinstall).
 | [reports/BESTOFK_SPIKE-2026-12-16.md](reports/BESTOFK_SPIKE-2026-12-16.md) | Best-of-k with self-test selection (`evals/xharness/bestofk.py`): the spike and its offline replay estimate |
 | [reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md](reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md) | budget-schedule: a per-turn thinking and cap schedule through a loopback proxy (spike; Gate 0 on 2026-12-17, the Spark arms `T2_rb` and `T2_ar`) |
 | [`../evals/README.md`](../evals/README.md) | The eval suite: schema, scoring, CLI, the v5 suite |
+| [`../evals/audit/README.md`](../evals/audit/README.md) | The failure audit and integrity scan (sealed tree: what a measured agent must not read). Its `reviews/INDEX.md` maps each board row to its sealed reviews, and `NEXT_ERA.md` is the sealed ledger of task, validator and harness changes for the next era roll |
 | [RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md) | MTP, profiling, model comparisons |
 | [EVAL_FAST_SUITE_PROPOSAL.md](EVAL_FAST_SUITE_PROPOSAL.md) | The v4 fast suite (*plan*, built) |
 

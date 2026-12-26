@@ -133,6 +133,16 @@ named here by its title and section; this list is the order and the
 decisions. Owner of the roll and of every in / out call: Max. Nothing here
 is a reason to edit an era file mid-campaign.
 
+The detail this list cannot hold publicly (what a validator or a hidden
+case checks, the task-text errata the sealed audits proposed, and the
+review's era-next change sets S6-03, S6-04, S6-05, S6-07, S6-09, S6-11,
+S6-16, S6-17, S6-20 and S6-27 with their finding ids) is in the sealed
+ledger [`evals/audit/NEXT_ERA.md`](../evals/audit/NEXT_ERA.md) (opened
+2026-12-26, review U033-7). Read it before step 1 of the roll, put each of
+its open rows in or out with the items below, and mark it there; a new
+next-era proposal from an audit gets a row there, and a line here only
+when it can be named without sealed detail.
+
 **Branches and PRs that land only in the roll** (rebase each onto main
 first, then re-run its tests):
 
@@ -232,13 +242,16 @@ first, then re-run its tests):
 
 **The roll itself, in this order** (the order from review X04-10):
 
+0. [ ] Read `evals/audit/NEXT_ERA.md` and take Max's in / out call on
+   each open row (the sealed task-text, validator and harness items).
 1. [ ] Merge in order: the DNS seal, overflow (a) and (b), fixture
    namespacing, the validator fixes, the Linux network deny; then the rest
-   above that Max puts in.
+   above, and the `NEXT_ERA.md` rows, that Max puts in.
 2. [ ] Bump `evals/HARNESS_VERSION` to harness12 with the new fingerprint
    (the file's header says how); `tests/test_cache.py` must pass against
    it. Bump `evals/SUITE_VERSION` only if a suite change lands. Write the
-   `evals/CHANGELOG.md` entry.
+   `evals/CHANGELOG.md` entry, and mark each landed row of
+   `evals/audit/NEXT_ERA.md` with the new era.
 3. [ ] The parity reruns, one T2 arm each on harness12: the ranked row of
    each default (`evals/boards/v5/board.json` "defaults") and of each
    rollback (not in "defaults"; named in AGENTS.md "Default model")
