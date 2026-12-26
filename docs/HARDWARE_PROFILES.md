@@ -20,17 +20,26 @@ Current advisory tiers (single NVIDIA GPU):
 
 | VRAM | Class | Recommendation | Status |
 |---|---|---|---|
-| ≥ 30 GB | 5090 / A6000 | Shipped defaults as-is | **Measured** (reference) |
+| ≥ 30 GB, RTX 5090 | 5090 | The 5090 default (`scripts/engine.sh use default`): Qwen4-35B-A3B abliterated Mix-33G on llama.cpp, a 33.1 GB file, live card peak 29,616 MiB with a 256K prompt under the 30 GB rule, so nothing else may hold the card ([MODELS.md](MODELS.md)) | **Measured** (reference) |
+| ≥ 30 GB, any other card | A6000 / RTX PRO 6000 / other 32–96 GB | The Qwen3.8 27B Uncensored MTP fallback (~19.5 GB of weights): the 5090 default is keyed on the GPU name, not on VRAM, so `engine.sh use default` leaves `SERVE_SCRIPT` alone here. Qwen4 is one `scripts/engine.sh use llama --serve-script serve-qwen4-35b-a3b-abl-mix33g.sh` away | Fallback measured on the 5090; Qwen4 on these cards unmeasured |
 | 24–30 GB | 3090 / 4090 | Default model, context auto-scaled by `serve.sh`; or a Q4 quant for far more context; keep ~2 GB headroom | Floor tier — unmeasured, conservative |
 | **< 24 GB** | 16 GB-class, 1080 Ti / 2080 Ti / 3060 12GB, and smaller | **BLOCKED at bootstrap** | **Below the floor** |
 | Multi-GPU | e.g. 2x 3090 Ti | Context auto-budgeted by `serve.sh` on the SUM of the cards (less 2 GB per extra card, `ob_context_vram_mb`); a launch pinned to a subset (`CUDA_VISIBLE_DEVICES`, `--device`, `--split-mode none`) keeps the single-card budget. Override with `OPENBEAST_VRAM_MIB` or `OPENBEAST_CONTEXT`. `--tensor-split` placement is not tuned | Estimated, unmeasured |
 | Unified memory | GB10 / DGX Spark (`nvidia-smi` reports memory as `[N/A]`, so `OB_GPU_UNIFIED=1` and the figure is host RAM) | Not a llama.cpp tier: the advice says to serve vLLM or TensorFold and set `INFERENCE_BACKEND` + `INFERENCE_URL`; the command center budgets its own memory with `ob_unified_mem_budget` ([DGX_SPARK_PLAN.md](DGX_SPARK_PLAN.md), [SPARK_HYDRA.md](SPARK_HYDRA.md) G4) | **Measured** on the spark-hydra pair (TensorFold) |
 
+Why the ≥ 30 GB tier is split by name (since 2026-12-14): the Qwen4 default
+was decided and measured on the RTX 5090 only
+([DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md)), and its 30 GB
+rule is a rule for that card, so `ob_engine_default_serve_script`
+(`scripts/lib/engine.sh`) names it only when `ob_engine_gpu_is_5090` holds.
+Keying it on VRAM instead (say ≥ 32 GB) is Max's decision, after a
+measurement on such a card; until then a bigger card gets the fallback.
+
 **The 24 GB floor (Max, 2026-09-17; it was 11 GB from 2026-07-09 — enforced
 by `ob_vram_floor_check` in `scripts/lib/hardware.sh`, called from bootstrap,
 and reported by `./start.sh doctor`):** OpenBeast is an opinionated
-distribution — "max intelligence, no compromise." The shipped default is
-~19.5 GB of weights; below the 3090 / 4090 class nothing we ship runs at a
+distribution — "max intelligence, no compromise." The default an unset conf
+launches (and bootstrap downloads) is ~19.5 GB of weights; below the 3090 / 4090 class nothing we ship runs at a
 context worth the name, and every configuration that would is a quant and a
 window so degraded that the result is not the product we test or stand
 behind. Running llama.cpp on less is *possible* — it just isn't OpenBeast,

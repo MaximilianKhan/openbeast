@@ -45,7 +45,8 @@ runs unless you ask for it by name.
 > `evals/boards/v5/board.json` names under `defaults`
 > ([MODELS.md](MODELS.md)); `./stop.sh && ./start.sh -d` goes back to
 > whatever `SERVE_SCRIPT` the conf holds. The 27B figures below (140 tok/s,
-> `--min 125`) are the record of that profile, not of the current default.
+> `--min 125`) are the record of that profile, not of the current default;
+> step 2's acceptance gives the current default's figure beside it.
 >
 > `./start.sh -d <serve-script>` loads a llama.cpp profile only while
 > `INFERENCE_BACKEND=llama`. With another engine active, `start.sh` ignores
@@ -95,9 +96,10 @@ useful:
   Gen4 drive).
 
 Since the hardware is final, DeepSeek-V4.1-Flash is served by the
-spark-hydra pair ([SPARK_HYDRA.md](SPARK_HYDRA.md)), not by the rig: as
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default model since 2026-11-18. No rig
-profile ships for it.
+spark-hydra pair, not by the rig: which DeepSeek-V4.1-Flash variant the
+pair serves by default, and its rollback, is the `spark-pair` entry under
+`defaults` in `evals/boards/v5/board.json` and the section "The default" of
+[SPARK_HYDRA.md](SPARK_HYDRA.md). No rig profile ships for it.
 
 ### Best and fastest within 128 GB
 
@@ -166,20 +168,23 @@ the slot is really x8 (step 1 measures this).
 
 ### While big mode is on
 
-The rig serves GLM-5.3-Flash, not the 27B.
+The rig serves GLM-5.3-Flash, not the conf's default model (its
+`SERVE_SCRIPT`).
 
-- **beast-hydra**: the rig deployment's upstream (the 27B) is no longer in
+- **beast-hydra**: the rig deployment's upstream (the conf's default model)
+  is no longer in
   `/v1/models`, so hydra marks it **MISMATCH** and stops routing to it. No
   hydra code changes for this ([BEAST_HYDRA_PLAN.md](BEAST_HYDRA_PLAN.md)
   §N6 and the health table).
-  - **`routes.beast` falls to its next target, the Ti** (or the Sparks, per
-    your `hydra.toml`).
-  - **On a rig-only install with no other node, it returns 503.**
-- Clients that name the 27B get the same answer.
+  - **On a rig-only install with no other node, it returns 503.** This is
+    the default case.
+  - **`routes.beast` falls to its next target** only if your `hydra.toml`
+    lists another one.
+- Clients that name the default model get the same answer.
 - The WebUI, OpenCode and the tool server keep working; they talk to whatever
   model `:8080` serves.
-- Going back to the daily driver is `./stop.sh && ./start.sh -d`, which picks
-  the default serve script.
+- Going back to the default model is `./stop.sh && ./start.sh -d`, which
+  launches the conf's `SERVE_SCRIPT`.
 
 ## The llama.cpp v1.0.0 pin
 
@@ -187,10 +192,9 @@ The rig serves GLM-5.3-Flash, not the 27B.
 > the move to v1.0.0, which brought the expert cache; nothing it describes
 > was removed in v1.1.1 (the option list is
 > `tests/fixtures/llama/arg-options-v1.1.1.txt`: three options added, none
-> removed). Where the runbook below says `--version v1.0.0`, a new install
-> uses `--version v1.1.1`. Step 2's "the pin file already names v1.0.0" and
-> the `engine.sh status` line it expects (`pin: v1.0.0@b1b770d9…`) are the
-> record of that move too: the pin file now names v1.1.1.
+> removed). The runbook below installs the current pin, v1.1.1; the
+> commands and output of the original move to v1.0.0 are kept in the
+> marked history block at the end of step 2.
 > [ENGINES.md](ENGINES.md) has the note on the move.
 
 What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
@@ -245,14 +249,14 @@ cd ~/openbeast                      # the checkout
 git status --short                  # clean, on main with this change merged
 git -C llama.cpp status --short     # MUST be clean: engine.sh refuses to switch commits under local changes
 ./scripts/gpu-lease.sh status       # no lease held
-./start.sh doctor | tail -20        # expect: "llama: installed b10865 …, pinned b1b770d90d94" as a WARN until step 2
+./start.sh doctor | tail -20        # a WARN "llama: installed <old>, pinned v1.1.1" means step 2 is needed; no such line: the build already matches the pin
 ```
 
 If `llama.cpp/` has local changes (an old experiment branch such as
 `beast-rank-kernels`), save them first:
 
 ```bash
-git -C llama.cpp stash push -u -m "pre-v1.0.0"
+git -C llama.cpp stash push -u -m "pre-v1.1.1"
 ```
 
 ### Step 1: measure the rig (about 1 h; most of it needs no GPU)
@@ -274,22 +278,24 @@ EOF
 
 Offline: all of these are local tools. `dmidecode` needs root.
 
-### Step 2: move llama.cpp to v1.0.0 (20–40 min, mostly the build)
+### Step 2: move llama.cpp to the pin, v1.1.1 (20–40 min, mostly the build)
 
-The pin file already names v1.0.0 (`b1b770d9…`). Build it.
+The pin file names v1.1.1 (`1579b025…`). Build it. If doctor showed no
+pin WARN in step 0, the rig already runs this build: skip to "Check the
+build".
 
 **Online:**
 
 ```bash
 ./stop.sh
-scripts/engine.sh install llama --version v1.0.0
+scripts/engine.sh install llama --version v1.1.1
 ```
 
 Expected:
 
 ```
-llama.cpp v1.0.0 (b1b770d90d94) built; scripts/llama.cpp.ref now pins it — review and commit that file.
-pinned llama v1.0.0 @ b1b770d90d94cad9e9ea5b993bdbc383a522fb28
+llama.cpp v1.1.1 (1579b0254527) built; scripts/llama.cpp.ref now pins it — review and commit that file.
+pinned llama v1.1.1 @ 1579b02545274244eb159d204218d8dfab37baf0
 ```
 
 `scripts/llama.cpp.ref` should not change (`git diff --stat` is empty),
@@ -299,14 +305,14 @@ because it already pins this commit.
 a `llama.cpp/` clone,
 
 ```bash
-scripts/engine.sh stage llama --version v1.0.0 /media/usb/llama      # a one-commit bare repo + MANIFEST
+scripts/engine.sh stage llama --version v1.1.1 /media/usb/llama      # a one-commit bare repo + MANIFEST
 ```
 
 carry `/media/usb/llama` over, then on the rig:
 
 ```bash
 ./stop.sh
-scripts/engine.sh install llama --from /media/usb/llama               # verifies COMMIT=b1b770d9…, builds, pins
+scripts/engine.sh install llama --from /media/usb/llama               # verifies COMMIT=1579b025…, builds, pins
 ```
 
 **Check the build**:
@@ -314,16 +320,17 @@ scripts/engine.sh install llama --from /media/usb/llama               # verifies
 ```bash
 llama.cpp/build/bin/llama-server --help | grep -E -- '--moe-cache-mib|--moe-cache-cpu-share|--load-mode'
 # three lines, one per option
-scripts/engine.sh status            # pin: v1.0.0@b1b770d9…
+scripts/engine.sh status            # pin: v1.1.1@1579b025…
 ```
 
-**Acceptance: the daily driver did not regress.**
+**Acceptance: the default model did not regress.**
 
 ```bash
-./start.sh -d                                         # the default 27B MTP profile
+./start.sh -d                                         # the conf's SERVE_SCRIPT (on the 5090: the board.json default)
 ./start.sh doctor | grep -iE 'fail|warn' || echo clean
-python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 125 --runs 3
-# expect: decode ~140 tok/s (MEASURED 140.2, 2026-08-19); below 125 (-10%) is a regression
+python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 261 --runs 3
+# the 5090 default, Qwen4-35B-A3B abliterated Mix-33G: ~290 tok/s (MODELS.md); below 261 (-10%) is a regression
+# an unset conf (the Qwen3.8 27B Uncensored MTP fallback): --min 125 (MEASURED 140.2, 2026-08-19)
 ```
 
 **Acceptance: remote clients still reach the raw mount** (only if
@@ -340,16 +347,32 @@ A 403 here means the tailnet name was not known when llama-server started.
 `LLAMA_ARG_CORS_ORIGINS=https://beast.<tailnet>.ts.net:8443` in
 `openbeast.conf` and restart.
 
-**Rollback** (offline-safe; b10865's objects are still in `llama.cpp/`):
+**Rollback** (offline-safe; the previous build's objects are still in
+`llama.cpp/`). It goes to the previous llama entry of the engine history,
+whatever that is on this box (from v1.1.1 that is v1.0.0, not b10865):
 
 ```bash
 ./stop.sh
-scripts/engine.sh rollback llama      # "rolling llama back: v1.0.0@b1b770d9… → b10865@d4389a4d…", rebuilds
+scripts/engine.sh history llama       # the entry rollback returns to is the one before the current pin
+scripts/engine.sh rollback llama      # "rolling llama back: v1.1.1@1579b025… → <previous version>@<commit>", rebuilds
 ./start.sh -d
 ```
 
 `rollback` rewrites `scripts/llama.cpp.ref` to the old commit. Commit that,
 or `git checkout scripts/llama.cpp.ref` when you move forward again.
+
+> **History: the move to v1.0.0 (2026-11), not commands to run.** The first
+> run of this step moved the rig from `d4389a4d` (b10865) to v1.0.0
+> (`b1b770d9…`). Doctor warned "llama: installed b10865 …, pinned
+> b1b770d90d94"; the command was `scripts/engine.sh install llama --version
+> v1.0.0` (offline: `stage llama --version v1.0.0`, then `install --from`,
+> verifying `COMMIT=b1b770d9…`), and it printed
+> `pinned llama v1.0.0 @ b1b770d90d94cad9e9ea5b993bdbc383a522fb28`; the pin
+> file already named that commit, so it did not change. `engine.sh status`
+> read `pin: v1.0.0@b1b770d9…`, the acceptance was the Qwen3.8 27B MTP at
+> `--min 125` (140.2 tok/s), and the rollback read "rolling llama back:
+> v1.0.0@b1b770d9… → b10865@d4389a4d…". Running any of these today would
+> move the pin backwards.
 
 ### Step 3: Flash-Next + the MoE cache (about 1 h)
 
@@ -371,7 +394,7 @@ python3 scripts/tokps.py measure --url http://127.0.0.1:8080 --label fn-static -
 ./stop.sh && ./start.sh -d serve-qwen38-flash-next-unc-iq4xs-moecache.sh
 # banner: "(memory-capped scope 'openbeast-stack': 75% of RAM = 91G, swap 8G)"  — the daily scope, NOT raised
 python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 55 --label fn-cache --record .engines/tokps/fn-cache.json
-nvidia-smi --query-gpu=memory.used,memory.total --format=csv     # expect ~27 GiB used, >= 2.5 GiB free
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv     # expect ~27 GiB used; after a long prompt, memory.used <= 30,000 MiB
 systemctl --user show openbeast-stack -p MemoryCurrent           # expect < 88 GiB (94,489,280,512 bytes)
 ```
 
@@ -389,10 +412,13 @@ python3 llama.cpp/scripts/moe-cache-tune.py --max-mib 9000 -- \
 
 Write N and F into `serve-qwen38-flash-next-unc-iq4xs-moecache.sh`, run the
 check again, and commit the script with the measured numbers in its header
-(the way the 27B MTP script records its sweep). Keep `--max-mib` at or below
-what leaves 2.5 GiB of VRAM free at 262K context.
+(the way the 27B MTP script records its sweep). Keep `--max-mib` low enough
+that the peak at 262K context stays at or under 30,000 MiB used, the rig's
+VRAM rule for LLM serves ([MODELS.md](MODELS.md)); on the 32,607 MiB card
+that is at least 2,607 MiB (about 2.55 GiB) free, a little more than the
+2.5 GiB this step used to accept.
 
-**Acceptance**: decode **≥ 55 tok/s** at short context. Also record
+**Acceptance**: decode **≥ 55 tok/s** at short context, and memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)). Also record
 `--prompt long` (about 8K tokens of context), plus VRAM and MemoryCurrent.
 
 **If the 75% fit stays below 55 tok/s**: the fastest form (`-cmoe`, every
@@ -497,7 +523,7 @@ pinned).
 tail -f .run/stack.log                          # until "ready"
 python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 20 --label glm-llama --record .engines/tokps/glm-llama.json
 python3 scripts/tokps.py measure --url http://127.0.0.1:8080 --prompt long --label glm-llama-long
-nvidia-smi --query-gpu=memory.used,memory.total --format=csv     # >= 2.5 GiB free
+nvidia-smi --query-gpu=memory.used,memory.total --format=csv     # after the long prompt: memory.used <= 30,000 MiB
 systemctl --user show openbeast-stack -p MemoryCurrent           # < 106 GiB
 ```
 
@@ -505,7 +531,7 @@ systemctl --user show openbeast-stack -p MemoryCurrent           # < 106 GiB
 
 - decode **≥ 20 tok/s** at short context;
 - MemoryCurrent at least 3 GiB under the scope;
-- VRAM at least 2.5 GiB free;
+- memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)) (size the tuner's `--max-mib` below so this holds at 131K context);
 - tool calls work: `scripts/backends/conformance.sh --url http://127.0.0.1:8080 --model glm`;
 - the model answers without refusing, as every OpenBeast model must (the
   huihui ablation covers layers 15–35; check it with your own refusal
@@ -531,7 +557,7 @@ python3 llama.cpp/scripts/moe-cache-tune.py --max-mib 15000 -- \
 
 Write the result into the script header with the date.
 
-**Back to the daily driver**: `./stop.sh && ./start.sh -d`. Expect "75% of
+**Back to the default model**: `./stop.sh && ./start.sh -d`. Expect "75% of
 RAM = 91G" again.
 
 **If the published quant fails** (it does not load in v1.0.0, it refuses, or
@@ -626,9 +652,11 @@ version, offline.
    the tuner's numbers) in [RESULTS.md](RESULTS.md) and in the serve
    scripts' headers, with the date.
 2. The v4/v5 SCORE rows are the open items in [TODO.md](TODO.md)
-   "PERFORMANCE MATRIX". The 27B tops v4, so for big mode the first run is a
-   held-out slice of tasks the 27B fails, run paired. A full v5 cell at
-   about 25 tok/s is 2–3 days of the GPU.
+   "PERFORMANCE MATRIX". The yardstick is the current RTX 5090 default on
+   the v5 board (the `rtx5090` row `evals/boards/v5/board.json` names
+   under `defaults`): run big mode on v5 paired against that row
+   (`evals/ablation.py`), starting with the units the default fails. A full
+   v5 cell at about 25 tok/s is 2–3 days of the GPU.
 3. Once a profile is accepted, move its slug from `BENCH_EXCLUDED`
    (`evals/benchmark_all.py`) into `MODELS` when Max schedules it, and from
    `scripts/opencode-excluded.txt` into `opencode.json`.
