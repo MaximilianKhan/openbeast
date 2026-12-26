@@ -1,7 +1,7 @@
 # beast-den M5: OpenCode's own service behind the den gate
 
 **State on 2026-12-15.** Built and tested on a Mac (OpenCode 2.3.2, tmux 3.8),
-on branch `feat/den-m5`. **Off by default** (`DEN_OPENCODE=false`), and it
+merged to main with the den (PR #440, 2026-12-15; built on `feat/den-m5`). **Off by default** (`DEN_OPENCODE=false`), and it
 needs `BEAST_DEN=true` as well. **Deployed nowhere**: turning it on is a
 beast-chat restart (owner decision D3). Owner decision D11 asked for it.
 The den itself is in [BEAST_DEN.md](BEAST_DEN.md).
@@ -359,8 +359,8 @@ Doctor's `beast-den` section prints the choice in force.
   sends Basic auth, not a den key) is not wired; use `openbeast-client den
   attach` to the `opencode-attach` terminal over ssh.
 - The ark does not pin OpenCode; an offline install is manual.
-- Per-terminal memory scopes (M4) apply to it like any den terminal once M4
-  is built; `bun`'s footprint on a Spark is not measured.
+- Per-terminal memory scopes (M4, built) apply to it like any den terminal;
+  `bun`'s footprint on a Spark under them is not measured yet.
 - The event names are OpenCode 2.3.2's; a later OpenCode that renames them
   degrades to "no status", never to a wrong one.
 - Push acceptance on a real iPhone (D7 `instant`) is not run.

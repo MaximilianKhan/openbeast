@@ -849,8 +849,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 ## beast-den: what is owed (opened 2026-12-15)
 
 Every beast-den milestone (M0 to M7, plus the optional herdr-core backend)
-and every owner decision (D1 to D11) is built and tested off the hosts on
-`feat/beast-den-full` ([BEAST_DEN.md §18, §19](BEAST_DEN.md#18-milestones-what-is-built-what-is-not)).
+and every owner decision (D1 to D11) is built and tested off the hosts and on main
+since PR #440 ([BEAST_DEN.md §18, §19](BEAST_DEN.md#18-milestones-what-is-built-what-is-not)).
 Nothing is deployed. What remains is live work on the hosts, in the order
 rig, then spark-2, then spark-1, never during an eval arm.
 

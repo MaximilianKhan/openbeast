@@ -1,7 +1,7 @@
 # beast-den mode S: isolated terminals (optional)
 
-**State on 2026-12-15.** Built and tested off the hosts (milestone M6), on
-branch `feat/den-m6`. **Optional and off**: the den runs in mode O (the
+**State on 2026-12-15.** Built and tested off the hosts (milestone M6), merged
+to main with the den (PR #440, 2026-12-15; built on `feat/den-m6`). **Optional and off**: the den runs in mode O (the
 operator account) unless `DEN_MODE=S` is set, and mode S does nothing until
 root has run the installer on the host. **Installed nowhere.** Owner decision
 D2 chose mode O for the Sparks; mode S is here for the day the owner wants

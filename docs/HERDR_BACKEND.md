@@ -1,7 +1,8 @@
 # beast-den on herdr-core: the optional backend
 
-**State on 2026-12-15.** Built and tested off the Sparks, on branch
-`feat/den-herdr`. **Off by default**: tmux holds the den's terminals unless
+**State on 2026-12-15.** Built and tested off the Sparks, merged to
+main with the rest of the den (PR #440, 2026-12-15; built on
+`feat/den-herdr`). **Off by default**: tmux holds the den's terminals unless
 `DEN_BACKEND=herdr` is set. Deployed nowhere. The holder conformance suite
 passes against a fake herdr-core on every run and against the real pinned
 herdr-core 0.1.23 on a Mac when asked to (`OPENBEAST_TEST_HERDR_LIVE=1`,

@@ -1,8 +1,8 @@
 # beast-den: persistent terminals and multi-turn agents, from any device
 
 **State on 2026-12-15.** Every milestone (M0 to M7) and every owner
-decision (D1 to D11) is built and tested off the hosts, on branch
-`feat/beast-den-full`: the tmux den, Continue, the Spark controls (M4),
+decision (D1 to D11) is built and tested off the hosts, and merged to main
+(PR #440, 2026-12-15; built on `feat/beast-den-full`): the tmux den, Continue, the Spark controls (M4),
 OpenCode's service (M5), mode S (M6), the client CLI (M7), the optional
 herdr-core backend, the eval interlock, the tailnet policy checker, device
 classes and the offline install. **Off by default** (`BEAST_DEN=false`):
@@ -21,8 +21,8 @@ tailnet policy (D5). [§18](#18-milestones-what-is-built-what-is-not) and
 [§19](#19-owner-decisions) list each one, and `docs/TODO.md` ("beast-den:
 what is owed") tracks them.
 
-**The companion pages** (each built on its own branch and merged into
-`feat/beast-den-full`):
+**The companion pages** (each built on its own branch, merged into
+`feat/beast-den-full` and with it to main in PR #440):
 
 | Page | What |
 |---|---|
@@ -833,10 +833,7 @@ until host rows are written for them:
 - Not covered: `evals/run_eval.py` and `evals/benchmark_all.py` run directly
   hold no lock (only `profile.py` and `campaign.py` do), and a local
   `den.sh attach` is a tmux client, not den input, so it stays the operator's
-  break-glass during an arm. The lock is a file on this host's disk, so the
-  den sees only arms started on its own host: an arm driven from another
-  machine (the Mac running an eval against the Sparks' gate, say) holds no
-  lock on the Sparks, and their den does not refuse anything for it.
+  break-glass during an arm.
 - Input to an eval-flagged terminal is refused for its whole life.
 - `den-*` gate devices carry `max_inflight: 1` (written by
   `clients.sh enroll`), so a den OpenCode or Continue stream holds at most
@@ -846,9 +843,34 @@ until host rows are written for them:
 
 On a DGX Spark, memguard kills a rank when `MemAvailable` stays under
 2.5 GiB for 4 s (`scripts/backends/data/recipe-engines.json`,
-`memguard_floor_gib`). spark-1's lowest reading while serving has been about
-5.1 GiB, so the real margin is about 2.65 GiB, and the stack's cap already
-spends most of it.
+`memguard_floor_gib`). The numbers below were first sized on the 1017 era,
+when spark-1's lowest reading while serving was about 5.1 GiB (a margin of
+about 2.65 GiB). **They are tighter on today's default,**
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) on recipe v1.6.1
+([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)):
+6.1 to 6.4 GiB available on each Spark after load, 4.66 GiB at the worst
+serving point (rank 0, pool 786,432) and 4.96 GiB at worst with vision under
+load, and the owner accepts **about 3.5 GiB free per Spark** as the floor for
+the 1214 family (2026-12-16). Re-derived against those readings:
+
+- The `DEN_MEM_MAX` formula below gives about 4.66 − 2.5 − 1 ≈ 1.2 GiB at
+  the measured worst point, and **less than zero at the accepted floor**
+  (3.5 − 2.5 − 1 = 0).
+- The spawn gate (4.5 GiB) sits only 0.16 GiB under the worst measured
+  serving point and 1 GiB above the accepted floor, so near a serving low
+  the den refuses new terminals, which is what it is for.
+- The shedder's stop line (floor + 1.5 = 4.0 GiB) is about 0.66 GiB under
+  the worst measured point.
+- At the accepted floor, 3.5 GiB, the shedder's **kill line (floor + 1 =
+  3.5 GiB) fires**: every non-pinned den terminal would be SIGKILLed during
+  normal 1214 serving.
+
+So, until the measured acceptance run below exists: **on spark-1 (and
+spark-2) the den stays shells and read-only watchers**, no agent terminals
+and no OpenCode service, and the floor + 2 clamp on the spawn gate is not
+loosened (it is what keeps the spawn gate above the shedder's stop and kill
+lines). An agent that needs the pair's model runs in the rig's den and
+reaches the pair through the gate (`DEN_CONTINUE_TARGET=gate`, D9).
 
 **What is built:**
 
@@ -857,8 +879,9 @@ spends most of it.
   shrinks by the den's budget and the model keeps its reserve. Unset, or the
   den off: no change. The plan's formula for it is `lowest measured
   MemAvailable − memguard floor (2.5) − 1 GiB safety − the WebUI's drift`.
-  On spark-1 that is about 0.5 GiB, which is why spark-1 defaults to
-  shells.
+  On spark-1 that was about 0.5 GiB on the 1017 era and is at most about
+  1.2 GiB on the 1214 default (none at its accepted floor), which is why
+  spark-1 defaults to shells.
 - **A spawn gate.** No new terminal while `MemAvailable` is below
   `DEN_SPAWN_FLOOR_GIB` (default 4.5 = the floor + 2 GiB; Linux only). It is
   never lower than the floor + 2: below that it would sit inside the
