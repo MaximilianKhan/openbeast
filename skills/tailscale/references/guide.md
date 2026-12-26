@@ -1,6 +1,6 @@
 # Tailscale for DeepSeek and OpenBeast
 
-The Spark pair serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) by default since 2026-12-20, model ID `DeepSeek-V4.1-Flash-1214-DERISKED`; DeepSeek-V4.1-Flash-1017 (model ID `DeepSeek-V4.1-Flash-1017`) is the rollback (`beastds`). GLM-5.3-Flash (`GLM-5.3-Flash-EXL3`) is the staged alternative; an operator switches between them on spark-1 with `beast-spark` (`beastds`, `beastglm`), and the pair serves one at a time. A client can use the browser, OpenCode, or an OpenAI-compatible app over its authorized tailnet connection. Keep this guide and the docs mirror on the machine where the model's tools execute. A prepared native LAN SSH connection can reach beast-gate during a WAN outage.
+The Spark pair serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) by default since 2026-12-20, model ID `DeepSeek-V4.1-Flash-1214-DERISKED`; DeepSeek-V4.1-Flash-1017 (model ID `DeepSeek-V4.1-Flash-1017`) is the rollback (`beastds`). GLM-5.3-Flash (`GLM-5.3-Flash-EXL3`) is the staged alternative; an operator switches between them on spark-1 with `beast-spark` (`beastdsd` for the default, `beastds` for the 1017 rollback, `beastglm`), and the pair serves one at a time. A client can use the browser, OpenCode, or an OpenAI-compatible app over its authorized tailnet connection. Keep this guide and the docs mirror on the machine where the model's tools execute. A prepared native LAN SSH connection can reach beast-gate during a WAN outage.
 
 ## Connect to the running model
 
