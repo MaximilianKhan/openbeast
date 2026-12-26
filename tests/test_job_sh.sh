@@ -20,6 +20,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -70,7 +71,7 @@ fi
 
 if [[ ! -f "$REPO_DIR/agents/sessions.py" ]]; then
   echo ""
-  echo "  SKIP: agents/sessions.py is not present — the runtime tests below"
+  ob_skip "agents/sessions.py is not present — the runtime tests below"
   echo "        need the session ledger. Structural checks above still ran."
   echo ""
   echo "Results: $PASS passed, $FAIL failed"

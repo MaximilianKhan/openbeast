@@ -21,6 +21,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -258,7 +259,7 @@ print(runner._agent_thinking_kwargs())'")"
     fail "eval run followed INFERENCE_THINKING: '$OUT'"
   fi
 else
-  echo "  SKIP: no python with the openai package; runner.py reader checks not run"
+  ob_skip "no python with the openai package; runner.py reader checks not run"
 fi
 
 echo ""

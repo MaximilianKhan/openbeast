@@ -391,6 +391,8 @@ def test_the_lock_is_installed_on_targets_it_was_not_resolved_on():
     legs = {(i["os"], i["python"]) for i in job["strategy"]["matrix"]["include"]}
     assert ("ubuntu-latest", "3.14") in legs
     assert any(os_.startswith("macos") for os_, _ in legs)
+    # The Sparks (aarch64 Linux, python 3.12), the command center included.
+    assert ("ubuntu-24.04-arm", "3.12") in legs
     assert "--require-hashes -r agents/requirements.lock" in " ".join(_runs(job).split())
     assert "lock-installs" in jobs["test"]["needs"]
     assert "NOT the box it was generated on" not in CI.read_text()
@@ -407,9 +409,97 @@ def test_the_relock_is_rechecked_by_a_job_that_cannot_push():
     assert writers and all(checkers[0] in jobs[w]["needs"] for w in writers)
 
 
+def test_every_relock_job_is_dependabot_only_on_this_repo():
+    """C07-8: github.actor alone is spoofable (a fork owner can make
+    Dependabot push to the PR branch). Every job also checks who OPENED the PR
+    and that its head branch is this repo's, and the comment no longer credits
+    the actor check with fork safety."""
+    for name, job in _jobs(RELOCK).items():
+        cond = " ".join(str(job.get("if", "")).split())
+        for want in ("github.actor == 'dependabot[bot]'",
+                     "github.event.pull_request.user.login == 'dependabot[bot]'",
+                     "github.event.pull_request.head.repo.full_name == github.repository"):
+            assert want in cond, f"{name}: `if:` lacks {want}"
+    text = RELOCK.read_text()
+    assert "this guard is also what stops a fork's PR" not in text
+    assert "pull_request_target" in text, "the comment names the trigger NOT to switch to"
+    assert yaml.safe_load(text)[True] == {"pull_request": {"paths": ["agents/requirements.txt"]}}
+
+
+def test_the_relock_write_token_is_not_on_gits_command_line():
+    """C07-14: `git -c http...extraheader=AUTHORIZATION: ...` put the token in
+    git's argv. It goes in through GIT_CONFIG_COUNT/KEY/VALUE now."""
+    (step,) = [s for s in _jobs(RELOCK)["push"]["steps"] if s.get("name") == "Push the lock"]
+    run = step["run"]
+    assert "GIT_CONFIG_COUNT=1" in run and 'GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"' in run
+    assert "GIT_CONFIG_VALUE_0=" in run
+    assert not re.search(r"-c\s+\S*extraheader", run), "the auth header is back on git's argv"
+    assert "core.hooksPath=/dev/null" in run and "--force" not in run
+
+
+def test_the_relock_rationale_matches_the_wheels_only_resolver():
+    """U002-12: the resolver passes --only-binary :all:, so 'resolving an
+    sdist runs its build backend' was no longer how it works."""
+    text = RELOCK.read_text()
+    assert "runs that package's build backend — arbitrary code" not in text
+    assert "--only-binary" in text and "defense" in text
+    assert "--only-binary" in (REPO / "scripts" / "lib" / "pydeps_lock.py").read_text()
+
+
+def _recheck_script() -> str:
+    (step,) = [s for s in _jobs(RELOCK)["recheck"]["steps"]
+               if "pydeps.sh check" in str(s.get("run", ""))]
+    return step["run"]
+
+
+@pytest.mark.parametrize("rc, job_rc, warned", [(0, 0, False), (1, 1, False), (4, 0, True), (2, 2, False)])
+def test_the_recheck_accepts_outdated_and_fails_wrong(rc, job_rc, warned, tmp_path):
+    """C07-7: exit 4 (OUTDATED: the exact closure, newer releases since
+    `resolve`) passes with a ::warning:: and the moved pins in the step
+    summary; exit 1 (WRONG: an extra, missing or re-hashed package) and any
+    other failure still fail the job. Runs the workflow's own step script
+    against a stub pydeps.sh, under bash -e as GitHub runs it."""
+    work = tmp_path / "work"
+    (work / "scripts").mkdir(parents=True)
+    (work / "agents").mkdir()
+    (tmp_path / "relock").mkdir()
+    (tmp_path / "relock" / "requirements.lock").write_text("certifi==1 \\\n    --hash=sha256:00\n")
+    (work / "scripts" / "pydeps.sh").write_text(
+        "#!/bin/bash\n"
+        '[[ "$1" == check ]] || exit 9\n'
+        'echo "agents/requirements.lock: OUTDATED — it IS the exact closure ..."\n'
+        'echo "  certifi: locked 1, newest 2"\n'
+        f"exit {rc}\n")
+    (work / "scripts" / "pydeps.sh").chmod(0o755)
+    summary = tmp_path / "summary.md"
+    r = subprocess.run(["bash", "-e", "-c", _recheck_script()], cwd=work, capture_output=True, text=True,
+                       timeout=60, env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path),
+                                        "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == job_rc, r.stdout + r.stderr
+    assert (work / "agents" / "requirements.lock").read_text().startswith("certifi==1")
+    assert ("::warning::" in r.stdout) == warned
+    if warned:
+        assert "certifi: locked 1, newest 2" in summary.read_text()
+    else:
+        assert not summary.exists() or "OUTDATED" not in summary.read_text()
+
+
 # ---------------------------------------------------------------------------
 # F28: ShellCheck sees every shell file
 # ---------------------------------------------------------------------------
+
+def test_the_syntax_sweep_reads_every_tracked_shell_script():
+    """U002-11 / X12-20: a hand-kept directory list missed scripts/engines/,
+    scripts/den/, evals/proxies/ and .github/ci-requirements/. The sweep is
+    every tracked *.sh, so it covers at least what ShellCheck lints."""
+    (step,) = [s for s in _jobs(CI)["shell"]["steps"] if s.get("name") == "Shell syntax sweep"]
+    run = step["run"]
+    assert "git ls-files -z '*.sh'" in run and 'bash -n "$f"' in run
+    assert "for f in " not in run, "a directory list is back"
+    contributing = (REPO / "CONTRIBUTING.md").read_text()
+    assert "git ls-files -z '*.sh' | xargs -0 shellcheck -S error" in contributing
+    assert "scripts/*.sh scripts/lib/*.sh tests/*.sh extensions/*/*.sh" not in contributing
+
 
 def test_shellcheck_covers_every_tracked_shell_script():
     run = _jobs(QUALITY)["shellcheck"]["steps"][-1]["run"]
@@ -512,6 +602,101 @@ def test_a_suite_that_cannot_run_is_a_failure_under_ci(suite, tmp_path):
     assert local.returncode == 0 and "SKIP" in local.stdout, local.stdout + local.stderr
     ci = run(CI="true")
     assert ci.returncode == 1 and "skipped under CI=true" in ci.stderr, ci.stdout + ci.stderr
+    strict = run(OB_STRICT_SKIPS="1")
+    assert strict.returncode == 1 and "OB_STRICT_SKIPS=1" in strict.stderr, strict.stdout + strict.stderr
+
+
+# ---------------------------------------------------------------------------
+# X06-3: one skip rule, tests/lib/skip.sh, in every shell suite that can skip
+# ---------------------------------------------------------------------------
+
+SKIP_HELPER = REPO / "tests" / "lib" / "skip.sh"
+# test_smoke.sh needs a live stack and counts per-check skips by design; it
+# is not run in CI (NOT_IN_CI). run_tests.sh is the runner, not a suite.
+SKIP_RULE_EXEMPT = {"test_smoke.sh", "run_tests.sh"}
+
+
+def test_every_shell_suite_that_can_skip_uses_the_one_helper():
+    """ci.yml said CI=true turns a SKIP into a failure; 6 of ~22 suites did.
+    Every suite that prints a skip now sources tests/lib/skip.sh, and none
+    echoes a raw "SKIP:" line past it (the den's "SKIPPED LOUDLY" label
+    included)."""
+    src = 'source "$REPO_DIR/tests/lib/skip.sh"'
+    missing, raw = [], []
+    for p in sorted((REPO / "tests").glob("*.sh")):
+        if p.name in SKIP_RULE_EXEMPT:
+            continue
+        text = p.read_text()
+        if not re.search(r"SKIP(?:PED LOUDLY)?:", text):
+            continue
+        if src not in text:
+            missing.append(p.name)
+        for n, ln in enumerate(text.splitlines(), 1):
+            if re.search(r"""echo\s+["']\s*SKIP:""", ln):
+                raw.append(f"{p.name}:{n}")
+    assert not missing, f"suites that skip without tests/lib/skip.sh: {missing}"
+    assert not raw, f"raw SKIP echoes (use ob_skip / ob_skip_env / ob_skip_suite): {raw}"
+    assert "tests/lib/skip.sh" in CI.read_text(), "ci.yml's CI=true comment names the helper"
+
+
+def _helper(body: str, **env) -> subprocess.CompletedProcess:
+    script = f'set -euo pipefail\nFAIL=0\nsource "{SKIP_HELPER}"\n{body}\necho "FAIL=$FAIL"\n'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                          env={"PATH": "/usr/bin:/bin", **env})
+
+
+@pytest.mark.parametrize("env, strict", [({}, False), ({"CI": "true"}, True),
+                                         ({"OB_STRICT_SKIPS": "1"}, True), ({"CI": "false"}, False)])
+def test_the_skip_helper_fails_only_under_strict_mode(env, strict):
+    r = _helper('ob_skip "no jq"; ob_skip_env "not Linux"', **env)
+    assert r.returncode == 0, r.stderr
+    assert "  SKIP: no jq" in r.stdout and "  SKIP: not Linux" in r.stdout
+    assert f"FAIL={1 if strict else 0}" in r.stdout, "ob_skip_env must never count as a failure"
+    s = _helper('ob_skip_suite "cannot bind"; echo REACHED', **env)
+    assert "SKIP: cannot bind" in s.stdout and "REACHED" not in s.stdout
+    assert s.returncode == (1 if strict else 0), s.stdout + s.stderr
+
+
+def test_run_tests_strict_fails_a_suite_that_did_not_run(tmp_path):
+    """--strict exports OB_STRICT_SKIPS=1 and turns NOT RUN into a failure;
+    without it the same run stays ALL TESTS PASSED (1 suites NOT RUN)."""
+    tests = tmp_path / "repo" / "tests"
+    tests.mkdir(parents=True)
+    shutil.copy(RUNNER, tests / "run_tests.sh")
+    for name in set(re.findall(r"test_\w+\.sh", RUNNER.read_text())):
+        (tests / name).write_text("#!/bin/bash\nexit 0\n")
+    (tests / "test_hydra_sim.sh").write_text('#!/bin/bash\necho "SKIP: no httpx"\nexit 0\n')
+    (tests / "test_client_copy.sh").write_text(
+        '#!/bin/bash\n[[ "${OB_STRICT_SKIPS:-}" == 1 ]] && echo "  1 passed (strict seen)"\nexit 0\n')
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "python3").write_text("#!/bin/bash\nexit 0\n")
+    (bindir / "python3").chmod(0o755)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+
+    def run(*args):
+        return subprocess.run(["bash", str(tests / "run_tests.sh"), *args], capture_output=True,
+                              text=True, timeout=120, env=env)
+    plain = run()
+    assert plain.returncode == 0 and "ALL TESTS PASSED (1 suites NOT RUN)" in plain.stdout, plain.stdout[-800:]
+    assert "strict seen" not in plain.stdout
+    strict = run("--strict")
+    assert strict.returncode == 1 and "SOME TESTS FAILED" in strict.stdout, strict.stdout[-800:]
+    assert "a failure under --strict" in strict.stdout and "strict seen" in strict.stdout
+    assert run("--bogus").returncode == 2
+
+
+def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():
+    """U002-6, while Actions is off: gate.sh --linux also installs the lock
+    (dry run, hashes enforced) in the image, which is aarch64 Linux on an
+    Apple Silicon Mac; --offline skips it and says so."""
+    gate = (REPO / "scripts" / "gate.sh").read_text()
+    (linux,) = re.findall(r"(?ms)^if \(\( LINUX \)\); then\n(.*?)^else$", gate)
+    assert "--dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock" in linux
+    # --dry-run alone still hits PEP 668 on a distro python3; with --report it is no install.
+    assert "--report /dev/null --dry-run" in linux
+    assert "aarch64" in linux and "--network none" in linux
+    assert "--offline" in gate and 'RESULTS+=("SKIP  linux: the lock installs here' in linux
 
 
 def test_the_variant_audit_reports_failures_to_its_caller(tmp_path, monkeypatch):

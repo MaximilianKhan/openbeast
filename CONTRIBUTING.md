@@ -42,12 +42,15 @@ Run what CI runs, so nothing surprises you in review:
 # Tests (the CI 'test' job)
 ./tests/run_tests.sh                 # the shell suites (scripts, clients, job.sh, artifact CLI,
                                      #   offline fixes, ssd-wear) + tool unit tests + full pytest
+./tests/run_tests.sh --strict        # ...and a skipped dependency is a FAILURE (a box with every
+                                     #   dependency installed: the rig, the Linux test image)
 python3 -m pytest tests/ -q          # full suite (6,000+ tests, CPU-only)
 
 # Quality gates (the CI 'PR quality' jobs) — install once:
 #   pip install --user ruff pip-audit shellcheck-py
 ruff check agents evals tests scripts extensions --select E9,F   # syntax + undefined names
-shellcheck -S error start.sh stop.sh bootstrap.sh agent.sh scripts/*.sh scripts/lib/*.sh tests/*.sh extensions/*/*.sh
+git ls-files -z '*.sh' | xargs -0 shellcheck -S error           # every tracked shell script
+git ls-files -z '*.sh' | xargs -0 -n1 bash -n                    # ...and its syntax under bash (CI's sweep)
 pip-audit -r agents/requirements.txt  --disable-pip --no-deps  # dependency CVEs — the direct pins
 pip-audit -r agents/requirements.lock --disable-pip --no-deps  # …and the whole hash-pinned closure
 ./scripts/pydeps.sh verify            # the lock is current against requirements.txt
@@ -131,7 +134,7 @@ this (`docs/TODO.md`, "A free local CI runner"):
    ```bash
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh            # full: ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --quick    # a docs-only PR: the doc-pinning tests instead of the whole pytest run
-   scripts/gate.sh --linux                                                   # the same commit in the Linux test image (docker): tests/run_tests.sh
+   scripts/gate.sh --linux                                                   # the same commit in the Linux test image (docker): tests/run_tests.sh, then a hash-checked dry run of the lock there (ONLINE; --offline skips it). On Apple Silicon the image is aarch64 Linux: the Sparks' platform, CI's ubuntu-24.04-arm leg
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --audit    # adds the weekly dependency audit (ONLINE, opt-in; needs pip-audit from .github/ci-requirements/audit.txt)
    ```
 
@@ -163,8 +166,11 @@ this (`docs/TODO.md`, "A free local CI runner"):
    ```
 
    `tests/run_tests.sh` runs the shell suites the CI shell jobs ran, plus the
-   tool tests and pytest. Never run it in spark-1's `~/openbeast`: that
-   checkout is the live command center. Offline, clone from a bundle instead
+   tool tests and pytest. `./tests/run_tests.sh --strict` makes a skipped
+   dependency a failure (`tests/lib/skip.sh`), as CI=true does: a box with
+   every dependency installed should skip only what depends on the host
+   itself (an OS, a kernel feature, root), and those stay skips. Never run
+   it in spark-1's `~/openbeast`: that checkout is the live command center. Offline, clone from a bundle instead
    of GitHub.
 
 3. **Merge with admin rights, results in the PR body.** Put what you ran and

@@ -18,6 +18,7 @@
 # Usage: bash tests/test_engines.sh
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 PASS=0; FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
@@ -653,7 +654,7 @@ check "a binary from a commit llama.cpp/ does not hold is reported, not recorded
 echo ""
 echo "TensorFold: signed native releases through the real install-native.sh"
 if ! openssl version 2>/dev/null | grep -qE '^OpenSSL [3-9]'; then
-  echo "  SKIP: needs OpenSSL >= 3 (ed25519)"
+  ob_skip "needs OpenSSL >= 3 (ed25519)"
 else
   mkdir -p "$T/tfinst" "$T/tfrel" "$T/tfkey"
   cp "$REPO_DIR/scripts/backends/tensorfold/install-native.sh" "$T/tfinst/"

@@ -8,12 +8,16 @@
 # planning, inventory and refusal tests still run.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 SB="$REPO_DIR/scripts/backends/spark-backup.sh"
 SR="$REPO_DIR/scripts/backends/spark-restore.sh"
 PASS=0 FAIL=0 SKIP=0
 pass() { echo "  PASS: $*"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
-skip() { echo "  SKIP: $*"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 check() { local d="$1"; shift; if "$@"; then pass "$d"; else fail "$d"; fi; }
 echo "=== spark-backup / spark-restore tests ==="
 

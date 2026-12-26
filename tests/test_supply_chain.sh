@@ -19,6 +19,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -198,14 +199,10 @@ echo ""
 echo "3. land-dependabot.sh — approves only THIS repo's held runs for the PR head:"
 # ===========================================================================
 if ! command -v jq >/dev/null 2>&1; then
-  # CI=true turns a skip into a failure (ci.yml), as section 4 does for
-  # PyYAML: otherwise every approval/merge guard here could stop running in
-  # CI with the job still green.
-  if [[ "${CI:-}" == "true" ]]; then
-    fail "jq not installed under CI=true — the land-dependabot guards did not run"
-  else
-    echo "  SKIP: jq not installed (the gh stub evaluates -q filters with it)"
-  fi
+  # CI=true (or --strict) turns this skip into a failure (tests/lib/skip.sh):
+  # otherwise every approval/merge guard here could stop running in CI with
+  # the job still green.
+  ob_skip "jq not installed (the gh stub evaluates -q filters with it); the land-dependabot guards did not run"
 else
   LB="$T/bin_land"; mkdir -p "$LB"
   printf '#!/bin/bash\nexit 0\n' > "$LB/sleep"          # the script waits in 15-30 s steps
@@ -478,10 +475,8 @@ YML
   else
     fail "negative control: the checker passed the old relock shape: $_v"
   fi
-elif [[ "${CI:-}" == "true" ]]; then
-  fail "PyYAML not importable under CI=true: the workflow checks did not run"
 else
-  echo "  SKIP: PyYAML not importable (it is in agents/requirements.lock; CI has it)"
+  ob_skip "PyYAML not importable (it is in agents/requirements.lock; CI has it): the workflow checks did not run"
 fi
 
 # ===========================================================================

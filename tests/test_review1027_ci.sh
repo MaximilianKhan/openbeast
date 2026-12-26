@@ -10,6 +10,7 @@
 # Usage: bash tests/test_review1027_ci.sh
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 PASS=0 FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
@@ -21,7 +22,7 @@ trap 'rm -rf "$T"' EXIT
 echo "1-2. land-dependabot.sh — red checks, and PRs with no relock:"
 # ===========================================================================
 if ! command -v jq >/dev/null 2>&1; then
-  if [[ "${CI:-}" == true ]]; then fail "jq is not installed (the gh stub needs it)"; else echo "  SKIP: jq not installed"; fi
+  ob_skip "jq not installed (the gh stub needs it)"
 else
   LB="$T/bin_land" S="$T/state"; mkdir -p "$LB" "$S"
   printf '#!/bin/bash\nexit 0\n' > "$LB/sleep"

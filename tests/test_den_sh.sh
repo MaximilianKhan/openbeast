@@ -11,6 +11,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 DEN="$REPO_DIR/scripts/den.sh"
 EXEC="$REPO_DIR/scripts/den/den-exec"
 
@@ -158,6 +159,8 @@ for c in "${OPENBEAST_DEN_TMUX:-}" "$(command -v tmux 2>/dev/null || true)" /opt
 done
 if [[ -z "$TMUX_BIN" ]]; then
   echo "  SKIPPED LOUDLY: tmux >= 3.2 not found; the live CLI checks did not run"
+  # A failure under CI=true / --strict (tests/lib/skip.sh).
+  if ob_strict_skips; then fail "skipped under CI=true or OB_STRICT_SKIPS=1: no tmux >= 3.2"; fi
 else
   export OPENBEAST_DEN_TMUX="$TMUX_BIN"
   out="$("$DEN" watch --for 0.5 2>&1)"; rc=$?

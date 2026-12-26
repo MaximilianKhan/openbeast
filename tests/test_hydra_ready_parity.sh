@@ -12,6 +12,7 @@
 # disagree — proof this test can fail.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 FIX="$REPO_DIR/tests/fixtures/hydra/ready"
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS + 1)); }
@@ -50,10 +51,9 @@ srv.serve_forever()
 PYEOF
 SRV_PID=$!
 for _ in $(seq 1 100); do [[ -s "$WORK/port" ]] && break; sleep 0.05; done
-# A skip is a green exit on a developer's box and a FAILURE under CI=true.
-[[ -s "$WORK/port" ]] || { echo "SKIP: could not start the fixture server (port binding?)"
-                           [[ "${CI:-}" == "true" ]] || exit 0
-                           echo "FAIL: skipped under CI=true" >&2; exit 1; }
+# A skip is a green exit on a developer's box and a FAILURE under CI=true or
+# --strict (tests/lib/skip.sh).
+[[ -s "$WORK/port" ]] || ob_skip_suite "could not start the fixture server (port binding?)"
 BASE="http://127.0.0.1:$(cat "$WORK/port")"
 
 # Python's view, fetched over the same HTTP: name engine answer (one line each)

@@ -8,11 +8,15 @@
 # it, under --root-dir, with a copy of Sync's layout.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 FM="$REPO_DIR/scripts/backends/spark-fabric-mtu.sh"
 PASS=0 FAIL=0 SKIP=0
 pass() { echo "  PASS: $*"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
-skip() { echo "  SKIP: $*"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 echo "=== spark-fabric-mtu tests ==="
 
 REAL_NETPLAN="$(command -v netplan || true)"
@@ -232,7 +236,7 @@ if [[ $EUID -ne 0 ]]; then
   OUT="$(bash "$FM" --unstage 2>&1)"; RC=$?
   [[ $RC -ne 0 || "$OUT" == *"nothing staged"* ]] && pass "--unstage without root changes nothing" || fail "non-root unstage (rc=$RC): $OUT"
 else
-  skip "non-root refusal (running as root)"
+  skip_env "non-root refusal (running as root)"
 fi
 
 # --- the real netplan merge (Ubuntu CI) -------------------------------------------------------
@@ -269,10 +273,10 @@ Y
     [[ $RC -eq 0 ]] && [[ "$(grep -c '^mtu=' "$K" 2>/dev/null || true)" -eq 0 ]] && [[ "$(grep -c '10.100.216.1/24' "$K" 2>/dev/null || true)" -eq 1 ]] \
       && pass "real netplan: --unstage renders the original config again" || fail "real unstage (rc=$RC): $OUT / $(cat "$K" 2>/dev/null)"
   else
-    skip "real netplan cannot render under --root-dir here: $(head -3 "$T/real.log")"
+    skip_env "real netplan cannot render under --root-dir here: $(head -3 "$T/real.log")"
   fi
 else
-  skip "no real netplan on this host (Ubuntu CI checks the merge)"
+  skip_env "no real netplan on this host (Ubuntu CI checks the merge)"
 fi
 
 echo ""

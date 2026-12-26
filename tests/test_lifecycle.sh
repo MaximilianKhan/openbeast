@@ -14,6 +14,7 @@
 
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -1017,7 +1018,7 @@ if env --default-signal=INT true 2>/dev/null; then
     fail "the INT trap no longer cleans up: sleeper=$_SLEEPER $(ls "$_IN/.run" | tr '\n' ' ')"
   fi
 else
-  echo "  SKIP: this env(1) has no --default-signal; SIGINT cannot be delivered to a background start.sh"
+  ob_skip "this env(1) has no --default-signal (GNU coreutils >= 8.31); SIGINT cannot be delivered to a background start.sh"
 fi
 _signal_case TERM
 if [[ $_SRC -eq 143 ]] && grep -q "SIGTERM to a foreground" "$_IN/.run/stopped" 2>/dev/null; then

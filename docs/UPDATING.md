@@ -399,18 +399,24 @@ on its own every `/agents` Dependabot PR fails CI's `pydeps.sh verify` ("the
 lock is stale") and stays red. Two pieces close that:
 
 - **`.github/workflows/dependabot-relock.yml`** runs on a pull request that
-  touches `agents/requirements.txt` when the actor is `dependabot[bot]`,
+  touches `agents/requirements.txt` when the PR is Dependabot's on a branch
+  of this repo (actor, PR author and head repository are all checked; a
+  fork's PR gets a read-only token from the `pull_request` event anyway),
   regenerates the lock on
   the branch and pushes it as a `deps: regenerate …` commit tagged
   `[dependabot skip]` (so Dependabot keeps rebasing the branch, and re-fires
   the relock when it does). The lock is resolved on CI's python (3.12) and
   **proven on 3.14**, the reference box's python, before it is pushed — a
   closure short one package on 3.14 would break bootstrap's hash-pinned
-  install there. It is **two jobs**: `resolve` (read-only token — resolving a
-  bumped sdist runs its build backend, i.e. third-party code) hands the lock
-  over as a one-file artifact, and `push` (write token) starts on a fresh
-  runner, checks the file, commits with hooks disabled, and gives the token
-  only to the push command. A push made with `GITHUB_TOKEN` does not run workflows: the
+  install there. It is **three jobs**: `resolve` (read-only token; the resolver
+  is wheels-only, so no build backend runs, and the split is kept as defense
+  in depth) hands the lock over as a one-file artifact, `recheck` (read-only,
+  its own runner) requires a fresh resolve to produce exactly that closure
+  (`pydeps.sh check`: exit 1 fails the relock; exit 4, newer releases since
+  `resolve`, passes with a warning and the moved pins in the run summary),
+  and `push` (write token) starts on a fresh runner, checks the file,
+  commits with hooks disabled, and gives the token only to the push command,
+  through git's environment config rather than its command line. A push made with `GITHUB_TOKEN` does not run workflows: the
   PR's CI runs are created in `action_required` and wait for a maintainer to
   approve them (measured 2026-09-17: `workflow_dispatch` runs do *not*
   satisfy the PR's required checks; approval does).

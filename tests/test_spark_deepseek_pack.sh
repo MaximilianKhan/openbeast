@@ -10,6 +10,7 @@
 # run record in docs/SPARK_HYDRA.md "DeepSeek packs: spark-deepseek-pack".
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 SDP="$REPO_DIR/scripts/backends/spark-deepseek-pack.sh"
 PASS=0 FAIL=0 SKIP=0
 # The tool needs bash >= 4 (mapfile), as on the Sparks; macOS's /bin/bash is 3.2.
@@ -20,7 +21,10 @@ done
 RUNB=${B4:-bash}
 pass() { echo "  PASS: $*"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
-skip() { echo "  SKIP: $*"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 echo "=== spark-deepseek-pack tests ==="
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

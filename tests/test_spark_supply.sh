@@ -8,12 +8,16 @@
 #   `git show <old>:scripts/backends/tensorfold/install-native.sh`).
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 IN_SRC="${IN_SRC:-$REPO_DIR/scripts/backends/tensorfold/install-native.sh}"
 RS="$REPO_DIR/scripts/backends/spark-root-setup.sh"
 PASS=0 FAIL=0 SKIP=0
 pass() { echo "  PASS: $*"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
-skip() { echo "  SKIP: $*"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 _has() { grep -qF -- "$2" <<< "$1"; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 echo "=== DGX Spark supply-chain tests ==="
@@ -141,7 +145,7 @@ S
     [[ $RC -ne 0 ]] && _has "$OUT" "does NOT verify" && pass "the python fallback refuses a bad signature too" || fail "python bad sig (rc=$RC): $OUT"
     rm -f "$T/bin/openssl"
   else
-    skip "python-cryptography fallback (needs cryptography and no Homebrew openssl@3 on this box)"
+    skip_env "python-cryptography fallback (needs cryptography and no Homebrew openssl@3 on this box)"
   fi
 fi
 

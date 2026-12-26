@@ -1,13 +1,28 @@
 #!/bin/bash
 # Run the full test suite.
 #
-# Usage: ./tests/run_tests.sh
+# Usage: ./tests/run_tests.sh [--strict]
+#
+# --strict: a skipped dependency is a FAILURE (exports OB_STRICT_SKIPS=1 for
+# tests/lib/skip.sh, the rule CI=true applies), and so is a suite reported
+# NOT RUN. For a host with every dependency installed (the rig, the Linux
+# test image); a skip that depends on the host itself (an OS, a kernel
+# feature, root) stays a skip. Off by default: a Mac legitimately skips.
 #
 # Tests run without a GPU or llama.cpp server — they validate scripts,
 # path references, tool implementations, and Python compilation.
 
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+STRICT=0
+while (( $# )); do
+  case "$1" in
+    --strict) STRICT=1; export OB_STRICT_SKIPS=1 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "run_tests.sh: unknown argument $1 (--help)" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 echo "========================================"
 echo " OpenBeast — Test Suite"
@@ -223,6 +238,7 @@ for _suite in \
     echo ""
     echo "$_label tests: NOT RUN (skipped: $_why)"
     NOT_RUN+=("tests/$_file ($_why)")
+    [[ $STRICT -eq 1 ]] && OVERALL=1
   elif [[ $_rc -eq 0 ]]; then
     echo ""
     echo "$_label tests: ALL PASSED"
@@ -368,7 +384,7 @@ fi
 
 echo ""
 if [[ ${#NOT_RUN[@]} -gt 0 ]]; then
-  echo "NOT RUN (skipped without running a check):"
+  echo "NOT RUN (skipped without running a check)$( [[ $STRICT -eq 1 ]] && echo ', a failure under --strict'):"
   for _n in "${NOT_RUN[@]}"; do echo "  $_n"; done
   echo ""
 fi

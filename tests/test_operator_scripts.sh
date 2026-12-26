@@ -16,6 +16,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -143,7 +144,7 @@ run env -i HOME="$T/slhome" TMPDIR="$T/sltmp" PATH="$T/slbin:/usr/bin:/bin" bash
 if has "$OUT" "Landlock is not in the active LSM list"; then
   # The kernel LSM list is read from /sys and cannot be stubbed; without
   # Landlock the script stops before the build. Fall back to the source.
-  echo "  SKIP: this kernel has no Landlock — build path not runnable here"
+  ob_skip_env "this kernel has no Landlock — build path not runnable here"
   if grep -q 'BUILD_DIR="$(mktemp -d ' "$REPO_DIR/scripts/setup-sandlock.sh" \
      && grep -q 'cargo build --release --locked ' "$REPO_DIR/scripts/setup-sandlock.sh"; then
     pass "(static) the build dir comes from mktemp -d and cargo builds --locked"

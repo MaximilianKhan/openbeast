@@ -7,11 +7,15 @@
 # namespace, as on CI) the rendered ruleset is also loaded THERE and listed.
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 SG="$REPO_DIR/scripts/backends/spark-guard.sh"
 PASS=0 FAIL=0 SKIP=0
 pass() { echo "  PASS: $*"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
-skip() { echo "  SKIP: $*"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 echo "=== spark-guard tests ==="
 
 REAL_NFT="$(command -v nft || true)"
@@ -163,7 +167,7 @@ elif [[ -n "$REAL_NFT" ]] && command -v unshare >/dev/null && sudo -n true 2>/de
     fail "nft in a scratch netns: $NS_OUT"
   fi
 else
-  skip "no root nft here (nft needs CAP_NET_ADMIN even for -c); CI checks it in a scratch netns"
+  skip_env "no root nft here (nft needs CAP_NET_ADMIN even for -c); CI checks it in a scratch netns"
 fi
 
 # --- apply / status / remove ----------------------------------------------------
