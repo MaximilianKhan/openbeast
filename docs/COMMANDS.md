@@ -24,7 +24,9 @@ Conventions used below:
 - From spark-1, `ssh spark-2` reaches the worker over the fabric
   (10.100.216.2, the NVIDIA Sync alias). From spark-2, spark-1 is
   `10.100.216.1`.
-- `PY=~/.local/opt/openbeast-eval-venv/bin/python` on the Mac. On spark-2 the
+- `PY=~/.local/opt/openbeast-gate/venv/bin/python` on the Mac (the gate venv:
+  `scripts/gate.sh --setup` makes it; the eval python is `$OPENBEAST_EVAL_PY`
+  after `eval "$(./scripts/eval-host.sh env)"`). On spark-2 the
   test venv is `~/obvenv` (pytest 9.0.3, Python 3.12.3). **spark-1 has no
   pytest** (checked 2026-11-18).
 - **Live box rule.** On spark-1 and spark-2, outside a scratch clone, run only
@@ -516,7 +518,7 @@ Which suites cover which files: [SELF_DEVELOPMENT.md §3.3](SELF_DEVELOPMENT.md#
 On the Mac:
 
 ```bash
-PY=~/.local/opt/openbeast-eval-venv/bin/python
+PY=~/.local/opt/openbeast-gate/venv/bin/python    # scripts/gate.sh --setup makes it
 $PY -m pytest tests/ -q                                  # the whole Python suite (live-network tests off unless OPENBEAST_SKIP_NETWORK_TESTS=0: tests/conftest.py)
 $PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # the beast-docs product tests (the mirror and its tool)
 $PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py tests/test_docs_anchors.py   # doc-pinning tests (test_docs_anchors.py: every #section link under docs/)

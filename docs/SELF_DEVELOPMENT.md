@@ -418,7 +418,7 @@ Offline, build the venv while online and keep it, or carry a wheelhouse
 
 | Machine | Python with pytest | ShellCheck |
 |---|---|---|
-| Mac | `~/.local/opt/openbeast-eval-venv/bin/python` (the eval venv; CONTRIBUTING uses it) | `/opt/homebrew/bin/shellcheck` 0.11.0 |
+| Mac | `~/.local/opt/openbeast-eval-venv/bin/python` (the old eval venv, then; today the gate venv `~/.local/opt/openbeast-gate/venv`, made by `scripts/gate.sh --setup`, and the eval prefix `~/.local/opt/openbeast-eval`) | `/opt/homebrew/bin/shellcheck` 0.11.0 |
 | spark-2 | `~/obvenv/bin/python` (Python 3.12.3, pytest 9.0.3). `source ~/obvenv/bin/activate` before `tests/run_tests.sh` | **none** |
 | spark-1 | **none**. `/usr/bin/python3` has no pytest. `~/.venvs/spark-tools` exists but is a torch/numpy venv, not the test closure | **none** |
 

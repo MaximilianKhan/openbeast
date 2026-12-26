@@ -392,7 +392,8 @@ see the next section).
 > Do it by hand: apply the bumps to `agents/requirements.txt` (each release
 > at least 14 days old, Dependabot's own cooldown), run
 > `./scripts/pydeps.sh lock`, `bash tests/test_supply_chain.sh` and
-> `scripts/gate.sh` locally (`--audit` adds the online pip-audit of every
+> `scripts/gate.sh` locally (it pip-audits the requirements files the bundle
+> changes against the merge base, online, as CI's required audit did; `--audit` adds the online pip-audit of every
 > requirements file), and land them as one bundle PR. The rest of this
 > section describes the chain as it runs with Actions on.
 

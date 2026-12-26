@@ -830,6 +830,103 @@ def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():
     assert "--offline" in gate and 'RESULTS+=("SKIP  linux: the lock installs here' in linux
 
 
+def test_the_gate_image_is_defined_here_and_pinned():
+    """X12-8: gate.sh --linux ran in `ob-review1116-test`, an image defined
+    nowhere in the repo. It is now tests/docker/Dockerfile, built by
+    gate.sh --build-image: a digest-pinned base, the locked python closure
+    (hashes enforced) and zig 0.16.0 with the same sha256 as
+    evals/toolchains.lock and ci.yml."""
+    gate = (REPO / "scripts" / "gate.sh").read_text()
+    df = (REPO / "tests" / "docker" / "Dockerfile").read_text()
+    assert "ob-review1116-test" not in gate.replace("`ob-review1116-test`", "")
+    assert "--build-image" in gate and "tests/docker/Dockerfile" in gate
+    assert re.search(r"(?m)^ARG BASE=ubuntu:24\.04@sha256:[0-9a-f]{64}$", df), "base not digest-pinned"
+    assert "--require-hashes -r /opt/gate-req/requirements.lock" in df
+    assert "--require-hashes --no-deps -r /opt/gate-req/test.txt" in df
+    lock = (REPO / "evals" / "toolchains.lock").read_text()
+    want = dict(re.findall(r"(?m)^zig\s+linux-(x86_64|aarch64)\s+0\.16\.0\s+([0-9a-f]{64})", lock))
+    assert set(want) == {"x86_64", "aarch64"}, want
+    for arch, sha in want.items():
+        assert "ARG ZIG_SHA256_%s=%s" % (arch.upper(), sha) in df, arch
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    assert "ZIG_SHA256: %s" % want["x86_64"] in ci
+    assert "sha256sum -c -" in df
+
+
+def _gate_repo(tmp_path):
+    """A git repo holding scripts/gate.sh, a stub python that passes every
+    step (and has no pip_audit), and no shellcheck."""
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy2(REPO / "scripts" / "gate.sh", repo / "scripts" / "gate.sh")
+    (repo / "agents").mkdir()
+    (repo / "agents" / "requirements.txt").write_text("openai==1.0.0\n")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    py = stub / "python"
+    py.write_text('#!/bin/sh\n[ "$1 $2" = "-m pip_audit" ] && exit 1\nexit 0\n')
+    py.chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": "%s:/usr/bin:/bin" % stub, "PY": str(py),
+           "SHELLCHECK": str(tmp_path / "no-shellcheck"), "TMPDIR": str(tmp_path)}
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *a],
+                       check=True, capture_output=True, env=env)
+    git("init", "-q", "-b", "main")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+
+    def run(*args):
+        r = subprocess.run(["bash", str(repo / "scripts" / "gate.sh"), *args],
+                           capture_output=True, text=True, env=env, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+    return repo, git, run
+
+
+def test_a_skipped_required_step_fails_the_local_gate(tmp_path):
+    """X12-7: a SKIP (shellcheck missing) printed "gate: PASSED". It now
+    fails unless --allow-skip, and then says "PASSED with skips"."""
+    _, _, run = _gate_repo(tmp_path)
+    rc, out = run()
+    assert rc == 1 and "SKIP  shellcheck -S error (not installed)" in out, out
+    assert "a required step was SKIPPED" in out and "gate: PASSED" not in out, out
+    assert "PASS  pip-audit of changed requirements files (none changed since" in out, out
+    rc, out = run("--allow-skip")
+    assert rc == 0 and out.rstrip().endswith("gate: PASSED with skips (name them in the PR)"), out
+
+
+def test_the_local_gate_audits_a_changed_requirements_file(tmp_path):
+    """X12-7: CI's required pip-audit gate ran nowhere while Actions is off.
+    A change to a requirements file now needs pip-audit (a required step:
+    missing, it is a SKIP that fails); --offline skips it on your say-so."""
+    repo, git, run = _gate_repo(tmp_path)
+    git("checkout", "-qb", "bump")
+    (repo / "agents" / "requirements.txt").write_text("openai==2.0.0\n")
+    git("commit", "-qam", "bump")
+    rc, out = run("--allow-skip")
+    assert "SKIP  pip-audit of changed requirements files (pip-audit not installed" in out, out
+    rc, out = run("--base", "main")
+    assert rc == 1 and "pip-audit not installed" in out, out
+    # with shellcheck present the offline run passes, saying what it skipped
+    (tmp_path / "bin" / "shellcheck").write_text("#!/bin/sh\nexit 0\n")
+    (tmp_path / "bin" / "shellcheck").chmod(0o755)
+    env_sc = str(tmp_path / "bin" / "shellcheck")
+    r = subprocess.run(["bash", str(repo / "scripts" / "gate.sh"), "--offline"], capture_output=True, text=True,
+                       env={"HOME": str(tmp_path), "PATH": "%s:/usr/bin:/bin" % (tmp_path / "bin"),
+                            "PY": str(tmp_path / "bin" / "python"), "SHELLCHECK": env_sc, "TMPDIR": str(tmp_path)},
+                       timeout=120)
+    out = r.stdout + r.stderr
+    assert r.returncode == 0 and "SKIP  pip-audit of 1 changed requirements file(s) (online; --offline)" in out, out
+    assert out.rstrip().endswith("gate: PASSED with skips (name them in the PR)"), out
+
+
+def test_the_gate_docs_name_the_current_eval_prefix_not_the_old_venv():
+    """U066-7 / X07-9: the docs pointed the gate at ~/.local/opt/openbeast-eval-venv,
+    the old Homebrew-based venv eval-host.sh reports as `outside`."""
+    for rel in ("scripts/gate.sh", "CONTRIBUTING.md", "docs/ARCHITECTURE.md", "docs/COMMANDS.md"):
+        assert "openbeast-eval-venv" not in (REPO / rel).read_text(), rel
+
+
 def test_the_variant_audit_reports_failures_to_its_caller(tmp_path, monkeypatch):
     """tests/audit_variants.py printed [FAIL] and exited 0, so its CI step
     could not go red. audit() now returns what failed (and __main__ exits 1
