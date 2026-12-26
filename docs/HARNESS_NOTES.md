@@ -1581,7 +1581,7 @@ harnesses (thinking caps, act nudges, turn and wall budgets) help
 lower-quality models and may constrain higher-quality ones, which "already
 manage themselves so well that they can have looser restrictions". The
 full analysis is section 7.4 of
-[the ablation study](reports/HARNESS_ABLATION_STUDY-2026-12-11.md#74-the-cross-tier-view-2026-12-16).
+[the ablation study](reports/HARNESS_ABLATION_STUDY-2026-12-11.md#74-the-cross-band-view-2026-12-16).
 
 **Tiering rule.** Mean raw pass count over every reading at T2's budget
 (harness 9 or later, any seed, every weights build on one engine): tier 1

@@ -478,8 +478,10 @@ SOLVE and LANG. v1.4.2 withholds a tool call the output cap cut (patch
 0086: 0 tool_call_parse_error events against 8 in DS1214-T2-H11-CACHE), so
 the row is not like-for-like with the 67f7fe4 rows on that path. A recipe
 revision is not a seed replicate, so the three T2 rows are listed and the
-board then ranked the one with the higher SCORE, DS1214-T2-H11 (since
-2026-12-19 the pack's ranked row is DS1214-T2NN-H11-CACHE-V145). 10 units hit the
+board then ranked the one with the higher SCORE, DS1214-T2-H11 (92.3 under
+the LANG rule of the day; since the LANG fix of 2026-12-21 it reads 89.1,
+below DS1214-T2-H11-CACHE's 89.6 and this row's 90.3; since 2026-12-19 the
+pack's ranked row is DS1214-T2NN-H11-CACHE-V145). 10 units hit the
 3,600 s wall and 2 passed; all 8 fails ended there. Efficiency 30 (29–32) tok/s
 against 30 (29–32), over 1,140 turns and 22.8M prompt tokens
 against 1,155 and 25.0M. All 8 fails are model fails after an
