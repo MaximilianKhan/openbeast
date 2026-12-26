@@ -255,6 +255,30 @@ assert all("serial_number" not in k for k in devs[0])
 else
   fail "--json payload wrong (data-unit math or fields)"
 fi
+# The unsalted serial hash is a stable identifier: it keys the 0600 state
+# file only and is never in --json (U067-31).
+if echo "$js" | python3 -c '
+import json,sys
+d = json.load(sys.stdin)
+assert d["devices"] and all("id" not in r for r in d["devices"])
+' 2>/dev/null; then
+  pass "--json does not emit the serial hash"
+else
+  fail "--json still emits a device id (the serial hash)"
+fi
+# The report stage itself failing (here: an unparseable history bound) still
+# exits 0 with a degraded record, as the header promises (U067-30).
+set +e
+broken="$(HISTORY=notanumber run_wear --json)"; rc=$?
+broken_doc="$(HISTORY=notanumber run_wear --doctor)"; rc2=$?
+set -e
+if [[ $rc -eq 0 && $rc2 -eq 0 ]] \
+   && echo "$broken" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["reason"]=="report_failed" else 1)' 2>/dev/null \
+   && grep -q '^warn|drive wear unknown: the report stage failed|' <<< "$broken_doc"; then
+  pass "a failed report stage exits 0 with an unknown record (json and doctor)"
+else
+  fail "a failed report stage broke the caller (rc=$rc/$rc2): $broken | $broken_doc"
+fi
 
 echo ""
 
@@ -564,9 +588,13 @@ echo '{"json_format_version":[1,0],"smartctl":{"exit_status":2,"messages":[{"str
 exit 2
 STUB
 chmod +x "$BIN/smartctl"
+# The stub lives in this suite's own temp dir, owned by this uid: trust that
+# uid as the owner for this run (the script trusts only root by default).
+BIN_REAL="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$BIN")"
 set +e
-denied="$(PATH="$BIN:$PATH" OPENBEAST_WEAR_STATE="$STATE" "$SCRIPT" 2>&1)"
+denied="$(PATH="$BIN:$PATH" OPENBEAST_WEAR_OWNER_UID="$(id -u)" OPENBEAST_WEAR_STATE="$STATE" "$SCRIPT" 2>&1)"
 rc=$?
+untrusted="$(PATH="$BIN:$PATH" OPENBEAST_WEAR_STATE="$STATE" "$SCRIPT" 2>&1)"
 set -e
 if [[ $rc -eq 0 ]] && echo "$denied" | grep -qi 'root'; then
   pass "permission denied exits 0 and explains that smartctl needs root"
@@ -593,7 +621,7 @@ _rules_ok=1
 while IFS= read -r _d; do
   [[ -n "$_d" ]] || continue
   # The whole line: user, runas, the stub's path, exactly "-j -a <device>".
-  printf '%s\n' "$RULES" | grep -qxE "[^ ]+ ALL=\(root\) NOPASSWD: $BIN/smartctl -j -a $_d" || _rules_ok=0
+  printf '%s\n' "$RULES" | grep -qxE "[^ ]+ ALL=\(root\) NOPASSWD: $BIN_REAL/smartctl -j -a $_d" || _rules_ok=0
 done <<< "$FOUND"
 if [[ $_rules_ok -eq 1 && "$(printf '%s\n' "$RULES" | wc -l)" -eq "$(printf '%s\n' "$FOUND" | wc -l)" ]]; then
   pass "one exact rule per detected device: '<smartctl> -j -a <device>' and nothing after it"
@@ -602,10 +630,21 @@ else
 fi
 # Negative control: a readable drive must not be told to edit sudoers at all
 # (asserted on the healthy fixture run further up — $out has no NOPASSWD).
-if printf '%s\n' "$denied" | grep -q "visudo -cf /etc/sudoers.d/openbeast-smartctl"; then
-  pass "the hint ends with a visudo syntax check of the new file"
+# C03-8: checked in a temp file BEFORE it is installed (a file in
+# /etc/sudoers.d is live the moment it exists), installed 0440 root:root.
+if printf '%s\n' "$denied" | grep -qF 'sudo visudo -cf "$t" && sudo install -o root -g root -m 0440 "$t" /etc/sudoers.d/openbeast-smartctl' \
+   && ! printf '%s\n' "$denied" | grep -q 'tee /etc/sudoers.d'; then
+  pass "the hint checks the rule with visudo before installing it"
 else
-  fail "no visudo check suggested for a root-parsed file"
+  fail "the hint writes the live drop-in before checking it"
+fi
+# A smartctl that is not root-owned all the way up gets no NOPASSWD rule.
+if [[ $EUID -ne 0 ]]; then
+  if ! printf '%s\n' "$untrusted" | grep -q 'NOPASSWD:' && printf '%s\n' "$untrusted" | grep -q 'no sudoers rule suggested'; then
+    pass "no sudoers rule for a smartctl this user could replace"
+  else
+    fail "a rule was suggested for a user-owned smartctl: $untrusted"
+  fi
 fi
 
 # An unsupported device (valid smartctl, no SMART data) must not stop the run.
