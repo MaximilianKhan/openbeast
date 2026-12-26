@@ -1312,6 +1312,10 @@ def job_stats(store: Store, presets: "Presets", now: float | None = None) -> dic
     }
 
 
+class _Stopped(Exception):
+    """The worker's own thread was asked to stop while it waited on the engine."""
+
+
 class Worker(threading.Thread):
     """Runs queued jobs oldest first, one at a time: the card holds one model."""
 
@@ -1322,6 +1326,7 @@ class Worker(threading.Thread):
         self.cancel: set[str] = set()
         self.running: str | None = None
         self.stopping = False
+        self._halt = threading.Event()              # set by stop(): cuts the backoff after a failed turn short
         self.family: str | None = None             # the models the engine last loaded for us
         self.seq: tuple[str, int, int] | None = None   # the sequence, part and part count being rendered
         self.join = lambda clips, dest: ch.join(clips, dest, cfg.ffmpeg, cfg.ffprobe)
@@ -1373,11 +1378,27 @@ class Worker(threading.Thread):
                 self.settle(job["id"])
 
     def run(self) -> None:
+        self._halt.clear()                          # a run started again after stop() backs off as before
         while not self.stopping:
             try:
                 self._turn()
             except Exception:  # noqa: BLE001 — the queue must outlive anything a turn throws
-                time.sleep(2.0)
+                self._halt.wait(2.0)
+
+    def stop(self, timeout: float = 10.0) -> bool:
+        """End the worker's thread and wait for it; True once it has ended.
+
+        A clip it is waiting on is interrupted in the engine and its record is
+        left as it was, running: recover() on the next start marks it failed,
+        as after any restart. Turns driven by hand (``_turn()``) on another
+        thread are not affected.
+        """
+        self.stopping = True
+        self._halt.set()
+        self.wake.set()
+        if self.is_alive() and threading.current_thread() is not self:
+            threading.Thread.join(self, timeout)   # self.join is the clip joiner, not the thread's
+        return not self.is_alive()
 
     def _turn(self) -> None:
         every = self.store.all()
@@ -1400,6 +1421,8 @@ class Worker(threading.Thread):
         self.running = job["id"]
         try:
             self.render(job)
+        except _Stopped:
+            pass                                    # left running: recover() settles it on the next start
         except Exception as e:  # noqa: BLE001 — one bad job must not stop the queue
             self._fail(job["id"], str(e)[:600] or e.__class__.__name__)
         finally:
@@ -1744,6 +1767,9 @@ class Worker(threading.Thread):
             if jid in self.cancel:
                 self.engine.interrupt()
                 return None
+            if self.stopping and threading.current_thread() is self:
+                self.engine.interrupt()             # the service is stopping: the card is not to keep rendering
+                raise _Stopped()
             msg = None
             if stream is not None:
                 try:
