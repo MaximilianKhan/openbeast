@@ -15,6 +15,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
+import sys
 from dataclasses import dataclass, field
 
 PINS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pins.json")
@@ -35,6 +37,30 @@ def sha256_file(path: str) -> str:
         for b in iter(lambda: f.read(1 << 20), b""):
             h.update(b)
     return h.hexdigest()
+
+
+def platform_key(plat: str | None = None, machine: str | None = None) -> str:
+    """This host's key in a pins.json sha256 map: darwin-arm64, linux-x64, ..."""
+    plat = plat or sys.platform
+    machine = (machine or platform.machine()).lower()
+    os_key = "darwin" if plat == "darwin" else "linux" if plat.startswith("linux") else plat
+    arch = "arm64" if machine in ("arm64", "aarch64") else "x64" if machine in ("x86_64", "amd64") else machine
+    return f"{os_key}-{arch}"
+
+
+def pin_problem(path: str, pin: dict, what: str = "the pinned release") -> str | None:
+    """Why the file at `path` is not this platform's pinned build (None: it is).
+    Only this host's key counts: another platform's binary is refused here,
+    where it would otherwise pass the check and fail at exec inside a sealed
+    unit (review U053-10)."""
+    key = platform_key()
+    want = (pin.get("sha256") or {}).get(key)
+    if not want:
+        return f"no pinned build for {key} (pins.json)"
+    got = sha256_file(path)
+    if got != want:
+        return f"{path} sha256 {got[:12]} is not {what} for {key}"
+    return None
 
 
 @dataclass
@@ -71,6 +97,10 @@ class Adapter:
     name = "base"
     harness = "base"
     mode = None
+    #: True when the task text is a bare positional argument after the options
+    #: (omp, opencode): a text that starts with "-" could be read as a flag, so
+    #: drive.py refuses such a unit before the run.
+    positional_prompt = False
 
     def pin(self) -> dict:
         return pins()[self.harness]

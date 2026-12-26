@@ -26,8 +26,13 @@ registry lookup is gone, the rest are the same.
 Flags: --no-tools --tools bash,read,write,edit (the minimal set: no task /
 subagent tool, no MCP, LSP, extensions or memory), --no-title, --no-session,
 --no-rules, --no-context-files, --no-skills, --no-extensions, --no-lsp,
---no-pty, --offline, --auto-approve, --thinking off (omp's own switch; the
-relay sets the arm's enable_thinking and drops omp's reasoning_effort).
+--no-pty, --offline, --auto-approve, --allow-home (omp's guard against
+working in the home directory: the private HOME is the unit's own state
+dir, so the guard protects nothing here), --thinking off (omp's own switch;
+the relay sets the arm's enable_thinking and drops omp's reasoning_effort),
+-p --mode json (headless, NDJSON events on stdout) and --cwd (the task's
+workdir). The task text is the last argument, with no "--" before it (see
+build()).
 The model is declared `reasoning: false` with explicit compat flags, so omp
 sends no thinking probes (which would be extra completions) and no
 fingerprinting beyond GETs the relay answers 404. omp has no turn limit;
@@ -39,7 +44,7 @@ from __future__ import annotations
 import json
 import os
 
-from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pins, sha256_file
+from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pin_problem, pins, sha256_file
 
 TOOLS = "bash,read,write,edit"
 
@@ -73,6 +78,7 @@ class OmpAdapter(Adapter):
     install layout (<root>/omp-<version>/bin/omp); a different version is a different row."""
     harness = "omp"
     mode = "print-json"
+    positional_prompt = True
 
     def __init__(self, pin_key: str = "omp"):
         self.pin_key = pin_key
@@ -88,10 +94,7 @@ class OmpAdapter(Adapter):
         b = self.binary(root)
         if not os.path.isfile(b):
             return f"no binary at {b} (evals/xharness/README.md, Install)"
-        got = sha256_file(b)
-        if got not in set(self.pin()["sha256"].values()):
-            return f"{b} sha256 {got[:12]} is not the pinned release"
-        return None
+        return pin_problem(b, self.pin())
 
     def identity(self, root: str) -> dict:
         d = super().identity(root)
@@ -123,6 +126,12 @@ class OmpAdapter(Adapter):
                 "--no-tools", "--tools", TOOLS, "--no-lsp", "--no-extensions", "--no-skills",
                 "--no-rules", "--no-context-files", "--no-title", "--no-session", "--no-pty",
                 "--auto-approve", "--allow-home", "--cwd", ctx.workdir, ctx.task_text]
+        # No "--" before the task text (review U053-12): whether omp's parser
+        # takes it as the end of options, or passes it on as the prompt, cannot
+        # be confirmed offline for both pinned builds, and an argv change would
+        # change what every omp row launched. No v5 task text starts with "-";
+        # drive.py refuses such a unit before the run (positional_prompt)
+        # rather than let the harness read it as a flag.
         env = {"PI_NO_TITLE": "1", "PI_AUTO_QA": "0", "OTEL_SDK_DISABLED": "true",
                "PI_EDIT_VARIANT": "replace", "PI_NO_PTY": "1", "DO_NOT_TRACK": "1"}
         return LaunchSpec(argv=argv, env=env, cwd=ctx.workdir,

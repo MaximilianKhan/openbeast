@@ -412,6 +412,55 @@ def test_registry_and_missing_install(tmp_path):
         assert ident["version"] == ad.pin()["version"]
 
 
+def test_platform_keyed_pins(tmp_path, monkeypatch):
+    """Review U053-10: a binary is checked against THIS platform's pin only; another platform's pinned
+    binary, or a platform with no pin, is refused before any unit."""
+    from xharness import adapters as A
+    assert A.platform_key("darwin", "arm64") == "darwin-arm64"
+    assert A.platform_key("linux", "x86_64") == "linux-x64" and A.platform_key("linux", "aarch64") == "linux-arm64"
+    b = tmp_path / "bin"
+    b.write_bytes(b"x")
+    h = A.sha256_file(str(b))
+    here = A.platform_key()
+    other = "linux-x64" if here != "linux-x64" else "darwin-arm64"
+    assert A.pin_problem(str(b), {"sha256": {here: h}}) is None
+    assert "is not" in A.pin_problem(str(b), {"sha256": {here: "0" * 64, other: h}})
+    assert A.pin_problem(str(b), {"sha256": {other: h}}) == f"no pinned build for {here} (pins.json)"
+
+
+def _fake_mini_venv(root, lock: dict, **override):
+    ad = registry()["mini_tool"]
+    venv = os.path.join(ad.install_dir(str(root)), "venv")
+    os.makedirs(os.path.join(venv, "bin"))
+    open(os.path.join(venv, "bin", "python"), "w").close()
+    site = os.path.join(venv, "lib", "python3.12", "site-packages")
+    os.makedirs(os.path.join(site, "minisweagent"))
+    with open(os.path.join(site, "minisweagent", "__init__.py"), "w") as f:
+        f.write(f'__version__ = "{ad.pin()["version"]}"\n')
+    for name, ver in {**lock, "pip": "26.0", **override}.items():
+        if ver is not None:
+            os.makedirs(os.path.join(site, f"{name.replace('-', '_')}-{ver}.dist-info"))
+    return ad
+
+
+def test_mini_checks_and_records_the_dependency_set(tmp_path):
+    """Review U053-11: the mini venv must hold exactly mini-requirements.lock (installer tools aside), and its
+    identity records litellm and a hash of the resolved set."""
+    from xharness.adapters import mini
+    lock = mini.lock_pins(registry()["mini_tool"].lock_path())
+    assert lock["mini-swe-agent"] == registry()["mini_tool"].pin()["version"] and "litellm" in lock
+    ad = _fake_mini_venv(tmp_path / "ok", lock)
+    assert ad.problem(str(tmp_path / "ok")) is None
+    ident = ad.identity(str(tmp_path / "ok"))
+    assert ident["litellm"] == lock["litellm"] and len(ident["deps_sha256"]) == 64
+    ad = _fake_mini_venv(tmp_path / "drift", lock, litellm="0.0.1", requests=None)
+    prob = ad.problem(str(tmp_path / "drift"))
+    assert "litellm 0.0.1 (lock" in prob and "requests missing" in prob
+    assert ad.identity(str(tmp_path / "drift"))["deps_sha256"] != ident["deps_sha256"]
+    ad = _fake_mini_venv(tmp_path / "extra", lock, evil="1.0")
+    assert "evil 1.0 (not in the lock)" in ad.problem(str(tmp_path / "extra"))
+
+
 def test_omp_versions_are_separate_pins_and_dirs(tmp_path):
     """XH_OMP198_* run omp 19.8.14 (the length-stop fix); the older omp arms keep 19.7.1."""
     reg = registry()
@@ -579,7 +628,8 @@ def test_opencode_gets_the_pinned_ripgrep_in_its_own_bin_dir(tmp_path, monkeypat
     ad = registry()["opencode"]
     assert ad.ripgrep(str(root)) is None                 # not the pinned bytes: not used
     pin = dict(oc.pins())
-    pin["ripgrep"] = dict(pin["ripgrep"], sha256={"linux-x64": oc.sha256_file(str(root / "ripgrep-15.1.0" / "rg"))})
+    from xharness.adapters import platform_key
+    pin["ripgrep"] = dict(pin["ripgrep"], sha256={platform_key(): oc.sha256_file(str(root / "ripgrep-15.1.0" / "rg"))})
     monkeypatch.setattr(oc, "pins", lambda: pin)
     spec = ad.build(_ctx(tmp_path))
     placed = tmp_path / "state" / "xdg" / "cache" / "opencode" / "bin" / "rg"

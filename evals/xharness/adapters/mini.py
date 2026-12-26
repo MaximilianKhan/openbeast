@@ -17,10 +17,49 @@ telemetry off. The prompt is mini's own, unchanged: the row measures mini.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 
-from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx
+from . import DUMMY_KEY, PINS_PATH, Adapter, LaunchSpec, UnitCtx
+
+#: Installer tools a venv may carry beside the lock (`python -m venv` adds pip
+#: on the Linux recipe, uv venv adds none): not part of the harness's code.
+INSTALLER_DISTS = ("pip", "setuptools", "wheel")
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def lock_pins(path: str) -> dict:
+    """{normalized name: version} from a requirements lock: `name==version`
+    lines, comments and `--hash` continuation lines ignored."""
+    out = {}
+    with open(path) as f:
+        for ln in f:
+            ln = ln.split("#", 1)[0].strip()
+            if not ln or ln.startswith("-"):
+                continue
+            req = ln.split(";", 1)[0].split()[0].rstrip("\\")
+            if "==" in req:
+                name, ver = req.split("==", 1)
+                out[_norm(name.split("[", 1)[0])] = ver.strip()
+    return out
+
+
+def venv_dists(lib: str) -> dict:
+    """{normalized name: version} of every *.dist-info under a venv's lib dir."""
+    out = {}
+    for d, dirs, _ in os.walk(lib):
+        for x in dirs:
+            if x.endswith(".dist-info") and "-" in x:
+                name, ver = x[:-len(".dist-info")].rsplit("-", 1)
+                out[_norm(name)] = ver
+        if os.path.basename(d) == "site-packages":
+            dirs[:] = [x for x in dirs if x.endswith(".dist-info")]
+    return out
 
 
 class MiniAdapter(Adapter):
@@ -50,7 +89,32 @@ class MiniAdapter(Adapter):
                 break
         if ver != self.pin()["version"]:
             return f"mini-swe-agent {ver} installed, {self.pin()['version']} pinned"
+        # The harness's code is also its dependency set (litellm parses the tool
+        # calls and drops params): the venv must hold exactly the lock (U053-11).
+        want = lock_pins(self.lock_path())
+        got = {k: v for k, v in venv_dists(site).items() if k not in INSTALLER_DISTS}
+        drift = sorted(f"{k} {got.get(k, 'missing')} (lock {v})" for k, v in want.items() if got.get(k) != v)
+        drift += sorted(f"{k} {v} (not in the lock)" for k, v in got.items() if k not in want)
+        if drift:
+            return (f"the venv is not {self.pin()['lock']}: " + ", ".join(drift[:5])
+                    + (f" and {len(drift) - 5} more" if len(drift) > 5 else ""))
         return None
+
+    def lock_path(self) -> str:
+        return os.path.join(os.path.dirname(PINS_PATH), self.pin()["lock"])
+
+    def identity(self, root: str) -> dict:
+        """The base identity plus the resolved dependency set the venv holds:
+        litellm's version and a sha256 of the sorted name==version lines (the
+        same set problem() checks against the lock)."""
+        d = super().identity(root)
+        site = os.path.join(self.install_dir(root), "venv", "lib")
+        if os.path.isdir(site):
+            dists = {k: v for k, v in venv_dists(site).items() if k not in INSTALLER_DISTS}
+            lines = "".join(f"{k}=={dists[k]}\n" for k in sorted(dists))
+            d["deps_sha256"] = hashlib.sha256(lines.encode()).hexdigest()
+            d["litellm"] = dists.get("litellm")
+        return d
 
     def build(self, ctx: UnitCtx) -> LaunchSpec:
         base_cfg = "mini.yaml" if self.mode == "tool" else "mini_textbased.yaml"
