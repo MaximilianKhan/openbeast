@@ -156,6 +156,16 @@ def _is_country(c: dict) -> bool:
     return (c.get("feature_code") or "").startswith("PCL")
 
 
+def _has_coords(c: dict) -> bool:
+    """A candidate the forecast can be asked for: finite latitude/longitude.
+    A partial geocoder record would otherwise raise KeyError in _rank and be
+    reported as 'Open-Meteo is unreachable' (review 2026-12-25, U008-11)."""
+    try:
+        return all(math.isfinite(float(c[k])) for k in ("latitude", "longitude"))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _rank(cands: list[dict], near) -> list[dict]:
     """Nearest the caller, weighted by size (population / distance²): a
     caller in Berlin NH gets Berlin NH, but "Sao Paulo, Brazil" asked from
@@ -178,7 +188,7 @@ def resolve(text: str, near: tuple[float, float] | None = None, geo=None) -> tup
     if not parts:
         return None, []
     name, quals = parts[0], parts[1:]
-    cands = geo(name)
+    cands = [c for c in (geo(name) or []) if isinstance(c, dict) and _has_coords(c)]
     # The geocoder also returns parks, airports and hills ("Tokyo Disney
     # Land", "Tokyo Hill"); and fuzzy neighbours ("Charlestown"). A real town
     # of exactly that name beats both; fall back only if there is none.
@@ -217,7 +227,10 @@ def _label(c: dict) -> str:
     return out + (f" ({c['note']})" if c.get("note") else "")
 
 
-IMPERIAL_CC = {"US", "LR", "MM"}
+# The US territories have country codes of their own in GeoNames (PR, GU,
+# VI, AS, MP); Fahrenheit and mph are the everyday units there, though
+# Puerto Rico and the US Virgin Islands officially mix units.
+IMPERIAL_CC = {"US", "LR", "MM", "PR", "GU", "VI", "AS", "MP"}
 # IANA zones of the 50 states: Canada and Mexico have zones of their own
 # (America/Toronto, America/Vancouver, America/Tijuana), so the zone alone
 # tells a caller in Detroit from one across the river in Windsor.
@@ -225,7 +238,9 @@ _US_TZ = {"America/New_York", "America/Detroit", "America/Chicago", "America/Men
           "America/Denver", "America/Boise", "America/Phoenix", "America/Los_Angeles",
           "America/Anchorage", "America/Juneau", "America/Sitka", "America/Metlakatla",
           "America/Yakutat", "America/Nome", "America/Adak", "Pacific/Honolulu"}
-_IMPERIAL_TZ = _US_TZ | {"Africa/Monrovia", "Asia/Yangon", "Asia/Rangoon"}
+_US_TERRITORY_TZ = {"America/Puerto_Rico", "America/St_Thomas", "Pacific/Guam",
+                    "Pacific/Saipan", "Pacific/Pago_Pago"}
+_IMPERIAL_TZ = _US_TZ | _US_TERRITORY_TZ | {"Africa/Monrovia", "Asia/Yangon", "Asia/Rangoon"}
 _UNIT_WORDS = {"imperial": True, "us": True, "fahrenheit": True, "f": True,
                "metric": False, "si": False, "celsius": False, "c": False}
 
@@ -328,11 +343,19 @@ def weather(location: str = "", days: int = 3, *, near=None, units: str = "",
              f"Now: {WMO.get(cur.get('weather_code'), 'unknown')}, {T(cur.get('temperature_2m'))}{t} "
              f"(feels {T(cur.get('apparent_temperature'))}{t}), humidity {cur.get('relative_humidity_2m')}%, "
              f"wind {W(cur.get('wind_speed_10m'))} {w}, precipitation {P(cur.get('precipitation'))} {p}"]
-    d = fc.get("daily") or {}
-    for i, day in enumerate(d.get("time") or []):
-        lines.append(f"{day}: {WMO.get((d.get('weather_code') or [None])[i], 'unknown')}, "
-                     f"{T((d.get('temperature_2m_min') or [None])[i])}–{T((d.get('temperature_2m_max') or [None])[i])}{t}, "
-                     f"rain chance {(d.get('precipitation_probability_max') or [None])[i]}%")
+    d = fc.get("daily")
+    d = d if isinstance(d, dict) else {}
+
+    def at(key, i):
+        # A missing or shorter array is "unknown" for that day, never an
+        # IndexError: that escaped weather() as an HTTP 500 (U008-10).
+        a = d.get(key)
+        return a[i] if isinstance(a, list) and i < len(a) else None
+    times = d.get("time")
+    for i, day in enumerate(times if isinstance(times, list) else []):
+        lines.append(f"{day}: {WMO.get(at('weather_code', i), 'unknown')}, "
+                     f"{T(at('temperature_2m_min', i))}–{T(at('temperature_2m_max', i))}{t}, "
+                     f"rain chance {at('precipitation_probability_max', i)}%")
     if others:
         lines.append("Other places with that name: " + "; ".join(_label(c) for c in others)
                      + " — if the user meant one of these, call again with 'City, State/Country'.")
