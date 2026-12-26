@@ -176,6 +176,11 @@ def verify(d: Path, only: set[str] | None = None) -> list[str]:
     files = {k: v for k, v in m["files"].items() if only is None or k in only}
     probs, present = [], []
     for rel, want in sorted(files.items()):
+        try:
+            _safe(rel)          # a manifest copied from elsewhere may name '../x' or '/etc/x'
+        except DownloadError:
+            probs.append(f"{rel!r}: unsafe path in the manifest (outside {d}), not checked")
+            continue
         p = d / rel
         if not p.is_file():
             probs.append(f"{rel}: missing")
@@ -331,8 +336,10 @@ def download(url: str, dest: Path | None, revision: str | None, include: list[st
                          "downloaded_at": now, "files": sorted(files)})
     if not dest.exists():
         write_manifest(stage, m)
-        (stage / STAGE_META).unlink()
+        # Rename first, then drop the stage marker (as model_fetch does): a crash between the two
+        # leaves a finished DEST with a stray marker, never a stage the next run calls "another download".
         os.rename(stage, dest)
+        (dest / STAGE_META).unlink(missing_ok=True)
     else:
         for rel in files:
             (dest / rel).parent.mkdir(parents=True, exist_ok=True)
