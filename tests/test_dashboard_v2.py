@@ -407,11 +407,19 @@ _SLOT_ENV = {"llama": {},
                             "EDGE_GATE": "true", "OPENBEAST_EDGE_MAX_INFLIGHT": "3"}}
 # Produced by the pre-v2 dashboard (origin/main a6ad7f87) from the same canned
 # upstreams: the exact bytes a client parses. A v2 change must not move one.
-_SLOT_GOLDEN = {
+_SLOT_GOLDEN_V2 = {
     "llama": '{"beast_slot": 2, "min_client": 1, "healthy": true, "model": {"id": "qwen", "ctx": 262144}, "slots": {"total": 1, "busy": 1}, "capacity": {"ctx_shared": true, "ctx_total": 262144, "queue_deferred": 2, "serving_profile": "mtp-single-slot"}, "services": {"model": true, "tools": true, "webui": true, "search": true}, "auth": "open"}',
     "vllm": '{"beast_slot": 2, "min_client": 1, "healthy": true, "backend": "vllm", "model": {"id": "Hy4-flash-NVFP4", "ctx": 262144}, "slots": {"total": 4, "busy": 3}, "capacity": {"ctx_shared": true, "ctx_total": null, "queue_deferred": 1, "kv_usage": 0.25, "serving_profile": "batched-multi-slot"}, "services": {"model": true, "tools": true, "webui": true, "search": true}, "auth": "device", "admission": {"per_device_inflight": 4, "per_device_rate_per_min": 120}}',
     "tensorfold": '{"beast_slot": 2, "min_client": 1, "healthy": true, "backend": "tensorfold", "model": {"id": "deepseek", "ctx": 1048576}, "slots": {"total": 4, "busy": 2}, "capacity": {"ctx_shared": true, "ctx_total": 1000, "queue_deferred": null, "kv_usage": 0.75, "serving_profile": "batched-multi-slot"}, "services": {"model": true, "tools": true, "webui": true, "search": true}, "auth": "device", "admission": {"per_device_inflight": 3, "per_device_rate_per_min": 120}}',
 }
+# Contract v3 (X12-16) is exactly two edits to those bytes: the version
+# number, and `release` after min_client. The test checkout's REPO_DIR does
+# not exist, so both release values are null. Nothing else may move.
+_RELEASE_V3 = '"release": {"version": null, "commit": null}, '
+_SLOT_GOLDEN = {k: v.replace('{"beast_slot": 2, "min_client": 1, ',
+                             '{"beast_slot": 3, "min_client": 1, ' + _RELEASE_V3, 1)
+                for k, v in _SLOT_GOLDEN_V2.items()}
+assert all(_RELEASE_V3 in v for v in _SLOT_GOLDEN.values())
 
 
 def _canned(answers):
