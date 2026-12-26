@@ -108,6 +108,33 @@ def _strs(v) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
+def _str_table(v) -> bool:
+    return isinstance(v, dict) and all(isinstance(x, str) for x in v.values())
+
+
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+
+
+# An opencode MCP entry name (`enable --key`, a server's `config_key`). It
+# becomes the key under mcp / mcp.servers and the prefix of every permission
+# action, so it must be a name opencode keeps as is (its tool-name rule is
+# [a-zA-Z0-9_-]), and never one of the v1 `mcp` table's own keys: an entry
+# called `servers` makes the file read as v2, `timeout` is a setting.
+RESERVED_KEYS = ("servers", "timeout")
+KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+def key_problem(key) -> str | None:
+    """Why `key` cannot name an opencode MCP entry, or None when it can."""
+    if not isinstance(key, str) or not KEY_RE.fullmatch(key) or len(key) > 64:
+        return (f"{key!r} is not a valid opencode MCP entry name (letters, digits, '_' and '-', "
+                "starting with a letter or digit)")
+    if key in RESERVED_KEYS:
+        return f"{key!r} is reserved in opencode's mcp table ({', '.join(RESERVED_KEYS)})"
+    return None
+
+
 def validate(cat: dict) -> list[str]:
     """Every problem in the catalog, as human-readable lines (empty = valid)."""
     errs: list[str] = []
@@ -159,6 +186,20 @@ def validate(cat: dict) -> list[str]:
         for lst in ("probes", "ask_tools", "deny_tools", "risk_patterns", "env_passthrough", "secret_env"):
             if lst in s and not _strs(s[lst]):
                 errs.append(f"{p}: {lst} must be a list of strings")
+        for b in ("default_enabled", "npm_scripts"):
+            if b in s and not isinstance(s[b], bool):
+                errs.append(f"{p}: {b} must be true or false (unquoted), got {s[b]!r}")
+        for txt in ("risk", "notes", "docs", "url", "repo"):
+            if txt in s and not isinstance(s[txt], str):
+                errs.append(f"{p}: {txt} must be a string")
+        if "config_key" in s and key_problem(s["config_key"]):
+            errs.append(f"{p}: config_key {key_problem(s['config_key'])}")
+        if _strs(s.get("secret_env")):
+            known = set(s.get("env_passthrough") or []) | set(s["env"] if isinstance(s.get("env"), dict) else {})
+            for v in s["secret_env"]:
+                if v not in known:
+                    errs.append(f"{p}: secret_env {v!r} is in neither env_passthrough nor env "
+                                "(it would never be redacted or make the config private)")
         for pr in s.get("probes") or []:
             if pr not in probes:
                 errs.append(f"{p}: unknown probe {pr!r}")
@@ -198,6 +239,18 @@ def validate(cat: dict) -> list[str]:
             for sub in pr.get("of") or []:
                 if sub not in probes or sub == pid:
                     errs.append(f"{p}: bad sub-probe {sub!r}")
+        if "required" in pr and not isinstance(pr["required"], bool):
+            errs.append(f"{p}: required must be true or false (unquoted), got {pr['required']!r}")
+        for lst in ("search", "binary_names"):
+            if lst in pr and not _strs(pr[lst]):
+                errs.append(f"{p}: {lst} must be a list of strings")
+        if "export_env" in pr and not _str_table(pr["export_env"]):
+            errs.append(f"{p}: export_env must be a table of strings")
+        if "timeout" in pr and not _number(pr["timeout"]):
+            errs.append(f"{p}: timeout must be a positive number of seconds")
+        for txt in ("min_version", "fix_off_path"):
+            if txt in pr and not isinstance(pr[txt], str):
+                errs.append(f"{p}: {txt} must be a string")
         if pr.get("off_path", "warn") not in OFF_PATH:
             errs.append(f"{p}: off_path must be one of {OFF_PATH}")
         for rx in ("version_regex", "match", "reject"):
@@ -207,6 +260,31 @@ def validate(cat: dict) -> list[str]:
                 except re.error as e:
                     errs.append(f"{p}: {rx} does not compile: {e}")
     return errs
+
+
+# How old a server's `checked` date may get before validate / refresh say it
+# is time to re-read its sources. Upstream tool surfaces move between
+# releases (two gates were found missing after the fact), and nothing else
+# notices an old verification.
+STALE_DAYS = 60
+
+
+def stale_checks(cat: dict, today=None, days: int = STALE_DAYS) -> list[str]:
+    """One warning line per server whose `checked` date is older than `days`.
+    Dates only (offline-safe: no registry is asked). Never an error."""
+    import datetime as dt
+    today = today or dt.date.today()
+    out = []
+    for sid, s in sorted(cat.get("server", {}).items()):
+        try:
+            when = dt.date.fromisoformat(str(s.get("checked")))
+        except ValueError:
+            continue                            # validate reports the format
+        age = (today - when).days
+        if age > days:
+            out.append(f"server.{sid}: checked {when} is {age} days old (> {days}); re-read its source, "
+                       "run `scripts/apps.sh refresh` online and bump `checked`")
+    return out
 
 
 def capability_servers(cat: dict, cid: str) -> list[str]:
@@ -232,14 +310,19 @@ def capabilities_of(cat: dict, sid: str) -> list[str]:
 def find(cat: dict, query: str) -> list[tuple[str, int]]:
     """Capabilities matching a free-text query, best first: [(id, score)]."""
     words = [w for w in re.findall(r"[a-z0-9+]+", query.lower()) if len(w) > 1]
+    whole = query.strip().lower()
     out = []
     for cid, c in cat["capability"].items():
         hay = set(c.get("keywords", [])) | set(cid.split("-"))
         title = c.get("title", "").lower()
         score = 0
+        # the capability named outright: `ios-build`, or its parts as words
+        # (`ios build`). Words are split on '-', so a word alone can never
+        # equal a hyphenated id.
+        parts = [x for x in cid.split("-") if x]
+        if whole == cid or (words and all(x in words for x in parts)):
+            score += 10
         for w in words:
-            if w == cid:
-                score += 10
             if w in hay:
                 score += 3
             elif any(h.startswith(w) or w.startswith(h) for h in hay if len(h) > 2 and len(w) > 2):
