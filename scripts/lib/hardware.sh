@@ -164,7 +164,7 @@ ob_profile_advice() {
         echo "  RAM shared by the CPU and the GPU (GB10 / DGX Spark profile)."
         echo "  The shipped llama.cpp serve scripts are tuned for a discrete"
         echo "  32 GB card, not this; on a Spark serve vLLM or TensorFold and set"
-        echo "  INFERENCE_BACKEND + INFERENCE_URL (docs/DGX_SPARK_PLAN.md)."
+        echo "  INFERENCE_BACKEND + INFERENCE_URL (docs/SPARK_HYDRA.md)."
       elif [[ $OB_GPU_COUNT -gt 1 ]]; then
         echo "  Multi-GPU detected (${OB_GPU_COUNT}x, ${OB_VRAM_TOTAL_MB} MiB total)."
         echo "  llama.cpp splits the model across the cards, and serve.sh"

@@ -267,7 +267,7 @@ if ! ob_inference_managed; then
   # the stack must not reach for it — and the repo-anchored llama-server
   # sweep below has nothing of ours to find.
   echo "Leaving the inference server alone: $(ob_backend_label) at $INFERENCE_URL is not managed by this stack."
-  echo "  (stop it where it runs — docs/DGX_SPARK_PLAN.md)"
+  echo "  (stop it where it runs — docs/SPARK_HYDRA.md for the Spark pair, docs/ENGINES.md otherwise)"
 # >>> engine-plane hook (docs/ENGINES.md) — a MANAGED vLLM / TensorFold of
 # this checkout: its adapter stops it (the container by its per-checkout
 # name, a native server by its recorded pid). Never the llama path below.

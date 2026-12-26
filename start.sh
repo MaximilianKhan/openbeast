@@ -906,13 +906,16 @@ if [[ $DAEMON -eq 1 ]]; then
         echo "Stack is up — but inference is NOT ready:"
       fi
       if [[ $MANAGED -eq 1 ]]; then
-        echo "  Model server:  http://localhost:8080"
+        # The engine's own URL (a managed vLLM / TensorFold), else the port
+        # INFERENCE_URL names: a hard-coded :8080 was wrong for both.
+        echo "  Model server:  ${_OB_ENGINE_URL:-http://localhost:$LLAMA_PORT}"
       elif [[ $INFER_READY -eq 1 ]]; then
         echo "  Model server:  $INFERENCE_URL ($(ob_backend_label), not managed here)"
       else
         echo "  Model server:  NOT READY at $INFERENCE_URL ($(ob_backend_label), not managed here)"
-        echo "                 start it where it runs (docs/DGX_SPARK_PLAN.md); .run/stack.log"
-        echo "                 logs the moment it becomes ready. Chat fails until then."
+        echo "                 start it where it runs (docs/SPARK_HYDRA.md for the Spark"
+        echo "                 pair, docs/ENGINES.md otherwise); .run/stack.log logs the"
+        echo "                 moment it becomes ready. Chat fails until then."
       fi
       echo "  Tool server:   http://localhost:3001 (OpenAPI docs at /docs)"
       # The WebUI container starts AFTER this readiness point (the
@@ -950,7 +953,7 @@ if [[ $DAEMON -eq 1 ]]; then
   echo "Timed out after $(( LLAMA_LOAD_GRACE / 60 + 5 )) min — inspect ./start.sh --status and .run/stack.log" >&2
   if [[ $MANAGED -eq 0 ]] && ! ob_backend_ready "$LLAMA_BASE"; then
     echo "  The $(ob_backend_label) server at INFERENCE_URL=$INFERENCE_URL never became ready —" >&2
-    echo "  it is not managed here: start it where it runs (docs/DGX_SPARK_PLAN.md)." >&2
+    echo "  it is not managed here: start it where it runs (docs/SPARK_HYDRA.md for the Spark pair, docs/ENGINES.md otherwise)." >&2
   fi
   exit 1
 fi
@@ -1533,7 +1536,7 @@ wait_backend_ready() {
     if (( SECONDS - t0 >= LLAMA_LOAD_GRACE )); then
       echo "WARNING: inference backend NOT ready at $LLAMA_BASE after ${LLAMA_LOAD_GRACE}s (LLAMA_LOAD_GRACE)." >&2
       echo "         It is not managed by this stack (INFERENCE_BACKEND=$INFERENCE_BACKEND, INFERENCE_MANAGED=false):" >&2
-      echo "         start it where it runs (docs/DGX_SPARK_PLAN.md), or fix INFERENCE_URL in openbeast.conf." >&2
+      echo "         start it where it runs (docs/SPARK_HYDRA.md for the Spark pair, docs/ENGINES.md otherwise), or fix INFERENCE_URL in openbeast.conf." >&2
       echo "         Bringing up tools, WebUI and search anyway; the supervisor logs when it becomes ready." >&2
       return 1
     fi
@@ -1667,7 +1670,7 @@ fi
 # agents/openapi_tools.py replaced mcpo here (docs/archive/IDENTITY_TOOLS_PLAN.md):
 # it reads the WebUI identity headers mcpo dropped (per-user workspace
 # sharding + audit log), and enforces BOTH RBAC Phase 2 keys in one process
-# — admin key = all tools, guest key = web_search/fetch only, no keys = open
+# — admin key = all tools, guest key = web_search / fetch / weather, no keys = open
 # Phase-1 behavior. Keys come from conf.sh env (scripts/setup-mcpo-keys.sh).
 if [[ -n "${OPENBEAST_MCPO_ADMIN_KEY:-}" && -n "${OPENBEAST_MCPO_GUEST_KEY:-}" ]]; then
   echo "  (RBAC Phase 2 keys active: admin + guest profiles on :3001)"
@@ -2091,7 +2094,7 @@ rm -f "$RUN_DIR/starting"
 echo ""
 echo "Stack is running:"
 if [[ $MANAGED -eq 1 ]]; then
-  echo "  Model server:  http://localhost:8080"
+  echo "  Model server:  ${_OB_ENGINE_URL:-http://localhost:$LLAMA_PORT}"
 elif [[ ${INFER_UP:-0} -eq 1 ]]; then
   echo "  Model server:  $LLAMA_BASE ($(ob_backend_label), not managed here)"
 else
@@ -2149,7 +2152,7 @@ if [[ $FAST_BOOT_ACTIVE -eq 1 ]]; then
     echo "       and no healthy model to roll back to. The bridge is already gone." >&2
     exit 1
   fi
-  echo "Full model live: $SERVE_SCRIPT on http://localhost:8080."
+  echo "Full model live: $SERVE_SCRIPT on http://localhost:$LLAMA_PORT."
   # The bridge, not this model, is what configure-webui.sh saw. Fix the rows.
   reconfigure_webui_for_model
   FAST_BOOT_ACTIVE=0

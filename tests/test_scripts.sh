@@ -2877,6 +2877,78 @@ else
   pass "healthcheck never kills llama-server by bare name"
 fi
 
+# THE ROUTER AND THE GATE BY RECORDED PID (U001-26). start.sh and
+# healthcheck.sh --restart record both with their start time; stop.sh stops
+# them through _stop_recorded, the pattern sweep as its fallback. They were
+# swept by pattern only, though their pids were on disk.
+_RV_STOP="$(grep -vE '^[[:space:]]*#' "$REPO_DIR/stop.sh")"
+_RV_DEF="$(grep -n '^_stop_recorded() {' "$REPO_DIR/stop.sh" | head -n1 | cut -d: -f1)"
+_RV_USE="$(grep -nE '^_stop_recorded "agent router"' "$REPO_DIR/stop.sh" | head -n1 | cut -d: -f1)"
+if [[ -n "$_RV_DEF" && -n "$_RV_USE" && "$_RV_DEF" -lt "$_RV_USE" ]] \
+   && grep -qF '_stop_recorded "agent router" "$RUN_DIR/router.pid" "$SCRIPT_DIR/agents/router.py"' <<< "$_RV_STOP" \
+   && grep -qF '_stop_recorded "beast-gate" "$RUN_DIR/edge.pid" "$SCRIPT_DIR/agents/edge.py"' <<< "$_RV_STOP" \
+   && ! grep -qE '^pkill -f "\$\(ob_py_ere "\$SCRIPT_DIR/agents/(router|edge)\.py"\)"' <<< "$_RV_STOP"; then
+  pass "stop.sh stops the router and beast-gate by their recorded pids (_stop_recorded, defined first)"
+else
+  fail "stop.sh router/gate: _stop_recorded defined at line '$_RV_DEF', router call at '$_RV_USE', or a bare pattern-only kill remains"
+fi
+_RV_REC=1
+for _f in start.sh scripts/healthcheck.sh; do
+  grep -vE '^[[:space:]]*#' "$REPO_DIR/$_f" | grep -qE 'echo "\$(ROUTER|EDGE)(_NEW)?_PID" >' && _RV_REC=0
+done
+if [[ $_RV_REC -eq 1 ]] && grep -qF 'ob_pid_record "$RUN_DIR/router.pid" "$ROUTER_PID"' "$REPO_DIR/start.sh" \
+   && grep -qF 'ob_pid_record "$RUN_DIR/edge.pid" "$EDGE_PID"' "$REPO_DIR/start.sh" \
+   && grep -qF 'ob_pid_record "$REPO_DIR/.run/router.pid" "$ROUTER_NEW_PID"' "$REPO_DIR/scripts/healthcheck.sh" \
+   && grep -qF 'ob_pid_record "$REPO_DIR/.run/edge.pid" "$EDGE_NEW_PID"' "$REPO_DIR/scripts/healthcheck.sh"; then
+  pass "start.sh and healthcheck.sh record the router and gate pids with their start time (ob_pid_record)"
+else
+  fail "a router/gate pidfile is still written without its start time"
+fi
+# Run for real: a server recorded WITH its start time is stopped by that pid;
+# a stale .start beside a live stranger's pid does not get it killed.
+mkdir -p "$_RV/agents"
+printf '#!/bin/bash\nexec -a "$0" sleep 300\n' > "$_RV/agents/router.py"; chmod +x "$_RV/agents/router.py"
+bash "$_RV/agents/router.py" & _RV_RT=$!; _RV_PIDS="$_RV_PIDS $!"
+sleep 0.3
+_rv_proc "ob_pid_record '$_RV/router.pid' $_RV_RT"
+_RV_OUT="$(RV_PIDFILE="$_RV/router.pid" RV_PATH="$_RV/agents/router.py" bash "$_RV/stop_recorded.sh" 2>&1 || true)"
+sleep 0.3
+if [[ -s "$_RV/router.start" ]] && ! kill -0 "$_RV_RT" 2>/dev/null && grep -q "stopped (pid $_RV_RT)" <<< "$_RV_OUT"; then
+  pass "a router recorded with ob_pid_record is stopped by its pid"
+else
+  fail "recorded router not stopped by pid: $_RV_OUT"
+fi
+sleep 300 & _RV_ST2=$!; _RV_PIDS="$_RV_PIDS $!"
+echo "$_RV_ST2" > "$_RV/router.pid"; echo "not-its-start-time" > "$_RV/router.start"
+_RV_OUT="$(RV_PIDFILE="$_RV/router.pid" RV_PATH="$_RV/no/such/agents/router.py" bash "$_RV/stop_recorded.sh" 2>&1 || true)"
+if kill -0 "$_RV_ST2" 2>/dev/null && grep -q "was not running" <<< "$_RV_OUT"; then
+  pass "negative control: a stranger whose start time does not match the record survives"
+else
+  fail "stop.sh killed a stranger through a stale router.pid: $_RV_OUT"
+fi
+kill "$_RV_ST2" 2>/dev/null || true
+
+# OPERATOR MESSAGES NAME THE LIVE RUNBOOK (U001-19). docs/DGX_SPARK_PLAN.md
+# is kept for history only; a message that sends an operator there sends
+# them to a 2026-11-19 snapshot. Comments may still cite it as history.
+_RV_STALE="$(cd "$REPO_DIR" && grep -nE 'DGX_SPARK_PLAN' ./*.sh scripts/*.sh scripts/lib/*.sh 2>/dev/null \
+             | grep -E '(echo|printf|warn|die|_be_fix=)' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+_RV_CONF="$(grep -nE '^# Inference backend .*DGX_SPARK_PLAN' "$REPO_DIR/openbeast.conf.example" || true)"
+if [[ -z "$_RV_STALE" && -z "$_RV_CONF" ]]; then
+  pass "no operator message in the root or scripts/ shell sends readers to docs/DGX_SPARK_PLAN.md"
+else
+  fail "operator messages still cite docs/DGX_SPARK_PLAN.md: $_RV_STALE $_RV_CONF"
+fi
+
+# READY BANNERS PRINT THE ENGINE'S REAL URL (U001-27): a managed vLLM /
+# TensorFold, or a llama INFERENCE_URL on another port, was shown as :8080.
+if ! grep -nE 'echo "  Model server:  http://localhost:8080"' "$REPO_DIR/start.sh" >/dev/null \
+   && [[ "$(grep -cF 'Model server:  ${_OB_ENGINE_URL:-http://localhost:$LLAMA_PORT}' "$REPO_DIR/start.sh")" == "2" ]]; then
+  pass "both ready banners print the managed engine's own URL or LLAMA_PORT, not a fixed :8080"
+else
+  fail "a start.sh ready banner still hard-codes localhost:8080"
+fi
+
 # THE WATCHDOG MUST NOT SHOOT A LOADING MODEL. The functions are lifted out of
 # healthcheck.sh and run against a stub curl that answers what llama-server
 # really answers during a load, and a stub `kill` target that records.

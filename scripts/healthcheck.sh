@@ -412,7 +412,7 @@ if ! ob_inference_managed; then
     UNHEALTHY=$((UNHEALTHY + 1))
     if $RESTART; then
       echo "       → not restarting: INFERENCE_MANAGED=false — this stack does not own it."
-      echo "         Start it where it runs (docs/DGX_SPARK_PLAN.md)."
+      echo "         Start it where it runs (docs/SPARK_HYDRA.md for the Spark pair, docs/ENGINES.md otherwise)."
     fi
   fi
 # >>> engine-plane hook (docs/ENGINES.md) — a MANAGED vLLM / TensorFold: its
