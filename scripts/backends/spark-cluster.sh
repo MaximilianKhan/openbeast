@@ -342,7 +342,25 @@ PY
             spids+=($!)
           fi
         done
-        for p in ${spids[@]+"${spids[@]}"}; do wait "$p" || { echo "an rsync stream into $d failed"; exit 1; }; done
+        # The first stream to fail, whichever it is, stops its siblings: left
+        # running, they would keep writing to the worker unattended and race a
+        # re-run. Polled, since bash 3.2 has no `wait -n`.
+        left=(${spids[@]+"${spids[@]}"})
+        while [[ ${#left[@]} -gt 0 ]]; do
+          still=()
+          for p in "${left[@]}"; do
+            if kill -0 "$p" 2>/dev/null; then still+=("$p"); continue; fi
+            wait "$p" && continue
+            echo "an rsync stream into $d failed — stopping the other streams to this node"
+            kill "${spids[@]}" 2>/dev/null || true
+            # Only the streams: a bare `wait` (bash >= 5.1) also waits for this
+            # subshell's output process substitution, which never ends first.
+            wait "${spids[@]}" 2>/dev/null || true
+            exit 1
+          done
+          left=(${still[@]+"${still[@]}"})
+          [[ ${#left[@]} -eq 0 ]] || sleep 1
+        done
       done
       on_node "$r" "$POST" < "$PF_PROFILE_LOCK"
     ) > >(sed "s/^/  [rank $r] /") 2>&1 &

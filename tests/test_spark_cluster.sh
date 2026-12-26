@@ -412,6 +412,33 @@ SYNC_STREAMS=1 _run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/s
   || fail "SYNC_STREAMS=1 (rc=$RC): $OUT // $(cat "$SC_RSYNC_LOG")"
 SYNC_STREAMS=99 _run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/syn.env"
 [[ $RC -eq 2 ]] && _has "$OUT" "1..16" && pass "sync-weights: SYNC_STREAMS outside 1..16 is refused" || fail "SYNC_STREAMS=99 (rc=$RC): $OUT"
+# One stream fails (the LAST one launched, so not the first waited for): its
+# siblings are stopped at once, not left writing to the worker unattended.
+cat > "$T/bin/rsync" <<'S'
+#!/bin/bash
+for a in "$@"; do [[ "$a" == --files-from=* ]] && lst="${a#--files-from=}"; done
+last="$(ls "$(dirname "$lst")" | sort -n | tail -1)"
+[[ "$(basename "$lst")" == "$last" ]] && { echo "rsync: stub failure" >&2; exit 23; }
+trap 'echo "killed $(basename "$lst")" >> "$SC_RSYNC_LOG"; kill $! 2>/dev/null; exit 143' TERM
+sleep 20 >/dev/null 2>&1 < /dev/null & wait $!
+echo "finished $(basename "$lst")" >> "$SC_RSYNC_LOG"
+S
+chmod +x "$T/bin/rsync"
+rm -f "$_WM/syn.lock"; : > "$SC_RSYNC_LOG"; _t0=$SECONDS
+_run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/syn.env"
+_dt=$((SECONDS - _t0))
+if [[ $RC -ne 0 ]] && _has "$OUT" "stopping the other streams" && [[ $_dt -lt 15 ]] \
+   && grep -q '^killed ' "$SC_RSYNC_LOG" && ! grep -q '^finished ' "$SC_RSYNC_LOG"; then
+  pass "sync-weights: a failed rsync stream stops its sibling streams (in ${_dt}s) and the run fails"
+else
+  fail "sync-weights stream failure (rc=$RC, ${_dt}s): $OUT // $(cat "$SC_RSYNC_LOG")"
+fi
+cat > "$T/bin/rsync" <<'S'
+#!/bin/bash
+echo "rsync $*" >> "$SC_RSYNC_LOG"
+exit 0
+S
+chmod +x "$T/bin/rsync"
 rm -f "$_WM/syn.lock"
 # A worker whose own lock differs from the head's: refused before any copy.
 printf '{"schema": 1, "artifacts": {}}\n' > "$_WM/syn.lock"; : > "$SC_RSYNC_LOG"
