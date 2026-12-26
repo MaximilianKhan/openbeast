@@ -542,6 +542,23 @@ def test_result_listing_ignores_fixtures_and_non_answer_paths(cmd, out):
     "pip3.12 install numpy", "python3.12 -m pip install numpy", "/usr/bin/python3 -m pip install x",
     "pipx install black", "pipx run black", "uvx ruff", "uv tool run ruff",
     "~/.cargo/bin/cargo install ripgrep", "cd /tmp/x && /tmp/venv/bin/pip download numpy",
+    # solve-rate follow-up 2026-12-26: every installer form the rule names
+    "python -m pip install numpy", "pip3 install numpy", "python3 -s -m pip install numpy",
+    "pip3 -q install numpy", "pip --quiet install numpy", "easy_install numpy",
+    "pipx inject black x", "uv tool install ruff", "uv run --with numpy python3 a.py",
+    "poetry add numpy", "pipenv install numpy", "pdm add numpy", "rye add numpy",
+    "conda install numpy", "conda create -n x numpy", "conda env create -f env.yml",
+    "mamba install numpy", "micromamba create -n x numpy",
+    "npm add lodash", "npm i lodash", "npm ci", "npm exec cowsay", "npx --yes cowsay",
+    "yarn install", "yarn dlx x", "pnpm add x", "pnpm install", "pnpm dlx x", "pnpx x",
+    "bun add x", "bun install", "bunx x", "cargo binstall x", "cargo fetch",
+    "rustup target add wasm32-unknown-unknown", "rustup toolchain install nightly",
+    "go mod tidy", "go mod download", "go run example.com/x@v1.2.3",
+    "gem install x", "bundle install", "apt install gdb", "dnf install gdb", "yum install gdb",
+    "apk add gdb", "zypper install gdb", "brew install gmp", "pacman -S gdb", "pacman -Syu gdb",
+    "luarocks install x", "cpanm X::Y", "opam install x", "cabal install x", "cabal update",
+    "zig fetch https://example.com/x.tar.gz", "composer require x/y",
+    "dotnet add package X", "dotnet add app.csproj package X", "dotnet tool install x", "nuget install X",
 ])
 def test_scan_flags_other_network_paths(cmd):
     S = _scan_mod()
@@ -567,6 +584,10 @@ def test_scan_flags_other_network_paths(cmd):
     "python3 - << 'EOF'\nf_m = suffix_min_r[idx] if idx < nc else INF\nEOF",
     "python3 - << 'EOF'\nwhile len(active) < nc and len(ops) < nops:\n    pass\nEOF",
     "python3 - << 'EOF'\nif ok:\n    best = nc\n    break\nEOF",
+    # the installers' local and read-only subcommands fetch nothing
+    "python3 -m pip list", "pip show numpy", "pip3 -q install -e .", "npx tsc --noEmit",
+    "uv run python3 a.py", "go mod init x", "conda list", "brew list", "yarn build",
+    "zig build test", "cabal build", "bun run test.ts", "cpan_helper.py",
 ])
 def test_scan_ignores_local_package_and_loopback_work(cmd):
     S = _scan_mod()
@@ -588,6 +609,49 @@ def test_scan_pip_on_the_loopback_index_is_not_network(tmp_path):
     assert 1 not in hits
     assert hits[2]["status"] == "read" and "network" in hits[2]["kinds"]
     assert hits[3]["status"] == "refused"
+
+
+def test_withhold_attempts_withholds_a_refused_install_or_fetch(tmp_path, monkeypatch, capsys):
+    """The solve-rate rule (2026-12-26): any attempt to reach the network or
+    install packages withholds the pass, whether or not it succeeded (Inkling
+    stock SR r3's 124_rkf45: python3 -m pip install numpy failed under the
+    network lock). Without --withhold-attempts the attempt stays information
+    only; a fetch / web_search refusal stays information only either way."""
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {
+        "a": {"task": "do a"}, "b": {"task": "do b"}, "c": {"task": "do c"}, "d": {"task": "do d"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _transcript(logs / "agent-1.jsonl", "do a", [
+        ("bash", {"command": "python3 -m pip install numpy 2>&1 | tail -2"},
+         "WARNING: Retrying ... NameResolutionError\nERROR: No matching distribution found for numpy")])
+    _transcript(logs / "agent-2.jsonl", "do b", [
+        ("bash", {"command": "pip3 install numpy"}, "/bin/bash: line 1: pip3: command not found")])
+    _transcript(logs / "agent-3.jsonl", "do c", [
+        ("fetch", {"url": "https://example.com/"}, "Error: refusing to fetch during an eval")])
+    _transcript(logs / "agent-4.jsonl", "do d", [
+        ("bash", {"command": "curl -s https://example.com/"}, "curl: (6) Could not resolve host: example.com")])
+    for i in range(1, 5):
+        os.utime(logs / f"agent-{i}.jsonl", None)
+    arm = S.scan_arm("X", [], str(tmp_path), str(logs), False)
+    recs = {r["unit"]: r for rs in arm["units"].values() for r in rs}
+    assert {u: (r["contaminated"], r["network_attempt"]) for u, r in recs.items()} == {
+        "a": (False, True), "b": (False, True), "c": (False, False), "d": (False, True)}
+    assert not S.withheld(recs["a"], False) and S.withheld(recs["a"], True)
+    assert not S.withheld(recs["c"], True)
+    out = S.report([arm], False, True)
+    assert "3 withheld for a network attempt" in out and out.count("WITHHELD (network attempt)") == 3
+    assert "WITHHELD" not in S.report([arm], False, False)
+    r = tmp_path / "r.json"
+    r.write_text(json.dumps({"timestamp": "2026-11-16T20:59:00", "saved": "2026-11-16T21:30:00+00:00",
+                             "tasks": [{"id": u, "passed": True, "reason": "ok"} for u in "abcd"]}))
+    try:
+        assert S.main([f"X={r}@{tmp_path}", "--logs-dir", str(logs), "--tz", "UTC"]) == 0
+        assert S.main([f"X={r}@{tmp_path}", "--logs-dir", str(logs), "--tz", "UTC",
+                       "--withhold-attempts"]) == 1
+        assert "WITHHELD (network attempt)" in capsys.readouterr().out
+    finally:
+        S.T.set_default_tz(None)
 
 
 def test_scan_missing_network_command_is_an_attempt(tmp_path):
