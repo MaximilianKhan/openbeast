@@ -292,6 +292,8 @@ check "golden --plan: the capture uses the exclude file, xattrs and numeric owne
 check "golden --plan: an identity bundle per node of the pair (the worker's over scp)" bash -c 'grep -q "identity/spark-1.tar etc/machine-id" <<< "$1" && grep -q "scp spark-2:.identity-spark-2.tar" <<< "$1"' _ "$out"
 check "golden --plan: the restore runs the identity step against the mounted target" grep -q "identity \\\\$" <<< "$out"
 check "golden --plan: never writes (no image dir appears)" test ! -e "$T/drive/openbeast-golden"
+out="$(SPARK_BACKUP_USER=op FM_LSBLK_JSON="$T/lsblk.json" bash "$SB" golden-image --plan 2>&1)"
+check "golden --plan: the drive, the owner and the overlay check follow this login, not a committed one" bash -c 'grep -q "image: /media/op/obbackup/" <<< "$1" && grep -q "chown op /media/op/obbackup/" <<< "$1" && grep -q "no ./home/op/<anything>" <<< "$1"' _ "$out"
 out="$(bash "$SB" golden-image 2>&1)"; rc=$?
 check "golden without --plan is refused (the capture is by hand, from a live USB)" bash -c "test $rc -ne 0 && grep -q 'only --plan' <<< \"\$1\"" _ "$out"
 printf '{"blockdevices": []}\n' > "$T/lsblk-none.json"
@@ -464,8 +466,16 @@ check "restore dry: exit 0" test "$rc" -eq 0
 check "restore dry: writes nothing" test ! -e "$W/openbeast"
 check "restore dry: prints the root steps for this node" grep -q "spark-root-setup.sh spark-2 --guard" <<< "$out"
 check "restore dry: lists what was left out to be rebuilt offline" grep -q "worker-rank-cache\*/: head: spark-restore.sh rebuild" <<< "$out"
-out2="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --index 1 2>&1)"
-check "restore dry: --fleet defaults to the pair (fleet.env.example)" bash -c 'grep -q "fleet.env.example" <<< "$1" && grep -q "node 1 .spark-2. (worker) of spark-hydra (2 node" <<< "$1"' _ "$out2"
+out2="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --index 1 2>&1)"; rc=$?
+check "restore dry: no --fleet and no private fleet: the example's placeholder addresses are refused" bash -c 'test "$2" -ne 0 && grep -q "fleet.env.example: the fabric addresses 192.0.2.1, 198.51.100.1" <<< "$1" && grep -q "copy scripts/backends/fleet.env.example to ~/.config/openbeast/fleet.env" <<< "$1"' _ "$out2" "$rc"
+GF="$LATEST/home/.config/openbeast/fleet.env"; mkdir -p "$(dirname "$GF")"; cp "$T/fleet2.env" "$GF"
+out2="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --index 1 2>&1)"; rc=$?
+check "restore dry: a bare node with no fleet file takes the backup's own private fleet.env" bash -c 'test "$2" -eq 0 && grep -q "home/.config/openbeast/fleet.env (the backup.s)" <<< "$1" && grep -q "node 1 .spark-2. (worker) of spark-hydra (2 node" <<< "$1"' _ "$out2" "$rc"
+rm -f "$GF"
+mkdir -p "$W/.config/openbeast"; cp "$T/fleet2.env" "$W/.config/openbeast/fleet.env"
+out2="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --index 1 2>&1)"; rc=$?
+check "restore dry: --fleet defaults to the private ~/.config/openbeast/fleet.env" bash -c 'test "$2" -eq 0 && grep -q "$3/.config/openbeast/fleet.env" <<< "$1" && grep -q "node 1 .spark-2. (worker) of spark-hydra (2 node" <<< "$1"' _ "$out2" "$rc" "$(cd "$W" && pwd -P)"
+rm -f "$W/.config/openbeast/fleet.env"
 out="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --fleet "$T/fleet2.env" --index 1 --no-units 2>&1)"
 check "restore dry: --no-units enables nothing (a scratch drill)" grep -q "enable (NOT start): none" <<< "$out"
 out="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --fleet "$T/fleet2.env" --index 1 --apply < /dev/null 2>&1)"; rc=$?

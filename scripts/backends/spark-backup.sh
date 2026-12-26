@@ -4,10 +4,10 @@
 # golden DGX OS base image. docs/SPARK_BACKUP_RESTORE.md
 #
 #   scripts/backends/spark-backup.sh inventory [--role head|worker] [--json]   # read-only: what a backup holds, sizes, what is unclaimed
-#   scripts/backends/spark-backup.sh run --to /media/max/obbackup              # DRY RUN: the plan, the filter, the drive checks
-#   scripts/backends/spark-backup.sh run --to /media/max/obbackup --apply      # write a new generation
+#   scripts/backends/spark-backup.sh run --to /media/$USER/obbackup            # DRY RUN: the plan, the filter, the drive checks
+#   scripts/backends/spark-backup.sh run --to /media/$USER/obbackup --apply     # write a new generation
 #   scripts/backends/spark-backup.sh verify GEN [--deep] [--against-live]      # read-only: sizes + hard links; --deep re-hashes
-#   scripts/backends/spark-backup.sh list /media/max/obbackup                  # the generations on a drive
+#   scripts/backends/spark-backup.sh list /media/$USER/obbackup                # the generations on a drive
 #   scripts/backends/spark-backup.sh golden-image --plan [--to DRIVE]          # read-only: the DGX OS base-image procedure
 #
 #   run options: --config-only (no weights or images: a worker, whose weights the head's backup holds)

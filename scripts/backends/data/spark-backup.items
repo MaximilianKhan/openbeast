@@ -4,7 +4,7 @@
 #
 #   CLASS  ROLES  PATH      # note
 #
-# PATH is relative to the account's home (~max), never absolute, never "..".
+# PATH is relative to the account's home (~), never absolute, never "..".
 # A trailing / means a directory (copied whole). `*` matches inside one path
 # component. {SERVING_REV8} is the first 8 hex digits of the DeepSeek pack
 # local.sh selects (MODEL_REVISION in the recipe's runtime/scripts/local.sh,
