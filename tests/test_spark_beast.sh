@@ -634,6 +634,44 @@ reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-infer
 if SB_DEN_SPARK="$T/den-spark.sh" run ds && [[ "$(calls)" == "start openbeast.service" ]]; then
   pass "ds while serving: no drain (nothing stops)"
 else fail "ds no-op + den drain: $(calls)"; fi
+# up: drains only when a unit will stop or start
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && ! grep -q "^den " "$LOG" && grep -q "start deepseek-v41-inference.service" "$LOG"; then
+  pass "up with the selection already serving alone: no drain"
+else fail "idempotent up drained: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.enabled" "$ST/spark-hydra-inference.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;stop spark-hydra-inference.service;start deepseek-v41-inference.service;start openbeast.service" ]]; then
+  pass "up that stops the other model: drain first"
+else fail "up switch + den drain: $(calls)"; fi
+reset; touch "$ST/spark-hydra-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;start spark-hydra-inference.service;"* ]]; then
+  pass "up that starts the selected unit: drain first"
+else fail "up start + den drain: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/$HY4U.installed" "$ST/$HY4U.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;stop $HY4U;start deepseek-v41-inference.service;start openbeast.service" ]]; then
+  pass "up while Hy4 runs: drain before Hy4 stops"
+else fail "up hy4 + den drain: $(calls)"; fi
+# DEN_DRAIN_PEERS: the Sparks whose ranks a launcher outside this repo starts, drained over ssh
+# (BatchMode, ConnectTimeout, never a ControlMaster); unset, no ssh at all
+cat > "$T/bin/ssh" <<'S'
+#!/bin/bash
+echo "ssh $*" >> "$ST/ssh.argv"
+[[ "$*" == *down-peer* ]] && exit 255
+exit 0
+S
+chmod +x "$T/bin/ssh"
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run down && [[ ! -f "$ST/ssh.argv" ]]; then pass "no DEN_DRAIN_PEERS: no ssh"
+else fail "ssh without peers: $(cat "$ST/ssh.argv" 2>/dev/null)"; fi
+printf 'DEN_DRAIN_PEERS="peer-a down-peer -oProxyCommand=x"\n' > "$T/beast-spark.env"
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run down && [[ "$(wc -l < "$ST/ssh.argv")" -eq 2 ]] \
+   && grep -q "^ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=no -o ControlPath=none peer-a .*den-spark.sh.*drain --hook --reason beast-spark\\\\ down" "$ST/ssh.argv" \
+   && grep -q "den drain on down-peer did not run" "$T/out" && grep -q "'-oProxyCommand=x' is not a plain ssh target" "$T/out" \
+   && grep -q "stop deepseek-v41-inference.service" "$LOG"; then
+  pass "DEN_DRAIN_PEERS: one BatchMode ssh drain per plain peer, a bad target skipped, an unreachable one a WARNING"
+else fail "peer drain: $(cat "$ST/ssh.argv" 2>/dev/null) / $(cat "$T/out")"; fi
+rm -f "$T/beast-spark.env" "$T/bin/ssh"
 reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active" "$ST/den-fail"
 if SB_DEN_SPARK="$T/den-spark.sh" run down && grep -q "stop deepseek-v41-inference.service" "$LOG"; then
   pass "a failing den drain never fails beast-spark down"

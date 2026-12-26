@@ -29,7 +29,8 @@
 #             disabling DeepSeek's and GLM's units; `ds` and `glm` remove that link. DSD_RECIPE=<name>
 #             in beast-spark.env makes another adopted recipe the one `dsd` selects.
 #   DeepSeek  unit deepseek-v41-inference (recipe ~/openbeast-recipes/deepseek-prep/runtime):
-#             the rollback (the default 2026-11-18 to 2026-12-20; v5 board 61/71).
+#             the rollback (the default 2026-11-18 to 2026-12-20; v5 ranked row DS-T2, 65/71 with
+#             AGENT_PROFILE=deepseek-best).
 #             Serves DeepSeek-V4.1-Flash-1017 from DeepSeek-V4.1-Flash (Mia EXL3), the pack
 #             whose folder/cache id ends in "-v2", unless ~/.config/openbeast/beast-spark.env
 #             names another (DS_PACK=<folder> and DS_ID=<ORG/NAME>).
@@ -190,10 +191,29 @@ finish() { (( CC_DOWN )) && exit 3; exit 0; }
 # (all | agents | off; pinned terminals are kept); a no-op when the den is off on
 # this host or the checkout has no den; never fails this command. SB_DEN_SPARK is
 # the test seam.
+# The other Sparks: a rank that scripts/backends/*/spark-node.sh launches drains its
+# own host first (sp_den_drain in lib.sh), so a beast-recipe-rendered unit needs
+# nothing more. The ranks of a launcher this repo does not own (Mia's recipe units:
+# DeepSeek-V4.1-Flash-1214-DERISKED, DeepSeek-V4.1-Flash-1017, GLM-5.3-Flash) start
+# without that hook, so DEN_DRAIN_PEERS in
+# beast-spark.env (ssh targets, space-separated; empty by default: no ssh at all)
+# names the hosts drained over ssh as well: BatchMode, a 5 s ConnectTimeout, no
+# ControlMaster (Max 2026-12-16), ~/openbeast/scripts/den-spark.sh there (absent: a
+# no-op). A peer that cannot be reached is a WARNING, never a failed switch.
 den_drain() {  # reason
-  local d="${SB_DEN_SPARK:-$CHECKOUT/scripts/den-spark.sh}"
-  [[ -f "$d" ]] || return 0
-  bash "$d" drain --hook --reason "beast-spark $1" </dev/null || true
+  local d="${SB_DEN_SPARK:-$CHECKOUT/scripts/den-spark.sh}" p r peers=()
+  [[ -f "$d" ]] && { bash "$d" drain --hook --reason "beast-spark $1" </dev/null || true; }
+  read -r -a peers <<<"$(conf_value DEN_DRAIN_PEERS)" || true
+  (( ${#peers[@]} )) || return 0
+  r=$(printf '%q' "beast-spark $1")
+  for p in "${peers[@]}"; do
+    [[ "$p" =~ ^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$ ]] || { log "WARNING: DEN_DRAIN_PEERS: '$p' is not a plain ssh target: skipped"; continue; }
+    # shellcheck disable=SC2016  # $d expands on the peer
+    ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=no -o ControlPath=none "$p" \
+      'd=~/openbeast/scripts/den-spark.sh; [ -f "$d" ] || exit 0; bash "$d" drain --hook --reason '"$r" </dev/null ||
+      log "WARNING: den drain on $p did not run (ssh failed): its den terminals were not ended"
+  done
+  return 0
 }
 enabled() { [[ "$(sc is-enabled "$1" 2>/dev/null || true)" == enabled ]]; }
 active() { sc is-active --quiet "$1"; }
@@ -273,7 +293,6 @@ check_install() {
 
 served_of() { case "$1" in "$DS_UNIT") echo "$DS_SERVED" ;; "$GLM_UNIT") echo "$GLM_SERVED" ;; "$HY4_UNIT") echo "$HY4_SERVED" ;;
   *) recipe_units | awk -v u="$1" '!f && $2 == u { print $3; f = 1 }' ;; esac; }
-# recipe_value FILE KEY: the last KEY=value line, the value as written (no quotes, no comments)
 # recipe_value FILE KEY: the last KEY= value, a trailing " # comment" dropped (as conf_value does; a hand-added
 # "GATE_SCHEMA_COMPAT=0  # why" once read as on, 2026-12-24)
 recipe_value() { sed -n "s/^$2=//p" "$1" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//'; }
@@ -294,6 +313,13 @@ hy4_installed() { [[ "$(sc show -p LoadState --value "$HY4_UNIT" 2>/dev/null)" =
 # Stop Hy4 when it runs (its stop.sh takes both ranks down), and every adopted
 # recipe that runs (they serve the same way, never selected); then conf_back.
 CONF_BACK=0
+# alt_active: Hy4 or an adopted recipe runs (what stop_hy4 would stop)
+alt_active() {
+  active "$HY4_UNIT" && return 0
+  local n u _rs _b _w
+  while read -r n u _rs _b _w; do [[ -n "$n" ]] && active "$u" && return 0; done < <(recipe_units)
+  return 1
+}
 stop_hy4() {
   if active "$HY4_UNIT"; then log "stopping Hy4 ($HY4_UNIT)"; sc stop "$HY4_UNIT"; fi
   local n u _rs _b _w
@@ -482,6 +508,9 @@ cmd_up() {
   # a selected recipe (dsd): served the recipe way (the others stopped, openbeast.conf set)
   if [[ "$s" != ds && "$s" != glm ]]; then R_SELECT=1; cmd_recipe "$s"; return; fi
   local u o; u=$(unit_of "$s"); o=$(other_of "$s")
+  # the den drain only when a unit will stop or start: an `up` with the selection already
+  # serving alone ends no den terminal
+  if ! active "$u" || active "$o" || alt_active; then den_drain up; fi
   stop_hy4
   slots_set "$u"; (( SLOTS_CHANGED )) && CONF_BACK=1
   if active "$o"; then log "stopping $o (not selected; both models need both GPUs)"; sc stop "$o"; fi

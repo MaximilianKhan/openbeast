@@ -214,6 +214,8 @@ if [[ "$RANK" == 0 ]]; then
 else
   echo "Rank $RANK (worker, headless): joining $SPARK_HEAD_IP:$VLLM_MASTER_PORT."
 fi
+# before the key is exported: the drain never sees it
+sp_den_drain "vllm rank $RANK start"
 if [[ $USE_KEY -eq 1 ]]; then
   VLLM_API_KEY="$(cat "$VLLM_API_KEY_FILE")"
   export VLLM_API_KEY

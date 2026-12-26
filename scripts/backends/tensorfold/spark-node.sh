@@ -392,6 +392,7 @@ if [[ "$ENGINE" == native ]]; then
     echo "Rank 0: start ranks 1..$((TP - 1)) on the other Sparks too; all $TP wait for each other on $MASTER:$TENSORFOLD_MASTER_PORT."
   fi
   [[ "$RANK" != 0 ]] && echo "Rank $RANK: rendezvous with rank 0 at $MASTER:$TENSORFOLD_MASTER_PORT."
+  sp_den_drain "tensorfold rank $RANK start"
   "${CMD[@]}"
   echo "Started $NAME. Logs: journalctl --user -fu $NAME   Stop: $0 --rank $RANK --stop"
   exit 0
@@ -458,6 +459,7 @@ elif (( TP > 2 )); then
   echo "  Rendezvous $TENSORFOLD_MASTER_PORT is unauthenticated: firewall it to the peers' link addresses."
 fi
 mkdir -p "$HOME/.cache/tensorfold"
+sp_den_drain "tensorfold rank $RANK start"
 "${CMD[@]}"
 echo "Started $NAME. Logs: docker logs -f $NAME   Stop: $0 --rank $RANK --stop"
 echo "The first start compiles kernels for this GPU (sm_121) and can take a while."
