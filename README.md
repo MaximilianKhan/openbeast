@@ -10,14 +10,16 @@ suite, and secure access from anywhere, running entirely on your hardware. No
 cloud model, no API keys: inference never leaves hardware you own.**
 
 Most local-model tools stop at "chat with a model." OpenBeast is the whole
-stack, and it is the only one that **measures** what it ships: an
+stack, and unlike the runners and stacks compared below, it **measures** what
+it ships: an
 OpenAI-compatible model server tuned to your card, an autonomous agent with a
 19-tool arsenal, a browser chat UI *and* a terminal coding agent, a phone
 console for the rig's own long jobs, publishable pages, a compiler in the
 agent loop, one-command encrypted remote access, family-grade multi-user
 permissions, and an install path that works with the network cable unplugged.
-Every model on the board earned its place in a reproducible eval on *your*
-class of hardware.
+Every model on the board earned its place in a reproducible eval on one of the
+two hardware classes measured so far (an RTX 5090 and a pair of DGX Sparks),
+single seed per row, with the run-to-run spread published beside it.
 
 **One GPU box, every device you own.** Install the **rig** on the machine with
 the graphics card, then install the **client** on any laptop (no GPU, no
@@ -851,7 +853,8 @@ goes the other way — one model, made as smart and fast as the hardware allows.
   measurement is never contaminated by whatever else is running, and a harness
   that will not score a crashed server as a wrong answer.
 - **Measured, not guessed.** Every model's VRAM and max-safe context is measured
-  on the card and pinned; MTP speculative decoding is profiled to its optimal
+  on the reference RTX 5090 and pinned (other cards use a scaling formula until
+  measured on them); MTP speculative decoding is profiled to its optimal
   draft depth per model. No OOM roulette, no catalog approximations.
 - **The compiler has a vote.** A checker verdict on every write, and a language
   library where nothing is served that the installed toolchain did not confirm.
