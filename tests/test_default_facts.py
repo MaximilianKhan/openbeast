@@ -50,7 +50,8 @@ def test_board_names_a_served_recipe():
 
 def test_readme_and_agents_name_the_served_recipe():
     served = served_recipe()
-    for name in ("README.md", "AGENTS.md"):
+    # docs/RESULTS.md holds the per-model notes README.md carried until 2026-12-25
+    for name in ("README.md", "AGENTS.md", "docs/RESULTS.md"):
         assert not stale_claims(prose(name), served), (name, served, stale_claims(prose(name), served))
 
 
