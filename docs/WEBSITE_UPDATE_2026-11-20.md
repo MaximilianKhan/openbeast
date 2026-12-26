@@ -1,5 +1,13 @@
 # openbeast.ai update and upgrade, 2026-11-20: handoff for the website agents
 
+> **HISTORICAL (applied and superseded; marked 2026-12-25).** Do not apply anything
+> below. The openbeast-website repo has since applied this material and moved
+> well past it (website main of 2026-12-24). Current default models are the `defaults` of
+> [`evals/boards/v5/board.json`](../evals/boards/v5/board.json); the site's
+> publication rules are the website repo's `AGENTS.md` ("OpenBeast evidence and
+> publication"), and its board numbers come only from its
+> `scripts/sync-results.mjs`. The body is kept as written, as history.
+
 **Extended by [WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md)** (2026-11-21): still not applied; apply 11-19, this page, then 11-21's deltas, and where they differ the 11-21 page wins.
 
 **Status: plan, ready to implement.** Written 2026-11-20 for the agents that
@@ -870,7 +878,7 @@ grep -l -E '59/71|\bU_8k\b|\bUPA?_8k\b|\bH_T2\b' "$d"/*
 grep -l -iE 'Hy4-flash[^<]{0,200}[0-9]+/71|[0-9.]+ tok/s[^<]{0,80}Hy4|Hy4[^<]{0,80}[0-9.]+ tok/s' "$d"/*
 grep -l -iE 'TensorFold (v)?1\.3|Mia GLM recipe' "$d"/*
 grep -l -iE 'GitHub Actions|CI is (off|disabled)|continuous integration' "$d"/*
-grep -l -E 'tail[0-9a-f]{6}\.ts\.net|100\.66\.|100\.110\.|10\.100\.21[67]\.|~/\.local/bin' "$d"/*
+grep -l -E '[a-z0-9-]+\.ts\.net|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|~/\.local/bin' "$d"/*
 ```
 
 (The third line deliberately does not match a bare `1.3.0`: `/releases/`

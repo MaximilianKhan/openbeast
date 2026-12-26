@@ -1,5 +1,13 @@
 # openbeast.ai update, 2026-11-19: handoff for the website agents
 
+> **HISTORICAL (applied and superseded; marked 2026-12-25).** Do not apply anything
+> below. The openbeast-website repo has since applied this material and moved
+> well past it (website main of 2026-12-24). Current default models are the `defaults` of
+> [`evals/boards/v5/board.json`](../evals/boards/v5/board.json); the site's
+> publication rules are the website repo's `AGENTS.md` ("OpenBeast evidence and
+> publication"), and its board numbers come only from its
+> `scripts/sync-results.mjs`. The body is kept as written, as history.
+
 **Extended by [WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md)** (2026-11-20): this page is still the base and was not yet applied; apply both together, and where they differ the 11-20 page wins.
 
 **Status: plan, ready to implement.** Written 2026-11-19 for the agents that
@@ -101,12 +109,17 @@ publication".
 
 ### A. Model names
 
-- The default is **"DeepSeek-V4.1-Flash (Mia EXL3)"**, written exactly like
+- ~~The default is **"DeepSeek-V4.1-Flash (Mia EXL3)"**, written exactly like
   that, every time. The pack's folder and cache id carry a version suffix.
   Never print that suffix, and never write "DeepSeek v4.1 Flash" or
   "DeepSeek-V4.1-Flash-1017" in body copy. The served id
   `DeepSeek-V4.1-Flash-1017` may appear only in a code sample that shows
-  what a client sees.
+  what a client sees.~~
+  (superseded 2026-12-15: name every DeepSeek variant in full, base, 1017,
+  1214 or 1214-DERISKED plus quant and bpw, e.g. "DeepSeek-V4.1-Flash-1214-DERISKED
+  (Mia EXL3 v3, 2.9 bpw)". The copy blocks below were renamed to that rule;
+  the acceptance greps and e2e pins that still look for
+  "DeepSeek-V4.1-Flash (Mia EXL3)" are historical.)
 - The alternative is **"GLM-5.3-Flash"**. Say "abliterated" where its
   weights matter (the hardware plate, security copy). The GLM ladder rows
   keep their run ids `GLM-L0` … `GLM-E`.
@@ -115,6 +128,13 @@ publication".
   default **agent setup** for that model (`AGENT_PROFILE=deepseek-best`).
 
 ### B. Model policy
+
+> **Superseded 2026-12-20.** The Spark default is now
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), which is
+> abliterated, and the RTX 5090 default has been Qwen4-35B-A3B abliterated
+> since 2026-12-14. The "never call the Spark default uncensored" line below
+> was true for the stock 1017 default and is no longer. Current defaults:
+> `defaults` in [`evals/boards/v5/board.json`](../evals/boards/v5/board.json).
 
 - Policy wording: **"OpenBeast's model policy is uncensored-preferred."** The
   explanation, ready to paste: "Stock models are allowed. Where an
@@ -685,7 +705,7 @@ Run after `deploy.sh prod` on the Mini. Cloudflare does not cache HTML
    grep -l -iE 'uncensored-only|Uncensored-only fleet|default weights on the reference systems are abliterated|choice of abliterated weights' "$d"/*
    grep -l -E 'DeepSeek-V4\.1-Flash-v2|bpw-v2|EAQ-v1\.1' "$d"/*
    grep -l -E 'dlopen|forbidden-API|comments/docstrings|taskgroups|[0-9]{2,3}_[a-z]+_[a-z_]+' "$d"/*
-   grep -l -E 'tail[0-9a-f]{6}\.ts\.net|100\.66\.|100\.110\.|10\.100\.21[67]\.' "$d"/*
+   grep -l -E '[a-z0-9-]+\.ts\.net|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.' "$d"/*
    ```
 
    The fifth line is Rule E: no checker wording, no solution hint, no unit
