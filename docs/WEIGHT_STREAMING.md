@@ -817,7 +817,9 @@ Both are single-author engines measured on our rig class.
    `common/arg.cpp`: every quoted `-…` name inside the `common_arg({...})`
    braces, sorted, one per line, into
    `tests/fixtures/llama/arg-options-v<version>.txt` with the commit in its
-   header. Then point `tests/test_weight_streaming.sh`'s `OPTS` at it.
+   header, and `git rm` the old one: the test reads the version from the
+   one `arg-options-v*.txt` there is (and fails if there is not exactly
+   one), so its messages name the new version with no edit to the test.
    `bash tests/test_weight_streaming.sh` then names every serve-script flag
    the new build lacks.
 3. Re-read upstream's release notes for server behaviour changes like
