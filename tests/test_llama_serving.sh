@@ -61,10 +61,12 @@ printf '#!/bin/bash\nexit 1\n' > "$SV/bin/tailscale"
 chmod +x "$SV/llama.cpp/build/bin/llama-server" "$SV/llama.cpp/build/bin/llama-cli" "$SV/bin/nvidia-smi" "$SV/bin/tailscale"
 printf 'usage: llama-server\n-cram, --cache-ram N   set the maximum cache size in MiB (default: 8192)\n' > "$SV/help.txt"
 : > "$SV/gpus"
-# _pin <file> [bytes] — a registry row for weights/<file> (its real size by default)
+# _pin <file> [bytes] — a registry row for weights/<file> (its real size by default),
+# in the six-field form with the licence column; verify-weights.sh below keeps
+# the old five-field form, which every reader must still accept.
 _pin() {
   local b="${2:-$(stat -L -c%s "$SV/weights/$1")}"
-  printf '%s\t%s\t%s\torg/repo\t-\n' "$(printf '0%.0s' {1..64})" "$b" "$1" >> "$SV/scripts/weights.registry"
+  printf '%s\t%s\t%s\torg/repo\t-\tapache-2.0 + AUP https://example.invalid/aup\n' "$(printf '0%.0s' {1..64})" "$b" "$1" >> "$SV/scripts/weights.registry"
 }
 # _serve [ENV=val...] -- <serve.sh args>  -> SV_OUT, SV_RC
 _serve() {

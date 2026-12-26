@@ -1078,9 +1078,13 @@ fi
 # Whether every serve script's weight has a row is checked further down, by
 # the awk-based pin check (a strict superset). The grep -P copy that stood
 # here reported every weight unpinned on macOS, whose grep has no -P.
-_REG_BAD=0
-while IFS=$'\t' read -r sha bytes fname repo remote; do
+_REG_BAD=0; _LIC_BAD=""
+while IFS=$'\t' read -r sha bytes fname repo remote licence; do
   [[ -z "$sha" || "$sha" == \#* ]] && continue
+  # The sixth column is the weights' licence as their card states it, or
+  # "unread": fetch-weight.sh prints it before a fetch, so the shipped
+  # registry carries it on every row (readers still accept five fields).
+  [[ -n "${licence:-}" ]] || _LIC_BAD+=" ${fname:-?}"
   # A pinned row = 64-hex sha + numeric bytes; a PENDING row (weight shipped
   # but not yet downloaded/hashed) = literal PENDING + 0. Both are valid.
   if [[ "$sha" == "PENDING" ]]; then
@@ -1091,6 +1095,11 @@ while IFS=$'\t' read -r sha bytes fname repo remote; do
 done < "$REGISTRY"
 # Pass only when no row failed: a broken registry used to print both.
 [[ $_REG_BAD -eq 0 ]] && pass "registry rows well-formed (64-hex sha + numeric size, or PENDING)"
+if [[ -z "$_LIC_BAD" ]]; then
+  pass "every registry row names its weights' licence (or \"unread\")"
+else
+  fail "registry rows without a licence column:$_LIC_BAD"
+fi
 if grep -q 'weights.registry' "$REPO_DIR/bootstrap.sh"; then
   pass "bootstrap.sh reads the default-model pin from the registry"
 else

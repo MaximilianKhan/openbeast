@@ -65,7 +65,7 @@ cmd_list() {
   say "weight registry — $REGISTRY"
   say ""
   printf '  %-4s %-62s %10s  %s\n' "HAVE" "FILE" "SIZE" "HF REPO"
-  while IFS=$'\t' read -r sha bytes name repo _remote; do
+  while IFS=$'\t' read -r sha bytes name repo _remote _licence; do
     [[ -z "${name:-}" || "$sha" == \#* ]] && continue
     # ASCII only: printf pads by BYTES, so a multi-byte dash skews the column.
     local_mark="no"
@@ -104,16 +104,36 @@ sideload_help() {                     # sideload_help <name> <repo> <remote> [wh
   say ""
 }
 
+# The weights' licence, from the registry's sixth column, said BEFORE anything is
+# fetched or built: OpenBeast's Apache-2.0 covers its code, not the weights, and
+# some publishers add an acceptable-use policy on top of the licence. Offline: the
+# column is read from the card once (docs/MODELS.md "Licences of the shipped
+# weights"), never looked up here. A row without the column reads as unread.
+licence_note() {                      # licence_note <licence column> <repo>
+  local lic="${1:-}" repo="$2" card
+  card="the card of $repo on the Hub"
+  [[ "$repo" == "derived" ]] && card="the cards of the weights it is built from (the registry comment above its row)"
+  [[ -z "$lic" || "$lic" == "-" ]] && lic="unread"
+  if [[ "$lic" == "unread" ]]; then
+    say "licence: not recorded in this repo — read $card before you serve it"
+  else
+    say "licence: $lic  (read from $card; those terms govern the weights)"
+  fi
+  say "         OpenBeast's Apache-2.0 licence covers OpenBeast's code, not these weights."
+}
+
 cmd_fetch() {
-  local name="$1" row sha bytes repo remote dest
+  local name="$1" row sha bytes repo remote licence dest
   row="$(awk -F'\t' -v f="$name" '$3 == f {print; exit}' "$REGISTRY")"
   [[ -n "$row" ]] || die "no registry entry for '$name' — try: $0 --list"
-  IFS=$'\t' read -r sha bytes _name repo remote <<< "$row"
+  # Six fields since the licence column; `remote` must not swallow it.
+  IFS=$'\t' read -r sha bytes _name repo remote licence <<< "$row"
   [[ "$remote" == "-" || -z "$remote" ]] && remote="$name"
   dest="$WEIGHTS_DIR/$name"
   # A "derived" row is a file built here from other pinned files (the fifth column names the script that rebuilds
   # it offline); it is on no Hub repo, so there is nothing to download. Present: verify it as any other.
   if [[ "$repo" == "derived" ]]; then
+    licence_note "$licence" "$repo"
     [[ -f "$dest" ]] && exec "$SCRIPT_DIR/verify-weights.sh" --file "$name"
     die "$name is built locally, not downloaded: run $remote (see its header), then put it at $dest"
   fi
@@ -121,6 +141,7 @@ cmd_fetch() {
   say "weight:  $name"
   say "repo:    $repo  (remote name: $remote)"
   say "dest:    $dest"
+  licence_note "$licence" "$repo"
   if [[ "$sha" == "PENDING" ]]; then
     # A PENDING row has no hash, and its download comes from the MOVING main
     # of the HF repo: whatever is there today is what gets installed. Said in

@@ -116,6 +116,9 @@ _pln_sha="$(printf '%s' "$_pln_body" | sha256sum | awk '{print $1}')"
   printf '%s\t%s\t%s\t%s\t%s\n' "$_mtp_sha" "${#_mtp_body}" "model-MTP.gguf" "org/model-MTP-GGUF" "model.gguf"
   printf '%s\t%s\t%s\t%s\t%s\n' "$_pln_sha" "${#_pln_body}" "plain.gguf"     "org/plain-GGUF"     "-"
   printf '%s\t%s\t%s\t%s\t%s\n' "$(printf 'x%.0s' {1..64} | tr x 0)" "${#_pln_body}" "badsum.gguf" "org/plain-GGUF" "-"
+  # The sixth column (2026-12): the weights' licence. Its remote is "-", so a
+  # reader whose last field swallowed the licence would ask hf for the wrong file.
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$_pln_sha" "${#_pln_body}" "licensed.gguf" "org/plain-GGUF" "-" "apache-2.0 + AUP https://example.invalid/aup"
 } > "$SB/scripts/weights.registry"
 
 # The test has teeth only if the stub really IS destructive when aimed at the
@@ -160,6 +163,25 @@ if [[ $_rc -eq 0 && "$(cat "$W/plain.gguf" 2>/dev/null)" == "$_pln_body" ]] && h
   pass "negative control: a remote==local row downloads, verifies and lands"
 else
   fail "remote==local row broke (rc=$_rc): $_out"
+fi
+
+# The licence column is printed BEFORE the download, and a five-field row
+# (no column) says the licence is not recorded instead of inventing one.
+_out="$(PATH="$T/bin:$PATH" "$SB/scripts/fetch-weight.sh" licensed.gguf 2>&1)"; _rc=$?
+_lic_line="$(grep -n '^licence: apache-2.0 + AUP https://example.invalid/aup' <<< "$_out" | head -n 1 | cut -d: -f1)"
+_dl_line="$(grep -n '^downloading' <<< "$_out" | head -n 1 | cut -d: -f1)"
+if [[ $_rc -eq 0 && "$(cat "$W/licensed.gguf" 2>/dev/null)" == "$_pln_body" && -n "$_lic_line" && -n "$_dl_line" \
+      && "$_lic_line" -lt "$_dl_line" ]] && has "$_out" "covers OpenBeast's code, not these weights"; then
+  pass "a six-field row prints its licence and AUP before downloading, and still fetches the right file"
+else
+  fail "licence column (rc=$_rc, licence line ${_lic_line:-none}, download line ${_dl_line:-none}): $_out"
+fi
+rm -f "$W/plain.gguf"
+_out="$(PATH="$T/bin:$PATH" "$SB/scripts/fetch-weight.sh" plain.gguf 2>&1)"; _rc=$?
+if [[ $_rc -eq 0 ]] && has "$_out" "licence: not recorded in this repo — read the card of org/plain-GGUF"; then
+  pass "a five-field row (no licence column) fetches and says its licence is not recorded"
+else
+  fail "five-field row licence line (rc=$_rc): $_out"
 fi
 
 # A checksum mismatch never reaches the final name, and the stage is cleaned.

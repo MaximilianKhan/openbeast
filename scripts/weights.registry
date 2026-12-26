@@ -8,35 +8,44 @@
 # fails loudly — re-pin only after vetting the new file.
 #
 # Tab-separated: sha256 <TAB> bytes <TAB> local filename <TAB> HF repo <TAB> remote filename ("-" = same as local)
+#   <TAB> licence
+#
+# The licence column is what the weights' Hugging Face cards state, read at the
+# revision docs/MODELS.md "Licences of the shipped weights" names (an SPDX-style
+# id, then "+ AUP <url>" when the publisher adds an acceptable-use policy).
+# "unread" = no card reading is recorded in this repo for that weight: read the
+# card before you serve it. fetch-weight.sh prints this column before a fetch.
+# OpenBeast's own Apache-2.0 licence covers its code, never these weights. A
+# reader must accept a row without the column (five fields, as before 2026-12).
 #
 # A row may use sha256="PENDING" with bytes=0 when a shipped serve script
 # targets a weight not yet downloaded/hashed on the reference box. verify-
 # weights.sh treats PENDING as "nothing to verify yet"; replace it with a real
 # sha256 + byte size (sha256sum + stat -c%s) once the file is in place.
-ac310abf2895aa397121bad6c0be89466af41f0f1606a21c1131b110eeb19d0e	20038256864	Qwen3.6-27B-UD-Q5_K_XL.gguf	unsloth/Qwen3.6-27B-GGUF	-
-5a3c61033581754d507ffdcbf0629214cbfbd58a2edbec80d93f6ec2af44d227	20350682240	Qwen3.6-27B-MTP-UD-Q5_K_XL.gguf	unsloth/Qwen3.6-27B-MTP-GGUF	Qwen3.6-27B-UD-Q5_K_XL.gguf
-ddce600959ed99c16092ef24e8885ae18fd0d0b8a53ef92976be1a395194fbd3	23172466080	Qwen3.6-27B-NVFP4-MTP.gguf	neko-legends/Qwen3.6-27B-NVFP4-MTP-GGUF	qwen3.6-27b-unsloth-nvfp4-mtp-gguf.gguf
-ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61	22134528992	Qwen3.6-35B-A3B-UD-Q4_K_M.gguf	unsloth/Qwen3.6-35B-A3B-GGUF	-
-0b21525e972670ed59e1812e170b27c26355381f0656ecc4e25617ece7dac58b	22663387424	Qwen3.6-35B-A3B-MTP-UD-Q4_K_M.gguf	unsloth/Qwen3.6-35B-A3B-MTP-GGUF	Qwen3.6-35B-A3B-UD-Q4_K_M.gguf
-923ab9a153cb21bb78adb5a98c4193c034f940d56d83a90714b3f6881da6fb92	26138950304	Qwen3.6-35B-A3B-NVFP4-MTP.gguf	neko-legends/Qwen3.6-35B-A3B-NVFP4-MTP-GGUF	qwen3.6-35b-a3b-unsloth-nvfp4-mtp-gguf.gguf
-f46afb90494f266cf7f661d98f5dc8d9689d5e1583ee8e8bab02fa4fc8cc50d3	21890427904	gemma-4-31B-it-UD-Q5_K_XL.gguf	unsloth/gemma-4-31B-it-GGUF	-
-2f44edaa2348b82bbf45e8ff26f889db29884509646921ad77d9e6e12fe13bd2	19231098176	Qwopus3.6-27B-v2-Q5_K_M.gguf	Jackrong/Qwopus3.6-27B-v2-GGUF	-
-868fcb416ff674654aa2c2446a970df997ee55f0518c637a3d92982ed8b12f25	19535700192	Qwopus3.6-27B-v2-MTP-Q5_K_M.gguf	Jackrong/Qwopus3.6-27B-v2-MTP-GGUF	-
-8b92b4cdd0a0cdd1bb12f6568a41ae12ad4f0d0818d12e89bf89ecb2c0876860	20730954272	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q5_K_M.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-
-c0f73caef72a1f546092f93f0d8db6f4939ad121ac5e6e3665f0829657b86d7d	21182275040	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-
-f1e1b337fda4ec8e39974f69a385f970381488e9bb41d039d85959aeb5350457	23582384672	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q6_K.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-
-2e8a9bdb478cad4ad53a3b02568ed6f5a6c7f8f569e8c030e4806438ca49828e	24033705440	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q6_K.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-
-9d309b8fadd5788bfa8ee26cd34c37b26df0205613a3be34394ba4da7d5a4285	19745091680	Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf	llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF	-
-9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031	639446688	Qwen3-0.6B-Q8_0.gguf	unsloth/Qwen3-0.6B-GGUF	-
+ac310abf2895aa397121bad6c0be89466af41f0f1606a21c1131b110eeb19d0e	20038256864	Qwen3.6-27B-UD-Q5_K_XL.gguf	unsloth/Qwen3.6-27B-GGUF	-	unread
+5a3c61033581754d507ffdcbf0629214cbfbd58a2edbec80d93f6ec2af44d227	20350682240	Qwen3.6-27B-MTP-UD-Q5_K_XL.gguf	unsloth/Qwen3.6-27B-MTP-GGUF	Qwen3.6-27B-UD-Q5_K_XL.gguf	unread
+ddce600959ed99c16092ef24e8885ae18fd0d0b8a53ef92976be1a395194fbd3	23172466080	Qwen3.6-27B-NVFP4-MTP.gguf	neko-legends/Qwen3.6-27B-NVFP4-MTP-GGUF	qwen3.6-27b-unsloth-nvfp4-mtp-gguf.gguf	unread
+ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61	22134528992	Qwen3.6-35B-A3B-UD-Q4_K_M.gguf	unsloth/Qwen3.6-35B-A3B-GGUF	-	unread
+0b21525e972670ed59e1812e170b27c26355381f0656ecc4e25617ece7dac58b	22663387424	Qwen3.6-35B-A3B-MTP-UD-Q4_K_M.gguf	unsloth/Qwen3.6-35B-A3B-MTP-GGUF	Qwen3.6-35B-A3B-UD-Q4_K_M.gguf	unread
+923ab9a153cb21bb78adb5a98c4193c034f940d56d83a90714b3f6881da6fb92	26138950304	Qwen3.6-35B-A3B-NVFP4-MTP.gguf	neko-legends/Qwen3.6-35B-A3B-NVFP4-MTP-GGUF	qwen3.6-35b-a3b-unsloth-nvfp4-mtp-gguf.gguf	unread
+f46afb90494f266cf7f661d98f5dc8d9689d5e1583ee8e8bab02fa4fc8cc50d3	21890427904	gemma-4-31B-it-UD-Q5_K_XL.gguf	unsloth/gemma-4-31B-it-GGUF	-	unread
+2f44edaa2348b82bbf45e8ff26f889db29884509646921ad77d9e6e12fe13bd2	19231098176	Qwopus3.6-27B-v2-Q5_K_M.gguf	Jackrong/Qwopus3.6-27B-v2-GGUF	-	unread
+868fcb416ff674654aa2c2446a970df997ee55f0518c637a3d92982ed8b12f25	19535700192	Qwopus3.6-27B-v2-MTP-Q5_K_M.gguf	Jackrong/Qwopus3.6-27B-v2-MTP-GGUF	-	unread
+8b92b4cdd0a0cdd1bb12f6568a41ae12ad4f0d0818d12e89bf89ecb2c0876860	20730954272	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q5_K_M.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-	unread
+c0f73caef72a1f546092f93f0d8db6f4939ad121ac5e6e3665f0829657b86d7d	21182275040	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-	unread
+f1e1b337fda4ec8e39974f69a385f970381488e9bb41d039d85959aeb5350457	23582384672	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q6_K.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-	unread
+2e8a9bdb478cad4ad53a3b02568ed6f5a6c7f8f569e8c030e4806438ca49828e	24033705440	Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q6_K.gguf	DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF	-	unread
+9d309b8fadd5788bfa8ee26cd34c37b26df0205613a3be34394ba4da7d5a4285	19745091680	Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf	llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF	-	unread
+9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031	639446688	Qwen3-0.6B-Q8_0.gguf	unsloth/Qwen3-0.6B-GGUF	-	unread
 # Qwen3.8-27B (arch `qwen35`, hybrid Gated-DeltaNet) — added + hashed on the
 # reference box 2026-08-14. One repo serves both quants, and the MTP head is
 # baked into each file (no separate -MTP-GGUF repo, unlike Qwen3.6).
-176a6a3f034e9cdc447c10cd00329fc9b31002e6589b9295f2ad4f1eefe0f6ab	20218178624	Qwen3.8-27B-UD-Q5_K_XL.gguf	unsloth/Qwen3.8-27B-GGUF	-
-562fbf760503008f118e5df38de5b3e97992d1f693f475815631198547486727	22884408288	Qwen3.8-27B-Q6_K.gguf	unsloth/Qwen3.8-27B-GGUF	-
+176a6a3f034e9cdc447c10cd00329fc9b31002e6589b9295f2ad4f1eefe0f6ab	20218178624	Qwen3.8-27B-UD-Q5_K_XL.gguf	unsloth/Qwen3.8-27B-GGUF	-	unread
+562fbf760503008f118e5df38de5b3e97992d1f693f475815631198547486727	22884408288	Qwen3.8-27B-Q6_K.gguf	unsloth/Qwen3.8-27B-GGUF	-	unread
 # Qwen3.8 vision projector (461M ViT + merger). NOT a standalone model — it is
 # passed via --mmproj alongside a Qwen3.8 language GGUF. Downloaded + hashed
 # 2026-08-14; verified reading a synthetic test image.
-cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e	927607488	mmproj-F16.gguf	unsloth/Qwen3.8-27B-GGUF	-
+cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e	927607488	mmproj-F16.gguf	unsloth/Qwen3.8-27B-GGUF	-	unread
 # Qwen3.8-27B-Uncensored (JonathanColetti) — abliterated Qwen3.8-27B, arch
 # `qwen35`, MTP head preserved (block_count 65, blk.64.nextn.*). Added + hashed
 # on the reference box 2026-08-19; both sha256 values were cross-checked
@@ -44,15 +53,15 @@ cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e	927607488	mmpro
 # The repo also ships `-noMTP-` twins (block_count 64, head stripped); we do
 # NOT keep them — the MTP file is a strict superset, ignored unless
 # --spec-type draft-mtp is passed (local noMTP copy pruned 2026-08-20).
-24780644a95f759a9aeeb228c3d852028f2fd40ce0b74d68134246ec4a959547	19535701408	Qwen3.8-27B-Uncensored-Q5_K_M.gguf	JonathanColetti/Qwen3.8-27B-Uncensored-GGUF	-
+24780644a95f759a9aeeb228c3d852028f2fd40ce0b74d68134246ec4a959547	19535701408	Qwen3.8-27B-Uncensored-Q5_K_M.gguf	JonathanColetti/Qwen3.8-27B-Uncensored-GGUF	-	apache-2.0
 # Qwen3.8-Flash-Next-Uncensored (orcarouter) IQ4_XS — 177B MoE in 3 split shards (all three required,
 # original names, serve script targets shard 1) + self-contained MTP draft head (needs llama.cpp PR #28243,
 # untested) + vision projector (not yet downloaded on the reference box). Hashed 2026-09-11.
-28a99b125cb905fc3bdc06baf6266a56b0cbd1b27e833b9142acc2017b673704	44766155936	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00001-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-
-2a309e0b112fde96ba3bcba5a6b58cc05e5df7bb7fad5a990eaa51df335b0e43	44735995008	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00002-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-
-ebc43c58e2eaeba1d5bdf62c8cb1f0eac198c4dc01941f771921edeebf574bc3	7971004256	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00003-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-
-ff803fb437e90567c27991fecae2537ea1ed63e8842b0399aa53820f02ae8882	4135893632	Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-
-PENDING	0	mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-
+28a99b125cb905fc3bdc06baf6266a56b0cbd1b27e833b9142acc2017b673704	44766155936	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00001-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-	unread
+2a309e0b112fde96ba3bcba5a6b58cc05e5df7bb7fad5a990eaa51df335b0e43	44735995008	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00002-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-	unread
+ebc43c58e2eaeba1d5bdf62c8cb1f0eac198c4dc01941f771921edeebf574bc3	7971004256	Qwen3.8-Flash-Next-Uncensored-IQ4_XS-00003-of-00003.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-	unread
+ff803fb437e90567c27991fecae2537ea1ed63e8842b0399aa53820f02ae8882	4135893632	Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-	unread
+PENDING	0	mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf	orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF	-	unread
 # GLM-5.3-Flash abliterated (huihui-ai) UD-Q2_K_XL: BIG MODE (serve-glm53-flash-abl-q2kxl-big.sh).
 # unsloth's dynamic 2-bit quant with huihui's abliteration of layers 15-35 (attention output and
 # shared experts; the routed experts are unsloth's byte for byte, compared over range reads
@@ -61,10 +70,10 @@ PENDING	0	mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf	orcarouter/Qwen3.8-Flash
 # with unsloth's stock files of the same remote name; 101.24 GiB in all. Pinned from the Hub's LFS
 # sha256 + size, not yet downloaded on the reference box: fetch-weight.sh checks both before the
 # file gets its local name.
-faf5d5ba25954a2c1cbc78c50760e1a76fdc70c5a4b737adc5b39b4afb549a3d	9430112	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00001-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf
-31aefea9acef3aac7de7c8f428f4bf610ffdcbf61f04501b67f63668d21a62bc	49294976064	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00002-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00002-of-00004.gguf
-920e266344e8545d085c761214a8060bd80fedaf22631fcfc3c49139ea40901c	49949266176	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00003-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00003-of-00004.gguf
-80797dab6507510f5e4149ea02cc50470a9be2883bcd873c99d2fdc384037671	9466399712	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00004-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00004-of-00004.gguf
+faf5d5ba25954a2c1cbc78c50760e1a76fdc70c5a4b737adc5b39b4afb549a3d	9430112	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00001-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf	unread
+31aefea9acef3aac7de7c8f428f4bf610ffdcbf61f04501b67f63668d21a62bc	49294976064	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00002-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00002-of-00004.gguf	unread
+920e266344e8545d085c761214a8060bd80fedaf22631fcfc3c49139ea40901c	49949266176	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00003-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00003-of-00004.gguf	unread
+80797dab6507510f5e4149ea02cc50470a9be2883bcd873c99d2fdc384037671	9466399712	Huihui-GLM-5.3-Flash-abliterated-UD-Q2_K_XL-00004-of-00004.gguf	huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF	UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00004-of-00004.gguf	unread
 # Inkling 2 Mini, Basalt NVFP4-MX8 pack (stock): the RTX 5090 default
 # 2026-11-24 to 2026-11-25, now a rollback (profile inkling2-mini-stock of scripts/engines/basalt.sh),
 # NOT a GGUF and never loaded by llama.cpp. Basalt's own pack of Thinking
@@ -74,7 +83,7 @@ faf5d5ba25954a2c1cbc78c50760e1a76fdc70c5a4b737adc5b39b4afb549a3d	9430112	Huihui-
 # docs/models/inkling2.md publishes at 400b411c), re-hashed 2026-11-24 after
 # the INK-T2-STOCK arm. evals/boards/v5/weights.json
 # inkling2-mini-basalt-nvfp4-mx8-stock has the evidence.
-28ec70723feaa037942a02f55b9d5e898276f3e62a3b1fa083745f932a041b99	19606374189	Inkling-2-Mini-NVFP4-MX8.basalt	jesdga/Inkling-2-Mini-Basalt	-
+28ec70723feaa037942a02f55b9d5e898276f3e62a3b1fa083745f932a041b99	19606374189	Inkling-2-Mini-NVFP4-MX8.basalt	jesdga/Inkling-2-Mini-Basalt	-	apache-2.0 + AUP https://thinkingmachines.ai/model-acceptable-use-policy/
 # Inkling 2 Mini, SC117's abliterated edit as a Basalt NVFP4-MX8 pack: built here, on no Hub repo ("derived": the
 # fifth column names the script that rebuilds it offline; fetch-weight.sh refuses a download). SC117's edit
 # (SC117/Inkling-2-Mini-abliterated-Strata @ ae324ac3676b97a3f67b475ffc2534c7521ff7c4, Apache-2.0: rank-1 refusal
@@ -85,11 +94,11 @@ faf5d5ba25954a2c1cbc78c50760e1a76fdc70c5a4b737adc5b39b4afb549a3d	9430112	Huihui-
 # reference rig 2026-11-25 (docs/reports/V5_INKLING2_MINI_SC117-2026-11-25.md section 2). The RTX 5090 default
 # 2026-11-25 to 2026-12-14 (Max; DECISIONS-2026-11-25 section 7), since then its rollback and speed profile
 # (DECISIONS-2026-12-14): profile inkling2-mini-sc117 of scripts/engines/basalt.sh.
-6eaa50d3620a8f3913c726b239b7981880e440f7d9c2dffe0613148b01c6e89b	19606374187	Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt	derived	scripts/engines/inkling-sc117-pack.sh
+6eaa50d3620a8f3913c726b239b7981880e440f7d9c2dffe0613148b01c6e89b	19606374187	Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt	derived	scripts/engines/inkling-sc117-pack.sh	apache-2.0 + AUP https://thinkingmachines.ai/model-acceptable-use-policy/
 # Qwen4-35B-A3B abliterated (OrcaRouter), Mix-33G GGUF: the RTX 5090 default since 2026-12-14 (Max;
 # docs/reports/DECISIONS-2026-12-14.md), served by scripts/serve-qwen4-35b-a3b-abl-mix33g.sh on llama.cpp. Arch
 # qwen4exp, 41 blocks (40 trunk + the nextn MTP head, in the file), 256 experts; one file, 30.83 GiB. Downloaded on
 # the reference rig 2026-12-04 at Hub revision b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a, re-hashed there before
 # board rows Q4-T2 (2026-12-05) and Q4-T2-H11 (2026-12-08); the Hub's LFS sha256 for the file is the same value.
 # evals/boards/v5/weights.json qwen4-35b-a3b-orcarouter-abliterated-mix-33g has the evidence.
-3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811	33102024960	Qwen4-35B-A3B-abliterated-Mix-33G.gguf	orcarouter/Qwen4-35B-A3B-abliterated-GGUF	-
+3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811	33102024960	Qwen4-35B-A3B-abliterated-Mix-33G.gguf	orcarouter/Qwen4-35B-A3B-abliterated-GGUF	-	apache-2.0

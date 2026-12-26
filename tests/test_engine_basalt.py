@@ -511,9 +511,11 @@ def test_the_pack_is_registry_pinned_like_weights_json():
     rows = [line.split("\t") for line in REGISTRY.read_text().splitlines()
             if line and not line.startswith("#") and line.split("\t")[2:3] == [PACK]]
     assert len(rows) == 1
-    sha, size, _name, repo, remote = rows[0]
+    sha, size, _name, repo, remote, licence = rows[0]
     assert sha == w["file_sha256"] and int(size) == w["file_bytes"] == PACK_BYTES
     assert repo == w["repo"] == "jesdga/Inkling-2-Mini-Basalt" and remote == "-"
+    # the cards' licence and Thinking Machines' acceptable-use policy (docs/MODELS.md "Licences of the shipped weights")
+    assert licence == "apache-2.0 + AUP https://thinkingmachines.ai/model-acceptable-use-policy/"
     assert w["revision"].startswith("c2afac3a") and w["revision"][:8] in REGISTRY.read_text()
 
 
@@ -563,9 +565,10 @@ def test_the_sc117_pack_is_registry_pinned_as_derived():
     rows = [line.split("\t") for line in REGISTRY.read_text().splitlines()
             if line and not line.startswith("#") and line.split("\t")[2:3] == [SC117_PACK]]
     assert len(rows) == 1
-    sha, size, _name, repo, remote = rows[0]
+    sha, size, _name, repo, remote, licence = rows[0]
     assert sha == w["file_sha256"] and int(size) == SC117_BYTES
     assert repo == "derived" and remote == "scripts/engines/inkling-sc117-pack.sh"
+    assert licence == "apache-2.0 + AUP https://thinkingmachines.ai/model-acceptable-use-policy/"
 
 
 def test_sc117_profile_loads_and_locates(rig):
