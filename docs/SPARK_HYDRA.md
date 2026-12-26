@@ -1307,9 +1307,23 @@ N ≥ 3 is built and tested against stubs: VERIFY ON HARDWARE.
 |---|---|---|---|
 | 1 | none | none | `TENSOR_PARALLEL_SIZE=1`, rank 0 only. `spark-guard.sh --no-fabric` makes the engine ports loopback-only |
 | 2 | one QSFP cable between the two Sparks | NVIDIA Sync addresses both PCIe "rails" of the port (`10.100.216.0/24` and `10.100.217.0/24` on our pair) | both rails carry the all-gathers when both twins are addressed. **Measured** |
-| 3 | a switch, or one fabric subnet that every Spark is on | every node on one subnet | a cabled ring with a subnet per cable cannot rendezvous through `spark-node.sh`, because every rank meets at one `SPARK_HEAD_IP`. `spark-cluster.sh check` flags this. The GLM recipe's `start-tp3.sh` (experimental) does handle a ring: LAN rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`. That is the measured 3-Spark path for GLM today |
-| 4 | a cabled ring (each Spark cabled to its two neighbours; no switch), or a switch | a subnet per cable in the ring; one subnet with a switch | each Spark has two QSFP ports, so four is the largest switchless layout: GLM 1104's `start-tp4-switchless.sh` ran TP4 on a ring (CLAIMED by its author). Like the triangle, the ring needs a LAN-side rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`; `spark-cluster.sh check` does not know it yet (beast-recipe's `topology` gap). Corrected 2026-11-22 ([OWN_RECIPES_INVESTIGATION](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) §4.5): this row used to say a switch is needed past 3 |
+| 3 | a switch, or one fabric subnet that every Spark is on | every node on one subnet | a cabled ring with a subnet per cable cannot rendezvous through `spark-node.sh`, because every rank meets at one `SPARK_HEAD_IP`. `spark-cluster.sh check` flags this. The GLM recipe's `start-tp3.sh` (experimental) does handle a ring: LAN rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`. That is the measured 3-Spark path for GLM today. On a guarded Spark, that LAN rendezvous needs `spark-guard.sh --peer <LAN IPv4>` for each other Spark ([B3](#b3-firewall-spark-guard)) |
+| 4 | a cabled ring (each Spark cabled to its two neighbours; no switch), or a switch | a subnet per cable in the ring; one subnet with a switch | each Spark has two QSFP ports, so four is the largest switchless layout: GLM 1104's `start-tp4-switchless.sh` ran TP4 on a ring (CLAIMED by its author). Like the triangle, the ring needs a LAN-side rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`, and on a guarded Spark `spark-guard.sh --peer` for each other Spark's LAN address ([B3](#b3-firewall-spark-guard)). `spark-cluster.sh check` names a ring as `4-ring detected: valid cabling` (its two diagonals share no subnet by design) and still fails it, because `spark-node.sh`'s one-address rendezvous cannot start it (beast-recipe's `topology` gap). Corrected 2026-11-22 ([OWN_RECIPES_INVESTIGATION](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) §4.5): this row used to say a switch is needed past 3 |
 | 5-8 | a RoCE-capable 200 GbE switch | every node on the fabric subnet(s) | no cabled topology reaches past 4 |
+
+**Addressing four or more on a switch: one plan.** Keep the pair's two rail
+subnets exactly as NVIDIA Sync gave them (one /24 per rail) and let each one
+span every node: the Spark of rank r takes host number r+1 on each rail
+(rank 0 the head at .1, rank 1 at .2, then .3, .4 ...). The pair is not
+renumbered, and every node reaches the head's `SPARK_HEAD_IP` on its own
+subnet, which `spark-node.sh` needs. Both committed examples follow this
+plan with documentation placeholders: `scripts/backends/fleet.env.example`
+(`NODE_<r>`, both rails) and `scripts/backends/cluster.env.example`
+(`CLUSTER_NODES`, the first rail). The real addresses go only in the
+private copies (`~/.config/openbeast/fleet.env`, `cluster.env`) and the
+private device notes. A switch also needs jumbo frames on every port the
+fabric uses before the Sparks go to MTU 9000 ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)).
+A cabled ring keeps a subnet per cable instead, as Sync gives it.
 
 After cabling, check on each Spark that the links are Up and addressed:
 
