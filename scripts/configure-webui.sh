@@ -626,7 +626,7 @@ if changed:
 fi
 
 # --- 1d. A fresh random seed per chat request (the random_seed filter) ---
-# TensorFold (the spark-hydra GLM server) falls back to a FIXED seed when a
+# TensorFold (the spark-hydra server, DeepSeek or GLM) falls back to a FIXED seed when a
 # request names none, so WebUI's Regenerate re-sent the same request and got
 # the same answer back word for word (probed 2026-11-16: three unseeded
 # requests at temperature 0.6, one text; seeds 1/2/3, three texts). The

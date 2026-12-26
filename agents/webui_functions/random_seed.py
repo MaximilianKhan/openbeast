@@ -11,7 +11,9 @@ version: 1.0.0
 # OpenBeast imports it, and it must not import open_webui (it is unit-tested
 # outside the container, tests/test_webui_random_seed.py).
 #
-# Why: TensorFold (the spark-hydra GLM server) falls back to a FIXED seed
+# Why: TensorFold (the spark-hydra server: DeepSeek-V4.1-Flash-1214-DERISKED
+# (Mia EXL3 v3, 2.9 bpw) by default, GLM-5.3-Flash as an alternative) falls
+# back to a FIXED seed
 # when a request carries none, so Open WebUI's Regenerate re-sent the same
 # request and got the same text back, token for token, even at temperature
 # 0.6 (probed 2026-11-16). llama.cpp already draws a random seed per request,
@@ -22,12 +24,15 @@ version: 1.0.0
 # into the body before inlet filters run), an Ollama `options.seed`, and a
 # seed in the model's own Admin -> Models params (WebUI applies those AFTER
 # the filters and only to keys the body lacks, so the filter must step aside
-# for it here). An explicit seed stays reproducible.
+# for it here). A seed typed as a Custom Parameter (WebUI keeps those as the
+# strings the admin typed, under `custom_params`) counts too, in the body,
+# its params and the model's params. An explicit seed stays reproducible.
 #
 # Scope: Open WebUI chats only. The eval runner (agents/runner.py), opencode
 # and every other client talk to the inference server directly and never
 # pass through this filter.
 
+import json
 import secrets
 
 # Below 2**31 so every engine's seed field takes it (llama.cpp reads uint32,
@@ -35,8 +40,24 @@ import secrets
 SEED_LIMIT = 2**31
 
 
+def _loads(v):
+    """WebUI keeps custom params as the strings the admin typed (the same
+    reading as thinking_default.py's)."""
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
 def _has_seed(d):
-    return isinstance(d, dict) and d.get("seed") is not None
+    if not isinstance(d, dict):
+        return False
+    if d.get("seed") is not None:
+        return True
+    custom = _loads(d.get("custom_params"))
+    return isinstance(custom, dict) and _loads(custom.get("seed")) is not None
 
 
 def _model_params(model):
