@@ -1030,15 +1030,41 @@ class Instinct:
                                 "effective_mode": mode, "reason": reason})
             out.append({"id": did, "version": spec.version, "type": spec.type,
                         "target_mode": spec.policy.mode, "chain": self.chains[did],
-                        "demoted": self.demotions.reason(did), "engines": engines})
+                        "demoted": self.demotions.reason(did), "engines": engines,
+                        "warnings": self.chain_warnings(did)})
         return {"decisions": out, "invalid": dict(sorted(self.spec_errors.items()))}
+
+    def chain_warnings(self, did: str) -> list[str]:
+        """An endpoint the chain scores on whose bindings ALL failed the
+        identity probe: the model served there matches no binding (a default
+        swap the config was not updated for), so that tier is silently
+        skipped and a lower one decides. Fail safe, but worth saying."""
+        by_url: dict[str, list[str]] = {}
+        for name in self.chains.get(did, []):
+            e = self.engines[name]
+            if e.caps.needs_render and e.binding.url:
+                by_url.setdefault(e.binding.url.rstrip("/"), []).append(name)
+        out = []
+        for url, names in sorted(by_url.items()):
+            probes = [self.states[n].probe for n in names]
+            if not all(p is not None and not p.ok and (p.reason or "").startswith("identity")
+                       for p in probes):
+                continue
+            served = probes[0].checks.get("identity")
+            out.append(f"no binding in the chain matches the model served at {url} "
+                       f"(serving {served!r}; tried {', '.join(names)})")
+        return out
 
     def engines_view(self) -> dict:
         out = []
+        used = {n for chain in self.chains.values() for n in chain}
         for name, e in sorted(self.engines.items()):
             st, b = self.states[name], e.binding
             out.append({
                 "id": name, "adapter": e.adapter, "caps": e.caps.__dict__,
+                # in no decision's chain: never attached or probed (the stub
+                # bindings outside the stub smoke), so `healthy` means nothing
+                "unused": name not in used,
                 "healthy": st.healthy,
                 "last_probe_age_s": (round(self.clock() - st.last_probe, 3)
                                      if st.last_probe is not None else None),

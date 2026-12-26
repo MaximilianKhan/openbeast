@@ -59,7 +59,7 @@ def test_primary_use_is_validated(lines, needle):
 
 def test_shipped_spawn_intent_substitutes_the_classify():
     s = load_spec(H.DECISIONS / f"{DID}.toml")
-    assert s.policy.primary_use == "substitute" and s.chain[0] == "rig-27b"
+    assert s.policy.primary_use == "substitute" and s.chain[:2] == ["rig-qwen4", "rig-27b"]
     assert s.chain.index("rig-27b") < s.chain.index("rig-cpu")   # the 0.6B is fallback
 
 
@@ -104,7 +104,7 @@ def test_mis_needs_a_delimiter(tmp_path):
 
 def _primary_cfg(tmp_path, url, *, use="substitute", chain='["prim", "rules"]',
                  mode="shadow", **bkw):
-    text = GOOD.replace('chain = ["rig-27b", "rig-cpu", "linear", "rules"]', f"chain = {chain}")
+    text = GOOD.replace('chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]', f"chain = {chain}")
     text = text.replace('mode             = "shadow"', f'mode             = "{mode}"')
     if use != "substitute":
         text = text.replace('primary_use      = "substitute"', f'primary_use      = "{use}"')
@@ -184,7 +184,7 @@ def test_busy_primary_falls_through_fast_without_polluting_p95(tmp_path):
 # ─── R-instinct-1/2: the shadow cost and who a no-act row is credited to ───────
 
 def _two_tier(tmp_path, purl, curl, chain='["prim", "cpu", "rules"]', mode="shadow"):
-    text = GOOD.replace('chain = ["rig-27b", "rig-cpu", "linear", "rules"]', f"chain = {chain}")
+    text = GOOD.replace('chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]', f"chain = {chain}")
     text = text.replace('mode             = "shadow"', f'mode             = "{mode}"')
     b = H.llama_binding(purl, allow_primary=True, busy_skip=True)
     c = H.llama_binding(curl)
@@ -239,7 +239,7 @@ def test_background_walk_gets_its_own_budget(tmp_path):
     kept the caller's deadline, so after the 27B used it (here: timed out)
     the 0.6B was skipped as `deadline` and never measured on that row.
     Nobody waits on it any more: it runs on its own timeout_ms."""
-    text = GOOD.replace('chain = ["rig-27b", "rig-cpu", "linear", "rules"]',
+    text = GOOD.replace('chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]',
                         'chain = ["prim", "cpu", "rules"]')
     async def body(purl, pstub, curl):
         p = H.write_config(tmp_path, {"prim": H.llama_binding(purl, allow_primary=True),
@@ -457,7 +457,7 @@ def test_shipped_chain_credits_rig_27b_when_nobody_acts():
     """The same rule against the SHIPPED chain order."""
     from instinct.service import Instinct as _I
     spec = load_spec(H.DECISIONS / f"{DID}.toml")
-    assert spec.chain[0] == "rig-27b"
+    assert spec.chain[0] == "rig-qwen4"
 
     class _E:
         def __init__(self, probs):
@@ -469,7 +469,7 @@ def test_shipped_chain_credits_rig_27b_when_nobody_acts():
     fake = _I.__new__(_I)
     fake.engines = {n: _E(n != "rules") for n in spec.chain}
     picked = _I._pick_final(fake, [_O(n) for n in spec.chain])
-    assert picked.engine == "rig-27b"
+    assert picked.engine == "rig-qwen4"
 
 
 def test_probe_is_deferred_while_the_primary_is_busy(tmp_path):

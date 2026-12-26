@@ -177,6 +177,11 @@ class LLMEngine(Engine):
     async def _identity(self) -> str | None:  # pragma: no cover
         raise NotImplementedError
 
+    def _weights_check(self, checks: dict) -> str | None:
+        """After identity: a reason the served weights are not the pinned
+        ones (llamacpp checks scripts/weights.registry), else None."""
+        return None
+
     async def ensure_idle(self, timeout_s: float = 0.05) -> None:
         """busy_skip bindings only: raise EngineBusy when the engine's slot is
         serving someone. Other engines are never busy (they are ours)."""
@@ -271,6 +276,9 @@ class LLMEngine(Engine):
             if self.binding.model and model_id != self.binding.model:
                 return ProbeResult(False, checks, f"identity: serving {model_id!r}, "
                                                   f"binding wants {self.binding.model!r}")
+            why = self._weights_check(checks)
+            if why:
+                return ProbeResult(False, checks, why)
             fmts = sorted({s.prompt_format for s in specs}) or ["plain/1"]
             nondet = False
             for fmt in fmts:

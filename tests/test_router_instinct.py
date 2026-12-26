@@ -145,7 +145,7 @@ def test_service_skips_the_primary_for_an_offloaded_classify(tmp_path):
     from instinct.routerhook import OFFLOAD_BASELINE
     from instinct.service import Instinct
     did = "router.spawn_intent"
-    text = H.spec_text(did).replace('chain = ["rig-27b", "rig-cpu", "linear", "rules"]',
+    text = H.spec_text(did).replace('chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]',
                                     'chain = ["prim", "rules"]')
 
     async def body(url):
@@ -203,7 +203,7 @@ def test_shadow_hinted_turn_latency_is_bounded_by_the_primary(tmp_path):
     from instinct.service import Instinct
     did = "router.spawn_intent"
     text = _instinct_helpers.spec_text(did).replace(
-        'chain = ["rig-27b", "rig-cpu", "linear", "rules"]', 'chain = ["prim", "cpu", "rules"]')
+        'chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]', 'chain = ["prim", "cpu", "rules"]')
     with _instinct_helpers.stub_server() as (purl, _), \
             _instinct_helpers.stub_server({"slow": "400"}) as (curl, _):
         cfgp = _instinct_helpers.write_config(

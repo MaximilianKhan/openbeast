@@ -20,7 +20,8 @@ def test_shipped_specs_load():
     s = specs["router.spawn_intent"]
     assert s.policy.act == {"inline": 0.90}          # skip-only (I4)
     assert s.policy.mode == "shadow"
-    assert s.chain == ["rig-27b", "rig-cpu", "linear", "rules"]   # a FULL model first
+    # a FULL model first: the rig's primary under either default it may serve
+    assert s.chain == ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]
     assert s.policy.primary_use == "substitute"
     assert s.policy.substitutes == "agents/router.py:_classify"
     t = specs["hydra.task_class"]
@@ -240,10 +241,56 @@ def test_shipped_config_refuses_unpinned_sglang():
     cfg = load_config(env={})
     assert "rig-sglang" in cfg.engine_errors       # placeholders until R2
     assert cfg.engines["rig-cpu"].model_sha256.startswith("9465e63a")
-    p = cfg.engines["rig-27b"]                     # the primary 27B, substitute-only
-    assert p.allow_primary and p.busy_skip and p.key_env == "LLAMA_API_KEY"
-    assert p.model_sha256.startswith("24780644")   # Qwen3.8-27B-Uncensored-Q5_K_M
+    for name in ("rig-qwen4", "rig-27b"):          # the primary, substitute-only
+        p = cfg.engines[name]
+        assert p.allow_primary and p.busy_skip and p.key_env == "LLAMA_API_KEY"
     assert cfg.port == 8094 and cfg.host == "127.0.0.1"
+
+
+def _registry() -> dict[str, str]:
+    from instinct.engines.llamacpp import registry_shas
+    return registry_shas(H.REPO / "scripts" / "weights.registry")
+
+
+def _serve_args(script: str) -> tuple[str, str]:
+    """(-m file basename, -a alias) of a shipped serve script."""
+    import re
+    text = (H.REPO / "scripts" / script).read_text()
+    m = re.search(r'-m "\$WEIGHTS_DIR/([^"]+)"', text)
+    a = re.search(r'-a "([^"]+)"', text)
+    assert m and a, script
+    return m.group(1), a.group(1)
+
+
+@pytest.mark.parametrize("binding,script", [
+    ("rig-qwen4", "serve-qwen4-35b-a3b-abl-mix33g.sh"),     # the 5090 default
+    ("rig-27b", "serve-qwen38-27b-uncensored-mtp-q5.sh"),   # the Qwen3.8 fallback
+])
+def test_primary_bindings_match_their_serve_script_and_registry(binding, script):
+    """Each primary binding names the alias its serve script passes (-a) and
+    the sha256 scripts/weights.registry pins for the file it serves (-m) —
+    not a bare prefix, so a re-pin or a renamed alias fails here."""
+    cfg = load_config(env={})
+    b = cfg.engines[binding]
+    gguf, alias = _serve_args(script)
+    assert b.model == alias
+    assert b.model_sha256 == _registry()[gguf]
+
+
+def test_a_primary_binding_follows_the_5090_default():
+    """The serve script `engine.sh use default` writes on a 5090 has a
+    primary binding in router.spawn_intent's chain: a default swap without
+    one leaves the full-model tier silently inactive (U013-1)."""
+    import re
+    text = (H.REPO / "scripts" / "lib" / "engine.sh").read_text()
+    m = re.search(r'^OB_ENGINE_5090_SERVE_SCRIPT="([^"]+)"', text, re.MULTILINE)
+    assert m
+    gguf, alias = _serve_args(m.group(1))
+    cfg = load_config(env={})
+    spec = load_spec(H.DECISIONS / "router.spawn_intent.toml")
+    hits = [n for n in spec.chain if n in cfg.engines and cfg.engines[n].model == alias
+            and cfg.engines[n].model_sha256 == _registry()[gguf]]
+    assert hits == ["rig-qwen4"]
 
 
 def test_engine_override(tmp_path):
@@ -256,7 +303,7 @@ def test_engine_override(tmp_path):
 
 def test_allow_primary_binding_only_for_primary_use_decisions(tmp_path):
     env = {"INFERENCE_URL": "http://127.0.0.1:59999"}
-    none = (GOOD.replace('"rig-27b"', '"prim"')
+    none = (GOOD.replace('"rig-qwen4", "rig-27b"', '"prim"')
             .replace('primary_use      = "substitute"', '')
             .replace('substitutes      = "agents/router.py:_classify"', ''))
     p = H.write_config(tmp_path, {"prim": H.llama_binding("http://127.0.0.1:59999",

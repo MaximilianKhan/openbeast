@@ -1368,8 +1368,9 @@ unset _ob_si _ob_si_env
 #   INSTINCT_PORT       (env OPENBEAST_INSTINCT_PORT)       default 8094
 #   INSTINCT_SCORER     (env OPENBEAST_INSTINCT_SCORER)     default false
 #       The CPU Qwen3-0.6B FALLBACK scorer (:8082). Decisions run on the
-#       primary 27B (the rig-27b binding, which presents LLAMA_API_KEY via
-#       the service's environment); the 0.6B answers only when it is busy.
+#       rig's primary (the rig-qwen4 or rig-27b binding, whichever matches
+#       the served model; it presents LLAMA_API_KEY via the service's
+#       environment); the 0.6B answers only when it is busy or skipped.
 #   INSTINCT_CONFIG     (env OPENBEAST_INSTINCT_CONFIG)     default agents/instinct/instinct.toml
 #   ROUTER_INSTINCT     (env OPENBEAST_ROUTER_INSTINCT)     default off
 #       off|shadow|enforce: the agent router's CEILING for router.spawn_intent

@@ -264,18 +264,43 @@ and p < 0.001 on adversarial.
 ## Engine tiers (plan revision 2026-09-30)
 
 Decisions route into a **full model**, not a small one. For
-`router.spawn_intent` the chain is `["rig-27b", "rig-cpu", "linear", "rules"]`:
+`router.spawn_intent` the chain is
+`["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]`:
 
 | Tier | Binding | What | Role |
 |---|---|---|---|
 | target | `openjev` (commented in `instinct.toml`) | Open-Jev-27B-v1.1 — LoRA + scalar decision head on the Qwen3.8-27B backbone — run **locally** by `scripts/serve-openjev.sh` on a GPU of its own | first in the chain once its host exists and it is re-validated (below) |
-| interim default | `rig-27b` | the rig's own primary 27B (Qwen3.8-27B-Uncensored MTP Q5), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine: replaces the router's generative classify on that same model |
-| fallback | `rig-cpu` | Qwen3-0.6B on CPU (`INSTINCT_SCORER=true`) | answers only when the 27B is skipped (busy slot, deadline, failed identity probe) or returns no usable row |
+| primary, 5090 default | `rig-qwen4` | the rig's primary when it serves the 5090 default since 2026-12-14, Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF, `serve-qwen4-35b-a3b-abl-mix33g.sh`), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine, **shadow-only, not yet validated** (below) |
+| interim default | `rig-27b` | the rig's primary when it serves the Qwen3.8 27B fallback (Qwen3.8-27B-Uncensored MTP Q5, `serve-qwen38-27b-uncensored-mtp-q5.sh`), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine: replaces the router's generative classify on that same model. It attaches only when the rig serves that 27B; on a rig serving the Qwen4 default it is inactive |
+| fallback | `rig-cpu` | Qwen3-0.6B on CPU (`INSTINCT_SCORER=true`) | answers only when the primary is skipped (busy slot, deadline, failed identity probe) or returns no usable row |
 | baseline | `linear` | tier-0 bag-of-words | McNemar reference; shadow-only until it clears its gate (it does not: 3 adversarial errors) |
 | incumbent | `rules` | today's behaviour | always last |
 
 Never TypeSafe's hosted Jev API: cloud engines are forbidden. All our served
-models are uncensored, so every 27B binding names the uncensored weights.
+models are uncensored, so every primary binding names the uncensored weights.
+
+**Two bindings for one primary.** `rig-qwen4` and `rig-27b` both point at
+`:8080`. The conformance probe's identity check (the `/props` alias or file
+name equals the binding's `model`, and that file's row in
+`scripts/weights.registry` carries the binding's `model_sha256`) attaches the
+one that matches the model actually served; the other is skipped at once.
+When neither matches (a default swap the config was not updated for),
+`/v1/instinct/decisions` lists a `warnings` entry for the decision and the
+chain answers from `rig-cpu`. Bindings in no decision chain (the stubs,
+outside the stub smoke) are never probed, and `/v1/instinct/engines` marks
+them `"unused": true`.
+
+**Why `rig-qwen4` is shadow-only.** The label lock, the `qwen3-nothink/1`
+prompt format against the model's own chat template, single-token `yes`/`no`
+and the calibration were all checked on the 27B. The 5090 default is a
+different model (a 3B-active MoE, a newer family). Until it is re-validated
+on the rig and calibrated, it has no calibration and no committed gate record
+for its `decision_hash`, so it can only shadow: its rows measure it, and
+nothing acts on them. On a rig serving the Qwen4 default, `router.spawn_intent`
+therefore runs in shadow on `rig-qwen4` with `rig-cpu` behind it (before this
+binding existed, the 27B tier silently never attached there and `rig-cpu`
+answered every row). The re-validation is a hardware step (the VERIFY table
+below).
 
 **Why the primary may score a synchronous decision now.** The old rule let a
 primary binding serve only `async_only` decisions, because a decision call
@@ -413,6 +438,7 @@ experiment only (start.sh does not pass it).
 | llama.cpp `/tokenize {content, add_special:false, with_pieces:true}` parses ChatML specials in the text and returns `{id, piece}` | `engines/llamacpp.py` | `tokenize_path` |
 | `/props` exposes `model_path` / `model_alias` for the identity probe | `engines/llamacpp.py` | binding `model` |
 | `qwen3-nothink/1` equals the served checkpoint's own template (the Qwen3-0.6B GGUF's AND the Qwen3.8-27B-Uncensored's), and `yes`/`no` are single tokens after `\n\n` (checked by the label lock at attach, per engine) | `render.py` | spec `prompt.format` |
+| **rig-qwen4:** `qwen3-nothink/1` equals Qwen4-35B-A3B's own chat template (if not, add a `qwen4` format and a new spec version); the label lock holds; known-answer probe and replay std pass; then calibrate and gate it like `rig-27b` before it may leave shadow | `instinct.toml` `rig-qwen4`, `render.py` | spec `prompt.format` |
 | SGLang `/tokenize` takes `{text, add_special_tokens}` and returns `{tokens:[int]}` | `engines/sglang.py` | `tokenize_path` |
 | SGLang `/v1/score` accepts `query: ""` with the full prompt as the one item | `engines/sglang.py` | binding `score_query = "prompt"` (the prompt as the query plus one empty item; it enters `decision_hash`) |
 | Single-item requests on an MIS server are a valid SIS reference for the equivalence probe, unless `sis_url` names a separate SIS server. When the probe forces `sis`, rank requests are sent one item per request on that same reference path. | `engines/sglang.py` | `sis_url` (same scheme and host as `url`, because it receives the key) |
