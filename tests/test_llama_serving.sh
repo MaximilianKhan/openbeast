@@ -69,6 +69,9 @@ _serve() {
 }
 _sv_arg() { awk -v f="$1" 'p {print; exit} $0 == f {p = 1}' "$SV/argv" 2>/dev/null || true; }
 _launched() { [[ -s "$SV/argv" ]]; }
+# _run [ENV=val...] <cmd...>  -> RUN_OUT, RUN_RC (run.sh and the run-*.sh presets)
+_run() { rm -f "$SV/cli-argv" "$SV/cli-env"; RUN_RC=0
+  RUN_OUT="$(env -i HOME="$SV/home" PATH="$SV/bin:/usr/bin:/bin" "$@" 2>&1)" || RUN_RC=$?; }
 
 echo ""
 echo "weights behind a symlink (stat without -L):"
@@ -178,6 +181,156 @@ else
   fail "auto --cache-ram: CPU-offloaded '$_pc_cpu' (want none), GPU-resident '$_pc_gpu' (want '$_auto')"
 fi
 rm -f "$SV/weights/Huge.gguf"
+# Review U067-18: an -ot that names no CPU buffer keeps nothing in host RAM;
+# a CPU one does, and a declared OB_HOST_RESIDENT_MIB is what the cache's
+# budget subtracts (not the whole file).
+truncate -s $(( _memkb * 1024 * 3 / 4 )) "$SV/weights/Huge.gguf"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/Huge.gguf" -c 8192 -ot 'exps=CUDA0'
+_pc_gpuot="$(_sv_arg --cache-ram)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/Huge.gguf" -c 8192 -ot 'blk\.1\.=CUDA0,exps=CPU'
+_pc_cpuot="$(_sv_arg --cache-ram)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/Huge.gguf" -c 8192 --override-tensor=exps=CPU
+_pc_cpuot2="$(_sv_arg --cache-ram)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off OB_HOST_RESIDENT_MIB=1024 -- -m "$SV/weights/Huge.gguf" -c 8192 -ot 'per_layer_token_embd=CPU'
+_pc_decl="$(_sv_arg --cache-ram)"
+_want_decl="$(_pcm "$_memkb" 75 1024)"; [[ "$_want_decl" == "0" ]] && _want_decl=""
+if [[ "$_pc_gpuot" == "$_auto" && -z "$_pc_cpuot" && -z "$_pc_cpuot2" && "$_pc_decl" == "$_want_decl" ]]; then
+  pass "serve.sh: -ot to a GPU buffer is not host-resident, a CPU one is (in a list too), and OB_HOST_RESIDENT_MIB sets the share"
+else
+  fail "-ot host-resident detection: GPU-only '$_pc_gpuot' (want '$_auto'), CPU '$_pc_cpuot' / '$_pc_cpuot2' (want none), declared 1024 '$_pc_decl' (want '$_want_decl')"
+fi
+rm -f "$SV/weights/Huge.gguf"
+# With the host share declared the context scaler runs again, on the rest of
+# the file; undeclared, an -ot=CPU launch keeps its measured -c.
+truncate -s 33102024960 "$SV/weights/Mix.gguf"
+printf '24564\n' > "$SV/gpus"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/Mix.gguf" -c 262144 -ot 'per_layer_token_embd=CPU'
+_c_undecl="$(_sv_arg -c)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off OB_HOST_RESIDENT_MIB=11000 -- -m "$SV/weights/Mix.gguf" -c 262144 -ot 'per_layer_token_embd=CPU'
+_c_decl="$(_sv_arg -c)"
+_c_want="$( source "$REPO_DIR/scripts/lib/hardware.sh"; ob_scale_context 262144 24564 $(( (33102024960 + 1048575) / 1048576 - 11000 )) )"
+printf '32607\n' > "$SV/gpus"
+_serve OPENBEAST_WEIGHT_ENFORCE=off OB_HOST_RESIDENT_MIB=11000 -- -m "$SV/weights/Mix.gguf" -c 262144 -ot 'per_layer_token_embd=CPU'
+_c_ref="$(_sv_arg -c)"
+: > "$SV/gpus"
+if [[ "$_c_undecl" == "262144" && -n "$_c_decl" && "$_c_decl" == "$_c_want" && "$_c_decl" -lt 262144 && "$_c_ref" == "262144" ]]; then
+  pass "…a declared share re-enables context scaling on a 24 GB card (-c $_c_decl), the reference card keeps 262144"
+else
+  fail "declared host share and -c: undeclared '$_c_undecl' (262144), declared on 24 GB '$_c_decl' (want '$_c_want'), on the 5090 '$_c_ref' (262144)"
+fi
+# On the 122 GB reference rig the 5090 default's prompt cache is the same
+# whether the whole 33.1 GB file or the declared 11000 MiB is subtracted.
+[[ "$(_pcm 127926272 75 31569)" == "$(_pcm 127926272 75 11000)" && "$(_pcm 127926272 75 11000)" == "43724" ]] \
+  && pass "…and on the 122 GB rig the 5090 default's --cache-ram is unchanged by its declaration (43724 MiB)" \
+  || fail "rig cache: whole file $(_pcm 127926272 75 31569), declared $(_pcm 127926272 75 11000) (both 43724)"
+
+echo ""
+echo "KV cache types, K and V apart (review U067-19):"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/main.gguf" -c 8192 -ctk q8_0 -ctv q4_0
+_kv1="$(_sv_arg -ctk)/$(_sv_arg -ctv)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/main.gguf" -c 8192 -ctk f16
+_kv2="$(_sv_arg -ctk)/$(_sv_arg -ctv)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/main.gguf" -c 8192 -ctv q8_0
+_kv3="$(_sv_arg -ctk)/$(_sv_arg -ctv)"
+_serve OPENBEAST_WEIGHT_ENFORCE=off -- -m "$SV/weights/main.gguf" -c 8192
+_kv4="$(_sv_arg -ctk)/$(_sv_arg -ctv)"
+_n_ctk="$(grep -cx -- -ctk "$SV/argv")"
+if [[ "$_kv1" == "q8_0/q4_0" && "$_kv2" == "f16/f16" && "$_kv3" == "q8_0/q8_0" && "$_kv4" == "q4_0/q4_0" && "$_n_ctk" == 1 ]]; then
+  pass "serve.sh: -ctk q8_0 -ctv q4_0 stays asymmetric; one side alone sets both; neither = q4_0"
+else
+  fail "serve.sh KV types: '$_kv1' (q8_0/q4_0), '$_kv2' (f16/f16), '$_kv3' (q8_0/q8_0), '$_kv4' (q4_0/q4_0), -ctk x$_n_ctk"
+fi
+_run bash "$SV/scripts/run.sh" -m "$SV/weights/main.gguf" -c 8192 -ctk q8_0 -ctv q4_0
+_rkv="$(awk 'p {print; exit} $0 == "-ctk" {p = 1}' "$SV/cli-argv")/$(awk 'p {print; exit} $0 == "-ctv" {p = 1}' "$SV/cli-argv")"
+[[ "$_rkv" == "q8_0/q4_0" ]] && pass "…and run.sh the same" || fail "run.sh KV types: '$_rkv' (q8_0/q4_0)"
+
+echo ""
+echo "the 5090 default's launch (serve-qwen4-35b-a3b-abl-mix33g.sh), pinned:"
+# serve.sh's argv for the default, minus the host-dependent --cache-ram, is
+# exactly the measured launch's: a change to serve.sh's parser must not move it.
+cp "$REPO_DIR/scripts/serve-qwen4-35b-a3b-abl-mix33g.sh" "$REPO_DIR/scripts/run-qwen4-35b-a3b-abl-mix33g.sh" "$SV/scripts/"
+cp "$REPO_DIR/scripts/lib/weights.sh" "$SV/scripts/lib/"
+truncate -s 33102024960 "$SV/weights/Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
+printf '32607\n' > "$SV/gpus"
+rm -f "$SV/argv"; SV_RC=0
+SV_OUT="$(env -i HOME="$SV/home" PATH="$SV/bin:/usr/bin:/bin" OPENBEAST_WEIGHTS_DIR="$SV/weights" OPENBEAST_WEIGHT_ENFORCE=off \
+  OPENBEAST_PROMPT_CACHE_RAM_MB=0 bash "$SV/scripts/serve-qwen4-35b-a3b-abl-mix33g.sh" 2>&1)" || SV_RC=$?
+: > "$SV/gpus"
+_q4_want="-m
+$SV/weights/Qwen4-35B-A3B-abliterated-Mix-33G.gguf
+-a
+qwen4-35b-a3b-abliterated-mix-33g
+-ngl
+99
+-c
+262144
+-np
+1
+--kv-unified
+-ctk
+f16
+-ctv
+f16
+--metrics
+--host
+127.0.0.1
+--port
+8080
+-ub
+128
+--jinja
+--load-mode
+mmap
+--lazy-mode
+on
+-ot
+per_layer_token_embd=CPU
+--temp
+1.0
+--top-p
+0.95
+--top-k
+20
+--min-p
+0.0
+--spec-type
+draft-mtp
+--spec-draft-n-max
+2"
+if [[ $SV_RC -eq 0 && "$(cat "$SV/argv" 2>/dev/null)" == "$_q4_want" ]]; then
+  pass "serve-qwen4-35b-a3b-abl-mix33g.sh hands llama-server the measured launch, byte for byte (f16 K and V, -ub 128, -c 262144)"
+else
+  fail "the 5090 default's argv moved (rc=$SV_RC): $(diff <(printf '%s\n' "$_q4_want") "$SV/argv" 2>&1 | tr '\n' ' ')"
+fi
+
+echo ""
+echo "run-*.sh presets mirror their serve-*.sh twins (review U067-21 / U066-27):"
+# Every run-X.sh with a serve-X.sh twin loads the same weight at the same -c.
+_twin_bad=""; _twins=0
+for _r in "$REPO_DIR"/scripts/run-*.sh; do
+  _s="$REPO_DIR/scripts/serve-${_r##*/run-}"
+  [[ -f "$_s" ]] || continue
+  _twins=$((_twins + 1))
+  _rm="$(grep -oE '\$WEIGHTS_DIR/[^"]+' "$_r" | head -1)"; _sm="$(grep -oE '\$WEIGHTS_DIR/[^"]+' "$_s" | head -1)"
+  _rc_="$(grep -oE '^  -c [0-9]+' "$_r" | head -1)";    _sc_="$(grep -oE '^  -c [0-9]+' "$_s" | head -1)"
+  [[ -n "$_rm" && "$_rm" == "$_sm" && -n "$_rc_" && "$_rc_" == "$_sc_" ]] || _twin_bad="$_twin_bad ${_r##*/}($_rm $_rc_ vs $_sm $_sc_)"
+done
+[[ $_twins -ge 5 && -z "$_twin_bad" ]] && pass "$_twins run/serve pairs load the same weight at the same -c" \
+  || fail "run/serve twins drifted ($_twins pairs):$_twin_bad"
+# The 5090 default's preset: every serve flag except the server-only ones.
+_flags() { sed -n '/^exec /,/"\$@"/p' "$1" | grep -E '^  -' | sed 's/ *\\$//' | grep -vE '^  (-a|-np) '; }
+_q4r="$REPO_DIR/scripts/run-qwen4-35b-a3b-abl-mix33g.sh"; _q4s="$REPO_DIR/scripts/serve-qwen4-35b-a3b-abl-mix33g.sh"
+if [[ -x "$_q4r" && -n "$(_flags "$_q4s")" && "$(_flags "$_q4r")" == "$(_flags "$_q4s")" ]]; then
+  pass "run-qwen4-35b-a3b-abl-mix33g.sh passes every flag of the 5090 default's serve script but -a / -np"
+else
+  fail "run-qwen4 vs serve-qwen4 flags: $(diff <(_flags "$_q4s") <(_flags "$_q4r") 2>&1 | tr '\n' ' ')"
+fi
+_run OPENBEAST_WEIGHTS_DIR="$SV/weights" OPENBEAST_WEIGHT_ENFORCE=off bash "$SV/scripts/run-qwen4-35b-a3b-abl-mix33g.sh"
+_rq="$(tr '\n' ' ' < "$SV/cli-argv" 2>/dev/null)"
+[[ "$_rq" == *"-c 262144 -ctk f16 -ctv f16 --conversation -ub 128 "* && "$_rq" == *"-ot per_layer_token_embd=CPU"* ]] \
+  && pass "…and run.sh hands llama-cli f16 K and V, -ub 128 and the CPU embedding table" \
+  || fail "run-qwen4 llama-cli argv: $_rq"
+rm -f "$SV/weights/Mix.gguf" "$SV/weights/Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
 
 echo ""
 echo "keyless llama-server on a network bind:"
@@ -269,8 +422,6 @@ printf '#!/bin/bash\nexit 1\n' > "$SV/bin/tailscale"; rm -f "$SV/.run/webui-tail
 
 echo ""
 echo "run.sh (interactive llama-cli):"
-_run() { rm -f "$SV/cli-argv" "$SV/cli-env"; RUN_RC=0
-  RUN_OUT="$(env -i HOME="$SV/home" PATH="$SV/bin:/usr/bin:/bin" "$@" 2>&1)" || RUN_RC=$?; }
 _run bash "$SV/scripts/run.sh" -m "$SV/weights/main.gguf" -c 8192
 grep -q "^LD_LIBRARY_PATH=$SV/llama.cpp/build/bin" "$SV/cli-env" 2>/dev/null \
   && pass "run.sh resolves llama-cli's shared libs next to the binary (LD_LIBRARY_PATH), as serve.sh does" \
