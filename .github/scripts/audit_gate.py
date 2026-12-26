@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decide what a pip-audit finding means for THIS change.
 
-    audit_gate.py --label NAME --head HEAD.json [--gate (--base BASE.json | --base-absent)]
+    audit_gate.py --label NAME --head HEAD.json [--gate (--base BASE.json | --base-absent) | --fail-fixable]
 
 HEAD.json / BASE.json are `pip-audit -f json` reports for one requirements
 file at the PR head and at its base. A missing or unparsable report means the
@@ -16,6 +16,11 @@ audit did not run.
            release (something to do); one with no fix anywhere is a warning,
            so an unfixable advisory does not leave the weekly run red forever.
   default  ADVISORY: report every finding as a warning annotation, exit 0.
+
+In every mode a dependency pip-audit could NOT audit (its report carries a
+`skip_reason`: not on PyPI, an unresolvable version) is a warning annotation:
+it used to count as "no known vulnerabilities". Every mode with findings
+appends a list to $GITHUB_STEP_SUMMARY (the weekly run's page included).
 
 WHY. The audit job used to be `continue-on-error: true` and called itself
 "advisory", but branch protection requires its check run, and a job-level
@@ -38,9 +43,9 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def findings(path: str | None) -> dict | None:
-    """{(package, advisory id): "package==version id (fix: …)"}; None when the
-    report is missing or not a pip-audit report."""
+def _deps(path: str | None) -> list | None:
+    """The report's dependency list; None when it is missing or not a
+    pip-audit report."""
     if not path or not os.path.isfile(path):
         return None
     try:
@@ -48,7 +53,14 @@ def findings(path: str | None) -> dict | None:
     except (OSError, ValueError):
         return None
     deps = data.get("dependencies") if isinstance(data, dict) else data
-    if not isinstance(deps, list):
+    return deps if isinstance(deps, list) else None
+
+
+def findings(path: str | None) -> dict | None:
+    """{(package, advisory id): "package==version id (fix: …)"}; None when the
+    report is missing or not a pip-audit report."""
+    deps = _deps(path)
+    if deps is None:
         return None
     out = {}
     for d in deps:
@@ -59,6 +71,29 @@ def findings(path: str | None) -> dict | None:
                 + (f" ({', '.join(v['aliases'])})" if v.get("aliases") else "")
                 + f" — fix: {fix}")
     return out
+
+
+def skipped(path: str | None) -> list[str]:
+    """"package: reason" for every dependency pip-audit could not audit."""
+    return [f"{d.get('name', '?')}: {d['skip_reason']}"
+            for d in _deps(path) or [] if isinstance(d, dict) and d.get("skip_reason")]
+
+
+def warn_skipped(label: str, path: str | None) -> None:
+    for line in skipped(path):
+        print(f"::warning::{label}: pip-audit could not audit {line} (not checked for advisories)")
+
+
+def write_summary(label: str, head: dict, mark: set, tag: str, extra: str = "") -> None:
+    """Append this file's findings to $GITHUB_STEP_SUMMARY; `mark` rows get
+    **tag** in front (NEW in the PR gate, FIX in the scheduled audit)."""
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not (summary and head):
+        return
+    with open(summary, "a", encoding="utf-8") as fh:
+        fh.write(f"### {label}: {len(head)} advisory finding(s){extra}\n\n")
+        fh.writelines(f"- {f'**{tag}** ' if k in mark else ''}{head[k]}\n" for k in sorted(head))
+        fh.write("\n")
 
 
 def main(argv=None) -> int:
@@ -76,10 +111,13 @@ def main(argv=None) -> int:
         if head is None:
             print(f"::error::{a.label}: pip-audit produced no report (the audit did not run)")
             return 1
+        warn_skipped(a.label, a.head)
         fixable = sorted(k for k, line in head.items() if not line.endswith("fix: none"))
         for k in sorted(head):
             print(f"::{'error' if k in fixable else 'warning'}::{a.label}: {head[k]}"
                   + ("" if k in fixable else " (no fixed release yet)"))
+        write_summary(a.label, head, set(fixable), "FIX",
+                      f", {len(fixable)} with a fixed release" if fixable else "")
         if not head:
             print(f"{a.label}: no known vulnerabilities")
         return 1 if fixable else 0
@@ -89,6 +127,7 @@ def main(argv=None) -> int:
         level = "error" if a.gate else "warning"
         print(f"::{level}::{a.label}: pip-audit produced no report (the audit did not run)")
         return 1 if a.gate else 0
+    warn_skipped(a.label, a.head)
     base = None
     if a.gate:
         base = {} if a.base_absent else findings(a.base)
@@ -106,13 +145,8 @@ def main(argv=None) -> int:
     for k in old:
         print(f"::warning::{a.label}: {head[k]}"
               + (" (already on the base branch — not this change's doing)" if a.gate else ""))
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary and head:
-        with open(summary, "a", encoding="utf-8") as fh:
-            fh.write(f"### {a.label}: {len(head)} advisory finding(s)"
-                     f"{f', {len(new)} introduced by this change' if a.gate else ''}\n\n")
-            fh.writelines(f"- {'**NEW** ' if k in new else ''}{head[k]}\n" for k in sorted(head))
-            fh.write("\n")
+    write_summary(a.label, head, set(new), "NEW",
+                  f", {len(new)} introduced by this change" if a.gate else "")
     if not head:
         print(f"{a.label}: no known vulnerabilities")
     elif not new:
