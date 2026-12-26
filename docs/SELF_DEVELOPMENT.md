@@ -715,8 +715,8 @@ The `git-discipline` skill is the long form. In short:
 - **No install's own names in a commit.** Committed files write `<user>`,
   `~/`, `<tailnet>` / `example.ts.net`, `100.64.10.x` and `spark-aaaa`, never
   the real login, home path, tailnet, address or Spark factory name.
-  `python3 evals/privacy_scan.py` (and `tests/test_privacy_scan.py`, a named
-  block of `tests/run_tests.sh`) scans every tracked file against the
+  `python3 evals/privacy_scan.py` (and `tests/test_privacy_scan.py`, which
+  `tests/run_tests.sh` runs) scans every tracked file against the
   documented placeholders, plus this machine's `~/.config/openbeast/DEVICES.md`
   values when it has one; it prints the file and line, never the value. A log
   or tool output pasted into a report is the usual way a name gets in:

@@ -31,8 +31,8 @@ or board hash covers the result files' bytes. Review S6-21.
   quotes absolute paths, so a Mac-hosted row used to put the account name
   into a committed file. `record()` is not in `cache.HARNESS_FUNCTIONS`;
   what a validator reads is unchanged.
-- **The guard.** `evals/privacy_scan.py` (tests/test_privacy_scan.py, a
-  named block of `tests/run_tests.sh`) scans every tracked file outside
+- **The guard.** `evals/privacy_scan.py` (tests/test_privacy_scan.py, in
+  the full suite of `tests/run_tests.sh`) scans every tracked file outside
   `scratch/archive/` and research logs against an allow list of documented
   placeholders, plus the local `~/.config/openbeast/DEVICES.md` values when
   that file exists (never printed). `v5_board.py --add` refuses a result

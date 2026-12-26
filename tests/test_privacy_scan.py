@@ -7,6 +7,7 @@ openbeast had no repo-wide guard while the website had several: the
 (minus scratch/archive/ and research logs, deliberately historical) with an
 allow list of the documented placeholders, plus, on a machine that has one,
 the values of ~/.config/openbeast/DEVICES.md (never printed).
+tests/run_tests.sh runs it in its full Python suite.
 
 The private-looking examples below are BUILT from pieces, so this file never
 holds a string the scan refuses.
@@ -37,7 +38,7 @@ def test_no_tracked_file_carries_private_data():
 def test_the_scan_refuses_what_it_is_for():
     assert P.line_hits(f'"binary": "{H}zed/ob/llama.cpp/build/bin/llama-server"')
     assert P.line_hits(f"cmd {U}zed/Documents/x")
-    assert P.line_hits("WEIGHTS_DIR=/run/media/zed/USB")
+    assert P.line_hits("WEIGHTS_DIR=/run/me" + "dia/zed/USB")
     assert P.line_hits('mkdir -p "$T/root' + H + 'zed/.ssh"')          # a fake root names a login too
     assert P.line_hits("/private/tmp/claude-501/-Us" + "ers-zed-proj/x/scratchpad")
     assert P.line_hits("https://rig.corp7" + TS + ":8443")
@@ -79,7 +80,11 @@ def test_historical_records_are_out_of_scope():
 
 
 def test_run_tests_runs_the_scan():
-    assert "test_privacy_scan.py" in (REPO / "tests" / "run_tests.sh").read_text()
+    """tests/run_tests.sh runs this file in its full Python suite (over
+    tests/, minus the named blocks' files): it must never be --ignored."""
+    text = (REPO / "tests" / "run_tests.sh").read_text()
+    assert 'py_block "Full Python suite" "$REPO_DIR/tests"' in text
+    assert "test_privacy_scan" not in text
 
 
 if __name__ == "__main__":
