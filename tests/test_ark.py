@@ -2461,6 +2461,50 @@ def test_lock_and_sums_are_fsynced_before_the_rename(tmp_path, monkeypatch):
     assert len(synced) >= 2
 
 
+def test_the_drive_carries_the_full_guide(http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(toy_catalog(http, tmp_path)), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    guide = drive / "tool/docs/BEAST_ARK.md"
+    assert guide.read_bytes() == (REPO / "docs/BEAST_ARK.md").read_bytes()
+    assert "tool/docs/BEAST_ARK.md on this drive" in (drive / "ARK.md").read_text()
+    assert "tool/docs/BEAST_ARK.md" in (drive / "ark").read_text()
+    httpd = SV.serve(S.Drive(str(drive)), "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        st, h, body = _get(base + "/tool/docs/BEAST_ARK.md")
+        assert st == 200 and body.startswith(b"#") and h["Content-Type"].startswith("text/plain")
+        st, _h, page = _get(base + "/", {"Host": "ark.example:8780"})
+        assert st == 200 and b"--trusted-host ark.example PACKAGE" in page
+        st, _h, page = _get(base + "/", {"Host": "[::1]:8780"})
+        assert b"--trusted-host [::1] PACKAGE" in page
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_serve_skips_unsafe_lock_paths_with_a_warning(http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(toy_catalog(http, tmp_path)), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    lock = json.loads((drive / "ark.lock").read_text())
+    lock["items"]["evil"] = {"entry": "evil", "kind": "file", "platform": "any", "version": "1",
+                             "primary": "../secret", "files": [{"path": "../secret", "sha256": "0" * 64, "size": 1}]}
+    (drive / "ark.lock").write_text(json.dumps(lock))
+    ix = SV.Index(S.Drive(str(drive)))
+    assert "../secret" not in ix.paths and any(s.startswith("evil:") for s in ix.skipped)
+    assert "not serving a file of evil" in capsys.readouterr().err
+    assert "files/toy/1.0/any/single" in ix.paths
+
+
+def test_npm_latest_is_the_highest_release_never_a_prerelease():
+    assert SV.npm_latest(["1.2.0", "1.2.0-rc.1"]) == "1.2.0"
+    assert SV.npm_latest(["1.10.0", "1.9.0", "2.0.0-beta.1"]) == "1.10.0"
+    assert SV.npm_latest(["1.0.0-rc.2", "1.0.0-rc.10", "1.0.0-beta"]) == "1.0.0-rc.10"   # only prereleases
+    assert SV.npm_latest(["1.0.0+build.2", "1.0.0-alpha"]) == "1.0.0+build.2"
+    assert sorted(["1.0.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-alpha.beta"],
+                  key=SV._semver_key) == ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0"]
+
+
 def test_parse_checksum_takes_the_algorithm_from_a_bsd_tag():
     h3 = hashlib.sha3_256(b"x").hexdigest()
     assert V.parse_checksum(f"SHA3-256 (a.tar.gz) = {h3}\n", "a.tar.gz") == ("sha3-256", h3)

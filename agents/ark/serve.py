@@ -48,7 +48,7 @@ try:                                    # agents/brand/: the look every OpenBeas
 except ImportError:                     # ark copied somewhere on its own: a plain index still works
     brand = None
 
-TOP = ("ark.lock", "SHA256SUMS", "ARK.md", "catalog.toml")
+TOP = ("ark.lock", "SHA256SUMS", "ARK.md", "catalog.toml", "tool/docs/BEAST_ARK.md")
 
 # The index page's own few rules, on the brand's tokens (docs/BRAND.md). One page, no CSP,
 # so the kit and the icon are inline; the fonts are the kit's fallback stacks.
@@ -110,9 +110,13 @@ class Index:
         self.goproxy: List[str] = []
         self.skipped: List[str] = []
         self._lk = threading.Lock()
-        for it in self.lock["items"].values():
+        for key, it in self.lock["items"].items():
             for f in it.get("files", []):
-                self.paths.add(f["path"])
+                try:                                # a tampered lock naming ../x: skipped, never served
+                    self.paths.add(S.safe_rel(str(f.get("path", ""))))
+                except S.StoreError as e:
+                    self.skipped.append(f"{key}: {e}")
+                    sys.stderr.write(f"  warning: not serving a file of {key}: {e}\n")
             k = it.get("kind")
             if k == "oci":
                 arc = self._open_archive(it)
@@ -242,8 +246,10 @@ def make_handler(ix: Index):
                 if path.startswith("/goproxy/"):
                     return self._goproxy(path[len("/goproxy/"):])
                 return self._file(path.lstrip("/"))
-            except BrokenPipeError:
+            except (BrokenPipeError, ConnectionResetError):   # the client went away mid-answer
                 return None
+            except S.StoreError:                    # a path the drive refuses: not on this drive
+                return self._send(404, b"not on this drive\n")
 
         # -- static ----------------------------------------------------------
         def _file(self, rel: str, ctype: str = "application/octet-stream"):
@@ -295,18 +301,23 @@ def make_handler(ix: Index):
         def _index(self):
             items = ix.lock["items"]
             ents = sorted({v["entry"] for v in items.values()})
-            host = html.escape(self.headers.get("Host") or "HOST:PORT")
+            raw = self.headers.get("Host") or "HOST:PORT"
+            host = html.escape(raw)
+            # pip ignores a plain-http index on a host not marked trusted; the
+            # flag takes the host without the port ([v6] keeps its brackets)
+            hostname = html.escape(raw.rsplit(":", 1)[0] if not raw.endswith("]") else raw)
             rows = "".join(f'<li class="pill">{html.escape(e)}</li>' for e in ents)
             body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>beast-ark</title>{_index_head()}</head><body>
 <header class="top"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">beast-ark</span></a></header>
 <div class="section-head"><p class="eyebrow">Cold storage, served read-only</p><h1>beast-ark</h1></div>
 <p>{len(items)} items, {len(ents)} entries. Read-only. <a href="/ARK.md">ARK.md</a> ·
-<a href="/ark.lock">ark.lock</a> · <a href="/SHA256SUMS">SHA256SUMS</a> · <a href="/pypi/simple/">pypi</a></p>
+<a href="/ark.lock">ark.lock</a> · <a href="/SHA256SUMS">SHA256SUMS</a> · <a href="/pypi/simple/">pypi</a> ·
+<a href="/tool/docs/BEAST_ARK.md">the full guide</a></p>
 <pre class="panel">
 images   docker pull {host}/library/postgres:TAG      (add "{host}" to insecure-registries,
          or a k3s/containerd mirror: see docs/BEAST_ARK.md §9.2)
-pip      pip install --index-url http://{host}/pypi/simple/ PACKAGE
+pip      pip install --index-url http://{host}/pypi/simple/ --trusted-host {hostname} PACKAGE
 npm      npm install --registry http://{host}/npm/ PACKAGE
 go       GOPROXY=http://{host}/goproxy GOSUMDB=off go build ./...
 files    curl -O http://{host}/files/ENTRY/VERSION/PLATFORM/FILE
@@ -386,8 +397,6 @@ files    curl -O http://{host}/files/ENTRY/VERSION/PLATFORM/FILE
             name = name.strip("/")
             if name in ix.paths:                       # a tarball, by its drive path
                 return self._file(name)
-            if name.startswith("pkgs/"):
-                return self._file(name)
             vers = ix.npm.get(name)
             if not vers:
                 return self._json({"error": "not on this drive"}, 404)
@@ -397,7 +406,7 @@ files    curl -O http://{host}/files/ENTRY/VERSION/PLATFORM/FILE
                 d = json.loads(json.dumps(doc))
                 d["dist"]["tarball"] = f"{base}/npm/{doc['dist']['tarball']}"
                 out[v] = d
-            latest = sorted(out, key=_semver_key)[-1]
+            latest = npm_latest(out)
             return self._json({"name": name, "versions": out, "dist-tags": {"latest": latest}})
 
         # -- go --------------------------------------------------------------
@@ -413,8 +422,21 @@ files    curl -O http://{host}/files/ENTRY/VERSION/PLATFORM/FILE
 
 
 def _semver_key(v: str):
-    parts = re.split(r"[.+-]", v)
-    return [(0, int(p)) if p.isdigit() else (1, p) for p in parts]
+    """semver precedence: the numeric core, then a release above any of its
+    prereleases (1.2.0 > 1.2.0-rc.1), then the prerelease identifiers
+    (numeric below alphanumeric). Build metadata (+…) is ignored."""
+    core, _, pre = v.split("+", 1)[0].partition("-")
+    nums = [(0, int(p)) if p.isdigit() else (1, p) for p in core.split(".")]
+    ids = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split(".")] if pre else []
+    return (nums, 0 if pre else 1, ids)
+
+
+def npm_latest(versions) -> str:
+    """dist-tags.latest: the highest release; a prerelease only when the set
+    holds nothing else (npm's own `latest` never moves to a prerelease)."""
+    vs = list(versions)
+    rel = [v for v in vs if "-" not in v.split("+", 1)[0]]
+    return max(rel or vs, key=_semver_key)
 
 
 def tailnet_ip() -> str:
