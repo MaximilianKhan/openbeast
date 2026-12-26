@@ -5,7 +5,7 @@
 # Suite v4 — the hardened benchmark
 
 **Directive (Max, 2026-07-07):** fix everything from the double-pass
-review (docs/EVAL_REVIEW_2026-07-07.md), prune tests that overlap
+review ([EVAL_REVIEW_2026-07-07.md](EVAL_REVIEW_2026-07-07.md)), prune tests that overlap
 capabilities already measured elsewhere, kill every inflator and
 deflator, keep all 12 topic categories, and make the suite something
 researchers cannot question. Fewer total tests is acceptable. Prompts

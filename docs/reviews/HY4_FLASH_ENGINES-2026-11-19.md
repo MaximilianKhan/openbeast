@@ -16,6 +16,15 @@ Sparks yet; staging and the first start follow the current eval series. The
 EXL3 pack stays on both Sparks on purpose. Runbook:
 [SPARK_HYDRA.md "Hy4-flash (NVFP4, vLLM TP2): measured"](../SPARK_HYDRA.md#hy4-flash-nvfp4-vllm-tp2-measured).
 
+> **Measured (note added 2026-12-26).** "Nothing is on the Sparks yet" was
+> true on 2026-11-19 only. Hy4-flash (NVFP4, vLLM TP2) was staged on both
+> Sparks, served by `beasthy4` from 2026-11-21 for the v5 arms, and passed
+> **60/71 under arm H_T2** (the ablation H_C 55/71):
+> [V5_HY4_FLASH-2026-11-22.md](../reports/V5_HY4_FLASH-2026-11-22.md) and
+> SPARK_HYDRA's "measured" section above. That supersedes the UNVERIFIED
+> estimate in the verdict below. It is never a boot default; the pair
+> serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw).
+
 ## Verdict
 
 - The pack we downloaded, `LibertAIDAI/Hy4-flash-EXL3-4bpw` (218 GB, on both
@@ -63,8 +72,10 @@ and native vision. Estimate (UNVERIFIED): 40s to low 50s of 71 on our v5 board.
 ## Offline staging (when we try it)
 
 - **vLLM NVFP4:** pull the base image by digest, build the recipe image
-  (six .py files on top), `docker save | ssh spark-2 docker load`, and
-  `hf download atakans/Hy4-flash-NVFP4 --revision 30f201ac…` on both Sparks.
+  (six .py files on top), `docker save | ssh spark-2 docker load`, and fetch the weights at
+  revision 30f201ac on both Sparks with `scripts/backends/spark-hy4-stage.sh`
+  (it pins the revision and verifies every file against the Hub's LFS
+  sha256; written 2026-11-19 as a bare `hf download`).
   Keep the first-start `./cache` (Triton/FlashInfer autotune; about 10 min
   otherwise). Pin it via `scripts/engine.sh stage/install vllm --from`.
 - **llama.cpp:** clone upstream at 2cbca389 plus the SHA-pinned AngelSlim

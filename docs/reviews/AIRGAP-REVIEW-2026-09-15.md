@@ -10,6 +10,8 @@ only allowed to run openbeast in a closed network."
 **114 breaks** — cosmetic: 4, degraded: 36, fails-to-boot: 14, feature-broken: 60
 **12 features kept** of 32 ranked (4 top-tier); 1 rejected or already covered.
 
+> **Status (2026-12-26).** Tracked in the CLOSED-NETWORK section of [the 2026-05 to 10 TODO history](../archive/TODO-2026-05-to-10.md) and, for what is still open, in [docs/TODO.md](../TODO.md) ("Next era roll (checklist)", "Carried forward"). #1 and #8 are one feature, done; #3 and #4 became #10, done; #12 done. #7 was rejected by Max on 2026-09-15 (llama.cpp was pinned later anyway, `scripts/llama.cpp.ref`). #5 is largely covered by [beast-island](../BEAST_ISLAND.md) and [beast-ark](../BEAST_ARK.md). Open: #2, #6/#9 (one feature), #11. The ranked text below is kept as written.
+
 ## Ranked features (airgap_value x feasibility)
 
 ### 1. OFFLINE=true conf key + egress kill switch with bounded timeouts

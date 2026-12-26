@@ -501,7 +501,7 @@ When picking these up, the patterns from the 13 completed tasks transfer
 cleanly. The audit tool (`/tmp/audit_variants.py` — should be moved into the
 repo as `evals/audit_variants.py` and updated with the new task entries) drops
 each reference impl into the right path and runs validation; same flow for any
-new variant.
+new variant. (done: now `tests/audit_variants.py`)
 
 ## Open questions / future work (post-rollout)
 

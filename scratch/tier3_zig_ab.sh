@@ -2,7 +2,7 @@
 # =============================================================================
 # Tier-3 zig-0.16 awareness pack — PRE-REGISTERED zig-only mini-A/B
 # docs/LANG_AWARENESS_PLAN.md §5 (Tier 3) + §7 (A/B design),
-# scratch/BEAST_ASSIST_ROADMAP-2026-09-10.md R2 / Do-Next 3.
+# docs/reviews/BEAST_ASSIST_ROADMAP-2026-09-10.md R2 / Do-Next 3.
 #
 # GPU job — Max-triggered only. Never run while another sweep holds the GPU
 # (it starts/stops llama-server via benchmark_all.py). ~1-1.25 h GPU total.

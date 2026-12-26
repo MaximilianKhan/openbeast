@@ -78,7 +78,7 @@ downloaded) on 2026-11-15.
 
 | Weights | File | Routed experts | Rest | Fits 128 GB? |
 |---|---|---|---|---|
-| Qwen3.8-Flash-Next-Uncensored IQ4_XS (orcarouter) | 90.8 GiB | 60.94 GiB (48 × 1.27) | 27.63 GiB of tables (token embeddings + PLE, always in host RAM), 2.21 GiB other | yes |
+| Qwen3.8-Flash-Next-Uncensored IQ4_XS (orcarouter) | 90.8 GiB | 60.94 GiB (48 × 1.27) | 27.63 GiB of tables (token embeddings + PLE; budgeted here as resident in host RAM, the worst case: at the pin the PLE table is read lazily, see the `--lazy-mode` note under "The llama.cpp v1.0.0 pin"), 2.21 GiB other | yes |
 | GLM-5.3-Flash abliterated UD-Q2_K_XL (huihui-ai) | 101.25 GiB | 94.68 GiB (43 layers, 2.2–2.9 GiB each; blk 45 is the MTP layer) | 6.57 GiB | yes, with the 90% scope |
 | GLM-5.3-Flash abliterated UD-IQ3_XXS (huihui-ai) | 112.1 GiB | ~105 GiB | ~7 GiB | **no**: more than the 90% scope before the stack |
 | GLM-5.3-Flash Uncensored Q2_K (orcarouter, gated repo) | 108.8 GiB | ~102 GiB | ~7 GiB | barely: no room for the stack |
@@ -213,7 +213,11 @@ What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
   - `-lm none`, `-lm mlock` and `-lm dio` pin the host experts; mmap does
     not (upstream `docs/moe-cache.md`).
 - **Also added**: `--ple` / `--shard` (extra GGUF shards on other drives),
-  `--lazy-mode` (on-demand PLE rows, mmap only), FP8 KV (`-ctk f8_e4m3`),
+  `--lazy-mode` (on-demand PLE rows; default `auto`, lazy for the tensors the
+  model code marks lazy-capable, such as the PLE table, when over 4 GiB; it needs the platform's mmap support, not `--load-mode mmap`:
+  `init_mappings` maps lazy tensors under any load mode and `mlock` skips
+  them, read from `src/llama-model-loader.cpp` at the v1.1.1 pin on
+  2026-12-26; runtime check in step 3), FP8 KV (`-ctk f8_e4m3`),
   `--allow-unauthenticated-tools` and `--media-allow-private-urls` (server
   tools and media; we use neither).
 - **Unchanged spellings checked**: `--spec-type draft-mtp`,
@@ -396,7 +400,13 @@ python3 scripts/tokps.py measure --url http://127.0.0.1:8080 --label fn-static -
 python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 55 --label fn-cache --record .engines/tokps/fn-cache.json
 nvidia-smi --query-gpu=memory.used,memory.total --format=csv     # expect ~27 GiB used; after a long prompt, memory.used <= 30,000 MiB
 systemctl --user show openbeast-stack -p MemoryCurrent           # expect < 88 GiB (94,489,280,512 bytes)
+grep 'lazy read enabled' .run/stack.log                          # the PLE table, read on demand even with --load-mode none
 ```
+
+If the `grep` prints the PLE tensor, its rows come through the page cache
+(reclaimable, though the cgroup charges it) instead of being pinned, and the
+27.6 GiB "tables" line of the memory plan is an upper bound. If it prints
+nothing, the table is resident and the plan holds as written.
 
 **Tune it.** The two numbers in the script are a starting point. With the
 stack stopped (the tuner starts its own server six times):

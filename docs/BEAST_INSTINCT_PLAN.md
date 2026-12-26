@@ -4,6 +4,14 @@
 > opt-in (#115, #123), and shipped in v1.7.0. The operator page is
 > [BEAST_INSTINCT.md](BEAST_INSTINCT.md). P1 and later, and every `[HW]` item,
 > are open.
+>
+> **2026-12-26:** "our default" and "the rig's 27B" below mean the Qwen3.8-27B
+> backbone the rig served in 2026-09. Since 2026-12-14 the 5090 default is
+> Qwen4-35B-A3B abliterated (Mix-33G, llama.cpp) and the Sparks serve
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), so Open-Jev-27B no
+> longer shares a served backbone: "Open-Jev on our weights" (below) and the
+> same-backbone reasoning need re-scoping before P1. The dated research records
+> in `docs/reviews/` (HYDRA_PRIOR_ART, INSTINCT_RESEARCH) are left as written.
 
 **Status:** PLAN, 2026-09-30; P0 built and wired since (opt-in). **Read the "Revision 2026-09-30 (evening)" section first: decisions now run on a full 27B model.** The baseline is main @ 9fe5de9 (branch `integ/chat-artifact-2026-09-30`) with llama.cpp b10865-1-g8e126574f.
 
