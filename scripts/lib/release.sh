@@ -26,7 +26,10 @@ ob_release_version() {
 # checkout, else the one the recorded file holds, else "".
 ob_release_commit() {
   _orc=""
-  if command -v git >/dev/null 2>&1; then
+  # Only the directory's own .git (a dir, or a linked worktree's file): git
+  # alone walks up, and a copy without .git inside another repo (a dotfiles
+  # repo in $HOME) would name that repo's commit instead of the recorded one.
+  if [ -e "$1/.git" ] && command -v git >/dev/null 2>&1; then
     _orc="$(git -C "$1" rev-parse --verify -q --short=12 'HEAD^{commit}' 2>/dev/null || true)"
   fi
   if [ -z "$_orc" ] && [ -n "${2:-}" ] && [ -f "$2" ]; then
@@ -48,7 +51,7 @@ ob_release_line() {
   _orl_v="$(ob_release_version "$1")"
   _orl_c="$(ob_release_commit "$1" "${2:-}")"
   _orl_n=""
-  if [ -n "$_orl_c" ] && [ "$_orl_v" != unknown ] \
+  if [ -n "$_orl_c" ] && [ "$_orl_v" != unknown ] && [ -e "$1/.git" ] \
      && git -C "$1" rev-parse --verify -q "refs/tags/v$_orl_v" >/dev/null 2>&1; then
     _orl_n="$(git -C "$1" rev-list --count "v$_orl_v..HEAD" 2>/dev/null || true)"
   fi

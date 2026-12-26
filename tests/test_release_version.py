@@ -112,6 +112,22 @@ class TestReleaseLib(unittest.TestCase):
             fh.write("not a sha; rm -rf /\n")
         self.assertEqual(_sh('ob_release_commit "$1" "$2"', self.d, rec), "")
 
+    def test_a_copy_inside_another_repo_does_not_borrow_its_commit(self):
+        # git walks up; a copy without its own .git under a repo (a dotfiles
+        # repo in $HOME) must use the recorded commit, not the parent's.
+        self._repo()
+        sub = os.path.join(self.d, "copy")
+        os.mkdir(sub)
+        with open(os.path.join(sub, "VERSION"), "w") as fh:
+            fh.write("2.0.0\n")
+        rec = os.path.join(self.d, "rec")
+        self.assertEqual(_sh('ob_release_line "$1" "$2"', sub, rec),
+                         "release 2.0.0 (commit unknown)")
+        with open(rec, "w") as fh:
+            fh.write("8ee95cd5a1b2c3d4\n")
+        self.assertEqual(_sh('ob_release_line "$1" "$2"', sub, rec),
+                         "release 2.0.0, 8ee95cd5a1b2")
+
     def test_missing_or_garbage_version_is_unknown(self):
         self.assertEqual(_sh('ob_release_version "$1"', self.d), "unknown")
         with open(os.path.join(self.d, "VERSION"), "w") as fh:
