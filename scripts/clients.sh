@@ -561,6 +561,12 @@ if CMD == "enroll":
         die("device '%s' is already enrolled.\n"
             "       Rotate its key instead:  ./scripts/clients.sh rotate %s"
             % (dev_id, dev_id), 3)
+    # rotate re-checks here, under the lock: the shell's pre-check is unlocked,
+    # and a `remove` racing in between must not turn a rotate into a fresh
+    # enrollment of a brand-new live device.
+    if dev is None and os.environ.get("OB_ROTATE") == "1":
+        die("no device '%s' to rotate (it was removed meanwhile?).\n"
+            "       ./scripts/clients.sh list          # see enrolled devices" % dev_id, 3)
     if dev is None:
         dev = {
             "id": dev_id,
@@ -875,11 +881,15 @@ case "$cmd" in
     expires=""
     dev_class=""
     force=0
+    rotate=0
     # rotate implies --force, but ALSO requires the device to already exist:
     # rotating a mistyped id must fail loudly, not silently enroll a brand-new
     # live device while the key the operator meant to rotate stays valid.
+    # The check here is unlocked and only gives the early friendly message;
+    # OB_ROTATE=1 makes the locked enroll refuse again if the device is gone.
     if [[ "$cmd" == "rotate" ]]; then
       force=1
+      rotate=1
       _exists=0
       if [[ -f "$REGISTRY" ]]; then
         _exists="$(OB_ID="$dev_id" python3 -c '
@@ -888,7 +898,7 @@ try:
     doc = json.load(open(sys.argv[1]))
 except Exception:
     print(0); raise SystemExit
-print(int(any(d.get("id") == os.environ["OB_ID"]
+print(int(any(isinstance(d, dict) and d.get("id") == os.environ["OB_ID"]
               for d in doc.get("devices", []))))' "$REGISTRY" 2>/dev/null || echo 0)"
       fi
       if [[ "$_exists" != "1" ]]; then
@@ -964,7 +974,7 @@ print(int(any(d.get("id") == os.environ["OB_ID"]
               OB_HAS_LABEL="$has_label" OB_HAS_SLOT="$has_slot" OB_HAS_RATE="$has_rate" \
               OB_HAS_SCOPES="$has_scopes" OB_LOGIN="$login" OB_HAS_LOGIN="$has_login" \
               OB_EXPIRES="$expires" OB_INFLIGHT="$inflight" OB_HAS_INFLIGHT="$has_inflight" \
-              OB_CLASS="$dev_class" _registry_op)"
+              OB_CLASS="$dev_class" OB_ROTATE="$rotate" _registry_op)"
 
     echo ""
     if [[ "$action" == "rotated" ]]; then
