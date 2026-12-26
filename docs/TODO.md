@@ -237,6 +237,20 @@ first, then re-run its tests):
   ("The eval seal on Linux", v5 HARNESS section).
 - [ ] `_vet_addr("fec0::1")` passes the SSRF vet (the `agents/tools.py`
   item in "Audit 2026-12-13: open defects").
+- [ ] The runner streams when `AGENT_INFERENCE_URL` is hydra or beast-gate
+  (review U006-1). Today it calls the model without streaming and lets a
+  turn run for max(600 s, max_tokens / 8 tok/s), but hydra cuts a
+  non-stream attempt at `nonstream_timeout_s` (at most the 580 s
+  `pre_commit_budget_s`, `agents/hydra.py`'s non-stream deadline) and the
+  gate at its 600 s read gap, so a turn that generates for longer ends in
+  504 `hydra_timeout` and is lost and retried. With streaming, hydra's
+  commit point is the first byte and `idle_timeout_s` bounds the gaps.
+  Since 2026-12-25 such a cut on a node that still probes READY no longer
+  counts against the breaker; the lost turn stays until this lands. Test:
+  a non-stream upstream slower than `nonstream_timeout_s` in
+  `tests/test_hydra_proxy.py`, served whole once the runner streams.
+  Detail: [BEAST_HYDRA.md, "Known limit"](BEAST_HYDRA.md#status) and
+  [BEAST_HYDRA_PLAN.md](BEAST_HYDRA_PLAN.md#1-facts-that-shape-the-design) F6.
 - [ ] Trim prompt tokens in `system-prompt.md` (era-hashed; the WebUI-only
   `system-prompt-tools.md` can be trimmed any time).
 

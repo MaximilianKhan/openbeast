@@ -40,6 +40,10 @@ still to verify are in [`BEAST_HYDRA_PLAN.md`](BEAST_HYDRA_PLAN.md).
   node took the request and still probes READY ("Timeouts and the breaker"
   below), so long turns cannot black out a healthy node. The plan's F6 has
   the details ([BEAST_HYDRA_PLAN.md §1](BEAST_HYDRA_PLAN.md#1-facts-that-shape-the-design)).
+  The runner change (stream when talking to hydra or the gate) is tracked
+  for the next era roll: [TODO.md, "Next era roll
+  (checklist)"](TODO.md#next-era-roll-checklist), under "The runner and the
+  tools".
 
 ## What changes when `HYDRA=true`
 
