@@ -382,12 +382,16 @@ see the next section).
 
 > **While CI is off** (GitHub Actions has been off since 2026-11-17; see
 > [CONTRIBUTING.md, "CI is off"](../CONTRIBUTING.md#ci-is-off-check-locally-before-merging)),
-> none of the GitHub side below runs: no relock commit is pushed, so
-> `land-dependabot.sh` waits its 10 minutes and stops without merging. Do it
-> by hand: apply the bumps to `agents/requirements.txt`, run
-> `./scripts/pydeps.sh lock` and `bash tests/test_supply_chain.sh` locally,
-> and land them as one bundle PR. The rest of this section describes the
-> chain as it runs with Actions on.
+> none of the GitHub side below runs: no relock commit is pushed and no
+> check appears, so `land-dependabot.sh` refuses at once (it reads the
+> repo's Actions setting), and `.github/dependabot.yml` opens no `/agents`
+> version PRs (`open-pull-requests-limit: 0`; security updates still open).
+> Do it by hand: apply the bumps to `agents/requirements.txt` (each release
+> at least 14 days old, Dependabot's own cooldown), run
+> `./scripts/pydeps.sh lock`, `bash tests/test_supply_chain.sh` and
+> `scripts/gate.sh` locally (`--audit` adds the online pip-audit of every
+> requirements file), and land them as one bundle PR. The rest of this
+> section describes the chain as it runs with Actions on.
 
 Dependabot bumps `agents/requirements.txt` and knows nothing about
 `agents/requirements.lock`, the hash-pinned closure generated *from* it — so
@@ -413,7 +417,7 @@ lock is stale") and stays red. Two pieces close that:
 - **`./scripts/land-dependabot.sh [PR …]`** does the whole chain from a
   maintainer's shell, one PR at a time, each step waiting on GitHub. With no
   PR numbers it takes only the open Dependabot PRs that touch
-  `agents/requirements.txt` — a github-actions or docker bump never triggers
+  `agents/requirements.txt` — a github-actions bump never triggers
   the relock, so it is skipped (and counted in the output) rather than waited
   on; name such a PR explicitly to land it — for a PR that does not touch
   `agents/requirements.txt` the script waits for the rebase only, not for a

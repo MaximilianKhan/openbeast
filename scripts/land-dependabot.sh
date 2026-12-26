@@ -52,9 +52,22 @@ else
     || { echo "another land-dependabot.sh is already running (or the lock could not be taken)" >&2; exit 1; }
 fi
 R="$(gh repo view --json nameWithOwner -q .nameWithOwner)" || { echo "gh is not authenticated" >&2; exit 1; }
+# Steps 2-4 are GitHub Actions runs. With Actions off for the repo (it is,
+# since 2026-11-17: CONTRIBUTING.md "CI is off") no relock is pushed and no
+# check ever appears, so every PR used to cost a 20-minute wait and a stop.
+# Refuse at once instead. An unreadable setting (a token without admin
+# scope) is only warned about: the waits below still stop on their own.
+_actions="$(gh api "repos/$R/actions/permissions" -q .enabled 2>/dev/null)" || _actions=""
+if [[ "$_actions" == false ]]; then
+  echo "GitHub Actions is disabled for $R: the relock and CI runs this script waits on cannot run." >&2
+  echo "  Land the bumps by hand as one bundle PR (docs/UPDATING.md, \"Dependabot bumps\")." >&2
+  exit 1
+elif [[ "$_actions" != true ]]; then
+  echo "warning: could not read whether GitHub Actions is enabled for $R; continuing" >&2
+fi
 if [[ $# -eq 0 ]]; then
   # ONLY the PRs this chain can land: the ones that touch
-  # agents/requirements.txt. A github-actions (or docker) bump never triggers
+  # agents/requirements.txt. A github-actions bump never triggers
   # dependabot-relock.yml — it is path-filtered — so the wait below would
   # stall its full 20 minutes, exit 1, and block every pip PR queued behind it.
   _all="$(gh pr list --author "app/dependabot" --state open --json number -q '.[].number' | wc -l)"
@@ -110,8 +123,8 @@ for pr in "$@"; do
   echo "=== PR $pr $(date +%T)"
   br="$(gh pr view "$pr" --json headRefName -q .headRefName)"
   gh pr comment "$pr" --body "@dependabot rebase" >/dev/null
-  # A PR that does not touch agents/requirements.txt (a github-actions or
-  # docker bump) never triggers dependabot-relock.yml — it is path-filtered —
+  # A PR that does not touch agents/requirements.txt (a github-actions
+  # bump) never triggers dependabot-relock.yml — it is path-filtered —
   # so there is no relock to wait for: waiting for one timed out after 20
   # minutes on every such PR, although the docs said naming it would land it.
   # Those wait for the rebase alone.
