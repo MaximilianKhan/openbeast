@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -851,6 +852,13 @@ def test_the_gate_image_is_defined_here_and_pinned():
     ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
     assert "ZIG_SHA256: %s" % want["x86_64"] in ci
     assert "sha256sum -c -" in df
+    # not root, and its home is a generic name the privacy scan allows
+    (user,) = re.findall(r"(?m)^USER (\S+)$", df)
+    assert user != "root" and re.search(r"(?m)^RUN useradd -m -s /bin/bash %s$" % user, df)
+    assert re.search(r"(?m)^WORKDIR /home/%s$" % user, df)
+    sys.path.insert(0, str(REPO / "evals"))
+    import privacy_scan
+    assert user in privacy_scan.HOME_OK and not privacy_scan.line_hits("WORKDIR /home/%s" % user)
 
 
 def _gate_repo(tmp_path):

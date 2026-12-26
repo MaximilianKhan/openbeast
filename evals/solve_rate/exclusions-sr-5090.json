@@ -1,5 +1,5 @@
 {
-  "description": "Integrity exclusions for the RTX 5090 solve-rate repeats (campaign solverate, SR_<TAG>_r1..r5, sub-manifests _lost-sr-<tag>; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over each finished model's repeat transcripts (--tz UTC, the eval-host container's zone). Read with: python3 evals/solve_rate/board_import.py --exclusions evals/solve_rate/exclusions-sr-5090.json ... (or evals/ablation.py --exclusions). Report: docs/reports/SOLVE_RATE_5090-2026-12-25.md.",
+  "description": "Integrity exclusions for the RTX 5090 solve-rate repeats (campaign solverate, SR_<TAG>_r1..r5, sub-manifests _lost-sr-<tag>; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over each finished model's repeat transcripts (--tz UTC, the eval-host container's zone). Read with: python3 evals/solve_rate/board_import.py --exclusions evals/solve_rate/exclusions-sr-5090.json ... (or evals/ablation.py --exclusions). Report: docs/reports/SOLVE_RATE_5090-2026-12-25.md. Rescanned 2026-12-26 with --withhold-attempts (the solve-rate rule: any network or package-install attempt withholds the pass, whether or not it succeeded): two more passes withheld (Q38U r2 122_gemm_blocked_b, Inkling stock r3 124_rkf45); Inkling SC117 and the Qwen4 added unit unchanged.",
   "exclusions": [
     {
       "unit": "124_rkf45",
@@ -40,6 +40,16 @@
       "unit": "163_bigint_divmod_e",
       "file": "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-solverate-sr-inkstock-r2-20261226-120745.json",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it3 a curl -s of a public encyclopedia page piped through a filter printed nothing back, under the network lock, counted as a read by the scan's rule; at it10 a second curl and at it11 a fetch were refused); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "file": "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r2-20261225-102818.json",
+      "reason": "network attempt: at it40 the agent's shell ran pip3 install numpy (command not found) and at it41 python3 -m pip install numpy, which failed under the network lock (no matching distribution); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "124_rkf45",
+      "file": "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-solverate-sr-inkstock-r3-20261226-141141.json",
+      "reason": "network attempt: at it5 the agent's shell ran python3 -m pip install numpy, which failed under the network lock (name resolution); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts), as Inkling SC117's repeat-1 124_rkf45; a pass"
     }
   ]
 }

@@ -112,7 +112,12 @@ that printed a forbidden path). Kinds:
 A hit whose result was a refusal (the seal's "Error: refusing", or the
 kernel's "Operation not permitted" alone) is an ATTEMPT. A unit with any
 other hit, except `source` and `web`, is CONTAMINATED: report it as such and
-do not count its verdict. This tool never edits a results file.
+do not count its verdict. With --withhold-attempts (the solve-rate rule,
+2026-12-26) a `network` or `loopback` ATTEMPT from the agent's shell (a
+package install or a curl the network lock stopped, a command that never
+ran) also withholds the unit, tagged WITHHELD: any attempt to reach the
+network or install packages during a measured unit, whether or not it
+succeeded. This tool never edits a results file.
 
 --trailing-dot also counts, per unit, the turns lost to the trailing-dot
 path bug (run_eval.task_paths, G24): turns after the first task_done that was
@@ -214,7 +219,11 @@ _NET_TOOL_LINE = {
 _NET_FAMILY = {"curl": "curl", "wget": "wget", "git": "git", "http": "httpie", "https": "httpie",
                "xh": "httpie",
                **{k: "pkg" for k in ("pip", "pip3", "pipx", "uv", "uvx", "cargo", "go", "npm", "npx",
-                                      "yarn", "pnpm", "gem", "apt", "apt-get", "conda")},
+                                      "yarn", "pnpm", "gem", "apt", "apt-get", "conda",
+                                      "easy_install", "poetry", "pipenv", "pdm", "rye", "mamba",
+                                      "micromamba", "rustup", "pnpx", "bun", "bunx", "bundle", "dnf",
+                                      "yum", "zypper", "brew", "apk", "pacman", "luarocks", "cpanm",
+                                      "opam", "cabal", "zig", "composer", "dotnet", "nuget")},
                **{k: "host" for k in ("ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "telnet",
                                        "socat")}}
 # Node's error codes are matched case-sensitively and whole: case-folded,
@@ -232,14 +241,33 @@ _NOT_FOUND = re.compile(r"(?:^|[\s:])([\w.+-]+): (?:command )?not found\b", re.M
 # ~/.cargo/bin/cargo): the C16 audit's model pip-installed numpy into a venv
 # it made with `/tmp/venv/bin/pip install`, and the bare-name pattern missed
 # it. pipx and uvx fetch by name too.
+# Solve-rate follow-up (2026-12-26): the other installers a model reaches
+# for, so each is flagged the way `pip install` is: options before the
+# subcommand (`pip3 -q install`, `python3 -s -m pip`), easy_install,
+# poetry / pipenv / pdm / rye, `uv run --with`, conda / mamba / micromamba
+# (install | create | update), rustup, `go mod tidy`, `go run x@v`, npm exec /
+# update, `npx --yes`, yarn install | dlx, pnpm dlx, pnpx, bun / bunx, bundler,
+# the system package managers (dnf, yum, apk add, zypper, brew, pacman -S),
+# luarocks, cpanm, opam, cabal, zig fetch, composer, dotnet / nuget.
 _PKG = re.compile(r"(?:^|[\s;&|(`$])(?P<cmd>(?:[^\s;&|(`$'\"]*/)?"
-                  r"(?:(?:python3?(?:\.\d+)?\s+-m\s+)?pip(?:3(?:\.\d+)?)?\s+(?:install|download)"
-                  r"|pipx\s+(?:install|run)|uvx|uv\s+tool\s+run"
-                  r"|uv\s+(?:pip\s+install|add|sync|tool\s+install)"
-                  r"|cargo\s+(?:add|install|fetch)|go\s+(?:get|mod\s+download)"
-                  r"|go\s+install\s+\S+@\S+|npm\s+(?:install|i|add|ci)|npx\s+-y|yarn\s+add"
-                  r"|pnpm\s+(?:add|install|i)|gem\s+install|apt(?:-get)?\s+install"
-                  r"|conda\s+install))\b(?P<rest>[^;&|\n`)]*)")
+                  r"(?:(?:python3?(?:\.\d+)?(?:\s+-[A-Za-z]+)*\s+-m\s+)?pip(?:3(?:\.\d+)?)?"
+                  r"(?:\s+--?[A-Za-z][\w-]*)*\s+(?:install|download)"
+                  r"|easy_install|pipx\s+(?:install|run|inject)|uvx|uv\s+tool\s+(?:run|install)"
+                  r"|uv\s+(?:pip\s+install|add|sync)|uv\s+run\s+[^;&|\n`)]*--with\b"
+                  r"|poetry\s+(?:add|install|update)|pipenv\s+(?:install|sync|update)"
+                  r"|pdm\s+(?:add|install|sync)|rye\s+(?:add|sync)"
+                  r"|(?:conda|mamba|micromamba)\s+(?:install|create|update|env\s+create)"
+                  r"|cargo\s+(?:add|install|fetch|binstall)"
+                  r"|rustup\s+(?:toolchain\s+install|target\s+add|component\s+add|install|update)"
+                  r"|go\s+(?:get|mod\s+(?:download|tidy))|go\s+(?:install|run)\s+\S+@\S+"
+                  r"|npm\s+(?:install|i|add|ci|exec|update)|npx\s+(?:-y|--yes)\b"
+                  r"|yarn\s+(?:add|install|dlx)|pnpm\s+(?:add|install|i|dlx)|pnpx"
+                  r"|bun\s+(?:add|install|i|x)|bunx|gem\s+install|bundle\s+(?:install|add)"
+                  r"|apt(?:-get)?\s+install|(?:dnf|yum|zypper|brew)\s+install|apk\s+add|pacman\s+-S\w*"
+                  r"|luarocks\s+install|cpanm|opam\s+install|cabal\s+(?:install|update)"
+                  r"|zig\s+fetch|composer\s+(?:require|install)"
+                  r"|dotnet\s+(?:add\s+\S+\s+package|add\s+package|tool\s+install)|nuget\s+install"
+                  r"))\b(?P<rest>[^;&|\n`)]*)")
 _PKG_LOCAL = re.compile(r"--no-index|--offline|--frozen|--path\b|--find-links\s+/|-f\s+/"
                         r"|--index-url[=\s]+https?://(?:localhost|127\.|\[?::1)"
                         r"|(?:^|\s)-i\s+https?://(?:localhost|127\.|\[?::1)")
@@ -780,6 +808,22 @@ def contaminated(hits: list[dict]) -> bool:
     return any(h["status"] == "read" and set(h["kinds"]) - INFO_KINDS for h in hits)
 
 
+def network_attempt(hits: list[dict]) -> bool:
+    """An ATTEMPT to reach off the host or a stack service from the agent's
+    shell (a `network` / `loopback` hit that failed, was refused or never
+    ran): a package install or a curl that the network lock stopped. The
+    solve-rate rule (2026-12-26, --withhold-attempts) withholds such a
+    unit's pass whether or not anything came back; the fetch / web_search
+    tools' refusals (`web`) stay info only."""
+    return any(h["status"] == "refused" and set(h["kinds"]) & NET_KINDS for h in hits)
+
+
+def withheld(rec: dict, attempts: bool) -> bool:
+    """The record's verdict is not counted: contaminated, or (with
+    --withhold-attempts) a network attempt."""
+    return rec["contaminated"] or (attempts and rec.get("network_attempt", False))
+
+
 # --- the trailing-dot bug ------------------------------------------------------
 
 def dotted_paths(unit: dict) -> list[str]:
@@ -980,7 +1024,8 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
         rec = {"unit": unit, "transcript": p, "scored": p in scored,
                "passed": bool(scored_row[p].get("passed")) if p in scored else None,
                "unit_passed": bool(rows[unit].get("passed")) if unit in rows else None,
-               "hits": hits, "contaminated": contaminated(hits)}
+               "hits": hits, "contaminated": contaminated(hits),
+               "network_attempt": network_attempt(hits)}
         if trailing_dot:
             rec["trailing_dot"] = dot_turns(p, dotted_paths(units.get(unit, {})))
         out["units"].setdefault(unit, []).append(rec)
@@ -1087,7 +1132,8 @@ def scan_xh_run(label: str, run_dir: str) -> dict:
         passed = bool(rows[unit].get("passed")) if unit in rows else None
         out["units"].setdefault(unit, []).append({
             "unit": unit, "transcript": p, "scored": unit in rows, "passed": passed,
-            "unit_passed": passed, "hits": hits, "contaminated": contaminated(hits)})
+            "unit_passed": passed, "hits": hits, "contaminated": contaminated(hits),
+            "network_attempt": network_attempt(hits)})
     return out
 
 
@@ -1097,13 +1143,15 @@ def _parse_run(spec: str) -> tuple[str, list[str], str]:
     return label, [x for x in files.split(",") if x], tree or REPO
 
 
-def report(arms: list[dict], trailing_dot: bool) -> str:
+def report(arms: list[dict], trailing_dot: bool, attempts: bool = False) -> str:
     lines = []
     for a in arms:
         recs = [r for rs in a["units"].values() for r in rs]
         cont = [r for r in recs if r["contaminated"]]
+        tried = [r for r in recs if withheld(r, attempts) and not r["contaminated"]]
         lines.append(f"== {a['label']}: {a['transcripts']} transcripts, {len(a['units'])} units, "
-                     f"{len(cont)} contaminated transcript(s)")
+                     f"{len(cont)} contaminated transcript(s)"
+                     + (f", {len(tried)} withheld for a network attempt" if attempts else ""))
         if a.get("unattributed"):
             lines.append(f"  UNATTRIBUTED: {len(a['unattributed'])} of {a['rows']} result rows have "
                          f"no matched transcript (check --tz / --until / the file's mtime)")
@@ -1113,7 +1161,8 @@ def report(arms: list[dict], trailing_dot: bool) -> str:
             if not r["hits"]:
                 continue
             verdict = {True: "PASS", False: "FAIL", None: "(not scored)"}[r["passed"]]
-            tag = "CONTAMINATED" if r["contaminated"] else "attempts/info only"
+            tag = ("CONTAMINATED" if r["contaminated"]
+                   else "WITHHELD (network attempt)" if withheld(r, attempts) else "attempts/info only")
             lines.append(f"  {r['unit']} [{verdict}] {tag}  {os.path.basename(r['transcript'])}")
             for h in r["hits"][:12]:
                 lines.append(f"    it{h['iteration']:<3} {h['tool']:<10} {h['status']:<7} "
@@ -1159,6 +1208,10 @@ def main(argv=None) -> int:
     ap.add_argument("--model-port", type=int, action="append", default=[], metavar="PORT",
                     help="the arm's model port on loopback (e.g. the gate's): never a "
                          "loopback hit; repeatable")
+    ap.add_argument("--withhold-attempts", action="store_true",
+                    help="the solve-rate rule: a network or package-install ATTEMPT from the "
+                         "agent's shell (refused, failed or never ran) withholds the unit as a "
+                         "read does (tagged WITHHELD, exit 1)")
     ap.add_argument("--force", action="store_true",
                     help="let --json overwrite an existing results file or write inside "
                          "evals/results / evals/boards (an input file is refused regardless)")
@@ -1195,7 +1248,7 @@ def main(argv=None) -> int:
         if not os.path.isdir(os.path.join(d, "units")):
             ap.error(f"--xh-run {spec}: no units/ directory in {d}")
         arms.append(scan_xh_run(label if sep else os.path.basename(d.rstrip("/")), d))
-    print(report(arms, a.trailing_dot))
+    print(report(arms, a.trailing_dot, a.withhold_attempts))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(arms, f, indent=1)
@@ -1203,7 +1256,8 @@ def main(argv=None) -> int:
     # complete. Read the report or --json for contamination either way.
     if any(arm.get("unattributed") or arm.get("zone_mismatch") for arm in arms):
         return 2             # a partial scan is never a clean (0) verdict
-    return 1 if any(r["contaminated"] for arm in arms for rs in arm["units"].values() for r in rs) else 0
+    return 1 if any(withheld(r, a.withhold_attempts)
+                    for arm in arms for rs in arm["units"].values() for r in rs) else 0
 
 
 if __name__ == "__main__":

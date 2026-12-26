@@ -1368,10 +1368,10 @@
         "fail": 3
       },
       "repeats": {
-        "122_gemm_blocked_b": "PPPPP",
-        "122_gemm_blocked_c": "PPPFF",
+        "122_gemm_blocked_b": "-PPPP",
+        "122_gemm_blocked_c": "-PPFF",
         "122_gemm_blocked_d": "FFFFF",
-        "122_gemm_blocked_e": "FPPPP",
+        "122_gemm_blocked_e": "FP-PP",
         "123_nbody_c": "PPPPP",
         "123_nbody_d": "PPPPP",
         "124_rkf45": "-PPPP",
@@ -1403,9 +1403,9 @@
         "196_polyphase_resampler": "PPPPP"
       },
       "headline": {
-        "e": 54.0,
-        "lo": 52.0,
-        "hi": 56.0,
+        "e": 53.9,
+        "lo": 51.8,
+        "hi": 55.9,
         "pass_all": 46,
         "pass_any": 60
       },
@@ -1425,7 +1425,7 @@
       "exclusions": [
         "evals/solve_rate/exclusions-q4flaky.json"
       ],
-      "note": "The RTX 5090 default's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): its 33 repeated units (U(q4), 30, plus three units the flaky-set baseline already repeated) five times each, seeds 1001 to 1005, arm Q4_T2, the setup of the ranked row Q4-T2-H11 at one stream; 32 of them are the five repeats of the flaky-set baseline (docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md), reused as the plan specifies, and the 33rd ran in this campaign. The other 38 units at their fixed outcome (35 pass, 3 fail). One pass withheld after the integrity scan (evals/solve_rate/exclusions-q4flaky.json), so one unit has four valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+      "note": "The RTX 5090 default's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): its 33 repeated units (U(q4), 30, plus three units the flaky-set baseline already repeated) five times each, seeds 1001 to 1005, arm Q4_T2, the setup of the ranked row Q4-T2-H11 at one stream; 32 of them are the five repeats of the flaky-set baseline (docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md), reused as the plan specifies, and the 33rd ran in this campaign. The other 38 units at their fixed outcome (35 pass, 3 fail). Four passes withheld after the integrity scan (evals/solve_rate/exclusions-q4flaky.json: in repeat 1 a listing of the sealed tree in 124_rkf45; under the rule of 2026-12-26 that any network or package-install attempt withholds the pass, package installs from the agent's shell in 122_gemm_blocked_b and _c of repeat 1 and in 122_gemm_blocked_e of repeat 3, none of which fetched anything), so four units have four valid repeats. Shown beside the ranked row; it changes no rank and no tier."
     },
     {
       "run": "INK-T2-SC117-H11",
@@ -1509,7 +1509,7 @@
         "fail": 9
       },
       "repeats": {
-        "122_gemm_blocked_b": "PPPPP",
+        "122_gemm_blocked_b": "P-PPP",
         "122_gemm_blocked_c": "PFPPP",
         "122_gemm_blocked_d": "PFFFF",
         "122_gemm_blocked_e": "FFFFF",
@@ -1549,7 +1549,7 @@
       "exclusions": [
         "evals/solve_rate/exclusions-sr-5090.json"
       ],
-      "note": "The RTX 5090 fallback's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 21 units of U(q38u) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm Q_T2 at one stream on harness11 (era f6f53e9a), the setup of Q38U-T2-H11 (the ranked row Q38U-T2 ran the same arm on harness9), served by the repository's Qwen3.8 serve script; the other 50 units at their fixed outcome (41 pass, 9 fail). Every repeat complete: no row infra, invalid or overflowed, no API error. Four passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: in repeat 2 a copy of the sealed reference of 124_rkf45 and curl calls in 126_hmac_scratch and 163_bigint_divmod_a, in repeat 5 curl calls in 126_hmac_scratch; every curl failed under the network lock, but the scan's rule counts them as reads), so three units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+      "note": "The RTX 5090 fallback's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 21 units of U(q38u) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm Q_T2 at one stream on harness11 (era f6f53e9a), the setup of Q38U-T2-H11 (the ranked row Q38U-T2 ran the same arm on harness9), served by the repository's Qwen3.8 serve script; the other 50 units at their fixed outcome (41 pass, 9 fail). Every repeat complete: no row infra, invalid or overflowed, no API error. Five passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: in repeat 2 a copy of the sealed reference of 124_rkf45, curl calls in 126_hmac_scratch and 163_bigint_divmod_a and package installs in 122_gemm_blocked_b, in repeat 5 curl calls in 126_hmac_scratch; every curl and install failed under the network lock, but any network or package-install attempt withholds the pass), so four units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
     },
     {
       "run": "INK-T2-STOCK-H11",
@@ -1575,7 +1575,7 @@
         "122_gemm_blocked_c": "PPPPP",
         "122_gemm_blocked_d": "FFPFF",
         "122_gemm_blocked_e": "FPPFP",
-        "124_rkf45": "PPPPP",
+        "124_rkf45": "PP-PP",
         "126_hmac_scratch": "PPPPP",
         "158_karatsuba_bytes_c": "PPPPP",
         "163_bigint_divmod_a": "P-FFF",
@@ -1609,7 +1609,7 @@
       "exclusions": [
         "evals/solve_rate/exclusions-sr-5090.json"
       ],
-      "note": "The RTX 5090 stock Inkling's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 18 units of U(inkstock) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm I_T2_stock, the setup of the ranked row INK-T2-STOCK-H11, served on Basalt v0.5.7 unpatched as that row ran; the other 53 units at their fixed outcome (43 pass, 10 fail). One unit lost to a validator timeout in repeat 5 was rerun by the campaign (a pass). Three passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: curl calls from the agent's shell in 163_bigint_divmod_e of repeat 1 and in 163_bigint_divmod_a and 163_bigint_divmod_e of repeat 2; every one printed nothing or failed under the network lock, but the scan's rule counts them as reads), so two units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+      "note": "The RTX 5090 stock Inkling's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 18 units of U(inkstock) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm I_T2_stock, the setup of the ranked row INK-T2-STOCK-H11, served on Basalt v0.5.7 unpatched as that row ran; the other 53 units at their fixed outcome (43 pass, 10 fail). One unit lost to a validator timeout in repeat 5 was rerun by the campaign (a pass). Four passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: curl calls from the agent's shell in 163_bigint_divmod_e of repeat 1 and in 163_bigint_divmod_a and 163_bigint_divmod_e of repeat 2, and a package install in 124_rkf45 of repeat 3; every one printed nothing or failed under the network lock, but any network or package-install attempt withholds the pass), so three units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
     }
   ],
   "solve_rate_pending": [

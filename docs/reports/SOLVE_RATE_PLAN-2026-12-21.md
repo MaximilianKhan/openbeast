@@ -103,6 +103,11 @@ The baseline finished on 2026-12-21 at 22:18
 - Its repeats read 19, 17, 18, 21 and 19 scored, out of 32.
 - One pass is withheld after the integrity scan: Q4F_r1's 124_rkf45, so that
   unit reads 4/4.
+  (Rescan 2026-12-26 under the rule that any network or package-install
+  attempt withholds the pass: three more, Q4F_r1's 122_gemm_blocked_b and
+  _c and Q4F_r3's 122_gemm_blocked_e; the repeats now read 17, 17, 17, 21
+  and 19 scored. The sets file does not read the repeats, so it is
+  unchanged.)
 - Read the repeats with
   `evals/solve_rate/exclusions-q4flaky.json` (`ablation.py --exclusions`).
 - Apply the same file wherever this campaign reads them.

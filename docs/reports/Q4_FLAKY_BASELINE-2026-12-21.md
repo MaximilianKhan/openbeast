@@ -13,8 +13,12 @@ This is a sub-manifest, not a v5 run: no board row, no score.
 
 - **Run totals out of 32: 20, 17, 18, 21, 19 raw.** Mean 19.0, SD 1.58,
   range 17 to 21.
-- **Scored totals: 19, 17, 18, 21, 19.** Mean 18.8, SD 1.48. One pass is
-  withheld after the integrity scan (Q4F_r1's 124_rkf45, see Integrity).
+- **Scored totals: 17, 17, 17, 21, 19.** Mean 18.2, SD 1.79. Four passes
+  are withheld after the integrity scan (see Integrity): Q4F_r1's 124_rkf45
+  and, since the rescan of 2026-12-26 under the solve-rate rule that any
+  network or package-install attempt withholds the pass, Q4F_r1's
+  122_gemm_blocked_b and _c and Q4F_r3's 122_gemm_blocked_e. (Before that
+  rescan: 19, 17, 18, 21, 19, mean 18.8, SD 1.48.)
 - **Per-unit k out of 5, after the scan:**
 
   | Passes | Units |
@@ -22,10 +26,12 @@ This is a sub-manifest, not a v5 run: no board row, no score.
   | 0/5 | 7 |
   | 1/5 | 1 |
   | 2/5 | 5 |
-  | 3/5 | 3 |
-  | 4/5 | 5 |
-  | 4/4 | 1 |
-  | 5/5 | 10 |
+  | 2/4 | 1 |
+  | 3/5 | 2 |
+  | 3/4 | 1 |
+  | 4/5 | 4 |
+  | 4/4 | 2 |
+  | 5/5 | 9 |
 
   Only 14 of the 32 units are still flaky in this baseline (0 < k < n).
   The other 18 came out the same in all five repeats.
@@ -70,10 +76,10 @@ How to read the columns:
 
 | Unit | r1-r5 | Now | Board k/n | H11 | UB64 | Fisher p |
 |---|---|---|---|---|---|---|
-| 122_gemm_blocked_b | PPPPP | 5/5 | 10/13 | P | P | 0.52 |
-| 122_gemm_blocked_c | PPPFF | 3/5 | 11/13 | P | P | 0.53 |
+| 122_gemm_blocked_b | wPPPP | 4/4 | 10/13 | P | P | 0.52 |
+| 122_gemm_blocked_c | wPPFF | 2/4 | 11/13 | P | P | 0.53 |
 | 122_gemm_blocked_d | FFFFF | 0/5 | 2/12 | w | F | 1.00 |
-| 122_gemm_blocked_e | FPPPP | 4/5 | 13/15 | P | P | 1.00 |
+| 122_gemm_blocked_e | FPwPP | 3/4 | 13/15 | P | P | 1.00 |
 | 123_nbody_c | PPPPP | 5/5 | 14/15 | P | P | 1.00 |
 | 123_nbody_d | PPPPP | 5/5 | 14/15 | P | P | 1.00 |
 | 124_rkf45 | wPPPP | 4/4 | 8/11 | P | w | 0.52 |
@@ -110,7 +116,7 @@ Units that never passed here: 122_gemm_blocked_d, 126_hmac_scratch,
 verdict not measured; which of its five fails are that stop and which are
 true fails is not recorded here yet: SOLVE_RATE_PLAN-2026-12-21 section 2.3,
 item 5.)
-Units that passed every repeat: 122_gemm_blocked_b, 123_nbody_c, _d,
+Units that passed every repeat: 122_gemm_blocked_b (4/4), 123_nbody_c, _d,
 124_rkf45 (4/4), 147_persistent_bst, 158_karatsuba_bytes_a, _b, _e,
 163_bigint_divmod_c, 167_q15_biquad_f and 196_polyphase_resampler.
 
@@ -266,10 +272,22 @@ next repeat starts (r1 16:10:43 to 19:01:27 UTC, r2 starts 19:01:56, and so
 on to r5's end at 06:17:51 on 12-22). The attribution stands, and the
 exclusions file is unchanged.
 
-Not yet rerun: the transcript pass with the scanner's new `sibling` rule
-(a call that names another unit's `/tmp/eval_*` directory, review U026-20).
-The transcripts are in the run tree on the rig, so that pass waits for a
-rig session. The
+**Rescanned 2026-12-26 from a read-only copy of the rig's transcripts**,
+with the scanner's `sibling` rule (a call that names another unit's
+`/tmp/eval_*` directory, review U026-20) and `--withhold-attempts`, the
+solve-rate rule that any attempt to reach the network or install packages
+withholds the pass, whether or not it succeeded:
+
+- No `sibling` or `sibling-listed` hit in any of the 160 transcripts.
+- Three more passes withheld, all package installs from the agent's shell
+  that fetched nothing: Q4F_r1's 122_gemm_blocked_b (`pip3 install numpy`,
+  command not found) and 122_gemm_blocked_c (`pip install numpy`, command
+  not found), and Q4F_r3's 122_gemm_blocked_e (`pip3`, not found, then
+  `python3 -m pip install numpy`, no matching distribution under the lock).
+  They are in the exclusions file
+  ([SOLVE_RATE_5090-2026-12-25](SOLVE_RATE_5090-2026-12-25.md), Integrity).
+
+The
 [DS1214D solve-rate repeats](SOLVE_RATE_DS1214D-2026-12-24.md), whose tree
 is on the Mac harness host, were rescanned with the rule on 2026-12-26 and
 show no `sibling` or `sibling-listed` hit in any of the 75 transcripts.
@@ -292,8 +310,9 @@ show no `sibling` or `sibling-listed` hit in any of the 75 transcripts.
   - **Fixed** in `_first_host`: a lone `-` is arithmetic, not an option. A
     test case is in `tests/test_eval_integrity_g24.py`.
   - The rescan reports 0 contaminated units in r3.
-- Other attempts, all refused and none counted: pip installs in 122_b, _c
-  and _e; web tools in 168_a, 168_b and 183.
+- Other attempts: pip installs in 122_b, _c and _e, refused and at first
+  not counted, withheld since the rescan of 2026-12-26 (above); web tools
+  in 168_a, 168_b and 183, refused by the eval guard (information only).
 
 **Root cause of the r1 listing.** It is the known read-side gap:
 

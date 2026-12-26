@@ -2315,22 +2315,23 @@ def test_committed_solve_rate_reproduces_the_report():
 
 def test_committed_solve_rate_rtx5090_campaign():
     """The RTX 5090 campaign (docs/reports/SOLVE_RATE_5090-2026-12-25.md): the default Qwen4 Mix-33G on the setup
-    of Q4-T2-H11, 33 units repeated (32 from the flaky-set baseline), E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60;
-    the rollback Inkling SC117 on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53, each with
-    one pass withheld by the integrity scan (one † unit); the fallback Qwen3.8 27B Uncensored MTP on the setup of
-    Q38U-T2-H11 (printed beside its ranked row Q38U-T2), 21 units, E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59,
-    four passes withheld in three units; stock Inkling on INK-T2-STOCK-H11, 18 units, E 51.2 (49.6 to 52.7),
-    pass^5 48, pass@5 57, three passes withheld in two units. Inkling Derisked is the one model measuring now; the
+    of Q4-T2-H11, 33 units repeated (32 from the flaky-set baseline), E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60,
+    four passes withheld in four units (three of them package-install attempts, withheld since the rescan of
+    2026-12-26 under the rule that any network or install attempt withholds the pass); the rollback Inkling SC117
+    on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53, one pass withheld (one † unit);
+    the fallback Qwen3.8 27B Uncensored MTP on the setup of Q38U-T2-H11 (printed beside its ranked row Q38U-T2),
+    21 units, E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59, five passes withheld in four units; stock Inkling on
+    INK-T2-STOCK-H11, 18 units, E 51.2 (49.6 to 52.7), pass^5 48, pass@5 57, four passes withheld in three units. Inkling Derisked is the one model measuring now; the
     three Qwen4 GGUFs the VRAM guard skipped stay queued (nothing measured), their notes saying so."""
     bd = v5_board.load_board()
     by = {e["run"]: e for e in bd["solve_rate"]}
     q4, ink, q38, inks = by["Q4-T2-H11"], by["INK-T2-SC117-H11"], by["Q38U-T2-H11"], by["INK-T2-STOCK-H11"]
     assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
     for e, n, short, head, single in (
-            (q4, 33, 1, (54.0, 52.0, 56.0, 46, 60), [55, 52, 53, 56, 54]),
+            (q4, 33, 4, (53.9, 51.8, 55.9, 46, 60), [54.5, 52, 52.75, 56, 54]),
             (ink, 20, 1, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51]),
-            (q38, 21, 3, (54.7, 52.9, 56.4, 46, 59), [56, 55.25, 54, 55, 53]),
-            (inks, 18, 2, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51])):
+            (q38, 21, 4, (54.7, 52.9, 56.4, 46, 59), [56, 55.25, 54, 55, 53]),
+            (inks, 18, 3, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51])):
         st = v5_board.solve_rate_stats(e)
         assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == short
         assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),

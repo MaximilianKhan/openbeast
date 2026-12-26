@@ -16,11 +16,14 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   flag `sr-5090.STOP`). The omp 19.8.14 flaky-set repeats wait behind it
   (see `XH_OMP198_Q4` below). Boarded so far (report
   [`docs/reports/SOLVE_RATE_5090-2026-12-25.md`](reports/SOLVE_RATE_5090-2026-12-25.md),
-  interim): Qwen4 Mix-33G **E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60**;
+  interim): Qwen4 Mix-33G **E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60**
+  (four passes withheld since the rescan of 2026-12-26);
   Inkling SC117 **E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53**; Qwen3.8 27B
   Uncensored MTP (2026-12-26) **E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59**
-  (four passes withheld); Inkling 2 Mini stock (2026-12-26) **E 51.2 (49.6 to
-  52.7), pass^5 48, pass@5 57** (three passes withheld). The queue's VRAM
+  (five passes withheld); Inkling 2 Mini stock (2026-12-26) **E 51.2 (49.6 to
+  52.7), pass^5 48, pass@5 57** (four passes withheld). Scan each next model
+  with `integrity_scan.py --withhold-attempts` (any network or
+  package-install attempt withholds the pass). The queue's VRAM
   guard skipped Qwen4 Unsloth Q5 stock, SC117 Q5 and SC117 Q8 at their server
   starts (2026-12-26 11:52 PST; a browser held about 419 MiB of the card, so
   each start read just over 30,000 MiB): nothing measured, still "queued" in
