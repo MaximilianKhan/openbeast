@@ -1550,6 +1550,40 @@ RUN_ENV=()
 grep -qE "^  ! default serve script 'serve-elsewhere.sh' is not registered" <<< "$_O" \
   && pass "…a serve script the eval registry does not know is still a warning (control)" \
   || fail "unregistered serve script: $(grep -i 'registered' <<< "$_O")"
+# U065-1: a serve script kept out of the v4 sweep ON PURPOSE (BENCH_EXCLUDED;
+# the RTX 5090 default is measured on the v5 board) is an info row naming
+# its v5 default row, not the "unevaluated model" warning.
+cat >> "$_N/evals/benchmark_all.py" <<'PY'
+BENCH_EXCLUDED = {
+    "scripts/serve-v5only.sh":
+        "Measured on the v5 board through its campaign arm. Not this sweep.",
+    "scripts/serve-later.sh":
+        "A one-day job that starves the queue. Register it when scheduled.",
+}
+PY
+mkdir -p "$_N/evals/boards/v5"
+cat > "$_N/evals/boards/v5/board.json" <<'JSON'
+{"defaults": [{"platform": "rtx5090", "label": "1x RTX 5090", "run": "V5-ROW",
+  "since": "2026-12-14", "note": "the default (scripts/serve-v5only.sh; scripts/engine.sh use default)"}]}
+JSON
+RUN_ENV=(OPENBEAST_SERVE_SCRIPT=serve-v5only.sh)
+_rc "$_N" "$_N/scripts/doctor.sh"
+if grep -qF "  - default 'serve-v5only.sh' is measured on the v5 board, not the v4 sweep (row V5-ROW, the 1x RTX 5090 default since 2026-12-14" <<< "$_O" \
+   && ! grep -q "not registered in evals/benchmark_all.py" <<< "$_O"; then
+  pass "a BENCH_EXCLUDED default on the v5 board is an info row quoting its v5 row"
+else
+  fail "excluded v5 default: $(grep -iE 'v5 board|registered' <<< "$_O" | tr '\n' ' ')"
+fi
+RUN_ENV=(OPENBEAST_SERVE_SCRIPT=serve-later.sh)
+_rc "$_N" "$_N/scripts/doctor.sh"
+RUN_ENV=()
+if grep -qF "  - default 'serve-later.sh' is kept out of the v4 sweep on purpose (evals/benchmark_all.py BENCH_EXCLUDED: A one-day job that starves the queue)" <<< "$_O" \
+   && ! grep -q "not registered in evals/benchmark_all.py" <<< "$_O"; then
+  pass "…an excluded script with no v5 default row quotes the exclusion reason"
+else
+  fail "excluded script: $(grep -iE 'v4 sweep|registered' <<< "$_O" | tr '\n' ' ')"
+fi
+rm -rf "$_N/evals/boards"
 
 echo ""
 echo "healthcheck.sh ends on a next step:"
