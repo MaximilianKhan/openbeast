@@ -160,7 +160,7 @@ live secrets and state. Never let a model edit it. Give the model a scratch
 clone:
 
 ```bash
-# on spark-1 (or spark-2, which runs no OpenBeast services)
+# on spark-1 (or spark-2, which runs only rank 1 of the serving model)
 git clone ~/git/openbeast.git ~/ob-work                 # the hub (11); from spark-2: 10.100.216.1:git/openbeast.git
 cd ~/ob-work
 git config user.name "spark-1 local model"              # spark-1 has no global git identity (checked 2026-11-18)
@@ -419,7 +419,8 @@ Offline, build the venv while online and keep it, or carry a wheelhouse
 | spark-2 | `~/obvenv/bin/python` (Python 3.12.3, pytest 9.0.3). `source ~/obvenv/bin/activate` before `tests/run_tests.sh` | **none** |
 | spark-1 | **none**. `/usr/bin/python3` has no pytest. `~/.venvs/spark-tools` exists but is a torch/numpy venv, not the test closure | **none** |
 
-So on the Sparks, Python tests run on spark-2, and ShellCheck runs on the
+So on the Sparks, single Python test files run on spark-2 (fenced, as in
+3.2; never the full suite while it serves), and ShellCheck runs on the
 Mac. To lint on a Spark offline, stage a static `shellcheck` aarch64 binary
 (for example on an ark drive, [BEAST_ARK.md](BEAST_ARK.md)) while online.
 `tests/test_scripts.sh` covers syntax and path references without it.

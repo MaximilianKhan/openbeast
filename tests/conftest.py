@@ -128,7 +128,7 @@ def pytest_configure(config):
 # `stat -c`, GNU sed, `grep -P`, bash 4 arrays under set -u, ss). On macOS they
 # failed every run (~24 a run), so "25 failed" was the normal state and a real
 # regression hid in the count (#317: 42 = 25 + 17 real). They run on Linux, in
-# scripts/gate.sh --linux, and on the rig / spark-2 (tests/run_tests.sh).
+# scripts/gate.sh --linux (on the Mac or the rig), and in tests/run_tests.sh on Linux.
 _LINUX_USERLAND = None
 
 
