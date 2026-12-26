@@ -156,7 +156,7 @@ for _suite in \
   "test_tailscale_hostname.sh|Tailnet machine name from TS_HOSTNAME (setup-tailscale.sh)" \
   "test_operator_scripts.sh|Operator scripts (2026-10-09 review fixes)" \
   "test_review1027_ci.sh|Review 2026-10-27 land-dependabot fixes (red checks, PRs with no relock)" \
-  "test_review1027_install.sh|Review 2026-10-27 install fixes (fetch-weight, doctor zig/tailscale rows)" \
+  "test_review1027_install.sh|Review 2026-10-27 install fixes (fetch-weight OFFLINE/PENDING, bootstrap sideload, doctor global-skill gate)" \
   "test_ark.sh|beast-ark (scripts/ark.sh, the drive's bare-box ./ark)" \
   "test_den_sh.sh|beast-den CLI (den.sh, den-exec)" \
   "test_den_conf.sh|beast-den conf keys (BEAST_DEN, DEN_*)" \
