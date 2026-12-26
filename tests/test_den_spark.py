@@ -986,3 +986,20 @@ def test_den_py_cli_refusal_from_m4_is_a_message_not_a_traceback(clean):
                         "--cwd", str(work)], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 1, r.stderr
     assert "not enough memory" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_a_boolean_typo_reads_as_off_like_the_shell(clean, monkeypatch, capsys):
+    """X11-4: _bool returned the caller's DEFAULT for a non-boolean, so
+    `DEN_SHED=ture` on a DEN_SPARK host (default on) stayed ON in silence,
+    where scripts/lib/conf.sh _ob_bool reads every boolean typo as false.
+    The rule is shared now (agents/obconf.py): false, with a warning; and a
+    trailing comment, quoted or not, is not part of the word."""
+    import obconf
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    den_on(monkeypatch, DEN_SPARK="true")
+    assert ds.shed_enabled() is True                  # unset: DEN_SPARK's default
+    (clean / "openbeast.conf").write_text("DEN_SHED=ture\nDEN_SCOPES=\"off\"  # not here\n"
+                                          "DEN_SERVER_UNIT=yes  # on\n")
+    assert ds.shed_enabled() is False
+    assert "DEN_SHED='ture' is not a boolean" in capsys.readouterr().err
+    assert ds.scopes_enabled() is False and ds.server_unit_enabled() is True

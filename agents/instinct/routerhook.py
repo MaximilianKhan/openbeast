@@ -60,6 +60,11 @@ from dataclasses import dataclass
 
 from .client import InstinctClient, Verdict
 
+try:                                   # agents/ on sys.path (router.py)
+    import obconf
+except ImportError:                    # imported as agents.instinct.routerhook
+    from agents import obconf
+
 DECISION = "router.spawn_intent"
 MODES = ("off", "shadow", "enforce")
 SHADOW_SLOTS = 2
@@ -94,8 +99,11 @@ class Turn:
 NO_TURN = Turn()
 
 
-def _truthy(v: str | None) -> bool:
-    return (v or "").strip().lower() in ("1", "true", "yes", "on")
+def _truthy(v: str | None, key: str = "ROUTER_INSTINCT_SHADOW_UNHINTED") -> bool:
+    """scripts/lib/conf.sh _ob_bool's rule (agents/obconf.py): the first
+    word, so `true  # note` is true; a non-boolean is false with a warning.
+    The whole-string compare here read `true  # note` as false (X11-4)."""
+    return obconf.as_bool(v, False, key)
 
 
 class RouterInstinct:

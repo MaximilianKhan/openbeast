@@ -109,14 +109,11 @@ class OpenCodeError(den.DenError):
 # ---------------------------------------------------------------------------
 
 
-def _truthy(v: str | None) -> bool:
-    w = (v or "").strip().split("#", 1)[0].strip().strip("\"'").lower()
-    return w in ("1", "true", "yes", "on")
-
-
 def enabled() -> bool:
-    """BEAST_DEN=true AND DEN_OPENCODE=true. Off by default."""
-    return den.enabled() and _truthy(den.conf_value("DEN_OPENCODE"))
+    """BEAST_DEN=true AND DEN_OPENCODE=true. Off by default. Both are read
+    with _ob_bool's rule (agents/obconf.py; a non-boolean is false, with a
+    warning), as den.opencode_enabled() reads the second (X11-4)."""
+    return den.enabled() and den.opencode_enabled()
 
 
 def port() -> int:
