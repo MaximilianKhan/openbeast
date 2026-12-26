@@ -65,10 +65,11 @@ profile, against fake engines.
 
 ## 2. Verdict
 
-**Status (2026-12-25).** The five foreign-harness rows that section 8
-planned on Qwen4 are measured and on the board, listed and never ranked:
-Q4-XH-MINI-TOOL (49 raw), Q4-XH-MINI-TEXT (48), Q4-XH-OPENCODE (52) and
-Q4-XH-OMP (47), against Q4-T2-H11 (54), plus Q4-T2-BO3-H11 (53, best-of-3).
+**Status (2026-12-25).** Five of the rows that section 8 planned on Qwen4
+are measured and on the board, listed and never ranked: four
+foreign-harness rows, Q4-XH-MINI-TOOL (49 raw), Q4-XH-MINI-TEXT (48),
+Q4-XH-OPENCODE (52) and Q4-XH-OMP (47), against Q4-T2-H11 (54), and the
+best-of-3 row Q4-T2-BO3-H11 (53).
 All read inside the spread under the flip rule except omp, a loss (0 gained,
 5 lost, p 0.031). omp also has three rows on DeepSeek-V4.1-Flash-1214-DERISKED
 (Mia EXL3 v3, 2.9 bpw): DS1214D-XH-OMP-V152 (59), DS1214D-XH-OMP-C32-V152
