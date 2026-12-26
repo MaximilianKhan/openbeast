@@ -157,6 +157,14 @@ first, then re-run its tests):
   address refusal in `agents/tools.py` blocks today. One check, in the choke
   point `_resolve_vetted`, not in both callers; tests beside
   `tests/test_fetch_guards.py`.
+- [ ] The per-tool leftovers of the 2026-09-10 tools review (carried forward
+  2026-12-25, review C01-17; "TOOLS SOTA REVIEW" in the
+  [history](archive/TODO-2026-05-to-10.md), detail in
+  `docs/reviews/TOOLS_SOTA_REVIEW-2026-09-10.md`): re-check each against
+  `agents/tools.py` before the roll and keep only the ones still true
+  (task_done `status` enum, write_file create-vs-clobber report, list_files
+  defaults, fetch link preservation, bash timeout clamp, diagnostics footer
+  honesty). A new tool still needs a v5 win before it joins the registry.
 - [ ] Rust push-diagnostics use the unit's edition (review U018-9): run_eval
   reads the edition from the unit's validator command (`--edition 2021`)
   and exports it (for example `OPENBEAST_TASK_RUST_EDITION`); `tools.py`
@@ -3275,8 +3283,9 @@ clone's move to v1.6.1 (the last sub-item of the v1.6.1 item).
 ## Carried forward from the 2026-05 to 2026-10 history (2026-12-25)
 
 The items of [`archive/TODO-2026-05-to-10.md`](archive/TODO-2026-05-to-10.md) that were still open on
-2026-12-25 (review C01-17). The three that need an era-file change
-(truthful search, `FETCH_ALLOW_HOSTS`, the runner's proxy bypass) are in
+2026-12-25 (review C01-17). The four that need an era-file change
+(truthful search, `FETCH_ALLOW_HOSTS`, the runner's proxy bypass, the tools
+review leftovers) are in
 [Next era roll (checklist)](#next-era-roll-checklist) instead.
 
 - [ ] **Local PKI for the published surfaces** (owner Max: the shape is his
@@ -3299,6 +3308,19 @@ The items of [`archive/TODO-2026-05-to-10.md`](archive/TODO-2026-05-to-10.md) th
   `/api/slot` unauthenticated, no per-principal usage quota, keys that never
   expire, revocation that does not end an in-flight stream, no SBOM, no log
   integrity, no encryption-at-rest check, no configuration baseline.
+- [ ] **beast-chat push notifications: first hardened run** (owner Max, a
+  device step; Max 2026-09-14, "not yet but place a TODO"). The self-hosted
+  ntfy server ships as the opt-in extension `extensions/ntfy` (digest-pinned,
+  loopback, `read_only`, `cap_drop: ALL`), and beast-chat posts to it through
+  `CHAT_NOTIFY_URL`. Still owed: run it under that hardening on the reference
+  rig and check `scripts/doctor.sh`, as its README's "Status" says.
+- [ ] **Campaign verdict tables publish themselves as artifacts** (owner
+  unassigned; 2026-09-15). `scripts/artifact.sh publish` exists; the verdict
+  scripts do not call it yet. Each verdict gets a stable id, so a rerun is
+  version 2 of the same URL, not a new link.
+- [ ] **Tool-server logging** (owner unassigned; review storage-04,
+  2026-07). A per-caller bound on the artifact audit log, and a structured
+  JSON log option for the identity tool server (`agents/openapi_tools.py`).
 
 ## Completed since 2026-11
 
