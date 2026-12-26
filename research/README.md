@@ -60,9 +60,14 @@ from the campaign phase because the note itself carries none.
 - **Experiment ids and directory numbers** diverged mid-campaign: "E14" is
   the fused kernel (`14-fused-kernel`), "E14-cond" is task conditioning
   (`17-task-conditioned`), "E17"/"E18" are entropy reconstruction
-  (`18-entropy-reconstruction`). Elsewhere the id is the directory number.
-  `11-alternation` and `19-fisher-alloc` hold data and scripts only; their
-  write-ups are in [`lowrank/JOURNAL.md`](lowrank/JOURNAL.md).
+  (`18-entropy-reconstruction`), and "E04c" is the 27B serve
+  (`04b-27b`). Elsewhere the id is the directory number. These are the
+  journal's text ids. The final paper's artifact tags are directory
+  numbers instead: the paper's [E17] means `17-task-conditioned` (the
+  journal's "E14-cond"), not entropy reconstruction.
+  `11-alternation` holds data and a script, `19-fisher-alloc` data only;
+  each has a short README, and the write-ups are in
+  [`lowrank/JOURNAL.md`](lowrank/JOURNAL.md).
 
 ## Paths
 
@@ -240,7 +245,7 @@ it; the paper's related-work section is the final word.
 | [`arxiv-manifolds-infogeo.md`](lowrank/prior-art/arxiv-manifolds-infogeo.md) | 2026-08-03 → 2026-08-04 | archived | Information geometry applied to compression |
 | [`arxiv-manifolds-landscape.md`](lowrank/prior-art/arxiv-manifolds-landscape.md) | 2026-08-04 | archived | Loss-landscape geometry applied to quantization |
 | [`arxiv-manifolds-riemannian.md`](lowrank/prior-art/arxiv-manifolds-riemannian.md) | 2026-08-04 | archived | Riemannian optimization for low-rank fitting |
-| [`MANIFOLD-CANDIDATES.md`](lowrank/prior-art/MANIFOLD-CANDIDATES.md) | 2026-08-04 → 2026-08-11 | archived | The discrete experiment list (M1–M10) the manifold sweeps produced |
+| [`MANIFOLD-CANDIDATES.md`](lowrank/prior-art/MANIFOLD-CANDIDATES.md) | 2026-08-04 → 2026-08-11 | archived | The discrete experiment list (M1–M12) the manifold sweeps produced |
 | [`arxiv-entropy-reconstruction.md`](lowrank/prior-art/arxiv-entropy-reconstruction.md) | 2026-08-04 | archived | Probability-driven reconstruction at dequant time (E17 charter) |
 | [`arxiv-fp4-composition.md`](lowrank/prior-art/arxiv-fp4-composition.md) | 2026-08-04 | archived | FP4 microscaling × low-rank correction |
 | [`arxiv-functional-rank-healing.md`](lowrank/prior-art/arxiv-functional-rank-healing.md) | 2026-08-04 | archived | Function-preserving factorization and light healing |

@@ -36,7 +36,9 @@ python3 research/lowrank/experiments/03-residual-rank/residual_census.py \
 
 ## Result — 2026-08-03, H2 CONFIRMED (residual is near-isotropic)
 
-197 tensors, 39 s. Data: `residual_census.csv`, `residual_spectra.npz`.
+197 tensors, 39 s. Data: `residual_census.csv`, `residual_spectra.npz` (the npz is
+rig-local and gitignored by `research/lowrank/.gitignore`; regenerate
+with the Run command above).
 
 - Residual r90 ≈ 62% of full rank on average — quantization error carries
   even LESS spectral structure than W itself (E01: ~49–78%). It behaves

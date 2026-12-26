@@ -35,7 +35,13 @@ def rsvd_basis(M, k, iters=3, seed=1):
         Y = M @ (M.T @ Y)
         Y, _ = np.linalg.qr(Y)
     Q, _ = np.linalg.qr(Y)
-    return Q
+    # Rotate the range basis onto M's singular directions so the callers'
+    # Q[:, :r] slice is the top-r subspace. Without this (the version that
+    # produced the README table, fixed 2026-12-26) a QR column prefix is an
+    # arbitrary r-dim slice of the (r+16)-dim range, which underestimates
+    # both own@64 and shared@r; re-run before quoting the numbers.
+    Ub, _, _ = np.linalg.svd(Q.T @ M, full_matrices=False)
+    return Q @ Ub
 
 
 print(f"{'kind':10s} {'own@64':>7s} {'shared@64':>9s} {'shared@128':>10s}")

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """E07: rank-allocated correction adapter via global greedy water-filling.
 
+SUPERSEDED by pass1_cache.py + emit_alloc.py (the v2 pair; see README
+"Machinery"). Kept for the H5a 0.6B results: this v1 monolith holds every
+factor in RAM and implements only the energy policy, which failed.
+
 Pass 1: per tensor, top-K whitened spectrum + basis (rsvd), A_full = UᵀR.
 Pass 2: global greedy — spend bytes on the (tensor, next-rank-step) with
 the best marginal whitened-energy per byte until the budget is gone.

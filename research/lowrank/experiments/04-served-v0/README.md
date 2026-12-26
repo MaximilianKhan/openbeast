@@ -25,7 +25,8 @@ kernel (E06).
    whitening — no information advantage either way).
 3. Measure: full wikitext-2-test PPL; KL-divergence to Q8_0 logits
    (40-chunk slice — logits files are ~6 GB at this vocab); decode tok/s
-   (llama-cli, greedy, 128 tok).
+   (llama-server, greedy 512-tok completions; llama-cli hangs on the rig,
+   see 14-fused-kernel/REPORT.md).
 4. Round-trip check: rank-1024 adapter must recover ≈ Q8_0 PPL exactly
    (validates conventions end-to-end; catches silent permutation bugs).
 

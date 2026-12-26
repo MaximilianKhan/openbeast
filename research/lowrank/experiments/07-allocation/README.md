@@ -12,10 +12,17 @@ only where they pay. Two competing allocation signals:
 
 ## Machinery
 
-`allocate_adapter.py`: pass-1 caches top-K whitened spectra + bases
-(rsvd) for every tensor; pass-2 global greedy under a byte budget; pass-3
-emits mixed-rank adapters (alpha=1, rank folded into A — convention
-validated on 0.6B: mixed hand-map PPL 31.28 ≈ uniform-r64 31.29).
+Current (v2): `pass1_cache.py` caches the top-K whitened spectra + bases
+(rsvd) for every tensor to disk, resume-safe; `emit_alloc.py` runs the
+global greedy under a byte budget and emits mixed-rank adapters for any
+policy × budget × factor dtype (alpha=1, rank folded into A — convention
+validated on 0.6B: mixed hand-map PPL 31.28 ≈ uniform-r64 31.29). See
+"v2 architecture" below.
+
+Superseded (v1): `allocate_adapter.py`, the single-process monolith that
+did all three passes in RAM with the energy policy. It is kept because it
+produced the 0.6B H5a results in the first table; do not build new
+adapters from it.
 
 ## Results so far (0.6B, Q2_K-imat base, 80 MB budget = uniform-r64 bytes)
 
@@ -61,8 +68,8 @@ Base: Q2_K-imat, KLD 0.766 / top-1 58.2%.
 
 **Additivity holds:** Σ isolated ΔKLD = 0.352 vs jointly-measured 0.346
 (all-kinds r64) — corrections compose near-independently, so greedy
-allocation on measured weights is theoretically justified. attn_k is
-4–9× everything per byte; the energy greedy had starved nothing it
+allocation on measured weights is theoretically justified. attn_k
+leads per byte: 1.7× attn_v and 3.4–8.5× the rest (ffn_up to attn_o); the energy greedy had starved nothing it
 should have fed EXCEPT down (mid-pack, 0.0029 — real, not zero).
 (Review 2026-08-04: single runs, per-pair σd ≈ 0.011 — attn_k's lead is
 safe, but the middle ranking v/up/gate/down/q spans 0.019 and is partly

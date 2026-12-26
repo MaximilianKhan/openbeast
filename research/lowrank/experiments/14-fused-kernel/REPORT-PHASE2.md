@@ -52,6 +52,13 @@ launches.
 - Mandated batch command (`--chunks 16`, no `-ub`): 31.8277 +/- 1.68469, same digits as
   Phase 1 (prefill never enters mmvq; patch is behavior-neutral there by design).
 - r16 and r128 fused vs unfused: digit-identical PPL (75.3042 / 94.1999).
+  (Review 2026-12-26: these two are perf-only artifacts, not quality-valid corrections —
+  their PPL is far above no adapter (47.0308) and the real r64 adapter (31.7562). They
+  are the "sliced-rank adapters" of Finding 2: test adapters cut to rank 16 / 128 to
+  probe the kernel's rank dependence, not extracted at that rank by
+  `extract_adapter.py`; the exact slicing command was not recorded. They are valid only
+  for fused-vs-unfused digit identity and for the speed rows below; never read their
+  PPL as a quality result.)
 - No adapter: matcher can't fire; `quantize_q8_1<false>` is the old kernel; PPL 47.0308
   = baseline; server output sane; `test-backend-ops test -o MUL_MAT` all pass.
 - Fold verified firing on all 196 windows (temporary counter, removed).
@@ -69,8 +76,8 @@ Session A = quiet GPU, directly comparable to the Phase-1 report's conditions.
 | r64 Phase-1 dispatch, new epilogue | — | ~583 | 75% |
 | r64 Phase-1 as shipped (old tail epilogue) | 476 | — | 55% |
 | **r64 Phase 2 (fold + prefetch epilogue)** | **685** | **626** | **80%** |
-| r16 Phase 2 | 640 | 630 | 81% |
-| r128 Phase 2 | 638 | 620 | 79% |
+| r16 Phase 2 (perf-only sliced adapter) | 640 | 630 | 81% |
+| r128 Phase 2 (perf-only sliced adapter) | 638 | 620 | 79% |
 | r64 Phase 2, `GRAPH_OPT=1` | — | 646 | 83% |
 
 **Phase-1's 476 -> 685 (+44%) at r64 under Phase-1's own measurement conditions.** The

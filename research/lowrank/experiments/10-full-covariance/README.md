@@ -110,8 +110,12 @@ at -c 8192 on the RTX 5090:
 
 (Review 2026-08-04, table notes: the 86.3 tok/s cell is boost drift —
 the same-session A/B measured 82.3–82.4, so quote 82.4 or remeasure
-locked-clock. The Q3_K_S margin is KLD Δ = 1.0σ / PPL 0.46σ / top-1
-exactly tied — parity, not a win. MIXED2 vs IQ3_XXS is more bytes at
+locked-clock. Review 2026-12-26: that A/B was not fused — the Phase-2
+matcher silently rejected Q8 factors, so the window never fired
+(14-fused-kernel/REPORT-PHASE2B.md, after its verdict table); 82.3–82.4
+is effectively an unfused rebaseline, and results.txt's "on Phase-2
+kernel" label means only the build, not a fused run. The Q3_K_S
+margin is KLD Δ = 1.0σ / PPL 0.46σ / top-1 exactly tied — parity, not a win. MIXED2 vs IQ3_XXS is more bytes at
 slightly worse KLD — matches-within-noise, not a tie in our favor. "fc"
 on 27B rows means full covariance at ≤8192-dim inputs and
 block-diagonal-8 for ffn_down's 25600-dim input.)

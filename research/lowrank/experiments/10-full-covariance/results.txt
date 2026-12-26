@@ -20,3 +20,4 @@ MIXED-bare :: chunk             PPL               ln(PPL(Q)/PPL(base))          
 MIXED+fc :: chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p Mean    KLD:   0.081186 ±   0.003944 Same top p: 88.039 ± 0.454 % MIXED2+fc  PPL20=7.4392 +/- 0.26406  total_bytes=11696742880
 MIXED2+fc :: chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p Mean    KLD:   0.097015 ±   0.004140 Same top p: 87.804 ± 0.458 % MIXED+fc serving :: VRAM=15029MiB decode=86.3tok/s
 MIXED+fc on Phase-2 kernel :: 82.3 tok/s (pre-fusion: 86.3)
+# review 2026-12-26: the 82.3 tok/s line above was not fused. The Phase-2 matcher silently rejected Q8 factors (14-fused-kernel/REPORT-PHASE2B.md), so the window never fired; read 82.3 as an unfused rebaseline.
