@@ -11,7 +11,8 @@ Conformance probe (plan §5.7):
   tokenization the generic yes/no probe labels lock
   known answer "Is water wet?" -> yes, "Is fire cold?" -> no must separate by
                >= 0.5 with label_mass >= 0.6; plus each decision's
-               [probe].known pairs (margin >= 0.5 for the expected label)
+               [probe].known pairs (margin >= 0.5 for the expected label) —
+               a failed pair fails THAT decision's lock, not the engine
   replay       10 repeats: std(p) <= 0.02, else `nondeterministic` (a flag
                that widens fitted thresholds, not a failure)
   SIS/MIS      (sglang exec=mis) one 16-item request vs 16 single requests,
@@ -303,6 +304,11 @@ class LLMEngine(Engine):
                 sd = statistics.pstdev(reps)
                 checks[f"replay_std[{fmt}]"] = sd
                 nondet = nondet or sd > REPLAY_STD
+            # A decision's own known pairs judge THAT decision on this engine,
+            # not the engine: one bad pair used to fail the whole probe, so
+            # every other decision lost a healthy engine with it. A failure
+            # is reported per decision; the service fails that lock only.
+            failed: dict[str, str] = {}
             for s in specs:
                 if not s.probe_known:
                     continue
@@ -319,9 +325,11 @@ class LLMEngine(Engine):
                     other = max(v for n, v in p.items() if n != k["label"])
                     checks[f"known[{s.id}#{i}]"] = p
                     if p.get(k["label"], 0.0) - other < KNOWN_MARGIN:
-                        return ProbeResult(False, checks, f"known_answer: {s.id} pair {i}")
+                        failed[s.id] = f"known_answer: {s.id} pair {i}"
+                        break
             forced = await self._mis_equivalence(checks, t_s)
-            return ProbeResult(True, checks, None, nondeterministic=nondet, exec_forced=forced)
+            return ProbeResult(True, checks, None, nondeterministic=nondet, exec_forced=forced,
+                               decision_failures=failed)
         except EngineBusy:
             raise   # deferred, not failed: the service keeps the last result
         except (EngineError, asyncio.TimeoutError, KeyError, ValueError, TypeError,

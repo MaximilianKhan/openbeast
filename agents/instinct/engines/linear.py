@@ -61,7 +61,9 @@ def features(spec: DecisionSpec, inputs: dict[str, Any], item: str | None = None
         if ispec.type == "bool":
             add(f"f:{name}={'true' if v else 'false'}")
         elif ispec.type == "int" and isinstance(v, int):
-            add(f"f:{name}~{int(math.log2(v + 1))}")
+            # clamped: log2 of a negative count is a ValueError, and that used
+            # to surface as an engine failure feeding auto-demotion
+            add(f"f:{name}~{int(math.log2(max(v, 0) + 1))}")
     add("f:bias")
     norm = math.sqrt(sum(v * v for v in counts.values())) or 1.0
     return {k: v / norm for k, v in counts.items()}

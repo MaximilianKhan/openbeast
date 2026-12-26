@@ -41,6 +41,7 @@ truncate   = "head_tail:128:384"
 
 [inputs.est_prompt_tokens]
 type = "int"
+min  = 0          # a token count; /route already sends ge=0, decide() now checks it too
 
 [inputs.has_images]
 type = "bool"

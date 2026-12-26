@@ -56,7 +56,7 @@ def write_config(tmp: Path, engines: dict[str, dict], *, decisions: list[str] | 
         (ddir / f"{did}.toml").write_text(text)
     rec = records_dir or (tmp / "records")
     rec.mkdir(parents=True, exist_ok=True)
-    svc = {"host": "127.0.0.1", "port": 0, "key_file": str(tmp / "instinct.key"),
+    svc = {"host": "127.0.0.1", "port": 18094, "key_file": str(tmp / "instinct.key"),
            "ledger_dir": str(tmp / "ledger"), "decisions_dir": str(ddir),
            "records_dir": str(rec), "probe_interval_s": 300,
            "require_committed_gate": False}

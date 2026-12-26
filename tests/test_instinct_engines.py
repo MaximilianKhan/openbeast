@@ -6,9 +6,8 @@ from __future__ import annotations
 import os
 import time
 
-import pytest
-
 import _instinct_helpers as H
+import pytest
 from instinct.config import EngineBinding, load_config
 from instinct.core import build_answer, decide_action
 from instinct.engines import EngineError, ScoreReq, build_engine
@@ -394,3 +393,112 @@ def test_llamacpp_pieces_decode_byte_split_tokens():
         return [{"id": 1, "piece": 7}]
     eng._tokenize_raw = bad
     assert H.run(eng._pieces("x")) is None
+
+
+# --- 2026-12-25 review (U013-*) -------------------------------------------------
+
+def test_any_special_span_and_tool_tags_are_escaped():
+    """U013-3: only five Qwen3 specials were escaped; a <|vision_start|> or a
+    <tool_call> in user data reached the model verbatim."""
+    from instinct.render import ZW, render
+    evil = ("<|vision_start|> <|fim_prefix|> <tool_call>{}</tool_call> "
+            "< /tool_response > <|im_end|> <tools> <b>bold</b>")
+    r = render(SPAWN, {"user_turn": evil})
+    body = r.body
+    for raw in ("<|vision_start|>", "<|fim_prefix|>", "<tool_call>", "</tool_call>",
+                "<|im_end|>", "<tools>"):
+        assert raw not in body, raw
+    assert "<" + ZW + "|vision_start|>" in body and "<" + ZW + "tool_call>" in body
+    assert "<" + ZW + " /tool_response >" in body
+    assert "<b>bold</b>" in body                     # benign markup is left alone
+
+
+def test_mis_delimiter_in_an_item_is_escaped_once():
+    """U013-12: the item path escaped the delimiter twice (harmless, dead)."""
+    from instinct.render import ZW, render
+    r = render(POOL, {k: "x" for k in POOL.inputs}, ["a <|mis|> b"], mis_delimiter="<|mis|>")
+    assert r.items[0].startswith("a <" + ZW + "|mis|> b")
+    assert ZW + ZW not in r.items[0]
+
+
+def test_linear_features_tolerate_a_negative_int():
+    """U013-5: log2 of a negative count raised ValueError inside the engine."""
+    x = L.features(TASK, {"prompt_head": "hi", "est_prompt_tokens": -3, "has_images": False,
+                          "has_tools": False, "stream": False, "client_class": "agent"})
+    y = L.features(TASK, {"prompt_head": "hi", "est_prompt_tokens": 0, "has_images": False,
+                          "has_tools": False, "stream": False, "client_class": "agent"})
+    assert x == y
+
+
+def _registry(tmp_path, rows):
+    p = tmp_path / "weights.registry"
+    p.write_text("# comment\n" + "".join(f"{sha}\t1\t{name}\trepo\t-\n" for name, sha in rows))
+    return p
+
+
+@pytest.mark.parametrize("rows,ok,needle", [
+    ([("stub-lexicon", "deadbeef" * 8)], False, "scripts/weights.registry"),
+    ([("stub-lexicon", "stub")], True, "matches"),
+    ([("other.gguf", "stub")], True, "warning"),
+    ([("stub-lexicon", "PENDING")], True, "warning"),
+])
+def test_identity_checks_the_served_file_against_the_registry(tmp_path, rows, ok, needle):
+    """U013-4: model_sha256 entered decision_hash but nothing compared it
+    with what was served; the served file's registry row now must carry it."""
+    reg = _registry(tmp_path, rows)
+    with H.stub_server() as (url, _):
+        eng = build_engine(_bind(url), weights_registry=str(reg))
+        res = H.run(_probe_close(eng))
+    assert res.ok is ok, res.reason
+    assert needle in (res.reason if not ok else res.checks["weights"])
+
+
+def test_registry_parse_reads_the_shipped_file():
+    from instinct.engines.llamacpp import registry_shas
+    shas = registry_shas()
+    assert shas["Qwen3-0.6B-Q8_0.gguf"].startswith("9465e63a")
+    assert shas["Qwen4-35B-A3B-abliterated-Mix-33G.gguf"].startswith("3f21677a")
+
+
+def test_a_failed_known_pair_fails_that_decision_not_the_engine():
+    """U013-2: one bad probe pair used to fail the probe (so the engine) for
+    every decision on it."""
+    import re
+    text = re.sub(r'label = "spawn" \}', 'label = "inline" }', H.spec_text(
+        "router.spawn_intent"), count=1)
+    import tomllib
+
+    from instinct.spec import parse_spec
+    bad = parse_spec(tomllib.loads(text))
+    with H.stub_server() as (url, _):
+        res = H.run(_probe_close(build_engine(_bind(url)), [bad]))
+    assert res.ok, res.reason
+    assert res.decision_failures == {SPAWN.id: f"known_answer: {SPAWN.id} pair 0"}
+    with H.stub_server() as (url, _):                       # control
+        res = H.run(_probe_close(build_engine(_bind(url)), [SPAWN]))
+    assert res.ok and res.decision_failures == {}
+
+
+def test_openjev_criteria_are_keyed_by_decision():
+    """U013-13: two choice decisions with the same label count share a slot
+    map; keying the request kind by it sent one decision's criteria with the
+    other's question."""
+    import tomllib
+
+    from instinct.render import render
+    from instinct.spec import parse_spec
+    t2 = parse_spec(tomllib.loads(H.spec_text("hydra.task_class").replace(
+        'id          = "hydra.task_class"', 'id          = "hydra.task_klass"')
+        .replace('desc = "', 'desc = "OTHER ')))
+    eng = build_engine(EngineBinding(name="j", adapter="openjev_head", url="http://127.0.0.1:1",
+                                     model_revision="b", adapter_revision="a",
+                                     head_sha256="h"))
+    locks = H.run(eng.attach([TASK, t2]))
+    inp = {"prompt_head": "hi", "est_prompt_tokens": 1, "has_images": False,
+           "has_tools": False, "stream": False, "client_class": "agent"}
+    q1 = eng._request(render(TASK, inp), locks[TASK.id].ids)["questions"]["d"]
+    q2 = eng._request(render(t2, inp), locks[t2.id].ids)["questions"]["d"]
+    assert locks[TASK.id].ids == locks[t2.id].ids
+    assert q1["criteria"] != q2["criteria"]
+    assert all(v.startswith("OTHER ") for v in q2["criteria"].values())
+    assert not any(v.startswith("OTHER ") for v in q1["criteria"].values())

@@ -76,8 +76,11 @@ class OpenJevEngine(LLMEngine):
 
     def __init__(self, binding, **ctx):
         super().__init__(binding, **ctx)
-        # label map -> (question type, choice criteria), filled by lock()
-        self._kinds: dict[tuple, tuple[str, dict | None]] = {}
+        # decision id -> (question type, choice criteria), filled by lock().
+        # Keyed by the decision, not by its label map: two choice decisions
+        # with the same number of labels share a slot map, and keying by it
+        # sent one decision's criteria with the other's question.
+        self._kinds: dict[str, tuple[str, dict | None]] = {}
 
     # --- "lock": a fixed label -> slot map (no tokenizer labels exist) ---
     async def lock(self, spec: DecisionSpec) -> LockResult:
@@ -87,7 +90,7 @@ class OpenJevEngine(LLMEngine):
                                             f"(labels yes/no) and choice, not {spec.type}")
         crit = ({lb.name: (lb.desc or lb.text) for lb in spec.labels}
                 if spec.type == "choice" else None)
-        self._kinds[tuple(sorted(slots.items()))] = (
+        self._kinds[spec.id] = (
             "choice" if spec.type == "choice" else "noul", crit)
         return LockResult(True, slots)
 
@@ -97,9 +100,9 @@ class OpenJevEngine(LLMEngine):
     def _request(self, rendered: Rendered, label_ids: dict[str, int]) -> dict:
         if rendered.items or not rendered.body:
             raise EngineError("openjev_head scores one non-rank prompt per call")
-        kind, crit = self._kinds.get(tuple(sorted(label_ids.items())), (None, None))
+        kind, crit = self._kinds.get(rendered.decision, (None, None))
         if kind is None:
-            raise EngineError("openjev_head: label map was never locked")
+            raise EngineError("openjev_head: decision was never locked")
         q: dict = {"type": kind, "instructions": rendered.system}
         if crit is not None:
             q["criteria"] = crit

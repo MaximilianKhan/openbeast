@@ -78,6 +78,9 @@ class ProbeResult:
     reason: str | None = None
     nondeterministic: bool = False
     exec_forced: str | None = None
+    # decision id -> reason: that decision's [probe].known pairs failed on
+    # this engine (the engine itself passed); the service fails its lock.
+    decision_failures: dict[str, str] = field(default_factory=dict)
 
 
 class EngineError(RuntimeError):

@@ -167,6 +167,37 @@ def is_local_host(host: str) -> bool:
     return ip.is_loopback or ip.is_unspecified
 
 
+def is_loopback_bind(host: str) -> bool:
+    """A service bind address that is loopback: localhost, ::1 or any literal
+    127.0.0.0/8 address. Stricter than is_local_host on purpose: no
+    unspecified address (0.0.0.0 answers on EVERY interface) and no
+    inet_aton shorthand."""
+    h = (host or "").strip().lower()
+    if h == "localhost":
+        return True
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def _port(where: str, v) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 65535:
+        raise ConfigError(f"{where} must be a port number 1..65535, got {v!r}")
+    return v
+
+
+def _pos_int(raw: dict, key: str, default: int) -> int:
+    """A positive, non-bool integer binding value (n_probs, timeout_ms):
+    int("100") or True used to pass as 100 / 1."""
+    v = raw.get(key, default)
+    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        raise ValueError(f"{key} must be a positive integer, got {v!r}")
+    return v
+
+
 def _norm_url(url: str) -> tuple[str, str, int]:
     u = urlsplit(url.strip())
     host = (u.hostname or "").lower().rstrip(".")
@@ -323,6 +354,8 @@ def load_config(path: str | Path | None = None, *, env: dict | None = None,
             v = svc[k]
             if isinstance(v, bool) or not isinstance(v, int) or v < 0:
                 raise ConfigError(f"[service].{k} must be a non-negative integer")
+            if k == "port":
+                _port("[service].port", v)
             setattr(cfg, k, v)
     for k in ("allow_remote", "require_committed_gate"):
         if k in svc:
@@ -341,13 +374,16 @@ def load_config(path: str | Path | None = None, *, env: dict | None = None,
             cfg.port = int(env["INSTINCT_PORT"])
         except ValueError:
             raise ConfigError("INSTINCT_PORT must be an integer") from None
-    if cfg.host not in ("127.0.0.1", "localhost", "::1") and not cfg.allow_remote:
+        _port("INSTINCT_PORT", cfg.port)
+    if not is_loopback_bind(cfg.host) and not cfg.allow_remote:
         raise ConfigError(f"[service].host {cfg.host!r} is not loopback; set "
                           "allow_remote = true to bind it (a key is still required)")
 
     inference_url = (env.get("INFERENCE_URL") or env.get("OPENBEAST_INFERENCE_URL")
                      or DEFAULT_INFERENCE_URL)
-    hydra_url = env.get("HYDRA_URL") or ""
+    # conf.sh exports OPENBEAST_HYDRA_URL (when hydra is on); instinct.sh,
+    # which does not source conf.sh, exports HYDRA_URL. Either arms the check.
+    hydra_url = env.get("HYDRA_URL") or env.get("OPENBEAST_HYDRA_URL") or ""
     forbidden = forbidden_ports(env)
     for name, raw in (data.get("engines") or {}).items():
         if not isinstance(raw, dict):
@@ -372,8 +408,8 @@ def load_config(path: str | Path | None = None, *, env: dict | None = None,
                 model_revision=str(raw.get("model_revision", "")),
                 image_digest=str(raw.get("image_digest", "")),
                 sglang_commit=str(raw.get("sglang_commit", "")),
-                exec=str(raw.get("exec", "sis")), n_probs=int(raw.get("n_probs", 100)),
-                timeout_ms=int(raw.get("timeout_ms", 1000)),
+                exec=str(raw.get("exec", "sis")), n_probs=_pos_int(raw, "n_probs", 100),
+                timeout_ms=_pos_int(raw, "timeout_ms", 1000),
                 allow_primary=bool(raw.get("allow_primary", False)),
                 tokenize_path=str(raw.get("tokenize_path", "")),
                 mis_delimiter=str(raw.get("mis_delimiter", "")),

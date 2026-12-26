@@ -48,7 +48,7 @@ is byte-identical to one without instinct (`tests/test_hydra_instinct_wiring.sh`
 | I4 | Only labels in `[policy.act]` can act. For `router.spawn_intent` that is `inline` only, so instinct can never cause a spawn. | `test_instinct_boundaries.py`, `test_router_instinct.py` |
 | I5 | Every call writes one ledger row, including shadow, fallback and eval-refused calls. | `test_instinct_server.py` |
 | I6 | An engine without probabilities (`rules`) can never enforce, even with forged records. | `test_instinct_boundaries.py` |
-| I7 | Engine URLs (`url` and `sis_url`) on the hydra (`:8095`), beast-gate (`:8443`) or router (`:8088`) port on any host and under any loopback spelling, or at `HYDRA_URL`, are refused. A URL equal to the primary (`INFERENCE_URL`, default `http://127.0.0.1:8080`) needs `allow_primary = true` (a real TOML bool), and then only a decision whose `policy.primary_use` is `async` or `substitute` may use it — checked when the chain is built AND on every call (below). | `test_instinct_spec.py`, `test_instinct_primary.py` |
+| I7 | Engine URLs (`url` and `sis_url`) on the hydra (`:8095`), beast-gate (`:8443`) or router (`:8088`) port on any host and under any loopback spelling, or at the hydra URL (`HYDRA_URL`, or conf.sh's `OPENBEAST_HYDRA_URL`; `scripts/instinct.sh` exports `HYDRA_URL`, resolved from `HYDRA_PORT`, because it does not source conf.sh), are refused. A URL equal to the primary (`INFERENCE_URL`, default `http://127.0.0.1:8080`) needs `allow_primary = true` (a real TOML bool), and then only a decision whose `policy.primary_use` is `async` or `substitute` may use it — checked when the chain is built AND on every call (below). | `test_instinct_spec.py`, `test_instinct_primary.py` |
 | I8 | Era-locked files are untouched. | `test_instinct_boundaries.py` |
 
 ## Contracts
@@ -130,6 +130,7 @@ Fallback reasons:
 - `engine_unavailable`, `engine_timeout`, `deadline`, `overload`, `label_lock_failed`, `registry_invalid`
 - `engine_busy` (the primary's slot was serving someone), `primary_async_only`, `primary_not_substitute` (cascade-entry reasons for a primary engine the rules kept out)
 - `labels_truncated`, `low_label_mass`, `below_threshold`, `not_act_label`, `ood_input`
+- `input_error` (cascade-entry only: an engine refused the caller's input; skipped, never counted toward auto-demotion — inputs are checked at the boundary, so this is a belt)
 
 ### `instinct-route/1`: `POST /v1/instinct/route` (hydra)
 
@@ -203,6 +204,10 @@ Promotion and demotion:
   - `label_mass` is watched per engine, against that engine's own reference, over every row it scored.
   - Auto-demotions persist to `.run/instinct/auto-demoted.json`: a reload AND a restart keep them. One ends only when that decision's chain or a known engine hash changes (a hash that is unknown because the engine is down is not a change), or on `undemote`. `stats` shows them under `_auto_demotions`, and a demoted decision's fallback reason is `demoted`.
 - `probe_interval_s = 0` turns periodic conformance off. An LLM engine then never counts as freshly probed, so it can never enforce.
+- A decision's own `[probe].known` pairs judge THAT decision on an engine, not the engine: a failed pair fails only that decision's lock there (cascade reason `conformance_failed`), and the next passing probe repairs it. The spec loader checks every pair's inputs against the decision's input schema, and refuses `[probe]` on a rank decision.
+- The spec loader also refuses a `forbidden_contexts` entry it does not know (today only `eval`), and an `int` input may declare `min` (`hydra.task_class`'s `est_prompt_tokens` has `min = 0`); `decide()` rejects a value below it with a 422.
+- User data is escaped before rendering: the template's own tags, the prompt format's specials (`spec.FORMAT_SPECIALS` and `FORMAT_SPECIAL_TAGS`: ChatML, `think`, `tool_call`, `tool_response`, `tools`), any `<|…|>` span and the MIS delimiter get a zero-width space after their `<`.
+- `scripts/instinct.sh label` records the labeller as a role (`--labeller`, default `operator`), never the login name; `evals/decisions/run.py` refuses a dataset row whose labeller is the local login name.
 
 ## Operating it
 

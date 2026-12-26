@@ -377,10 +377,22 @@ class Instinct:
                 st.locks = {**st.locks, **fresh}
                 self._write_locks(name, fresh)
                 changed = True
+            # A decision whose own [probe].known pairs failed loses THIS
+            # engine (its lock fails, so it has no hash and is skipped);
+            # the engine stays healthy for every other decision. The next
+            # passing probe repairs it through `need` above.
+            ids = {s.id for s in relevant}
+            bad = {did: LockResult(False, reason=why)
+                   for did, why in (res.decision_failures if res.ok else {}).items()
+                   if did in ids}
+            if bad:
+                st.locks = {**st.locks, **bad}
+                self._write_locks(name, bad)
+                changed = True
         self._deferred = deferred
         self.probe_deferred = bool(deferred)
         if changed:
-            self.refresh_records()
+            await asyncio.to_thread(self.refresh_records)
 
     # ---------------------------------------------------------------- helpers
     def _sem_get(self, shadow: bool = False) -> asyncio.Semaphore:
@@ -565,8 +577,10 @@ class Instinct:
                     else max(remaining_ms, 1000.0)
             lk = st.locks.get(spec.id)
             if eng.adapter != "rules" and (lk is None or not lk.ok):
-                why = ("label_lock_failed" if lk is not None and lk.reason
-                       and lk.reason.startswith("label_lock_failed") else "engine_unavailable")
+                lr = (lk.reason or "") if lk is not None else ""
+                why = ("label_lock_failed" if lr.startswith("label_lock_failed")
+                       else "conformance_failed" if lr.startswith("known_answer")
+                       else "engine_unavailable")
                 cascade.append({"engine": name, "action": "skipped", "reason": why, "ms": 0.0})
                 last_err = last_err or why
                 continue
@@ -616,7 +630,16 @@ class Instinct:
                                 "reason": why, "ms": round(ms, 3)})
                 last_err = why
                 continue
-            except (EngineError, InputError, OSError) as exc:
+            except InputError as exc:
+                # The CALLER's input (validated at the boundary; this is the
+                # belt): not an engine fault, so it never feeds auto-demotion
+                # (_observe counts only "fallback" entries).
+                cascade.append({"engine": name, "action": "skipped", "reason": "input_error",
+                                "ms": round((self.clock() - t0) * 1000, 3),
+                                "error": str(exc)[:200]})
+                last_err = last_err or "engine_unavailable"
+                continue
+            except (EngineError, OSError) as exc:
                 cascade.append({"engine": name, "action": "fallback",
                                 "reason": "engine_unavailable", "ms": round(
                                     (self.clock() - t0) * 1000, 3),
