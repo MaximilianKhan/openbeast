@@ -27,6 +27,13 @@ Use. The file is unedited public web content and may contain third-party
 contact lines as they appeared on the crawled pages. It is kept
 byte-identical because it is the input of the committed FineWeb results
 (`kldfw40-*.log`, `results-fineweb-40ch.txt`, `paired-fineweb-40ch.txt`).
+Its sha256 is `60bdd64474d9dbc38807230f7de53a0d5618e69cf4c0cd60575b358dbcd4d18a`
+(1,686,620 bytes; recorded 2026-12-26: `shasum -a 256 fineweb-edu-control.txt`).
+The file stays in git so the control re-runs offline. A fetch script was not
+added: the dataset revision of the 2026-09-11 pull was not recorded, so a
+script could not be shown to rebuild these bytes; the hash is what detects a
+different copy. The repository's [`NOTICE`](../../../../NOTICE) carries the
+ODC-By attribution.
 
 ## Sequence (GPU; starts after the diagnostics A/B verdict)
 a. `gen_ref38.sh` — BF16 reference logits, 40 chunks. E27 measured
