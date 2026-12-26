@@ -167,19 +167,24 @@ class Scorer:
                              f"{self.lock.reason if self.lock else 'none'}")
         return decision_hash(self.spec, self.engine.hash_identity(), ids)
 
+    def request(self, r: dict) -> ScoreReq:
+        """The ScoreReq the service would send for dataset row r. run.py and
+        loadgen.py both build it here, so the load test replays exactly the
+        requests that are scored (items included)."""
+        items = [it["text"] if isinstance(it, dict) else it for it in r.get("items") or []] \
+            or None
+        return ScoreReq(spec=self.spec, inputs=r["input"], items=items,
+                        label_ids=self.lock.ids if self.lock else None,
+                        deadline_s=self.engine.binding.timeout_ms / 1000)
+
     async def score_rows(self, rows: list[dict]) -> list[dict]:
         out = []
         for r in rows:
             if self.adapter == "linear" and (self.lock is None or not self.lock.ok):
                 raise SystemExit(f"linear: no model for {self.spec.id} — run --fit-linear")
-            items = [it["text"] if isinstance(it, dict) else it for it in r.get("items") or []] \
-                or None
             t0 = time.perf_counter()
             try:
-                res = await self.engine.score(ScoreReq(
-                    spec=self.spec, inputs=r["input"], items=items,
-                    label_ids=self.lock.ids if self.lock else None,
-                    deadline_s=self.engine.binding.timeout_ms / 1000))
+                res = await self.engine.score(self.request(r))
                 row = res.rows[0]
                 q, logits = core.mask_mechanical(self.spec, row.q, row.logits, row.mechanical)
                 if logits is not None:
@@ -215,18 +220,28 @@ def judged_rows(spec: DecisionSpec, data: dict[str, list[dict]]
     return out, dropped
 
 
-def gate_integrity(spec: DecisionSpec, manifest: dict, subj, a) -> list[dict]:
+def gate_integrity(spec: DecisionSpec, manifest: dict, subj, a,
+                   data: dict[str, list[dict]] | None = None) -> list[dict]:
     """What a PASSING gate record needs besides good numbers: a frozen,
     human-labelled dataset (MANIFEST status "gated"), every split a
     criterion reads pinned by sha256 in MANIFEST [files] (load_dataset
-    already refuses a mismatch; this refuses an ABSENT pin), and — for an
-    LLM engine — a conformance probe on the engine that was gated."""
+    already refuses a mismatch; this refuses an ABSENT pin), no synthetic
+    row in calib or in any split a criterion or gate.min_n reads (U037-13:
+    "adversarial >= 32 human-labelled rows" is enforced here, not by
+    whoever flips status), and — for an LLM engine — a conformance probe on
+    the engine that was gated."""
     pins = manifest.get("files") or {}
     used = sorted({p for c in spec.gate.criteria for p in c.split.split("+") if p in SPLITS})
+    human = sorted(set(used) | {s for s in spec.gate.min_n if s in SPLITS} | {"calib"})
+    synthetic = {s: n for s in human
+                 if (n := sum(1 for r in (data or {}).get(s, [])
+                              if r.get("source") == "synthetic"))}
     out = [{"check": "dataset status is gated", "ok": manifest.get("status") == "gated",
             "detail": manifest.get("status", "no MANIFEST")},
            {"check": "gate splits pinned in MANIFEST", "ok": all(p in pins for p in used),
-            "detail": [p for p in used if p not in pins]}]
+            "detail": [p for p in used if p not in pins]},
+           {"check": "gate splits hold no synthetic rows", "ok": not synthetic,
+            "detail": synthetic}]
     if subj.adapter in LLM_ADAPTERS:
         out.append({"check": "conformance probe ran", "ok": not a.no_probe and bool(
             subj.probe and subj.probe.ok), "detail": "--no-probe" if a.no_probe else None})
@@ -307,6 +322,16 @@ def concat(by_split: dict[str, list[dict]], split_expr: str) -> list[dict]:
     for s in split_expr.split("+"):
         out.extend(by_split.get(s, []))
     return out
+
+
+def paired_correct(mine: list[dict], theirs: list[dict]) -> tuple[list[bool], list[bool]]:
+    """Correctness of the same rows under two scorers, paired by row id (not
+    by position), so a reordered or partial list can never pair row A with
+    row B. Every row of `mine` must have been scored by `theirs`."""
+    by_id = dict(zip((r["id"] for r in theirs), M.correct(theirs)))
+    if len(by_id) != len(theirs) or set(by_id) != {r["id"] for r in mine}:
+        raise ValueError("paired comparison: the two scorers saw different rows")
+    return M.correct(mine), [by_id[r["id"]] for r in mine]
 
 
 # A load report whose calls failed more often than this measured the survivors,
@@ -458,6 +483,18 @@ async def main_async(a) -> int:
     report["splits"] = {s: split_metrics(spec, scaled[s], thresholds, calibrated)
                         for s in eval_splits}
 
+    # Score the splits the gate (or a composite paired comparison) reads that
+    # were not evaluated above, BEFORE the comparisons: with --split narrowing
+    # eval_splits, a composite criterion such as test+adversarial would
+    # otherwise pair a partial `mine` against a full `theirs` (U037-8).
+    wanted = [x for x in (a.compare or "").split(",") if x and x != a.engine]
+    for crit in spec.gate.criteria:
+        if (a.gate and calibrated) or (crit.metric == "mcnemar_p_vs" and "+" in crit.split
+                      and crit.label in wanted):
+            for s in crit.split.split("+"):
+                if s in SPLITS and s not in scaled:
+                    scaled[s] = apply_T(await subj.score_rows(data[s]), T)
+
     # Paired comparisons against the incumbent (rules) and tier-0 (linear).
     comparisons: dict = {}
     for other in [x for x in (a.compare or "").split(",") if x and x != a.engine]:
@@ -476,7 +513,7 @@ async def main_async(a) -> int:
         comparisons[other] = {}
         for s in eval_splits:
             orows = apply_T(await osc.score_rows(data[s]), oT)
-            a_ok, b_ok = M.correct(scaled[s]), M.correct(orows)
+            a_ok, b_ok = paired_correct(scaled[s], orows)
             comparisons[other][s] = {
                 "mcnemar": M.mcnemar_exact(a_ok, b_ok),
                 "delta_nll": M.paired_bootstrap_delta(
@@ -490,8 +527,8 @@ async def main_async(a) -> int:
                 theirs = []
                 for s in crit.split.split("+"):
                     theirs.extend(apply_T(await osc.score_rows(data.get(s, [])), oT))
-                comparisons[other][crit.split] = {
-                    "mcnemar": M.mcnemar_exact(M.correct(mine), M.correct(theirs))}
+                a_ok, b_ok = paired_correct(mine, theirs)
+                comparisons[other][crit.split] = {"mcnemar": M.mcnemar_exact(a_ok, b_ok)}
         await osc.engine.aclose()
     report["comparisons"] = comparisons
     if mech_dropped:
@@ -509,11 +546,6 @@ async def main_async(a) -> int:
             why = load_report_problem(load, spec.id, a.engine, dhash)
             if why:
                 load, load_meta["refused"] = {"_invalid": why}, why
-        # score splits the gate needs that were not evaluated above
-        for crit in spec.gate.criteria:
-            for s in crit.split.split("+"):
-                if s in SPLITS and s not in scaled:
-                    scaled[s] = apply_T(await subj.score_rows(data[s]), T)
         crits, passed = [], True
         for crit in spec.gate.criteria:
             rows = concat(scaled, crit.split) if crit.split != "load" else []
@@ -535,7 +567,7 @@ async def main_async(a) -> int:
                  for s, n in spec.gate.min_n.items()}
         min_n_met = all(v["have"] is None or v["have"] >= v["need"] for v in min_n.values())
         passed = passed and min_n_met
-        integrity = gate_integrity(spec, manifest, subj, a)
+        integrity = gate_integrity(spec, manifest, subj, a, data)
         passed = passed and all(i["ok"] for i in integrity)
         calib_sha = C.file_sha256(crec_path)
         grec = {"decision": spec.id, "decision_hash": dhash, "engine": a.engine,

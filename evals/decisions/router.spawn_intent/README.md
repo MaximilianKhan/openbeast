@@ -32,6 +32,9 @@ demands `act_errors[inline] == 0` on test+ood+adversarial.
 
 Enforced by `evals/decisions/run.py` (tests pin it):
 - `test` and `ood` never contain `source = "synthetic"` rows;
+- a passing gate needs no `source = "synthetic"` row in calib, test, ood or
+  adversarial (`gate_integrity`), so the "human-labelled" half of the
+  adversarial floor is checked, not left to whoever sets `status = "gated"`;
 - a `group` never spans two splits (split by source group, never by row);
 - the `[files]` sha256 pins in `MANIFEST.toml` must match.
 

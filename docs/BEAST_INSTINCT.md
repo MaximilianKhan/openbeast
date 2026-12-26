@@ -231,12 +231,19 @@ A gate always fails closed on:
 - an LLM engine that doesn't beat `linear` with significance (a significant *loss* never passes);
 - a criterion over a composite split (`test+ood+adversarial`) with any empty component;
 - a dataset whose MANIFEST `status` is not `gated`, or a split a criterion reads that is not sha-pinned in MANIFEST `[files]`;
+- a `source = "synthetic"` row in `calib` or in any split a criterion or `gate.min_n` reads (the "human-labelled" floor is checked, not assumed);
 - an LLM engine gated with `--no-probe`.
 
 The harness scores the population the service serves. Rows whose facts force
 a mechanical label are removed before any engine is scored (`mechanical_excluded`
 in the report). Every other row has its mechanical labels zeroed by the same
-`core.mask_mechanical` the service uses.
+`core.mask_mechanical` the service uses. `loadgen.py` replays the same
+judged rows, each built as the scored request (`Scorer.request`, items
+included), checks the `decision_hash` (the label lock) before it sends any
+load, and counts a call that outlives its deadline by 5 s as an error.
+Paired comparisons (McNemar, and the composite splits a gate reads) pair rows
+by id, and every split a gate criterion reads is scored before them, so
+`--split test --gate` with a composite criterion stays paired.
 
 ## Seed baseline: `linear` on the seed set
 
