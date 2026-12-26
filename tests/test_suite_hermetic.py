@@ -49,7 +49,7 @@ def test_run_eval_provenance_sees_no_gpu_and_no_server(monkeypatch):
 def test_server_env_drops_the_hosts_settings_but_keeps_the_suites(monkeypatch):
     """A real server a test starts sees none of the operator's OpenBeast
     settings, but keeps what this conftest set for the session (U080-2)."""
-    live = {"OPENBEAST_CHAT_OPERATORS": "max@example.com",
+    live = {"OPENBEAST_CHAT_OPERATORS": "ops@example.com",
             "OPENBEAST_CHAT_NOTIFY_URL": "https://ntfy.example/t",
             "OPENBEAST_INFERENCE_URL": "http://127.0.0.1:8080",
             "OPENBEAST_BASH_WRAPPER": "sandlock run --",
