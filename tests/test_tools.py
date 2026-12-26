@@ -354,8 +354,6 @@ class TestGrep(unittest.TestCase):
         self.assertNotIn("notes.txt", result)
 
 
-@unittest.skipIf(os.environ.get("OPENBEAST_SKIP_NETWORK_TESTS") == "1",
-                 "network tests disabled (OPENBEAST_SKIP_NETWORK_TESTS=1)")
 @functools.lru_cache(maxsize=1)
 def _httpbin_up():
     """Is httpbin.org actually serving? Probed once per run, not per test.
@@ -376,7 +374,7 @@ def _httpbin_up():
     try:
         req = urllib.request.Request(
             "https://httpbin.org/status/200", headers={"User-Agent": "openbeast-tests"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=3) as resp:   # offline: fail fast
             return resp.status == 200
     except Exception:
         return False
@@ -393,10 +391,16 @@ class TestFetch(unittest.TestCase):
         self.assertIn("error", result.lower())
 
 
+@unittest.skipIf(os.environ.get("OPENBEAST_SKIP_NETWORK_TESTS") == "1",
+                 "network tests disabled (OPENBEAST_SKIP_NETWORK_TESTS=1)")
 class TestFetchHttpbin(unittest.TestCase):
     """Fetch tests that need httpbin.org up. Skipped, not failed, when it isn't."""
 
     def setUp(self):
+        # The switch is read here too: the class decorator is evaluated at
+        # import, and a caller may flip the variable after that.
+        if os.environ.get("OPENBEAST_SKIP_NETWORK_TESTS") == "1":
+            self.skipTest("network tests disabled (OPENBEAST_SKIP_NETWORK_TESTS=1)")
         if not _httpbin_up():
             self.skipTest(_HTTPBIN_SKIP)
 
@@ -823,10 +827,14 @@ class TestMCPServerTools(unittest.TestCase):
         # while registering zero tools.
         self.assertTrue(registered, "could not introspect any registered tools")
         # Exact match both ways: a missing tool is a regression, an extra one
-        # is an undocumented count bump (docs/TOOLS.md pins 18).
+        # is an undocumented count bump (docs/TOOLS.md pins the count).
         self.assertEqual(registered, expected,
                          f"MCP tool surface drifted: missing={expected - registered}, "
                          f"extra={registered - expected}")
+        tools_md = os.path.join(os.path.dirname(__file__), "..", "docs", "TOOLS.md")
+        with open(tools_md) as fh:
+            self.assertIn(f"## The {len(expected)} MCP tools", fh.read(),
+                          "docs/TOOLS.md's tool count drifted from the registered surface")
 
     def test_collapsed_skill_tools_are_gone(self):
         """list_skills/load_skill/reload_skills were collapsed into skill()."""
@@ -938,8 +946,11 @@ class TestRunnerApiKey(unittest.TestCase):
     """
 
     def setUp(self):
+        # OPENBEAST_AGENT_INFERENCE_URL too: a client shell exports it, and
+        # the configured-worker test sets it (U091-9).
         self._saved = {k: os.environ.pop(k, None)
-                       for k in ("OPENBEAST_API_KEY", "OPENAI_API_KEY")}
+                       for k in ("OPENBEAST_API_KEY", "OPENAI_API_KEY",
+                                 "OPENBEAST_AGENT_INFERENCE_URL")}
 
     def tearDown(self):
         for k, v in self._saved.items():
@@ -981,13 +992,10 @@ class TestRunnerApiKey(unittest.TestCase):
     def test_ambient_key_sent_to_configured_worker(self):
         import runner
         os.environ["OPENBEAST_API_KEY"] = "rig-key"
-        os.environ["OPENBEAST_AGENT_INFERENCE_URL"] = "https://beast.ts.net:8443/v1"
-        try:
-            self.assertEqual(
-                runner.resolve_api_key(base_url="https://beast.ts.net:8443/v1"),
-                "rig-key")
-        finally:
-            del os.environ["OPENBEAST_AGENT_INFERENCE_URL"]
+        os.environ["OPENBEAST_AGENT_INFERENCE_URL"] = "https://beast.example:8443/v1"
+        self.assertEqual(
+            runner.resolve_api_key(base_url="https://beast.example:8443/v1"),
+            "rig-key")
 
     def test_ambient_key_sent_to_localhost(self):
         import runner
