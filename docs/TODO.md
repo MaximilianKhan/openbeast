@@ -211,6 +211,7 @@ first, then re-run its tests):
    harness11 list ("Open — Parity reruns on harness11", v5 HARNESS section)
    is the template. A second Spark pair (Four Sparks, above) can run the
    Spark reruns without taking the default down.
+
 ## Competitor comparison: re-check monthly (opened 2026-12-25)
 
 The README's "Why OpenBeast" table and the website's home-page comparison

@@ -810,7 +810,7 @@ re-checked monthly (`docs/TODO.md`, "Competitor comparison"):
 
 ³ ODS selects from a static tier→model catalog using rough VRAM heuristics ("8 GB → 7B") and catalog context lengths. OpenBeast *measures* actual VRAM and max safe context per model on the reference card.
 
-⁴ ODS can add Hermes Agent from its installer menu (its default chat is its own Portal, or Open WebUI), so with that add-on its agent rows mirror Hermes'.
+⁴ ODS can add Hermes Agent as an optional extra (its default chat is its own Portal, or Open WebUI), so with that add-on its agent rows mirror Hermes'.
 
 ⁵ ODS requires a sign-in for remote access to its dashboard. OpenBeast uses Tailscale: WireGuard device identity plus auto-HTTPS.
 
