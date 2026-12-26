@@ -174,7 +174,6 @@ if has "$_O" "Tailnet policy" && has "$_O" "✓ tailnet policy TP05" && ! has "$
 else
   fail "good file: $(grep -i 'tailnet policy' <<< "$_O" | tr '\n' '|')"
 fi
-_rc_good=0; grep -q "✗ tailnet policy" <<< "$_O" && _rc_good=1
 
 conf "TAILNET_POLICY_FILE=$BAD"
 _O="$(run_sb)"; _rc=$?
