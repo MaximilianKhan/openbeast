@@ -64,6 +64,7 @@ def _validate(script: str, fixed: str, private: Path) -> tuple[bool, str]:
     "168/build_task.py",               # the task JSON from gen.py + cases.json
     "168/mk_wrongs.py",                # wrong/slow arms from linz.<ext>
     "173_taskgroup_cancel/build.py",   # the task JSON from harness + ref + validator_main
+    "173_taskgroup_cancel/mk_wrongs.py",  # wrong arms from ref.py, one defect each
 ])
 def test_task_jsons_match_their_validator_templates(script):
     """Every generated file (the graded task JSON, the derived wrong arms)
@@ -75,6 +76,7 @@ def test_task_jsons_match_their_validator_templates(script):
 
 @pytest.mark.parametrize("unit,ref,arm", [
     ("168", "linz.c", "wrong_tie.c"),
+    ("173_taskgroup_cancel", "ref.py", "wrong_timer_leak.py"),
 ])
 def test_mk_wrongs_check_flags_an_arm_left_behind_its_reference(tmp_path, unit, ref, arm):
     """An edit to the reference that nobody re-derived is caught, and

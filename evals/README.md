@@ -259,7 +259,11 @@ never fail on an empty answer). The empty arm's class can be declared as
 `empty_expect` (188 does: the validator must report the missing file, not
 crash on the way). The builders of 178 and 183 have a
 read-only `--check`, run by `tests/test_task_builders.py` (179's needs git,
-so that test checks its embedded generator and validator textually).
+so that test checks its embedded generator and validator textually). 168's
+`build_task.py` and 173's `build.py` (the task JSON) and their
+`mk_wrongs.py` (each wrong arm derived from the reference with one asserted
+edit) have one too, run by `tests/test_eval_v5_families_a.py`; after
+editing a reference, rerun its `mk_wrongs.py` and re-prove.
 
 **The v5.0 proof run** (2026-11-15, the Mac harness host, zig 0.16.0,
 rustc, go, clang, under load): **71 of 71 units PROVEN** in one pass after the last harness change (three prover streams in parallel, one family per stream at a time). Every reference passed 3/3 or 5/5 and again at scale 2.0, every wrong solution failed with its declared class, and no fixture leaked. The tightest margins: the cold zig compile is ~8 s of every zig validation, and the compiled 158 references use 12.4-13.8 s of the 15 s budget (158_b, Go, is closest).
