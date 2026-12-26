@@ -1,0 +1,19 @@
+{
+  "_source": "opencode 2.3.2 (Homebrew, darwin), its bundled Effect schemas Config.MCP, Mcp.LocalConfig, Mcp.RemoteConfig and Permission.Rule, read 2026-12-25 for docs/BEAST_APPS.md; keys only, not the full schema",
+  "mcp": {"keys": ["timeout", "servers"]},
+  "local": {
+    "required": ["type", "command"],
+    "keys": ["type", "command", "cwd", "environment", "disabled", "codemode", "timeout", "protocol", "pool"],
+    "type": "local"
+  },
+  "remote": {
+    "required": ["type", "url"],
+    "keys": ["type", "url", "headers", "oauth", "disabled", "codemode", "timeout", "protocol", "pool"],
+    "type": "remote"
+  },
+  "permission_rule": {
+    "keys": ["action", "resource", "effect"],
+    "effect": ["allow", "deny", "ask"]
+  },
+  "permission_action_charset": "^[a-zA-Z0-9_*-]+$"
+}

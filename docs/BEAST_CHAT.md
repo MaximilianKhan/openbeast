@@ -502,7 +502,9 @@ is the one thing the scope system is gating.
 
 Same pre-checks as every other surface (MagicDNS + HTTPS Certificates must be
 on for the tailnet), and the script now prints the full mount table so you
-can see the whole published footprint at a glance:
+can see the whole published footprint at a glance (the same table
+`./scripts/setup-tailscale.sh --status` prints; `:8447` is labelled by what it
+proxies, ntfy or a hand-mounted status dashboard):
 
 ```
       Tailnet serve mounts:
@@ -511,6 +513,8 @@ can see the whole published footprint at a glance:
         8443    inference (llama-server / beast-gate)  published
         8444    beast-slot status API (:3002)       -
         8445    beast-chat console (:3003)          published
+        8446    beast-artifact pages (:3004)        -
+        8447    ntfy push notifications (:3005)     -
         8889    SearXNG for thin clients (:8888)    -
 ```
 
@@ -519,7 +523,8 @@ a page plus its own API, and every route under it enforces the two-tier auth
 in-process. There is nothing to narrow with `--set-path`.
 
 beast-chat is deliberately **not** behind beast-gate. The gate is
-inference-shaped — one hardcoded upstream, usage scraping, `MAX_INFLIGHT=2` —
+inference-shaped — one hardcoded upstream, usage scraping, a per-device
+in-flight cap sized for inference (`INFERENCE_SLOTS` by default, else 2) —
 and teaching it a per-path upstream map for a single consumer is more risk
 than a second published port. beast-slot made the same call.
 

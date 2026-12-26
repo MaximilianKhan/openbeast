@@ -537,6 +537,39 @@ def test_remote_server_entry(box):
         srv.close()
     assert rc == 0, out
     assert out["entry"] == {"type": "remote", "url": "http://127.0.0.1:3845/mcp", "codemode": False}
+    _assert_opencode_232_entry(out["entry"])
+
+
+# ── the deployed opencode's schema ──────────────────────────────────────────
+# The hosts run opencode 2.3.2. Its config schemas, keys only, are pinned in
+# a fixture (read from the 2.3.2 binary on 2026-12-25): an entry enable
+# writes must use only keys 2.3.2 knows (it drops unknown ones on load, so a
+# stray v1 `enabled` would be silently ignored, never an error), and every
+# gate must be a valid Permission.Rule.
+OC232 = json.loads((REPO / "tests" / "fixtures" / "apps" /
+                    "opencode-2.3.2-config-schema.json").read_text())
+
+
+def _assert_opencode_232_entry(entry: dict) -> None:
+    kind = OC232[entry["type"]]
+    assert set(kind["required"]) <= set(entry), entry
+    assert set(entry) <= set(kind["keys"]), set(entry) - set(kind["keys"])
+    assert entry["codemode"] is False       # 2.3.2 still defaults it to true
+
+
+def test_enable_v2_output_validates_against_opencode_232(box):
+    box.android_sdk_off_path()
+    box.write_config(USER_CFG)
+    rc, out = box.json("enable", "android-build")
+    assert rc == 0, out
+    cfg = box.read_config()
+    assert set(cfg["mcp"]) - {"openbeast-tools"} <= set(OC232["mcp"]["keys"])
+    _assert_opencode_232_entry(cfg["mcp"]["servers"]["replicant-mcp"])
+    rule = OC232["permission_rule"]
+    for r in cfg["permissions"]:
+        assert set(r) == set(rule["keys"]), r
+        assert r["effect"] in rule["effect"], r
+        assert re.match(OC232["permission_action_charset"], r["action"]), r
 
 
 # ── refresh / upgrade ───────────────────────────────────────────────────────

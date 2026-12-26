@@ -34,3 +34,17 @@ def test_beast_den_milestones_are_not_marked_unbuilt():
     for stale in ("They do not write\n  it yet", "could\nbe added one day",
                   "that is M4 and not built", "**What is not built (M4):**"):
         assert stale not in den, stale
+
+
+def test_den_pages_do_not_place_the_code_on_a_branch():
+    """The den is on main since PR #440; a page that says "on branch feat/"
+    sends a reader to look for the code on a branch (review 2026-12-25)."""
+    for page in ("BEAST_DEN.md",) + COMPANIONS:
+        text = re.sub(r"\s+", " ", (DOCS / page).read_text())
+        assert "on branch `feat/" not in text, page
+        assert "on branch feat/" not in text, page
+
+
+def test_opencode_page_does_not_call_m4_unbuilt():
+    text = re.sub(r"\s+", " ", (DOCS / "BEAST_DEN_OPENCODE.md").read_text())
+    assert "once M4 is built" not in text

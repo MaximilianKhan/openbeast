@@ -242,7 +242,8 @@ running campaign.
 - [ ] Eval unit under `run_eval.py`: inbox directory never created, a
       pre-planted inbox is ignored, cache key unchanged.
 - [ ] Unlisted tailnet login: 404 on every route. Listed login without
-      device key: reads work, writes 401. Enrolled key without `chat`
+      device key: reads work, writes 401 *(superseded: every write failure
+      is 404, see BEAST_CHAT.md "The auth model")*. Enrolled key without `chat`
       scope: writes 404.
 - [ ] Revoke the phone in `clients.sh`: next write fails within one
       request (registry hot-reload).

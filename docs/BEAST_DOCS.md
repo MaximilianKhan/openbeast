@@ -635,8 +635,8 @@ or Kotlin headroom before it can be shown to help.
 
 ## 6. Tests
 
-`tests/test_beast_docs.py` (73) and `tests/test_platform_docs_tool.py` (2)
-are hermetic. A stub HTTP server on 127.0.0.1 serves synthetic fixtures
+`tests/test_beast_docs.py` and `tests/test_platform_docs_tool.py` are
+hermetic. A stub HTTP server on 127.0.0.1 serves synthetic fixtures
 from `tests/fixtures/beast_docs/`. They pin:
 
 - **Adapters**: golden markdown for a DocC symbol, a deprecated DocC symbol,

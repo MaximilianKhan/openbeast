@@ -7,6 +7,13 @@
 > [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md); where it and this plan differ, the
 > operator page is current. The status paragraph below is the 2026-09-14
 > design record, kept as written.
+>
+> **Correction (2026-12-25 review): the era files have changed since.** The
+> current list is what `./scripts/eval-era.sh --files` prints (from
+> `evals/cache.py`'s `CONTEXT_FILES`); `system-prompt-tools.md` and
+> `opencode.json` are no longer era-hashed, so the "Era rule" below names
+> the wrong files and Phase 4's `publish-a-page` skill no longer rolls the
+> eval era.
 
 **Status: DESIGN, DECISIONS LOCKED (2026-09-14). Nothing built.** Max
 ratified the three open questions the same day (see the bottom of this
