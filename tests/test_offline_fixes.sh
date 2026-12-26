@@ -1789,12 +1789,32 @@ if [[ $_rc -eq 0 && "$(n_git " fetch ")" == "0" && "$(n_git " checkout ")" == "0
 else
   fail "existing clone (rc=$_rc): $_out :: $(cat "$T/state/gitl.log")"
 fi
-# NEGATIVE CONTROL: no usable pin = the old behaviour, and it must be LOUD.
+# No usable pin is FATAL (review 2026-12-25, U001-25): it used to warn and
+# then clone and build upstream master, so a damaged checkout became an
+# unreviewed build with no opt-in.
 llama_fresh; echo 'LLAMA_CPP_REF=master' > "$LR/scripts/llama.cpp.ref"; run_lstep
-if [[ $_rc -eq 0 && "$(n_git " clone --depth 1 ")" == "1" && "$(n_git " fetch ")" == "0" ]] && has "$_out" "NO llama.cpp PIN"; then
-  pass "negative control: a pin that is not a 40-hex commit (a branch name) is not used — unpinned clone, loud warning"
+if [[ $_rc -ne 0 && "$(n_git " clone ")" == "0" && "$(n_git " fetch ")" == "0" && "$(n_git "cmake ")" == "0" ]] \
+   && has "$_out" "NO llama.cpp PIN" && has "$_out" "git checkout -- scripts/llama.cpp.ref" \
+   && has "$_out" "OPENBEAST_LLAMA_UNPINNED=1" && ! has "$_out" "HARNESS-REACHED-END"; then
+  pass "a pin that is not a 40-hex commit (a branch name) stops the install: nothing cloned or compiled, the restore named"
 else
   fail "unusable pin (rc=$_rc): $_out :: $(cat "$T/state/gitl.log")"
+fi
+llama_fresh; rm -f "$LR/scripts/llama.cpp.ref"; run_lstep
+if [[ $_rc -ne 0 && "$(n_git " clone ")" == "0" && "$(n_git "cmake ")" == "0" ]] && has "$_out" "NO llama.cpp PIN"; then
+  pass "…and so does a missing scripts/llama.cpp.ref"
+else
+  fail "missing pin file (rc=$_rc): $_out :: $(cat "$T/state/gitl.log")"
+fi
+# NEGATIVE CONTROL: the explicit opt-in still builds master, loudly.
+llama_fresh; echo 'LLAMA_CPP_REF=master' > "$LR/scripts/llama.cpp.ref"; : > "$T/state/gitl.log"
+_out="$(env PATH="$T/binl:$PATH" REPO_DIR="$LR" OB_LLAMA_DIR="$LR/llama.cpp" OPENBEAST_LLAMA_UNPINNED=1 \
+        bash "$T/bootstrap_llama_step.sh" 2>&1)"; _rc=$?
+if [[ $_rc -eq 0 && "$(n_git " clone --depth 1 ")" == "1" && "$(n_git " fetch ")" == "0" ]] \
+   && has "$_out" "NO llama.cpp PIN, and OPENBEAST_LLAMA_UNPINNED=1" && has "$_out" "HARNESS-REACHED-END"; then
+  pass "negative control: OPENBEAST_LLAMA_UNPINNED=1 is the opt-in — unpinned clone of master, loud warning"
+else
+  fail "unpinned opt-in (rc=$_rc): $_out :: $(cat "$T/state/gitl.log")"
 fi
 # UNMANAGED INFERENCE: no git, no cmake, no llama.cpp/ — and it says why.
 llama_fresh; : > "$T/state/gitl.log"
@@ -1829,6 +1849,9 @@ BR="$T/repo_boot"; BB="$T/binb"; WBOOT="$T/weights_boot"
 mkdir -p "$BR/scripts/lib" "$BB" "$T/hboot"
 install -m 755 "$REPO_DIR/bootstrap.sh" "$BR/bootstrap.sh"
 install -m 644 "$REPO_DIR/scripts/lib/weights.sh" "$BR/scripts/lib/weights.sh"
+# The real pin: without one bootstrap now stops before git (U001-25), and the
+# cases below that let a run through expect the git stub to be reached.
+install -m 644 "$REPO_DIR/scripts/llama.cpp.ref" "$BR/scripts/llama.cpp.ref"
 # conf.sh: the real one, plus a recorder for the switch --preflight must set.
 { cat "$REPO_DIR/scripts/lib/conf.sh"
   echo 'echo "READONLY=${OB_CONF_READONLY:-unset}" >> "$OB_STUB_STATE/conf_sourced"'
@@ -2043,10 +2066,127 @@ else
   fail "root guard (rc=$_rc, conf_sourced: $(cat "$T/state/conf_sourced")): $_out"
 fi
 run_boot OPENBEAST_ALLOW_ROOT=1 -- --preflight --minimal
-if [[ $_rc -eq 0 ]] && ! has "$_out" "as root"; then
-  pass "negative control: OPENBEAST_ALLOW_ROOT=1 (a root-only container) is let through"
+if [[ $_rc -eq 0 ]] && ! has "$_out" "Do not run bootstrap.sh as root" \
+   && has "$_out" "running as root (OPENBEAST_ALLOW_ROOT=1)" && has "$_out" "0 failures"; then
+  pass "negative control: OPENBEAST_ALLOW_ROOT=1 (a root-only container) is let through — with a preflight warning that start.sh will refuse root"
 else
   fail "OPENBEAST_ALLOW_ROOT=1 (rc=$_rc): $_out"
+fi
+boot_case nvidia 32607 ok; run_boot -- --preflight --minimal
+if [[ $_rc -eq 0 ]] && ! has "$_out" "running as root"; then
+  pass "negative control: as a normal user the preflight says nothing about root"
+else
+  fail "root warning as a normal user (rc=$_rc): $_out"
+fi
+
+# --- the end of a root install never execs start.sh (X07-4) ------------------
+# start.sh refuses root unconditionally, so "Launch the stack now?" exec'd
+# straight into that refusal after a full install. The closing section is
+# lifted out and run with START_STACK=yes against a start.sh stub that
+# records being called.
+_dsec="$(sed -n '/^# ---- Done ---/,$p' "$REPO_DIR/bootstrap.sh")"
+DR="$T/repo_done"; mkdir -p "$DR"
+printf '#!/bin/bash\necho STARTED >> "%s/started"\n' "$T/state" > "$DR/start.sh"; chmod +x "$DR/start.sh"
+{
+  echo 'set -euo pipefail'
+  echo 'c_bold=""; c_grn=""; c_rst=""; step() { echo "==> $*"; }'
+  echo 'ob_weights_line() { :; }; ob_5090_next_steps() { :; }'
+  echo 'OB_LOCAL_LLAMA=1; WEIGHTS_DIR=/w; INFERENCE_BACKEND=llama; INFERENCE_URL=http://127.0.0.1:8080'
+  echo "$_dsec"
+} > "$T/bootstrap_done.sh"
+run_done() { rm -f "$T/state/started"; _out="$(env REPO_DIR="$DR" "$@" bash "$T/bootstrap_done.sh" 2>&1 </dev/null)"; _rc=$?; }
+run_done OB_AS_ROOT=1 START_STACK=yes
+if has "$_dsec" 'exec "$REPO_DIR/start.sh"' && [[ $_rc -eq 0 && ! -e "$T/state/started" ]] \
+   && has "$_out" "does not run as root" && has "$_out" "./bootstrap.sh --no-start && ./start.sh" \
+   && ! has "$_out" "Start it whenever you're ready"; then
+  pass "a root install (OPENBEAST_ALLOW_ROOT=1) never launches start.sh, and names the non-root next step"
+else
+  fail "root install end (rc=$_rc, started: $(cat "$T/state/started" 2>/dev/null)): $_out"
+fi
+run_done OB_AS_ROOT=0 START_STACK=yes
+if [[ $_rc -eq 0 && "$(cat "$T/state/started" 2>/dev/null)" == "STARTED" ]] && ! has "$_out" "does not run as root"; then
+  pass "negative control: as a normal user START_STACK=yes still launches the stack"
+else
+  fail "normal-user launch (rc=$_rc): $_out"
+fi
+
+# --- Python 3.11+ is checked in the preflight (X07-3) ------------------------
+# A python3 that reports 3.10 for the floor probe and its version, and is the
+# real interpreter for everything else (the pip probe). Before, the preflight
+# passed it and the hash-pinned install failed after the llama.cpp build.
+mkdir -p "$T/binpy"
+cat > "$T/binpy/python3" <<'STUB'
+#!/bin/bash
+if [[ "${1:-}" == "-c" && "${2:-}" == *"version_info >= (3, 11)"* ]]; then exit 1; fi
+if [[ "${1:-}" == "-c" && "${2:-}" == *"version_info[:3]"* ]]; then echo "3.10.12"; exit 0; fi
+exec "$REAL_PY" "$@"
+STUB
+chmod +x "$T/binpy/python3"
+boot_case nvidia 32607 ok; run_boot PATH="$T/binpy:$BB:$PATH" -- --preflight --minimal
+if [[ $_rc -eq 1 ]] && has "$_out" "python3 is 3.10.12 — OpenBeast needs Python 3.11+" \
+   && has "$(summary_of "$_out")" "✗ python3 is 3.10.12" && has "$_out" "venv ~/.venvs/openbeast"; then
+  pass "a python3 older than 3.11 fails the preflight, names the version and the virtualenv fix"
+else
+  fail "python 3.10 preflight (rc=$_rc): $_out"
+fi
+boot_case nvidia 32607 ok; run_boot PATH="$T/binpy:$BB:$PATH" -- --minimal --no-start
+if [[ $_rc -ne 0 ]] && has "$_out" "OpenBeast needs Python 3.11+" && ! built && ! has "$_out" "==> llama.cpp"; then
+  pass "…and a real run stops there, before the llama.cpp build"
+else
+  fail "python 3.10 real run (rc=$_rc, build.log: $(cat "$T/state/build.log")): $_out"
+fi
+boot_case nvidia 32607 ok; run_boot -- --preflight --minimal
+if [[ $_rc -eq 0 ]] && has "$_out" "(OpenBeast needs 3.11+)" && ! has "$_out" "needs Python 3.11+ (the locked"; then
+  pass "negative control: the suite's own python3 (3.11+) passes the floor"
+else
+  fail "python floor on a 3.11+ python3 (rc=$_rc): $_out"
+fi
+
+# --- executable bits come back BEFORE the first helper runs (X07-19) ---------
+_chm="$(grep -n 'chmod +x "$REPO_DIR"/\*.sh' "$REPO_DIR/bootstrap.sh" | head -n1 | cut -d: -f1)"
+_first="$(grep -nE '"\$REPO_DIR/scripts/(pydeps|verify-weights|fetch-weight)\.sh"' "$REPO_DIR/bootstrap.sh" | head -n1 | cut -d: -f1)"
+if [[ -n "$_chm" && -n "$_first" && "$_chm" -lt "$_first" ]]; then
+  pass "bootstrap restores exec bits (line $_chm) before it first runs a helper directly (line $_first)"
+else
+  fail "exec bits restored at line '${_chm}', first helper call at line '${_first}'"
+fi
+
+# --- the RTX 5090's default is named at the end (X07-11) ---------------------
+# ob_5090_next_steps, lifted out and run against the REAL lib/engine.sh and
+# weights registry: every name it prints comes from there, so the
+# expectations are read from there too, never typed here.
+_fsec="$(sed -n '/^ob_5090_next_steps() {/,/^}/p' "$REPO_DIR/bootstrap.sh")"
+_e5090_serve="$(sed -n 's/^OB_ENGINE_5090_SERVE_SCRIPT="\(.*\)"$/\1/p' "$REPO_DIR/scripts/lib/engine.sh")"
+_e5090_prof="$(sed -n 's/^OB_ENGINE_5090_AGENT_PROFILE="\(.*\)"$/\1/p' "$REPO_DIR/scripts/lib/engine.sh")"
+_e5090_w="$(grep -vE '^[[:space:]]*#' "$REPO_DIR/scripts/$_e5090_serve" | grep -oE '\$WEIGHTS_DIR/[A-Za-z0-9._-]+\.gguf' | head -n1)"; _e5090_w="${_e5090_w#*/}"
+run_5090() { _out="$(env -i PATH="$PATH" HOME="$T/hboot" REPO_DIR="$REPO_DIR" OPENBEAST_WEIGHTS_DIR="$T/no-weights" "$@" \
+                 bash -c 'set -euo pipefail; '"$_fsec"'; ob_5090_next_steps' 2>&1)"; _rc=$?; }
+run_5090 OB_LOCAL_LLAMA=1 OB_GPU_NAME="NVIDIA GeForce RTX 5090" DEFAULT_SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+if [[ $_rc -eq 0 && -n "$_e5090_serve" && -n "$_e5090_w" ]] && has "$_out" "scripts/$_e5090_serve" \
+   && has "$_out" "./scripts/fetch-weight.sh $_e5090_w" && has "$_out" "./scripts/engine.sh use default" \
+   && has "$_out" "AGENT_PROFILE=$_e5090_prof" && has "$_out" "nothing else may hold the" \
+   && grep -qE "fetch-weight\.sh $_e5090_w +# [0-9]+\.[0-9] GB" <<< "$_out"; then
+  pass "on an RTX 5090 the banner names the shipped default ($_e5090_serve), its weight with its size, use default and $_e5090_prof"
+else
+  fail "5090 next steps (rc=$_rc): $_out"
+fi
+run_5090 OB_LOCAL_LLAMA=1 OB_GPU_NAME="NVIDIA GeForce RTX 4090" DEFAULT_SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+if [[ $_rc -eq 0 && -z "$_out" ]]; then
+  pass "negative control: any other card gets no 5090 block"
+else
+  fail "4090 got a 5090 block (rc=$_rc): $_out"
+fi
+run_5090 OB_LOCAL_LLAMA=1 OB_GPU_NAME="NVIDIA GeForce RTX 5090" DEFAULT_SERVE_SCRIPT="$_e5090_serve"
+if [[ $_rc -eq 0 && -z "$_out" ]]; then
+  pass "…nor a 5090 whose conf already serves the default"
+else
+  fail "5090 already on the default (rc=$_rc): $_out"
+fi
+run_5090 OB_LOCAL_LLAMA=0 OB_GPU_NAME="NVIDIA GeForce RTX 5090" DEFAULT_SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+if [[ $_rc -eq 0 && -z "$_out" ]]; then
+  pass "…nor a 5090 whose inference is not managed here"
+else
+  fail "unmanaged 5090 (rc=$_rc): $_out"
 fi
 
 # --- --preflight writes nothing ----------------------------------------------
@@ -2162,10 +2302,11 @@ fi
 
 # --- the closing banner says where the weights are ---------------------------
 { echo 'set -euo pipefail'
-  echo 'step() { echo "==> $*"; }; c_grn=""; c_bold=""; c_rst=""; START_STACK=no'
+  echo 'step() { echo "==> $*"; }; c_grn=""; c_bold=""; c_rst=""; START_STACK=no; OB_AS_ROOT=0'
   echo 'OB_LOCAL_LLAMA="${OB_LOCAL_LLAMA:-1}"; INFERENCE_BACKEND="${INFERENCE_BACKEND:-llama}"; INFERENCE_URL="${INFERENCE_URL:-http://127.0.0.1:8080}"'
   grep -E '^WEIGHT_FILE="[^"]+"$' "$REPO_DIR/bootstrap.sh"
   sed -n '/^ob_weights_line() {/,/^}/p' "$REPO_DIR/bootstrap.sh"
+  sed -n '/^ob_5090_next_steps() {/,/^}/p' "$REPO_DIR/bootstrap.sh"
   sed -n '/^# ---- Done/,$p' "$REPO_DIR/bootstrap.sh"
 } > "$T/banner_step.sh"
 mkdir -p "$T/wbanner"; head -c 2500000 /dev/zero > "$T/wbanner/$_BW"
