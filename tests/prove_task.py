@@ -349,6 +349,11 @@ def family_prover(task: dict, refs_dir: str, spec: dict) -> str | None:
     return None
 
 
+# A hung extra proof must not hang the prover (192's prove_seal.py takes
+# about a minute on the rig).
+EXTRA_PROOF_WALL_S = 3600
+
+
 def extra_proofs(spec: dict, platform: str | None = None) -> list[tuple]:
     """Run the family's declared extra proofs (prove.json "extra"), after the
     generic arms. Each entry is a script beside prove.json, or
@@ -373,8 +378,13 @@ def extra_proofs(spec: dict, platform: str | None = None) -> list[tuple]:
             rows.append((False, label, None, 0.0, "declared in prove.json but missing"))
             continue
         t0 = time.time()
-        r = subprocess.run([sys.executable, script], cwd=os.path.dirname(script),
-                           capture_output=True, text=True)
+        try:
+            r = subprocess.run([sys.executable, script], cwd=os.path.dirname(script),
+                               capture_output=True, text=True, timeout=EXTRA_PROOF_WALL_S)
+        except subprocess.TimeoutExpired:
+            rows.append((False, label, None, time.time() - t0,
+                         f"no verdict within {EXTRA_PROOF_WALL_S} s"))
+            continue
         dt = time.time() - t0
         out = (r.stdout or "") + (r.stderr or "")
         tail = (out.strip().splitlines() or [""])[-1][:90]
@@ -707,7 +717,16 @@ def main(argv=None) -> int:
             for problem in lint_unit(task, M, [spec["ref"]] if spec.get("ref") else []):
                 print(f"BAD lint{'':26s} {problem}")
                 proven = False
-            for good, label, ok, dt, detail in extra_proofs(spec):
+            # The family prover released the fixture lock when it exited;
+            # an extra proof drives the same /tmp/eval_* dirs, so take it again.
+            extra_rows = []
+            if spec.get("extra"):
+                try:
+                    with R.fixture_lock(task, wait=False):
+                        extra_rows = extra_proofs(spec)
+                except R.FixtureBusy as e:
+                    extra_rows = [(False, "extra", None, 0.0, f"fixture busy: {e}")]
+            for good, label, ok, dt, detail in extra_rows:
                 print(f"{'OK ' if good else 'BAD'} {label:30s} passed={ok!s:5s} {dt:5.2f}s  {detail}")
                 proven = proven and good
         else:

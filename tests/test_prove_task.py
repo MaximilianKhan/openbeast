@@ -432,6 +432,14 @@ def test_declared_extra_proofs_run_after_the_arms(tmp_path):
     assert prove_task.extra_proofs({}) == [] and prove_task.extra_proofs({"extra": []}) == []
 
 
+def test_a_hung_extra_proof_is_a_failure_not_a_hang(tmp_path, monkeypatch):
+    (tmp_path / "hang.py").write_text("import time; time.sleep(30)\n")
+    monkeypatch.setattr(prove_task, "EXTRA_PROOF_WALL_S", 1)
+    (row,) = prove_task.extra_proofs({"extra": [
+        {"script": str(tmp_path / "hang.py"), "platforms": [], "expect": None}]})
+    assert row[0] is False and "no verdict within 1 s" in row[4]
+
+
 def test_a_failing_extra_proof_turns_the_verdict(tmp_path, capsys):
     argv = _world(tmp_path, timed=False)
     refs = tmp_path / "refs" / "990_prove_demo"
