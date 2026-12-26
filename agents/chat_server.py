@@ -3204,104 +3204,19 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Not Found")
         return rec
 
-    # -- console -----------------------------------------------------------
-
-    @app.get("/", response_class=HTMLResponse)
-    def console(request: Request):
-        # The console DOCUMENT is not gated on identity; every API route it
-        # calls still is. A browser cannot put a header on a document request,
-        # so gating this returned 404 to an operator opening the console on
-        # the rig itself — and bought nothing, because the page ships no
-        # session data. It is markup and script, identical for every viewer.
-        #
-        # The rebinding attack this service defends against is stopped one
-        # layer up, by TrustedHostMiddleware: a page that rebinds its own
-        # hostname to 127.0.0.1 still sends `Host: attacker.example`, which is
-        # refused with a 400 before any handler runs. Requiring a credential
-        # here as well was belt-and-braces; requiring it on /api/chat/* is the
-        # actual control, and that is unchanged.
-        #
-        # The audit row still records who asked, so an unauthenticated console
-        # load is visible in .run/chat-audit.jsonl.
-        with audited("GET /", request=request) as ctx:
-            ctx["principal"] = principal_or_none(request)
-            try:
-                with open(CONSOLE_PATH, encoding="utf-8") as f:
-                    html = f.read()
-            except OSError:
-                raise HTTPException(status_code=500,
-                                    detail="console asset missing")
-            return HTMLResponse(html, headers={
-                "Content-Security-Policy": console_csp(html, den_on),
-                "Referrer-Policy": "no-referrer",
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-store",
-            })
-
-    # The PWA manifest is inlined in the console as a data: URI (no extra
-    # asset to ship), but an icon cannot be nested inside it without double
-    # encoding. Serving one route is simpler and it is what makes
-    # "Add to Home Screen" produce a real app rather than a screenshot.
-    @app.get("/icon.svg")
-    def icon():
-        # The brand glyph, the same file every OpenBeast page shows.
-        try:
-            svg = brand.favicon_svg()
-        except OSError:
-            raise HTTPException(status_code=404, detail="icon asset missing")
-        return Response(svg, media_type="image/svg+xml",
-                        headers={"Cache-Control": "max-age=86400",
-                                 "X-Content-Type-Options": "nosniff"})
-
-    # The two brand faces the console names in its @font-face rules. Ungated
-    # like the icon: the same public bytes for every viewer, and the CSP's
-    # font-src 'self' lets nothing else in.
-    @app.get("/fonts/{name}")
-    def font(name: str):
-        path = brand.FONTS.get(name)
-        try:
-            with open(path or "", "rb") as f:
-                data = f.read()
-        except OSError:
-            raise HTTPException(status_code=404, detail="Not Found")
-        return Response(data, media_type="font/woff2",
-                        headers={"Cache-Control": "public, max-age=604800",
-                                 "X-Content-Type-Options": "nosniff"})
-
-    # A real manifest ROUTE and PNG icons (F-C3 / review chat-browser-13).
-    # Ungated like / and /icon.svg: identical markup for every viewer, no
-    # session data.
-    @app.get("/manifest.webmanifest")
-    def manifest():
-        return Response(json.dumps(MANIFEST), media_type="application/manifest+json",
-                        headers={"Cache-Control": "no-cache",
-                                 "X-Content-Type-Options": "nosniff"})
-
-    def _png(size: int):
-        return Response(icon_png(size), media_type="image/png",
-                        headers={"Cache-Control": "max-age=86400",
-                                 "X-Content-Type-Options": "nosniff"})
-
-    @app.get("/icon-180.png")
-    def icon_180():
-        return _png(180)
-
-    @app.get("/icon-192.png")
-    def icon_192():
-        return _png(192)
-
-    @app.get("/icon-512.png")
-    def icon_512():
-        return _png(512)
-
-    @app.get("/sw.js")
-    def service_worker():
-        return Response(SERVICE_WORKER_JS, media_type="application/javascript",
-                        headers={"Cache-Control": "no-cache",
-                                 "Service-Worker-Allowed": "/",
-                                 "X-Content-Type-Options": "nosniff",
-                                 "Content-Security-Policy":
-                                     "default-src 'none'; connect-src 'self'"})
+    # -- routes ------------------------------------------------------------
+    # Each group is a module-level function below that registers its
+    # routes on this app, called in the order the routes were inline:
+    # registration order is match order. Direct registration, not
+    # include_router: FastAPI 0.167 nests an included router as one
+    # entry in app.routes with its own matching rules.
+    shared = _ChatShared(
+        audited=audited,
+        den_on=den_on,
+        principal_or_none=principal_or_none,
+    )
+    for group in (_console_routes,):
+        group(app, shared)
 
     # -- ledger ------------------------------------------------------------
 
@@ -4596,6 +4511,131 @@ def create_app() -> FastAPI:
             notifier=_den_notifier(run_dir, port))
 
     return app
+
+
+# ---------------------------------------------------------------------------
+# Route groups (create_app calls them, in this order)
+# ---------------------------------------------------------------------------
+# Handler bodies are as they were inline in create_app. Each group binds,
+# as locals, the create_app names its handlers use and nothing else, so a
+# group's whole dependence on shared state (auth, audit, metrics, config) is
+# the list at its top. Auth itself (read_gate, write_gate, device_for) stays
+# in create_app, defined once.
+
+class _ChatShared:
+    """The create_app state the route groups share: config read once at
+    create time, the auth and audit helpers, the metric counters. One per
+    app; nothing in it is global."""
+
+    def __init__(self, **values):
+        self.__dict__.update(values)
+
+
+def _console_routes(app: FastAPI, s: _ChatShared) -> None:
+    """The console document (GET /), its icons, fonts, manifest and service
+    worker. The document itself is not identity-gated; every API it calls is."""
+    audited = s.audited
+    den_on = s.den_on
+    principal_or_none = s.principal_or_none
+
+    # -- console -----------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def console(request: Request):
+        # The console DOCUMENT is not gated on identity; every API route it
+        # calls still is. A browser cannot put a header on a document request,
+        # so gating this returned 404 to an operator opening the console on
+        # the rig itself — and bought nothing, because the page ships no
+        # session data. It is markup and script, identical for every viewer.
+        #
+        # The rebinding attack this service defends against is stopped one
+        # layer up, by TrustedHostMiddleware: a page that rebinds its own
+        # hostname to 127.0.0.1 still sends `Host: attacker.example`, which is
+        # refused with a 400 before any handler runs. Requiring a credential
+        # here as well was belt-and-braces; requiring it on /api/chat/* is the
+        # actual control, and that is unchanged.
+        #
+        # The audit row still records who asked, so an unauthenticated console
+        # load is visible in .run/chat-audit.jsonl.
+        with audited("GET /", request=request) as ctx:
+            ctx["principal"] = principal_or_none(request)
+            try:
+                with open(CONSOLE_PATH, encoding="utf-8") as f:
+                    html = f.read()
+            except OSError:
+                raise HTTPException(status_code=500,
+                                    detail="console asset missing")
+            return HTMLResponse(html, headers={
+                "Content-Security-Policy": console_csp(html, den_on),
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            })
+
+    # The PWA manifest is inlined in the console as a data: URI (no extra
+    # asset to ship), but an icon cannot be nested inside it without double
+    # encoding. Serving one route is simpler and it is what makes
+    # "Add to Home Screen" produce a real app rather than a screenshot.
+    @app.get("/icon.svg")
+    def icon():
+        # The brand glyph, the same file every OpenBeast page shows.
+        try:
+            svg = brand.favicon_svg()
+        except OSError:
+            raise HTTPException(status_code=404, detail="icon asset missing")
+        return Response(svg, media_type="image/svg+xml",
+                        headers={"Cache-Control": "max-age=86400",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    # The two brand faces the console names in its @font-face rules. Ungated
+    # like the icon: the same public bytes for every viewer, and the CSP's
+    # font-src 'self' lets nothing else in.
+    @app.get("/fonts/{name}")
+    def font(name: str):
+        path = brand.FONTS.get(name)
+        try:
+            with open(path or "", "rb") as f:
+                data = f.read()
+        except OSError:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return Response(data, media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=604800",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    # A real manifest ROUTE and PNG icons (F-C3 / review chat-browser-13).
+    # Ungated like / and /icon.svg: identical markup for every viewer, no
+    # session data.
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        return Response(json.dumps(MANIFEST), media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    def _png(size: int):
+        return Response(icon_png(size), media_type="image/png",
+                        headers={"Cache-Control": "max-age=86400",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    @app.get("/icon-180.png")
+    def icon_180():
+        return _png(180)
+
+    @app.get("/icon-192.png")
+    def icon_192():
+        return _png(192)
+
+    @app.get("/icon-512.png")
+    def icon_512():
+        return _png(512)
+
+    @app.get("/sw.js")
+    def service_worker():
+        return Response(SERVICE_WORKER_JS, media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache",
+                                 "Service-Worker-Allowed": "/",
+                                 "X-Content-Type-Options": "nosniff",
+                                 "Content-Security-Policy":
+                                     "default-src 'none'; connect-src 'self'"})
 
 
 # ---------------------------------------------------------------------------
