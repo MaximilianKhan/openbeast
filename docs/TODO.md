@@ -95,7 +95,10 @@ serving pair (spark-1, spark-2) or its default.
    download onto spark-1 (Max, 2026-12-21). A new pair gets its weights from
    the drive or over its own fabric
    ([WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md#on-a-spark)), never by filling
-   spark-1.
+   spark-1. `beast-recipe plan` now prints the disk a recipe needs per Spark,
+   and `beast-recipe stage --run` stops before a download or mirror that would
+   not fit (`--force` overrides; docs/BEAST_RECIPE.md, `stage`); the dedup
+   itself is still owed.
 5. [ ] **[code] Cluster tooling past two** (from the beast-recipe list below):
    `spark-cluster.sh check` learning the 4-Spark ring (gap `topology`), a
    DeepSeek TP4 launcher, the fleet file and the test fakes for a 4-node

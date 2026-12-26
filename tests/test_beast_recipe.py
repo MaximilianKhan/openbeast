@@ -14,6 +14,7 @@ import http.server
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -75,6 +76,8 @@ def stubs(tmp_path):
                      '  *list-units*) [[ -n "$STUB_LIST_UNITS" ]] && echo "$STUB_LIST_UNITS"; exit 0 ;;\n'
                      '  *--version*) echo "tensorfold-native ${STUB_TF_VERSION:-1.2.10}" ;;\n'
                      '  *rev-parse*) echo "${STUB_WORKER_HEAD:-$(git rev-parse HEAD)}" ;;\n'
+                     '  *disk_free_kib*) [[ -n "$STUB_DISK_FREE_KIB" ]] && '
+                     '{ echo "disk_free_kib=$STUB_DISK_FREE_KIB"; echo "present_kib=${STUB_PRESENT_KIB:-0}"; } ;;\n'
                      'esac\n'
                      'cat > /dev/null 2>&1 < /dev/stdin || true\n'
                      + ('exit "${STUB_BEAST_SPARK_RC:-0}"\n' if name == "beast-spark" else "exit 0\n"))
@@ -860,7 +863,8 @@ def test_engine_matrix_is_sourced_and_consistent(data):
 
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck not installed")
 def test_shellcheck():
-    files = ["scripts/beast-recipe.sh", "scripts/backends/beast-recipe.sh", "scripts/backends/spark-beast.sh"]
+    files = ["scripts/beast-recipe.sh", "scripts/backends/beast-recipe.sh", "scripts/backends/spark-beast.sh",
+             "scripts/backends/spark-unit-guard.sh"]
     out = subprocess.run(["shellcheck", "-S", "warning", "-x", "-P", "SCRIPTDIR", *files], cwd=REPO,
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -1505,3 +1509,142 @@ def test_profile_rank_env_validates(tmp_path):
     with pytest.raises(obprofile.ProfileError, match="TensorFold setting"):
         obprofile.validate(obprofile.Profile(name="t", path=tmp_path / "t.env", values=obprofile.parse_text(vl, "t")),
                            "vllm")
+
+
+# --------------------------------------------------------------------------- one model at a time; disk before staging
+
+GUARD = REPO / "scripts/backends/spark-unit-guard.sh"
+COMMITTED_UNITS = sorted(RECIPES.glob("*/beast-recipe-*.service"))
+
+
+def _unit_field(text: str, key: str) -> list[str]:
+    return [w for ln in text.splitlines() if ln.startswith(key + "=") for w in ln.split("=", 1)[1].split()]
+
+
+def test_inference_units_name_the_default_the_rollbacks_and_every_committed_recipe(monkeypatch, tmp_path):
+    units = recipe.inference_units()
+    assert {"beast-recipe-dsv41-1214d.service", "beast-recipe-dsv41-1214.service", "deepseek-v41-inference.service",
+            "spark-hydra-inference.service", "hy4-vllm-inference.service"} <= set(units)
+    assert {f.name for f in COMMITTED_UNITS} <= set(units)
+    assert "beast-recipe-glm53-flash-exl3-native-tp2.service" not in recipe.inference_units(
+        exclude="beast-recipe-glm53-flash-exl3-native-tp2.service")
+    # BEAST_RECIPES_DIR never changes what the committed units name
+    monkeypatch.setenv("BEAST_RECIPES_DIR", str(tmp_path))
+    assert recipe.inference_units() == units == sorted(units)
+
+
+@pytest.mark.parametrize("unit", COMMITTED_UNITS, ids=lambda f: f.parent.name)
+def test_committed_units_conflict_with_every_other_inference_unit_and_guard_the_rest(unit):
+    text = unit.read_text()
+    conflicts = _unit_field(text, "Conflicts")
+    assert unit.name not in conflicts, "a unit that conflicts with itself never starts"
+    assert set(conflicts) == set(recipe.inference_units(exclude=unit.name))
+    assert {"beast-recipe-dsv41-1214d.service", "beast-recipe-dsv41-1214.service"} <= set(conflicts)
+    assert set(conflicts) <= set(_unit_field(text, "After")), "After= orders the conflicting stop first"
+    assert "ExecStartPre=/usr/bin/bash %h/openbeast/scripts/backends/spark-unit-guard.sh %n\n" in text
+    assert text.index("ExecStartPre=") < text.index("ExecStart=/")
+
+
+def _guard(tmp_path, me: str, active: dict[str, str], loaded: str = ""):
+    b = tmp_path / "gbin"
+    b.mkdir(exist_ok=True)
+    f = b / "systemctl"
+    case = "".join(f'    {u}) echo {st}; [[ {st} == active ]] && exit 0; exit 3 ;;\n' for u, st in active.items())
+    f.write_text("#!/bin/bash\n"
+                 'if [[ "$*" == *list-units* ]]; then printf "%s" "$STUB_LOADED"; exit 0; fi\n'
+                 'u="${*: -1}"\ncase "$u" in\n' + case + "    *) echo inactive; exit 3 ;;\nesac\n")
+    f.chmod(0o755)
+    env = dict(os.environ, PATH=f"{b}{os.pathsep}{os.environ['PATH']}", STUB_LOADED=loaded)
+    return subprocess.run(["bash", str(GUARD), me], capture_output=True, text=True, env=env, timeout=30, check=False)
+
+
+def test_unit_guard_passes_the_default_itself_and_an_idle_pair(tmp_path):
+    d = "beast-recipe-dsv41-1214d.service"
+    loaded = f"{d} loaded activating start Mia\nbeast-recipe-glm53-flash-exl3-native-tp2.service loaded inactive dead x\n"
+    # the default starting at boot: it is activating itself, nothing else is: never refused
+    assert _guard(tmp_path, d, {d: "activating"}, loaded).returncode == 0
+    assert _guard(tmp_path, "beast-recipe-glm53-flash-exl3-native-tp2.service", {}, loaded).returncode == 0
+
+
+@pytest.mark.parametrize("other,state", [
+    ("beast-recipe-dsv41-1214d.service", "active"),            # the serving default
+    ("beast-recipe-new-model.service", "active"),              # a recipe added after this unit was rendered
+    ("deepseek-v41-inference.service", "activating"),          # the 1017 rollback starting
+    ("spark-hydra-inference.service", "deactivating"),         # still holding its memory
+])
+def test_unit_guard_refuses_while_another_inference_unit_is_busy(tmp_path, other, state):
+    me = "beast-recipe-glm53-flash-exl3-native-tp2.service"
+    loaded = f"{me} loaded activating start x\n" + (f"{other} loaded {state} running y\n"
+                                                    if other.startswith("beast-recipe-") else "")
+    out = _guard(tmp_path, me, {me: "activating", other: state}, loaded)
+    assert out.returncode == 1 and f"refusing to start {me}" in out.stderr and other in out.stderr, out.stderr
+
+
+def test_unit_guard_without_a_unit_name_is_a_usage_error(tmp_path):
+    assert _guard(tmp_path, "", {}).returncode == 2
+
+
+def _hub_recipe(tmp_path, gib: float, extra: str = "") -> Path:
+    d = tmp_path / "recipes" / "dl"
+    d.mkdir(parents=True)
+    (d / "recipe.env").write_text(
+        f"TITLE=d\nSOURCE=acme/x\nREVISION={SHA}\nWEIGHTS_DIR={tmp_path / 'w' / 'x'}\nMODEL_TYPE=deepseek_v41\n"
+        f"FORMAT=exl3\nBPW=2.9\nEXL3_CODEBOOK=mul1\nWEIGHT_BYTES={int(gib * GIB)}\nENGINE=tf-fork-dsv41\n"
+        "LAUNCHER=mia-unit:deepseek-v41-inference\nSERVED_NAME=x\nKV_POOL_GIB=1.8\nMEMORY_RESERVE_GIB=12.2\n" + extra)
+    return tmp_path / "recipes"
+
+
+def test_mirror_and_drafter_rsync_cap_the_worker_side_too(tmp_path, data):
+    rd = _hub_recipe(tmp_path, 10, f"DRAFTER=acme/d@{SHA}\n")
+    r = recipe.load_recipe(str(rd / "dl"))
+    p = recipe.choose(r, data, 2)["chosen"]
+    steps = recipe.stage_steps(r, p, recipe.engine_by_id(data, p["engine"]) or {}, ["local", "spark-2"])
+    copies = [c for s_, _n, c in steps if s_ in ("mirror", "drafter") and " rsync " in c]
+    assert len(copies) == 2, steps
+    for c in copies:
+        argv = shlex.split(c.split("   #")[0])
+        assert c.startswith(recipe.SCOPE) and recipe.is_light_step(c)
+        assert "--rsync-path=systemd-run --user --scope --quiet -p MemoryMax=8G -p MemoryHigh=6G rsync" in argv, argv
+        assert argv[-1].startswith("spark-2:")
+
+
+def test_disk_need(tmp_path, data):
+    rd = _hub_recipe(tmp_path, 159.2, "RANK_DISK_GIB=50\n")
+    n = recipe.disk_need(recipe.load_recipe(str(rd / "dl")), data)
+    assert (n["weights_gib"], n["rank_gib"], n["per_spark_gib"]) == (159.2, 50.0, 209.2)
+    loc = recipe.disk_need(recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"), data)
+    assert loc["per_spark_gib"] == 0.0 and "already on every Spark" in loc["weights_from"]
+    r = mk(tmp_path, f"MODEL_TYPE=x\nFORMAT=exl3\nRESIDENT_BYTES={10 * GIB}\nSOURCE=acme/x\nREVISION={SHA}\n", "res")
+    assert recipe.disk_need(r, data)["per_spark_gib"] is None, "a resident size is not the bytes on disk"
+    assert [recipe.disk_verdict(f, 100) for f in (130, 110, 99)] == ["fits", "tight", "no"]
+
+
+def test_plan_prints_the_disk_per_spark(data):
+    text = recipe.render_plan(recipe.plan(recipe.load_recipe("minimax-m31-flash-exl3-3.06-tp2"), data))
+    assert "Disk per Spark  159.2 GiB at ~/Documents/weights/" in text and "--force overrides" in text
+    loc = recipe.render_plan(recipe.plan(recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"), data))
+    assert "Disk per Spark  nothing to write" in loc
+
+
+def test_stage_run_stops_before_a_download_that_does_not_fit(stubs, tmp_path):
+    rd = _hub_recipe(tmp_path, 10, "RANK_DISK_GIB=999999\n")      # about 1 PiB of rank inputs: never free
+    out = cli(["stage", "dl", "--run"], stubs, env={"BEAST_RECIPES_DIR": str(rd)})
+    assert out.returncode == 1 and "not enough disk" in out.stderr and "local:" in out.stderr, out.stdout + out.stderr
+    assert "weights-download.sh" not in out.stdout.split("disk_free_kib", 1)[-1], out.stdout
+    assert not any("rsync" in c for c in calls(stubs))
+
+
+def test_stage_run_judges_the_workers_disk_for_the_mirror(stubs, tmp_path):
+    rd = _hub_recipe(tmp_path, 50)
+    env = {"BEAST_RECIPES_DIR": str(rd), "STUB_DISK_FREE_KIB": str(10 * 1048576)}
+    no = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env=env)
+    assert no.returncode == 1 and "spark-2: 10 GiB free" in no.stderr, no.stdout + no.stderr
+    assert not any(" rsync " in c for c in calls(stubs))
+    # a resumed mirror needs only the rest
+    ok = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env={**env, "STUB_PRESENT_KIB": str(45 * 1048576)})
+    assert ok.returncode == 0 and "tight" in ok.stdout, ok.stdout + ok.stderr
+    forced = cli(["stage", "dl", "--run", "--only", "mirror", "--force"], stubs, env=env)
+    assert forced.returncode == 0 and "WARNING (--force, not enough disk): spark-2" in forced.stdout
+    assert any("--rsync-path=systemd-run --user --scope --quiet" in c for c in calls(stubs))
+    unread = cli(["stage", "dl", "--run", "--only", "mirror"], stubs, env={"BEAST_RECIPES_DIR": str(rd)})
+    assert unread.returncode == 0 and "could not read the free space" in unread.stdout

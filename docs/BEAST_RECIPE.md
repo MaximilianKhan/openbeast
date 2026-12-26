@@ -375,7 +375,11 @@ The fit per Spark count, the engines that read the model and their verdicts
 (best first), the parallelism (TP, expert parallel, the allowed rank counts),
 the drafter options with licences, the KV dtype and pool, the licences, the
 verdict, the gap list with effort, and the exact command sequence for every
-phase. `--sparks 4` retargets the plan only. When the chosen TP differs from
+phase, and the disk each Spark needs (`Disk per Spark`: the checkpoint's
+on-disk bytes, `WEIGHT_BYTES` or the sizing estimate but never the resident
+size, nothing when `WEIGHTS_STATUS=local`, plus the optional `RANK_DISK_GIB`
+for rank inputs or caches the launch writes beside the pack; `stage --run`
+judges it against the free space). `--sparks 4` retargets the plan only. When the chosen TP differs from
 recipe.env's `SPARKS=`, it says to set `SPARKS=<the chosen TP>` (the acting
 commands follow recipe.env); when it does not (GLM at `--sparks 4` still
 chooses TP2, since TP3 and TP4 carry the topology gap), it says nothing needs
@@ -410,6 +414,17 @@ line (one with a `<placeholder>`: it prints `MANUAL` and the line to fill in),
 and refuses while an inference unit is active unless `--while-serving` (only
 the scoped read-only `sha256sum` verifies run without it).
 
+**Disk.** Before any step writes, `stage --run` reads the free space (`df -Pk`)
+on the filesystem `WEIGHTS_DIR` is on, and the bytes already in it, on every
+Spark a selected step writes: the head (locally) for `weights`, `quantize` and
+`drafter`, the workers (over ssh) for `mirror` and `drafter`. It stops when a
+Spark has less free than the plan's `Disk per Spark` minus what is already
+there (a resumed download needs only the rest), and warns when less than 20
+GiB would be left (`--force` overrides both). A node whose free space cannot
+be read is named in a warning and not judged. On a Spark with about 112 GiB
+free, a native checkpoint of 159 GiB stops here, before the download begins,
+not partway through it.
+
 - **D2 recipes**: first the profile: when `models/<PROFILE>.env` is missing,
   `stage --run` renders it and the unit (exactly `up --write-profile`; commit
   them, the workers verify from the same commit), and off the pair writes
@@ -431,7 +446,11 @@ the scoped read-only `sha256sum` verifies run without it).
   signature, pack fingerprint).
 - The generic path's `rsync` copies and `sha256sum` checks run in `systemd-run
   --user --scope -p MemoryMax=8G -p MemoryHigh=6G`, so their page cache is
-  reclaimed inside the scope, and they may run while a model serves. Its
+  reclaimed inside the scope, and they may run while a model serves. The copy
+  is capped on both ends: `--rsync-path='systemd-run --user --scope --quiet -p
+  MemoryMax=8G -p MemoryHigh=6G rsync'` starts the receiving rsync on the
+  worker in the same scope (linger gives the worker the user manager it needs),
+  so its page cache does not land uncapped on a serving worker. Its
   `weights-download.sh` steps, the D2 `model-fetch.sh` and `sync-weights` and
   the Hy4 kit's steps do **not** run in that scope: that is why `stage --run`
   refuses them while a model serves (unless `--while-serving`).
@@ -456,7 +475,15 @@ a committed profile and its lock name no login; a
 Hub SOURCE carries its 40-hex REVISION, the drafter its own; for native
 TensorFold `TENSORFOLD_KV_CACHE`, `TENSORFOLD_MEMORY_RESERVE_GIB`,
 `TENSORFOLD_RANK_ENV` (from `DENSE_BITS`) and `TENSORFOLD_REQUIRES`) and the unit `recipes/<name>/beast-recipe-<name>.service`
-(`Conflicts=` and `After=` the known units); `--write-profile` writes both
+(`Conflicts=` and `After=` every other inference unit: the three legacy units,
+the adopted Mia recipe units `beast-recipe-dsv41-1214d` and
+`beast-recipe-dsv41-1214`, and the unit of every committed recipe; and an
+`ExecStartPre=` of `scripts/backends/spark-unit-guard.sh %n`, which refuses to
+start while any other inference unit, or any `beast-recipe-*.service` systemd
+has loaded, is active or on its way, never counting the unit itself: it covers
+a recipe unit added after this one was rendered, which `Conflicts=` cannot
+name; a switch through `beast-spark`, which stops the serving model first,
+always passes it); `--write-profile` writes both
 (commit them: every Spark launches the profile from its own checkout, at the
 same commit). `up --run` holds beast-spark's switch lock. While any inference
 unit is active or activating (the known units, every `beast-recipe-*.service`
@@ -1167,5 +1194,6 @@ pair (each in a pair-down window, after the live evals):
 | `recipes/<name>/` | the recipes |
 | `scripts/backends/models/recipe-*.env` / `.lock` | the D2 profiles the recipes render |
 | `scripts/backends/spark-beast.sh` | `beast-spark <recipe>`, the registry in `~/.config/openbeast/recipes.d/` |
+| `scripts/backends/spark-unit-guard.sh` | the rendered units' `ExecStartPre=`: one model at a time, for units `Conflicts=` cannot name |
 | `tests/test_beast_recipe.py` | the grammar, the fit maths, engine selection, the verdicts, the golden Hy4 launch, init through the stub Hub, dry runs and `--run` against stubs |
 | `tests/test_spark_beast.sh` | the recipe switch, its rollback on failure, the registry's hygiene |

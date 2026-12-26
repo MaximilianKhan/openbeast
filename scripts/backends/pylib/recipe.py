@@ -80,8 +80,8 @@ PROTECTED_NAMES = ("LibertAIDAI-Hy4-flash-EXL3-4bpw",)
 KNOWN_UNITS = {"ds": "deepseek-v41-inference.service", "glm": "spark-hydra-inference.service",
                "hy4": "hy4-vllm-inference.service"}
 # Mia recipe units already adopted into beast-spark's registry on the head Spark: unit -> (registry entry,
-# beast-spark alias or ""). They are recipe units (beast-recipe-*), not KNOWN_UNITS, so rendered units do not
-# list them in Conflicts=; any_inference_active finds them through the registry and systemd.
+# beast-spark alias or ""). They are recipe units (beast-recipe-*), not KNOWN_UNITS; rendered units list them
+# in Conflicts= (inference_units) and any_inference_active finds them through the registry and systemd.
 ADOPTED_MIA_UNITS = {"beast-recipe-dsv41-1214d.service": ("dsv41-1214d", "dsd"),
                      "beast-recipe-dsv41-1214.service": ("dsv41-1214", "")}
 # What each Mia recipe unit actually serves: a recipe may hand over to one only when its plan is that
@@ -159,6 +159,8 @@ KEYS: dict[str, tuple[str, str]] = {
     "DRAFTER": ("text", "none | mtp | copy | in-checkpoint:<method> | <repo>@<40-hex sha>"),
     "AUX": ("text", "auxiliary weights the family needs beside the pack (Engram tables etc.), repo@sha:files"),
     "RANK_INPUTS": ("text", "the command that prepares per-rank input files (DeepSeek rank cache), or none"),
+    "RANK_DISK_GIB": ("float", ("disk each Spark needs beside the checkpoint for rank inputs or caches, GiB "
+                                "(plan's Disk line and stage --run's free-space check add it)")),
     # vLLM serve flags (rendered into the launch; the Hy4 golden test pins them)
     "DTYPE": ("word", "vLLM --dtype"),
     "EXPERT_PARALLEL": ("bool", "vLLM --enable-expert-parallel"),
@@ -545,6 +547,86 @@ def project_bytes(r: Recipe, data: dict, bpw: float) -> tuple[float | None, str]
     return w * bpw / b0, "linear in bpw"
 
 
+DISK_MARGIN_GIB = 20.0   # free space a stage leaves on each Spark, beyond what it writes, to call it a fit
+
+
+def disk_need(r: Recipe, data: dict) -> dict:
+    """What staging writes on EVERY Spark (the checkpoint is on each), GiB: the checkpoint's on-disk bytes
+    (WEIGHT_BYTES, else the sizing estimate; never the resident size, which leaves out what streams from
+    disk), none when it is already there (WEIGHTS_STATUS=local or a kept pack), plus RANK_DISK_GIB."""
+    rank = r.num("RANK_DISK_GIB") or 0.0
+    wd = weights_dir(r)
+    if r.get("WEIGHTS_STATUS") == "local" or is_protected(wd):
+        w, how = 0.0, "already on every Spark (WEIGHTS_STATUS=local)"
+    elif r.get("WEIGHT_BYTES"):
+        w, how = int(r.get("WEIGHT_BYTES")) / GIB, "WEIGHT_BYTES (" + (r.provenance("WEIGHT_BYTES") or "recipe") + ")"
+    else:
+        g, how = weights_gib(r, data)
+        w = None if g is None or how.startswith(("RESIDENT", "resident")) else g
+        if w is None:
+            how = "unknown: no WEIGHT_BYTES (the resident size leaves out what streams from disk)"
+    if r.get("WEIGHTS_STATUS") == "to-quantize" and w:
+        how += "; plus the BF16/FP8 source and the work dir while quantizing (not counted)"
+    return {"path": wd, "weights_gib": round(w, 1) if w is not None else None, "weights_from": how,
+            "rank_gib": round(rank, 1), "per_spark_gib": round(w + rank, 1) if w is not None else None,
+            "margin_gib": DISK_MARGIN_GIB}
+
+
+def disk_probe_cmd(wd: str) -> str:
+    """One shell line for any node: the free KiB on the filesystem WEIGHTS_DIR is (or will be) on, its
+    nearest existing parent, and the KiB already in it (a resumed download needs only the rest). The same
+    df -Pk reading as spark-cluster.sh check's probe, on the recipe's own path rather than MODELS_DIR."""
+    return (f"d={qp(wd)}; p=\"$d\"; while [ ! -e \"$p\" ]; do p=$(dirname \"$p\"); done; "
+            "echo disk_free_kib=$(df -Pk \"$p\" 2>/dev/null | awk 'NR == 2 {print $4}'); "
+            "echo present_kib=$(du -sk \"$d\" 2>/dev/null | awk '{print $1}')")
+
+
+def disk_verdict(free_gib: float, need_gib: float, margin: float = DISK_MARGIN_GIB) -> str:
+    return "fits" if free_gib >= need_gib + margin else "tight" if free_gib >= need_gib else "no"
+
+
+def disk_guard(r: Recipe, data: dict, steps: list[tuple[str, str, str]], only: set[str], ns: list[str],
+               runner: Runner, force: bool) -> None:
+    """stage --run: before anything writes, every Spark a selected step writes onto (the head for weights,
+    quantize and the drafter; the workers for mirror and drafter) must have room for what is still to
+    come. Too little stops the run; --force overrides. Within DISK_MARGIN_GIB of the need is a warning."""
+    need = disk_need(r, data)
+    sel = [(s_, n) for s_, n, c in steps if (not only or s_ in only) and not c.startswith("#")]
+    head_w = any(s_ in ("weights", "quantize", "drafter") for s_, _n in sel)
+    work_w = any(s_ in ("mirror", "drafter") for s_, _n in sel)
+    if not (head_w or work_w) or not need["per_spark_gib"]:
+        if (head_w or work_w) and need["per_spark_gib"] is None:
+            print(f"  WARNING: disk not checked: {need['weights_from']}")
+        return
+    targets = ([ns[0]] if head_w else []) + (ns[1:] if work_w else [])
+    bad = []
+    for node in dict.fromkeys(t for t in targets if not t.startswith("<")):
+        _code, out = runner.sh(node, disk_probe_cmd(need["path"]), capture=True)
+        kv = dict(x.split("=", 1) for x in (out or "").splitlines() if "=" in x)
+        try:
+            free = int(kv.get("disk_free_kib", "")) / 1048576
+        except ValueError:
+            print(f"  WARNING: could not read the free space at {need['path']} on {node}: disk not checked there")
+            continue
+        try:
+            present = int(kv.get("present_kib") or 0) / 1048576
+        except ValueError:
+            present = 0.0
+        rest = max(0.0, need["per_spark_gib"] - present)
+        v = disk_verdict(free, rest)
+        line = (f"{node}: {free:.0f} GiB free at {need['path']}, {rest:.0f} GiB still to write "
+                f"({need['per_spark_gib']} GiB per Spark, {present:.0f} GiB already there)")
+        if v == "no":
+            bad.append(line)
+        elif v == "tight":
+            print(f"  WARNING (disk, tight: under {DISK_MARGIN_GIB:g} GiB would be left): {line}")
+    if bad and not force:
+        raise RecipeError("stage --run: not enough disk: " + "; ".join(bad)
+                          + ". Free space first (or move WEIGHTS_DIR); --force overrides")
+    for b in bad:
+        print(f"  WARNING (--force, not enough disk): {b}")
+
+
 def per_rank_gib(total_gib: float, n: int, share: float) -> float:
     """W = checkpoint / TP x (1 + r (TP - 1)): every rank holds its 1/TP share plus a full copy of the
     replicated tensors (norms, router gates, unsharded biases), r = their share (0.008 on DeepSeek)."""
@@ -908,6 +990,23 @@ def unit_of(r: Recipe, launcher: str) -> str:
     return f"beast-recipe-{r.name}.service"
 
 
+def inference_units(exclude: str = "") -> list[str]:
+    """Every inference unit a rendered unit must not run beside, sorted: the legacy units, the adopted
+    Mia recipe units, and the unit of every committed recipe (its mia-unit:<u> LAUNCHER, or its own
+    beast-recipe-<name>.service), minus `exclude` (the unit itself). Read from the repo's recipes/, never
+    BEAST_RECIPES_DIR, so the committed .service files render the same everywhere. A recipe added after
+    a unit was rendered is not named here: the ExecStartPre guard (spark-unit-guard.sh) covers that."""
+    units = set(KNOWN_UNITS.values()) | set(ADOPTED_MIA_UNITS)
+    for f in sorted((REPO / "recipes").glob("*/recipe.env")):
+        try:
+            r = parse_recipe(f.read_text(), f.resolve())
+        except (RecipeError, OSError):
+            continue
+        units.add(unit_of(r, r.get("LAUNCHER") or "d2-tensorfold"))
+    units.discard(exclude)
+    return sorted(units)
+
+
 def profile_name(r: Recipe) -> str:
     return r.get("PROFILE") or f"recipe-{r.name}"
 
@@ -976,6 +1075,12 @@ def qp(path: str) -> str:
 
 
 SCOPE = "systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G"
+# The receiving rsync that a mirror or drafter step starts on the worker (through ssh) runs in the same
+# cap there (linger gives the worker the user manager systemd-run needs; --quiet drops its "Running as
+# unit" line). SCOPE alone caps only the head's sender: the receiver ran uncapped and its page cache
+# landed on a serving worker (the memguard risk _serving_guard names), though is_light_step lets these
+# steps run beside a serving model. spark-hy4-stage.sh's mirror caps both ends the same way.
+RSYNC_REMOTE = f"--rsync-path={shlex.quote('systemd-run --user --scope --quiet -p MemoryMax=8G -p MemoryHigh=6G rsync')}"
 
 
 def engine_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str, str]]:
@@ -1077,7 +1182,7 @@ def stage_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str,
                             "the family, index signature and pack fingerprint against data/spark-families.json")))
         for n in ns[1:]:
             if not (local or protected):
-                out.append(("mirror", ns[0], (f"{SCOPE} rsync -a --partial --mkpath {qp(wd + '/')} {shlex.quote(n)}:{qp(wd + '/')}   # over the "
+                out.append(("mirror", ns[0], (f"{SCOPE} rsync -a --partial --mkpath {RSYNC_REMOTE} {qp(wd + '/')} {shlex.quote(n)}:{qp(wd + '/')}   # over the "
                             "QSFP link; never --delete")))
             if sums.is_file():
                 out.append(("verify", n, f"cd {qp(wd)} && {SCOPE} sha256sum -c --quiet -   # < recipes/{r.name}/SHA256SUMS from the head; read-only"))
@@ -1086,7 +1191,7 @@ def stage_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str,
             ddir = f"~/Documents/weights/{drepo}"
             out.append(("drafter", ns[0], f"scripts/weights-download.sh {hub_url(drepo, drev)} {qp(ddir)}"))
             for n in ns[1:]:
-                out.append(("drafter", ns[0], f"{SCOPE} rsync -a --partial --mkpath {qp(ddir + '/')} {shlex.quote(n)}:{qp(ddir + '/')}"))
+                out.append(("drafter", ns[0], f"{SCOPE} rsync -a --partial --mkpath {RSYNC_REMOTE} {qp(ddir + '/')} {shlex.quote(n)}:{qp(ddir + '/')}"))
     if r.get("AUX"):
         out.append(("aux", ns[0], f"# AUX: {r.get('AUX')}"))
     if r.get("RANK_INPUTS") and r.get("RANK_INPUTS") != "none":
@@ -1217,15 +1322,19 @@ def render_unit(r: Recipe, p: dict) -> str:
     prof = profile_name(r)
     if not p.get("n"):
         raise RecipeError(f"{r.name}: the plan has no rank count ({p.get('verdict')}): no unit to render")
-    conflicts = " ".join(sorted(KNOWN_UNITS.values()))
+    unit = unit_of(r, launcher)
+    conflicts = " ".join(inference_units(exclude=unit))
     cl = _cl(r, p.get("n"), "%h/openbeast/")
-    return f"""# {unit_of(r, launcher)}: rendered by beast-recipe from recipes/{r.name}/recipe.env.
+    return f"""# {unit}: rendered by beast-recipe from recipes/{r.name}/recipe.env.
 # {r.get('TITLE') or r.name}
 # STAGED, NOT A BOOT DEFAULT: there is no [Install] section, so it cannot be
 # enabled and never starts at boot. Start it only through `beast-spark {r.name}`
 # (after `beast-recipe adopt {r.name} --run`): it stops the model that serves,
 # starts this, waits for {r.get('SERVED_NAME')} on /v1/models, sets openbeast.conf,
 # and puts the previous model back if any of that fails.
+# One model at a time: Conflicts= stops every inference unit known when this was
+# rendered; the ExecStartPre guard refuses while any other one is active (a
+# recipe unit added later, which Conflicts= cannot name).
 
 [Unit]
 Description=beast-recipe {r.name}: {r.get('SERVED_NAME')} on {p['engine']}, TP {p.get('n')} (staged; started only by beast-spark {r.name})
@@ -1238,6 +1347,7 @@ After={conflicts}
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%h/openbeast
+ExecStartPre=/usr/bin/bash %h/openbeast/scripts/backends/spark-unit-guard.sh %n
 ExecStart=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh start{cl} --profile {prof} --engine {engine}
 ExecStop=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh stop{cl} --engine {engine}
 TimeoutStartSec=infinity
@@ -1451,7 +1561,7 @@ def plan(r: Recipe, data: dict, sparks: int | None = None, counts: list[int] | N
         "alternatives": [{"engine": x["engine"], "status": x["status"], "reads": x["reads"], "verdict": x["verdict"],
                           "n": x.get("n"), "why": x["why"],
                           "gaps": [g["id"] for g in _row_gaps(x) if g.get("blocking")]} for x in c["ranked"]],
-        "fit": fit, "projections": projections,
+        "fit": fit, "projections": projections, "disk": disk_need(r, data),
         "hardware": {k: data["hardware"]["spark"][k] for k in ("replicated_share", "rank_weight_comfortable_gib",
                                                                "rank_weight_limit_gib", "mem_total_gib",
                                                                "headroom_comfortable_gib", "max_sparks")},
@@ -1541,6 +1651,18 @@ def render_plan(pl: dict) -> str:
         for pr in pl["projections"]:
             add(f"    {pr['bpw']} bpw: {pr['checkpoint_gib']} GiB -> " +
                 ", ".join(f"{n}: {v}" for n, v in pr["per_rank"].items()) + f"   ({pr['how']})")
+    add("")
+    dk = pl["disk"]
+    if dk["per_spark_gib"] is None:
+        add(f"Disk per Spark  unknown ({dk['weights_from']}): stage --run cannot check the free space")
+    elif not dk["per_spark_gib"]:
+        add(f"Disk per Spark  nothing to write at {dk['path']} ({dk['weights_from']}; no RANK_DISK_GIB)")
+    else:
+        add(f"Disk per Spark  {dk['per_spark_gib']} GiB at {dk['path']}   (checkpoint {dk['weights_gib']} GiB: "
+            f"{dk['weights_from']}; rank inputs {dk['rank_gib']} GiB: RANK_DISK_GIB)")
+        add(f"  stage --run reads the free space on every Spark it writes (df, the head locally, the workers "
+            f"over ssh) and stops below what is still to write; under {dk['margin_gib']:g} GiB left is tight "
+            "(a warning); --force overrides")
     add("")
     add("Engines  (who reads it, at which sizes; best first)")
     for a in pl["alternatives"]:
@@ -2112,7 +2234,7 @@ def is_light_step(cmd: str) -> bool:
 
 
 def cmd_stage(args) -> int:
-    _data, r, pl, p, eng, ns, cf = _ctx(args)
+    data, r, pl, p, eng, ns, cf = _ctx(args)
     if args.run and licence_flags(r.get("LICENCES"))[1] and not args.accept_nc:
         raise RecipeError(f"LICENCES={r.get('LICENCES')}: a non-commercial or no-derivatives artefact; --accept-nc stages it")
     only = set((args.only or "").split(",")) - {""}
@@ -2134,6 +2256,8 @@ def cmd_stage(args) -> int:
     print(f"stage {r.name} on {' '.join(ns)}" + ("" if args.run else "   [dry-run: --run executes]"))
     workers = sorted({n for s_, n, _c in steps if (not only or s_ in only) and n != "local"})
     workers_commit_guard(runner, workers, args.force, "stage")
+    if args.run:
+        disk_guard(r, data, steps, only, ns, runner, args.force)
     for step, node, cmd in steps:
         if only and step not in only:
             continue
