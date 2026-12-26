@@ -27,7 +27,11 @@ One verdict per folder, on its last line:
                               (case a, the hard half).
   NOT SERVABLE HERE           no engine we have reads it, or it does not fit the
                               cabled Sparks (case c, or memory; a size that needs
-                              more Sparks than pair.hosts names says how many).
+                              more Sparks than pair.hosts names says how many;
+                              a drop-in too big for its family's TP names the
+                              smallest of the family's tp_unmeasured sizes that
+                              would hold it, UNVERIFIED, never servable until a
+                              recipe at that size is measured).
   INCOMPLETE                  shards named by the index missing or empty, or a
                               broken symlink: fix the copy first.
   NOT A MODEL                 no config.json (a recipe repo, an overlay kit, ...).
@@ -366,6 +370,29 @@ def fit(weight_bytes: int, pair: dict, tps: list[int]) -> dict:
             "cabled": have, "comfortable_gib": comfy, "limit_gib": limit}
 
 
+def wider_fit(weight_bytes: int, pair: dict, fam: dict) -> dict | None:
+    """The smallest of the family's tp_unmeasured sizes (rank counts its engine takes but no recipe of ours has run,
+    e.g. DeepSeek's TP4) at which the weights fit, or None. Only ever a hint: such a size is never servable here
+    until a recipe at that size is measured and the family's tp says so."""
+    sizes = sorted(t for t in fam.get("tp_unmeasured") or [] if isinstance(t, int) and t > fam.get("tp", 2))
+    if not sizes:
+        return None
+    f = fit(weight_bytes, pair, sizes)
+    n = next((t for t in sizes if t in f["rows"] and f["rows"][t]["verdict"] != "does not fit"), None)
+    if n is None:
+        return None
+    row = f["rows"][n]
+    return {"tp": n, "per_rank_gib": row["per_rank_gib"], "verdict": row["verdict"], "needs_sparks": row["needs_sparks"],
+            "cabled": f["cabled"], "note": fam.get("tp_unmeasured_note")}
+
+
+def _wider_reason(w: dict, tp: int) -> str:
+    return (f"it would fit at TP{w['tp']} ({w['per_rank_gib']} GiB/rank, {w['verdict']}; UNVERIFIED), but no TP{w['tp']} "
+            f"recipe of this family is measured: it serves TP{tp} only"
+            + (f", and TP{w['tp']} needs {w['tp']} Sparks, {w['cabled']} are cabled" if w["needs_sparks"] else "")
+            + (f" ({w['note']})" if w.get("note") else ""))
+
+
 def _fit_rows(f: dict) -> str:
     """The rows worth printing: up to the cabled count, or to the size that would serve it."""
     upto = max(f.get("cabled") or 2, f.get("tp") or 0, f.get("tp_more_sparks") or 0)
@@ -528,6 +555,13 @@ def intake(d: Path, reg: dict, verify_sums: bool = False) -> dict:
                     f"a {fam['title']} drop-in by layout, but {row['per_rank_gib']} GiB of weights per rank at "
                     f"TP{fam.get('tp', 2)} is over the {f['limit_gib']:.0f} GiB a Spark can give one rank: more "
                     "Sparks, or a smaller quant"])
+                wide = wider_fit(wbytes, pair, fam)
+                if wide:
+                    r["fit_unmeasured"] = wide
+                    r["reasons"].append(_wider_reason(wide, fam.get("tp", 2)))
+                    r["next"].append(f"a TP{wide['tp']} recipe of {fam['name']}, measured on {wide['tp']} cabled Sparks "
+                                     f"(docs/EXL3_PLAYBOOK.md, \"More than two Sparks\"), then record tp {wide['tp']} "
+                                     "for the family in data/spark-families.json")
                 return r
             r["verdict"] = "DROP-IN"
             r["reasons"].append(f"{fam['title']}: model_type {mt}, {scheme}, the reference tensor index "
