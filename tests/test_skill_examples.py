@@ -21,9 +21,13 @@ CALL = re.compile(r"\b([A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*)\s*\(")
 def _task_entry_points() -> dict[str, set[str]]:
     names: dict[str, set[str]] = {}
     for f in sorted((ROOT / "evals" / "tasks").glob("*.json")):
-        text = json.loads(f.read_text()).get("task", "")
-        for name in CALL.findall(text):
-            names.setdefault(name, set()).add(f.name)
+        data = json.loads(f.read_text())
+        # A multi-language task keeps its prompts in its variants.
+        texts = [data.get("task", "")] + [
+            v.get("task", "") for v in data.get("variants", []) if isinstance(v, dict)]
+        for text in texts:
+            for name in CALL.findall(text):
+                names.setdefault(name, set()).add(f.name)
     return names
 
 
