@@ -506,6 +506,28 @@ the same `flock(2)` lock through perl when `flock(1)` is missing, and the
 suite checks that a second run is refused. Verified on the Mac (bash 3.2.57):
 test_engines.sh 112 passed, test_supply_chain.sh 31 passed.
 
+**One helper for the rest (2026-12-26).** The same stand-ins now live in one
+sourced file, `tests/lib/portable.sh` (bash 3.2 safe): `_to SECS CMD`
+(`timeout`, then `gtimeout`, then a perl stand-in), `ob_timeout_shim DIR`
+(that stand-in written into a sandbox `bin/` for `env -i` runs), `sedi`
+(`sed -i.bak`), `_mode` / `_size` / `_inode` (`stat -c` or `stat -f`),
+`_setsid CMD &` (python `os.setsid` where `setsid(1)` is missing) and
+`_is_pid`, which keeps an empty or 0 pid away from `kill` (`kill 0` signals
+the caller's whole process group). A shell suite that uses GNU-only
+tools sources it instead of carrying its own copy. A suite that cannot run on
+macOS at all says so before it starts anything, with
+`ob_skip_suite_env` from `tests/lib/skip.sh`, and `tests/run_tests.sh` then
+reports it NOT RUN rather than failed: `test_backends.sh`,
+`test_lifecycle.sh` (127/8 loopback aliases, GNU timeout) and
+`test_gpu_ops.sh` (`gpu-lease.sh` needs GNU `date -Is`). `test_tier3_harness.sh`
+skips when `flock(1)` is missing. Measured on the Mac (bash 3.2.57) on
+2026-12-26: `test_job_sh.sh` 55 passed (it did not even parse under bash 3.2
+before: an apostrophe in a heredoc inside `$(...)`), `test_ssd_wear.sh` 45
+passed. `test_uninstall.sh` and `test_review1027_launcher.sh` now get through
+to the end, but still fail on rig-only scripts (`uninstall.sh` weights
+accounting and `prune-2026-09-17.sh` under bash 3.2; `stop.sh` sweeps):
+run those on the rig.
+
 ### 3.3 File area to tests
 
 Run the narrow suites while iterating, then the full set before committing:
