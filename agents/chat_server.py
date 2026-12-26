@@ -3211,511 +3211,29 @@ def create_app() -> FastAPI:
     # include_router: FastAPI 0.167 nests an included router as one
     # entry in app.routes with its own matching rules.
     shared = _ChatShared(
+        audit=audit,
         audited=audited,
+        auth_recheck=auth_recheck,
+        claimed=claimed,
+        counters=counters,
         den_on=den_on,
+        escalation_audit=escalation_audit,
+        gauges=gauges,
+        heartbeat=heartbeat,
+        kill_after=kill_after,
+        load_session=load_session,
+        metrics_lock=metrics_lock,
+        note_stopper=note_stopper,
+        poll=poll,
         principal_or_none=principal_or_none,
+        read_gate=read_gate,
+        sse_acquire=sse_acquire,
+        steer_op=steer_op,
+        term_after=term_after,
+        write_gate=write_gate,
     )
-    for group in (_console_routes,):
+    for group in (_console_routes, _ledger_routes):
         group(app, shared)
-
-    # -- ledger ------------------------------------------------------------
-
-    @app.get("/api/chat/sessions")
-    def list_sessions(request: Request, state: str = "", kind: str = "",
-                      limit: str = "200"):
-        # `limit` is typed as a STRING on purpose. As `int` FastAPI validated
-        # it in the routing layer, so `?limit=abc` returned 422 — before the
-        # auth gate ran, and only for a URL that exists. That 422 told an
-        # anonymous prober the route was real while every honest request got
-        # 404. Coerce after the gate instead.
-        with audited("GET /api/chat/sessions", request=request) as ctx:
-            ctx["principal"] = read_gate(request)
-            state = (state or "").strip() or None
-            kind = (kind or "").strip() or None
-            if state and state not in sessions.STATES:
-                raise HTTPException(status_code=400, detail="unknown state")
-            try:
-                count = int(str(limit).strip() or "200")
-            except (TypeError, ValueError):
-                raise HTTPException(status_code=400,
-                                    detail="'limit' must be an integer")
-            rows = sessions.list_sessions(state=state, kind=kind,
-                                          limit=max(1, min(count, 1000)))
-            out = []
-            # list_sessions() reconciles every row and filters AFTER that,
-            # so a `running` row whose pid is gone is already `lost` (and
-            # out of a state=running filter). A second reconcile here was a
-            # second liveness probe per running row: /proc on Linux, a `ps`
-            # fork elsewhere (review 2026-11-16).
-            for rec in rows:
-                path = rec.get("transcript") or ""
-                out.append({
-                    **reader_view(rec),
-                    "transcript_bytes": _file_size(path),
-                    "last_line": _preview_line(_tail_line(path),
-                                               rec.get("kind")),
-                })
-            return {"sessions": out, "count": len(out),
-                    "states": list(sessions.STATES)}
-
-    @app.get("/api/chat/sessions/{session_id}")
-    def get_session(request: Request, session_id: str):
-        with audited("GET /api/chat/sessions/{id}", session_id,
-                     request=request) as ctx:
-            ctx["principal"] = read_gate(request)
-            rec = load_session(session_id)
-            status = derive_status(rec)
-            return {
-                "session": reader_view(rec),
-                "status": status,
-                "artifacts": {
-                    "events": f"/api/chat/sessions/{session_id}/events",
-                    "transcript": rec.get("transcript"),
-                    "inbox": rec.get("inbox") or _inbox_path(session_id),
-                    "workdir": rec.get("workdir"),
-                },
-            }
-
-    # -- the stream --------------------------------------------------------
-
-    @app.get("/api/chat/sessions/{session_id}/events")
-    def events(request: Request, session_id: str):
-        # NOT wrapped in `audited`: the context manager would close (and
-        # therefore time) the request before a single byte is streamed. The
-        # open is audited explicitly below, and SSE connections are kept OUT
-        # of the in-flight gauge on purpose — a phone parked on a stream for
-        # an hour is not a request in flight, and counting it there makes
-        # every capacity number a lie.
-        t0 = time.monotonic()
-        try:
-            principal = read_gate(request)
-        except HTTPException as e:
-            audit(claimed(request), "GET /events", session_id,
-                  f"http_{e.status_code}",
-                  int((time.monotonic() - t0) * 1000))
-            with metrics_lock:
-                counters[("GET /events", f"http_{e.status_code}")] += 1
-            raise
-        rec = load_session(session_id)
-
-        # Last-Event-ID WINS over the query param, and that ordering is the
-        # whole reason browser auto-reconnect works. A reconnecting
-        # EventSource re-requests its ORIGINAL url — `from=` still pinned to
-        # wherever the client started an hour ago — and replays the last
-        # frame's `id:` in this header. Preferring `from` there would replay
-        # the whole session on every radio blip. The header is only ever
-        # non-empty on a reconnect (a freshly constructed EventSource has no
-        # last event id), so it is always the more current of the two.
-        raw_from = request.headers.get("last-event-id")
-        resumed = raw_from not in (None, "")
-        if raw_from in (None, ""):
-            raw_from = request.query_params.get("from")
-        try:
-            start = int(raw_from) if raw_from not in (None, "") else 0
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="'from' must be an integer")
-        if start < 0:
-            raise HTTPException(status_code=400, detail="'from' must be >= 0")
-        # `tail=N`: start near the END — the last ~N bytes, realigned to a
-        # line boundary so the first frame is a whole event. A fresh open used
-        # to replay the whole transcript from byte 0, one frame per line, into
-        # a view that keeps only the last ~2,400 nodes: a 1 MB campaign log
-        # froze a phone for 80 s to show what it then threw away (review
-        # chat-lifecycle-console-scroll-thrash / chat-browser-11). A reconnect
-        # (Last-Event-ID) and an explicit from= both beat it.
-        raw_tail = request.query_params.get("tail")
-        tail_skipped = 0
-        if raw_tail not in (None, "") and not resumed and \
-                request.query_params.get("from") in (None, ""):
-            try:
-                tail = int(raw_tail)
-            except (TypeError, ValueError):
-                raise HTTPException(status_code=400,
-                                    detail="'tail' must be an integer")
-            if tail < 0:
-                raise HTTPException(status_code=400,
-                                    detail="'tail' must be >= 0")
-            start = tail_start(rec.get("transcript") or "", tail)
-            tail_skipped = start
-
-        # Last, so a request that was going to be refused anyway (404, 400)
-        # never holds a slot.
-        try:
-            slot = sse_acquire(principal)
-        except HTTPException as e:
-            audit(principal, "GET /events", session_id, f"http_{e.status_code}",
-                  int((time.monotonic() - t0) * 1000))
-            with metrics_lock:
-                counters[("GET /events", f"http_{e.status_code}")] += 1
-            raise
-
-        audit(principal, "GET /events", session_id, "stream_open",
-              int((time.monotonic() - t0) * 1000), {"from": start})
-        with metrics_lock:
-            counters[("GET /events", "stream_open")] += 1
-
-        return StreamingResponse(
-            _stream(request, rec, start, principal, tail_skipped, slot),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache, no-transform",
-                "Connection": "keep-alive",
-                # nginx and tailscale serve both buffer by default, which
-                # turns a live stream into a batch delivery at EOF.
-                "X-Accel-Buffering": "no",
-                "Content-Security-Policy": CSP,
-            },
-        )
-
-    def _file_ident(path: str):
-        """(device, inode) — the identity of the file we are following.
-
-        A transcript that is rotated or replaced keeps its path and can come
-        back SHORTER or LONGER; size alone cannot see that, and following the
-        old offset into a new file hands the reader half an event.
-        """
-        try:
-            st = os.stat(path)
-        except OSError:
-            return None
-        return (st.st_dev, st.st_ino)
-
-    async def _stream(request: Request, record: dict, start: int,
-                      principal: dict, tail_skipped: int = 0, slot=None):
-        session_id = record["id"]
-        kind = record.get("kind") or "agent"
-        path = record.get("transcript") or ""
-        offset = start
-        seq = 0
-        closing_at = None
-        # Jobs: where job.sh's header block ends (_job_header_end), found on
-        # the first read and again after a replaced transcript.
-        header_end = None
-        ident = _file_ident(path)
-        last_auth = time.monotonic()
-        opened = last_auth
-
-        def lost_frame(reason: str, requested: int, size: int) -> str:
-            # The llama.cpp OFFSET_LOST case. Rather than 400 a phone that did
-            # nothing wrong, say so and restart from zero — the console clears
-            # its buffer on this frame.
-            return sse_frame("lost", {
-                "type": "lost", "requested": requested, "size": size,
-                "reason": reason,
-                "message": ("transcript is shorter than the requested offset "
-                            "— replaying from the start"
-                            if reason == "offset_beyond_eof" else
-                            "transcript was replaced — replaying from the "
-                            "start"),
-            })
-
-        try:
-            size = _file_size(path)
-            if offset > size:
-                yield lost_frame("offset_beyond_eof", offset, size)
-                offset = 0
-            # Reconnect hint for EventSource, sent once before the first
-            # frame. Bare `retry:` is a legal SSE field, not a frame.
-            yield "retry: 2000\n\n"
-            yield sse_frame("hello", {
-                "type": "hello", "session": session_id, "kind": kind,
-                # Scrubbed as reader_view scrubs it: a job's title defaults
-                # to its shell command, inline HF_TOKEN=… and all.
-                "state": record.get("state"),
-                "title": (scrub_secrets(record["title"])
-                          if isinstance(record.get("title"), str)
-                          else record.get("title")),
-                "model": record.get("model"), "from": offset, "size": size,
-                "transcript": path, "poll_ms": int(poll * 1000),
-                # >0 when tail= started us past the beginning: the console
-                # says "showing the end — replay for everything".
-                "skipped": tail_skipped if offset == tail_skipped else 0,
-                "server_time": _now_iso(),
-            }, offset)
-            last_out = time.monotonic()
-
-            while True:
-                if await request.is_disconnected():
-                    return
-
-                # E11: a reader revoked while attached must LOSE the stream.
-                # An allowlist that only applies at open means removing a
-                # login needs a full restart, and the open attachment
-                # survives even that.
-                now = time.monotonic()
-                if now - last_auth >= auth_recheck:
-                    last_auth = now
-                    try:
-                        read_gate(request)
-                    except HTTPException as e:
-                        audit(principal, "GET /events", session_id,
-                              f"revoked_{e.status_code}", 0, {"offset": offset})
-                        with metrics_lock:
-                            counters[("GET /events", "revoked")] += 1
-                        yield sse_frame("end", {
-                            "type": "end", "session": session_id,
-                            "state": record.get("state"), "offset": offset,
-                            "reason": "unauthorized",
-                            "summary": "read access was revoked",
-                        }, offset)
-                        return
-
-                # E6: the shrink/replace guard runs on EVERY pass, not once at
-                # open. A transcript truncated mid-stream used to leave the
-                # reader's offset past EOF forever — it silently skipped
-                # everything written after the truncation and, once the file
-                # grew back past the stale offset, handed out half an event.
-                size = _file_size(path)
-                now_ident = _file_ident(path)
-                if ident is None:
-                    ident = now_ident     # it did not exist yet at open
-                replaced = (now_ident is not None and ident is not None
-                            and now_ident != ident)
-                if replaced or offset > size:
-                    reason = "transcript_replaced" if replaced else "offset_beyond_eof"
-                    yield lost_frame(reason, offset, size)
-                    ident = now_ident
-                    offset = 0
-                    closing_at = None
-                    header_end = None
-                    continue
-
-                # Off the event loop: the read is bounded now, but it is
-                # still a blocking syscall inside an async generator, and
-                # every OTHER attached stream (plus /api/chat/health, which
-                # start.sh and healthcheck.sh probe) waits behind it.
-                #
-                # ...and only when there IS something to read. `size` was
-                # stat'ed just above, and shrink/replace are handled there,
-                # so size == offset means nothing new: an idle attachment used
-                # to pay a threadpool hop plus open/fstat/seek/0-byte read on
-                # every poll (review 2026-11-16: ~2x the idle CPU per stream).
-                if size > offset:
-                    lines, offset = await asyncio.to_thread(
-                        read_lines_from, path, offset)
-                else:
-                    lines = []
-                if lines and kind != "agent" and header_end is None:
-                    header_end = await asyncio.to_thread(_job_header_end, path)
-                if lines:
-                    # One write per read chunk, not one per line: each yield
-                    # is its own ASGI body message and socket write, and a
-                    # large replay was bound by that overhead (2-5x slower).
-                    # Every frame still carries its own `id:`, so resume
-                    # semantics are unchanged.
-                    batch = []
-                    for text, end in lines:
-                        seq += 1
-                        if kind == "agent":
-                            name, payload = parse_agent_event(text, end, seq)
-                        else:
-                            name, payload = "log", {
-                                "type": "log",
-                                "line": job_reader_line(text, end,
-                                                        header_end or 0),
-                                "offset": end, "seq": seq}
-                        batch.append(sse_frame(name, payload, end))
-                    yield "".join(batch)
-                    last_out = time.monotonic()
-                    # More may already be waiting; drain before sleeping.
-                    closing_at = None
-                    continue
-
-                # sessions.get() already reconciles (liveness probe: /proc
-                # on Linux, a `ps` fork elsewhere); a second reconcile here
-                # repeated that probe on the event loop every idle poll.
-                #
-                # Off the event loop as well: one JSON read + reconcile per
-                # idle poll per attached stream, inline, was what
-                # /api/chat/health (the watchdog's probe) queued behind.
-                fresh = await asyncio.to_thread(sessions.get, session_id) \
-                    or record
-                state = fresh.get("state")
-                if state in TERMINAL_STATES:
-                    # Grace pass: the producer writes its last line and THEN
-                    # the ledger flips terminal, so ending the instant we see
-                    # the flip would drop the `done` event. Wait one more poll
-                    # with an empty drain before closing.
-                    now = time.monotonic()
-                    if closing_at is None:
-                        closing_at = now + max(poll * 2, 0.5)
-                    elif now >= closing_at:
-                        yield sse_frame("end", {
-                            "type": "end", "session": session_id,
-                            "state": state, "offset": offset,
-                            "summary": fresh.get("summary"),
-                            "reason": "terminal",
-                        }, offset)
-                        return
-
-                now = time.monotonic()
-                if now - last_out >= heartbeat:
-                    # A comment frame: ignored by every SSE parser, but it is
-                    # bytes on the wire, which is what keeps tailscale serve /
-                    # nginx / a phone radio from idling the connection out.
-                    yield f": hb {int(time.time())}\n\n"
-                    last_out = now
-                await asyncio.sleep(poll)
-        finally:
-            if slot is not None:
-                slot.release()
-            # What a reader actually pulled, and for how long — the open row
-            # alone cannot say whether a revoked or hostile reader drained a
-            # whole transcript (review chat-security-8).
-            audit(principal, "GET /events", session_id, "stream_close",
-                  int((time.monotonic() - opened) * 1000),
-                  {"from": start, "offset": offset,
-                   "bytes": max(0, offset - start)})
-
-    # -- writes ------------------------------------------------------------
-
-    @app.post("/api/chat/sessions/{session_id}/send")
-    async def send(request: Request, session_id: str):
-        with audited("POST /send", session_id, request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                body = await _json_body(request)
-                text = body.get("text") or body.get("message") or ""
-                if not isinstance(text, str) or not text.strip():
-                    raise HTTPException(status_code=400, detail="empty message")
-                # Strip HERE and store what was checked. sessions.read_new_ops
-                # clips the RAW text at OP_MAX_TEXT before the runner strips
-                # it, so checking the stripped length but storing the padded
-                # text acknowledged a message whose tail was then dropped.
-                text = text.strip()
-                blob = text.encode("utf-8")
-                if (len(blob) > MAX_MESSAGE_BYTES
-                        or len(text) > MAX_MESSAGE_CHARS):
-                    raise HTTPException(
-                        status_code=413,
-                        detail=(f"message too long — an agent receives at "
-                                f"most {MAX_MESSAGE_CHARS} characters per "
-                                f"message (this one is {len(text)}); "
-                                f"split it into several"))
-                rec = await asyncio.to_thread(load_session, session_id)
-                if rec.get("state") in TERMINAL_STATES:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"session is {rec.get('state')} — nothing is "
-                               f"listening on its inbox")
-                # A JOB has no turn boundary and no inbox reader. Only
-                # agents/runner.py reads an inbox — job.sh's supervisor never
-                # opens one — so a message sent to a job was appended to a
-                # file nothing would ever read, and answered
-                # {"queued": true, "detail": "queued — lands at the next
-                # turn"}. A silently dropped operator instruction with a
-                # positive acknowledgement is the worst of both. The console
-                # enabled its composer for jobs too, so this was reachable
-                # from the documented phone UI, not just curl.
-                if (rec.get("kind") or "agent") != "agent":
-                    raise HTTPException(
-                        status_code=409,
-                        detail="job sessions have no inbox — stop is the "
-                               "only action")
-                op_id = uuid.uuid4().hex[:12]
-                # [48] append_op used to return None whether the op landed or
-                # was dropped on a full disk, and this route answered
-                # {"queued": true, "detail": "queued — lands at the next
-                # turn"} either way. A silently dropped operator instruction
-                # with a positive acknowledgement is the shape of bug this
-                # route already got fixed for once (jobs, below).
-                if not sessions.append_op(session_id,
-                                          steer_op("say", op_id, principal,
-                                                   text=text)):
-                    raise HTTPException(
-                        status_code=503,
-                        detail="could not write to the session inbox — the "
-                               "message was NOT queued (check disk space)")
-                # Hash + length only. The whole point of the audit trail is to
-                # prove WHO steered an agent and WHEN, not to keep a copy of
-                # everything anyone ever typed into their phone.
-                ctx["extra"] = {
-                    "op": "say", "op_id": op_id,
-                    "message_sha256": hashlib.sha256(blob).hexdigest(),
-                    "message_len": len(text),
-                }
-                with metrics_lock:
-                    counters[("ops", "say")] += 1
-                return {
-                    "queued": True,
-                    "op_id": op_id,
-                    "session": session_id,
-                    "state": rec.get("state"),
-                    "delivery": "next_turn",
-                    # The console shows this verbatim. An agent picks its
-                    # inbox up between turns, so "sent" would be a lie while
-                    # it is 90 seconds into a tool call.
-                    "detail": "queued — lands at the next turn",
-                }
-
-    @app.post("/api/chat/sessions/{session_id}/stop")
-    async def stop(request: Request, session_id: str):
-        with audited("POST /stop", session_id, request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                rec = await asyncio.to_thread(load_session, session_id)
-                if rec.get("state") in TERMINAL_STATES:
-                    return {"stopped": True, "session": session_id,
-                            "state": rec.get("state"),
-                            "detail": "already finished"}
-                kind = rec.get("kind") or "agent"
-                if kind == "agent":
-                    # Cooperative first: the agent finishes the tool call it
-                    # is inside, writes its own `done`, and the transcript
-                    # stays coherent. Escalation only if it does not.
-                    op_id = uuid.uuid4().hex[:12]
-                    # Return value deliberately ignored, unlike /send above:
-                    # stop does NOT depend on the inbox. start_escalation
-                    # signals the process group on a timer whether or not the
-                    # cooperative op was ever read, so a failed write costs a
-                    # clean shutdown, not the shutdown. Answering 503 here
-                    # would refuse a stop we can still deliver.
-                    sessions.append_op(session_id,
-                                       steer_op("stop", op_id, principal))
-                    note_stopper(session_id, principal)
-                    start_escalation(session_id, term_after, kill_after,
-                                     poll=min(1.0, max(0.05, poll)),
-                                     on_event=escalation_audit(principal,
-                                                               session_id))
-                    ctx["extra"] = {"op": "stop", "op_id": op_id,
-                                    "escalation": [term_after, kill_after]}
-                    with metrics_lock:
-                        counters[("ops", "stop")] += 1
-                    return {
-                        "stopped": True, "queued": True, "op_id": op_id,
-                        "session": session_id, "state": rec.get("state"),
-                        "delivery": "next_turn",
-                        "detail": (f"stop queued — lands at the next turn; "
-                                   f"SIGTERM after {int(term_after)}s, "
-                                   f"SIGKILL after {int(kill_after)}s"),
-                    }
-                # Jobs have no inbox and no turn boundary — a shell command
-                # cannot be asked politely. Signal the group now and escalate.
-                note_stopper(session_id, principal)
-                sent = signal_session(rec, signal.SIGTERM)
-                start_escalation(session_id, 0.0,
-                                 max(1.0, kill_after - term_after),
-                                 poll=min(1.0, max(0.05, poll)),
-                                 already_signalled=bool(sent),
-                                 on_event=escalation_audit(principal,
-                                                           session_id))
-                ctx["extra"] = {"op": "signal", "signal": "SIGTERM",
-                                "delivered": sent}
-                with metrics_lock:
-                    counters[("ops", "signal")] += 1
-                return {
-                    "stopped": True, "queued": False, "signalled": sent,
-                    "session": session_id, "state": rec.get("state"),
-                    "delivery": "immediate",
-                    "detail": (f"SIGTERM sent to the process group; SIGKILL "
-                               f"after {int(max(1.0, kill_after - term_after))}s"),
-                }
 
     def resolve_preset(body: dict) -> dict:
         """`preset: <name>` -> the operator's own cmd/workdir/title for it.
@@ -4636,6 +4154,528 @@ def _console_routes(app: FastAPI, s: _ChatShared) -> None:
                                  "X-Content-Type-Options": "nosniff",
                                  "Content-Security-Policy":
                                      "default-src 'none'; connect-src 'self'"})
+
+
+def _ledger_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Reading and steering a session: the ledger list and record, the SSE
+    event stream, /send and /stop."""
+    audit = s.audit
+    audited = s.audited
+    auth_recheck = s.auth_recheck
+    claimed = s.claimed
+    counters = s.counters
+    escalation_audit = s.escalation_audit
+    gauges = s.gauges
+    heartbeat = s.heartbeat
+    kill_after = s.kill_after
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    note_stopper = s.note_stopper
+    poll = s.poll
+    read_gate = s.read_gate
+    sse_acquire = s.sse_acquire
+    steer_op = s.steer_op
+    term_after = s.term_after
+    write_gate = s.write_gate
+
+    # -- ledger ------------------------------------------------------------
+
+    @app.get("/api/chat/sessions")
+    def list_sessions(request: Request, state: str = "", kind: str = "",
+                      limit: str = "200"):
+        # `limit` is typed as a STRING on purpose. As `int` FastAPI validated
+        # it in the routing layer, so `?limit=abc` returned 422 — before the
+        # auth gate ran, and only for a URL that exists. That 422 told an
+        # anonymous prober the route was real while every honest request got
+        # 404. Coerce after the gate instead.
+        with audited("GET /api/chat/sessions", request=request) as ctx:
+            ctx["principal"] = read_gate(request)
+            state = (state or "").strip() or None
+            kind = (kind or "").strip() or None
+            if state and state not in sessions.STATES:
+                raise HTTPException(status_code=400, detail="unknown state")
+            try:
+                count = int(str(limit).strip() or "200")
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400,
+                                    detail="'limit' must be an integer")
+            rows = sessions.list_sessions(state=state, kind=kind,
+                                          limit=max(1, min(count, 1000)))
+            out = []
+            # list_sessions() reconciles every row and filters AFTER that,
+            # so a `running` row whose pid is gone is already `lost` (and
+            # out of a state=running filter). A second reconcile here was a
+            # second liveness probe per running row: /proc on Linux, a `ps`
+            # fork elsewhere (review 2026-11-16).
+            for rec in rows:
+                path = rec.get("transcript") or ""
+                out.append({
+                    **reader_view(rec),
+                    "transcript_bytes": _file_size(path),
+                    "last_line": _preview_line(_tail_line(path),
+                                               rec.get("kind")),
+                })
+            return {"sessions": out, "count": len(out),
+                    "states": list(sessions.STATES)}
+
+    @app.get("/api/chat/sessions/{session_id}")
+    def get_session(request: Request, session_id: str):
+        with audited("GET /api/chat/sessions/{id}", session_id,
+                     request=request) as ctx:
+            ctx["principal"] = read_gate(request)
+            rec = load_session(session_id)
+            status = derive_status(rec)
+            return {
+                "session": reader_view(rec),
+                "status": status,
+                "artifacts": {
+                    "events": f"/api/chat/sessions/{session_id}/events",
+                    "transcript": rec.get("transcript"),
+                    "inbox": rec.get("inbox") or _inbox_path(session_id),
+                    "workdir": rec.get("workdir"),
+                },
+            }
+
+    # -- the stream --------------------------------------------------------
+
+    @app.get("/api/chat/sessions/{session_id}/events")
+    def events(request: Request, session_id: str):
+        # NOT wrapped in `audited`: the context manager would close (and
+        # therefore time) the request before a single byte is streamed. The
+        # open is audited explicitly below, and SSE connections are kept OUT
+        # of the in-flight gauge on purpose — a phone parked on a stream for
+        # an hour is not a request in flight, and counting it there makes
+        # every capacity number a lie.
+        t0 = time.monotonic()
+        try:
+            principal = read_gate(request)
+        except HTTPException as e:
+            audit(claimed(request), "GET /events", session_id,
+                  f"http_{e.status_code}",
+                  int((time.monotonic() - t0) * 1000))
+            with metrics_lock:
+                counters[("GET /events", f"http_{e.status_code}")] += 1
+            raise
+        rec = load_session(session_id)
+
+        # Last-Event-ID WINS over the query param, and that ordering is the
+        # whole reason browser auto-reconnect works. A reconnecting
+        # EventSource re-requests its ORIGINAL url — `from=` still pinned to
+        # wherever the client started an hour ago — and replays the last
+        # frame's `id:` in this header. Preferring `from` there would replay
+        # the whole session on every radio blip. The header is only ever
+        # non-empty on a reconnect (a freshly constructed EventSource has no
+        # last event id), so it is always the more current of the two.
+        raw_from = request.headers.get("last-event-id")
+        resumed = raw_from not in (None, "")
+        if raw_from in (None, ""):
+            raw_from = request.query_params.get("from")
+        try:
+            start = int(raw_from) if raw_from not in (None, "") else 0
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="'from' must be an integer")
+        if start < 0:
+            raise HTTPException(status_code=400, detail="'from' must be >= 0")
+        # `tail=N`: start near the END — the last ~N bytes, realigned to a
+        # line boundary so the first frame is a whole event. A fresh open used
+        # to replay the whole transcript from byte 0, one frame per line, into
+        # a view that keeps only the last ~2,400 nodes: a 1 MB campaign log
+        # froze a phone for 80 s to show what it then threw away (review
+        # chat-lifecycle-console-scroll-thrash / chat-browser-11). A reconnect
+        # (Last-Event-ID) and an explicit from= both beat it.
+        raw_tail = request.query_params.get("tail")
+        tail_skipped = 0
+        if raw_tail not in (None, "") and not resumed and \
+                request.query_params.get("from") in (None, ""):
+            try:
+                tail = int(raw_tail)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400,
+                                    detail="'tail' must be an integer")
+            if tail < 0:
+                raise HTTPException(status_code=400,
+                                    detail="'tail' must be >= 0")
+            start = tail_start(rec.get("transcript") or "", tail)
+            tail_skipped = start
+
+        # Last, so a request that was going to be refused anyway (404, 400)
+        # never holds a slot.
+        try:
+            slot = sse_acquire(principal)
+        except HTTPException as e:
+            audit(principal, "GET /events", session_id, f"http_{e.status_code}",
+                  int((time.monotonic() - t0) * 1000))
+            with metrics_lock:
+                counters[("GET /events", f"http_{e.status_code}")] += 1
+            raise
+
+        audit(principal, "GET /events", session_id, "stream_open",
+              int((time.monotonic() - t0) * 1000), {"from": start})
+        with metrics_lock:
+            counters[("GET /events", "stream_open")] += 1
+
+        return StreamingResponse(
+            _stream(request, rec, start, principal, tail_skipped, slot),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "Connection": "keep-alive",
+                # nginx and tailscale serve both buffer by default, which
+                # turns a live stream into a batch delivery at EOF.
+                "X-Accel-Buffering": "no",
+                "Content-Security-Policy": CSP,
+            },
+        )
+
+    def _file_ident(path: str):
+        """(device, inode) — the identity of the file we are following.
+
+        A transcript that is rotated or replaced keeps its path and can come
+        back SHORTER or LONGER; size alone cannot see that, and following the
+        old offset into a new file hands the reader half an event.
+        """
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return (st.st_dev, st.st_ino)
+
+    async def _stream(request: Request, record: dict, start: int,
+                      principal: dict, tail_skipped: int = 0, slot=None):
+        session_id = record["id"]
+        kind = record.get("kind") or "agent"
+        path = record.get("transcript") or ""
+        offset = start
+        seq = 0
+        closing_at = None
+        # Jobs: where job.sh's header block ends (_job_header_end), found on
+        # the first read and again after a replaced transcript.
+        header_end = None
+        ident = _file_ident(path)
+        last_auth = time.monotonic()
+        opened = last_auth
+
+        def lost_frame(reason: str, requested: int, size: int) -> str:
+            # The llama.cpp OFFSET_LOST case. Rather than 400 a phone that did
+            # nothing wrong, say so and restart from zero — the console clears
+            # its buffer on this frame.
+            return sse_frame("lost", {
+                "type": "lost", "requested": requested, "size": size,
+                "reason": reason,
+                "message": ("transcript is shorter than the requested offset "
+                            "— replaying from the start"
+                            if reason == "offset_beyond_eof" else
+                            "transcript was replaced — replaying from the "
+                            "start"),
+            })
+
+        try:
+            size = _file_size(path)
+            if offset > size:
+                yield lost_frame("offset_beyond_eof", offset, size)
+                offset = 0
+            # Reconnect hint for EventSource, sent once before the first
+            # frame. Bare `retry:` is a legal SSE field, not a frame.
+            yield "retry: 2000\n\n"
+            yield sse_frame("hello", {
+                "type": "hello", "session": session_id, "kind": kind,
+                # Scrubbed as reader_view scrubs it: a job's title defaults
+                # to its shell command, inline HF_TOKEN=… and all.
+                "state": record.get("state"),
+                "title": (scrub_secrets(record["title"])
+                          if isinstance(record.get("title"), str)
+                          else record.get("title")),
+                "model": record.get("model"), "from": offset, "size": size,
+                "transcript": path, "poll_ms": int(poll * 1000),
+                # >0 when tail= started us past the beginning: the console
+                # says "showing the end — replay for everything".
+                "skipped": tail_skipped if offset == tail_skipped else 0,
+                "server_time": _now_iso(),
+            }, offset)
+            last_out = time.monotonic()
+
+            while True:
+                if await request.is_disconnected():
+                    return
+
+                # E11: a reader revoked while attached must LOSE the stream.
+                # An allowlist that only applies at open means removing a
+                # login needs a full restart, and the open attachment
+                # survives even that.
+                now = time.monotonic()
+                if now - last_auth >= auth_recheck:
+                    last_auth = now
+                    try:
+                        read_gate(request)
+                    except HTTPException as e:
+                        audit(principal, "GET /events", session_id,
+                              f"revoked_{e.status_code}", 0, {"offset": offset})
+                        with metrics_lock:
+                            counters[("GET /events", "revoked")] += 1
+                        yield sse_frame("end", {
+                            "type": "end", "session": session_id,
+                            "state": record.get("state"), "offset": offset,
+                            "reason": "unauthorized",
+                            "summary": "read access was revoked",
+                        }, offset)
+                        return
+
+                # E6: the shrink/replace guard runs on EVERY pass, not once at
+                # open. A transcript truncated mid-stream used to leave the
+                # reader's offset past EOF forever — it silently skipped
+                # everything written after the truncation and, once the file
+                # grew back past the stale offset, handed out half an event.
+                size = _file_size(path)
+                now_ident = _file_ident(path)
+                if ident is None:
+                    ident = now_ident     # it did not exist yet at open
+                replaced = (now_ident is not None and ident is not None
+                            and now_ident != ident)
+                if replaced or offset > size:
+                    reason = "transcript_replaced" if replaced else "offset_beyond_eof"
+                    yield lost_frame(reason, offset, size)
+                    ident = now_ident
+                    offset = 0
+                    closing_at = None
+                    header_end = None
+                    continue
+
+                # Off the event loop: the read is bounded now, but it is
+                # still a blocking syscall inside an async generator, and
+                # every OTHER attached stream (plus /api/chat/health, which
+                # start.sh and healthcheck.sh probe) waits behind it.
+                #
+                # ...and only when there IS something to read. `size` was
+                # stat'ed just above, and shrink/replace are handled there,
+                # so size == offset means nothing new: an idle attachment used
+                # to pay a threadpool hop plus open/fstat/seek/0-byte read on
+                # every poll (review 2026-11-16: ~2x the idle CPU per stream).
+                if size > offset:
+                    lines, offset = await asyncio.to_thread(
+                        read_lines_from, path, offset)
+                else:
+                    lines = []
+                if lines and kind != "agent" and header_end is None:
+                    header_end = await asyncio.to_thread(_job_header_end, path)
+                if lines:
+                    # One write per read chunk, not one per line: each yield
+                    # is its own ASGI body message and socket write, and a
+                    # large replay was bound by that overhead (2-5x slower).
+                    # Every frame still carries its own `id:`, so resume
+                    # semantics are unchanged.
+                    batch = []
+                    for text, end in lines:
+                        seq += 1
+                        if kind == "agent":
+                            name, payload = parse_agent_event(text, end, seq)
+                        else:
+                            name, payload = "log", {
+                                "type": "log",
+                                "line": job_reader_line(text, end,
+                                                        header_end or 0),
+                                "offset": end, "seq": seq}
+                        batch.append(sse_frame(name, payload, end))
+                    yield "".join(batch)
+                    last_out = time.monotonic()
+                    # More may already be waiting; drain before sleeping.
+                    closing_at = None
+                    continue
+
+                # sessions.get() already reconciles (liveness probe: /proc
+                # on Linux, a `ps` fork elsewhere); a second reconcile here
+                # repeated that probe on the event loop every idle poll.
+                #
+                # Off the event loop as well: one JSON read + reconcile per
+                # idle poll per attached stream, inline, was what
+                # /api/chat/health (the watchdog's probe) queued behind.
+                fresh = await asyncio.to_thread(sessions.get, session_id) \
+                    or record
+                state = fresh.get("state")
+                if state in TERMINAL_STATES:
+                    # Grace pass: the producer writes its last line and THEN
+                    # the ledger flips terminal, so ending the instant we see
+                    # the flip would drop the `done` event. Wait one more poll
+                    # with an empty drain before closing.
+                    now = time.monotonic()
+                    if closing_at is None:
+                        closing_at = now + max(poll * 2, 0.5)
+                    elif now >= closing_at:
+                        yield sse_frame("end", {
+                            "type": "end", "session": session_id,
+                            "state": state, "offset": offset,
+                            "summary": fresh.get("summary"),
+                            "reason": "terminal",
+                        }, offset)
+                        return
+
+                now = time.monotonic()
+                if now - last_out >= heartbeat:
+                    # A comment frame: ignored by every SSE parser, but it is
+                    # bytes on the wire, which is what keeps tailscale serve /
+                    # nginx / a phone radio from idling the connection out.
+                    yield f": hb {int(time.time())}\n\n"
+                    last_out = now
+                await asyncio.sleep(poll)
+        finally:
+            if slot is not None:
+                slot.release()
+            # What a reader actually pulled, and for how long — the open row
+            # alone cannot say whether a revoked or hostile reader drained a
+            # whole transcript (review chat-security-8).
+            audit(principal, "GET /events", session_id, "stream_close",
+                  int((time.monotonic() - opened) * 1000),
+                  {"from": start, "offset": offset,
+                   "bytes": max(0, offset - start)})
+
+    # -- writes ------------------------------------------------------------
+
+    @app.post("/api/chat/sessions/{session_id}/send")
+    async def send(request: Request, session_id: str):
+        with audited("POST /send", session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                body = await _json_body(request)
+                text = body.get("text") or body.get("message") or ""
+                if not isinstance(text, str) or not text.strip():
+                    raise HTTPException(status_code=400, detail="empty message")
+                # Strip HERE and store what was checked. sessions.read_new_ops
+                # clips the RAW text at OP_MAX_TEXT before the runner strips
+                # it, so checking the stripped length but storing the padded
+                # text acknowledged a message whose tail was then dropped.
+                text = text.strip()
+                blob = text.encode("utf-8")
+                if (len(blob) > MAX_MESSAGE_BYTES
+                        or len(text) > MAX_MESSAGE_CHARS):
+                    raise HTTPException(
+                        status_code=413,
+                        detail=(f"message too long — an agent receives at "
+                                f"most {MAX_MESSAGE_CHARS} characters per "
+                                f"message (this one is {len(text)}); "
+                                f"split it into several"))
+                rec = await asyncio.to_thread(load_session, session_id)
+                if rec.get("state") in TERMINAL_STATES:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"session is {rec.get('state')} — nothing is "
+                               f"listening on its inbox")
+                # A JOB has no turn boundary and no inbox reader. Only
+                # agents/runner.py reads an inbox — job.sh's supervisor never
+                # opens one — so a message sent to a job was appended to a
+                # file nothing would ever read, and answered
+                # {"queued": true, "detail": "queued — lands at the next
+                # turn"}. A silently dropped operator instruction with a
+                # positive acknowledgement is the worst of both. The console
+                # enabled its composer for jobs too, so this was reachable
+                # from the documented phone UI, not just curl.
+                if (rec.get("kind") or "agent") != "agent":
+                    raise HTTPException(
+                        status_code=409,
+                        detail="job sessions have no inbox — stop is the "
+                               "only action")
+                op_id = uuid.uuid4().hex[:12]
+                # [48] append_op used to return None whether the op landed or
+                # was dropped on a full disk, and this route answered
+                # {"queued": true, "detail": "queued — lands at the next
+                # turn"} either way. A silently dropped operator instruction
+                # with a positive acknowledgement is the shape of bug this
+                # route already got fixed for once (jobs, below).
+                if not sessions.append_op(session_id,
+                                          steer_op("say", op_id, principal,
+                                                   text=text)):
+                    raise HTTPException(
+                        status_code=503,
+                        detail="could not write to the session inbox — the "
+                               "message was NOT queued (check disk space)")
+                # Hash + length only. The whole point of the audit trail is to
+                # prove WHO steered an agent and WHEN, not to keep a copy of
+                # everything anyone ever typed into their phone.
+                ctx["extra"] = {
+                    "op": "say", "op_id": op_id,
+                    "message_sha256": hashlib.sha256(blob).hexdigest(),
+                    "message_len": len(text),
+                }
+                with metrics_lock:
+                    counters[("ops", "say")] += 1
+                return {
+                    "queued": True,
+                    "op_id": op_id,
+                    "session": session_id,
+                    "state": rec.get("state"),
+                    "delivery": "next_turn",
+                    # The console shows this verbatim. An agent picks its
+                    # inbox up between turns, so "sent" would be a lie while
+                    # it is 90 seconds into a tool call.
+                    "detail": "queued — lands at the next turn",
+                }
+
+    @app.post("/api/chat/sessions/{session_id}/stop")
+    async def stop(request: Request, session_id: str):
+        with audited("POST /stop", session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                rec = await asyncio.to_thread(load_session, session_id)
+                if rec.get("state") in TERMINAL_STATES:
+                    return {"stopped": True, "session": session_id,
+                            "state": rec.get("state"),
+                            "detail": "already finished"}
+                kind = rec.get("kind") or "agent"
+                if kind == "agent":
+                    # Cooperative first: the agent finishes the tool call it
+                    # is inside, writes its own `done`, and the transcript
+                    # stays coherent. Escalation only if it does not.
+                    op_id = uuid.uuid4().hex[:12]
+                    # Return value deliberately ignored, unlike /send above:
+                    # stop does NOT depend on the inbox. start_escalation
+                    # signals the process group on a timer whether or not the
+                    # cooperative op was ever read, so a failed write costs a
+                    # clean shutdown, not the shutdown. Answering 503 here
+                    # would refuse a stop we can still deliver.
+                    sessions.append_op(session_id,
+                                       steer_op("stop", op_id, principal))
+                    note_stopper(session_id, principal)
+                    start_escalation(session_id, term_after, kill_after,
+                                     poll=min(1.0, max(0.05, poll)),
+                                     on_event=escalation_audit(principal,
+                                                               session_id))
+                    ctx["extra"] = {"op": "stop", "op_id": op_id,
+                                    "escalation": [term_after, kill_after]}
+                    with metrics_lock:
+                        counters[("ops", "stop")] += 1
+                    return {
+                        "stopped": True, "queued": True, "op_id": op_id,
+                        "session": session_id, "state": rec.get("state"),
+                        "delivery": "next_turn",
+                        "detail": (f"stop queued — lands at the next turn; "
+                                   f"SIGTERM after {int(term_after)}s, "
+                                   f"SIGKILL after {int(kill_after)}s"),
+                    }
+                # Jobs have no inbox and no turn boundary — a shell command
+                # cannot be asked politely. Signal the group now and escalate.
+                note_stopper(session_id, principal)
+                sent = signal_session(rec, signal.SIGTERM)
+                start_escalation(session_id, 0.0,
+                                 max(1.0, kill_after - term_after),
+                                 poll=min(1.0, max(0.05, poll)),
+                                 already_signalled=bool(sent),
+                                 on_event=escalation_audit(principal,
+                                                           session_id))
+                ctx["extra"] = {"op": "signal", "signal": "SIGTERM",
+                                "delivered": sent}
+                with metrics_lock:
+                    counters[("ops", "signal")] += 1
+                return {
+                    "stopped": True, "queued": False, "signalled": sent,
+                    "session": session_id, "state": rec.get("state"),
+                    "delivery": "immediate",
+                    "detail": (f"SIGTERM sent to the process group; SIGKILL "
+                               f"after {int(max(1.0, kill_after - term_after))}s"),
+                }
 
 
 # ---------------------------------------------------------------------------
