@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate JSON for the 6 hard variant tasks."""
+"""Generate JSON for the 6 hard variant tasks into --out DIR (never the
+live evals/tasks; see README.md)."""
 import json
 import os
 import importlib.util
@@ -418,9 +419,5 @@ for v in prho['variants']:
         v['validation']['script'] = 'set -e; cd /tmp/eval_prho && zig build-exe -O ReleaseFast prho.zig && ./prho < input.txt > out.txt && python3 check.py'
 
 
-for task in [bf, fft, nbody, aes, br, prho]:
-    path = os.path.join(REPO, "evals/tasks", f"{task['id']}.json")
-    with open(path, "w") as f:
-        json.dump(task, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    print(f"wrote {path}  ({len(task['variants'])} variants)")
+if __name__ == "__main__":
+    raise SystemExit(easy.write_tasks([bf, fft, nbody, aes, br, prho], prog="hard_setups.py"))

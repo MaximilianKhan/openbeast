@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Generate the JSON shape for the 5 easy variant tasks.
 
-For each task, this writes to evals/tasks/{slug}.json a structure with
-a `variants` array (a-f for python/go/c/cpp/rust/zig). The setup is
+For each task, `easy_setups.py --out DIR` writes DIR/{slug}.json, a
+structure with a `variants` array (a-f for python/go/c/cpp/rust/zig). The setup is
 shared across variants (same input, same expected); the build/run
-commands and forbidden-API lints differ per language."""
+commands and forbidden-API lints differ per language.
+
+An archive (see README.md): --out is required and the live evals/tasks is
+refused. Importing this module (medium_setups.py and hard_setups.py do, for
+variant_template and write_tasks) writes nothing."""
 import json
 import os
 
@@ -295,9 +299,30 @@ ct = variant_template(
 )
 
 
-for task in [dot, rev, sig, pop, ct]:
-    path = os.path.join(REPO, "evals/tasks", f"{task['id']}.json")
-    with open(path, "w") as f:
-        json.dump(task, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    print(f"wrote {path}  ({len(task['variants'])} variants)")
+def write_tasks(tasks, argv=None, prog=None):
+    """Write the generated task JSONs into --out DIR (required). The live
+    evals/tasks is refused: the committed JSONs were v4-hardened after these
+    generators ran, so a write there would revert that hardening (README)."""
+    import argparse
+    ap = argparse.ArgumentParser(
+        prog=prog, description="Write archived v3.5 variant task JSONs into a scratch dir.")
+    ap.add_argument("--out", required=True, metavar="DIR",
+                    help="directory to write the task JSONs into (created if missing); "
+                         "never the repo's evals/tasks")
+    args = ap.parse_args(argv)
+    out = os.path.realpath(args.out)
+    if out == os.path.realpath(os.path.join(REPO, "evals", "tasks")):
+        ap.error(f"refusing to write into the live {out}: these v3.5-era generators "
+                 f"would revert the v4-hardened task JSONs; write to a scratch dir and diff")
+    os.makedirs(out, exist_ok=True)
+    for task in tasks:
+        path = os.path.join(out, f"{task['id']}.json")
+        with open(path, "w") as f:
+            json.dump(task, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        print(f"wrote {path}  ({len(task['variants'])} variants)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(write_tasks([dot, rev, sig, pop, ct], prog="easy_setups.py"))

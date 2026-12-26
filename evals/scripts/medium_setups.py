@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate JSON for the 9 medium variant tasks."""
+"""Generate JSON for the 9 medium variant tasks into --out DIR (never the
+live evals/tasks; see README.md)."""
 import json
 import os
 import importlib.util
@@ -420,9 +421,5 @@ gf = variant_template(
 )
 
 
-for task in [bst, pq, astar, mcpi, trans, bs, crt, det, gf]:
-    path = os.path.join(REPO, "evals/tasks", f"{task['id']}.json")
-    with open(path, "w") as f:
-        json.dump(task, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    print(f"wrote {path}  ({len(task['variants'])} variants)")
+if __name__ == "__main__":
+    raise SystemExit(easy.write_tasks([bst, pq, astar, mcpi, trans, bs, crt, det, gf], prog="medium_setups.py"))
