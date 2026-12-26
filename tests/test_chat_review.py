@@ -648,20 +648,35 @@ def test_operator_stop_is_told_apart_from_an_outside_signal(rig, tmp_path):
     summary cannot say who asked. The record's `stop_requested_by` does: set
     by /stop, absent when something outside beast-chat sent the signal."""
     import signal as _signal
-    sid = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
-    assert wait_state(sid, "running")
-    r = rig.client.post(f"/api/chat/sessions/{sid}/stop", json={},
-                        headers=rig.local)
-    assert r.status_code == 200, r.text
-    rec = wait_state(sid, "stopped", "failed", timeout=30)
-    assert rec and rec["state"] == "stopped", rec
-    assert (rec.get("meta") or {}).get("stop_requested_by") == "local"
+    sids = []
+    try:
+        sid = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
+        sids.append(sid)
+        assert wait_state(sid, "running")
+        r = rig.client.post(f"/api/chat/sessions/{sid}/stop", json={},
+                            headers=rig.local)
+        assert r.status_code == 200, r.text
+        rec = wait_state(sid, "stopped", "failed", timeout=30)
+        assert rec and rec["state"] == "stopped", rec
+        assert (rec.get("meta") or {}).get("stop_requested_by") == "local"
 
-    # control: the same job, signalled from outside beast-chat
-    sid2 = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
-    assert wait_state(sid2, "running")
-    proc = chat_server._CHILDREN[sid2]
-    os.killpg(proc.pid, _signal.SIGTERM)       # ours: we spawned it
-    rec2 = wait_state(sid2, "stopped", "failed", timeout=30)
-    assert rec2 and rec2["state"] in ("stopped", "failed"), rec2
-    assert "stop_requested_by" not in (rec2.get("meta") or {})
+        # control: the same job, signalled from outside beast-chat
+        sid2 = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
+        sids.append(sid2)
+        assert wait_state(sid2, "running")
+        proc = chat_server._CHILDREN[sid2]
+        os.killpg(proc.pid, _signal.SIGTERM)       # ours: we spawned it
+        rec2 = wait_state(sid2, "stopped", "failed", timeout=30)
+        assert rec2 and rec2["state"] in ("stopped", "failed"), rec2
+        assert "stop_requested_by" not in (rec2.get("meta") or {})
+    finally:
+        # A failed assertion above must not leave `sleep 60` groups behind
+        # (review U080-6). Each job leads its own group: we spawned it.
+        for s in sids:
+            p = chat_server._CHILDREN.get(s)
+            if p is None or p.returncode is not None:
+                continue                            # reaped: its pid may be reused
+            try:
+                os.killpg(p.pid, _signal.SIGKILL)
+            except OSError:
+                pass

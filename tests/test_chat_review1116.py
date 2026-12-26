@@ -180,6 +180,9 @@ def test_real_server_never_trusts_a_reset_tcp_peer(rig, monkeypatch):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not server.started:
             time.sleep(0.05)
+        # A startup failure must fail here, not read as the platform skip
+        # below on the very test that guards the forged-login hole (U080-3).
+        assert server.started, "uvicorn did not start"
         time.sleep(1.0)                 # let the queued connections drain
         rows = [r for r in rig.audit_rows()
                 if r.get("login") == "victim@example.com"]
@@ -198,6 +201,13 @@ def test_real_server_never_trusts_a_reset_tcp_peer(rig, monkeypatch):
     finally:
         server.should_exit = True
         t.join(10)
+        # uvicorn closes the sockets it adopted; one it never took (a failed
+        # start) is closed here. Closing an already-closed socket is a no-op.
+        for s in (tcp, unix):
+            try:
+                s.close()
+            except OSError:
+                pass
         import shutil
         shutil.rmtree(sock_dir, ignore_errors=True)
 

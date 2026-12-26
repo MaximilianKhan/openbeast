@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -387,6 +388,21 @@ def test_only_one_stdin_key_per_call(tmp_path):
 def test_help_lists_chat_and_den():
     bash = shutil.which("bash", path="/bin:/usr/bin") or "bash"
     out = subprocess.run([bash, CLIENT, "help"], capture_output=True, text=True,
-                         env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"}).stdout
+                         env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin"},
+                         timeout=60).stdout
     assert "client.sh chat ls" in out and "client.sh den ls" in out
-    assert out.rstrip().endswith("into its `instructions`.")
+    # Completeness, on purpose: `help` prints the script's header comment up
+    # to the "# Deliberately does NOT source" line, so the help must end with
+    # the header's last line before that marker, whatever that line says. It
+    # used to pin the literal text, so any new help section failed it
+    # (review U081-10).
+    header = []
+    with open(CLIENT) as f:
+        next(f)                                           # the shebang
+        for line in f:
+            if line.startswith("# Deliberately does NOT source"):
+                break
+            header.append(re.sub(r"^# ?", "", line.rstrip("\n")))
+    last = [ln for ln in header if ln.strip()][-1]
+    assert out.rstrip().splitlines()[-1] == last
+    assert "Deliberately does NOT source" not in out
