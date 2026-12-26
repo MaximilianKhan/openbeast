@@ -92,7 +92,10 @@ git clone https://github.com/MaximilianKhan/openbeast && cd openbeast
 ```
 
 Needs Linux, an NVIDIA GPU with at least 24 GB VRAM, Docker, and ~25 GB of
-disk. The shipped contexts are measured on a 32 GB RTX 5090; on a 24 GB card
+disk for the weights directory (the 19.5 GB llama.cpp default weight), plus
+the llama.cpp build and Docker's own space for the container images; an RTX
+5090 that also fetches its 33.1 GB default needs about 60 GB in all. The
+shipped contexts are measured on a 32 GB RTX 5090; on a 24 GB card
 `serve.sh` scales the default model's context from 262K down to about 57K
 (computed from the scaling formula, not measured on a 24 GB card).
 
@@ -157,6 +160,14 @@ git clone https://github.com/MaximilianKhan/openbeast && cd openbeast
 
 openbeast-client status                            # what the rig is actually serving
 ```
+
+**On the rig first.** The client reads the rig's `/api/slot`, so the rig must
+have the dashboard extension on and its slot and SearXNG published on the
+tailnet, and, if beast-gate is on, this device enrolled before you install (the
+gate fails closed). The commands are in
+[INSTALL.md, Rig side first](docs/INSTALL.md#rig-side-first); the default name
+`beast` above is the tailnet name `setup-tailscale.sh` gives a rig unless
+`TS_HOSTNAME` says otherwise.
 
 **Someone else hosting?** This is a first-class path — you need no GPU and no
 weights, only an invite to their tailnet. Point `--host` at their machine's
@@ -1096,13 +1107,17 @@ scoring, per-category/per-language breakdowns, and the eval CLI:
 
 - NVIDIA GPU with CUDA and **at least 24 GB VRAM** — the 3090 / 4090 class, and bootstrap enforces this floor. The shipped defaults are tuned and measured on an RTX 5090 (32 GB); on a 24 GB card `serve.sh` auto-scales context to fit, and the per-tier notes are in [`docs/HARDWARE_PROFILES.md`](docs/HARDWARE_PROFILES.md). Smaller cards are deliberately unsupported: OpenBeast ships the largest models that earn their VRAM, not survival configs.
 - Linux with NVIDIA driver, CUDA toolkit, Docker, and Python 3.11+
-- Disk: ~25 GB for llama.cpp + one model; each additional model 16–24 GB
+- Disk: ~25 GB in the weights directory for the 19.5 GB llama.cpp default weight, plus the llama.cpp build and the Open WebUI and SearXNG container images under Docker's own data root (bootstrap checks only the weights directory). An RTX 5090 also fetches its 33.1 GB default: about 60 GB in all. Other models are mostly 19–34 GB each; the Qwen3.8-Flash-Next and GLM-5.3-Flash big-mode weights about 98 and 109 GB ([docs/MODELS.md](docs/MODELS.md))
 
 **Optional inference nodes** (`INFERENCE_BACKEND=vllm|tensorfold`):
 
-- One or two NVIDIA DGX Sparks on **DGX OS**, NVIDIA's supported OS. Arch-based
+- One or more NVIDIA DGX Sparks on **DGX OS**, NVIDIA's supported OS. Arch-based
   distros, Omarchy included, are not supported on the Spark's ARM64 GB10 as of
-  September 2026. Two Sparks are linked over ConnectX-7 for tensor parallelism.
+  September 2026. The launchers and beast-recipe cover 1 to 8 Sparks, one
+  tensor-parallel rank each; measured on two, linked back to back over
+  ConnectX-7 (cabling for more: [SPARK_HYDRA.md §A2](docs/SPARK_HYDRA.md#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks)). Not
+  every model splits on every count: `scripts/beast-recipe.sh plan <recipe>
+  --sparks N` says.
 - The engine runs in a container pinned by digest (vLLM, or TensorFold pinned
   by commit); models live on each node's own storage, locked by sha256.
 
