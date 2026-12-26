@@ -117,7 +117,7 @@ The design doc is [`docs/LANG_AWARENESS_PLAN.md`](../docs/LANG_AWARENESS_PLAN.md
 | [`lowrank/NEXT-STEPS-2026-09-08.md`](lowrank/NEXT-STEPS-2026-09-08.md) | 2026-09-08 | superseded | The forward plan locked after the GSQ-RCO discovery | [`lowrank/TODO.md`](lowrank/TODO.md) (parked 2026-10-09) |
 | [`lowrank/CONTRIBUTIONS-PLAN.md`](lowrank/CONTRIBUTIONS-PLAN.md) | 2026-09-08 | superseded | Four contribution lanes (C1 llama.cpp PR, C2 benchmark rows, C3 `gguf-refine`, C4 paper) | [`lowrank/TODO.md`](lowrank/TODO.md); the paper (C4) shipped 2026-10-09 |
 | [`lowrank/contrib/c1/PR.md`](lowrank/contrib/c1/PR.md) | 2026-09-08 | current | Evidence pack and two patches for the C1 imatrix blind-spot PR. Not posted; llama.cpp forbids AI-written PR text, so the prose must be rewritten by hand | — |
-| [`lowrank/kernels/README.md`](lowrank/kernels/README.md) | 2026-08-14 → 2026-08-15 | current | The vendored llama.cpp patch (correction kernels, re-rounding, Gram capture) and how to apply it | — |
+| [`lowrank/kernels/README.md`](lowrank/kernels/README.md) | 2026-08-14 → 2026-12-26 | current | The two vendored llama.cpp patches (correction kernels, re-rounding, Gram capture; E23 shared basis), each with its base and apply recipe; not in any serving build | — |
 
 ### The paper
 
