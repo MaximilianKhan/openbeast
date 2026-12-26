@@ -1533,3 +1533,121 @@ def test_a_write_waits_for_the_openbeast_config_lock(box):
         os.close(fd)
     assert p.wait(timeout=60) == 0
     assert "stubsrv" not in json.dumps(box.read_config().get("mcp", {}))
+
+
+# ── review S4-15: keys, catalog types, versions, staging, MCP client ────────
+def _mods():
+    sys.path.insert(0, str(CLI.parent))
+    import catalog
+    import mcp_client
+    import probes
+    return catalog, probes, mcp_client
+
+
+def test_mcp_client_survives_undecodable_output(tmp_path):
+    _, _, mcp_client = _mods()
+    srv = tmp_path / "bad.py"
+    srv.write_text("import sys\nsys.stdout.buffer.write(b'\\xff\\xfe garbage\\n'); sys.stdout.flush()\n"
+                   "sys.stderr.buffer.write(b'\\xff oops\\n'); sys.stderr.flush()\n")
+    import time
+    t0 = time.monotonic()
+    with pytest.raises(mcp_client.MCPError, match="exited"):
+        mcp_client.list_tools_stdio([sys.executable, str(srv)], {**os.environ, "LC_ALL": "C", "LANG": "C"},
+                                    timeout=20)
+    assert time.monotonic() - t0 < 10
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process groups are POSIX")
+def test_mcp_client_stops_what_the_server_spawned(tmp_path):
+    _, _, mcp_client = _mods()
+    pidf = tmp_path / "child.pid"
+    srv = tmp_path / "spawner.py"
+    srv.write_text(textwrap.dedent(f'''
+        import subprocess, sys, time
+        c = subprocess.Popen(["sleep", "60"])
+        open({str(pidf)!r}, "w").write(str(c.pid))
+        time.sleep(60)
+    '''))
+    import time
+    with pytest.raises(mcp_client.MCPError, match="timed out"):
+        mcp_client.list_tools_stdio([sys.executable, str(srv)], dict(os.environ), timeout=2)
+    pid = int(pidf.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(pid, 9)
+        pytest.fail("the server's child outlived the probe")
+
+
+class _SlowMCP:
+    """A streamable-HTTP MCP server that answers every request after `delay`
+    seconds and always says there is another tools/list page."""
+
+    def __init__(self, delay: float):
+        outer = self
+        self.delay = delay
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                import time
+                msg = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                time.sleep(outer.delay)
+                if "id" not in msg:
+                    self.send_response(202)
+                    self.end_headers()
+                    return
+                res = ({"protocolVersion": "2025-06-18", "serverInfo": {"name": "slow"}}
+                       if msg["method"] == "initialize" else
+                       {"tools": [{"name": f"t{msg['id']}"}], "nextCursor": "more"})
+                body = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": res}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/mcp"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+
+def test_http_introspection_has_one_overall_deadline(monkeypatch):
+    import time
+    _, _, mcp_client = _mods()
+    srv = _SlowMCP(0.3)
+    try:
+        t0 = time.monotonic()
+        with pytest.raises(mcp_client.MCPError, match="timed out"):
+            mcp_client.list_tools_http(srv.url, timeout=2)
+        assert time.monotonic() - t0 < 4          # per request it would be ~50 pages x 0.3 s
+    finally:
+        srv.httpd.shutdown()
+
+
+def test_http_introspection_of_a_loopback_server_skips_the_proxy(monkeypatch):
+    import urllib.request
+    _, _, mcp_client = _mods()
+    srv = _SlowMCP(0)
+    dead = f"http://127.0.0.1:{_closed_port()}"
+    for v in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(v, dead)
+    for v in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    monkeypatch.setattr(mcp_client, "MAX_PAGES", 2)
+    try:
+        info, tools = mcp_client.list_tools_http(srv.url, timeout=10)
+        assert info["serverInfo"]["name"] == "slow" and len(tools) == 2
+    finally:
+        srv.httpd.shutdown()
+    assert mcp_client._loopback("http://localhost:1/x") and mcp_client._loopback("http://[::1]:3845/mcp")
+    assert not mcp_client._loopback("https://example.com/mcp")
+
+
