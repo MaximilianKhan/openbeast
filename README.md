@@ -1295,7 +1295,7 @@ outstanding open source projects, and each deserves the credit:
 |---|---|---|
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) | The inference engine; `llama-server` serves every model, OpenAI-compatible | ggml-org |
 | [vLLM](https://github.com/vllm-project/vllm) (Apache-2.0) | Optional inference engine for `INFERENCE_BACKEND=vllm`, multi-node tensor parallel on DGX Spark | vllm-project |
-| [TensorFold](https://github.com/ashhart/TensorFold) (MIT) | Optional inference engine for `INFERENCE_BACKEND=tensorfold` (pinned by commit) | ashhart |
+| [TensorFold](https://github.com/ashhart/TensorFold) (Apache-2.0) | Optional inference engine for `INFERENCE_BACKEND=tensorfold` (pinned by commit) | ashhart |
 | [Basalt](https://github.com/jesdga95/basalt) (MIT) | Optional inference engine for the RTX 5090 pack models, the rollback and speed profile there (`scripts/engine.sh install basalt`, pinned by commit) | jesdga95 |
 | [Open WebUI](https://github.com/open-webui/open-webui) (Open WebUI License, BSD-3-based) | The browser chat frontend, user accounts, and RBAC surface | open-webui |
 | [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) | Private metasearch; powers the `web_search` tool with no tracking | searxng |
@@ -1305,8 +1305,12 @@ outstanding open source projects, and each deserves the credit:
 | [openai-python](https://github.com/openai/openai-python) (Apache-2.0) | Client SDK the autonomous agent runner speaks to llama-server with | openai |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub) (Apache-2.0) | The `hf` CLI that downloads model weights | huggingface |
 | [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause) | Optional: encrypted remote access to the stack from anywhere | tailscale |
+| [tmux](https://github.com/tmux/tmux) (ISC) + [xterm.js](https://github.com/xtermjs/xterm.js) (MIT) | beast-den's persistent terminals and the browser terminal pane (xterm.js is vendored in `agents/chat_ui/vendor/xterm/`) | tmux / xtermjs |
+| [herdr-core](https://github.com/herdrdev/herdr-core) (Apache-2.0) | beast-den's optional terminal backend, pinned by hash | herdrdev |
+| [ntfy](https://github.com/binwiederhier/ntfy) (Apache-2.0 / GPL-2.0) | The optional push-notification extension | binwiederhier |
+| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) (GPL-3.0) | beast-diffusion's experimental image and video pipeline | comfyanonymous |
 
-Model weights (Qwen, Gemma, and community finetunes) are downloaded from
+Model weights (DeepSeek, GLM, Qwen, Inkling and community finetunes) are downloaded from
 Hugging Face and carry their own upstream licenses. License labels above are
 as published at time of writing; always check upstream for current terms.
 
@@ -1314,8 +1318,10 @@ as published at time of writing; always check upstream for current terms.
 
 [Apache License 2.0](LICENSE): permissive, with an explicit patent grant.
 Use it, fork it, build a business on it (on-prem, air-gapped, commercial, all
-fair game). See [`NOTICE`](NOTICE) for the third-party components OpenBeast
-orchestrates; model weights carry their own upstream licenses.
+fair game). See [`NOTICE`](NOTICE) for the third-party material this repository
+includes (vendored xterm.js, nine imported skills, research corpora) and the
+projects OpenBeast installs and runs; model weights carry their own upstream
+licenses.
 
 ---
 
