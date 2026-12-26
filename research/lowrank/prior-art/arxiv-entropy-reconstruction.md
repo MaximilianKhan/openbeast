@@ -1,4 +1,6 @@
-# Prior art — probability/entropy-driven weight reconstruction at dequant time (E17 charter sweep)
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation) and review/coherence-audit.md
+
+# Prior art — probability/entropy-driven weight reconstruction at dequant time (E17 charter sweep; experiment dir 18-entropy-reconstruction)
 
 Date: 2026-08-04. Charter: TODO.md "MAX DIRECTIVE E17". Question: can we recover
 quality at DEQUANT time — E[w | code, context, prior] instead of the deterministic
@@ -135,6 +137,8 @@ decays like a weak AR process — fully consistent with E08's tile rank-1 share
 value ≈ nil. A neighbor-conditioned reconstructor could harvest at most ~0.2% of
 the code information; kernel cost would be cross-lane shuffles in the hot loop.
 **Lane closed for both quality and bytes. One paper line, as predicted.**
+
+> Corrected 2026-12 (review): `q2k_entropy.py` was never committed and could not be recovered, so these MI/entropy numbers are not reproducible from the repository.
 
 ## (c) Weight-marginal priors — what the literature says
 

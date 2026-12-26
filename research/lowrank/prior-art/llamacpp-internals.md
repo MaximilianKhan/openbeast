@@ -129,6 +129,8 @@ as without lora — **all quant types incl. IQ2_XS/IQ2_XXS/Q2_K work**, since th
 never inspects `w->type`. One exception found: NVFP4 FFN tensors that use per-tensor scales
 assert if a lora targets them (`src/llama-graph.cpp:1699-1704`). Irrelevant for IQ2/Q2_K bases.
 
+> Corrected 2026-12 (review): the assert needs `_s` side-scale tensors; llama-quantize NVFP4 has none and carries adapters through `build_lora_mm` (arxiv-fp4-composition.md, "LoRA-adapter compatibility (corrected)", 2026-08-04; built on in experiments/16-nvfp4-composition and 34-e16-nvfp4-08b).
+
 **Multiple adapters:** yes — map with per-adapter scales (section 1.2); server supports
 multiple `--lora`, per-request `{"id","scale"}` selection, `GET/POST /lora-adapters`, and
 `--lora-init-without-apply` (`common/arg.cpp:3690`, `tools/server/README.md:95-96, 539, 1131-1166`).
@@ -230,5 +232,6 @@ Caveats to engineer around (none blocking):
    unsupported) — start with attn+FFN only, add embd/output later if the residual there matters.
 7. NVFP4-with-tensor-scales cannot carry loras (`src/llama-graph.cpp:1699-1704`) — irrelevant
    for IQ2/Q2_K bases, but rules out an NVFP4-base variant of this scheme for now.
+   > Corrected 2026-12 (review): the assert needs `_s` side-scale tensors; llama-quantize NVFP4 has none and carries adapters through `build_lora_mm` (arxiv-fp4-composition.md, "LoRA-adapter compatibility (corrected)", 2026-08-04; built on in experiments/16-nvfp4-composition and 34-e16-nvfp4-08b).
 8. MTP and quantized-KV interop are clean; multi-config server batching splits by lora set
    (single always-on adapter avoids this entirely).

@@ -1,3 +1,5 @@
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation) and review/coherence-audit.md
+
 # Prior Art: The Quantization-Error-Compensation-via-Low-Rank Lineage
 
 **Purpose:** deep per-paper extraction of the QEC lineage — every published idea for compensating

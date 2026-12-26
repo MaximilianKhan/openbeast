@@ -8,7 +8,7 @@ KV growing in context. Is KV compression a beast-rank front?
 **Verdict up front: NO front. Our architecture already ate the KV problem —
 16 of 64 layers carry KV (4× structural), GQA 24:4 (6× vs MHA), and q4_0
 cache (3.6× vs f16) compose to ~85× vs a dense-MHA-f16 counterfactual.
-Measured: full native 262k context costs 4.6 GiB of KV. Weights remain the
+Measured: full native 262k context costs 4.5 GiB of KV. Weights remain the
 binding constraint at every context length we can serve. Two cheap moves
 worth taking, one paper-grade idea worth one experiment — see the end.**
 

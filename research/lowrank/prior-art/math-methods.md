@@ -416,6 +416,8 @@ extra GEMVs are tiny and should be fused/streamed alongside the base matmul; EoR
 CUDA kernel achieving up to 1.4× vs naive separate launches — same trick applies in ggml
 (concatenate `A` rows into the same graph node, or custom op).
 
+> Corrected 2026-12 (review): 7.9 MB is the fp32 size of A,B (table above). In F16 it is 3.9 MB vs ~74 MB → ~5% bandwidth overhead; Q8_0 factors → ~3%.
+
 ### 5.3 Whole-pipeline accounting
 
 For a 27B-class model (~60 layers × ~7 tensors): S-accumulation is one forward pass over

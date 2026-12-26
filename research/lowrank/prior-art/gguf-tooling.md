@@ -77,7 +77,7 @@ tokenizer.ggml.model='gpt2'  tokenizer.ggml.pre='qwen2'  tokenizer.ggml.tokens  
 tokenizer.ggml.merges  tokenizer.ggml.bos/eos/padding_token_id  tokenizer.ggml.add_bos_token  tokenizer.chat_template
 ```
 
-Practical rule: don't hand-assemble this. Open the source model with `GGUFReader`, copy every KV field through, and swap only the tensors you changed (recipe R4). The tokenizer arrays are the painful part and copy-through sidesteps them.
+Practical rule: don't hand-assemble this. Open the source model with `GGUFReader`, copy every KV field through, and swap only the tensors you changed (recipe R3). The tokenizer arrays are the painful part and copy-through sidesteps them.
 
 ### 2.3 Metadata for a LoRA ADAPTER file + `convert_lora_to_gguf.py` conventions
 
@@ -86,6 +86,7 @@ Adapter KV (from `convert_lora_to_gguf.py` and `gguf-py/gguf/constants.py:310-31
 - `general.type = "adapter"` — via `gguf_writer.add_type(gguf.GGUFType.ADAPTER)`; `convert_lora_to_gguf.py:424`
 - `adapter.type = "lora"` — `Keys.Adapter.TYPE`, `convert_lora_to_gguf.py:425`
 - `adapter.lora.alpha` (float32) — `Keys.Adapter.LORA_ALPHA`, `convert_lora_to_gguf.py:428`; read by C++ at `src/llama-adapter.cpp:218`. Runtime scale applied is `alpha / rank` (rank inferred from tensor shapes); if alpha KV is absent the adapter is used with scale from `--lora-scaled` only.
+  > Corrected 2026-12 (review): the full formula is `scale = alpha ? adapter_scale*alpha/rank : adapter_scale` (`src/llama-adapter.h:53-57`; llamacpp-internals.md §1), where adapter_scale is the `--lora` / `--lora-scaled` value. The exporter here (experiments/04-served-v0/extract_adapter.py) writes alpha = rank for uniform rank and alpha = 1 with rank folded into A for mixed rank; both give 1.0 at the default `--lora` scale.
 - plus `general.architecture` of the BASE model (the converter subclasses the base model's converter class, so arch + name mapping match the base).
 - Optional: `adapter.lora.task_name`, `adapter.lora.prompt_prefix`, `adapter.alora.invocation_tokens` (constants.py:312-314).
 
@@ -276,4 +277,5 @@ $Q --allow-requantize --imatrix $IM $M qwen3-0.6b-IQ2_M.gguf  IQ2_M   8   # imat
 5. Qwen3-0.6B has tied embeddings — no `output.weight`; never target lm_head/output with adapter factors.
 6. `.lora_a`/`.lora_b` store PEFT-layout A `(rank, n_in)` / B `(n_out, rank)` untransposed, except token_embd (A transposed, A/B flipped).
 7. Adapter scale at runtime = `adapter.lora.alpha / rank`; set alpha = rank for scale 1.0.
+   > Corrected 2026-12 (review): the full formula is `scale = alpha ? adapter_scale*alpha/rank : adapter_scale` (`src/llama-adapter.h:53-57`; llamacpp-internals.md §1), where adapter_scale is the `--lora` / `--lora-scaled` value. The exporter here (experiments/04-served-v0/extract_adapter.py) writes alpha = rank for uniform rank and alpha = 1 with rank folded into A for mixed rank; both give 1.0 at the default `--lora` scale.
 8. Build the tool binaries first — this tree only has `llama-server` built.

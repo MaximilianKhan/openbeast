@@ -1,4 +1,4 @@
-> ⚠ see review/ corrections 2026-08-04
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation) and review/coherence-audit.md
 
 # Function-Preserving Factorization, Light Healing, and the Functional-Rank Escape Routes
 
@@ -203,7 +203,7 @@ weak model, easy metrics, 8-GPU healing epoch, GSM8K −23% at the headline rati
 3. **TransMLA-style attention factorization** for KV wins — real, mainstream-served, but
    6B-token recovery puts it outside the home rig.
 
-**Minimal experiment (proposed E14 — "the conditional dream"):** at 0.6B, whitened-SVD
+**Minimal experiment (proposed E14 — "the conditional dream"; ran as E14-cond, experiments/17-task-conditioned/):** at 0.6B, whitened-SVD
 factorize to 1.25×/1.5×/2× with calibration + whitening computed on **code-only** text;
 apply the closed-form heal stack (no training); measure the KLD triangle on code vs
 wikitext. Control: same ranks, general calibration. **Live** if code-conditioned 2×
