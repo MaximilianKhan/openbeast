@@ -19,6 +19,7 @@ import json
 import os
 import signal
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -492,3 +493,17 @@ def test_seed_and_thinking_combine(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENBEAST_AGENT_MAX_TOKENS", "0")
     client = _run_kw(tmp_path, monkeypatch, [_resp("task_done", {"summary": "ok"})])
     assert client.kwargs == [{"seed": 3, "extra_body": {"chat_template_kwargs": {"enable_thinking": True}}}]
+
+
+def test_runner_tests_never_read_the_checkouts_conf():
+    # tests/conftest.py's _hermetic_runner_conf (review U089-4): on a rig whose
+    # openbeast.conf sets INFERENCE_THINKING or AGENT_MAX_TOKENS, or from a
+    # shell that sourced conf.sh, the exact-kwargs tests above gained an
+    # extra_body. Every test starts with no conf and no ambient switches.
+    real = Path(runner.__file__).resolve().parent.parent / "openbeast.conf"
+    assert Path(runner._CONF_PATH) != real
+    assert not Path(runner._CONF_PATH).exists()
+    for k in ("OPENBEAST_INFERENCE_THINKING", "OPENBEAST_AGENT_THINKING",
+              "OPENBEAST_AGENT_MAX_TOKENS", "REASONING_BUDGET"):
+        assert k not in os.environ, k
+    assert runner._conf_value("INFERENCE_THINKING") == ""
