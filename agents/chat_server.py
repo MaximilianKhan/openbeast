@@ -3221,9 +3221,11 @@ def create_app() -> FastAPI:
         gauges=gauges,
         heartbeat=heartbeat,
         kill_after=kill_after,
+        lease_path=lease_path,
         load_session=load_session,
         metrics_lock=metrics_lock,
         note_stopper=note_stopper,
+        notifier=notifier,
         operators=operators,
         poll=poll,
         presets_path=presets_path,
@@ -3236,98 +3238,8 @@ def create_app() -> FastAPI:
         write_gate=write_gate,
     )
     for group in (_console_routes, _ledger_routes, _spawn_routes,
-                  _flow_routes):
+                  _flow_routes, _sheet_routes):
         group(app, shared)
-
-    # -- new-session sheet helpers (feature F-C1) --------------------------
-
-    @app.get("/api/chat/presets")
-    def presets(request: Request):
-        with audited("GET /api/chat/presets", request=request) as ctx:
-            ctx["principal"] = read_gate(request)
-            rows, problem = load_presets(presets_path)
-            # A read route: the phone starts a preset by NAME, so the command
-            # shown here is for the eye only — never a credential (review).
-            rows = [{**r, "cmd": scrub_secrets(r.get("cmd") or "")}
-                    if isinstance(r, dict) else r for r in rows]
-            return {"presets": rows, "path": presets_path,
-                    **({"problem": problem} if problem else {})}
-
-    @app.get("/api/chat/models")
-    async def models(request: Request):
-        with audited("GET /api/chat/models", request=request) as ctx:
-            ctx["principal"] = read_gate(request)
-            doc = await asyncio.to_thread(fetch_slot)
-            model = (doc.get("model") or {}) if isinstance(doc, dict) else {}
-            mid = model.get("id") if isinstance(model, dict) else None
-            return {"models": [mid] if mid else [], "default": mid,
-                    "source": "beast-slot" if doc else None}
-
-    def fetch_slot() -> dict:
-        import urllib.request
-        url = (os.environ.get("OPENBEAST_CHAT_SLOT_URL") or "").strip() or \
-            f"http://127.0.0.1:{_int_or_zero(os.environ.get('DASHBOARD_PORT')) or 3002}/api/slot"
-        try:
-            with urllib.request.urlopen(url, timeout=2) as r:
-                doc = json.loads(r.read(256 * 1024) or b"{}")
-                return doc if isinstance(doc, dict) else {}
-        except Exception:
-            return {}
-
-    # -- rig status strip (feature F-C7) -----------------------------------
-
-    rig_cache = {"at": 0.0, "llama": None}
-
-    @app.get("/api/chat/rig")
-    async def rig(request: Request):
-        with audited("GET /api/chat/rig", request=request) as ctx:
-            ctx["principal"] = read_gate(request)
-            now = time.monotonic()
-            base = inference_base_url()
-            if rig_cache["llama"] is None or now - rig_cache["at"] > 5.0:
-                rig_cache["llama"] = await asyncio.to_thread(
-                    probe_http, base + "/health")
-                rig_cache["at"] = now
-            try:
-                # Off the loop: list_sessions reads and reconciles every
-                # ledger record, every 15 s per open console.
-                running = len(await asyncio.to_thread(
-                    sessions.list_sessions, state="running", limit=1000))
-            except Exception:
-                running = -1
-            host = base.split("//", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
-            return {"gpu": gpu_lease_status(lease_path),
-                    "llama": {"up": bool(rig_cache["llama"]), "host": host},
-                    "running": running, "notify": notifier is not None}
-
-    # -- notifications (feature F-C4) --------------------------------------
-
-    @app.post("/api/chat/notify/test")
-    async def notify_test(request: Request):
-        with audited("POST /notify/test", request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                if notifier is None:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="notifications are off — set CHAT_NOTIFY_URL "
-                               "(an ntfy topic URL) and restart")
-                # link() may ask `tailscale serve status`: off the event loop.
-                click = await asyncio.to_thread(notifier.link)
-                ok = await asyncio.to_thread(
-                    notifier.send, title="beast-chat: test notification",
-                    body="If you can read this, session alerts will reach you.",
-                    click=click, tags="bell")
-                ctx["extra"] = {"sent": ok}
-                if not ok:
-                    raise HTTPException(status_code=502,
-                                        detail="the notification service did "
-                                               "not accept it — check "
-                                               "CHAT_NOTIFY_URL and the token")
-                return {"sent": True}
 
     # -- repo conventions --------------------------------------------------
 
@@ -4708,6 +4620,109 @@ def _flow_routes(app: FastAPI, s: _ChatShared) -> None:
                 return {"url": out.get("url"), "id": out.get("id"),
                         "version": out.get("version"), "visibility": "private",
                         "session": session_id}
+
+
+def _sheet_routes(app: FastAPI, s: _ChatShared) -> None:
+    """The new-session sheet and status strip: presets, models, the rig
+    strip and the notification test."""
+    audited = s.audited
+    gauges = s.gauges
+    lease_path = s.lease_path
+    metrics_lock = s.metrics_lock
+    notifier = s.notifier
+    presets_path = s.presets_path
+    read_gate = s.read_gate
+    write_gate = s.write_gate
+
+    # -- new-session sheet helpers (feature F-C1) --------------------------
+
+    @app.get("/api/chat/presets")
+    def presets(request: Request):
+        with audited("GET /api/chat/presets", request=request) as ctx:
+            ctx["principal"] = read_gate(request)
+            rows, problem = load_presets(presets_path)
+            # A read route: the phone starts a preset by NAME, so the command
+            # shown here is for the eye only — never a credential (review).
+            rows = [{**r, "cmd": scrub_secrets(r.get("cmd") or "")}
+                    if isinstance(r, dict) else r for r in rows]
+            return {"presets": rows, "path": presets_path,
+                    **({"problem": problem} if problem else {})}
+
+    @app.get("/api/chat/models")
+    async def models(request: Request):
+        with audited("GET /api/chat/models", request=request) as ctx:
+            ctx["principal"] = read_gate(request)
+            doc = await asyncio.to_thread(fetch_slot)
+            model = (doc.get("model") or {}) if isinstance(doc, dict) else {}
+            mid = model.get("id") if isinstance(model, dict) else None
+            return {"models": [mid] if mid else [], "default": mid,
+                    "source": "beast-slot" if doc else None}
+
+    def fetch_slot() -> dict:
+        import urllib.request
+        url = (os.environ.get("OPENBEAST_CHAT_SLOT_URL") or "").strip() or \
+            f"http://127.0.0.1:{_int_or_zero(os.environ.get('DASHBOARD_PORT')) or 3002}/api/slot"
+        try:
+            with urllib.request.urlopen(url, timeout=2) as r:
+                doc = json.loads(r.read(256 * 1024) or b"{}")
+                return doc if isinstance(doc, dict) else {}
+        except Exception:
+            return {}
+
+    # -- rig status strip (feature F-C7) -----------------------------------
+
+    rig_cache = {"at": 0.0, "llama": None}
+
+    @app.get("/api/chat/rig")
+    async def rig(request: Request):
+        with audited("GET /api/chat/rig", request=request) as ctx:
+            ctx["principal"] = read_gate(request)
+            now = time.monotonic()
+            base = inference_base_url()
+            if rig_cache["llama"] is None or now - rig_cache["at"] > 5.0:
+                rig_cache["llama"] = await asyncio.to_thread(
+                    probe_http, base + "/health")
+                rig_cache["at"] = now
+            try:
+                # Off the loop: list_sessions reads and reconciles every
+                # ledger record, every 15 s per open console.
+                running = len(await asyncio.to_thread(
+                    sessions.list_sessions, state="running", limit=1000))
+            except Exception:
+                running = -1
+            host = base.split("//", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
+            return {"gpu": gpu_lease_status(lease_path),
+                    "llama": {"up": bool(rig_cache["llama"]), "host": host},
+                    "running": running, "notify": notifier is not None}
+
+    # -- notifications (feature F-C4) --------------------------------------
+
+    @app.post("/api/chat/notify/test")
+    async def notify_test(request: Request):
+        with audited("POST /notify/test", request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                if notifier is None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="notifications are off — set CHAT_NOTIFY_URL "
+                               "(an ntfy topic URL) and restart")
+                # link() may ask `tailscale serve status`: off the event loop.
+                click = await asyncio.to_thread(notifier.link)
+                ok = await asyncio.to_thread(
+                    notifier.send, title="beast-chat: test notification",
+                    body="If you can read this, session alerts will reach you.",
+                    click=click, tags="bell")
+                ctx["extra"] = {"sent": ok}
+                if not ok:
+                    raise HTTPException(status_code=502,
+                                        detail="the notification service did "
+                                               "not accept it — check "
+                                               "CHAT_NOTIFY_URL and the token")
+                return {"sent": True}
 
 
 # ---------------------------------------------------------------------------
