@@ -949,10 +949,26 @@ def test_ring_coalesces_small_writes_and_reads_caught_up_fast():
     assert len(ring.chunks) <= den_api.RING_BYTES // den_api.RING_COALESCE + 2
     assert ring.read(ring.end) == b""
     assert ring.read(ring.end - 3) == b"xxx"
-    t0 = time.perf_counter()
+    # Fast is tested as a property, not a wall-clock bound (which flakes on
+    # a loaded host): a caught-up read never touches the chunks, and a read
+    # near the end visits only the last few, however many the ring holds.
+    class Counting(type(ring.chunks)):
+        visits = 0
+
+        def __getitem__(self, i):
+            Counting.visits += 1
+            return super().__getitem__(i)
+
+        def __iter__(self):
+            raise AssertionError("read() iterated every chunk")
+
+    ring.chunks = Counting(ring.chunks)
+    assert len(ring.chunks) > 10
     for _ in range(1000):
-        ring.read(ring.end)
-    assert time.perf_counter() - t0 < 0.05
+        assert ring.read(ring.end) == b""
+    assert Counting.visits == 0
+    assert ring.read(ring.end - 3) == b"xxx"
+    assert 0 < Counting.visits <= 4
     # Positions inside a coalesced chunk still read exactly.
     r2 = den_api.Ring(cap=64)
     for ch in b"abcdefghij":

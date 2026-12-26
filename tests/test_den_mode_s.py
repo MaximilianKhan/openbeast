@@ -83,6 +83,19 @@ def stage(root, *extra, trust=True):
     return os.path.join(str(root), "opt")
 
 
+@pytest.fixture(autouse=True)
+def hermetic_conf(monkeypatch, tmp_path):
+    """Every test starts from no openbeast.conf and no ambient den key:
+    den.conf_value() reads OPENBEAST_<KEY>, then <KEY>, then the checkout's
+    openbeast.conf, so a rig or Spark whose conf or shell sets DEN_S_PREFIX
+    or DEN_MODE would otherwise change what these tests see. Each test sets
+    only the keys it needs."""
+    monkeypatch.setenv("OPENBEAST_CONF", str(tmp_path / "absent.conf"))
+    for k in ("DEN_MODE", "DEN_BACKEND", "DEN_S_PREFIX"):
+        monkeypatch.delenv(k, raising=False)
+        monkeypatch.delenv("OPENBEAST_" + k, raising=False)
+
+
 @pytest.fixture()
 def short():
     d = tempfile.mkdtemp(prefix="obs-", dir="/tmp")
@@ -480,11 +493,16 @@ def test_isolated_holder_spawns_through_den_run(short, tmp_path):
 @need_tmux
 def test_a_client_call_never_starts_a_server(short):
     h = make_isolated(short)
-    assert h.epoch() is None
-    # What den.py would do without the unit: a plain new-session. -N refuses.
-    cp = h._run("new-session", "-d", "-s", "x", "--", "/bin/sleep", "60", check=False)
-    assert cp.returncode != 0
-    assert h.epoch() is None and not os.path.exists(h.sock)
+    try:
+        assert h.epoch() is None
+        # What den.py would do without the unit: a plain new-session. -N refuses.
+        cp = h._run("new-session", "-d", "-s", "x", "--", "/bin/sleep", "60", check=False)
+        assert cp.returncode != 0
+        assert h.epoch() is None and not os.path.exists(h.sock)
+    finally:
+        # Only does anything if -N regressed and a server did start.
+        h.close()
+        h.stop_server()
 
 
 @need_tmux

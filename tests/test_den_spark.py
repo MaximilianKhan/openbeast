@@ -297,7 +297,6 @@ def test_exec_env_only_with_scopes(clean, monkeypatch):
     assert ds.exec_env({"recipe": "watch-job"})["DEN_EXEC_KIND"] == "watch"
     assert ds.exec_env({"recipe": "shell"})["DEN_EXEC_KIND"] == "shell"
     # the names pass den.TmuxHolder.spawn's env-name rule
-    import re
     assert all(re.match(r"[A-Z_][A-Z0-9_]*\Z", k) and not k.startswith(("TMUX", "OPENBEAST_"))
                for k in env)
     # and Den.new hands them to the holder
@@ -549,22 +548,43 @@ def test_signaller_tree_fallback_and_scope(monkeypatch):
     assert killed == []
 
 
+def _until(pred, timeout=5.0):
+    """Poll pred() until it is true or `timeout` s pass; its last value.
+    A deadline, not a fixed sleep, so a loaded host is slower, not red."""
+    end = time.monotonic() + timeout
+    while True:
+        v = pred()
+        if v or time.monotonic() >= end:
+            return v
+        time.sleep(0.02)
+
+
+def _gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
 def test_signaller_tree_on_real_processes():
     """The portable fallback on this host: a real process tree is stopped,
     continued and killed through ps."""
     p = subprocess.Popen(["/bin/sh", "-c", "sleep 30 & sleep 30 & wait"])
     try:
-        time.sleep(0.3)
         s = ds.Signaller(use_scopes=False)
-        tree = ds.process_tree(p.pid)
-        assert p.pid in tree and len(tree) >= 3
+
+        def forked():                       # sh and both sleeps
+            t = ds.process_tree(p.pid)
+            return t if len(t) >= 3 else None
+
+        tree = _until(forked) or ds.process_tree(p.pid)
+        assert p.pid in tree and len(tree) >= 3, tree
         assert s.signal("d-1700000000-0000000a", p.pid, signal.SIGKILL) == "tree"
         p.wait(timeout=5)
-        time.sleep(0.2)
         for child in tree:
             if child != p.pid:
-                with pytest.raises(ProcessLookupError):
-                    os.kill(child, 0)
+                assert _until(lambda c=child: _gone(c)), f"child {child} survived"
     finally:
         if p.poll() is None:
             p.kill()
@@ -584,12 +604,14 @@ def test_shed_thread_one_per_host(clean):
     a = ds.ShedThread(S("a"), ddir, sample_s=0.01)
     b = ds.ShedThread(S("b"), ddir, sample_s=0.01)
     a.start()
-    time.sleep(0.2)
-    b.start()
-    time.sleep(0.2)
-    a.stop()
-    b.stop()
-    assert ticks["a"] > 5 and ticks["b"] == 0
+    try:
+        assert _until(lambda: ticks["a"] > 5), ticks
+        b.start()
+        time.sleep(0.2)        # a fixed window in which b must never tick
+    finally:
+        a.stop()
+        b.stop()
+    assert ticks["b"] == 0
 
 
 def test_attach_shedder_only_when_enabled(clean, monkeypatch):
@@ -844,10 +866,6 @@ def test_units_render_and_never_enable(tmp_path, monkeypatch):
     assert sorted(os.path.basename(p) for p in paths) == sorted(units)
     assert all(stat.S_IMODE(os.stat(p).st_mode) == 0o644 for p in paths)
     assert sorted(os.listdir(tmp_path / "u")) == sorted(units)     # nothing else written
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-q"]))
 
 
 # Review 2026-12-15: one agent-recipe list; OpenCode's recipes are agents.
@@ -1128,3 +1146,7 @@ def test_a_boolean_typo_reads_as_off_like_the_shell(clean, monkeypatch, capsys):
     assert ds.shed_enabled() is False
     assert "DEN_SHED='ture' is not a boolean" in capsys.readouterr().err
     assert ds.scopes_enabled() is False and ds.server_unit_enabled() is True
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

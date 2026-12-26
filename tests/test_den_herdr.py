@@ -715,8 +715,12 @@ def test_install_never_touches_the_network(tmpd, monkeypatch):
     binary = b"\x7fELF x"
     tb = os.path.join(tmpd, "herdr-core-linux-x86_64.tar.gz")
     _tarball(tb, [("herdr-core", binary, "file")])
-    dh.install(tb, run=True, prefix=os.path.join(tmpd, "o"), version="9.9.9",
-               plat="linux-x86_64", pins=_pins_for(tb, binary), out=lambda *_: None)
+    d = dh.install(tb, run=True, prefix=os.path.join(tmpd, "o"), version="9.9.9",
+                   plat="linux-x86_64", pins=_pins_for(tb, binary), out=lambda *_: None)
+    # and the install did happen, offline: the binary is at dest/herdr-core
+    with open(os.path.join(d, "herdr-core"), "rb") as fh:
+        assert fh.read() == binary
+    assert os.access(os.path.join(d, "herdr-core"), os.X_OK)
 
 
 # Review 2026-12-15: M4's boot gate and server unit apply to herdr-core too.
