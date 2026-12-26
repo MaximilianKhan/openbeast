@@ -170,7 +170,15 @@ def test_a_page_declares_the_icon_and_shows_the_mark(page):
     assert icon in html, doc
     assert MARK in html and ">OPENBEAST</span>" in html, doc
     assert re.search(r'<a class="brand"|<a id="title" href="#/" class="brand"', html), doc
-    assert f'<meta name="theme-color" content="{brand.THEME_COLOR}"' in html, doc
+    # One rule (review 2026-12-25, U012-20): a light-capable page declares
+    # the media-qualified pair, a dark-only one the single dark colour.
+    metas = re.findall(r'<meta name="theme-color"[^>]*>', html)
+    if '<html lang="en" data-theme="dark">' in html:
+        assert metas == [f'<meta name="theme-color" content="{brand.THEME_COLOR}">'], doc
+    else:
+        assert metas == [
+            f'<meta name="theme-color" content="{brand.THEME_COLOR_LIGHT}" media="(prefers-color-scheme: light)">',
+            f'<meta name="theme-color" content="{brand.THEME_COLOR}" media="(prefers-color-scheme: dark)">'], doc
     assert "Geist" in (REPO / page).read_text(encoding="utf-8") and "@font-face" in (REPO / page).read_text(encoding="utf-8")
 
 
@@ -305,3 +313,10 @@ def test_the_docs_name_the_kit_and_the_command():
         assert page in doc, page
     assert "BRAND.md" in (REPO / "docs" / "README.md").read_text()
     assert "scripts/brand-sync.py" in (KIT / "README.md").read_text()
+
+
+def test_theme_colors_are_the_tokens_page_colours():
+    """THEME_COLOR / THEME_COLOR_LIGHT are tokens.css's dark and light --void."""
+    tokens = (KIT / "tokens.css").read_text(encoding="utf-8")
+    voids = re.findall(r"--void: (#[0-9a-f]{6})", tokens)
+    assert voids[0] == brand.THEME_COLOR_LIGHT and set(voids[1:]) == {brand.THEME_COLOR}

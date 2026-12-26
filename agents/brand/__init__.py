@@ -20,6 +20,9 @@ FONTS = {"geist.woff2": os.path.join(HERE, "fonts", "geist.woff2"),
          "geist-mono.woff2": os.path.join(HERE, "fonts", "geist-mono.woff2")}
 #: The near-black behind the glyph: a page's theme-color and a manifest's background.
 THEME_COLOR = "#050806"
+#: The light theme's page colour (tokens.css light --void): a light-capable
+#: page's theme-color for prefers-color-scheme: light, beside THEME_COLOR.
+THEME_COLOR_LIGHT = "#f4f7f3"
 
 
 def css(name: str) -> str:
