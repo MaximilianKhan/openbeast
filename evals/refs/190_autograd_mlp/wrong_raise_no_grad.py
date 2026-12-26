@@ -1,6 +1,8 @@
 """WRONG (wrong_raise_no_grad.py): the reference, except that backward() on a
 root that does not require grad raises like PyTorch does. The task says that
-is a no-op; 6 hidden programs do it, the first is case 23."""
+is a no-op; the hidden set has several such programs on every seed (the
+programs are drawn from a fresh seed each run, so their count and the first
+index vary, which is why prove.json matches any case number)."""
 import math
 
 
