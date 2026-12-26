@@ -835,8 +835,15 @@ def pid_alive(pid, start: str | None = None) -> bool:
         pass
     if start and not _eval_lock_mod().holder_alive({"pid": pid, "start": start}):
         return False
+    # /proc first: ps cuts a piped command line at 80 columns, and a venv
+    # python's path alone can push "evals/run_eval.py" past them.
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True,
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            return b"run_eval.py" in fh.read()
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True,
                              text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return True          # alive, and we cannot tell whose: assume ours
