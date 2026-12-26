@@ -3,8 +3,8 @@
 
 Same stub server and fixtures as tests/test_beast_docs.py. Pinned: search,
 read, status and live through the tool; the input clip; admin-only on the
-WebUI surface; and NOT in the runner's registry (agents/tools.py is the 27B
-runner's tool list and is hashed into the eval era).
+WebUI surface; and NOT in the autonomous runner's tool registry
+(agents/runner.py + agents/tools.py, hashed into the eval era).
 
 Run: python3 -m pytest tests/test_platform_docs_tool.py -q
 """
@@ -32,8 +32,9 @@ def test_platform_docs_tool(env):  # noqa: F811 — the fixture imported above
 
 
 def test_platform_docs_not_in_the_runner_registry():
-    # agents/tools.py is hashed into the eval era and is the 27B runner's
-    # registry: beast-docs must not appear in it.
+    # The autonomous runner's tool registry (agents/runner.py +
+    # agents/tools.py) is hashed into the eval era: beast-docs must not
+    # appear in it.
     with open(os.path.join(AGENTS, "tools.py")) as fh:
         assert "platform_docs" not in fh.read()
     with open(os.path.join(AGENTS, "runner.py")) as fh:

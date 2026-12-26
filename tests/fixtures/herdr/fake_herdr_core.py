@@ -13,8 +13,10 @@ and the herdr-specific tests run on a host without the real binary.
 
 CLI, like the real binary:
   fake_herdr_core.py --version
-  fake_herdr_core.py server start|stop|status
+  fake_herdr_core.py server start
   fake_herdr_core.py serve            (the daemon itself; `server start` forks it)
+Only these: `server stop` / `server status` are not faked (den_herdr stops
+the core over RPC, server.stop), and `attach` refuses with rc 2.
 
 It reads HC_SOCKET (required), HC_SESSION, XDG_STATE_HOME and
 XDG_CONFIG_HOME exactly where the real core does, writes its state (a core

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """AGENT_PROFILE=deepseek-best / qwen38-best: the v5 arm-T2 setup as OpenBeast's
-daily default for DeepSeek-V4.1-Flash (Mia EXL3) (65/71, board row DS-T2,
-2026-11-19) and for the RTX 5090 default, Qwen3.8 27B Uncensored MTP (51/71
-scored, board row Q38U-T2, arm Q_T2, 2026-11-23). Both names alias one switch
-table ("t2") in scripts/lib/conf.sh, and so do the later RTX 5090 names:
-inkling-best (Inkling 2 Mini on Basalt, the default 2026-11-24 to 2026-12-14)
-and qwen4-best (Qwen4-35B-A3B abliterated Mix-33G on llama.cpp, the default
-since 2026-12-14; board row Q4-T2-H11).
+daily agent setup. deepseek-best was first measured as DS-T2 (65/71,
+2026-11-19) on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), now
+the Spark rollback; it is the Spark default on DeepSeek-V4.1-Flash-1214-DERISKED
+(Mia EXL3 v3, 2.9 bpw) as board row DS1214D-T2-H11-CACHE-V141. qwen38-best is
+the llama.cpp fallback, Qwen3.8 27B Uncensored MTP (51/71 scored, board row
+Q38U-T2, arm Q_T2, 2026-11-23). Both names alias one switch table ("t2") in
+scripts/lib/conf.sh, and so do the RTX 5090 names: qwen4-best (Qwen4-35B-A3B
+abliterated Mix-33G on llama.cpp, the default since 2026-12-14; board row
+Q4-T2-H11) and inkling-best (Inkling 2 Mini on Basalt, the default 2026-11-24
+to 2026-12-14, now its rollback and speed profile).
 
 What is pinned here (the conf.sh exports themselves: tests/test_agent_profile_conf.sh):
   * each profile IS its measured arm: every switch it sets equals what the

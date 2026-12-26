@@ -19,6 +19,8 @@ every request it receives (GET /_scripted/requests). A step is a dict:
   {"think": "<reasoning>"} a reply with only reasoning_content (pair with a
                            small max_tokens to model a capped thinking turn).
   any step may add "reasoning": str, "sleep": seconds, "finish_reason": str.
+  a "bash" step may add "say": str, the content beside its tool call (in the
+                           text protocol: the THOUGHT before the fence).
 
 Cap behaviour: a reply's size is len(reasoning + content + arguments) // 4
 "tokens"; when that exceeds the request's max_tokens the reply is cut there:

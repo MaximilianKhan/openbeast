@@ -5,9 +5,9 @@ aligned audit, JSON-declared refs, and an end-to-end manifest run through
 run_eval (roles recorded, probes unscored, wall caps and the max_iter
 ceiling applied).
 
-Task files for the new bases (163+) are written separately from the
-manifest; tests that need them skip with the list of what is missing,
-and every unit that IS present is held to the rules.
+v5.0 has shipped: every manifest unit must resolve to a task file, and
+every zig unit must pass the tutoring ban; a missing file is a failure,
+not a skip.
 """
 
 import importlib

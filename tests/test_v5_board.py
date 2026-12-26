@@ -254,7 +254,7 @@ def test_efficiency_stats_edge_rules(tmp_path):
 
 
 def test_efficiency_n_below_two_and_repair_rows(tmp_path):
-    """n = 1 gives the mean with SD and variance N/A; n = 0 is N/A throughout. A repair
+    """n = 1 gives the median with the IQR N/A; n = 0 is N/A throughout. A repair
     file counts only through the merged row that stands (its r1 row replaces a lost one)."""
     d = str(tmp_path)
     main = write(d, "one.json", results([
@@ -1947,7 +1947,8 @@ def test_committed_defaults():
     assert f'"$WEIGHTS_DIR/{w["file"]}"' in serve and f"  -c {w['context']} \\\n" in serve
     # The pair ships DeepSeek-V4.1-Flash-1214-DERISKED since 2026-12-20 (Max, DECISIONS-2026-12-20), on its ranked row;
     # DS-T2 (DeepSeek-V4.1-Flash-1017, 2026-11-19 to 2026-12-20) is the rollback. The note names the served recipe's
-    # (v1.5.2) v5 reading, DS1214D-T2-H11-CACHE-V152 (2026-12-21), and says the ranked reading is the v1.4.1 run.
+    # (v1.6.1) v5 reading, DS1214D-T2-H11-CACHE-V161 (2026-12-24), keeps the v1.5.2 reading, and says the ranked
+    # reading is the v1.4.1 run.
     sp = d["spark-pair"]
     assert (sp["run"], sp["since"], sp["agent_profile"]) == ("DS1214D-T2-H11-CACHE-V141", "2026-12-20", "deepseek-best")
     assert os.path.exists(os.path.join(REPO, sp["decision"].split("#")[0]))
