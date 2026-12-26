@@ -149,8 +149,6 @@ service what it needs; `agents/video_server.py` reads the rest):
 | `BEAST_VIDEO_WEIGHTS` | `openbeast.conf`'s `BEAST_VIDEO_WEIGHTS`, else the page unit's, else `WEIGHTS_DIR` (`scripts/lib/weights.sh`) | the folder holding the model repos |
 | `BEAST_VIDEO_DIR` | `openbeast.conf`'s `BEAST_VIDEO_DIR`, else the page unit's, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings (in its `data/`) |
 | `BEAST_VIDEO_WHEELHOUSE` | unset | the folder `scripts/video.sh stage` filled: `install` and `install-page` then contact no network |
-| `BEAST_VIDEO_WEIGHTS` | this rig's data drive, `/mnt/9100s4tb/weights` | the folder holding the model repos |
-| `BEAST_VIDEO_DIR` | this rig's data drive (`/mnt/9100s4tb/beast-video`) when it is mounted, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings (the service itself is handed its `data/` folder) |
 | `BEAST_VIDEO_FORCE_DIR` | unset | `1`: start on another data folder although the one used last is missing |
 | `BEAST_VIDEO_PORT` | 3010 | the service's port |
 | `BEAST_VIDEO_BIND` | `127.0.0.1` | `tailnet`: listen on this rig's Tailscale address (the service gets it as `OPENBEAST_BIND`) |
