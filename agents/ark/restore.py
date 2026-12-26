@@ -271,13 +271,13 @@ def restore_git(drive: S.Drive, item: dict, srcdir: str, force: bool) -> List[st
     os.makedirs(srcdir, exist_ok=True)
     from .fetch import _git  # noqa: PLC0415
     if src.endswith(".bundle"):
-        _git("clone", "-q", "--no-checkout", src, dest)
+        _git("clone", "-q", "--no-checkout", src, dest, allow_file=True)
     else:
         with tempfile.TemporaryDirectory() as tmp:
             with tarfile.open(src, "r|") as t:
                 _safe_extract(t, tmp)
             bare = os.path.join(tmp, f"{item['entry']}.git")
-            _git("clone", "-q", "--no-checkout", bare, dest)
+            _git("clone", "-q", "--no-checkout", bare, dest, allow_file=True)
             # keep the objects: the clone's alternates would point into tmp
             _git("repack", "-a", "-d", "-q", cwd=dest)
             alt = os.path.join(dest, ".git", "objects", "info", "alternates")

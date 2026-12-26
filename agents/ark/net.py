@@ -13,6 +13,7 @@ Rules this file holds for the rest of the package:
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import socket
 import sys
@@ -70,8 +71,13 @@ def _req(url: str, method: str = "GET", headers: Optional[Dict[str, str]] = None
 
 
 def _loopback(host: str) -> bool:
+    """A loopback ADDRESS (127.0.0.0/8, ::1) or the name localhost. A prefix
+    test let a DNS name such as 127.attacker.example pass for loopback."""
     h = (host or "").strip("[]").lower()
-    return h in ("localhost", "::1") or h.startswith("127.")
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return h == "localhost"
 
 
 class _NoDowngrade(urllib.request.HTTPRedirectHandler):

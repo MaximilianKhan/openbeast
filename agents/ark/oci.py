@@ -27,7 +27,7 @@ import os
 import re
 import tarfile
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from . import net
 
@@ -88,7 +88,12 @@ class Registry:
             return None
         params = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
         realm = params.get("realm")
-        if not realm or not realm.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        if not realm:
+            return None
+        u = urlsplit(realm)
+        # https, or plain http to a real loopback host (the test registry):
+        # a prefix test once let http://127.0.0.1.example/ through
+        if not u.netloc or not (u.scheme == "https" or (u.scheme == "http" and net._loopback(u.hostname or ""))):
             return None
         q = []
         if params.get("service"):

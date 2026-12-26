@@ -388,7 +388,9 @@ def lint(cat: Catalog) -> List[str]:
             errs.append(str(ex))
             continue
         if e.git:
-            if not (_url_ok(e.git) or e.git.startswith("file://")):
+            if not (_url_ok(e.git) or (e.git.startswith("file://") and os.environ.get("ARK_ALLOW_FILE_GIT") == "1")):
+                # file:// is a test fixture (the tests set ARK_ALLOW_FILE_GIT=1): in a
+                # real catalog it would archive whatever local repository it names
                 errs.append(f"{w}: git must be an https:// URL")
             if e.commit and not _HEX40.match(e.commit):
                 errs.append(f"{w}: commit must be 40 hex chars")

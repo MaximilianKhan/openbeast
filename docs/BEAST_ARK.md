@@ -172,7 +172,7 @@ checks that it reads the real catalog exactly as `tomllib` does.
 | `version` | yes | the pinned upstream version |
 | `profiles` | | `["core"]` puts the entry in the core profile (§5) |
 | `update` | | how `update` finds a newer release: `github:owner/repo` (the latest release), `github-tag:owner/repo[:regex]` (the highest stable tag, optionally limited to a line, e.g. nginx's `^1\.30\.`), `node-lts`, `go`, or `manual` |
-| `git` | | the upstream repository (https; `file://` only in tests) |
+| `git` | | the upstream repository (https). Lint refuses `file://` unless `ARK_ALLOW_FILE_GIT=1` is set, which only the tests do |
 | `tag` | | default `v{version}`. Set `tag = ""` for a commit-only pin (llama.cpp, DevDocs) |
 | `commit` | with `git` | 40 hex. `lock` fills it from `git ls-remote` of the tag (the peeled commit), or of `HEAD` for a tag-less pin. Lint fails without it unless `git_verified = "unverified"` |
 | `history` | | `shallow` (default: the tag's commit only, stored as a tarred shallow bare repo) or `full` (a real `git bundle` of the tag with all its history) |
@@ -237,16 +237,30 @@ the ecosystem's own tool at fetch time, so `verified = "tofu"`:
   checked against its `integrity`; one with no `integrity` is refused.
 - `gomod`: `go mod download` in a clone of the entry's git pin. Go checks
   every module against `go.sum`, and the drive keeps the `cache/download`
-  tree, which is a GOPROXY.
+  tree, which is a GOPROXY. It runs with **every** `GO*` variable of the
+  fetching box dropped and set again by ark: `GOENV=off` (no `go env -w`
+  file), `GOPROXY=https://proxy.golang.org` with no `,direct` fallback,
+  `GOSUMDB=sum.golang.org`, empty `GONOSUMDB` / `GONOSUMCHECK` / `GONOPROXY`
+  / `GOPRIVATE` / `GOINSECURE`, `GOFLAGS=-mod=mod`, `GOTOOLCHAIN=local`. A
+  `GOSUMDB=off` or a private proxy on the box therefore cannot fill a
+  `go.sum` gap. A mirror is used only when named on purpose in
+  `ARK_GOPROXY`; the lock's `source` records the proxy and checksum
+  database used.
 - `cargo`: `cargo vendor --locked` in a clone of the git pin, checked
-  against `Cargo.lock`.
+  against `Cargo.lock`. It runs with a fresh, empty `CARGO_HOME` and every
+  `CARGO_*` variable dropped, so the box's `~/.cargo/config.toml` (source
+  replacement, extra registries) is never read; the source is crates.io.
+  The cost is one registry index download per set.
 
 ### 3.3 Templates
 
-Any string may use `{version}`, `{tag}`, `{version_pu}` (`+` → `_`:
-Temurin's `21.0.13+9` is `21.0.13_9` in file names) and `{version_du}`
-(`.` → `_`: postgres `18.7` is tag `REL_18_7`), plus the entry's `vars`.
-An unknown variable is a lint error.
+Any string may use the built-ins `{version}`, `{name}` (the entry's
+name), `{tag}`, `{version_pu}` (`+` → `_`: Temurin's `21.0.13+9` is
+`21.0.13_9` in file names) and `{version_du}` (`.` → `_`: postgres `18.7`
+is tag `REL_18_7`), plus the entry's `vars`. The entry's own `tag` is
+expanded first, so it may use only the other built-ins, never a `vars`
+key; a `vars` value may use `{tag}` and the `vars` before it. An unknown
+variable is a lint error.
 
 ### 3.4 The lint (`./scripts/ark.sh lint`; CI runs it through the tests)
 
@@ -526,6 +540,8 @@ Exit codes everywhere:
 | `OPENBEAST_OFFLINE` | as in `openbeast.conf` |
 | `GITHUB_TOKEN` | only for `lock`'s repository sizes; else `gh auth token` is asked. It is sent to `api.github.com` only and never printed |
 | `OPENBEAST_PYTHON` | which python `ark.sh` runs |
+| `ARK_PIP_INDEX_URL`, `ARK_NPM_REGISTRY`, `ARK_GOPROXY` | a package-set mirror named on purpose (§3.2); the lock's `source` records it |
+| `ARK_ALLOW_FILE_GIT=1` | lint accepts `file://` git URLs. Only the tests set it |
 
 ### 7.1 list, plan, lint
 
