@@ -87,8 +87,9 @@ version. The measured-profile refinement is still worth doing:
 
 - A `profiles/` dir with one file per (GPU-class, model) pair: max MEASURED
   context + headroom, seeded by the 32 GB `docs/REFERENCE.md` tables.
-- Community-contributed profiles (a 4090 owner runs `measure-vram.sh` and
-  PRs the result) — real coverage we can't measure ourselves; `serve.sh`
+- Community-contributed profiles (a 4090 owner runs `measure-vram.sh`, whose
+  RESULT line gives the loaded peak, under a prompt of ~90% of the context,
+  beside the idle one, and PRs the result) — real coverage we can't measure ourselves; `serve.sh`
   would prefer a measured profile over the estimate when one exists.
 - Multi-GPU: measure `--tensor-split` on 2-card rigs; VRAM sums but KV
   locality doesn't, so measured > assumed.

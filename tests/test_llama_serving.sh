@@ -467,13 +467,20 @@ MV="$(_mk)"; mkdir -p "$MV/scripts/lib" "$MV/bin"
 cp "$REPO_DIR/scripts/measure-vram.sh" "$MV/scripts/"; cp "$REPO_DIR"/scripts/lib/*.sh "$MV/scripts/lib/"
 printf 'SEARXNG_SECRET=x\n' > "$MV/openbeast.conf"
 printf '#!/bin/bash\n[[ "$1" == check ]] && { echo "held by this caller"; exit 0; }\nexit 0\n' > "$MV/scripts/gpu-lease.sh"
-cat > "$MV/bin/nvidia-smi" <<'SH'
+# The card reads 20,000 MiB at idle and 31,000 while the "server" is busy
+# with a completion ($MV/loaded): the peak only a loaded phase can see.
+cat > "$MV/bin/nvidia-smi" <<SH
 #!/bin/bash
-case "$*" in *memory.total*) echo 32607 ;; *memory.used*) echo 20000 ;; esac
+case "\$*" in
+  *memory.total*) echo 32607 ;;
+  *memory.used*)  if [[ -e "$MV/loaded" ]]; then echo 31000; else echo 20000; fi ;;
+esac
 exit 0
 SH
 # The "serve script": records its argv, then serves /health on the host and
 # port it was told (like serve.sh would) and logs the context it allocated.
+# POST /tokenize answers 50 tokens a paragraph; POST /completion records the
+# request ($MV/load-req.json), holds "loaded" for 1.5 s and answers.
 cat > "$MV/scripts/serve-fake.sh" <<SH
 #!/bin/bash
 printf '%s\n' "\$@" > "$MV/serve-argv"
@@ -481,13 +488,25 @@ host=127.0.0.1; port=8080
 while [[ \$# -gt 0 ]]; do case "\$1" in --host) host="\$2"; shift 2 ;; --port|-p) port="\$2"; shift 2 ;; *) shift ;; esac; done
 echo "llama_context: n_ctx         = 57344"
 exec python3 -c '
-import http.server, sys
+import http.server, json, os, sys, time
+mv = sys.argv[3]
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers(); self.wfile.write(b"{\"status\":\"ok\"}")
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.path == "/tokenize":
+            out = {"tokens": [0] * 50}
+        else:
+            open(os.path.join(mv, "load-req.json"), "wb").write(body)
+            open(os.path.join(mv, "loaded"), "w").close()
+            time.sleep(1.5)
+            os.remove(os.path.join(mv, "loaded"))
+            out = {"content": "x", "timings": {"prompt_n": 51600}}
+        self.send_response(200); self.end_headers(); self.wfile.write(json.dumps(out).encode())
     def log_message(self, *a): pass
 http.server.HTTPServer((sys.argv[1], int(sys.argv[2])), H).serve_forever()
-' "\$host" "\$port"
+' "\$host" "\$port" "$MV"
 SH
 chmod +x "$MV/scripts/gpu-lease.sh" "$MV/bin/nvidia-smi" "$MV/scripts/serve-fake.sh"
 _mv_port=$(( 20000 + RANDOM % 20000 ))
@@ -502,6 +521,34 @@ else
 fi
 [[ "$MV_OUT" == *"RESULT"*"ctx=57344"* ]] && pass "…and the RESULT line names the context actually allocated (ctx=57344)" \
   || fail "RESULT line without the served context: $(grep RESULT <<< "$MV_OUT")"
+# Review U066-11: the verdict is judged on the peak under a long prompt, not
+# on the idle card. Idle 20,000 MiB would read OK; loaded 31,000 is TIGHT.
+_mv_res="$(grep '^RESULT' <<< "$MV_OUT")"
+if [[ "$_mv_res" == *"used= 31000 MiB"* && "$_mv_res" == *"idle= 20000 MiB"* && "$_mv_res" == *"[TIGHT"* ]]; then
+  pass "…and the verdict is judged on the loaded peak (31,000 MiB, TIGHT), with the idle peak beside it"
+else
+  fail "loaded-phase verdict: $_mv_res"
+fi
+_mv_chars="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["prompt"]))' "$MV/load-req.json" 2>/dev/null)"
+_mv_reps="$(( 57344 * 90 / 100 / 50 ))"
+if [[ -n "$_mv_chars" && "$_mv_chars" -gt 0 && $(( _mv_chars % _mv_reps )) -eq 0 ]] \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["cache_prompt"] is False and d["n_predict"] > 0 else 1)' "$MV/load-req.json"; then
+  pass "…the loaded prompt is sized from the server's tokenizer to 90% of n_ctx ($_mv_reps paragraphs), uncached"
+else
+  fail "loaded prompt: $_mv_chars chars, want a multiple of $_mv_reps paragraphs: $(head -c 200 "$MV/load-req.json" 2>/dev/null)"
+fi
+rm -f "$MV/load-req.json"
+_mv OPENBEAST_MEASURE_LOAD=0
+_mv_res="$(grep '^RESULT' <<< "$MV_OUT")"
+if [[ $MV_RC -eq 0 && "$_mv_res" == *"used= 20000 MiB"* && "$_mv_res" == *"[IDLE ONLY"* && "$_mv_res" != *"[OK]"* && ! -e "$MV/load-req.json" ]]; then
+  pass "…OPENBEAST_MEASURE_LOAD=0 measures idle only and never calls that OK"
+else
+  fail "OPENBEAST_MEASURE_LOAD=0 (rc=$MV_RC): $_mv_res"
+fi
+_mv OPENBEAST_VRAM_CAP_MIB=30720
+[[ "$(grep '^RESULT' <<< "$MV_OUT")" == *"[OVER CAP (31000 > 30720"* ]] \
+  && pass "…and OPENBEAST_VRAM_CAP_MIB=30720 (the 30-of-32 GB rule) flags a loaded peak over it" \
+  || fail "cap verdict: $(grep '^RESULT' <<< "$MV_OUT")"
 # The stack's server on a specific (non-default loopback) address must still
 # be found by the pre-flight probe.
 python3 -c '

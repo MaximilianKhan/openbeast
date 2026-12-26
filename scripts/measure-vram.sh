@@ -1,14 +1,28 @@
 #!/bin/bash
 # Measure real VRAM usage + headroom for a model serve script.
 #
-# Launches a serve-*.sh, waits for the server to report healthy (KV cache is
-# allocated up-front at load, so peak VRAM is reachable without sending load),
-# samples nvidia-smi a few times, prints the max used / free / headroom against
-# the card total, then tears the server down.
+# Launches a serve-*.sh, waits for the server to report healthy, samples
+# nvidia-smi at idle, then LOADS it: one prompt that fills about 90% of the
+# context the server allocated, and a short reply, with nvidia-smi sampled
+# every 0.5 s through the prefill and the decode. It prints both peaks and
+# judges the verdict on the loaded one, then tears the server down.
+#
+# Idle is not the peak. The KV cache is allocated at load, but the compute
+# buffers, the MoE expert cache and the prompt cache grow under a real prompt:
+# the 5090 default's live peak (29,616 MiB) and its 29,604 MiB at -ub 128 were
+# both read with a 256K-token prompt, and a check at idle reports an "OK" that
+# such a prompt then takes past the card rule.
 #
 # Usage:
 #   scripts/measure-vram.sh serve-qwen-27b-mtp-q5.sh            # at the script's configured context
 #   scripts/measure-vram.sh serve-qwen-27b-mtp-q5.sh -c 393216  # override context (extra args pass through)
+#
+# Environment:
+#   OPENBEAST_MEASURE_LOAD=0          idle only (the verdict then says so)
+#   OPENBEAST_MEASURE_LOAD_PCT=<n>    prompt size, % of the allocated context (default 90)
+#   OPENBEAST_MEASURE_LOAD_TIMEOUT=<s> how long the loaded request may take (default 1800)
+#   OPENBEAST_VRAM_CAP_MIB=<n>        an absolute cap besides the headroom rule
+#                                     (the 5090 rig's rule: 30720, never past 30 of 32 GB)
 #
 # The "2 GB OS-headroom rule": keep >= ~2048 MiB free under sustained load on a
 # 32 GB card, or the server risks OOM/crash when the OS/compositor grows.
@@ -178,28 +192,112 @@ if [[ "$READY" -ne 1 ]]; then
   exit 3
 fi
 
-# Sample VRAM a handful of times; take the max used.
-MAX_USED=0
+# Idle: sample VRAM a handful of times; take the max used.
+_vram_used() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1 | tr -d ' '; }
+IDLE_USED=0
 for _ in $(seq 1 5); do
   # Still OUR server? If it died after /health said ok, the numbers below
   # would describe whatever is left on the card.
   kill -0 "$SERVER_PID" 2>/dev/null || { echo "SERVER DIED while being measured. Tail of log:" >&2; tail -25 "$LOG" >&2; exit 2; }
-  U=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1 | tr -d ' ')
-  [[ "$U" -gt "$MAX_USED" ]] && MAX_USED="$U"
+  U=$(_vram_used)
+  [[ "$U" =~ ^[0-9]+$ && "$U" -gt "$IDLE_USED" ]] && IDLE_USED="$U"
   sleep 1
 done
+echo "Idle peak: ${IDLE_USED} MiB"
 
-HEADROOM=$(( TOTAL_MIB - MAX_USED ))
-VERDICT="OK"
-[[ "$HEADROOM" -lt 2048 ]] && VERDICT="TIGHT (<2 GB headroom — back off context)"
 # The context the server actually allocated: serve.sh auto-scales -c on a
 # card smaller than the reference, so the script's -c is not what was
 # measured, and a per-card profile (docs/HARDWARE_PROFILES.md) needs the real
 # one. llama.cpp logs it at load ("llama_context: n_ctx = N").
 CTX="$(grep -m1 -oE 'llama_context: n_ctx +=  *[0-9]+' "$LOG" 2>/dev/null | grep -oE '[0-9]+$' || true)"
 
+# Loaded: one long prompt (LOAD_PCT of n_ctx) and a short reply, sampled
+# every 0.5 s. The server is keyed when openbeast.conf sets LLAMA_API_KEY
+# (serve.sh passes it); curl gets the key on stdin (-K -), never argv.
+LOAD_USED=""; LOAD_NOTE=""; LOAD_TOKENS=""
+_auth() { [[ -n "${LLAMA_API_KEY:-}" ]] && printf 'header = "Authorization: Bearer %s"\n' "$LLAMA_API_KEY"; return 0; }
+BASE_URL="http://$(ob_probe_host "$SERVE_HOST"):${PORT}"
+if [[ "${OPENBEAST_MEASURE_LOAD:-1}" == "0" ]]; then
+  LOAD_NOTE="loaded phase off (OPENBEAST_MEASURE_LOAD=0)"
+elif ! [[ "$CTX" =~ ^[0-9]+$ && "$CTX" -gt 0 ]]; then
+  LOAD_NOTE="loaded phase skipped: the server's log names no n_ctx"
+elif ! command -v python3 >/dev/null 2>&1; then
+  LOAD_NOTE="loaded phase skipped: python3 is needed to build the prompt"
+else
+  PCT="${OPENBEAST_MEASURE_LOAD_PCT:-90}"
+  [[ "$PCT" =~ ^[0-9]+$ && "$PCT" -ge 1 && "$PCT" -le 99 ]] || PCT=90
+  TARGET=$(( CTX * PCT / 100 ))
+  REQ_DIR="$(mktemp -d)"
+  # One paragraph's token count from the server's own tokenizer; without it,
+  # 2.5 characters per token (an undercount of the prompt is safe, an
+  # overcount is refused by the server as longer than the context).
+  PARA='Measuring memory under load: each paragraph adds distinct technical words so the tokenizer sees ordinary prose, numbers 0123456789, symbols (){}[]<>=+-*/ and names like alpha, beta, gamma, delta, epsilon, zeta, theta, kappa, lambda, sigma, omega. '
+  python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1]}))' "$PARA" > "$REQ_DIR/tok.json"
+  PARA_TOK="$(_auth | curl -s -K - --max-time 30 -H 'Content-Type: application/json' \
+      --data-binary @"$REQ_DIR/tok.json" "$BASE_URL/tokenize" 2>/dev/null \
+    | python3 -c 'import json,sys
+try: print(len(json.load(sys.stdin)["tokens"]))
+except Exception: print("")' 2>/dev/null || true)"
+  [[ "$PARA_TOK" =~ ^[0-9]+$ && "$PARA_TOK" -gt 0 ]] || PARA_TOK=$(( ${#PARA} * 2 / 5 ))
+  REPS=$(( TARGET / PARA_TOK )); [[ $REPS -lt 1 ]] && REPS=1
+  python3 -c 'import json,sys
+print(json.dumps({"prompt": sys.argv[1] * int(sys.argv[2]), "n_predict": 64, "temperature": 0,
+                  "cache_prompt": False, "stream": False}))' "$PARA" "$REPS" > "$REQ_DIR/load.json"
+  echo "Loading: one prompt of ~$(( REPS * PARA_TOK )) tokens (${PCT}% of n_ctx $CTX) and a 64-token reply..."
+  ( _auth | curl -s -K - --max-time "${OPENBEAST_MEASURE_LOAD_TIMEOUT:-1800}" -H 'Content-Type: application/json' \
+      --data-binary @"$REQ_DIR/load.json" -o "$REQ_DIR/load.out" "$BASE_URL/completion" 2>/dev/null
+    echo "$?" > "$REQ_DIR/load.rc" ) &
+  REQ_PID=$!
+  LOAD_USED="$IDLE_USED"
+  while kill -0 "$REQ_PID" 2>/dev/null; do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      wait "$REQ_PID" 2>/dev/null
+      echo "SERVER DIED under load (peak seen ${LOAD_USED} MiB; likely OOM in the compute buffers at this context). Tail of log:" >&2
+      tail -25 "$LOG" >&2
+      echo "RESULT: $SERVE — FAILED UNDER LOAD ${*:+with $*} (idle ${IDLE_USED} MiB, last seen ${LOAD_USED} MiB)"
+      rm -rf "$REQ_DIR"
+      exit 2
+    fi
+    U=$(_vram_used)
+    [[ "$U" =~ ^[0-9]+$ && "$U" -gt "$LOAD_USED" ]] && LOAD_USED="$U"
+    sleep 0.5
+  done
+  wait "$REQ_PID" 2>/dev/null
+  _lrc="$(cat "$REQ_DIR/load.rc" 2>/dev/null || echo '?')"
+  LOAD_TOKENS="$(python3 -c 'import json,sys
+try:
+    d = json.load(open(sys.argv[1])); t = d.get("timings") or {}
+    print(t.get("prompt_n") or d.get("tokens_evaluated") or "")
+except Exception: print("")' "$REQ_DIR/load.out" 2>/dev/null || true)"
+  if [[ "$_lrc" != "0" ]] || ! grep -q '"content"' "$REQ_DIR/load.out" 2>/dev/null; then
+    LOAD_NOTE="the loaded request did not complete (curl rc=$_lrc: $(head -c 200 "$REQ_DIR/load.out" 2>/dev/null | tr '\n' ' '))"
+  fi
+  rm -rf "$REQ_DIR"
+  kill -0 "$SERVER_PID" 2>/dev/null || { echo "SERVER DIED after the loaded request. Tail of log:" >&2; tail -25 "$LOG" >&2; exit 2; }
+  echo "Loaded peak: ${LOAD_USED} MiB${LOAD_TOKENS:+ (prompt of $LOAD_TOKENS tokens)}"
+fi
+
+# The verdict is judged on the loaded peak. Without one it cannot say OK.
+if [[ -n "$LOAD_USED" && -z "$LOAD_NOTE" ]]; then
+  MAX_USED="$LOAD_USED"
+else
+  MAX_USED="$IDLE_USED"
+fi
+HEADROOM=$(( TOTAL_MIB - MAX_USED ))
+VERDICT="OK"
+[[ "$HEADROOM" -lt 2048 ]] && VERDICT="TIGHT (<2 GB headroom — back off context)"
+CAP="${OPENBEAST_VRAM_CAP_MIB:-}"
+if [[ "$CAP" =~ ^[0-9]+$ && "$MAX_USED" -gt "$CAP" ]]; then
+  VERDICT="OVER CAP (${MAX_USED} > ${CAP} MiB — back off context or -ub)"
+fi
+if [[ -n "$LOAD_NOTE" && "$VERDICT" == "OK" ]]; then
+  VERDICT="IDLE ONLY — not a peak: $LOAD_NOTE"
+elif [[ -n "$LOAD_NOTE" ]]; then
+  VERDICT="$VERDICT; idle only: $LOAD_NOTE"
+fi
+
 echo ""
 echo "-------------------------------------------------------------"
-printf "RESULT  %-34s ctx=%-7s used=%6s MiB  headroom=%6s MiB  [%s]\n" \
-       "$SERVE" "${CTX:-?}" "$MAX_USED" "$HEADROOM" "$VERDICT"
+printf "RESULT  %-34s ctx=%-7s used=%6s MiB  idle=%6s MiB  headroom=%6s MiB  [%s]\n" \
+       "$SERVE" "${CTX:-?}" "$MAX_USED" "$IDLE_USED" "$HEADROOM" "$VERDICT"
 echo "-------------------------------------------------------------"
