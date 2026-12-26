@@ -226,24 +226,40 @@ entry enabled as v1 is rewritten as v2 and its gates move from `permission`
 to `permissions`. Writing v1 next to `mcp.servers` is the mixed layout
 opencode 2 reads as "No MCP servers configured".
 
-| | v1 (opencode 1.x) | v2 (opencode 2.x, e.g. 2.0.25) |
+| | v1 (opencode 1.x) | v2 (opencode 2.x: 2.0.25, 2.3.2) |
 |---|---|---|
 | entry | `mcp.<id> = {type, command, environment, enabled: true}` | `mcp.servers.<id> = {type, command, environment, codemode: false}` |
 | remote | `{type: "remote", url, enabled: true}` | `{type: "remote", url, codemode: false}` |
 | gates | `permission["<id>_<tool>"] = "ask"` | `permissions += [{action: "<id>_<tool>", resource: "*", effect: "ask"}]` |
 
-The v2 facts were read from opencode 2.0.25 itself on 2026-11-15:
+The v2 facts were read from opencode 2.0.25 itself on 2026-11-15, and
+re-checked against opencode **2.3.2**, the version the hosts run, on
+2026-12-25 (its bundled config schemas and `opencode debug config`):
 
-- `opencode mcp add` writes `mcp.servers.<name>`.
-- The server schema is `additionalProperties: false`, so v1's `enabled` key
-  would make the file invalid there.
+- `opencode mcp add` writes `mcp.servers.<name>` (2.3.2's own help text
+  still says "Configure MCP servers under `mcp.servers`").
+- A server entry's keys in 2.3.2: local `type, command, cwd, environment,
+  disabled, codemode, timeout, protocol, pool`; remote `type, url, headers,
+  oauth, disabled, codemode, timeout, protocol, pool`. There is no `enabled`
+  (it is `disabled` now). 2.0.25's JSON schema was `additionalProperties:
+  false`, so v1's `enabled` key made the file invalid; 2.3.2 instead
+  **drops unknown keys on load without an error**, so a stray `enabled`
+  is silently ignored. Either way enable never writes it in v2.
 - `codemode` defaults to true ("Expose this server's tools through Code
-  Mode"). We turn it off so the model gets the tools directly.
+  Mode. Defaults to true.", unchanged in 2.3.2). We turn it off so the model
+  gets the tools directly.
 - A v1 entry is migrated without a codemode field.
-- An MCP tool's permission action is `<server>_<tool>`, with characters
-  outside `[a-zA-Z0-9_-]` replaced by `_`.
+- A permission rule is `{action, resource, effect}` with effect `allow`,
+  `deny` or `ask` (2.3.2's `Permission.Rule`). An MCP tool's permission
+  action is `<server>_<tool>`, with characters outside `[a-zA-Z0-9_-]`
+  replaced by `_`.
 - Rules match with `*` wildcards and the last match wins, so our rules go at
-  the end.
+  the end (read from 2.0.25; not re-read in 2.3.2).
+
+`tests/fixtures/apps/opencode-2.3.2-config-schema.json` pins 2.3.2's key
+sets, and `tests/test_apps.py` checks that what enable writes uses only
+those keys and valid rules. A later opencode that changes them needs that
+fixture re-read.
 
 Guarantees:
 
