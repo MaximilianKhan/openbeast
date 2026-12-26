@@ -428,6 +428,72 @@ def victim():
 
 
 # ---------------------------------------------------------------------------
+# Route table
+# ---------------------------------------------------------------------------
+
+# Every route create_app registers, in registration (= match) order. Pinned so
+# that a move of handlers out of create_app (review X11-8) cannot drop, add,
+# rename or reorder one unnoticed. A new route is added here on purpose.
+CHAT_ROUTES = [
+    ("GET", "/", "console"),
+    ("GET", "/icon.svg", "icon"),
+    ("GET", "/fonts/{name}", "font"),
+    ("GET", "/manifest.webmanifest", "manifest"),
+    ("GET", "/icon-180.png", "icon_180"),
+    ("GET", "/icon-192.png", "icon_192"),
+    ("GET", "/icon-512.png", "icon_512"),
+    ("GET", "/sw.js", "service_worker"),
+    ("GET", "/api/chat/sessions", "list_sessions"),
+    ("GET", "/api/chat/sessions/{session_id}", "get_session"),
+    ("GET", "/api/chat/sessions/{session_id}/events", "events"),
+    ("POST", "/api/chat/sessions/{session_id}/send", "send"),
+    ("POST", "/api/chat/sessions/{session_id}/stop", "stop"),
+    ("POST", "/api/chat/sessions", "create_session"),
+    ("POST", "/api/chat/sessions/{session_id}/pause", "pause"),
+    ("POST", "/api/chat/sessions/{session_id}/resume", "resume"),
+    ("POST", "/api/chat/sessions/{session_id}/export", "export"),
+    ("GET", "/api/chat/presets", "presets"),
+    ("GET", "/api/chat/models", "models"),
+    ("GET", "/api/chat/rig", "rig"),
+    ("POST", "/api/chat/notify/test", "notify_test"),
+    ("GET", "/api/chat/health", "health"),
+    ("GET", "/api/chat/metrics", "metrics"),
+]
+
+
+def _route_table(app):
+    return [(m, r.path, r.name) for r in app.routes
+            for m in sorted(getattr(r, "methods", None) or [])]
+
+
+def test_route_table_is_pinned_with_the_den_off(rig):
+    rig.client  # build the app
+    assert _route_table(rig._app) == CHAT_ROUTES
+    by_path = {r.path: r for r in rig._app.routes}
+    assert by_path["/"].response_class.__name__ == "HTMLResponse"
+    assert by_path["/api/chat/metrics"].response_class.__name__ == \
+        "PlainTextResponse"
+
+
+def test_route_table_with_the_den_on_adds_continue_then_the_den(
+        rig, monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENBEAST_BEAST_DEN", "true")
+    monkeypatch.setenv("OPENBEAST_DEN_DIR", str(tmp_path / "den"))
+    monkeypatch.setenv("OPENBEAST_DEN_TMUX", str(tmp_path / "no-tmux"))
+    rig.client
+    table = _route_table(rig._app)
+    want = list(CHAT_ROUTES)
+    at = want.index(("POST", "/api/chat/sessions", "create_session")) + 1
+    want.insert(at, ("POST", "/api/chat/sessions/{session_id}/continue",
+                     "continue_session"))
+    # The den mounts last (agents/den_api.py), after every chat route.
+    assert table[:len(want)] == want
+    rest = table[len(want):]
+    assert rest and all(p.startswith(("/api/den/", "/vendor/xterm/"))
+                        for _, p, _ in rest)
+
+
+# ---------------------------------------------------------------------------
 # Ledger
 # ---------------------------------------------------------------------------
 
