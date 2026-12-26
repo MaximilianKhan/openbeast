@@ -21,7 +21,7 @@ deliberately and the answer always names the exact place it describes:
   with no position the tool lists both and asks. "Georgia, US" / "Georgia,
   GA" is the state, "Georgia, GE" the country, "Georgia, AL" the town.
 - No location named: the caller's own position. There is no fixed home
-  (Max travels): with no caller position, the tool asks for a place.
+  location: with no caller position, the tool asks for a place.
 
 The caller's position is the device geolocation Open WebUI keeps when the
 user turns on Settings -> Interface -> "Allow User Location" (user.info
@@ -447,7 +447,15 @@ def caller_location(user_id: str | None, conf_path: str, webui: str = "http://12
 def _admin_token(conf_path: str, webui: str, http) -> str | None:
     """The cached admin token, signing in at most once per TTL — and, after a
     failed signin, at most once per SIGNIN_BACKOFF_S. The lock makes
-    concurrent first calls (the tool server is a thread pool) share one."""
+    concurrent first calls (the tool server is a thread pool) share one.
+
+    The lock is held across the signin request on purpose. Every waiter
+    needs the token the request returns, so it would wait for it anyway,
+    and a waiter let through without one would sign in again, which Open
+    WebUI's per-email rate limit counts against the human admin. The cost
+    is bounded: at most one 5 s stall (_loopback_http's timeout) per
+    TOKEN_TTL_S, or per SIGNIN_BACKOFF_S after a failure, and every call in
+    the backoff window returns at once without a request."""
     with _ADMIN_LOCK:
         now = time.monotonic()
         if _ADMIN["token"] and now < _ADMIN["until"]:
