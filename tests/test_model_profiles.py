@@ -143,7 +143,7 @@ def test_profile_home_relative_local_source_expands_on_each_node(tmp_path, monke
     assert p.source == str(tmp_path / "home-b" / "openbeast-models" / "m")
 
 
-@pytest.mark.parametrize("src", ["~max/openbeast-models/m", "~", "~/", "~/a/../b", "~/./m", "~//m"])
+@pytest.mark.parametrize("src", ["~someone/openbeast-models/m", "~", "~/", "~/a/../b", "~/./m", "~//m"])
 def test_profile_refuses_other_tilde_forms(tmp_path, src):
     with pytest.raises(obprofile.ProfileError):
         load_body(tmp_path, f"BACKEND=tensorfold\nSOURCE={src}\nSERVED_MODEL_NAME=x\n")
