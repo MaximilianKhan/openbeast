@@ -4,7 +4,10 @@
 #
 #   scripts/video.sh install     the engine (ComfyUI at a pinned commit, its own
 #                                venv with PyTorch) and the service's venv
-#   scripts/video.sh up          start both; refuses while something else holds the GPU
+#   scripts/video.sh up [--ignore-lease]
+#                                start both; refuses while something else holds the GPU,
+#                                a gpu-lease.sh lease is someone else's, or an eval arm
+#                                holds the eval-arm lock (--ignore-lease: you looked)
 #   scripts/video.sh page        start only the page: results, presets and settings stay
 #                                viewable with the engine off (an LLM may hold the card)
 #   scripts/video.sh engine-down stop the engine and free the card; the page stays up
@@ -315,12 +318,41 @@ UNITEOF
   esac
 }
 
+# measured_run_guard — refuse to load the video model while a measured run
+# owns the card. gpu_holders below sees only processes ALREADY on the card;
+# a campaign between two cells (or with a cell's server still loading)
+# shows none, yet holds scripts/gpu-lease.sh's lease, and ComfyUI would take
+# nearly all of the card from its next cell. start.sh and update.sh refuse
+# under that lease; so does this. An eval arm on this host holds the
+# eval-arm lock (agents/eval_lock.py, host-wide whatever checkout it runs
+# from) whether or not it took the lease. The lease is only CHECKED, never
+# held for the engine's lifetime: a lease that outlives the command would
+# make every later ./start.sh refuse until `engine-down`.
+measured_run_guard() {
+  [[ "${1:-}" == --ignore-lease ]] && return 0
+  local out rc=0
+  if [[ -x "$REPO/scripts/gpu-lease.sh" ]]; then
+    out="$("$REPO/scripts/gpu-lease.sh" check 2>/dev/null)" || rc=$?
+    [[ $rc -ne 4 ]] || die "the GPU lease is $out — a measured job owns the card. Wait for it (scripts/gpu-lease.sh status), or: scripts/video.sh up --ignore-lease"
+  fi
+  if [[ -f "$REPO/agents/eval_lock.py" ]] && command -v python3 >/dev/null; then
+    rc=0; out="$(python3 "$REPO/agents/eval_lock.py" --check 2>&1)" || rc=$?
+    case "$rc" in
+      0) ;;
+      4) die "an eval arm is running on this host — ${out#live: }. Wait for it (python3 agents/eval_lock.py), or: scripts/video.sh up --ignore-lease" ;;
+      *) die "could not read the eval-arm lock (agents/eval_lock.py --check: rc=$rc) — unknown is not free; scripts/video.sh up --ignore-lease if you are sure" ;;
+    esac
+  fi
+}
+
 cmd_up() {
+  case "${1:-}" in ""|--ignore-lease) ;; *) die "usage: video.sh up [--ignore-lease]" ;; esac
   [[ -x "$BV_HOME/venv/bin/python" && -d "$BV_HOME/ComfyUI" ]] \
     || die "the engine is not installed yet: scripts/video.sh install   (the page alone: scripts/video.sh page)"
   prepare_dirs
   write_model_paths      # every time: the file is ours, and the folder list grows
   if ! alive "$RUN/engine.pid"; then
+    measured_run_guard "${1:-}"
     local held; held="$(gpu_holders)"
     if [[ -n "$held" ]]; then
       say "the GPU is in use:"; say "$held" | sed 's/^/  /'
@@ -406,7 +438,7 @@ cmd_status() {
 
 case "${1:-status}" in
   install)   cmd_install ;;
-  up)        cmd_up ;;
+  up)        cmd_up "${2:-}" ;;
   page)      cmd_page "${2:-}" ;;
   engine-down) cmd_engine_down ;;
   install-page) cmd_install_page ;;

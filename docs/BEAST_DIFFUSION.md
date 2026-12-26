@@ -74,7 +74,16 @@ makes sure it is up on a host where beast-diffusion is set up
 
 The engine is started by hand, on the rig, with the LLM stack stopped
 (`./stop.sh`): the video model needs nearly the whole card, and `up` refuses
-while another process holds it.
+while another process holds it. It also refuses, before the engine launches,
+while somebody else's GPU lease is held (`scripts/gpu-lease.sh status`: a
+campaign between two cells has no process on the card yet) or an eval arm on
+this host holds the eval-arm lock (`python3 agents/eval_lock.py`);
+`scripts/video.sh up --ignore-lease` is the override. `up` only checks the
+lease and never holds it for the engine's lifetime, so a later `./start.sh`
+is not refused because of it. The lease lives in the checkout's `.run/`
+(or `OPENBEAST_RUN_DIR`): run `up` from a copy on the rig and it sees that
+copy's leases, while the eval-arm lock has a host-wide copy and is seen
+from any checkout.
 
 ```bash
 scripts/video.sh install                     # once: engine, PyTorch, the service's venv
@@ -883,7 +892,8 @@ curl -X POST http://beast.<tailnet>.ts.net:3010/api/jobs \
 - The reference-to-video variant (`s3_ref2va`) and Sulphur's optional
   corrector, which needs third-party ComfyUI code that has not been reviewed.
 - Accounts, per-device keys, beast-slot and dashboard rows, a health-check
-  row, and the GPU lease (`scripts/gpu-lease.sh`). (`start.sh` keeps the page
+  row, and holding the GPU lease (`scripts/gpu-lease.sh`) while the engine
+  is up: `up` checks it (and the eval-arm lock) but does not take it. (`start.sh` keeps the page
   up since 2026-12-04; it does not start the engine.)
 - The engine's Python packages are not hash-pinned (`pip install` from the
   PyTorch index and ComfyUI's `requirements.txt` at the pinned commit).
