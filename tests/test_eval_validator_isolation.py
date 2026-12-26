@@ -17,6 +17,7 @@ It also covers vlib.run_solution's CPU accounting for the whole process tree,
 which the 122 gemm verifier beat with orphaned workers.
 """
 
+import errno
 import importlib
 import os
 import subprocess
@@ -639,6 +640,9 @@ def test_solution_cannot_signal_a_sibling_process(tmp_path, confined, monkeypatc
 # succeeds (the unconfined control proves it), and a row counts as refused only
 # with the errno a sandbox gives (EPERM / EACCES): a refused connect
 # (ECONNREFUSED) or a missing v6 loopback is not a sandbox (review U085-5).
+# ENETUNREACH counts too: it is what the user + net namespace fallback (no
+# landlock) gives, its loopback being down, and the control has just shown
+# this host's loopback reaches the listener, so it cannot come from the host.
 _NET_PROBE = textwrap.dedent("""
     import socket, sys
     port = int(sys.argv[1])
@@ -654,7 +658,7 @@ _NET_PROBE = textwrap.dedent("""
     t("unix", lambda: socket.socketpair())
     print(";".join(out))
 """)
-_SANDBOX_ERRNOS = {"1", "13"}                   # EPERM, EACCES
+_SANDBOX_ERRNOS = {str(errno.EPERM), str(errno.EACCES), str(errno.ENETUNREACH)}
 
 
 def _tcp_listener():
