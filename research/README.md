@@ -123,18 +123,18 @@ The design doc is [`docs/LANG_AWARENESS_PLAN.md`](../docs/LANG_AWARENESS_PLAN.md
 
 | Note | Date | Status | What it is | Superseded by |
 |---|---|---|---|---|
-| [`lowrank/paper/final/README.md`](lowrank/paper/final/README.md) | 2026-10-09 | current | How the paper is built (Typst and LaTeX) and which file is the source | — |
-| [`lowrank/paper/final/paper.md`](lowrank/paper/final/paper.md) | 2026-10-09 | current | The whole paper as one Markdown file (generated from `sections/`) | — |
-| [`lowrank/paper/final/sections/00-abstract.md`](lowrank/paper/final/sections/00-abstract.md) | 2026-10-09 | current | Abstract (source of truth: edit `sections/`) | — |
+| [`lowrank/paper/final/README.md`](lowrank/paper/final/README.md) | 2026-10-09 → 2026-12-26 | current | How the paper is built (Typst and LaTeX) and which file is the source | — |
+| [`lowrank/paper/final/paper.md`](lowrank/paper/final/paper.md) | 2026-10-09 → 2026-12-26 | current | The whole paper as one Markdown file (generated from `sections/`; revised December 2026) | — |
+| [`lowrank/paper/final/sections/00-abstract.md`](lowrank/paper/final/sections/00-abstract.md) | 2026-10-09 → 2026-12-26 | current | Abstract (source of truth: edit `sections/`) | — |
 | [`lowrank/paper/final/sections/01-introduction.md`](lowrank/paper/final/sections/01-introduction.md) | 2026-10-09 | current | §1 Introduction | — |
-| [`lowrank/paper/final/sections/02-method.md`](lowrank/paper/final/sections/02-method.md) | 2026-10-09 | current | §2 Method | — |
-| [`lowrank/paper/final/sections/03-results-free-lever.md`](lowrank/paper/final/sections/03-results-free-lever.md) | 2026-10-09 | current | §3 Re-rounding at zero added bytes | — |
+| [`lowrank/paper/final/sections/02-method.md`](lowrank/paper/final/sections/02-method.md) | 2026-10-09 → 2026-12-26 | current | §2 Method | — |
+| [`lowrank/paper/final/sections/03-results-free-lever.md`](lowrank/paper/final/sections/03-results-free-lever.md) | 2026-10-09 → 2026-12-26 | current | §3 Re-rounding at zero added bytes | — |
 | [`lowrank/paper/final/sections/04-results-walls.md`](lowrank/paper/final/sections/04-results-walls.md) | 2026-10-09 | current | §4 Where low-rank correction falls short | — |
 | [`lowrank/paper/final/sections/04b-gsq-head-to-head.md`](lowrank/paper/final/sections/04b-gsq-head-to-head.md) | 2026-10-09 | current | §5 Head-to-head with released trained checkpoints | — |
 | [`lowrank/paper/final/sections/05-systems.md`](lowrank/paper/final/sections/05-systems.md) | 2026-10-09 | current | §6 Serving cost and the kernels | — |
-| [`lowrank/paper/final/sections/06-limitations-future.md`](lowrank/paper/final/sections/06-limitations-future.md) | 2026-10-09 | current | §7 Limitations and open work | — |
+| [`lowrank/paper/final/sections/06-limitations-future.md`](lowrank/paper/final/sections/06-limitations-future.md) | 2026-10-09 → 2026-12-26 | current | §7 Limitations and open work | — |
 | [`lowrank/paper/final/sections/07-related-work.md`](lowrank/paper/final/sections/07-related-work.md) | 2026-10-09 | current | §8 Related work | — |
-| [`lowrank/paper/final/sections/08-appendix-a.md`](lowrank/paper/final/sections/08-appendix-a.md) | 2026-10-09 | current | Appendix A, additional negative results | — |
+| [`lowrank/paper/final/sections/08-appendix-a.md`](lowrank/paper/final/sections/08-appendix-a.md) | 2026-10-09 → 2026-12-26 | current | Appendix A, additional negative results | — |
 | [`lowrank/paper/OUTLINE.md`](lowrank/paper/OUTLINE.md) | 2026-08-03 → 2026-08-04 | superseded | The living outline of the draft | [`lowrank/paper/final/`](lowrank/paper/final/README.md) |
 | [`lowrank/paper/ABLATION-PLAN.md`](lowrank/paper/ABLATION-PLAN.md) | 2026-08-04 | superseded | The missing-runs matrix (T1.x ids used across the tree) | the paper's §7 and [`lowrank/TODO.md`](lowrank/TODO.md) |
 | [`lowrank/paper/DEPLOYABLE-WINS.md`](lowrank/paper/DEPLOYABLE-WINS.md) | 2026-08-04 → 2026-08-11 | superseded | The "deployable-everywhere wins" pitch | [`FINDINGS.md`](FINDINGS.md) findings 2 and 3 |
