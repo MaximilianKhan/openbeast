@@ -82,6 +82,13 @@ def task_number(task_id: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def unit_task(unit: dict) -> int | None:
+    """A manifest unit's base task number: its `task`, else the number its id
+    starts with (the fallback resolve_units, summary and scoring share)."""
+    t = unit.get("task")
+    return t if t is not None else task_number(unit.get("id", ""))
+
+
 def tier_of(difficulty: str | None) -> str:
     d = (difficulty or "medium").strip().lower()
     return {"m": "medium", "h": "hard", "e": "easy", "x": "xl"}.get(d, d)
@@ -210,7 +217,7 @@ def resolve_units(man: dict, tasks: list[dict], strict: bool = True) -> tuple[di
                 problems.append(f"{uid}: manifest says {want}, task file says {have}")
             out[uid] = uid
             continue
-        cands = by_nl.get((u.get("task") if u.get("task") is not None else task_number(uid),
+        cands = by_nl.get((unit_task(u),
                            norm_lang(u.get("lang"))), [])
         if len(cands) == 1:
             out[uid] = cands[0]["id"]
@@ -218,8 +225,7 @@ def resolve_units(man: dict, tasks: list[dict], strict: bool = True) -> tuple[di
             problems.append(f"{uid}: no task file provides task {u.get('task')} in {u.get('lang')}")
         else:
             problems.append(f"{uid}: ambiguous — {[c['id'] for c in cands]}")
-    if strict and problems:
-        return out, problems
+    # strict is enforced by the caller (load_manifest refuses on problems).
     return out, problems
 
 
@@ -268,7 +274,7 @@ def summary(man: dict) -> str:
     sc = scored_units(man)
     probes = [u for u in man["units"] if u.get("role") == "probe"]
     lines = [f"suite {man['suite']}: {len(sc)} scored units over "
-             f"{len({u['task'] for u in sc})} base tasks + {len(probes)} probe units"]
+             f"{len({unit_task(u) for u in sc})} base tasks + {len(probes)} probe units"]
     for arm in man["arms"]:
         us = arm_units(man, arm)
         lines.append(f"  arm {arm:<3} runs {len(us):>3} units, "
