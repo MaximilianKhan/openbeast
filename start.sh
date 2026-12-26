@@ -1799,7 +1799,7 @@ if [[ "${AGENT_ROUTER:-false}" == "true" ]]; then
   OPENBEAST_MCPO_URL="http://$HEALTH_HOST:3001" \
     env ${_router_env[@]+"${_router_env[@]}"} python3 "$SCRIPT_DIR/agents/router.py" &
   ROUTER_PID=$!
-  echo "$ROUTER_PID" > "$RUN_DIR/router.pid"
+  ob_pid_record "$RUN_DIR/router.pid" "$ROUTER_PID"   # with its start time (lib/proc.sh)
   ROUTER_UP=0
   _t0=$SECONDS
   # ANY HTTP answer is a live router (it forwards /health upstream) — but
@@ -1852,7 +1852,7 @@ if [[ "${EDGE_GATE:-false}" == "true" ]]; then
   OPENBEAST_LLAMA_UPSTREAM="$CONSUMER_BASE" \
     python3 "$SCRIPT_DIR/agents/edge.py" &
   EDGE_PID=$!
-  echo "$EDGE_PID" > "$RUN_DIR/edge.pid"
+  ob_pid_record "$RUN_DIR/edge.pid" "$EDGE_PID"
   EDGE_UP=0
   _t0=$SECONDS
   while (( SECONDS - _t0 < 20 )); do

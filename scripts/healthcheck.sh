@@ -812,7 +812,9 @@ except Exception: print("false")' 2>/dev/null || true)"
       # Recorded at once, like the tool server and the gate: ./start.sh
       # --status and stop.sh read this file.
       mkdir -p "$REPO_DIR/.run"
-      echo "$ROUTER_NEW_PID" > "$REPO_DIR/.run/router.pid"
+      # With its start time, as start.sh records it (stop.sh and --status
+      # check the pair; a stale .start beside a new pid reads as a stranger).
+      ob_pid_record "$REPO_DIR/.run/router.pid" "$ROUTER_NEW_PID"
       ROUTER_OK=0
       for _i in $(seq 1 15); do
         _rt_code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$_rt_url/health" 2>/dev/null || true)"
@@ -833,7 +835,7 @@ except Exception: print("false")' 2>/dev/null || true)"
           echo "       → restart FAILED: the agent router is not serving after 15s"
         else
           echo "       → restart FAILED: the relaunched agent router exited"
-          rm -f "$REPO_DIR/.run/router.pid"
+          rm -f "$REPO_DIR/.run/router.pid" "$REPO_DIR/.run/router.start"
         fi
         _restart_tail "$_rt_log"
       fi
@@ -871,7 +873,7 @@ if [[ "${EDGE_GATE:-false}" == "true" ]]; then
         python3 "$REPO_DIR/agents/edge.py" >>"$_edge_log" 2>&1 &
       EDGE_NEW_PID=$!
       mkdir -p "$REPO_DIR/.run"
-      echo "$EDGE_NEW_PID" > "$REPO_DIR/.run/edge.pid"
+      ob_pid_record "$REPO_DIR/.run/edge.pid" "$EDGE_NEW_PID"
       # It used to say "restarted" after a bare `sleep 3`: a gate that died
       # on its bind, or a squatter answering in its place (and receiving
       # every device key tailscale serve forwards), read as repaired.
@@ -882,7 +884,7 @@ if [[ "${EDGE_GATE:-false}" == "true" ]]; then
           echo "       → restart FAILED: beast-gate not serving after 15s"
         else
           echo "       → restart FAILED: the relaunched beast-gate exited"
-          rm -f "$REPO_DIR/.run/edge.pid"
+          rm -f "$REPO_DIR/.run/edge.pid" "$REPO_DIR/.run/edge.start"
         fi
         _restart_tail "$_edge_log"
       fi
