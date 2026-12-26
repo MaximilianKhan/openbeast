@@ -267,18 +267,25 @@ ob_engine_file_set() {
   if [[ "$val" == *$'\n'* || "$val" == *$'\r'* ]]; then
     echo "refusing to write $key to $f: its value has a line break in it" >&2; return 2
   fi
-  tmp="$(mktemp "${f}.engXXXXXX")"
+  tmp="$(mktemp "${f}.engXXXXXX")" || { echo "could not rewrite $f: no temporary file beside it" >&2; return 2; }
   if [[ -f "$f" ]]; then
     chmod --reference="$f" "$tmp" 2>/dev/null || chmod 600 "$tmp"
-    _OB_FS_KEY="$key" _OB_FS_LINE="$key=$val" awk '
+    # Checked (review U072-3): awk failing partway (disk full, an I/O error)
+    # left a truncated copy that mv then put in place of openbeast.conf, the
+    # file holding LLAMA_API_KEY and every service key. The callers' `|| return`
+    # turns errexit off in here, so nothing stopped it. The output always has
+    # at least the KEY line, so an empty one is a failed write too.
+    if ! _OB_FS_KEY="$key" _OB_FS_LINE="$key=$val" awk '
       $0 ~ "^[[:space:]]*" ENVIRON["_OB_FS_KEY"] "[[:space:]]*=" { if (!done) { print ENVIRON["_OB_FS_LINE"]; done = 1 } ; next }
       { print }
-      END { if (!done) print ENVIRON["_OB_FS_LINE"] }' "$f" > "$tmp"
+      END { if (!done) print ENVIRON["_OB_FS_LINE"] }' "$f" > "$tmp" || [[ ! -s "$tmp" ]]; then
+      rm -f "$tmp"; echo "could not rewrite $f (left as it was)" >&2; return 2
+    fi
   else
     chmod 600 "$tmp"
-    printf '%s=%s\n' "$key" "$val" > "$tmp"
+    printf '%s=%s\n' "$key" "$val" > "$tmp" || { rm -f "$tmp"; echo "could not write $f" >&2; return 2; }
   fi
-  mv -f "$tmp" "$f"
+  mv -f "$tmp" "$f" || { rm -f "$tmp"; echo "could not replace $f (left as it was)" >&2; return 2; }
 }
 
 # ob_engine_conf_set <key> <value> — ob_engine_file_set on openbeast.conf, after
@@ -289,16 +296,26 @@ ob_engine_conf_set() {
 }
 
 # ob_engine_conf_unset <key> — delete every assignment of KEY (comments stay).
+# The same checks as ob_engine_file_set: a KEY that is not a shell-style name
+# is refused (it went into grep -E and an awk regex as written), and a failed
+# awk or an empty result where other lines should remain leaves the conf as
+# it was (return 2).
 ob_engine_conf_unset() {
   local key="$1" conf tmp
+  if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "refusing to unset '$key': not a KEY name" >&2; return 2
+  fi
   conf="$(_ob_engine_conf)"
   [[ -f "$conf" ]] || return 0
   grep -qE "^[[:space:]]*${key}[[:space:]]*=" "$conf" || return 0
   ob_engine_conf_backup
-  tmp="$(mktemp "${conf}.engXXXXXX")"
+  tmp="$(mktemp "${conf}.engXXXXXX")" || { echo "could not rewrite $conf: no temporary file beside it" >&2; return 2; }
   chmod --reference="$conf" "$tmp" 2>/dev/null || chmod 600 "$tmp"
-  awk -v k="$key" '$0 ~ "^[[:space:]]*" k "[[:space:]]*=" { next } { print }' "$conf" > "$tmp"
-  mv -f "$tmp" "$conf"
+  if ! _OB_FS_KEY="$key" awk '$0 ~ "^[[:space:]]*" ENVIRON["_OB_FS_KEY"] "[[:space:]]*=" { next } { print }' "$conf" > "$tmp" \
+     || { [[ ! -s "$tmp" ]] && grep -qvE "^[[:space:]]*${key}[[:space:]]*=" "$conf"; }; then
+    rm -f "$tmp"; echo "could not rewrite $conf (left as it was)" >&2; return 2
+  fi
+  mv -f "$tmp" "$conf" || { rm -f "$tmp"; echo "could not replace $conf (left as it was)" >&2; return 2; }
 }
 
 # ── Pins + history ─────────────────────────────────────────────────────────

@@ -81,6 +81,10 @@ _conf_box() { # _conf_box <dir> [git-ref]
     fi
   done
 }
+# The derive records every source leaves (review X11-2: each key conf.sh
+# re-exports under its own OPENBEAST_<KEY> name records what it exported),
+# unrelated to hydra and not counted in D.
+_ALWAYS_DERIVED='^OPENBEAST_DERIVED_(BIND|WEBUI_AUTH|ALLOW_OPEN_TOOLS|ALLOW_OPEN_WEBUI|ROUTER_REQUIRE_IDENTITY|BEAST_CHAT|CHAT_PORT|CHAT_NOTIFY_ON|ARTIFACT_PORT|EDGE_PORT|NTFY_PORT|NTFY_TS_PORT|DASHBOARD_PORT|FILES_DIR|FILES_SHARDING)='
 DERIVED="MODEL_URL AGENT_INFERENCE_URL INFERENCE_URL INFERENCE_MODEL INFERENCE_BACKEND INFERENCE_MANAGED BIND_HOST AGENT_ROUTER ROUTER_PORT EDGE_GATE"
 _conf() { # _conf <dir> <conf-text> [VAR=value ...]   (stdout: the dump; stderr kept)
   local d="$1" text="$2"; shift 2
@@ -185,6 +189,8 @@ if [[ -n "${WIRING_BASELINE_REF:-}" ]]; then
   # The INFERENCE_* derive records (lib/conf.sh, 2026-11-25: a re-sourcing
   # child reads the conf, not the old exports): unrelated to hydra.
   _BASELINE_ALLOW+='|^ENV OPENBEAST_DERIVED_INFERENCE_(BACKEND|MANAGED|URL|SLOTS|MODEL)='
+  # ...and the records of the keys conf.sh re-exports (review X11-2).
+  _BASELINE_ALLOW+="|^ENV ${_ALWAYS_DERIVED#^}"
   _BASELINE_ALLOW+='|^WARNING: WEBUI_AUTH=false ignored — |^ {9}(off every visitor is the WebUI admin|the built-in admin.s password is in openbeast.conf|start\. Set ALLOW_OPEN_WEBUI=true)'
   if [[ -n "${WIRING_BASELINE_ALLOW:-}" ]]; then
     _BASELINE_ALLOW="$_BASELINE_ALLOW|$WIRING_BASELINE_ALLOW"
@@ -293,7 +299,8 @@ fi
 # OPENBEAST_HYDRA=true export used to read back as an operator override and
 # keep hydra on. A value the operator exports himself still wins. D counts
 # the derive records left besides the INFERENCE_* ones (those are kept on
-# purpose: tests/test_engine_switch_env.sh).
+# purpose: tests/test_engine_switch_env.sh). AU: agents follow the conf's
+# INFERENCE_URL again, not hydra (its record is legitimate, so not in D).
 _resource() { # _resource <conf-1> <conf-2> [shell run between the two sources]
   env -i HOME="$_N/home" PATH=/usr/bin:/bin bash -c 'set -euo pipefail; REPO_DIR="$1"
     printf "SEARXNG_SECRET=stub\n%s\n" "$2" > "$1/openbeast.conf"
@@ -304,11 +311,12 @@ _resource() { # _resource <conf-1> <conf-2> [shell run between the two sources]
     echo "H=$HYDRA I=$INSTINCT URL=${HYDRA_URL:-} CB=${OPENBEAST_CONSUMER_BASE-unset}" \
          "OH=${OPENBEAST_HYDRA-unset} OI=${OPENBEAST_INSTINCT-unset} OIP=${OPENBEAST_INSTINCT_PORT-unset}" \
          "IM=${OPENBEAST_INFERENCE_MODEL-unset} UP=${OPENBEAST_HYDRA_UPSTREAM_MODEL-unset}" \
-         "D=$(compgen -e | grep "^OPENBEAST_DERIVED_" | grep -vc "^OPENBEAST_DERIVED_INFERENCE_" || true)"' _ "$_N" "$1" "$2" "${3:-}"
+         "AU=${OPENBEAST_AGENT_INFERENCE_URL-unset}" \
+         "D=$(env | grep "^OPENBEAST_DERIVED_" | grep -Ev "^OPENBEAST_DERIVED_(INFERENCE_|AGENT_INFERENCE_URL=)" | grep -Evc "$5" || true)"' _ "$_N" "$1" "$2" "${3:-}" "$_ALWAYS_DERIVED"
 }
 _V=$'INFERENCE_BACKEND=vllm\nINFERENCE_URL=http://10.0.0.5:8000\nINFERENCE_MODEL=m1'
 _r="$(_resource $'HYDRA=true\nINSTINCT=true\n'"$_V" $'HYDRA=false\nINSTINCT=false\n'"$_V")"
-[[ "$_r" == "H=false I=false URL= CB=unset OH=unset OI=unset OIP=unset IM=m1 UP=unset D=0" ]] \
+[[ "$_r" == "H=false I=false URL= CB=unset OH=unset OI=unset OIP=unset IM=m1 UP=unset AU=http://10.0.0.5:8000/v1 D=0" ]] \
   && pass "re-sourced after HYDRA/INSTINCT flip off: both off, no stale export, served id back" \
   || fail "flip off in one shell: $_r"
 _r="$(_resource $'HYDRA=true\nHYDRA_PORT=9001' $'HYDRA=true\nHYDRA_PORT=9002')"

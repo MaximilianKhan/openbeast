@@ -473,7 +473,9 @@ restarted `start.sh -d` read them as operator overrides (env beats the
 file), so llama-server came up with the Qwen `SERVE_SCRIPT` under the
 basalt conf. Fixed two ways: conf.sh reads those five through
 `_ob_override` and exports them through `_ob_derive` (a re-sourcing child
-reads the conf again; an operator's own export still wins), and
+reads the conf again; an operator's own export still wins; since review
+X11-2 every non-secret key conf.sh re-exports under its own
+`OPENBEAST_<KEY>` name works this way, read through `_ob_src`), and
 `engine.sh use` starts the stack with the environment it was started with
 (everything conf.sh exported dropped, the caller's own variables, the
 systemd user session included, kept). `engine-gate.sh`'s candidate start

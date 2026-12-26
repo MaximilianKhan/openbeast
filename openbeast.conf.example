@@ -14,7 +14,8 @@
 # (the keys that do not are marked "No trailing comment" below).
 #
 # The one-word keys (BIND_HOST, SERVE_SCRIPT, REASONING, WEIGHT_ENFORCE,
-# FILES_SHARDING) are read by their first word, so a trailing comment does
+# FILES_SHARDING, CHAT_LOGIN_FROM, ARTIFACT_LOGIN_FROM) are read by their
+# first word, so a trailing comment does
 # not change the value, but conf.sh still warns about it: other readers of the
 # line (doctor rows, your own grep) see the whole thing. Put comments on
 # their own line.
@@ -24,6 +25,7 @@
 # point OpenBeast at them here.
 #
 # Accepts absolute paths, ~ for your home dir, or a path relative to the repo.
+# A trailing " # comment" after an unquoted path is dropped.
 # Resolution order (first match wins): the $OPENBEAST_WEIGHTS_DIR env var
 # overrides everything (per-shell override), then WEIGHTS_DIR set here, then
 # an existing ./weights/ inside the repo, then ../weights next to the repo.
@@ -697,6 +699,8 @@
 # `./scripts/setup-tailscale.sh --publish-artifact` then points :8446 at it.
 # Publishing from this box is unchanged (scripts/artifact.sh and the model's
 # tools use the locality token, not a login).
+# A value that still says unix (`unix,`) is read as unix; anything else
+# that is not loopback is reported (doctor) and read as loopback.
 # After changing it: ./stop.sh && ./start.sh, then re-run --publish-artifact.
 # ~ is expanded and a relative path is anchored to the checkout.
 # Env overrides: $OPENBEAST_ARTIFACT_LOGIN_FROM, $OPENBEAST_ARTIFACT_SOCKET.
@@ -715,6 +719,9 @@
 #   off    no check
 # `./start.sh doctor` tells you whether strict is safe to enable here.
 # Size-only per launch; sha256 is ./scripts/verify-weights.sh --deep.
+# Checked: the -m file and every shard, --mmproj, -md, --lora(-scaled) and
+# --control-vector(-scaled) files. strict also refuses a weight the server
+# would download itself (-hf, --model-url, --mmproj-url): nothing to check.
 #WEIGHT_ENFORCE=warn
 
 # The model's fetch tool blocks Tailscale CGNAT targets (100.64.0.0/10) by
@@ -916,6 +923,8 @@
 # `./scripts/setup-tailscale.sh --publish-chat` then points :8445 at that
 # socket. TCP loopback then needs the locality token or a device key like any
 # caller. ~ is expanded and a relative path is anchored to the checkout.
+# A value that still says unix (`unix,`) is read as unix; anything else
+# that is not loopback is reported (doctor) and read as loopback.
 # After changing it: ./stop.sh && ./start.sh, then re-run --publish-chat
 # (doctor FAILs while the :8445 mount and the mode disagree).
 # Env overrides: $OPENBEAST_CHAT_LOGIN_FROM, $OPENBEAST_CHAT_SOCKET.

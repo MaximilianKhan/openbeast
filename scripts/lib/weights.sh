@@ -65,7 +65,21 @@ _ob_weights_conf_key() {
   printf '%s\n' "$line"
 }
 
-_ob_read_conf() { _ob_weights_conf_key WEIGHTS_DIR; }
+# WEIGHTS_DIR is a directory, so an unquoted trailing ` # comment` is a
+# comment here, as bash and lib/tailnet_policy.sh read it:
+# `WEIGHTS_DIR=/mnt/nvme/gguf   # fast disk` used to resolve to the path
+# "/mnt/nvme/gguf   # fast disk", and the -d guard below then aborted every
+# serve and run script (review U073-2). Only for this key:
+# _ob_weights_conf_key serves other keys too, whose values may hold " #".
+_ob_read_conf() {
+  local d
+  d="$(_ob_weights_conf_key WEIGHTS_DIR)" || return 1
+  [[ "$d" == \#* ]] && return 1          # `WEIGHTS_DIR=  # later`: unset
+  d="${d%%[[:space:]]#*}"
+  d="${d%"${d##*[![:space:]]}"}"         # rtrim
+  [[ -n "$d" ]] || return 1
+  printf '%s\n' "$d"
+}
 
 _ob_resolve_weights_dir() {
   local dir=""

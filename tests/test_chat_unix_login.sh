@@ -60,6 +60,33 @@ if ! grep -q '^OPENBEAST_CHAT_LOGIN_FROM=' <<< "$_E" && grep -q "CHAT_LOGIN_FROM
 else
   fail "bad CHAT_LOGIN_FROM was not refused"
 fi
+# Review U072-1: an inline comment, or a value that still says unix, must
+# not fall back to loopback, the weaker trust mode. Both keys, one rule.
+for _k in CHAT ARTIFACT; do
+  _E="$(conf_env "${_k}_LOGIN_FROM=unix   # harden")"
+  if grep -qx "OPENBEAST_${_k}_LOGIN_FROM=unix" <<< "$_E"; then
+    pass "${_k}_LOGIN_FROM=unix with an inline comment stays unix"
+  else
+    fail "${_k}_LOGIN_FROM='unix   # harden' did not resolve to unix: $(grep "^OPENBEAST_${_k}_" <<< "$_E" | tr '\n' ' ')"
+  fi
+  _E="$(conf_env "${_k}_LOGIN_FROM=Unix,")"
+  if grep -qx "OPENBEAST_${_k}_LOGIN_FROM=unix" <<< "$_E" \
+     && grep -q "${_k}_LOGIN_FROM='unix,' is not loopback or unix — reading it as unix" "$T/repo/stderr"; then
+    pass "${_k}_LOGIN_FROM=Unix, fails closed to unix, and says so"
+  else
+    fail "${_k}_LOGIN_FROM=Unix, did not fail closed: $(grep "^OPENBEAST_${_k}_" <<< "$_E" | tr '\n' ' ')"
+  fi
+done
+# Re-sourced in one shell after the conf went unix -> loopback: the first
+# source's export must not read back as an override (review X11-2).
+printf 'CHAT_LOGIN_FROM=unix\n' > "$T/repo/openbeast.conf"
+_r="$(env -i HOME="$T" PATH="$PATH" REPO_DIR="$T/repo" bash -c '
+  source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1
+  printf "CHAT_LOGIN_FROM=loopback\n" > "$REPO_DIR/openbeast.conf"
+  source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1
+  echo "$CHAT_LOGIN_FROM ${OPENBEAST_CHAT_LOGIN_FROM-unset} ${OPENBEAST_CHAT_SOCKET-unset}"' 2>/dev/null)"
+[[ "$_r" == "loopback unset unset" ]] && pass "a re-source after unix -> loopback reads the conf (no sticky unix export)" \
+  || fail "re-source after unix -> loopback: $_r"
 # Review 2026-11-16: the SAME string goes to chat_server (bound from its cwd)
 # and to tailscaled (`unix:<path>`, resolved from ITS cwd, ~ never). So the
 # value is exported absolute, with a leading ~/ expanded.

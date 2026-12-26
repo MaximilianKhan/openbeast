@@ -124,7 +124,7 @@ fi
 
 # --- Model registry enforcement (supply chain for weights) -----------------
 # Every weight file this launch loads — the -m file, all shards of a split
-# GGUF, and any --mmproj / -md draft — is checked against
+# GGUF, any --mmproj / -md draft, LoRA adapter or control vector — is checked against
 # scripts/weights.registry (lib/weightcheck.sh has the rules). Default `warn`;
 # `strict` refuses with exit 3; `off` silences it. Size-only by design;
 # `./scripts/verify-weights.sh --deep` is the hash-level check.
@@ -135,6 +135,9 @@ while IFS= read -r _wf; do WEIGHT_FILES+=("$_wf"); done \
 _wr_rc=0
 ob_weight_enforce "$SCRIPT_DIR/weights.registry" "${WEIGHT_ENFORCE:-warn}" "${WEIGHT_FILES[@]}" || _wr_rc=$?
 [[ $_wr_rc -eq 0 ]] || exit "$_wr_rc"
+# A weight the server downloads itself (-hf, --model-url...) is not on disk
+# to check: strict refuses it with the same exit 3.
+ob_weight_remote_check "${WEIGHT_ENFORCE:-warn}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || exit "$?"
 
 # Weights kept in host RAM (MoE experts on the CPU, or no GPU layers at all):
 # the GGUF size then says nothing about VRAM, and everything about RAM.
