@@ -223,7 +223,21 @@ first, then re-run its tests):
   Mac and in the Linux package-index item), and the sandbox's package index
   is blocked for the eval user ("Next era, the eval sandbox's package
   index", DeepSeek-V4.1-Flash-1214 section). Merged here 2026-12-25 from the
-  two `/tmp` items.
+  two `/tmp` items. The shape (review U026-20, 2026-12-26): a private
+  working root per unit and run, `/tmp/eval-<run>-<unit>/` at mode 0700,
+  owned by the eval user, with `TMPDIR` set to it, and the task fixtures'
+  fixed `/tmp/eval_*` paths pointed into it (the validators and refs name
+  them, so this is a task-hash change). Every Spark arm and solve-rate
+  repeat runs `--jobs 4`, and the four-Spark campaigns will too. Until then,
+  `evals/audit/integrity_scan.py` flags a call that names another unit's
+  `/tmp/eval_*` directory (kind `sibling`, contamination) or a listing that
+  prints one (`sibling-listed`, info). Rescanned with that rule: the
+  DS1214D solve-rate repeats, 2026-12-26, 0 hits.
+- [ ] Not an era step, and it can run before the roll: rescan with the
+  `sibling` rule the runs whose transcripts are on the rig: Q4F_r1..r5 and
+  the 5090 solve-rate repeats (SR_Q4, SR_INKSC117, SR_Q38U). This is
+  read-only, but it needs a rig session. Their zone is
+  already confirmed from the committed results files (U026-19).
 - [ ] A v5 row records the manifest's variant count, not the task's
   (Audit 2026-12-13 section).
 - [ ] `profile.py` writes an unbuffered log (HARNESS_NOTES next-era (c)).

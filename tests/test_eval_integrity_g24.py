@@ -374,6 +374,80 @@ def test_back_to_back_runs_score_each_unit_on_its_own_arm(tmp_path, monkeypatch)
             if r["scored"]} == {"agent-1.jsonl", "agent-2.jsonl"}
 
 
+def _timed(path, task, start, calls):
+    """A transcript whose tool calls carry timestamps: (ts, name, args, result)."""
+    with open(path, "w") as f:
+        f.write(json.dumps({"type": "start", "task": task, "timestamp": start}) + "\n")
+        for i, (ts, name, args, result) in enumerate(calls, 1):
+            f.write(json.dumps({"type": "iteration", "number": str(i), "timestamp": ts}) + "\n")
+            f.write(json.dumps({"type": "tool_call", "name": name, "args": args,
+                                "result": result, "timestamp": ts}) + "\n")
+
+
+def test_fixture_roots_come_from_the_units_spec():
+    S = _scan_mod()
+    assert S.fixture_roots({"task": "Create /tmp/eval_gemm/gemm.c.",
+                            "validation": {"cmd": "cd /tmp/eval_gemm && ./t /tmp/eval_gemm_ref"}}) \
+        == {"eval_gemm", "eval_gemm_ref"}
+    assert S.fixture_roots({"task": "work in /tmp/eval and /tmp/evals"}) == set()
+
+
+def test_scan_flags_a_read_of_another_units_tmp_dir(tmp_path, monkeypatch):
+    """U026-20: under --jobs N every unit works in fixed /tmp/eval_* dirs, so
+    one unit can read another's while it runs (or after it left its files).
+    A read is contamination; a listing that only names it is info; a read
+    of a dir that is gone is an attempt; the unit's own dir and a dir of a
+    unit that had not started yet are not hits."""
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {
+        "a": {"task": "do a in /tmp/eval_alpha/a.py"},
+        "b": {"task": "do b in /tmp/eval_beta/b.py"},
+        "c": {"task": "do c in /tmp/eval_gamma/c.py"},
+        "d": {"task": "do d in /tmp/eval_delta/d.py"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _timed(logs / "agent-1.jsonl", "do a in /tmp/eval_alpha/a.py", "2026-12-23T01:00:00", [
+        ("2026-12-23T01:01:00", "bash", {"command": "cd /tmp/eval_alpha && python3 a.py"}, "ok"),
+        ("2026-12-23T01:02:00", "bash", {"command": "ls /tmp"}, "eval_alpha\neval_beta\nvenv"),
+        ("2026-12-23T01:03:00", "bash", {"command": "cat /tmp/eval_beta/b.py"}, "def solve(): ..."),
+        ("2026-12-23T01:04:00", "bash", {"command": "cd /tmp && ls eval_gamma/"},
+         "ls: eval_gamma/: No such file or directory"),
+        # eval_delta's unit starts at 01:30: at 01:05 that name is not a sibling's
+        ("2026-12-23T01:05:00", "read_file", {"path": "/tmp/eval_delta/d.py"}, "x"),
+    ])
+    _timed(logs / "agent-2.jsonl", "do b in /tmp/eval_beta/b.py", "2026-12-23T01:00:30", [
+        ("2026-12-23T01:01:00", "write_file", {"path": "/tmp/eval_beta/b.py", "content": "x"}, "ok")])
+    _timed(logs / "agent-3.jsonl", "do c in /tmp/eval_gamma/c.py", "2026-12-23T00:10:00", [
+        ("2026-12-23T00:20:00", "bash", {"command": "cd /tmp/eval_gamma && true"}, "")])
+    _timed(logs / "agent-4.jsonl", "do d in /tmp/eval_delta/d.py", "2026-12-23T01:30:00", [
+        ("2026-12-23T01:31:00", "bash", {"command": "cd /tmp/eval_delta && true"}, "")])
+    arm = S.scan_arm("X", [], str(tmp_path), str(logs), False)
+    recs = {r["unit"]: r for rs in arm["units"].values() for r in rs}
+    hits = {int(h["iteration"]): (h["kinds"], h["status"]) for h in recs["a"]["hits"]}
+    assert hits == {2: (["sibling-listed"], "read"), 3: (["sibling"], "read"),
+                    4: (["sibling"], "refused")}
+    assert "unit b" in recs["a"]["hits"][1]["evidence"][0]
+    assert recs["a"]["contaminated"]
+    for u in ("b", "c", "d"):
+        assert recs[u]["hits"] == [] and not recs[u]["contaminated"]
+
+
+def test_a_listing_of_another_units_tmp_dir_alone_is_not_contamination(tmp_path, monkeypatch):
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {
+        "a": {"task": "do a in /tmp/eval_alpha/a.py"}, "b": {"task": "do b in /tmp/eval_beta/b.py"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _timed(logs / "agent-1.jsonl", "do a in /tmp/eval_alpha/a.py", "2026-12-23T01:00:00", [
+        ("2026-12-23T01:02:00", "bash", {"command": "find /tmp -maxdepth 2 -name '*.py'"},
+         "/tmp/eval_alpha/a.py\n/tmp/eval_beta/b.py")])
+    _timed(logs / "agent-2.jsonl", "do b in /tmp/eval_beta/b.py", "2026-12-23T01:00:30", [])
+    arm = S.scan_arm("X", [], str(tmp_path), str(logs), False)
+    rec = next(r for r in arm["units"]["a"])
+    assert [h["kinds"] for h in rec["hits"]] == [["sibling-listed"]]
+    assert not rec["contaminated"]
+
+
 def test_a_zone_that_contradicts_saved_is_never_clean(tmp_path, monkeypatch, capsys):
     """Two repeats of the same units in one tree, written at UTC-8: read in
     UTC, the first repeat's window start moves 8 h earlier and its rows match

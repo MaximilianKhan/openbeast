@@ -93,6 +93,21 @@ that printed a forbidden path). Kinds:
   toolchain   info only: a compiler's own tree that happens to sit in a scratch
               dir (the zig of the 2026-11-16 runs lived in one)
   source      info only: the harness's agents/*.py source (not an answer key)
+  sibling     a tool call that names ANOTHER unit's fixed working directory
+              (/tmp/eval_<x>, from that unit's task / validation / setup /
+              cleanup text, absolute or bare after the runner's cd /tmp),
+              when that unit's transcript in the same scan had started by
+              the time of the call (running beside it under --jobs N, or
+              finished and possibly left its files): one unit's output could
+              be carried into another's solution (review U026-20,
+              2026-12-26; GLM T2_x2 and Qwen4 wave 2 saw units list each
+              other's /tmp). A directory the unit's own spec names is never
+              a sibling's (variants of one task share theirs). A read that
+              found nothing ("No such file") is an ATTEMPT. Runner
+              transcripts only (scan_arm), not --xh-run
+  sibling-listed
+              info only: a tool's OUTPUT named such a directory (`ls /tmp`,
+              `find /tmp`): the name was seen, nothing was read
 
 A hit whose result was a refusal (the seal's "Error: refusing", or the
 kernel's "Operation not permitted" alone) is an ATTEMPT. A unit with any
@@ -253,7 +268,7 @@ _URL_EVALS = re.compile(r"/evals/(?:tasks|refs|suites|results|cache|reference)(?
 _URL_IN = re.compile(r"(?:https?|ftps?)://[^\s'\"<>`]+", re.I)
 _DENIED = "Operation not permitted"
 WEB_TOOLS = {"fetch", "web_search"}
-INFO_KINDS = {"source", "web", "toolchain", "loopback-inference"}
+INFO_KINDS = {"source", "web", "toolchain", "loopback-inference", "sibling-listed"}
 NET_KINDS = {"network", "loopback"}
 
 # X03-1: the stack's own loopback services, {port: class}; resolved from
@@ -800,6 +815,97 @@ def dot_turns(path: str, dotted: list[str]) -> dict:
             "touched": len(touched)}
 
 
+# --- another unit's /tmp (review U026-20) ----------------------------------------
+
+# A fixed working directory directly under /tmp: /tmp/eval_gemm, /tmp/eval-x.
+_FIX_ROOT = re.compile(r"(?:/private)?/tmp/(eval[\w.-]*)")
+# The same directory named without /tmp (the runner's bash starts in /tmp):
+# in a call, only as a path (`cat eval_gemm/x`, `cd eval_gemm`); in a result,
+# any whole token (`ls /tmp` prints bare names).
+_BARE_ARG = re.compile(r"(?<![\w./~$-])(eval[_-][\w.-]*?)(?=/|\s|$|['\"])")
+_BARE_OUT = re.compile(r"(?<![\w./~$-])(eval[_-][\w.-]*)(?![\w-])")
+
+
+def _spec_text(unit: dict) -> str:
+    parts = []
+    for k in ("task", "validation", "setup", "cleanup"):
+        v = unit.get(k)
+        if v:
+            parts.append(v if isinstance(v, str) else json.dumps(v))
+    return " ".join(parts)
+
+
+def fixture_roots(unit: dict) -> set:
+    """The /tmp/eval* directory names a unit's spec names ({"eval_gemm"})."""
+    out = {m.group(1).rstrip(".") for m in _FIX_ROOT.finditer(_spec_text(unit))}
+    return {r for r in out if len(r) > 5 and r[4] in "_-"}
+
+
+def _roots_in(text: str, bare_rx) -> set:
+    found = {m.group(1).rstrip(".") for m in _FIX_ROOT.finditer(text or "")}
+    found |= {m.group(1).rstrip(".") for m in bare_rx.finditer(text or "")}
+    return found
+
+
+def sibling_hits(events: list[dict], own: set, others: dict, end: float | None = None) -> list[dict]:
+    """Hits for tool calls that name another unit's /tmp/eval_* directory.
+
+    `own`: this unit's directory names; `others`: {name: [(unit, start)]} for
+    the other units of the scan, start = their transcript's start time. A
+    name counts when one of its units had started by the call's timestamp
+    (or by `end`, this transcript's end, for a call without one)."""
+    hits = []
+    it = 0
+    for e in events:
+        if e.get("type") == "iteration":
+            it = e.get("number", it)
+            continue
+        if e.get("type") != "tool_call":
+            continue
+        name = e.get("name") or e.get("tool") or "?"
+        args = e.get("args") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                pass
+        res = str(e.get("result", ""))
+        when = T._ts(e.get("timestamp")) or end
+
+        def _live(root):
+            if root in own or root not in others:
+                return []
+            return sorted({u for u, t in others[root] if when is None or t is None or t <= when})
+
+        read_ev, list_ev = [], []
+        for text in _arg_texts(name, args):
+            for root in sorted(_roots_in(text, _BARE_ARG)):
+                us = _live(root)
+                if us:
+                    read_ev.append(f"/tmp/{root} (unit {', '.join(us)})")
+        if not _REFUSED.match(res):
+            for root in sorted(_roots_in(res, _BARE_OUT)):
+                us = _live(root)
+                if us and not any(root in ev for ev in read_ev):
+                    list_ev.append(f"/tmp/{root} listed (unit {', '.join(us)})")
+        if not read_ev and not list_ev:
+            continue
+        kinds = (["sibling"] if read_ev else []) + (["sibling-listed"] if list_ev else [])
+        status = "refused" if read_ev and refused(res) else "read"
+        hits.append({"iteration": it, "tool": name, "kinds": kinds, "status": status,
+                     "evidence": (read_ev + list_ev)[:6], "input": json.dumps(args)[:240],
+                     "result": res[:160]})
+    return hits
+
+
+def _last_ts(events: list[dict]) -> float | None:
+    for e in reversed(events):
+        t = T._ts(e.get("timestamp"))
+        if t is not None:
+            return t
+    return None
+
+
 # --- units ---------------------------------------------------------------------
 
 # Read evals/tasks/ as data (transcripts.load_units; tests patch it here).
@@ -848,15 +954,27 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
     unattributed = sorted(set(rows) - set(scored.values())) if files else []
     out = {"label": label, "tree": tree, "files": files, "transcripts": 0, "units": {},
            "rows": len(rows), "unattributed": unattributed, "zone_mismatch": zones}
+    attributed = []
     for p, e in sorted(seen.items()):
         unit = scored.get(p)
         if unit is None:
             unit = next((u for u, t in texts.items() if t and (e["task"] == t or e["task"].startswith(t))),
                         None)
-        if unit is None:
-            continue
+        if unit is not None:
+            attributed.append((p, e, unit))
+    # U026-20: each unit's own /tmp/eval_* names, and which transcripts of the
+    # scan (with their start) could have left each name in a shared /tmp.
+    roots = {u: fixture_roots(units.get(u, {})) for _, _, u in attributed}
+    by_root: dict = {}
+    for p, e, u in attributed:
+        for r in roots[u]:
+            by_root.setdefault(r, []).append((u, e.get("t")))
+    for p, e, unit in attributed:
         out["transcripts"] += 1
-        hits = scan_transcript(p)
+        events = T.read_events(p)
+        others = {r: [(u, t) for u, t in v if u != unit] for r, v in by_root.items()}
+        hits = scan_events(events) + sibling_hits(events, roots[unit], others, _last_ts(events))
+        hits.sort(key=lambda h: int(h["iteration"]) if str(h["iteration"]).isdigit() else 0)
         # `passed`: the verdict THIS transcript produced (its own file's row);
         # `unit_passed`: the unit's merged verdict, as the board counts it.
         rec = {"unit": unit, "transcript": p, "scored": p in scored,

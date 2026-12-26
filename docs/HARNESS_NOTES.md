@@ -832,7 +832,11 @@ Run notes for the methods section (2026-12-08):
   named like the task; it found nothing, and the pass is excluded by the
   scan's rule. Whether any unit read another unit's files was not checked.
   Closing the gap needs working directories that other units cannot list:
-  a harness change, not made here.
+  a harness change, not made here (next-era list in docs/TODO.md). Since
+  2026-12-26 (review U026-20) `evals/audit/integrity_scan.py` checks the
+  read: a call that names another unit's `/tmp/eval_*` directory after that
+  unit started is a `sibling` hit (contamination), and a listing that
+  prints one is `sibling-listed` (info).
 
 ### Seed and weights controls: Qwen4 on harness9 (2026-12-06/07)
 

@@ -253,6 +253,27 @@ intended baseline.
 `evals/audit/integrity_scan.py` was run over the 160 transcripts with
 `--tz UTC`. All 160 units were attributed.
 
+**Zone rechecked 2026-12-26 (review U026-19): no zone mismatch, same
+exclusions.** This scan predates the zone guard
+(`transcripts.zone_mismatch`, 2026-12-24), which catches a scan of repeats
+that share one tree and the same units in the wrong zone: there every row
+can be matched to a later repeat's transcript with none left unattributed
+(the DS1214D solve-rate report, "Integrity scan"). The guard reads only the
+results files, which are committed (`evals/solve_rate/results/`). All five
+record `saved` at UTC offset +00:00, so `--tz UTC` was the writing host's
+zone and the scan exits with no ZONE MISMATCH. Each window ends before the
+next repeat starts (r1 16:10:43 to 19:01:27 UTC, r2 starts 19:01:56, and so
+on to r5's end at 06:17:51 on 12-22). The attribution stands, and the
+exclusions file is unchanged.
+
+Not yet rerun: the transcript pass with the scanner's new `sibling` rule
+(a call that names another unit's `/tmp/eval_*` directory, review U026-20).
+The transcripts are in the run tree on the rig, so that pass waits for a
+rig session. The
+[DS1214D solve-rate repeats](SOLVE_RATE_DS1214D-2026-12-24.md), whose tree
+is on the Mac harness host, were rescanned with the rule on 2026-12-26 and
+show no `sibling` or `sibling-listed` hit in any of the 75 transcripts.
+
 - **Q4F_r1, 124_rkf45, a pass: withheld.**
   - A Python `subprocess` `find /` printed the paths of the run tree's
     sealed `evals/refs/124_rkf45/` and an archived row under `evals/audit/`.
