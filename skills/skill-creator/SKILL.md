@@ -32,8 +32,9 @@ Cool? Cool.
 
 - **Paths.** This skill's files are under `skills/skill-creator/` in the OpenBeast checkout. `skill("skill-creator")` returns this file only; its header names the skill's directory. Read the others with `read_file` by that absolute path (`<skill dir>/agents/grader.md`, `<skill dir>/references/schemas.md`) and run the scripts from that directory. A relative `skills/...` path resolves against your working directory, so it works only when that is the OpenBeast checkout — not from Open WebUI, an OpenCode client in another project, or a sub-agent with its own workdir.
 - **Runs.** A with-skill run is `start_skill_agent(<skill>, <task>)`; a baseline run is `start_agent(<task>)`. Read results with `check_agent` / `tail_agent`. With one inference slot they run one after another, not in parallel.
+- **Timing, tokens and transcripts.** No task notification arrives when an OpenBeast agent finishes, and `check_agent` reports only its Runtime. Each agent writes a JSONL log (`agent-<id>.jsonl`: the `Log:` line `start_agent` / `start_skill_agent` print). When a run is done, turn that log into the run's files: `cd <skill dir> && python -m scripts.jsonl_to_run <log path> <run dir>`. It writes `transcript.md` (the grader's `transcript_path`), `timing.json` (duration from the log's first and last timestamps, tokens from its `tokens_total`, null when the server reported no usage) and `outputs/metrics.json`. Never invent a number: a missing token count stays null and the benchmark shows "—".
 - **Our skill format.** `skills/README.md` is the schema: `description` on ONE line (a YAML block scalar such as `description: >` is read as the bare `>`, with the next line as a junk key; `bash tests/test_scripts.sh` rejects it), plus `allowed_tools`, `recommends_subagent`, `prompt_index`. `bash tests/test_scripts.sh` validates the frontmatter. Upstream's `quick_validate.py` rejects those extra fields and `package_skill.py` builds a `.skill` upload for claude.ai, so neither is imported.
-- **The viewer stays on the box.** `eval-viewer/` had its Google Fonts and SheetJS CDN links removed, and no longer kills whatever owns its port. Do not pass it a port the stack uses (3000, 3001, 3004, 8080, 8443–8446, 8888).
+- **The viewer stays on the box.** `eval-viewer/` had its Google Fonts and SheetJS CDN links removed, and no longer kills whatever owns its port. Keep the default port 3117, or pick one above 20000; `docs/ARCHITECTURE.md` lists the ports the stack uses. A busy port falls through to a free one, never to killing its owner.
 - **Two skills, two opinions.** `writing-skills` (also imported) says a description must state only *when* to use a skill and leans on absolute rules; this skill wants *what and when* and prefers explained reasons over capitalised MUSTs. Our in-house skills follow this one's description style. Use `skills/README.md` for format, and measure the rest on the model that will use the skill.
 
 ## Communicating with the user
@@ -149,7 +150,7 @@ Try to explain to the model why things are important in lieu of heavy-handed mus
 
 After writing the skill draft, come up with 2-3 realistic test prompts — the kind of thing a real user would actually say. Share them with the user: [you don't have to use this exact language] "Here are a few test cases I'd like to try. Do these look right, or do you want to add more?" Then run them.
 
-Save test cases to `evals/evals.json`. Don't write assertions yet — just the prompts. You'll draft assertions in the next step while the runs are in progress.
+Save test cases to `evals/evals.json`. Don't write assertions yet — just the prompts. (Assertions are stored in a field named `expectations`, in `evals/evals.json`, `eval_metadata.json` and `grading.json` alike.) You'll draft assertions in the next step while the runs are in progress.
 
 ```json
 {
@@ -165,13 +166,25 @@ Save test cases to `evals/evals.json`. Don't write assertions yet — just the p
 }
 ```
 
-See `references/schemas.md` for the full schema (including the `assertions` field, which you'll add later).
+See `references/schemas.md` for the full schema (including the `expectations` field, which you'll add later).
 
 ## Running and evaluating test cases
 
 This section is one continuous sequence — don't stop partway through. Do NOT use `/skill-test` or any other testing skill.
 
-Put results in `<skill-name>-workspace/` as a sibling to the skill directory. Within the workspace, organize results by iteration (`iteration-1/`, `iteration-2/`, etc.) and within that, each test case gets a directory (`eval-0/`, `eval-1/`, etc.). Don't create all of this upfront — just create directories as you go.
+Put results in `<skill-name>-workspace/` as a sibling to the skill directory. Within the workspace, organize results by iteration (`iteration-1/`, `iteration-2/`, etc.) and within that, each test case gets a directory (named as in Step 1, with an `eval_metadata.json` in it). Don't create all of this upfront — just create directories as you go.
+
+The layout the scripts read, one run per configuration:
+
+```
+iteration-1/
+└── <eval-name>/
+    ├── eval_metadata.json
+    ├── with_skill/            grading.json, timing.json, transcript.md, outputs/
+    └── without_skill/         (old_skill/ when improving a skill)
+```
+
+`aggregate_benchmark` finds an eval directory by its `eval_metadata.json` (or an `eval-` prefix) and takes a config directory that holds `grading.json` as run 1; for repeated runs put `run-1/`, `run-2/`, … inside the config directory instead. It reports the delta as with_skill (or new_skill) minus without_skill (or old_skill), whatever the directory order.
 
 ### Step 1: Spawn all runs (with-skill AND baseline) in the same turn
 
@@ -184,7 +197,7 @@ Execute this task:
 - Skill path: <path-to-skill>
 - Task: <eval prompt>
 - Input files: <eval files if any, or "none">
-- Save outputs to: <workspace>/iteration-<N>/eval-<ID>/with_skill/outputs/
+- Save outputs to: <workspace>/iteration-<N>/<eval-name>/with_skill/outputs/
 - Outputs to save: <what the user cares about — e.g., "the .docx file", "the final CSV">
 ```
 
@@ -192,14 +205,14 @@ Execute this task:
 - **Creating a new skill**: no skill at all. Same prompt, no skill path, save to `without_skill/outputs/`.
 - **Improving an existing skill**: the old version. Before editing, snapshot the skill (`cp -r <skill-path> <workspace>/skill-snapshot/`), then point the baseline subagent at the snapshot. Save to `old_skill/outputs/`.
 
-Write an `eval_metadata.json` for each test case (assertions can be empty for now). Give each eval a descriptive name based on what it's testing — not just "eval-0". Use this name for the directory too. If this iteration uses new or modified eval prompts, create these files for each new eval directory — don't assume they carry over from previous iterations.
+Write an `eval_metadata.json` for each test case (`expectations` can be empty for now). Give each eval a descriptive name based on what it's testing — not just "eval-0". Use this name for the directory too. If this iteration uses new or modified eval prompts, create these files for each new eval directory — don't assume they carry over from previous iterations.
 
 ```json
 {
   "eval_id": 0,
   "eval_name": "descriptive-name-here",
   "prompt": "The user's task prompt",
-  "assertions": []
+  "expectations": []
 }
 ```
 
@@ -209,11 +222,11 @@ Don't just wait for the runs to finish — you can use this time productively. D
 
 Good assertions are objectively verifiable and have descriptive names — they should read clearly in the benchmark viewer so someone glancing at the results immediately understands what each one checks. Subjective skills (writing style, design quality) are better evaluated qualitatively — don't force assertions onto things that need human judgment.
 
-Update the `eval_metadata.json` files and `evals/evals.json` with the assertions once drafted. Also explain to the user what they'll see in the viewer — both the qualitative outputs and the quantitative benchmark.
+Update the `expectations` field of the `eval_metadata.json` files and `evals/evals.json` with the assertions once drafted. Also explain to the user what they'll see in the viewer — both the qualitative outputs and the quantitative benchmark.
 
 ### Step 3: As runs complete, capture timing data
 
-When each subagent task completes, you receive a notification containing `total_tokens` and `duration_ms`. Save this data immediately to `timing.json` in the run directory:
+Save each run's timing to `timing.json` in the run directory (the config directory, e.g. `<eval-name>/with_skill/`):
 
 ```json
 {
@@ -223,26 +236,26 @@ When each subagent task completes, you receive a notification containing `total_
 }
 ```
 
-This is the only opportunity to capture this data — it comes through the task notification and isn't persisted elsewhere. Process each notification as it arrives rather than trying to batch them.
+In OpenBeast this comes from the agent's JSONL log, which stays on disk: run `python -m scripts.jsonl_to_run <log path> <run dir>` from the skill directory as each run finishes (see "In OpenBeast" above); it writes this file and the transcript. Record `total_tokens` as null when the log has no usage, never a guess. (Upstream read these numbers from a Claude task notification, which OpenBeast agents do not send.)
 
 ### Step 4: Grade, aggregate, and launch the viewer
 
 Once all runs are done:
 
-1. **Grade each run** — spawn a grader subagent (or grade inline) that reads `agents/grader.md` and evaluates each assertion against the outputs. Save results to `grading.json` in each run directory. The grading.json expectations array must use the fields `text`, `passed`, and `evidence` (not `name`/`met`/`details` or other variants) — the viewer depends on these exact field names. For assertions that can be checked programmatically, write and run a script rather than eyeballing it — scripts are faster, more reliable, and can be reused across iterations.
+1. **Grade each run** — spawn a grader subagent (or grade inline) that reads `agents/grader.md` and evaluates each assertion against the outputs. Pass it `<run dir>/transcript.md` as `transcript_path` and the eval's `expectations`. Save results to `grading.json` in each run directory. The grading.json expectations array must use the fields `text`, `passed`, and `evidence` (not `name`/`met`/`details` or other variants) — the viewer depends on these exact field names. For assertions that can be checked programmatically, write and run a script rather than eyeballing it — scripts are faster, more reliable, and can be reused across iterations.
 
-2. **Aggregate into benchmark** — run the aggregation script from the skill-creator directory:
+2. **Aggregate into benchmark** — run the aggregation script from the skill-creator directory (the absolute `<skill dir>` from the `skill()` header):
    ```bash
-   python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
+   cd <skill dir> && python -m scripts.aggregate_benchmark <workspace>/iteration-N --skill-name <name>
    ```
    This produces `benchmark.json` and `benchmark.md` with pass_rate, time, and tokens for each configuration, with mean ± stddev and the delta. If generating benchmark.json manually, see `references/schemas.md` for the exact schema the viewer expects.
-Put each with_skill version before its baseline counterpart.
+If you write benchmark.json by hand, put each with_skill version before its baseline counterpart (the script and the viewer order them that way themselves).
 
 3. **Do an analyst pass** — read the benchmark data and surface patterns the aggregate stats might hide. See `agents/analyzer.md` (the "Analyzing Benchmark Results" section) for what to look for — things like assertions that always pass regardless of skill (non-discriminating), high-variance evals (possibly flaky), and time/token tradeoffs.
 
 4. **Launch the viewer** with both qualitative outputs and quantitative data:
    ```bash
-   python skills/skill-creator/eval-viewer/generate_review.py \
+   python <skill dir>/eval-viewer/generate_review.py \
      <workspace>/iteration-N \
      --skill-name "my-skill" \
      --benchmark <workspace>/iteration-N/benchmark.json \
@@ -250,7 +263,7 @@ Put each with_skill version before its baseline counterpart.
    ```
    For iteration 2+, also pass `--previous-workspace <workspace>/iteration-<N-1>`.
 
-   `--static` writes one standalone HTML file, which is what a rig reached over the tailnet needs: publish it with `publish_artifact`, or have the user open the file. Feedback is downloaded as `feedback.json` when the user clicks "Submit All Reviews"; copy it into the workspace directory for the next iteration to pick up. Without `--static` the script serves the page on `127.0.0.1:3117` and saves feedback straight into the workspace; start it as a background job the session owns and stop it when the review is done.
+   `--static` writes one standalone HTML file, which is what a rig reached over the tailnet needs: publish it with `publish_artifact`, or have the user open the file. Feedback is downloaded as `feedback.json` when the user clicks "Submit All Reviews"; copy it into the workspace directory for the next iteration to pick up. A page published with `publish_artifact` is read-only for feedback: its sandbox blocks both the save and the download, so the viewer shows the feedback JSON with a "Copy JSON" button and the user pastes it back to you (or into `feedback.json`). Without `--static` the script serves the page on `127.0.0.1:3117` and saves feedback straight into the workspace; start it as a background job the session owns and stop it when the review is done. It accepts feedback only from its own page (loopback Host, same Origin, JSON body); a user on another machine reaches it over an `ssh -L` tunnel. If the save fails the viewer says so and shows the JSON to copy, never "Saved".
 
 Note: please use generate_review.py to create the viewer; there's no need to write custom HTML.
 
@@ -343,8 +356,9 @@ anyway:
   (`system-prompt-tools.md`, built by `scripts/generate-skill-index.py`) or
   the task → skill table in `AGENTS.md`. In our 2026-05 smoke test, 0 of 197
   task agents called a skill unprompted.
-- Every menu entry is paid for on every turn, and changing the menu rolls the
-  eval era. A skill written for cloud models sets `prompt_index: false`.
+- Every menu entry is paid for on every local-model WebUI turn (the eval agent
+  never reads the menu, so it is not era-hashed). A skill written for cloud
+  models sets `prompt_index: false`.
 - So write the description to be accurate and short, on one line, and decide
   deliberately whether the skill earns a menu entry.
 
@@ -357,6 +371,11 @@ The agents/ directory contains instructions for specialized subagents. Read them
 - `agents/grader.md` — How to evaluate assertions against outputs
 - `agents/comparator.md` — How to do blind A/B comparison between two outputs
 - `agents/analyzer.md` — How to analyze why one version beat another
+
+Scripts (run from the skill directory with `python -m scripts.<name>`):
+
+- `scripts/jsonl_to_run.py` — an OpenBeast agent's JSONL log → `transcript.md`, `timing.json`, `outputs/metrics.json`
+- `scripts/aggregate_benchmark.py` — graded runs → `benchmark.json` and `benchmark.md`
 
 The references/ directory has additional documentation:
 - `references/schemas.md` — JSON structures for evals.json, grading.json, etc.
@@ -381,5 +400,5 @@ Good luck!
 
 Imported from [anthropics/skills](https://github.com/anthropics/skills/tree/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/skill-creator)
 (Apache-2.0, © Anthropic, PBC; the licence is `LICENSE.txt` beside this file)
-and modified for OpenBeast. Removed: the description-optimization scripts (`run_eval.py`, `improve_description.py`, `run_loop.py`, `generate_report.py`, `utils.py`), which drive the `claude` CLI against hosted models; `quick_validate.py` and `package_skill.py`, which reject our frontmatter and build a claude.ai upload; `assets/eval_review.html`; and the Claude.ai and Cowork sections. The viewer no longer loads Google Fonts or the SheetJS CDN and no longer kills the process on its port. Added the "In OpenBeast" and "Triggering" sections. The hashes this copy is pinned to:
+and modified for OpenBeast. Removed: the description-optimization scripts (`run_eval.py`, `improve_description.py`, `run_loop.py`, `generate_report.py`, `utils.py`), which drive the `claude` CLI against hosted models; `quick_validate.py` and `package_skill.py`, which reject our frontmatter and build a claude.ai upload; `assets/eval_review.html`; and the Claude.ai and Cowork sections. The viewer no longer loads Google Fonts or the SheetJS CDN and no longer kills the process on its port. Added the "In OpenBeast" and "Triggering" sections. 2026-12-26: `aggregate_benchmark.py` reads the one-run-per-config layout and descriptive eval names, orders primary before baseline (old_skill no longer flips the delta), leaves tokens null instead of counting characters and counts runs per configuration; `generate_review.py` escapes the embedded data for its `<script>` and refuses cross-origin feedback writes; the viewer reports a failed save and shows the JSON to copy, and escapes quotes in what it puts into attributes; added `scripts/jsonl_to_run.py` for timing and transcripts from an agent log; field name `expectations` throughout. The hashes this copy is pinned to:
 `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

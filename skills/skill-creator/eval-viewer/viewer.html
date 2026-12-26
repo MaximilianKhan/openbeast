@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Eval Review</title>
-  <meta name="modified-for-openbeast" content="Google Fonts links and the SheetJS CDN script removed: this page makes no request off the box. Fonts fall back to the system stack; an .xlsx output shows an error line and stays downloadable.">
+  <meta name="modified-for-openbeast" content="Google Fonts links and the SheetJS CDN script removed: this page makes no request off the box. Fonts fall back to the system stack; an .xlsx output shows an error line and stays downloadable. A feedback save that fails (HTTP error, no server, a sandbox without downloads) shows the feedback JSON to copy instead of reporting success. The Benchmark tab puts with_skill/new_skill before without_skill/old_skill, and escapeHtml also escapes quotes (grader evidence lands in title attributes).">
   <style>
     :root {
       --bg: #faf9f5;
@@ -516,6 +516,25 @@
     .done-card button:hover {
       background: var(--bg);
     }
+    .done-card .feedback-fallback {
+      display: none;
+      text-align: left;
+      margin-bottom: 1rem;
+    }
+    .done-card .feedback-fallback.visible {
+      display: block;
+    }
+    .done-card .feedback-fallback textarea {
+      width: 100%;
+      min-height: 10rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.5rem;
+      background: var(--bg);
+      color: var(--text);
+    }
     /* ---- Toast ---- */
     .toast {
       position: fixed;
@@ -542,7 +561,7 @@
     <div class="header">
       <div>
         <h1>Eval Review: <span id="skill-name"></span></h1>
-        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, click "Submit All Reviews".</div>
       </div>
       <div class="progress" id="progress"></div>
     </div>
@@ -630,9 +649,13 @@
   <!-- Done overlay -->
   <div class="done-overlay" id="done-overlay">
     <div class="done-card">
-      <h2>Review Complete</h2>
-      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <h2 id="done-title">Review Complete</h2>
+      <p id="done-message">Your feedback has been saved. Go back to your session and say you're done reviewing.</p>
+      <div class="feedback-fallback" id="feedback-fallback">
+        <textarea id="feedback-fallback-json" readonly></textarea>
+      </div>
       <div class="btn-row">
+        <button id="feedback-copy-btn" style="display:none" onclick="copyFeedbackJson()">Copy JSON</button>
         <button onclick="closeDoneDialog()">OK</button>
       </div>
     </div>
@@ -1010,12 +1033,15 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reviews, status: "in_progress" }),
-      }).then(() => {
+      }).then((r) => {
+        // A 404/405 from a static host or the server's own 403/500 still
+        // resolves: only a 2xx means feedback.json was written.
+        if (!r.ok) throw new Error("HTTP " + r.status);
         document.getElementById("feedback-status").textContent = "Saved";
       }).catch(() => {
-        // Static mode or server unavailable — no-op on auto-save,
-        // feedback will be downloaded on final submit
-        document.getElementById("feedback-status").textContent = "Will download on submit";
+        // Static mode or server unavailable — no-op on auto-save; the
+        // final submit offers the feedback as a download and as JSON to copy
+        document.getElementById("feedback-status").textContent = "Not saved yet: offered on submit";
       });
     }
 
@@ -1042,25 +1068,78 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: payload,
-      }).then(() => {
-        document.getElementById("done-overlay").classList.add("visible");
-      }).catch(() => {
-        // Server not available (static mode) — download as file
-        const blob = new Blob([payload], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "feedback.json";
-        a.click();
-        URL.revokeObjectURL(url);
-        document.getElementById("done-overlay").classList.add("visible");
+      }).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        showDoneOverlay(null, payload);
+      }).catch((err) => {
+        // Server not available (static mode, an HTTP error, or a sandbox
+        // with connect-src 'none') — try a download, and always show the
+        // JSON: a sandbox without allow-downloads drops the download silently.
+        try {
+          const blob = new Blob([payload], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "feedback.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (e) { /* the textarea below still has it */ }
+        showDoneOverlay(err, payload);
       });
+    }
+
+    function showDoneOverlay(err, payload) {
+      const fallback = document.getElementById("feedback-fallback");
+      const copyBtn = document.getElementById("feedback-copy-btn");
+      if (err) {
+        document.getElementById("done-title").textContent = "Feedback not saved";
+        document.getElementById("done-message").textContent =
+          "The viewer could not save feedback.json (" + (err.message || err) + "). " +
+          "A download was attempted; if no file arrived, copy the JSON below into " +
+          "feedback.json in the workspace, or paste it into your session.";
+        document.getElementById("feedback-fallback-json").value = payload;
+        fallback.classList.add("visible");
+        copyBtn.style.display = "";
+      } else {
+        document.getElementById("done-title").textContent = "Review Complete";
+        document.getElementById("done-message").textContent =
+          "Your feedback has been saved to feedback.json. Go back to your session and say you're done reviewing.";
+        fallback.classList.remove("visible");
+        copyBtn.style.display = "none";
+      }
+      document.getElementById("done-overlay").classList.add("visible");
+    }
+
+    function copyFeedbackJson() {
+      const box = document.getElementById("feedback-fallback-json");
+      box.focus();
+      box.select();
+      const done = () => showToast("Feedback JSON copied");
+      const manual = () => showToast("Select the text and copy it by hand");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(box.value).then(done, () => {
+          try { document.execCommand("copy") ? done() : manual(); } catch (e) { manual(); }
+        });
+      } else {
+        try { document.execCommand("copy") ? done() : manual(); } catch (e) { manual(); }
+      }
     }
 
     function closeDoneDialog() {
       // Reset status back to in_progress
       saveCurrentFeedback();
       document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Config order (mirrors scripts/aggregate_benchmark.py) ----
+    function orderConfigs(names) {
+      const ordered = [];
+      const primary = ["with_skill", "new_skill"].find(c => names.includes(c));
+      const baseline = ["without_skill", "old_skill"].find(c => names.includes(c));
+      if (primary) ordered.push(primary);
+      if (baseline) ordered.push(baseline);
+      for (const c of [...names].sort()) if (!ordered.includes(c)) ordered.push(c);
+      return ordered;
     }
 
     // ---- Toast ----
@@ -1095,8 +1174,10 @@
 
     function escapeHtml(text) {
       const div = document.createElement("div");
-      div.textContent = text;
-      return div.innerHTML;
+      div.textContent = text == null ? "" : String(text);
+      // innerHTML escapes & < > but not quotes; values also land in
+      // double-quoted attributes (title="..."), so escape those too.
+      return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
 
     // ---- View switching ----
@@ -1126,9 +1207,9 @@
       html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
       html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
       if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
-      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
-      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
-      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      if (metadata.timestamp) html += escapeHtml(metadata.timestamp) + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + escapeHtml(metadata.evals_run.join(", ")) + " &mdash; ";
+      html += escapeHtml(metadata.runs_per_configuration || "?") + " runs per configuration";
       html += "</p>";
 
       // Summary table
@@ -1151,7 +1232,9 @@
       }
 
       // Discover config names dynamically (everything except "delta")
-      const configs = Object.keys(summary).filter(k => k !== "delta");
+      // Primary (with_skill / new_skill) first, baseline (without_skill /
+      // old_skill) second, any other name after in sorted order.
+      const configs = orderConfigs(Object.keys(summary).filter(k => k !== "delta"));
       const configA = configs[0] || "config_a";
       const configB = configs[1] || "config_b";
       const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -1209,7 +1292,7 @@
           html += "<tbody>";
 
           // Group by config and render with average rows
-          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          const configGroups = orderConfigs([...new Set(evalRuns.map(r => r.configuration))]);
           for (let ci = 0; ci < configGroups.length; ci++) {
             const config = configGroups[ci];
             const configRuns = evalRuns.filter(r => r.configuration === config);
@@ -1222,8 +1305,8 @@
               const r = run.result || {};
               const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
               html += '<tr class="' + rowClass + '">';
-              html += "<td>" + configLabel + "</td>";
-              html += "<td>" + run.run_number + "</td>";
+              html += "<td>" + escapeHtml(configLabel) + "</td>";
+              html += "<td>" + escapeHtml(run.run_number) + "</td>";
               html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
               if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
               if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
@@ -1235,7 +1318,7 @@
             const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
             const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
             html += '<tr class="benchmark-row-avg ' + rowClass + '">';
-            html += "<td>" + configLabel + "</td>";
+            html += "<td>" + escapeHtml(configLabel) + "</td>";
             html += "<td>Avg</td>";
             html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
             if (hasTime) {
@@ -1286,7 +1369,7 @@
                   if (exp) {
                     const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
                     const icon = exp.passed ? "\u2713" : "\u2717";
-                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                    html += '<span class="' + cls + '" title="Run ' + escapeHtml(run.run_number) + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
                   } else {
                     html += "— ";
                   }

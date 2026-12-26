@@ -198,7 +198,7 @@ Output from the executor agent. Located at `<run-dir>/outputs/metrics.json`.
 
 Wall clock timing for a run. Located at `<run-dir>/timing.json`.
 
-**How to capture:** When a subagent task completes, the task notification includes `total_tokens` and `duration_ms`. Save these immediately — they are not persisted anywhere else and cannot be recovered after the fact.
+**How to capture (OpenBeast):** run `python -m scripts.jsonl_to_run <agent-<id>.jsonl> <run-dir>` from the skill directory once the agent finishes. It takes `total_duration_seconds` / `duration_ms` from the log's first and last timestamps and `total_tokens` from its `tokens_total`; `total_tokens` is `null` when the server reported no usage (the benchmark then shows "—", never a character count). Upstream read these from a Claude task notification, which OpenBeast agents do not send. The executor/grader fields below are optional.
 
 ```json
 {
@@ -229,7 +229,7 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
     "analyzer_model": "most-capable-model",
     "timestamp": "2026-01-15T10:30:00Z",
     "evals_run": [1, 2, 3],
-    "runs_per_configuration": 3
+    "runs_per_configuration": 1
   },
 
   "runs": [
@@ -290,16 +290,16 @@ Output from Benchmark mode. Located at `benchmarks/<timestamp>/benchmark.json`.
   - `skill_name`: Name of the skill
   - `timestamp`: When the benchmark was run
   - `evals_run`: List of eval names or IDs
-  - `runs_per_configuration`: Number of runs per config (e.g. 3)
+  - `runs_per_configuration`: The most runs any (eval, configuration) pair had (`aggregate_benchmark` counts it)
 - `runs[]`: Individual run results
   - `eval_id`: Numeric eval identifier
   - `eval_name`: Human-readable eval name (used as section header in the viewer)
-  - `configuration`: Must be `"with_skill"` or `"without_skill"` (the viewer uses this exact string for grouping and color coding)
+  - `configuration`: `"with_skill"` (or `"new_skill"`) for the primary and `"without_skill"` (or `"old_skill"`) for the baseline: the viewer uses this exact string for grouping, ordering and color coding, and the delta is primary minus baseline
   - `run_number`: Integer run number (1, 2, 3...)
-  - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens`, `errors`
+  - `result`: Nested object with `pass_rate`, `passed`, `total`, `time_seconds`, `tokens` (`null` when not recorded), `errors`
 - `run_summary`: Statistical aggregates per configuration
-  - `with_skill` / `without_skill`: Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields
-  - `delta`: Difference strings like `"+0.50"`, `"+13.0"`, `"+1700"`
+  - `with_skill` / `without_skill` (or `old_skill`): Each contains `pass_rate`, `time_seconds`, `tokens` objects with `mean` and `stddev` fields; `tokens` is `null` when no run recorded tokens
+  - `delta`: Difference strings (primary minus baseline) like `"+0.50"`, `"+13.0"`, `"+1700"`; `null` when either side has no value
 - `notes`: Freeform observations from the analyzer
 
 **Important:** The viewer reads these field names exactly. Using `config` instead of `configuration`, or putting `pass_rate` at the top level of a run instead of nested under `result`, will cause the viewer to show empty/zero values. Always reference this schema when generating benchmark.json manually.
