@@ -594,9 +594,14 @@ fi
 #         INFERENCE_THINKING=on   AGENT_MAX_TOKENS=8192   AGENT_ACT_NUDGE=1
 #         BEAST_ASSIST=1          DIAG_EDIT_HINT=1        AGENT_VERIFY_DONE=1
 #         AGENT_ENV_BLOCK=1       AGENT_WALL_WARN=1       LANG_PACK_VARIANT=v3
-#       deepseek-best = T2 on DeepSeek-V4.1-Flash (Mia EXL3), the Spark pair:
-#         65/71, SCORE 94.9, board row DS-T2, 2026-11-19, single seed
-#         (docs/SPARK_HYDRA.md "DeepSeek best configuration").
+#       deepseek-best = T2 on the Spark pair. First measured on
+#         DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), now the
+#         pair's rollback: board row DS-T2, 65/71, SCORE 94.9, 2026-11-19,
+#         single seed. Since 2026-12-20 it is the setup of the pair's default,
+#         DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw); that
+#         reading is the spark-pair entry of evals/boards/v5/board.json
+#         "defaults" (not copied here: it moves with each recipe revision).
+#         docs/SPARK_HYDRA.md "DeepSeek best configuration".
 #       qwen38-best   = T2 on Qwen3.8 27B Uncensored MTP Q5_K_M (llama.cpp),
 #         an earlier RTX 5090 default, one stream (arm Q_T2): 51/71 scored,
 #         SCORE 75.0 (52/71, 75.6 before the 2026-11-25 integrity rescan),
