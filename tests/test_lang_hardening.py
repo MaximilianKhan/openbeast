@@ -715,16 +715,20 @@ import threading      # noqa: E402
 
 # --- _proc: a grandchild that leaves the group must not hold the call -------
 
-def _escaping_compiler(tmp_path, name, hang: bool, hold_s: int = 30):
+def _escaping_compiler(tmp_path, name, hang: bool, hold_s: int = 30, append: bool = False):
     """A 'compiler' whose worker calls setsid() — so killpg cannot reach it —
-    and keeps the inherited stdout pipe open for `hold_s` seconds."""
+    and keeps the inherited stdout pipe open for `hold_s` seconds. With
+    `append`, every worker adds its pid as a line instead of overwriting, so
+    a caller running it many times can find (and kill) every one."""
     pidfile = tmp_path / f"{name}.escaped.pid"
+    write = (f"    open({str(pidfile)!r}, 'a').write(str(os.getpid()) + '\\n')\n" if append
+             else f"    open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n")
     exe = _script(tmp_path / name,
                   f"#!{sys.executable}\n"
                   "import os, sys, time\n"
                   "if os.fork() == 0:\n"
                   "    os.setsid()\n"
-                  f"    open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
+                  + write +
                   f"    time.sleep({hold_s})\n"
                   "    os._exit(0)\n"
                   "print('stub: started', flush=True)\n"
@@ -774,8 +778,14 @@ def test_timeouts_never_close_somebody_elses_fd(tmp_path):
     then closed the file object over it. In between, another thread's open()
     could be handed that fd number — and lose it to the second close (its
     write failed with EBADF). 50 timeouts through the escape path, while four
-    threads open/write/close as fast as they can."""
-    exe, pidfile = _escaping_compiler(tmp_path, "hammercc", hang=True, hold_s=20)
+    threads open/write/close as fast as they can.
+
+    Each escaped worker appends its pid, and the finally waits briefly for
+    late writers before killing them all: with one overwritten pidfile, a
+    worker slow to start under load was never recorded and lived on. hold_s=3
+    still outlasts the 0.15 s timeout twentyfold, so the escape is real."""
+    exe, pidfile = _escaping_compiler(tmp_path, "hammercc", hang=True, hold_s=3, append=True)
+    n_runs = 50
     stop, errors, writes = threading.Event(), [], [0]
 
     def hammer(k):
@@ -793,19 +803,25 @@ def test_timeouts_never_close_somebody_elses_fd(tmp_path):
     threads = [threading.Thread(target=hammer, args=(k,)) for k in range(4)]
     for t in threads:
         t.start()
-    pids = []
+
+    def escaped():
+        try:
+            return [int(x) for x in pidfile.read_text().split()]
+        except (OSError, ValueError):
+            return []
+
     try:
-        for _ in range(50):
-            pidfile.unlink(missing_ok=True)
+        for _ in range(n_runs):
             with pytest.raises(subprocess.TimeoutExpired):
                 _proc.run([exe], timeout=0.15)
-            if pidfile.exists() and pidfile.read_text().strip():
-                pids.append(int(pidfile.read_text()))
     finally:
         stop.set()
         for t in threads:
             t.join()
-        for pid in pids:
+        deadline = time.monotonic() + 2.0           # late writers, under load
+        while len(escaped()) < n_runs and time.monotonic() < deadline:
+            time.sleep(0.05)
+        for pid in escaped():
             try:
                 os.kill(pid, 9)
             except ProcessLookupError:

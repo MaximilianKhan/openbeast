@@ -13,7 +13,7 @@ guesses what zig says about `std.io`; zig is asked.
 Two accuracy measurements matter and they are not the same thing:
 
   ROUND-TRIP — every fixture's own diagnostic must select its own card. This
-  is近 tautological (the index was built from these very diagnostics) and its
+  is nearly tautological (the index was built from these very diagnostics) and its
   only real job is to catch an index that has gone stale or a scoring change
   that breaks lookup.
 
@@ -101,12 +101,22 @@ def test_the_committed_index_matches_a_rebuild():
 DIAG_STD_IO = "error: root source file struct 'std' has no member named 'io'"
 
 
-def test_a_stale_index_is_refused_rather_than_used():
+def test_a_stale_index_is_refused_rather_than_used(monkeypatch):
     """Diagnostics move between releases. An index built by another toolchain
-    version must produce NOTHING — the same drift discipline packs have."""
+    version must produce NOTHING — the same drift discipline packs have.
+
+    The toolchain is stubbed to the index's own stamp, so the positive control
+    (the unpoisoned index DOES serve) holds on a box without zig too; without
+    it, the [] below passed there for the wrong reason (no toolchain at all)."""
     idx = E.load_index()
     if "zig" not in (idx.get("langs") or {}):
         pytest.skip("no zig index here")
+    stamp = idx["langs"]["zig"]["toolchain"]
+    monkeypatch.setattr(ZIG, "available", lambda: True)
+    monkeypatch.setattr(ZIG, "version", lambda: stamp)
+    monkeypatch.setattr(V, "verify", lambda c: {"verdict": V.VERIFIED})
+    assert E.cards_for("zig", DIAG_STD_IO, index=idx), \
+        "precondition: the unpoisoned index serves a card for its own toolchain"
     poisoned = {"langs": {"zig": dict(idx["langs"]["zig"], toolchain="0.11.0")}}
     assert E.cards_for("zig", DIAG_STD_IO, index=poisoned) == [], \
         "a card was served from an index built by another toolchain"
@@ -198,9 +208,9 @@ def test_round_trip_every_fixture_selects_its_own_card_or_nothing():
 def test_held_out_accuracy_has_a_floor():
     """The number that means something: code the index has never seen.
 
-    Measured 14/14 in top-3 and 13/14 at #1 when this was written. The floor
-    is deliberately below that — a regression should fail, ordinary drift in
-    one snippet should not."""
+    Every held-out case must land in the top 3, and all but two at #1. The
+    #1 floor is deliberately loose — a regression should fail, ordinary drift
+    in one snippet should not."""
     idx = E.load_index()
     cases = [(l, e, s) for l, e, s in HELD_OUT
              if (D.driver_for(l) and D.driver_for(l).available()) and _served(idx, l)]
@@ -251,7 +261,18 @@ def test_a_claim_with_no_summary_is_never_attached(monkeypatch):
     """Verified but undeliverable. This is not hypothetical: EVERY zig claim
     was in that state at first (the set is generated from the fixture manifest,
     which carried no summaries), so escalation silently matched nothing for the
-    one language it matters most for."""
+    one language it matters most for.
+
+    The gate and the verdict are stubbed open, and the unmodified claims must
+    serve a card first: without that, the [] below passed on a box without
+    zig because the gate refused, not because the summaries were gone."""
+    monkeypatch.setattr(E, "index_gate", lambda lang, entry: {"served": True})
+    monkeypatch.setattr(V, "verify", lambda c: {"verdict": V.VERIFIED})
+    idx = E.load_index()
+    if "zig" not in (idx.get("langs") or {}):
+        pytest.skip("no zig index here")
+    assert E.cards_for("zig", DIAG_STD_IO, index=idx), \
+        "precondition: with summaries, the committed index selects a card"
     real = V.load_claims
 
     def stripped(path):
@@ -260,8 +281,7 @@ def test_a_claim_with_no_summary_is_never_attached(monkeypatch):
             c.summary = ""
         return cs
     monkeypatch.setattr(V, "load_claims", stripped)
-    assert E.cards_for("zig", "error: root source file struct 'std' has no "
-                              "member named 'io'", index=E.load_index()) == []
+    assert E.cards_for("zig", DIAG_STD_IO, index=idx) == []
 
 
 def test_a_claim_not_VERIFIED_here_is_never_attached(monkeypatch):

@@ -215,8 +215,10 @@ def test_check_calls_a_moved_toolchain_stale_not_drifted():
 def test_check_on_an_absent_toolchain_is_unavailable_not_a_verdict():
     _put(_synthetic("cobol"), "cobol")
     # cobol has no probe at all, which is the same shape as a missing compiler
-    state, _ = I.check("cobol")
-    assert state in ("UNAVAILABLE", "MISSING")
+    state, detail = I.check("cobol")
+    # the artifact was just written, so MISSING would mean check() ignored it
+    assert state == "UNAVAILABLE", (state, detail)
+    assert "no probe" in detail, detail
 
 
 def test_a_written_artifact_round_trips():
