@@ -137,6 +137,20 @@ _run 2 "versions with no id" -- versions
 _run 2 "rollback with no version" -- rollback abc
 _run 2 "rollback rejects a non-numeric version" -- rollback abc one
 _run 2 "rollback rejects v0" -- rollback abc 0
+_run 2 "rollback rejects v00 (zero after the leading zeros go)" -- rollback abc 00
+_run 2 "rollback rejects a 10-digit version" -- rollback abc 1234567890
+# U065-17: remove --version and prune --keep share rollback's normalisation.
+_run 2 "remove --version rejects 00" -- remove abc --version 00 --yes
+_run 2 "remove --version rejects a 10-digit value" -- remove abc --version 1234567890 --yes
+_run 2 "remove --version rejects a non-number" -- remove abc --version one --yes
+_run 2 "remove --version 08 without --yes refuses" -- remove abc --version 08
+if echo "$OUT" | grep -q "deletes v8 of" && ! echo "$OUT" | grep -q "v08"; then
+  pass "remove --version strips the leading zero (v8, not v08)"
+else
+  fail "remove --version passed the number through unnormalised: $OUT"
+fi
+_run 2 "prune rejects a 10-digit --keep" -- prune abc --keep 1234567890
+_run 2 "prune rejects a non-numeric --keep" -- prune abc --keep two
 _run 2 "visibility rejects an unknown value" -- visibility abc public
 _run 2 "list rejects an unknown option" -- list --frobnicate
 _run 2 "remove without --yes refuses" -- remove abc
