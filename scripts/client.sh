@@ -911,7 +911,11 @@ PLIST
     ;;
 
   -h|--help|help)
-    sed -n '2,70p' "$_self" | sed 's/^# \{0,1\}//'
+    # The usage block is the header down to the line before "Deliberately
+    # does NOT source": found by that line, not by a line count, so a new
+    # subcommand in the header cannot cut the end of the help off.
+    awk 'NR == 1 { next } /^# Deliberately does NOT source/ { exit } { print }' "$_self" \
+      | sed 's/^# \{0,1\}//'
     ;;
 
   *)
