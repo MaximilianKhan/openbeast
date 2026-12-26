@@ -48,7 +48,13 @@ def build() -> dict:
              # refuses to attach a card it cannot state in a sentence, which
              # is how every zig claim silently matched nothing at first.
              "summary": e.get("summary", ""),
-             "doc_must_contain": e.get("pack_must_contain") or []}
+             "doc_must_contain": e.get("pack_must_contain") or [],
+             # The manifest's `since: vN` (the first pack variant stating the
+             # entry). Dropped here, verify.py's doc linkage reported every
+             # v3-only entry as a gap in the v1 pack (review U014-7). Only
+             # present where the manifest has it, so the other claims keep
+             # their exact bytes.
+             **({"since": e["since"]} if e.get("since") else {})}
             for e in man["entries"]
         ],
     }

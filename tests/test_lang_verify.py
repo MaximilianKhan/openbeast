@@ -324,6 +324,8 @@ def test_a_zig_test_block_file_is_never_run(monkeypatch):
     assert seen[0][:4] == ["zig", "test", "--test-no-exec", "-fno-emit-bin"], seen
     assert seen[1][:3] == ["zig", "build-exe", "-fno-emit-bin"], seen
     assert seen[2][:4] == ["zig", "test", "--test-no-exec", "-fno-emit-bin"], seen
+
+
 # --- review U014-1: a compiler that was killed has not judged anything -------
 
 def _capped_old_form(monkeypatch, killed: tuple, version="g++ (stub) 9.9"):
@@ -378,3 +380,43 @@ def test_a_real_compile_under_a_tiny_cap_is_never_a_false_failure(monkeypatch):
     monkeypatch.setattr(D._proc, "AS_LIMIT_BYTES", 16 * 1024 * 1024)
     r = CPP.compile_source(CPP.wrap("std::vector<int> v{1, 2}; (void)v;"))
     assert r.ok or r.transient, f"a capped valid compile read as a verdict: {r.detail[:300]}"
+
+
+# --- review U014-7: `since: vN` scopes doc linkage to that variant ----------
+
+def test_since_is_projected_into_the_zig_claims():
+    by_id = {c.id: c for c in V.load_claims(os.path.join(ROOT, "agents", "lang",
+                                                         "claims"), "zig")}
+    man = json.load(open(os.path.join(ROOT, "tests", "fixtures", "zig016",
+                                      "MANIFEST.json")))
+    want = {e["entry"]: e.get("since") for e in man["entries"]}
+    assert {k for k, v in want.items() if v}, "the manifest has no since entries"
+    for cid, since in want.items():
+        assert by_id[cid].since == since, cid
+
+
+def test_doc_linkage_skips_a_claim_newer_than_the_pack_variant(tmp_path):
+    rows = [{"claim": "old_fact", "verdict": V.VERIFIED, "since": None,
+             "doc_must_contain": ["NEEDLE_A"]},
+            {"claim": "v3_fact", "verdict": V.VERIFIED, "since": "v3",
+             "doc_must_contain": ["NEEDLE_B"]}]
+    v1 = tmp_path / "zig-0.16.md"
+    v3 = tmp_path / "zig-0.16-v3.md"
+    v1.write_text("NEEDLE_A\n")
+    v3.write_text("NEEDLE_A\n")
+    assert V.check_doc_linkage(rows, str(v1)) == [], "a v3-only claim was a v1 gap"
+    assert V.check_doc_linkage(rows, str(v3)) == ["v3_fact: pack is missing 'NEEDLE_B'"]
+    v1.write_text("nothing\n")
+    assert V.check_doc_linkage(rows, str(v1)) == ["old_fact: pack is missing 'NEEDLE_A'"]
+
+
+@pytest.mark.parametrize("pack", ["zig-0.16.md", "zig-0.16-v2.md", "zig-0.16-v3.md"])
+def test_every_shipped_zig_variant_states_what_its_since_rule_says(pack):
+    """What `lang-library.sh verify zig` reports, without needing zig: each
+    variant states every claim up to it, and only the variant's own scope is
+    asked of it (the five 2026-11-16 entries are `since: v2`, the 2026-11-17
+    ones `since: v3`; v1 keeps its measured bytes)."""
+    rows = [{"claim": c.id, "verdict": V.VERIFIED, "since": c.since,
+             "doc_must_contain": c.doc_must_contain}
+            for c in V.load_claims(os.path.join(ROOT, "agents", "lang", "claims"), "zig")]
+    assert V.check_doc_linkage(rows, os.path.join(ROOT, "agents", "packs", pack)) == []

@@ -283,6 +283,7 @@
     },
     {
       "entry": "thread_spawn",
+      "since": "v2",
       "old": [
         "thread_spawn.old.1.zig",
         "thread_spawn.old.2.zig"
@@ -303,6 +304,7 @@
     },
     {
       "entry": "thread_sync",
+      "since": "v2",
       "old": [
         "thread_sync.old.1.zig",
         "thread_sync.old.2.zig"
@@ -323,6 +325,7 @@
     },
     {
       "entry": "io_arity",
+      "since": "v2",
       "old": [
         "io_arity.old.1.zig",
         "io_arity.old.2.zig",
@@ -348,6 +351,7 @@
     },
     {
       "entry": "syntax",
+      "since": "v2",
       "old": [
         "syntax.old.1.zig",
         "syntax.old.2.zig"
@@ -367,6 +371,7 @@
     },
     {
       "entry": "lint",
+      "since": "v2",
       "old": [
         "lint.old.1.zig",
         "lint.old.2.zig",
