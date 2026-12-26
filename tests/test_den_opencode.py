@@ -1184,3 +1184,54 @@ def test_systemd_values_escape_specifiers_and_refuse_newlines(ocenv, monkeypatch
 def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
     rows = oc.doctor_rows()
     assert any(lv == "warn" and "prompt-injected agent" in t for lv, t, _ in rows), rows
+
+
+# ---------------------------------------------------------------------------
+# Review 2026-12-25 (S4-11)
+# ---------------------------------------------------------------------------
+
+
+# C02-6: a connection failure and a lost stream drop the cached owner check.
+def test_connection_failure_forgets_the_listener_owner(ocenv):
+    p = ocenv["port"]
+    oc._OWNER_OK.clear()
+    try:
+        oc._OWNER_OK[p] = time.monotonic()               # a fresh positive answer
+        with pytest.raises(OSError):
+            oc.request("GET", "/api/session", p=p, pw="x", timeout=1)  # nothing listens
+        assert p not in oc._OWNER_OK, "the next request must check the listener again"
+        pw = oc.read_password(oc.ensure_password())
+        fake = FakeOpenCode(pw, port=p)
+        try:
+            w = oc.EventWatcher(lambda *a: None, timeout=2)
+            fake.close()                                 # the service dies
+            oc._OWNER_OK[p] = time.monotonic()
+            w.read_once()
+            assert p not in oc._OWNER_OK
+        finally:
+            fake.close()
+    finally:
+        oc._OWNER_OK.clear()
+
+
+def test_watcher_stream_end_forgets_the_listener_owner(ocenv, monkeypatch):
+    pw = oc.read_password(oc.ensure_password())
+    fake = FakeOpenCode(pw, port=ocenv["port"])
+    try:
+        oc._OWNER_OK.clear()
+        monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid()})
+        monkeypatch.setattr(oc, "_lsof_listener_uids", lambda p, run=None: {os.geteuid()})
+        w = oc.EventWatcher(lambda *a: None, timeout=2)
+        t = threading.Thread(target=w.read_once, daemon=True)
+        t.start()
+        deadline = time.monotonic() + 5
+        while not w.connected and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert w.connected and ocenv["port"] in oc._OWNER_OK
+        fake.close()                                     # the stream ends
+        w.stop()
+        t.join(timeout=5)
+        assert ocenv["port"] not in oc._OWNER_OK
+    finally:
+        fake.close()
+        oc._OWNER_OK.clear()

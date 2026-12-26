@@ -31,7 +31,10 @@ M5 runs that server **for the den**:
   most every 5 s after), the den checks that every process listening on
   `127.0.0.1:<port>` runs as the operator (`/proc/net/tcp` on Linux, `lsof`
   on macOS) and otherwise sends nothing, so another local user who binds the
-  port while the service is down never receives the password.
+  port while the service is down never receives the password. A failed
+  connection and the end of any event stream drop the cached answer, so
+  the first request after the service dies checks again instead of
+  trusting the last 5 s (review C02-6, 2026-12-25).
 - **Out of every child's environment, not out of the account's reach.**
   The wrapper starts `opencode serve --stdio` (review 2026-12-15). In that
   mode OpenCode 2.3.2 reads `OPENCODE_PASSWORD` and then deletes it (and

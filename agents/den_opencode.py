@@ -278,6 +278,14 @@ _OWNER_OK: dict = {}
 OWNER_CACHE_S = 5.0
 
 
+def forget_owner(p: int | None = None) -> None:
+    """Drop the cached owner check for port p. Called on every connection
+    failure and whenever an event stream ends: the service may have died,
+    and another account could bind the port before the cache runs out
+    (review C02-6), so the next request checks the listener again."""
+    _OWNER_OK.pop(p or port(), None)
+
+
 def check_listener_is_ours(p: int | None = None) -> None:
     """Raise OpenCodeError unless every listener on the service port is a
     process of this account. The den's password goes only to its own
@@ -370,6 +378,9 @@ def request(method: str, path: str, *, body: bytes | None = None,
         r = conn.getresponse()
         data = r.read(RESPONSE_MAX + 1)
         return r.status, {k.lower(): v for k, v in r.getheaders()}, data
+    except (OSError, http.client.HTTPException):
+        forget_owner(p)
+        raise
     finally:
         conn.close()
 
@@ -610,6 +621,7 @@ class EventWatcher:
         p = self.port or port()
         if not port_open(p):
             self.problem = "not listening"
+            forget_owner(p)
             return
         try:
             check_listener_is_ours(p)
@@ -644,6 +656,9 @@ class EventWatcher:
                     self.handle(json.loads(payload))
         finally:
             self._conn = None
+            # The stream is gone (the service may have died): the next
+            # connect checks who listens again, never the cached answer.
+            forget_owner(p)
             with contextlib.suppress(Exception):
                 conn.close()
 
