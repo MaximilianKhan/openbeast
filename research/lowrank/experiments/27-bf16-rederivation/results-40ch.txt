@@ -1,3 +1,6 @@
+# Review note 2026-12-26: on the rows below, bytes= counts the -m base GGUF
+# only; a --lora adapter is EXCLUDED, so a corrected row reads the same size
+# as its bare base. New rows from measure*.sh add adapter_bytes= / total_bytes=.
 # T1.16 40-chunk extension (2026-08-04 evening). Truth logits: data/bf16ref27b-40.logits
 # (BF16, 40 chunks wiki.test n_ctx 512, -ngl 20; gen log gen-bf16ref27b-40.log).
 # BF16 PPL40 = 6.0270 ± 0.1455. Q2K*-legacy rows are the E13-27B pair: Q6-DERIVED

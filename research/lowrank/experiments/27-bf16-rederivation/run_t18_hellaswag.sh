@@ -3,7 +3,7 @@
 # eval. Full HellaSwag val set (10042 tasks — full set => identical
 # tasks per config) on the flagship trio. Sequential, resume-safe.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 E27=$PWD   # the cd "$(dirname "$0")" above
 OB=${OPENBEAST_ROOT:-$(cd "$E27/../../../.." && pwd)}
 LLAMA_CPP=${LLAMA_CPP:-$OB/llama.cpp}
@@ -12,7 +12,9 @@ BIN=$LLAMA_CPP/build/bin/llama-perplexity
 run() { # label model [extra]
   local label="$1"; shift
   local log="hswag-$label.log"
-  if [ -f "$log" ] && grep -qE "10042|hellaswag: final" "$log"; then
+  # done = the last task's score row ("10042<TAB>..."), not the "loaded
+  # 10042 tasks" header every log prints before scoring starts
+  if [ -f "$log" ] && grep -qE '^10042[[:space:]]' "$log"; then
     echo "SKIP $label"; return
   fi
   echo "=== hellaswag $label $(date +%H:%M:%S)"

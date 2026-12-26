@@ -119,7 +119,9 @@ MTP pin `blk\.64\.=q5_k`, i.e. the exact E27 recipe that made
 `h27bf16-Q2_K.gguf` (11.00 GB); `--dry-run` showed every quantized tensor
 covered by the 496 imatrix entries. Spectra: config `q38-27b-Q2K-ours`
 (400 tensors, diag + full-Gram `gram38-bf16`), CPU only, nice 19, 8
-threads. Numbers: `addendum_summary.txt`, `fit_summary_ours.txt`
+threads (review 2026-12-26: `run_ours.sh` / `run_niced.sh` did not call
+`nice` until that review; whether this run was niced from outside is not
+recorded). Numbers: `addendum_summary.txt`, `fit_summary_ours.txt`
 (pooled refit with this lane as the primary Qwen3.8 lane).
 
 **Same-recipe comparison, heretic-Q2K vs Qwen3.8-Q2K (mean over 400

@@ -136,7 +136,11 @@ Scale up (0.6B → 9B GLM → 27B) only after each stage earns it.
   Q8 correction + report, stock-servable. Smoke-proven end-to-end
   (0.6B: 1.81x vs Q8 ref in ~6 min — compression ratio only; the smoke
   prints no KLD/PPL, so never quote it without a quality metric
-  attached).
+  attached). Review 2026-12-26: the report prints PPL only (`--eval-text`;
+  KLD needs a separate `llama-perplexity --kl-divergence` run), the
+  defaults land above 2.5 bpw (the regime where E27's pure-quant control
+  wins; the tool now prints the base bpw and that notice before step 3),
+  and it exits early if the patched `llama-imatrix` wrote no Grams.
 - [`RESULTS_ROLLUP.md`](RESULTS_ROLLUP.md) — **start here**: every
   measured configuration at both scales on one page, plus the
   campaign's headline observations (framings corrected 2026-08-04 per

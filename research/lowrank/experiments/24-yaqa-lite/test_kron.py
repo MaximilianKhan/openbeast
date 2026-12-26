@@ -3,8 +3,9 @@
 T1: nested implementation == generic GPTQ sweep on explicit kron(U_S,U_T)
     (bit-exact codes) on random synthetic problems.
 T2: T=I collapses to e13's input-only sweep (bit-exact codes).
-T3: objective tr(T dW S dW^T): kron <= input-only <= naive rounding on
-    correlated synthetics (averaged over seeds).
+T3: objective tr(T dW S dW^T) on correlated synthetics: kron beats
+    input-only on >= 9/10 seeds (README: ~35% lower, 10/10); the naive
+    rounding mean is printed for reference.
 """
 import sys
 import numpy as np
@@ -76,7 +77,7 @@ for trial in range(5):
     same = np.array_equal(q_ref, q_new)
     print(f"  trial {trial}: m={m} n={n} match={same} "
           f"(diff={int((q_ref != q_new).sum())}/{q_ref.size})")
-    assert same or (q_ref != q_new).sum() <= 0, "MISMATCH"
+    assert same, "MISMATCH"
 
 print("T2: T=I collapses to e13 input-only sweep")
 for trial in range(3):
@@ -105,6 +106,8 @@ for trial in range(10):
 print(f"  naive     {np.mean(o_naive):10.3f}")
 print(f"  input-only{np.mean(o_in):10.3f}")
 print(f"  kron      {np.mean(o_kr):10.3f}")
-print(f"  kron beats input-only in {sum(k < i for k, i in zip(o_kr, o_in))}"
-      f"/10 seeds")
+wins = sum(k < i for k, i in zip(o_kr, o_in))
+print(f"  kron beats input-only in {wins}/10 seeds")
+assert wins >= 9, f"kron beat input-only on only {wins}/10 seeds"
+assert np.mean(o_kr) < np.mean(o_in), "kron mean not below input-only"
 print("ALL TESTS DONE")

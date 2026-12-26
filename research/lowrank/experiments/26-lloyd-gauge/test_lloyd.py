@@ -49,6 +49,7 @@ print("PASS pack_full byte-roundtrip on real tensor")
 # --- synthetic scales_step tests --------------------------------------
 rng = np.random.default_rng(0)
 fails = 0
+compared = 0   # rows actually checked against brute force (not guarded)
 for trial in range(10):
     m_rows, n_cols = 8, 4 * QK_K          # 4 superblocks
     nsb = n_cols // QK_K
@@ -81,9 +82,12 @@ for trial in range(10):
             continue                         # brute force lacks the guard
         want[0::2] = want[0::2].astype(np.float16)
         want[1::2] = want[1::2].astype(np.float16)
+        compared += 1
         if not np.allclose(got, want, rtol=2e-3, atol=1e-6):
             fails += 1
     assert J_new <= J_old * (1 + 1e-6) + 1e-9, \
         f"J increased: {J_old} -> {J_new}"
+assert compared > 0, "no row reached the brute-force comparison (all guarded)"
 assert fails == 0, f"{fails} rows mismatch brute force"
-print("PASS scales_step == whitened lstsq (10 trials) and J descends")
+print(f"PASS scales_step == whitened lstsq ({compared}/{10 * 8} rows "
+      f"compared, 10 trials) and J descends")

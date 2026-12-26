@@ -118,8 +118,14 @@ def lag1(d):
     return float((x[:-1] * x[1:]).sum() / (x * x).sum())
 
 
-def describe(a, b, higher_better=False):
+def describe(a, b, higher_better=False, allow_truncate=False):
     a, b = np.asarray(a), np.asarray(b)
+    if len(a) != len(b) and not allow_truncate:
+        # a truncated or crashed log must not be paired silently on fewer
+        # chunks; a caller that means it slices both sides itself
+        raise ValueError(f"describe: series lengths differ ({len(a)} vs "
+                         f"{len(b)}); slice explicitly or pass "
+                         "allow_truncate=True")
     n = min(len(a), len(b))
     d = a[:n] - b[:n]
     rng = np.random.default_rng(SEED)
@@ -494,15 +500,34 @@ def a4():
     except Exception as e:  # noqa: BLE001
         print(f"Source 2 (GGUF header via gguf-py) not available: "
               f"{type(e).__name__}: {e}\n")
-    print("Reading: in the reference, `ffn_down_exps` is Q5_K in 37 layers "
-          "and Q6_K in 3; it is not Q4_K. The control's promotion to Q4_K is "
-          "therefore a real requantization step from a higher-precision "
-          "stored tensor, not a near-identity copy of the reference. The "
-          "up/gate stacks are Q4_K in the reference and Q2_K in every row of "
-          "the table. The reference-favours-the-control mechanism raised in "
-          "review does not apply in the form stated; what remains is that "
-          "the reference is itself a quantized model, so all rows measure "
-          "distance to a Q4/Q5/Q6-mixed artifact, and n = 20.\n")
+    # the reading is built from Source 1's counts, so it cannot drift from
+    # the table above it
+    def rows_of(*kinds):
+        return sorted(((src.upper(), dst.upper(), c)
+                       for (k, src, dst), c in counts.items() if k in kinds),
+                      key=lambda r: -r[2])
+
+    down = rows_of("ffn_down_exps")
+    down_src = ", ".join(f"{src} in {c} layers" if i == 0 else f"{src} in {c}"
+                         for i, (src, _, c) in enumerate(down))
+    down_src = " and ".join(down_src.rsplit(", ", 1))
+    down_dst = sorted({dst for _, dst, _ in down})
+    promoted = [t for t in down_dst if t not in {src for src, _, _ in down}]
+    gu = rows_of("ffn_up_exps", "ffn_gate_exps")
+    gu_src = "/".join(sorted({src for src, _, _ in gu}))
+    gu_dst = "/".join(sorted({dst for _, dst, _ in gu}))
+    print(f"Reading: in the reference, `ffn_down_exps` is {down_src}; "
+          + (f"it is not {'/'.join(promoted)}. The control's promotion to "
+             f"{'/'.join(down_dst)} is therefore a real requantization step "
+             "from a higher-precision stored tensor, not a near-identity "
+             "copy of the reference. " if promoted else
+             f"the control stores it as {'/'.join(down_dst)}. ")
+          + f"The up/gate stacks are {gu_src} in the reference and "
+          f"{gu_dst} in every row of the table. The reference-favours-the-"
+          "control mechanism raised in review does not apply in the form "
+          "stated; what remains is that the reference is itself a quantized "
+          "model, so all rows measure distance to a Q4/Q5/Q6-mixed artifact, "
+          "and n = 20.\n")
 
 
 def a4b():
@@ -562,23 +587,38 @@ def a5():
 
 def a6(res):
     print("## A6. Small derived numbers quoted in the paper\n")
+    print("Lines marked *(quoted constants, not recomputed)* do arithmetic on "
+          "numbers copied from the cited file; the others read their inputs "
+          "from the cited logs and result files, or from the A1-A5 results "
+          "above.\n")
+    Q = " *(quoted constants, not recomputed)*"
     # 0.6B unpaired distance (13-rerounder/results.txt)
     a, sa, b, sb = 43.3339, 0.38435, 35.5441, 0.31856
     z = (a - b) / math.hypot(sa, sb)
     print(f"- 0.6B re-round, unpaired PPL distance: ({a} − {b}) / "
           f"sqrt({sa}² + {sb}²) = {z:.1f} standard errors "
           "(13-rerounder/results.txt). Percent PPL change "
-          f"{100*(b-a)/a:.1f}%.")
-    # GSQ byte totals
+          f"{100*(b-a)/a:.1f}%." + Q)
+    # GSQ byte totals: base bytes from the E32 result rows (bytes= is the
+    # base file only); the adapter's exact byte count is the JOURNAL's
+    by_label = {}
+    for line in open(P(E32 + "results-40ch.txt")):
+        m = re.match(r"(\S+) bytes=(\d+)", line)
+        if m:
+            by_label[m.group(1)] = int(m.group(2))
     ad = 900_813_120
-    for name, by in [("UD-IQ2_S", 8371970048), ("UD-Q2_K_XL", 9828981664),
-                     ("UD-IQ3_S", 12040883104)]:
+    for name, lab in [("UD-IQ2_S", "unsloth-ud-iq2s"),
+                      ("UD-Q2_K_XL", "unsloth-ud-q2kxl"),
+                      ("UD-IQ3_S", "unsloth-ud-iq3s")]:
+        by = by_label[lab]
         print(f"- {name} base {by/1e9:.2f} GB + adapter {ad/1e9:.2f} GB = "
               f"{(by+ad)/1e9:.2f} GB total.")
-    print("- GSQ-RCO IQ2_XS 8.42 GB (8,422,841,472 bytes); GSQ-RCO IQ3_S "
-          "11.77 GB (11,771,546,784 bytes); UD-Q2_K_XL 9.83 GB "
-          "(32-t117-gsq-head-to-head/results-40ch.txt; adapter bytes from "
-          "JOURNAL 2026-09-10 15:20).")
+    g2, g3, q2 = (by_label[k] for k in
+                  ("gsq-rco-iq2xs", "gsq-rco-iq3s", "unsloth-ud-q2kxl"))
+    print(f"- GSQ-RCO IQ2_XS {g2/1e9:.2f} GB ({g2:,} bytes); GSQ-RCO IQ3_S "
+          f"{g3/1e9:.2f} GB ({g3:,} bytes); UD-Q2_K_XL {q2/1e9:.2f} GB "
+          "(32-t117-gsq-head-to-head/results-40ch.txt; adapter bytes "
+          f"{ad:,} quoted from JOURNAL 2026-09-10 15:20).")
     w = res[("wikitext-2 test", "ours IQ2_S+corr vs GSQ-RCO IQ2_XS")]["mean"]
     g = res[("wikitext-2 test", "GSQ-RCO IQ2_XS vs UD-IQ2_S")]["mean"]
     o = res[("wikitext-2 test", "ours vs own base, IQ2_S")]["mean"]
@@ -611,13 +651,13 @@ def a6(res):
           f"Adapter: (0.527 − 0.431) / (9.96 − 8.24 GB) = "
           f"{(0.527-0.431)/(9.96-8.24):.3f} KLD/GB. Ratios "
           f"{((0.891-0.153)/(10.86-7.44))/((0.527-0.431)/(9.96-8.24)):.1f}× "
-          f"and {((0.891-0.2642)/(9.38-7.44))/((0.527-0.431)/(9.96-8.24)):.1f}×.")
+          f"and {((0.891-0.2642)/(9.38-7.44))/((0.527-0.431)/(9.96-8.24)):.1f}×." + Q)
     print(f"- IQ1_S bits per weight from file bytes: 7.44e9 × 8 / 27.329e9 "
           f"parameters = {7.44e9*8/27.329e9:.2f} bpw (file convention); "
-          "1.56 bpw is the nominal format figure.")
+          "1.56 bpw is the nominal format figure." + Q)
     print(f"- Recovery-curve adapter budgets (rollup GB columns): "
           f"11.79 − 10.86 = {11.79-10.86:.2f} GB; 10.31 − 9.38 = "
-          f"{10.31-9.38:.2f} GB; 8.24 − 7.44 = {8.24-7.44:.2f} GB.")
+          f"{10.31-9.38:.2f} GB; 8.24 − 7.44 = {8.24-7.44:.2f} GB." + Q)
     # MoE per-byte
     pe, ctl, q3 = 0.0181 / 2.674, 0.0438 / 2.517, 0.0954 / 3.333
     print(f"- MoE per-byte KLD reduction over the pinned Q2_K base "
@@ -625,27 +665,35 @@ def a6(res):
           f"{pe:.4f}/GB; promotion control (0.2104 − 0.1666 = 0.0438) / "
           f"(14.366 − 11.849 = 2.517 GB) = {ctl:.4f}/GB, {ctl/pe:.1f}× the "
           f"adapter; Q3_K_S (0.2104 − 0.1150 = 0.0954) / (15.182 − 11.849 = "
-          f"3.333 GB) = {q3:.4f}/GB, {q3/pe:.1f}× the adapter.")
+          f"3.333 GB) = {q3:.4f}/GB, {q3/pe:.1f}× the adapter." + Q)
     print(f"- Kronecker give-back (24-yaqa-lite/README.md): NLL 0.0483 / "
           f"0.1637 = {100*0.0483/0.1637:.1f}%; KLD 0.0475 / 0.1668 = "
-          f"{100*0.0475/0.1668:.1f}%.")
+          f"{100*0.0475/0.1668:.1f}%." + Q)
     print(f"- Adapter decode cost on stock llama.cpp at 27B "
           f"(RESULTS_ROLLUP.md): 99.7 → 66.5 tok/s = "
           f"{100*(66.5-99.7)/99.7:.0f}% (F16 rank-64 factors); 99.7 → 81.0 = "
-          f"{100*(81.0-99.7)/99.7:.0f}% (Q8 factors).")
+          f"{100*(81.0-99.7)/99.7:.0f}% (Q8 factors)." + Q)
     print(f"- Allocator fix, two sessions (25-alloc-concurrency/REPORT.md): "
           f"763 → 849 = {100*(849-763)/763:+.1f}%; 794 → 950 = "
-          f"{100*(950-794)/794:+.1f}%.")
-    print(f"- Extraction wall time (extract-UD-*.log): 724 s, 727 s, 744 s = "
-          f"{724/60:.1f}–{744/60:.1f} minutes.")
+          f"{100*(950-794)/794:+.1f}%." + Q)
+    secs = []
+    for rung in ["IQ3_S", "IQ2_S", "Q2_K_XL"]:
+        for line in open(P(E32 + f"extract-UD-{rung}.log"), errors="replace"):
+            m = re.search(r"^wrote .*, (\d+)s$", line.strip())
+            if m:
+                secs.append(int(m.group(1)))
+    secs.sort()
+    print("- Extraction wall time (extract-UD-*.log): "
+          + ", ".join(f"{x} s" for x in secs)
+          + f" = {secs[0]/60:.1f}–{secs[-1]/60:.1f} minutes.")
     print(f"- 2048-token PPL, unpaired distance at IQ3: (6.4173 − 6.3055) / "
           f"sqrt(0.04074² + 0.03942²) = "
           f"{(6.4173-6.3055)/math.hypot(0.04074, 0.03942):.2f} standard "
-          "errors (the paired statistic is in A5).")
+          "errors (the paired statistic is in A5)." + Q)
     print(f"- Capability, per language (capability-verdict-iq3-final.txt): "
           f"Zig 9/30 vs 2/30; non-Zig {88-9}/82 vs {76-2}/82. Net +12 = "
           f"Zig +7, non-Zig +5. Reference band 82, 84, 85, 91 "
-          f"(range 9 units).")
+          f"(range 9 units)." + Q)
     print()
 
 

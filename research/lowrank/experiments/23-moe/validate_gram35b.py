@@ -54,7 +54,7 @@ def main():
     sums, counts = load_imatrix(IMATRIX)
 
     n_fail = 0
-    worst = {"sym": 0.0, "eig": 0.0, "diag": 0.0}
+    worst = {"sym": 0.0, "eig": np.inf, "diag": 0.0}
     kinds = {}
 
     for name in sorted(man):
@@ -100,7 +100,7 @@ def main():
             ev = np.linalg.eigvalsh(S)
             rel = ev[0] / max(ev[-1], 1e-300)
             min_eig_rel = min(min_eig_rel, rel)
-            worst["eig"] = min(worst["eig"], rel) if worst["eig"] else rel
+            worst["eig"] = min(worst["eig"], rel)
             if rel < -EIG_TOL:
                 print(f"FAIL {name}[{b}]: min eig rel {rel:.2e}")
                 ok = False
@@ -113,8 +113,6 @@ def main():
             diag_g[b * bs:(b + 1) * bs] = np.diag(G)
 
         dref = np.where(diag_ref == 0, 1.0, diag_ref)
-        diag_rel = np.abs(diag_g - diag_ref).max() / np.abs(dref).max() \
-            if diag_ref.any() else np.abs(diag_g).max()
         diag_rel = float(np.abs((diag_g - diag_ref) / np.abs(dref)).max())
         worst["diag"] = max(worst["diag"], diag_rel)
         if diag_rel > DIAG_TOL:
@@ -129,7 +127,7 @@ def main():
 
         kind = name.split(".", 2)[-1]
         k = kinds.setdefault(kind, {"n": n, "count": count, "layers": 0,
-                                    "sym": 0.0, "eig": 0.0, "diag": 0.0,
+                                    "sym": 0.0, "eig": np.inf, "diag": 0.0,
                                     "logdet": []})
         k["layers"] += 1
         k["sym"] = max(k["sym"], sym)

@@ -1,3 +1,8 @@
+# Review note 2026-12-26: written by an older e32_cap_verdict.py revision (it still
+# printed 'ZERO-TOKEN fails'). Its serve logs were in /tmp and gone, so 'serve-log CUDA
+# errors: n/a' means NOT CHECKED, and 'validity A=True B=True' did not apply the CUDA
+# gate; the 0-errors evidence is the chain log quoted in capability-verdict-iq3.txt.
+# The current script prints 'validity unknown (no serve log)' for such rows.
 ROW GSQ-RCO-IQ3S-np1  file=eval-gsq-rco-iq3s-np1-20260914-111928.json
   n=112 passed=88  imputed_capability=98.57
   tripwire failures (1): 65_miller_rabin_f

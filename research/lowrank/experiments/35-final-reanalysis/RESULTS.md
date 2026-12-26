@@ -215,11 +215,13 @@ Per-chunk NLL recovered from the cumulative `[k]ppl` stream of the four `ppl2048
 
 ## A6. Small derived numbers quoted in the paper
 
-- 0.6B re-round, unpaired PPL distance: (43.3339 − 35.5441) / sqrt(0.38435² + 0.31856²) = 15.6 standard errors (13-rerounder/results.txt). Percent PPL change -18.0%.
+Lines marked *(quoted constants, not recomputed)* do arithmetic on numbers copied from the cited file; the others read their inputs from the cited logs and result files, or from the A1-A5 results above.
+
+- 0.6B re-round, unpaired PPL distance: (43.3339 − 35.5441) / sqrt(0.38435² + 0.31856²) = 15.6 standard errors (13-rerounder/results.txt). Percent PPL change -18.0%. *(quoted constants, not recomputed)*
 - UD-IQ2_S base 8.37 GB + adapter 0.90 GB = 9.27 GB total.
 - UD-Q2_K_XL base 9.83 GB + adapter 0.90 GB = 10.73 GB total.
 - UD-IQ3_S base 12.04 GB + adapter 0.90 GB = 12.94 GB total.
-- GSQ-RCO IQ2_XS 8.42 GB (8,422,841,472 bytes); GSQ-RCO IQ3_S 11.77 GB (11,771,546,784 bytes); UD-Q2_K_XL 9.83 GB (32-t117-gsq-head-to-head/results-40ch.txt; adapter bytes from JOURNAL 2026-09-10 15:20).
+- GSQ-RCO IQ2_XS 8.42 GB (8,422,841,472 bytes); GSQ-RCO IQ3_S 11.77 GB (11,771,546,784 bytes); UD-Q2_K_XL 9.83 GB (32-t117-gsq-head-to-head/results-40ch.txt; adapter bytes 900,813,120 quoted from JOURNAL 2026-09-10 15:20).
 - Wikitext IQ2 gap decomposition: ours − GSQ = -0.0837 = −(GSQ − baseline = +0.0715) + (ours − baseline = -0.0122); the untrained baseline accounts for 85% of the gap, the correction for 15%.
 - Wikitext IQ3 gap decomposition: ours − GSQ = -0.0173; baseline already ahead by 0.0152 (88%), correction adds -0.0021 (12%).
 - Increment at IQ2_S: wikitext -0.0122, FineWeb-Edu -0.0103; change in magnitude -16%.
@@ -227,14 +229,14 @@ Per-chunk NLL recovered from the cumulative `[k]ppl` stream of the four `ppl2048
 - Increment at IQ3_S: wikitext -0.0021, FineWeb-Edu -0.0022; change in magnitude +7%.
 - GSQ-RCO deficit vs its baseline at IQ2: wikitext +0.0715, FineWeb-Edu +0.0073 (ratio 9.8×).
 - GSQ-RCO deficit vs its baseline at IQ3: wikitext +0.0152, FineWeb-Edu +0.0033 (ratio 4.7×).
-- Carrier-bit exchange rate at 27B (RESULTS_ROLLUP.md legacy rows): IQ1_S (7.44 GB, 0.891) → Q2_K (10.86 GB, 0.153): 0.216 KLD/GB; IQ1_S → IQ2_XS (9.38 GB, 0.2642): 0.323 KLD/GB. Adapter: (0.527 − 0.431) / (9.96 − 8.24 GB) = 0.056 KLD/GB. Ratios 3.9× and 5.8×.
-- IQ1_S bits per weight from file bytes: 7.44e9 × 8 / 27.329e9 parameters = 2.18 bpw (file convention); 1.56 bpw is the nominal format figure.
-- Recovery-curve adapter budgets (rollup GB columns): 11.79 − 10.86 = 0.93 GB; 10.31 − 9.38 = 0.93 GB; 8.24 − 7.44 = 0.80 GB.
-- MoE per-byte KLD reduction over the pinned Q2_K base (23-moe/README.md): per-expert adapter 0.0181 / 2.674 GB = 0.0068/GB; promotion control (0.2104 − 0.1666 = 0.0438) / (14.366 − 11.849 = 2.517 GB) = 0.0174/GB, 2.6× the adapter; Q3_K_S (0.2104 − 0.1150 = 0.0954) / (15.182 − 11.849 = 3.333 GB) = 0.0286/GB, 4.2× the adapter.
-- Kronecker give-back (24-yaqa-lite/README.md): NLL 0.0483 / 0.1637 = 29.5%; KLD 0.0475 / 0.1668 = 28.5%.
-- Adapter decode cost on stock llama.cpp at 27B (RESULTS_ROLLUP.md): 99.7 → 66.5 tok/s = -33% (F16 rank-64 factors); 99.7 → 81.0 = -19% (Q8 factors).
-- Allocator fix, two sessions (25-alloc-concurrency/REPORT.md): 763 → 849 = +11.3%; 794 → 950 = +19.6%.
+- Carrier-bit exchange rate at 27B (RESULTS_ROLLUP.md legacy rows): IQ1_S (7.44 GB, 0.891) → Q2_K (10.86 GB, 0.153): 0.216 KLD/GB; IQ1_S → IQ2_XS (9.38 GB, 0.2642): 0.323 KLD/GB. Adapter: (0.527 − 0.431) / (9.96 − 8.24 GB) = 0.056 KLD/GB. Ratios 3.9× and 5.8×. *(quoted constants, not recomputed)*
+- IQ1_S bits per weight from file bytes: 7.44e9 × 8 / 27.329e9 parameters = 2.18 bpw (file convention); 1.56 bpw is the nominal format figure. *(quoted constants, not recomputed)*
+- Recovery-curve adapter budgets (rollup GB columns): 11.79 − 10.86 = 0.93 GB; 10.31 − 9.38 = 0.93 GB; 8.24 − 7.44 = 0.80 GB. *(quoted constants, not recomputed)*
+- MoE per-byte KLD reduction over the pinned Q2_K base (23-moe/README.md): per-expert adapter 0.0181 / 2.674 GB = 0.0068/GB; promotion control (0.2104 − 0.1666 = 0.0438) / (14.366 − 11.849 = 2.517 GB) = 0.0174/GB, 2.6× the adapter; Q3_K_S (0.2104 − 0.1150 = 0.0954) / (15.182 − 11.849 = 3.333 GB) = 0.0286/GB, 4.2× the adapter. *(quoted constants, not recomputed)*
+- Kronecker give-back (24-yaqa-lite/README.md): NLL 0.0483 / 0.1637 = 29.5%; KLD 0.0475 / 0.1668 = 28.5%. *(quoted constants, not recomputed)*
+- Adapter decode cost on stock llama.cpp at 27B (RESULTS_ROLLUP.md): 99.7 → 66.5 tok/s = -33% (F16 rank-64 factors); 99.7 → 81.0 = -19% (Q8 factors). *(quoted constants, not recomputed)*
+- Allocator fix, two sessions (25-alloc-concurrency/REPORT.md): 763 → 849 = +11.3%; 794 → 950 = +19.6%. *(quoted constants, not recomputed)*
 - Extraction wall time (extract-UD-*.log): 724 s, 727 s, 744 s = 12.1–12.4 minutes.
-- 2048-token PPL, unpaired distance at IQ3: (6.4173 − 6.3055) / sqrt(0.04074² + 0.03942²) = 1.97 standard errors (the paired statistic is in A5).
-- Capability, per language (capability-verdict-iq3-final.txt): Zig 9/30 vs 2/30; non-Zig 79/82 vs 74/82. Net +12 = Zig +7, non-Zig +5. Reference band 82, 84, 85, 91 (range 9 units).
+- 2048-token PPL, unpaired distance at IQ3: (6.4173 − 6.3055) / sqrt(0.04074² + 0.03942²) = 1.97 standard errors (the paired statistic is in A5). *(quoted constants, not recomputed)*
+- Capability, per language (capability-verdict-iq3-final.txt): Zig 9/30 vs 2/30; non-Zig 79/82 vs 74/82. Net +12 = Zig +7, non-Zig +5. Reference band 82, 84, 85, 91 (range 9 units). *(quoted constants, not recomputed)*
 
