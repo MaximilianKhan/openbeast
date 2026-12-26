@@ -993,6 +993,12 @@ def qp(path: str) -> str:
 
 
 SCOPE = "systemd-run --user --scope -p MemoryMax=8G -p MemoryHigh=6G"
+# The receiving rsync that a mirror or drafter step starts on the worker (through ssh) runs in the same
+# cap there (linger gives the worker the user manager systemd-run needs; --quiet drops its "Running as
+# unit" line). SCOPE alone caps only the head's sender: the receiver ran uncapped and its page cache
+# landed on a serving worker (the memguard risk _serving_guard names), though is_light_step lets these
+# steps run beside a serving model. spark-hy4-stage.sh's mirror caps both ends the same way.
+RSYNC_REMOTE = f"--rsync-path={shlex.quote('systemd-run --user --scope --quiet -p MemoryMax=8G -p MemoryHigh=6G rsync')}"
 
 
 def engine_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str, str]]:
@@ -1094,7 +1100,7 @@ def stage_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str,
                             "the family, index signature and pack fingerprint against data/spark-families.json")))
         for n in ns[1:]:
             if not (local or protected):
-                out.append(("mirror", ns[0], (f"{SCOPE} rsync -a --partial --mkpath {qp(wd + '/')} {shlex.quote(n)}:{qp(wd + '/')}   # over the "
+                out.append(("mirror", ns[0], (f"{SCOPE} rsync -a --partial --mkpath {RSYNC_REMOTE} {qp(wd + '/')} {shlex.quote(n)}:{qp(wd + '/')}   # over the "
                             "QSFP link; never --delete")))
             if sums.is_file():
                 out.append(("verify", n, f"cd {qp(wd)} && {SCOPE} sha256sum -c --quiet -   # < recipes/{r.name}/SHA256SUMS from the head; read-only"))
@@ -1103,7 +1109,7 @@ def stage_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str,
             ddir = f"~/Documents/weights/{drepo}"
             out.append(("drafter", ns[0], f"scripts/weights-download.sh {hub_url(drepo, drev)} {qp(ddir)}"))
             for n in ns[1:]:
-                out.append(("drafter", ns[0], f"{SCOPE} rsync -a --partial --mkpath {qp(ddir + '/')} {shlex.quote(n)}:{qp(ddir + '/')}"))
+                out.append(("drafter", ns[0], f"{SCOPE} rsync -a --partial --mkpath {RSYNC_REMOTE} {qp(ddir + '/')} {shlex.quote(n)}:{qp(ddir + '/')}"))
     if r.get("AUX"):
         out.append(("aux", ns[0], f"# AUX: {r.get('AUX')}"))
     if r.get("RANK_INPUTS") and r.get("RANK_INPUTS") != "none":

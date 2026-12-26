@@ -431,7 +431,11 @@ the scoped read-only `sha256sum` verifies run without it).
   signature, pack fingerprint).
 - The generic path's `rsync` copies and `sha256sum` checks run in `systemd-run
   --user --scope -p MemoryMax=8G -p MemoryHigh=6G`, so their page cache is
-  reclaimed inside the scope, and they may run while a model serves. Its
+  reclaimed inside the scope, and they may run while a model serves. The copy
+  is capped on both ends: `--rsync-path='systemd-run --user --scope --quiet -p
+  MemoryMax=8G -p MemoryHigh=6G rsync'` starts the receiving rsync on the
+  worker in the same scope (linger gives the worker the user manager it needs),
+  so its page cache does not land uncapped on a serving worker. Its
   `weights-download.sh` steps, the D2 `model-fetch.sh` and `sync-weights` and
   the Hy4 kit's steps do **not** run in that scope: that is why `stage --run`
   refuses them while a model serves (unless `--while-serving`).

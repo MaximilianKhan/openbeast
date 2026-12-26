@@ -14,6 +14,7 @@ import http.server
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1579,3 +1580,27 @@ def test_unit_guard_refuses_while_another_inference_unit_is_busy(tmp_path, other
 
 def test_unit_guard_without_a_unit_name_is_a_usage_error(tmp_path):
     assert _guard(tmp_path, "", {}).returncode == 2
+
+
+def _hub_recipe(tmp_path, gib: float, extra: str = "") -> Path:
+    d = tmp_path / "recipes" / "dl"
+    d.mkdir(parents=True)
+    (d / "recipe.env").write_text(
+        f"TITLE=d\nSOURCE=acme/x\nREVISION={SHA}\nWEIGHTS_DIR={tmp_path / 'w' / 'x'}\nMODEL_TYPE=deepseek_v41\n"
+        f"FORMAT=exl3\nBPW=2.9\nEXL3_CODEBOOK=mul1\nWEIGHT_BYTES={int(gib * GIB)}\nENGINE=tf-fork-dsv41\n"
+        "LAUNCHER=mia-unit:deepseek-v41-inference\nSERVED_NAME=x\nKV_POOL_GIB=1.8\nMEMORY_RESERVE_GIB=12.2\n" + extra)
+    return tmp_path / "recipes"
+
+
+def test_mirror_and_drafter_rsync_cap_the_worker_side_too(tmp_path, data):
+    rd = _hub_recipe(tmp_path, 10, f"DRAFTER=acme/d@{SHA}\n")
+    r = recipe.load_recipe(str(rd / "dl"))
+    p = recipe.choose(r, data, 2)["chosen"]
+    steps = recipe.stage_steps(r, p, recipe.engine_by_id(data, p["engine"]) or {}, ["local", "spark-2"])
+    copies = [c for s_, _n, c in steps if s_ in ("mirror", "drafter") and " rsync " in c]
+    assert len(copies) == 2, steps
+    for c in copies:
+        argv = shlex.split(c.split("   #")[0])
+        assert c.startswith(recipe.SCOPE) and recipe.is_light_step(c)
+        assert "--rsync-path=systemd-run --user --scope --quiet -p MemoryMax=8G -p MemoryHigh=6G rsync" in argv, argv
+        assert argv[-1].startswith("spark-2:")
