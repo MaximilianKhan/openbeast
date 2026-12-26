@@ -8,10 +8,16 @@ The validator is validator.py with gen.py (hidden cases) and gmm.py (the
 oracle) spliced in. Setup writes only a small labelled sample (one benign
 case plus the reference output for it) into /tmp/eval_gmm.
 
---check re-derives the property that makes a 1e-9 trace tolerance fair: an
-independent correct solutions (gmm_alt.py, gmm_alt2.py) and the reference run on reversed
-point order agree with the reference on every hidden case, and every stopping
-decision (dL <= tol*n) clears the observed float noise by a wide factor.
+--check re-derives the property that makes a 1e-9 trace tolerance fair: two
+independent correct solutions (pass_gmm_alt.py, pass_gmm_alt2.py) and the
+reference run on reversed point order agree with the reference on every hidden
+case: the same converged flag, the same trace length, traces within 1e-11
+relative (asserted), and parameters inside 1% of the validator's tolerances
+(asserted; the margin is printed). Every stopping decision (dL <= tol*n)
+clears the observed float noise by more than 20x (asserted).
+
+tests/prove_task.py runs the two pass_* files through the real validator
+(confinement, lint, CPU budget) as must-pass arms.
 """
 import copy, json, math, os, random, sys
 
@@ -117,22 +123,43 @@ def build():
     print("wrote", OUT)
 
 
+def param_margin(c, r, o):
+    """Worst parameter deviation of o from r as a fraction of the validator's
+    tolerance (validator.py check(): 1e-7 on weights, 1e-12*|mu| + 1e-6*sd on
+    means, 1e-6*sd_a*sd_b on covs). 1.0 would be a failure."""
+    K, d = len(r["weights"]), len(c["X"][0])
+    assert len(o["weights"]) == len(o["means"]) == len(o["covs"]) == K
+    m = 0.0
+    for k in range(K):
+        S = r["covs"][k]
+        sd = [math.sqrt(S[a][a]) for a in range(d)]
+        m = max(m, abs(o["weights"][k] - r["weights"][k]) / 1e-7)
+        for a in range(d):
+            mu = r["means"][k][a]
+            m = max(m, abs(o["means"][k][a] - mu) / (1e-12 * abs(mu) + 1e-6 * sd[a]))
+            for b in range(d):
+                m = max(m, abs(o["covs"][k][a][b] - S[a][b]) / (1e-6 * sd[a] * sd[b]))
+    return m
+
+
 def check():
     import time
     cases = load("gen.py")["cases"]()
     ref = load("gmm.py")["fit_gmm"]
-    alts = [load(f)["fit_gmm"] for f in ("gmm_alt.py", "gmm_alt2.py")]
-    worst_dev, worst_ratio = 0.0, math.inf
+    alts = [load(f)["fit_gmm"] for f in ("pass_gmm_alt.py", "pass_gmm_alt2.py")]
+    worst_dev, worst_ratio, worst_pm = 0.0, math.inf, 0.0
     for i, c in enumerate(cases):
         t0 = time.time(); r = ref(**copy.deepcopy(c)); dt = time.time() - t0
         rev = copy.deepcopy(c); rev["X"] = rev["X"][::-1]
         others = [alt(**copy.deepcopy(c)) for alt in alts] + [ref(**rev)]
         T = r["log_likelihood"]
-        dev, ratio = 0.0, math.inf
+        dev, ratio, pm = 0.0, math.inf, 0.0
         for o in others:
             To = o["log_likelihood"]
             assert len(To) == len(T), f"case {i}: iteration count is implementation-dependent"
+            assert o["converged"] is r["converged"], f"case {i}: converged flag is implementation-dependent"
             dev = max(dev, max(abs(x - y) / max(1, abs(y)) for x, y in zip(To, T)))
+            pm = max(pm, param_margin(c, r, o))
         thr = c["tol"] * len(c["X"])
         for t in range(1, len(T)):
             dl = T[t] - T[t - 1]
@@ -145,11 +172,14 @@ def check():
         nk = min(r["weights"]) * len(c["X"])
         print(f"case {i:2d}: n={len(c['X'])} d={len(c['X'][0])} K={len(c['weights'])} "
               f"iters={len(T) - 1:3d} conv={r['converged']!s:5s} L0={T[0]:+.3e} "
-              f"dev={dev:.1e} stop-margin/noise={ratio:.1e} minNk={nk:.0f} {dt:.2f}s")
+              f"dev={dev:.1e} stop-margin/noise={ratio:.1e} param/tol={pm:.1e} "
+              f"minNk={nk:.0f} {dt:.2f}s")
         worst_dev, worst_ratio = max(worst_dev, dev), min(worst_ratio, ratio)
+        worst_pm = max(worst_pm, pm)
     print(f"worst relative trace deviation {worst_dev:.1e} (tolerance 1e-9); "
-          f"worst stop margin {worst_ratio:.0f}x noise")
-    assert worst_dev < 1e-11 and worst_ratio > 20
+          f"worst stop margin {worst_ratio:.0f}x noise; "
+          f"worst parameter deviation {worst_pm:.1e} of the validator's tolerance")
+    assert worst_dev < 1e-11 and worst_ratio > 20 and worst_pm < 1e-2
 
 
 if __name__ == "__main__":

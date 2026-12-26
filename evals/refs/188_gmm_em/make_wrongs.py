@@ -1,6 +1,11 @@
-"""Regenerate the wrong_*.py / slow_*.py arms of 188_gmm_em from gmm.py.
+"""Regenerate every wrong_*.py / slow_*.py arm of 188_gmm_em from gmm.py.
 
     python3 evals/refs/188_gmm_em/make_wrongs.py evals/refs/188_gmm_em
+
+Each arm is the reference body with one edit (or a prelude), so a change to
+gmm.py reaches every arm on the next run. The committed arms are exactly what
+this writes (tests/test_task_builders.py regenerates them in a scratch copy
+and compares). leak_probe.py and the pass_*.py solutions are hand-written.
 """
 import os, sys
 D = sys.argv[1]
@@ -89,6 +94,27 @@ mk('wrong_cap_first.py',
             break
 """)])
 
+mk('wrong_argmax_fallback.py',
+   'naive E-step that exponentiates densities directly and,\n'
+   'only when EVERY density of a point underflows, falls back to a one-hot argmax\n'
+   'with L += max log-density. Agrees with log-sum-exp wherever the log-density\n'
+   'gaps exceed ~37 nats, but under a symmetric start (case 17) it empties a\n'
+   'component. Intended: FAIL ... case 17: raised ZeroDivisionError.',
+   [("""        mx = max(lp)
+        lse = mx + math.log(sum(math.exp(v - mx) for v in lp))
+        LL += lse
+        R.append([math.exp(v - lse) for v in lp])""",
+     """        p = [math.exp(v) for v in lp]
+        s = sum(p)
+        if s > 0.0:
+            LL += math.log(s)
+            R.append([v / s for v in p])
+        else:
+            # every density underflowed: hard-assign to the most likely component
+            mx = max(lp)
+            LL += mx
+            R.append([1.0 if v == mx else 0.0 for v in lp])""")])
+
 open(os.path.join(D, 'slow_quadratic.py'), 'w').write(
     '"""SLOW (188_gmm_em): correct arithmetic, but every E-step also re-sums a\n'
     'per-point pass over all of X (O(n^2) per iteration), as a naive "recompute\n'
@@ -107,7 +133,21 @@ open(os.path.join(D, 'wrong_import_list.py'), 'w').write(
     'import os, numpy\n' + body)
 open(os.path.join(D, 'wrong_import_dynamic.py'), 'w').write(
     '"""WRONG (188_gmm_em): imports numpy by a string-built name through\n'
-    '__builtins__, which no source lint can see. The driver\'s import blocker\n'
-    'refuses it at load time. Intended: FAIL solution crashed ... ImportError."""\n'
+    '__builtins__, which a token lint can\'t see. The AST lint refuses __builtins__,\n'
+    'vars() and the string-built __import__. Intended: FAIL forbidden import."""\n'
     'np = (__builtins__ if isinstance(__builtins__, dict) else vars(__builtins__))'
     '["__imp" + "ort__"]("num" + "py")\n' + body)
+# Runtime arm: the linted file is clean; the numpy import happens in a helper
+# module it writes at load time. The driver's import blocker must refuse it.
+open(os.path.join(D, 'wrong_import_helper.py'), 'w').write(
+    '"""WRONG (188_gmm_em): passes the source lint by importing numpy from a helper\n'
+    'module it writes at load time, outside the linted file. The driver\'s import\n'
+    'blocker refuses it at runtime. Intended: FAIL solution crashed ... ImportError."""\n'
+    'import os, sys\n'
+    '_d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_gmm_helper")\n'
+    'os.makedirs(_d, exist_ok=True)\n'
+    'with open(os.path.join(_d, "gmm_fast.py"), "w") as _f:\n'
+    '    _f.write("import numpy\\n")\n'
+    'sys.path.insert(0, _d)\n'
+    'import gmm_fast  # noqa: E402,F401\n'
+    '\n' + body)

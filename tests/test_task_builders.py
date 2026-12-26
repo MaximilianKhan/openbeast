@@ -80,3 +80,64 @@ def test_179_embeds_its_generator_and_validator_verbatim():
            .replace("@@ORIG@@", orig).replace("@@BAD@@", bad)
            .replace("@@R1@@", r1).replace("@@R2@@", r2))
     assert val == embedded
+
+
+def _copy_188(tmp_path) -> Path:
+    here = tmp_path / "evals" / "refs" / "188_gmm_em"
+    shutil.copytree(REFS / "188_gmm_em", here, ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "evals" / "tasks").mkdir()
+    return here
+
+
+def test_188_check_passes_and_the_task_json_is_current(tmp_path):
+    """--check re-derives the tolerance margins over both pass_* solutions
+    (flag, trace and parameters); a rebuild from these sources, in a scratch
+    copy, gives the committed task JSON byte for byte (review U047-6)."""
+    r = subprocess.run([sys.executable, "-B", str(REFS / "188_gmm_em" / "build_task.py"), "--check"],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "worst parameter deviation" in r.stdout
+    print(r.stdout.splitlines()[-1])
+    here = _copy_188(tmp_path)
+    r = subprocess.run([sys.executable, "-B", str(here / "build_task.py")],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    built = json.loads((tmp_path / "evals" / "tasks" / "188_gmm_em.json").read_text())
+    committed = json.loads((TASKS / "188_gmm_em.json").read_text())
+    # The sample output is the reference's own run, so its last digits follow
+    # the platform's libm (the committed JSON was built on macOS; Linux differs
+    # in the 16th digit). Everything else, the validator included, is exact.
+    out_rx = r"sample_output\.json <<'GMMEOF'\n(.*)\nGMMEOF$"
+    sb, sc = (re.search(out_rx, t["setup"], re.S) for t in (built, committed))
+    assert built["setup"][:sb.start(1)] == committed["setup"][:sc.start(1)]
+    assert _close(json.loads(sb.group(1)), json.loads(sc.group(1)))
+    built.pop("setup"), committed.pop("setup")
+    assert built == committed
+
+
+def _close(a, b) -> bool:
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(map(_close, a, b))
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= 1e-12 * max(1.0, abs(b))
+    return a == b
+
+
+def test_188_make_wrongs_regenerates_the_committed_arms(tmp_path):
+    """Every wrong_*.py / slow_*.py arm is generated from gmm.py, and the
+    committed copies are exactly what the generator writes (review U047-3,
+    U047-4): a hand edit, or an arm the generator does not know, fails here."""
+    here = _copy_188(tmp_path)
+    arms = sorted(p.name for p in here.glob("wrong_*.py")) + sorted(p.name for p in here.glob("slow_*.py"))
+    for name in arms:
+        (here / name).unlink()
+    r = subprocess.run([sys.executable, "-B", str(here / "make_wrongs.py"), str(here)],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for name in arms:
+        assert (here / name).is_file(), f"make_wrongs.py does not write {name}"
+        assert (here / name).read_bytes() == (REFS / "188_gmm_em" / name).read_bytes(), name
+    made = sorted(p.name for p in here.glob("wrong_*.py")) + sorted(p.name for p in here.glob("slow_*.py"))
+    assert made == arms
