@@ -291,7 +291,8 @@ EXPECTED = {
     "deepseek-v41-flash-exl3-2.9-tp2": ("SERVABLE-NOW", "tf-fork-dsv41", 2),
     "deepseek-v41-flash-exl3-4.0": ("NEEDS-MORE-HARDWARE", "tf-fork-dsv41", 4),
     "deepseek-v41-flash-1214-exl3-2.9-tp2": ("SERVABLE-WITH-WORK", "tf-dsv41-mia1214", 2),
-    "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2": ("SERVABLE-WITH-WORK", "tf-dsv41-mia1214", 2),
+    # the pair's default: its IMAGE (1035d44's) is in the engine entry's installed_images, on both Sparks
+    "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2": ("SERVABLE-NOW", "tf-dsv41-mia1214", 2),
     "qwen38-27b-exl3-4.0-1x": ("SERVABLE-WITH-WORK", "tf-native-1.3.4", 1),
     "minimax-m31-flash-exl3-3.06-tp2": ("SERVABLE-NOW", "tf-native-1.2.10", 2),
 }
@@ -316,6 +317,62 @@ def test_worked_example_verdicts(data, name):
     txt = recipe.render_plan(p)
     for phase in ("engine:", "stage:", "up:", "check:", "adopt:", "rollback:"):
         assert phase in txt
+
+
+def test_the_spark_default_plans_servable_now(data):
+    """The recipe the Spark default serves from (AGENTS.md: DeepSeek-V4.1-Flash-1214-DERISKED on Mia's 1214
+    recipe v1.6.1, beast-spark dsd) plans SERVABLE-NOW with no blocking gap, no other engine offered for its
+    pack, and adopt saying it is already selectable."""
+    r = recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2")
+    p = recipe.plan(r, data)
+    assert p["verdict"] == "SERVABLE-NOW"
+    assert p["engine"]["status"] == "installed"
+    assert not [g for g in p["gaps"] if g["blocking"]], p["gaps"]
+    assert p["better_path"] is None
+    txt = recipe.render_plan(p)
+    assert "docker build" not in txt and "beast-spark dsd" in txt and "not wired" not in txt
+    eng = recipe.engine_by_id(data, "tf-dsv41-mia1214")
+    assert eng["status"] == "available" and eng["image"] != r.get("IMAGE")   # the entry still names the stock image
+    assert recipe.gate_schema_compat(r, eng) is False
+
+
+def test_installed_images_judge_only_the_recipe_image(tmp_path, data):
+    """installed_images marks one pin built, not the whole engine: the stock 1214 recipe (the entry's own
+    image) and a recipe with an unknown image keep the image-build gap; an image listed there makes the
+    engine installed for that recipe only, and its gate_schema_compat applies when the recipe sets none."""
+    stock = recipe.load_recipe("deepseek-v41-flash-1214-exl3-2.9-tp2")
+    eng = recipe.engine_by_id(data, "tf-dsv41-mia1214")
+    assert recipe.engine_status(stock, eng) == "available"
+    p = recipe.plan(stock, data)
+    assert "image-build" in [g["id"] for g in p["gaps"] if g["blocking"]]
+    assert p["better_path"] is None            # tf-fork-dsv41 (the 1017 fork) cannot load a 1214 pack
+    src = (RECIPES / "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2" / "recipe.env").read_text()
+    other = mk(tmp_path, src.replace("dsv41-mul1-tp2-84df67098562", "dsv41-mul1-tp2-000000000000", 1))
+    del other.values["GATE_SCHEMA_COMPAT"]
+    assert recipe.engine_status(other, eng) == "available"
+    assert recipe.gate_schema_compat(other, eng) is True                  # the entry's own value
+    assert "image-build" in [g["id"] for g in recipe.plan(other, data)["gaps"] if g["blocking"]]
+    listed = recipe.load_recipe("deepseek-v41-flash-1214-derisked-exl3-2.9-tp2")
+    del listed.values["GATE_SCHEMA_COMPAT"]
+    assert recipe.engine_status(listed, eng) == "installed"
+    assert recipe.gate_schema_compat(listed, eng) is False                # the installed image's value
+    d = json.loads(json.dumps(data))
+    e = recipe.engine_by_id(d, "tf-dsv41-mia1214")
+    e["installed_images"].append({"image": e["image"], "installed_on": ["spark-1"]})
+    with pytest.raises(recipe.RecipeError, match="the entry's own image"):
+        recipe.validate_data(d)
+    e["installed_images"][-1] = {"image": "x:y", "installed_on": []}
+    with pytest.raises(recipe.RecipeError, match="installed_images"):
+        recipe.validate_data(d)
+
+
+def test_served_names_are_unique():
+    """Two recipes never share a SERVED_NAME: /v1/models, gate-serve.json and eval slugs key on it."""
+    seen: dict[str, str] = {}
+    for f in sorted(RECIPES.glob("*/recipe.env")):
+        n = recipe.load_recipe(f.parent.name).get("SERVED_NAME")
+        assert n not in seen, f"{f.parent.name} and {seen.get(n)} both serve {n}"
+        seen[n] = f.parent.name
 
 
 def test_fit_header_is_the_matrix_hardware(data):
@@ -685,8 +742,9 @@ def test_adopt_and_rollback_run(stubs, tmp_path):
 
 def test_gate_schema_compat_recipe_then_engine_then_off():
     """GATE_SCHEMA_COMPAT (2026-12-23): the recipe's own 0/1 wins, else the engine entry's gate_schema_compat,
-    else off (beast-gate's default). Every engine entry is on (none names a 0123 build alone); every recipe is
-    on but the DERISKED one, which pins v1.6.1 (patch 0123) and says 0 since 2026-12-24 (check-forced-schemas)."""
+    else off (beast-gate's default). Every engine entry is on (none names a 0123 build as its own image; the
+    v1.6.1 image is in tf-dsv41-mia1214's installed_images, off); every recipe is on but the DERISKED one, which
+    pins v1.6.1 (patch 0123) and says 0 since 2026-12-24 (check-forced-schemas)."""
     data = recipe.load_data()
     assert all(e.get("gate_schema_compat") is True for e in data["engines"])
     v161 = "deepseek-v41-flash-1214-derisked-exl3-2.9-tp2"
@@ -699,6 +757,8 @@ def test_gate_schema_compat_recipe_then_engine_then_off():
     assert r.get("GATE_SCHEMA_COMPAT") == "0"                      # the recipe's own 0 beats the engine's true
     assert recipe.gate_schema_compat(r, eng) is False
     del r.values["GATE_SCHEMA_COMPAT"]
+    assert recipe.gate_schema_compat(r, eng) is False              # its IMAGE's installed_images entry says off
+    r.values["IMAGE"] = eng["image"]
     assert recipe.gate_schema_compat(r, eng) is True               # the engine entry's
     assert recipe.gate_schema_compat(r, {}) is False               # nothing declares: off
     with pytest.raises(recipe.RecipeError, match="not a valid switch"):

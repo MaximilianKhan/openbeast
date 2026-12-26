@@ -79,6 +79,11 @@ PROV_TAGS = ("READ", "HUB", "DATA", "MEASURED", "VERIFIED", "CLAIMED", "ESTIMATE
 PROTECTED_NAMES = ("LibertAIDAI-Hy4-flash-EXL3-4bpw",)
 KNOWN_UNITS = {"ds": "deepseek-v41-inference.service", "glm": "spark-hydra-inference.service",
                "hy4": "hy4-vllm-inference.service"}
+# Mia recipe units already adopted into beast-spark's registry on the head Spark: unit -> (registry entry,
+# beast-spark alias or ""). They are recipe units (beast-recipe-*), not KNOWN_UNITS, so rendered units do not
+# list them in Conflicts=; any_inference_active finds them through the registry and systemd.
+ADOPTED_MIA_UNITS = {"beast-recipe-dsv41-1214d.service": ("dsv41-1214d", "dsd"),
+                     "beast-recipe-dsv41-1214.service": ("dsv41-1214", "")}
 # What each Mia recipe unit actually serves: a recipe may hand over to one only when its plan is that
 # (the 2.9 bpw -v2 pack at TP2 for DeepSeek; GLM's unit serves its own pack at TP2).
 MIA_UNIT_SPEC = {
@@ -412,6 +417,15 @@ def validate_data(d: dict, p: Path | str = "engine matrix") -> None:
             bad(f"{eid}: status {e.get('status')!r} is not one of {', '.join(ENGINE_STATUSES)}")
         if e.get("stage_gap") and e["stage_gap"] not in gaps:
             bad(f"{eid}: stage_gap {e['stage_gap']!r} is not a gap id")
+        for x in e.get("installed_images") or []:
+            if not (isinstance(x, dict) and isinstance(x.get("image"), str) and x["image"]
+                    and isinstance(x.get("installed_on"), list) and x["installed_on"]
+                    and all(isinstance(n, str) and n for n in x["installed_on"])
+                    and x.get("gate_schema_compat", True) in (True, False)):
+                bad(f"{eid}: installed_images entries need an image, a non-empty installed_on list of node "
+                    "names and, when set, a boolean gate_schema_compat")
+            if x["image"] == e.get("image"):
+                bad(f"{eid}: installed_images {x['image']} is the entry's own image (its status says that one)")
         ds = e.get("d2_served")
         if ds is not None and not (isinstance(ds, dict) and all(
                 isinstance(k, str) and k.isdigit() and 1 <= int(k) <= MAX_SPARKS and isinstance(v, str) and v
@@ -463,7 +477,30 @@ def gate_schema_compat(r: "Recipe", eng: dict | None) -> bool:
     v = r.get("GATE_SCHEMA_COMPAT")
     if v in ("0", "1"):
         return v == "1"
-    return bool(eng) and eng.get("gate_schema_compat") is True
+    if not eng:
+        return False
+    img = recipe_image(r, eng)
+    if img and "gate_schema_compat" in img:
+        return img["gate_schema_compat"] is True
+    return eng.get("gate_schema_compat") is True
+
+
+def recipe_image(r: "Recipe", eng: dict | None) -> dict | None:
+    """The engine's installed_images entry for the recipe's own IMAGE, when the recipe pins an image other
+    than the entry's (one engine id, several built pins: Mia's 1214 recipe serves the stock clone and the
+    DERISKED clone on different images), else None."""
+    want = r.get("IMAGE")
+    if not eng or not want or want == eng.get("image"):
+        return None
+    return next((x for x in eng.get("installed_images") or [] if x.get("image") == want), None)
+
+
+def engine_status(r: "Recipe", eng: dict) -> str:
+    """The engine's status for this recipe: 'installed' when the recipe's IMAGE is one of the entry's
+    installed_images (built and on the Sparks), else the entry's own status, which describes its image."""
+    if eng["status"] != "unreleased" and recipe_image(r, eng):
+        return "installed"
+    return eng["status"]
 
 
 def engine_by_id(data: dict, eid: str) -> dict | None:
@@ -650,7 +687,8 @@ def evaluate_engine(r: Recipe, data: dict, e: dict, sparks: int) -> dict:
     """One engine as a path to serving this recipe: per cluster size, whether it is allowed, the gaps,
     the fit, and the resulting verdict."""
     fam, why = family_for(e, r)
-    out = {"engine": e["id"], "title": e["title"], "kind": e["kind"], "status": e["status"], "reads": bool(fam),
+    status = engine_status(r, e)
+    out = {"engine": e["id"], "title": e["title"], "kind": e["kind"], "status": status, "reads": bool(fam),
            "version": e.get("version", "") if e["kind"] == "tensorfold-native" else "",
            "why": why, "launcher": e.get("launcher", "none"), "rows": {}, "verdict": "BLOCKED"}
     if not fam:
@@ -659,9 +697,9 @@ def evaluate_engine(r: Recipe, data: dict, e: dict, sparks: int) -> dict:
     serve_ranks = list((fam.get("ranks_by_format") or {}).get(fmt) or fam.get("ranks") or [])
     serves = fam.get("serves", True)
     base: list[dict] = []
-    if e["status"] == "unreleased":
+    if status == "unreleased":
         base.append(_gap(data, "upstream-release", {"note": f"{e['id']} has no published release"}))
-    elif e["status"] != "installed":
+    elif status != "installed":
         base.append(_gap(data, e.get("stage_gap") or ("engine-stage" if e["kind"] == "tensorfold-native" else "image-build")))
     if e.get("launcher", "none") == "none" and serves != "reference":
         base.append(_gap(data, "launcher"))
@@ -964,7 +1002,7 @@ def engine_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str
         img = r.get("IMAGE") or eng["image"]
         for n in ns:
             out.append((n, f"docker image inspect {q(img)} --format '{{{{.Id}}}}'"))
-        if eng["status"] != "installed":
+        if engine_status(r, eng) != "installed":
             if kind == "vllm" and launcher_of(r, p) == "d2-vllm":
                 out.append((ns[0], f"docker pull {q(img)}   # then pin VLLM_IMAGE_DIGEST in spark.env (D2 reads it)"))
             else:
@@ -1228,7 +1266,7 @@ def up_steps(r: Recipe, p: dict, ns: list[str]) -> list[tuple[str, str]]:
         m = mia_unit_mismatch(r, p, unit)
         if m:
             return [("-", f"no unit for TP{p.get('n') or '-'} with this pack yet: {m} (gap: launcher)")]
-        short = {v: k for k, v in KNOWN_UNITS.items()}.get(unit, "")
+        short = {v: k for k, v in KNOWN_UNITS.items()}.get(unit, "") or (ADOPTED_MIA_UNITS.get(unit) or ("", ""))[1]
         return [(ns[0], f"systemctl --user start {unit}   # Mia's recipe unit" + (f"; through beast-spark {short}" if short else ""))]
     return [("-", f"no launcher for {p['engine']} (gap: launcher)")]
 
@@ -1258,9 +1296,15 @@ def adopt_steps(r: Recipe, p: dict) -> list[str]:
         m = mia_unit_mismatch(r, p, unit_of(r, launcher))
         if m:
             return [f"deferred: {m} (gap: launcher)"]
-        short = {v: k for k, v in KNOWN_UNITS.items()}.get(unit_of(r, launcher), "")
-        return [f"already selectable: beast-spark {short} (Mia's recipe unit)" if short else
-                "deferred: a new Mia-recipe unit is not wired (gap: launcher)"]
+        unit = unit_of(r, launcher)
+        short = {v: k for k, v in KNOWN_UNITS.items()}.get(unit, "")
+        if short:
+            return [f"already selectable: beast-spark {short} (Mia's recipe unit)"]
+        if unit in ADOPTED_MIA_UNITS:
+            entry, alias = ADOPTED_MIA_UNITS[unit]
+            return [f"already adopted: beast-spark {entry}" + (f" (or beast-spark {alias})" if alias else "")
+                    + f" selects {unit} (registry entry ~/.config/openbeast/recipes.d/{entry}.env on the head Spark)"]
+        return ["deferred: a new Mia-recipe unit is not wired (gap: launcher)"]
     return [(f"beast-recipe adopt {r.name} --run   # installs the unit (enables nothing) and writes "
              f"~/.config/openbeast/recipes.d/{r.name}.env (beast-spark's registry)"),
             (f"beast-spark {r.name}   # the switch: stops the model that serves, starts {unit_of(r, launcher)}, waits for "
@@ -1323,7 +1367,9 @@ def plan(r: Recipe, data: dict, sparks: int | None = None, counts: list[int] | N
             uniq.append(g)
     lo, hi = _days(uniq)
     better = None
-    if c["pinned"]:
+    # a recipe that pins its own IMAGE pins a build of its engine (Mia's 1214 recipe image for a 1214 pack):
+    # another engine's image is no drop-in for that pack, so no other engine is offered as a better path
+    if c["pinned"] and not r.get("IMAGE"):
         top = c["ranked"][0]
         if VERDICTS.index(top["verdict"]) < VERDICTS.index(p["verdict"]):
             better = {"engine": top["engine"], "verdict": top["verdict"], "n": top.get("n")}
@@ -2028,7 +2074,7 @@ def engine_missing(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[str]:
 def cmd_engine(args) -> int:
     _data, r, _pl, p, eng, ns, _cf = _ctx(args)
     runner = Runner(args.run)
-    print(f"engine {eng.get('id')} ({eng.get('status')}) for {r.name}, on {' '.join(ns)}" +
+    print(f"engine {eng.get('id')} ({engine_status(r, eng) if eng else '?'}) for {r.name}, on {' '.join(ns)}" +
           ("" if args.run else "   [dry-run: --run executes the checks; staging steps on a connected box are printed]"))
     if args.run and args.stage:
         _serving_guard(args, "engine --stage")

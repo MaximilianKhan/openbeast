@@ -63,8 +63,8 @@ The worked examples, all committed under `recipes/`:
 | `glm53-flash-exl3-native-tp2` | GLM-5.3-Flash EXL3 4bpw TR3 (Ablit, local) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (our launcher, no Mia image; first D2 serve) |
 | `deepseek-v41-flash-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 2 | tf-fork-dsv41 | **SERVABLE-NOW** (Mia's fork image, as today) |
 | `deepseek-v41-flash-exl3-4.0` | DeepSeek-V4.1-Flash-1017 EXL3 4.0 bpw (to quantize) | 2 | tf-fork-dsv41 | **NEEDS-MORE-HARDWARE: 4 Sparks** |
-| `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the `e3571c7` (v1.4.5) image; the clone is at `e3eaf5b` (v1.4.2), which serves today and is the rollback) |
-| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (the plan reads the shared engine entry, now v1.4.5's unbuilt image; this recipe is pinned at `1035d44` (v1.6.1, since 2026-12-24; the pair's default), whose image `...-84df67098562` is on both Sparks; weights on both Sparks) |
+| `deepseek-v41-flash-1214-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 2 | tf-dsv41-mia1214 | **SERVABLE-WITH-WORK** (image-build: the engine entry's own image, `e3571c7`'s (v1.4.5) `...-b8fada8cbca9`, was built and served by the v1.4.5 window on 2026-12-19, but the entry stays `available` until it is re-read on both Sparks; `e3eaf5b` (v1.4.2) is the rollback; not the default) |
+| `deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 2 | tf-dsv41-mia1214 | **SERVABLE-NOW** (the pair's default, `beast-spark dsd`; pinned at `1035d44` (v1.6.1) since 2026-12-24: its `IMAGE` `...-84df67098562` is in the engine entry's `installed_images` on both Sparks; weights on both Sparks) |
 | `qwen38-27b-exl3-4.0-1x` | Qwen3.8-27B EXL3 4.0 bpw (turboderp @ 387b8445) | 1 | tf-native-1.3.4 | **SERVABLE-WITH-WORK** (stage 1.3.4; installed 1.2.10 is SERVABLE-NOW) |
 | `minimax-m31-flash-exl3-3.06-tp2` | MiniMax-M3.1-Flash EXL3 3.06 bpw (Mia EAQ @ c33e7a66) | 2 | tf-native-1.2.10 | **SERVABLE-NOW** (a new architecture on the pair, ~171 GB to fetch) |
 
@@ -164,7 +164,7 @@ unit, or a Mia recipe's unit; acceptance is `conformance.sh` and the
 | `d2-tensorfold` | native TensorFold (1.2.10 installed; 1.3.3 and 1.3.4 available upstream, 1.3.4 the latest) | `beast-recipe-<name>.service`: a oneshot user unit around `spark-cluster.sh start --profile <PROFILE> --engine tensorfold` | registry entry: `beast-spark <name>` |
 | `d2-vllm` | a generic vLLM (NGC image from spark.env) | the same unit with `--engine vllm` | registry entry |
 | `hy4-vllm` | Hy4-flash NVFP4 | `hy4-vllm-inference.service` (the kit in `scripts/backends/hy4-vllm/`) | already selectable: `beast-spark hy4` |
-| `mia-unit:<unit>` | a Mia recipe image (DeepSeek's dsv41 fork, the GLM Python image) | that unit | already selectable: `beast-spark ds` / `glm` |
+| `mia-unit:<unit>` | a Mia recipe image (DeepSeek's dsv41 fork, the GLM Python image, Mia's 1214 recipe) | that unit | already selectable: `beast-spark ds` / `glm`; the 1214 recipe units are adopted recipes: `beast-spark dsv41-1214d` (`dsd`, the default) and `beast-spark dsv41-1214` |
 
 Every unit beast-recipe renders has **no `[Install]` section**, so `adopt`
 enables nothing and `beast-spark <name>` serves a recipe for now without
@@ -194,7 +194,10 @@ server, a TP split that does not exist yet, a fork branch to build). For each
 allowed rank count, the fit (below) and the gaps. The best rank count at or
 under the target gives the engine's verdict; the recipe's `ENGINE` (or the
 best engine, for `ENGINE=auto`) gives the recipe's. When a pinned engine is
-worse than another, the plan says so ("a better path exists").
+worse than another, the plan says so ("a better path exists"), unless the
+recipe pins its own `IMAGE`: that image is a build of its engine for its pack
+(Mia's 1214 recipe image for a 1214 pack), and another engine's image is no
+drop-in for it, so the 1017 fork is never offered for a 1214 recipe.
 
 **Steps are not work.** These gaps are always listed but never change a
 verdict: `glue` (profile, launch values, template, conformance), `d2-first-serve`
@@ -537,7 +540,7 @@ source and the date it was read.
 | `tf-native-1.3.3` | native TensorFold | available upstream (signed release, 2026-11-21; not on the Sparks) | d2-tensorfold | glm5_next (EXL3 mcg at any whole 1-8 bits: 2-8), minimax_m3_vl (2), qwen3_5 (EXL3 mul1 + mcg: 1), **hy_v4_flash (EXL3: 1, generator only, built from source; 2 with work)**, deepseek_v41 (source build only); 1.2.10's other families carried as CLAIMED |
 | `tf-native-1.3.4` | native TensorFold | available upstream (the latest signed release, 2026-11-22; not on the Sparks) | d2-tensorfold | as 1.3.3 plus dense MTP for Qwen3.5 targets on CUDA (#3582, CLAIMED); no Hy4 server path |
 | `tf-fork-dsv41` | TensorFold Zig fork + Mia's 54 patches | image on both Sparks | mia-unit:deepseek-v41-inference | deepseek_v41 (EXL3 mul1: 2; 4 with the tp4 branch) |
-| `tf-dsv41-mia1214` | upstream TensorFold @ 83b5b7f1 + Mia's 109 patches (her 1214 recipe @ `e3571c7`, v1.4.5) | `available`: the `e3571c7` image (`...-b8fada8cbca9`) is not built yet (`ds1214-v145-window.sh` builds it); `e3eaf5b`'s (`...-61b951c4bf15`, v1.4.2, 92 patches; serves DeepSeek-V4.1-Flash-1214 since 2026-12-17 and is the DERISKED clone's pin), `3f1096c`'s (`...-a602cf1f5f27`), `67f7fe4`'s (`...-9138fe74f19f`) and `209f390`'s (`...-c2340e605303`) are on both Sparks | mia-unit:beast-recipe-dsv41-1214[d] | deepseek_v41 (EXL3 mul1: 2) |
+| `tf-dsv41-mia1214` | upstream TensorFold @ 83b5b7f1 + Mia's 109 patches (her 1214 recipe @ `e3571c7`, v1.4.5, the stock clone) | `available` for its own image, the stock clone's `...-b8fada8cbca9` (built and served by `ds1214-v145-window.sh` 2026-12-19; not re-read on both Sparks since). `installed_images`: `1035d44`'s (v1.6.1, 134 patches) `...-84df67098562` on both Sparks since 2026-12-24, the DERISKED clone's pin and the pair's default, so that recipe plans SERVABLE-NOW. Rollbacks: `f8a3630`'s (v1.5.2, `...-d8a2bd6625aa`, the DERISKED recipe rollback), `e3eaf5b`'s (v1.4.2, `...-61b951c4bf15`, the stock clone's rollback), `3f1096c`'s (`...-a602cf1f5f27`), `67f7fe4`'s (`...-9138fe74f19f`) and `209f390`'s (`...-c2340e605303`) | mia-unit:beast-recipe-dsv41-1214[d] | deepseek_v41 (EXL3 mul1: 2) |
 | `tf-mia-glm-0.6.0` | TensorFold 0.6.0 Python + Mia's patches | image on both Sparks | mia-unit:spark-hydra-inference | glm5_next (EXL3 TR3: 2, 3) |
 | `vllm-hy4` | vLLM hy4-flash + atakann's files | image on both Sparks | hy4-vllm | hy_v4_flash (NVFP4: 2, expert parallel) |
 | `vllm-ngc` | NVIDIA vLLM 26.05 (spark.env) | not on the Sparks | d2-vllm | any architecture in `data/vllm.json` (not EXL3/MLX/GGUF); TP must divide the attention (and KV) heads |
@@ -557,7 +560,14 @@ share, the OS and memguard numbers), `hardware.topologies` (1 to 8 Sparks),
 2. Edit the engine's `families` (formats, `exl3` variant fields, `ranks`,
    `rank_reason`), `refuses`, `status` (`installed`, `available`, `unreleased`
    for an announced version with no release, `not-installed`), `installed_on`
-   and `checked` (the command and the date). A family that only loads (a
+   and `checked` (the command and the date). `status` and `installed_on` describe
+   the entry's own `image`. When one engine id has several built pins (Mia's 1214
+   recipe: the stock clone and the DERISKED clone on different images), list the
+   other built images under `installed_images` (`image`, `installed_on`, optional
+   `gate_schema_compat`, `checked`, `verify_cmd`): a recipe whose `IMAGE` is listed
+   there plans the engine as installed, and that `gate_schema_compat` applies
+   when the recipe declares none. A recipe whose `IMAGE` is not listed keeps the
+   image-build gap. A family that only loads (a
    generator) gets `"serves": "generator-only"`; ranks that need engineering go
    under `with_work` with gap ids. `inherit_families` carries families forward
    (from another engine, CLAIMED, or from `spark-families.json:<engine>`); an
@@ -940,17 +950,24 @@ cabling the 4-ring. The LibertAI 3.5-bpw pack already exists for four
 (119 GiB a rank at TP2, 60 at TP4).
 
 **DeepSeek-V4.1-Flash-1214 and -1214-DERISKED** (Mia EXL3 v3, 2.9 bpw; the second
-abliterated) are other models on another recipe, Mia's 1214 recipe. The stock pack's recipe is pinned at `e3571c7`
-(v1.4.5, Max 2026-12-18: all remaining Spark work on it; `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2`); the DERISKED
-pack's stays at `e3eaf5b` (v1.4.2; `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2`). On 2026-12-18 both clones
-on spark-1 are at `e3eaf5b`, whose image `...-61b951c4bf15` is on both Sparks and serves the stock pack.
-Their verdict is SERVABLE-WITH-WORK: the shared engine entry names v1.4.5's image, which is not built yet
-(`~/openbeast-runs/ds1214-v145-window.sh` on spark-1 builds it, from the Mac chain `spark-v145-chain.sh`;
-`e3eaf5b`'s, `3f1096c`'s and `67f7fe4`'s images stay on both Sparks as the rollbacks). That window ran on
-2026-12-19 (`DONE:` 04:30 PST): the stock clone is now at `e3571c7` and serves on `...-b8fada8cbca9`; the engine
-entry in `recipe-engines.json` and the verdict above were not re-read or edited for this note. The plan also says `tf-fork-dsv41 is SERVABLE-NOW`. That is
-the 1017 fork's matrix entry, which claims any `deepseek_v41` EXL3 mul1 pack at TP2. It
-has never served 1214: do not take it as a path. The reviews of `209f390..67f7fe4`, `67f7fe4..3f1096c`, `3f1096c..e3eaf5b` and `e3eaf5b..e3571c7`, our
+abliterated) are other models on another recipe, Mia's 1214 recipe, one engine entry
+(`tf-dsv41-mia1214`) with one pin per clone:
+
+- `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2`, **the pair's default**: pinned at
+  `1035d44` (v1.6.1) since 2026-12-24, image `...-84df67098562` on both Sparks (the engine
+  entry's `installed_images`), adopted as `dsv41-1214d` (`beast-spark dsd`). Its plan reads
+  **SERVABLE-NOW at TP2**, with only the `glue` and `tuning` steps, and `adopt` says it is
+  already adopted. The recipe rollback is `f8a3630` (v1.5.2, `...-d8a2bd6625aa`).
+- `recipes/deepseek-v41-flash-1214-exl3-2.9-tp2`, the stock pack: pinned at `e3571c7` (v1.4.5,
+  Max 2026-12-18). `~/openbeast-runs/ds1214-v145-window.sh` moved the stock clone there and
+  brought it up on `...-b8fada8cbca9` (`DONE:` 2026-12-19 04:30 PST; `e3eaf5b`'s
+  `...-61b951c4bf15` is its rollback). Its plan still reads SERVABLE-WITH-WORK (image-build):
+  that image is the entry's own, whose status stays `available` until a `docker image
+  inspect` on both Sparks re-reads it.
+
+The plan never offers `tf-fork-dsv41` (the 1017 fork's entry, which claims any
+`deepseek_v41` EXL3 mul1 pack at TP2) as a better path for these: both recipes pin
+their own `IMAGE`, and the 1017 fork has never served 1214. The reviews of `209f390..67f7fe4`, `67f7fe4..3f1096c`, `3f1096c..e3eaf5b` and `e3eaf5b..e3571c7`, our
 overrides and the prefix-caching finding are in
 [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
 

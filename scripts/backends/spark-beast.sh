@@ -82,7 +82,7 @@
 # its registry entry's GATE_SCHEMA_COMPAT (beast-recipe adopt writes it), on when the entry has
 # none (an entry from before the key: no engine then did the pass itself). Mia's 1214 recipe
 # v1.6.1 (patch 0123) does it engine-side: its entry says GATE_SCHEMA_COMPAT=0 once the forced-call
-# check passes (scripts/check-forced-schemas.sh, docs/TODO.md).
+# check passes (scripts/check-forced-schemas.py --repeat 3 --named, docs/TODO.md).
 # After a reboot the SELECTED unit serves (DERISKED, DeepSeek or GLM); openbeast.conf
 # is pointed back at it by `beast-spark boot-check`, which `beast-spark
 # install` wires in as openbeast.service's ExecStartPre (a drop-in).
