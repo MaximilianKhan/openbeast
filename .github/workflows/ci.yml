@@ -213,12 +213,15 @@ jobs:
 
       - name: Shell syntax sweep
         run: |
+          # EVERY tracked *.sh, as scripts/gate.sh does for ShellCheck. A
+          # hand-kept directory list missed scripts/engines/ (the adapters
+          # `engine.sh use` sources on every rig), scripts/den/,
+          # evals/proxies/ and .github/ci-requirements/; a new directory now
+          # cannot fall outside the sweep.
           rc=0
-          # extensions/*/*.sh too: extension launchers (dashboard/run.sh
-          # serves /api/slot) were outside every shell gate.
-          for f in bootstrap.sh start.sh stop.sh agent.sh scripts/*.sh scripts/lib/*.sh scripts/backends/*.sh scripts/backends/*/*.sh tests/*.sh extensions/*/*.sh; do
+          while IFS= read -r -d '' f; do
             bash -n "$f" || { echo "SYNTAX FAIL: $f"; rc=1; }
-          done
+          done < <(git ls-files -z '*.sh')
           exit $rc
 
   shell-ops:

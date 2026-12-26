@@ -47,7 +47,8 @@ python3 -m pytest tests/ -q          # full suite (6,000+ tests, CPU-only)
 # Quality gates (the CI 'PR quality' jobs) — install once:
 #   pip install --user ruff pip-audit shellcheck-py
 ruff check agents evals tests scripts extensions --select E9,F   # syntax + undefined names
-shellcheck -S error start.sh stop.sh bootstrap.sh agent.sh scripts/*.sh scripts/lib/*.sh tests/*.sh extensions/*/*.sh
+git ls-files -z '*.sh' | xargs -0 shellcheck -S error           # every tracked shell script
+git ls-files -z '*.sh' | xargs -0 -n1 bash -n                    # ...and its syntax under bash (CI's sweep)
 pip-audit -r agents/requirements.txt  --disable-pip --no-deps  # dependency CVEs — the direct pins
 pip-audit -r agents/requirements.lock --disable-pip --no-deps  # …and the whole hash-pinned closure
 ./scripts/pydeps.sh verify            # the lock is current against requirements.txt

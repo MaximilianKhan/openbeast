@@ -488,6 +488,19 @@ def test_the_recheck_accepts_outdated_and_fails_wrong(rc, job_rc, warned, tmp_pa
 # F28: ShellCheck sees every shell file
 # ---------------------------------------------------------------------------
 
+def test_the_syntax_sweep_reads_every_tracked_shell_script():
+    """U002-11 / X12-20: a hand-kept directory list missed scripts/engines/,
+    scripts/den/, evals/proxies/ and .github/ci-requirements/. The sweep is
+    every tracked *.sh, so it covers at least what ShellCheck lints."""
+    (step,) = [s for s in _jobs(CI)["shell"]["steps"] if s.get("name") == "Shell syntax sweep"]
+    run = step["run"]
+    assert "git ls-files -z '*.sh'" in run and 'bash -n "$f"' in run
+    assert "for f in " not in run, "a directory list is back"
+    contributing = (REPO / "CONTRIBUTING.md").read_text()
+    assert "git ls-files -z '*.sh' | xargs -0 shellcheck -S error" in contributing
+    assert "scripts/*.sh scripts/lib/*.sh tests/*.sh extensions/*/*.sh" not in contributing
+
+
 def test_shellcheck_covers_every_tracked_shell_script():
     run = _jobs(QUALITY)["shellcheck"]["steps"][-1]["run"]
     cmd = re.sub(r"\\\n\s*", " ", run)
