@@ -229,7 +229,8 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     catalogs: [(catalog, trusted)] searched in order for each signed item's
     pinned key (by artifact id = the lock key). The key is taken from the
     catalog, never from ark.lock, which sits on the drive it describes; a
-    lock that names another key is a BAD_SIGNATURE. With no catalog holding
+    lock that names another key, or records no checked signature where the
+    catalog pins a minisign / ed25519-sums one, is a BAD_SIGNATURE. With no catalog holding
     the item, the lock's key is used and the item is named in
     `lock_keys` (it proves the signature file was not damaged, not who made it).
 
@@ -240,6 +241,7 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     res = {"ok": 0, "missing": [], "corrupt": [], "bad_signature": [], "unlisted": [], "tofu": [],
            "stored_signatures": 0, "items": len(lock["items"]),
            "untrusted_keys": {}, "lock_keys": []}
+    ids = [(cat.by_id(), tr, cat.path) for cat, tr in (catalogs or [])]
     hashes: dict = {}
     if not quick:
         todo = sorted({f["path"] for it in lock["items"].values() for f in it.get("files", [])
@@ -270,8 +272,17 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
         sig = it.get("signature") or {}
         if sig.get("status") == "stored":
             res["stored_signatures"] += 1
-        if not quick and sig.get("status") == "verified" and sig.get("kind") in ("minisign", "ed25519-sums"):
-            _recheck_signature(drive, key, it, sig, catalogs or [], res)
+        if not quick:
+            art, trusted, src = _catalog_artifact(key, ids)
+            pinned = art is not None and art.signature_url and art.signature_kind in ("minisign", "ed25519-sums")
+            if sig.get("status") == "verified" and sig.get("kind") in ("minisign", "ed25519-sums"):
+                _recheck_signature(drive, key, it, sig, art, trusted, src, res)
+            elif pinned:
+                # a lock that drops the signature (status "none"/"stored", or another kind)
+                # would otherwise skip the re-check the catalog's key exists for
+                res["bad_signature"].append(
+                    f"{key}: the catalog pins a {art.signature_kind} signature, ark.lock records "
+                    f"{sig.get('kind') or 'none'} ({sig.get('status') or 'none'})")
         prim = it.get("primary", "")
         if deep and it.get("kind") == "oci" and prim and prim not in res["corrupt"] \
                 and os.path.isfile(drive.p(prim)):
@@ -290,14 +301,18 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     return res
 
 
-def _recheck_signature(drive: S.Drive, key: str, it: dict, sig: dict, catalogs, res: dict) -> None:
-    """Re-check one minisign / ed25519-sums signature with the CATALOG's key."""
-    art, trusted = None, False
-    for cat, tr in catalogs:
-        art = cat.by_id().get(key)
+def _catalog_artifact(key: str, ids):
+    """(artifact, trusted, catalog path) from the first catalog holding the item."""
+    for by_id, tr, path in ids:
+        art = by_id.get(key)
         if art is not None:
-            trusted = tr
-            break
+            return art, tr, path
+    return None, False, ""
+
+
+def _recheck_signature(drive: S.Drive, key: str, it: dict, sig: dict, art, trusted: bool, src: str,
+                       res: dict) -> None:
+    """Re-check one minisign / ed25519-sums signature with the CATALOG's key."""
     if art is not None:
         if (art.signature_kind, art.signature_key) != (sig.get("kind"), sig.get("key", "")):
             res["bad_signature"].append(
@@ -306,7 +321,7 @@ def _recheck_signature(drive: S.Drive, key: str, it: dict, sig: dict, catalogs, 
             return
         kind, pub, prefix = art.signature_kind, art.signature_key, art.signature_prefix
         if not trusted:                              # {catalog path: [item keys]}
-            res["untrusted_keys"].setdefault(cat.path, []).append(key)
+            res["untrusted_keys"].setdefault(src, []).append(key)
     else:
         kind, pub, prefix = sig["kind"], sig.get("key", ""), sig.get("prefix", "")
         res["lock_keys"].append(key)

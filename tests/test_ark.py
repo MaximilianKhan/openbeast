@@ -2294,6 +2294,12 @@ verified = "pinned"
     _resign_lock(drive, "zg/any/zig.tar.xz", sigp, key=evil_key)
     rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
     assert rc == 1 and "BAD_SIGNATURE" in out.out and "the catalog pins" in out.out, out.out
+    # ...or a lock that simply drops the signature record, so no re-check would run
+    lock_bak = (drive / "ark.lock").read_text()
+    _resign_lock(drive, "zg/any/zig.tar.xz", sigp, status="stored", kind="gpg")
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 1 and "the catalog pins a minisign signature, ark.lock records gpg" in out.out, out.out
+    (drive / "ark.lock").write_text(lock_bak)
     # without --catalog the drive's own catalog.toml is the fallback (not rewritten: still caught)
     rc, out = run(["verify", str(drive)], capsys)
     assert rc == 1 and "the catalog pins" in out.out

@@ -105,7 +105,9 @@ different bytes under the same name, `fetch` refuses, and `lock` reports
 The same holds for signature keys at `verify` time: the minisign or
 ed25519 key a signature is re-checked with comes from the catalog
 (`--catalog`, else the tool's own `agents/ark/catalog.toml`), never from
-`ark.lock`. A lock that names a different key is a `BAD_SIGNATURE`. A
+`ark.lock`. A lock that names a different key, or that records no checked
+signature (status `none` or `stored`, or another kind) for an artifact the
+catalog pins a minisign or ed25519 signature for, is a `BAD_SIGNATURE`. A
 catalog on the drive being verified (the drive's `catalog.toml`, or the
 tool copy that `./ark` runs) is used only as a fallback and is named in the
 output as "a drive-supplied catalog, not a trust root" (§7.3).
