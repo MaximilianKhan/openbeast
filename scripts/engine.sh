@@ -16,7 +16,9 @@
 #   scripts/engine.sh update  <engine> [--from DIR]   install the latest release (pinned, verified)
 #   scripts/engine.sh stage   <engine> [--version V] [--digest D] [--platform P] DIR
 #                                               download + verify for a closed box (install --from DIR there)
-#   scripts/engine.sh rollback <engine> [--dry-run]   back to the previous pin (offline when still on disk)
+#   scripts/engine.sh rollback <engine> [--from DIR] [--dry-run]
+#                                               back to the previous pin (offline when still on disk,
+#                                               or from a folder staged for it with --from DIR)
 #   scripts/engine.sh history [engine]          every install / update / rollback / use
 #
 # Engines: llama (llama.cpp), vllm, tensorfold, maya (opt-in, gated on a
@@ -479,11 +481,19 @@ cmd_rollback() {
   [[ $DRY -eq 1 ]] && { echo "(dry run — nothing changed)"; return 0; }
   ENG_RESULT_VERSION="" ENG_RESULT_REF="" ENG_RESULT_NOTE=""
   if ! ob_engine_call "$ENGINE" activate "$v" "$r" "$note"; then
-    echo "  $v is no longer on this box — reinstalling it (needs the network, or install --from DIR)."
+    # --from DIR (a folder staged for $v) wins; else TensorFold's own cache.
+    # With neither, the reinstall needs the network: on an OFFLINE=true box
+    # say so and stop, rather than let the adapter try it.
     local fromdir=""
-    if [[ "$ENGINE" == tensorfold && -d "$OB_ENGINE_STATE_DIR/cache" ]]; then
+    if [[ -n "$FROM" ]]; then
+      fromdir="$FROM"
+    elif [[ "$ENGINE" == tensorfold && -d "$OB_ENGINE_STATE_DIR/cache" ]]; then
       fromdir="$(ls -d "$OB_ENGINE_STATE_DIR"/cache/tensorfold-"$v"-* 2>/dev/null | head -n1 || true)"
     fi
+    if [[ -z "$fromdir" ]] && { ob_offline || ob_engine_offline; }; then
+      die "$ENGINE $v is no longer on this box and OFFLINE=true: stage it on a connected box (engine.sh stage $ENGINE --version $v DIR), then engine.sh rollback $ENGINE --from DIR — the pin did not move"
+    fi
+    echo "  $v is no longer on this box — reinstalling it${fromdir:+ from $fromdir}${fromdir:- (needs the network; offline: engine.sh rollback $ENGINE --from DIR)}."
     local dig=""; [[ "$ENGINE" == vllm ]] && dig="$r"
     ob_engine_call "$ENGINE" install "$v" "$fromdir" "$dig" || die "rollback of $ENGINE to $v failed — the pin did not move"
   fi

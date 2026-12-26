@@ -21,6 +21,7 @@ scripts/engine.sh use tensorfold --unmanaged --url http://127.0.0.1:8000 --profi
 scripts/engine.sh update tensorfold            # latest release: download, verify, pin
 scripts/engine.sh install vllm --version v0.32.0 [--digest sha256:…]
 scripts/engine.sh rollback vllm                # the previous pin (offline when it is still on disk)
+scripts/engine.sh rollback llama --from ./carry          # …or from a folder staged for that pin (a closed box)
 scripts/engine.sh stage llama --version v1.0.0 ./carry   # connected box: fetch + verify for a closed one
 scripts/engine.sh install llama --from ./carry           # the closed box
 scripts/engine.sh history                      # every install / update / rollback / use
@@ -265,7 +266,14 @@ tarball sha256 and image id, the Maya commits against the reviewed table,
 and the TensorFold signature. A MANIFEST is parsed, never sourced, and a
 field that is not its shape (a path, a line break) refuses the install
 before it names a file or reaches `openbeast.conf`. Under
-`OFFLINE=true`, `update` without `--from` refuses and says why.
+`OFFLINE=true`, `update` without `--from` refuses and says why, and so
+does a `rollback` whose previous build is gone from the box: stage that
+version on a connected box and run `engine.sh rollback <engine> --from DIR`
+(the history records a `rollback`, not an `install`). For llama, `--version`
+may ride along with `--from`: a release tag is checked against the folder's
+MANIFEST (`VERSION`, or a local tag naming its `COMMIT`) and a mismatch is
+refused, so `install llama --version b12422 --from DIR` works on a clone that
+has never seen the tag.
 
 ## Adapter contract (adding an engine)
 

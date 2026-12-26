@@ -106,7 +106,7 @@ _eng_llama_ls_remote() {
 eng_llama_latest() {
   local kind="${1:-stable}" tags line
   if ob_engine_offline; then
-    echo "OFFLINE=true — cannot list upstream llama.cpp tags; pass --version <tag|commit> --from DIR." >&2
+    echo "OFFLINE=true — cannot list upstream llama.cpp tags; pass --from DIR (a folder made by engine.sh stage llama on a connected box; --version, if given, must be the tag or commit its MANIFEST names)." >&2
     return 1
   fi
   tags="$(_eng_llama_ls_remote)" || return 1
@@ -234,8 +234,33 @@ eng_llama_install() {
   local v="$1" from="$2" src sha prev build
   src="$(_eng_llama_src)"
   [[ -d "$src/.git" || -f "$src/.git" ]] || { echo "llama.cpp/ is not a git clone — run ./bootstrap.sh first (it builds the pinned commit)" >&2; return 1; }
-  if [[ -n "$from" && -z "$v" ]]; then v="$(ob_engine_manifest_get "$from/MANIFEST" COMMIT)"; fi
-  sha="$(_eng_llama_resolve "$v")" || return 1
+  # With --from the staged MANIFEST says which commit the folder holds. A
+  # release tag asked for alongside it is checked against the MANIFEST's
+  # VERSION (or a local tag naming the same commit) and then taken as that
+  # COMMIT, so `install llama --version b12422 --from DIR` works on a closed
+  # box whose clone has never seen the tag. A 40-hex --version is compared
+  # with the COMMIT by _eng_llama_fetch.
+  if [[ -n "$from" ]]; then
+    local mcommit mversion local_sha
+    mcommit="$(ob_engine_manifest_get "$from/MANIFEST" COMMIT)"
+    mversion="$(ob_engine_manifest_get "$from/MANIFEST" VERSION)"
+    if [[ -z "$v" ]]; then
+      v="$mcommit"
+    elif [[ "$v" =~ $_ENG_LLAMA_TAG_RE ]]; then
+      [[ "$mcommit" =~ ^[0-9a-f]{40}$ ]] || { echo "$from/MANIFEST names no COMMIT (made by: engine.sh stage llama ...)" >&2; return 1; }
+      local_sha="$(git -C "$src" rev-parse -q --verify "refs/tags/$v^{commit}" 2>/dev/null || true)"
+      if [[ "$v" != "$mversion" && "$local_sha" != "$mcommit" ]]; then
+        echo "$from/MANIFEST stages llama.cpp ${mversion:-?} (${mcommit:0:12}), not $v — refusing (drop --version, or stage $v)" >&2
+        return 1
+      fi
+      if [[ -n "$local_sha" && "$local_sha" != "$mcommit" ]]; then
+        echo "llama.cpp/ has a tag $v at ${local_sha:0:12}, $from/MANIFEST says ${mcommit:0:12} — a moved tag; refusing" >&2
+        return 1
+      fi
+      sha="$mcommit"
+    fi
+  fi
+  [[ -n "${sha:-}" ]] || sha="$(_eng_llama_resolve "$v")" || return 1
   _eng_llama_fetch "$sha" "$from" || return 1
   if [[ -n "$(git -C "$src" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
     echo "llama.cpp/ has local changes — not switching commits under them (git -C llama.cpp status)" >&2
@@ -313,7 +338,7 @@ eng_llama_stage() {
     git -C "$dir/llama.cpp.git" fetch -q --depth 1 "$(_eng_llama_url)" "$sha"
   fi || { echo "could not fetch ${sha:0:12} into $dir" >&2; return 1; }
   git -C "$dir/llama.cpp.git" update-ref refs/heads/ob-stage "$sha"
-  name="$v"; [[ -z "$name" || "$name" == latest || "$name" =~ ^[0-9a-f]{40}$ ]] && name="$(_eng_llama_name "$sha")"
+  name="$v"; [[ -z "$name" || "$name" == latest || "$name" == latest-build || "$name" =~ ^[0-9a-f]{40}$ ]] && name="$(_eng_llama_name "$sha")"
   local bn; bn="$(_eng_llama_build_number_of "$sha")"
   printf 'ENGINE=llama\nVERSION=%s\nCOMMIT=%s\n' "$name" "$sha" > "$dir/MANIFEST"
   [[ -n "$bn" ]] && printf 'BUILD_NUMBER=%s\n' "$bn" >> "$dir/MANIFEST"

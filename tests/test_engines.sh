@@ -417,6 +417,46 @@ eng -- use llama >/dev/null
 
 # ════════════════════════════════════════════════════════════════════════════
 echo ""
+echo "rollback when the previous build is gone: --from DIR, and OFFLINE=true"
+# A stub adapter whose activate always fails (the build is gone) and whose
+# install logs what it was handed: rollback ignored --from and, offline,
+# went on to a network install (X08-9).
+_R1="$(printf '1%.0s' {1..40})"; _R2="$(printf '2%.0s' {1..40})"
+cat > "$SB/scripts/engines/rbtest.sh" <<EOF
+eng_rbtest_label()   { echo rbtest; }
+eng_rbtest_hosts()   { echo 'rig spark mac'; }
+eng_rbtest_formats() { echo none; }
+eng_rbtest_activate() { return 1; }
+eng_rbtest_install() {
+  echo "RBINSTALL v=\$1 from=\$2" >> "$T/rb.log"
+  ENG_RESULT_VERSION="\$1"; ENG_RESULT_REF="$_R1"
+}
+EOF
+_rbreset() {
+  : > "$T/rb.log"
+  printf 'ENGINE_PIN_RBTEST=2.0@%s\n' "$_R2" > "$SB/openbeast.conf"
+  mkdir -p "$SB/.engines"; touch "$SB/.engines/history.tsv"
+  awk -F'\t' '$2 != "rbtest"' "$SB/.engines/history.tsv" > "$T/h.tsv"; cat "$T/h.tsv" > "$SB/.engines/history.tsv"
+  printf '2026-12-01T00:00:00\trbtest\tinstall\t1.0\t%s\t\n2026-12-02T00:00:00\trbtest\tinstall\t2.0\t%s\t\n' "$_R1" "$_R2" >> "$SB/.engines/history.tsv"
+}
+_rbreset
+_o="$(eng OPENBEAST_OFFLINE=true -- rollback rbtest)"
+check "OFFLINE rollback with the previous build gone and no --from: refused with the stage + --from steps, no install tried" \
+  '[[ "$_o" == *"OFFLINE=true"*"engine.sh rollback rbtest --from DIR"* && ! -s "$T/rb.log" && "$(confv ENGINE_PIN_RBTEST)" == "2.0@$_R2" ]]' "$_o / $(cat "$T/rb.log")"
+_rbreset; mkdir -p "$T/rb-stage"
+_o="$(eng OPENBEAST_OFFLINE=true -- rollback rbtest --from "$T/rb-stage")"
+check "…rollback --from DIR hands the folder to the reinstall and records a rollback" \
+  'grep -qx "RBINSTALL v=1.0 from=$T/rb-stage" "$T/rb.log" && [[ "$(confv ENGINE_PIN_RBTEST)" == "1.0@$_R1" ]] && [[ "$(tail -n1 "$SB/.engines/history.tsv" | cut -f2-4)" == "rbtest"$'"'"'\t'"'"'"rollback"$'"'"'\t'"'"'"1.0" ]]' "$_o / $(cat "$T/rb.log") / $(tail -n1 "$SB/.engines/history.tsv")"
+_rbreset
+_o="$(eng -- rollback rbtest)"
+check "…online without --from: the reinstall goes ahead with no folder (the network path, as before)" \
+  'grep -qx "RBINSTALL v=1.0 from=" "$T/rb.log" && [[ "$_o" == *"needs the network"* ]]' "$_o / $(cat "$T/rb.log")"
+rm -f "$SB/scripts/engines/rbtest.sh"; : > "$SB/openbeast.conf"
+awk -F'\t' '$2 != "rbtest"' "$SB/.engines/history.tsv" > "$T/h.tsv"; cat "$T/h.tsv" > "$SB/.engines/history.tsv"
+eng -- use llama >/dev/null
+
+# ════════════════════════════════════════════════════════════════════════════
+echo ""
 echo "vLLM install / update / rollback / stage → offline install"
 _o="$(eng -- update vllm)"
 check "update vllm resolves the latest RELEASE name (v0.33.0, not its tag v0.33.0rc3) and pins it" \
@@ -598,6 +638,9 @@ check "…and does not create the target directory" '[[ ! -e "$T/stage-dry-new" 
 _o="$(eng -- stage llama --version b102 "$T/stage-llama")"
 check "stage llama b102 → a one-commit bare repo + MANIFEST" \
   '[[ -d "$T/stage-llama/llama.cpp.git" ]] && grep -q "^COMMIT=$C3$" "$T/stage-llama/MANIFEST"' "$_o"
+_o="$(eng -- stage llama --version latest-build "$T/stage-llama-lb")"
+check "stage llama --version latest-build names the build's tag in the MANIFEST, not the word latest-build" \
+  'grep -q "^VERSION=b102$" "$T/stage-llama-lb/MANIFEST" && grep -q "^COMMIT=$C3$" "$T/stage-llama-lb/MANIFEST"' "$_o / $(cat "$T/stage-llama-lb/MANIFEST" 2>/dev/null)"
 _o="$(eng OPENBEAST_OFFLINE=true OB_ENGINE_LLAMA_URL=file:///nonexistent -- install llama --from "$T/stage-llama")"
 check "OFFLINE install llama --from DIR: fetched from the folder, verified commit, built, pinned" \
   '[[ "$(pin_of)" == "$C3" && "$(git -C "$SB/llama.cpp" rev-parse HEAD)" == "$C3" ]]' "$_o"
@@ -614,6 +657,15 @@ check "…install --from undoes that cut: no .git/shallow, and the build number 
   "bn=$_bn shallow=$(cat "$SB/llama.cpp/.git/shallow" 2>/dev/null)"
 check "…and an online-capable --from install says the UI fetch needs OFFLINE=true on a closed box" \
   '[[ "$(eng OB_ENGINE_LLAMA_URL=file:///nonexistent -- install llama --from "$T/stage-llama")" == *"set OFFLINE=true"* ]]'
+# The adapter tells an offline box to pass --version <tag> --from DIR; with a
+# tag the clone has never seen, that refused ("tag is not in llama.cpp/").
+git -C "$SB/llama.cpp" tag -d b102 >/dev/null 2>&1 || true
+_o="$(eng OPENBEAST_OFFLINE=true OB_ENGINE_LLAMA_URL=file:///nonexistent -- install llama --version b102 --from "$T/stage-llama")"
+check "OFFLINE install llama --version <tag> --from DIR, the tag unknown to the clone: the MANIFEST's commit, built, pinned" \
+  '[[ "$(pin_of)" == "$C3" && "$_o" == *"built;"* && "$_o" != *"is not in llama.cpp/"* ]]' "$_o"
+_o="$(eng OPENBEAST_OFFLINE=true OB_ENGINE_LLAMA_URL=file:///nonexistent -- install llama --version b101 --from "$T/stage-llama")"
+check "…a tag the folder does not stage is refused, the pin unchanged" \
+  '[[ "$_o" == *"not b101"*"refusing"* && "$(pin_of)" == "$C3" ]]' "$_o"
 sedi "s/^COMMIT=.*/COMMIT=$C2/" "$T/stage-llama/MANIFEST"
 _o="$(eng OPENBEAST_OFFLINE=true -- install llama --version "$C3" --from "$T/stage-llama")"
 check "…a MANIFEST naming another commit than asked is refused" '[[ "$_o" == *"refusing"* ]]' "$_o"
