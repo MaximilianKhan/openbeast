@@ -76,6 +76,7 @@ class _Stub:
 
     def close(self):
         self.srv.shutdown()
+        self.srv.server_close()         # the listening socket, not left to GC
 
 
 @pytest.fixture
