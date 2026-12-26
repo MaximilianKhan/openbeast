@@ -93,9 +93,9 @@ For each finding, give:
 
 Example:
 ```
-[major] storage.py:38 — `if password == stored:` is a non-timing-safe compare.
-Why: an attacker measuring response time can extract the password byte by byte.
-Fix: use `hmac.compare_digest(password.encode(), stored.encode())`.
+[major] webhook.py:38 — `if token == expected_token:` is a non-timing-safe compare.
+Why: an attacker measuring response time can recover the token byte by byte.
+Fix: use `hmac.compare_digest(token.encode(), expected_token.encode())`.
 ```
 
 ## Anti-patterns in code reviews
