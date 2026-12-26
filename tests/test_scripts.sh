@@ -12,6 +12,7 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _to (GNU timeout, or a stand-in on macOS)
 export REPO_DIR  # the embedded Python heredocs read it from the environment
 # Many checks below source the checkout's own lib/conf.sh, or run doctor.sh,
 # to read a derived value. None of them may WRITE to the checkout: without
@@ -1050,17 +1051,9 @@ if [[ -f "$REGISTRY" && -x "$REPO_DIR/scripts/verify-weights.sh" ]]; then
 else
   fail "weights.registry or verify-weights.sh missing/not executable"
 fi
-MISSING_PINS=""
-for f in "$REPO_DIR"/scripts/serve-*.sh; do
-  w="$(grep -oE '\$WEIGHTS_DIR/[A-Za-z0-9._-]+\.gguf' "$f" | head -1 | sed 's|.*/||' || true)"
-  [[ -z "$w" ]] && continue
-  grep -qP "\t\Q$w\E\t" "$REGISTRY" 2>/dev/null || MISSING_PINS="$MISSING_PINS $w"
-done
-if [[ -z "$MISSING_PINS" ]]; then
-  pass "every serve-script weight has a registry pin"
-else
-  fail "weights missing registry pins:$MISSING_PINS"
-fi
+# Whether every serve script's weight has a row is checked further down, by
+# the awk-based pin check (a strict superset). The grep -P copy that stood
+# here reported every weight unpinned on macOS, whose grep has no -P.
 while IFS=$'\t' read -r sha bytes fname repo remote; do
   [[ -z "$sha" || "$sha" == \#* ]] && continue
   # A pinned row = 64-hex sha + numeric bytes; a PENDING row (weight shipped
@@ -2621,7 +2614,7 @@ if [[ -x "$_LI" ]]; then
 else
   fail "scripts/lang-introspect.sh missing or not executable"
 fi
-_LI_OUT="$(cd "$REPO_DIR" && timeout 120 ./scripts/lang-introspect.sh list 2>&1 || true)"
+_LI_OUT="$(cd "$REPO_DIR" && _to 120 ./scripts/lang-introspect.sh list 2>&1 || true)"
 if grep -q 'lang' <<< "$_LI_OUT" && grep -qE 'swift' <<< "$_LI_OUT"; then
   pass "list names every probe, including the one with no toolchain here"
 else
@@ -2629,6 +2622,8 @@ else
 fi
 # A language this box cannot build must be reported as such, never rendered
 # as an authoritative blank — the whole point of the UNVERIFIABLE tier.
+# (swift's line comes from agents/lang/drivers.py NO_TOOLCHAIN: there is no
+# swift driver, so it reads the same on a Mac with swiftc installed.)
 if grep -qE 'swift.*(no toolchain|not installed)' <<< "$_LI_OUT"; then
   pass "a language with no toolchain is named as such, not silently omitted"
 else
@@ -3346,8 +3341,14 @@ fi
 # runs it too.
 echo ""
 echo "Stack lifecycle (tests/test_lifecycle.sh):"
+# A suite that SKIPs as a whole (macOS: it needs the Linux userland) is a
+# skip here too, never a pass with no count.
 if _LC_OUT="$(bash "$REPO_DIR/tests/test_lifecycle.sh" 2>&1)"; then
-  pass "lifecycle suite: $(grep -o '[0-9]* passed, [0-9]* failed' <<< "$_LC_OUT" | tail -n1)"
+  if grep -qE '^ *SKIP:' <<< "$_LC_OUT" && ! grep -qE '[1-9][0-9]* passed' <<< "$_LC_OUT"; then
+    skip_env "lifecycle suite: $(grep -E '^ *SKIP:' <<< "$_LC_OUT" | head -1 | sed -E 's/^ *SKIP: *//')"
+  else
+    pass "lifecycle suite: $(grep -o '[0-9]* passed, [0-9]* failed' <<< "$_LC_OUT" | tail -n1)"
+  fi
 else
   grep -E 'FAIL|passed, ' <<< "$_LC_OUT" | sed 's/^/    /' || true
   fail "lifecycle suite failed (bash tests/test_lifecycle.sh for detail)"

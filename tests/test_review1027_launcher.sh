@@ -12,6 +12,7 @@
 # Usage: bash tests/test_review1027_launcher.sh
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/portable.sh"   # _to (GNU timeout, or a stand-in on macOS)
 
 PASS=0; FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
@@ -156,7 +157,8 @@ bash -c 'exec -a nvim tail -f "$1"' _ "$_S/agents/router.py" >/dev/null 2>&1 & _
 tail -f "$_S/agents/openapi_tools.py" >/dev/null 2>&1 & _TL=$!; _PIDS="$_PIDS $_TL"
 python3 "$_S/agents/router.py" >/dev/null 2>&1 & _SRV=$!; _PIDS="$_PIDS $_SRV"
 sleep 0.5
-grep -qF "$_S/agents/router.py" "/proc/$_ED/cmdline" 2>/dev/null \
+# ps -o args= (Linux and BSD ps alike) shows the argv as exec'd, "nvim ...".
+ps -o args= -p "$_ED" 2>/dev/null | grep -qF "$_S/agents/router.py" \
   || fail "control: the editor stand-in does not carry the path, so this proves nothing"
 _O="$(_run "$_S" "$_S/stop.sh")"
 if _wait_dead "$_SRV" 30; then
@@ -240,7 +242,7 @@ chmod +x "$_R/bin/pgrep"
 printf '#!/bin/bash\necho "llama launched" >> "$WD_LOG"\n' > "$_R/scripts/serve-none.sh"; chmod +x "$_R/scripts/serve-none.sh"
 : > "$_R/wd.log"
 _O="$(RUN_ENV=(WD_LOG="$_R/wd.log" WD_DIR="$_R" WD_STOP_AT_PGREP=1 OPENBEAST_SERVE_SCRIPT=serve-none.sh); \
-      timeout 60 env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" "${RUN_ENV[@]}" bash "$_R/scripts/healthcheck.sh" --restart 2>&1 || true)"
+      _to 60 env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" "${RUN_ENV[@]}" bash "$_R/scripts/healthcheck.sh" --restart 2>&1 || true)"
 if grep -q "no supervisor: restarting llama.cpp directly" <<< "$_O" \
    && ! grep -qE "llama launched|toolserver launched|compose .*up" "$_R/wd.log" \
    && grep -q "stopped on purpose during this pass" <<< "$_O"; then
@@ -250,7 +252,7 @@ else
 fi
 rm -f "$_R/.run/stopped" "$_R/.run/watchdog-relaunches"; : > "$_R/wd.log"
 _O="$(RUN_ENV=(WD_LOG="$_R/wd.log" WD_DIR="$_R" OPENBEAST_SERVE_SCRIPT=serve-none.sh); \
-      timeout 60 env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" "${RUN_ENV[@]}" bash "$_R/scripts/healthcheck.sh" --restart 2>&1 || true)"
+      _to 60 env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" "${RUN_ENV[@]}" bash "$_R/scripts/healthcheck.sh" --restart 2>&1 || true)"
 if grep -q "llama launched" "$_R/wd.log" && grep -q "compose .*up -d open-webui" "$_R/wd.log"; then
   pass "with no stop, the same tick DOES relaunch (control: the sandbox observes relaunches)"
 else

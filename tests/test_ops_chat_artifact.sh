@@ -32,6 +32,7 @@
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _mode, _size, sedi (GNU or BSD stat/sed)
 
 PASS=0
 FAIL=0
@@ -309,10 +310,10 @@ if has "$_O" "restart FAILED: the relaunched beast-artifact exited" && has "$_O"
 else
   fail "failed-restart report: $(grep -E -A3 'restart' <<< "$_O" | tr '\n' ' ')"
 fi
-if [[ "$(stat -c %a "$SB/.run/stack.log" 2>/dev/null)" == 600 ]]; then
+if [[ "$(_mode "$SB/.run/stack.log" 2>/dev/null)" == 600 ]]; then
   pass "…a stack.log it creates is 0600"
 else
-  fail "stack.log mode $(stat -c %a "$SB/.run/stack.log" 2>/dev/null)"
+  fail "stack.log mode $(_mode "$SB/.run/stack.log" 2>/dev/null)"
 fi
 if [[ ! -e "$SB/.run/artifact.pid" && ! -e "$SB/.run/chat.pid" ]]; then
   pass "…and the dead replacements' pids are not left on record"
@@ -377,7 +378,9 @@ for f in orphan-old.log orphan-old.log.1 orphan-old.log.2.gz orphan-new.log kept
   echo "data $f" > "$S/$f"
 done
 printf '{"id":"kept","state":"running","started_at":"%s","updated_at":"%s"}\n' "$old" "$old" > "$S/kept.json"
-touch -d '40 days ago' "$S/orphan-old.log" "$S/orphan-old.log.1" "$S/orphan-old.log.2.gz" "$S/kept.log" "$S/.hidden.log"
+# 40 days old by mtime: os.utime, since BSD touch has no `-d '40 days ago'`.
+python3 -c 'import os, sys, time; t = time.time() - 40 * 86400; [os.utime(p, (t, t)) for p in sys.argv[1:]]' \
+  "$S/orphan-old.log" "$S/orphan-old.log.1" "$S/orphan-old.log.2.gz" "$S/kept.log" "$S/.hidden.log"
 # A terminal record 40 days old whose log must SURVIVE the ledger sweep when
 # no retention is configured (keep_logs).
 printf '{"id":"done-old","state":"done","started_at":"%s","updated_at":"%s"}\n' "$old" "$old" > "$S/done-old.json"
@@ -412,7 +415,7 @@ fi
 truncate -s 51M "$S/big.log"
 printf '{"id":"big","state":"running","started_at":"%s","updated_at":"%s"}\n' "$old" "$old" > "$S/big.json"
 _O="$(cd "$LR" && env -i HOME="$T" PATH="/usr/bin:/bin" OPENBEAST_LOGROTATE=/nonexistent bash scripts/logrotate.sh 2>&1)"
-if [[ -e "$S/big.log.1" && "$(stat -c %s "$S/big.log")" == 0 ]] && has "$_O" "rotated $S/big.log"; then
+if [[ -e "$S/big.log.1" && "$(_size "$S/big.log")" == 0 ]] && has "$_O" "rotated $S/big.log"; then
   pass "an oversized job log is copytruncated by the built-in rotator"
 else
   fail "big job log not rotated: $_O"
@@ -723,7 +726,7 @@ else
 fi
 cp "$SB/extensions/ntfy/compose.yaml" "$T/ntfy-compose.orig"
 _ID="sha256:$(printf 'a%.0s' $(seq 1 64))"
-sed -i -E "s#image:[[:space:]]*binwiederhier/ntfy:[^[:space:]]+#image: $_ID#" "$SB/extensions/ntfy/compose.yaml"
+sedi -E "s#image:[[:space:]]*binwiederhier/ntfy:[^[:space:]]+#image: $_ID#" "$SB/extensions/ntfy/compose.yaml"
 RUN_ENV=(DOCKER_HAVE="$_ID")
 doctor "EXTENSIONS=ntfy" OFFLINE=true
 if has "$_O" "the ntfy extension's image is present ($_ID)" && ! has "$_O" "no longer carries"; then

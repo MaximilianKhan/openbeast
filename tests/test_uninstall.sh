@@ -10,6 +10,7 @@
 #   bash tests/test_uninstall.sh
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/portable.sh"   # sedi, _inode (GNU or BSD sed/stat)
 
 PASS=0; FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
@@ -452,18 +453,29 @@ else
   fail "rendered conf missing:$_missing :: $CONF_OUT"
 fi
 
+# The shipped threshold is 50M. The cases below lower it to 4k in the sandbox
+# copy of the conf (rotate_builtin reads `size` from that copy), so they write
+# ~5 KB per "big" file instead of 51 MB: the same policy, ~100 KB of disk
+# writes in place of ~1 GB on every test_scripts.sh run.
+if grep -qE '^[[:space:]]*size 50M$' "$REPO_DIR/scripts/logrotate-openbeast.conf"; then
+  pass "the shipped conf rotates at size 50M"
+else
+  fail "shipped logrotate conf: $(grep -E '^[[:space:]]*size' "$REPO_DIR/scripts/logrotate-openbeast.conf")"
+fi
+sedi -E 's/^([[:space:]]*)size 50M$/\1size 4k/' "$LR/scripts/logrotate-openbeast.conf"
+
 # built-in rotation (no logrotate binary): only files over `size` rotate,
 # copytruncate keeps the inode, delaycompress, at most `rotate` kept
-_big() { head -c $((51 * 1024 * 1024)) /dev/zero > "$1"; }
+_big() { head -c 5000 /dev/zero > "$1"; }   # over the sandbox's 4k
 _big "$LR/.run/chat-audit.jsonl"; _big "$LR/.run/ext-dashboard.log"; echo small > "$LR/.run/stack.log"
-_ino="$(stat -c %i "$LR/.run/chat-audit.jsonl")"
+_ino="$(_inode "$LR/.run/chat-audit.jsonl")"
 for _i in $(seq 1 10); do
   OPENBEAST_LOGROTATE=/nonexistent "$LR/scripts/logrotate.sh" >/dev/null
   _big "$LR/.run/chat-audit.jsonl"
 done
 if [[ -f "$LR/.run/chat-audit.jsonl.1" && -f "$LR/.run/chat-audit.jsonl.2.gz" && -f "$LR/.run/chat-audit.jsonl.8.gz" \
       && ! -e "$LR/.run/chat-audit.jsonl.9.gz" && -f "$LR/.run/ext-dashboard.log.1" && ! -e "$LR/.run/stack.log.1" \
-      && "$(stat -c %i "$LR/.run/chat-audit.jsonl")" == "$_ino" ]]; then
+      && "$(_inode "$LR/.run/chat-audit.jsonl")" == "$_ino" ]]; then
   pass "built-in rotation: >size rotates (glob included), small files do not, .2+ gzipped, 8 kept, inode preserved"
 else
   fail "built-in rotation: $(ls "$LR/.run" | tr '\n' ' ')"
