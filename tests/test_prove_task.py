@@ -13,6 +13,7 @@ class, too few wrong solutions, and a timed unit with no slow solution.
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -56,9 +57,24 @@ SOLS = {
 }
 
 
+#: Fixture dirs made by _world() in the running test. They live under /tmp
+#: (validators expect /tmp/eval_* roots), outside tmp_path, so the autouse
+#: fixture below removes them whatever the outcome; the unit's own cleanup
+#: step runs only when prove_task gets that far.
+_WORLD_DIRS: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _remove_world_dirs():
+    yield
+    while _WORLD_DIRS:
+        shutil.rmtree(_WORLD_DIRS.pop(), ignore_errors=True)
+
+
 def _world(tmp_path, *, validator=VALIDATOR, setup_extra="", expect=None, sols=None,
            timed=True):
     d = f"/tmp/eval_provetest_{os.getpid()}_{tmp_path.name[-12:]}"
+    _WORLD_DIRS.append(d)
     tasks = tmp_path / "tasks"
     refs = tmp_path / "refs" / "990_prove_demo"
     tasks.mkdir()
@@ -94,6 +110,16 @@ def test_a_sound_unit_is_proven(tmp_path, capsys):
     for arm in ("wrong:wrong_noadd.py", "wrong:wrong_samples.py", "empty",
                 "leak-probe", "slow", "ref@scale2.0"):
         assert f"OK  {arm}" in out, arm
+
+
+def test_the_budget_row_names_the_scaled_limit(tmp_path, capsys, monkeypatch):
+    """The comparison is budget x --scale; the message used to say "15s at
+    scale 1" whatever --scale was (review U077-15)."""
+    monkeypatch.setattr(prove_task, "VALIDATOR_BUDGET_S", 0.0001)
+    rc = prove_task.main(_world(tmp_path, timed=False) + ["--scale", "2"])
+    out = capsys.readouterr().out
+    assert rc == 1 and "BAD budget" in out
+    assert re.search(r"slowest ref validation [\d.]+s > 0s at scale 2\b", out), out
 
 
 def test_a_validator_that_accepts_anything_is_not_proven(tmp_path, capsys):
