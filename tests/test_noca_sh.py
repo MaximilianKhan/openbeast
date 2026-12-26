@@ -21,7 +21,10 @@ image.
   - install --run: refuses a sha256 that does not match the pin, installs a
     matching one and links ~/.local/bin/noca, never over a foreign file
   - run: waits to completion and prints the result; stops with exit 3 when
-    the agent waits for an answer, exit 4 when it paused with nothing open
+    the agent waits for an answer, exit 4 when it paused with nothing open,
+    exit 5 when the state cannot be read NOCA_UNKNOWN_LIMIT times in a row
+  - doctor warns (never fails) when the local agent image or OpenShell is
+    not the pinned one
 
 Run: python3 -m pytest tests/test_noca_sh.py -q
 """
@@ -58,7 +61,9 @@ a = [x for x in sys.argv[1:] if x not in ("-o", "json")]
 js = "-o" in sys.argv
 def save(): json.dump(st, open(st_path, "w"))
 def out(o): print(json.dumps(o))
-if a[:1] == ["version"]: print("noca 0.0.1 (fake)")
+if a[:1] == ["version"]:
+    print("noca 0.0.1 (fake)")
+    if os.environ.get("FAKE_OPENSHELL"): print("openshell " + os.environ["FAKE_OPENSHELL"])
 elif a[:3] == ["router", "provider", "list"]: out({"providers": st["providers"]})
 elif a[:3] == ["router", "provider", "create"]:
     st["providers"].append({"name": a[a.index("--name") + 1]}); save()
@@ -90,7 +95,11 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps({"tool": os.path.basename(sys.argv[0]), "argv": sys.argv[1:]}) + "\n")
 name = os.path.basename(sys.argv[0])
 if name == "docker":
-    if "version" in sys.argv: print(os.environ.get("FAKE_ENGINE", "27.3.1"))
+    if sys.argv[1:3] == ["image", "inspect"]:
+        d = os.environ.get("FAKE_REPODIGESTS")
+        if not d: sys.exit(1)               # not pulled
+        print(d)
+    elif "version" in sys.argv: print(os.environ.get("FAKE_ENGINE", "27.3.1"))
     elif "--format" in sys.argv: print("linux")
 elif name == "multipass": print("multipass 1.15.0")
 elif name == "cosign": print("GitVersion: v3.1.3")
@@ -393,3 +402,40 @@ def test_run_waits_and_stops_for_answers(tmp_path, gate):
     rc, out = e.run("resume", "--task-id", "t3")
     assert rc == 0, out
     assert [c["argv"] for c in e.calls()][-1][:4] == ["task", "start", "openbeast", "--task-id"], out
+
+
+def test_run_gives_up_when_the_state_cannot_be_read(tmp_path, gate):
+    """Review U066-13: an empty state (gateway, router or sandbox down)
+    matched no case and `run` polled forever."""
+    e = Env(tmp_path, gate)
+    e.set_state(task=[""])
+    rc, out = e.run("run", "Describe the desktop.", "--task-id", "t5",
+                    extra={"NOCA_UNKNOWN_LIMIT": "3"})
+    assert rc == 5 and "could not be read 3 times" in out and "status --task-id t5" in out, out
+    assert sum(1 for c in e.calls() if c["argv"][:2] == ["task", "status"]) == 3
+    # an unknown state between readable ones resets the count
+    e.set_state(task=["", "", "running", "", "", "completed"])
+    rc, out = e.run("run", "Describe the desktop.", "--task-id", "t6",
+                    extra={"NOCA_UNKNOWN_LIMIT": "3"})
+    assert rc == 0 and "RESULT:" in out, out
+
+
+def test_doctor_checks_the_pinned_agent_image_and_openshell(tmp_path, gate):
+    """Review U074-2: pins.json recorded the agent image digest and the
+    OpenShell version, and nothing compared them."""
+    e = Env(tmp_path, gate)
+    pins = json.loads((e.repo / "scripts/noca/pins.json").read_text())["noca"]
+    img = pins["agent_image"]
+    base = {"NOCA_SKIP_VISION_PROBE": "1"}
+    rc, out = e.run("doctor", extra=base)
+    assert rc == 0 and "not in the local engine yet" in out and "OpenShell version not reported" in out, out
+    for d in (img["digest"], img["arm64"], img["amd64"]):
+        rc, out = e.run("doctor", extra={**base, "FAKE_REPODIGESTS": "%s@%s" % (img["repository"], d),
+                                         "FAKE_OPENSHELL": pins["openshell"]})
+        assert rc == 0 and "matches the pinned digest" in out, out
+        assert "OpenShell %s (pinned)" % pins["openshell"] in out, out
+    rc, out = e.run("doctor", extra={**base, "FAKE_REPODIGESTS": "%s@sha256:%s" % (img["repository"], "e" * 64),
+                                     "FAKE_OPENSHELL": "v0.2.0"})
+    assert "not the digest pinned" in out and "e" * 64 in out, out
+    assert "OpenShell v0.2.0 is not the pinned" in out, out
+    assert rc == 0 and out.rstrip().endswith("ready"), out           # warnings, not failures

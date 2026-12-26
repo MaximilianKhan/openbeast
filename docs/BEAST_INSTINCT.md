@@ -369,12 +369,20 @@ scripts/serve-openjev.sh status | down
 ```
 
 It verifies the checkpoint (adapter + head sha256 from the Open-Jev-27B-v1.1
-card, rev `28cf7306…`), refuses an unpinned image, a stack port, `0.0.0.0` and a
-host already running `llama-server`, then starts the loader in the container
-(loopback-published, weights read-only, `HF_HUB_OFFLINE=1`) behind
-`scripts/instinct/openjev_gate.py`: bearer key from a 0600 file, a path
-allowlist (`/health`, `/v1/identity`, `POST /v1/systemone`) and an identity
-endpoint the binding's probe checks. The base is the **uncensored**
+card, rev `28cf7306…`), refuses an unpinned image, a stack port (the shared
+list `ob_stack_ports` in `scripts/lib/portown.sh` plus the ports the conf
+moved, even when that service is down), `0.0.0.0` and a host already running
+a GPU `llama-server`, then starts the loader in the container
+(loopback-published on a port docker chooses, weights read-only,
+`HF_HUB_OFFLINE=1`) behind `scripts/instinct/openjev_gate.py`: bearer key
+from a 0600 file, a path allowlist (`/health`, `/v1/identity`,
+`POST /v1/systemone`) and an identity endpoint the binding's probe checks.
+`up` stops (and prints the container's log tail) when the container exits
+within `OPENJEV_START_CHECK_S` (3 s), and reports the gate only after it
+said `READY`; it does not wait for the 54 GB load, so `/health` answers 503
+until the loader is up. An error the gate sends before reading a request's
+body closes the connection, so leftover bytes are never parsed as a second
+request. The base is the **uncensored**
 Qwen3.8-27B; the package's `model.json` (which pins the stock base) is
 rewritten in a derived copy, never in place.
 

@@ -14,7 +14,10 @@ only. This gate is what beast-instinct's `openjev_head` binding talks to:
     (base repo + revision, adapter revision, head/adapter sha256, image
     digest), so the binding's conformance probe can refuse a different head
     served under the same name;
-  * bodies are capped (1 MiB) and never logged;
+  * bodies are capped (1 MiB) and never logged; an error answered before
+    the body was read (401, 404, 413) closes the connection, so the unread
+    bytes are never parsed as the next request on a keep-alive socket, and
+    an unauthenticated body is never drained;
   * a tailnet peer without the key cannot pin the gate: an idle or
     half-sent request is dropped after REQUEST_TIMEOUT_S, at most
     MAX_CONNS connections are served at once (the rest get a 503), and the
@@ -83,11 +86,23 @@ def make_handler(key: str, upstream: str, identity: dict,
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            # HTTP/1.1 keeps the socket open: an answer sent before the body
+            # was read (any error, or a GET that carried a body) would leave
+            # that body to be parsed as the next request. Close instead of
+            # draining it (a peer without the key gets no free read of up to
+            # MAX_BODY).
+            if not getattr(self, "_body_read", False) and (code >= 400 or self._has_body()):
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self.end_headers()
             try:
                 self.wfile.write(data)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+
+        def _has_body(self) -> bool:
+            return (self.headers.get("Content-Length", "0").strip() not in ("", "0")
+                    or "Transfer-Encoding" in self.headers)
 
         def _authed(self) -> bool:
             got = self.headers.get("Authorization", "").encode()
@@ -109,6 +124,7 @@ def make_handler(key: str, upstream: str, identity: dict,
                 return 502, json.dumps({"error": "open-jev loader unreachable"}).encode()
 
         def do_GET(self):
+            self._body_read = False
             if self.path == "/health":
                 ok = health_ok(lambda: self._upstream(
                     "GET", "/health", timeout=HEALTH_UPSTREAM_TIMEOUT_S)[0])
@@ -120,6 +136,7 @@ def make_handler(key: str, upstream: str, identity: dict,
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
+            self._body_read = False
             if not self._authed():
                 return
             if self.path != "/v1/systemone":
@@ -131,6 +148,7 @@ def make_handler(key: str, upstream: str, identity: dict,
             if n < 1 or n > MAX_BODY:
                 return self._send(413, {"error": "body size outside limits"})
             body = self.rfile.read(n)
+            self._body_read = True
             code, data = self._upstream("POST", "/v1/systemone", body)
             self._send(code, data)
     return H

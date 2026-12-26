@@ -136,7 +136,7 @@ other tools its policy marks. Anything else is NOCA's own CLI, through
 | Boundary | How it holds |
 |---|---|
 | Model key | Only the NOCA router holds it, in its process environment. `clients.sh remove mac-noca` on the rig revokes it at once. `doctor` refuses a key file that is not mode 0600 |
-| Agent | An OpenShell sandbox (container, filesystem and network policy), from a signature-verified image (digest pinned in `scripts/noca/pins.json`) |
+| Agent | An OpenShell sandbox (container, filesystem and network policy), from a signature-verified image. Its digest is recorded in `scripts/noca/pins.json` and checked by `noca.sh doctor` against the local image's RepoDigests (a warning, not a refusal: NOCA's own signature check is the gate; this catches a validly signed re-tag or a stale cached image under the same tag). `doctor` also warns when the OpenShell version NOCA reports is not the pinned one |
 | Target | A disposable Multipass VM. Controlling the Mac itself (`noca vm add local`, which needs Screen Recording and Accessibility permissions) is not part of `noca.sh`: it takes a deliberate `noca.sh exec -- vm add local` |
 | Approvals | NOCA's tool approvals and input requests stay on |
 | Gate | NOCA's requests are ordinary chat requests from device `mac-noca`. beast-gate's DSML repair, defaults and limits apply. Evals are unaffected (no era file changes; NOCA runs are not eval rows) |
@@ -155,7 +155,8 @@ after checking the mirrored digest against `pins.json` ourselves.
 
 `scripts/noca/pins.json` holds the NOCA release (v0.0.1), the CLI sha256 per
 platform, the agent image digest and the OpenShell version NOCA pins
-(v0.1.4). NOCA is v0.0.1 and experimental; its changelog has breaking
+(v0.1.4). `noca.sh doctor` compares the local agent image's digest and the
+reported OpenShell version with them and warns on a difference. NOCA is v0.0.1 and experimental; its changelog has breaking
 changes. Upgrade on purpose:
 
 1. Take every value from the new release's `checksums.txt` and
@@ -177,6 +178,8 @@ changes. Upgrade on purpose:
 | A task fails at once with `model_http_400` | Run `noca.sh exec -- task events openbeast --task-id <id>`. A forced tool call with a `$ref` schema is refused by an older TensorFold; beast-gate inlines those for every serve that declares it needs it (SPARK_HYDRA.md E7c). Check `scripts/limits.sh schema` on the rig. On the Spark default (Mia's 1214 recipe v1.6.1) `schema_compat` is false on purpose: the engine handles `$ref` itself, and the pass would break the unanchored-pattern case. On the 1017 rollback, GLM or a recipe rollback to v1.5.2 it must be true. In both cases there must be no `GATE_SCHEMA_INLINE=off` in openbeast.conf. A schema with a top-level string that has `minLength` and no `pattern` still fails a forced call on v1.6.1 (Mia issue #332). NOCA's own plan shape passes (the check's `noca` case) |
 | `run` exits with code 3 | The agent is waiting for you: `noca.sh feedback`, then `noca.sh respond` |
 | `run` exits with code 4 | The task paused itself and no question is open (a step or time limit, or a cooperative pause): `noca.sh resume --task-id ID` to continue, or `noca.sh stop --task-id ID`. Before 2026-12-21 this case was reported as "waiting for you" |
+| `run` exits with code 5 | The task's state could not be read `NOCA_UNKNOWN_LIMIT` polls in a row (default 12, one minute at the 5 s poll): the gateway, the router or the sandbox is down. Run `noca.sh status --task-id ID`; the task itself may still be running. Before 2026-12-26 `run` polled forever in this case |
+| `doctor`: agent image is not the pinned digest | A different image sits under the release tag. `docker image rm ghcr.io/nvidia/noca:<tag>`, then `noca.sh up --run` pulls it again; or, on a deliberate upgrade, update `pins.json` (section 8) |
 
 ## 10. Remove
 
