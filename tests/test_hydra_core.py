@@ -10,12 +10,15 @@ from __future__ import annotations
 import copy
 import json
 import random
-import tomllib
 from pathlib import Path
 
 import pytest
 
 import sys
+
+# hydra_core needs tomllib too: on Python < 3.11 skip, never break the whole
+# run's collection
+tomllib = pytest.importorskip("tomllib", reason="needs Python 3.11+")
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "agents"))
@@ -523,8 +526,11 @@ def test_profile_slots_mismatch_warns_only_when_slots_implicit():
 READY_FIXTURES = sorted((FIX / "ready").glob("*.json"))
 
 
+# "openai" is the engine of the gate-fronted Spark node (hydra.toml.example).
+# Python only: bash never probes it (ob_backend_ready has no such backend, on
+# purpose), so tests/test_hydra_ready_parity.sh keeps to the other three.
 @pytest.mark.parametrize("path", READY_FIXTURES, ids=lambda p: p.stem)
-@pytest.mark.parametrize("engine", ["llama", "vllm", "tensorfold"])
+@pytest.mark.parametrize("engine", ["llama", "vllm", "tensorfold", "openai"])
 def test_engine_ready_matrix(path, engine):
     fx = json.loads(path.read_text())
     assert core.engine_ready(engine, fx["status"], fx["body"].encode()) == fx["expect"][engine]

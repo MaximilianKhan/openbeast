@@ -29,12 +29,6 @@ async def _decide(inst, text, **kw):
                               "inputs": {"user_turn": text}, **kw})
 
 
-
-async def _decide(inst, text, **kw):
-    return await inst.decide({"contract": "instinct/1", "decision": DID,
-                              "inputs": {"user_turn": text}, **kw})
-
-
 # ─── promote / demote / stats (cli.py) ──────────────────────────────────────────
 
 def _check(checks, prefix):

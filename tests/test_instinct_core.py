@@ -9,13 +9,16 @@ import random
 
 import pytest
 
-import _instinct_helpers as H  # noqa: F401  (sys.path setup)
-from instinct import calibrate as C
-from instinct import core
-from instinct.engines.llamacpp import rows_from_topk
-from instinct.render import ELLIPSIS, ZW, render, whitespace_pieces, head_tail
-from instinct.spec import decision_hash, load_spec, parse_spec
-import tomllib
+# instinct.spec parses TOML with tomllib: on Python < 3.11 skip, never break
+# the whole run's collection
+tomllib = pytest.importorskip("tomllib", reason="needs Python 3.11+")
+
+import _instinct_helpers as H  # noqa: E402,F401  (sys.path setup)
+from instinct import calibrate as C  # noqa: E402
+from instinct import core  # noqa: E402
+from instinct.engines.llamacpp import rows_from_topk  # noqa: E402
+from instinct.render import ELLIPSIS, ZW, render, whitespace_pieces, head_tail  # noqa: E402
+from instinct.spec import decision_hash, load_spec, parse_spec  # noqa: E402
 
 SPAWN = H.DECISIONS / "router.spawn_intent.toml"
 LLAMA = {"adapter": "llamacpp_logprobs", "model_sha256": "abc", "exec": "sis"}
