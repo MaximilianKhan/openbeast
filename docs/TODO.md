@@ -19,8 +19,14 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   interim): Qwen4 Mix-33G **E 54.0 (52.0 to 56.0), pass^5 46, pass@5 60**;
   Inkling SC117 **E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53**; Qwen3.8 27B
   Uncensored MTP (2026-12-26) **E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59**
-  (four passes withheld). Inkling stock is running since 2026-12-26 02:24 PST
-  (board.json `"solve_rate_pending"`: "measuring now"); board it when
+  (four passes withheld); Inkling 2 Mini stock (2026-12-26) **E 51.2 (49.6 to
+  52.7), pass^5 48, pass@5 57** (three passes withheld). The queue's VRAM
+  guard skipped Qwen4 Unsloth Q5 stock, SC117 Q5 and SC117 Q8 at their server
+  starts (2026-12-26 11:52 PST; a browser held about 419 MiB of the card, so
+  each start read just over 30,000 MiB): nothing measured, still "queued" in
+  board.json `"solve_rate_pending"`. **Re-queue them** once nothing else holds
+  the card (clear their `SKIP-<tag>` flags). Inkling Derisked is running since
+  2026-12-26 11:53 PST ("measuring now"); board it when
   its fifth repeat is in, then each queued model, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
@@ -29,8 +35,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   stops at the validator's binary check (verdict not measured; plan section
   2.3, item 5). For each 5090 model, read its failure audit and record in its
   solve-rate report, per repeat, whether 122_gemm_blocked_d stopped at `dlsym`
-  (Qwen4 Mix-33G, Inkling SC117 and Qwen3.8 are owed; Qwen3.8 passed it once,
-  in repeat 1). The validator fix waits for the
+  (Qwen4 Mix-33G, Inkling SC117, Qwen3.8 and Inkling stock are owed; Qwen3.8
+  passed it once, in repeat 1, and Inkling stock once, in repeat 3). The validator fix waits for the
   era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
