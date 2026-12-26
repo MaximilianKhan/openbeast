@@ -2735,7 +2735,11 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [ ] **Zig pack held-out check** — before claiming the pack effect
   ([`LANG_AWARENESS_PLAN.md`](LANG_AWARENESS_PLAN.md) "Held-out check"). Pack
   v3 (#194) carries the `std.posix.write` claim; the thinking-first campaign
-  measures v3 (#197).
+  measures v3 (#197). 2026-12-26: what the v5 profiles already measured is
+  tabled in LANG_AWARENESS_PLAN §5.3. Pack v1's held-out stratum went 0 → 2
+  of 6 across two profiles, one unit both times, with no sign test claimed.
+  For v2 and v3 the stratum is not held out. A real check needs new zig
+  units that no pack was written against.
 - [ ] **Thinking-stall recovery, measured** — 13 of C's 17 raw failures are
   process failures, almost all a thinking turn capped at 16,384 tokens before
   the file is written. #194 keeps the capped think's tail; measure it as its

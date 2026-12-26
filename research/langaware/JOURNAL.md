@@ -660,3 +660,20 @@ logs. Every headline number reproduces. One claim in the entry above does not: *
 
 Doctrine: a record's "0 X" claim needs a classifier that can see X in **every** row, passes included. A
 0-token row is an unmeasured value, not a zero, and every mean has to be told that.
+
+## 2026-12-26 — The held-out reading, from the v5 profiles (pointer)
+
+The 09-30 caveat said the held-out check (LANG_AWARENESS_PLAN §5) had not run. It still has not, as designed:
+the 20-unit set was never authored, and the set and the single-slot churn floor stay in the GPU backlog
+parked on 2026-10-09. The v5 suite's three-unit `heldout` zig stratum is the reading we have.
+`docs/LANG_AWARENESS_PLAN.md` §5.3 now tables it for every completed v5 profile, with the pack version.
+
+- L1-L0 with pack v1 (`5cdf4b64`, the production default): Qwen3.8 and GLM, pooled in-sample 0 → 5 of 6,
+  held-out 0 → 2 of 6. Both held-out rescues are `167_q15_biquad_f`. One seed each, 2 discordant pairs: no
+  sign test is claimed.
+- DeepSeek and Qwen4 never ran L1, and their T2 rows bundle pack v3 with the other switches, so they are
+  listed but are not contrasts.
+- v2 and v3 were written from transcripts that include the held-out units, so the stratum is held out only
+  for v1.
+
+Production is unchanged: `LANG_PACK_CONTEXT=auto`, on the in-sample Tier-3 SHIP.

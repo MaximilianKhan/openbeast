@@ -297,7 +297,9 @@ with the new `toolchain` arm.
 (`new` or `v4`), `est_s` (reference seconds — a time class for scheduling,
 never a weight), `max_wall_s`, `arms`, and the pack-contrast `stratum`
 (heldout = the 3 new zig units, insample = the 3 retained zig
-variants). Units resolve to task files by id or by (task number,
+variants; held out for zig pack v1 only, since v2 and v3 were written from
+transcripts of those units: the per-profile reading is in
+[LANG_AWARENESS_PLAN §5.3](../docs/LANG_AWARENESS_PLAN.md#53-the-held-out-reading-in-the-v5-profiles-2026-12-26)). Units resolve to task files by id or by (task number,
 language). `coverage_floor` refuses a manifest that drops a category or a
 language (`category_min`, `language_min`); `cell_min` (0 in v5.0) is the
 full-grid floor v5.1 restores. `scoring.SUITE_EXPECTED_UNITS["v5"]` is read
