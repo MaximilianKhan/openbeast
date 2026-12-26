@@ -278,7 +278,8 @@ fi
 echo ""
 echo "profile-*-mtp.sh — never sweep into a campaign's server:"
 # ===========================================================================
-for f in profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh; do
+for f in profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh profile-mtp.sh \
+         serve-qwen38-27b-uncensored-mtp-q5.sh serve-heretic-v2-27b-mtp-q5.sh serve-fable-fusion-27b-mtp-q5.sh; do
   install -m 755 "$SRC/scripts/$f" "$SB/scripts/$f"
 done
 install -m 644 "$SRC/scripts/lib/weights.sh" "$SB/scripts/lib/weights.sh"

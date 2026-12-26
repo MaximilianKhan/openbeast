@@ -528,7 +528,9 @@ for _prof in profile-qwen38-uncensored-mtp.sh:: profile-heretic-v2-mtp.sh:q5:her
   IFS=: read -r _p _arg _res <<< "$_prof"
   [[ -n "$_res" ]] || _res=qwen38-uncensored-mtp
   PR="$(_mk)"; mkdir -p "$PR/scripts/lib" "$PR/llama.cpp/build/bin" "$PR/weights" "$PR/bin" "$PR/.run"
-  cp "$REPO_DIR/scripts/$_p" "$PR/scripts/"; cp "$REPO_DIR"/scripts/lib/*.sh "$PR/scripts/lib/"
+  cp "$REPO_DIR/scripts/$_p" "$REPO_DIR/scripts/profile-mtp.sh" "$REPO_DIR"/scripts/serve-qwen38-27b-uncensored-mtp-q5.sh \
+     "$REPO_DIR"/scripts/serve-heretic-v2-27b-mtp-q5.sh "$REPO_DIR"/scripts/serve-fable-fusion-27b-mtp-q5.sh "$PR/scripts/"
+  cp "$REPO_DIR"/scripts/lib/*.sh "$PR/scripts/lib/"
   for _w in Qwen3.8-27B-Uncensored-Q5_K_M.gguf Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf \
             Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf; do : > "$PR/weights/$_w"; done
   cat > "$PR/llama.cpp/build/bin/llama-server" <<SH

@@ -475,7 +475,7 @@ Run the narrow suites while iterating, then the full set before committing:
 | `scripts/lib/conf.sh`, `openbeast.conf` keys | `tests/test_conf_secrets.sh`, `tests/test_escalate_conf.sh`, `tests/test_shell_ops.sh` |
 | `scripts/healthcheck.sh`, `scripts/doctor.sh`, `setup-tailscale.sh` | `tests/test_shell_ops.sh`, `tests/test_operator_scripts.sh`, `tests/test_backends.sh`; for `setup-tailscale.sh` also `tests/test_publish_slot.sh` (the `:8444` mount), `tests/test_tailscale_hostname.sh`, `tests/test_tailscale_raw_inference.sh` (a raw `:8443` mount), `tests/test_chat_unix_login.sh` (`:8445` and `CHAT_LOGIN_FROM`) |
 | `scripts/engine.sh`, `scripts/engines/*`, `scripts/lib/engine.sh`, `engine-serve.sh` | `tests/test_engines.sh` (Linux or macOS, 3.2), `tests/test_lifecycle.sh`, `tests/test_engine_basalt.py` (`scripts/engines/basalt.sh`), `tests/test_engine_switch_env.sh` (the switch restarts the stack on the new conf) |
-| `scripts/serve.sh`, `scripts/run.sh`, `scripts/serve-instinct-scorer.sh`, `scripts/measure-vram.sh`, the MTP profilers | `tests/test_llama_serving.sh` (hermetic: stub binaries, no GPU or weights) |
+| `scripts/serve.sh`, `scripts/run.sh`, `scripts/serve-instinct-scorer.sh`, `scripts/measure-vram.sh`, the MTP profilers (`scripts/profile-mtp.sh` and its three wrappers), the `run-*.sh` / `serve-*.sh` twins | `tests/test_llama_serving.sh` (hermetic: stub binaries, no GPU or weights) |
 | `scripts/gpu-lease.sh`, `scripts/measure-vram.sh`, the `profile-*-mtp.sh` sweeps, `update.sh`'s llama.cpp and image paths | `tests/test_gpu_ops.sh` |
 | `scripts/ssd-wear.sh` | `tests/test_ssd_wear.sh` (a stub smartctl) |
 | `scripts/opencode-sessions.sh` | `tests/test_opencode_sessions.sh` (a stub opencode) |
