@@ -758,6 +758,7 @@ Everything else is **opt-in**, one flag each:
 | `…:8445` | beast-chat — the session console (and, with `BEAST_DEN=true`, beast-den's terminals on the same port) | `--publish-chat` |
 | `…:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
 | `…:8447` | ntfy — the push server beast-chat notifies (needs the `ntfy` extension; `NTFY_TS_PORT` moves it, e.g. to `:8448` where the status dashboard holds `:8447`) | `--publish-ntfy` |
+| `…:8448` | beast-diffusion — the video and picture page on the 5090 rig ([docs/BEAST_DIFFUSION.md](docs/BEAST_DIFFUSION.md)); no accounts, so anyone on the tailnet can use it; `BEAST_VIDEO_TS_PORT` moves it (pick another port where ntfy took `:8448`) | `scripts/video.sh publish` (not `setup-tailscale.sh`); `scripts/video.sh unpublish` takes it down |
 
 Every device authenticates via its WireGuard key; the WebUI additionally
 requires an account. Open WebUI's built-in `admin@localhost` has a hardcoded
