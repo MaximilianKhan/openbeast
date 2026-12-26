@@ -24,6 +24,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -53,10 +54,7 @@ for _c in python3.13 python3.12 python3.11 python3; do
     REAL_PY="$("$_c" -c 'import sys; print(sys.executable)')"; break
   fi
 done
-if [[ -z "$REAL_PY" ]]; then
-  echo "  SKIP: no python >= 3.11 on PATH — the installer under test refuses older ones"
-  exit 0
-fi
+[[ -n "$REAL_PY" ]] || ob_skip_suite "no python >= 3.11 on PATH — the installer under test refuses older ones"
 
 # --- stubs -------------------------------------------------------------------
 # The vetted interpreter the installer is told to use (OPENBEAST_PYTHON)…

@@ -602,6 +602,90 @@ def test_a_suite_that_cannot_run_is_a_failure_under_ci(suite, tmp_path):
     assert local.returncode == 0 and "SKIP" in local.stdout, local.stdout + local.stderr
     ci = run(CI="true")
     assert ci.returncode == 1 and "skipped under CI=true" in ci.stderr, ci.stdout + ci.stderr
+    strict = run(OB_STRICT_SKIPS="1")
+    assert strict.returncode == 1 and "OB_STRICT_SKIPS=1" in strict.stderr, strict.stdout + strict.stderr
+
+
+# ---------------------------------------------------------------------------
+# X06-3: one skip rule, tests/lib/skip.sh, in every shell suite that can skip
+# ---------------------------------------------------------------------------
+
+SKIP_HELPER = REPO / "tests" / "lib" / "skip.sh"
+# test_smoke.sh needs a live stack and counts per-check skips by design; it
+# is not run in CI (NOT_IN_CI). run_tests.sh is the runner, not a suite.
+SKIP_RULE_EXEMPT = {"test_smoke.sh", "run_tests.sh"}
+
+
+def test_every_shell_suite_that_can_skip_uses_the_one_helper():
+    """ci.yml said CI=true turns a SKIP into a failure; 6 of ~22 suites did.
+    Every suite that prints a skip now sources tests/lib/skip.sh, and none
+    echoes a raw "SKIP:" line past it (the den's "SKIPPED LOUDLY" label
+    included)."""
+    src = 'source "$REPO_DIR/tests/lib/skip.sh"'
+    missing, raw = [], []
+    for p in sorted((REPO / "tests").glob("*.sh")):
+        if p.name in SKIP_RULE_EXEMPT:
+            continue
+        text = p.read_text()
+        if not re.search(r"SKIP(?:PED LOUDLY)?:", text):
+            continue
+        if src not in text:
+            missing.append(p.name)
+        for n, ln in enumerate(text.splitlines(), 1):
+            if re.search(r"""echo\s+["']\s*SKIP:""", ln):
+                raw.append(f"{p.name}:{n}")
+    assert not missing, f"suites that skip without tests/lib/skip.sh: {missing}"
+    assert not raw, f"raw SKIP echoes (use ob_skip / ob_skip_env / ob_skip_suite): {raw}"
+    assert "tests/lib/skip.sh" in CI.read_text(), "ci.yml's CI=true comment names the helper"
+
+
+def _helper(body: str, **env) -> subprocess.CompletedProcess:
+    script = f'set -euo pipefail\nFAIL=0\nsource "{SKIP_HELPER}"\n{body}\necho "FAIL=$FAIL"\n'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                          env={"PATH": "/usr/bin:/bin", **env})
+
+
+@pytest.mark.parametrize("env, strict", [({}, False), ({"CI": "true"}, True),
+                                         ({"OB_STRICT_SKIPS": "1"}, True), ({"CI": "false"}, False)])
+def test_the_skip_helper_fails_only_under_strict_mode(env, strict):
+    r = _helper('ob_skip "no jq"; ob_skip_env "not Linux"', **env)
+    assert r.returncode == 0, r.stderr
+    assert "  SKIP: no jq" in r.stdout and "  SKIP: not Linux" in r.stdout
+    assert f"FAIL={1 if strict else 0}" in r.stdout, "ob_skip_env must never count as a failure"
+    s = _helper('ob_skip_suite "cannot bind"; echo REACHED', **env)
+    assert "SKIP: cannot bind" in s.stdout and "REACHED" not in s.stdout
+    assert s.returncode == (1 if strict else 0), s.stdout + s.stderr
+
+
+def test_run_tests_strict_fails_a_suite_that_did_not_run(tmp_path):
+    """--strict exports OB_STRICT_SKIPS=1 and turns NOT RUN into a failure;
+    without it the same run stays ALL TESTS PASSED (1 suites NOT RUN)."""
+    tests = tmp_path / "repo" / "tests"
+    tests.mkdir(parents=True)
+    shutil.copy(RUNNER, tests / "run_tests.sh")
+    for name in set(re.findall(r"test_\w+\.sh", RUNNER.read_text())):
+        (tests / name).write_text("#!/bin/bash\nexit 0\n")
+    (tests / "test_hydra_sim.sh").write_text('#!/bin/bash\necho "SKIP: no httpx"\nexit 0\n')
+    (tests / "test_client_copy.sh").write_text(
+        '#!/bin/bash\n[[ "${OB_STRICT_SKIPS:-}" == 1 ]] && echo "  1 passed (strict seen)"\nexit 0\n')
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "python3").write_text("#!/bin/bash\nexit 0\n")
+    (bindir / "python3").chmod(0o755)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+
+    def run(*args):
+        return subprocess.run(["bash", str(tests / "run_tests.sh"), *args], capture_output=True,
+                              text=True, timeout=120, env=env)
+    plain = run()
+    assert plain.returncode == 0 and "ALL TESTS PASSED (1 suites NOT RUN)" in plain.stdout, plain.stdout[-800:]
+    assert "strict seen" not in plain.stdout
+    strict = run("--strict")
+    assert strict.returncode == 1 and "SOME TESTS FAILED" in strict.stdout, strict.stdout[-800:]
+    assert "a failure under --strict" in strict.stdout and "strict seen" in strict.stdout
+    assert run("--bogus").returncode == 2
+
+
 def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():
     """U002-6, while Actions is off: gate.sh --linux also installs the lock
     (dry run, hashes enforced) in the image, which is aarch64 Linux on an

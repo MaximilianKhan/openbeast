@@ -24,9 +24,13 @@ concurrency:
 # last job keeps that name and only reports on the others: renaming it, or
 # dropping it, would leave every PR waiting on a check that never arrives.
 #
-# CI=true (set by the runner) turns a suite's "SKIP … exit 0" into a failure:
-# everything a suite needs is installed here, so a skip means it stopped
-# running. pytest has no such rule: the main pytest calls carry -rs, so the log
+# CI=true (set by the runner) turns a shell suite's dependency skip into a
+# failure: everything a suite needs is installed here, so a skip means it
+# stopped running. The rule lives in ONE helper, tests/lib/skip.sh, which
+# every suite that can skip sources (tests/test_ci_workflow.py pins that);
+# `tests/run_tests.sh --strict` applies the same rule on a local box. A skip
+# that depends on what the host IS (an OS, a kernel feature, root) stays a
+# skip (ob_skip_env). pytest has no such rule: the main pytest calls carry -rs, so the log
 # at least names every skip and its reason instead of a bare "8 skipped".
 # Every pytest call carries --timeout (pytest-timeout), so a hang
 # fails on a named test instead of ending as a cancelled job.

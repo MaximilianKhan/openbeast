@@ -20,6 +20,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -28,10 +29,9 @@ fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 has() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 
 echo "=== client copy tests ==="
-# A skip is a green exit on a developer's box and a FAILURE under CI=true (the
-# rule of test_hydra_sim.sh); tests/run_tests.sh reports it as NOT RUN.
-_skip() { echo "  SKIP: $*"; [[ "${CI:-}" == "true" ]] || exit 0; echo "FAIL: skipped under CI=true" >&2; exit 1; }
-command -v git >/dev/null 2>&1 || _skip "git not installed"
+# A skip is a green exit on a developer's box and a FAILURE under CI=true or
+# --strict (tests/lib/skip.sh); tests/run_tests.sh reports it as NOT RUN.
+command -v git >/dev/null 2>&1 || ob_skip_suite "git not installed"
 REAL_PY=""
 for _c in python3.13 python3.12 python3.11 python3; do
   command -v "$_c" >/dev/null 2>&1 || continue
@@ -39,7 +39,7 @@ for _c in python3.13 python3.12 python3.11 python3; do
     REAL_PY="$("$_c" -c 'import sys; print(sys.executable)')"; break
   fi
 done
-[[ -n "$REAL_PY" ]] || _skip "no python >= 3.11 on PATH"
+[[ -n "$REAL_PY" ]] || ob_skip_suite "no python >= 3.11 on PATH"
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/openbeast-client-copy-test.XXXXXX")"
 T="$(cd "$T" && pwd -P)"

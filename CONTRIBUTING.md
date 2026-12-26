@@ -42,6 +42,8 @@ Run what CI runs, so nothing surprises you in review:
 # Tests (the CI 'test' job)
 ./tests/run_tests.sh                 # the shell suites (scripts, clients, job.sh, artifact CLI,
                                      #   offline fixes, ssd-wear) + tool unit tests + full pytest
+./tests/run_tests.sh --strict        # ...and a skipped dependency is a FAILURE (a box with every
+                                     #   dependency installed: the rig, the Linux test image)
 python3 -m pytest tests/ -q          # full suite (6,000+ tests, CPU-only)
 
 # Quality gates (the CI 'PR quality' jobs) — install once:
@@ -164,8 +166,11 @@ this (`docs/TODO.md`, "A free local CI runner"):
    ```
 
    `tests/run_tests.sh` runs the shell suites the CI shell jobs ran, plus the
-   tool tests and pytest. Never run it in spark-1's `~/openbeast`: that
-   checkout is the live command center. Offline, clone from a bundle instead
+   tool tests and pytest. `./tests/run_tests.sh --strict` makes a skipped
+   dependency a failure (`tests/lib/skip.sh`), as CI=true does: a box with
+   every dependency installed should skip only what depends on the host
+   itself (an OS, a kernel feature, root), and those stay skips. Never run
+   it in spark-1's `~/openbeast`: that checkout is the live command center. Offline, clone from a bundle instead
    of GitHub.
 
 3. **Merge with admin rights, results in the PR body.** Put what you ran and

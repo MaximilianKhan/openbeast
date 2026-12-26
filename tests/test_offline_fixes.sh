@@ -31,6 +31,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -1474,7 +1475,7 @@ if command -v git >/dev/null 2>&1; then
   git -C "$PR" checkout -q -- agents/requirements.lock
   echo "GOOD WHEEL" > "$T/usb/wh14/foo-1.0-py3-none-any.whl"
 else
-  echo "  SKIP: git not installed (the committed-lock cases)"
+  ob_skip "git not installed (the committed-lock cases)"
 fi
 
 # EXIT 3 = HASH MISMATCH, the status callers must never fall back from.
@@ -1614,7 +1615,7 @@ echo ""
 echo "7. bundle.sh — an empty or bare --key is an error, never a downgrade:"
 # ===========================================================================
 if ! command -v ssh-keygen >/dev/null 2>&1; then
-  echo "  SKIP: ssh-keygen not installed"
+  ob_skip "ssh-keygen not installed"
 else
   mk_wbundle
   ssh-keygen -q -t ed25519 -N '' -C test -f "$T/key" >/dev/null 2>&1

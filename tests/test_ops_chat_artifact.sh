@@ -31,6 +31,7 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -120,10 +121,10 @@ if [[ -r /proc/net/tcp ]]; then
   else
     fail "/proc fallback: $(tr '\n' ' ' <<< "$_o")"
   fi
-elif [[ "${CI:-}" == "true" ]]; then
-  fail "no /proc/net/tcp: the /proc fallback checks were skipped under CI=true"
+elif [[ "$(uname -s)" == Linux ]]; then
+  ob_skip "no /proc/net/tcp on Linux: the /proc fallback checks did not run"
 else
-  echo "  SKIP: no /proc/net/tcp on this OS"
+  ob_skip_env "no /proc/net/tcp on this OS"
 fi
 # A non-dumpable listener (beast-chat and the tool server harden themselves,
 # tools.harden_process): `ss -p` shows the socket but no pid, so the holder
@@ -145,7 +146,7 @@ if [[ "$(uname -s)" == Linux ]]; then
     || fail "ob_pid_owns_port on a free port: rc=$_rc"
   kill "$ND_PID" 2>/dev/null || true
 else
-  echo "  SKIP: prctl is Linux-only"
+  ob_skip_env "prctl is Linux-only"
 fi
 
 # ---------------------------------------------------------------------------
@@ -1054,10 +1055,8 @@ if "$PY3" -c 'import fastapi, uvicorn' 2>/dev/null; then
     fail "republish after share: $_O :: $(head -c 600 <<< "$_show")"
   fi
   kill "$RS_PID" 2>/dev/null
-elif [[ "${CI:-}" == "true" ]]; then
-  fail "fastapi/uvicorn not importable: the real artifact-server round trip was skipped under CI=true"
 else
-  echo "  SKIP: fastapi/uvicorn not importable — real artifact-server round trip skipped"
+  ob_skip "fastapi/uvicorn not importable — real artifact-server round trip skipped"
 fi
 
 # ---------------------------------------------------------------------------

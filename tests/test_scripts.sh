@@ -11,6 +11,7 @@
 
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 export REPO_DIR  # the embedded Python heredocs read it from the environment
 # Many checks below source the checkout's own lib/conf.sh, or run doctor.sh,
 # to read a derived value. None of them may WRITE to the checkout: without
@@ -26,7 +27,10 @@ pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 # Skips are COUNTED and printed in the summary: a skip that reports as a pass
 # is how a test quietly stops testing anything.
-skip() { echo "  SKIP: $1"; SKIP=$((SKIP + 1)); }
+# skip: a missing dependency (a failure under CI=true / --strict);
+# skip_env: what this host IS (never a failure). tests/lib/skip.sh.
+skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
+skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 
 echo "=== Script structure tests ==="
 echo ""
@@ -1761,7 +1765,7 @@ if grep -qE '^  ✗' <<< "$_PF2_OUT"; then
   fi
 else
   # icpx present — the case we wanted to build does not exist here.
-  skip "no local check fails under --minimal sycl on this box"
+  skip_env "no local check fails under --minimal sycl on this box"
 fi
 rm -rf "$_PF_TMP"
 rm -rf "$_PF_TMP"

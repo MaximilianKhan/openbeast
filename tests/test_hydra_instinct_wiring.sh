@@ -24,6 +24,7 @@
 # Usage: bash tests/test_hydra_instinct_wiring.sh
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
@@ -45,7 +46,8 @@ elif [[ "${WIRING_BASELINE_REQUIRED:-0}" == "1" ]]; then
   echo "FAIL: WIRING_BASELINE_REQUIRED=1 but no WIRING_BASELINE_REF" >&2
   exit 1
 else
-  echo "SKIP: the side-by-side byte-identity diff (set WIRING_BASELINE_REF=<a pre-wiring ref>)"
+  # Opt-in input, not a dependency: WIRING_BASELINE_REQUIRED=1 is what makes it required.
+  ob_skip_env "the side-by-side byte-identity diff (set WIRING_BASELINE_REF=<a pre-wiring ref>)"
 fi
 
 # The suite targets Linux (CI runs it on ubuntu): some rows extract start.sh
@@ -255,7 +257,7 @@ _o="$(_conf "$_N" $'HYDRA=true\nHYDRA_DEFAULT_MODEL=fleet')"
 # code (review 2026-11-16). Too old a python3 is a SKIP, said out loud.
 _py3="$(command -v python3 || true)"
 if [[ -z "$_py3" ]] || ! "$_py3" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
-  echo "  SKIP: HYDRA_DEFAULT_MODEL reaches hydra — needs python3 >= 3.11 on PATH (hydra_core imports tomllib); have ${_py3:-none}"
+  ob_skip "HYDRA_DEFAULT_MODEL reaches hydra — needs python3 >= 3.11 on PATH (hydra_core imports tomllib); have ${_py3:-none}"
 else
 _dr="$(env -i HOME="$_N/home" PATH=/usr/bin:/bin bash -c 'set -euo pipefail; REPO_DIR="$1"
         source "$1/scripts/lib/conf.sh" 2>/dev/null

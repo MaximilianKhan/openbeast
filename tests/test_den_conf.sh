@@ -18,13 +18,18 @@
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
 
 PASS=0
 FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 SKIP=0
-skip() { echo "  SKIPPED LOUDLY: $1"; SKIP=$((SKIP + 1)); }
+# A failure under CI=true / --strict (tests/lib/skip.sh); the den's own label.
+skip() {
+  echo "  SKIPPED LOUDLY: $1"; SKIP=$((SKIP + 1))
+  if ob_strict_skips; then echo "  FAIL: skipped under CI=true or OB_STRICT_SKIPS=1: $1" >&2; FAIL=$((FAIL + 1)); fi
+}
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/ob-den-conf-XXXXXX")"
 trap 'rm -rf "$T"' EXIT
