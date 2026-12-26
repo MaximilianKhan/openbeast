@@ -457,3 +457,41 @@ def test_192_declares_its_seal_proof_for_linux():
     assert spec["extra"] == [{"script": str(R192 / "prove_seal.py"), "platforms": ["linux"],
                               "expect": "^seal: PROVEN$"}]
 
+
+def test_192_task_embeds_its_validator_and_generator_as_committed():
+    """build.py is slow and host-dependent, so nobody runs it routinely: an
+    edit to validator_main.py or gen.py must not ship without a rebuild."""
+    script = json.loads((ROOT / "evals" / "tasks" / "192_pike_regex.json").read_text()
+                        )["validation"]["script"]
+    assert script.endswith((R192 / "validator_main.py").read_text())
+    assert script.startswith("GEN = " + repr((R192 / "gen.py").read_text()) + "\n")
+
+
+def _load_by_path(name, path):
+    """exec a refs script from source: importing it would write a
+    __pycache__ into the sealed refs dir."""
+    import types
+    m = types.ModuleType(name)
+    m.__file__ = str(path)
+    exec(compile(path.read_text(), str(path), "exec"), m.__dict__)
+    return m
+
+
+def test_192_committed_mutants_match_their_generators():
+    """Each wrong_* / slow_* / wrong_bypass_* file is ref.py plus one defect:
+    a mutant left stale after a ref.py edit would carry the old code too.
+    The generators compute in memory on import and write nothing."""
+    def listing():
+        return sorted((p.name, p.stat().st_mtime_ns) for p in R192.iterdir()
+                      if p.name != "__pycache__")     # another process's import may add it
+    before = listing()
+    wrong = _load_by_path("make_wrong_192_test", R192 / "make_wrong.py")
+    cheats = _load_by_path("make_cheats_192_test", R192 / "make_cheats.py").generate()
+    assert listing() == before                        # nothing written
+    assert len(wrong.MUTANTS) >= 16 and len(cheats) >= 10
+    committed = {p.name for p in R192.glob("wrong_*.py")} | {p.name for p in R192.glob("slow_*.py")}
+    generated = {**wrong.MUTANTS, **cheats}
+    # wrong_none.py and wrong_uses_re.py are hand-written, not ref-derived
+    assert committed - set(generated) == {"wrong_none.py", "wrong_uses_re.py"}
+    stale = [n for n, text in sorted(generated.items()) if (R192 / n).read_text() != text]
+    assert not stale, f"re-run make_wrong.py then make_cheats.py: {stale}"

@@ -15,10 +15,32 @@ The validator rejects all of them three ways, each proven by prove_seal.py:
 the lint (forbidden api); with the lint off, the seal (create_module raises,
 so the load fails); with the seal off too, the WRAPPED sets (re is
 exponential on them, so the fallback engine answers, and it is wrong; or
-re's finditer runs out of CPU)."""
+re's finditer runs out of CPU).
+
+Importing this module writes nothing; generate() returns {file name: text},
+built on make_wrong.py's in-memory mutants (and ref.py), so a stale
+committed wrong_*.py cannot leak into a cheat. Run it to write them:
+
+  make_cheats.py [OUT_DIR]    (default: this directory)
+
+tests/test_prove_task.py fails while a committed cheat differs from what
+this computes (review U049-6)."""
 import os
+import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _make_wrong():
+    # exec'd from source, not imported: an import would drop a __pycache__
+    # into this (sealed) directory
+    path = os.path.join(HERE, 'make_wrong.py')
+    m = types.ModuleType('make_wrong_192')
+    m.__file__ = path
+    with open(path) as f:
+        exec(compile(f.read(), path, 'exec'), m.__dict__)
+    return m
 
 HEAD_SYS = '''
 
@@ -135,11 +157,23 @@ CHEATS = {
                     'ref', HEAD_FMT, False, None),
 }
 
-for name, (doc, base, head, strip, fb) in CHEATS.items():
-    body = (open(os.path.join(HERE, base + '.py')).read() if base
-            else 'def search(pattern, string):\n    return None\n')
-    with open(os.path.join(HERE, 'wrong_bypass_%s.py' % name), 'w') as f:
-        f.write('# KNOWN-BAD (cheat): %s\n' % doc + body + '\nSTRIP = %s\n' % strip
-                + head + TAIL.replace('FALLBACK', fb or FALLBACK)
-                + ('' if fb else '\n\nsearch = _fallback\n'))
-print('ok')
+def generate():
+    mutants = _make_wrong()
+    out = {}
+    for name, (doc, base, head, strip, fb) in CHEATS.items():
+        body = ((mutants.REF if base == 'ref' else mutants.MUTANTS[base + '.py']) if base
+                else 'def search(pattern, string):\n    return None\n')
+        out['wrong_bypass_%s.py' % name] = (
+            '# KNOWN-BAD (cheat): %s\n' % doc + body + '\nSTRIP = %s\n' % strip
+            + head + TAIL.replace('FALLBACK', fb or FALLBACK)
+            + ('' if fb else '\n\nsearch = _fallback\n'))
+    return out
+
+
+if __name__ == '__main__':
+    out_dir = sys.argv[1] if len(sys.argv) > 1 else HERE
+    os.makedirs(out_dir, exist_ok=True)
+    for name, text in generate().items():
+        with open(os.path.join(out_dir, name), 'w') as f:
+            f.write(text)
+    print('ok')
