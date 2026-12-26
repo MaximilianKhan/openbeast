@@ -24,6 +24,21 @@ Nothing was installed, run or changed for this review.
 > its "Speed vs the 1.5× gate" row and the trial recommendation with this
 > in mind.
 
+> **Correction, 2026-12-26.** The "free finding" below reads right, and
+> [WEIGHT_STREAMING.md](../WEIGHT_STREAMING.md) said the opposite ("mmap
+> only"). Re-read at the current pin, v1.1.1 (`1579b025`):
+> `init_mappings` maps the files when `use_mmap || lazy.any()`, with the
+> comment that lazy reading must work "even when --load-mode is not set to
+> mmap" (`src/llama-model-loader.cpp:1592-1593`). `mlock` skips lazy
+> tensors (`:1908-1909`), and `--lazy-mode auto` makes every tensor over
+> 4 GiB lazy (`:1191-1192`). The only mmap requirement is the platform's
+> (`llama_mmap::SUPPORTED`). WEIGHT_STREAMING.md now says so, keeps the
+> 27.6 GiB as a worst-case budget, and its runbook step 3 has the runtime
+> check (`grep 'lazy read enabled' .run/stack.log`). This is still a
+> source reading, not a measurement. Since 2026-12-14 the 5090 default is
+> Qwen4-35B-A3B on llama.cpp, so the Flash-Next trial below is parked
+> (docs/TODO.md).
+
 Subject: 0xSero (GitHub `0xSero`, org `sybil-solutions`, X `@0xSero`), public
 work up to 2026-11-17. It follows the 2026-11-15 decision report (the "5090
 Weight Streaming" artifact, cited in [WEIGHT_STREAMING.md](../WEIGHT_STREAMING.md)

@@ -2757,8 +2757,13 @@ and the variables added later.
   Each finished row moves its slug out of `BENCH_EXCLUDED` into `MODELS`.
 - [ ] **Flash-Next on 0xSero's SGLang+EXL3 engine: trial per the report**
   ([reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md](reviews/WEIGHT_STREAMING_0XSERO-2026-11-17.md)).
-  Step 1, free: check whether llama.cpp v1.0.0 lazy-loads the n-gram table
-  ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md) runbook step 3).
+  Parked since 2026-12-14: the 5090 default moved to Qwen4-35B-A3B on
+  llama.cpp, so Flash-Next is no longer the 5090 target. Step 1 was settled
+  from the pinned source on 2026-12-26 (the n-gram/PLE table is lazy under
+  any `--load-mode`; the review's 2026-12-26 correction). What is left of it
+  is the runtime line on the next Flash-Next start
+  ([WEIGHT_STREAMING.md](WEIGHT_STREAMING.md) runbook step 3, the
+  `lazy read enabled` grep).
 - [ ] **Gate rule change for non-GGUF weights pending Max** (the engine gate,
   `scripts/engine-gate.sh`, compares a candidate with llama.cpp on the SAME
   weights, which an EXL3 engine cannot load).
