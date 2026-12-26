@@ -1562,7 +1562,7 @@ $("form").onsubmit = async (e) => {
 function presetLink(j) {
   if (view === "preset") return j.preset_version ? '<span class="plink" title="Made with version ' + (+j.preset_version) + ' of this preset">v' + (+j.preset_version) + "</span>" : "";
   const one = j.preset && presets.find((x) => x.id === j.preset);
-  return one ? '<a class="plink" href="#/catalog/' + one.id + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
+  return one ? '<a class="plink" href="#/catalog/' + esc(one.id) + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
 }
 // The list that files a result under another preset (or none). Presets of the job's own kind only.
 function moveHtml(j) {
@@ -1900,10 +1900,10 @@ function openCont(card) {
   if (box) { box.querySelector("textarea").focus(); return; }
   const mine = presets.filter((x) => x.kind === "video"), secs = [...new Set([3, 5, 8, 10, 15, +prefs.video_seconds || 5])].sort((a, b) => a - b), id = card.dataset.id;
   box = document.createElement("div"); box.className = "cont";
-  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + id + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
+  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + esc(id) + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
     mine.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("") + "</select></label>" +
-    '<label>Length <select data-cont-seconds id="cont-seconds-' + id + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
-    '<label>What happens next <textarea id="cont-words-' + id + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
+    '<label>Length <select data-cont-seconds id="cont-seconds-' + esc(id) + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
+    '<label>What happens next <textarea id="cont-words-' + esc(id) + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
     '<div class="actions"><button class="small primary" data-act="cont-go">Generate follow-up</button><button class="small" data-act="cont-x">Cancel</button></div>' +
     '<div class="msg bad" hidden></div>' +
     '<div class="hint">It starts on this video’s last frame, at the same size and steps. The result is a new video, above this one, that plays this one and the follow-up as one. This one stays as it is.</div>';

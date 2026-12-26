@@ -3115,3 +3115,5 @@ def test_ids_from_the_server_are_escaped_in_markup():
                 """'#/catalog/' + r.id + '\"""", """title="' + d.day + ": \"""", """'<span class="pill ' + j.status + '">'"""):
         assert raw not in page, raw
     assert """data-id="' + esc(j.id) + '\"""" in page
+    for raw in ("""href="#/catalog/' + one.id""", """id="cont-preset-' + id + '""", """id="cont-words-' + id + '"""):
+        assert raw not in page, raw
