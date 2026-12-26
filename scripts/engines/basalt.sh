@@ -1016,7 +1016,8 @@ eng_basalt_launch() {
   return "$rc"
 }
 
-# ready <url> — /health 200, status ok, the model loaded (serve/handler.py:415-421 at 400b411c).
+# ready <url> — /health 200, status ok, the model loaded (serve/handler.py:415-421 at 400b411c;
+# the same shape at the v0.7.3 pin, docs/reports/BASALT_V073_UPGRADE-2026-12-15.md §5).
 eng_basalt_ready() {
   local body
   body="$(curl -fsS -m 3 "${1%/}/health" 2>/dev/null)" || return 1
