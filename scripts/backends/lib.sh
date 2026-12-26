@@ -27,6 +27,17 @@ _sp_env_value() {
   printf '%s\n' "$v"
 }
 
+# sp_den_drain <reason> — beast-den M4 (docs/BEAST_DEN.md §15): end THIS host's den
+# terminals before a rank starts here, so every Spark drains itself (beast-spark's
+# own drain reaches only the head). scripts/den-spark.sh drain --hook: a no-op when
+# the den is off or this copy has no den (only scripts/backends/ here); never fails
+# the launch. SP_DEN_SPARK is the test seam.
+sp_den_drain() {
+  local d="${SP_DEN_SPARK:-$(dirname "${BASH_SOURCE[0]}")/../den-spark.sh}"
+  [[ -f "$d" ]] || return 0
+  bash "$d" drain --hook --reason "$1" </dev/null || true
+}
+
 # sp_load <env-file> <KEY>... — set each KEY from the environment, else the
 # file, leaving it empty when neither has it.
 sp_load() {

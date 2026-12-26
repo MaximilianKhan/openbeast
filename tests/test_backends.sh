@@ -1018,6 +1018,27 @@ fi
 _sp "$_TN" TENSORFOLD_IMAGE_ID="$_IMGID" -- --profile "$_P/tftest.env" --rank 1 --env "$_K/spark.env"
 [[ $SPRC -eq 0 ]] && grep -qF -- "--entrypoint bash $_IMGID -c" "$_K/docker.log" \
   && pass "tensorfold container pinned by image ID runs that ID" || fail "tensorfold image id (rc=$SPRC): $_O / $(cat "$_K/docker.log")"
+# beast-den M4: every rank drains its OWN host's den terminals before it starts (sp_den_drain), so a
+# worker Spark is drained too; --print drains nothing; a failing drain never fails the launch.
+cat > "$_K/den-spark.sh" <<EOF
+#!/bin/bash
+echo "ARGV den \$* key=\${VLLM_API_KEY:-<unset>}" >> "$_K/docker.log"
+[[ -f "$_K/den-fail" ]] && exit 7
+exit 0
+EOF
+: > "$_K/docker.log"
+_sp "$_TN" TENSORFOLD_IMAGE_ID="$_IMGID" SP_DEN_SPARK="$_K/den-spark.sh" -- --profile "$_P/tftest.env" --rank 1 --env "$_K/spark.env"
+if [[ $SPRC -eq 0 ]] && [[ "$(grep '^ARGV' "$_K/docker.log" | grep -n 'den drain --hook --reason tensorfold rank 1 start' | cut -d: -f1)" -lt "$(grep '^ARGV' "$_K/docker.log" | grep -n '^ARGV run' | cut -d: -f1)" ]]; then
+  pass "tensorfold rank 1 (a worker): its own den drain runs before docker run"
+else fail "tensorfold rank drain (rc=$SPRC): $(cat "$_K/docker.log")"; fi
+: > "$_K/docker.log"; touch "$_K/den-fail"
+_sp "$_VN" VLLM_IMAGE_ID="$_IMGID" SP_DEN_SPARK="$_K/den-spark.sh" -- --profile "$_P/vtest.env" --rank 0 --env "$_K/spark.env"
+if [[ $SPRC -eq 0 ]] && grep -q "^ARGV den drain --hook --reason vllm rank 0 start key=<unset>" "$_K/docker.log" && grep -q "^ARGV run" "$_K/docker.log"; then
+  pass "vllm rank: a failing drain never fails the launch, and the drain never sees VLLM_API_KEY"
+else fail "vllm rank drain (rc=$SPRC): $(cat "$_K/docker.log")"; fi
+rm -f "$_K/den-fail"; : > "$_K/docker.log"
+_sp "$_TN" TENSORFOLD_IMAGE_ID="$_IMGID" SP_DEN_SPARK="$_K/den-spark.sh" -- --profile "$_P/tftest.env" --rank 1 --env "$_K/spark.env" --print
+[[ $SPRC -eq 0 ]] && ! grep -q "^ARGV den" "$_K/docker.log" && pass "--print drains nothing" || fail "print drained: $(cat "$_K/docker.log")"
 _sp "$_VN" VLLM_IMAGE_ID=sha256:abc -- --profile "$_P/vtest.env" --rank 0 --env "$_K/spark.env" --print
 [[ $SPRC -eq 1 ]] && _has "$_O" "is not sha256:<64 hex>" && pass "a malformed *_IMAGE_ID is refused" || fail "bad image id (rc=$SPRC): $_O"
 

@@ -932,7 +932,17 @@ off unless its key or `DEN_SPARK=true` turns it on):**
 - **Drain hooks** in `beast-spark` model switches and `down`, `engine.sh`,
   and `spark-os-update.sh` (`DEN_DRAIN` all, agents or off). A drain resumes a
   stopped terminal before ending it, and stops OpenCode's service-mode unit
-  (an agent) too.
+  (an agent) too. `beast-spark up` drains only when a unit will stop or
+  start (an `up` with the selection already serving alone ends nothing).
+  Every Spark, not only the head: each rank that
+  `scripts/backends/*/spark-node.sh` launches (every beast-recipe-rendered
+  unit, through `spark-cluster.sh start`) drains its own host first
+  (`sp_den_drain` in `scripts/backends/lib.sh`). The ranks of Mia's recipe
+  units (DERISKED, DeepSeek-1017, GLM) start without that hook, so
+  `DEN_DRAIN_PEERS=<ssh target> ...` in `~/.config/openbeast/beast-spark.env`
+  (empty by default: no ssh) makes `beast-spark` drain those hosts too, over
+  ssh with BatchMode, a 5 s ConnectTimeout and no ControlMaster; a peer that
+  cannot be reached is a WARNING, never a failed switch.
 - **The agent cap** (`DEN_MAX_AGENT_TERMINALS`) and the gate's `den-*`
   in-flight cap ([§14](#14-evals-no-contamination)).
 
@@ -1066,7 +1076,7 @@ right-hand column says what each still owes.
 | **M1** | `agents/den.py` (tmux holder, registry, hub, control client), `den_status.py`, `scripts/den.sh`, `tmux.conf`, `den-exec` | **Built**; T1–T7 pass on macOS with tmux 3.8. T8 (tmux built from the ark offline) passed on macOS arm64 with `install-deps.sh tmux` (the conformance suite 19/19 against that tmux). Owed: T8 on Linux x86_64 and aarch64 |
 | **M2** | `agents/den_api.py`, scoped `device_for`, `den`/`den-read` scopes and expiry, lease, input bucket, stream ring and repaint, xterm.js pane, reader mode, key bar, audit | **Built**; route tests and a headless-Chromium console test. The two-minute typing test is proven with a fake clock and a burst, not over a real link. Owed: the iOS spike on a real phone |
 | **M3** | dashboard row, `services.den`, doctor and healthcheck rows, stop/start wording, id-only push, ark entries, this document | **Built**. Owed: the offline drill and the per-platform push acceptance |
-| **M4** | Spark enablement: budget, spawn gate, shedder, per-terminal scopes, server in its own unit, boot gate, drain hooks, agent cap, `den-*` in-flight caps | **Built** ([§15](#15-the-memory-budget-and-not-a-rescue-channel)); systemd tested with fakes only. Owed: the measured budget and acceptance run (rig, spark-2, spark-1), the first real `systemd-run --user`, `spark-os-update.sh install-remote` again on each Spark so the root copy has the drain hook |
+| **M4** | Spark enablement: budget, spawn gate, shedder, per-terminal scopes, server in its own unit, boot gate, drain hooks, agent cap, `den-*` in-flight caps | **Built** ([§15](#15-the-memory-budget-and-not-a-rescue-channel)); systemd tested with fakes only. Owed: the measured budget and acceptance run (rig, spark-2, spark-1), the first real `systemd-run --user`, `spark-os-update.sh install-remote` again on each Spark so the root copy has the drain hook, and `DEN_DRAIN_PEERS` in spark-1's `beast-spark.env` once a den runs on a worker Spark (Mia's recipe units start the worker ranks without the per-host hook) |
 | **M5** | OpenCode 2's service behind the `den` gate (loopback bind, password in a 0600 file, never `pair --remote` or `serve --service`), status from its event stream, two recipes, the proxy routes | **Built** on a Mac with OpenCode 2.3.2 ([BEAST_DEN_OPENCODE.md](BEAST_DEN_OPENCODE.md)). Owed: OpenCode in the ark, its memory on a Spark, a console view of its own |
 | **M6** | Mode S: two accounts, three sudo rules, the nftables fence, the system unit, the root installer | **Built**, installed nowhere; D2 keeps mode O ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)). Owed, if ever installed: the host drills of its §8 (real sudo, `nft`, the unit's fences) |
 | **herdr** | herdr-core 0.1.23 as an optional holder (D1's fork): pin, offline install, method allowlist, state shredding, doctor | **Built**; the conformance suite passes against a fake core and, live, against the real core on macOS arm64 ([HERDR_BACKEND.md](HERDR_BACKEND.md)). Owed: a live run on Linux |

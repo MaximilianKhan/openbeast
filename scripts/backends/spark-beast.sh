@@ -191,10 +191,28 @@ finish() { (( CC_DOWN )) && exit 3; exit 0; }
 # (all | agents | off; pinned terminals are kept); a no-op when the den is off on
 # this host or the checkout has no den; never fails this command. SB_DEN_SPARK is
 # the test seam.
+# The other Sparks: a rank that scripts/backends/*/spark-node.sh launches drains its
+# own host first (sp_den_drain in lib.sh), so a beast-recipe-rendered unit needs
+# nothing more. The ranks of a launcher this repo does not own (Mia's recipe units:
+# DERISKED, DeepSeek-1017, GLM) start without that hook, so DEN_DRAIN_PEERS in
+# beast-spark.env (ssh targets, space-separated; empty by default: no ssh at all)
+# names the hosts drained over ssh as well: BatchMode, a 5 s ConnectTimeout, no
+# ControlMaster (Max 2026-12-16), ~/openbeast/scripts/den-spark.sh there (absent: a
+# no-op). A peer that cannot be reached is a WARNING, never a failed switch.
 den_drain() {  # reason
-  local d="${SB_DEN_SPARK:-$CHECKOUT/scripts/den-spark.sh}"
-  [[ -f "$d" ]] || return 0
-  bash "$d" drain --hook --reason "beast-spark $1" </dev/null || true
+  local d="${SB_DEN_SPARK:-$CHECKOUT/scripts/den-spark.sh}" p r peers=()
+  [[ -f "$d" ]] && { bash "$d" drain --hook --reason "beast-spark $1" </dev/null || true; }
+  read -r -a peers <<<"$(conf_value DEN_DRAIN_PEERS)" || true
+  (( ${#peers[@]} )) || return 0
+  r=$(printf '%q' "beast-spark $1")
+  for p in "${peers[@]}"; do
+    [[ "$p" =~ ^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$ ]] || { log "WARNING: DEN_DRAIN_PEERS: '$p' is not a plain ssh target: skipped"; continue; }
+    # shellcheck disable=SC2016  # $d expands on the peer
+    ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=no -o ControlPath=none "$p" \
+      'd=~/openbeast/scripts/den-spark.sh; [ -f "$d" ] || exit 0; bash "$d" drain --hook --reason '"$r" </dev/null ||
+      log "WARNING: den drain on $p did not run (ssh failed): its den terminals were not ended"
+  done
+  return 0
 }
 enabled() { [[ "$(sc is-enabled "$1" 2>/dev/null || true)" == enabled ]]; }
 active() { sc is-active --quiet "$1"; }
