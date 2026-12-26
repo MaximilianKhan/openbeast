@@ -2,6 +2,8 @@ import hmac, hashlib, base64, json, time
 def _b64e(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
 def _b64d(s): return base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
 def jwt_encode(payload, secret, algorithm='HS256'):
+    # The signature is always HMAC-SHA256: never write a header that says otherwise.
+    if algorithm != 'HS256': raise ValueError('unsupported algorithm: %r' % (algorithm,))
     header = {'alg': algorithm, 'typ': 'JWT'}
     h = _b64e(json.dumps(header, separators=(',',':')).encode())
     p = _b64e(json.dumps(payload, separators=(',',':')).encode())
