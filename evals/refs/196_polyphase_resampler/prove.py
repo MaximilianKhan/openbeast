@@ -62,6 +62,10 @@ for unit, u in P["units"].items():
         else:
             good = (ok is False and re.search(rx, tail) is not None
                     and not R.validator_timed_out(tail))
+            if label.startswith("slow:"):
+                # as tests/prove_task.py: the slow arm's verdict must come
+                # from the validator's own limit, inside the harness timeout
+                good = good and dt < R.VALIDATION_TIMEOUT_S * scale
         bad += not good
         print("%s %-26s passed=%-5s %6.2fs  %s"
               % ("OK " if good else "BAD", label, ok, dt, tail[:90]))

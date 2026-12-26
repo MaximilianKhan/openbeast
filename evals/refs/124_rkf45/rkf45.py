@@ -19,6 +19,11 @@ def rkf45(f, t0, y0, t_end, tol=1e-8, h_init=0.01):
         y5 = (y + 16 * k1 / 135 + 6656 * k3 / 12825 + 28561 * k4 / 56430
               - 9 * k5 / 50 + 2 * k6 / 55)
         err = abs(y5 - y4)
+        if err < tol and t + h == t:
+            # h is below half an ulp of t: accepting would not advance t, so
+            # record nothing and grow h until a step can move t
+            h = h * 5
+            continue
         if err == 0:
             # exact step: accept and grow h by the max factor
             t += h
