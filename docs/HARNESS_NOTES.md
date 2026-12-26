@@ -1638,3 +1638,24 @@ below and in [LEFT-OFF-2026-12-20](reports/LEFT-OFF-2026-12-20.md).
 |---|---|---|---|
 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | per HARNESS_LOOSENESS-2026-12-16; `T2_w8` done 2026-12-18 (budget table above) | for `T2_w8` and `T2_w8_c32`: DS1214-T2-H11-CACHE-V142 63/71 (the control on Mia's recipe v1.4.2, landed 2026-12-17). For `T2_nn`, `T2_c32` and `T2_loose`: T2 on Mia's recipe v1.4.5, which ran first in the v1.4.5 chain (recipe step above): DS1214-T2-H11-CACHE-V145 62/71, landed 2026-12-19 | `T2_w8`: **66/71** (DS1214-T2-H11-CACHE-V142-W8, 3 gained, 0 lost, a budget reading). `T2_w8_c32`: **64/71** (DS1214-T2-H11-CACHE-V142-W8-C32, 2026-12-19, on v1.4.2; 2 gained, 4 lost against `T2_w8`, a budget reading). Their v1.4.5 base: **62/71** (DS1214-T2-H11-CACHE-V145, 2026-12-19; 2 gained, 3 lost against the v1.4.2 T2). `T2_nn`: **65/71** (DS1214-T2NN-H11-CACHE-V145, 2026-12-19, on v1.4.5; 3 gained, 0 lost against its v1.4.5 base, single seed, not separated from a redraw; it competes and is now the pack's ranked row). `T2_c32`: **58/71** (DS1214-T2C32-H11-CACHE-V145, 2026-12-19, on v1.4.5; 2 gained, 6 lost against its v1.4.5 base, single seed; all 13 fails on the 3,600 s wall; a budget reading). `T2_loose`: **PARTIAL, stopped 2026-12-20** (63 passed of 66 finished units at 15 h 27 min, when every experiment stopped; resumable with `evals/campaign.py`; not boarded; [LEFT-OFF-2026-12-20](reports/LEFT-OFF-2026-12-20.md) section 2). The DERISKED pack's complete `T2_loose` on v1.5.2 is DS1214D-T2LOOSE-H11-CACHE-V152 (a budget reading) |
 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | `Q4_T2` (control), `Q4_T2_c32`, `Q4_T2_nn`, `Q4_T2_c16`, `Q4_loose` (2026-12-16 and 17; ledger above) | Q4-T2-H11 54/71 raw | **54, 54, 54, 55 and 57 raw** (Q4-T2-H11-UB64, Q4-T2-C32-H11, Q4-T2-NN-H11, Q4-T2-C16-H11, Q4-T2-LOOSE-H11), all inside the spread of a repeat (54 to 57). Fails end on turns in every arm. Complete |
+
+### Paired readouts: ablation.py judges rows by the campaign's rule (2026-12-25)
+
+`evals/ablation.py` had a validity rule of its own, stricter than
+`campaign.infra_reason` (which the campaign report and, through
+`v5_board.infra_reason`, the board read): it dropped every zero-token fail
+with a normal exit whatever its length ("dead server"), every fork/thread
+EAGAIN validator death, and a signal-death row even when it passed. The
+campaign and the board count those as fails (a zero-token fail only lost
+under 2 s, `no_output_fast`; EAGAIN only lost when run_eval labels it
+`env_error`) and a pass always as a verdict. Since review U029-8 ablation
+uses `campaign.infra_reason` and adds only the pairing's reasons (missing,
+`not_in_arm`, `contaminated`, `excluded`, `voided`); its labels follow
+campaign's (`signal_death`, `server_error`, `no_output_fast`). A pair
+readout recomputed now can therefore hold a few more pairs than the one
+logged above. Across every committed results file in the repository
+(8,113 rows) two rows change side, both in `evals/audit/archive-*` (a pass
+after a signal: now a verdict); no solve-rate file and no board input
+changes. In the same change `ablation.py --pool` refuses a stratified arm,
+and a stratified L2's own scores carry "stratified sample, not comparable
+with A" and no delta.

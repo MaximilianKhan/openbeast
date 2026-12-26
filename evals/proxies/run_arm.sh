@@ -8,7 +8,9 @@
 #       --api-key-env OPENBEAST_SPARK_API_KEY --jobs 4 --slots 4
 #
 # Starts the proxy on a free loopback port, waits for READY, then runs
-# `evals/campaign.py run <args after -->` with --base-url pointed at the proxy.
+# `evals/campaign.py run <args after -->` with --base-url pointed at the proxy
+# (`-- rerun-lost --arm T2_ar ...` runs that subcommand instead, for an arm's
+# lost units).
 # Every literal {sched} in those args becomes <policy>@<sha>, so the row's name
 # carries the exact policy. The proxy's decision log is
 # <log-dir>/schedule-<policy>-<UTC stamp>.jsonl (each line carries the sha) and its
@@ -17,7 +19,11 @@
 #
 # The campaign arm itself is unchanged (T2, Q4_T2, ...): the difference is in
 # the requests, so the row is a harness change recorded as serving. Probe the
-# engine first: evals/proxies/probe_knobs.py.
+# engine first: evals/proxies/probe_knobs.py. The campaign gets
+# OPENBEAST_SCHED_PROXY=<policy>@<sha>: an arm that declares
+# "requires": {"sched": "<policy>"} (T2_ar, T2_rb) is refused by campaign.py
+# unless that tag and the proxy's /_schedule/stats at --base-url both name its
+# policy, so it never runs bare as its base arm.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="${PY:-python3}"
@@ -59,10 +65,13 @@ SCHED="$P@$SHA"
 cat "$TMP/err" >&2
 echo "run_arm.sh: proxy on 127.0.0.1:$PORT, policy $SCHED, log $LOG" >&2
 
+SUB="run"
+if [[ "${1:-}" == "run" || "${1:-}" == "rerun-lost" ]]; then SUB="$1"; shift; fi
 ARGS=()
 for a in "$@"; do ARGS+=("${a//\{sched\}/$SCHED}"); done
 set +e
-"$PY" "$CAMPAIGN_PY" run ${ARGS[@]+"${ARGS[@]}"} --base-url "http://127.0.0.1:$PORT/v1"
+OPENBEAST_SCHED_PROXY="$SCHED" "$PY" "$CAMPAIGN_PY" "$SUB" ${ARGS[@]+"${ARGS[@]}"} \
+  --base-url "http://127.0.0.1:$PORT/v1"
 rc=$?
 set -e
 curl -s "http://127.0.0.1:$PORT/_schedule/stats" >&2 || true

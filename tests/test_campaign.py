@@ -473,6 +473,86 @@ def test_a_hard_kill_during_a_rerun_adopts_the_reruns_rows(tree, tmp_path):
     assert calls(tmp_path)[-1]["suite"] == "v5"
 
 
+def test_a_recycled_pid_with_another_start_is_not_the_child(tree, tmp_path):
+    """X11-9: liveness was the command line alone, so a recycled pid now
+    running another arm's run_eval on the host read as this campaign's
+    child. The start token recorded at launch must match too; a record
+    without one (an older state.json) keeps the command-line test."""
+    import subprocess
+    live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "evals/run_eval.py"])
+    try:
+        start = C.proc_start(live.pid)
+        assert start
+        assert C.pid_alive(live.pid, start) and C.pid_alive(live.pid)
+        assert not C.pid_alive(live.pid, "another-process")
+        assert C.live_child({"child": {"pid": live.pid, "start": "another-process"}}) is None
+        assert C.live_child({"child": {"pid": live.pid, "start": start}})["pid"] == live.pid
+        assert C.live_child({"child": {"pid": live.pid}})["pid"] == live.pid
+    finally:
+        live.kill()
+        live.wait()
+    # run_eval_once records the token with the pid
+    plan(tmp_path, {"A": {"pass": UNITS}})
+    seen = []
+    C.run_eval_once(sys.executable, str(tree), ["--suite", "v5", "--model-name", "Fake-1 A",
+                                                "--base-url", "x", "--jobs", "1"],
+                    dict(os.environ), str(tmp_path / "a.log"), "fake-1-a", on_child=seen.append)
+    assert seen[0]["start"] and seen[0]["pid"] and seen[-1] is None
+
+
+def test_run_hours_count_each_attempt_not_the_gap_between_them(tree, tmp_path):
+    """U029-19: a resumed arm keeps its first started_at, so ended - started
+    counted the downtime of an interruption, in Run h and in the ETA
+    calibration."""
+    ast = {"status": "done", "started_at": 0, "ended_at": 10 * 3600, "active_s": 3 * 3600}
+    assert C.arm_hours(ast) == 3.0
+    assert C.arm_hours({"started_at": 0, "ended_at": 7200}) == 2.0         # an older state
+    assert C.arm_hours({**ast, "active_partial": True}) == 10.0             # an adopted attempt
+    assert C.arm_hours({"started_at": 0, "active_s": 5}) is None            # not ended
+    camp = C.load_campaign(TF)
+    st = {"arms": {"T": {"status": "done", "started_at": 0, "ended_at": 99 * 3600,
+                         "active_s": 2.3 * 3 * 3600}}}
+    assert abs(C.eta_base_h(camp, st, None)[0] - 3.0) < 1e-9
+    plan(tmp_path, {"A": {"pass": UNITS}})
+    assert run(tree, "--only", "A") == 0
+    a = state(tree)["arms"]["A"]
+    assert 0 < a["active_s"] <= a["ended_at"] - a["started_at"] + 1
+
+
+def test_schedule_policy_arms_refuse_a_run_without_their_proxy(tree, tmp_path, monkeypatch, capsys):
+    """U037-2: T2_ar and T2_rb differ from T2 only in what the budget-schedule
+    proxy does to each request. A bare `--only T2_ar` ran T2 and filed it
+    under T2_ar; now the arm declares requires.sched and campaign.py checks
+    run_arm.sh's OPENBEAST_SCHED_PROXY tag and the proxy's /_schedule/stats."""
+    camp = C.load_campaign(TF)
+    assert (C.arm_sched(camp, "T2_ar"), C.arm_sched(camp, "T2_rb")) == ("answer_room", "budget_8k")
+    assert C.arm_sched(camp, "T2") is None
+    sha = "0123456789ab"
+    ok_env = {"OPENBEAST_SCHED_PROXY": f"answer_room@{sha}"}
+    proxy = lambda _url: {"policy": "answer_room", "sha": sha}      # noqa: E731
+    assert C.sched_problems(camp, ["T2"], "u", env={}, stats=proxy) == []
+    assert C.sched_problems(camp, ["T2_ar"], "u", env=ok_env, stats=proxy) == []
+    bare = C.sched_problems(camp, ["T2_ar"], "u", env={}, stats=proxy)
+    assert len(bare) == 1 and "run_arm.sh --policy answer_room" in bare[0] and "unset" in bare[0]
+    assert len(C.sched_problems(camp, ["T2_rb"], "u", env=ok_env, stats=proxy)) == 1
+    assert "reports nothing" in C.sched_problems(camp, ["T2_ar"], "u", env=ok_env,
+                                                 stats=lambda _u: None)[0]
+    other = C.sched_problems(camp, ["T2_ar"], "u", env=ok_env,
+                             stats=lambda _u: {"policy": "answer_room", "sha": "ffffffffffff"})
+    assert len(other) == 1
+    bad = copy.deepcopy(camp)
+    C.arm_spec(bad, "T2_ar")["requires"] = {"sched": 5}
+    assert any("requires.sched" in e for e in C.validate_campaign(bad))
+    # the CLI refuses before anything runs, --skip-preflight or not
+    monkeypatch.delenv("OPENBEAST_SCHED_PROXY", raising=False)
+    plan(tmp_path, {})
+    rc = C.main(["run", "--campaign", TF, "--model-name", "Fake-1", "--base-url",
+                 "http://127.0.0.1:9/v1", "--tree", str(tree), "--python", sys.executable,
+                 "--skip-preflight", "--only", "T2_ar"])
+    assert rc == 2 and calls(tmp_path) == []
+    assert "REFUSED" in capsys.readouterr().out
+
+
 # --- 7. the report ------------------------------------------------------------------------------
 
 def _results(path, rows, **head):

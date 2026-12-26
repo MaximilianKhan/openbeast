@@ -40,7 +40,10 @@ What it enforces (each one a lesson from the GLM night):
     different checkout for an arm that needs newer code, and the report
     shows each arm's commit and era).
   * An arm whose flag or switch the tree does not have is refused, not run
-    silently without it ("requires" in the campaign file).
+    silently without it ("requires" in the campaign file). An arm whose
+    whole difference is the budget-schedule proxy ("requires": {"sched":
+    "<policy>"}) is refused unless evals/proxies/run_arm.sh serves that
+    policy at --base-url.
   * Decisions (e.g. "thinking on in E iff C beat B") are evaluated on the
     units both arms scored, recorded once, and reused on resume.
   * True fails are never re-rolled: `rerun-lost --units ... --verdicts`
@@ -140,6 +143,10 @@ def validate_campaign(camp: dict) -> list[str]:
             v = a.get(k)
             if v is not None and (not isinstance(v, str) or not v.strip()):
                 errs.append(f"arm {aid}: {k} must be a non-empty string")
+        sched = (a.get("requires") or {}).get("sched")
+        if sched is not None and (not isinstance(sched, str)
+                                  or not re.fullmatch(r"[A-Za-z0-9_.-]+", sched)):
+            errs.append(f"arm {aid}: requires.sched must name a schedule policy")
         seen.append(aid)
     for name, rule in decisions.items():
         cmp_ = rule.get("compare") or []
@@ -667,6 +674,63 @@ def interpreter_problem(py: str, tree: str, env: dict) -> str | None:
 _HELP_CACHE: dict = {}
 
 
+def arm_sched(camp: dict, aid: str) -> str | None:
+    """The budget-schedule policy an arm must be served through
+    (`"requires": {"sched": "<policy>"}`, the nearest layer of its chain that
+    names one), or None. Such an arm differs from its base only in what the
+    proxy (evals/proxies/schedule_proxy.py) does to each request, so a bare
+    campaign run of it would be its base filed under its id (U037-2)."""
+    want = None
+    for layer in arm_chain(camp, aid):
+        want = (layer.get("requires") or {}).get("sched") or want
+    return want
+
+
+def _sched_stats(base_url: str) -> dict | None:
+    """GET <base-url without /v1>/_schedule/stats, the proxy's own endpoint;
+    None when nothing answers it."""
+    import urllib.request  # noqa: PLC0415
+    root = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+    try:
+        with urllib.request.urlopen(root + "/_schedule/stats", timeout=5) as r:
+            d = json.loads(r.read().decode("utf-8", "replace"))
+        return d if isinstance(d, dict) else None
+    except Exception:  # noqa: BLE001  (no proxy, a server that 404s, garbage)
+        return None
+
+
+def sched_problems(camp: dict, todo: list[str] | None, base_url: str,
+                   env: dict | None = None, stats=_sched_stats) -> list[str]:
+    """Each arm in `todo` that needs a schedule policy, run without the proxy
+    serving that policy: refused. evals/proxies/run_arm.sh exports
+    OPENBEAST_SCHED_PROXY=<policy>@<sha> to the campaign it starts, and the
+    proxy's /_schedule/stats at --base-url must report the same policy (and
+    sha), so neither a bare `campaign.py run --only T2_ar` nor an exported
+    tag beside a base URL that is not the proxy passes."""
+    env = os.environ if env is None else env
+    out = []
+    tag = str(env.get("OPENBEAST_SCHED_PROXY") or "")
+    have, _, sha = tag.partition("@")
+    got = None
+    for aid in todo or []:
+        want = arm_sched(camp, aid)
+        if not want:
+            continue
+        fix = f"run it through evals/proxies/run_arm.sh --policy {want}"
+        if have != want:
+            out.append(f"arm {aid} is served through the schedule proxy with policy {want}, but "
+                       f"OPENBEAST_SCHED_PROXY is {tag or 'unset'}: {fix} (a bare run of it is "
+                       f"its base arm filed under {aid})")
+            continue
+        if got is None:
+            got = stats(base_url) or {}
+        if got.get("policy") != want or (sha and got.get("sha") and got["sha"] != sha):
+            seen = f"{got.get('policy')}@{got.get('sha')}" if got else "nothing"
+            out.append(f"arm {aid} needs policy {want}@{sha or '?'} at --base-url {base_url}, "
+                       f"whose /_schedule/stats reports {seen}: {fix}")
+    return out
+
+
 def missing_requirements(tree: str, py: str, req: dict) -> list[str]:
     """Flags run_eval does not accept and env switches no harness file reads."""
     out = []
@@ -738,9 +802,30 @@ RESULTS_AT_START = re.compile(r"^Results(?: \[[^\]]*\])?: (.+\.json)\s*$", re.M)
 INTERRUPTED_RCS = (130, -2, -15, 143, -1, 129)
 
 
-def pid_alive(pid) -> bool:
+def _eval_lock_mod():
+    """agents/eval_lock.py (outside the era hash): proc_start / holder_alive,
+    the pid + start-time identity of a process."""
+    sys.path.insert(0, os.path.join(REPO, "agents"))
+    import eval_lock  # noqa: PLC0415
+    return eval_lock
+
+
+def proc_start(pid) -> str | None:
+    """eval_lock.proc_start: an opaque start-time token of `pid`, or None."""
+    try:
+        return _eval_lock_mod().proc_start(int(pid))
+    except (TypeError, ValueError):
+        return None
+
+
+def pid_alive(pid, start: str | None = None) -> bool:
     """Whether `pid` is a live process that is a run_eval (its command line
-    names evals/run_eval.py: a reused pid is not ours)."""
+    names evals/run_eval.py: a reused pid is not ours). With `start` (the
+    proc_start token recorded when campaign.py launched it, X11-9) the
+    process must also be the same one: a recycled pid that now belongs to
+    another arm's run_eval on the host has the right command line and a
+    different start. A record without `start` (an older state.json) keeps
+    the command-line test alone."""
     try:
         pid = int(pid)
         os.kill(pid, 0)
@@ -748,8 +833,17 @@ def pid_alive(pid) -> bool:
         return False
     except PermissionError:
         pass
+    if start and not _eval_lock_mod().holder_alive({"pid": pid, "start": start}):
+        return False
+    # /proc first: ps cuts a piped command line at 80 columns, and a venv
+    # python's path alone can push "evals/run_eval.py" past them.
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True,
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            return b"run_eval.py" in fh.read()
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True,
                              text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return True          # alive, and we cannot tell whose: assume ours
@@ -776,7 +870,8 @@ def run_eval_once(py: str, tree: str, argv: list[str], env: dict, log_path: str,
         lf.write(f"\n# {datetime.now().isoformat()} {shlex.join(cmd)}\n")
         lf.flush()
         proc = subprocess.Popen(cmd, cwd=tree, env=env, stdout=lf, stderr=subprocess.STDOUT)
-        info = {"pid": proc.pid, "started_at": start, "log": log_path, "results": None}
+        info = {"pid": proc.pid, "start": proc_start(proc.pid), "started_at": start,
+                "log": log_path, "results": None}
         if on_child:
             on_child(dict(info))
 
@@ -857,7 +952,7 @@ def child_recorder(sdir: str, st: dict, aid: str):
 def live_child(st: dict) -> dict | None:
     """The run_eval a previous campaign process started and that still runs."""
     ch = st.get("child") or {}
-    return ch if ch.get("pid") and pid_alive(ch["pid"]) else None
+    return ch if ch.get("pid") and pid_alive(ch["pid"], ch.get("start")) else None
 
 
 def adopt_orphan(st: dict, sdir: str, aid: str, ast: dict) -> str | None:
@@ -888,6 +983,9 @@ def adopt_orphan(st: dict, sdir: str, aid: str, ast: dict) -> str | None:
         ast["results"] = [path]
     else:
         return None                 # a second main file for an arm that has one: not ours to merge
+    # The adopted attempt's length is unknown (its campaign process died
+    # without recording it): Run h falls back to ended - started (U029-19).
+    ast["active_partial"] = True
     st.pop("child", None)
     st.setdefault("arms", {})[aid] = ast
     save_state(sdir, st)
@@ -960,8 +1058,10 @@ def do_rerun(camp: dict, st: dict, sdir: str, aid: str, units: list[str], a, py:
         return 3
     write_sub_manifest(tree, base_suite, units, name, f"{aid}: {why} ({len(units)} units)")
     clog(sdir, f"RERUN {aid} r{k}: {len(units)} units ({why}): {', '.join(units)}")
+    t0 = time.time()
     rc, paths = run_eval_once(py, tree, argv, env, os.path.join(sdir, f"arm-{aid}-r{k}.log"),
                               slugify(model_name), on_child=child_recorder(sdir, st, aid))
+    add_active(ast, t0)
     ast.setdefault("reruns", []).append({"round": k, "suite": name, "units": units, "why": why,
                                          "jobs": jobs, "slots": slots,
                                          "rc": rc, "results": paths[0] if paths else None,
@@ -989,6 +1089,28 @@ def finish_arm(camp: dict, st: dict, sdir: str, aid: str) -> dict:
     ast["lost"] = lost
     ast["score"] = score(rows)
     return lost
+
+
+def add_active(ast: dict, since: float) -> None:
+    """Add one run_eval attempt's seconds (since `since`) to the arm's
+    active time (U029-19): a resumed arm keeps its first started_at, so
+    ended_at - started_at also counts the time between an interruption and
+    the resume."""
+    ast["active_s"] = round(float(ast.get("active_s") or 0) + max(0.0, time.time() - since), 3)
+
+
+def arm_hours(ast: dict) -> float | None:
+    """Hours an arm ran: its active seconds (every run_eval attempt, reruns
+    included), else, for a state written before active_s or an arm whose
+    attempt was adopted from a dead campaign process (its length unknown),
+    ended_at - started_at. None while it has not ended."""
+    if not ast.get("ended_at"):
+        return None
+    if ast.get("active_s") is not None and not ast.get("active_partial"):
+        return float(ast["active_s"]) / 3600
+    if ast.get("started_at") is None:
+        return None
+    return (ast["ended_at"] - ast["started_at"]) / 3600
 
 
 def _csv(s: str | None) -> list[str]:
@@ -1038,10 +1160,10 @@ def eta_base_h(camp: dict, st: dict | None, override: float | None) -> tuple[flo
             tx = arm_spec(camp, aid).get("time_x")
         except SystemExit:
             continue
-        if tx and ast.get("status") == "done" and ast.get("ended_at") \
-                and ast.get("started_at") is not None:
+        hours = arm_hours(ast) if ast.get("status") == "done" else None
+        if tx and hours is not None:
             js = jobs_time_scale(ref_jobs, arm_jobs(st, aid, ref_jobs)) if ref_jobs else 1.0
-            cal.append((ast["ended_at"] - ast["started_at"]) / 3600 / float(tx) / js)
+            cal.append(hours / float(tx) / js)
     if cal:
         cal.sort()
         mid = cal[len(cal) // 2] if len(cal) % 2 else (cal[len(cal) // 2 - 1] + cal[len(cal) // 2]) / 2
@@ -1107,6 +1229,14 @@ def cmd_run(a, camp: dict) -> int:
             print(f"REFUSED: a run_eval this campaign started is still running (pid {ch['pid']}, "
                   f"arm {ch.get('arm')}, results {ch.get('results') or 'not yet named'}). "
                   f"Wait for it, or stop it (kill -TERM {ch['pid']}), then run again.")
+            return 2
+        # Not a host check, so --skip-preflight does not waive it: the arm
+        # would run, and be recorded, as another arm (U037-2).
+        bad = sched_problems(camp, todo, a.base_url)
+        if bad:
+            print("REFUSED:")
+            for p in bad:
+                print(f"  - {p}")
             return 2
     if not a.dry_run and not a.skip_preflight:
         if served is None:
@@ -1200,8 +1330,9 @@ def cmd_run(a, camp: dict) -> int:
             # are history, never merged into the new run's.
             ast.setdefault("history", []).append(
                 {k: ast.get(k) for k in ("results", "reruns", "rc", "score", "lost",
-                                         "started_at", "ended_at", "status", "tree")})
-            for k in ("results", "reruns", "rc", "score", "lost", "started_at", "ended_at"):
+                                         "started_at", "ended_at", "active_s", "status", "tree")})
+            for k in ("results", "reruns", "rc", "score", "lost", "started_at", "ended_at",
+                      "active_s", "active_partial"):
                 ast.pop(k, None)
         ast.update({"status": "running", "label": arm_spec(camp, aid).get("label"),
                     "model_name": model_name, "tree": info, "decisions_taken": taken,
@@ -1216,8 +1347,10 @@ def cmd_run(a, camp: dict) -> int:
             clog(sdir, f"START {aid} ({ast['label']}) tree={atree} --jobs {jobs}"
                        + (f" --slots {slots}" if slots else "")
                        + (f" ({conc_why})" if conc_why else "") + f" ETA {_fmt_h(eta_h)}")
+            t0 = time.time()
             rc, paths = run_eval_once(py, atree, argv, env, os.path.join(sdir, f"arm-{aid}.log"),
                                       slugify(model_name), on_child=child_recorder(sdir, st, aid))
+            add_active(ast, t0)
             ast["rc"] = rc
             ast["results"] = paths
             save_state(sdir, st)
@@ -1447,6 +1580,11 @@ def cmd_rerun_lost(a, camp: dict) -> int:
                        f"(kill -TERM {ch['pid']}), then rerun")
             return 2
     a.base_url = a.base_url or st["base_url"]
+    if not a.dry_run:
+        bad = sched_problems(camp, [a.arm], a.base_url)
+        if bad:
+            clog(sdir, f"REFUSED rerun-lost {a.arm}: " + "; ".join(bad))
+            return 2
     a.jobs = a.jobs or st.get("jobs") or 1
     a.slots = a.slots or st.get("slots")
     # The key variable's name comes back from the state like the URL does:
@@ -1805,8 +1943,7 @@ def render_report(camp: dict, st: dict, baselines: dict, reference: dict | None,
     for x in arms:
         ast = st["arms"][x["id"]]
         s = score(rows[x["id"]])
-        hours = ((ast.get("ended_at") or 0) - (ast.get("started_at") or 0)) / 3600 \
-            if ast.get("ended_at") else None
+        hours = arm_hours(ast)
         tr = ast.get("tree") or {}
         L.append(f"| **{x['id']}** {ast.get('status', '')} | {x.get('label', '')} | **{s['passed']}** "
                  f"| {s['scorable']} | {len(ast.get('lost') or {})} | {pct(s['passed'])} "
@@ -1968,8 +2105,7 @@ def render_report(camp: dict, st: dict, baselines: dict, reference: dict | None,
             ast = st["arms"][x["id"]]
             s = score(rows[x["id"]])
             inside = passed_at_base_wall(rows[x["id"]], walls, arm_jobs(st, x["id"]))
-            hours = ((ast.get("ended_at") or 0) - (ast.get("started_at") or 0)) / 3600 \
-                if ast.get("ended_at") else None
+            hours = arm_hours(ast)
             L.append(f"| {x['id']} | {think_of[x['id']] or 'server default'} "
                      f"| {float(ast.get('wall_scale') or 1.0):g} | {s['passed']} | {s['scorable']} "
                      f"| {len(inside) if inside is not None else '-'} | {_fmt(s['mean_s'], 0)} "

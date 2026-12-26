@@ -15,15 +15,22 @@ Per contrast and language it reports:
   plus the rescued and regressed unit ids.
 
 Validity. A pair is dropped (and listed) when either row is not a model
-verdict: an infrastructure reason (setup_failed, server_error, env_error,
-validator_timeout, skipped_cache_miss, low_disk, server_unhealthy), a
-signal death (exit < -1), a zero-token failure with a normal exit (a dead
-server), API errors that ended the run (api_errors_tail > 0, or any API
-error on a row written before that field; errors the run recovered from
-leave a verdict, as in run_eval, campaign.py and the board), an interpreter
-that failed to start for the agent or the validator (campaign's
-INTERPRETER_STARTUP text in the validation output), a fork/thread EAGAIN
-validator death, a unit the arm did not measure (not_in_arm, budget_skip), a
+verdict. The rule is campaign.infra_reason, the one the campaign report and
+the board read (review U029-8: ablation once had a stricter rule of its own,
+so one unit could be a counted fail there and a dropped pair here): an
+infrastructure reason (campaign.INFRA_REASONS: setup_failed, server_error,
+env_error, validator_timeout, skipped_cache_miss, low_disk,
+server_unhealthy, interpreter_error, served_model_changed, budget_skip), an
+interpreter that failed to start for the agent or the validator
+(INTERPRETER_STARTUP in the validation output), no completion tokens in
+under 2 s (no_output_fast: the agent never ran), a signal death (exit < -1),
+or API errors that ended the run (api_errors_tail > 0, or any API error on a
+row written before that field; errors the run recovered from leave a
+verdict). A zero-token failure that ran 2 s or more, and a validator that
+died on fork/thread EAGAIN without run_eval calling it env_error, are
+verdicts, as on the board. A pass is always a verdict. On top of that
+rule, pairing adds its own reasons: a row missing from one file
+(`missing`), a unit the arm did not measure (not_in_arm), a
 row the harness host invalidated (evals/boards/v5/voided.json: reason
 `voided`; its rerun is in a later file, which a two-file pair does not
 read), or a unit the board withholds
@@ -43,8 +50,14 @@ units of the L2 population count as unsampled: a unit whose manifest arms
 do not include L2, or that a later cut removed (probes, a language), was
 never a candidate and is dropped like any other not_in_arm row. Rescues b
 are exact (all L0 failures sampled). Regressions are estimated by
-Horvitz-Thompson: c_hat = sum over sampled L0-passes that failed of 1/pi
-(pi = f), with its variance, and the p-value is labelled `stratified`.
+Horvitz-Thompson: c_hat = sum over sampled L0-passes that failed of 1/pi,
+pi being the inclusion probability profile.py recorded for the unit
+(harness.arm_meta.pi: k/n of the drawn passes, not the nominal fraction f),
+with its variance, and the p-value is labelled `stratified`. The arm's own
+SOLVE / LANG / SCORE are then computed on a fail-enriched sample: they are
+flagged `stratified`, printed as not comparable with A, and no
+delta_provenance is given for the pair. `--pool` refuses a stratified arm
+(an exact sign test over Horvitz-Thompson weights is not exact).
 
 Co-primary readouts on units passed in BOTH arms: completion tokens-to-fix
 and iterations-to-fix (sign test), diag latency p95 (ship clause <= 1 s),
@@ -54,7 +67,8 @@ Scores per arm on measured units only: SOLVE / LANG (k>1 bases) / SCORE.
 DeltaSCORE and DeltaLANG are provenance, never board columns.
 
 Cross-model significance: `--pool A1 B1 A2 B2 ...` — a stratified sign test
-over the pooled discordant pairs, one stratum per model pair.
+over the pooled discordant pairs, one stratum per model pair (full arms
+only: a stratified B is refused, use the per-model report).
 
 usage:
   python3 evals/ablation.py A.json B.json [--json OUT]
@@ -69,7 +83,6 @@ import argparse
 import json
 import math
 import os
-import re
 import sys
 from collections import defaultdict
 
@@ -87,16 +100,12 @@ ALPHA = 0.05
 # other compiled languages ~12%; all compiled ~15% (§5.2).
 CHURN = {"zig": 0.30, "go": 0.12, "c": 0.12, "cpp": 0.12, "rust": 0.12,
          "python": 0.12, "shell": 0.15, "compiled": 0.15, "all": 0.15}
-INVALID_REASONS = frozenset({"setup_failed", "server_unhealthy", "skipped_cache_miss",
-                             "low_disk", "server_error", "env_error", "validator_timeout",
-                             "interpreter_error", "served_model_changed",
-                             "not_in_arm", "budget_skip",
-                             "contaminated", "excluded", "voided"})
+# Reasons only a pairing has (the row is a measurement elsewhere, or not one
+# this pair may read); every other validity rule is campaign.infra_reason's.
+PAIR_REASONS = frozenset({"not_in_arm", "contaminated", "excluded", "voided"})
+INVALID_REASONS = campaign.INFRA_REASONS | PAIR_REASONS
 # profile.py's cut names -> the language each removes from L2 (profile.CUT_LANG).
 CUT_LANG = {"drop_rust_l2": "rust", "drop_c_l2": "c"}
-EAGAIN_RE = re.compile(r"Resource temporarily unavailable|SystemResources|"
-                       r"thread constructor failed|pthread_create failed|"
-                       r"fork: retry|can't start new thread")
 PROVENANCE_KEYS = (("harness", "era"), ("harness", "env_component"),
                    ("harness", "rb_component"), ("inference_engine", "build"),
                    ("harness", "greedy"))
@@ -145,33 +154,14 @@ def mde(n: int, q: float, r: int = 1, alpha: float = ALPHA, step: float = 0.5) -
 # --- row validity ---------------------------------------------------------------
 
 def invalid_reason(row: dict | None) -> str | None:
-    """Why a row is not a model verdict, or None (valid)."""
+    """Why a row is not a model verdict, or None (valid): the pairing's own
+    reasons (missing, PAIR_REASONS), then campaign.infra_reason, the rule the
+    campaign report and the board share (U029-8)."""
     if row is None:
         return "missing"
-    if row.get("reason") in INVALID_REASONS:
+    if row.get("reason") in PAIR_REASONS:
         return row["reason"]
-    if row.get("reason") in scoring.MODEL_LOSS_REASONS:
-        return None     # a context overflow is a model fail, API errors or not (2026-11-25)
-    rc = row.get("agent_exit_code")
-    if rc is not None and rc < -1:
-        return f"signal death (exit {rc})"
-    if (not row.get("passed") and not row.get("from_cache") and not row.get("shared_from")
-            and rc is not None and rc >= 0 and not (row.get("tokens_completion") or 0)):
-        return "zero-token fail (dead server)"
-    if (not row.get("passed")
-            and campaign.INTERPRETER_STARTUP.search(str(row.get("validation_output") or ""))):
-        return "interpreter_startup"    # nothing judged the solution (campaign, the board)
-    if (row.get("api_errors") or 0) > 0 and not row.get("passed"):
-        # Only errors that ENDED the run lose the unit (review 1118, as
-        # campaign.infra_reason and run_eval.cacheable_result); a row written
-        # before api_errors_tail keeps the old any-error rule.
-        tail = row.get("api_errors_tail")
-        if tail is None or tail > 0:
-            return "api errors"
-    if (not row.get("passed") and not row.get("env_error_repeats")
-            and EAGAIN_RE.search(str(row.get("validation_output") or ""))):
-        return "EAGAIN validator death"
-    return None
+    return campaign.infra_reason(row)
 
 
 def tokens_unrecorded(row: dict) -> bool:
@@ -320,10 +310,17 @@ def cost_to_fix(pairs: list) -> dict:
 
 
 def arm_scores(results: dict) -> dict:
+    """SOLVE / LANG / SCORE on the arm's measured units. A stratified arm
+    measured every L0 failure and only a draw of the L0 passes, so its scores
+    are flagged `stratified`: a fail-enriched sample, not comparable with A
+    (U029-3)."""
     rows = [t for t in scoring.scored_rows(results.get("tasks", []))
             if invalid_reason(t) is None]
     solve, lang, cap = scoring.compute_solve_breadth(rows, lang_multi_only=True)
-    return {"n": len(rows), "solve": solve, "lang": lang, "score": cap}
+    out = {"n": len(rows), "solve": solve, "lang": lang, "score": cap}
+    if stratified_pi(results):
+        out["stratified"] = True
+    return out
 
 
 def exposure(results: dict) -> dict | None:
@@ -404,16 +401,24 @@ def report(a: dict, b: dict, r: int = 1) -> dict:
         if hb.get("diag_latency_ms") else None,
         "exposure": exposure(b),
         "card_eligibility": card_eligibility(b),
-        "delta_provenance": {"score": round(sb["score"] - sa["score"], 2),
-                             "lang": round(sb["lang"] - sa["lang"], 2)},
+        # A stratified B's scores are on a fail-enriched sample: no delta.
+        "delta_provenance": None if sb.get("stratified") or sa.get("stratified") else
+        {"score": round(sb["score"] - sa["score"], 2), "lang": round(sb["lang"] - sa["lang"], 2)},
     }
 
 
 def pool(pairs_of_files: list[tuple[dict, dict]], langs: set | None = None) -> dict:
     """Stratified sign test over pooled discordant pairs across models: each
-    (A, B) is one stratum; the discordant pairs add up; one exact test."""
+    (A, B) is one stratum; the discordant pairs add up; one exact test.
+    Full arms only: a stratified B holds a draw of the L0 passes, so its raw
+    c undercounts regressions by ~1/pi, and weighting c inside an exact sign
+    test would not be exact (U029-2). Raises ValueError for one."""
     strata = []
     for a, b in pairs_of_files:
+        if stratified_pi(b) or stratified_pi(a):
+            raise ValueError(f"stratified arm ({b.get('model_slug')}, "
+                             f"{(b.get('harness') or {}).get('arm')}): --pool needs full arms; "
+                             f"use the report per model")
         ps, _d, _u = pair(a, b)
         if langs:
             ps = [p for p in ps if lang_of(p[1]) in langs]
@@ -466,10 +471,14 @@ def render(rep: dict) -> str:
                      + (f"; {card_txt}" if card_txt else ""))
     elif card_txt:
         lines.append(f"  escalation: {card_txt}")
+    def strat(s):
+        return " (stratified sample, not comparable with A)" if s.get("stratified") else ""
     lines.append(f"  scores on measured units: A {a['scores']['score']} "
-                 f"(solve {a['scores']['solve']}, lang {a['scores']['lang']}) | "
+                 f"(solve {a['scores']['solve']}, lang {a['scores']['lang']}){strat(a['scores'])} | "
                  f"B {b['scores']['score']} (solve {b['scores']['solve']}, lang {b['scores']['lang']})"
-                 f" — delta in provenance only, never a board column")
+                 f"{strat(b['scores'])}"
+                 + (" — no delta (stratified)" if rep["delta_provenance"] is None
+                    else " — delta in provenance only, never a board column"))
     if rep["dropped"]:
         lines.append(f"  dropped {len(rep['dropped'])} invalid pair(s): "
                      + ", ".join(f"{u} ({w})" for u, w in rep["dropped"][:8]))
@@ -612,7 +621,10 @@ def main(argv=None) -> int:
         pairs = [(_load(a.files[i], extra), _load(a.files[i + 1], extra))
                  for i in range(0, len(a.files), 2)]
         langs = {suite_manifest.norm_lang(x) for x in a.langs.split(",")} if a.langs else None
-        res = pool(pairs, langs)
+        try:
+            res = pool(pairs, langs)
+        except ValueError as e:
+            ap.error(str(e))
         for s in res["strata"]:
             print(f"  {s['model']:<34} n {s['n']:>4}  b {s['b']:>3}  c {s['c']:>3}")
         print(f"pooled: b {res['b']} c {res['c']} net {res['net']:+d} p {res['p']:.4f} "
