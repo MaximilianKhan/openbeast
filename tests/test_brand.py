@@ -203,6 +203,8 @@ def video(tmp_path, monkeypatch):
     import video_server as vs
     from test_video import FakeEngine
     monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
+    # TestClient sends Host: testserver, which the pinned Host refuses.
+    monkeypatch.setenv("BEAST_VIDEO_ALLOWED_HOSTS", "testserver")
     return TestClient(vs.create_app(vs.Settings(), engine=FakeEngine(), start_worker=False))
 
 
