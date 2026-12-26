@@ -812,6 +812,13 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   not the files a search opens. Excluded (a fail). A fix is in
   `agents/tools.py` or the container's mounts (era files or the image): not
   changed here.
+- [ ] **Next era, agents/runner.py reads openbeast.conf through agents/obconf.py**
+  (review X11-1, 2026-12-25). `runner._conf_value` strips only the outer
+  quote characters, so `AGENT_MAX_TOKENS="8192"  # cap` reads as
+  `8192"  # cap` there while lib/conf.sh reads 8192. Every other Python
+  reader moved to `obconf.conf_value` (the port of `_ob_conf_value`, pinned
+  against the shell by `tests/test_conf_value.py`); the runner is an era file
+  and moves at the next era roll.
 - [ ] **Next era, DNS through the runner's macOS seal** (Max approved 2026-12-21; ready as draft PR on branch `era-next/runner-seal-dns`, merge only in the era roll). The seal from
   `agents/tools.py` `_eval_read_deny_prefix` denies outbound IP connections
   but loopback, yet a measured agent's shell on the Mac can still RESOLVE

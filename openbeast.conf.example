@@ -674,8 +674,9 @@
 # (the same values Tailscale shows as "Tailscale-User-Login", e.g. an email).
 # An unlisted login gets 404 everywhere — never 403, so an artifact's
 # existence does not leak. Leave unset to inherit CHAT_OPERATORS.
-# NOTE: values must stand alone — the conf parser does NOT strip trailing
-# comments (same caveat as EDGE_RATE_LIMIT above).
+# NOTE: an unquoted value must stand alone — the conf parser does NOT strip
+# a trailing comment from it; quote the value to add one:
+# ARTIFACT_OPERATORS="you@example.com"  # note
 #ARTIFACT_OPERATORS=you@example.com
 
 # Logins that ADMINISTER beast-artifact from a browser: see, share, pin, tag,
