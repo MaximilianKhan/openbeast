@@ -15,9 +15,9 @@ Decisions that are easy to get wrong and are therefore written down:
   `check_log()` fails the build on any "Missing character" line.
 * Section numbers. The headings carry manual numbers ("4.3b", "4.6b") that
   LaTeX's counters cannot reproduce, so headings are starred and keep the
-  number as written; each gets a label `sec:<number>` and every "§x.y" in the
-  text becomes a \\hyperref to it. `document()` refuses a §-reference that
-  has no heading.
+  number as written; each gets a label `sec:<number>` and every "§x.y" (and
+  every appendix "A.x" / "B.x") in the text becomes a \\hyperref to it.
+  `document()` refuses a §- or appendix reference that has no heading.
 * TeX ligatures are switched off for the text font, so "--" stays two hyphens
   as in the Typst build, and quotes are curled here instead.
 * Tables are never wider than the text: columns that fit get `l`, the rest
@@ -34,8 +34,8 @@ SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "#": r
            "&": r"\&", "_": r"\_", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
 SRC0, SRC1, CITE0, CITE1 = "\x05", "\x06", "\x0e", "\x0f"
 
-labels = set()          # heading numbers that exist ("4", "4.3b", …)
-dangling = []           # §-references with no heading
+labels = set()          # heading numbers that exist ("4", "4.3b", "A.4", …)
+dangling = []           # §- and appendix references with no heading
 
 
 def esc(s):
@@ -66,6 +66,15 @@ def secref(m):
     return r"\hyperref[sec:%s]{§%s}" % (n, n)
 
 
+def appref(m):
+    """'A.4' -> a link to the appendix heading "## A.4 …"; a number with no heading is dangling."""
+    n = m.group(1)
+    if n not in labels:
+        dangling.append(n)
+        return m.group(0)
+    return r"\hyperref[sec:%s]{%s}" % (n, n)
+
+
 def inline(s, breakable=True):
     codes = []
     s = re.sub(r"`([^`]*)`", lambda m: codes.append(m.group(1)) or f"\x07{len(codes) - 1}\x07", s)
@@ -79,6 +88,7 @@ def inline(s, breakable=True):
     s = s.replace("\\|", "|")
     s = esc(quotes(s))
     s = re.sub(r"§(\d+(?:\.\d+[a-z]?)?)", secref, s)
+    s = re.sub(r"(?<![\w.§])([AB]\.\d+)(?![\w.])", appref, s)
     s = re.sub(CITE0 + "([^" + CITE1 + "]*)" + CITE1, lambda m: r"\cite{%s}" % bibkey(m.group(1)), s)
     for a, b in (("\x01", r"\textbf{"), ("\x02", "}"), ("\x03", r"\emph{"), ("\x04", "}"),
                  (SRC0, r"\src{"), (SRC1, "}"), ("\x08", r"\textsuperscript{"), ("\x09", "}")):
@@ -107,8 +117,8 @@ COLSEP_PT = 4.0
 def width(cell):
     """Estimated set width of a cell in characters of the text font."""
     mono = sum(len(m) for m in re.findall(r"`([^`]*)`", cell))
-    plain = re.sub(r"[*`]|\\(?=\|)|[\x05\x06\x0e\x0f]", "", cell)
-    plain = re.sub(r"\x0e[^\x0f]*\x0f", "[00]", plain)
+    plain = re.sub(r"\x0e[^\x0f]*\x0f", "[00]", cell)          # a citation prints as "[nn]"
+    plain = re.sub(r"[*`]|\\(?=\|)|[\x05\x06]", "", plain)
     digits = sum(ch.isdigit() or ch in "−+±=" for ch in plain)      # wider than the mean letter
     return len(plain) + 0.15 * digits + 0.3 * mono + (0.08 * len(plain) if "**" in cell else 0)
 
@@ -169,8 +179,9 @@ def table(head, rows):
 
 # ------------------------------------------------------------------- blocks
 def split_heading(text):
-    """'4.3c Trained versus …' -> ('4.3c', 'Trained versus …'); unnumbered -> (None, text)."""
-    m = re.match(r"(\d+(?:\.\d+[a-z]?)?)\.?\s+(.*)", text)
+    """'4.3c Trained versus …' -> ('4.3c', 'Trained versus …'), 'A.4 Further …' -> ('A.4', …);
+    unnumbered (including 'Appendix A. …') -> (None, text)."""
+    m = re.match(r"([A-Z]\.\d+|\d+(?:\.\d+[a-z]?)?)\.?\s+(.*)", text)
     return (m.group(1), m.group(2)) if m else (None, text)
 
 
@@ -292,7 +303,7 @@ def document(md, appendix_md, ref_intro_md, ref_parts, title, author, affil, dat
     _, appendix = to_latex(appendix_md)
     _, ref_intro = to_latex(ref_intro_md)
     if dangling:
-        raise SystemExit("latex.py: §-references with no matching heading: " + ", ".join(sorted(set(dangling))))
+        raise SystemExit("latex.py: §- or appendix references with no matching heading: " + ", ".join(sorted(set(dangling))))
     tex = PREAMBLE % dict(title=esc(title), author=esc(author), affil=affiliation(affil), date=esc(date),
                           pdftitle=esc(title), pdfauthor=esc(author))
     if abstract:
