@@ -855,8 +855,10 @@ def _edge_admission():
         return int(raw) if raw.isdigit() else None
 
     explicit, slots = _int("OPENBEAST_EDGE_MAX_INFLIGHT"), _int("OPENBEAST_INFERENCE_SLOTS")
-    if explicit is not None:
-        inflight = max(1, explicit)              # the gate's Bucket floors at 1
+    if explicit:
+        # >= 1 only: the gate (obconf.env_int, lo=1) takes 0 as not a cap
+        # and falls through to INFERENCE_SLOTS, else 2, as here.
+        inflight = explicit
     elif slots:
         inflight = slots
     else:

@@ -725,7 +725,9 @@ class TestEdgeAuthMode(unittest.TestCase):
             self.skipTest(f"agents/edge.py not importable: {e}")
         for env in ({}, {"OPENBEAST_INFERENCE_SLOTS": "4"}, {"OPENBEAST_EDGE_MAX_INFLIGHT": "1"},
                     {"OPENBEAST_EDGE_MAX_INFLIGHT": "6", "OPENBEAST_INFERENCE_SLOTS": "4"},
-                    {"OPENBEAST_INFERENCE_SLOTS": "0"}):
+                    {"OPENBEAST_INFERENCE_SLOTS": "0"},
+                    {"OPENBEAST_EDGE_MAX_INFLIGHT": "0", "OPENBEAST_INFERENCE_SLOTS": "4"},
+                    {"OPENBEAST_EDGE_MAX_INFLIGHT": "two", "OPENBEAST_INFERENCE_SLOTS": "4"}):
             self.assertEqual(self._admission(**env)["per_device_inflight"],
                              edge.default_max_inflight(env), env)
 
