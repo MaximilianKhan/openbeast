@@ -62,7 +62,10 @@ straddles a scale group). Legacy tail (rank > 4*warp_size) got the matching dp4a
 **The real fix — two template splits + a register restructure of `mul_mat_vec_q`:**
 1. `has_lora` split off `has_fusion`: lora windows no longer compile the GLU machinery
    (gate accumulator + branch in the hot dot loop, `tmp_shared_gate` smem, bias/scale
-   prefetch). Alone worth ~+10 tok/s at 27B (75.0 -> 85.0 scale, see Finding 2).
+   prefetch). At 27B it took the fused kernel from 4.3% below unfused (session L:
+   pre-split 75.0 vs unfused 78.4) to level with it (session H: split only 85.0 vs
+   unfused 85.2-85.4); the raw 75.0 -> 85.0 crosses sessions and is not a gain (see
+   Finding 2 and Finding 6).
 2. `has_lora_tq` split off `has_lora`: the dp4a variant compiles no float-B/float-t code.
 3. **No lora register lives across the main loop anymore**: B prefetch stays pre-sync,
    but the whole dot (t loads + dp4a + warp reduce) now runs immediately post-sync and
@@ -157,8 +160,10 @@ threshold), unfused 396.3; final pair 701.7 vs 391.4.
    fused W kernel — kernels covering ~2.8M dst rows/token. Splitting `has_lora` off the
    GLU fusion machinery and moving the entire lora dot before the main loop (result
    parked in smem across the existing barrier, no lora register live in the main loop)
-   brought the dp4a variant to 62 registers — lean occupancy — and 27B from 75.0 to 88.0
-   scale. **Epilogue-fusion design rule for mmvq-class kernels: the epilogue must be
+   brought the dp4a variant to 62 registers — lean occupancy. Same-session (session H):
+   `has_lora` split only 85.0, final 62-reg variant 86.5-88.0, unfused 85.2-85.4. (Review
+   2026-12-26: this line first read "from 75.0 to 88.0", a session-L number against a
+   session-H one, which Finding 6 rules out; up to 9% of that is boost drift.) **Epilogue-fusion design rule for mmvq-class kernels: the epilogue must be
    register-neutral in the main loop; smem is the only safe place to carry its state.**
 3. **The remaining gap to unfused-parity+launch-savings is the dot's issue cost, and it
    is bounded.** rank0 probe = 89.4 vs fused 86.9-88.0: ~1.4-2.5 tok/s for B byte-load
@@ -179,8 +184,10 @@ threshold), unfused 396.3; final pair 701.7 vs 391.4.
 
 ## Blockers / next steps
 
-- None blocking: all mandated gates pass; 27B fused > unfused decisively and stably with
-  gates lifted; no regression anywhere; kill switches live.
+- None blocking: all mandated gates pass; 27B fused >= unfused point estimate with gates
+  lifted (about 1-1.5 sigma; locked-clock interleaved N=10 pending, see the verdict);
+  no regression anywhere; kill switches live. (Review 2026-12-26: "decisively and
+  stably" withdrawn to match the 2026-08-04 verdict correction.)
 - Closing the last ~1.4-2.5 tok/s at 27B: split the epilogue dot across all nwarps
   (latency-parallel t loads, per-warp partials in `lora_row_sum[row][warp]`), and/or
   repack B once at adapter load into 4-aligned quants + separate scales to kill the
