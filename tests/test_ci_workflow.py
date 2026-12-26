@@ -407,6 +407,81 @@ def test_the_relock_is_rechecked_by_a_job_that_cannot_push():
     assert writers and all(checkers[0] in jobs[w]["needs"] for w in writers)
 
 
+def test_every_relock_job_is_dependabot_only_on_this_repo():
+    """C07-8: github.actor alone is spoofable (a fork owner can make
+    Dependabot push to the PR branch). Every job also checks who OPENED the PR
+    and that its head branch is this repo's, and the comment no longer credits
+    the actor check with fork safety."""
+    for name, job in _jobs(RELOCK).items():
+        cond = " ".join(str(job.get("if", "")).split())
+        for want in ("github.actor == 'dependabot[bot]'",
+                     "github.event.pull_request.user.login == 'dependabot[bot]'",
+                     "github.event.pull_request.head.repo.full_name == github.repository"):
+            assert want in cond, f"{name}: `if:` lacks {want}"
+    text = RELOCK.read_text()
+    assert "this guard is also what stops a fork's PR" not in text
+    assert "pull_request_target" in text, "the comment names the trigger NOT to switch to"
+    assert yaml.safe_load(text)[True] == {"pull_request": {"paths": ["agents/requirements.txt"]}}
+
+
+def test_the_relock_write_token_is_not_on_gits_command_line():
+    """C07-14: `git -c http...extraheader=AUTHORIZATION: ...` put the token in
+    git's argv. It goes in through GIT_CONFIG_COUNT/KEY/VALUE now."""
+    (step,) = [s for s in _jobs(RELOCK)["push"]["steps"] if s.get("name") == "Push the lock"]
+    run = step["run"]
+    assert "GIT_CONFIG_COUNT=1" in run and 'GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"' in run
+    assert "GIT_CONFIG_VALUE_0=" in run
+    assert not re.search(r"-c\s+\S*extraheader", run), "the auth header is back on git's argv"
+    assert "core.hooksPath=/dev/null" in run and "--force" not in run
+
+
+def test_the_relock_rationale_matches_the_wheels_only_resolver():
+    """U002-12: the resolver passes --only-binary :all:, so 'resolving an
+    sdist runs its build backend' was no longer how it works."""
+    text = RELOCK.read_text()
+    assert "runs that package's build backend — arbitrary code" not in text
+    assert "--only-binary" in text and "defense" in text
+    assert "--only-binary" in (REPO / "scripts" / "lib" / "pydeps_lock.py").read_text()
+
+
+def _recheck_script() -> str:
+    (step,) = [s for s in _jobs(RELOCK)["recheck"]["steps"]
+               if "pydeps.sh check" in str(s.get("run", ""))]
+    return step["run"]
+
+
+@pytest.mark.parametrize("rc, job_rc, warned", [(0, 0, False), (1, 1, False), (4, 0, True), (2, 2, False)])
+def test_the_recheck_accepts_outdated_and_fails_wrong(rc, job_rc, warned, tmp_path):
+    """C07-7: exit 4 (OUTDATED: the exact closure, newer releases since
+    `resolve`) passes with a ::warning:: and the moved pins in the step
+    summary; exit 1 (WRONG: an extra, missing or re-hashed package) and any
+    other failure still fail the job. Runs the workflow's own step script
+    against a stub pydeps.sh, under bash -e as GitHub runs it."""
+    work = tmp_path / "work"
+    (work / "scripts").mkdir(parents=True)
+    (work / "agents").mkdir()
+    (tmp_path / "relock").mkdir()
+    (tmp_path / "relock" / "requirements.lock").write_text("certifi==1 \\\n    --hash=sha256:00\n")
+    (work / "scripts" / "pydeps.sh").write_text(
+        "#!/bin/bash\n"
+        '[[ "$1" == check ]] || exit 9\n'
+        'echo "agents/requirements.lock: OUTDATED — it IS the exact closure ..."\n'
+        'echo "  certifi: locked 1, newest 2"\n'
+        f"exit {rc}\n")
+    (work / "scripts" / "pydeps.sh").chmod(0o755)
+    summary = tmp_path / "summary.md"
+    r = subprocess.run(["bash", "-e", "-c", _recheck_script()], cwd=work, capture_output=True, text=True,
+                       timeout=60, env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path),
+                                        "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == job_rc, r.stdout + r.stderr
+    assert (work / "agents" / "requirements.lock").read_text().startswith("certifi==1")
+    assert ("::warning::" in r.stdout) == warned
+    if warned:
+        assert "certifi: locked 1, newest 2" in summary.read_text()
+    else:
+        assert not summary.exists() or "OUTDATED" not in summary.read_text()
+
+
 # ---------------------------------------------------------------------------
 # F28: ShellCheck sees every shell file
 # ---------------------------------------------------------------------------

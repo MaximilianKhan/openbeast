@@ -36,13 +36,16 @@ name: Dependabot relock
 #     hash-pinned install fail there. A lock that only installs where it was
 #     made is not pushed.
 #
-#  4. TWO JOBS, and the one that can push never runs the resolver. Resolving
-#     a bumped SDIST runs that package's build backend — arbitrary code. When
-#     resolve and push shared a job, `persist-credentials: false` kept the
+#  4. TWO JOBS, and the one that can push never runs the resolver. The
+#     resolver is wheels-only today (pydeps_lock.py passes --only-binary
+#     :all:), so no package's build backend runs; the split stays as defense
+#     in depth, for the day that changes and against code that runs anyway
+#     (pip itself, a wheel's metadata, setup-python). When resolve and push
+#     shared a job, `persist-credentials: false` kept the
 #     token out of .git/config, but the build code could still plant a git
 #     hook (or core.hooksPath / core.fsmonitor, or a $GITHUB_PATH entry
 #     shadowing `git`) that the later commit step ran WITH the write token in
-#     its environment. On a hosted runner that code also has passwordless
+#     its environment. On a hosted runner such code also has passwordless
 #     sudo, so no flag inside one job can contain it. So `resolve` runs with
 #     a read-only token and hands over ONE FILE as an artifact; `push` starts
 #     on a fresh runner, checks out the same commit, copies that file in,
@@ -77,11 +80,22 @@ concurrency:
 
 jobs:
   resolve:
-    # ONLY Dependabot's own pushes. A human's PR that touches
-    # requirements.txt regenerates the lock locally (scripts/update.sh
-    # --python does it), and this guard is also what stops a fork's PR from
-    # ever reaching the job with a write token below.
-    if: github.actor == 'dependabot[bot]'
+    # ONLY Dependabot's own PRs, on THIS repo's branches. A human's PR that
+    # touches requirements.txt regenerates the lock locally (scripts/update.sh
+    # --python does it). Three conditions, the same on every job:
+    #  - github.actor is who caused THIS event. Alone it is spoofable: a fork
+    #    owner can have Dependabot (enabled in the fork) push to the PR's
+    #    branch, and the actor reads dependabot[bot] ("Dependabot confusion").
+    #  - pull_request.user.login is who OPENED the PR (GitHub's own advice
+    #    for Dependabot-only jobs).
+    #  - head.repo.full_name == github.repository keeps a fork's branch out.
+    # The fork boundary itself is the `pull_request` event, which hands a
+    # fork's PR a read-only token whatever these say. Switching this workflow
+    # to pull_request_target would remove that boundary: do not.
+    if: >-
+      github.actor == 'dependabot[bot]'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # READ-ONLY: this job runs third-party build code (see 4. above).
@@ -156,7 +170,11 @@ jobs:
   # holds the write token still never runs the resolver (4. above).
   recheck:
     needs: resolve
-    if: github.actor == 'dependabot[bot]' && needs.resolve.outputs.changed == 'true'
+    if: >-
+      github.actor == 'dependabot[bot]'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && needs.resolve.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -177,16 +195,42 @@ jobs:
         with:
           python-version: "3.12"
 
+      # pydeps.sh check: 0 CURRENT; 1 WRONG/STALE (an extra, missing or
+      # re-hashed package: what this job exists to catch); 4 OUTDATED (the
+      # lock IS the exact closure of its own versions, but a fresh resolve
+      # picks newer releases). 4 is index movement in the minutes since
+      # `resolve` ran: it passes, with a warning and the moved pins in the
+      # run summary (a pin that moved BACKWARDS is worth a look).
       - name: A fresh resolve produces exactly the handed-over lock
         run: |
           f="$RUNNER_TEMP/relock/requirements.lock"
           [[ -f "$f" && ! -L "$f" ]] || { echo "::error::the artifact holds no regular requirements.lock"; exit 1; }
           cp -- "$f" agents/requirements.lock
-          OPENBEAST_PYTHON=python3.12 ./scripts/pydeps.sh check
+          out="$RUNNER_TEMP/check.out"; rc=0
+          OPENBEAST_PYTHON=python3.12 ./scripts/pydeps.sh check > "$out" 2>&1 || rc=$?
+          cat "$out"
+          if [[ $rc -eq 4 ]]; then
+            echo "::warning::the relocked lock is the exact closure, but newer releases appeared since it was resolved"
+            {
+              echo "### Recheck: OUTDATED (exit 4), accepted"
+              echo ""
+              echo "The handed-over lock is the exact closure of its own versions; a fresh resolve now picks:"
+              echo ""
+              echo '```'
+              grep -E '^  .*: locked .*, newest ' "$out" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ $rc -ne 0 ]]; then
+            exit "$rc"
+          fi
 
   push:
     needs: [resolve, recheck]
-    if: github.actor == 'dependabot[bot]' && needs.resolve.outputs.changed == 'true'
+    if: >-
+      github.actor == 'dependabot[bot]'
+      && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && needs.resolve.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -248,10 +292,13 @@ jobs:
         run: |
           # Not a force-push: if the branch moved past HEAD_SHA meanwhile
           # (a Dependabot rebase), this is rejected and the rebase's own run
-          # relocks.
-          git -c core.hooksPath=/dev/null \
-              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
-            push origin "HEAD:refs/heads/${HEAD_REF}"
+          # relocks. The auth header goes in through git's environment config
+          # (GIT_CONFIG_COUNT/KEY/VALUE), not `-c` on the command line, so the
+          # token is not in git's argv (the process table).
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/${HEAD_REF}"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: What a maintainer does next
