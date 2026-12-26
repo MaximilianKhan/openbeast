@@ -78,6 +78,20 @@ _has "$R1" "tcp dport { 29501-29502, 29551-29552, 29583-29584, 29620-29621 } cou
   && pass "vLLM 29501/+1, TensorFold 29551/+1, native 29583/+1 and DeepSeek 29620/+1 are dropped off the fabric" || fail "ports: $R1"
 grep -E 'tcp dport \{[^}]*29620-29621[^}]*\} counter drop' <<< "$R1" >/dev/null \
   && pass "--render guards the DeepSeek recipe's rendezvous ports 29620-29621 by default" || fail "DeepSeek ports: $R1"
+# Every recipe that records its launch's MASTER_PORT (recipes/*/recipe.env) must have it and +1 in the
+# DEFAULT guarded set: a recipe on an unguarded port would bind an unauthenticated store on every
+# interface, tailnet included (review 2026-12-25, U021-22). An empty MASTER_PORT (not yet read) is skipped.
+_MP_N=0 _MP_BAD=""
+_DP="$(grep -oE 'tcp dport \{[^}]*\} counter drop' <<< "$R1" | head -1)"
+for _rf in "$REPO_DIR"/recipes/*/recipe.env; do
+  _mp="$(sed -n 's/^MASTER_PORT=\([0-9][0-9]*\).*/\1/p' "$_rf" | head -1)"
+  [[ -n "$_mp" ]] || continue
+  _MP_N=$((_MP_N + 1))
+  grep -qE "[{ ]${_mp}-$((_mp + 1))[,} ]" <<< "$_DP" || _MP_BAD+=" $(basename "$(dirname "$_rf")"):$_mp"
+done
+[[ $_MP_N -gt 0 && -z "$_MP_BAD" ]] \
+  && pass "every recipe's MASTER_PORT and +1 are guarded by default ($_MP_N recipes name one)" \
+  || fail "recipe MASTER_PORT not in spark-guard's default ports (n=$_MP_N):$_MP_BAD; set: $_DP"
 # Hy4-flash on vLLM TP2 (scripts/backends/hy4-vllm): its torch.distributed rendezvous
 # (--master-port) and +1 are guarded by default; vLLM's other sockets bind
 # VLLM_HOST_IP, the link address, which the fabric-address rule below covers.
