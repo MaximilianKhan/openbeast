@@ -586,8 +586,7 @@ cmd_run() {
       unknown=$((unknown+1))
       if [ "$unknown" -ge "$limit" ]; then
         say "the task's state could not be read $unknown times in a row (gateway, router or sandbox down?)."
-        say "  check: scripts/noca.sh status --task-id $id"
-        say "  the task may still be running; follow it with: scripts/noca.sh status --task-id $id"
+        say "  the task may still be running; check it with: scripts/noca.sh status --task-id $id"
         return 5
       fi
     else
