@@ -917,6 +917,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   guard refuses a command that names the path, not a search that lists
   it. Write snapshots outside the mounted tree (or under a root the
   container does not mount) before the next best-of-k arm.
+- [ ] **A sealed phrase in a campaign file (owner Max).** LEFT-OFF-2026-12-20
+  question 7: `evals/campaigns/v5-thinking-first.json` was reported to carry a
+  phrase from sealed task content (predates the weekend of 2026-12-19). Confirm
+  it, and decide whether to remove it; never quote it in a public file.
+  `tests/test_eval_doc_leaks.py` cannot catch it (it scans `.md` outside
+  `evals/`), so read the file by hand after the edit.
+- [ ] **Maya reproduce scripts are only in a rig run folder.** The scripts of
+  [MAYA_INKLING_5090-2026-11-23](reports/MAYA_INKLING_5090-2026-11-23.md)
+  section 12 (`dns-probe.sh`, `kld_maya.py`, the `gguf_*` parsers and the
+  build/serve/bench drivers) exist only in the rig's
+  `~/openbeast-runs/maya-2026-11-23/scripts/`. Copy the reusable ones into
+  the repo (for example `scripts/bench/maya/`) or into beast-ark, after a
+  read for host names and paths, and point the report at them. Needs a read
+  of the rig.
 - [ ] **The thinking-budget message, a wording for a later arm.** In
   Q4-T2-J4-COMBO-H11 three replies read llama-server's "Thinking budget
   reached. Acting on the plan so far." as a budget for the whole unit
