@@ -56,7 +56,8 @@ folder is the one place a clip lives.
 
 ComfyUI is never published. Its API runs any workflow and its extensions run
 code. beast-diffusion builds one fixed graph from validated numbers and strings
-(`agents/video/workflow.py`), and the only files it hands the engine are the
+(`agents/video/workflow.py`, `image.py` and `enhance.py`; the checks clips and
+pictures share are in `agents/video/params.py`), and the only files it hands the engine are the
 uploaded pictures, checked to be PNG, JPEG, WebP or GIF.
 
 ## Run it
@@ -126,7 +127,7 @@ internet. `install` needs GitHub and the PyTorch index once.
 | Size | 672 × 384 | Up to 1344 × 768, the model's native canvas. Multiples of 32 |
 | Length | 5 s | 3, 5, 8, 10 or 15 s on the form (the API takes any length from 1 to 15 s). Frame counts are 17k + 5: 5 s is 124 frames |
 | Steps | 40 | 20 is Sulphur-3's own recommendation and takes half the time; 8 is a quick draft |
-| Seed | random | Shown on the result; give it again to repeat a clip |
+| Seed | random | Shown on the result; give it again to repeat a clip. 0 to 9007199254740991 (2^53 - 1, the largest whole number a browser keeps exactly); the rig's own draws are below 2^48 |
 | Advanced | shift 12 / 3, guidance 1, euler, simple | Sulphur-3's recommended settings. It is guidance-distilled: above 1 the time doubles and the negative prompt applies. The model picker lists the other whole denoisers on the drive |
 
 Clips render one at a time, oldest first.
@@ -212,6 +213,18 @@ Measured on the rig (RTX 5090, `s3_w4a8`, 672 × 384, from a first frame):
 |---|---|---|
 | 3 s (73 frames) | 8 | 30 s |
 | 5 s (124 frames) | 20 | 98 s, 118 s for the first clip after `up` (model load) |
+
+**In a background tab** the page stops asking the rig: the results, the
+config, the counts and the settings are not fetched while the tab is hidden,
+and all of them are fetched at once when it is shown again. A phone left on
+the page through a nine-hour sequence costs the rig nothing until it is
+looked at.
+
+**From the keyboard and a screen reader.** Every row of tabs moves with Left
+and Right (Home and End); the versions menu with Up and Down; the "Enhance
+with other settings" panel keeps the focus inside it until it is closed
+(Escape). The render and enhancement bars are progress bars with a value, and
+a running job's phase is announced when it changes, not on every poll.
 
 ## Feeds, search and the prompt catalog
 
@@ -467,8 +480,11 @@ card stops the part that is rendering and holds the ones still waiting.
 - The hand-off frame is the decoder's own last frame, written as a PNG by the
   same graph that writes the clip (`tail.png` in the part's folder). It has
   not been through video compression, so the damage of one seam is not handed
-  to the next. If the engine hands none over, the frame is cut from the mp4
-  with ffmpeg instead.
+  to the next. The graph picks it by its concrete index (frames - 1; ComfyUI's
+  `ImageFromBatch` takes no -1). If the engine hands none over, the frame is
+  cut from the mp4 with ffmpeg instead, and that is not silent: the service
+  logs it and the part carries a `tail_note`, shown under the part on the
+  sequence's page.
 - Part k+1 opens on the frame part k closed on, so the join drops the first
   frame of every part after the first: a sequence of parts with f1, f2, ...
   frames has their sum less one per seam.
@@ -831,7 +847,7 @@ All paths are relative to the service root.
 |---|---|
 | `GET /` | the page |
 | `GET healthz` | `{ok, engine, running, worker}`: `ok` and `worker` say the worker thread is alive, `engine` that ComfyUI answers, `running` the id of the job being rendered or null |
-| `GET api/config` | engine state, the card, models, size presets, defaults, limits; the same for image mode under `image` |
+| `GET api/config` | engine state, the card, models, size presets, defaults, limits (sizes, seconds, the frame grid `frame_step` / `frame_base`, `min_parts` / `max_parts` of a sequence, `max_seed`); the same for image mode under `image`; the enhancer's choices under `enhance_options` (`video_sides`, `image_sides`, `samplers`, `min_steps`, `max_steps`). The page draws its limits and choices from here and keeps its own copies only as the fallback before the first answer (`tests/test_video.py` checks the copies against the Python) |
 | `POST api/jobs` | multipart: `params` (a JSON object, the fields above) and optional `first`, `last` picture files. 201 with the job |
 | `POST api/sequences` | multipart: `params` with the settings every part shares (`width`, `height`, `steps`, `model`, ...) and `parts`, 2 to 8 objects each with `prompt`, `negative`, `seconds`, `seed` and optionally the `preset` it was filled from; optional `first` (the picture part 1 starts on) and `last` (the one the last part ends on). 201 with the sequence, carrying `sequence` (the number of parts) and `parts` |
 | `POST api/jobs/<id>/continue` | JSON `{"prompt": "..."}` and optionally `negative`, `seconds`, `seed`, `preset`. Queue a follow-up to a finished video (a clip, a sequence or a follow-up): one new part from its last frame, and a new result that plays both as one. 201 with the new result, a sequence of two parts whose `continues` is `<id>`. 400 for a picture, a part or an enhanced version, 409 while the video is not finished |

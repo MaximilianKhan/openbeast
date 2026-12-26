@@ -13,7 +13,8 @@ Pure functions, no I/O: the server validates, this builds.
 
 from __future__ import annotations
 
-from .workflow import _LONE, ParamError
+from .params import (ParamError, clean_choice, clean_model, clean_prompts, clean_seed,
+                     num as _num)
 
 SIZE_STEP = 32
 MIN_SIDE, MAX_SIDE = 256, 2048
@@ -60,27 +61,11 @@ MAX_SHIFT, BASE_SHIFT = 0.6935483870967742, 0.5
 REF_RESOLUTION = 1024
 
 
-def _num(params: dict, key: str, kind, lo, hi, default):
-    raw = params.get(key)
-    if raw is None or raw == "":
-        raw = default
-    try:
-        val = kind(raw)
-    except (TypeError, ValueError, OverflowError):
-        raise ParamError(f"{key} must be a number") from None
-    if val != val or not (lo <= val <= hi):
-        raise ParamError(f"{key} must be between {lo} and {hi}")
-    return val
-
-
 def clean_params(params: dict, models: list[str] | None = None,
                  default_model: str = "", turbo_available: bool = True) -> dict:
     """Validated, complete parameters. Raises ParamError naming the field."""
     out: dict = {"kind": "image"}
-    out["prompt"] = _LONE.sub("", str(params.get("prompt") or "")).strip()
-    out["negative"] = _LONE.sub("", str(params.get("negative") or "")).strip()
-    if len(out["prompt"]) > 8000 or len(out["negative"]) > 8000:
-        raise ParamError("the prompt is too long (8,000 characters at most)")
+    out["prompt"], out["negative"] = clean_prompts(params)
 
     w = _num(params, "width", int, MIN_SIDE, MAX_SIDE, DEFAULTS["width"])
     h = _num(params, "height", int, MIN_SIDE, MAX_SIDE, DEFAULTS["height"])
@@ -100,27 +85,10 @@ def clean_params(params: dict, models: list[str] | None = None,
     out["steps"] = _num(params, "steps", int, 1, 100, base["steps"])
     out["cfg"] = _num(params, "cfg", float, 1.0, 15.0, base["cfg"])
 
-    out["sampler"] = str(params.get("sampler") or DEFAULTS["sampler"])
-    if out["sampler"] not in SAMPLERS:
-        raise ParamError(f"sampler must be one of: {', '.join(SAMPLERS)}")
-    out["scheduler"] = str(params.get("scheduler") or DEFAULTS["scheduler"])
-    if out["scheduler"] not in SCHEDULERS:
-        raise ParamError(f"scheduler must be one of: {', '.join(SCHEDULERS)}")
-
-    seed = params.get("seed", -1)
-    try:
-        seed = int(seed) if seed not in (None, "") else -1
-    except (TypeError, ValueError, OverflowError):
-        raise ParamError("seed must be a whole number") from None
-    if seed < -1 or seed >= 2 ** 63:
-        raise ParamError("seed must be between 0 and 2^63, or -1 for a random one")
-    out["seed"] = seed
-
-    model = str(params.get("model") or default_model or "")
-    if models is not None and model not in models:
-        raise ParamError("that model is not installed on the rig" if model
-                         else "no image model is installed on the rig")
-    out["model"] = model
+    out["sampler"] = clean_choice(params, "sampler", SAMPLERS, DEFAULTS["sampler"])
+    out["scheduler"] = clean_choice(params, "scheduler", SCHEDULERS, DEFAULTS["scheduler"])
+    out["seed"] = clean_seed(params)
+    out["model"] = clean_model(params, models, default_model, "image")
     return out
 
 

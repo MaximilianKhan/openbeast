@@ -13,7 +13,9 @@ Pure functions, no I/O: the server validates, this builds.
 
 from __future__ import annotations
 
-import re
+# ParamError is re-exported: callers catch it as workflow.ParamError.
+from .params import (ParamError, clean_choice, clean_model, clean_prompts, clean_seed,  # noqa: F401
+                     num)
 
 FPS = 24
 #: frame counts the model accepts: 17k + 5 (the node snaps up to this grid)
@@ -54,13 +56,6 @@ DEFAULTS = {
 }
 
 
-_LONE = re.compile("[\ud800-\udfff]")
-
-
-class ParamError(ValueError):
-    """A job parameter is missing or out of range; the message is for the user."""
-
-
 def frames_for(seconds: float) -> int:
     """The smallest valid frame count covering `seconds` at 24 fps."""
     want = max(FRAME_BASE, int(round(float(seconds) * FPS)))
@@ -69,27 +64,14 @@ def frames_for(seconds: float) -> int:
 
 
 def _num(params: dict, key: str, kind, lo, hi):
-    raw = params.get(key, DEFAULTS[key])
-    if raw is None or raw == "":
-        raw = DEFAULTS[key]
-    try:
-        val = kind(raw)
-    except (TypeError, ValueError, OverflowError):
-        raise ParamError(f"{key} must be a number") from None
-    if val != val or not (lo <= val <= hi):            # NaN, or out of range
-        raise ParamError(f"{key} must be between {lo} and {hi}")
-    return val
+    return num(params, key, kind, lo, hi, DEFAULTS[key])
 
 
 def clean_params(params: dict, models: list[str] | None = None,
                  default_model: str = "") -> dict:
     """Validated, complete parameters. Raises ParamError naming the field."""
     out: dict = {}
-    # Half of a surrogate pair cannot be written to disk or sent as JSON.
-    out["prompt"] = _LONE.sub("", str(params.get("prompt") or "")).strip()
-    out["negative"] = _LONE.sub("", str(params.get("negative") or "")).strip()
-    if len(out["prompt"]) > 8000 or len(out["negative"]) > 8000:
-        raise ParamError("the prompt is too long (8,000 characters at most)")
+    out["prompt"], out["negative"] = clean_prompts(params)
 
     w = _num(params, "width", int, MIN_SIDE, MAX_SIDE)
     h = _num(params, "height", int, MIN_SIDE, MAX_SIDE)
@@ -106,27 +88,10 @@ def clean_params(params: dict, models: list[str] | None = None,
     out["shift_video"] = _num(params, "shift_video", float, 0.01, 100.0)
     out["shift_audio"] = _num(params, "shift_audio", float, 0.01, 100.0)
 
-    out["sampler"] = str(params.get("sampler") or DEFAULTS["sampler"])
-    if out["sampler"] not in SAMPLERS:
-        raise ParamError(f"sampler must be one of: {', '.join(SAMPLERS)}")
-    out["scheduler"] = str(params.get("scheduler") or DEFAULTS["scheduler"])
-    if out["scheduler"] not in SCHEDULERS:
-        raise ParamError(f"scheduler must be one of: {', '.join(SCHEDULERS)}")
-
-    seed = params.get("seed", -1)
-    try:
-        seed = int(seed) if seed not in (None, "") else -1
-    except (TypeError, ValueError, OverflowError):
-        raise ParamError("seed must be a whole number") from None
-    if seed < -1 or seed >= 2 ** 63:
-        raise ParamError("seed must be between 0 and 2^63, or -1 for a random one")
-    out["seed"] = seed
-
-    model = str(params.get("model") or default_model or "")
-    if models is not None and model not in models:
-        raise ParamError("that model is not installed on the rig" if model
-                         else "no denoiser model is installed on the rig")
-    out["model"] = model
+    out["sampler"] = clean_choice(params, "sampler", SAMPLERS, DEFAULTS["sampler"])
+    out["scheduler"] = clean_choice(params, "scheduler", SCHEDULERS, DEFAULTS["scheduler"])
+    out["seed"] = clean_seed(params)
+    out["model"] = clean_model(params, models, default_model, "denoiser")
     return out
 
 
@@ -190,8 +155,12 @@ def build(params: dict, *, text_encoder: str, video_vae: str, audio_vae: str,
         g["last"] = {"class_type": "LoadImage", "inputs": {"image": last_frame}}
         g["cond"]["inputs"]["last_frame"] = ["last", 0]
     if tail_prefix:
+        # The decoder gives exactly params["frames"] frames (already on the
+        # model's grid). ComfyUI's batch_index has a minimum of 0, so the
+        # index is concrete: -1 would fail validation and drop "tail".
         g["tailpick"] = {"class_type": "ImageFromBatch",
-                         "inputs": {"image": ["frames", 0], "batch_index": -1, "length": 1}}
+                         "inputs": {"image": ["frames", 0], "batch_index": params["frames"] - 1,
+                                    "length": 1}}
         g["tail"] = {"class_type": "SaveImage",
                      "inputs": {"images": ["tailpick", 0], "filename_prefix": tail_prefix}}
     return g

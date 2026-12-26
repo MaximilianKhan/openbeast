@@ -47,6 +47,11 @@ def _round(v: float) -> int:
     return max(SIZE_STEP, int(round(v / SIZE_STEP)) * SIZE_STEP)
 
 
+def _up(v: float) -> int:
+    """`v` rounded up to a multiple of SIZE_STEP."""
+    return max(SIZE_STEP, -(-int(v) // SIZE_STEP) * SIZE_STEP)
+
+
 #: the sizes the settings offer: a clip's shorter side, a picture's longer side
 VIDEO_SIDES = (544, 720, 1080)
 IMAGE_SIDES = (1280, 1920, 2560)
@@ -95,11 +100,14 @@ def target_size(kind: str, width: int, height: int, side: int | None = None) -> 
         if a < SIZE_STEP or a < (width if anchor_is_width else height):
             continue
         w, h = (a, _round(a / shape)) if anchor_is_width else (_round(a * shape), a)
+        # The other side rounded to the nearest step can land below the
+        # source (263 x 1920 -> 256): round it up instead.
+        w, h = (w if w >= width else _up(width)), (h if h >= height else _up(height))
         off = abs(w / h - shape) / shape
         rank = (round(off, 4), abs(a - aim))
         if best is None or rank < best[0]:
             best = (rank, w, h)
-    w, h = (best[1], best[2]) if best else (_round(width), _round(height))
+    w, h = (best[1], best[2]) if best else (_up(width), _up(height))
     # Not past what the card holds, and never below the original either.
     cap = max(ceiling, width * height)
     while w * h > cap and min(w, h) > SIZE_STEP:
@@ -110,7 +118,7 @@ def target_size(kind: str, width: int, height: int, side: int | None = None) -> 
             h -= SIZE_STEP
             w = _round(h * shape)
         if w < width or h < height:              # the original itself is the floor
-            return _round(max(w, width)), _round(max(h, height))
+            return _up(max(w, width)), _up(max(h, height))
     return w, h
 
 
@@ -123,16 +131,17 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
           lora: str, distill_lora: str = "", fps: float = 24.0,
           prefix: str = "beast-video/enhanced", anchor: str | None = None,
           tail_prefix: str | None = None) -> dict:
-    # What may be tuned, each with the workflow's own value when `params` does not say:
-    # `strength` of the enhancer LoRA, `fidelity` (how firmly each frame is held to the
-    # original), `steps`, `sampler`, and `guide_prompt` (words for the model to go by).
     """The ComfyUI prompt that enhances one file.
 
     `source` is the original's file name in ComfyUI's input folder. `params`
     carries the target `width` and `height`, a concrete `seed`, and for a clip
-    its `frames`. `distill_lora` is for a base model that is not distilled
-    already; leave it empty for one that is. The result has one output node,
-    "save".
+    its `frames`. What may be tuned, each with the workflow's own value when
+    `params` does not say: `strength` of the enhancer LoRA, `fidelity` (how
+    firmly each frame is held to the original), `steps`, `sampler`, and
+    `guide_prompt` (words for the model to go by). `distill_lora` is for a
+    base model that is not distilled already; leave it empty for one that is.
+    The result has one output node, "save"; with `tail_prefix` a second,
+    "tail", writes the clip's last enhanced frame as a PNG.
     """
     image = kind == "image"
     width, height = params["width"], params["height"]
@@ -148,7 +157,8 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
         "clip": {"class_type": "CLIPLoader",
                  "inputs": {"clip_name": text_encoder, "type": "ltxv", "device": "default"}},
         "vae": {"class_type": "VAELoader", "inputs": {"vae_name": vae}},
-        # The enhancer takes no prompt: both sides are empty, as in the workflow.
+        # The negative side is always empty, as in the workflow; the positive
+        # side is empty unless guide_prompt gives the model words to go by.
         "pos": {"class_type": "CLIPTextEncode",
                 "inputs": {"clip": ["clip", 0], "text": str(params.get("guide_prompt") or "")}},
         "neg": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": ""}},
@@ -225,8 +235,11 @@ def build(kind: str, source: str, params: dict, *, model: str, text_encoder: str
                     "inputs": {"image": ["frames", 0], "batch_index": 0, "length": frames}}
         out = ["cut", 0]
     if tail_prefix:                                  # the frame the next part's enhancement is anchored to
+        # `out` holds exactly `frames` frames (cut back from the model's 8n+1
+        # when it was padded). ComfyUI's batch_index has a minimum of 0, so
+        # the index is concrete: -1 would fail validation and drop "tail".
         g["tailpick"] = {"class_type": "ImageFromBatch",
-                         "inputs": {"image": out, "batch_index": -1, "length": 1}}
+                         "inputs": {"image": out, "batch_index": frames - 1, "length": 1}}
         g["tail"] = {"class_type": "SaveImage",
                      "inputs": {"images": ["tailpick", 0], "filename_prefix": tail_prefix}}
     g["video"] = {"class_type": "CreateVideo",
