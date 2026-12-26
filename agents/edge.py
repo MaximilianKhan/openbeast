@@ -844,7 +844,15 @@ def device_uid(device: dict) -> str:
 
 def _audit(device: str, user: str | None, path: str, status: int,
            usage: dict | None, ms: int, model: str | None,
-           outcome: str, request_id: str = "", uid: str = "") -> None:
+           outcome: str, request_id: str = "", uid: str = "",
+           extra: dict | None = None) -> None:
+    _write_audit_row(_audit_row(device, user, path, status, usage, ms, model,
+                                outcome, request_id, uid, extra))
+    _meter(device, uid, path, outcome, usage, ms)
+
+
+def _audit_row(device, user, path, status, usage, ms, model, outcome,
+               request_id, uid, extra=None) -> dict:
     row = {
         "ts": _now(),
         "request_id": request_id,
@@ -862,6 +870,12 @@ def _audit(device: str, user: str | None, path: str, status: int,
         "prompt_tokens": (usage or {}).get("prompt_tokens"),
         "completion_tokens": (usage or {}).get("completion_tokens"),
     }
+    if extra:
+        row.update(extra)
+    return row
+
+
+def _write_audit_row(row: dict) -> None:
     try:
         os.makedirs(RUN_DIR, exist_ok=True)
         fd = os.open(AUDIT_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -869,6 +883,9 @@ def _audit(device: str, user: str | None, path: str, status: int,
             f.write(json.dumps(row) + "\n")
     except Exception:
         pass
+
+
+def _meter(device, uid, path, outcome, usage, ms) -> None:
     _bump("requests_total", (device, uid, path, outcome))
     if usage:
         _add("prompt_tokens", (device, uid), usage.get("prompt_tokens") or 0)
@@ -928,6 +945,44 @@ def _log_denial(reason: str, msg: str) -> None:
         _log(msg)
     else:
         w[2] += 1
+
+
+# Refusals of an AUTHENTICATED device (429: rate_limited, max_inflight) are
+# audited, since they have an identity to attribute, but the token bucket caps
+# admitted requests, not refused ones: a device in a tight retry loop (a buggy
+# client, a stolen key) could append a row per refusal as fast as it can send,
+# at no GPU cost (review finding U005-4). Per (device_uid, reason) — bounded
+# memory, since uids come from the registry and the reasons are a fixed pair —
+# the first rows of each window are written as before, the rest are counted,
+# and the next refusal after the window closes writes one summary row first:
+# `outcome: "<reason>_suppressed"`, `suppressed: <n>`, `window_s`. Metrics
+# (/gate/metrics requests_total, denied_total) still count every refusal.
+_REFUSAL_AUDIT_BURST = 20
+_REFUSAL_AUDIT_WINDOW_S = 60.0
+_refusal_audit: dict[tuple, list] = {}   # (uid, reason) -> [start, written, suppressed]
+
+
+def _audit_refusal(device: str, user: str | None, path: str, ms: int,
+                   model: str | None, reason: str, request_id: str,
+                   uid: str) -> None:
+    now = _clock()
+    key = (uid or device, reason)
+    w = _refusal_audit.get(key)
+    if w is None or now - w[0] >= _REFUSAL_AUDIT_WINDOW_S:
+        if w is not None and w[2]:
+            _write_audit_row(_audit_row(
+                device, None, "*", 429, None, 0, None, f"{reason}_suppressed",
+                "", uid, {"suppressed": w[2],
+                          "window_s": int(now - w[0])}))
+        w = [now, 0, 0]
+        _refusal_audit[key] = w
+    if w[1] < _REFUSAL_AUDIT_BURST:
+        w[1] += 1
+        _audit(device, user, path, 429, None, ms, model, reason,
+               request_id, uid)
+    else:
+        w[2] += 1
+        _meter(device, uid, path, reason, None, ms)
 
 
 def _key_fp(key: str) -> str:
@@ -1569,9 +1624,9 @@ async def gate(request: Request):
     refusal = bucket.reserve(hold=holds)
     if refusal:
         _bump("denied_total", refusal)
-        _audit(device_id, user, path, 429, None,
-               int((time.monotonic() - started) * 1000), None, refusal,
-               request_id, uid)
+        _audit_refusal(device_id, user, path,
+                       int((time.monotonic() - started) * 1000), None,
+                       refusal, request_id, uid)
         retry = "5" if refusal == "rate_limited" else "2"
         msg = ("rate limit exceeded for this device" if refusal == "rate_limited"
                else f"device already has {bucket.max_inflight} generations in flight")
@@ -1665,9 +1720,9 @@ async def gate(request: Request):
         if refusal:
             _release()
             _bump("denied_total", refusal)
-            _audit(device_id, user, path, 429, None,
-                   int((time.monotonic() - started) * 1000), model,
-                   refusal, request_id, uid)
+            _audit_refusal(device_id, user, path,
+                           int((time.monotonic() - started) * 1000), model,
+                           refusal, request_id, uid)
             return JSONResponse(
                 {"error": {"message": (
                     f"request needs {gens} generation slots and this device "

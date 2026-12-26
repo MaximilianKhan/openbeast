@@ -810,6 +810,40 @@ class TestAuditAndMetrics:
         audit = tmp_path / ".run" / "inference-audit.jsonl"
         assert not audit.exists() or audit.read_text().strip() == ""
 
+    def test_authenticated_refusals_have_a_bounded_audit(self, edge, tmp_path,
+                                                         monkeypatch):
+        # Review U005-4: an ENROLLED device in a retry loop appended one audit
+        # row per 429, unbounded. Now: the first rows of a window, then one
+        # summary row with the suppressed count; metrics stay exact.
+        _registry(tmp_path, rate=1)
+        _stub_upstream(edge, {})
+        clock = [1000.0]
+        monkeypatch.setattr(edge, "_clock", lambda: clock[0])
+        hdr = {"Authorization": f"Bearer {DEVICE_KEY}"}
+        audit = tmp_path / ".run" / "inference-audit.jsonl"
+        with TestClient(edge.app) as c:
+            for _ in range(1000):
+                c.post("/v1/chat/completions", json={"messages": []},
+                       headers=hdr)
+            rows = [json.loads(x) for x in audit.read_text().splitlines()]
+            refused = [r for r in rows if r["outcome"] == "rate_limited"]
+            # 1 admitted + 999 refused: only the burst is written.
+            assert len(refused) == edge._REFUSAL_AUDIT_BURST
+            assert len(rows) <= edge._REFUSAL_AUDIT_BURST + 1
+            clock[0] += edge._REFUSAL_AUDIT_WINDOW_S + 1
+            c.post("/v1/chat/completions", json={"messages": []}, headers=hdr)
+            body = c.get("/gate/metrics", headers=_local_headers(edge)).text
+        rows = [json.loads(x) for x in audit.read_text().splitlines()]
+        summary = [r for r in rows if r["outcome"] == "rate_limited_suppressed"]
+        assert len(summary) == 1
+        assert summary[0]["suppressed"] == 999 - edge._REFUSAL_AUDIT_BURST
+        assert summary[0]["device"] == "laptop" and summary[0]["status"] == 429
+        # The new window audits again (diagnosability), right after the summary.
+        assert rows[-1]["outcome"] == "rate_limited"
+        assert rows[-2]["outcome"] == "rate_limited_suppressed"
+        assert 'openbeast_edge_denied_total{reason="rate_limited"} 1000' in body
+
+
 class TestClientIdentityHeadersNeverReachUpstream:
     """Review X03-5: the gate stripped identity headers from a fixed list,
     so X-OpenWebUI-User-Jwt, X-OpenWebUI-Chat-Id and Tailscale-User-* a
