@@ -1352,8 +1352,18 @@ Requires the full stack running (`./start.sh`):
 ./tests/test_smoke.sh
 ```
 
-Validates: llama.cpp health, parallel slots, identity-tool-server tool exposure, Open WebUI,
+Validates: inference-server health, parallel slots, identity-tool-server tool exposure, Open WebUI,
 SearXNG, chat completion, native function calling, and direct tool invocation.
+
+It reads `openbeast.conf` read-only through `scripts/lib/conf.sh`, so it fits
+whichever engine the conf names: `INFERENCE_URL` and `INFERENCE_MODEL` (else
+the first id `/v1/models` lists), with `LLAMA_API_KEY` and `MCPO_ADMIN_KEY`
+sent through `scripts/lib/curl_auth.sh` (off argv). The slots step is
+llama.cpp's `/slots` and is skipped on Basalt, vLLM and TensorFold. The chat
+and tool steps send `enable_thinking: false`, so a reasoning default does not
+spend its small budget inside `<think>`. A server that is down is a FAIL line;
+the summary always prints. `LLAMA_URL`, `MCPO_URL`, `WEBUI_URL` and
+`SEARXNG_URL` override the probe addresses.
 
 ## Adding a new model
 
