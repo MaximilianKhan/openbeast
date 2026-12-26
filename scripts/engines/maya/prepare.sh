@@ -41,7 +41,8 @@ _eng_maya_profile_load "$PROFILE" || exit 1
 # failed after its 10-30 minute build. The recorded path is the resolved one.
 HOME_DIR="$(cd "$(_eng_maya_active)" 2>/dev/null && pwd -P)" || HOME_DIR="$(_eng_maya_active)"
 W="$(_eng_maya_weights_dir)"
-CMD=(env MAYA_UPDATE_CHECK=0 HF_HUB_OFFLINE=1
+# Network features off as in the launch (maya.sh eng_maya_launch).
+CMD=(env MAYA_UPDATE_CHECK=0 MAYA_MODEL_MANAGEMENT=0 HF_HUB_OFFLINE=1
      "$HOME_DIR/.venv/bin/python" "$HOME_DIR/maya.py" --setup --yes --plain --no-start
      --gguf-dir "$W/$PF_GGUF" --llama-dir "$HOME_DIR/third_party/llama.cpp"
      --no-vision --drafting off --context "$PF_CONTEXT")
@@ -57,7 +58,7 @@ if [[ $SP_LOCATE_RC -ne 0 ]]; then
   awk -F'\t' -v p="${PF_GGUF%-00001-of-*}" 'index($3, p) == 1 {print "  ./scripts/fetch-weight.sh " $3}' "$SCRIPT_DIR/weights.registry" >&2
   exit 1
 fi
-if ob_recorded_pid_ours "$REPO_DIR/.run/supervisor.pid" 'start\.sh' 2>/dev/null; then
+if ob_recorded_pid_ours "${RUN_DIR:-$REPO_DIR/.run}/supervisor.pid" 'start\.sh' 2>/dev/null; then
   echo "the stack is running and holds the GPU — ./stop.sh first (the build and the pack need the whole card)" >&2
   exit 1
 fi
@@ -73,4 +74,8 @@ rm -f "$mark"
 [[ -n "$cfg" ]] || { echo "Maya's setup finished but wrote no maya-*.json in $HOME_DIR — read maya-setup.log there" >&2; exit 1; }
 ( umask 077; mkdir -p "$(_eng_maya_state)"; printf '%s\n' "$cfg" > "$(_eng_maya_state)/$PF_PROFILE_NAME.config" )
 echo "Prepared: $cfg (recorded for profile $PF_PROFILE_NAME)."
-echo "Next: scripts/engine-gate.sh maya --profile $PF_PROFILE_NAME --serve-script serve-glm53-flash-abl-q2kxl-big.sh"
+if [[ -n "${PF_SERVE_SCRIPT:-}" ]]; then
+  echo "Next: scripts/engine-gate.sh maya --profile $PF_PROFILE_NAME --serve-script $PF_SERVE_SCRIPT"
+else
+  echo "Next: scripts/engine-gate.sh maya --profile $PF_PROFILE_NAME --serve-script <the llama.cpp serve script on the same weights>"
+fi

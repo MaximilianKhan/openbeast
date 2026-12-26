@@ -893,6 +893,11 @@ _o="$(env -i "${BASE_ENV[@]}" "${MENV[@]}" OPENBEAST_WEIGHTS_DIR="$T/w" timeout 
 _rp="$(cd "$T/opt/maya-v9.9.9" && pwd -P)/maya-x.json"
 check "prepare.sh through the ~/.local/opt/maya symlink finds maya-x.json and records its resolved path" \
   '[[ $_rc -eq 0 && -L "$T/opt/maya" && "$(cat "$SB/.engines/maya/glm53-flash-abl-q2kxl.config")" == "$_rp" ]]' "rc=$_rc $_o"
+check "…and its 'Next' step names the profile's own SERVE_SCRIPT (the llama.cpp run on the same weights)" \
+  '[[ "$_o" == *"engine-gate.sh maya --profile glm53-flash-abl-q2kxl --serve-script serve-glm53-flash-abl-q2kxl-big.sh"* ]]' "$_o"
+_o="$(env -i "${BASE_ENV[@]}" "${MENV[@]}" OPENBEAST_WEIGHTS_DIR="$T/w" timeout 60 bash "$SB/scripts/engines/maya/prepare.sh" glm53-flash-abl-q2kxl --print 2>&1 || true)"
+check "prepare.sh runs Maya's setup with update check AND model management off" \
+  '[[ "$_o" == *"MAYA_UPDATE_CHECK=0"* && "$_o" == *"MAYA_MODEL_MANAGEMENT=0"* ]]' "$_o"
 rm -f "$T/opt/maya-v9.9.9/maya-x.json" "$SB/.engines/maya/glm53-flash-abl-q2kxl.config"
 # Reinstalling the active version swapped its directory out from under a
 # running server (rm -rf, then mv). Refused while one runs from it.
@@ -960,6 +965,8 @@ printf 'LLAMA_API_KEY=sekrit-maya\n' > "$SB/openbeast.conf"
 _o="$(eng "${MENV[@]}" -- use maya --profile glm53-flash-abl-q2kxl --force --dry-run)"
 check "…with a passing verdict: the plan sets maya managed and prints the launch" \
   '[[ "$_o" == *"set   INFERENCE_BACKEND=maya"* && "$_o" == *"set   ENGINE_PROFILE=glm53-flash-abl-q2kxl"* && "$_o" == *"maya.py --config"* && "$_o" == *"MAYA_GLM_RAM_HEADROOM_GB=16"* ]]' "$_o"
+check "…and the launch turns Maya's default-on model management off (no /api/pull, /api/delete)" \
+  '[[ "$_o" == *"MAYA_MODEL_MANAGEMENT=0"* && "$_o" == *"MAYA_UPDATE_CHECK=0"* ]]' "$_o"
 check "…and the key travels by environment only: never in the printed command" \
   '[[ "$_o" == *"MAYA_API_KEY=\<from\ LLAMA_API_KEY"* && "$_o" != *sekrit-maya* ]]' "$_o"
 # The real launch: /usr/bin/env must not carry the key on its argv (it sat in
@@ -968,13 +975,17 @@ mkdir -p "$T/envbin" "$T/opt/maya/.venv/bin" "$SB/.engines/maya"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" > %s/env-argv\nexec /usr/bin/env "$@"\n' "$T" > "$T/envbin/env"
 printf '#!/bin/bash\necho "MAYA_API_KEY=${MAYA_API_KEY:-unset}" > %s/maya-env\n' "$T" > "$T/opt/maya/.venv/bin/python"
 chmod +x "$T/envbin/env" "$T/opt/maya/.venv/bin/python"
-echo '{"host": "x", "port": 1}' > "$T/maya-prepared.json"; echo "$T/maya-prepared.json" > "$SB/.engines/maya/glm53-flash-abl-q2kxl.config"
+echo '{"host": "x", "port": 1, "model_management": true, "vision": {"enabled": true}}' > "$T/maya-prepared.json"; echo "$T/maya-prepared.json" > "$SB/.engines/maya/glm53-flash-abl-q2kxl.config"
+rm -f "$SB/.run/maya-glm53-flash-abl-q2kxl.json"
 env -i "${BASE_ENV[@]}" "${MENV[@]}" PATH="$T/envbin:$T/bin:$(dirname "$PY"):/usr/bin:/bin" REPO_DIR="$SB" \
   OPENBEAST_ENGINE_PROFILE=glm53-flash-abl-q2kxl LLAMA_API_KEY=sekrit-maya \
   bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_load maya; eng_maya_launch' >/dev/null 2>&1 || true
 check "…and the real launch hands MAYA_API_KEY to python by environment, never on env's argv" \
   '[[ -s "$T/env-argv" ]] && grep -q "maya.py" "$T/env-argv" && ! grep -q sekrit "$T/env-argv" && grep -qx "MAYA_API_KEY=sekrit-maya" "$T/maya-env"' \
   "argv: $(tr '\n' ' ' < "$T/env-argv" 2>/dev/null) / $(cat "$T/maya-env" 2>/dev/null)"
+check "…and its run config has model_management false and no vision block, whatever the prepared one said" \
+  '"$PY" -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get(\"model_management\") is False and \"vision\" not in c and \"api_key\" not in c else 1)" "$SB/.run/maya-glm53-flash-abl-q2kxl.json"' \
+  "$(cat "$SB/.run/maya-glm53-flash-abl-q2kxl.json" 2>/dev/null)"
 _o="$(env -i "${BASE_ENV[@]}" REPO_DIR="$SB" bash -c 'source "$REPO_DIR/scripts/lib/memscope.sh"; source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_load maya; ob_mem_scope "$(eng_maya_scope_file glm53-flash-abl-q2kxl)" rig 127926272 75')"
 check "the Maya profile asks start.sh for the same rig-only 90% / memlock scope as llama.cpp's big mode" \
   '[[ "$_o" == "90 infinity profile:glm53-flash-abl-q2kxl.env" ]]' "$_o"

@@ -293,13 +293,14 @@ eng_maya_scope_file() { _eng_maya_profile_path "$1"; }
 
 # _eng_maya_profile_load <profile> — a valid profile with pinned weights.
 # Sets PF_PROFILE_NAME PF_SERVED_MODEL_NAME PF_GGUF PF_CONTEXT PF_RAM_HEADROOM_GB
-# PF_VRAM_RESERVE_MIB.
+# PF_VRAM_RESERVE_MIB PF_SERVE_SCRIPT (optional: the llama.cpp serve script on
+# the same weights, which engine-gate.sh measures it against).
 _eng_maya_profile_load() {
   local f k
   f="$(_eng_maya_profile_path "$1")"
   [[ -f "$f" ]] || { echo "no Maya profile $f (ls $(_eng_maya_profiles))" >&2; return 1; }
   while IFS= read -r k; do
-    case "$k" in GGUF|SERVED_MODEL_NAME|CONTEXT|RAM_HEADROOM_GB|VRAM_RESERVE_MIB) ;;
+    case "$k" in GGUF|SERVED_MODEL_NAME|CONTEXT|RAM_HEADROOM_GB|VRAM_RESERVE_MIB|SERVE_SCRIPT) ;;
       *) echo "$f: unknown key '$k'" >&2; return 1 ;; esac
   done < <(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$f")
   PF_PROFILE_NAME="$(basename "$f" .env)"
@@ -308,6 +309,9 @@ _eng_maya_profile_load() {
   PF_CONTEXT="$(_eng_maya_pf_get "$f" CONTEXT)"
   PF_RAM_HEADROOM_GB="$(_eng_maya_pf_get "$f" RAM_HEADROOM_GB)"
   PF_VRAM_RESERVE_MIB="$(_eng_maya_pf_get "$f" VRAM_RESERVE_MIB)"
+  PF_SERVE_SCRIPT="$(_eng_maya_pf_get "$f" SERVE_SCRIPT)"
+  [[ -z "$PF_SERVE_SCRIPT" || "$PF_SERVE_SCRIPT" =~ ^serve-[A-Za-z0-9._-]+\.sh$ ]] \
+    || { echo "$f: SERVE_SCRIPT='$PF_SERVE_SCRIPT' is not a scripts/serve-*.sh name" >&2; return 1; }
   [[ "$PF_GGUF" =~ ^[A-Za-z0-9._-]+-00001-of-[0-9]{5}\.gguf$ || "$PF_GGUF" =~ ^[A-Za-z0-9._-]+\.gguf$ ]] \
     || { echo "$f: GGUF='$PF_GGUF' is not a weight file name" >&2; return 1; }
   [[ -n "$PF_SERVED_MODEL_NAME" ]] || { echo "$f: SERVED_MODEL_NAME is required" >&2; return 1; }
@@ -378,7 +382,11 @@ eng_maya_launch() {
   read -r host port < <(ob_engine_url_hostport "${INFERENCE_URL:-http://127.0.0.1:8080}")
   run="${RUN_DIR:-$REPO_DIR/.run}/maya-$PF_PROFILE_NAME.json"
   local -a CMD=("$home/.venv/bin/python" "$home/maya.py" --config "$run" --plain --host "$host" --port "$port")
-  local -a ENV=(MAYA_UPDATE_CHECK=0 HF_HUB_OFFLINE=1 "MAYA_GLM_RAM_HEADROOM_GB=$PF_RAM_HEADROOM_GB")
+  # The server's network features stay off (docs/reports/MAYA_INKLING_5090
+  # sections 7.3 and 9): no update check, and no model management, which is
+  # on by default and lets /api/pull download and /api/delete delete model
+  # files from loopback without a key. A pin that predates a key ignores it.
+  local -a ENV=(MAYA_UPDATE_CHECK=0 MAYA_MODEL_MANAGEMENT=0 HF_HUB_OFFLINE=1 "MAYA_GLM_RAM_HEADROOM_GB=$PF_RAM_HEADROOM_GB")
   if [[ "${ENG_PRINT:-0}" == 1 ]]; then
     local a out=""
     for a in env "${ENV[@]}" ${LLAMA_API_KEY:+"MAYA_API_KEY=<from LLAMA_API_KEY, environment only>"} "${CMD[@]}"; do
@@ -395,6 +403,8 @@ import json, sys
 c = json.load(open(sys.argv[1]))
 c["host"], c["port"] = sys.argv[3], int(sys.argv[4])
 c.pop("api_key", None)
+c["model_management"] = False
+c.pop("vision", None)
 json.dump(c, open(sys.argv[2], "w"), indent=1)
 PY
   ) || { echo "could not write $run from $cfg" >&2; return 1; }

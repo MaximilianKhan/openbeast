@@ -171,6 +171,14 @@ What a managed vllm / tensorfold run gets, and does not get:
 - **The API key**: `LLAMA_API_KEY` reaches vLLM as `-e VLLM_API_KEY` (by name),
   TensorFold as a 0600 `--api-key-file` under `.run/` and Maya as an exported
   `MAYA_API_KEY`. It never goes on argv.
+- **Maya's server features off.** The launch and `prepare.sh` set
+  `MAYA_UPDATE_CHECK=0` and `MAYA_MODEL_MANAGEMENT=0`, and the run config
+  gets `"model_management": false` and no `"vision"` block: model management
+  is on by default upstream, and its `/api/pull` and `/api/delete` download
+  and delete model files from loopback without a key
+  ([the Maya report §7.3](reports/MAYA_INKLING_5090-2026-11-23.md)). A Maya
+  profile may name `SERVE_SCRIPT=`, the llama.cpp serve script on the same
+  weights, which `prepare.sh` prints as the `engine-gate.sh` step.
 - **No keyless network bind.** The engine binds `INFERENCE_URL`'s host, and
   `0.0.0.0`, `::` and `BIND_HOST` all count as "local" (so they stay managed).
   With no `LLAMA_API_KEY` on a non-loopback host, `engine-serve.sh` refuses
