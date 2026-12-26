@@ -1,6 +1,14 @@
-# Modified for OpenBeast: output paths changed from a claude.ai directory to /tmp/.
+# Modified for OpenBeast: output paths changed from a claude.ai directory to OUT_DIR
+# (first argument) or a new private temp directory.
 from playwright.sync_api import sync_playwright
 import os
+import sys
+import tempfile
+
+# Output goes to OUT_DIR (first argument) or a new private temp directory,
+# never a fixed shared /tmp name.
+out_dir = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='webapp-')
+os.makedirs(out_dir, exist_ok=True)
 
 # Example: Automating interaction with static HTML files using file:// URLs
 
@@ -15,7 +23,7 @@ with sync_playwright() as p:
     page.goto(file_url)
 
     # Take screenshot
-    page.screenshot(path='/tmp/static_page.png', full_page=True)
+    page.screenshot(path=os.path.join(out_dir, 'static_page.png'), full_page=True)
 
     # Interact with elements
     page.click('text=Click Me')
@@ -27,8 +35,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
 
     # Take final screenshot
-    page.screenshot(path='/tmp/after_submit.png', full_page=True)
+    page.screenshot(path=os.path.join(out_dir, 'after_submit.png'), full_page=True)
 
     browser.close()
 
-print("Static HTML automation completed!")
+print(f"Static HTML automation completed! Screenshots in {out_dir}")

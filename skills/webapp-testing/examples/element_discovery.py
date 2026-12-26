@@ -1,4 +1,14 @@
+# Modified for OpenBeast: screenshot goes to OUT_DIR (first argument) or a new
+# private temp directory instead of a fixed /tmp name.
 from playwright.sync_api import sync_playwright
+import os
+import sys
+import tempfile
+
+# Output goes to OUT_DIR (first argument) or a new private temp directory,
+# never a fixed shared /tmp name.
+out_dir = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='webapp-')
+os.makedirs(out_dir, exist_ok=True)
 
 # Example: Discovering buttons and other elements on a page
 
@@ -34,7 +44,8 @@ with sync_playwright() as p:
         print(f"  - {name} ({input_type})")
 
     # Take screenshot for visual reference
-    page.screenshot(path='/tmp/page_discovery.png', full_page=True)
-    print("\nScreenshot saved to /tmp/page_discovery.png")
+    shot = os.path.join(out_dir, 'page_discovery.png')
+    page.screenshot(path=shot, full_page=True)
+    print(f"\nScreenshot saved to {shot}")
 
     browser.close()

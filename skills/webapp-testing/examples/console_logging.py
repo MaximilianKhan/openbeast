@@ -1,5 +1,14 @@
-# Modified for OpenBeast: output path changed from a claude.ai directory to /tmp/.
+# Modified for OpenBeast: output path changed from a claude.ai directory to OUT_DIR
+# (first argument) or a new private temp directory.
 from playwright.sync_api import sync_playwright
+import os
+import sys
+import tempfile
+
+# Output goes to OUT_DIR (first argument) or a new private temp directory,
+# never a fixed shared /tmp name.
+out_dir = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix='webapp-')
+os.makedirs(out_dir, exist_ok=True)
 
 # Example: Capturing console logs during browser automation
 
@@ -29,8 +38,9 @@ with sync_playwright() as p:
     browser.close()
 
 # Save console logs to file
-with open('/tmp/console.log', 'w') as f:
+log_path = os.path.join(out_dir, 'console.log')
+with open(log_path, 'w') as f:
     f.write('\n'.join(console_logs))
 
 print(f"\nCaptured {len(console_logs)} console messages")
-print(f"Logs saved to: /tmp/console.log")
+print(f"Logs saved to: {log_path}")
