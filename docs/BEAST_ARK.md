@@ -14,8 +14,8 @@ execute said full stack software piece offline."*
 
 **What it is.** `scripts/ark.sh` and `agents/ark/`. Three parts:
 
-1. A **catalog** (`agents/ark/catalog.toml`) of 121 pieces of software
-   (362 downloads). Each is pinned to an exact version, git tag **and
+1. A **catalog** (`agents/ark/catalog.toml`) of 122 pieces of software
+   (365 artifacts). Each is pinned to an exact version, git tag **and
    commit**, with a sha256 (or upstream SHA-512 / SHA3) for every file and a
    digest for every image. The `lock` command derived every one of those
    values from upstream. None was typed by hand.
@@ -266,7 +266,7 @@ It fails on:
 
 ---
 
-## 4. What is in it (2026-11-15)
+## 4. What is in it (2026-12-25)
 
 | category | entries | core | artifacts | entries |
 |---|---|---|---|---|
@@ -283,15 +283,19 @@ It fails on:
 | storage | 5 | 3 | 13 | minio, rclone, restic, seaweedfs, syncthing |
 | security | 8 | 6 | 26 | age, cosign, openbao, sops, step, step-ca, syft, trivy |
 | iac | 2 | 1 | 6 | ansible-core, opentofu |
-| ai | 8 | 5 | 14 | basalt, llama.cpp, open-webui, searxng, tensorfold, tensorfold-1.2.10, tensorfold-1.3.3, vllm |
+| ai | 9 | 6 | 14 | basalt, basalt-v0.5.7, llama.cpp, open-webui, searxng, tensorfold, tensorfold-1.2.10, tensorfold-1.3.3, vllm |
 | docs | 4 | 2 | 44 | devdocs, devdocs-zim-core, devdocs-zim-extra, kiwix-tools |
 | os | 3 | 2 | 8 | alpine-minirootfs, base-images, ubuntu-server |
 | virtualization | 3 | 2 | 8 | colima, firecracker, lima |
-| **total** | **121** | **67** | **365** | |
+| **total** | **122** | **68** | **365** | |
+
+The counts come from the catalog: `tests/test_ark.py` derives every row
+from `agents/ark/catalog.toml` and fails when this table, or a package count
+quoted in AGENTS.md, ARCHITECTURE.md or SPARK_HYDRA.md, drifts from it.
 
 **Verification, as `lock` left it:**
 
-- **341 of 357 artifacts are hash- or digest-pinned from upstream** (`ark.sh lint`, 2026-11-29; the per-source lines below are as of 2026-11-16 and do not add up to it).
+- **348 of 365 artifacts are hash- or digest-pinned from upstream** (`ark.sh lint`, 2026-12-25: 257 `upstream-sums`, 56 `upstream-json`, 35 `registry`; the per-source lines below are as of 2026-11-16 and do not add up to it).
   - 251 files from upstream checksum files;
   - 6 from upstream JSON indexes (Zig's `index.json`, Grafana's download API);
   - 43 GitHub release assets with no checksum file, from the per-asset
@@ -302,16 +306,17 @@ It fails on:
     tarball and buildx's darwin binary (its `checksums.txt` lists Linux
     only);
   - 34 images and DB artifacts by registry digest.
-- 10 files are explicitly `unverified`, because their upstream publishes no
+- 11 files are explicitly `unverified`, because their upstream publishes no
   checksum at all and they are not GitHub release assets:
   - Docker's static tarballs (3) and kiwix-tools (3);
-  - Swift (2) and the nginx source tarball (gpg only);
+  - Swift (2), the nginx source tarball (gpg only) and the ncurses source
+    tarball;
   - k3s's `install.sh` (it is also inside the commit-verified git pin).
 - 6 package sets are `tofu` by design:
   - vLLM for x86_64 and aarch64;
   - ansible-core for all three platforms;
   - MinIO's Go modules, which `go.sum` checks.
-- All 98 git pins have a commit from `git ls-remote`.
+- All 105 git pins have a commit from `git ls-remote`.
 
 **Choices the catalog makes:**
 
@@ -370,9 +375,9 @@ It fails on:
 
 ---
 
-## 5. Sizes (`./scripts/ark.sh plan --profile both`, 2026-12-14)
+## 5. Sizes (`./scripts/ark.sh plan --profile both`, 2026-12-25)
 
-The **core** profile is the 67 entries a bare-metal lab needs to stand up a
+The **core** profile is the 68 entries a bare-metal lab needs to stand up a
 whole stack. It covers these groups:
 
 | group | core entries |
@@ -389,28 +394,30 @@ whole stack. It covers these groups:
 | storage | SeaweedFS, restic, rclone |
 | security | step-ca, step, Trivy with its DBs, cosign, age, OpenBao |
 | iac | OpenTofu |
-| ai | Basalt, llama.cpp, TensorFold (1.3.4, 1.3.3 and 1.2.10) |
+| ai | Basalt (the v0.7.3 pin and the v0.5.7 rollback), llama.cpp, TensorFold (1.3.4, 1.3.3 and 1.2.10) |
 | docs | the core DevDocs ZIMs and kiwix-tools |
 | cli | jq, yq, ripgrep, fd, fzf |
 | os | the Alpine root fs and the base images |
 | virtualization | Lima, Colima |
 
-**Full** is all 121.
+**Full** is all 122.
 
 | profile | linux-x86_64 (rig) | linux-aarch64 (Sparks) | darwin-arm64 (Macs) | one drive, all three platforms |
 |---|---|---|---|---|
 | **core**, artifacts | 9.60 GiB | 5.53 GiB | 4.45 GiB | **17.1 GiB** |
-| **full**, artifacts | 24.69 GiB + 3 unsized | 16.23 GiB + 3 | 10.82 GiB + 2 | **45.4 GiB** + 6 unsized |
-| git (source), upper bound | core ≤ 14.7 GiB, full ≤ 42.7 GiB (+3 non-GitHub repos unsized) | same | same | same (counted once) |
+| **full**, artifacts | 24.70 GiB + 5 unsized | 16.24 GiB + 5 | 10.83 GiB + 4 | **45.4 GiB** + 8 unsized |
+| git (source), upper bound | core ≤ 14.8 GiB (+3 non-GitHub repos unsized), full ≤ 42.8 GiB (+4) | same | same | same (counted once) |
 
 How to read it:
 
 - **"One drive, all three"** counts an `any` file once and each OCI
   platform once.
-- **The unsized six are package sets.** Their size is known only after
-  resolution: vLLM ×2 (torch plus the nvidia-* wheels; expect several GB
-  per platform), ansible-core ×3 (tens of MB) and MinIO's Go modules
-  (hundreds of MB).
+- **Six of the unsized eight are package sets.** Their size is known only
+  after resolution: vLLM ×2 (torch plus the nvidia-* wheels; expect several
+  GB per platform), ansible-core ×3 (tens of MB) and MinIO's Go modules
+  (hundreds of MB). The other two are the xterm.js and xterm-addon-fit
+  tarballs (`any`, so counted on every platform), small and unsized until
+  `lock` or a fetch records them.
 - **The git column is GitHub's *full-repository* size, an upper bound.** A
   shallow pin is far smaller. Measured in the smoke run:
 
@@ -536,17 +543,17 @@ $ ./scripts/ark.sh list --category languages
 14 entries (* = core profile). Details: docs/BEAST_ARK.md
 
 $ ./scripts/ark.sh plan --profile core --platform linux-aarch64
-beast-ark plan — profile core: 67 entries
+beast-ark plan — profile core: 68 entries
 
 category         entries    linux-aarch64
 containers             8          498 MiB
 orchestration          6         1002 MiB
 …
 artifacts                        5.53 GiB
-git (source)               ≤14.73 GiB +3?
+git (source)               ≤14.80 GiB +3?
 
 $ ./scripts/ark.sh lint
-lint …/agents/ark/catalog.toml: 121 entries, 365 artifacts (348 hash/digest-pinned), 0 problem(s)
+lint …/agents/ark/catalog.toml: 122 entries, 365 artifacts (348 hash/digest-pinned), 0 problem(s)
 ```
 
 `--only a,b`, `--category c` and `--profile core|full|both` combine;
@@ -578,7 +585,7 @@ That is the real 2026-11-15 smoke run: 228 MB in 30 s. Options:
 | `--platform P` (repeatable) | which platforms; the default is all three. `--platform linux-aarch64` fills a Spark-only drive |
 | `--profile core`, `--only`, `--category` | which entries |
 | `--kinds file,oci,git,pip,npm,gomod,cargo`, `--no-git` | which kinds of item |
-| `--allow-unverified` | accept the 10 no-checksum files as TOFU |
+| `--allow-unverified` | accept the 11 no-checksum files as TOFU |
 | `--allow-cross-pip` | fetch a pip set on a box whose platform or python differs from the set's (§3.2): recorded as `tofu+cross-host`, and the closure may be incomplete |
 | `--recheck` | re-hash what is already present instead of trusting its size |
 | `--dry-run` | list what would be fetched, and write nothing at all (no catalog, tool, `ark.lock` or `ARK.md`; a missing `--to` folder is not created) |
@@ -1268,8 +1275,11 @@ commands directly are the check before a merge.
 
 ## 13. For the local model (network off)
 
-You are the model the Spark pair serves on spark-1 (DeepSeek-V4.1-Flash-1017
-(Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default, GLM-5.3-Flash when it is switched in), or any model
+You are the model the Spark pair serves on spark-1 (the one
+[SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked) names as the
+default: today DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), with
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the rollback and GLM-5.3-Flash when it
+is switched in), or any model
 working from [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md). With the network off:
 
 - **What works:** `list`, `plan`, `lint`, `verify`, `restore`, `serve`,

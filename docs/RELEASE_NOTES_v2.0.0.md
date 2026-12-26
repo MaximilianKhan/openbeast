@@ -280,8 +280,8 @@ Each of these changes what an existing install does after it updates.
   - Sequences longer than 15 s, Continue, versioned presets, search,
     metrics, and a phone layout.
   - [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md)
-- **beast-ark 🗃️** (#159, #166, #220). 121 open-source packages (362
-  downloads) for a cold-storage drive.
+- **beast-ark 🗃️** (#159, #166, #220). 122 open-source packages (365
+  artifacts) for a cold-storage drive.
   - Each is pinned to a version, tag and commit, with a hash for every file
     and a digest for every image.
   - Commands: `scripts/ark.sh fetch | verify | restore | serve`.

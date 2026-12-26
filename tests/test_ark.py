@@ -218,6 +218,57 @@ def test_real_catalog_covers_the_required_ground():
     assert {"linux-x86_64", "linux-aarch64", "darwin-arm64"} <= plats
 
 
+def test_doc_counts_match_the_real_catalog():
+    """BEAST_ARK.md §4 and every package count quoted elsewhere come from the catalog.
+
+    An entry added to catalog.toml without the docs (basalt-v0.5.7 left them at
+    121 for ten days) fails here instead of drifting silently.
+    """
+    cat = C.load()
+    rows = {}
+    for e in cat.entries.values():
+        r = rows.setdefault(e.category, [0, 0, 0, set()])
+        r[0] += 1
+        r[1] += e.core
+        r[3].add(e.name)
+    for a in cat.artifacts:
+        rows[cat.entries[a.entry].category][2] += 1
+    n, core = len(cat.entries), sum(e.core for e in cat.entries.values())
+    unverified = sum(a.verified == "unverified" for a in cat.artifacts)
+    pinned = sum(a.pinned() for a in cat.artifacts)
+
+    doc = (REPO / "docs" / "BEAST_ARK.md").read_text()
+    sec4 = doc.split("## 4. What is in it", 1)[1].split("\n## ", 1)[0]
+    table = {}
+    for m in re.finditer(r"^\| ([a-z]+) \| (\d+) \| (\d+) \| (\d+) \| ([^|]+) \|$", sec4, re.M):
+        table[m.group(1)] = [int(m.group(2)), int(m.group(3)), int(m.group(4)),
+                             {x.strip() for x in m.group(5).split(",")}]
+    assert table == rows, "BEAST_ARK.md §4 rows differ from agents/ark/catalog.toml"
+    total = re.search(r"^\| \*\*total\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \|", sec4, re.M)
+    assert total and [int(x) for x in total.groups()] == [n, core, len(cat.artifacts)]
+
+    def nums(pattern, text):
+        found = [int(x) for x in re.findall(pattern, text)]
+        assert found, pattern
+        return found
+
+    flat = re.sub(r"\s+", " ", doc)
+    assert nums(r"of (\d+) pieces of software", flat) == [n]
+    assert set(nums(r"\*\*Full\*\* is all (\d+)", flat)) == {n}
+    assert set(nums(r"\*\*core\*\* profile is the (\d+) entries", flat)) == {core}
+    assert set(nums(r"profile core: (\d+) entries", flat)) == {core}
+    assert set(nums(r"catalog\.toml: (\d+) entries", flat)) == {n}
+    assert set(nums(r"(\d+) of %d artifacts are hash- or digest-pinned" % len(cat.artifacts), flat)) == {pinned}
+    assert set(nums(r"(\d+) files are explicitly `unverified`", flat)) == {unverified}
+    assert set(nums(r"accept the (\d+) no-checksum files", flat)) == {unverified}
+
+    # The one-line mentions in the other docs (prose, so a tolerant regex).
+    pkg = r"(\d+) (?:open-source|pinned) packages"
+    for rel in ("AGENTS.md", "docs/ARCHITECTURE.md", "docs/SPARK_HYDRA.md"):
+        text = re.sub(r"\s+", " ", (REPO / rel).read_text())
+        assert set(nums(pkg, text)) == {n}, rel
+
+
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib is 3.11+")
 def test_subset_parser_matches_tomllib_on_the_real_catalog():
     import tomllib
