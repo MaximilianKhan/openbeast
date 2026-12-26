@@ -3224,6 +3224,7 @@ def create_app() -> FastAPI:
         load_session=load_session,
         metrics_lock=metrics_lock,
         note_stopper=note_stopper,
+        operators=operators,
         poll=poll,
         presets_path=presets_path,
         principal_or_none=principal_or_none,
@@ -3234,81 +3235,9 @@ def create_app() -> FastAPI:
         term_after=term_after,
         write_gate=write_gate,
     )
-    for group in (_console_routes, _ledger_routes, _spawn_routes):
+    for group in (_console_routes, _ledger_routes, _spawn_routes,
+                  _flow_routes):
         group(app, shared)
-
-    # -- pause / resume (feature F-C2) -------------------------------------
-
-    async def flow_op(request: Request, session_id: str, op: str):
-        route = f"POST /{op}"
-        with audited(route, session_id, request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                rec = await asyncio.to_thread(load_session, session_id)
-                if rec.get("state") in TERMINAL_STATES:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"session is {rec.get('state')} — there is "
-                               f"nothing left to {op}")
-                if (rec.get("kind") or "agent") != "agent":
-                    # Same reason /send refuses: only agents/runner.py reads
-                    # an inbox. A job's shell has no turn boundary to pause at.
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"jobs cannot {op} — only an agent reads an "
-                               f"inbox; Stop is the only action for a job")
-                op_id = uuid.uuid4().hex[:12]
-                # agents/runner.py _apply_steer_ops understands exactly these
-                # op names; while paused it keeps polling the inbox, which is
-                # how a resume reaches it.
-                if not sessions.append_op(session_id,
-                                          steer_op(op, op_id, principal)):
-                    raise HTTPException(
-                        status_code=503,
-                        detail=f"could not write to the session inbox — the "
-                               f"{op} was NOT queued (check disk space)")
-                ctx["extra"] = {"op": op, "op_id": op_id}
-                with metrics_lock:
-                    counters[("ops", op)] += 1
-                return {"queued": True, "op": op, "op_id": op_id,
-                        "session": session_id, "delivery": "next_turn",
-                        "detail": (f"{op} queued — takes effect at the "
-                                   f"agent's next turn boundary")}
-
-    @app.post("/api/chat/sessions/{session_id}/pause")
-    async def pause(request: Request, session_id: str):
-        return await flow_op(request, session_id, "pause")
-
-    @app.post("/api/chat/sessions/{session_id}/resume")
-    async def resume(request: Request, session_id: str):
-        return await flow_op(request, session_id, "resume")
-
-    # -- export as an artifact (feature F-C6) ------------------------------
-
-    @app.post("/api/chat/sessions/{session_id}/export")
-    async def export(request: Request, session_id: str):
-        with audited("POST /export", session_id, request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                rec = await asyncio.to_thread(load_session, session_id)
-                try:
-                    out = await asyncio.to_thread(
-                        publish_export, rec,
-                        export_owner_login(principal, operators.allows))
-                except ExportError as e:
-                    raise HTTPException(status_code=e.status, detail=e.detail)
-                ctx["extra"] = {"artifact": out.get("id"),
-                                "version": out.get("version"),
-                                "bytes": out.get("bytes_html")}
-                return {"url": out.get("url"), "id": out.get("id"),
-                        "version": out.get("version"), "visibility": "private",
-                        "session": session_id}
 
     # -- new-session sheet helpers (feature F-C1) --------------------------
 
@@ -4693,6 +4622,92 @@ def _spawn_routes(app: FastAPI, s: _ChatShared) -> None:
 
     if den_on:
         app.post("/api/chat/sessions/{session_id}/continue")(continue_session)
+
+
+def _flow_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Pause, resume and export of an existing session."""
+    audited = s.audited
+    counters = s.counters
+    gauges = s.gauges
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    operators = s.operators
+    read_gate = s.read_gate
+    steer_op = s.steer_op
+    write_gate = s.write_gate
+
+    # -- pause / resume (feature F-C2) -------------------------------------
+
+    async def flow_op(request: Request, session_id: str, op: str):
+        route = f"POST /{op}"
+        with audited(route, session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                rec = await asyncio.to_thread(load_session, session_id)
+                if rec.get("state") in TERMINAL_STATES:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"session is {rec.get('state')} — there is "
+                               f"nothing left to {op}")
+                if (rec.get("kind") or "agent") != "agent":
+                    # Same reason /send refuses: only agents/runner.py reads
+                    # an inbox. A job's shell has no turn boundary to pause at.
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"jobs cannot {op} — only an agent reads an "
+                               f"inbox; Stop is the only action for a job")
+                op_id = uuid.uuid4().hex[:12]
+                # agents/runner.py _apply_steer_ops understands exactly these
+                # op names; while paused it keeps polling the inbox, which is
+                # how a resume reaches it.
+                if not sessions.append_op(session_id,
+                                          steer_op(op, op_id, principal)):
+                    raise HTTPException(
+                        status_code=503,
+                        detail=f"could not write to the session inbox — the "
+                               f"{op} was NOT queued (check disk space)")
+                ctx["extra"] = {"op": op, "op_id": op_id}
+                with metrics_lock:
+                    counters[("ops", op)] += 1
+                return {"queued": True, "op": op, "op_id": op_id,
+                        "session": session_id, "delivery": "next_turn",
+                        "detail": (f"{op} queued — takes effect at the "
+                                   f"agent's next turn boundary")}
+
+    @app.post("/api/chat/sessions/{session_id}/pause")
+    async def pause(request: Request, session_id: str):
+        return await flow_op(request, session_id, "pause")
+
+    @app.post("/api/chat/sessions/{session_id}/resume")
+    async def resume(request: Request, session_id: str):
+        return await flow_op(request, session_id, "resume")
+
+    # -- export as an artifact (feature F-C6) ------------------------------
+
+    @app.post("/api/chat/sessions/{session_id}/export")
+    async def export(request: Request, session_id: str):
+        with audited("POST /export", session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                rec = await asyncio.to_thread(load_session, session_id)
+                try:
+                    out = await asyncio.to_thread(
+                        publish_export, rec,
+                        export_owner_login(principal, operators.allows))
+                except ExportError as e:
+                    raise HTTPException(status_code=e.status, detail=e.detail)
+                ctx["extra"] = {"artifact": out.get("id"),
+                                "version": out.get("version"),
+                                "bytes": out.get("bytes_html")}
+                return {"url": out.get("url"), "id": out.get("id"),
+                        "version": out.get("version"), "visibility": "private",
+                        "session": session_id}
 
 
 # ---------------------------------------------------------------------------
