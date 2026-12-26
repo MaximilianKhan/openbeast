@@ -83,9 +83,11 @@ def stop_group(process, grace=5.0):
             process.wait()
         return
     pgid = process.pid  # start_new_session=True: the shell leads its own group
+    # PermissionError: macOS refuses a signal to a group whose members are
+    # only zombies; they are gone for our purposes once reaped.
     try:
         os.killpg(pgid, signal.SIGTERM)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     deadline = time.time() + grace
     while time.time() < deadline:
@@ -94,11 +96,13 @@ def stop_group(process, grace=5.0):
             os.killpg(pgid, 0)
         except ProcessLookupError:
             break
+        except PermissionError:
+            pass  # zombies only: keep waiting for them to be reaped
         time.sleep(0.1)
     else:
         try:
             os.killpg(pgid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     try:
         process.wait(timeout=grace)
@@ -187,7 +191,8 @@ def main():
         return result.returncode
 
     finally:
-        # Clean up all servers
+        # Clean up all servers; a second SIGTERM must not cut this short.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         print(f"\nStopping {len(server_processes)} server(s)...")
         for i, process in enumerate(server_processes):
             stop_group(process)
