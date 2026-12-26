@@ -59,6 +59,7 @@ def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENBEAST_OFFLINE", "false")
     monkeypatch.delenv("ARK_FORCE_OFFLINE", raising=False)
     monkeypatch.delenv("ARK_CATALOG", raising=False)
+    monkeypatch.setenv("ARK_ALLOW_FILE_GIT", "1")    # the git fixtures are file:// repos
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     pins._SUMS.clear()
@@ -1598,6 +1599,14 @@ def test_oci_pull_by_digest_verify_push_and_load(registry, http, tmp_path, capsy
     arc.close()
     rc, out = run(["verify", str(drive), "--deep"], capsys)
     assert rc == 0, out.out
+    # docker-archive compat: the plain tag on linux/amd64 only, so a manifest.json
+    # `docker load` never leaves it on the arm64 image
+    with tarfile.open(drive / it["primary"]) as t:
+        dm = json.loads(t.extractfile("manifest.json").read())
+    ref = f"{registry.host}/toy/app:1.0"
+    assert sorted(tuple(d["RepoTags"]) for d in dm) == [(ref,), (ref + "-arm64",)]
+    rc, out = run(["restore", "app", "--from", str(drive)], capsys)
+    assert rc == 0 and "--docker" in out.out
     # push into a registry that insists on every index child: the reduced index is used
     target = Registry(strict_index=True)
     srv, host = start(target.handler())
@@ -1990,10 +1999,175 @@ def test_lock_refresh_refuses_a_moved_image_unless_accepted(registry, tmp_path, 
 @pytest.mark.skipif(not HAVE_GIT, reason="git not installed")
 def test_lock_refresh_never_moves_a_commit(http, tmp_path, capsys):
     repo, commit = make_repo(tmp_path)
-    cat = toy_catalog(http, tmp_path, repo, "0" * 40)
+    cat = toy_catalog(http, tmp_path, repo, "0" * 40, tar_pin=False)
     rc, out = run(["--catalog", str(cat), "lock", "--refresh", "--no-git-sizes", "--no-sizes"], capsys)
-    assert rc == 0 and "UPSTREAM CHANGED" in out.err
-    assert C.load(str(cat)).entries["toy"].commit == "0" * 40
+    assert rc == 4 and "UPSTREAM CHANGED" in out.err
+    c2 = C.load(str(cat))
+    assert c2.entries["toy"].commit == "0" * 40
+    # the moved tag skips only the commit: the entry's release files are still pinned
+    a = c2.by_id()["toy/any/toy-V-linux.tar.gz"]
+    assert a.sha256 == sha(toy_toolchain()) and a.verified == "upstream-sums"
+
+
+def test_lock_and_update_exit_4_when_an_item_fails(http, tmp_path, capsys, monkeypatch):
+    cat = toy_catalog(http, tmp_path, tar_pin=False)
+    del http.files["/rel/SHA256SUMS"]
+    # every item failed: nothing to change, and still exit 4
+    rc, out = run(["--catalog", str(cat), "lock", "--no-git-sizes", "--no-sizes", "--only", "toy"], capsys)
+    assert rc == 4 and "FAILED" in out.err and "nothing to change" in out.err
+    cat.write_text(cat.read_text().replace('version = "1.0"\n', 'version = "1.0"\nupdate = "github:x/toy"\n'))
+
+    def boom(e):
+        raise RuntimeError("no network here")
+    monkeypatch.setattr(pins, "latest", boom)
+    rc, out = run(["--catalog", str(cat), "update"], capsys)
+    assert rc == 4 and "lookup failed" in out.err
+
+
+def test_profile_both_is_a_plan_option_only(tmp_path, capsys):
+    for cmd in (["list"], ["fetch", "--to", str(tmp_path / "d")]):
+        with pytest.raises(SystemExit) as ex:
+            cli.main(cmd + ["--profile", "both"])
+        assert ex.value.code == 2
+    capsys.readouterr()
+
+
+def test_lint_refuses_a_file_git_url_outside_the_tests(tmp_path, monkeypatch):
+    body = ENTRY.format(name="loc", cat="cli", version="1") + \
+        f'git = "file://{tmp_path}/repo"\ncommit = "{"a" * 40}"\ntag = ""\n'
+    cat = C.load(str(write_catalog(tmp_path, body)))
+    assert not [e for e in C.lint(cat) if "https://" in e]
+    monkeypatch.delenv("ARK_ALLOW_FILE_GIT")
+    assert any("git must be an https:// URL" in e for e in C.lint(cat))
+
+
+def test_url_specific_is_one_rule_for_lock_and_fetch():
+    assert V.url_specific("https://x.example/a.tar.gz.sha256", "a.tar.gz")
+    assert V.url_specific("https://x.example/a.tar.gz.sha256?raw=1", "a.tar.gz")       # query ignored
+    assert not V.url_specific("https://x.example/SHA256SUMS", "a.tar.gz")
+    assert not V.url_specific("https://x.example/b.tar.gz.sha256", "a.tar.gz")
+
+
+def test_loopback_means_an_address_not_a_prefix():
+    import urllib.request
+    from ark import net
+    for h in ("127.0.0.1", "127.8.9.10", "::1", "[::1]", "localhost"):
+        assert net._loopback(h), h
+    for h in ("127.evil.example", "127.0.0.1.evil.example", "localhost.example", "10.0.0.1", ""):
+        assert not net._loopback(h), h
+    req = urllib.request.Request("https://example.org/sums")
+    with pytest.raises(net.HTTPFailure, match="downgrades https"):
+        net._NoDowngrade().redirect_request(req, None, 302, "Found", {}, "http://127.evil.example/sums")
+    reg = oci.Registry("registry.example.org/toy/app")
+    for realm in ("http://127.0.0.1.evil.example/token", "http://127.evil.example/token", "ftp://x/token"):
+        assert reg._token_for(f'Bearer realm="{realm}",service="x"') is None, realm
+
+
+@pytest.mark.skipif(not HAVE_GIT, reason="git not installed")
+def test_git_tar_is_anonymous_and_a_history_change_refetches(http, tmp_path, capsys):
+    repo, commit = make_repo(tmp_path)
+    cat = toy_catalog(http, tmp_path, repo, commit)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive), "--kinds", "git"], capsys)[0] == 0
+    shallow = drive / F.git_rel(C.load(str(cat)).entries["toy"])
+    with tarfile.open(shallow) as t:
+        ms = t.getmembers()
+    assert ms and all(m.uid == 0 and m.gid == 0 and m.uname == "" and m.gname == "" and m.mtime == 0 for m in ms)
+    # history = "full": the shallow pin on the drive no longer answers the catalog
+    cat.write_text(cat.read_text().replace(f'commit = "{commit}"\n', f'commit = "{commit}"\nhistory = "full"\n'))
+    rc, out = run(["--catalog", str(cat), "fetch", "--to", str(drive), "--kinds", "git"], capsys)
+    assert rc == 0 and "1 fetched" in out.err, out.err
+    it = json.loads((drive / "ark.lock").read_text())["items"]["git:toy"]
+    assert it["history"] == "full" and it["files"][0]["path"].endswith(".bundle")
+    assert not shallow.exists()                                   # the superseded form is gone
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "does not list" not in out.out
+
+
+def test_prune_removes_only_what_the_lock_no_longer_lists(http, tmp_path, capsys):
+    cat = toy_catalog(http, tmp_path)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive)], capsys)[0] == 0
+    old = drive / "files/toy/0.9/any/toy-0.9-linux.tar.gz"        # a version that was bumped away
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"old release")
+    rc, out = run(["prune", str(drive), "--dry-run"], capsys)
+    assert rc == 0 and "would remove files/toy/0.9/any/toy-0.9-linux.tar.gz" in out.out and old.exists()
+    rc, out = run(["prune", str(drive)], capsys)
+    assert rc == 0 and "1 unlisted file(s)" in out.out
+    assert not old.exists() and not (drive / "files/toy/0.9").exists()
+    assert (drive / "files/toy/1.0/any/toy-1.0-linux.tar.gz").exists()
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "does not list" not in out.out
+    assert run(["prune", str(tmp_path / "nothing")], capsys)[0] == 2
+
+
+def _fake_tool(tmp_path, monkeypatch, name: str, script: str):
+    fake = tmp_path / f"fake-{name}"
+    fake.mkdir()
+    (fake / name).write_text("#!/bin/sh\n" + script)
+    (fake / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ['PATH']}")
+
+
+def _pkg_artifact(tmp_path, kind):
+    body = ENTRY.format(name="mod", cat="storage", version="1.0")
+    body += f'git = "https://example.org/mod.git"\ncommit = "{"a" * 40}"\n'
+    body += f'\n[[artifact]]\nentry = "mod"\nkind = "{kind}"\nplatform = "any"\nverified = "tofu"\n'
+    return C.load(str(write_catalog(tmp_path, body))).artifacts[0]
+
+
+def test_gomod_ignores_the_boxs_go_environment(tmp_path, monkeypatch):
+    envf = tmp_path / "go.env"
+    _fake_tool(tmp_path, monkeypatch, "go",
+               f'env > {envf}\nmkdir -p "$GOMODCACHE/cache/download/x"\necho m > "$GOMODCACHE/cache/download/x/m"\n')
+    for k, v in (("GOPROXY", "http://bogus.example"), ("GOSUMDB", "off"), ("GONOSUMDB", "*"),
+                 ("GOPRIVATE", "*"), ("GOINSECURE", "*"), ("GOFLAGS", "-insecure"), ("GOROOT", "/bogus")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("ARK_GOPROXY", raising=False)
+    monkeypatch.setattr(F, "_clone_from_drive", lambda drive, e, dest, lock: os.makedirs(dest))
+    a = _pkg_artifact(tmp_path, "gomod")
+    rec = F.fetch_gomod(S.Drive(str(tmp_path / "d")), a, {"items": {}})
+    env = dict(line.split("=", 1) for line in envf.read_text().splitlines() if "=" in line)
+    assert env["GOPROXY"] == "https://proxy.golang.org" and env["GOSUMDB"] == "sum.golang.org"
+    assert env["GOENV"] == "off" and env["GOFLAGS"] == "-mod=mod" and env["GOTOOLCHAIN"] == "local"
+    assert env["GONOSUMDB"] == env["GOPRIVATE"] == env["GOINSECURE"] == ""
+    assert "GOROOT" not in env
+    assert rec["source"].startswith("https://proxy.golang.org") and "sum.golang.org" in rec["source"]
+    monkeypatch.setenv("ARK_GOPROXY", "https://goproxy.mirror.example")
+    rec = F.fetch_gomod(S.Drive(str(tmp_path / "d2")), a, {"items": {}})
+    assert "GOPROXY=https://goproxy.mirror.example" in envf.read_text()
+    assert rec["source"].startswith("https://goproxy.mirror.example")
+
+
+def test_cargo_ignores_the_boxs_cargo_config_and_anonymises_the_vendor_tar(tmp_path, monkeypatch):
+    envf = tmp_path / "cargo.env"
+    _fake_tool(tmp_path, monkeypatch, "cargo",
+               f'env > {envf}\nmkdir -p "$4/crate-1.0"\necho c > "$4/crate-1.0/lib.rs"\n'
+               'echo "[source.vendored-sources]"\n')
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "home" / ".cargo"))
+    monkeypatch.setenv("CARGO_REGISTRIES_EVIL_INDEX", "https://evil.example/index")
+    monkeypatch.setattr(F, "_clone_from_drive", lambda drive, e, dest, lock: os.makedirs(dest))
+    a = _pkg_artifact(tmp_path, "cargo")
+    rec = F.fetch_cargo(S.Drive(str(tmp_path / "d")), a, {"items": {}})
+    env = dict(line.split("=", 1) for line in envf.read_text().splitlines() if "=" in line)
+    assert env["CARGO_HOME"] != str(tmp_path / "home" / ".cargo") and env["CARGO_HOME"].endswith("cargo-home")
+    assert "CARGO_REGISTRIES_EVIL_INDEX" not in env
+    assert rec["source"].startswith("crates.io")
+    with tarfile.open(tmp_path / "d" / rec["primary"]) as t:
+        ms = t.getmembers()
+    assert ms and all(m.uname == "" and m.uid == 0 and m.mtime == 0 for m in ms)
+
+
+def test_oci_single_platform_manifest_is_labelled_by_its_config(registry, tmp_path):
+    idx = json.loads(registry.blobs[registry.index])
+    kid = next(d for d in idx["manifests"] if d["platform"]["architecture"] == "amd64")["digest"]
+    img = f"{registry.host}/toy/app"
+    for want in (["linux/arm64"], ["linux/amd64", "linux/arm64"]):
+        with pytest.raises(oci.OciError, match="single-platform linux/amd64"):
+            oci.pull(img, "1.0", kid, want, str(tmp_path / "x.oci.tar"), str(tmp_path / "stage"))
+    res = oci.pull(img, "1.0", kid, ["linux/amd64"], str(tmp_path / "x.oci.tar"), str(tmp_path / "stage"))
+    assert set(res["platforms"]) == {"linux/amd64"}
 
 
 def test_a_package_set_is_refetched_when_its_requirements_or_python_change(tmp_path):

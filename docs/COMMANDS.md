@@ -687,6 +687,7 @@ scripts/docs.sh read <ref>                                # read one page
 scripts/docs.sh pack <out.tar>  /  scripts/docs.sh unpack --sha256 <hex> <tarball>
 scripts/ark.sh list                                       # beast-ark catalog
 scripts/ark.sh verify <drive-dir> --quick                 # an ark drive, presence check
+scripts/ark.sh prune <drive-dir> --dry-run                # superseded files ark.lock no longer lists (drop --dry-run to remove)
 scripts/ark.sh restore <name> --from <drive-dir> --prefix ~/ob-work/opt --bin ~/ob-work/bin
 scripts/apps.sh list [--json]                             # beast-apps: every capability and its status here (BEAST_APPS.md)
 scripts/apps.sh find <words> [--json]                     # which capability covers a request

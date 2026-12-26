@@ -10,6 +10,7 @@
           [--kinds file,oci,git,pip,npm,gomod,cargo] [--no-git] [--allow-unverified] [--allow-cross-pip]
           [--recheck] [--dry-run]                                            (online)
   verify  DIR [--deep | --quick] [--jobs N] [--json]   re-hash everything; never dials
+  prune   DIR [--dry-run]               remove files ark.lock no longer lists (superseded versions)
   restore NAME --from DIR [--platform P] [--prefix ~/.local/opt] [--bin ~/.local/bin]
           [--src ~/src] [--registry HOST:PORT | --docker | --podman] [--kinds ...]
           [--python PATH] [--force]                                          (offline)
@@ -275,6 +276,53 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     return res
 
 
+def unlisted_files(drive: S.Drive) -> list:
+    """Files under files/ git/ oci/ pkgs/ that no ark.lock item lists: what
+    `verify` reports as unlisted and `prune` removes."""
+    lock = drive.read_lock()
+    listed = {f["path"] for it in lock["items"].values() for f in it.get("files", [])}
+    out = []
+    for top in ("files", "git", "oci", "pkgs"):
+        for root, _d, files in os.walk(os.path.join(drive.root, top)):
+            for fn in files:
+                rel = os.path.relpath(os.path.join(root, fn), drive.root).replace(os.sep, "/")
+                if rel not in listed:
+                    out.append(rel)
+    return sorted(out)
+
+
+def cmd_prune(a) -> int:
+    """Remove superseded versions: every file under files/ git/ oci/ pkgs/
+    that ark.lock no longer lists (an old release after a version bump, an
+    image archive under an old tag, a planted file). Never part of fetch: a
+    cold-storage drive loses bytes only when asked. --dry-run lists them."""
+    drive = S.Drive(a.dir)
+    if not os.path.isfile(drive.lock_path):
+        _err(f"{drive.root} has no ark.lock — not a beast-ark drive")
+        return 2
+    gone = unlisted_files(drive)
+    total = 0
+    for rel in gone:
+        p = drive.p(rel)
+        try:
+            n = os.lstat(p).st_size
+        except OSError:
+            continue
+        total += n
+        print(f"  {'would remove' if a.dry_run else 'remove'} {rel} ({_fmt(n) if n else '0 B'})")
+        if not a.dry_run:
+            os.remove(p)
+    if not a.dry_run:                               # the directories they leave empty
+        for top in ("files", "git", "oci", "pkgs"):
+            for root, dirs, files in os.walk(os.path.join(drive.root, top), topdown=False):
+                if root != os.path.join(drive.root, top) and not os.listdir(root):
+                    os.rmdir(root)
+    verb = "would free" if a.dry_run else "freed"
+    print(f"prune {drive.root}: {len(gone)} unlisted file(s), {verb} {_fmt(total) if total else '0 B'}"
+          f"{' (--dry-run: nothing removed)' if a.dry_run else ''}")
+    return 0
+
+
 def cmd_verify(a) -> int:
     drive = S.Drive(a.dir)
     if not os.path.isfile(drive.lock_path):
@@ -311,18 +359,18 @@ def main(argv=None) -> int:
     ap.add_argument("--catalog", default=None, help="catalog file (default agents/ark/catalog.toml, or $ARK_CATALOG)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def sel(p, prof=True):
+    def sel(p, prof=True, profiles=("full", "core")):
         p.add_argument("--only", action="append")
         p.add_argument("--category", action="append")
         if prof:
-            p.add_argument("--profile", default="full", choices=["full", "core", "both"])
+            p.add_argument("--profile", default="full", choices=list(profiles))
 
     p = sub.add_parser("list")
     sel(p)
     p.add_argument("--from", dest="from_dir")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("plan")
-    sel(p)
+    sel(p, profiles=("full", "core", "both"))         # only plan prints both side by side
     p.add_argument("--platform", action="append")
     p.add_argument("--json", action="store_true")
     sub.add_parser("lint")
@@ -348,6 +396,9 @@ def main(argv=None) -> int:
     p.add_argument("--allow-unverified", action="store_true")
     p.add_argument("--allow-cross-pip", action="store_true")
     p.add_argument("--recheck", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("prune")
+    p.add_argument("dir")
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("verify")
     p.add_argument("dir")
@@ -380,6 +431,8 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "verify":
             return cmd_verify(a)
+        if a.cmd == "prune":
+            return cmd_prune(a)
         if a.cmd in ("restore", "serve"):
             d = a.from_dir if a.cmd == "restore" else a.dir
             drive = S.Drive(d)

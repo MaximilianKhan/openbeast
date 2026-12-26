@@ -33,6 +33,7 @@ execute said full stack software piece offline."*
 ./scripts/ark.sh plan --profile both                       # how big, per platform, full vs core
 ./scripts/ark.sh fetch --to /Volumes/ARK --profile core    # online, once
 ./scripts/ark.sh verify /Volumes/ARK                       # any time, offline
+./scripts/ark.sh prune /Volumes/ARK --dry-run              # superseded versions the lock no longer lists
 /Volumes/ARK/ark restore go --from /Volumes/ARK            # on a bare box, offline
 /Volumes/ARK/ark serve /Volumes/ARK --tailnet              # the drive, for every box on the tailnet
 ```
@@ -694,6 +695,25 @@ RESULT: FAILED
 With no python at all: `cd /Volumes/ARK && sha256sum -c SHA256SUMS`
 (macOS: `shasum -a 256 -c SHA256SUMS`).
 
+**Superseded versions stay until you prune.** A version bump lands in a new
+`files/<entry>/<version>/…`, a new image tag in a new `oci/…` archive, and
+the old bytes drop out of `ark.lock`; `fetch` never deletes them (a
+cold-storage drive loses nothing unless asked). Only a package set's old
+directory and a git pin's old form (shallow tar ↔ bundle, a renamed tag)
+are replaced in place. `verify` lists the rest as unlisted; `prune`
+removes them:
+
+```
+$ ./ark prune /Volumes/ARK --dry-run
+  would remove files/jq/1.8.1/linux-x86_64/jq-linux-amd64 (2 MiB)
+prune /Volumes/ARK: 1 unlisted file(s), would free 2 MiB (--dry-run: nothing removed)
+$ ./ark prune /Volumes/ARK
+```
+
+It removes every file under `files/`, `git/`, `oci/` and `pkgs/` that no
+`ark.lock` item lists (a planted file too, and a `.part` of an interrupted
+fetch), then the directories left empty. It never dials.
+
 ### 7.4 restore (offline)
 
 ```
@@ -1239,7 +1259,11 @@ commands directly are the check before a merge.
   - a token that expires mid-pull is renewed (two tokens, two 401s, no
     401 per manifest);
   - a second-platform top-up keeps the first platform, re-using its blobs;
-  - a push streams layers (never read whole) and fails on a refused tag.
+  - a push streams layers (never read whole) and fails on a refused tag;
+  - the archive's docker `manifest.json` gives the plain tag to linux/amd64
+    only (`<tag>-arm64` for the other);
+  - a single-platform manifest is labelled from its config, and refused
+    for a platform it is not.
 - **Package sets:**
   - pip from one explicit index with `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`
     and `PIP_NO_INDEX` set to something else and ignored; a real wheel
@@ -1255,7 +1279,22 @@ commands directly are the check before a merge.
   - `lock --from` TOFU, and a later fetch from that catalog still `tofu`;
   - a GitHub release asset pinned from the release API digest;
   - `update` writes nothing without `--write`, and clears the pins it
-    bumps, including URLs built through `{tag}` and a var.
+    bumps, including URLs built through `{tag}` and a var;
+  - a moved tag still pins the entry's release files; `UPSTREAM CHANGED`,
+    `FAILED` and `lookup failed` exit 4, "nothing to change" included;
+  - one `url_specific` rule (query string ignored) for lock and fetch.
+- **Hermetic package tools:** a fake `go` sees `GOPROXY=proxy.golang.org`,
+  `GOSUMDB=sum.golang.org`, `GOENV=off` and empty `GONOSUMDB` /
+  `GOPRIVATE` / `GOINSECURE` with the box's own set to something else, and
+  `ARK_GOPROXY` is recorded; a fake `cargo` gets a fresh `CARGO_HOME` and
+  no `CARGO_REGISTRIES_*`.
+- **Drive hygiene:** git shallow tars and the cargo vendor tar carry no
+  uid, user name or mtime; a `history` change re-fetches the git pin and
+  removes the old form; `prune --dry-run` lists, `prune` removes, and
+  `verify` is clean after.
+- **Loopback:** `127.evil.example` and `http://127.0.0.1.evil.example/`
+  token realms are not loopback; `ARK_ALLOW_FILE_GIT` gates `file://` git
+  URLs in lint; `--profile both` is refused outside `plan`.
 - **serve:**
   - Range, and an inverted range → 416;
   - unlisted, stage and traversal requests get 404, writes get 405;

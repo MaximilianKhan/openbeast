@@ -783,6 +783,18 @@ def run(cat: C.Catalog, drive: S.Drive, items: List[Tuple[str, object]], platfor
             if old and old != rec["dir"] and old.startswith("pkgs/") and not any(
                     it.get("dir") == old for k, it in lock["items"].items() if k != key):
                 shutil.rmtree(drive.p(old), ignore_errors=True)   # the superseded set: unlisted from now on
+        if isinstance(obj, C.Entry) and prev and prev.get("files"):
+            # the superseded git form (shallow <-> bundle, a renamed tag): its
+            # one file, unless another item still lists it. Older files and
+            # images stay until `ark prune`.
+            old = prev["files"][0]["path"]
+            if old != rec["files"][0]["path"] and old.startswith("git/") and not any(
+                    f.get("path") == old for k, it in lock["items"].items() if k != key
+                    for f in it.get("files", [])):
+                try:
+                    os.remove(drive.p(old))
+                except OSError:
+                    pass
         lock["items"][key] = rec
         drive.write_lock(lock)
         done += 1
@@ -798,7 +810,11 @@ def run(cat: C.Catalog, drive: S.Drive, items: List[Tuple[str, object]], platfor
 def _still_matches(prev: dict, obj, platforms: List[str]) -> bool:
     """A present item still answers the catalog: same pin, enough platforms."""
     if isinstance(obj, C.Entry):
-        return not obj.commit or prev.get("commit") == obj.commit
+        # the commit, and the FORM it is kept in: `history` (bundle vs shallow
+        # tar) and the tag both change the path, and a changed path is a re-fetch
+        if obj.commit and prev.get("commit") != obj.commit:
+            return False
+        return (prev.get("history") or "shallow") == obj.history and prev["files"][0]["path"] == git_rel(obj)
     a = obj
     if a.kind == "file":
         if prev.get("source") != a.url_x:

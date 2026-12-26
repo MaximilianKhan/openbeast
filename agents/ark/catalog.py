@@ -11,8 +11,11 @@ The catalog is two flat lists in one TOML file, `agents/ark/catalog.toml`:
 Flat on purpose: a pin is one line a reviewer reads in a diff, and `ark lock`
 and `ark update` rewrite exactly that line (tomlsub.set_key).
 
-A string field may name `{version}`, `{tag}` or any `vars = ["k=v"]` of its
-entry; nothing else is templated.
+A string field may name the built-ins `{version}`, `{name}`, `{tag}`,
+`{version_pu}` (`+` -> `_`) and `{version_du}` (`.` -> `_`), or any
+`vars = ["k=v"]` of its entry; nothing else is templated. The entry's `tag`
+is expanded first, so it may use only the other built-ins (a var may use
+`{tag}`, never the other way round).
 """
 from __future__ import annotations
 
@@ -219,7 +222,7 @@ class Catalog:
     def by_id(self) -> Dict[str, Artifact]:
         return {a.id: a for a in self.artifacts}
 
-    def select(self, only=(), category=(), profile: str = "full", platform: str = "all") -> List[Entry]:
+    def select(self, only=(), category=(), profile: str = "full") -> List[Entry]:
         out = []
         for e in self.entries.values():
             if only and e.name not in only:
