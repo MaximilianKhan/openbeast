@@ -13,7 +13,11 @@ of it since. The main changes:
   row.
 - **The Spark pair's default is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3
   v3, 2.9 bpw, abliterated)** on Mia's 1214 recipe v1.6.1. It is #1 on the v5
-  board at 65/71, SCORE 94.9.
+  board at 65/71, SCORE 94.9, measured on recipe v1.4.1; on the served v1.6.1
+  the same setup read 64/71, SCORE 90.8, inside the expected solve rate
+  measured on v1.5.2 (E 64.2 of 71, 62.4 to 66.0). (Corrected on main on
+  2026-12-25: the tagged copy pairs the v1.6.1 recipe with the v1.4.1
+  reading.)
 - **The RTX 5090's default is Qwen4-35B-A3B abliterated** (OrcaRouter's
   Mix-33G GGUF) on llama.cpp at 262,144 context.
 - **One command per job** for engines (`scripts/engine.sh`), Spark serving
