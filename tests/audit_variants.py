@@ -13,13 +13,25 @@ reported [SKIP]. The full v5 gate (wrong solutions with asserted failure
 classes, leak probe, slow arm, --scale 2.0) is tests/prove_task.py; this is
 the quick all-variants smoke.
 
-Also runs the ZIG TUTORING BAN LINT (v5). v4 REQUIRED zig prompts to carry
-the stdio API recipe (`&fr.interface`, `init.io`, `takeDelimiter`, flush),
-which made a "packs OFF" arm assisted anyway: every zig unit was tutored.
-v5 inverts the rule — a zig prompt states the contract (Zig 0.16, the entry
-point the validator builds, the compile command) and teaches no API. Zig
-guidance belongs only to the treatment arms (--packs, BEAST_ASSIST,
---escalate). tests/test_v5_suite.py enforces the ban on every v5 unit."""
+V4_ONLY_REFS covers the frozen single-language v4 tasks (no variants, no
+declaration, and their JSON must not change: a new key changes
+evals/cache.py task_hash): each maps to an explicit reference file and
+destination, because several refs are not named after their destination.
+
+Exit 1 when any unit is [FAIL] or [MISS]; --advisory keeps exit 0 (CI
+passes it; under GitHub Actions each failure becomes a warning annotation).
+With no task ids it runs declared_task_ids(). Every file in evals/refs/ must
+be reachable through one of these routes (tests/test_refs_orphans.py).
+
+Also prints the ZIG TUTORING BAN LINT as notes. v4 REQUIRED zig prompts to
+carry the stdio API recipe (`&fr.interface`, `init.io`, `takeDelimiter`,
+flush), which made a "packs OFF" arm assisted anyway: every zig unit was
+tutored. v5 inverts the rule — a zig prompt states the contract (Zig 0.16,
+the entry point the validator builds, the compile command) and teaches no
+API. Zig guidance belongs only to the treatment arms (--packs, BEAST_ASSIST,
+--escalate). The lint here never fails the run: the dropped v4 zig prompts
+keep their text for history, and tests/test_v5_suite.py is the gate that
+enforces the ban on every v5 unit."""
 import sys, shutil, os, time
 from pathlib import Path
 
@@ -42,11 +54,11 @@ VALIDATION_TIMEOUT_S = _harness.VALIDATION_TIMEOUT_S
 SPEC_BANNED = {'zig': list(_manifest.ZIG_TUTORING_BANNED)}
 
 
-def lint_zig_tutoring(task_ids, fail_on=None):
+def lint_zig_tutoring(task_ids):
     """Zig prompts that still carry the banned API tutoring. Returns the
-    findings [(unit id, [phrases])]; prints them. `fail_on` (a set of unit
-    ids, e.g. the v5 manifest's) marks which findings are errors — the
-    dropped v4 zig prompts keep their text for history."""
+    findings [(unit id, [phrases])] and prints them as notes: the gate is
+    tests/test_v5_suite.py, and the dropped v4 zig prompts keep their text
+    for history."""
     findings = []
     for tid in task_ids:
         for t in _harness.load_tasks([tid]):
@@ -56,12 +68,10 @@ def lint_zig_tutoring(task_ids, fail_on=None):
             hit = [p for p in banned if p in t.get('task', '')]
             if hit:
                 findings.append((t['id'], hit))
-    errors = [f for f in findings if fail_on is not None and f[0] in fail_on]
     if findings:
-        print("\nZIG TUTORING BAN LINT — zig prompts carrying API tutoring:")
+        print("\nZIG TUTORING BAN LINT — notes (the v5 gate is tests/test_v5_suite.py):")
         for tid, hit in findings:
-            sev = "ERROR" if (tid, hit) in errors else "note "
-            print(f"  {sev} {tid}: {hit}")
+            print(f"  note {tid}: {hit}")
         print("  (v5: state the contract, teach no API — see skills/eval-variant-porter/SKILL.md)")
     else:
         print("\nZIG TUTORING BAN LINT — clean.")
@@ -72,8 +82,9 @@ def lint_zig_tutoring(task_ids, fail_on=None):
 lint_spec_completeness = lint_zig_tutoring
 
 # v4 hand map: task -> (ref stem under evals/refs/, fixture dir). Used only
-# for tasks whose JSON declares no ref_stem/dest. Do not add entries: declare
-# `ref_stem` and `dest` in the task JSON instead.
+# for units whose JSON declares no ref_stem/dest. Do not add entries: declare
+# `ref_stem` and `dest` in the task JSON instead. 158 and 159 stay for their
+# zig unit f only (out of v5, no dest); their other units are declared.
 LEGACY_TARGETS = {
     '31_is_power_of_two': ('pow2', '/tmp/eval_pow2'),
     '73_count_vowels':    ('vowels', '/tmp/eval_vowels'),
@@ -83,7 +94,6 @@ LEGACY_TARGETS = {
     '52_unionfind':       ('uf', '/tmp/eval_uf'),
     '61_extgcd':          ('xgcd', '/tmp/eval_xgcd'),
     '65_miller_rabin':    ('mr', '/tmp/eval_mr'),
-    '122_gemm_blocked':   ('gemm', '/tmp/eval_gemm'),
     '148_convex_hull':         ('hull', '/tmp/eval_hull'),
     '155_tonelli_shanks':      ('ts', '/tmp/eval_tonelli'),
     '158_karatsuba_bytes':     ('karat', '/tmp/eval_karat'),
@@ -99,16 +109,46 @@ LEGACY_TARGETS = {
     '20_priority_queue':     ('pq', '/tmp/eval_pq'),
     '54_astar':              ('astar', '/tmp/eval_astar'),
     '38_monte_carlo_pi':     ('mcpi', '/tmp/eval_mcpi'),
-    '36_black_scholes':      ('bs', '/tmp/eval_bs'),
     '62_crt':                ('crt', '/tmp/eval_crt'),
     '63_det':                ('det', '/tmp/eval_det'),
     '136_gf256':             ('gf', '/tmp/eval_gf'),
     # Phase B — hard
     '27_brainfuck_interpreter': ('bf', '/tmp/eval_bf'),
     '115_fft':                  ('fft', '/tmp/eval_fft'),
-    '123_nbody':                ('nbody', '/tmp/eval_nbody'),
     '127_aes_keysched':         ('aes', '/tmp/eval_aes'),
     '137_pollard_rho':          ('prho', '/tmp/eval_prho'),
+}
+
+# Frozen single-language v4 tasks: task -> (file under evals/refs/, dest).
+# These JSONs cannot gain ref_stem/dest (task_hash would change and orphan
+# their cached results), and several refs are not named after their dest,
+# so the map carries both paths. Do not add entries for new tasks.
+V4_ONLY_REFS = {
+    '21_race_condition':       ('race_counter.py', '/tmp/eval_race/counter.py'),
+    '22_optimize_quadratic':   ('dupes.py', '/tmp/eval_perf/dupes.py'),
+    '23_sql_injection':        ('sqli_app.py', '/tmp/eval_sqli/app.py'),
+    '24_reentrant_lock':       ('rlock.py', '/tmp/eval_rlock/rlock.py'),
+    '25_memory_leak':          ('leak_bus.py', '/tmp/eval_leak/bus.py'),
+    '26_ipv4_regex':           ('ipv4.py', '/tmp/eval_regex/ipv4.py'),
+    '28_tcp_state_machine':    ('tcp.py', '/tmp/eval_tcp/tcp.py'),
+    '33_compound_interest':    ('compound.py', '/tmp/eval_compound/compound.py'),
+    '35_descriptive_stats':    ('stats.py', '/tmp/eval_stats/stats.py'),
+    '106_debouncer':           ('deb.py', '/tmp/eval_deb/deb.py'),
+    '108_hmac_verify':         ('hm.py', '/tmp/eval_hm/hm.py'),
+    '112_american_option':     ('amer.py', '/tmp/eval_amer/amer.py'),
+    '116_durand_kerner':       ('dk.py', '/tmp/eval_dk/dk.py'),
+    '118_distributed_lock':    ('dl.py', '/tmp/eval_dl/dl.py'),
+    '119_vector_clock':        ('vc.py', '/tmp/eval_vc/vc.py'),
+    '120_2pc':                 ('tpc.py', '/tmp/eval_2pc/tpc.py'),
+    '125_wave_fdtd':           ('wave_fdtd.py', '/tmp/eval_wave/wave.py'),
+    '129_riscv_array_sum':     ('riscv_array_sum.s', '/tmp/eval_rvsum/code.s'),
+    '131_riscv_bitrev':        ('riscv_bitrev.s', '/tmp/eval_rvbrev/code.s'),
+    '132_vdw_ferroelectric':   ('vdw_ferroelectric.py', '/tmp/eval_vdwfe/fe.py'),
+    '133_quantum_superposition': ('quantum_superposition.py', '/tmp/eval_qubit/qb.py'),
+    '134_newton_raphson':      ('newton_raphson.py', '/tmp/eval_nr/nr.py'),
+    '138_bsgs':                ('bsgs.py', '/tmp/eval_bsgs/bsgs.py'),
+    '139_yield_curve':         ('yield_curve.py', '/tmp/eval_yc/yc.py'),
+    '140_vasicek':             ('vasicek.py', '/tmp/eval_vsk/vsk.py'),
 }
 
 TARGETS = LEGACY_TARGETS            # old name, still imported by tests
@@ -117,7 +157,13 @@ load_tasks = _harness.load_tasks
 
 def ref_target(t: dict, requested: str | None = None) -> tuple[str, str] | None:
     """(reference file, destination path) for one unit: the JSON
-    declaration (`ref_stem` / `dest`), else the legacy hand map, else None."""
+    declaration (`ref_stem` / `dest`), else the legacy hand map, else the
+    v4 single-language map, else None."""
+    keys = (t.get('base_id'), requested, t['id'])
+    one = next((k for k in keys if k in V4_ONLY_REFS), None)
+    if one is not None and not (t.get('ref_stem') and t.get('dest')):
+        name, dest = V4_ONLY_REFS[one]
+        return str(REFS / name), dest
     lang = _manifest.norm_lang(t.get('language'))
     ext = LANG_EXT.get(lang)
     if ext is None:
@@ -126,7 +172,7 @@ def ref_target(t: dict, requested: str | None = None) -> tuple[str, str] | None:
         base = REFS / t['ref_stem']
         ref = base if base.is_file() else REFS / f"{t['ref_stem']}.{ext}"
         return str(ref), t['dest']
-    tid = next((k for k in (t.get('base_id'), requested, t['id']) if k in LEGACY_TARGETS), None)
+    tid = next((k for k in keys if k in LEGACY_TARGETS), None)
     if tid is not None:
         stem, dest_dir = LEGACY_TARGETS[tid]
         return str(REFS / f'{stem}.{ext}'), f'{dest_dir}/{stem}.{ext}'
@@ -135,7 +181,7 @@ def ref_target(t: dict, requested: str | None = None) -> tuple[str, str] | None:
 
 def declared_task_ids() -> list[str]:
     """Every base task with a ref declaration or a legacy mapping."""
-    ids = set(LEGACY_TARGETS)
+    ids = set(LEGACY_TARGETS) | set(V4_ONLY_REFS)
     for t in _harness.load_tasks(None):
         if t.get('ref_stem') and t.get('dest'):
             ids.add(t.get('base_id') or t['id'])

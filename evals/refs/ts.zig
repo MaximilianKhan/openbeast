@@ -13,9 +13,10 @@ fn powMod(base: u128, exp: u128, m: u128) u128 {
     return result;
 }
 
-fn tonelli(n: u128, p: u128) ?u128 {
+fn tonelli(n_in: u128, p: u128) ?u128 {
+    const n = n_in % p;
     if (n == 0) return 0;
-    if (p == 2) return n % 2;
+    if (p == 2) return n;
     if (powMod(n, (p - 1) / 2, p) != 1) return null;
     if (p % 4 == 3) return powMod(n, (p + 1) / 4, p);
 

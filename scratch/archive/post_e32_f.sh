@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Stage F — IQ2 capability pair + verdict, DEMOTED TO LAST (Max 2026-09-14
 # 14:40: "Arm the reorder, IQ2 last"). Was post_e32.sh steps 3-4. Invoked by
 # post_e32_d.sh after the Tier-3 verdict so the product-relevant stages

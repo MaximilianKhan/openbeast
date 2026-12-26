@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Stage D (roadmap Do-Next #3): after stage C (pid $PREV) — pull main
 # (first pull since the GPU queue started; PRs #57 diag2 + #58 pack), then
 # the pre-registered Tier-3 zig-only mini-A/B under greedy mode, then the

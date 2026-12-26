@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # POST-E32 ORCHESTRATOR (Max 2026-09-11: "launch the E32 chain and all our
 # remaining tasks to complete in order"). Waits for the v2 capability chain
 # (pid $CHAIN_PID) then runs, in order:

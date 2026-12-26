@@ -10,7 +10,7 @@ class TwoPhaseCommit:
         self.state = 'preparing'
         return 'commit' if all(votes.values()) else 'abort'
     def commit(self):
-        if self.state != 'preparing' or not self._votes or not all(self._votes.values()):
+        if self.state != 'preparing' or not all(self._votes.values()):
             raise RuntimeError('cannot commit')
         self.state = 'committed'
     def abort(self):

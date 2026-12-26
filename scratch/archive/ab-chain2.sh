@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Diagnostics A/B round 2 — 2026-09-09, ALL cells capped (reasoning budget
 # 20480 baked into qwen serve scripts, PR #45) on pristine b10865.
 # Round 1 (uncapped) was stopped mid-A0 per Max: the ship decision must be

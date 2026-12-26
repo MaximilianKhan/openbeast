@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 )
 
@@ -14,19 +15,34 @@ func isVowel(c byte) bool {
 	return false
 }
 
+// Byte by byte, split on '\n' only: no line-length cap (bufio.Scanner's
+// silently ended the output), the same lines as the C ref.
 func main() {
-	scanner := bufio.NewScanner(os.Stdin)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	reader := bufio.NewReaderSize(os.Stdin, 1<<16)
 	writer := bufio.NewWriter(os.Stdout)
 	defer writer.Flush()
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		count := 0
-		for _, c := range line {
-			if isVowel(c) {
-				count++
-			}
+	count, open := 0, false
+	for {
+		c, err := reader.ReadByte()
+		if err == io.EOF {
+			break
 		}
+		if err != nil {
+			writer.Flush()
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if c == '\n' {
+			fmt.Fprintln(writer, count)
+			count, open = 0, false
+			continue
+		}
+		open = true
+		if isVowel(c) {
+			count++
+		}
+	}
+	if open {
 		fmt.Fprintln(writer, count)
 	}
 }

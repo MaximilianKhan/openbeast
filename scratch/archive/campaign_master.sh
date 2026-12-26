@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # CAMPAIGN MASTER 2026-09-11 (post-crash relaunch). ONE sequential process —
 # replaces the pid-chained orchestrators (setsid forked → every recorded pid
 # was a dead parent → all stages fired at once at 14:01; PR #59 merged early,

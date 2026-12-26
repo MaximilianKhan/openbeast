@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # A-pair (champion) replicate — Max-authorized 2026-09-10. Tests L7 and the
 # un-replicated champion signal (+13/-5, p=0.096). --no-cache load-bearing.
 set -uo pipefail

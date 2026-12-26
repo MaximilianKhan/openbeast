@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # E32 step (e): v5-fast capability rows for the T1.17 artifacts.
 # Leaderboard-ineligible research rows (run_eval standalone never touches
 # leaderboard.json). Era: capped 20480 explicitly (serve.sh alone doesn't

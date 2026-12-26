@@ -342,22 +342,50 @@ def test_escalate_imports_are_hashed_or_covered_by_the_gate_outcome():
     assert not uncovered, f"escalate.py imports {sorted(uncovered)} unstamped"
 
 
+ARCHIVE_HEADER = "# HISTORICAL, DO NOT RERUN"
+# `unset ... BEAST_ASSIST` or `env -u BEAST_ASSIST`
+STRIP_ASSIST = re.compile(r"^\s*unset\b.*\bBEAST_ASSIST\b|\benv\b.*\s-u\s*BEAST_ASSIST\b")
+
+
 def test_campaign_scripts_that_strip_assist_also_strip_escalate():
     """conf.sh now forwards BEAST_ESCALATE. A campaign that sources it and
     unsets only the assist flags keeps BEAST_ESCALATE=1 with the checker off,
-    and run_eval aborts the overnight run at its first cell."""
-    scratch = os.path.join(ROOT, "scratch")
-    offenders = []
-    for name in sorted(os.listdir(scratch)):
-        path = os.path.join(scratch, name)
-        if not (name.endswith(".sh") and os.path.isfile(path)):
-            continue
-        for line in open(path):
-            if re.match(r"\s*unset\b.*\bBEAST_ASSIST\b", line):
-                words = set(line.split())
-                if not {"BEAST_ESCALATE", "OPENBEAST_ESCALATE"} <= words:
-                    offenders.append(name)
+    and run_eval aborts the overnight run at its first cell. Every shell
+    script under scratch/ (recursively), scripts/ and evals/ is checked, for
+    both `unset ... BEAST_ASSIST` and `env -u BEAST_ASSIST`. scratch/archive/
+    is excluded on purpose: those scripts predate the flag, are marked
+    historical, and are kept as the record of how the runs were made."""
+    archive = os.path.join(ROOT, "scratch", "archive")
+    offenders, seen = [], 0
+    for top in ("scratch", "scripts", "evals"):
+        for root, dirs, files in os.walk(os.path.join(ROOT, top)):
+            dirs[:] = [d for d in dirs if os.path.join(root, d) != archive]
+            for name in sorted(files):
+                if not name.endswith(".sh"):
+                    continue
+                path = os.path.join(root, name)
+                for line in open(path, errors="replace"):
+                    if STRIP_ASSIST.search(line):
+                        seen += 1
+                        words = set(re.split(r"[\s=]+", line))
+                        if not {"BEAST_ESCALATE", "OPENBEAST_ESCALATE"} <= words:
+                            offenders.append(os.path.relpath(path, ROOT))
+    assert seen, "the guard found no assist-stripping line: the pattern no longer matches"
     assert not offenders, offenders
+
+
+def test_the_archived_campaign_scripts_are_marked_historical():
+    """The exclusion above is safe only while nobody reruns them."""
+    archive = os.path.join(ROOT, "scratch", "archive")
+    unmarked = [n for n in sorted(os.listdir(archive)) if n.endswith(".sh")
+                and ARCHIVE_HEADER not in "".join(open(os.path.join(archive, n)).readlines()[:3])]
+    assert not unmarked, unmarked
+
+
+def test_the_strip_pattern_sees_env_u_too():
+    assert STRIP_ASSIST.search("env -u BEAST_ASSIST python3 evals/run_eval.py")
+    assert STRIP_ASSIST.search("  unset OPENBEAST_DIAGNOSTICS BEAST_ASSIST")
+    assert not STRIP_ASSIST.search("export BEAST_ASSIST=1")
 
 
 def test_the_real_tree_names_every_file_the_selector_loads():
