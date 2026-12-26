@@ -1164,7 +1164,11 @@ fi
 # ts_admin: as tailscaled's operator, `tailscale serve` runs without sudo (no
 # password prompt over ssh — spark-root-setup.sh sets --operator); otherwise sudo.
 _TSA="$(mktemp -d)"
-sed -n '/^ts_admin() {/,/^}/p' "$REPO_DIR/scripts/setup-tailscale.sh" > "$_TSA/fn.sh"
+# (ts_admin lives in scripts/lib/net.sh, shared with uninstall.sh.)
+sed -n '/^ts_admin() {/,/^}/p' "$REPO_DIR/scripts/lib/net.sh" > "$_TSA/fn.sh"
+grep -q 'source "$(dirname "$0")/lib/net.sh"' "$REPO_DIR/scripts/setup-tailscale.sh" \
+  && ! grep -q '^ts_admin() {' "$REPO_DIR/scripts/setup-tailscale.sh" \
+  && pass "setup-tailscale.sh takes ts_admin from lib/net.sh (one copy)" || fail "setup-tailscale.sh keeps its own ts_admin or does not source lib/net.sh"
 printf '#!/bin/bash\nif [[ "$1 $2" == "debug prefs" ]]; then echo "{\\"OperatorUser\\": \\"${TSA_OPERATOR:-}\\"}"; exit 0; fi\necho "tailscale $*" >> "$TSA_LOG"\n' > "$_TSA/tailscale"
 printf '#!/bin/bash\necho "sudo $*" >> "$TSA_LOG"\n' > "$_TSA/sudo"
 chmod +x "$_TSA/tailscale" "$_TSA/sudo"

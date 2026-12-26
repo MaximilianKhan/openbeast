@@ -66,8 +66,9 @@ fi
 
 # A refused serve names the one-time operator fix (the rig, 2026-11-22: the
 # re-point of :8443 at the gate was denied). ts_admin is lifted out and run
-# against a mock tailscale and sudo on PATH.
-awk '/^ts_admin\(\) \{/,/^}/' "$SRC" > "$T/ts_admin.sh"
+# against a mock tailscale and sudo on PATH. It lives in scripts/lib/net.sh
+# (shared with uninstall.sh), which setup-tailscale.sh sources.
+awk '/^ts_admin\(\) \{/,/^}/' "$REPO_DIR/scripts/lib/net.sh" > "$T/ts_admin.sh"
 mkdir -p "$T/bin"
 cat > "$T/bin/tailscale" <<'STUB'
 #!/bin/bash
