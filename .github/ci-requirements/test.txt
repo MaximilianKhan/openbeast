@@ -4,7 +4,7 @@
 # any runner image; pip --require-hashes refuses any other content.
 #
 # Install AFTER agents/requirements.lock, with --no-deps: packages that lock
-# already pins are left out here (one pin per package): packaging==26.3
+# already pins are left out here (one pin per package): packaging
 
 iniconfig==2.3.1 \
     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7 \

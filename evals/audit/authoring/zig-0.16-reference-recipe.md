@@ -16,7 +16,8 @@ measured, hash-pinned language packs.
 > `&fr.interface`. The omission scored 0/13 across both 27B models in the
 > first v3 sweep. These templates are the verified fix **for reference
 > solutions**. Since v5 they must NOT appear in a variant's `task` field
-> (see the ban above): a prompt that teaches the API measures the prompt.
+> (the tutoring ban: `skills/eval-variant-porter/SKILL.md`, its v5 rule and
+> checklist): a prompt that teaches the API measures the prompt.
 
 ### Critical API rules
 
