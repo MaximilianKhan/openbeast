@@ -8,7 +8,9 @@
 #
 # What you get: OpenCode on THIS machine with the full OpenBeast tool
 # arsenal running LOCALLY (bash/edit_file act on this machine's files, via a
-# stdio MCP subprocess that dies with OpenCode — no daemon, no open port),
+# stdio MCP subprocess that dies with OpenCode — no tool daemon, no open
+# port; the one background job is the 30 s autosync timer, OPENBEAST_AUTOSYNC=0
+# skips it),
 # while INFERENCE comes from your rig's beast-slot over the tailnet:
 #
 #   client: opencode + mcp_server.py ── HTTPS :8443 ─▶ rig llama-server
@@ -705,9 +707,20 @@ else
   fi
   command -v git >/dev/null 2>&1 || { echo "  ✗ git required for the slim checkout"; exit 1; }
   if [ -d "$CLIENT_REPO/.git" ]; then
-    git -C "$CLIENT_REPO" sparse-checkout set agents skills scripts searxng >/dev/null 2>&1 || true
-    git -C "$CLIENT_REPO" pull --ff-only >/dev/null 2>&1 || true
-    echo "  ✓ slim checkout refreshed ($CLIENT_REPO)"
+    # Non-fatal (the old copy still works), but never claim a refresh that
+    # did not happen: a diverged or offline copy stays on old code.
+    _sc_err="$(git -C "$CLIENT_REPO" sparse-checkout set agents skills scripts searxng 2>&1 >/dev/null)" && _sc_rc=0 || _sc_rc=$?
+    if [ $_sc_rc -eq 0 ]; then
+      _sc_err="$(git -C "$CLIENT_REPO" pull --ff-only 2>&1 >/dev/null)" && _sc_rc=0 || _sc_rc=$?
+    fi
+    if [ $_sc_rc -eq 0 ]; then
+      echo "  ✓ slim checkout refreshed ($CLIENT_REPO)"
+    else
+      _sc_sha="$(git -C "$CLIENT_REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+      echo "  ! could not refresh $CLIENT_REPO (offline? diverged?) — still on $_sc_sha"
+      _sc_line="$(printf '%s\n' "$_sc_err" | sed -n '/./{p;q;}')"
+      [ -z "$_sc_line" ] || echo "    git: $_sc_line"
+    fi
   else
     mkdir -p "$CLIENT_DIR"
     git clone --depth 1 --filter=blob:none --sparse "$REPO_URL" "$CLIENT_REPO" >/dev/null 2>&1 || {
@@ -932,7 +945,7 @@ else:
 
 # Model list: copy from the checkout's opencode.json (kept current with the
 # rig's serve scripts); fall back to the default model alone.
-models = {"qwen38-27b-uncensored-mtp-q5": {"name": "Qwen3.8-27B Uncensored MTP Q5_K_M (default)"}}
+models = {"qwen4-35b-a3b-abl-mix33g": {"name": "Qwen4-35B-A3B Abliterated MTP Mix-33G (RTX 5090 default; single-slot, speculative)"}}
 try:
     models = json.load(open(os.path.join(repo, "opencode.json")))["provider"]["llama-cpp"]["models"]
 except Exception:
@@ -956,7 +969,17 @@ cfg.setdefault("provider", {})["openbeast-rig"] = {
 # `opencode` (no -m) pointed at the rig. Kept non-clobbering so we never stomp a
 # user's own default; small_model too, since the rig serves a single model.
 # (llama-server ignores the model id, so any id in the catalog reaches the rig.)
-default_model = "openbeast-rig/" + next(iter(models))
+# The catalog's first row is an old model; pick the row the catalog itself
+# labels the default (the RTX 5090 one first), so a rig that is down at
+# install time does not leave OpenCode showing a stale id until the next sync.
+def _default_id(models):
+    names = [(k, str((v or {}).get("name", "")) if isinstance(v, dict) else "") for k, v in models.items()]
+    for want in ("RTX 5090 default", "(default"):
+        for k, n in names:
+            if want in n:
+                return k
+    return next(iter(models))
+default_model = "openbeast-rig/" + _default_id(models)
 cfg.setdefault("model", default_model)
 cfg.setdefault("small_model", default_model)
 # Atomic, and private from the first byte when it holds the key: the file is
@@ -1043,8 +1066,9 @@ fi
 # Keep it current: a rig that switches models (beastglm / beastds on the Sparks)
 # is picked up within 30 s instead of when someone next runs refresh-config.
 # OPENBEAST_AUTOSYNC=0 skips it (tests, or a machine that must not run timers).
+AUTOSYNC_ON=0
 if [ "${OPENBEAST_AUTOSYNC:-1}" != 0 ]; then
-  "$CLIENT_REPO/scripts/client.sh" autosync install \
+  "$CLIENT_REPO/scripts/client.sh" autosync install && AUTOSYNC_ON=1 \
     || echo "  ! autosync not installed — after a rig switches models run: openbeast-client refresh-config"
 fi
 
@@ -1079,7 +1103,11 @@ fi
 [ -n "$API_KEY" ] && echo "  • keyed mode: requests carry the bearer; env + opencode.json are 0600"
 echo "  • every session loads the rig's WebUI system prompt (the soul + tool guide),"
 echo "    copied to $CLIENT_DIR/prompts/ and listed in opencode's 'instructions'"
-echo "  • quitting OpenCode reaps the tool subprocess — nothing keeps running"
+echo "  • quitting OpenCode reaps the tool subprocess"
+if [ "$AUTOSYNC_ON" = 1 ]; then
+  echo "  • one background job keeps running: autosync refreshes the rig's model every"
+  echo "    30 s (openbeast-client autosync status | uninstall; OPENBEAST_AUTOSYNC=0 skips it)"
+fi
 echo "  • more rigs: openbeast-client rig add <name> --host <fqdn> --api-key-stdin,"
 echo "    then openbeast-client use <name>; openbeast-client rigs lists them"
 echo ""

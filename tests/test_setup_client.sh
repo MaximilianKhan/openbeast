@@ -465,6 +465,54 @@ else
   fail "soul uninstall, no user entries: $(_ins)"
 fi
 
+# ---------------------------------------------------------------------------
+echo ""
+echo "8. report, default model, slim refresh (review S5-24):"
+_oc_model() { "$REAL_PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("model"), d.get("small_model"))' "$1"; }
+cp "$R/opencode.json" "$T/opencode.json.orig"
+echo '{"provider":{"llama-cpp":{"models":{"old-first":{"name":"Old 27B"},"the-default":{"name":"New MoE (RTX 5090 default; single-slot)"},"fallback":{"name":"Fallback (default)"}}}}}' > "$R/opencode.json"
+run hdef 200 200 -- --host rig.example --no-search
+if [[ $RC -eq 0 ]] && [[ "$(_oc_model "$T/hdef/.config/opencode/opencode.json")" == "openbeast-rig/the-default openbeast-rig/the-default" ]]; then
+  pass "the client's default model is the catalog's labelled default, not its first row (U067-23)"
+else
+  fail "default model (rc=$RC): $(_oc_model "$T/hdef/.config/opencode/opencode.json")"
+fi
+cp "$T/opencode.json.orig" "$R/opencode.json"
+if [[ $RC -eq 0 ]] && has "$OUT" "one background job keeps running: autosync" && ! has "$OUT" "nothing keeps running"; then
+  pass "the report names the autosync job it installed (U067-22)"
+else
+  fail "autosync report: $OUT"
+fi
+run hnoas 200 200 OPENBEAST_AUTOSYNC=0 -- --host rig.example --no-search
+if [[ $RC -eq 0 ]] && ! has "$OUT" "background job" && ! grep -q "autosync install" "$S/client.calls"; then
+  pass "control: OPENBEAST_AUTOSYNC=0 installs no job and claims none"
+else
+  fail "no-autosync report (rc=$RC): $OUT"
+fi
+# A slim install (the script run from outside a clone) whose copy cannot be
+# pulled (no upstream here: the same path as offline or diverged) must say so.
+SL="$T/slim"; mkdir -p "$SL/scripts/lib"
+install -m 755 "$REPO_DIR/scripts/setup-client.sh" "$SL/scripts/"
+install -m 644 "$REPO_DIR/scripts/lib/curl_auth.sh" "$SL/scripts/lib/"
+CR="$T/hslim/.openbeast-client/repo"; mkdir -p "$(dirname "$CR")"
+cp -R "$R" "$CR"
+git -C "$CR" init -q && git -C "$CR" add -A \
+  && git -C "$CR" -c user.name=t -c user.email=t@t.invalid commit -qm seed
+_slim_sha="$(git -C "$CR" rev-parse --short HEAD)"
+H="$T/hslim"; echo 200 > "$S/health_code"; echo 200 > "$S/models_code"
+mkdir -p "$H/.openbeast-client/venv/bin"
+printf '#!/bin/bash\nexit 0\n' > "$H/.openbeast-client/venv/bin/python3"
+printf '#!/bin/bash\nexit 0\n' > "$H/.openbeast-client/venv/bin/pip"
+chmod +x "$H/.openbeast-client/venv/bin/python3" "$H/.openbeast-client/venv/bin/pip"
+OUT="$(env -i HOME="$H" PATH="$BIN:/usr/bin:/bin" OPENBEAST_PYTHON="$T/vetted-python" \
+       bash "$SL/scripts/setup-client.sh" --host rig.example --no-search </dev/null 2>&1)"; RC=$?
+if has "$OUT" "could not refresh $CR" && has "$OUT" "still on $_slim_sha" && has "$OUT" "git: " \
+   && ! has "$OUT" "slim checkout refreshed"; then
+  pass "a slim copy that cannot be pulled says so, with its commit and git's reason (U067-24)"
+else
+  fail "slim refresh failure (rc=$RC): $OUT"
+fi
+
 echo ""
 echo "================================"
 echo "Results: $PASS passed, $FAIL failed"
