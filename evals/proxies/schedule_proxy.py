@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import http.server
+import ipaddress
 import json
 import os
 import socket
@@ -395,6 +396,15 @@ def detect_ctx(upstream: str, api_key: str | None, timeout: float = 10.0) -> int
     return None
 
 
+def _is_loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -409,6 +419,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--api-key-env", help="send this env var's key upstream (replaces the client's)")
     ap.add_argument("--timeout", type=float, default=7200.0, help="upstream read timeout, s")
     ap.add_argument("--no-strip-on-refusal", action="store_true")
+    ap.add_argument("--allow-remote-listen", action="store_true",
+                    help="allow a non-loopback --listen host together with --api-key-env "
+                         "(the proxy then hands that key to anyone who reaches the port)")
     ap.add_argument("--explain", help="offline: print the decision for one request body (JSON file)")
     a = ap.parse_args(argv)
 
@@ -418,14 +431,24 @@ def main(argv: list[str] | None = None) -> int:
         body = json.loads(Path(a.explain).read_text(encoding="utf-8"))
         f = sp.extract(body)
         d = policy.decide(f, body)
-        fit = sp.fit_max_tokens(f, int(a.fit_context)) if a.fit_context.isdigit() else None
+        fit_ctx = int(a.fit_context) if a.fit_context.isdigit() and int(a.fit_context) else None
+        fit = sp.fit_max_tokens(f, fit_ctx) if fit_ctx else None
         out = sp.apply_decision(body, d, engine, fit_cap=fit)
-        print(json.dumps({"policy": policy.name, "sha": sp.policy_sha(policy, engine),
+        # the serving sha: the same extra the proxy hashes (the window, not the fitted cap)
+        sha = sp.policy_sha(policy, engine, {"fit_ctx": fit_ctx, "strip": not a.no_strip_on_refusal})
+        print(json.dumps({"policy": policy.name, "sha": sha,
                           "features": f.summary(), "rule": d.rule, "changes": out.changes,
                           "notes": out.notes}, indent=2, default=str))
         return 0
     if not a.upstream:
         ap.error("--upstream is required (or --explain)")
+    host, _, port = a.listen.rpartition(":")
+    host = host or "127.0.0.1"
+    if a.api_key_env and not a.allow_remote_listen and not _is_loopback(host.strip("[]")):
+        # every method and path is forwarded with the key: off loopback the
+        # proxy would be an open relay holding a device credential
+        ap.error(f"--listen {a.listen}: not loopback, and --api-key-env injects a key upstream "
+                 "(pass --allow-remote-listen to mean it)")
     key = os.environ.get(a.api_key_env, "") if a.api_key_env else None
     if a.api_key_env and not key:
         ap.error(f"{a.api_key_env} is empty")
@@ -437,8 +460,7 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
     elif a.fit_context not in ("off", "", "0"):
         fit = int(a.fit_context)
-    host, _, port = a.listen.rpartition(":")
-    px = ScheduleProxy(a.upstream, policy, engine, listen=(host or "127.0.0.1", int(port or 0)),
+    px = ScheduleProxy(a.upstream, policy, engine, listen=(host, int(port or 0)),
                        log_path=a.log, fit_ctx=fit, api_key=key, timeout=a.timeout,
                        strip_on_refusal=not a.no_strip_on_refusal)
     print(f"schedule-proxy: policy {policy.name} sha {px.sha} engine {engine.name} "

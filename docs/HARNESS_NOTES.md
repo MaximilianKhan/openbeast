@@ -1187,7 +1187,12 @@ v1.4.2): `/v1/models` says `capabilities.thinking_budget: true`; at a
 tokens, 68 s) without a budget and 649 characters (320 tokens, 4.8 s) with
 `thinking_budget: 256`: **HONOURED**; thinking off also HONOURED. The
 launcher repeats the probe on the served recipe before the first arm and
-runs no arm unless the budget verdict is HONOURED. On v1.4.5 the probe runs
+runs no arm unless the budget verdict is HONOURED. Since 2026-12-26 the
+probe reads `off` as INCONCLUSIVE when the base run did not think, counts a
+think left inline in `content` as reasoning, and reads ERROR (exit 1, every
+run still printed) on a refused connection or a timeout, so an `off`
+HONOURED is no longer possible on a server that never thought or has no
+reasoning parser. On v1.4.5 the probe runs
 again (`0106` changed how the engine validates `thinking_budget`), and both
 arms are read against T2 on v1.4.5 (DS1214-T2-H11-CACHE-V145, 62/71, landed 2026-12-19), not against the v1.4.2 row in the table.
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import copy
+import dataclasses
 import http.client
 import http.server
 import json
@@ -327,6 +328,36 @@ def test_fit_max_tokens():
     assert run("passthrough", huge, fit=262144)[1].body["max_tokens"] == 1024   # floor
     _, ap = run("sandwich", big, fit=262144)      # the budget follows the fitted cap
     assert ap.body["reasoning_budget_tokens"] <= ap.body["max_tokens"] - sp.MIN_ANSWER_ROOM
+
+
+def test_answer_room_follows_the_fitted_cap():
+    """U037-4: under --fit-context the answer room is kept at the cap sent,
+    min(room, cap // 2), not computed at the client's 8,192 and then clamped
+    to 256 tokens of answer."""
+    eng = sp.ENGINES["tensorfold"]
+    for pol, h, room in (("answer_room", [], 4096),                 # static
+                         ("sandwich", [], 2048),                    # plan->deep
+                         ("sandwich", turns(3), 4096)):             # default->normal
+        b = body(h)
+        d = sp.build(pol).decide(sp.extract(b), b)
+        assert d.answer_room == room and d.budget == CAP - room
+        for fit in (3000, 1024, 6000):
+            ap = sp.apply_decision(b, d, eng, fit_cap=fit)
+            assert ap.body["max_tokens"] == fit
+            assert ap.body["thinking_budget"] == fit - min(room, fit // 2)
+            assert fit - ap.body["thinking_budget"] >= min(room, fit // 2)
+        ap = sp.apply_decision(b, d, eng)                          # no fitting: as before
+        assert ap.body["thinking_budget"] == CAP - room and "max_tokens" not in ap.changes
+    # a fixed-budget tier carries no room: still only clamped below the cap
+    b = body(cap=16384)
+    d = sp.build("budget_8k").decide(sp.extract(b), b)
+    assert d.answer_room is None
+    assert sp.apply_decision(b, d, eng, fit_cap=4000).body["thinking_budget"] == 4000 - sp.MIN_ANSWER_ROOM
+    # a Decision max_tokens cut is a lowered cap too
+    b = body()
+    d = sp.build("answer_room").decide(sp.extract(b), b)
+    ap = sp.apply_decision(b, dataclasses.replace(d, max_tokens=2000), eng)
+    assert ap.body["thinking_budget"] == 1000
 
 
 def test_policy_file(tmp_path):
@@ -663,7 +694,7 @@ class KnobEngine(RawRecorder):
             if path == "/props":
                 return 404, {}, b""
             b = json.loads(raw)
-            think = 20_000
+            think = 0 if mode == "nothink" else 20_000
             if (b.get("chat_template_kwargs") or {}).get("enable_thinking") is False and mode == "honour":
                 think = 0
             for k in ("reasoning_budget_tokens", "thinking_budget"):
@@ -672,8 +703,11 @@ class KnobEngine(RawRecorder):
                         return 400, {"Content-Type": "application/json"}, b'{"error":{"message":"no budget"}}'
                     if mode == "honour":
                         think = min(think, b[k] * 3)
+            msg = {"content": "1, 2", "reasoning_content": "r" * think}
+            if mode == "inline":          # no reasoning parser: the think block stays in content
+                msg = {"content": "<think>" + "r" * think + "</think>1, 2"}
             return 200, {"Content-Type": "application/json"}, json.dumps({"choices": [{
-                "message": {"content": "1, 2", "reasoning_content": "r" * think}, "finish_reason": "stop"}],
+                "message": msg, "finish_reason": "stop"}],
                 "usage": {"completion_tokens": think // 3 + 5}}).encode()
         super().__init__(respond)
 
@@ -691,6 +725,84 @@ def test_probe_verdicts(mode, budget, off):
         assert len(sent["messages"][0]["content"]) > 1000          # the pad reached the engine
     finally:
         k.stop()
+
+
+@pytest.mark.parametrize("mode,budget,off", [("nothink", "INCONCLUSIVE", "INCONCLUSIVE"),
+                                             ("inline", "IGNORED", "IGNORED")])
+def test_probe_off_is_not_vacuous(mode, budget, off):
+    """U037-9: a base that did not think cannot prove thinking off, and a
+    think left inline in content counts as reasoning."""
+    k = KnobEngine(mode)
+    try:
+        res = probe_knobs.probe(k.url, "m", sp.ENGINES["tensorfold"], pad_chars=0)
+        assert res["verdicts"]["budget"] == budget and res["verdicts"]["off"] == off
+        if mode == "inline":
+            assert res["runs"]["base"]["reasoning_chars"] == 20_000
+            assert res["runs"]["base"]["content_chars"] == len("1, 2")
+            assert res["runs"]["base"]["inline_think"] is True
+    finally:
+        k.stop()
+
+
+def test_probe_split_inline_think():
+    f = probe_knobs._split_inline_think
+    assert f("plain") == (0, 5)
+    assert f("<think>abc</think>ok") == (3, 2)
+    assert f("<think>abc") == (3, 0)                  # cut at the cap mid-think
+    assert f("abc</think>ok") == (3, 2)               # the template opened the block
+
+
+def test_probe_unreachable_is_error_not_traceback(capsys):
+    """U037-10: a refused connection (or a timeout) is status 0 and ERROR, and
+    main() prints every run and exits 1 instead of a traceback."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()                                       # nothing listens there now
+    url = f"http://127.0.0.1:{port}"
+    res = probe_knobs.probe(url, "m", sp.ENGINES["tensorfold"], timeout=5)
+    assert {r["status"] for r in res["runs"].values()} == {0}
+    assert all(r["error"] for r in res["runs"].values())
+    assert res["verdicts"] == {"budget": "ERROR", "off": "ERROR"}
+    assert probe_knobs.main(["--url", url, "--model", "m", "--engine", "tensorfold",
+                             "--timeout", "5"]) == 1
+    out = capsys.readouterr().out
+    assert "verdict budget: ERROR" in out and "verdict off: ERROR" in out
+
+
+def test_explain_sha_is_the_serving_sha(tmp_path, capsys):
+    """U037-12: --explain prints the sha a serving proxy with the same options logs."""
+    f = tmp_path / "b.json"
+    f.write_text(json.dumps(body(turns(2))))
+    for fit_args, fit, strip_args, strip in (([], None, [], True),
+                                             (["--fit-context", "262144"], 262144, [], True),
+                                             ([], None, ["--no-strip-on-refusal"], False)):
+        assert schedule_proxy.main(["--explain", str(f), "--engine", "tensorfold",
+                                    "--policy", "sandwich", *fit_args, *strip_args]) == 0
+        got = json.loads(capsys.readouterr().out)["sha"]
+        px = schedule_proxy.ScheduleProxy("http://127.0.0.1:9", sp.build("sandwich"),
+                                          sp.ENGINES["tensorfold"], fit_ctx=fit,
+                                          strip_on_refusal=strip)
+        try:
+            assert got == px.sha
+        finally:
+            px.srv.server_close()
+
+
+def test_remote_listen_with_a_key_is_refused(monkeypatch, capsys):
+    """U037-3: the proxy injects --api-key-env's key on every method and path,
+    so binding it off loopback is refused unless --allow-remote-listen."""
+    monkeypatch.setenv("SCHED_TEST_KEY", "k")
+    for listen in ("0.0.0.0:0", "192.0.2.7:18091", "[::]:18091"):
+        with pytest.raises(SystemExit) as e:
+            schedule_proxy.main(["--upstream", "http://127.0.0.1:9", "--listen", listen,
+                                 "--api-key-env", "SCHED_TEST_KEY"])
+        assert e.value.code == 2
+        assert "not loopback" in capsys.readouterr().err
+    lb = schedule_proxy._is_loopback
+    assert lb("127.0.0.1") and lb("127.8.9.10") and lb("::1") and lb("localhost") and lb("LOCALHOST")
+    assert not lb("0.0.0.0") and not lb("") and not lb("::") and not lb("example.test")
+    assert not lb("198.51.100.1")
 
 
 def test_explain_cli(tmp_path, capsys):
