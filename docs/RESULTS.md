@@ -2330,10 +2330,10 @@ otherwise; `scoring.py` reads `evals/leaderboard.json`, which holds the v4 and v
 python3 evals/benchmark_all.py --models <slug>
 python3 evals/benchmark_all.py --list
 
-# A subset: --tasks picks library task ids (the files in evals/tasks/, not
-# the v5 manifest's units) and implies --no-leaderboard; here two task ids
-# that are also v5 base tasks
-python3 evals/benchmark_all.py --models <slug> --tasks 163,190
+# A subset: --tasks picks library task ids (the "id" of a file in
+# evals/tasks/, which selects all of its variants; not the v5 manifest's
+# units) and implies --no-leaderboard; here two that are also v5 base tasks
+python3 evals/benchmark_all.py --models <slug> --tasks 163_bigint_divmod,190_autograd_mlp
 
 # Bare, with no --models: every configured model, several days of GPU on
 # the 5090. Run it only if you mean it

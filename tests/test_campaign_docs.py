@@ -34,6 +34,38 @@ def test_every_arm_is_named_in_the_runbook():
                          "(add a row to the arm tables in §5b): " + ", ".join(missing))
 
 
+def _table_row_arms(doc):
+    """Arm ids that open a table row (the first cell, comma-separated)."""
+    ids = set()
+    for line in doc.splitlines():
+        if not line.startswith("|"):
+            continue
+        first = line.strip("|").split("|", 1)[0]
+        for tok in first.split(","):
+            tok = tok.strip().strip("*`").strip()
+            if re.fullmatch(r"[A-Za-z0-9_]+", tok):
+                ids.add(tok)
+    return ids
+
+
+def test_every_boarded_arm_has_a_table_row():
+    """An arm with a board row gets its own row (flags, time, rows), not
+    just a passing mention, so its switches can be looked up."""
+    doc = DOC.read_text()
+    rows = _table_row_arms(doc)
+    arms = {}
+    for path in CAMPAIGNS:
+        arms[path.stem] = {a["id"] for a in json.loads(path.read_text()).get("arms", [])}
+    board = json.loads((ROOT / "evals" / "boards" / "v5" / "board.json").read_text())
+    missing = set()
+    for run in board.get("runs", []):
+        parts = (run.get("campaign_arm") or "").split()
+        if len(parts) == 2 and parts[1] in arms.get(parts[0], ()) and parts[1] not in rows:
+            missing.add(f"{parts[0]} {parts[1]} ({run['id']})")
+    assert not missing, ("boarded arms with no table row in docs/MODEL_CAMPAIGN.md: "
+                         + ", ".join(sorted(missing)))
+
+
 def test_after_the_last_arm_leaves_the_default_serving():
     doc = DOC.read_text()
     m = re.search(r"\*\*After the last arm.*?(?=\n- \[|\n## |\Z)", doc, re.S)
