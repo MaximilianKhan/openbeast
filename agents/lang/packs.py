@@ -558,7 +558,7 @@ def main(argv: list[str] | None = None) -> int:
             print("\n" + p.text)
     for lang in D.NO_TOOLCHAIN:
         print(f"{lang:8} {'—':12} {'—':>5}  {'—':8} "
-              f"no toolchain here — claims stay CURATED, never auto-injected")
+              f"{D.no_driver_note(lang)} — claims stay CURATED, never auto-injected")
     return rc
 
 

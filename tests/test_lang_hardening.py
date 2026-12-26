@@ -1282,6 +1282,8 @@ def test_rust_and_zig_scans_ignore_comments_and_strings(secret):
     for src in (f"const q = '\"';\nconst s = @embedFile(\"{secret}\");\nconst r = '\"';\n",
                 f'const a = "oops;\nconst s = @embedFile // x\n ("{secret}");\n'):
         assert z.refusal(src), f"NOT refused: {src!r}"
+
+
 # --- review U014-12: on Linux the cap is in place before the driver runs ----
 
 @pytest.mark.skipif(not (hasattr(resource, "prlimit") and shutil.which("prlimit")),
@@ -1323,3 +1325,58 @@ def test_a_compiler_killed_by_a_signal_is_not_a_verdict(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     r = D.driver_for("c").compile_source("int main(void){return 0;}\n")
     assert not r and r.transient, (r.detail, r.transient)
+
+
+# --- review U014-11: ctypes is never resolved --------------------------------
+
+def test_a_ctypes_chain_is_refused_not_resolved():
+    py = D.driver_for("python")
+    r = py.compile_source("import ctypes\nctypes.cdll.libbeastlang_nope\n")
+    assert not r and r.refused and "side effects" in r.detail, r.detail
+    r = py.compile_source("from ctypes import cdll\n")
+    assert r.refused, r.detail
+
+
+# --- review U014-13 / U014-19 -------------------------------------------------
+
+def test_cpp_second_opinion_is_gone():
+    assert not hasattr(D.CppDriver, "second_opinion"), \
+        "an uncalled clang++ path that reported 'not installed' as a verdict"
+
+
+def test_swift_is_driverless(monkeypatch):
+    monkeypatch.setattr(D.shutil, "which", lambda exe, *a, **k: None)
+    assert D.no_driver_note("swift") == "no beast-lang driver for swift"
+    monkeypatch.setattr(D.shutil, "which", lambda exe, *a, **k: "/usr/bin/" + exe)
+    assert D.no_driver_note("swift") == "no beast-lang driver for swift (swiftc is installed)"
+
+
+# --- review U014-18: Driver.version() is memoised per binary -----------------
+
+def test_version_is_memoised_and_a_replaced_binary_is_seen(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    calls = tmp_path / "calls"
+    body = "#!/bin/sh\necho x >> '%s'\necho 'zig-stub %s'\n"
+    _script(bindir / "zig", body % (calls, "1.0"))
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(D, "_VERSION_MEMO", {})
+    z = D.driver_for("zig")
+    assert z.version() == z.version() == "zig-stub 1.0"
+    assert calls.read_text().count("x") == 1, "the memo did not hold"
+    time.sleep(0.01)
+    _script(bindir / "zig", body % (calls, "2.00"))   # an upgrade: new size/mtime
+    assert z.version() == "zig-stub 2.00"
+    monkeypatch.setattr(D, "VERSION_TTL_S", 0.0)
+    z.version()
+    assert calls.read_text().count("x") == 3, "an expired entry was served"
+
+
+def test_a_failed_version_is_not_memoised(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _script(bindir / "zig", "#!/bin/sh\nexit 3\n")
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(D, "_VERSION_MEMO", {})
+    assert D.driver_for("zig").version() is None
+    assert D._VERSION_MEMO == {}

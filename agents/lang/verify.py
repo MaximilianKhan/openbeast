@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {lang}: {drv.version() or 'ABSENT'}")
         for lang in D.NO_TOOLCHAIN:
             if any(r["lang"] == lang for r in results):
-                print(f"  {lang}: no toolchain on this machine — claims stay CURATED")
+                print(f"  {lang}: {D.no_driver_note(lang)} — claims stay CURATED")
 
     if a.pack:
         missing = check_doc_linkage(results, a.pack)

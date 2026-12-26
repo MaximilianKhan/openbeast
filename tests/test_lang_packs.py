@@ -453,3 +453,11 @@ def test_a_compile_that_was_never_judged_is_not_a_verdict(monkeypatch):
     assert r["verdict"] == V.UNVERIFIABLE and "never judged" in r["detail"]
     state["transient"] = False                  # the compiler answers now
     assert V.verify(claim)["verdict"] == V.VERIFIED, "the timeout was cached"
+
+
+
+def test_swift_is_reported_as_driverless_not_toolchainless(capsys, monkeypatch):
+    monkeypatch.setenv("OPENBEAST_LANG_PACKS", "off")
+    P.main(["zig"])
+    out = capsys.readouterr().out
+    assert "no beast-lang driver for swift" in out and "no toolchain here" not in out
