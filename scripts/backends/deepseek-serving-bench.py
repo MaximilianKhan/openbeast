@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """DeepSeek serving bench (2026-11-25), stdlib only, through beast-gate by default.
-  dsserve.py LABEL [--only a,b,c,d] [--url URL] [--key-file F] [--out FILE]
+  deepseek-serving-bench.py LABEL [--only a,b,c,d] [--url URL] [--key-file F] [--out FILE] [--model ID]
+--model defaults to the first id the server's /v1/models lists (the served name of whatever is up).
+--out (default /tmp/dsopt/serve.jsonl) gets one line per run at the end; FILE.partial holds the sections
+done so far while it runs, so a crash in section c keeps a and b.
 (a) 1 stream short decode: 3 runs (after 1 warm-up), max_tokens 512, T=0, thinking off
 (b) 4 and 8 short streams at once: aggregate tok/s, per-stream median/min, TTFT
 (c) long mix like Max's job: 6 x ~60K prompts arriving 1 s apart (S0, S2, S4 share a 40K corpus, in the system message by default; U1, U3, U5
@@ -12,16 +15,39 @@ Every prompt carries a per-run salt so nothing is cached from an earlier run, ex
 import json, os, random, ssl, statistics as st, sys, threading, time, urllib.request
 
 a = sys.argv[1:]
+if not a or a[0].startswith("-"):
+    sys.exit(__doc__)
 label = a[0]
 def opt(n, d=None):
-    return a[a.index(n) + 1] if n in a else d
+    if n not in a:
+        return d
+    if a.index(n) + 1 >= len(a):
+        sys.exit(f"{n} needs a value\n{__doc__}")
+    return a[a.index(n) + 1]
 URL = opt("--url", "https://spark-1.example.ts.net:8443").rstrip("/")
 KEY = open(os.path.expanduser(opt("--key-file", "~/.config/openbeast/spark-hydra-gate.key"))).read().strip()
 OUT = opt("--out", "/tmp/dsopt/serve.jsonl")
+os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 ONLY = set(opt("--only", "a,b,c,d").split(","))
-MODEL = "DeepSeek-V4.1-Flash-1017"
 SALT = f"{label}-{int(time.time())}-{random.randrange(1 << 30)}"
 CTX = ssl.create_default_context()
+
+def served_model():
+    """The first id /v1/models lists: the bench measures whatever is served, under its own name."""
+    req = urllib.request.Request(URL + "/v1/models")
+    req.add_header("Authorization", "Bearer " + KEY)
+    with urllib.request.urlopen(req, timeout=30, context=CTX) as r:
+        ids = [m.get("id") for m in json.load(r).get("data") or [] if isinstance(m, dict) and m.get("id")]
+    if not ids:
+        sys.exit(f"{URL}/v1/models lists no model; pass --model ID")
+    return ids[0]
+
+MODEL = opt("--model") or served_model()
+
+def med(xs):
+    """Median of the values that exist (a failed stream has no ttft / decode_tps), or None."""
+    xs = [x for x in xs if x is not None]
+    return st.median(xs) if xs else None
 
 def stream(messages, max_tokens=None, events=None, tag=""):
     """One streamed chat; returns TTFT, chunk times, usage. events: list to append (t, tag) per content chunk."""
@@ -110,8 +136,9 @@ def conc(n, off=10):
     per = [r["decode_tps"] for r in ok if r["decode_tps"]]
     return {"n": n, "agg": round(sum(r["completion_tokens"] or 0 for r in ok) / wall, 2),
             "per_med": round(st.median(per), 2) if per else None, "per_min": min(per) if per else None,
-            "ttft_med": round(st.median([r["ttft"] for r in ok]), 3) if ok else None,
-            "ttft_max": max(r["ttft"] for r in ok) if ok else None, "errors": [r["error"] for r in res if r["error"]]}
+            "ttft_med": None if med(r["ttft"] for r in ok) is None else round(med(r["ttft"] for r in ok), 3),
+            "ttft_max": max((r["ttft"] for r in ok if r["ttft"] is not None), default=None),
+            "errors": [r["error"] for r in res if r["error"]]}
 
 def probe_loop(stop, out):
     """A short-prompt stream decoding back to back until stop: its chunk gaps."""
@@ -121,20 +148,33 @@ def probe_loop(stop, out):
         out.append(stream(m, mt, tag=f"probe{i}"))
         i += 1
 
-out = {"label": label, "shared_in": SHARED_IN, "url": URL, "salt": SALT, "when": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+out = {"label": label, "model": MODEL, "shared_in": SHARED_IN, "url": URL, "salt": SALT,
+       "when": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+def checkpoint():
+    """The sections done so far, rewritten after each one (OUT.partial), so a crash loses only the current one."""
+    tmp = f"{OUT}.partial.tmp"
+    with open(tmp, "w") as fh:
+        fh.write(json.dumps(out) + "\n")
+    os.replace(tmp, f"{OUT}.partial")
 def save():
     with open(OUT, "a") as fh:
         fh.write(json.dumps(out) + "\n")
+    try:
+        os.unlink(f"{OUT}.partial")
+    except FileNotFoundError:
+        pass
 
 if "a" in ONLY:
     stream(*short(0, 64), tag="warm")
     runs = [stream(*short(1 + k), tag=f"a{k}") for k in range(3)]
-    out["a"] = {"decode_med": st.median([r["decode_tps"] for r in runs if r["decode_tps"]]),
-                "ttft_med": st.median([r["ttft"] for r in runs]), "runs": [r["decode_tps"] for r in runs]}
+    out["a"] = {"decode_med": med(r["decode_tps"] for r in runs),
+                "ttft_med": med(r["ttft"] for r in runs), "runs": [r["decode_tps"] for r in runs]}
     print(label, "a", json.dumps(out["a"]), flush=True)
+    checkpoint()
 if "b" in ONLY:
     out["b"] = {n: conc(n) for n in (4, 8)}
     print(label, "b", json.dumps(out["b"]), flush=True)
+    checkpoint()
 if "c" in ONLY:
     stop = threading.Event(); probes = []
     pt = threading.Thread(target=probe_loop, args=(stop, probes)); pt.start()
@@ -158,12 +198,13 @@ if "c" in ONLY:
                 "cached": {k: r["cached"] for k, r in res.items()}, "ttft": {k: r["ttft"] for k, r in res.items()},
                 "ptoks": {k: r["prompt_tokens"] for k, r in res.items()}, "ctoks": ctoks,
                 "probe_runs": len(probes), "probe_tokens": sum(p["completion_tokens"] or 0 for p in probes),
-                "probe_tps_med": st.median([p["decode_tps"] for p in probes if p["decode_tps"]]) if probes else None,
+                "probe_tps_med": med(p["decode_tps"] for p in probes),
                 "probe_gap_max": max(pg) if pg else None,
                 "errors": {k: r["error"] for k, r in res.items() if r["error"]},
                 "after": {"ttft": f["ttft"], "cached": f["cached"], "prompt_tokens": f["prompt_tokens"], "error": f["error"]},
                 "detail": res, "probes": probes}
     print(label, "c", json.dumps({k: v for k, v in out["c"].items() if k not in ("detail", "probes")}), flush=True)
+    checkpoint()
 if "d" in ONLY:
     bg = {}
     def dec():

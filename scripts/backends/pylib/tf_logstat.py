@@ -2,6 +2,8 @@
 """TensorFold rank-0 log summary: requests, prompt/cached tokens, cache hits, stale notes, the last prompt-cache line.
   python3 tf_logstat.py rank0.log[.gz]   (docs/reports/DEEPSEEK_SERVING_OPT-2026-11-25.md)"""
 import re, sys, gzip
+if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
+    sys.exit(__doc__)
 f = sys.argv[1]
 op = gzip.open if f.endswith(".gz") else open
 n = p = c = g = hitn = 0; last = None; stale = 0; resumed = []; spill = 0
