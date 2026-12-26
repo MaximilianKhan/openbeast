@@ -1387,7 +1387,13 @@ if [[ $OB_AS_ROOT -eq 1 ]]; then
   echo "  more as that user: it reuses the build and the weight and installs the"
   echo "  Python packages into that account. Then start the stack as that user:"
   echo "      useradd -m openbeast && chown -R openbeast \"$REPO_DIR\"${WEIGHTS_DIR:+ \"$WEIGHTS_DIR\"}"
+  echo "      usermod -aG docker openbeast     # the WebUI and search run in docker"
   echo "      su - openbeast -c 'cd \"$REPO_DIR\" && ./bootstrap.sh --no-start && ./start.sh'"
+  # /root is mode 700: a chown of a checkout inside it is not enough.
+  if [[ "$REPO_DIR" == /root/* ]]; then
+    echo "  This checkout is under /root, which no other user can enter: move it"
+    echo "  (and the weights beside it) under /home/openbeast first, then cd there."
+  fi
 elif [[ "$START_STACK" == "ask" && -t 0 ]]; then
   read -r -p "  Launch the stack now? [Y/n] " ans
   [[ "$ans" =~ ^[Nn] ]] && START_STACK="no" || START_STACK="yes"
