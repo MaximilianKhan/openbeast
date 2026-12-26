@@ -188,7 +188,8 @@ def ocenv(tmp_path, monkeypatch):
     monkeypatch.setenv("DEN_WORK_ROOTS", str(work))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     for k in ("DEN_OPENCODE_MODE", "OPENBEAST_DEN_OPENCODE_MODE", "OPENBEAST_EVAL",
-              "OPENBEAST_TASK_PATHS", "OPENBEAST_DEN_TERMINAL"):
+              "OPENBEAST_TASK_PATHS", "OPENBEAST_DEN_TERMINAL",
+              "OPENBEAST_DEN_OPENCODE_PORT"):     # it would win over serve()'s port
         monkeypatch.delenv(k, raising=False)
     env = {"tmp": tmp_path, "work": work, "port": port, "oc": str(fake_oc), "short": short}
 
