@@ -28,6 +28,7 @@ import importlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,8 +44,8 @@ sys.path.insert(0, str(ROOT / "evals"))
 PACK = ROOT / "agents" / "packs" / "zig-0.16.md"          # v1: measured, production
 PACK_V2 = ROOT / "agents" / "packs" / "zig-0.16-v2.md"    # v2: eval-only until measured
 PACK_V3 = ROOT / "agents" / "packs" / "zig-0.16-v3.md"    # v3: v2 + 2026-11-17 claims, eval-only
-BOTH = [pytest.param(PACK, id="v1"), pytest.param(PACK_V2, id="v2"),
-        pytest.param(PACK_V3, id="v3")]
+PACKS = [pytest.param(PACK, id="v1"), pytest.param(PACK_V2, id="v2"),
+         pytest.param(PACK_V3, id="v3")]
 GEN = ROOT / "agents" / "packs" / "gen_zig_pack.py"
 FIXTURES = ROOT / "tests" / "fixtures" / "zig016"
 MANIFEST = FIXTURES / "MANIFEST.json"
@@ -117,7 +118,7 @@ def _section1(text: str) -> str:
 
 # --- 1. budget + delimiter --------------------------------------------------
 
-@pytest.mark.parametrize("pack", BOTH)
+@pytest.mark.parametrize("pack", PACKS)
 def test_pack_exists_within_budget_with_delimiter(pack):
     gen = _gen()
     text = pack.read_text()
@@ -127,7 +128,7 @@ def test_pack_exists_within_budget_with_delimiter(pack):
     assert "machine-verified on zig 0.16.0 on 2026-09-11" in text  # curated = dated, not pinned
 
 
-@pytest.mark.parametrize("pack", BOTH)
+@pytest.mark.parametrize("pack", PACKS)
 def test_pack_header_sha_matches_digest(pack):
     h = _gen().parse_header(pack.read_text())
     assert h["sha"] == h["digest_sha"]
@@ -138,7 +139,7 @@ def test_pack_header_sha_matches_digest(pack):
 # --- 2. generator determinism ----------------------------------------------
 
 @pytest.mark.skipif(not HAS_ZIG, reason="zig not installed")
-@pytest.mark.parametrize("pack", BOTH)
+@pytest.mark.parametrize("pack", PACKS)
 def test_generator_is_deterministic_and_matches_committed_pack(pack):
     gen = _gen()
     lib = gen.zig_lib_dir()
@@ -218,11 +219,59 @@ def test_manifest_fixtures_exist_and_cover_curated_section(variant):
     assert on_disk == listed
 
 
-def _compile(path: Path, cache: Path) -> bool:
+#: the only extra build argument a fixture may ask for (MANIFEST `flags`).
+_ALLOWED_FLAGS = {"-lc"}
+
+
+def _flags(name: str) -> list[str]:
+    """MANIFEST.json `flags`: extra `zig build-exe` arguments for one file.
+    `-lc` lets a `std.c.*` NEW fixture be analysed on Linux; without it the
+    call sits behind a comptime-false guard and proves nothing (U093-2)."""
+    return list((_manifest().get("flags") or {}).get(name) or [])
+
+
+def _zig(path: Path, cache: Path) -> subprocess.CompletedProcess:
     env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(cache / "g"), ZIG_LOCAL_CACHE_DIR=str(cache / "l"))
-    r = subprocess.run(["zig", "build-exe", "-fno-emit-bin", str(path)],
-                       capture_output=True, text=True, env=env, cwd=str(cache), timeout=300)
-    return r.returncode == 0
+    return subprocess.run(["zig", "build-exe", "-fno-emit-bin", *_flags(path.name), str(path)],
+                          capture_output=True, text=True, env=env, cwd=str(cache), timeout=300)
+
+
+def _compile(path: Path, cache: Path) -> bool:
+    return _zig(path, cache).returncode == 0
+
+
+def test_manifest_flags_name_listed_files_and_only_allowed_flags():
+    man = _manifest()
+    listed = {fn for e in man["entries"] for fn in e["old"] + e["new"]}
+    for fn, flags in (man.get("flags") or {}).items():
+        assert fn in listed, f"flags for an unlisted fixture {fn}"
+        assert flags and set(flags) <= _ALLOWED_FLAGS, f"{fn}: flags {flags!r}"
+
+
+def test_new_fixtures_have_no_comptime_false_guard():
+    """zig never analyses a branch whose condition is comptime-known false,
+    so `if (false) std.process.exit(1);` compiled whether or not the API
+    existed: a NEW fixture that proves nothing (U093-1)."""
+    dead = re.compile(r"\bif\s*\(\s*(?:comptime\s+)?false\s*\)|\bcomptime\s+false\b")
+    bad = [p.name for p in sorted(FIXTURES.glob("*.new.*.zig")) if dead.search(p.read_text())]
+    assert not bad, f"NEW fixtures with a dead guard: {bad}"
+
+
+#: (NEW fixture, the API it backs): renaming that API in a copy must make the
+#: copy FAIL, so the call is really analysed. Both were vacuous on Linux.
+_ANALYSED = [("alloc_exit.new.2.zig", "std.process.exit("),
+             ("posix_write.new.2.zig", "std.c.write(")]
+
+
+@pytest.mark.skipif(not HAS_ZIG, reason="zig not installed")
+@pytest.mark.parametrize("name,api", _ANALYSED, ids=[a for a, _ in _ANALYSED])
+def test_new_fixture_really_analyses_its_api(tmp_path, name, api):
+    src = (FIXTURES / name).read_text()
+    assert api in src
+    assert _compile(FIXTURES / name, tmp_path), f"{name} must compile"
+    broken = tmp_path / name                     # same name: same MANIFEST flags
+    broken.write_text(src.replace(api, api[:-1] + "_renamed_by_test("))
+    assert not _compile(broken, tmp_path), f"{name}: {api} is never analysed"
 
 
 @pytest.mark.skipif(not HAS_ZIG, reason="zig not installed")
@@ -236,10 +285,7 @@ def test_fixtures_behave_old_fails_new_compiles(tmp_path):
 
 
 def _compile_err(path: Path, cache: Path) -> str:
-    env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(cache / "g"), ZIG_LOCAL_CACHE_DIR=str(cache / "l"))
-    r = subprocess.run(["zig", "build-exe", "-fno-emit-bin", str(path)],
-                       capture_output=True, text=True, env=env, cwd=str(cache), timeout=300)
-    return r.stderr
+    return _zig(path, cache).stderr
 
 
 @pytest.mark.skipif(not HAS_ZIG, reason="zig not installed")
@@ -584,8 +630,8 @@ def test_drift_abort_on_tampered_pack(tmp_path, monkeypatch):
     run_eval = _fresh_run_eval()
     bad = tmp_path / "packs"
     bad.mkdir()
-    text = PACK.read_text().replace("sha256(digest)=", "sha256(digest)=0")[:-1]  # corrupt sha field
-    (bad / "zig-0.16.md").write_text(text.replace("sha256(digest)=0", "sha256(digest)=") + "tampered\n")
+    # body changed, header untouched: the stamped sha256 is now wrong
+    (bad / "zig-0.16.md").write_text(PACK.read_text() + "tampered\n")
     monkeypatch.setattr(run_eval, "PACKS_DIR", str(bad))
     with pytest.raises(SystemExit, match="drifted"):
         run_eval.packs_flag()

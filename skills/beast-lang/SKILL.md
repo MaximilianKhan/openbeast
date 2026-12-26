@@ -85,6 +85,11 @@ A claim is one JSON record in `agents/lang/claims/<lang>-*.json`:
   entry (with its `summary`) to `tests/fixtures/zig016/MANIFEST.json`, add the
   `<entry>.old.N.zig` / `<entry>.new.N.zig` fixture files, then
   `python3 agents/lang/claims/regen_zig.py` (`--check` is what CI runs).
+  A NEW fixture must really reach the API it backs: zig never analyses an
+  `if (false)` branch, and `tests/test_zig_pack.py` rejects one. A `std.c.*`
+  fixture needs `-lc` off macOS: list it in the manifest's `flags` (only
+  `-lc` is allowed; `test_zig_pack.py` passes it), and keep a
+  `builtin.link_libc` guard so the flagless beast-lang verifier still compiles it.
 
 Then, in this order:
 
