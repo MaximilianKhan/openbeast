@@ -38,10 +38,17 @@ BF16). Only the Q4_K_M verdict is safe.)
 ## Verdict
 
 1. **Mechanism confirmed, and it is the campaign's cleanest:** one
-   uniform adapter cut NVFP4's KLD 22% — the largest single-correction
-   gain at 27B — on precisely the base whose residual theory said is
-   most correctable. The capture-and-gain ranking across bases (NVFP4 >
-   mixed > K-quants) matches the covariance-structure prediction 1:1.
+   uniform adapter cut NVFP4's KLD 22% — the largest relative gain on a
+   ≥4-bit base at 27B, with the highest whitened capture (0.52) — on
+   precisely the base whose residual theory said is most correctable.
+   The capture ranking across bases (NVFP4 > mixed > K-quants) matches
+   the covariance-structure prediction.
+   (Review 2026-12-26: this line first called the 22% "the largest
+   single-correction gain at 27B". It is not: E10's one uniform
+   fcv2 r128q8 adapter cut IQ2_XS KLD 0.2642 → 0.1905 (28%), and E15's
+   mixed-rank IQ1_S correction recovered 41%. Low-bit bases have more
+   damage to recover, so on the gain axis the ranking is not 1:1; the
+   claim is restricted to ≥4-bit bases and to capture.)
 2. **The composite still loses its byte class to Q4_K_M** (0.0625 vs
    0.0211 at ~16.8 GB): NVFP4's baseline deficit vs K-quants at 27B is
    deeper than the correction can bridge. Same shape as every 27B
