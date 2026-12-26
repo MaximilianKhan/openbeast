@@ -851,6 +851,9 @@
 # A pack is served only when its stamped toolchain version matches the
 # installed one. A pack describing zig 0.15 handed to an agent compiling
 # against 0.16 is worse than no pack — it is wrong with authority.
+# An unquoted value is taken whole, so `LANG_PACKS=zig  # note` names one
+# language called "zig  # note" (doctor.sh warns); quote it to add a
+# comment: LANG_PACKS="zig"  # note.
 # Env override: $OPENBEAST_LANG_PACKS.  Inspect: ./scripts/lang-library.sh pack
 #LANG_PACKS=auto
 

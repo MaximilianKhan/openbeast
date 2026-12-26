@@ -69,14 +69,59 @@ def test_a_language_not_on_the_list_gets_no_pack(monkeypatch):
 
 
 def test_conf_is_read_without_being_sourced(tmp_path, monkeypatch):
-    """openbeast.conf values are not shell: a trailing comment is literal
-    text, which has bitten this repo before (CHAT_OPERATORS). Reading it must
-    also never EXECUTE it — this is imported by the serving path."""
+    """openbeast.conf is read the way scripts/lib/conf.sh _ob_conf_value
+    reads it (agents/obconf.py): a QUOTED value may carry a trailing comment.
+    `LANG_PACKS="zig"   # just zig` used to read as `zig"   # just zig ...`
+    and activate nothing (review U014-2 / U087-10). Reading it must also
+    never EXECUTE it — this is imported by the serving path."""
+    canary = tmp_path / "executed"
     conf = tmp_path / "openbeast.conf"
-    conf.write_text('LANG_PACKS="zig"   # just zig on this rig\n')
+    conf.write_text(f'X=$(touch {canary})\nLANG_PACKS="zig"   # just zig on this rig\n')
     monkeypatch.setattr(P, "_REPO", str(tmp_path))
-    assert P._conf_value("LANG_PACKS") == 'zig"   # just zig on this rig'.split('"')[0] \
-        or P._conf_value("LANG_PACKS").startswith("zig")
+    assert P._conf_value("LANG_PACKS") == "zig"
+    assert P.allow_list()[1] == ["zig"]
+    assert P._conf_value("X") == f"$(touch {canary})"
+    assert not canary.exists(), "reading the conf executed it"
+
+
+def test_an_unquoted_value_keeps_its_hash_text(tmp_path, monkeypatch):
+    """The other half of the conf.sh rule: an UNQUOTED value is kept
+    verbatim, " #" included (a password may hold one)."""
+    conf = tmp_path / "openbeast.conf"
+    conf.write_text("PASS=pa #ss\n")
+    monkeypatch.setattr(P, "_REPO", str(tmp_path))
+    assert P._conf_value("PASS") == "pa #ss"
+
+
+def test_absent_and_empty_are_told_apart(tmp_path, monkeypatch):
+    conf = tmp_path / "openbeast.conf"
+    monkeypatch.setattr(P, "_REPO", str(tmp_path))
+    conf.write_text("OTHER=1\n")
+    assert P._conf_value("LANG_PACKS", missing=None) is None
+    assert P.allow_list_raw() == "auto"
+    for line in ("LANG_PACKS=\n", 'LANG_PACKS=""\n'):
+        conf.write_text(line)
+        assert P._conf_value("LANG_PACKS", missing=None) == ""
+        assert P.allow_list()[1] == []
+
+
+def test_an_unknown_entry_is_reported_not_silent(tmp_path, monkeypatch, capsys):
+    """An unquoted comment stays part of the value (one entry that names no
+    language), but it is warned about once and the CLI says so for doctor."""
+    conf = tmp_path / "openbeast.conf"
+    conf.write_text("LANG_PACKS=zig  # just zig\n")
+    monkeypatch.setattr(P, "_REPO", str(tmp_path))
+    monkeypatch.setattr(P, "_UNKNOWN_WARNED", set())
+    assert P.allow_list()[1] == []
+    assert P.unknown_tokens(P.allow_list_raw()) == ["zig  # just zig"]
+    err = capsys.readouterr().err
+    assert err.count("names no known language") == 1
+    P.allow_list()
+    assert "names no known language" not in capsys.readouterr().err   # once
+    P.main([])
+    assert "LANG_PACKS unknown: zig  # just zig" in capsys.readouterr().out
+    monkeypatch.setenv("OPENBEAST_LANG_PACKS", "auto")
+    assert P.unknown_tokens(P.allow_list_raw()) == []
 
 
 # --- the drift guard: the safety property ----------------------------------
