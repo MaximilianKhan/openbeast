@@ -847,23 +847,25 @@ On a DGX Spark, memguard kills a rank when `MemAvailable` stays under
 when spark-1's lowest reading while serving was about 5.1 GiB (a margin of
 about 2.65 GiB). **They are tighter on today's default,**
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) on recipe v1.6.1
-([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)):
-6.1 to 6.4 GiB available on each Spark after load, 4.66 GiB at the worst
+([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked);
+these are the 1214 family's recorded readings, and the v1.6.1 upgrade window
+measured no memory cost against v1.5.2): 6.1 to 6.4 GiB available on each Spark after load, 4.66 GiB at the worst
 serving point (rank 0, pool 786,432) and 4.96 GiB at worst with vision under
 load, and the owner accepts **about 3.5 GiB free per Spark** as the floor for
 the 1214 family (2026-12-16). Re-derived against those readings:
 
 - The `DEN_MEM_MAX` formula below gives about 4.66 − 2.5 − 1 ≈ 1.2 GiB at
-  the measured worst point, and **less than zero at the accepted floor**
-  (3.5 − 2.5 − 1 = 0).
+  the measured worst point, and **nothing at the accepted floor**
+  (3.5 − 2.5 − 1 = 0, and below zero once the WebUI's drift is taken off).
 - The spawn gate (4.5 GiB) sits only 0.16 GiB under the worst measured
   serving point and 1 GiB above the accepted floor, so near a serving low
   the den refuses new terminals, which is what it is for.
 - The shedder's stop line (floor + 1.5 = 4.0 GiB) is about 0.66 GiB under
   the worst measured point.
 - At the accepted floor, 3.5 GiB, the shedder's **kill line (floor + 1 =
-  3.5 GiB) fires**: every non-pinned den terminal would be SIGKILLed during
-  normal 1214 serving.
+  3.5 GiB) fires** (it acts at or below the line): every non-pinned den
+  terminal would be SIGKILLed whenever 1214 serving sits at the floor the
+  owner accepts.
 
 So, until the measured acceptance run below exists: **on spark-1 (and
 spark-2) the den stays shells and read-only watchers**, no agent terminals
