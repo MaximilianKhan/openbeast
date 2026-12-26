@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # T1.3 + T1.5 battery (pre-registered JOURNAL 2026-08-11): eight configs
 # vs the 100-chunk BF16 truth. Sequential (GPU-serialized). Resume-safe:
-# a config with an existing complete log ([100] row present) is skipped.
+# a config whose log carries the final "Mean    KLD" summary is skipped
+# (the KLD chunk table has no "[100]" row, so the old test never skipped).
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 run() { # label model [extra args]
   local label="$1"; shift
-  if [ -f "kld100-$label.log" ] && grep -q "\[100\]" "kld100-$label.log"; then
+  if [ -f "kld100-$label.log" ] && grep -q "Mean    KLD" "kld100-$label.log"; then
     echo "SKIP $label (complete log exists)"; return
   fi
   echo "=== $label $(date +%H:%M:%S)"

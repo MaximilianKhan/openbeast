@@ -1,3 +1,6 @@
+# Review note 2026-12-26: on the rows below, bytes= counts the -m base GGUF
+# only; a --lora adapter is EXCLUDED, so a corrected row reads the same size
+# as its bare base. New rows from measure*.sh add adapter_bytes= / total_bytes=.
 MIXEDfc bytes=12162412928 Mean PPL(Q) : 7.204196 ± 0.114009 Mean KLD: 0.087622 ± 0.002422 Same top p: 87.925 ± 0.204 %
 MIXEDbare bytes=12162412928 Mean PPL(Q) : 7.235402 ± 0.114218 Mean KLD: 0.096662 ± 0.002404 Same top p: 87.231 ± 0.209 %
 Q3_K_S bytes=12366025088 Mean PPL(Q) : 7.377643 ± 0.118051 Mean KLD: 0.092368 ± 0.002366 Same top p: 87.545 ± 0.207 %
