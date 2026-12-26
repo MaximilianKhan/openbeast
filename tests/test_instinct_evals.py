@@ -340,3 +340,13 @@ def test_load_report_must_be_this_subjects_and_mostly_succeed():
                      (_load(points=[{"qps": 0.5, "sent": 64, "errors": 22}]), "error rate"),
                      (_load(points=[]), "sent no calls")):
         assert why in (RUN.load_report_problem(rep, DID, "rig-27b", "h" * 64) or ""), rep
+
+
+def test_a_login_name_labeller_is_refused(tmp_path, monkeypatch):
+    """U013-15: dataset rows are committed; a labeller is a role."""
+    monkeypatch.setattr(RUN.getpass, "getuser", lambda: "someone")
+    row = {**r(1, "x", "inline"), "labeller": "someone"}
+    with pytest.raises(RUN.DatasetError, match="login name"):
+        RUN.load_dataset(_ds(tmp_path / "a", {"train": [row]}), SPAWN)
+    ok = {**r(1, "x", "inline"), "labeller": "operator"}
+    assert RUN.load_dataset(_ds(tmp_path / "b", {"train": [ok]}), SPAWN)[0]["train"]

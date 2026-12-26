@@ -22,7 +22,7 @@ import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
 import httpx
 
@@ -249,5 +249,3 @@ def default_client() -> InstinctClient:
 async def decide(decision: str, inputs: dict, **kw) -> Verdict:
     return await default_client().decide(decision, inputs, **kw)
 
-
-AsyncAct = Callable[[], Awaitable[Any]]

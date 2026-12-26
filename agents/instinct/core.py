@@ -128,13 +128,9 @@ class Answer:
 def build_answer(spec: DecisionSpec, *, q: dict[str, float] | None = None,
                  logits: dict[str, float] | None = None, label_mass: float | None = None,
                  truncated: list[str] | None = None, temperature: float | None = None,
-                 calibrated: bool = False, mechanical_zero: list[str] | None = None) -> Answer:
-    """Turn one engine row into probabilities + confidence.
-
-    `mechanical_zero` lists labels a model may never pick (the spec's
-    mechanical labels when the facts do not hold): they are zeroed and the rest
-    renormalized, because those facts are computed, never judged.
-    """
+                 calibrated: bool = False) -> Answer:
+    """Turn one engine row into probabilities + confidence. (Mechanical
+    labels are zeroed before this, by mask_mechanical, on q/logits.)"""
     T = temperature if (temperature and calibrated) else 1.0
     if logits is not None:
         raw = softmax(logits)
@@ -144,10 +140,6 @@ def build_answer(spec: DecisionSpec, *, q: dict[str, float] | None = None,
         p = apply_temperature(q, T)
     else:
         return Answer(None, None, None, False, None, label_mass, list(truncated or []))
-    if mechanical_zero:
-        keep = {k: v for k, v in p.items() if k not in mechanical_zero}
-        if sum(keep.values()) > 0:
-            p = {k: (keep[k] / sum(keep.values()) if k in keep else 0.0) for k in p}
     label = argmax(p)
     return Answer(label, p, raw, calibrated, confidence(p), label_mass,
                   list(truncated or []), expected_value(spec, p))

@@ -122,3 +122,119 @@ def test_uncalibrated_rank_never_acts(tmp_path):
     assert r["cascade"][0]["engine"] == "s"
     assert all(it["action"] != "act" for it in r["items"])      # every item is no_fit
     assert r["action"] == "abstain" and r["fallback"]["reason"] == "uncalibrated"
+
+
+# ─── 2026-12-25 review (U013-*) ───────────────────────────────────────────────
+
+def _flip_spawn_pair(text: str) -> str:
+    return re.sub(r'label = "spawn" \}', 'label = "inline" }', text, count=1)
+
+
+def test_failed_known_pair_disables_only_that_decision(tmp_path):
+    """U013-2: the engine stays healthy; the decision whose pair failed loses
+    the engine (cascade reason conformance_failed); a fixed pair repairs it."""
+    async def body(url, stub):
+        cfg = _spawn_cfg(tmp_path, url)
+        spath = tmp_path / "decisions" / f"{DID}.toml"
+        spath.write_text(_flip_spawn_pair(spath.read_text()))
+        inst = Instinct(load_config(cfg.path, env={}), repo_root=tmp_path)
+        await inst.start()
+        st = inst.states["stub"]
+        r = await _decide(inst, "what is 17 times 23")
+        out = (st.healthy, st.locks[DID].ok, st.locks[DID].reason, r["cascade"][0])
+        spath.write_text(H.spec_text(DID).replace(
+            'chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]',
+            'chain = ["stub", "rules"]'))
+        await inst.reload()
+        await inst.probe_all()
+        repaired = inst.states["stub"].locks[DID].ok
+        await inst.aclose()
+        return out, repaired
+    with H.stub_server() as (url, stub):
+        (healthy, ok, reason, entry), repaired = H.run(body(url, stub))
+    assert healthy is True and ok is False and reason.startswith("known_answer")
+    assert entry["action"] == "skipped" and entry["reason"] == "conformance_failed"
+    assert repaired is True
+
+
+def test_engines_view_marks_bindings_in_no_chain_unused(tmp_path):
+    """U013-16: the stub bindings in the shipped config are never probed;
+    /engines said healthy=false for them as if they were down."""
+    async def body(url, stub):
+        p = H.write_config(tmp_path, {"stub": H.llama_binding(url),
+                                      "spare": H.llama_binding(url)},
+                           extra_decisions={DID: re.sub(
+                               r'chain = \[.*?\]', 'chain = ["stub", "rules"]',
+                               H.spec_text(DID), count=1)})
+        inst = Instinct(load_config(p, env={}), repo_root=tmp_path)
+        await inst.start()
+        v = {e["id"]: e for e in inst.engines_view()["engines"]}
+        await inst.aclose()
+        return v
+    with H.stub_server() as (url, stub):
+        v = H.run(body(url, stub))
+    assert v["spare"]["unused"] is True and v["spare"]["probe"] is None
+    assert v["stub"]["unused"] is False and v["stub"]["healthy"] is True
+    assert v["rules"]["unused"] is False
+
+
+def test_chain_warning_when_no_binding_matches_the_served_model(tmp_path):
+    """U013-1: a default swap the config was not updated for left the full
+    model tier silently skipped; /decisions now says so."""
+    async def body(url, stub):
+        inst = Instinct(_spawn_cfg(tmp_path, url), repo_root=tmp_path)
+        await inst.start()
+        w = inst.decisions_view()["decisions"][0]["warnings"]
+        await inst.aclose()
+        return w
+    with H.stub_server({"squatter": True}) as (url, _):
+        w = H.run(body(url, None))
+    assert len(w) == 1 and "no binding in the chain matches" in w[0] and "squatter" in w[0]
+    with H.stub_server() as (url, _):                         # control
+        assert H.run(body(url, None)) == []
+
+
+def test_ledger_failures_never_reach_route_or_feedback(tmp_path):
+    """U013-7: route (registry invalid), debug score and feedback wrote the
+    ledger unguarded; a full disk became a 500."""
+    async def body():
+        p = H.write_config(tmp_path, {}, decisions=[DID])
+        inst = Instinct(load_config(p, env={}), repo_root=tmp_path)
+        await inst.start()
+
+        def boom(row):
+            raise OSError(28, "No space left on device")
+        inst.ledger.write = boom
+        inst.ledger.feedback = boom
+        r = await inst.route({"request_id": "x", "features": {}})
+        f = inst.feedback({"trace_id": "t", "label": "inline"})
+        d = await _decide(inst, "hi")
+        await inst.aclose()
+        return r, f, d
+    r, f, d = H.run(body())
+    assert r["reason"] == "registry_invalid" and f == {"ok": True} and d["action"]
+
+
+def test_input_error_in_an_engine_never_feeds_auto_demotion(tmp_path):
+    """U013-5: an InputError from an engine counted as an engine failure."""
+    from instinct.render import InputError
+
+    async def body(url, stub):
+        inst = Instinct(_spawn_cfg(tmp_path, url), repo_root=tmp_path)
+        await inst.start()
+        seen = []
+        orig = inst.autodemoter.observe
+        inst.autodemoter.observe = lambda did, **kw: (seen.append(kw["failed"]),
+                                                      orig(did, **kw))[1]
+
+        async def bad(req):
+            raise InputError("negative count")
+        inst.engines["stub"].score = bad
+        r = await _decide(inst, "hi")
+        await inst.aclose()
+        return r, seen
+    with H.stub_server() as (url, stub):
+        r, seen = H.run(body(url, stub))
+    entry = r["cascade"][0]
+    assert entry["action"] == "skipped" and entry["reason"] == "input_error"
+    assert seen == [False]

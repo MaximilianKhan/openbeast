@@ -195,6 +195,8 @@ def test_label_writes_user_text_0600_and_gitignored(tmp_path, monkeypatch):
     assert CLI.main(["--config", str(cfgp), "label", "router.spawn_intent"]) == 0
     out = cfg.records_dir / "router.spawn_intent" / "shadow-labelled.jsonl"
     assert "private words" in out.read_text() and '"label": "inline"' in out.read_text()
+    # U013-15: a role, never the login name (these rows are meant for a commit)
+    assert '"labeller": "operator"' in out.read_text()
     assert oct(out.stat().st_mode & 0o777) == "0o600"
     r = subprocess.run(["git", "-C", str(REPO), "check-ignore", "-q",
                         "evals/decisions/router.spawn_intent/shadow-labelled.jsonl"])

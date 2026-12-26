@@ -40,13 +40,6 @@ SERVICE_VERSION = "0.1.0"
 CONTRACTS = ["instinct/1", "instinct-route/1"]
 TASK_CLASS = "hydra.task_class"
 
-FALLBACK_REASONS = (
-    "lifecycle_shadow", "lifecycle_off", "caller_ceiling", "canary_out", "uncalibrated",
-    "no_gate", "engine_unavailable", "engine_timeout", "deadline", "overload",
-    "label_lock_failed", "labels_truncated", "low_label_mass", "below_threshold",
-    "not_act_label", "registry_invalid", "conformance_failed", "demoted", "eval_context",
-    "ood_input", "engine_busy", "primary_async_only", "primary_not_substitute")
-
 # The caller-side ceiling at or above which a verdict may be acted on (awaited).
 _ACTABLE = MODE_ORDER["canary"]
 # Abstain reasons that mean the engine could not judge THIS row (its label
@@ -209,7 +202,10 @@ class Instinct:
             if not eng.caps.needs_render:
                 self.states[name].healthy = True
         before = dict(self.hashes)
-        self.refresh_records()
+        # Off the event loop: a passed gate record costs two `git` calls
+        # (git_committed), and a SIGHUP reload must not stall every decide()
+        # in flight behind them.
+        await asyncio.to_thread(self.refresh_records)
         self._expire_auto_demotions(before)
 
     def _expire_auto_demotions(self, before: dict) -> None:
@@ -972,12 +968,18 @@ class Instinct:
             row["input_excerpt"] = excerpt(req["inputs"])
         elif mode == "full":
             row["input_full"] = {"inputs": req.get("inputs"), "items": req.get("items")}
-        try:
-            self.ledger.write(row)
-        except OSError:
-            pass  # a full disk must not turn into a caller-visible error
+        self._safe_write(row)
         if spec is not None:
             self._observe(spec, resp, v)
+
+    def _safe_write(self, row: dict, *, feedback: bool = False) -> None:
+        """Every ledger write goes through here: a full disk or a vanished
+        ledger dir must never turn into a caller-visible error (decide,
+        route, debug score and feedback alike)."""
+        try:
+            (self.ledger.feedback if feedback else self.ledger.write)(row)
+        except OSError:
+            pass
 
     def _observe(self, spec: DecisionSpec, resp: dict, view: View | None = None) -> None:
         """Feed auto-demotion (plan §5.7). A call counts as failed when ANY
@@ -1009,10 +1011,10 @@ class Instinct:
                 "pool_fit": None}
         if spec is None:
             trace = new_trace_id()
-            self.ledger.write({"ts": self.wall(), "kind": "route", "trace_id": trace,
-                               "request_id": req.get("request_id"), "decision": TASK_CLASS,
-                               "action": "fallback", "fallback_reason": "registry_invalid",
-                               "mode": "off", "enforce": False})
+            self._safe_write({"ts": self.wall(), "kind": "route", "trace_id": trace,
+                              "request_id": req.get("request_id"), "decision": TASK_CLASS,
+                              "action": "fallback", "fallback_reason": "registry_invalid",
+                              "mode": "off", "enforce": False})
             return {**base, "trace_id": trace, "action": "fallback", "enforce": False,
                     "mode": "off", "task_class": None, "reason": "registry_invalid",
                     "latency_ms": round((self.clock() - t0) * 1000, 3)}
@@ -1129,12 +1131,12 @@ class Instinct:
         out = {"engine": engine, "exec": exec_used,
                "rows": [{"q": r.q, "label_mass": r.label_mass, "truncated": r.truncated}
                         for r in rows]}
-        self.ledger.write({"ts": self.wall(), "kind": "raw", "engine": {"id": engine},
-                           "decision": None, "action": None, "mode": None,
-                           "input_sha256": input_sha256(query, items)})
+        self._safe_write({"ts": self.wall(), "kind": "raw", "engine": {"id": engine},
+                          "decision": None, "action": None, "mode": None,
+                          "input_sha256": input_sha256(query, items)})
         return out
 
     def feedback(self, body: dict) -> dict:
         row = {"ts": self.wall(), **body}
-        self.ledger.feedback(row)
+        self._safe_write(row, feedback=True)
         return {"ok": True}

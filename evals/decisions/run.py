@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import hashlib
 import json
 import math
@@ -69,6 +70,10 @@ def load_dataset(ddir: Path, spec: DecisionSpec) -> tuple[dict[str, list[dict]],
     pins = (manifest.get("files") or {})
     data: dict[str, list[dict]] = {}
     groups: dict[str, str] = {}
+    try:
+        login = getpass.getuser()
+    except (KeyError, OSError):
+        login = ""
     for split in SPLITS:
         p = ddir / f"{split}.jsonl"
         if not p.exists():
@@ -87,6 +92,11 @@ def load_dataset(ddir: Path, spec: DecisionSpec) -> tuple[dict[str, list[dict]],
             for k in ("id", "input", "label", "source"):
                 if k not in r:
                     raise DatasetError(f"{p.name}:{i}: missing {k}")
+            if login and r.get("labeller") == login:
+                # Dataset rows are committed: a labeller is a role, never
+                # the login name (`instinct.cli label` writes "operator").
+                raise DatasetError(f"{p.name}:{i}: labeller is the local login name; "
+                                   "use a role such as 'operator'")
             if r["label"] not in spec.label_names:
                 raise DatasetError(f"{p.name}:{i}: label {r['label']!r} not in the spec")
             try:
