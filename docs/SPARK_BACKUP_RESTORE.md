@@ -760,7 +760,9 @@ own prepared folders (the weights converted per rank, about 100 GiB each, the
 Engram per-rank packs, sm_121 Triton AOT assets) and copies the worker's
 share. Its unit starts with `PREPARE=0`, so the prepare must run before the
 first start. `rebuild` does **not** run it; it prints it, for every recipe
-the restored `recipes.d` adopts:
+the restored `recipes.d` adopts that runs from its own clone under
+`~/openbeast-recipes/` (a recipe `beast-recipe adopt` rendered runs from the
+checkout and has no prepare of its own):
 
 ```bash
 beast-spark down                                  # nothing may serve: the prepare needs the memory

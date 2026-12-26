@@ -1295,6 +1295,12 @@ def recipe_clones(read, listdir, home: str) -> list:
     return out
 
 
+def is_recipe_clone(clone: str) -> bool:
+    """A recipe served from its own clone under ~/openbeast-recipes (Mia's 1214 recipes: local.sh, prepare.sh), not
+    one beast-recipe renders to run from the checkout (a d2 launcher: WorkingDirectory=%h/openbeast)."""
+    return clone.startswith("openbeast-recipes/")
+
+
 def recipe_tp(unit: str, default: int = 2) -> int:
     """How many Sparks the recipe that serves `unit` spans: SPARKS in the checkout's recipes/*/recipe.env whose
     LAUNCHER names that unit (mia-unit:<unit>, or a d2 launcher's beast-recipe-<dir>), else `default`."""
@@ -1397,7 +1403,7 @@ def recipe_restore_problems(read, listdir, name: str, unit: str, home: str) -> l
         probs.append(f"{unit} has no WorkingDirectory under the home: cannot find the recipe clone")
     elif listdir(clone) is None:
         probs.append(f"the recipe clone ~/{clone} ({unit}'s WorkingDirectory) is missing")
-    elif not read(clone + "/scripts/local.sh"):
+    elif is_recipe_clone(clone) and not read(clone + "/scripts/local.sh"):
         probs.append(f"~/{clone}/scripts/local.sh (our overrides, untracked) is missing")
     return probs
 
@@ -1453,7 +1459,7 @@ def node_files(src: Source, fleet: dict, me: dict, home: str, ifs: list, hcas: l
         read, listdir = src_home(src)
         seen = {LOCAL_SH, GLM_LOCAL_SH}
         for name, unit, clone in recipe_clones(read, listdir, home):
-            rls_path = f"{clone}/scripts/local.sh" if clone else ""
+            rls_path = f"{clone}/scripts/local.sh" if is_recipe_clone(clone) else ""
             if not rls_path or rls_path in seen:
                 continue
             seen.add(rls_path)
@@ -1788,7 +1794,7 @@ def print_manual_steps(fleet: dict, me: dict, meta: dict, inf_unit: str = DS_UNI
         if inf_recipe and src is not None:
             read, _ = src_home(src)
             clone = unit_workdir((read(f"{USER_UNITS}/{inf_unit}") or b"").decode(errors="replace"), meta.get("home", ""))
-        if inf_recipe:
+        if inf_recipe and (is_recipe_clone(clone) or not clone):
             print(f"   cd ~/{clone or '<the recipe clone>'} && " + recipe_prepare_cmd()
                   + f"   # {inf_recipe}'s prepared state, offline (about 1 h for dsv41-1214d); BEFORE starting it")
         print("   scripts/setup-tailscale.sh                  # tailscale serve: WebUI, beast-gate :8443, :8444-8446, :8889 (online)")
@@ -1903,6 +1909,10 @@ def cmd_rebuild(args) -> int:
     dsd = dsd_recipe(read)
     clones = recipe_clones(read, listdir, home)
     for name, unit, clone in clones:
+        if clone and not is_recipe_clone(clone):
+            # beast-recipe's own unit (a d2 launcher) runs from the checkout: nothing of its own to prepare here
+            print(f"   the recipe {name} ({unit}) runs from ~/{clone}: no prepare of its own")
+            continue
         # not run here: each recipe's own prepare.sh writes its prepared folders (Engram per-rank packs, the
         # converted weights, ~100 GiB a rank) and copies to the worker; its unit starts with PREPARE=0
         print(f"   NOT by this command: the recipe {name} ({unit}" + (", the default" if name == dsd else "")

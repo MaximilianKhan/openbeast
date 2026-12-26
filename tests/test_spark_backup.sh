@@ -172,6 +172,14 @@ ExecStart=/bin/bash -lc './start.sh'"
 mk openbeast-recipes/dsv41-1214d-mia/scripts/local.sh "DERISKED=1
 PARALLEL=4"
 mk openbeast-recipes/dsv41-1214d-mia/start.sh "#!/bin/bash"
+# an adopted recipe beast-recipe rendered (a d2 launcher): its unit runs from the checkout, it has no clone or prepare
+mk .config/openbeast/recipes.d/glm53-flash-exl3-native-tp2.env "UNIT=beast-recipe-glm53-flash-exl3-native-tp2.service
+SERVED=GLM-5.3-Flash
+BACKEND=tensorfold"
+chmod 600 "$H/.config/openbeast/recipes.d/glm53-flash-exl3-native-tp2.env"
+mk .config/systemd/user/beast-recipe-glm53-flash-exl3-native-tp2.service "[Service]
+WorkingDirectory=%h/openbeast
+ExecStart=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh start --engine tensorfold"
 mk .local/share/ds1214-hf-venv/bin/hf venv
 mk .local/share/gnome-shell/state junk
 mk openbeast-runs/ds1214d-v161-window.sh "#!/bin/bash"
@@ -519,6 +527,7 @@ check "restore head: no rank-0 file; the plan says to rebuild it, offline" bash 
 ro="$(SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild 2>&1)"; rc=$?
 check "rebuild dry: exit 0, both rank files 'to build', nothing run" bash -c "test $rc -eq 0 && grep -q 'rank 0 file: to build' <<< \"\$1\" && grep -q 'about 35 min' <<< \"\$1\" && test ! -e '$FD_STATE/prepared'" _ "$ro"
 check "rebuild dry: prints the default recipe's own offline prepare, in its clone" bash -c 'grep -q "NOT by this command: the recipe dsv41-1214d (beast-recipe-dsv41-1214d.service, the default)" <<< "$1" && grep -q "cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1 PATH=\"\$HOME/.local/share/ds1214-hf-venv/bin:\$PATH\" ./scripts/prepare.sh" <<< "$1"' _ "$ro"
+check "rebuild dry: a checkout-served recipe (d2 launcher) gets no Mia prepare line" bash -c 'grep -q "the recipe glm53-flash-exl3-native-tp2 (beast-recipe-glm53-flash-exl3-native-tp2.service) runs from ~/openbeast: no prepare of its own" <<< "$1" && ! grep -q "cd ~/openbeast && " <<< "$1"' _ "$ro"
 ro="$(FD_ACTIVE=spark-hydra-inference SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
 check "rebuild: refused while a model is running" bash -c "test $rc -ne 0 && grep -q 'spark-hydra-inference.service is running' <<< \"\$1\" && test ! -e '$FD_STATE/prepared'" _ "$ro"
 ro="$(FD_ACTIVE=beast-recipe-dsv41-1214d SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
