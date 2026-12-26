@@ -1,4 +1,9 @@
-"""Reference: Chase-Lev work-stealing deque (owner at the bottom, thieves at the top)."""
+"""Reference: Chase-Lev work-stealing deque (owner at the bottom, thieves at the top).
+
+One lock serialises every operation, so this keeps the Chase-Lev interface
+and order (LIFO for the owner, FIFO for thieves), not its lock-free
+algorithm. Task 152 is v4-only (not in evals/suites/v5.json): kept for history.
+"""
 import threading
 
 
@@ -42,4 +47,7 @@ class WSDeque:
             x = self._buf[t]
             self._buf[t] = None
             self._top = t + 1
+            if self._top == self._bottom:   # thieves took the last item: reuse space
+                self._top = self._bottom = 0
+                del self._buf[:]
             return x
