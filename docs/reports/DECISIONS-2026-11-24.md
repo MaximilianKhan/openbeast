@@ -294,6 +294,9 @@ in both.
 
 ## 10. Stock Inkling 2 Mini on Basalt is the RTX 5090 default
 
+> **Superseded on 2026-11-25 by [DECISIONS-2026-11-25 §7](DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default):**
+> SC117's abliterated pack became the RTX 5090 default; the stock pack is its rollback. The record below stands.
+
 **Decision.** Inkling 2 Mini, Basalt's stock NVFP4-MX8 pack
 (`jesdga/Inkling-2-Mini-Basalt` @ `c2afac3a`, `Inkling-2-Mini-NVFP4-MX8.basalt`,
 sha256 `28ec7072…1b99`), served by Basalt v0.5.7 (`400b411c`) with

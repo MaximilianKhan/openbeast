@@ -388,6 +388,10 @@ progress log on the rig `~/openbeast-runs/sc117-basalt.log`.
 
 ## 7. SC117's abliterated Inkling 2 Mini is the RTX 5090 default
 
+> **Superseded on 2026-12-14 by [DECISIONS-2026-12-14 §1](DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default):**
+> Qwen4-35B-A3B abliterated (Mix-33G) on llama.cpp is the RTX 5090 default; SC117's Inkling on Basalt is its
+> rollback and speed profile. The record below stands.
+
 **Decision.** The RTX 5090's shipped default changes from the stock
 Inkling 2 Mini pack (`INK-T2-STOCK`, since 2026-11-24) to SC117's
 abliterated pack (`INK-T2-SC117`): profile `inkling2-mini-sc117` of

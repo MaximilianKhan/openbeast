@@ -94,6 +94,9 @@ DeepSeek path ([SPARK_HYDRA](../SPARK_HYDRA.md)).
 
 ## 2. The Spark pair serves it by default: beast-spark dsd, recipe v1.5.2
 
+> **Superseded in part on 2026-12-24 (see the [addendum](#addendum-2026-12-24-recipe-v161) below):** the pair serves
+> the same model, still through `beast-spark dsd`, on Mia's 1214 recipe **v1.6.1**. The record below stands.
+
 **Decision (Max, 2026-12-20 ~14:40 and ~15:10 PST).** The pair serves
 DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) by default, on
 Mia's two-Spark 1214 recipe at its latest release, **v1.5.2** (`f8a3630`, tag v1.5.2 =
@@ -125,6 +128,18 @@ spark-2 against v1.4.2 measured in the same window (8.4 / 8.4 GiB after load aga
 **Rollback.** The model: `beast-spark ds` (DeepSeek-V4.1-Flash-1017). The recipe, to
 v1.4.2: `beast-spark ds`, `git checkout -B main e3eaf5b` in the clone, `prepare.sh`,
 then `beast-spark dsd` (SPARK_HYDRA, "Recipe rollback").
+
+<a id="addendum-2026-12-24-recipe-v161"></a>**Addendum 2026-12-24: recipe v1.6.1.** On Max's word of 2026-12-23
+("mia updated her 2x recipe, please update our engine and all after this next run"), the pair's default,
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), moved to Mia's 1214 recipe **v1.6.1**
+(`1035d44`; image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`) in the window of 2026-12-24 (06:06 to 07:18 PST),
+still served by `beast-spark dsd` (unit `beast-recipe-dsv41-1214d`). Evidence: **DS1214D-T2-H11-CACHE-V161, 64/71,
+SCORE 90.8**, inside the v1.5.2 solve rate's 90% range (E 64.2, 62.4 to 66.0): no regression. beast-gate's tool-schema
+pass is off for this serve (`GATE_SCHEMA_COMPAT=0`, 2026-12-24). Rollback: the model, unchanged, `beast-spark ds`
+(DeepSeek-V4.1-Flash-1017, Mia EXL3 EAQ v1.1-v2, 2.9 bpw); the recipe, to v1.5.2 (`f8a3630`), a re-prepare of about
+1 h because its prepared folder was deleted on 2026-12-24, with `GATE_SCHEMA_COMPAT` set back to 1
+([SPARK_HYDRA](../SPARK_HYDRA.md#recipe-rollback-v161-to-v152)). Record:
+[MIA_1214_RECIPE_V161-2026-12-23.md](MIA_1214_RECIPE_V161-2026-12-23.md).
 
 ## 3. Vision on for DERISKED, for beast-noca
 
