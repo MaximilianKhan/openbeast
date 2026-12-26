@@ -33,10 +33,13 @@ ob_ext_meta() {
 ob_ext_available() {
   [[ -d "$_OB_EXT_DIR" ]] || return 0
   # A glob, not `find -printf` (GNU-only: BSD find on a Mac printed nothing,
-  # with the error hidden). The glob also skips dot-directories.
+  # with the error hidden). The glob also skips dot-directories. `|| continue`,
+  # not `&&`: with no subdirectory the unmatched glob's failed test would be
+  # the loop's status, and under pipefail a `$(ob_ext_available)` aborted.
   local d
   for d in "$_OB_EXT_DIR"/*/; do
-    [[ -d "$d" ]] && basename "$d"
+    [[ -d "$d" ]] || continue
+    basename "$d"
   done | sort
 }
 

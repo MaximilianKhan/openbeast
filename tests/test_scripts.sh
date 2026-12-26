@@ -1224,11 +1224,14 @@ mkdir -p "$_EXR/extensions/zeta" "$_EXR/extensions/alpha" "$_EXR/extensions/.hid
 : > "$_EXR/extensions/README"
 _EXL="$(REPO_DIR="$_EXR" bash -c 'source "$1"; ob_ext_available' _ "$REPO_DIR/scripts/lib/extensions.sh" | tr '\n' ' ')"
 _EXN="$(REPO_DIR="$_EXR/none" bash -c 'source "$1"; ob_ext_available' _ "$REPO_DIR/scripts/lib/extensions.sh")"
+# an extensions/ with no subdirectory: empty output AND status 0 under pipefail
+mkdir -p "$_EXR/empty/extensions"
+REPO_DIR="$_EXR/empty" bash -c 'set -euo pipefail; source "$1"; x="$(ob_ext_available)"; [[ -z "$x" ]]' _ "$REPO_DIR/scripts/lib/extensions.sh" && _EXE=0 || _EXE=$?
 rm -rf "$_EXR"
-if [[ "$_EXL" == "alpha zeta " && -z "$_EXN" ]]; then
-  pass "ob_ext_available: extension dirs only, sorted, no dot-dirs; nothing when extensions/ is absent"
+if [[ "$_EXL" == "alpha zeta " && -z "$_EXN" && $_EXE -eq 0 ]]; then
+  pass "ob_ext_available: extension dirs only, sorted, no dot-dirs; nothing (status 0) when extensions/ is absent or empty"
 else
-  fail "ob_ext_available listed '$_EXL' (absent dir: '$_EXN')"
+  fail "ob_ext_available listed '$_EXL' (absent dir: '$_EXN'; empty dir under pipefail rc=$_EXE)"
 fi
 
 # --- 15. beast-slot + beast-gate (docs/BEAST_SLOT.md) -----------------------
