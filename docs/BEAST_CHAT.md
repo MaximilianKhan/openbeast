@@ -397,6 +397,12 @@ tailscale serve status                  # expect: |-- / proxy unix:/…/.run/cha
 ./scripts/doctor.sh                     # beast-chat's host-network-container warning is gone
 ```
 
+The value is one word, read like the other one-word keys: an inline comment
+(`CHAT_LOGIN_FROM=unix   # harden`) does not change it, a value that still
+says unix (`unix,`) is read as `unix` (the switch fails closed), and
+anything else is reported by doctor and read as `loopback`. Before this, a
+comment on the line silently fell back to `loopback`.
+
 Rolling back is the same in reverse: drop the key (or set `loopback`),
 restart, re-run `--publish-chat`. The spark-hydra command center runs this
 way (docs/SPARK_HYDRA.md). Nothing in the switch needs the network: it is a

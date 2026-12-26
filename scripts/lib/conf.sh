@@ -890,19 +890,40 @@ fi
 # included. `unix` trusts it only on ARTIFACT_SOCKET, a 0600 socket
 # `tailscale serve` proxies :8446 to (setup-tailscale.sh --publish-artifact
 # follows this key). Exported only when `unix`.
-ARTIFACT_LOGIN_FROM="$(printf '%s' "${OPENBEAST_ARTIFACT_LOGIN_FROM:-$(_ob_conf_value ARTIFACT_LOGIN_FROM || true)}" | tr '[:upper:]' '[:lower:]')"
-case "$ARTIFACT_LOGIN_FROM" in
-  ""|loopback) ARTIFACT_LOGIN_FROM=loopback ;;
-  unix) ;;
-  *) echo "WARNING: ARTIFACT_LOGIN_FROM='$ARTIFACT_LOGIN_FROM' is not loopback or unix — using loopback" >&2
-     ARTIFACT_LOGIN_FROM=loopback ;;
-esac
-ARTIFACT_SOCKET="${OPENBEAST_ARTIFACT_SOCKET:-$(_ob_conf_value ARTIFACT_SOCKET || true)}"
+#
+# _ob_login_from KEY — set KEY (CHAT_LOGIN_FROM or ARTIFACT_LOGIN_FROM) to
+# loopback or unix. One word (_ob_word), lowercased: `CHAT_LOGIN_FROM=unix
+# # harden` used to arrive as "unix   # harden", match nothing and fall back
+# to loopback, the WEAKER trust mode, so the operator's hardening was undone
+# with only a stderr line (review U072-1). Fails CLOSED like WEIGHT_ENFORCE
+# strict*: anything that still says unix (`unix,`, `unix-socket`) is read as
+# unix; any other value is reported (ob_conf_lint, doctor rows) and read as
+# loopback, the default.
+_ob_login_from() {
+  local _lf
+  _ob_word _lf "$(_ob_src "$1" || true)" loopback "$1"
+  _lf="$(printf '%s' "$_lf" | tr '[:upper:]' '[:lower:]')"
+  case "$_lf" in
+    loopback|unix) ;;
+    unix*)
+      _OB_CONF_PROBLEMS+=("$1='$_lf' is not loopback or unix — reading it as unix")
+      _lf=unix ;;
+    *)
+      _OB_CONF_PROBLEMS+=("$1='$_lf' is not loopback or unix — using loopback")
+      _lf=loopback ;;
+  esac
+  printf -v "$1" '%s' "$_lf"
+}
+_ob_login_from ARTIFACT_LOGIN_FROM
+ARTIFACT_SOCKET="$(_ob_src ARTIFACT_SOCKET || true)"
 if [[ "$ARTIFACT_LOGIN_FROM" == unix ]]; then
   ARTIFACT_SOCKET="$(_ob_repo_path "$ARTIFACT_SOCKET" .run/artifact.sock)"
   _ob_sock_len_warn ARTIFACT_SOCKET "$ARTIFACT_SOCKET"
-  export OPENBEAST_ARTIFACT_LOGIN_FROM=unix
-  export OPENBEAST_ARTIFACT_SOCKET="$ARTIFACT_SOCKET"
+  _ob_derive ARTIFACT_LOGIN_FROM unix
+  _ob_derive ARTIFACT_SOCKET "$ARTIFACT_SOCKET"
+else
+  _ob_underive ARTIFACT_LOGIN_FROM
+  _ob_underive ARTIFACT_SOCKET
 fi
 # Per-device admission control (llama-server's own queue is unbounded).
 # Numbers only (_ob_edge_num): a typo is reported and the gate's default used.
@@ -968,14 +989,9 @@ fi
 # host-network container. `unix` trusts it only on CHAT_SOCKET, a 0600 socket
 # `tailscale serve` proxies to (setup-tailscale.sh --chat follows this key).
 # Exported only when `unix`, so the default leaves the environment unchanged.
-CHAT_LOGIN_FROM="$(printf '%s' "${OPENBEAST_CHAT_LOGIN_FROM:-$(_ob_conf_value CHAT_LOGIN_FROM || true)}" | tr '[:upper:]' '[:lower:]')"
-case "$CHAT_LOGIN_FROM" in
-  ""|loopback) CHAT_LOGIN_FROM=loopback ;;
-  unix) ;;
-  *) echo "WARNING: CHAT_LOGIN_FROM='$CHAT_LOGIN_FROM' is not loopback or unix — using loopback" >&2
-     CHAT_LOGIN_FROM=loopback ;;
-esac
-CHAT_SOCKET="${OPENBEAST_CHAT_SOCKET:-$(_ob_conf_value CHAT_SOCKET || true)}"
+# One word, fails closed on unix*: _ob_login_from, above.
+_ob_login_from CHAT_LOGIN_FROM
+CHAT_SOCKET="$(_ob_src CHAT_SOCKET || true)"
 if [[ "$CHAT_LOGIN_FROM" == unix ]]; then
   # ABSOLUTE, ~ expanded: the same string goes to chat_server (which binds
   # it from its own cwd) and to tailscaled (`unix:<path>`, resolved from
@@ -983,8 +999,11 @@ if [[ "$CHAT_LOGIN_FROM" == unix ]]; then
   # two different files and a 502 console.
   CHAT_SOCKET="$(_ob_repo_path "$CHAT_SOCKET" .run/chat.sock)"
   _ob_sock_len_warn CHAT_SOCKET "$CHAT_SOCKET"
-  export OPENBEAST_CHAT_LOGIN_FROM=unix
-  export OPENBEAST_CHAT_SOCKET="$CHAT_SOCKET"
+  _ob_derive CHAT_LOGIN_FROM unix
+  _ob_derive CHAT_SOCKET "$CHAT_SOCKET"
+else
+  _ob_underive CHAT_LOGIN_FROM
+  _ob_underive CHAT_SOCKET
 fi
 # beast-chat push notifications (openbeast.conf.example § beast-chat). The
 # chat server reads OPENBEAST_CHAT_NOTIFY_URL / _ON / _TOKEN_FILE. ON always
@@ -2093,7 +2112,7 @@ _OB_CONF_INT_KEYS_COMMENT_OK="HYDRA_READY_GRACE AGENT_LOG_RETENTION_DAYS ISLAND_
 # example's "inline comments are fine" note is only true for true/false keys,
 # and every other reader of these lines (doctor rows, an operator's grep) sees
 # the whole line — so it is said, not silent.
-_OB_CONF_WORD_KEYS="BIND_HOST SERVE_SCRIPT REASONING WEIGHT_ENFORCE FILES_SHARDING"
+_OB_CONF_WORD_KEYS="BIND_HOST SERVE_SCRIPT REASONING WEIGHT_ENFORCE FILES_SHARDING CHAT_LOGIN_FROM ARTIFACT_LOGIN_FROM"
 ob_conf_lint() {
   local conf="$REPO_DIR/openbeast.conf" example="$REPO_DIR/openbeast.conf.example" k v p
   for p in ${_OB_CONF_PROBLEMS[@]+"${_OB_CONF_PROBLEMS[@]}"}; do

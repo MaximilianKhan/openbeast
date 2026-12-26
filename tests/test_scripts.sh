@@ -1527,9 +1527,9 @@ rm -rf "$_WQ"
 _RS="$(cd "$(mktemp -d)" && pwd)"
 mkdir -p "$_RS/scripts" "$_RS/home"; cp -R "$REPO_DIR/scripts/lib" "$_RS/scripts/lib"
 cp "$REPO_DIR/openbeast.conf.example" "$_RS/"
-_RS_A=$'EDGE_ALLOW_ANON=true\nEDGE_ALLOW_MEDIA_URLS=yes\nALLOW_OPEN_TOOLS=true\nALLOW_OPEN_WEBUI=true\nWEBUI_AUTH=true\nROUTER_REQUIRE_IDENTITY=true\nFETCH_ALLOW_TAILNET=true\nBIND_HOST=127.0.0.2\nBEAST_CHAT=true\nCHAT_PORT=4001\nCHAT_OPERATORS=a@example.com\nEDGE_RATE_LIMIT=10\nFILES_SHARDING=chat\nNTFY_BASE_URL=https://n.example'
+_RS_A=$'EDGE_ALLOW_ANON=true\nEDGE_ALLOW_MEDIA_URLS=yes\nALLOW_OPEN_TOOLS=true\nALLOW_OPEN_WEBUI=true\nWEBUI_AUTH=true\nROUTER_REQUIRE_IDENTITY=true\nFETCH_ALLOW_TAILNET=true\nBIND_HOST=127.0.0.2\nBEAST_CHAT=true\nCHAT_PORT=4001\nCHAT_OPERATORS=a@example.com\nEDGE_RATE_LIMIT=10\nCHAT_LOGIN_FROM=unix\nFILES_SHARDING=chat\nNTFY_BASE_URL=https://n.example'
 _RS_B=$'EDGE_ALLOW_ANON=false\nALLOW_OPEN_TOOLS=false\nALLOW_OPEN_WEBUI=false\nWEBUI_AUTH=false\nROUTER_REQUIRE_IDENTITY=false\nBIND_HOST=127.0.0.1\nBEAST_CHAT=false\nCHAT_PORT=4002\nEDGE_RATE_LIMIT=20\nFILES_SHARDING=user'
-_RS_KEYS="EDGE_ALLOW_ANON EDGE_ALLOW_MEDIA_URLS ALLOW_OPEN_TOOLS ALLOW_OPEN_WEBUI WEBUI_AUTH ROUTER_REQUIRE_IDENTITY FETCH_ALLOW_TAILNET BIND BEAST_CHAT CHAT_PORT CHAT_OPERATORS EDGE_RATE_LIMIT FILES_SHARDING NTFY_BASE_URL"
+_RS_KEYS="EDGE_ALLOW_ANON EDGE_ALLOW_MEDIA_URLS ALLOW_OPEN_TOOLS ALLOW_OPEN_WEBUI WEBUI_AUTH ROUTER_REQUIRE_IDENTITY FETCH_ALLOW_TAILNET BIND BEAST_CHAT CHAT_PORT CHAT_OPERATORS EDGE_RATE_LIMIT CHAT_LOGIN_FROM CHAT_SOCKET FILES_SHARDING NTFY_BASE_URL"
 _rs() { # _rs <conf-1> <conf-2> [shell run between the two sources]
   env -i HOME="$_RS/home" PATH=/usr/bin:/bin bash -c 'set -euo pipefail; REPO_DIR="$1"
     printf "SEARXNG_SECRET=stub\n%s\n" "$2" > "$1/openbeast.conf"; chmod 600 "$1/openbeast.conf"
@@ -1540,7 +1540,7 @@ _rs() { # _rs <conf-1> <conf-2> [shell run between the two sources]
     for k in $5; do v="OPENBEAST_$k"; printf "%s=%s " "$k" "${!v-unset}"; done' _ "$_RS" "$1" "$2" "${3:-}" "$_RS_KEYS"
 }
 _r="$(_rs "$_RS_A" "$_RS_B")"
-_want="EDGE_ALLOW_ANON=false EDGE_ALLOW_MEDIA_URLS=unset ALLOW_OPEN_TOOLS=false ALLOW_OPEN_WEBUI=false WEBUI_AUTH=false ROUTER_REQUIRE_IDENTITY=false FETCH_ALLOW_TAILNET=unset BIND=127.0.0.1 BEAST_CHAT=false CHAT_PORT=4002 CHAT_OPERATORS=unset EDGE_RATE_LIMIT=20 FILES_SHARDING=user NTFY_BASE_URL=unset "
+_want="EDGE_ALLOW_ANON=false EDGE_ALLOW_MEDIA_URLS=unset ALLOW_OPEN_TOOLS=false ALLOW_OPEN_WEBUI=false WEBUI_AUTH=false ROUTER_REQUIRE_IDENTITY=false FETCH_ALLOW_TAILNET=unset BIND=127.0.0.1 BEAST_CHAT=false CHAT_PORT=4002 CHAT_OPERATORS=unset EDGE_RATE_LIMIT=20 CHAT_LOGIN_FROM=unset CHAT_SOCKET=unset FILES_SHARDING=user NTFY_BASE_URL=unset "
 [[ "$_r" == "$_want" ]] && pass "conf.sh re-sourced in one shell: every re-exported key follows the edited conf" \
   || fail "re-source kept stale exports: got '$_r', want '$_want'"
 # (An override equal to the record conf.sh left, `true` here, cannot be told
