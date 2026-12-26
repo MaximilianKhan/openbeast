@@ -423,8 +423,35 @@ So on the Sparks, Python tests run on spark-2, and ShellCheck runs on the
 Mac. To lint on a Spark offline, stage a static `shellcheck` aarch64 binary
 (for example on an ark drive, [BEAST_ARK.md](BEAST_ARK.md)) while online.
 `tests/test_scripts.sh` covers syntax and path references without it.
-`tests/run_tests.sh` refuses to report success without pytest. It sets
-`OPENBEAST_SKIP_NETWORK_TESTS=1` and points the tool audit log at a temp file.
+`tests/run_tests.sh` refuses to report success without pytest. It points the
+tool audit log at a temp file and sets `OPENBEAST_SKIP_NETWORK_TESTS=1`;
+`tests/conftest.py` sets the same default, so a bare `python3 -m pytest tests/ -q`
+on an offline Spark skips the few live-network tests instead of failing them
+(`OPENBEAST_SKIP_NETWORK_TESTS=0` opts in; the example.com pair in
+`tests/test_fetch_guards.py` still skips when the name is unreachable).
+
+What the runner reports (since 2026-12-25):
+
+- Every pytest call carries `-rs` and, when `pytest-timeout` is importable,
+  `--timeout=300`, so a hung den/chat/server test fails by name instead of
+  blocking the run. Without the plugin it prints one `WARN: pytest-timeout is
+  not installed` line and runs unbounded. The test venv above has it (it is in
+  `.github/ci-requirements/test.txt`); a venv made another way, such as
+  spark-2's `~/obvenv`, may not: add it with the same `--require-hashes`
+  install.
+- Each Python file runs once: the named blocks (hydra/instinct, beast-docs,
+  onboarding, `test_tools.py`, `test_apps.py`) run by name and the full run
+  `--ignore`s exactly those files.
+- A shell suite that printed a `SKIP:` line and passed the rest reads
+  `PASSED (partial: <why>)` and is listed again before the final banner; one
+  with no non-zero pass count is `NOT RUN`. Browser suites without a Chrome or
+  Chromium (`CHROME_BIN`) and the node-run tests without `node` are listed
+  under `NOT RUN` too.
+- The off-mode byte-identity proof of `tests/test_hydra_instinct_wiring.sh`
+  runs against the release pinned in `tests/wiring-baseline.ref` (CI reads the
+  same file) when this clone has that tag. A clone without it prints a NOTE
+  and the wiring suite reads partial: `git fetch origin tag v1.6.0` (or carry
+  the tag in the bundle you clone from offline).
 
 ### 3.2 GNU-only suites run on a Spark
 
