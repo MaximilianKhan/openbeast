@@ -11,8 +11,13 @@ longdecode: per size, --runs requests of ~N tokens of /data/longtext.txt (a uniq
          asking for a long summary, max_tokens --max-tokens; reports prefill tok/s = prompt_tokens / TTFT and
          decode tok/s = (completion_tokens-1)/(t_last-t_first) of the same request: decode at that context depth.
 needle:  plants a passphrase at 40% depth of ~N tokens and asks for it.
+
+The API key: --key-file F (a 0600 file, like basalt_probe_588.py) or the
+environment variable OPENBEAST_BENCH_KEY. --key K still works but warns: a
+value on argv is readable by every local user in ps and /proc/<pid>/cmdline
+for the whole run. The key is never written to the --out record.
 """
-import argparse, json, statistics, sys, threading, time, urllib.request
+import argparse, json, os, statistics, sys, threading, time, urllib.request
 
 def post_stream(base, key, body, timeout):
     req = urllib.request.Request(base + "/v1/chat/completions", data=json.dumps(body).encode(),
@@ -115,7 +120,7 @@ def decode(a):
                           median_agg_tps=statistics.median(r["agg_tps"] for r in rows),
                           median_tokens=statistics.median(x["n"] for r in rows for x in r["per"]),
                           per_prompt_median=[statistics.median(x["tps"] for r in rows if r["prompt"] == pi for x in r["per"]) for pi in range(len(prompts[kind]))])
-    json.dump(dict(args=vars(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
+    json.dump(dict(args=record_args(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
     print("SUMMARY", json.dumps(summ))
 
 def build_long(n_tokens, chars_per_tok):
@@ -146,7 +151,7 @@ def prefill(a):
         if rows:
             summ[str(size)] = dict(prompt_tokens=rows[0]["prompt_tokens"], median_pp_tps=statistics.median(r["pp_tps"] for r in rows),
                                    median_ttft=statistics.median(r["ttft"] for r in rows), n=len(rows))
-    json.dump(dict(args=vars(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
+    json.dump(dict(args=record_args(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
     print("SUMMARY", json.dumps(summ))
 
 def longdecode(a):
@@ -174,7 +179,7 @@ def longdecode(a):
             summ[str(size)] = dict(prompt_tokens=rows[0]["prompt_tokens"], median_pp_tps=statistics.median(r["pp_tps"] for r in rows),
                                    median_tps=statistics.median(r["tps"] for r in rows), median_tokens=statistics.median(r["n"] for r in rows),
                                    n=len(rows))
-    json.dump(dict(args=vars(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
+    json.dump(dict(args=record_args(a), summary=summ, rows=out), open(a.out, "w"), indent=1)
     print("SUMMARY", json.dumps(summ))
 
 def needle(a):
@@ -187,9 +192,29 @@ def needle(a):
     rec = dict(prompt_tokens=(r["usage"] or {}).get("prompt_tokens"), answer=r["text"].strip()[:200], ok=ok, reasoning_tail=r["reasoning"][-300:], in_reasoning="cobalt-heron-4471" in r["reasoning"], ttft=(r["t_first"] or r["t_end"]) - r["t0"])
     json.dump(rec, open(a.out, "w"), indent=1); print("NEEDLE", json.dumps(rec))
 
+def record_args(a):
+    """The arguments as recorded in --out: never the key."""
+    return {k: v for k, v in vars(a).items() if k not in ("key", "key_file")}
+
+def resolve_key(ap, a):
+    """--key-file, else OPENBEAST_BENCH_KEY, else --key (with a warning)."""
+    if a.key_file:
+        try:
+            with open(a.key_file) as f:
+                return f.read().strip()
+        except OSError as e:
+            ap.error(f"--key-file {a.key_file}: {e.strerror}")
+    if a.key:
+        print("basalt_bench: WARNING: --key puts the API key on argv, readable by every local user "
+              "(ps, /proc/<pid>/cmdline); use --key-file F or OPENBEAST_BENCH_KEY", file=sys.stderr)
+        return a.key
+    return os.environ.get("OPENBEAST_BENCH_KEY", "")
+
 ap = argparse.ArgumentParser()
 ap.add_argument("mode", choices=["decode", "prefill", "longdecode", "needle"])
-ap.add_argument("--base", default="http://127.0.0.1:8097"); ap.add_argument("--key", default="")
+ap.add_argument("--base", default="http://127.0.0.1:8097")
+ap.add_argument("--key-file", default="", help="file holding the API key (preferred; or OPENBEAST_BENCH_KEY)")
+ap.add_argument("--key", default="", help="the API key itself (deprecated: visible on argv)")
 ap.add_argument("--model", default="inkling-2-mini"); ap.add_argument("--prompts", default="")
 ap.add_argument("--runs", type=int, default=5); ap.add_argument("--streams", type=int, default=1)
 ap.add_argument("--max-tokens", type=int, default=512); ap.add_argument("--timeout", type=float, default=600)
@@ -198,5 +223,10 @@ ap.add_argument("--sizes", type=int, nargs="*", default=[4096]); ap.add_argument
 ap.add_argument("--longtext", default=""); ap.add_argument("--raw", action="store_true", help="llama-server: Strata-equivalent non-thinking prompt via /completion")
 ap.add_argument("--extra", default="{}", help="JSON merged into every chat body, e.g. {\"reasoning_effort\":\"none\"}")
 a_global = a = ap.parse_args()
+if a.mode == "decode" and not a.prompts:
+    ap.error("decode needs --prompts FILE (JSON: {\"code\": [...], \"prose\": [...]})")
+if a.mode in ("prefill", "longdecode", "needle") and not a.longtext:
+    ap.error(f"{a.mode} needs --longtext FILE (the text the long prompts are cut from)")
+a.key = resolve_key(ap, a)
 EXTRA = json.loads(a.extra)
 {"decode": decode, "prefill": prefill, "longdecode": longdecode, "needle": needle}[a.mode](a)

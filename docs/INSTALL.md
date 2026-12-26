@@ -854,12 +854,12 @@ network):
 
 ```bash
 ./scripts/engine.sh install basalt                          # source @ fc721dec (v0.7.3) + its #588 patch, env image, offline compile; pins ENGINE_PIN_BASALT
-# the three inputs of the SC117 pack (about 59 GB of downloads; keep them for a rebuild or delete them after)
-hf download thinkingmachines/Inkling-2-Mini --revision b85c3cfa615fc413cc9af3379f491b963f3b586a --local-dir /data/ink/release
-hf download strata-engine/Inkling-2-Mini-Strata Inkling-2-Mini-SQ-20.strata \
-  --revision 04996a1e2c45009b6a04f2af126cb6bdb2ba3587 --local-dir /data/ink/strata-official
-hf download SC117/Inkling-2-Mini-abliterated-Strata Inkling-2-Mini-SQ-20-abliterated.strata \
-  --revision ae324ac3676b97a3f67b475ffc2534c7521ff7c4 --local-dir /data/ink/sc117
+# the three inputs of the SC117 pack (about 59 GB of downloads; keep them for a rebuild or delete them after),
+# each pinned to its commit and verified against the Hub's hash; every DEST is a new folder (the downloader
+# never writes another repo or revision into one that already holds a download)
+./scripts/weights-download.sh https://huggingface.co/thinkingmachines/Inkling-2-Mini/tree/b85c3cfa615fc413cc9af3379f491b963f3b586a /data/ink/release
+./scripts/weights-download.sh https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/blob/04996a1e2c45009b6a04f2af126cb6bdb2ba3587/Inkling-2-Mini-SQ-20.strata /data/ink/strata-official
+./scripts/weights-download.sh https://huggingface.co/SC117/Inkling-2-Mini-abliterated-Strata/blob/ae324ac3676b97a3f67b475ffc2534c7521ff7c4/Inkling-2-Mini-SQ-20-abliterated.strata /data/ink/sc117
 # the transplant and the conversion, offline (BASALT_TREE: a git checkout of basalt at 400b411c, v0.5.7: its converter reproduces the pinned pack byte for byte; v0.7.3 serves it unchanged)
 ./scripts/engines/inkling-sc117-pack.sh /data/ink/release /data/ink/strata-official/Inkling-2-Mini-SQ-20.strata \
   /data/ink/sc117/Inkling-2-Mini-SQ-20-abliterated.strata BASALT_TREE /data/ink/work "$WEIGHTS_DIR"
@@ -883,7 +883,7 @@ names none; `--profile` always wins. Until 2026-12-14 `use default` on a
 ```bash
 # on a connected x86_64 box with docker and this checkout
 ./scripts/engine.sh stage basalt --version v0.7.3 /media/usb/basalt      # bare repo of fc721dec + the env image (docker save) + MANIFEST (sha256, image id)
-# the three hf downloads above into /media/usb/ink/ (or build the pack there with the script and carry only the 19.6 GB pack)
+# the three weights-download.sh downloads above into /media/usb/ink/ (or build the pack there with the script and carry only the 19.6 GB pack)
 # on the rig
 OFFLINE=true ./scripts/engine.sh install basalt --from /media/usb/basalt  # commit vs the pin, Dockerfile hash vs this checkout, tarball sha256 + image id vs MANIFEST; compile with --network none
 ./scripts/engines/inkling-sc117-pack.sh /media/usb/ink/release … "$WEIGHTS_DIR"   # as above; or copy a built pack:
@@ -893,8 +893,8 @@ cp /media/usb/Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt "$WEIGHTS_DIR"/ 
 
 **Back to the stock pack** (the 2026-11-24 default; the rollback before SC117's):
 `./scripts/fetch-weight.sh Inkling-2-Mini-NVFP4-MX8.basalt` (19.6 GB, or the
-`hf download jesdga/Inkling-2-Mini-Basalt Inkling-2-Mini-NVFP4-MX8.basalt
---revision c2afac3adb772e14d77b2ea2ac7068ad4460e932` copy offline), then
+`scripts/weights-download.sh https://huggingface.co/jesdga/Inkling-2-Mini-Basalt/blob/c2afac3adb772e14d77b2ea2ac7068ad4460e932/Inkling-2-Mini-NVFP4-MX8.basalt DIR`
+copy offline), then
 `./scripts/engine.sh use basalt --profile inkling2-mini-stock` (the agent
 setup stays `inkling-best`).
 

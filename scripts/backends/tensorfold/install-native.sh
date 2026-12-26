@@ -98,10 +98,10 @@ verify() {   # verify <dir>: its .sha256 names exactly $A, $A hashes to it, the 
   fi
   got="$(sha256 "$d/$A" | awk '{print $1}')"
   [[ "$got" == "$want" ]] || { echo "checksum mismatch: $d/$A is $got, its .sha256 says $want" >&2; exit 1; }
-  signed="$(mktemp)"
+  signed="$(mktemp)"; SIGNED_TMP="$signed"
   { printf 'tensorfold-native-checksum-v1\n'; cat "$d/$A.sha256"; } > "$signed"
   ed25519_verify "$signed" "$d/$A.sha256.sig" || rc=$?
-  rm -f "$signed"
+  rm -f "$signed"; SIGNED_TMP=""
   case $rc in
     0) ;;
     1) echo "release signature does NOT verify for $A" >&2; exit 1 ;;
@@ -112,13 +112,26 @@ verify() {   # verify <dir>: its .sha256 names exactly $A, $A hashes to it, the 
   echo "verified: $A (sha256 + release signature)"
 }
 
+# A plain online install downloads into a temporary directory of its own,
+# removed on every exit (it held the ~55 MB archive forever before); a
+# --stage DIR or --from DIR is the operator's and is never removed.
+TMP_SRC=0 SIGNED_TMP=""
+_cleanup() {
+  [[ -z "$SIGNED_TMP" ]] || rm -f "$SIGNED_TMP"
+  if [[ $TMP_SRC -eq 1 && -n "${SRC:-}" ]]; then rm -rf "$SRC"; fi
+}
+trap _cleanup EXIT
 if [[ -n "$FROM" ]]; then
   SRC="$(cd "$FROM" && pwd)"
 else
-  SRC="${STAGE:-$(mktemp -d)}"
+  if [[ -n "$STAGE" ]]; then
+    SRC="$STAGE"
+  else
+    SRC="$(mktemp -d)"; TMP_SRC=1
+  fi
   mkdir -p "$SRC"
   for f in "$A" "$A.sha256" "$A.sha256.sig"; do
-    curl -fsSL -o "$SRC/$f" "$URL/$f"
+    curl -fsSL --retry 3 --connect-timeout 20 -o "$SRC/$f" "$URL/$f"
   done
 fi
 for f in "$A" "$A.sha256" "$A.sha256.sig"; do

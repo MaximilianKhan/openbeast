@@ -135,6 +135,16 @@ S
     && pass "--stage with no --platform stages linux-aarch64 (the Spark), verified" || fail "stage (rc=$RC): $OUT"
   rm -rf "${T:?}/home"; _in --from "$T/staged" --platform linux-aarch64
   [[ $RC -eq 0 ]] && pass "the staged folder installs with --from (default release $DV)" || fail "staged --from (rc=$RC): $OUT"
+  # A plain online install downloads into a temporary directory of its own:
+  # it is removed on exit, success or failure (it kept the archive forever);
+  # the operator's --stage folder above is left alone.
+  mkdir -p "$T/tmpdl"; rm -rf "${T:?}/home"
+  OUT="$(TMPDIR="$T/tmpdl" HOME="$T/home" PATH="$T/bin:$PATH" bash "$T/tf/install-native.sh" --platform linux-aarch64 2>&1)"; RC=$?
+  [[ $RC -eq 0 && -x "$T/home/.local/bin/tensorfold" && -z "$(ls -A "$T/tmpdl")" && -f "$T/staged/tensorfold-$DV-linux-aarch64.tar.gz" ]] \
+    && pass "an online install leaves no download behind in TMPDIR (and keeps a --stage folder)" || fail "online tmp cleanup (rc=$RC, tmp: $(ls -A "$T/tmpdl")): $OUT"
+  OUT="$(TMPDIR="$T/tmpdl" HOME="$T/home" PATH="$T/bin:$PATH" bash "$T/tf/install-native.sh" --version 9.9.9 --platform linux-aarch64 2>&1)"; RC=$?
+  [[ $RC -ne 0 && -z "$(ls -A "$T/tmpdl")" ]] \
+    && pass "…and a failed download leaves none either" || fail "failed-download tmp cleanup (rc=$RC, tmp: $(ls -A "$T/tmpdl")): $OUT"
 
   # Python fallback: an openssl without -rawin (OpenSSL 1.1 / LibreSSL) first on PATH.
   if [[ $PYC -eq 1 && ! -x /opt/homebrew/opt/openssl@3/bin/openssl && ! -x /usr/local/opt/openssl@3/bin/openssl ]]; then

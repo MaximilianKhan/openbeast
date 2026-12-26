@@ -21,6 +21,7 @@ scripts/engine.sh use tensorfold --unmanaged --url http://127.0.0.1:8000 --profi
 scripts/engine.sh update tensorfold            # latest release: download, verify, pin
 scripts/engine.sh install vllm --version v0.32.0 [--digest sha256:…]
 scripts/engine.sh rollback vllm                # the previous pin (offline when it is still on disk)
+scripts/engine.sh rollback llama --from ./carry          # …or from a folder staged for that pin (a closed box)
 scripts/engine.sh stage llama --version v1.0.0 ./carry   # connected box: fetch + verify for a closed one
 scripts/engine.sh install llama --from ./carry           # the closed box
 scripts/engine.sh history                      # every install / update / rollback / use
@@ -170,6 +171,14 @@ What a managed vllm / tensorfold run gets, and does not get:
 - **The API key**: `LLAMA_API_KEY` reaches vLLM as `-e VLLM_API_KEY` (by name),
   TensorFold as a 0600 `--api-key-file` under `.run/` and Maya as an exported
   `MAYA_API_KEY`. It never goes on argv.
+- **Maya's server features off.** The launch and `prepare.sh` set
+  `MAYA_UPDATE_CHECK=0` and `MAYA_MODEL_MANAGEMENT=0`, and the run config
+  gets `"model_management": false` and no `"vision"` block: model management
+  is on by default upstream, and its `/api/pull` and `/api/delete` download
+  and delete model files from loopback without a key
+  ([the Maya report §7.3](reports/MAYA_INKLING_5090-2026-11-23.md)). A Maya
+  profile may name `SERVE_SCRIPT=`, the llama.cpp serve script on the same
+  weights, which `prepare.sh` prints as the `engine-gate.sh` step.
 - **No keyless network bind.** The engine binds `INFERENCE_URL`'s host, and
   `0.0.0.0`, `::` and `BIND_HOST` all count as "local" (so they stay managed).
   With no `LLAMA_API_KEY` on a non-loopback host, `engine-serve.sh` refuses
@@ -265,7 +274,14 @@ tarball sha256 and image id, the Maya commits against the reviewed table,
 and the TensorFold signature. A MANIFEST is parsed, never sourced, and a
 field that is not its shape (a path, a line break) refuses the install
 before it names a file or reaches `openbeast.conf`. Under
-`OFFLINE=true`, `update` without `--from` refuses and says why.
+`OFFLINE=true`, `update` without `--from` refuses and says why, and so
+does a `rollback` whose previous build is gone from the box: stage that
+version on a connected box and run `engine.sh rollback <engine> --from DIR`
+(the history records a `rollback`, not an `install`). For llama, `--version`
+may ride along with `--from`: a release tag is checked against the folder's
+MANIFEST (`VERSION`, or a local tag naming its `COMMIT`) and a mismatch is
+refused, so `install llama --version b12422 --from DIR` works on a clone that
+has never seen the tag.
 
 ## Adapter contract (adding an engine)
 
