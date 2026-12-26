@@ -1048,7 +1048,13 @@ def main(argv=None) -> int:
     if not a.runs and not a.xh_run:
         ap.error("nothing to scan: pass LABEL=RESULTS[@TREE] or --xh-run DIR")
     # Before anything is read: --json is a path to write, never an arm's file.
-    why = outpath.refuse_output(a.json, [f for spec in a.runs for f in _parse_run(spec)[1]], a.force)
+    # An XH run's eval-*.json and relay logs are inputs too.
+    xh_inputs = [p for spec in a.xh_run
+                 for d in [os.path.abspath(spec.rpartition("=")[2])]
+                 for p in glob.glob(os.path.join(d, "eval-*.json"))
+                 + glob.glob(os.path.join(d, "units", "*", "relay.jsonl"))]
+    why = outpath.refuse_output(a.json, [f for spec in a.runs for f in _parse_run(spec)[1]]
+                                + xh_inputs, a.force)
     if why:
         ap.error(why)
     T.set_default_tz(a.tz)

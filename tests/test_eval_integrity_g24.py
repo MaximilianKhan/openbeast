@@ -846,3 +846,7 @@ def test_xh_run_scan_and_exit(tmp_path, capsys):
     assert not arm["units"]["b"][0]["contaminated"]
     assert S.main(["--xh-run", f"XH={run}"]) == 1
     assert "a [PASS] CONTAMINATED" in capsys.readouterr().out
+    # --json never overwrites the XH run's own results file (an input)
+    with pytest.raises(SystemExit):
+        S.main(["--xh-run", f"XH={run}", "--json", str(run / "eval-xh-20261219-120000.json")])
+    assert "INPUT" in capsys.readouterr().err
