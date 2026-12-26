@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Eval harness — run coding tasks against the local LLM and measure performance.
+Eval harness — run coding tasks against an LLM endpoint and measure performance.
 
 Each task is defined as a JSON file in evals/tasks/ with:
   - task: what the agent should do
@@ -8,22 +8,32 @@ Each task is defined as a JSON file in evals/tasks/ with:
   - validation: python or bash script that checks the result
   - cleanup: shell command to remove test artifacts
   - max_iter: max agent iterations for this task
+  - variants: optional per-language variants, each its own scored unit
 
-The eval runner:
+The eval runner, per unit:
   1. Runs setup (if any)
   2. Launches the agent runner against the task
   3. Runs validation to check success/failure
-  4. Records results to evals/results/{timestamp}.json
+  4. Records the row (and banks it in the result cache, evals/cache.py)
   5. Runs cleanup
 
+Results go to evals/results/eval-<slug>-<ts>.json, or one file per arm,
+evals/results/eval-<slug>-<arm>-<ts>.json, under --arms.
+
 Usage:
-  python evals/run_eval.py                          # run all tasks
-  python evals/run_eval.py --tasks 01,02,03         # run specific tasks
+  python evals/run_eval.py                          # the current suite's manifest
+                                                    # (evals/suites/<SUITE_VERSION>.json)
+  python evals/run_eval.py --all-tasks              # every task file in evals/tasks/
+  python evals/run_eval.py --tasks 01,02,03         # specific tasks
+  python evals/run_eval.py --arms L0,L1             # several arms in one process
   python evals/run_eval.py --max-iter 5             # override max iterations
   python evals/run_eval.py --jobs 4                 # 4 parallel workers (server must run -np >= 4)
-  python evals/run_eval.py --base-url http://...:8080/v1  # different server
+  python evals/run_eval.py --base-url http://...:8080/v1 --slots 4 --served-model <id>
 
-Requires: llama.cpp server running on port 8080.
+Requires: any OpenAI-compatible endpoint (llama.cpp, Basalt, vLLM,
+TensorFold, or one behind beast-gate with --api-key-env); --base-url
+defaults to a llama.cpp server on localhost:8080. Model campaigns drive
+this through evals/profile.py and evals/campaign.py.
 """
 
 import argparse
@@ -1475,7 +1485,8 @@ def load_tasks(task_filter: list[str] | None = None) -> list[dict]:
     `base_id`, `variant_id`, `language`, and `variant_count` fields. Variant
     fields (setup, task, validation, cleanup, language, name, ...) override
     the corresponding top-level fields. Tasks without a `variants` array are
-    treated as a single Python variant — `variant_count` = 1, no base_id.
+    kept as one unit with their own optional `language` (python when absent;
+    179 is shell), and no base_id or variant_count.
 
     Filter matching: a filter entry that matches the base_id selects ALL of
     that task's variants; a filter entry matching the effective id selects
@@ -3401,7 +3412,6 @@ _CHECKER_LANG = {"go": "go", "c": "c", "cpp": "c++", "rust": "rust", "zig": "zig
 # both; ablation drops them from a pair).
 NOT_IN_ARM = "not_in_arm"
 BUDGET_SKIP = "budget_skip"
-_TIER_FALLBACK_S = {"easy": 14, "medium": 35, "hard": 82, "xl": 330}
 
 
 def diag_scope(env=None) -> frozenset:
@@ -3529,7 +3539,7 @@ def unit_est_s(task: dict, prior: dict | None = None) -> float:
             return float(task[k])
     if prior and prior.get(task["id"]):
         return float(prior[task["id"]])
-    return float(_TIER_FALLBACK_S.get(suite_manifest.tier_of(task.get("difficulty")), 35))
+    return float(suite_manifest.TIER_EST_S.get(suite_manifest.tier_of(task.get("difficulty")), 35))
 
 
 def order_groups_longest_first(groups: list[list], weight) -> list[list]:
