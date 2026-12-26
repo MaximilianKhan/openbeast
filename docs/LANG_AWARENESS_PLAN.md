@@ -6,8 +6,11 @@
 > is eval-only (#188, #190), and v3 is measured by the thinking-first campaign
 > (#194, #197). Since then (2026-12-25): v3 is what production serves
 > under the T2 agent profiles (§5.2's update), and OpenCode 2.x has no
-> client-side LSP (§0's note). Still open: the held-out check, and every tier the notes below
-> mark as design.
+> client-side LSP (§0's note). The held-out check: the v5 suite's
+> three-unit held-out zig stratum is read per profile (§5.3, 2026-12-26),
+> but it is underpowered and no sign test is claimed. The separate 20-unit
+> held-out set below was never authored, by decision. Still open: every
+> tier the notes below mark as design.
 
 > **NAMING (locked by Max 2026-09-09): the shipped feature is BEAST-ASSIST** (`BEAST_ASSIST=1`, alias of `OPENBEAST_DIAGNOSTICS=1`); "push-diagnostics" remains the mechanism term in this doc. A/B rounds 1–2 + B-replicate verdict (2026-09-10): direction unanimous, magnitude within churn at n=2, harm excluded → ships default-OFF documented opt-in; Tier 3 is the next zig arm. Full record: research langaware journal.
 
@@ -312,6 +315,12 @@ task's target language. Corrected per review:
   About 1.5 GPU-h at `--jobs 4`. It can ride along with the Tier-3 rerun as
   `EXTRA_UNITS`.
 
+  *Later (2026-12-26):* this set was not authored. The v5 suite carries the
+  held-out contrast instead, as a three-unit `heldout` stratum read in each
+  profile's L1-L0 contrast. The set and the single-slot churn floor stay in
+  the GPU backlog Max parked on 2026-10-09 (`docs/TODO.md`, "GPU BACKLOG").
+  What the profiles measured is in §5.3.
+
 **Built 2026-09-11 (zig pack, PR feat/zig-awareness-pack) — then opt-in
 `BEAST_PACKS=1` / `OPENBEAST_PACKS=1` / `--packs`, default OFF, not yet
 A/B'd.** (Since v1.7.0, after the Tier-3 SHIP on 2026-09-30, production
@@ -394,8 +403,8 @@ tokens at 4 chars/token, budget 2,000):
   measured bytes are served (sha pinned, same drift check as run_eval, which
   now shares it), never under eval, and never into Open WebUI chats or
   opencode — the pack was not measured there. **Caveat: in-sample** — the pack
-  was written against these units' failures; the held-out check above is
-  still unrun.
+  was written against these units' failures; the held-out check above was
+  never run as designed (the v5 stratum's reading is §5.3).
 
 ### 5.1 Pack v2 + the host pack (2026-11-16) — BUILDING, unmeasured
 
@@ -575,6 +584,80 @@ campaign's pack, and then goes through the same path to production as v2
 (copy over `zig-0.16.md`, move `MEASURED_SHA256`). The thinking-first
 campaign (`evals/campaigns/v5-thinking-first.json`) still names v2. Switching
 it is a campaign decision, not part of this change.
+
+### 5.3 The held-out reading in the v5 profiles (2026-12-26)
+
+The §5 held-out set was never authored. The v5 manifest carries a smaller
+version of the same check: `stratum` in `evals/suites/v5.json` marks the
+three zig units the pack was not written against as `heldout`
+(`163_bigint_divmod_f`, `167_q15_biquad_f`, `168_linearizability_kv_f`) and
+the three retained v5-fast zig units as `insample` (`36_black_scholes_f`,
+`122_gemm_blocked_e`, `123_nbody_f`). Each profile's L1-L0 contrast is read
+per stratum (`evals/README.md`, "The arm matrix"). The tables below pool
+every completed v5 reading. Each cell is the passes out of 3.
+
+**L1-L0, the clean pack contrast.** L1 ran in two profiles. Both used pack
+v1, `agents/packs/zig-0.16.md` (sha8 `5cdf4b64`). Production serves those
+bytes only when `LANG_PACK_VARIANT` is unset (`MEASURED_SHA256` in
+`agents/lang/pack_context.py`). Every T2 agent profile (`deepseek-best`,
+`qwen38-best`, `inkling-best`, `qwen4-best`, so the conf on each platform's
+default) sets v3 instead (`PRODUCTION_VARIANT_SHA256`).
+
+| Profile | L0 in-sample | L0 held-out | L1 in-sample | L1 held-out | Held-out rescued / regressed | Source |
+|---|---:|---:|---:|---:|---|---|
+| Qwen3.8 27B Uncensored MTP Q5_K_M (RTX 5090, 2026-11-22) | 0 | 0 | 3 | 1 | 1 / 0 (`167_q15_biquad_f`) | L0 `evals/boards/v5/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L0-20261122-083815.json` (row Q38U-L0); L1 `evals/boards/v5/diagnostics/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L1-20261122-192701.json`; [report](reports/V5_QWEN38_RTX5090-2026-11-22.md) §5 |
+| GLM-5.3-Flash (Spark pair, 2026-11-16) | 0 | 0 | 2 | 1 | 1 / 0 (`167_q15_biquad_f`) | L0 `evals/boards/v5/eval-glm-5-3-flash-L0-20261116-060847.json` + `…-090009.json` (row GLM-L0); L1 `eval-glm-5-3-flash-L1-20261116-100036.json`, **not committed** (it is in the harness host's `evals/results/`). The total, 0/6 → 3/6, is in [MODEL_CAMPAIGN](MODEL_CAMPAIGN.md) §8 |
+| **Pooled** | 0 | 0 | 5 of 6 | 2 of 6 | **2 / 0**, both the same unit | |
+
+So in both profiles the pack rescued the in-sample units more often (5 of 6)
+than the held-out ones (2 of 6), and both held-out rescues are one unit.
+`163_bigint_divmod_f` and `168_linearizability_kv_f` were never rescued
+by pack v1. This is **underpowered**: one seed per profile, 6 held-out pairs
+and 2 discordant pairs. Even 2 of 2 in the pack's favour gives a one-sided
+sign p of 0.25, so the reading cannot reach the §5 α of 0.05. **No sign
+test is claimed.** It is a direction check only: the pack does not regress
+the held-out units, and the evidence that its effect generalizes is one
+unit.
+
+**Pack-on rows with no pack-off twin.** DeepSeek and Qwen4 never ran L1.
+Their profiles went straight to the thinking-first campaign, and its
+`T_nopacks` ablation never ran (for DeepSeek-V4.1-Flash-1017, see
+[the campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md) §3.2).
+Their T2 rows carry pack v3 (`agents/packs/zig-0.16-v3.md`, sha8
+`cfdab8fa`) bundled with every other T2 switch, so these are **not
+contrasts**. They show where the strata land with the pack on, and nothing
+about what the pack itself adds. GLM's C and E are the one pair in the
+table that differ by the pack, but E also adds diagnostics, the env block
+and wall warnings.
+
+| Row (board id) | Model | Pack | In-sample | Held-out | File (`evals/boards/v5/`) |
+|---|---|---|---:|---:|---|
+| GLM-C | GLM-5.3-Flash | none (thinking on) | 3 | 1 | `eval-glm-5-3-flash-v2-turns-think-L0-20261116-195724.json` |
+| GLM-E | GLM-5.3-Flash | v2 `ed18f83e` + host pack, with diagnostics, env block and wall warnings | 3 | 1 | `eval-glm-5-3-flash-v3-best-20261117-043643.json` |
+| GLM-T2-H11 | GLM-5.3-Flash | v3 `cfdab8fa` (T2) | 3 | 2 | `eval-glm-5-3-flash-v5-thinking-first-t2-20261207-193814.json` |
+| Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP Q5_K_M | v3 (T2) | 2 | 0 | `eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-20261210-060456.json` |
+| DS-T2-H11 | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | v3 (T2) | 3 | 2 | `eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261206-142340.json` |
+| DS1214D-T2-H11-CACHE-V161 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | v3 (T2) | 3 | 3 | `eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-20261224-072050.json` |
+| Q4-T2-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | v3 (T2) | 3 | 2 | `eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261208-053106.json` |
+
+Two readings follow, both single seed. GLM C to E leaves zig unchanged
+(3 and 1 both times). With thinking on, GLM already passed the zig units
+pack v2 reached, so this pair shows no pack effect on zig. And the T2 rows,
+which carry v3, pass 2 or 3 of the held-out units on every model but
+Qwen3.8. **For v2 and v3 the stratum is not held out.** v2 was written from
+the error lines in all 52 of GLM's v5 zig transcripts (§5.1), and those
+include the three held-out units. v3's `posix.write` and `@clz` claims cite
+GLM C's `163_f` and `167_f` by name (§5.2, `docs/HARNESS_NOTES.md`). So
+§5's firewall rule ("no pack edit may cite a held-out unit") was broken
+twice, and the `heldout` label is only true for pack v1. Any held-out claim
+for v2 or v3 needs zig units that neither pack was written against.
+
+No new suite file comes out of this, and `LANG_PACK_CONTEXT` stays `auto`.
+With no agent profile, production serves the pack the in-sample Tier-3 A/B
+measured (SHIP, §5), and its held-out evidence is one unit, in two
+profiles. Under the T2 agent profiles it serves v3, which was measured only
+bundled inside T2 and has no held-out reading at all, since the stratum is
+not held out for it.
 
 ## 6. Eval integrity, comparability, era policy
 
