@@ -18,6 +18,12 @@ stands and is never re-rolled. The procedure is step 3 of
 | `langaudit.py` | the per-language failure taxonomy (knowledge / lint / borrow / host / research), the evidence for or against a language pack |
 | `integrity_scan.py` | every transcript of an arm: tool calls that read or listed what a measured unit must not see (a checkout's `evals/`, `tests/`, `agents/logs/`, `~/.claude`, `/tmp/claude-<uid>`, ledgers), per unit with its verdict; CONTAMINATED units are reported as such, never re-scored. `--trailing-dot` counts the turns the G24 path bug cost. The reference row's scan is `evals/reference/integrity_scan.py` |
 | `overflow_audit.py` | every `server_error` row of a results file: did its run end on a context overflow? Reads the row's transcript (any engine's overflow wording, Basalt's included, or the runner's `context_overflow_unrecoverable`) and proposes the `evals/boards/v5/overflow.json` verdicts the board applies: an overflow is a model loss, a counted fail (Max's rule, 2026-11-25) |
+| `basalt_log.py` | speed, draft acceptance and the upstream #588 count of one arm from a saved Basalt server log (`docker logs --timestamps basalt-serve`): `python3 evals/audit/basalt_log.py LOG --since START --until END [--cap 8192] [--json OUT]` (the arm's campaign-log START and END, UTC); the server-side twin of `capped_turns.py` |
+| `capped_turns.py` | per-unit counts of the turns that ran to the output cap (replies, `length` ends, capped empty replies, capped replies with text), from the transcripts an integrity scan attributed: `integrity_scan.py ... --json SCAN.json`, then `python3 evals/audit/capped_turns.py SCAN.json [--label ARM] [--logs-dir DIR] [--json OUT]` |
+| `reviews/` | the sealed write-ups: one integrity review and one failure audit per audited arm, plus a few investigations (168, the rig-arms rescan). They live here, not in `docs/`, because they name what hidden cases test. [`reviews/INDEX.md`](reviews/INDEX.md) maps each board row id to its files and gives the naming rule for new ones. A correction to a dated review is one dated line (`Erratum YYYY-MM-DD: ...`) beside the text it corrects; the review itself is not rewritten |
+| [`NEXT_ERA.md`](NEXT_ERA.md) | the sealed next-era ledger: every task-text, validator and harness change an audit or review proposed for the next era roll, one row each with its source. The roll checklist in `docs/TODO.md` ("Next era roll (checklist)") reads it |
+| `authoring/` | recipes for eval authors that the measured agent must not see (today the Zig 0.16 reference-authoring recipe, moved out of `skills/` on 2026-11-19) |
+| `archive-ab-quarantine-preswap/`, `archive-ab-phaseB/` | old graded rows kept for history (the 2026-09 A/B quarantine rows of the v4 era, moved from `scratch/` on 2026-11-19; the Phase B verdict rows, moved 2026-12-25). Sealed because their `validation_output` shows checker paths and assertion text for units still in v5; nothing reads them |
 
 ## The verdicts
 
@@ -30,10 +36,26 @@ stands and is never re-rolled. The procedure is step 3 of
 | `INFRA` | server, gate or interpreter trouble | rerun as is |
 | `UNCLEAR` | cannot tell | rerun (indeterminate) |
 
+Two labels in the audits are not verdicts of this table:
+
+- **A validator note on a `TRUE_FAIL`** ("TRUE_FAIL on the validator's
+  verdict; a validator note"): the validator's verdict stands and counts as
+  a fail this era, because changing the validator moves the task hash; the
+  defect goes into [`NEXT_ERA.md`](NEXT_ERA.md) for the roll. Not rerun.
+- **The cross-harness (XH) audits' last column is a cause, not a verdict.**
+  An XH row measures a foreign scaffold (`evals/xharness/`), and its units
+  are never rerun: the scaffold is the arm's variable. `WALL` means the
+  unit's wall ended it (a model fail at the wall, counted); `harness stop`
+  and `HARNESS: the give-up cost it` mean the scaffold's own stop ended the
+  unit (counted as a fail of that row, never rerun; the audit says whether
+  the control passed). There, `HARNESS` does not mean "rerun" as it does in
+  the table above.
+
 ## Run it
 
 ```bash
-. ~/.config/openbeast/eval-env.sh          # the harness host's toolchains + $OPENBEAST_EVAL_PY (docs/SPARK_HYDRA.md F6)
+./scripts/eval-host.sh env > ~/.config/openbeast/eval-env.sh   # once per host (docs/MODEL_CAMPAIGN.md §1b)
+. ~/.config/openbeast/eval-env.sh          # the harness host's toolchains + $OPENBEAST_EVAL_PY (docs/MODEL_CAMPAIGN.md §1b; docs/SPARK_HYDRA.md F6)
 RUN=evals/results/audit-<model>-<arm>          # anywhere; evals/results/ is untracked
 python3 evals/audit/prepare.py $(python3 evals/campaign.py paths --campaign v5-harness --model-name "<Model>" --arm A) \
     --out-dir $RUN --model "<Model>" --serving "2x DGX Spark, TensorFold, thinking off" \
