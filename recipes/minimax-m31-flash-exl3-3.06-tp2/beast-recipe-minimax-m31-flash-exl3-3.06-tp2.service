@@ -5,18 +5,22 @@
 # (after `beast-recipe adopt minimax-m31-flash-exl3-3.06-tp2 --run`): it stops the model that serves,
 # starts this, waits for minimax-m3.1-flash-exl3 on /v1/models, sets openbeast.conf,
 # and puts the previous model back if any of that fails.
+# One model at a time: Conflicts= stops every inference unit known when this was
+# rendered; the ExecStartPre guard refuses while any other one is active (a
+# recipe unit added later, which Conflicts= cannot name).
 
 [Unit]
 Description=beast-recipe minimax-m31-flash-exl3-3.06-tp2: minimax-m3.1-flash-exl3 on tf-native-1.2.10, TP 2 (staged; started only by beast-spark minimax-m31-flash-exl3-3.06-tp2)
 After=network-online.target
 Wants=network-online.target
-Conflicts=deepseek-v41-inference.service hy4-vllm-inference.service spark-hydra-inference.service
-After=deepseek-v41-inference.service hy4-vllm-inference.service spark-hydra-inference.service
+Conflicts=beast-recipe-dsv41-1214.service beast-recipe-dsv41-1214d.service beast-recipe-glm53-flash-exl3-native-tp2.service beast-recipe-hy4-flash-exl3-tensorfold-tp2.service beast-recipe-qwen38-27b-exl3-4.0-1x.service deepseek-v41-inference.service hy4-vllm-inference.service spark-hydra-inference.service
+After=beast-recipe-dsv41-1214.service beast-recipe-dsv41-1214d.service beast-recipe-glm53-flash-exl3-native-tp2.service beast-recipe-hy4-flash-exl3-tensorfold-tp2.service beast-recipe-qwen38-27b-exl3-4.0-1x.service deepseek-v41-inference.service hy4-vllm-inference.service spark-hydra-inference.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%h/openbeast
+ExecStartPre=/usr/bin/bash %h/openbeast/scripts/backends/spark-unit-guard.sh %n
 ExecStart=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh start --profile recipe-minimax-m31-flash-exl3-3.06-tp2 --engine tensorfold
 ExecStop=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh stop --engine tensorfold
 TimeoutStartSec=infinity

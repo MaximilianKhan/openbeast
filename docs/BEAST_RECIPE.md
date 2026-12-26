@@ -456,7 +456,15 @@ a committed profile and its lock name no login; a
 Hub SOURCE carries its 40-hex REVISION, the drafter its own; for native
 TensorFold `TENSORFOLD_KV_CACHE`, `TENSORFOLD_MEMORY_RESERVE_GIB`,
 `TENSORFOLD_RANK_ENV` (from `DENSE_BITS`) and `TENSORFOLD_REQUIRES`) and the unit `recipes/<name>/beast-recipe-<name>.service`
-(`Conflicts=` and `After=` the known units); `--write-profile` writes both
+(`Conflicts=` and `After=` every other inference unit: the three legacy units,
+the adopted Mia recipe units `beast-recipe-dsv41-1214d` and
+`beast-recipe-dsv41-1214`, and the unit of every committed recipe; and an
+`ExecStartPre=` of `scripts/backends/spark-unit-guard.sh %n`, which refuses to
+start while any other inference unit, or any `beast-recipe-*.service` systemd
+has loaded, is active or on its way, never counting the unit itself: it covers
+a recipe unit added after this one was rendered, which `Conflicts=` cannot
+name; a switch through `beast-spark`, which stops the serving model first,
+always passes it); `--write-profile` writes both
 (commit them: every Spark launches the profile from its own checkout, at the
 same commit). `up --run` holds beast-spark's switch lock. While any inference
 unit is active or activating (the known units, every `beast-recipe-*.service`
@@ -1167,5 +1175,6 @@ pair (each in a pair-down window, after the live evals):
 | `recipes/<name>/` | the recipes |
 | `scripts/backends/models/recipe-*.env` / `.lock` | the D2 profiles the recipes render |
 | `scripts/backends/spark-beast.sh` | `beast-spark <recipe>`, the registry in `~/.config/openbeast/recipes.d/` |
+| `scripts/backends/spark-unit-guard.sh` | the rendered units' `ExecStartPre=`: one model at a time, for units `Conflicts=` cannot name |
 | `tests/test_beast_recipe.py` | the grammar, the fit maths, engine selection, the verdicts, the golden Hy4 launch, init through the stub Hub, dry runs and `--run` against stubs |
 | `tests/test_spark_beast.sh` | the recipe switch, its rollback on failure, the registry's hygiene |

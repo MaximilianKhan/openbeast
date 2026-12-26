@@ -80,8 +80,8 @@ PROTECTED_NAMES = ("LibertAIDAI-Hy4-flash-EXL3-4bpw",)
 KNOWN_UNITS = {"ds": "deepseek-v41-inference.service", "glm": "spark-hydra-inference.service",
                "hy4": "hy4-vllm-inference.service"}
 # Mia recipe units already adopted into beast-spark's registry on the head Spark: unit -> (registry entry,
-# beast-spark alias or ""). They are recipe units (beast-recipe-*), not KNOWN_UNITS, so rendered units do not
-# list them in Conflicts=; any_inference_active finds them through the registry and systemd.
+# beast-spark alias or ""). They are recipe units (beast-recipe-*), not KNOWN_UNITS; rendered units list them
+# in Conflicts= (inference_units) and any_inference_active finds them through the registry and systemd.
 ADOPTED_MIA_UNITS = {"beast-recipe-dsv41-1214d.service": ("dsv41-1214d", "dsd"),
                      "beast-recipe-dsv41-1214.service": ("dsv41-1214", "")}
 # What each Mia recipe unit actually serves: a recipe may hand over to one only when its plan is that
@@ -908,6 +908,23 @@ def unit_of(r: Recipe, launcher: str) -> str:
     return f"beast-recipe-{r.name}.service"
 
 
+def inference_units(exclude: str = "") -> list[str]:
+    """Every inference unit a rendered unit must not run beside, sorted: the legacy units, the adopted
+    Mia recipe units, and the unit of every committed recipe (its mia-unit:<u> LAUNCHER, or its own
+    beast-recipe-<name>.service), minus `exclude` (the unit itself). Read from the repo's recipes/, never
+    BEAST_RECIPES_DIR, so the committed .service files render the same everywhere. A recipe added after
+    a unit was rendered is not named here: the ExecStartPre guard (spark-unit-guard.sh) covers that."""
+    units = set(KNOWN_UNITS.values()) | set(ADOPTED_MIA_UNITS)
+    for f in sorted((REPO / "recipes").glob("*/recipe.env")):
+        try:
+            r = parse_recipe(f.read_text(), f.resolve())
+        except (RecipeError, OSError):
+            continue
+        units.add(unit_of(r, r.get("LAUNCHER") or "d2-tensorfold"))
+    units.discard(exclude)
+    return sorted(units)
+
+
 def profile_name(r: Recipe) -> str:
     return r.get("PROFILE") or f"recipe-{r.name}"
 
@@ -1217,15 +1234,19 @@ def render_unit(r: Recipe, p: dict) -> str:
     prof = profile_name(r)
     if not p.get("n"):
         raise RecipeError(f"{r.name}: the plan has no rank count ({p.get('verdict')}): no unit to render")
-    conflicts = " ".join(sorted(KNOWN_UNITS.values()))
+    unit = unit_of(r, launcher)
+    conflicts = " ".join(inference_units(exclude=unit))
     cl = _cl(r, p.get("n"), "%h/openbeast/")
-    return f"""# {unit_of(r, launcher)}: rendered by beast-recipe from recipes/{r.name}/recipe.env.
+    return f"""# {unit}: rendered by beast-recipe from recipes/{r.name}/recipe.env.
 # {r.get('TITLE') or r.name}
 # STAGED, NOT A BOOT DEFAULT: there is no [Install] section, so it cannot be
 # enabled and never starts at boot. Start it only through `beast-spark {r.name}`
 # (after `beast-recipe adopt {r.name} --run`): it stops the model that serves,
 # starts this, waits for {r.get('SERVED_NAME')} on /v1/models, sets openbeast.conf,
 # and puts the previous model back if any of that fails.
+# One model at a time: Conflicts= stops every inference unit known when this was
+# rendered; the ExecStartPre guard refuses while any other one is active (a
+# recipe unit added later, which Conflicts= cannot name).
 
 [Unit]
 Description=beast-recipe {r.name}: {r.get('SERVED_NAME')} on {p['engine']}, TP {p.get('n')} (staged; started only by beast-spark {r.name})
@@ -1238,6 +1259,7 @@ After={conflicts}
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%h/openbeast
+ExecStartPre=/usr/bin/bash %h/openbeast/scripts/backends/spark-unit-guard.sh %n
 ExecStart=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh start{cl} --profile {prof} --engine {engine}
 ExecStop=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh stop{cl} --engine {engine}
 TimeoutStartSec=infinity
