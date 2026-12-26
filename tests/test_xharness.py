@@ -61,6 +61,28 @@ def test_policy_thinking_unset_and_stream_usage():
     assert out["stream_options"] == {"include_usage": True}
 
 
+def test_policy_drops_cap_spellings_and_harness_thinking():
+    """Review U052-4: n_predict (llama-server prefers it over max_tokens) and the other cap spellings never
+    reach the engine; with the switch unset, the harness's own ctk thinking knobs are dropped too."""
+    out, changed = RelayPolicy(cap=100, thinking="on").apply(
+        {"max_tokens": 50, "n_predict": 90000, "max_new_tokens": 7, "max_output_tokens": 8,
+         "chat_template_kwargs": {"enable_thinking": False, "thinking_budget": 9, "x": 1}})
+    assert out["max_tokens"] == 100
+    assert not {"n_predict", "max_new_tokens", "max_output_tokens"} & set(out)
+    assert changed["dropped_caps"] == {"n_predict": 90000, "max_new_tokens": 7, "max_output_tokens": 8}
+    assert out["chat_template_kwargs"] == {"enable_thinking": True, "x": 1}
+    assert changed["dropped_ctk"] == {"thinking_budget": 9} and changed["harness_enable_thinking"] is False
+    out, changed = RelayPolicy(cap=100, thinking=None).apply(
+        {"chat_template_kwargs": {"enable_thinking": True, "reasoning_budget": 4}})
+    assert "chat_template_kwargs" not in out                  # empty after the drop: not sent at all
+    assert changed["dropped_ctk"] == {"enable_thinking": True, "reasoning_budget": 4}
+    out, _ = RelayPolicy(thinking=None).apply({"chat_template_kwargs": {"enable_thinking": True, "x": 1}})
+    assert out["chat_template_kwargs"] == {"x": 1}
+    for bad in ({"chat_template_kwargs": "x"}, {"stream": True, "stream_options": True}):
+        with pytest.raises((TypeError, ValueError)):
+            RelayPolicy().apply(bad)
+
+
 def test_policy_rejects_bad_thinking():
     with pytest.raises(ValueError):
         RelayPolicy(thinking="maybe")
@@ -102,6 +124,81 @@ def test_relay_turn_budget_and_key(engine, tmp_path):
     assert [t["kind"] for t in turns].count("turn") == 2
     assert json.load(open(tmp_path / "stats.json"))["iterations"] == 2
     assert "TOKENS: prompt=" in open(tmp_path / "relay.log").read()
+
+
+def test_relay_bad_body_is_400_without_a_reservation(engine, tmp_path):
+    """Review U052-3: a body the policy cannot apply is the harness's 400, before any turn is reserved."""
+    relay = Relay(engine.url, RelayPolicy(max_turns=1), str(tmp_path))
+    relay.start()
+    try:
+        for bad in ({"chat_template_kwargs": "x"}, {"stream": True, "stream_options": True},
+                    {"tools": [{"function": "bash"}]}, {"tools": "bash"}):
+            st, body = _post(relay.url, {"messages": [{"role": "user", "content": "go"}], **bad})
+            assert st == 400 and "bad request" in body["error"]["message"], bad
+            assert relay.inflight == 0, bad
+        st, body = _post(relay.url, {"messages": [{"role": "user", "content": "go"}]})
+        assert st == 200                                   # the one turn of the budget is still there
+    finally:
+        relay.stop()
+    assert relay.snapshot()["iterations"] == 1 and len(engine.requests) == 1
+
+
+class _ErrEngine:
+    """An engine that answers every chat request with HTTP 500."""
+
+    def __init__(self):
+        import http.server
+        import threading
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                data = b'{"error": {"message": "boom"}}'
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/v1"
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+@pytest.mark.parametrize("upstream", ["ok", "error"])
+def test_relay_settles_once_when_the_harness_hangs_up(upstream, engine, tmp_path, monkeypatch):
+    """Review U052-2: a harness that hung up before a whole reply (non-stream, or an engine error) is written is
+    logged harness_disconnected. The reservation is settled exactly once (inflight back to 0, not -1), and a reply
+    the engine produced is still a turn, never an upstream error."""
+    from xharness import relay as relay_mod
+    err = _ErrEngine() if upstream == "error" else None
+    relay = Relay(err.url if err else engine.url, RelayPolicy(max_turns=1), str(tmp_path))
+
+    def hung_up(self, *a, **k):
+        raise BrokenPipeError(32, "Broken pipe")
+    monkeypatch.setattr(relay_mod._Handler, "end_headers", hung_up, raising=False)
+    relay.start()
+    try:
+        with pytest.raises(Exception):  # noqa: B017 - the connection just closes
+            _post(relay.url, {"messages": [{"role": "user", "content": "go"}]})
+    finally:
+        relay.stop()
+        if err:
+            err.stop()
+    s = relay.snapshot()
+    assert relay.inflight == 0
+    rows = [json.loads(x) for x in open(tmp_path / "relay.jsonl")]
+    assert [r["kind"] for r in rows if r["kind"] == "harness_disconnected"] == ["harness_disconnected"]
+    if upstream == "ok":
+        assert s["iterations"] == 1 and s["upstream_errors"] == 0
+    else:
+        assert s["iterations"] == 0 and s["upstream_errors"] == 1
 
 
 def test_relay_wall_refusal(engine, tmp_path):
