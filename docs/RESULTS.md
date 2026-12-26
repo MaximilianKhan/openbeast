@@ -1392,8 +1392,8 @@ record says **unverified**.
 
 **Comparing quantizations.** A row on this board is a model **and** its
 exact weights, engine and harness. Two quantizations of one model, for
-example DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) on two
-Sparks and a 4.0 bpw build on four, are **two rows**: the best configuration is chosen per (model,
+example DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on two
+Sparks and its planned 4.0 bpw build on four (docs/BEAST_RECIPE.md), are **two rows**: the best configuration is chosen per (model,
 weights), so a new quantization never replaces, merges with or inherits the
 ranking of another. A score belongs to the weights it was measured on and
 does not transfer to another bpw, variant or pack. To add one: add its entry
