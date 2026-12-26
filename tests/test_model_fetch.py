@@ -357,6 +357,27 @@ def test_locate_refuses_an_unlocked_local_source(tmp_path, capsys):
     assert capsys.readouterr().out.strip() == f"model\t{src}"
 
 
+def test_a_home_relative_local_source_locks_unexpanded(tmp_path, monkeypatch, capsys):
+    # The lock records the profile's ~/ spelling (no login in a committed lock); --locate
+    # prints this node's expanded path, the one the launchers mount.
+    home = tmp_path / "home"
+    src = home / "openbeast-models" / "m"
+    src.mkdir(parents=True)
+    (src / "config.json").write_text(json.dumps({"model_type": "brand_new"}))
+    (src / "model.safetensors").write_bytes(b"\0" * 64)
+    monkeypatch.setenv("HOME", str(home))
+    prof = tmp_path / "homerel.env"
+    prof.write_text("BACKEND=tensorfold\nSOURCE=~/openbeast-models/m\nSERVED_MODEL_NAME=m\nTENSOR_PARALLEL_SIZE=1\n")
+    assert model_fetch.main(["--profile", str(prof)]) == 0
+    lock = json.loads(prof.with_suffix(".lock").read_text())
+    assert lock["artifacts"]["model"]["source"] == "~/openbeast-models/m"
+    assert set(lock["artifacts"]["model"]["files"]) == {"config.json", "model.safetensors"}
+    capsys.readouterr()
+    assert model_fetch.main(["--profile", str(prof), "--locate"]) == 0
+    assert capsys.readouterr().out.strip() == f"model\t{src}"
+    assert model_fetch.main(["--profile", str(prof), "--verify"]) == 0
+
+
 def test_locate_hashes_the_small_files(tmp_path, capsys):
     # --locate stays size-only for the weights, but a same-size edit to
     # config.json / a template / a tokenizer file changes behaviour and is

@@ -110,7 +110,7 @@ class RecipeError(ValueError):
 KEYS: dict[str, tuple[str, str]] = {
     # identity
     "TITLE": ("text", "one line: what this recipe serves, on what"),
-    "SOURCE": ("source", "Hugging Face repo id, or an absolute local directory on the Sparks"),
+    "SOURCE": ("source", "Hugging Face repo id, or a local directory on the Sparks (absolute, or ~/... under each node's home)"),
     "REVISION": ("sha", "full 40-hex commit of SOURCE (required for a Hub SOURCE)"),
     "WEIGHTS_STATUS": ("word", "published | local | to-quantize (no pack exists yet: quantize from QUANTIZE_FROM)"),
     "QUANTIZE_FROM": ("text", "repo@sha of the BF16/FP8 source a to-quantize recipe is made from"),
@@ -188,7 +188,7 @@ VALIDATORS = {
     "size": re.compile(r"^[0-9]+[KMGT]?$"),
     "json": re.compile(r"^(off|[{][A-Za-z0-9_\":,. -]{1,300}[}])$"),
     "path": re.compile(r"^(~/|/)[A-Za-z0-9._/@+-]{1,300}$"),
-    "source": re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*|/[A-Za-z0-9._/@+-]{1,300})$"),
+    "source": re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*|(~/|/)[A-Za-z0-9._/@+-]{1,300})$"),
 }
 # Recipe keys that reach the engine as a per-family environment variable on every rank. The engine
 # family says which it reads, as what, and the values (data/recipe-engines.json families.<mt>.env:
@@ -876,7 +876,7 @@ def weights_dir(r: Recipe) -> str:
     if r.get("WEIGHTS_DIR"):
         return r.get("WEIGHTS_DIR")
     src = r.get("SOURCE")
-    if src.startswith("/"):
+    if src.startswith(("/", "~/")):
         return src
     return f"~/Documents/weights/{src}" if src else "~/Documents/weights/<to-quantize>"
 
@@ -1023,7 +1023,7 @@ def stage_steps(r: Recipe, p: dict, eng: dict, ns: list[str]) -> list[tuple[str,
         local = r.get("WEIGHTS_STATUS") == "local"
         protected = is_protected(wd)
         sums = r.dir / "SHA256SUMS"
-        if src and not src.startswith("/") and rev and not local and not protected:
+        if src and not src.startswith(("/", "~/")) and rev and not local and not protected:
             out.append(("weights", ns[0], (f"scripts/weights-download.sh {hub_url(src, rev)} {qp(wd)}   # every file "
                         "against the Hub's own hash; re-run resumes")))
         elif local or protected:
@@ -1115,8 +1115,10 @@ def render_profile(r: Recipe, p: dict) -> str:
     backend = "vllm" if launcher == "d2-vllm" else "tensorfold"
     local = r.get("WEIGHTS_STATUS") == "local"
     source = weights_dir(r) if local else r.get("SOURCE")
-    if local and not source.startswith("/"):
-        raise RecipeError(f"WEIGHTS_DIR={source}: a local D2 SOURCE must be an absolute path (every Spark "
+    # Every Spark reads the same committed profile: a local SOURCE is absolute, or ~/... which
+    # obprofile expands on each node to that node's home (so the profile names no login).
+    if local and not source.startswith(("/", "~/")):
+        raise RecipeError(f"WEIGHTS_DIR={source}: a local D2 SOURCE must be an absolute path or ~/... (every Spark "
                           "reads the same committed profile)")
     lines = [f"# Rendered by beast-recipe from recipes/{r.name}/recipe.env.",
              "# Edit the recipe, not this file: beast-recipe up --write-profile renders it again.",
