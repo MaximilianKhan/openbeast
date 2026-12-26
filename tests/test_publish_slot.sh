@@ -111,6 +111,17 @@ else
   fail "no-set-path fallback (rc=$RC, mounts=$(tr '\n' ';' < "$T/mounts")): $OUT"
 fi
 
+# U067-26: the dashboard preflight reads the RESOLVED EXTENSIONS (lib/conf.sh:
+# OPENBEAST_EXTENSIONS over the conf), as a whole word, like the ntfy check;
+# a grep of the raw conf missed an env-enabled dashboard and accepted
+# "dashboard" inside a longer word.
+if grep -qF '[[ " ${EXTENSIONS:-} " != *" dashboard "* ]]' "$SRC" \
+   && ! grep -q '_conf_ext=' "$SRC"; then
+  pass "--publish-slot's dashboard preflight checks the resolved EXTENSIONS"
+else
+  fail "--publish-slot's dashboard preflight still greps the raw conf"
+fi
+
 echo ""
 echo "================================"
 echo "Results: $PASS passed, $FAIL failed"

@@ -1176,7 +1176,8 @@ _TSA_RC=0
 _TSA_OUT="$(TSA_OPERATOR="$(id -un)" PATH="$_TSA:$PATH" bash -c "source '$_TSA/fn.sh'; ts_admin serve --bg --https=8446 unix:/x/artifact.sock" 2>&1)" || _TSA_RC=$?
 [[ $_TSA_RC -ne 0 ]] && grep -q 'sudo tailscale serve --bg --https=8446 unix:/x/artifact.sock' <<< "$_TSA_OUT" && ! grep -q 'set --operator' <<< "$_TSA_OUT" \
   && pass "ts_admin: a 'must be root' refusal names the sudo command, not the operator hint" || fail "ts_admin socket refusal (rc=$_TSA_RC): $_TSA_OUT"
-! grep -q "sudo tailscale serve" "$REPO_DIR/scripts/setup-tailscale.sh" \
+# (a printed instruction — an echo line — may name the sudo command to run by hand)
+! grep -v '^[[:space:]]*echo ' "$REPO_DIR/scripts/setup-tailscale.sh" | grep -q "sudo tailscale serve" \
   && pass "setup-tailscale.sh routes every serve change through ts_admin" || fail "a bare 'sudo tailscale serve' is left in setup-tailscale.sh"
 rm -rf "$_TSA"
 if grep -q -- '--publish-searxng' "$REPO_DIR/scripts/setup-tailscale.sh" \

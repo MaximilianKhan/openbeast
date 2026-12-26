@@ -100,7 +100,7 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 
 | Tailnet port | Maps to | Flag | Who may reach it |
 |---|---|---|---|
-| `:443` | Open WebUI `:3000` | `setup-tailscale.sh`, but only when the RUNNING WebUI enforces login (and its default admin was rotated), or with `--i-accept-open-webui` (`ALLOW_OPEN_WEBUI=true`); otherwise the script takes `:443` down | any tailnet device; WebUI login on top |
+| `:443` | Open WebUI `:3000` | `setup-tailscale.sh`, but only when the RUNNING WebUI enforces login (and its default admin was rotated), or with `--i-accept-open-webui` (`ALLOW_OPEN_WEBUI=true`); otherwise the script takes `:443` down (and when tailscaled refuses that, it reports `:443` STILL PUBLISHED with the `sudo tailscale serve --https=443 off` to run, and exits non-zero) | any tailnet device; WebUI login on top |
 | `:8443` | beast-gate `:8090` when `EDGE_GATE=true`; else the engine at `INFERENCE_URL` (llama-server `:8080` by default; TensorFold / vLLM `:8000`) behind `LLAMA_API_KEY`; else nothing, unless `--i-accept-open-inference`. An `INFERENCE_URL` on another machine is published only through the gate | (with `setup-tailscale.sh`, when one of those three holds) | an enrolled device key behind the gate; or whoever holds the shared key; or, acknowledged open, any tailnet device |
 | `:8444/api/slot` | dashboard `:3002`, that one path only | `--publish-slot` | any tailnet device (read-only JSON) |
 | `:8445` | beast-chat `:3003` (`CHAT_PORT`), or `unix:$CHAT_SOCKET` when `CHAT_LOGIN_FROM=unix` | `--publish-chat` | reads: a tailnet login on `CHAT_OPERATORS`; writes: a device key with the `chat` scope |

@@ -100,6 +100,56 @@ if grep -q "rc=0" <<<"$o" && ! grep -q "operator" <<<"$o"; then
   pass "ts_admin: a serve that succeeds prints no hint (control)"
 else fail "ts_admin ok: $o"; fi
 
+# C03-4: a take-down of :443 / :8443 that tailscaled refuses (an operator
+# whose serve config holds a Unix-socket mount gets "must be root") used to be
+# fully silenced, and the report said NOT published with the surface still
+# up. _serve_mounted + _take_down are lifted out and run against a fake
+# tailscale whose serve table is a file.
+{ awk '/^_serve_mounted\(\) \{/,/^}/' "$SRC"; echo 'TAKEDOWN_REFUSED=""'
+  awk '/^_take_down\(\) \{/,/^}/' "$SRC"; cat "$T/ts_admin.sh"; } > "$T/takedown.sh"
+cat > "$T/bin/tailscale" <<'STUB'
+#!/bin/bash
+if [[ "$1 $2" == "debug prefs" ]]; then echo "{\"OperatorUser\": \"${TS_OPERATOR:-}\"}"; exit 0; fi
+if [[ "$1 $2" == "serve status" ]]; then cat "$TS_TABLE"; exit 0; fi
+if [[ "$1" == serve && "$3" == off ]]; then
+  [[ -n "${TS_REFUSE:-}" ]] && { echo "Access denied: must be root to change a serve config with a socket" >&2; exit 1; }
+  p="${2#--https=}"
+  if [[ "$p" == 443 ]]; then grep -vE '^https://[^ :]+ ' "$TS_TABLE" > "$TS_TABLE.n"
+  else grep -vE "^https://[^ ]+:$p " "$TS_TABLE" > "$TS_TABLE.n"; fi
+  mv "$TS_TABLE.n" "$TS_TABLE"; exit 0
+fi
+exit 0
+STUB
+chmod +x "$T/bin/tailscale"
+takedown() { # takedown <port> <env...> -- prints the output, then "rc=<n> refused=<list>"
+  local port="$1"; shift
+  env "$@" PATH="$T/bin:$PATH" TS_OPERATOR="$me" TS_TABLE="$T/table" bash -c \
+    'source "$1"; _take_down "$2"; echo "rc=$? refused=$TAKEDOWN_REFUSED"' _ "$T/takedown.sh" "$port" 2>&1
+}
+printf 'https://rig.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:3000\nhttps://rig.example.ts.net:8443 (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n' > "$T/table"
+o="$(takedown 8443 TS_REFUSE=1)"
+if grep -q "rc=1 refused= 8443" <<<"$o" && grep -q "STILL PUBLISHED" <<<"$o" \
+   && grep -qF "sudo tailscale serve --https=8443 off" <<<"$o" && grep -q "must be root" <<<"$o"; then
+  pass "take-down: a refused :8443 off is reported STILL PUBLISHED with the sudo command"
+else fail "take-down refused 8443: $o"; fi
+o="$(takedown 443 TS_REFUSE=1)"
+if grep -q "rc=1 refused= 443" <<<"$o" && grep -qF "sudo tailscale serve --https=443 off" <<<"$o"; then
+  pass "take-down: the :443 mount (no port token in its header) is seen and reported too"
+else fail "take-down refused 443: $o"; fi
+o="$(takedown 8443)"
+if grep -q "rc=0 refused=$" <<<"$o" && ! grep -q "https://[^ ]*:8443" "$T/table" && grep -q "Took the earlier :8443" <<<"$o"; then
+  pass "take-down: an accepted off removes the mount and is not an error"
+else fail "take-down ok: $o ($(cat "$T/table"))"; fi
+o="$(takedown 8443 TS_REFUSE=1)"
+if grep -q "rc=0 refused=$" <<<"$o" && ! grep -q "ERROR" <<<"$o"; then
+  pass "take-down: nothing mounted means nothing to do, even where off would be refused (control)"
+else fail "take-down nothing mounted: $o"; fi
+if [[ "$(grep -c '_take_down 8443 || true' "$SRC")" == 2 && "$(grep -c '_take_down 443 || true' "$SRC")" == 1 ]] \
+   && ! grep -qE 'https=(443|8443) off >/dev/null 2>&1' "$SRC" \
+   && grep -q 'STILL PUBLISHED (take-down refused)' "$SRC"; then
+  pass "every :443 / :8443 take-down is checked, and the report names a refused one"
+else fail "a silenced :443 / :8443 take-down is left in setup-tailscale.sh"; fi
+
 echo ""
 echo "================================"
 echo "Results: $PASS passed, $FAIL failed"
