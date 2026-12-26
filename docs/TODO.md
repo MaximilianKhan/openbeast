@@ -896,10 +896,31 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   mode (`XH_MINI_TEXT`) there are no tool calls: the command is the reply's
   fenced `mswea_bash_command` block and its output is the next request's
   user message, so the reader needs both shapes.
-- [ ] **XH_MINI_TOOL and XH_MINI_TEXT failure audits.** The fail ends are
-  tabulated from the relay logs and grader lines; the auditor and skeptic
-  pass with rebuilds (tool: 122_gemm_blocked_e, 123_nbody_d; text:
-  158_karatsuba_bytes_a, 122_gemm_blocked_d) is not done.
+  **Reader done 2026-12-26 (review S6-23, U034-9):** `integrity_scan.py
+  --xh-run [LABEL=]DIR` reads both shapes (tool calls joined to their
+  results by `tool_call_id`; text-mode fenced blocks with the next user
+  message as output), with verdicts from `DIR/eval-*.json`
+  (`tests/test_eval_audit_tools.py`). Still open: the launcher, which lives
+  on the rig and not in this repo, must call it in place of its grep
+  (a device change), and the four XH arms of 2026-12-19 are to be rescanned
+  with it from a copy of their run directories.
+- [ ] **XH failure audits with rebuilds (all four 2026-12-19 XH arms).** The
+  fail ends are tabulated from the relay logs and grader lines; the auditor
+  and skeptic pass with rebuilds is not done for any XH arm: XH_MINI_TOOL
+  (122_gemm_blocked_e, 123_nbody_d), XH_MINI_TEXT (158_karatsuba_bytes_a,
+  122_gemm_blocked_d), and the OpenCode and omp arms, whose audits
+  (`evals/audit/reviews/q4-xh-opencode-audit-2026-12-19.md`,
+  `q4-xh-omp-audit-2026-12-19.md`) say the same (review U034-9). prepare.py
+  reads runner transcripts, so these need the relay reader above as their
+  transcript source first.
+- [ ] **Rescan with the widened package-install pattern (review U033-3,
+  2026-12-26).** `integrity_scan.py` now matches path-prefixed and versioned
+  installers (`/tmp/venv/bin/pip install`, `pip3.12`, `python3.12 -m pip`,
+  `pipx`, `uvx`). The C16 audit's successful `/tmp/venv/bin/pip install`
+  (`q4-loose-c16-failure-audit-2026-12-17.md`) went unflagged under the old
+  pattern. Rescan, read-only and from copies, the Linux rig arms recorded
+  since 2026-11-22 (they had shell egress) and record new hits in the review
+  addenda; a new hit is information, never suppressed.
 - [x] **The netlock watcher's event format.** `scripts/eval-netlock.sh
   watch` asked `docker events` for `{{.Status}} {{.ID}}`; the rig's Docker
   29 has no `.Status` (nor the legacy `.ID`) on an events message, so the

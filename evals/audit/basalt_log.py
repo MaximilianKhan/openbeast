@@ -71,13 +71,29 @@ NOANSWER = re.compile(r"^(?P<ts>\S+) \[server\] warning: max tokens reached whil
 BUDGET = re.compile(r"^(?P<ts>\S+) \[server\] thinking budget \d+ tokens, output cap")
 
 
+_OFFSET = re.compile(r"(?<=\d)([+-])(\d{2}):?(\d{2})$")
+
+
 def _ts(s: str) -> float:
-    """A docker --timestamps stamp (RFC 3339, nanoseconds, Z) or a naive ISO time read as UTC."""
-    s = s.rstrip("Z")
+    """A docker --timestamps stamp (RFC 3339, nanoseconds, Z), an ISO time
+    with an explicit UTC offset (honoured: `...T01:56:55-08:00` is 09:56:55
+    UTC), or a naive ISO time read as UTC. The fraction is cut to the
+    microseconds fromisoformat takes BEFORE the offset is put back (3.9 too)."""
+    s = s.strip()
+    off = ""
+    if s[-1:] in ("Z", "z"):
+        s, off = s[:-1], "+00:00"
+    else:
+        m = _OFFSET.search(s)
+        if m and re.search(r"[T ]\d", s[:m.start()]):
+            s, off = s[:m.start()], f"{m.group(1)}{m.group(2)}:{m.group(3)}"
     if "." in s:
         head, frac = s.split(".", 1)
-        s = head + "." + frac[:6]
-    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc).timestamp()  # noqa: UP017 (runs on 3.9 too)
+        s = head + "." + frac[:6].ljust(6, "0")       # 3.9 takes exactly 3 or 6 digits
+    d = datetime.fromisoformat(s + off)
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)  # noqa: UP017 (runs on 3.9 too)
+    return d.timestamp()
 
 
 def parse(lines, since: float | None = None, until: float | None = None) -> dict:

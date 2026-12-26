@@ -58,9 +58,14 @@ const skepticPrompt = args.skeptic || {}
 const results = await pipeline(
   Object.entries(groups),
   ([task]) => agent(auditorPrompt[task], { label: `audit:${task}`, phase: 'Audit', schema: VERDICT }),
-  (audit, [task]) => audit && agent(
-    skepticPrompt[task].split('{{AUDIT_JSON}}').join(JSON.stringify(audit, null, 1)),
-    { label: `challenge:${task}`, phase: 'Challenge', schema: CHALLENGE },
-  ).then(challenge => ({ task, audit, challenge })),
+  // A group whose auditor returned nothing is kept as {task, audit: null}:
+  // verdicts.py then marks its units UNCLEAR (not audited) against
+  // groups.json instead of letting them vanish from the final verdicts.
+  (audit, [task]) => audit
+    ? agent(
+      skepticPrompt[task].split('{{AUDIT_JSON}}').join(JSON.stringify(audit, null, 1)),
+      { label: `challenge:${task}`, phase: 'Challenge', schema: CHALLENGE },
+    ).then(challenge => ({ task, audit, challenge }))
+    : { task, audit: null, challenge: null },
 )
 return results.filter(Boolean)

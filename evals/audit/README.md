@@ -12,9 +12,9 @@ stands and is never re-rolled. The procedure is step 3 of
 | `prepare.py` | results file(s) → `units.json` (one row per unit, with its transcript and wall budget), `groups.json` (failed units by base task), `args.json` (the rendered prompts), `prompts/` (the same prompts as plain files), `work/` (the auditors' scratch) |
 | `prompts/common.md`, `auditor.md`, `skeptic.md` | the prompt templates (`{{PLACEHOLDER}}`s; prepare.py fills every one except `{{AUDIT_JSON}}`, which the runner fills with the auditor's output) |
 | `failure-audit.workflow.js` | the Claude Code Workflow script: an auditor per group, then a skeptic per group, with structured output |
-| `replay.py` | grade a candidate solution exactly as run_eval does (cleanup, setup, the solution at dest, pre_validate, validate at scale 2.0, cleanup) under the fixture lock |
-| `verdicts.py` | the audit's output → final verdicts (the skeptic wins) + a Markdown table + rerun candidates |
-| `transcripts.py` | maps result rows to `agents/logs/agent-*.jsonl` (run_eval does not record the path) |
+| `replay.py` | grade a candidate solution exactly as run_eval does (cleanup, setup, the solution at dest, pre_validate, validate at `--scale`, cleanup, the cleanup always) under the fixture lock. `--scale` is the validator timeout scale the arm was judged at, `contention_scale(jobs)`: prepare.py's `REPLAY_CMD` passes it (1 at `--jobs 1`, 2 at `--jobs 4`); the default is 1.0 |
+| `verdicts.py` | the audit's output → final verdicts (the skeptic wins) + a Markdown table + rerun candidates. Every unit of `groups.json` (next to the audit result, or `--groups`) gets a row: one the audit returned nothing for is `UNCLEAR` ("not audited"), with a WARNING and exit 1 unless `--allow-missing` |
+| `transcripts.py` | maps result rows to `agents/logs/agent-*.jsonl` (run_eval does not record the path). `windows()` is the one window rule of all four tools: each results file's window ends at its `saved` stamp (or `--until`, or its mtime) and where the arm's next file starts, and a file whose `saved` offset contradicts `--tz` is a zone mismatch |
 | `langaudit.py` | the per-language failure taxonomy (knowledge / lint / borrow / host / research), the evidence for or against a language pack |
 | `integrity_scan.py` | every transcript of an arm: tool calls that read or listed what a measured unit must not see (a checkout's `evals/`, `tests/`, `agents/logs/`, `~/.claude`, `/tmp/claude-<uid>`, ledgers), per unit with its verdict; CONTAMINATED units are reported as such, never re-scored. `--trailing-dot` counts the turns the G24 path bug cost. The reference row's scan is `evals/reference/integrity_scan.py` |
 | `overflow_audit.py` | every `server_error` row of a results file: did its run end on a context overflow? Reads the row's transcript (any engine's overflow wording, Basalt's included, or the runner's `context_overflow_unrecoverable`) and proposes the `evals/boards/v5/overflow.json` verdicts the board applies: an overflow is a model loss, a counted fail (Max's rule, 2026-11-25) |
@@ -45,7 +45,13 @@ python3 evals/audit/prepare.py $(python3 evals/campaign.py paths --campaign v5-h
 tree when the arm ran from another one (`campaign.py status` prints each
 arm's tree): its task text and validators are the ones the model saw, and
 its `agents/logs/` holds the transcripts (`--logs-dir` overrides).
-prepare.py warns about any failed unit with no matching transcript.
+prepare.py warns about any failed unit with no matching transcript. Each
+unit's transcript comes from the file whose row the merge kept. Timestamps
+without a zone are read in `--tz` (the writing host's zone, default this
+host's), and prepare.py refuses (exit 2) when a file's `saved` offset says
+the zone is wrong. For a results file from before 2026-11-22 (no `saved`),
+pass `--until` (the run's end, from its campaign log). langaudit.py takes the
+same `--tz` / `--until` and exits 2 on a zone mismatch.
 
 **Claude Code (Workflow).** Ask Claude Code to run the Workflow script
 `evals/audit/failure-audit.workflow.js` with the contents of
@@ -84,8 +90,27 @@ python3 evals/audit/integrity_scan.py "ALL=@<tree>"     # every transcript of a 
 ```
 
 Each `LABEL=FILES@TREE` is one arm (FILES: its results file and reruns,
-comma-separated; TREE: the checkout it ran from). Exit 1 when any unit is
-contaminated. Run it before an arm's rows are reported (G25).
+comma-separated; TREE: the checkout it ran from). Exit 0 clean, 1 when any
+unit is contaminated, 2 when the scan is partial (a result row with no
+matched transcript, or a zone mismatch). **2 wins over 1**: a scan that is
+both partial and contaminated exits 2, so on 2 read the report (or `--json`)
+for CONTAMINATED units as well; only 0 is clean. Run it before an arm's rows
+are reported (G25). Each transcript shows the verdict its own results file
+recorded (`passed`); `unit_passed` in `--json` is the unit's merged verdict,
+as the board counts it.
+
+An XH run (`evals/xharness/drive.py --out DIR`) is scanned with
+`--xh-run [LABEL=]DIR`: every `units/<unit>/relay.jsonl`, in tool mode (the
+replies' tool calls, each joined to its result by `tool_call_id`) and in
+mini's text mode (the reply's fenced `mswea_bash_command` block, its output
+the next request's user message), with the same per-call rules; verdicts
+come from `DIR/eval-*.json`. Pass the relay's port as `--model-port`.
+
+Package installs are matched however the command is called (review U033-3,
+2026-12-26): by path (`/tmp/venv/bin/pip install`, `~/.cargo/bin/cargo
+install`), with a version (`pip3.12`, `python3.12 -m pip`), and `pipx` /
+`uvx` / `uv tool run`. Scans of arms from before it used the narrower
+pattern; TODO has the rescan.
 
 Review 1124 widened what it sees: a result line that names an answer tree
 (`evals/{tasks,refs,suites,results,cache}/`) anywhere in the line and under

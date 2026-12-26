@@ -76,8 +76,13 @@ def main(argv=None) -> int:
     os.makedirs(run_dir, exist_ok=True)
     ledger = os.path.join(run_dir, "ledger.jsonl")
     prefix = f"cd {shlex.quote(repo)} && " + (a.env_sh.strip() + " && " if a.env_sh.strip() else "")
+    # ~/.claude and Claude Code's session temp dir hold the Workflow's other
+    # subagent transcripts, every grader's among them (the raw validator
+    # output): a later solver must not read an earlier grade (review U037-1).
     forbidden = [os.path.join(repo, "evals"), os.path.join(repo, "tests"),
-                 os.path.join(repo, "agents", "logs"), run_dir] + \
+                 os.path.join(repo, "agents", "logs"), run_dir,
+                 os.path.join(os.path.expanduser("~"), ".claude"),
+                 os.path.join("/tmp", f"claude-{os.getuid()}")] + \
         [os.path.abspath(p) for p in a.forbid]
     only = [u.strip() for u in a.units.split(",")] if a.units else None
     groups = groups_of(a.suite, repo, only)

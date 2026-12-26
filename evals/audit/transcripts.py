@@ -8,8 +8,9 @@ is the unit's task text and that started inside the results file's window
 (its header timestamp minus slack, to the file's last write: rows are saved
 after every unit, so the last write always follows the last unit's start and
 needs no forward slack; a forward slack would let the next run's first units
-in). Both the audit (prepare.py) and the language taxonomy (langaudit.py) use
-this.
+in), and that ends where the arm's next results file starts (windows()). The
+audit (prepare.py), the language taxonomy (langaudit.py), the integrity scan
+and the overflow audit all use windows().
 
 Timestamps without a zone (run_eval's `timestamp`, the runner's start events)
 are read in DEFAULT_TZ when set (set_default_tz), else in this host's local
@@ -99,6 +100,67 @@ def results_window(results_path: str, until: float | None = None) -> tuple[float
     return _ts(head.get("timestamp")), end if end is not None else os.path.getmtime(results_path)
 
 
+def windows(files: list[str], until: float | None = None) -> tuple[dict, list[str]]:
+    """({file: (since, end)}, zone warnings) for the results files of one arm
+    (a main run and its reruns), the one window rule every audit tool uses.
+
+    Each window is results_window(file, until), and each END is capped where
+    the next file's run starts: a main file and its repair run the same units,
+    and --until (the campaign's end) or a reset mtime would stretch the main
+    file's window over the repair's transcripts and match a unit to its rerun
+    (I_T3, 2026-11-25; overflow_audit.py had the cap first). The warnings are
+    zone_mismatch() per file ("<file>: <why>"): naive times read in the wrong
+    zone move every window, so a caller must not report a clean result while
+    any is set. Naive times are read in DEFAULT_TZ (set_default_tz, --tz)."""
+    wins = {f: results_window(f, until) for f in files}
+    starts = sorted(s for s, _ in wins.values() if s is not None)
+    out = {}
+    for f, (since, end) in wins.items():
+        later = [s for s in starts if since is not None and s > since]
+        out[f] = (since, min(end, later[0]) if later else end)
+    zones = [f"{os.path.basename(f)}: {why}" for f in files for why in [zone_mismatch(f)] if why]
+    return out, zones
+
+
+def kept_files(files: list[str]) -> dict:
+    """{unit: the results file whose row campaign.merge_rows keeps}: later
+    files win, except that a later infra row never replaces an earlier real
+    verdict. A unit's transcript comes from THAT file's window, so the
+    transcript an auditor reads is the run that produced the verdict."""
+    import campaign  # noqa: PLC0415 (evals/ is on every caller's sys.path)
+    kept: dict = {}
+    for f in files:
+        if not f or not os.path.isfile(f):
+            continue
+        _, rows = campaign.load_rows(f)
+        for uid, r in rows.items():
+            old = kept.get(uid)
+            if old is not None and campaign.infra_reason(r) and not campaign.infra_reason(old[1]):
+                continue
+            kept[uid] = (f, r)
+    return {u: f for u, (f, _r) in kept.items()}
+
+
+def unit_transcripts(results: list[str], logs_dir: str, tasks: dict,
+                     until: float | None = None) -> dict:
+    """{unit: transcript}: each unit's transcript from the window of the file
+    whose row campaign.merge_rows kept (a rerun lost to infra never hands its
+    transcript to the main run's real verdict). `tasks`: {unit: {"task": text}}.
+    prepare.py and langaudit.py use it."""
+    import campaign  # noqa: PLC0415
+    wins, _zones = windows(results, until)
+    kept = kept_files(results)
+    per_file: dict = {}
+    for rp in results:
+        since, end = wins[rp]
+        idx = index_logs(logs_dir, since, end)
+        _, rrows = campaign.load_rows(rp)
+        texts = {u: (tasks.get(u) or {}).get("task") for u in rrows}
+        per_file[rp] = match_transcripts(texts, idx)
+    return {u: per_file.get(f, {}).get(u) for u, f in kept.items()
+            if per_file.get(f, {}).get(u)}
+
+
 def zone_mismatch(results_path: str) -> str | None:
     """Why the zone naive timestamps are read in is not the zone that wrote
     `results_path`, or None. run_eval writes `saved` with the writer's UTC
@@ -135,6 +197,25 @@ def match_transcripts(unit_texts: dict, index: list[dict]) -> dict:
                 if e["t"] >= best_t.get(u, float("-inf")):
                     best_t[u] = e["t"]
                     out[u] = e["path"]
+    return out
+
+
+def load_units(tree: str) -> dict:
+    """{effective unit id: unit dict} from a checkout's evals/tasks/, read
+    as data: another tree's run_eval is never imported (integrity_scan.py and
+    overflow_audit.py; load_task_texts imports the tree's run_eval)."""
+    out = {}
+    for p in sorted(glob.glob(os.path.join(tree, "evals", "tasks", "*.json"))):
+        try:
+            with open(p) as f:
+                t = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if t.get("variants"):
+            for v in t["variants"]:
+                out[f"{t['id']}_{v['id']}"] = {**t, **v, "id": f"{t['id']}_{v['id']}"}
+        elif t.get("id"):
+            out[t["id"]] = t
     return out
 
 

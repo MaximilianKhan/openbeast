@@ -4,11 +4,16 @@ KNOWLEDGE error (an API the model's training does not match the installed
 toolchain), a host-userland error, or spent turns researching the toolchain.
 
   python3 evals/audit/langaudit.py L0=RESULTS.json [B=a.json,b.json ...] \\
-      [--repo TREE] [--logs-dir TREE/agents/logs] [--out taxonomy.json] [--errors]
+      [--repo TREE] [--logs-dir TREE/agents/logs] [--out taxonomy.json] [--errors] \\
+      [--tz ZONE] [--until [LABEL=]ISO]
 
 Each LABEL=FILES is one run (several files merge: a main run and its
 reruns). For every failed, scorable unit the transcript is found
-(transcripts.py) and every tool result scanned:
+(transcripts.py: the window of the file whose row was kept, each window
+ending where the run's next file starts; naive times read in --tz) and every
+tool result scanned. A file whose `saved` offset contradicts the zone prints
+a ZONE MISMATCH warning and the exit is 2 (the table may use wrong
+transcripts):
 
   K  knowledge     zig 0.16 std API drift, rust/c/go API misuse a pack or a
                    language reference would answer
@@ -120,14 +125,10 @@ def classes(hits: dict) -> set:
     return out
 
 
-def run_label(label: str, files: list[str], repo: str, logs_dir: str, tasks: dict) -> list[dict]:
+def run_label(label: str, files: list[str], repo: str, logs_dir: str, tasks: dict,
+              until: float | None = None) -> list[dict]:
     rows = campaign.merge_rows(files)
-    paths: dict = {}
-    for rp in files:
-        since, until = T.results_window(rp)
-        _, rr = campaign.load_rows(rp)
-        paths.update(T.match_transcripts({u: (tasks.get(u) or {}).get("task") for u in rr},
-                                         T.index_logs(logs_dir, since, until)))
+    paths = T.unit_transcripts(files, logs_dir, tasks, until)
     out = []
     for uid, r in sorted(campaign.scorable(rows).items()):
         if r.get("passed"):
@@ -178,16 +179,29 @@ def main(argv=None) -> int:
     ap.add_argument("--out", help="per-unit taxonomy JSON")
     ap.add_argument("--k-share", type=float, default=0.3)
     ap.add_argument("--errors", action="store_true", help="print each transcript's first errors")
+    ap.add_argument("--tz", help="zone for timestamps written without one (the writing host's)")
+    ap.add_argument("--until", action="append", default=[], metavar="[LABEL=]ISO",
+                    help="a run's end, overriding its files' saved time or mtime; LABEL= limits "
+                         "it to one run; repeatable")
     a = ap.parse_args(argv)
+    T.set_default_tz(a.tz)
+    untils: dict = {}
+    for u in a.until:
+        lab, sep, iso = u.rpartition("=")
+        untils[lab if sep else None] = T.parse_time(iso)
     repo = os.path.abspath(a.repo)
     tasks = T.load_task_texts(repo)
     logs = a.logs_dir or os.path.join(repo, "agents", "logs")
     units = []
+    zones = []
     for spec in a.runs:
         label, _, files = spec.partition("=")
         if not files:
             ap.error(f"{spec}: expected LABEL=results.json")
-        units += run_label(label, [os.path.abspath(f) for f in files.split(",")], repo, logs, tasks)
+        fl = [os.path.abspath(f) for f in files.split(",")]
+        until = untils.get(label, untils.get(None))
+        zones += [f"{label}: {z}" for z in T.windows(fl, until)[1]]
+        units += run_label(label, fl, repo, logs, tasks, until)
     text, verdict = summary(units, a.k_share)
     if a.errors:
         for u in units:
@@ -201,7 +215,9 @@ def main(argv=None) -> int:
         with open(a.out, "w") as f:
             json.dump({"units": units, "verdict": verdict}, f, indent=1)
         print(f"wrote {a.out}")
-    return 0
+    for z in zones:
+        print(f"ZONE MISMATCH: {z}", file=sys.stderr)
+    return 2 if zones else 0
 
 
 if __name__ == "__main__":

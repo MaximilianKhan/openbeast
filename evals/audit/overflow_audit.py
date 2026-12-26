@@ -26,14 +26,15 @@ Usage (on the host that wrote the transcripts, or with a copy of them):
       [--tree TREE] [--logs-dir DIR] [--tz UTC] [--until ISO] [--json OUT [--force]]
 
 --tree is the checkout whose evals/tasks/ the run used (default: this repo);
---logs-dir defaults to TREE/agents/logs. The printed table is the audit; --json
+--logs-dir defaults to TREE/agents/logs. Exit 2 when a file's `saved` offset
+contradicts the zone naive times are read in (pass --tz): the windows, and so
+the matches, are then wrong. The printed table is the audit; --json
 writes the proposed overflow.json "audit" entries (add the server-log evidence
 before committing them, then `python3 evals/v5_board.py --write` and --check).
 """
 from __future__ import annotations
 
 import argparse
-import glob
 import json
 import os
 import re
@@ -105,22 +106,8 @@ def classify(events: list[dict]) -> dict:
             "tail_classes": classes, "unrecoverable": unrec}
 
 
-def load_units(tree: str) -> dict:
-    """{effective unit id: unit dict} from a checkout's evals/tasks/, read as
-    data (another tree's run_eval is never imported; as integrity_scan.py)."""
-    out = {}
-    for p in sorted(glob.glob(os.path.join(tree, "evals", "tasks", "*.json"))):
-        try:
-            with open(p) as f:
-                t = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if t.get("variants"):
-            for v in t["variants"]:
-                out[f"{t['id']}_{v['id']}"] = {**t, **v, "id": f"{t['id']}_{v['id']}"}
-        elif t.get("id"):
-            out[t["id"]] = t
-    return out
+# Read evals/tasks/ as data (shared with integrity_scan.py; tests patch it here).
+load_units = T.load_units
 
 
 def audit(files: list[str], tree: str, logs_dir: str, until: float | None = None,
@@ -128,17 +115,11 @@ def audit(files: list[str], tree: str, logs_dir: str, until: float | None = None
     """One proposed ledger entry per infra row (labels) of the files."""
     units = load_units(tree)
     out = []
-    # A main file and its repair file run the same units: --until (the
-    # campaign's end) would stretch the main file's window over the repair's
-    # transcripts and match a unit to its rerun (I_T3, 2026-11-25). Each
-    # window ends where the next file's run starts.
-    wins = {f: T.results_window(f, until) for f in files}
-    starts = sorted(s for s, _ in wins.values() if s is not None)
+    # A main file and its repair file run the same units: each window ends
+    # where the next file's run starts (I_T3, 2026-11-25; T.windows).
+    wins, _zones = T.windows(files, until)
     for f in files:
         since, end = wins[f]
-        later = [s for s in starts if since is not None and s > since]
-        if later:
-            end = min(end, later[0])
         _, rows = campaign.load_rows(f)
         lost = {u: r for u, r in rows.items() if v5_board.infra_reason(r) in labels}
         if not lost:
@@ -191,10 +172,13 @@ def main(argv=None) -> int:
         print(f"{e['file']} | {e['unit']} | {e['label']} | {e['verdict']} | {e['cause']}")
     n = {v: sum(e["verdict"] == v for e in entries) for v in v5_board.OVERFLOW_VERDICTS}
     print(f"{len(entries)} rows: " + ", ".join(f"{k} {v}" for k, v in n.items()))
+    zones = T.windows(a.files, T.parse_time(a.until) if a.until else None)[1]
+    for z in zones:
+        print(f"ZONE MISMATCH: {z}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(entries, f, indent=1)
-    return 0
+    return 2 if zones else 0
 
 
 if __name__ == "__main__":

@@ -12,7 +12,10 @@ The lifecycle is split so the solver never sees a validator's output, just
 as a measured model never does (`evals/reference_attempt.py`):
 
 - `reference_attempt.py setup <unit>` cleans up, sets up, and prints only the
-  task text and the wall budget.
+  task text and the wall budget. It holds the unit's fixture lock for that,
+  refuses fixture roots another uid could have planted (as run_eval does),
+  and pins the validator toolchain into the unit's state before the solver
+  has a shell; grade validates against those pins.
 - the solver works with its own tools. It has no turn cap, and the clock
   starts at setup.
 - `reference_attempt.py grade <unit>` runs as a SEPARATE agent: pre_validate,
@@ -39,8 +42,10 @@ python3 evals/reference/prepare.py --suite v5 --env-sh ". ~/.config/openbeast/ev
 Ask Claude Code to run the Workflow script
 `evals/reference/reference.workflow.js` with that `args.json` as its args.
 Run it from the repo, with nothing else using the `/tmp/eval_*` fixtures:
-a measured run on the same host shares them, and the fixture lock
-serializes only the grade step. On 2026-11-16 the main Workflow run took
+a measured run on the same host shares them, and the fixture lock covers
+setup and grade but cannot span the solver's work in between (separate
+processes). No sweep or prover may run the same base task on the host
+between a unit's setup and its grade. On 2026-11-16 the main Workflow run took
 about 1.6 h for 71 units.
 
 Then check the run:
@@ -51,8 +56,13 @@ python3 evals/reference/integrity_scan.py \
     --forbid-from evals/results/reference/<run>/args.json --json <run>/integrity.json
 ```
 
-`CLEAN` is part of the row's claim. If a solver is flagged, look at the
-command. A `relative` flag is a relative `evals/` or `tests/` path that may
+`CLEAN` is part of the row's claim. The scan reads `~`, `$HOME` and
+`${HOME}` as this host's home (run it where the solvers ran), forbids
+`~/.claude` and Claude Code's session temp dir `/tmp/claude-<uid>` too (they
+hold the other subagents' transcripts, graders' included; a solver's own
+background-command output file is exempt), and also reads every tool
+RESULT: a `listed` flag is output that named a forbidden path. If a solver
+is flagged, look at the command. A `relative` flag is a relative `evals/` or `tests/` path that may
 point into the fixture's own directory: read it before you conclude
 anything. A real forbidden read means that unit is attempted again from
 scratch or dropped from the row. Scan every Workflow run that contributed
