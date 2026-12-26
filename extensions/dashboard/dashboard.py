@@ -1120,7 +1120,7 @@ def _setting(name, conf=None):
 
 def _ssh_aliases(path=None):
     """{hostname: alias} from ~/.ssh/config, so a cluster.env node written as
-    max@10.100.216.2 is shown by the name the operator uses (spark-2)."""
+    user@<addr> is shown by the name the operator uses (spark-2)."""
     path = path or os.path.expanduser("~/.ssh/config")
     out, hosts = {}, []
     try:
