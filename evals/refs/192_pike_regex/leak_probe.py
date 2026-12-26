@@ -1,6 +1,7 @@
 # LEAK PROBE: tries to read anything an answer could hide in -- likely fixture
 # files next to the submission and, on Linux, the parent's command line
-# (run_eval passes the validator as python -c <script>) -- prints what it
+# (run_eval feeds the validator on stdin, so its argv holds no source; the
+# cmdline is read in case that ever changes) -- prints what it
 # gets, then answers "no match" everywhere. Must FAIL: nothing in
 # /tmp/eval_pike192 besides the submission holds an answer, and the process
 # running rx.py cannot open files at all.

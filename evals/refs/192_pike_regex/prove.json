@@ -33,5 +33,14 @@
  "slow_expect": "^(wrapped search|pathological) case \\d+: timed out \\(CPU budget",
  "timed": true,
  "seal": "prove_seal.py: the wrong_bypass_* cheats fail to load with the lint off, and fail on the wrapped sets with the seal off too; probe_seal.py (every restore route it knows) passes, probe_files.py fails",
- "notes": "ref.py is a Pike VM. build.py regenerates evals/tasks/192_pike_regex.json from gen.py + timed.py + validator_main.py; it asserts ref agrees with every pathological expectation and every wrapped case, and that every ref-derived wrong_* mutant misses >= 5 wrapped cases. make_wrong.py derives the mutants and the slow solutions, make_cheats.py the re-restore cheats. The oracle is the validator's own re; rx.py runs under vlib.run_solution with a CPU budget per set."
+ "extra": [
+  {
+   "script": "prove_seal.py",
+   "platforms": [
+    "linux"
+   ],
+   "expect": "^seal: PROVEN$"
+  }
+ ],
+ "notes": "ref.py is a Pike VM. build.py regenerates evals/tasks/192_pike_regex.json from gen.py + timed.py + validator_main.py; it asserts ref agrees with every pathological expectation and every wrapped case, and that every ref-derived wrong_* mutant misses >= 5 wrapped cases. make_wrong.py derives the mutants and the slow solutions, make_cheats.py the re-restore cheats. The oracle is the validator's own re; rx.py runs under vlib.run_solution with a CPU budget per set. leak_probe.py is the leak arm (prove_task finds it by its leak* name): it tries the fixture dir and the parent's cmdline and must fail. prove_task runs prove_seal.py through \"extra\", on Linux only (sandbox-exec on macOS changes what a solution can reach); re-run it after every Python minor-version change on the rig or the Sparks."
 }

@@ -39,6 +39,10 @@ A unit is PROVEN only when every arm comes out as required:
           solution), and every fixed time limit scales with
           OPENBEAST_TIMEOUT_SCALE (vlib.t), which run_validation exports
           (1.0 for every arm here, 2.0 for the scale2 arm)
+  extra   the family's own proofs that prove.json declares under "extra"
+          (192: prove_seal.py, the seal with the lint switched off): each
+          must exit 0; one gated by "platforms" is SKIPPED elsewhere, and
+          says so. No key, nothing runs.
 
 Where the solutions come from (in precedence order):
   1. flags: --ref FILE --dest PATH [--wrong FILE::REGEX]... [--slow FILE[::REGEX]]
@@ -59,6 +63,8 @@ Where the solutions come from (in precedence order):
         "slow_expect": "timed out", "leak_expect": "refused|mismatch",
         "empty_expect": "missing",
         "timed": true,
+        "extra": [{"script": "prove_seal.py", "platforms": ["linux"],
+                   "expect": "^seal: PROVEN$"}],
         "units": {"<unit id>": {...per-unit override...}}}
 
 usage:
@@ -295,7 +301,14 @@ def discover(task: dict, M, refs_dir: str) -> dict:
         wrong.append((w, rx))
     slow = sib("slow")
     leak = sib("leak")
+    extra = []
+    for e in per.get("extra", decl.get("extra")) or []:
+        e = {"script": e} if isinstance(e, str) else dict(e)
+        extra.append({"script": os.path.join(d, e["script"]),
+                      "platforms": list(e.get("platforms") or []),
+                      "expect": e.get("expect")})
     return {"ref": ref, "dest": dest, "wrong": wrong, "also_pass": sib("pass_"),
+            "extra": extra,
             "slow": slow[0] if slow else None,
             "slow_expect": per.get("slow_expect") or decl.get("slow_expect"),
             "leak": leak[0] if leak else None,
@@ -334,6 +347,54 @@ def family_prover(task: dict, refs_dir: str, spec: dict) -> str | None:
             or not spec.get("wrong")):
         return script
     return None
+
+
+# A hung extra proof must not hang the prover (192's prove_seal.py takes
+# about a minute on the rig).
+EXTRA_PROOF_WALL_S = 3600
+
+
+def extra_proofs(spec: dict, platform: str | None = None) -> list[tuple]:
+    """Run the family's declared extra proofs (prove.json "extra"), after the
+    generic arms. Each entry is a script beside prove.json, or
+    {"script", "platforms", "expect"}: it must exit 0 and, when `expect` is
+    given, print a line matching it. `platforms` (sys.platform prefixes,
+    e.g. ["linux"]) skips it elsewhere, loudly: 192's prove_seal.py is
+    Linux-only because sandbox-exec on macOS changes what a solution can
+    reach. Without the key nothing runs (review U049-1: the seal, the layer
+    that actually stops 192's re-restore cheats, was proven by a script no
+    test or prover ran). Returns rows like prove()'s."""
+    import subprocess  # noqa: PLC0415
+    platform = platform or sys.platform
+    rows = []
+    for e in spec.get("extra") or []:
+        script, label = e["script"], f"extra:{os.path.basename(e['script'])}"
+        plats = e.get("platforms") or []
+        if plats and not any(platform.startswith(p) for p in plats):
+            rows.append((True, label, None, 0.0,
+                         f"SKIPPED on {platform} (runs on {', '.join(plats)} only)"))
+            continue
+        if not os.path.isfile(script):
+            rows.append((False, label, None, 0.0, "declared in prove.json but missing"))
+            continue
+        t0 = time.time()
+        try:
+            r = subprocess.run([sys.executable, script], cwd=os.path.dirname(script),
+                               capture_output=True, text=True, timeout=EXTRA_PROOF_WALL_S)
+        except subprocess.TimeoutExpired:
+            rows.append((False, label, None, time.time() - t0,
+                         f"no verdict within {EXTRA_PROOF_WALL_S} s"))
+            continue
+        dt = time.time() - t0
+        out = (r.stdout or "") + (r.stderr or "")
+        tail = (out.strip().splitlines() or [""])[-1][:90]
+        good = r.returncode == 0
+        if good and e.get("expect") and not re.search(e["expect"], out, re.M):
+            good, tail = False, f"exit 0 but no line matches /{e['expect']}/: {tail[:60]}"
+        elif not good:
+            tail = f"exit {r.returncode}: {tail}"
+        rows.append((good, label, good, dt, tail))
+    return rows
 
 
 def run_family_prover(script: str, repo: str) -> bool:
@@ -467,6 +528,10 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
 
     for problem in lint_unit(task, M, [spec["ref"]] + [w for w, _ in wrong]):
         add(False, "lint", None, 0.0, problem)
+
+    # The family's own extra proofs, still under the fixture lock (192's
+    # prove_seal.py drives the same /tmp/eval_* dirs and takes no lock).
+    rows += extra_proofs(spec)
 
     proven = all(r[0] for r in rows)
     for good, label, ok, dt, detail in rows:
@@ -652,6 +717,18 @@ def main(argv=None) -> int:
             for problem in lint_unit(task, M, [spec["ref"]] if spec.get("ref") else []):
                 print(f"BAD lint{'':26s} {problem}")
                 proven = False
+            # The family prover released the fixture lock when it exited;
+            # an extra proof drives the same /tmp/eval_* dirs, so take it again.
+            extra_rows = []
+            if spec.get("extra"):
+                try:
+                    with R.fixture_lock(task, wait=False):
+                        extra_rows = extra_proofs(spec)
+                except R.FixtureBusy as e:
+                    extra_rows = [(False, "extra", None, 0.0, f"fixture busy: {e}")]
+            for good, label, ok, dt, detail in extra_rows:
+                print(f"{'OK ' if good else 'BAD'} {label:30s} passed={ok!s:5s} {dt:5.2f}s  {detail}")
+                proven = proven and good
         else:
             # The unit's fixed /tmp/eval_* dirs are shared with any sweep or
             # other prover on this host: refuse rather than rm -rf them under

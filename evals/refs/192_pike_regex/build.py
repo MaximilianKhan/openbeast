@@ -12,6 +12,13 @@
                     script that every mutant misses wrapped cases
   wrong_bypass_*.py re-restore cheats (make_cheats.py); prove_seal.py runs them
                     with the lint, and then also the seal, switched off
+                    (prove_task.py runs prove_seal.py through prove.json "extra")
+
+After editing ref.py: run make_wrong.py, then make_cheats.py, then this.
+This script refuses to write the task while a committed wrong_*.py differs
+from what the two generators compute in memory (review U050-3), and
+tests/test_prove_task.py checks the same, plus that the task JSON embeds
+validator_main.py and gen.py as they are here (review U049-6).
 
 The generator lives only inside the validator script and the oracle is the
 validator's own `re`; the agent-visible fixture dir /tmp/eval_pike192 holds
@@ -33,6 +40,11 @@ def read(n):
 sys.path.insert(0, HERE)
 import importlib.util  # noqa: E402
 import gen, ref, timed  # noqa: E402
+import make_cheats, make_wrong  # noqa: E402
+_stale = [n for n, text in sorted({**make_wrong.MUTANTS, **make_cheats.generate()}.items())
+          if read(n) != text]
+assert not _stale, ('committed mutants differ from the generators; re-run make_wrong.py '
+                    'and make_cheats.py', _stale)
 for k, (p, t, e) in enumerate(gen.pathological()):
     got = ref.search(p, t)
     assert got == e, ('pathological expectation %d disagrees with ref' % k, p, got, e)

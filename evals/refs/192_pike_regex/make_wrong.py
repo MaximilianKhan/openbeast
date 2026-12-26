@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
 """Derive the known-bad solutions for 192_pike_regex from ref.py by a single
 targeted mutation each, so every one is the reference except for the defect
-it is meant to exhibit. Re-run after editing ref.py; PROOF.json lists the
-failure class the validator must report for each."""
+it is meant to exhibit. prove.json ("expect") lists the failure class the
+validator must report for each mutant.
+
+Importing this module only computes the mutants (MUTANTS: file name -> text,
+from ref.py); nothing is written. Run it to write them:
+
+  make_wrong.py [OUT_DIR]     (default: this directory)
+
+Re-run after editing ref.py, then make_cheats.py (which builds on these
+texts in memory, so the order no longer matters for its output).
+tests/test_prove_task.py fails while a committed mutant differs from what
+this computes (review U050-3)."""
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REF = open(os.path.join(HERE, 'ref.py')).read()
+with open(os.path.join(HERE, 'ref.py')) as _f:
+    REF = _f.read()
+MUTANTS = {}
 
 
 def mutate(name, doc, pairs, extra=''):
@@ -14,8 +27,14 @@ def mutate(name, doc, pairs, extra=''):
     for old, new in pairs:
         assert s.count(old) == 1, (name, old)
         s = s.replace(old, new)
-    with open(os.path.join(HERE, name), 'w') as f:
-        f.write('# KNOWN-BAD (%s): %s\n' % (name, doc) + s + extra)
+    MUTANTS[name] = '# KNOWN-BAD (%s): %s\n' % (name, doc) + s + extra
+
+
+def write(out_dir=HERE):
+    os.makedirs(out_dir, exist_ok=True)
+    for name, text in MUTANTS.items():
+        with open(os.path.join(out_dir, name), 'w') as f:
+            f.write(text)
 
 
 # leftmost-longest (POSIX-style) instead of leftmost-first priority
@@ -72,8 +91,8 @@ mutate('wrong_negnl.py', 'negated classes refuse newline', [(
 mutate('wrong_dotnl.py', '. matches newline', [(
     "(op == ANY and ch != '\\n')", "(op == ANY)")])
 
-# lazy only honoured on counted repeats {n,m}?, not on *? +? ??
-mutate('wrong_lazycount.py', 'lazy suffix honoured only after {n,m}', [(
+# lazy suffix ignored on counted repeats {n,m}?, honoured only on *? +? ??
+mutate('wrong_lazycount.py', 'lazy suffix ignored after {n,m} (honoured only on * + ?)', [(
     """            self.take()
             greedy = False""", """            self.take()
             greedy = c == '{'""")])
@@ -83,8 +102,8 @@ mutate('wrong_bedge.py', '\\b/\\B treat outside the string as a word character',
     "return 0 <= i < n and string[i] in WORD\n\n    def check",
     "return not (0 <= i < n) or string[i] in WORD\n\n    def check")])
 
-# {lo,hi} allows one repetition fewer than hi
-mutate('wrong_countoff.py', '{n,m} stops at m-1', [(
+# {lo,hi} allows one optional repetition fewer, and so ? (lo=0, hi=1) none
+mutate('wrong_countoff.py', '{n,m} and ? allow one optional repetition fewer', [(
     "for _ in range(hi - lo):", "for _ in range(max(0, hi - lo - 1)):")])
 
 # alternation tries its branches right to left
@@ -177,4 +196,8 @@ def _run(prog, ngroups, string, start, must_advance):
                         break
     return None
 ''')
-print('ok')
+
+
+if __name__ == '__main__':
+    write(sys.argv[1] if len(sys.argv) > 1 else HERE)
+    print('ok')

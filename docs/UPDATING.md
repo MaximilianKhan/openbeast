@@ -523,3 +523,25 @@ script fails after an update:
 
 The eval suite is the deep verification: `python3 evals/run_eval.py` against
 a known model should reproduce prior scores within noise.
+
+## After a Python minor-version change on an eval host
+
+A validator's sandbox is only as good as the interpreter it runs under: a
+new Python minor version can add a route to rebuild a builtin module or a
+new `_imp` primitive, and 192_pike_regex's RUNNER seal (what actually stops
+its re-restore cheats; the identifier lint is defense in depth) would then
+fail with no test noticing. So whenever the python of the rig, a Spark or
+the eval venv (`evals/toolchains.lock`) moves a minor version, re-prove on
+that host, on Linux:
+
+```bash
+python3 tests/prove_task.py --unit 192_pike_regex   # every arm, then prove.json "extra": prove_seal.py
+python3 evals/refs/192_pike_regex/prove_seal.py     # the seal proof alone; must end "seal: PROVEN"
+```
+
+`prove_task.py` runs every proof a family declares under `extra` in its
+`prove.json`; one gated to `"platforms": ["linux"]` prints `SKIPPED` on
+macOS (sandbox-exec changes what a solution can reach there), so a Mac run
+does not prove it. Re-prove the whole suite too
+(`python3 tests/prove_task.py --suite v5`) before the new interpreter
+measures anything.

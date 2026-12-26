@@ -1,4 +1,4 @@
-# KNOWN-BAD (wrong_lazycount.py): lazy suffix honoured only after {n,m}
+# KNOWN-BAD (wrong_lazycount.py): lazy suffix ignored after {n,m} (honoured only on * + ?)
 """Reference solution for 192_pike_regex: a Pike VM (Thompson NFA simulation
 with per-thread capture registers and leftmost-first thread priority).
 

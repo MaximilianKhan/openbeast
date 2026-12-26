@@ -1,4 +1,4 @@
-# KNOWN-BAD (wrong_countoff.py): {n,m} stops at m-1
+# KNOWN-BAD (wrong_countoff.py): {n,m} and ? allow one optional repetition fewer
 """Reference solution for 192_pike_regex: a Pike VM (Thompson NFA simulation
 with per-thread capture registers and leftmost-first thread priority).
 

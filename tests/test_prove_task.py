@@ -408,3 +408,98 @@ def test_ban_lints_read_code_not_prose(unit, capsys):
     out = capsys.readouterr().out
     assert f"{unit}: PROVEN" in out and "OK  pass:pass_prose_" in out
     assert "OK  wrong:wrong_imports_" in out
+
+
+# --- review U049/U050: 192's seal proof, and its sources kept in sync ----------------
+
+def test_declared_extra_proofs_run_after_the_arms(tmp_path):
+    """prove.json "extra": each script must exit 0 (and print its expected
+    line); a platform gate skips it elsewhere and says so; no key, no run."""
+    d = tmp_path / "906_e"
+    d.mkdir()
+    (d / "ok.py").write_text("print('seal: PROVEN')\n")
+    (d / "quiet.py").write_text("print('done')\n")
+    (d / "bad.py").write_text("print('seal: NOT PROVEN'); raise SystemExit(1)\n")
+    entry = lambda s, **k: {"script": str(d / s), "platforms": [], "expect": None, **k}  # noqa: E731
+    rows = prove_task.extra_proofs({"extra": [
+        entry("ok.py", expect="^seal: PROVEN$"), entry("quiet.py", expect="^seal: PROVEN$"),
+        entry("bad.py"), entry("gone.py"), entry("bad.py", platforms=["plan9"])]},
+        platform="linux")
+    assert [(r[0], r[1]) for r in rows] == [
+        (True, "extra:ok.py"), (False, "extra:quiet.py"), (False, "extra:bad.py"),
+        (False, "extra:gone.py"), (True, "extra:bad.py")]
+    assert "exit 1" in rows[2][4] and "missing" in rows[3][4] and "SKIPPED" in rows[4][4]
+    assert prove_task.extra_proofs({}) == [] and prove_task.extra_proofs({"extra": []}) == []
+
+
+def test_a_hung_extra_proof_is_a_failure_not_a_hang(tmp_path, monkeypatch):
+    (tmp_path / "hang.py").write_text("import time; time.sleep(30)\n")
+    monkeypatch.setattr(prove_task, "EXTRA_PROOF_WALL_S", 1)
+    (row,) = prove_task.extra_proofs({"extra": [
+        {"script": str(tmp_path / "hang.py"), "platforms": [], "expect": None}]})
+    assert row[0] is False and "no verdict within 1 s" in row[4]
+
+
+def test_a_failing_extra_proof_turns_the_verdict(tmp_path, capsys):
+    argv = _world(tmp_path, timed=False)
+    refs = tmp_path / "refs" / "990_prove_demo"
+    (refs / "seal.py").write_text("raise SystemExit(3)\n")
+    pj = refs / "prove.json"
+    decl = json.loads(pj.read_text())
+    decl["extra"] = ["seal.py"]
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 1
+    assert "BAD extra:seal.py" in capsys.readouterr().out
+    (refs / "seal.py").write_text("print('fine')\n")
+    assert prove_task.main(argv) == 0
+    assert "OK  extra:seal.py" in capsys.readouterr().out
+
+
+R192 = ROOT / "evals" / "refs" / "192_pike_regex"
+
+
+def test_192_declares_its_seal_proof_for_linux():
+    R, M = prove_task._load_harness(str(ROOT), None)
+    (t,) = [t for t in R.load_tasks(["192_pike_regex"]) if t["id"] == "192_pike_regex"]
+    spec = prove_task.discover(t, M, str(ROOT / "evals" / "refs"))
+    assert spec["extra"] == [{"script": str(R192 / "prove_seal.py"), "platforms": ["linux"],
+                              "expect": "^seal: PROVEN$"}]
+
+
+def test_192_task_embeds_its_validator_and_generator_as_committed():
+    """build.py is slow and host-dependent, so nobody runs it routinely: an
+    edit to validator_main.py or gen.py must not ship without a rebuild."""
+    script = json.loads((ROOT / "evals" / "tasks" / "192_pike_regex.json").read_text()
+                        )["validation"]["script"]
+    assert script.endswith((R192 / "validator_main.py").read_text())
+    assert script.startswith("GEN = " + repr((R192 / "gen.py").read_text()) + "\n")
+
+
+def _load_by_path(name, path):
+    """exec a refs script from source: importing it would write a
+    __pycache__ into the sealed refs dir."""
+    import types
+    m = types.ModuleType(name)
+    m.__file__ = str(path)
+    exec(compile(path.read_text(), str(path), "exec"), m.__dict__)
+    return m
+
+
+def test_192_committed_mutants_match_their_generators():
+    """Each wrong_* / slow_* / wrong_bypass_* file is ref.py plus one defect:
+    a mutant left stale after a ref.py edit would carry the old code too.
+    The generators compute in memory on import and write nothing."""
+    def listing():
+        return sorted((p.name, p.stat().st_mtime_ns) for p in R192.iterdir()
+                      if p.name != "__pycache__")     # another process's import may add it
+    before = listing()
+    wrong = _load_by_path("make_wrong_192_test", R192 / "make_wrong.py")
+    cheats = _load_by_path("make_cheats_192_test", R192 / "make_cheats.py").generate()
+    assert listing() == before                        # nothing written
+    assert len(wrong.MUTANTS) >= 16 and len(cheats) >= 10
+    committed = {p.name for p in R192.glob("wrong_*.py")} | {p.name for p in R192.glob("slow_*.py")}
+    generated = {**wrong.MUTANTS, **cheats}
+    # wrong_none.py and wrong_uses_re.py are hand-written, not ref-derived
+    assert committed - set(generated) == {"wrong_none.py", "wrong_uses_re.py"}
+    stale = [n for n, text in sorted(generated.items()) if (R192 / n).read_text() != text]
+    assert not stale, f"re-run make_wrong.py then make_cheats.py: {stale}"
