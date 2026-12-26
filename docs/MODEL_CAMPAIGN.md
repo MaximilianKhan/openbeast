@@ -3,9 +3,13 @@
 This is the procedure that found, on 2026-11-16, how best to serve and harness
 GLM-5.3-Flash on the spark-hydra pair. It is written so that any model can go
 through it unchanged. The second model through it is DeepSeek-V4.1-Flash-1017
-(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18 ("1017"; checklist and status in
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default from 2026-11-18 to 2026-12-20 and its
+rollback since ("1017"; the historical checklist in
 [§9](#9-next-deepseek-v41-flash-1017-thinking-first), results in
-[the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). Every step is a command. Where the
+[the final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)). The pair's default since
+2026-12-20 is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), served on
+Mia's 1214 recipe v1.6.1 since 2026-12-24 (`beast-spark dsd`; its arms and the recipe-revision rule in
+[§10](#10-deepseek-v41-flash-1214-and-1214-derisked)). Every step is a command. Where the
 step needs judgment, the decision rule is written down next to it.
 
 ```
@@ -689,6 +693,44 @@ below). `--dry-run` prints them for your settings.
 | I_T3_t15, I_T3_8k | I_T3 | the follow-ups that take I_T3 apart (turns; cap and answer room) | `--turns-per-wall-s 15`; `--reasoning-budget 8192` + `MAX_TOKENS=8192` at `--answer-room auto` | 2.3 | ~4-5 h; ~8-10 h (UNVERIFIED) | **not queued** (DECISIONS-2026-11-25 §4: wait for the next-era overflow fix) |
 | I_T2_sc117 | I_T2_stock | I_T2_stock on SC117's abliterated weights (optional, harness9) | I_T2_stock exactly, unpatched Basalt (`inkling-v5.sh start sc117 --patch none`); the pack `Inkling-2-Mini-SC117-abliterated-NVFP4-MX8.basalt` (`6eaa50d3…`), built by `scripts/engines/inkling-sc117-pack.sh` (differs from stock only in `blk.{4..23}.attn_output.weight`); launcher `~/openbeast-runs/ink-I_T2_sc117-run.sh` | 2.3 | ~4.5 h (UNVERIFIED); **4 h 49 min measured** | SC117's edit, the one-variable test against INK-T2-STOCK (53) and the answer to "better than Derisked?" (INK-T2, 49) **51/71, SCORE 72.5 (board row INK-T2-SC117, the pack's own row); against INK-T2-STOCK 1 in, 3 out (p 0.63); against INK-T2 3 in, 1 out (p 0.63); level within noise both ways; Max made it the RTX 5090 default the same day (the uncensored-preferred policy, [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)); before that, the default stayed stock ([DECISIONS-2026-11-25 §6](reports/DECISIONS-2026-11-25.md#6-sc117s-abliterated-inkling-on-basalt-level-with-stock-the-default-stays-stock))** |
 | T_j2 | T | 2 concurrent units (optional) | `"jobs": 2, "slots": 2` in the arm (wins over the CLI); only with `--only T_j2` or `--include T_j2` | 2.3 | ~7.7 h (~9 h for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)) | the contention model: same tokens per unit, at 2 streams (see the note below) |
+
+The wave-2 and looseness arms (2026-12-16 onward), in file order. Each arm's
+`note` in `evals/campaigns/v5-thinking-first.json` carries its full serve,
+evidence and read-against rows; the board rows are the ones whose
+`campaign_arm` names the arm (2026-12-25). An arm marked CONDITIONAL or
+`_s1` runs only after its trigger; no row means it has not run.
+
+| Arm | Built from | Change | Flags and switches | time x | Board rows |
+|---|---|---|---|---|---|
+| T2_c32 | T2 | T2 with a 32,768-token per-turn cap (four times T2's): the cap loosened, nothing else changed (harness11) | `--reasoning-budget 32768`; `OPENBEAST_AGENT_MAX_TOKENS=32768`; `"jobs": 4, "slots": 4` | 2.8 | DS1214-T2C32-H11-CACHE-V145 |
+| T2_nn | T2 | T2 without the act nudge: the nudge removed, nothing else changed (harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0`; `"jobs": 4, "slots": 4` | 2.3 | DS1214D-T2NN-H11-CACHE-V152, DS1214-T2NN-H11-CACHE-V145 |
+| T2_w8_c32 | T2_w8 | T2_w8 with a 32,768-token per-turn cap: the cap loosened at the speed-normalized wall (harness11) | `--reasoning-budget 32768`; `OPENBEAST_AGENT_MAX_TOKENS=32768`; `"jobs": 4, "slots": 4` | 7.5 | DS1214-T2-H11-CACHE-V142-W8-C32 |
+| T2_loose | T2_x2 | T2_x2 with a 32,768-token per-turn cap and no act nudge: every budget and restriction loosened at once (harness11) | `--reasoning-budget 32768`; `OPENBEAST_AGENT_MAX_TOKENS=32768 OPENBEAST_AGENT_ACT_NUDGE=0`; `"jobs": 4, "slots": 4` | 15.0 | DS1214D-T2LOOSE-H11-CACHE-V152 (the stock 1214 pack's run on v1.4.5 was interrupted 2026-12-20, not boarded) |
+| Q4_T2_c16 | Q4_T2 | Q4_T2 with a 16,384-token per-turn cap: the cap doubled, nothing else changed (harness11) | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384`; `"jobs": 1, "slots": 1` | 2.6 | Q4-T2-C16-H11 |
+| Q4_T2_c32 | Q4_T2 | Q4_T2 with a 32,768-token per-turn cap (four times T2's): the cap loosened, nothing else changed (harness11) | `--reasoning-budget 32768`; `OPENBEAST_AGENT_MAX_TOKENS=32768`; `"jobs": 1, "slots": 1` | 3.0 | Q4-T2-C32-H11 |
+| Q4_T2_nn | Q4_T2 | Q4_T2 without the act nudge: the nudge removed, nothing else changed (harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0`; `"jobs": 1, "slots": 1` | 2.3 | Q4-T2-NN-H11 |
+| Q4_T2_turnhint | Q4_T2 | Q4_T2 with the turn-economy hint pack: several calls in one reply cost one turn (packs channel, no era change) | `OPENBEAST_TURN_HINT_PACK=1`; `"jobs": 1, "slots": 1` | 2.3 | Q4-T2-TURNHINT-H11 |
+| Q4_T2_fa | Q4_T2 | Q4_T2 with the forced-act turn in place of the act nudge, at one stream: the one-unit check of Q4J_fa (harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2`; `"jobs": 1, "slots": 1` | 2.3 | none (cancelled 2026-12-18, not run) |
+| Q4_loose | Q4_T2_x2 | Q4_T2_x2 with a 32,768-token per-turn cap and no act nudge: every budget and restriction loosened at once (harness11) | `--reasoning-budget 32768`; `OPENBEAST_AGENT_MAX_TOKENS=32768 OPENBEAST_AGENT_ACT_NUDGE=0`; `"jobs": 1, "slots": 1` | 6.0 | Q4-T2-LOOSE-H11 |
+| Q4_T2_j4 | Q4_T2 | Q4_T2 at four concurrent units on a four-slot server (-np 4, unified KV): the serving concurrency changed, nothing else (harness11) | the base's switches; the change is in serving (see the note); `"jobs": 4, "slots": 4` | 2.3 | Q4-T2-J4-H11 |
+| Q4J_fa | Q4_T2_j4 | Q4_T2_j4 with the forced-act turn in place of the act nudge (harness11) | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2` | 2.3 | Q4-T2-J4-FA-H11 |
+| Q4J_t10 | Q4_T2_j4 | Q4_T2_j4 with every request at the model card's temperature 1.0 (serving: the request's temperature rewritten) | the base's switches; the change is in serving (see the note) | 2.3 | Q4-T2-J4-T10-H11 |
+| Q4J_rb | Q4_T2_j4 | Q4_T2_j4 with a 16,384 cap and a server thinking budget of 8,192: thinking capped where T2 capped it, room kept for the call | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384` | 2.6 | Q4-T2-J4-RB-H11 |
+| Q4J_al | Q4_T2_j4 | Q4_T2_j4 with the three planning lines (OPENBEAST_AGENT_ALGO_LINES=1) | `OPENBEAST_AGENT_ALGO_LINES=1` | 2.3 | Q4-T2-J4-AL-H11 |
+| Q4J_rex | Q4_T2_j4 | Q4_T2_j4 at the chat template's deepest reasoning effort (llama-server --reasoning-effort xhigh) | the base's switches; the change is in serving (see the note) | 2.6 | Q4-T2-J4-REX-H11 |
+| Q4J_noth | Q4_T2_j4 | Q4_T2_j4 with thinking off (the opposite extreme) | `--thinking off --reasoning-budget 0` | 1.5 | Q4-T2-J4-NOTH-H11 |
+| Q4_T2_j4_s1 | Q4_T2_j4 | Q4_T2_j4 under --seed 1 (the noise draw at four units) | `--seed 1` | 2.3 | Q4-T2-J4-H11-S1 (`noise_of: Q4_T2_j4`) |
+| Q4J_combo | Q4J_rb | Q4J_rb + the forced-act turn + the planning lines + temperature 1.0: the wave-2 candidates together | `OPENBEAST_AGENT_ACT_NUDGE=0 OPENBEAST_AGENT_FORCE_ACT=1 OPENBEAST_AGENT_FORCE_ACT_AFTER=2 OPENBEAST_AGENT_ALGO_LINES=1` | 2.6 | Q4-T2-J4-COMBO-H11 |
+| Q4J_fa_s1 | Q4J_fa | Q4J_fa under --seed 1 (its repeat draw) | `--seed 1` | as its base | Q4-T2-J4-FA-H11-S1 (`noise_of: Q4J_fa`) |
+| Q4J_t10_s1 | Q4J_t10 | Q4J_t10 under --seed 1 (its repeat draw) | `--seed 1` | as its base | none yet (`noise_of: Q4J_t10`) |
+| Q4J_rb_s1 | Q4J_rb | Q4J_rb under --seed 1 (its repeat draw) | `--seed 1` | as its base | none yet (`noise_of: Q4J_rb`) |
+| Q4J_al_s1 | Q4J_al | Q4J_al under --seed 1 (its repeat draw) | `--seed 1` | as its base | none yet (`noise_of: Q4J_al`) |
+| Q4J_rex_s1 | Q4J_rex | Q4J_rex under --seed 1 (its repeat draw) | `--seed 1` | as its base | none yet (`noise_of: Q4J_rex`) |
+| Q4J_combo_s1 | Q4J_combo | Q4J_combo under --seed 1 (its repeat draw) | `--seed 1` | as its base | none yet (`noise_of: Q4J_combo`) |
+| I_T2_sc117_c | I_T2_sc117 | I_T2_sc117 again on today's Basalt build: the control for the Inkling port arms | the base's switches; the change is in serving (see the note); `"jobs": 1, "slots": 1` | 2.3 | none yet |
+| I_sc117_t10 | I_T2_sc117_c | I_T2_sc117_c with every request at temperature 1.0 (serving: the request's temperature rewritten) | the base's switches; the change is in serving (see the note); `"jobs": 1, "slots": 1` | 2.3 | none yet |
+| I_sc117_ar | I_T2_sc117_c | I_T2_sc117_c with a 16,384 cap and --answer-room 8192: Q4J_rb on Basalt | `--reasoning-budget 16384`; `OPENBEAST_AGENT_MAX_TOKENS=16384`; `"jobs": 1, "slots": 1` | 2.6 | none yet |
+| I_sc117_al | I_T2_sc117_c | I_T2_sc117_c with the three planning lines (OPENBEAST_AGENT_ALGO_LINES=1) | `OPENBEAST_AGENT_ALGO_LINES=1`; `"jobs": 1, "slots": 1` | 2.3 | none yet |
 
 **An arm's `"model"` names the pack the arm was written for.** The rows are
 filed under `--model-name`, so `campaign.py run` refuses in preflight a
@@ -1381,13 +1423,14 @@ Q4-T2-J4-REX-H11 with the effort level, a serving repeat), so the rule moves
 nothing there. DS-T2-FA-H11 was the ranked row of DeepSeek-V4.1-Flash-1017
 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and #1 (64/71, SCORE 95.4 before the LANG fix of 2026-12-21, 92.0 since); Max tagged it on
 2026-12-18, so that model's ranked row is DS-T2 (65/71, SCORE 94.9), with
-DS-T2-FA-H11 beside it. DS-T2 stays #1: it ties DS1214D-T2-H11-CACHE-V141
-(65/71, 94.9) on SCORE and passes, and the board then orders by the model
-key (`best_per_model`), where "DeepSeek-V4.1-Flash (Mia EXL3)" sorts first
-(since 2026-12-20 such a tie goes to the shipped default, so
-DS1214D-T2-H11-CACHE-V141 is #1 and DS-T2 #2).
-Within one model the tie-break is the earlier date; across models it is the
-key, not the date (here both give the same order).
+DS-T2-FA-H11 beside it. DS-T2 (65/71, 94.9) ties
+DS1214D-T2-H11-CACHE-V141 (65/71, 94.9) on passes and SCORE. Since
+2026-12-20 an exact tie across models goes to the shipped default, so
+DS1214D-T2-H11-CACHE-V141 (DeepSeek-V4.1-Flash-1214-DERISKED, Mia EXL3 v3,
+2.9 bpw) is #1 and DS-T2 #2; before that the model key decided
+(`best_per_model`, where "DeepSeek-V4.1-Flash (Mia EXL3)" sorts first) and
+DS-T2 was #1. The tie-breaks, in order: across models the shipped default
+first, then the model key, not the date; within one model the earlier date.
 
 ### 7c. An arm finished: the publishing checklist
 
@@ -1501,9 +1544,9 @@ In the order it happened (local times from the run logs where they exist):
 | L1 (zig packs) | zig 0/6 → 3/6 | |
 | A (runner v2) | **31/71** | +5 net vs L0 (11 rescued, 6 regressed) |
 | B (+ wall-scaled turns) | **36/71** | its 24 lost units rerun (B repair) |
-| C (+ thinking, wall x2) | **54/71 raw; 51/71 scored (SCORE 76.7)** | +18 raw / +15 scored over B, one seed. Three passes (122_gemm_blocked_b, _d, _e) are withheld: the contamination scan (#195) found their agents read sealed paths (below). On the first 21 units: 18 vs B's 8, 10 rescued, 0 regressed, 14 of the 18 passes inside B's original wall, ≈ 2.3x B's time per unit. This is why the default campaign is thinking-first (§5a) |
+| C (+ thinking, wall x2) | **54/71 raw; 51/71 scored (SCORE 74.0 (76.7 before the LANG fix of 2026-12-21))** | +18 raw / +15 scored over B, one seed. Three passes (122_gemm_blocked_b, _d, _e) are withheld: the contamination scan (#195) found their agents read sealed paths (below). On the first 21 units: 18 vs B's 8, 10 rescued, 0 regressed, 14 of the 18 passes inside B's original wall, ≈ 2.3x B's time per unit. This is why the default campaign is thinking-first (§5a) |
 | D (+ diagnostics, edit hint, verify-done) | **not run** | Max paused the chain after E (2026-11-17) |
-| E (+ packs, env block, wall warnings, thinking iff C > B) | **50/71 (SCORE 74.7)** | C > B, so E ran thinking on (zig pack v2, as `v5-harness` pins). Integrity scan clean; on the board (#201). One under C scored, four under C raw: a wash at one seed. Its 122_gemm_blocked_c FAIL is a validator false FAIL (the pre-#195 lint matched `dlopen` in a comment), footnoted and not adjusted. **Decision:** C stays GLM's best row and becomes the serving default (thinking on, nothing else; [SPARK_HYDRA.md E2a](SPARK_HYDRA.md#e2a-recommended-serving-configuration-from-v5)); E's additions stay opt-in |
+| E (+ packs, env block, wall warnings, thinking iff C > B) | **50/71 (SCORE 71.9 (74.7 before the LANG fix of 2026-12-21))** | C > B, so E ran thinking on (zig pack v2, as `v5-harness` pins). Integrity scan clean; on the board (#201). One under C scored, four under C raw: a wash at one seed. Its 122_gemm_blocked_c FAIL is a validator false FAIL (the pre-#195 lint matched `dlopen` in a comment), footnoted and not adjusted. **Decision:** C stays GLM's best row and becomes the serving default (thinking on, nothing else; [SPARK_HYDRA.md E2a](SPARK_HYDRA.md#e2a-recommended-serving-configuration-from-v5)); E's additions stay opt-in |
 | F (B under `--seed 1`) | **not run** | Max paused the chain after E; the noise floor is still unmeasured, so every delta above is single seed |
 
 **Integrity caveat on C.** In 122_gemm_blocked_b (turns 15-24), stuck on a
@@ -1538,12 +1581,22 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
 
 ## 9. Next: DeepSeek v4.1 Flash ("1017"), thinking first
 
+> **Historical checklist (closed 2026-12-25).** The 1017 series finished on
+> 2026-11-21 and every box below is ticked or closed with its reason. Since
+> 2026-12-20 DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the
+> pair's **rollback**, not its default: do not run the serving steps below
+> as written. `beast-spark ds` today switches the pair away from the default,
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated). A new
+> DeepSeek arm starts from [§10](#10-deepseek-v41-flash-1214-and-1214-derisked).
+
 - [x] Prepared the stock checkpoint, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw), both Engram shards and both rank caches. [Pinned deployment and verification](SPARK_HYDRA.md#deepseek-deployment).
 - [x] Served DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1, 2.9 bpw) via TensorFold TP2 behind beast-gate. Conformance passed chat, streaming, reasoning-field extraction, tools and four-way concurrency. The context-overflow probe was skipped.
-- [ ] **Make sure the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (first: every live check below, and L0, need it serving). Since 2026-11-18
-      it is the pair's default (unit
-      `deepseek-v41-inference` enabled), so this is normally a no-op check;
-      GLM-5.3-Flash is the staged alternative. The only supported switch
+- [x] **Make sure the pair serves DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)** (first: every live check below, and L0, need it serving). Done for
+      every arm of the series, 2026-11-18 to 2026-11-21, when it was the
+      pair's default (unit `deepseek-v41-inference` enabled), so this was a
+      no-op check; GLM-5.3-Flash was the staged alternative. **Today this
+      step switches the pair to the rollback:** a 1017 arm now needs
+      `beast-spark ds` before it and `beast-spark dsd` after it (§10). The only supported switch
       is `beast-spark` on spark-1 (aliases `beastds` / `beastglm`;
       [SELF_DEVELOPMENT.md §0](SELF_DEVELOPMENT.md#0-before-going-offline-bring-both-sparks-to-main)
       installs it from the repo):
@@ -1563,8 +1616,15 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       models mid-arm (nothing banked). Without the flag the guard pins
       whatever the gate lists first, so check the id yourself. Nobody may
       switch the pair to GLM (`beastglm`) until the last arm ends.
-- [ ] Record the reproducible campaign profile and seed artifact before starting the scored arms.
-- [ ] **Thinking, before anything else: the whole campaign leans on it.**
+- [x] Record the reproducible campaign profile and seed artifact before starting the scored arms.
+      Closed 2026-12-25: the setup is recorded in the final campaign
+      report's §2 and its seeds in §3.3 (no seed sent: the server's fixed
+      seed, one deterministic draw per arm; T_s1 sends `--seed 1`); no
+      separate artifact was written.
+- [x] **Thinking, before anything else: the whole campaign leans on it.**
+      Done: `true` is honoured (T and T2 ran with `reasoning_turns` > 0),
+      and `false` is honoured (the thinking-off forced turns of DS-T2-FA-H11;
+      [Board rules](#board-rules)).
       How does the server toggle thinking per request? The runner sends
       `chat_template_kwargs.enable_thinking` true/false. Verify both values
       live. `true` must return `reasoning_content` (or the server's
@@ -1573,16 +1633,25 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       for this reason. If DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) takes a different switch (e.g. a
       `thinking` kwarg), the runner's `_thinking_kwargs` must learn it
       first. Until then, T measures nothing.
-- [ ] Seed determinism (§1e) on this engine: same request twice with no seed,
-      then with seed 1.
-- [ ] Per-stream decode under 4-way load (§1d), **with thinking on**: a
+- [x] Seed determinism (§1e) on this engine: same request twice with no seed,
+      then with seed 1. Closed 2026-12-25: the series relied on G12 (a
+      Spark server that gets no seed uses a fixed one; report §3.3) and
+      measured its noise as T against T_s1 (about ±1 unit); the two-request
+      check itself was not recorded.
+- [x] Per-stream decode under 4-way load (§1d), **with thinking on**
+      (done: about 30 tok/s per stream at 4 streams, measured during arm T;
+      report §2.1): a
       thinking turn can run to the 16,384-token cap. Below 8 tok/s, the
       client times out before a capped turn ends. Resize the client timeout
       and `EDGE_READ_TIMEOUT` before L0.
-- [ ] A `benchmark_all.py` MODELS entry (§0.4). **`evals/benchmark_all.py`
-      has none for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) yet** (checked on `main`, 2026-11-19), so
-      `--model deepseek-v4.1-flash` below fails until it is added. The entry,
-      appended to `MODELS` after `glm-5.3-flash` and in the same form:
+- [x] A `benchmark_all.py` MODELS entry (§0.4). **Not added (closed
+      2026-12-25):** every DeepSeek arm, 1017 and 1214 alike, ran with the
+      explicit `--model-name` / `--served-model` / `--base-url` command below,
+      and an entry would put the Sparks into a bare `benchmark_all.py` sweep.
+      `evals/benchmark_all.py` still has none for DeepSeek (checked on `main`,
+      2026-12-25), so `--model deepseek-v4.1-flash` below fails. The entry
+      the plan proposed, kept for reference (to be appended to `MODELS`
+      after `glm-5.3-flash`, in the same form):
       ```python
           {"slug": "deepseek-v4.1-flash",
            "name": "DeepSeek-V4.1-Flash",
@@ -1600,11 +1669,16 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       resuming this one. The served id goes in `--served-model`. `reasoning_budget` declares the daily (profile)
       config: `"0"` if DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s daily config is thinking off; change it if
       not. The campaign arms declare their own (§7).
-- [ ] §1: re-prove the suite if anything changed since the last proof,
+- [x] §1: re-prove the suite if anything changed since the last proof,
       `admission_check` at `--jobs 4`, and `EDGE_READ_TIMEOUT` still 3600.
-- [ ] §2 L0 profile, §3 audit and taxonomy, §4 reuse the v5 Opus ledger
-      (no rerun unless the suite changed).
-- [ ] §5, thinking first. Dry run first, then the chain. T, the headline,
+      Closed 2026-12-25: every arm ran at `--jobs 4` through the gate (report
+      §2); no separate record of the re-proof was kept.
+- [x] §2 L0 profile, §3 audit and taxonomy, §4 reuse the v5 Opus ledger
+      (no rerun unless the suite changed). **L0 not run** (closed
+      2026-12-25): under thinking-first, T was run first as the headline and
+      every comparison is between arms, so no DeepSeek L0 row exists; each
+      arm got its own failure audit, and §4 reused the Opus ledger.
+- [x] §5, thinking first (done 2026-11-18 to 2026-11-21: the arms below). Dry run first, then the chain. T, the headline,
       lands first. If DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) runs much faster or slower than GLM, pass
       `--base-hours` from its L0 time, or let the first finished arm
       recalibrate the ETAs:
@@ -1684,7 +1758,8 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       with its ABANDONED note; its `recommend.composite_by_model` entry is
       removed.
 - [x] **The RTX 5090 default's L0 (2026-11-22).** Qwen3.8 27B Uncensored
-      MTP: 39/71 scored (40 raw), SCORE 63.3, 4 units lost to a runner
+      MTP: 39/71 scored (40 raw), SCORE 58.4 (63.3 before the LANG fix of
+      2026-12-21), 4 units lost to a runner
       retry loop; driven from the rig's eval-host container (calibrated
       against the Mac afterwards, 2026-11-23, below). Board row Q38U-L0
       ([report](reports/V5_QWEN38_RTX5090-2026-11-22.md)).
@@ -1708,8 +1783,9 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       integrity rescan with the recorded command (2026-11-23, after Q_T2):
       71 + 7 + 11 transcripts, 0 contaminated, as reported.
 - [x] **Q_T2, T2 on the RTX 5090 default at one stream (2026-11-23).**
-      51/71 scored (54 raw), SCORE 75.0; 3 lost, 5 excluded (52/71, SCORE
-      75.6, 3 excluded before the 2026-11-25 integrity rescan); #4 on
+      51/71 scored (54 raw), SCORE 72.2 (75.0 before the LANG fix of
+      2026-12-21); 3 lost, 5 excluded (52/71, SCORE 75.6, 3 excluded before
+      the 2026-11-25 integrity rescan); #4 on
       2026-11-23 and the model's best row
       (board row Q38U-T2; Q38U-L0 stays in the runs table). Harness9 tree
       `f38a29c7`, the rig's eval-host container, `--jobs 1 --slots 1`; the
@@ -1846,14 +1922,94 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       (`evals/campaigns/v5-thinking-first-deepseek.json`), with its own
       `T_no<x>` ablation. A change goes into the shared default only if it
       also holds on GLM.
-- [ ] §6 report: the recommended daily config, and thinking's cost on
+- [x] §6 report: the recommended daily config, and thinking's cost on
       DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw). Then HARNESS_NOTES "Per-model vs unified": which components
-      were kept for both models, and which for only one.
-- [ ] **After the last arm (or when the campaign stops), leave DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving:**
-      it is the pair's default since 2026-11-18, so there is nothing to switch
-      back. Confirm with
-      `ssh spark-1.example.ts.net '~/.local/bin/beast-spark status'`
-      (`selected: ds`, serving `DeepSeek-V4.1-Flash-1017`). (The full path
-      because a non-interactive ssh command does not have `~/.local/bin` on its
-      `PATH`; at a shell on spark-1, `beaststatus` does the same.) Only a
-      campaign that switched to GLM itself switches back, with `beast-spark ds`.
+      were kept for both models, and which for only one. Done: the
+      [final campaign report](reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md)
+      recommends T2; thinking's cost was not measured (N and N0 never ran,
+      report §3.2); HARNESS_NOTES "Per-model vs unified" records the per-turn
+      cap as the first per-model knob.
+- [x] **After the last arm (or when the campaign stops), leave the pair's default serving.**
+      Done 2026-11-21, when the default was DeepSeek-V4.1-Flash-1017 (Mia
+      EXL3 EAQ v1.1-v2, 2.9 bpw) and the check read `selected: ds`. **Today
+      the default is DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw,
+      abliterated):** a campaign that switched the pair (to 1017 with
+      `beast-spark ds`, or to GLM) switches back with `beast-spark dsd`, and
+      confirms with `~/.local/bin/beast-spark status` on spark-1
+      (`selected: dsv41-1214d (recipe: ..., started at boot)`; the full path
+      because a non-interactive ssh command does not have `~/.local/bin` on
+      its `PATH`; at a shell on spark-1, `beaststatus` does the same).
+
+## 10. DeepSeek-V4.1-Flash-1214 and 1214-DERISKED
+
+Two more DeepSeek packs went through the campaign after 1017, both on the
+same `v5-thinking-first` arms and harness11:
+
+- **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**, the stock 1214 pack
+  (weights `dsv41f-1214-mia-exl3-v3-2.9bpw`), 2026-12-15 to 2026-12-19.
+  Its ranked row is DS1214-T2NN-H11-CACHE-V145 (T2 without the act nudge).
+- **DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)**
+  (weights `dsv41f-1214-derisked-mia-exl3-v3-2.9bpw`), from 2026-12-16. Max
+  made it the pair's default on 2026-12-20
+  ([DECISIONS-2026-12-20](reports/DECISIONS-2026-12-20.md)); its ranked row
+  is DS1214D-T2-H11-CACHE-V141, and its solve rate under T2 (five seeds on
+  recipe v1.5.2) is in [the solve-rate report](reports/SOLVE_RATE_DS1214D-2026-12-24.md).
+  1017 is the rollback.
+
+Current figures are on the board ([RESULTS.md](RESULTS.md)), not here: ranks
+and SCOREs move with every new row.
+
+**Make sure the pair serves the pack the arm names.** The default is served
+by Mia's two-Spark 1214 recipe (v1.6.1 since 2026-12-24, unit
+`beast-recipe-dsv41-1214d`), selected with `beast-spark dsd` on spark-1
+([SPARK_HYDRA.md](SPARK_HYDRA.md)):
+
+```bash
+# on spark-1 (or through ssh with the full path ~/.local/bin/beast-spark):
+beast-spark dsd && beast-spark status
+# status: selected: dsv41-1214d (recipe: ..., started at boot)
+# from the harness host, through the gate the campaign will use:
+curl -s -H "Authorization: Bearer $OPENBEAST_SPARK_API_KEY" \
+    https://<spark-1>.<tailnet>:8443/v1/models | python3 -m json.tool | grep '"id"'
+```
+
+`/v1/models` must list `DeepSeek-V4.1-Flash-1214-DERISKED` and nothing else;
+pass it as `--served-model`, so the preflight and run_eval refuse a swapped
+model (§9 explains the guard). There is no `benchmark_all.py` MODELS entry
+for DeepSeek (§9), so a campaign names the model explicitly:
+
+```bash
+. ~/.config/openbeast/eval-env.sh
+python3 evals/campaign.py run --campaign v5-thinking-first --only T2 \
+    --model-name "DeepSeek-V4.1-Flash-1214-DERISKED" \
+    --served-model DeepSeek-V4.1-Flash-1214-DERISKED \
+    --base-url https://<spark-1>.<tailnet>:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \
+    --jobs 4 --slots 4
+```
+
+A 1017 arm (the rollback) switches with `beast-spark ds` first and the
+served id `DeepSeek-V4.1-Flash-1017`. **After the last arm, or when the
+campaign stops, run `beast-spark dsd`** and check `selected: dsv41-1214d`:
+the pair is left on the default, never on the rollback or GLM.
+
+**The recipe-revision rule.** A new Mia recipe revision serving the same pack
+is not a new model and not a seed repeat:
+
+- the row keeps the pack's weights entry (one entry per pack and bpw, never
+  one per recipe), and its id carries the revision as a suffix
+  (`-V141`, `-V142`, `-V145`, `-V152`, `-V161`);
+- it is a listed row with `replicate_of` unset: the board ranks the pack's
+  row with the higher SCORE among them (§7a, [Board rules](#board-rules));
+- the row's note names the recipe commit, image tag and patch range, read
+  from the arm's `serving-recipe.json`, and reads the result against the
+  previous revision's row and, for the default, against its solve rate;
+- the step is checked by an upgrade window with its own report:
+  [v1.4.1](reports/MIA_1214_RECIPE_V141-2026-12-16.md),
+  [v1.4.2](reports/MIA_1214_RECIPE_V142-2026-12-16.md),
+  [v1.4.5](reports/MIA_1214_RECIPE_V145-2026-12-18.md),
+  [v1.6.1](reports/MIA_1214_RECIPE_V161-2026-12-23.md).
+
+The arms not run when every experiment stopped on 2026-12-20 (T2_rb, T2_ar,
+and the stock 1214 pack's T2_loose, interrupted) are listed in
+[the 2026-12-20 hand-off](reports/LEFT-OFF-2026-12-20.md) and in the
+HARNESS_NOTES ledger; each needs re-planning on the served recipe first.
