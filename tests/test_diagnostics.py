@@ -181,17 +181,27 @@ def test_zig_mainless_no_bogus_main_error(tmp_path, diag_on):
 
 # --- 6. other toolchains (skip where absent) --------------------------------
 
-rustc = pytest.mark.skipif(shutil.which("rustc") is None, reason="rustc not installed")
-godep = pytest.mark.skipif(shutil.which("go") is None, reason="go not installed")
+def _needs(exe: str):
+    """skip without `exe`, and warm the slow toolchains first (only the tests
+    that run go or rustc pay for it, not every test of this file: U083-12)."""
+    skip = pytest.mark.skipif(shutil.which(exe) is None, reason=f"{exe} not installed")
+    warm = pytest.mark.usefixtures("_warm_toolchains")
+    return lambda f: warm(skip(f))
 
 
-@pytest.fixture(scope="session", autouse=True)
+rustc = _needs("rustc")
+godep = _needs("go")
+
+
+@pytest.fixture(scope="session")
 def _warm_toolchains(tmp_path_factory):
     """Cold-runner guard: the first `go vet` on a fresh CI machine compiles
     vet's export data and can exceed the production 10s checker timeout —
     the tool then (correctly) degrades to 'unavailable (timeout)' and the
     behavior assertions flake. Warm the slow toolchains once, generously,
-    outside the timeout-bounded production path."""
+    outside the timeout-bounded production path. Requested by the go and
+    rust tests (@godep / @rustc), so a run that selects none of them never
+    starts go vet or rustc."""
     d = tmp_path_factory.mktemp("warm")
     warmups = []
     if shutil.which("go"):
@@ -380,19 +390,70 @@ def test_timing_log_absent_when_unset(tmp_path, diag_on, monkeypatch):
     monkeypatch.chdir(cwd)
     out = _write(work, "untimed.py", "x = 1\n")
     assert "diagnostics: OK (python)" in out          # the checker DID run
-    # (the python checker's own __pycache__ beside the file is not a log)
-    created = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")
-                     if p.is_file() and "__pycache__" not in p.parts)
+    # strict: the python check writes no bytecode beside the file either
+    # (test_python_check_leaves_no_bytecode_in_the_workspace; U083-9)
+    created = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file())
     assert created == ["work/untimed.py"], f"files appeared with the timing log unset: {created}"
 
 
-def test_eval_arm_pins_both_spellings(monkeypatch):
-    # A rig-wide BEAST_ASSIST=1 must not leak into a diag-OFF eval arm:
-    # run_eval pins both env spellings to the arm's own state.
-    monkeypatch.setenv("BEAST_ASSIST", "1")
-    monkeypatch.delenv("OPENBEAST_DIAGNOSTICS", raising=False)
-    src = (ROOT / "evals" / "run_eval.py").read_text()
-    assert 'os.environ["BEAST_ASSIST"] = "1" if ctx.diag_on else "0"' in src
+_PINNED = ("OPENBEAST_DIAGNOSTICS", "BEAST_ASSIST", "BEAST_ESCALATE", "OPENBEAST_ESCALATE",
+           "BEAST_PACKS", "OPENBEAST_PACKS", "OPENBEAST_LANG_IN_EVAL",
+           "OPENBEAST_DIAG_TIMING_LOG")
+
+
+def _single_run_agent_env(tmp_path, monkeypatch, **env):
+    """Run run_eval's legacy single run (no --arms) on one fake c unit (in
+    the diag scope) and return (the switches the agent process inherits,
+    the run's own os.environ) as the agent starts."""
+    import importlib
+    import json
+    for k in _PINNED:                    # registered, so monkeypatch restores them
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    for mod in ("cache", "run_eval"):
+        sys.modules.pop(mod, None)
+    cache = importlib.import_module("cache")
+    cache.CACHE_DIR = tmp_path / "cache"
+    cache.STRIKES_DIR = cache.CACHE_DIR / "env-strikes"
+    cache._context_cache.clear()
+    R = importlib.import_module("run_eval")
+    tasks = tmp_path / "tasks"
+    tasks.mkdir(parents=True)
+    (tasks / "01_alpha.json").write_text(json.dumps({
+        "id": "01_alpha", "name": "alpha", "difficulty": "easy", "task": "do alpha",
+        "language": "c", "validation": {"type": "bash", "script": "true"}, "max_iter": 3}))
+    R.TASKS_DIR, R.RESULTS_DIR = str(tasks), str(tmp_path / "results")
+    for name in ("capture_server_config", "capture_inference_engine_info"):
+        monkeypatch.setattr(R, name, lambda *a, **k: {})
+    monkeypatch.setattr(R, "capture_gpu_info", lambda: {})
+    monkeypatch.setattr(R, "toolchain_versions", lambda: {})
+    seen = []
+
+    def agent(*a, env_overlay=None, **k):
+        env = {**os.environ, **(env_overlay or {})}     # what the agent process inherits
+        seen.append(({n: env.get(n) for n in _PINNED},
+                     {n: os.environ.get(n) for n in _PINNED}))
+        return {"exit_code": 0, "elapsed_seconds": 0.1, "stdout": "", "stderr": "",
+                "tokens": {"prompt": 0, "completion": 0, "total": 0},
+                "iterations": 1, "compactions": 0, "api_errors": 0}
+    monkeypatch.setattr(R, "run_agent", agent)
+    R.run_eval(model_name="m", use_cache=False)
+    assert seen, "the fake agent never ran"
+    return seen[0]
+
+
+def test_eval_arm_pins_both_spellings(tmp_path, monkeypatch):
+    """The legacy single run pins BOTH spellings of each switch to the run's
+    own state, so the agent's env never disagrees with the cache key: a
+    rig-wide BEAST_ASSIST=1 reads as diag on in both, and an OFF run is
+    "0" in both rather than whatever the shell had (U083-10)."""
+    for e in _single_run_agent_env(tmp_path / "on", monkeypatch, BEAST_ASSIST="1"):
+        assert e["OPENBEAST_DIAGNOSTICS"] == e["BEAST_ASSIST"] == "1", e
+    for e in _single_run_agent_env(tmp_path / "off", monkeypatch, OPENBEAST_DIAGNOSTICS="0"):
+        assert e["OPENBEAST_DIAGNOSTICS"] == e["BEAST_ASSIST"] == "0", e
+        assert e["BEAST_PACKS"] == e["OPENBEAST_PACKS"] == "0", e
+        assert e["BEAST_ESCALATE"] == e["OPENBEAST_ESCALATE"] == "0", e
 
 
 # ===========================================================================

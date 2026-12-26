@@ -68,9 +68,11 @@ def test_no_negative_control_name_outside_the_sealed_trees():
 
 def test_no_sealed_168_design_outside_the_sealed_trees():
     rx = re.compile("|".join(SEALED_PHRASES), re.I)
+    # every unsealed text file, not only .md: the same phrase in a data file,
+    # a script or a synced JSON leaks as much (review U084-3)
     hits = [f"{rel}: {m.group(0)}" for rel, text in _unsealed_text_files()
-            if rel.endswith(".md") for m in rx.finditer(text)]
-    assert not hits, "a sealed design in unsealed docs:\n" + "\n".join(hits[:20])
+            for m in rx.finditer(text)]
+    assert not hits, "a sealed design in unsealed files:\n" + "\n".join(hits[:20])
 
 
 # What a sealed validator checks, and with what input, stays in the sealed
