@@ -212,7 +212,8 @@ def test_2_refusals(rig, monkeypatch):
     assert r.status_code == 409 and "use Send" in r.json()["detail"]
 
     job = rig.session(kind="job", state="done")
-    assert cont(rig, job, message="more").status_code in (404, 409)
+    r = cont(rig, job, message="more")
+    assert r.status_code == 409 and "only an agent session" in r.json()["detail"]
 
     src = done_session(rig)
     # a tailnet login can read, but not write: no key -> 404

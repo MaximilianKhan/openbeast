@@ -31,9 +31,12 @@ def test_beast_den_milestones_are_not_marked_unbuilt():
             re.finditer(r"^\| \*\*(M\d)\*\* \|.*$", den, re.M)}
     for m in ("M4", "M5", "M6"):
         assert m in rows and "Not built" not in rows[m], rows.get(m)
-    for stale in ("They do not write\n  it yet", "could\nbe added one day",
+    # Whitespace is collapsed first, so a rewrap of the doc cannot hide a
+    # stale sentence from the guard.
+    flat = " ".join(den.split())
+    for stale in ("They do not write it yet", "could be added one day",
                   "that is M4 and not built", "**What is not built (M4):**"):
-        assert stale not in den, stale
+        assert stale not in flat, stale
 
 
 def test_den_pages_do_not_place_the_code_on_a_branch():

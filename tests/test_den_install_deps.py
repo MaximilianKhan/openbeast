@@ -6,8 +6,12 @@ The verification logic is the load-bearing part: nothing is opened before its
 sha256 matches the pin, an ark drive whose ark.lock disagrees is refused, and
 extraction refuses paths and links that leave the tree. Synthetic tarballs
 with synthetic pins drive it here; the real pins are checked against the ark
-catalog and VENDOR.lock. A real build runs only when OB_DEN_DEPS_SRC names a
-folder holding the three real source tarballs (minutes of CPU).
+catalog and VENDOR.lock. Two checks use the real tarballs, both named by
+the pins (never a hardcoded version), so a pin bump keeps them meaningful:
+the xterm.js vendor tree re-derives when OB_DEN_DEPS_SRC names a folder
+holding the pinned xterm tarballs, and a real tmux build (minutes of CPU)
+runs only when OB_DEN_DEPS_BUILD=1 is set too and that folder holds the
+three pinned source tarballs (libevent, ncurses, tmux).
 """
 from __future__ import annotations
 
@@ -501,9 +505,11 @@ def test_real_xterm_tarballs_if_present():
     """With OB_DEN_DEPS_SRC holding the real npm tarballs, the committed
     vendor directory re-derives byte for byte."""
     src = os.environ.get("OB_DEN_DEPS_SRC")
-    if not src or not os.path.isfile(os.path.join(src, "xterm-6.0.0.tgz")):
-        pytest.skip("OB_DEN_DEPS_SRC not set (or no xterm tarball in it)")
-    assert dd.xterm(src, str(VENDOR), False, dd.load_pins()) == 0
+    pins = dd.load_pins()
+    files = [pins[n]["file"] for n in dd.XTERM_PARTS]
+    if not src or not all(os.path.isfile(os.path.join(src, f)) for f in files):
+        pytest.skip(f"OB_DEN_DEPS_SRC not set (or it lacks one of {', '.join(files)})")
+    assert dd.xterm(src, str(VENDOR), False, pins) == 0
 
 
 @pytest.mark.skipif(not os.environ.get("OB_DEN_DEPS_BUILD"),
@@ -513,4 +519,4 @@ def test_real_build(tmp_path):
     rc = dd.main(["tmux", "--from", src, "--prefix", str(tmp_path / "opt"), "--bindir", str(tmp_path / "bin")])
     assert rc == 0
     out = subprocess.run([str(tmp_path / "bin" / "tmux"), "-V"], capture_output=True, text=True)
-    assert out.stdout.strip() == "tmux 3.8"
+    assert out.stdout.strip() == f"tmux {dd.load_pins()['tmux']['version']}"

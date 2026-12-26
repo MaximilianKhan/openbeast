@@ -55,7 +55,6 @@ def clean(monkeypatch, tmp_path):
     for k in _KEYS:
         monkeypatch.delenv(k, raising=False)
         monkeypatch.delenv("OPENBEAST_" + k, raising=False)
-    monkeypatch.setattr(den_push, "offline", den_push.offline)
     import island
     monkeypatch.setattr(island, "islanded", lambda path=None: False)
 

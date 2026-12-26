@@ -11,7 +11,7 @@
 #   - ob_conf_lint reports values that cannot work, and a clean conf with
 #     every new key is silent (the keys are in openbeast.conf.example);
 #   - `den.sh opencode` refuses (exit 3) unless BEAST_DEN and DEN_OPENCODE
-#     are both true, and never runs as root logic under bash 3.2;
+#     are both true, and works under the system bash (3.2 on macOS);
 #   - the wrapper scripts/den/opencode-serve is Bash 3.2 clean (bash -n).
 # The Python halves are tests/test_den_opencode.py and tests/test_den_push.py.
 
