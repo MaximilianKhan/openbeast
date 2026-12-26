@@ -45,7 +45,7 @@ CATEGORIES = (
     "iac", "os", "virtualization", "cli",
 )
 KINDS = ("file", "oci", "pip", "npm", "gomod", "cargo")
-INSTALL = ("bin", "tar", "zip", "gz", "bz2", "xz", "zst", "manual", "data", "")
+INSTALL = ("bin", "tar", "zip", "gz", "bz2", "xz", "manual", "data", "")   # a .tar.zst is "tar" (by its name)
 SIG_KINDS = ("minisign", "gpg", "cosign", "ed25519-sums", "")
 VERIFIED = ("upstream-sums", "upstream-json", "signature", "registry", "pinned",
             "downloaded", "tofu", "unverified", "")

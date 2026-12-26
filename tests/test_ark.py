@@ -2334,6 +2334,119 @@ def test_verify_deep_and_quick_are_exclusive(tmp_path, capsys):
     assert e.value.code == 2 and "not allowed with" in capsys.readouterr().err
 
 
+def test_restore_checks_every_item_before_installing_any(http, tmp_path, capsys):
+    cat = toy_catalog(http, tmp_path)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    # items install in key order: toy/any/single, then toy/any/toy-V-linux.tar.gz (corrupted here)
+    with open(drive / "files/toy/1.0/any/toy-1.0-linux.tar.gz", "ab") as f:
+        f.write(b"rot")
+    prefix, bindir = tmp_path / "opt", tmp_path / "bin"
+    rc, out = run(["restore", "toy", "--from", str(drive), "--prefix", str(prefix), "--bin", str(bindir)], capsys)
+    assert rc == 1 and "toy/any/toy-V-linux.tar.gz:" in out.err and "CORRUPT" in out.err
+    assert not prefix.exists() and not bindir.exists()             # nothing from the good first item landed
+
+
+def _tar_bytes(members: dict) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for name, data in members.items():
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def test_restore_strip_1_needs_exactly_one_top_directory(http, tmp_path, capsys):
+    two = _tar_bytes({"a/x": b"1", "b/y": b"2"})
+    http.files["/s/two.tar"] = two
+    body = ENTRY.format(name="st", cat="cli", version="1") + f'''
+[[artifact]]
+entry = "st"
+kind = "file"
+platform = "any"
+url = "{http.base}/s/two.tar"
+sha256 = "{sha(two)}"
+install = "tar"
+strip = 1
+verified = "pinned"
+'''
+    drive = tmp_path / "d"
+    assert run(["--catalog", str(write_catalog(tmp_path, body)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["restore", "st", "--from", str(drive), "--prefix", str(tmp_path / "opt")], capsys)
+    assert rc == 1 and "strip = 1, but two.tar unpacks to 2 top-level entries" in out.err
+    assert "Traceback" not in out.err and not (tmp_path / "opt/st-1").exists()
+
+
+def test_install_zst_is_not_a_kind_a_tar_zst_is_tar(tmp_path):
+    body = ENTRY.format(name="z", cat="cli", version="1") + '''
+[[artifact]]
+entry = "z"
+kind = "file"
+platform = "any"
+url = "https://example.org/z.zst"
+install = "zst"
+verified = "unverified"
+'''
+    errs = C.lint(C.load(str(write_catalog(tmp_path, body))))
+    assert any("install 'zst'" in e for e in errs), errs
+
+
+@pytest.mark.skipif(not HAVE_GIT, reason="git not installed")
+def test_restored_git_checkout_never_points_origin_at_the_drive(http, tmp_path, capsys):
+    repo, commit = make_repo(tmp_path)
+    cat = toy_catalog(http, tmp_path, repo, commit)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive), "--kinds", "git"], capsys)[0] == 0
+    src = tmp_path / "src"
+    rc, out = run(["restore", "toy", "--from", str(drive), "--src", str(src)], capsys)
+    assert rc == 0 and "no origin" in out.out, out.out          # a file:// upstream is not kept
+    remotes = subprocess.run(["git", "remote"], cwd=src / "toy", capture_output=True, text=True).stdout
+    assert remotes.strip() == ""
+    it = json.loads((drive / "ark.lock").read_text())["items"]["git:toy"]
+    lines = R.restore_git(S.Drive(str(drive)), it, str(src), True, "https://example.org/toy.git")
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=src / "toy",
+                         capture_output=True, text=True).stdout.strip()
+    assert url == "https://example.org/toy.git" and "origin -> https://example.org/toy.git" in lines[0]
+
+
+def test_git_timeout_is_a_fetch_error(monkeypatch):
+    def hang(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+    monkeypatch.setattr(F.subprocess, "run", hang)
+    with pytest.raises(F.FetchError, match="timed out after 5 s"):
+        F._git("clone", "x", "y", timeout=5)
+
+
+def test_printed_go_and_oci_lines_quote_a_drive_path_with_a_space(tmp_path, capsys):
+    drive = tmp_path / "My Ark"
+    d = S.Drive(str(drive))
+    os.makedirs(d.p("pkgs/gomod/m-1-x/any/goproxy"))
+    d.write_lock({"schema": 1, "items": {"m/gomod": {
+        "entry": "m", "kind": "gomod", "platform": "any", "version": "1",
+        "primary": "pkgs/gomod/m-1-x/any/goproxy", "files": []}}})
+    rc, out = run(["restore", "m", "--from", str(drive)], capsys)
+    assert rc == 0, out.err
+    line = out.out.strip()
+    assert "GOSUMDB=off" in line and "GONOSUMDB" not in line
+    import shlex
+    toks = shlex.split(line.split(": ", 1)[1])                    # what a shell makes of the pasted line
+    assert f"GOPROXY=file://{str(drive).replace(' ', '%20')}/pkgs/gomod/m-1-x/any/goproxy" in toks, line
+
+
+def test_printed_oci_lines_quote_a_drive_path_with_a_space(registry, http, tmp_path, capsys):
+    import shlex
+    drive = tmp_path / "My Ark"
+    assert run(["--catalog", str(oci_catalog(tmp_path, registry)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["restore", "app", "--from", str(drive)], capsys)
+    assert rc == 0, out.err
+    arc = str(drive / json.loads((drive / "ark.lock").read_text())["items"]["app/oci/app"]["primary"])
+    cmds = [shlex.split(ln.split(":", 1)[1].split("  (")[0]) for ln in out.out.splitlines()[1:]]
+    assert ["docker", "load", "-i", arc] in cmds, cmds
+    assert any(c[:3] == ["skopeo", "copy", "oci-archive:" + arc] for c in cmds), cmds
+    assert ["ark", "restore", "app", "--from", str(drive), "--docker"] in cmds, cmds
+
+
 def test_parse_checksum_takes_the_algorithm_from_a_bsd_tag():
     h3 = hashlib.sha3_256(b"x").hexdigest()
     assert V.parse_checksum(f"SHA3-256 (a.tar.gz) = {h3}\n", "a.tar.gz") == ("sha3-256", h3)

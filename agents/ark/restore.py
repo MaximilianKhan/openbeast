@@ -26,6 +26,7 @@ import lzma
 import os
 import platform as _pf
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -34,6 +35,7 @@ import tarfile
 import tempfile
 import zipfile
 from typing import List, Optional
+from urllib.parse import quote
 
 from . import catalog as C
 from . import net, oci, store as S
@@ -224,11 +226,15 @@ def install_file(drive: S.Drive, item: dict, prefix: str, bindir: str, note: str
             with opener(primary, "rb") as fi, open(os.path.join(part, "bin", name), "wb") as fo:
                 shutil.copyfileobj(fi, fo)
             bins = [f"bin/{name}"]
-        elif kind in ("tar", "zip", "zst"):
+        elif kind in ("tar", "zip"):              # .tar.zst is install = "tar": _extract goes by the name
             _extract(primary, part)
             kids = [k for k in os.listdir(part) if not k.startswith("._")]
             strip = item.get("strip", -1)
-            if (strip == -1 and len(kids) == 1 and os.path.isdir(os.path.join(part, kids[0]))) or strip == 1:
+            one_dir = len(kids) == 1 and os.path.isdir(os.path.join(part, kids[0]))
+            if strip == 1 and not one_dir:
+                raise RestoreError(f"strip = 1, but {fn} unpacks to {len(kids)} top-level "
+                                   f"entr{'y' if len(kids) == 1 else 'ies'}, not one directory")
+            if (strip == -1 and one_dir) or strip == 1:
                 inner = os.path.join(part, kids[0])
                 tmp = part + ".inner"
                 os.rename(inner, tmp)
@@ -261,7 +267,10 @@ def install_file(drive: S.Drive, item: dict, prefix: str, bindir: str, note: str
     return out
 
 
-def restore_git(drive: S.Drive, item: dict, srcdir: str, force: bool) -> List[str]:
+def restore_git(drive: S.Drive, item: dict, srcdir: str, force: bool, upstream: str = "") -> List[str]:
+    """upstream: the catalog's git URL. origin would otherwise point at the
+    drive (or, for a shallow pin, at a temp dir already gone), so it is set
+    to upstream when the catalog names an https one, else removed."""
     src = drive.p(item["files"][0]["path"])
     dest = os.path.join(srcdir, item["entry"])
     if os.path.exists(dest):
@@ -289,7 +298,14 @@ def restore_git(drive: S.Drive, item: dict, srcdir: str, force: bool) -> List[st
         raise RestoreError(f"{item['entry']}: checked out {head}, the lock pins {item['commit']}")
     if item.get("tag"):
         _git("tag", "-f", item["tag"], item["commit"], cwd=dest)
-    return [f"{item['entry']}: source at {dest} ({item.get('tag') or 'commit'} {item['commit'][:12]}, verified)"]
+    if upstream and C._url_ok(upstream) and not upstream.startswith("-"):
+        _git("remote", "set-url", "origin", upstream, cwd=dest)
+        remote = f"origin -> {upstream}"
+    else:
+        _git("remote", "remove", "origin", cwd=dest)
+        remote = "no origin: the catalog names no upstream URL"
+    return [f"{item['entry']}: source at {dest} ({item.get('tag') or 'commit'} {item['commit'][:12]}, verified; "
+            f"{remote})"]
 
 
 def restore_oci(drive: S.Drive, item: dict, registry: str, engine: str, plat: str) -> List[str]:
@@ -315,13 +331,14 @@ def restore_oci(drive: S.Drive, item: dict, registry: str, engine: str, plat: st
                 if r.returncode != 0:
                     raise RestoreError(f"{engine} load failed: {r.stderr.strip()[-300:]}")
             return [f"{item['entry']}: {engine} load {ref} ({op}, manifest {mdig[:19]})"]
+        qp, qr = shlex.quote(path), shlex.quote(drive.root)     # a volume named "My Ark" still pastes
         return [f"{item['entry']}: OCI archive {path}",
-                f"  load it:  ark restore {item['entry']} --from {drive.root} --docker   (this box's platform, "
+                f"  load it:  ark restore {item['entry']} --from {qr} --docker   (this box's platform, "
                 f"under the plain tag)",
-                f"  or:       docker load -i {path}      (every kept platform; the plain tag names linux/amd64, "
+                f"  or:       docker load -i {qp}      (every kept platform; the plain tag names linux/amd64, "
                 f"the others <tag>-<arch>)",
-                f"  or:       skopeo copy oci-archive:{path} docker://HOST:PORT/{repo}:{tag} --all",
-                f"  or:       ark restore {item['entry']} --from {drive.root} --registry HOST:PORT"]
+                f"  or:       skopeo copy {shlex.quote('oci-archive:' + path)} docker://HOST:PORT/{repo}:{tag} --all",
+                f"  or:       ark restore {item['entry']} --from {qr} --registry HOST:PORT"]
     finally:
         arc.close()
 
@@ -384,20 +401,24 @@ def restore(cat: Optional[C.Catalog], drive: S.Drive, name: str, plat: str = "",
         note = cat.entries[name].note
     notes = {a.id: a.note for a in (cat.entries[name].artifacts if cat and name in cat.entries else [])}
     out: List[str] = []
-    for key, it in items:
-        k = it["kind"]
-        if kinds and k not in kinds:
-            continue
-        if k in ("file", "pip", "npm") and it["platform"] not in ("any", plat):
-            continue
+    todo = [(key, it) for key, it in items
+            if not (kinds and it["kind"] not in kinds)
+            and not (it["kind"] in ("file", "pip", "npm") and it["platform"] not in ("any", plat))]
+    # Pass 1: every selected item is checked and re-hashed BEFORE anything is
+    # installed, so one corrupt file late in the entry refuses the whole
+    # entry instead of leaving it half restored.
+    for key, it in todo:
         try:
             check_item(it)
             check_files(drive, it)
         except RestoreError as e:
             raise RestoreError(f"{key}: {e}") from None
+    git_url = cat.entries[name].git if cat and name in cat.entries else ""
+    for key, it in todo:                         # pass 2: install
+        k = it["kind"]
         try:
             if k == "git":
-                out += restore_git(drive, it, srcdir, force)
+                out += restore_git(drive, it, srcdir, force, git_url)
             elif k == "file":
                 out += install_file(drive, it, prefix, bindir, notes.get(key) or note, force)
             elif k == "oci":
@@ -407,7 +428,9 @@ def restore(cat: Optional[C.Catalog], drive: S.Drive, name: str, plat: str = "",
             elif k == "npm":
                 out += restore_npm(drive, it, prefix)
             elif k == "gomod":
-                out.append(f"{name}: GOFLAGS=-mod=mod GONOSUMDB=* GOPROXY=file://{drive.p(it['primary'])} go build ./...")
+                # one go recipe, the same as `ark serve`'s index page: go.sum still checks every module
+                out.append(f"{name}: GOFLAGS=-mod=mod GOSUMDB=off "
+                           f"GOPROXY={shlex.quote('file://' + quote(drive.p(it['primary'])))} go build ./...")
             elif k == "cargo":
                 root = os.path.join(prefix, f"{name}-{S.slug(it['version'])}")
                 os.makedirs(root, exist_ok=True)
@@ -417,7 +440,8 @@ def restore(cat: Optional[C.Catalog], drive: S.Drive, name: str, plat: str = "",
                              os.path.join(root, "cargo-config.toml"))
                 out.append(f"{name}: vendored crates in {root}/vendor — copy {root}/cargo-config.toml into the "
                            f"project's .cargo/config.toml (with directory = \"{root}/vendor\")")
-        except (FetchError, subprocess.CalledProcessError, OSError, oci.OciError) as e:
+        except (FetchError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError,
+                oci.OciError) as e:
             raise RestoreError(f"{key}: {e}") from None
     if not out:
         out.append(f"{name}: nothing on this drive for {plat} (the drive holds {sorted({v['platform'] for _k, v in items})})")
