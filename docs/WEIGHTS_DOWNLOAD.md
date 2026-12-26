@@ -92,7 +92,7 @@ files you need with `--include`, and say what you chose and why.
    restart is logged (`stalled FILE: ...: reconnecting, restart 1 of 5`).
    After that the run fails and keeps the partial, so the same command
    resumes it later. `FETCH_STALL_SECS=0` turns the check off. The same
-   watchdog runs in `model-fetch.sh`, which shares the download code.
+   watchdog runs in `scripts/backends/model-fetch.sh`, which shares the download code.
 8. **One-file URLs add up.** Several `blob/` URLs from the same repo and
    commit (the shards of a GGUF, for example) can target the same folder, and
    each run adds its file to it.
@@ -111,7 +111,12 @@ in one of these ways (checked in this order):
 
 1. `HF_TOKEN` in the environment.
 2. `HF_TOKEN_FILE=/path/to/file`; the file must be `chmod 600`.
-3. `~/.cache/huggingface/token`, the file `hf auth login` writes.
+3. `~/.cache/huggingface/token`, the file `hf auth login` writes. It is
+   used only if it is `chmod 600`. `hf auth login` writes it with your umask
+   (often mode 644); the wrapper then warns, skips it, and public repos still
+   download. For a gated repo, run `chmod 600 ~/.cache/huggingface/token` once.
+   An `HF_TOKEN_FILE` you set yourself (item 2) is never skipped: a
+   group- or world-readable one stops the download.
 
 The token goes only to the Hub's own host, never to the download CDN. An
 HTTP 401 or 403 means the token is missing, or the licence was not accepted.
@@ -148,9 +153,9 @@ A model the pair serves still needs its recipe or profile to point at the
 folder. Downloading does not change what is served. Packs that already have
 their own staging tool keep it:
 
-- `spark-hy4-stage.sh` for Hy4-flash;
-- `model-fetch.sh --profile` for a pinned profile;
-- `fetch-weight.sh` for the rig's registry GGUFs.
+- `scripts/backends/spark-hy4-stage.sh` for Hy4-flash;
+- `scripts/backends/model-fetch.sh --profile` for a pinned profile;
+- `scripts/fetch-weight.sh` for the rig's registry GGUFs.
 
 Use `weights-download.sh` for everything else.
 
