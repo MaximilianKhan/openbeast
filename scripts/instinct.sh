@@ -52,7 +52,13 @@ pid_alive() {  # <pidfile> <cmdline-substring>
   pid="$(cat "$pf" 2>/dev/null || true)"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$want"
+  # /proc on Linux; `ps -o command=` elsewhere (macOS has no /proc, so a
+  # running service always read "not running" and `up` tried a second launch).
+  if [[ -r "/proc/$pid/cmdline" ]]; then
+    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$want"
+  else
+    ps -o command= -p "$pid" 2>/dev/null | grep -qF -- "$want"
+  fi
 }
 
 stop_pid() {  # <pidfile> <cmdline-substring> <name>
@@ -79,7 +85,8 @@ mint_key() {
   local kf="$1"
   if [[ -f "$kf" ]]; then
     local mode
-    mode="$(stat -c '%a' "$kf")"
+    # GNU stat, then BSD stat (macOS): `stat -c` alone aborted under set -e there.
+    mode="$(stat -c '%a' "$kf" 2>/dev/null || stat -f '%Lp' "$kf" 2>/dev/null || echo '?')"
     [[ "$mode" == "600" ]] || die "$kf is mode $mode — want 0600 (fix it; refusing to use it)"
     return 0
   fi
