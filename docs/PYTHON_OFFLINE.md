@@ -56,7 +56,10 @@ python -m pip check
 python -c 'import requests; print(requests.__version__)'
 ```
 
-If you pinned by hash, check first: `cd ~/wheelhouses/spark-tools && sha256sum -c SHA256SUMS` must print `OK` for every file, or install with `python -m pip install --no-index --find-links="$HOME/wheelhouses/spark-tools" --require-hashes -r ~/wheelhouses/spark-tools/requirements.txt` in place of the install line above.
+If you pinned by hash, check before installing, depending on which list you made:
+
+- With `SHA256SUMS`: `cd ~/wheelhouses/spark-tools && sha256sum -c SHA256SUMS` must print `OK` for every file. If any line fails, do not install from the folder; fetch that wheel again on a connected machine.
+- With `requirements.txt`: install with `python -m pip install --no-index --find-links="$HOME/wheelhouses/spark-tools" --require-hashes -r ~/wheelhouses/spark-tools/requirements.txt` in place of the install line above. pip refuses the whole install if any file's hash does not match.
 
 If offline installation reports “No matching distribution,” check the named package or dependency, Python version and wheel architecture. Bring any missing compatible wheels over LAN or removable storage. An already installed package in the same venv remains usable offline.
 

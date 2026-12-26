@@ -15,8 +15,8 @@ model can still `read_file` anything the server's uid can read (`~/.ssh/*`
 and `openbeast.conf` included). `write_file` and `edit_file` refuse credential
 stores (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `.netrc` and
 the like), persistence targets (shell rc and login files, `~/.config/systemd/user`,
-`~/.config/autostart`, `~/.local/bin`, git config), anything under `/etc`, and
-git hooks and config (`_guard_write_path` in `agents/tools.py`), but can still
+`~/.config/autostart`, `~/.local/bin`, `~/.gitconfig`), anything under `/etc`,
+and git hooks and config (`_guard_write_path` in `agents/tools.py`), but can still
 overwrite any other file the uid can write, the repo's own code included.
 OpenCode's built-in tools are not confined either. Loopback services stay
 reachable from a confined shell (the default profile allows all network),
