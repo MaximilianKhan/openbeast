@@ -6,9 +6,9 @@ evaluate, set headers and read the app manifest. No selenium, no playwright,
 no websocket package — CI installs none of them.
 
 find_chrome() returns None when no Chromium/Chrome is installed; callers
-pytest.skip() on that. The browser is started under `nice -n 19` (and
-`ionice -c3` where it exists), killed by its recorded pid, and its profile
-directory removed.
+pytest.skip() on that. The browser is started under `nice -n 19` and
+`ionice -c3` where they exist, with the sandbox rules of tests/_cdp_pipe.py,
+killed by its recorded pid, and its profile directory removed.
 """
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ import urllib.request
 # One finder for every browser suite (tests/_cdp_pipe.py): it honours both
 # CHROME_BIN and OPENBEAST_TEST_CHROME, so setting either one steers the
 # artifact, e2e and chat-console tests alike (it used to steer only half).
-from _cdp_pipe import find_chrome  # noqa: E402,F401
+# The launch rules (sandbox, nice) are shared the same way (review U077-5).
+from _cdp_pipe import SANDBOX_FLAGS, find_chrome, nice_prefix, sandbox_off  # noqa: E402,F401
 
 
 class WebSocket:
@@ -47,18 +48,19 @@ class WebSocket:
             if not chunk:
                 raise ConnectionError("websocket handshake: connection closed")
             resp += chunk
-        head, _, self.buf = resp.partition(b"\r\n\r\n")
+        head, _, rest = resp.partition(b"\r\n\r\n")
+        self.buf = bytearray(rest)
+        self._parts: list[bytes] = []      # fragments of a message in progress
         if b" 101 " not in head.split(b"\r\n", 1)[0]:
             raise ConnectionError(f"websocket handshake refused: {head[:80]!r}")
 
-    def _recv_exact(self, n: int) -> bytes:
+    def _fill(self, n: int) -> None:
+        """Read until at least n bytes are buffered. Consumes nothing."""
         while len(self.buf) < n:
             chunk = self.sock.recv(65536)
             if not chunk:
                 raise ConnectionError("websocket closed")
             self.buf += chunk
-        out, self.buf = self.buf[:n], self.buf[n:]
-        return out
 
     def send_text(self, text: str) -> None:
         data = text.encode("utf-8")
@@ -82,20 +84,41 @@ class WebSocket:
         body = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
         self.sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + body)
 
+    def _frame(self) -> tuple[bool, int, bytes]:
+        """One whole frame as (fin, opcode, payload).
+
+        Nothing leaves self.buf until the WHOLE frame is buffered. The header
+        used to be consumed first: a socket timeout before the payload arrived
+        (a loaded box, a large DOM result) lost it, and the next read parsed
+        payload bytes as a header, giving garbage lengths or a hang (review
+        U077-4). Now a timeout leaves the buffer as it was and the next call
+        parses the same frame again."""
+        self._fill(2)
+        b0, b1 = self.buf[0], self.buf[1]
+        n, pos = b1 & 0x7F, 2
+        if n == 126:
+            self._fill(4)
+            n, pos = struct.unpack(">H", bytes(self.buf[2:4]))[0], 4
+        elif n == 127:
+            self._fill(10)
+            n, pos = struct.unpack(">Q", bytes(self.buf[2:10]))[0], 10
+        mask = None
+        if b1 & 0x80:
+            self._fill(pos + 4)
+            mask, pos = bytes(self.buf[pos:pos + 4]), pos + 4
+        self._fill(pos + n)
+        payload = bytes(self.buf[pos:pos + n])
+        del self.buf[:pos + n]
+        if mask:
+            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        return bool(b0 & 0x80), b0 & 0x0F, payload
+
     def recv_text(self) -> str:
-        parts = []
+        """The next text message. A socket timeout (TimeoutError) leaves the
+        stream in step: whole frames are consumed only once complete, and the
+        fragments of a message in progress are kept on the instance."""
         while True:
-            b0, b1 = self._recv_exact(2)
-            fin, opcode = b0 & 0x80, b0 & 0x0F
-            n = b1 & 0x7F
-            if n == 126:
-                n = struct.unpack(">H", self._recv_exact(2))[0]
-            elif n == 127:
-                n = struct.unpack(">Q", self._recv_exact(8))[0]
-            mask = self._recv_exact(4) if b1 & 0x80 else None
-            payload = self._recv_exact(n)
-            if mask:
-                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+            fin, opcode, payload = self._frame()
             if opcode == 0x9:
                 self._send_ctrl(0xA, payload)
                 continue
@@ -103,8 +126,9 @@ class WebSocket:
                 continue
             if opcode == 0x8:
                 raise ConnectionError("websocket closed by peer")
-            parts.append(payload)
+            self._parts.append(payload)
             if fin:
+                parts, self._parts = self._parts, []
                 return b"".join(parts).decode("utf-8", "replace")
 
     def close(self) -> None:
@@ -131,12 +155,9 @@ class Browser:
                 "--no-default-browser-check", "--disable-gpu",
                 "--disable-extensions", "--disable-background-networking",
                 "--disable-sync", "--mute-audio", "about:blank"]
-        if os.geteuid() == 0 or os.environ.get("CI"):
-            argv[1:1] = ["--no-sandbox", "--disable-dev-shm-usage"]
-        prefix = ["nice", "-n", "19"]
-        if shutil.which("ionice"):
-            prefix += ["ionice", "-c3"]
-        self.proc = subprocess.Popen(prefix + argv, stdin=subprocess.DEVNULL,
+        if sandbox_off():                      # _cdp_pipe.sandbox_off()
+            argv[1:1] = SANDBOX_FLAGS
+        self.proc = subprocess.Popen(nice_prefix() + argv, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL,
                                      start_new_session=True)
@@ -181,7 +202,14 @@ class Browser:
                                       "params": params or {}}))
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            msg = json.loads(self.ws.recv_text())
+            # The socket's own 30 s timeout used to bound each read, so a
+            # send(timeout=15) could block 30 s inside one recv (U077-4).
+            self.ws.sock.settimeout(max(0.1, deadline - time.monotonic()))
+            try:
+                raw = self.ws.recv_text()
+            except socket.timeout:
+                break                          # the stream is still in step
+            msg = json.loads(raw)
             if msg.get("id") == mid:
                 if "error" in msg:
                     raise RuntimeError(f"{method}: {msg['error']}")
