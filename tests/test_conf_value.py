@@ -113,3 +113,111 @@ def test_a_searxng_secret_written_during_the_source_is_read_back(repo, tmp_path)
                   'echo "$SEARXNG_SECRET"; _ob_conf_snapshot; _ob_conf_value SEARXNG_SECRET')
     a, b = _bash(repo, env_script, tmp_path).splitlines()
     assert a and a == b
+
+
+# --- agents/obconf.py: the Python port answers what the shell answers --------
+# X11-1 / X11-4: seven Python readers disagreed with _ob_conf_value and four
+# boolean parsers with _ob_bool. Every Python reader now goes through
+# agents/obconf.py; these vectors run through BOTH and must agree.
+
+import sys  # noqa: E402
+
+sys.path.insert(0, os.path.join(REPO, "agents"))
+import obconf  # noqa: E402
+
+VECTORS = CONF + "\n" + (
+    'QCOMMENT="a b"   # note\n'
+    "SQCOMMENT='zig'# tight\n"
+    'QTHEN="x"y\n'
+    'QINNER="a"b"\n'
+    "BARE=pa #ss\n"
+    "BAREQ=pa\" #ss\n"
+    'QEMPTY=""\n'
+    'QEMPTYC="" # c\n'
+    "HASHONLY=# just a comment\n"
+    'UNCLOSED="abc # x\n'
+    "SPACE_EQ = spaced\n"
+    "DUP=\"one\"  # first\n"
+    "DUP=two  # second\n"
+    "TRAILQ=abc'\n"
+    "LANG_PACKS=\"zig\"   # just zig on this rig\n"
+)
+VKEYS = KEYS + ["QCOMMENT", "SQCOMMENT", "QTHEN", "QINNER", "BARE", "BAREQ",
+                "QEMPTY", "QEMPTYC", "HASHONLY", "UNCLOSED", "SPACE_EQ", "DUP",
+                "TRAILQ", "LANG_PACKS"]
+
+
+def test_obconf_conf_value_matches_the_shell(repo, tmp_path):
+    (repo / "openbeast.conf").write_text(VECTORS)
+    lib = 'source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1; '
+    out = _bash(repo, lib + "; ".join(
+        f'printf "%s|%s|%s\\n" {k} "$(_ob_conf_value {k})" "$?"' for k in VKEYS), tmp_path)
+    shell = {}
+    for line in out.splitlines():
+        k, v, rc = line.split("|")
+        shell[k] = None if rc != "0" else v
+    py = {k: obconf.conf_value(k, str(repo / "openbeast.conf")) for k in VKEYS}
+    assert py == shell
+    # The cases the review found, spelled out.
+    assert py["QCOMMENT"] == "a b" and py["LANG_PACKS"] == "zig"
+    assert py["BARE"] == "pa #ss"                 # unquoted: " #" is kept
+    assert py["DUP"] == "two  # second"           # last line wins, verbatim
+    assert py["QEMPTY"] is None and py["MISSING"] is None
+
+
+BOOLS = ["true", "TRUE", "yes", "1", "on", "false", "No", "0", "off", "",
+         "true  # note", '"true" # x', "true# x", "'on'", "ture", "maybe",
+         "  yes  ", "#true", "true false", '"false"']
+
+
+def test_obconf_as_bool_matches_ob_bool(repo, tmp_path):
+    lib = 'source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1; '
+    script = lib + "; ".join(
+        f"printf '%s\\n' \"$(_ob_bool {_sq(v)} DEF K 2>/dev/null)\"" for v in BOOLS)
+    shell = _bash(repo, script, tmp_path).splitlines()
+    for v, sh in zip(BOOLS, shell):
+        for default in (True, False):
+            want = {"true": True, "false": False, "DEF": default}[sh]
+            assert obconf.as_bool(v, default, "K") is want, (v, default, sh)
+
+
+def test_obconf_as_bool_warns_once_about_a_non_boolean(capsys, monkeypatch):
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    assert obconf.as_bool("ture", True, "DEN_SHED") is False   # never the default
+    assert obconf.as_bool("ture", True, "DEN_SHED") is False
+    err = capsys.readouterr().err
+    assert err.count("DEN_SHED='ture' is not a boolean") == 1
+    assert obconf.as_bool(None, True, "K") is True
+
+
+def _sq(v: str) -> str:
+    return "'" + v.replace("'", "'\\''") + "'"
+
+
+def test_obconf_first_word_and_strip_comment():
+    assert obconf.first_word('"strict"  # supply chain') == "strict"
+    assert obconf.first_word("4#x") == "4" and obconf.first_word("") == ""
+    assert obconf.strip_comment("/a/b  # where") == "/a/b"
+    assert obconf.strip_comment("/a/b#c") == "/a/b#c"
+    assert obconf.strip_comment("v\t# tab") == "v"
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("600", 600), ("600  # bump", 600), ('"30"', 30), ("", 7), ("  ", 7),
+    ("10m", 7), ("60/min", 7), ("1_000", 7), ("nan", 7), ("0", 7), ("-3", 7),
+    ("99999", 7),
+])
+def test_obconf_env_int(raw, want, monkeypatch):
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    assert obconf.env_int("K", 7, lo=1, hi=65535, env={"K": raw}) == want
+    assert obconf.env_int("K", 7, env={}) == 7
+
+
+def test_obconf_env_float(monkeypatch, capsys):
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    assert obconf.env_float("T", 10.0, lo=0.001, env={"T": "2.5"}) == 2.5
+    assert obconf.env_float("T", 10.0, lo=0.001, env={"T": "1e3"}) == 1000.0
+    assert obconf.env_float("T", 10.0, lo=0.001, env={"T": "inf"}) == 10.0
+    assert obconf.env_float("T", 10.0, lo=0.001, env={"T": "0"}) == 10.0
+    err = capsys.readouterr().err
+    assert "T='inf' is not a number" in err and "out of range" in err
