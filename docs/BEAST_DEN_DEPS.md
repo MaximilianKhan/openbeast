@@ -52,10 +52,13 @@ What `tmux` does:
 
 1. Finds each tarball and checks its sha256 against `deps.lock.json`. On an
    ark drive, the drive's `ark.lock` must record the same hash: a drive filled
-   from another catalog, or edited, is refused. Nothing is opened before this
-   passes.
+   from another catalog, or edited, is refused. A tarball the drive's
+   `ark.lock` does not list at all (copied in by hand) prints a `not listed
+   in ark.lock` note and is trusted on the pin alone. Nothing is opened
+   before this passes.
 2. Extracts each into a temporary build folder. Absolute paths, `..`, a
-   member outside the package's top folder, a link leaving the tree, and
+   member outside the package's top folder (a leading `./` is read as
+   nothing, so `./x` must still sit under it), a link leaving the tree, and
    device files are refused before anything is written.
 3. Builds, with proxies and stray `CPPFLAGS`/`LDFLAGS`/`PKG_CONFIG_PATH`
    removed from the environment:

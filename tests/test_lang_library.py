@@ -353,3 +353,112 @@ def test_acq_c_reports_no_candidate_when_the_index_has_no_draft(rig):
     assert p.returncode != 0 and "incomplete: c" in p.stderr, p.stderr
     assert "no draft-sized candidate found" in p.stderr, p.stderr
     assert "crashed" not in p.stderr, p.stderr
+
+
+# --- Review 2026-12-25 (U073-5): size picks, the title page decides --------
+# A big Technical Specification draft can outweigh the working draft, so the
+# caller downloads candidates largest first and keeps the first whose title
+# reads "Programming languages — C".
+def _fake_pdf(title: str, hex16: bool = False) -> bytes:
+    if hex16:
+        t = b"<" + ("﻿" + title).encode("utf-16-be").hex().encode() + b">"
+    else:
+        t = b"(" + title.encode("latin-1") + b")"
+    return b"%PDF-1.7\n1 0 obj << /Title " + t + b" >> endobj\n%%EOF\n"
+
+
+TS_TITLE = ("Information technology - Programming languages, their environments "
+            "and system software interfaces - Floating-point extensions for C")
+
+
+def test_ranked_lists_every_draft_sized_candidate_largest_first(index, monkeypatch):
+    sizes = dict(SIZES, **{"n3962.pdf": 5_000_000})
+    monkeypatch.setattr(wg14_pick, "head_size",
+                        lambda url, timeout=20.0: sizes.get(os.path.basename(url), 0))
+    got = wg14_pick.ranked(open(index).read(), 40, 1_000_000)
+    assert [os.path.basename(u) for u, _ in got] == ["n3962.pdf", "n3886.pdf"]
+
+
+@pytest.mark.parametrize("title,hex16,want", [
+    ("ISO/IEC 9899:202y (E) N3886 working draft Programming languages - C", False, 0),
+    ("Programming languages — C", True, 0),
+    ("Programming languages — C++", True, 4),
+    (TS_TITLE, False, 4),
+])
+def test_check_reads_the_title(tmp_path, monkeypatch, title, hex16, want):
+    monkeypatch.setattr(wg14_pick.shutil, "which", lambda name: None)   # no pdftotext
+    f = tmp_path / "n.pdf"
+    f.write_bytes(_fake_pdf(title, hex16))
+    assert wg14_pick.check(str(f)) == want
+
+
+def test_check_cannot_tell_without_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(wg14_pick.shutil, "which", lambda name: None)
+    f = tmp_path / "n.pdf"
+    f.write_bytes(b"%PDF-1.7\n1 0 obj << /Filter /FlateDecode >> stream\nxx\nendstream\n")
+    assert wg14_pick.check(str(f)) == wg14_pick.CANNOT_TELL == 5
+
+
+def _ranked_shim(rig, lines):
+    """python3 first on PATH: `wg14_pick.py --all` prints `lines` (no HEAD
+    requests), every other call is the real interpreter."""
+    shim = rig.bin / "python3"
+    out = "".join(f"{l}\\n" for l in lines)
+    shim.write_text("#!/bin/bash\n"
+                    f'if [[ "$1" == *wg14_pick.py && "$2" == --all ]]; then printf "{out}"; exit 0; fi\n'
+                    f'exec "{sys.executable}" "$@"\n')
+    shim.chmod(0o755)
+
+
+def test_acq_c_skips_a_big_non_draft_for_the_next_largest(rig):
+    rig.serve("docs", b"<html></html>")
+    rig.serve("n3999.pdf", _fake_pdf(TS_TITLE))
+    rig.serve("n3886.pdf", _fake_pdf("Programming languages — C", hex16=True))
+    base = "https://www.open-std.org/jtc1/sc22/wg14/www/docs/"
+    _ranked_shim(rig, [f"{base}n3999.pdf\t5000000", f"{base}n3886.pdf\t3400000"])
+    p = rig.run("acquire", "c")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "n3999.pdf is not the C working draft" in p.stderr
+    c = rig.lib / "c"
+    assert not (c / "n3999.pdf").exists() and (c / "n3886.pdf").exists()
+    man = json.loads((c / "manifest.json").read_text())["artifacts"]
+    assert set(man) == {"n3886.pdf"} and "title page reads" in man["n3886.pdf"]["describes"]
+
+
+def test_acq_c_refuses_when_no_candidate_is_the_draft(rig):
+    rig.serve("docs", b"<html></html>")
+    rig.serve("n3999.pdf", _fake_pdf(TS_TITLE))
+    _ranked_shim(rig, ["https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3999.pdf\t5000000"])
+    p = rig.run("acquire", "c")
+    assert p.returncode != 0 and "passed the title check" in p.stderr, p.stderr
+    assert not (rig.lib / "c" / "n3999.pdf").exists()
+
+
+# --- Review 2026-12-25 (U066-14): the Go spec of the INSTALLED toolchain ----
+def _fake_go(rig, version):
+    go = rig.bin / "go"
+    go.write_text("#!/bin/bash\n"
+                  f'case "$1" in version) echo "go version {version} linux/amd64" ;; '
+                  'env) echo /usr/lib/go ;; esac\n')
+    go.chmod(0o755)
+
+
+def test_acq_go_fetches_the_spec_of_the_installed_tag(rig):
+    _fake_go(rig, "go1.23.4")
+    rig.serve("go_spec.html", b"<html>spec</html>")
+    p = rig.run("acquire", "go")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert any("/golang/go/go1.23.4/doc/go_spec.html" in c for c in rig.curl_calls()), rig.curl_calls()
+    assert not any("/master/" in c for c in rig.curl_calls())
+    man = json.loads((rig.lib / "go" / "manifest.json").read_text())["artifacts"]["go_spec.html"]
+    assert "tag go1.23.4" in man["describes"] and "go1.23.4" in man["source_url"]
+
+
+def test_acq_go_falls_back_to_master_for_a_devel_build_and_says_so(rig):
+    _fake_go(rig, "devel go1.25-abcdef")
+    rig.serve("go_spec.html", b"<html>spec</html>")
+    p = rig.run("acquire", "go")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "spec comes from master" in p.stderr
+    man = json.loads((rig.lib / "go" / "manifest.json").read_text())["artifacts"]["go_spec.html"]
+    assert "/master/" in man["source_url"] and "NOT the installed toolchain" in man["describes"]

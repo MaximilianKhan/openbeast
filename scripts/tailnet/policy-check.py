@@ -24,8 +24,9 @@ is enabled on a Spark (docs/BEAST_DEN.md, security gate 8):
   TP09  the policy carries tests (a warning when absent)
 
 It never talks to Tailscale, never reads the network, never writes. Exit 0 =
-no failure (warnings allowed), 1 = at least one FAIL, 2 = usage or a file
-that does not parse. Stdlib only, python >= 3.9.
+no failure (warnings allowed), 1 = at least one FAIL (a grant or acl that
+does not parse is a TP01 FAIL naming the rule), 2 = usage, or a file that
+cannot be read or is not HuJSON. Stdlib only, python >= 3.9.
 """
 from __future__ import annotations
 
@@ -133,6 +134,16 @@ def load_policy(text: str) -> dict:
 
 
 # ── ports and destinations ────────────────────────────────────────────────────
+def _port(text: str, part: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        raise PolicyError(f"bad port {part!r} (a number, a range a-b or *)") from None
+    if not 0 <= n <= 65535:
+        raise PolicyError(f"bad port {part!r} (0 to 65535)")
+    return n
+
+
 def parse_ports(spec: str) -> Optional[Set[int]]:
     """'22' / '8443-8447' / '22,443' / '*' -> a set, None for '*' (every port)."""
     spec = spec.strip()
@@ -145,14 +156,14 @@ def parse_ports(spec: str) -> Optional[Set[int]]:
             return None
         if "-" in part:
             a, b = part.split("-", 1)
-            lo, hi = int(a), int(b)
+            lo, hi = _port(a, part), _port(b, part)
             if hi < lo or hi - lo > 65535:
                 raise PolicyError(f"bad port range {part!r}")
             if hi - lo > 4096:      # a range that wide is "every port" in effect
                 return None
             ports.update(range(lo, hi + 1))
         else:
-            ports.add(int(part))
+            ports.add(_port(part, part))
     return ports
 
 
@@ -266,7 +277,22 @@ class Rule:
         self.postures = postures
 
 
+# A legacy acl's "proto": these carry no TCP port, so they open no service
+# (OpenBeast's services are all TCP). Absent or anything else: TCP is in it.
+_NO_PORT_PROTOS = ("icmp", "1", "ipv6-icmp", "58")
+_UDP_PROTOS = ("udp", "17")
+
+
 def collect_rules(doc: dict) -> List[Rule]:
+    try:
+        return _collect_rules(doc)
+    except PolicyError:
+        raise
+    except ValueError as e:              # belt and braces: never a bare int() text
+        raise PolicyError(str(e)) from None
+
+
+def _collect_rules(doc: dict) -> List[Rule]:
     rules: List[Rule] = []
     default_posture = _as_list(doc.get("defaultSrcPosture"))
     for i, g in enumerate(doc.get("grants") or []):
@@ -274,7 +300,10 @@ def collect_rules(doc: dict) -> List[Rule]:
             raise PolicyError(f"grants[{i}] is not an object")
         if "app" in g and "ip" not in g:
             continue                      # an app capability grant opens no port
-        ports = grant_ports(_as_list(g.get("ip")) or ["*"])
+        try:
+            ports = grant_ports(_as_list(g.get("ip")) or ["*"])
+        except PolicyError as e:
+            raise PolicyError(f"grants[{i}]: {e}") from None
         dsts = [(d, ports) for d in _as_list(g.get("dst"))]
         postures = _as_list(g.get("srcPosture")) or default_posture
         rules.append(Rule(f"grants[{i}]", _as_list(g.get("src")), dsts, postures))
@@ -283,7 +312,15 @@ def collect_rules(doc: dict) -> List[Rule]:
             raise PolicyError(f"acls[{i}] is not an object")
         if str(a.get("action", "accept")) != "accept":
             continue
-        dsts = [split_acl_dst(d) for d in _as_list(a.get("dst"))]
+        proto = str(a.get("proto", "")).strip().lower()
+        try:
+            dsts = [split_acl_dst(d) for d in _as_list(a.get("dst"))]
+        except PolicyError as e:
+            raise PolicyError(f"acls[{i}]: {e}") from None
+        if proto in _NO_PORT_PROTOS or proto in _UDP_PROTOS:
+            # ICMP opens no port and UDP no TCP service, exactly as grant_ports
+            # skips icmp; the rule stays, so TP03 still judges who it lets in.
+            dsts = [(h, set()) for h, _p in dsts]
         postures = _as_list(a.get("srcPosture")) or default_posture
         rules.append(Rule(f"acls[{i}]", _as_list(a.get("src")), dsts, postures))
     return rules
