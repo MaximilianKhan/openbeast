@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Live row validity stamp — the check e32_capability{2,3}.sh CLAIMED to do.
 
+FROZEN 2026-10: the classifier for the 2026-09 langaware / E32 rows only. Its
+INFRA_REASONS is the set those verdicts were read with, and it is kept as is
+so they reproduce; it has since fallen behind the harness (no
+validator_timeout, served_model_changed or budget_skip). For v5 rows use
+evals/ablation.py (pairs) and evals/scoring.py INFRA_REASONS, never this.
+
 Those scripts' headers promised "any CUDA error in the serve log or >10%
 zero-token failures marks the row INVALID". The CUDA half was written as
 
@@ -15,7 +21,8 @@ pair therefore finished with no validity verdict, and the question "did this
 
 This module is THE classifier: e32_cap_verdict.py (both the openbeast-research
 copy and research/lowrank/.../32-t117-gsq-head-to-head/) and tier3_verdict.py
-import it instead of keeping their own, so there is nothing left to drift.
+import it instead of keeping their own, so those three cannot drift from each
+other (the live harness can, and has: see FROZEN above).
 
 A failed row is classified from its OWN fields (2026-09-29 review,
 research-stats-1). The old rule called "agent_exit_code None and elapsed 0" a
