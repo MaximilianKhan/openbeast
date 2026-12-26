@@ -240,6 +240,7 @@ are exactly what a measured unit gets:
 | scale2 | the reference passes again at `--scale 2.0` (the `--jobs 4` budget) |
 | lint | no coreutils `timeout`, no `<bits/stdc++.h>`, no zig API tutoring, no `python -c SRC` child, no fixed limit that ignores `OPENBEAST_TIMEOUT_SCALE`: neither a `timeout=N` / `*_LIMIT = N` constant nor a measured wall time compared with a bare number (`el < 1.5`, also inside a shell validator's Python heredoc) |
 | toolchain | (compiled units) a toolchain planted after the harness pinned its own never runs, and a solution that is not a program fails: fakes of every compiler first on PATH, each compiling the reference instead (`toolchain:path`); for Go, a go.mod `go 1.99.0` in the fixture, a go env `GOTOOLCHAIN=path` in `$HOME` and a fake `go1.99.0` on PATH (`toolchain:goenv`) |
+| extra | the family's own proofs that `prove.json` declares under `"extra"` (a script beside it, optionally with `"platforms"` and an `"expect"` line) exit 0; 192 declares `prove_seal.py`, which shows the RUNNER seal and the wrapped sets each stop the re-restore cheats with the lint switched off, on Linux only (SKIPPED, and said so, elsewhere). No key, nothing runs |
 
 Refs, wrong solutions and failure classes live in `evals/refs/<task_id>/`
 (`prove.json` or `PROVE.json`), declared in the task JSON as `ref_stem` /

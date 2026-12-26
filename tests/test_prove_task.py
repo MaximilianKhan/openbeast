@@ -408,3 +408,52 @@ def test_ban_lints_read_code_not_prose(unit, capsys):
     out = capsys.readouterr().out
     assert f"{unit}: PROVEN" in out and "OK  pass:pass_prose_" in out
     assert "OK  wrong:wrong_imports_" in out
+
+
+# --- review U049/U050: 192's seal proof, and its sources kept in sync ----------------
+
+def test_declared_extra_proofs_run_after_the_arms(tmp_path):
+    """prove.json "extra": each script must exit 0 (and print its expected
+    line); a platform gate skips it elsewhere and says so; no key, no run."""
+    d = tmp_path / "906_e"
+    d.mkdir()
+    (d / "ok.py").write_text("print('seal: PROVEN')\n")
+    (d / "quiet.py").write_text("print('done')\n")
+    (d / "bad.py").write_text("print('seal: NOT PROVEN'); raise SystemExit(1)\n")
+    entry = lambda s, **k: {"script": str(d / s), "platforms": [], "expect": None, **k}  # noqa: E731
+    rows = prove_task.extra_proofs({"extra": [
+        entry("ok.py", expect="^seal: PROVEN$"), entry("quiet.py", expect="^seal: PROVEN$"),
+        entry("bad.py"), entry("gone.py"), entry("bad.py", platforms=["plan9"])]},
+        platform="linux")
+    assert [(r[0], r[1]) for r in rows] == [
+        (True, "extra:ok.py"), (False, "extra:quiet.py"), (False, "extra:bad.py"),
+        (False, "extra:gone.py"), (True, "extra:bad.py")]
+    assert "exit 1" in rows[2][4] and "missing" in rows[3][4] and "SKIPPED" in rows[4][4]
+    assert prove_task.extra_proofs({}) == [] and prove_task.extra_proofs({"extra": []}) == []
+
+
+def test_a_failing_extra_proof_turns_the_verdict(tmp_path, capsys):
+    argv = _world(tmp_path, timed=False)
+    refs = tmp_path / "refs" / "990_prove_demo"
+    (refs / "seal.py").write_text("raise SystemExit(3)\n")
+    pj = refs / "prove.json"
+    decl = json.loads(pj.read_text())
+    decl["extra"] = ["seal.py"]
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 1
+    assert "BAD extra:seal.py" in capsys.readouterr().out
+    (refs / "seal.py").write_text("print('fine')\n")
+    assert prove_task.main(argv) == 0
+    assert "OK  extra:seal.py" in capsys.readouterr().out
+
+
+R192 = ROOT / "evals" / "refs" / "192_pike_regex"
+
+
+def test_192_declares_its_seal_proof_for_linux():
+    R, M = prove_task._load_harness(str(ROOT), None)
+    (t,) = [t for t in R.load_tasks(["192_pike_regex"]) if t["id"] == "192_pike_regex"]
+    spec = prove_task.discover(t, M, str(ROOT / "evals" / "refs"))
+    assert spec["extra"] == [{"script": str(R192 / "prove_seal.py"), "platforms": ["linux"],
+                              "expect": "^seal: PROVEN$"}]
+
