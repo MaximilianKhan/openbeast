@@ -9,7 +9,11 @@ items that only a browser can show:
     was started at, before and after the page renders it;
   * an OSC title carrying HTML is shown as text: no element is created and
     no handler runs;
-  * the vendored xterm.js loads under the page's CSP (script-src 'self');
+  * the vendored xterm.js loads under the page's CSP (script-src 'self'
+    plus the sha256 of the console's own inline scripts, never
+    'unsafe-inline');
+  * the device key (here with the den scopes) leaves localStorage for
+    sessionStorage once the den answers;
   * taking control resizes (the writer's right), and the compose box and
     the key bar reach the program.
 
@@ -156,6 +160,15 @@ def test_phone_observer_renders_without_resizing_and_titles_are_text(world):
     info = h.terminals()[tid]
     assert (info.cols, info.rows) == (80, 24), "the phone observer resized the window"
     assert b.eval("document.querySelector('#denTake') && !document.querySelector('#denTake').hidden")
+    # A key that types into terminals lives for this tab only (U082-12).
+    b.until("localStorage.getItem('bc.devkey') === null", timeout=10)
+    assert b.eval("sessionStorage.getItem('bc.devkey')") == KEY
+    csp = b.eval("fetch('/').then(function(r){ return r.headers.get('content-security-policy'); })")
+    script = csp.split("script-src", 1)[1].split(";", 1)[0].split()
+    assert script[0] == "'self'" and "'unsafe-inline'" not in script
+    assert all(t.startswith("'sha256-") for t in script[1:]) and len(script) >= 3
+    # The pill of the session view is not shown on a den view (U012-4).
+    assert b.eval("document.querySelector('#conn').hidden") is True
     # The OSC title is text: the literal markup, no element, no handler.
     b.until("document.querySelector('#denTerm .xterm-rows').textContent.indexOf('TITLE-SENT') >= 0",
             timeout=20)

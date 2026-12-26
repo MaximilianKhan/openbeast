@@ -113,13 +113,16 @@ Env:
   <run_dir>/chat-presets.json  operator-authored job presets (0600)
 """
 import asyncio
+import base64
 import contextlib
 import copy
+import functools
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
+import re as _re
 import shlex
 import signal
 import stat as _stat
@@ -235,22 +238,53 @@ STREAM_MAX_LINE = 1024 * 1024
 # <script src> or third-party webfont can never start working by accident.
 # font-src 'self' is for the two brand faces this server hands out itself
 # (/fonts/, from agents/brand/).
-CSP = ("default-src 'none'; "
-       "img-src 'self' data:; "
-       "font-src 'self'; "
-       "style-src 'unsafe-inline'; "
-       "script-src 'unsafe-inline'; "
-       "connect-src 'self'; "
-       "manifest-src 'self'; "
-       "worker-src 'self'; "
-       "base-uri 'none'; "
-       "form-action 'none'; "
-       "frame-ancestors 'none'")
-# The same policy with the den on (BEAST_DEN=true): the vendored xterm.js and
-# its stylesheet come from this origin (/vendor/xterm/, pinned by sha256 in
-# agents/chat_ui/vendor/xterm/VENDOR.lock). Still nothing from anywhere else.
-CSP_DEN = CSP.replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") \
-             .replace("script-src 'unsafe-inline'", "script-src 'self' 'unsafe-inline'")
+#
+# script-src never carries 'unsafe-inline'. The console's own inline
+# scripts are admitted by their sha256 (console_csp, computed from the bytes
+# actually served), so markup that reached the page some other way — an
+# escaping slip — cannot run, and cannot read the device key the page holds
+# (with the den on, a key that types into live terminals).
+_CSP_TEMPLATE = ("default-src 'none'; "
+                 "img-src 'self' data:; "
+                 "font-src 'self'; "
+                 "style-src {styles}; "
+                 "script-src {scripts}; "
+                 "connect-src 'self'; "
+                 "manifest-src 'self'; "
+                 "worker-src 'self'; "
+                 "base-uri 'none'; "
+                 "form-action 'none'; "
+                 "frame-ancestors 'none'")
+#: The policy of every response that is not the console page (the event
+#: stream): the same rules, and no script at all.
+CSP = _CSP_TEMPLATE.format(styles="'unsafe-inline'", scripts="'none'")
+_INLINE_SCRIPT_RE = _re.compile(
+    r"<script\b([^>]*)>(.*?)</script\s*>", _re.S | _re.I)
+
+
+@functools.lru_cache(maxsize=8)
+def console_csp(html: str, den: bool = False) -> str:
+    """The console page's CSP: script-src is the sha256 of each inline
+    <script> in `html` (the browser hashes the element's text after the
+    parser's newline normalisation, so CR LF is hashed as LF). With the den
+    on (BEAST_DEN=true), 'self' is added for the vendored xterm.js and its
+    stylesheet from /vendor/xterm/ (pinned by sha256 in
+    agents/chat_ui/vendor/xterm/VENDOR.lock). Still nothing from anywhere
+    else, and never 'unsafe-inline' for script."""
+    hashes = []
+    for attrs, body in _INLINE_SCRIPT_RE.findall(html):
+        if _re.search(r"\bsrc\s*=", attrs, _re.I):
+            continue
+        body = body.replace("\r\n", "\n").replace("\r", "\n")
+        digest = base64.b64encode(
+            hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii")
+        token = f"'sha256-{digest}'"
+        if token not in hashes:
+            hashes.append(token)
+    scripts = (["'self'"] if den else []) + hashes
+    return _CSP_TEMPLATE.format(
+        styles="'self' 'unsafe-inline'" if den else "'unsafe-inline'",
+        scripts=" ".join(scripts) or "'none'")
 
 
 def den_enabled() -> bool:
@@ -2158,8 +2192,6 @@ def chat_public_url(port: int) -> str:
 EXPORT_MAX_BYTES = 8 * 1024 * 1024
 _EXPORT_TEXT_MAX = 20000
 
-import re as _re
-
 # Every pattern below is LINEAR in its input (review B-chat-1). The old ones
 # opened with an unbounded `[A-Z0-9_-]*` at every word boundary, so one long
 # base64url blob or run of dashes cost O(n^2) — tens of seconds holding the
@@ -2775,7 +2807,6 @@ def create_app() -> FastAPI:
     den_on = den_enabled()
     if notifier is not None:
         notifier.continue_action = den_on
-    console_csp = CSP_DEN if den_on else CSP
     audit_path = os.path.join(run_dir, "chat-audit.jsonl")
     local_token = _mint_local_token(os.path.join(run_dir, "chat-local.token"))
 
@@ -3195,7 +3226,7 @@ def create_app() -> FastAPI:
                 raise HTTPException(status_code=500,
                                     detail="console asset missing")
             return HTMLResponse(html, headers={
-                "Content-Security-Policy": console_csp,
+                "Content-Security-Policy": console_csp(html, den_on),
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",

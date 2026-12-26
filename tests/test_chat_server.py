@@ -2683,3 +2683,15 @@ def test_scrub_still_redacts_numeric_and_non_count_secrets(text, secret):
     out = chat_server.scrub_secrets(text)
     assert secret not in out and "redacted" in out
 
+
+def test_console_script_src_is_hashes_never_unsafe_inline(rig):
+    """U082-12: script-src carries the sha256 of the console's own inline
+    scripts; 'unsafe-inline' is gone (den off here; tests/test_den_api.py
+    pins den on). The event stream's policy allows no script at all."""
+    r = rig.anon.get("/")
+    csp = r.headers["content-security-policy"]
+    script = csp.split("script-src", 1)[1].split(";", 1)[0].split()
+    assert "'unsafe-inline'" not in script and "'self'" not in script
+    assert len(script) == 2 and all(t.startswith("'sha256-") for t in script)
+    assert csp == chat_server.console_csp(r.text)
+    assert "script-src 'none'" in chat_server.CSP

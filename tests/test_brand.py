@@ -244,8 +244,9 @@ def test_beast_chat_serves_the_glyph_and_the_fonts_and_its_csp_admits_them(chat)
         assert r.content == Path(path).read_bytes()
         assert f"/fonts/{name}" in chat_server.SHELL_PATHS      # the console opens offline in its own face
     assert chat.anon.get("/fonts/GEIST-OFL.txt").status_code == 404
-    csp = chat.anon.get("/").headers["content-security-policy"]
-    assert chat_server.CSP == csp and "font-src 'self';" in csp and "default-src 'none'" in csp
+    page = chat.anon.get("/")
+    csp = page.headers["content-security-policy"]
+    assert chat_server.console_csp(page.text) == csp and "font-src 'self';" in csp and "default-src 'none'" in csp
     assert "style-src 'unsafe-inline';" in csp and "http" not in csp
     m = chat.anon.get("/manifest.webmanifest").json()
     assert m["theme_color"] == m["background_color"] == brand.THEME_COLOR
