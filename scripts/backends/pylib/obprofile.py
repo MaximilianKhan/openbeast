@@ -326,7 +326,7 @@ def validate(p: Profile, backend: str | None = None) -> Profile:
         err(f"this is a {b} profile; the {backend} launcher cannot serve it")
     src = p.source_raw
     if not src:
-        err("SOURCE is not set (a Hugging Face repo id or an absolute local directory)")
+        err("SOURCE is not set (a Hugging Face repo id or a local directory: absolute or ~/...)")
     elif src.startswith(("/", "~/")):
         if src.startswith("~/") and (len(src) == 2 or any(seg in ("", ".", "..") for seg in src[2:].rstrip("/").split("/"))):
             err(f"SOURCE={src!r}: a ~/ local directory names a folder under the home, with no empty, . or .. segment")
