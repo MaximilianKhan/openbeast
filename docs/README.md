@@ -267,6 +267,7 @@ section of this map names one as an approved default.
 | [OWN_RECIPES_INVESTIGATION-2026-11-22.md](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) | Investigation: can OpenBeast build and apply its own EXL3 serving recipes, for the Spark pair and for other Spark counts |
 | [HERDR_VS_BEAST_DEN-2026-12-15.md](reviews/HERDR_VS_BEAST_DEN-2026-12-15.md) | Adopt herdr, build our own, or a hybrid on herdr-core: the criteria, the weighted scores (build 6.95, adopt 4.00), the recommendation (beast-den on tmux inside beast-chat), the four conditions for looking at herdr again |
 | [REVIEW-artifact-2026-11-29.md](reviews/REVIEW-artifact-2026-11-29.md) | The adversarial review of beast-artifact: nine findings and their fixes, the search index, and timings at 10,000 pages; then a second review of those fixes, with seven more findings and theirs |
+| [FULL-REVIEW-2026-12-25.md](reviews/FULL-REVIEW-2026-12-25.md) | The full review campaign of 2026-12-25/26: every tracked file of both repositories and the live site, the method (load guard, adversarial verification, holistic synthesis, batched implementation, checkpoints, completeness critic), the numbers (1,820 findings that stood, 201 change sets, 181 PRs, tests before and after), the main fixes, and what was left for the next era roll, the devices and the owner's decisions |
 
 | Archived (`archive/`, index in [archive/README.md](archive/README.md)) | What it was |
 |---|---|
