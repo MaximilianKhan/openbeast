@@ -900,7 +900,7 @@ switch and rollback steps, with what to check: [MODELS.md](MODELS.md#switching-t
 - **Health check:** `./scripts/healthcheck.sh` (services + GPU VRAM + slot usage; `--restart` to auto-recover)
 - **Smoke test:** `./tests/test_smoke.sh` (end-to-end stack validation)
 - **Eval harness:** `python3 evals/run_eval.py --list` (the task list; nothing runs), then one
-  cheap live task: `python3 evals/run_eval.py --tasks 01 --no-provision` (a minute or two;
+  cheap live task: `python3 evals/run_eval.py --tasks 01_create_file --no-provision` (a minute or two;
   `--no-provision` reports missing eval toolchains instead of installing them). A bare
   `python3 evals/run_eval.py` is **not** a check: it runs the whole v5 suite (71 scored
   units over 34 base tasks, hours of GPU at one job) and provisions zig, rust, go and an

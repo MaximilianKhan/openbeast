@@ -1121,7 +1121,8 @@ them inside the repo. Every launch script resolves a weights directory through
    ```
    `openbeast.conf` is gitignored, so your personal path is never committed.
 3. **`./weights/`**, an in-repo folder, used automatically if it exists
-   (this is what the Quick Start creates, and what long-time setups already use).
+   (older install instructions created it, and long-time setups still use it;
+   today's `fetch-weight.sh` and `bootstrap.sh` use the resolved directory).
 4. **`../weights/`**, the default for a fresh clone with no `./weights`: a
    sibling folder right next to the `openbeast` checkout.
 
