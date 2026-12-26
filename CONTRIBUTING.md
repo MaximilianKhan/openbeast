@@ -63,26 +63,57 @@ see [CI is off](#ci-is-off-check-locally-before-merging) below):
   doc-count check, the variant-spec audit, and a repo-wide `bash -n` sweep.
 - **`pr-quality.yml`** — ShellCheck (error severity), Ruff (E9,F),
   pip-audit, and "Lock matches a fresh resolve". The audit
-  (`.github/scripts/audit_gate.py`) audits each requirements file at the PR
-  head and at its base, and goes red only on an advisory the change
-  **introduces**; an advisory already present on the base, against a pin
-  this PR does not touch, is a warning.
+  (`.github/scripts/audit_all.sh --pr`, judged by
+  `.github/scripts/audit_gate.py`) audits each requirements file at the PR
+  head and, for a file the PR changes, at its base too, and goes red only on
+  an advisory the change **introduces**; an advisory already present on the
+  base, against a pin this PR does not touch, is a warning. A PR whose base
+  commit cannot be fetched fails the check (re-run it) instead of passing
+  ungated.
 
-A weekly `dependency-audit.yml` (Mondays, and on manual dispatch) audits
-every pinned file (the agents lock, `.github/ci-requirements/*.txt`, the
-Open-Jev requirements) and fails only on a finding that has a fix.
+A weekly `dependency-audit.yml` (Mondays, and on manual dispatch,
+`audit_all.sh --scheduled`) audits the same files and fails only on a
+finding that has a fix. Both take their list from `audit_all.sh --list`:
+every tracked `*requirements*.txt` / `*requirements*.lock`, today the
+agents pins and lock (`agents/requirements.{txt,lock}`), CI's own tool pins
+(`.github/ci-requirements/{audit,lint,test}.txt`), Open-Jev
+(`scripts/instinct/openjev/requirements.txt`), Project Maya
+(`scripts/engines/maya/requirements.{txt,lock}`) and the xharness lock
+(`evals/xharness/mini-requirements.lock`). A dependency pip-audit cannot
+audit (not on PyPI) is a warning, never silently clean. While Actions is
+off, run the same audit locally: `scripts/gate.sh --audit` (online).
 
-A third, `dependabot-relock.yml`, runs only on Dependabot's PRs: it
-regenerates `agents/requirements.lock` for the bumped `requirements.txt`
-and pushes it to the PR branch, because Dependabot edits only the latter.
-Dependabot opens weekly PRs; `./scripts/land-dependabot.sh` lands them one
-at a time (rebase → relock → approve the held CI runs → merge). With no
-arguments it takes only the PRs that touch `agents/requirements.txt`; pass a
-PR number to land any other (a github-actions or docker bump has no lock, so
-it waits for the rebase only, then the same checks and merge) — see
-[`docs/UPDATING.md`](docs/UPDATING.md). **Never bump `requirements.txt`
-without the lock**: `update.sh --python` regenerates it, and CI goes red on a
-commit that moves one without the other.
+Dependabot (`.github/dependabot.yml`) proposes a release only after it has
+been public for **14 days**, the rule every hand-picked pin here follows;
+security updates are not delayed. It watches `agents/requirements.txt` and
+the workflows' actions; container images are digest-pinned and bumped by
+hand (`scripts/update.sh --images`, [`docs/UPDATING.md`](docs/UPDATING.md)).
+
+**While Actions is off, `/agents` version updates are switched off**
+(`open-pull-requests-limit: 0`; security updates still open). Dependabot
+edits only `requirements.txt`, and the workflow that regenerates
+`agents/requirements.lock` on its PR branch (`dependabot-relock.yml`) does
+not run, so every such PR was born lock-stale and closed by hand. Python
+bumps land as **one manual bundle PR**: edit the pins in
+`agents/requirements.txt` (each release at least 14 days old), run
+`./scripts/pydeps.sh lock`, `bash tests/test_supply_chain.sh` and
+`scripts/gate.sh`, and commit both files together (`update.sh --python`
+bumps to the newest release, which can be inside the 14 days). A security-update PR from Dependabot is
+re-landed the same way. `./scripts/land-dependabot.sh` refuses at once while
+Actions is disabled.
+
+With Actions on, the chain is automatic: `dependabot-relock.yml` runs only
+on Dependabot's PRs, regenerates the lock for the bumped `requirements.txt`
+and pushes it to the PR branch, and `./scripts/land-dependabot.sh` lands
+the PRs one at a time (rebase → relock → approve the held CI runs → merge).
+With no arguments it takes only the PRs that touch
+`agents/requirements.txt`; pass a PR number to land any other (a
+github-actions bump has no lock, so it waits for the rebase only, then the
+same checks and merge) — see [`docs/UPDATING.md`](docs/UPDATING.md). Set
+the pip entry's `open-pull-requests-limit` back to 5 when Actions returns.
+**Never bump `requirements.txt` without the lock**: `update.sh --python`
+regenerates it, and CI goes red on a commit that moves one without the
+other.
 
 ### CI is off: check locally before merging
 
@@ -99,6 +130,7 @@ this (`docs/TODO.md`, "A free local CI runner"):
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh            # full: ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --quick    # a docs-only PR: the doc-pinning tests instead of the whole pytest run
    scripts/gate.sh --linux                                                   # the same commit in the Linux test image (docker): tests/run_tests.sh
+   PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --audit    # adds the weekly dependency audit (ONLINE, opt-in; needs pip-audit from .github/ci-requirements/audit.txt)
    ```
 
    **Never run the checks in your working checkout only.** `gate.sh` makes a

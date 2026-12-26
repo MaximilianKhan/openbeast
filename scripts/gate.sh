@@ -1,7 +1,7 @@
 #!/bin/bash
 # The local merge gate (CI is off since 2026-11-17: CONTRIBUTING.md "CI is off").
 #
-#   scripts/gate.sh [--ref REF] [--linux] [--quick] [--keep]
+#   scripts/gate.sh [--ref REF] [--linux] [--quick] [--keep] [--audit]
 #
 # Runs the checks the CI workflows defined, in a PRISTINE tree: a fresh
 # `git worktree add --detach` of REF (default HEAD), so only committed files
@@ -18,20 +18,26 @@
 # default ob-review1116-test) with --init (pytest must not be a child of PID
 # 1) and --network none, re-committed as a git repo inside, then
 # tests/run_tests.sh (the shell suites that need GNU tools, and pytest).
+# --audit (ONLINE, opt-in; the gate itself stays offline-capable): one more
+# step, .github/scripts/audit_all.sh --scheduled, the weekly dependency audit
+# CI would run (every tracked requirements file through pip-audit; FAIL on a
+# finding with a fixed release). Needs pip-audit: `$PY -m pip_audit`, else
+# `pip-audit` on PATH (install .github/ci-requirements/audit.txt).
 #
 # Prints the tree's commit and one PASS/FAIL line per step; exit 0 only when
 # every step passed. Paste that block into the PR body.
 #   PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh     (the Mac)
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-REF=HEAD LINUX=0 QUICK=0 KEEP=0
+REF=HEAD LINUX=0 QUICK=0 KEEP=0 AUDIT=0
 while (( $# )); do
   case "$1" in
     --ref) REF="${2:?--ref needs a commit}"; shift ;;
     --linux) LINUX=1 ;;
     --quick) QUICK=1 ;;
     --keep) KEEP=1 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --audit) AUDIT=1 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "gate.sh: unknown argument $1 (--help)" >&2; exit 2 ;;
   esac
   shift
@@ -84,6 +90,19 @@ else
       tests/test_docs_anchors.py tests/test_tutorials_index.py
   else
     step "pytest tests/" "$PY" -m pytest -q -p no:cacheprovider tests/
+  fi
+fi
+
+if (( AUDIT )); then
+  # On the host even with --linux: the container has --network none.
+  if "$PY" -m pip_audit --version >/dev/null 2>&1; then _pa="$PY -m pip_audit"
+  elif command -v pip-audit >/dev/null 2>&1; then _pa=pip-audit
+  else _pa=""; fi
+  if [[ -n "$_pa" ]]; then
+    step "pip-audit every requirements file (online)" env PIP_AUDIT="$_pa" PYTHON="$PY" .github/scripts/audit_all.sh --scheduled
+  else
+    echo "=== pip-audit: not installed ($PY -m pip install --require-hashes -r .github/ci-requirements/audit.txt)"
+    RESULTS+=("FAIL  pip-audit every requirements file (pip-audit not installed)"); FAILED=1
   fi
 fi
 
