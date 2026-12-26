@@ -1138,6 +1138,21 @@ rig, then spark-2, then spark-1, never during an eval arm.
   today) or a password source OpenCode reads once and that its children
   cannot (OpenCode 2.3.2 has only the environment). Doctor warns.
 
+## beast-ark: what is owed (opened 2026-12-25)
+
+- [ ] **Vendor reviewed gpg keyrings, entry by entry** (review S4-13,
+  U011-9). 54 gpg signatures in 22 catalog entries are kept on the drive but
+  never checked: no `agents/ark/keys/<entry>.gpg` exists, so `fetch` and
+  `restore` report them `stored` (`./scripts/ark.sh lint` prints the count
+  and the entries). For each entry, confirm the publisher's key fingerprint
+  from two independent sources (docs/BEAST_ARK.md §2, "Signatures,
+  concretely"), export only that key (`gpg --export FPR >
+  agents/ark/keys/<entry>.gpg`), and commit it in a PR of its own that names
+  both sources. Order: Node, Temurin, Rust, CMake, Kafka, then the rest that
+  lint lists. Needs the network and a human review of each fingerprint, so
+  it is not part of a code change. When the count reaches 0, update §2 and
+  §14 of docs/BEAST_ARK.md.
+
 ## Audit 2026-12-13: open defects
 
 A read-only adversarial review of the eval tooling, the engine scripts and the
