@@ -201,7 +201,8 @@ first, then re-run its tests):
    it. Bump `evals/SUITE_VERSION` only if a suite change lands. Write the
    `evals/CHANGELOG.md` entry.
 3. [ ] The parity reruns, one T2 arm each on harness12: the ranked row of
-   each default and rollback in `evals/boards/v5/board.json` "defaults"
+   each default (`evals/boards/v5/board.json` "defaults") and of each
+   rollback (not in "defaults"; named in AGENTS.md "Default model")
    (today Q4-T2-H11 for the RTX 5090 default Qwen4-35B-A3B abliterated
    Mix-33G, INK-T2-SC117-H11 for its rollback, DS1214D-T2-H11-CACHE-V141
    for the Spark default DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
