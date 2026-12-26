@@ -310,7 +310,8 @@ set -e
 if echo "$out3" | python3 -c '
 import json, sys
 dev = json.load(sys.stdin)["devices"][0]
-d = dev.get("delta") or {}
+d = dev.get("delta")
+assert d is not None, "no delta block at all: the case would prove nothing"
 assert not d.get("available"), d
 assert "gb_per_day" not in d, d
 assert d.get("points", 0) <= 1, d          # the stale history was dropped

@@ -14,8 +14,9 @@
 # random 127.x.y.z, which macOS does not route) and, for the SIGINT case,
 # `env --default-signal` (GNU coreutils >= 8.31). Run it on the rig or a
 # Spark; on macOS it prints SKIP and exits 0 (tests/run_tests.sh: NOT RUN).
-# Every sandbox below has its own variable (_DEPS_DIR, _DPORT_DIR,
-# _LINT_DIR...), so no case depends on a value an earlier one left behind.
+# Sandboxes a later case reads, or that reused a name an earlier case had,
+# have their own variable (_DEPS_DIR, _DPORT_DIR, _LINT_DIR, _PYDEPS_DIR,
+# _RESTART_DIR), so moving one section cannot re-point another.
 #
 # Usage: bash tests/test_lifecycle.sh
 
@@ -1712,19 +1713,19 @@ rm -f "$_K/bin/busctl"
 # ---------------------------------------------------------------------------
 echo ""
 echo "doctor.sh's missing-dependency hint:"
-_P="$_T/pydeps"; _sandbox "$_P"
-mkdir -p "$_P/agents"
-printf 'obnotapackage==1.2.3\nobnotpackage2==4.5\n' > "$_P/agents/requirements.txt"
+_PYDEPS_DIR="$_T/pydeps"; _sandbox "$_PYDEPS_DIR"
+mkdir -p "$_PYDEPS_DIR/agents"
+printf 'obnotapackage==1.2.3\nobnotpackage2==4.5\n' > "$_PYDEPS_DIR/agents/requirements.txt"
 # python3 -m pip show: "not installed" for everything; any other python3 call
 # goes to the real interpreter. Every call is logged: doctor reads all pins in
 # ONE interpreter now (lib/pyversions.sh), never a pip startup per pin.
-printf '#!/bin/bash\necho "$1 $2 $3" >> "%s/py.log"\n[[ "$1 $2 $3" == "-m pip show" ]] && exit 1\nexec /usr/bin/python3 "$@"\n' "$_P" > "$_P/bin/python3"
-chmod +x "$_P/bin/python3"
-_O="$(_run "$_P" "$_P/scripts/doctor.sh")"
-if ! grep -q -- '-m pip show' "$_P/py.log" && grep -qF "✗ obnotpackage2 not installed (pinned 4.5)" <<< "$_O"; then
+printf '#!/bin/bash\necho "$1 $2 $3" >> "%s/py.log"\n[[ "$1 $2 $3" == "-m pip show" ]] && exit 1\nexec /usr/bin/python3 "$@"\n' "$_PYDEPS_DIR" > "$_PYDEPS_DIR/bin/python3"
+chmod +x "$_PYDEPS_DIR/bin/python3"
+_O="$(_run "$_PYDEPS_DIR" "$_PYDEPS_DIR/scripts/doctor.sh")"
+if ! grep -q -- '-m pip show' "$_PYDEPS_DIR/py.log" && grep -qF "✗ obnotpackage2 not installed (pinned 4.5)" <<< "$_O"; then
   pass "doctor reads every pin's version without a pip startup per pin (review 2026-11-16)"
 else
-  fail "doctor pin versions: $(grep -c -- '-m pip show' "$_P/py.log") pip show calls; $(grep -F 'obnotpackage2' <<< "$_O")"
+  fail "doctor pin versions: $(grep -c -- '-m pip show' "$_PYDEPS_DIR/py.log") pip show calls; $(grep -F 'obnotpackage2' <<< "$_O")"
 fi
 if grep -qF "✗ obnotapackage not installed (pinned 1.2.3)" <<< "$_O" \
    && grep -A1 -F "obnotapackage not installed" <<< "$_O" | grep -qF "fix: ./scripts/pydeps.sh install"; then
@@ -2148,16 +2149,16 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "ext.sh restart waits for the old process and checks the health route:"
-_R="$_T/restart"; _sandbox "$_R"
+_RESTART_DIR="$_T/restart"; _sandbox "$_RESTART_DIR"
 for _e in fake quiet; do
-  mkdir -p "$_R/extensions/$_e"
-  printf 'NAME=%s\nKIND=process\nHEALTH_PORT_VAR=DASHBOARD_PORT\nHEALTH_PATH=/api/slot\n' "$_e" > "$_R/extensions/$_e/manifest"
-  printf '#!/bin/bash\nexec python3 "$(cd "$(dirname "$0")" && pwd)/server.py"\n' > "$_R/extensions/$_e/run.sh"
-  chmod +x "$_R/extensions/$_e/run.sh"
+  mkdir -p "$_RESTART_DIR/extensions/$_e"
+  printf 'NAME=%s\nKIND=process\nHEALTH_PORT_VAR=DASHBOARD_PORT\nHEALTH_PATH=/api/slot\n' "$_e" > "$_RESTART_DIR/extensions/$_e/manifest"
+  printf '#!/bin/bash\nexec python3 "$(cd "$(dirname "$0")" && pwd)/server.py"\n' > "$_RESTART_DIR/extensions/$_e/run.sh"
+  chmod +x "$_RESTART_DIR/extensions/$_e/run.sh"
 done
-cat > "$_R/extensions/fake/server.py" <<PY
+cat > "$_RESTART_DIR/extensions/fake/server.py" <<PY
 import os, signal, sys, time
-ev, ok = "$_R/events", "$_R/healthy"
+ev, ok = "$_RESTART_DIR/events", "$_RESTART_DIR/healthy"
 def log(m):
     with open(ev, "a") as fh: fh.write(m + " %d\n" % os.getpid())
 def term(*_):
@@ -2171,36 +2172,36 @@ log("start")
 open(ok, "w").close()
 time.sleep(300)
 PY
-printf 'import time\ntime.sleep(300)\n' > "$_R/extensions/quiet/server.py"
+printf 'import time\ntime.sleep(300)\n' > "$_RESTART_DIR/extensions/quiet/server.py"
 printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" == *":39417/api/slot" ]] && [[ -e "%s/healthy" ]] && exit 0; done\nexit 7\n' \
-  "$_R" > "$_R/bin/curl"
-chmod +x "$_R/bin/curl"
-printf 'EXTENSIONS="fake quiet"\nDASHBOARD_PORT=39417\n' > "$_R/openbeast.conf"
-_rx() { _run "$_R" "$_R/scripts/ext.sh" "$@"; }
+  "$_RESTART_DIR" > "$_RESTART_DIR/bin/curl"
+chmod +x "$_RESTART_DIR/bin/curl"
+printf 'EXTENSIONS="fake quiet"\nDASHBOARD_PORT=39417\n' > "$_RESTART_DIR/openbeast.conf"
+_rx() { _run "$_RESTART_DIR" "$_RESTART_DIR/scripts/ext.sh" "$@"; }
 _O="$(_rx restart fake)"
-_P1="$(cat "$_R/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P1" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P1"
+_P1="$(cat "$_RESTART_DIR/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P1" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P1"
 if [[ "$_O" == *"Restarted 'fake' (pid $_P1), answering /api/slot"* ]]; then
   pass "restart with no process running launches it and reports the health route answering"
 else
   fail "ext.sh restart fake (first) -> $(tr '\n' ' ' <<< "$_O")"
 fi
 _O="$(_rx restart fake)"
-_P2="$(cat "$_R/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P2" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P2"
+_P2="$(cat "$_RESTART_DIR/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P2" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P2"
 # `|| true`: under set -euo pipefail a missing line (or events file) must be a
 # FAIL below, not the end of the whole suite.
-_FL="$(grep -n "^flushed $_P1\$" "$_R/events" 2>/dev/null | cut -d: -f1 || true)"
-_ST="$(grep -n "^start $_P2\$" "$_R/events" 2>/dev/null | cut -d: -f1 || true)"
+_FL="$(grep -n "^flushed $_P1\$" "$_RESTART_DIR/events" 2>/dev/null | cut -d: -f1 || true)"
+_ST="$(grep -n "^start $_P2\$" "$_RESTART_DIR/events" 2>/dev/null | cut -d: -f1 || true)"
 if [[ "$_O" == *"Restarted 'fake' (pid $_P2), answering /api/slot"* && "$_P2" != "$_P1" \
       && -n "$_FL" && -n "$_ST" && "$_FL" -lt "$_ST" ]] && ! kill -0 "$_P1" 2>/dev/null; then
   pass "…a second restart waits for the old process to flush and exit before the new one starts"
 else
-  fail "ext.sh restart fake (second) -> $(tr '\n' ' ' <<< "$_O") events: $(tr '\n' ' ' < "$_R/events")"
+  fail "ext.sh restart fake (second) -> $(tr '\n' ' ' <<< "$_O") events: $(tr '\n' ' ' < "$_RESTART_DIR/events")"
 fi
 [[ "$_P2" =~ ^[0-9]+$ ]] && kill "$_P2" 2>/dev/null || true
-for _ in $(seq 1 30); do [[ -e "$_R/healthy" ]] || break; sleep 0.1; done
-rm -f "$_R/healthy"
-_RC=0; _O="$(env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" bash "$_R/scripts/ext.sh" restart quiet 2>&1)" || _RC=$?
-_P3="$(cat "$_R/.run/ext-quiet.pid" 2>/dev/null || true)"; [[ "$_P3" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P3"
+for _ in $(seq 1 30); do [[ -e "$_RESTART_DIR/healthy" ]] || break; sleep 0.1; done
+rm -f "$_RESTART_DIR/healthy"
+_RC=0; _O="$(env -i HOME="$_RESTART_DIR/home" PATH="$_RESTART_DIR/bin:/usr/bin:/bin" bash "$_RESTART_DIR/scripts/ext.sh" restart quiet 2>&1)" || _RC=$?
+_P3="$(cat "$_RESTART_DIR/.run/ext-quiet.pid" 2>/dev/null || true)"; [[ "$_P3" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P3"
 if [[ $_RC -eq 1 && "$_O" == *"is running (pid $_P3) but /api/slot did not answer within 10 s"* ]]; then
   pass "a process whose health route never answers: exit 1 with the log tail"
 else
@@ -2209,19 +2210,19 @@ fi
 [[ "$_P3" =~ ^[0-9]+$ ]] && kill "$_P3" 2>/dev/null || true
 # The memory-capped stack scope is active: the new process is attached to it
 # (a restart over ssh would otherwise leave it in the ssh session's scope).
-printf '#!/bin/bash\n[[ "$*" == *"is-active"*"openbeast-stack.service"* ]] && exit 0\nexit 1\n' > "$_R/bin/systemctl"
-printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/busctl.log"\nexit 0\n' "$_R" > "$_R/bin/busctl"
-chmod +x "$_R/bin/systemctl" "$_R/bin/busctl"
+printf '#!/bin/bash\n[[ "$*" == *"is-active"*"openbeast-stack.service"* ]] && exit 0\nexit 1\n' > "$_RESTART_DIR/bin/systemctl"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/busctl.log"\nexit 0\n' "$_RESTART_DIR" > "$_RESTART_DIR/bin/busctl"
+chmod +x "$_RESTART_DIR/bin/systemctl" "$_RESTART_DIR/bin/busctl"
 _O="$(_rx restart fake)"
-_P4="$(cat "$_R/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P4" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P4"
-if [[ "$_P4" =~ ^[0-9]+$ ]] && grep -q "AttachProcessesToUnit ssau openbeast-stack.service / 1 $_P4\$" "$_R/busctl.log" 2>/dev/null; then
+_P4="$(cat "$_RESTART_DIR/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P4" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P4"
+if [[ "$_P4" =~ ^[0-9]+$ ]] && grep -q "AttachProcessesToUnit ssau openbeast-stack.service / 1 $_P4\$" "$_RESTART_DIR/busctl.log" 2>/dev/null; then
   pass "restart attaches the new process to the active openbeast-stack scope"
 else
-  fail "ext.sh restart fake (stack scope) -> busctl: $(tr '\n' ' ' < "$_R/busctl.log" 2>/dev/null) out: $(tr '\n' ' ' <<< "$_O")"
+  fail "ext.sh restart fake (stack scope) -> busctl: $(tr '\n' ' ' < "$_RESTART_DIR/busctl.log" 2>/dev/null) out: $(tr '\n' ' ' <<< "$_O")"
 fi
 [[ "$_P4" =~ ^[0-9]+$ ]] && kill "$_P4" 2>/dev/null || true
-for _ in $(seq 1 30); do [[ -e "$_R/healthy" ]] || break; sleep 0.1; done
-printf '#!/bin/bash\nexit 1\n' > "$_R/bin/systemctl"; rm -f "$_R/bin/busctl"
+for _ in $(seq 1 30); do [[ -e "$_RESTART_DIR/healthy" ]] || break; sleep 0.1; done
+printf '#!/bin/bash\nexit 1\n' > "$_RESTART_DIR/bin/systemctl"; rm -f "$_RESTART_DIR/bin/busctl"
 
 # ---------------------------------------------------------------------------
 echo ""

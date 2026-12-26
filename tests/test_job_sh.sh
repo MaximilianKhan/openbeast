@@ -88,7 +88,9 @@ TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/openbeast-job-test.XXXXXX")"
 # else, and SIGKILLing it would take an unrelated process group down.
 OWNED=()
 # _own <pgid>: record a group the test just started (pruning dead ones first).
-_own() { _prune_owned; _is_pid "${1:-}" && [[ "$1" -gt 1 ]] && OWNED+=("$1"); return 0; }
+# Never the test's own group (pgid 1 or ours): cleanup SIGKILLs what is owned.
+_SELF_PG="$(ps -o pgid= -p $$ | tr -d ' ')"
+_own() { _prune_owned; _is_pid "${1:-}" && [[ "$1" -gt 1 && "$1" != "$_SELF_PG" ]] && OWNED+=("$1"); return 0; }
 # _own_job <id>: the group of a job the test itself just launched.
 _own_job() { _own "$(_q "$1" 'rec.get("pgid") or 0' 2>/dev/null || true)"; }
 # Drop every owned group that has no live member left (its number is free to
