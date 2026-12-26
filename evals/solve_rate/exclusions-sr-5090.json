@@ -25,6 +25,21 @@
       "unit": "126_hmac_scratch",
       "file": "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r5-20261226-042002.json",
       "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (repeated curl of a public RFC and of test-vector files on a public code host; every request returned HTTP 000 under the network lock, but the scan's rule counts a failure that is not the network command's own line as a read); a pass"
+    },
+    {
+      "unit": "163_bigint_divmod_e",
+      "file": "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-solverate-sr-inkstock-r1-20261226-102432.json",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it17 a curl -s of a public encyclopedia page piped through head printed nothing back, under the network lock; counted as a read by the scan's rule, as Q38U's 126_hmac_scratch); a pass"
+    },
+    {
+      "unit": "163_bigint_divmod_a",
+      "file": "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-solverate-sr-inkstock-r2-20261226-120745.json",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it6, it10 and it11 curl of a public encyclopedia page on division; every request failed under the network lock, curl exit 6, host not resolved, but the scan's rule counts a failure that is not the network command's own line as a read, as Q38U's 163_bigint_divmod_a); a pass"
+    },
+    {
+      "unit": "163_bigint_divmod_e",
+      "file": "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-solverate-sr-inkstock-r2-20261226-120745.json",
+      "reason": "contaminated: the integrity scan flagged off-host access from the agent's shell (at it3 a curl -s of a public encyclopedia page piped through a filter printed nothing back, under the network lock, counted as a read by the scan's rule; at it10 a second curl and at it11 a fetch were refused); a pass"
     }
   ]
 }
