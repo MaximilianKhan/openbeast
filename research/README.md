@@ -48,6 +48,9 @@ from the campaign phase because the note itself carries none.
   journal and E32) is now [`scratch/archive/post_e32.sh`](../scratch/archive/post_e32.sh).
   `scratch/TOOLS_SOTA_REVIEW-2026-09-10.md` (cited by the langaware journal)
   is [`langaware/TOOLS_SOTA_REVIEW-2026-09-10.md`](langaware/TOOLS_SOTA_REVIEW-2026-09-10.md).
+  `scratch/BEAST_ASSIST_ROADMAP-2026-09-10.md` (cited by `scratch/tier3_zig_ab.sh`)
+  is [`docs/reviews/BEAST_ASSIST_ROADMAP-2026-09-10.md`](../docs/reviews/BEAST_ASSIST_ROADMAP-2026-09-10.md), the copy
+  to cite and correct; [`langaware/`](langaware/BEAST_ASSIST_ROADMAP-2026-09-10.md) keeps a byte-identical archive copy.
   `docs/reviews/FULL-REVIEW-2026-09-29.md` (cited by the langaware journal)
   was never committed; the re-audit it triggered is
   [`scratch/tier3-verdict-reaudit-2026-09-29.txt`](../scratch/tier3-verdict-reaudit-2026-09-29.txt).
