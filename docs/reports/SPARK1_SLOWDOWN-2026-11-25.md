@@ -271,6 +271,11 @@ slow, and its detail line shows the prefilling count next to it.
 
 ## Commands for Max
 
+*Status (2026-12-25): the spark-2 step is done; the blacklist is on both
+Sparks ([SPARK_HYDRA G9](../SPARK_HYDRA.md#g9-mstflint_access-is-blacklisted-on-both-sparks);
+done 2026-12-04 per docs/TODO.md). The commands below are kept for the undo and
+re-apply path.*
+
 **Spark-2 (now; no reboot needed).** The module is loaded but unused
 (refcount 0), so it can be unloaded on the spot. Avoid :09-:12 past the
 hour, when the OTA check runs.
@@ -334,8 +339,15 @@ turns off the DGX Dashboard's admin features (updates, Wi-Fi assistant).
 With the blacklist in place, this is no longer needed for the fault.
 
 **Memory on spark-1.** If the slide comes back (the dashboard's new
-`memtrend` alert will say so), restart the WebUI between jobs with
-`systemctl --user restart openbeast`. That does not touch the model unit.
+`memtrend` alert will say so), restart only the WebUI container between
+jobs: `docker restart open-webui` (then `scripts/configure-webui.sh
+--sync-connection` if its model list comes back empty). *(Corrected
+2026-12-25: this report first advised `systemctl --user restart openbeast`.
+That does not touch the model unit, but it restarts every command-center
+service on spark-1, beast-gate included, which every client and every eval
+request goes through. Keep that unit restart for when the gate itself must
+reload, and never run it while an eval arm runs: it drops in-flight
+requests.)*
 In the longer run, move the WebUI off the head node (the tuning report's
 plan).
 

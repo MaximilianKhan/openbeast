@@ -22,6 +22,13 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   its fifth repeat is in, then each queued model, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
+- [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
+  repeat runs on the Linux eval host, where a threaded Rust 122_gemm_blocked_d
+  stops at the validator's binary check (verdict not measured; plan section
+  2.3, item 5). For each 5090 model, read its failure audit and record in its
+  solve-rate report, per repeat, whether 122_gemm_blocked_d stopped at `dlsym`
+  (Qwen4 Mix-33G and Inkling SC117 are owed). The validator fix waits for the
+  era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
   **E 64.2 of 71 (90% range 62.4 to 66.0), pass^5 60, pass@5 69**; repeats
@@ -327,6 +334,16 @@ used, and no plaintext copy of a device key stays on a server.
 - [ ] **Delete the WebUI password file on spark-1** once the password is
   changed ([`SPARK_HYDRA.md` E5](SPARK_HYDRA.md#e5-webui-auth-and-the-admin-account-before-publishing)).
 - [ ] **Set `MCPO_ADMIN_KEY` on spark-1** (beast-den D4).
+
+**Remote access follow-ups** (owner Max, no sudo;
+[REMOTE_ACCESS-2026-11-25](reports/REMOTE_ACCESS-2026-11-25.md) "Left for
+Max", items 1 to 3; no record since 2026-11-25):
+
+- [ ] Re-run the off-LAN check once from the phone on cellular (Wi-Fi off):
+  open the WebUI over the tailnet, pick the served model, send one message.
+- [ ] If NVIDIA Sync's app or an ssh app on the phone is used away from
+  home, set each device's host name to its tailnet name (never `.local` or
+  a LAN address).
 - [x] **Rotate the Hugging Face token: declined** by Max on 2026-12-17 ("no
   HF rotation"). The token stays as it is. Reopen and rotate it per
   [`SPARK_HYDRA.md` G7](SPARK_HYDRA.md#g7-rotating-keys-and-secrets) (then
@@ -917,6 +934,20 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   guard refuses a command that names the path, not a search that lists
   it. Write snapshots outside the mounted tree (or under a root the
   container does not mount) before the next best-of-k arm.
+- [ ] **A sealed phrase in a campaign file (owner Max).** LEFT-OFF-2026-12-20
+  question 7: `evals/campaigns/v5-thinking-first.json` was reported to carry a
+  phrase from sealed task content (predates the weekend of 2026-12-19). Confirm
+  it, and decide whether to remove it; never quote it in a public file.
+  `tests/test_eval_doc_leaks.py` cannot catch it (it scans `.md` outside
+  `evals/`), so read the file by hand after the edit.
+- [ ] **Maya reproduce scripts are only in a rig run folder.** The scripts of
+  [MAYA_INKLING_5090-2026-11-23](reports/MAYA_INKLING_5090-2026-11-23.md)
+  section 12 (`dns-probe.sh`, `kld_maya.py`, the `gguf_*` parsers and the
+  build/serve/bench drivers) exist only in the rig's
+  `~/openbeast-runs/maya-2026-11-23/scripts/`. Copy the reusable ones into
+  the repo (for example `scripts/bench/maya/`) or into beast-ark, after a
+  read for host names and paths, and point the report at them. Needs a read
+  of the rig.
 - [ ] **The thinking-budget message, a wording for a later arm.** In
   Q4-T2-J4-COMBO-H11 three replies read llama-server's "Thinking budget
   reached. Acting on the plan so far." as a budget for the whole unit

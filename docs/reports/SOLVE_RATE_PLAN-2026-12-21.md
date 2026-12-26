@@ -1,5 +1,20 @@
 # Solve-rate campaign: the plan (2026-12-21)
 
+> **Status (2026-12-25).** The plan's rule and spec stand; its estimates and
+> queue state are superseded. The Spark default is done
+> ([SOLVE_RATE_DS1214D-2026-12-24](SOLVE_RATE_DS1214D-2026-12-24.md): 28.9 h,
+> about 5.8 h per repeat, against the 18.9 h and 3.78 h of section 2.2, because
+> the six 168_linearizability_kv variants share one fixture and run in a chain;
+> the sets of 1017 and stock 1214 hold all six, so plan about 6 h per repeat
+> for them). The 5090 queue has run since 2026-12-24 10:38 PST, not the
+> section 4 start ([SOLVE_RATE_5090-2026-12-25](SOLVE_RATE_5090-2026-12-25.md),
+> docs/TODO.md). The board code of section 3 is in `evals/v5_board.py`.
+> Qwen4 Mix-33G's ranked row is Q4-T2-H11 again since the LANG fix of
+> 2026-12-21 (Q4-T2-J4-AL-H11 below); its set is unchanged, because U(m) is
+> built from every sibling row (Q4-T2-H11 among them) and not from the ranked
+> row, and the repeats run the Q4_T2 setup either way. A fifth bias of the
+> fixed-unit assumption is added in section 2.3.
+
 Max approved this on 2026-12-21. The v5 board headline becomes **expected
 solve rate with a range, plus reliability**, and it is measured with
 **adaptive repeats**. His other answers stand:
@@ -137,7 +152,7 @@ Totals:
 
 | Machine | Wall time | Notes |
 |---|---|---|
-| RTX 5090 | **132.5 h** (5.5 days) | One GPU, so 132.5 GPU-hours. The two shipped defaults and the rollback take the first 9.1 h. |
+| RTX 5090 | **132.5 h** (5.5 days) | One GPU, so 132.5 GPU-hours. The shipped default and its rollback take the first 9.1 h. |
 | Spark pair | **108.4 h** | 216.8 Spark GPU-hours. The default 1214-DERISKED needs no model switch and takes 18.9 h of it. The other 89.5 h need four model switches (section 4.2). |
 
 If time matters more than reliability: k = 3 costs 60% of k = 5. Then every
@@ -187,6 +202,19 @@ What that does to the numbers:
    unselected, so the headline uses **only the repeats** for units in U and
    never the ranked row. On fixed units every sibling agrees by construction,
    so the choice of row does not matter there.
+5. **The Linux `dlsym` stop on 122_gemm_blocked_d** (added 2026-12-25). Every
+   5090 repeat runs on the Linux eval host, where the validator stops a
+   threaded Rust GEMM at the binary check ("the binary imports dlsym") before
+   any case runs: the verdict is not measured, and it counts as a fail
+   (HARNESS_NOTES, "Next-era: the 122_gemm_blocked dlsym rule on Linux").
+   122_gemm_blocked_d is in U for all 14 models, but the Spark models' repeats
+   run on the Mac harness host, where std imports no `dlsym` for a thread, so
+   only the 5090 models are exposed. Not every 5090 fail on that unit is the
+   stop (some are true fails), so the bias is per repeat: each 5090 solve-rate
+   report records, per repeat, whether 122_gemm_blocked_d stopped at `dlsym`,
+   from the failure audit. The validator rule is an era change and waits for
+   the era roll with Max's OK; changing it mid-campaign would split the 5090
+   repeats across eras.
 
 ## 3. The headline numbers (a spec for the board code, written later)
 
