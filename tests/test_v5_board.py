@@ -1752,7 +1752,7 @@ def test_a_locally_built_file_is_pinned_by_sha256_with_its_source(tmp_path):
     d = str(tmp_path)
     sha = "d" * 64
     local = {**wentry("Model N", "pack · local · stock"), "repo": None, "revision": None,
-             "revision_kind": "file-sha256", "file": "n.pack", "file_sha256": sha}
+             "revision_kind": "file-sha256", "file": "n.pack", "file_sha256": sha, "file_bytes": 4096}
     probs = v5_board.weights_problems(bd, {**WEIGHTS, "n-local": local})
     assert any("n-local: a locally built file (repo null) needs derived_from" in p for p in probs)
     local["derived_from"] = {"repo": "org/Model-N-src", "revision": "c" * 40, "relation": "converted here"}
@@ -1764,6 +1764,23 @@ def test_a_locally_built_file_is_pinned_by_sha256_with_its_source(tmp_path):
     md = v5_board.render_weights(b)
     assert f"local file `n.pack` (sha256 `{sha}`; built here, not on the Hub" in md
     assert "[`org/Model-N-src` @ `" + "c" * 40 + "`]" in md and "`None`" not in md
+
+
+def test_a_named_file_needs_its_sha256_and_its_size(tmp_path):
+    """Every weights entry that names a file pins it by sha256 and byte size (the Unsloth stock
+    UD-Q5_K_XL entry had lost its file_bytes, 2026-12-25); the committed registry passes."""
+    bd = board(tmp_path)
+    base = {**wentry("Model N", "gguf · file"), "file": "n.gguf", "file_sha256": "e" * 64, "file_bytes": 123}
+    assert not v5_board.weights_problems(bd, {**WEIGHTS, "n-file": base})
+    for change in ({"file_bytes": None}, {"file_bytes": 0}, {"file_bytes": "123"}, {"file_bytes": True},
+                   {"file_sha256": "e" * 40}):
+        probs = v5_board.weights_problems(bd, {**WEIGHTS, "n-file": {**base, **change}})
+        assert any("n-file: a named file needs file_sha256 (64 hex) and file_bytes" in p for p in probs), change
+    gone = {k: v for k, v in base.items() if k != "file_bytes"}
+    assert any("n-file: a named file needs" in p for p in v5_board.weights_problems(bd, {**WEIGHTS, "n-file": gone}))
+    real = v5_board.load_weights()
+    named = {k: w for k, w in real.items() if "file" in w}
+    assert named and all(isinstance(w.get("file_bytes"), int) and w["file_bytes"] > 0 for w in named.values())
 
 
 def test_shipped_defaults_are_validated_and_rendered(tmp_path):
