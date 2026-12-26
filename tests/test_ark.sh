@@ -61,6 +61,10 @@ tgz="files/cpython-3.14/3.14.10/$plat/cpython-3.14.10+20261110-test-install_only
 tar -czf "$D/$tgz" -C "$T/py" python
 if command -v sha256sum >/dev/null 2>&1; then h="$(sha256sum "$D/$tgz" | awk '{print $1}')"; else h="$(shasum -a 256 "$D/$tgz" | awk '{print $1}')"; fi
 echo "$h  $tgz" >> "$D/SHA256SUMS"
+# an older patch release that sorts LAST as a string (3.14.9 > 3.14.10): the
+# wrapper must pick 3.14.10 by version (this decoy is in no SHA256SUMS line)
+mkdir -p "$D/files/cpython-3.14/3.14.9/$plat"
+printf 'old' > "$D/files/cpython-3.14/3.14.9/$plat/cpython-3.14.9+20260101-test-install_only.tar.gz"
 # a PATH with the POSIX tools the wrapper needs and NO python
 mkdir -p "$T/bin"
 for t in sh uname ls sort tail grep awk tar gzip mkdir cat dirname sha256sum shasum perl env head; do
@@ -68,7 +72,7 @@ for t in sh uname ls sort tail grep awk tar gzip mkdir cat dirname sha256sum sha
 done
 # shasum on macOS is a perl script; it needs perl, linked above
 HOME="$T/home" PATH="$T/bin" "$T/bin/sh" "$D/ark" verify "$D" >"$T/o" 2>&1; rc=$?
-check "with no python, ./ark unpacks the archived CPython and runs" test $rc -eq 0 -a -n "$(grep 'archived CPython' "$T/o")"
+check "with no python, ./ark unpacks the newest archived CPython (by version) and runs" test $rc -eq 0 -a -n "$(grep 'archived CPython' "$T/o")"
 check "...into ~/.local/opt/ark-python" test -x "$T/home/.local/opt/ark-python/python/bin/python3"
 rm -rf "$T/home"
 printf 'tampered' >> "$D/$tgz"

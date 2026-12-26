@@ -2447,6 +2447,20 @@ def test_printed_oci_lines_quote_a_drive_path_with_a_space(registry, http, tmp_p
     assert ["ark", "restore", "app", "--from", str(drive), "--docker"] in cmds, cmds
 
 
+def test_lock_and_sums_are_fsynced_before_the_rename(tmp_path, monkeypatch):
+    synced, order = [], []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(S.os, "fsync", lambda fd: (synced.append(fd), order.append("fsync"), real_fsync(fd))[-1])
+    monkeypatch.setattr(S.os, "replace", lambda a, b: (order.append("replace:" + os.path.basename(b)),
+                                                       real_replace(a, b))[-1])
+    d = S.Drive(str(tmp_path))
+    d.write_lock({"schema": 1, "items": {}})
+    assert d.read_lock()["items"] == {} and (tmp_path / "SHA256SUMS").exists()
+    i = order.index("replace:ark.lock")
+    assert order[i - 1] == "fsync" and order[order.index("replace:SHA256SUMS") - 1] == "fsync"
+    assert len(synced) >= 2
+
+
 def test_parse_checksum_takes_the_algorithm_from_a_bsd_tag():
     h3 = hashlib.sha3_256(b"x").hexdigest()
     assert V.parse_checksum(f"SHA3-256 (a.tar.gz) = {h3}\n", "a.tar.gz") == ("sha3-256", h3)
