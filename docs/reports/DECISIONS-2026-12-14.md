@@ -29,6 +29,7 @@ closed the question of which Qwen4 build to serve. His words: *"i say we
 don't even need a soak, and can just default to the orcarouter for the 5090
 … update our default and preference across the entire website and repo."*
 
+*(Written before the switch; superseded by the line below.)*
 **Applied on the reference rig: pending.** This entry and the PR that
 carries it change what `main` ships. The rig itself still serves Inkling 2
 Mini SC117 on Basalt: an eval arm holds the GPU. The switch, its date and
@@ -105,8 +106,8 @@ container, single seed each.
   the host (`--cache-ram`; the measured launch ran the 8,192 MiB default),
   its own host, port and key handling, and names the KV type (`-ctk f16`,
   the measured default, because `serve.sh` defaults to q4_0). The script's
-  header lists every difference. Its card peak has not been read yet: it is
-  part of the pending switch.
+  header lists every difference. Its card peak was read at the switch: see
+  "Applied" below.
 - **A 33.1 GB download** in place of a pack built locally, and no
   `--reasoning-budget` in the script (the measured launch passed none; the
   other Qwen serve scripts pass 20480).

@@ -310,7 +310,7 @@ recorded; this is what changed since.
   dense, `CONTEXT=524288` and `MEMORY_RESERVE_GIB=11.5`, the values measured
   in step 5. It no longer renders bf16 dense, 245,760 and 17.5 (step 5's last
   sentence is out of date). `TF_GLM_HEAD_BITS` is not wired yet.
-- **The engine matrix follows the serve.** `data/recipe-engines.json` records
+- **The engine matrix follows the serve.** `scripts/backends/data/recipe-engines.json` records
   D2 as served at TP2 on native 1.2.10 (`d2_served`), so `beast-recipe plan`
   no longer lists `d2-first-serve` for this recipe. It still does at one
   Spark, at three or more, and on 1.3.3 / 1.3.4. The GLM family's launch

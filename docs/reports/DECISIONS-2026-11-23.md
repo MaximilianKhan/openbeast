@@ -149,7 +149,7 @@ expected to cost decode, and the same-day same-probe comparison is what
 decides.
 
 **Correction (later, #296).** Mia's 1104 default reserve is 6.5 GiB, not 9.5
-as `data/recipe-engines.json` had said.
+as `scripts/backends/data/recipe-engines.json` had said.
 
 ## 4. D2 (our native GLM recipe): the 4-bit-dense key, still the challenger
 
