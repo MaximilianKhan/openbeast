@@ -1,6 +1,7 @@
-"""Every in-repo Markdown link with a #section anchor under docs/ points at a
-heading that exists (review 1124: two links named section numbers that had
-moved, HARNESS_NOTES -> V5_INKLING2 §11 and STRATA -> DECISIONS §6).
+"""Every in-repo Markdown link with a #section anchor under docs/, and in the
+root AGENTS.md, README.md and CONTRIBUTING.md, points at a heading that
+exists (review 1124: two links named section numbers that had moved,
+HARNESS_NOTES -> V5_INKLING2 §11 and STRATA -> DECISIONS §6).
 
 GitHub's slug rule: lower-case, drop backticks and punctuation other than
 '-' and '_', spaces to '-', a repeated heading gets -1, -2, ...
@@ -48,9 +49,18 @@ def test_slug_rule():
         "11-basalt-pr-632-as-our-local-patch-for-inkling"
 
 
+def _section_sources():
+    """All of docs/ (the dated directories included) and the three root pages,
+    whose long default-model slugs break whenever such a heading is renamed."""
+    yield from sorted((ROOT / "docs").rglob("*.md"))
+    for name in ("AGENTS.md", "README.md", "CONTRIBUTING.md"):
+        if (ROOT / name).exists():
+            yield ROOT / name
+
+
 def test_docs_section_links_resolve():
     cache, bad = {}, []
-    for p in sorted((ROOT / "docs").rglob("*.md")):
+    for p in _section_sources():
         for m in LINK.finditer(p.read_text(errors="ignore")):
             tgt = (p.parent / m.group(1)).resolve() if m.group(1) else p
             if not tgt.exists():

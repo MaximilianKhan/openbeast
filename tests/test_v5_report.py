@@ -143,7 +143,6 @@ def test_published_deepseek_ladder():
     assert "† T, DS-T: efficiency over 55/61 solved units; 6 solved units recorded no usage." in md
     assert ("‡ T2, DS-T2: 7 of the 65 measured solved units were wall-killed passes, counted to the "
             "last reply over the full wall time, so their tok/s is a lower bound.") in md
-    assert "| Claude Opus 5.5: OPUS-REF | — | 0/71 | — |" in md
     assert "| Claude Opus 5.5: OPUS-REF | — | 0/71 | — | — | 2.8 (0.7–4.6) | 0 |" in md
 
 

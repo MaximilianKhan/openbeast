@@ -294,9 +294,12 @@ def test_web_tools_refuse_without_touching_the_network(run_dir, monkeypatch):
         raise AssertionError("network tool called in island mode")
     monkeypatch.setattr(mcp_server._tools, "fetch", boom)
     monkeypatch.setattr(mcp_server._tools, "web_search", boom)
+    import weather                     # mcp_server.weather imports it inside the call
+    monkeypatch.setattr(weather, "weather", boom)     # Open-Meteo: would hang the turn
     _islanded_now(run_dir, monkeypatch)
     for out in (mcp_server.fetch("https://example.com"),
-                mcp_server.web_search("anything")):
+                mcp_server.web_search("anything"),
+                mcp_server.weather("Paris")):
         assert "ISLAND MODE" in out
         assert "do not retry" in out
         assert "is local and still works" in out
@@ -535,6 +538,8 @@ def test_no_write_after_stop(run_dir, monkeypatch):
 
 
 def test_init_unwritable_still_returns_the_decision(tmp_path, monkeypatch):
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("root ignores file modes")
     ro = tmp_path / "ro"
     ro.mkdir()
     ro.chmod(0o555)

@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -530,7 +531,14 @@ def config_lock(env: dict | None = None):
     try:
         os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
         fd = os.open(p, os.O_RDWR | os.O_CREAT, 0o600)
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            # an openbeast-client sync (or another beast-apps write) holds it:
+            # say why we stop, as client_rigs.py does, then wait
+            print("waiting for another openbeast / beast-apps config write to finish "
+                  f"(lock {p})...", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
     except OSError:
         if fd is not None:
             os.close(fd)

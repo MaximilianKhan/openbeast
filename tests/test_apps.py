@@ -239,12 +239,12 @@ USER_CFG = {
 # ── catalog ─────────────────────────────────────────────────────────────────
 def test_real_catalog_is_valid_and_every_server_is_pinned_and_sourced(box):
     cp = subprocess.run([PY, str(CLI), "validate"], capture_output=True, text=True,
-                        env={**box.env, "OPENBEAST_APPS_CATALOG": str(CATALOG)})
+                        env={**box.env, "OPENBEAST_APPS_CATALOG": str(CATALOG)}, timeout=120)
     assert cp.returncode == 0, cp.stderr
     # parsed by the 3.11+ interpreter: the one running pytest may be older
     cat = json.loads(subprocess.run(
         [PY, "-c", "import json,sys,tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))",
-         str(CATALOG)], capture_output=True, text=True, check=True).stdout)
+         str(CATALOG)], capture_output=True, text=True, check=True, timeout=120).stdout)
     for sid, s in cat["server"].items():
         assert s["source"].startswith("https://"), sid
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", s["checked"]), sid
@@ -742,7 +742,7 @@ def test_mcp_client_times_out(box):
 # ── wrapper, skill, docs ────────────────────────────────────────────────────
 def test_wrapper_runs_validate(box):
     cp = subprocess.run(["bash", str(WRAPPER), "validate"], capture_output=True, text=True,
-                        env={**box.env, "OPENBEAST_PYTHON": PY, "OPENBEAST_APPS_CATALOG": str(CATALOG)})
+                        env={**box.env, "OPENBEAST_PYTHON": PY, "OPENBEAST_APPS_CATALOG": str(CATALOG)}, timeout=120)
     assert cp.returncode == 0, cp.stderr
     assert "catalog OK" in cp.stdout
 
@@ -1515,23 +1515,45 @@ def test_write_keeps_a_symlinked_config_a_symlink(tmp_path):
 
 def test_a_write_waits_for_the_openbeast_config_lock(box):
     import fcntl
-    import time
+    import threading
     box.stub_server()
     box.run("enable", "stub-cap", check=0)
     lock = box.home / ".config" / "openbeast" / ".lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
+    p = None
+    waiting = threading.Event()
+    err: list[str] = []
+
+    def drain(stream):
+        for ln in stream:
+            err.append(ln)
+            if "waiting for another openbeast" in ln:
+                waiting.set()
+
     try:
         p = subprocess.Popen([PY, str(CLI), "disable", "stub-cap"], env=box.env,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        time.sleep(1.5)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        reader = threading.Thread(target=drain, args=(p.stderr,), daemon=True)
+        reader.start()
+        # Proof that it is blocked ON THE LOCK, not just slow to start: the
+        # CLI says so on stderr before it waits (a loaded Mac can take
+        # seconds to get there, so a bare sleep proved nothing).
+        assert waiting.wait(timeout=60), f"disable never reported waiting for the lock: {err}"
+        assert "openbeast/.lock" in "".join(err)
         assert p.poll() is None, "disable wrote while openbeast-client held the lock"
         assert "stubsrv" in json.dumps(box.read_config())
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
-    assert p.wait(timeout=60) == 0
+        if p is not None and p.poll() is None:
+            try:
+                p.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+    assert p.returncode == 0, "".join(err)
     assert "stubsrv" not in json.dumps(box.read_config().get("mcp", {}))
 
 

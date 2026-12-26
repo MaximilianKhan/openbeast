@@ -314,7 +314,8 @@ Guarantees:
   through a whole `enable`/`refresh`/`upgrade`, npm install included, so an
   interactive `openbeast-client` command that finds it taken prints
   `waiting for another openbeast / beast-apps config write to finish` and
-  waits; the 30 s autosync skips that run. The file becomes 600 when a secret env var is in the entry,
+  waits; the 30 s autosync skips that run. A beast-apps write that finds
+  the lock taken prints the same line on stderr and waits. The file becomes 600 when a secret env var is in the entry,
   on `enable` and on `upgrade` alike.
 - `upgrade` keeps the `env_passthrough` values recorded at enable when the
   shell you run it from does not set them (a fresh terminal does not drop the

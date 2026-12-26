@@ -113,14 +113,23 @@ class TestBigSanitizeDoesNotStallTheLoop:
         assert edge._json_too_deep(raw) is False
         assert calls == [], "the per-token scan ran on a body that cannot nest"
 
-    @pytest.mark.parametrize("raw,deep", [
-        (b"[" * 65 + b"]" * 65, True),
-        (b"[" * 64 + b"]" * 64, False),
+    # Built from edge.MAX_JSON_DEPTH in the test body (parametrize runs at
+    # import, before the edge fixture), so the cases follow the cap.
+    @pytest.mark.parametrize("case,deep", [
+        ("cap+1", True),
+        ("cap", False),
         # brackets inside strings over-count, so the full scan decides
-        (b'{"a":"' + b"[" * 200 + b'"}', False),
-        (b'{"a":' + b"[" * 70 + b"]" * 70 + b"}", True),
+        ("string", False),
+        ("object+cap+6", True),
     ])
-    def test_the_fast_path_never_changes_the_answer(self, edge, raw, deep):
+    def test_the_fast_path_never_changes_the_answer(self, edge, case, deep):
+        d = edge.MAX_JSON_DEPTH
+        raw = {
+            "cap+1": b"[" * (d + 1) + b"]" * (d + 1),
+            "cap": b"[" * d + b"]" * d,
+            "string": b'{"a":"' + b"[" * (3 * d) + b'"}',
+            "object+cap+6": b'{"a":' + b"[" * (d + 6) + b"]" * (d + 6) + b"}",
+        }[case]
         assert edge._json_too_deep(raw) is deep
 
     def test_big_body_sanitizes_run_one_at_a_time(self, edge, tmp_path,

@@ -47,6 +47,18 @@ def _bundle(tmp_path, files: dict) -> str:
     return str(root)
 
 
+def _load(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def _save(path, doc):
+    """Rewrite a manifest through a closed handle, so it is on disk before
+    verify() reads it (not left to the garbage collector)."""
+    with open(path, "w") as fh:
+        json.dump(doc, fh)
+
+
 # --------------------------------------------------------------------------
 # writing
 # --------------------------------------------------------------------------
@@ -139,9 +151,9 @@ def test_verify_catches_a_file_the_manifest_does_not_record(tmp_path):
 def test_verify_refuses_a_bundle_version_it_does_not_know(tmp_path):
     root = _bundle(tmp_path, {"wheels/a.whl": b"AAA"})
     path = B.manifest_path(root)
-    doc = json.load(open(path))
+    doc = _load(path)
     doc["bundle_version"] = 99
-    json.dump(doc, open(path, "w"))
+    _save(path, doc)
     with pytest.raises(B.BundleError) as e:
         B.verify(root)
     assert "99" in str(e.value)
@@ -175,9 +187,9 @@ def test_the_summary_names_what_is_NOT_included(tmp_path):
     at install time."""
     root = _bundle(tmp_path, {"wheels/a.whl": b"AAA"})
     path = B.manifest_path(root)
-    doc = json.load(open(path))
+    doc = _load(path)
     doc["skipped"] = ["weights (not requested)"]
-    json.dump(doc, open(path, "w"))
+    _save(path, doc)
     out = B.summarise(B.load(root))
     assert "NOT INCLUDED" in out and "weights" in out
 
@@ -187,13 +199,13 @@ def test_the_summary_shows_image_ids_because_that_is_what_gets_installed(tmp_pat
     the thing a reviewer needs to see — not just a filename."""
     root = _bundle(tmp_path, {"images/i.tar.gz": b"IMG"})
     path = B.manifest_path(root)
-    doc = json.load(open(path))
+    doc = _load(path)
     for comp in doc["components"]:
         if comp["kind"] == "images":
             comp["images"] = [{"ref": "searxng/searxng:latest@sha256:abc",
                                "id": "sha256:" + "d" * 64,
                                "file": "images/i.tar.gz"}]
-    json.dump(doc, open(path, "w"))
+    _save(path, doc)
     out = B.summarise(B.load(root))
     assert "searxng" in out
     assert "sha256:dddd" in out
@@ -288,10 +300,10 @@ def test_an_absolute_path_in_a_manifest_entry_is_refused(tmp_path):
     bundle content."""
     root = _bundle(tmp_path, {"wheels/a.whl": b"AAA"})
     path = B.manifest_path(root)
-    doc = json.load(open(path))
+    doc = _load(path)
     doc["components"][0]["files"].append(
         {"path": "/etc/hostname", "bytes": 1, "sha256": "0" * 64})
-    json.dump(doc, open(path, "w"))
+    _save(path, doc)
     ok, problems = B.verify(root)
     assert "/etc/hostname" not in ok
     assert any("not relative" in p for p in problems), problems
@@ -300,10 +312,10 @@ def test_an_absolute_path_in_a_manifest_entry_is_refused(tmp_path):
 def test_a_parent_escape_in_a_manifest_entry_is_refused(tmp_path):
     root = _bundle(tmp_path, {"wheels/a.whl": b"AAA"})
     path = B.manifest_path(root)
-    doc = json.load(open(path))
+    doc = _load(path)
     doc["components"][0]["files"].append(
         {"path": "../../../etc/hostname", "bytes": 1, "sha256": "0" * 64})
-    json.dump(doc, open(path, "w"))
+    _save(path, doc)
     ok, problems = B.verify(root)
     assert not any(".." in x for x in ok)
     assert any("not contained" in p for p in problems), problems
@@ -323,12 +335,13 @@ def test_safe_join_refuses_every_shape_of_escape(tmp_path):
 def test_safe_join_refuses_a_path_that_escapes_through_a_symlink(tmp_path):
     """Containment has to survive a symlink COMPONENT, not just a literal
     '..' — otherwise a link inside the bundle redirects the resolved path."""
-    (tmp_path / "wheels").mkdir()
-    outside = tmp_path.parent / "outside-target"
-    outside.mkdir(exist_ok=True)
-    os.symlink(str(outside), str(tmp_path / "wheels" / "out"))
+    root = tmp_path / "root"
+    (root / "wheels").mkdir(parents=True)
+    outside = tmp_path / "outside"             # outside the root, inside this test's tree
+    outside.mkdir()
+    os.symlink(str(outside), str(root / "wheels" / "out"))
     with pytest.raises(B.BundleError) as e:
-        B.safe_join(str(tmp_path), "wheels/out/payload")
+        B.safe_join(str(root), "wheels/out/payload")
     assert "escapes" in str(e.value) or "not contained" in str(e.value)
 
 
