@@ -599,6 +599,20 @@ if ! run attest bot >/dev/null 2>&1 && ! run attest bot --reviewed-by some-agent
 else
   fail "attest ran without initials, with an agent name, or on a missing row"
 fi
+# verify ignores the __pycache__/ a skill's helpers write; attest stays strict
+# (a signature should not cover bytecode) but names the cache to delete.
+mkdir -p "$SANDBOX/skills/bot/scripts/__pycache__"
+echo bytecode > "$SANDBOX/skills/bot/scripts/__pycache__/x.cpython-312.pyc"
+run attest bot --reviewed-by MK >"$TMPROOT/out" 2>&1; rc=$?
+if [[ $rc -eq 3 ]] && grep -q "delete .*bot/scripts/__pycache__ and retry" "$TMPROOT/out" \
+   && ! grep -q "do not match the ledger row" "$TMPROOT/out" \
+   && grep '^| `bot`' "$LEDGER" | grep -q '| agent some-agent for MK |'; then
+  pass "attest refuses a stray __pycache__/ and says which directory to delete"
+else
+  fail "attest with a __pycache__/ (rc=$rc): $(tail -2 "$TMPROOT/out")"
+fi
+rm -rf "$SANDBOX/skills/bot/scripts/__pycache__"
+rmdir "$SANDBOX/skills/bot/scripts" 2>/dev/null || true
 tree_before="$(grep '^| `bot`' "$LEDGER" | cut -d'|' -f5,6)"
 if run attest bot --reviewed-by MK >/dev/null 2>&1 && grep '^| `bot`' "$LEDGER" | grep -q '| MK |' \
    && [[ "$(grep '^| `bot`' "$LEDGER" | cut -d'|' -f5,6)" == "$tree_before" ]] \

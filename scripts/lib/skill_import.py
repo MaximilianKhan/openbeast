@@ -809,6 +809,15 @@ def cmd_attest(args) -> int:
     row = known[0]
     live = os.path.join(SKILLS, name)
     md = os.path.join(live, "SKILL.md")
+    # Strict on purpose, unlike verify: a human signature should not cover
+    # stray bytecode Python may load in place of the reviewed source. But say
+    # so, instead of the generic mismatch line, when the cache is the reason.
+    caches = sorted(os.path.join(dp, d) for dp, dns, _ in os.walk(live, followlinks=False)
+                    for d in dns if d == BYTECODE_DIR) if os.path.isdir(live) else []
+    if caches:
+        for c in caches:
+            print(f"  ✗ {name}: delete {c} and retry (attest does not sign stray bytecode)")
+        return EXIT_BLOCKED
     if (not os.path.isfile(md) or sha256_file(md) != row["SHA-256"].strip("`")
             or tree_sha256(live) != row["Tree SHA-256"].strip("`")):
         print(f"  ✗ {name}: the files do not match the ledger row; attest signs what was pinned")
