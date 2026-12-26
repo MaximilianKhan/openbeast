@@ -10,11 +10,22 @@
 # exits on its own or is reaped by the EXIT trap. Never `pkill -f` here: the
 # harness's own command line would match.
 #
+# GNU/Linux userland: GNU timeout, the 127/8 loopback aliases ($_LO is a
+# random 127.x.y.z, which macOS does not route) and, for the SIGINT case,
+# `env --default-signal` (GNU coreutils >= 8.31). Run it on the rig or a
+# Spark; on macOS it prints SKIP and exits 0 (tests/run_tests.sh: NOT RUN).
+# Every sandbox below has its own variable (_DEPS_DIR, _DPORT_DIR,
+# _LINT_DIR...), so no case depends on a value an earlier one left behind.
+#
 # Usage: bash tests/test_lifecycle.sh
 
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _mode (stat -c || stat -f)
+[[ "$(uname -s)" == Linux ]] \
+  || ob_skip_suite_env "needs the GNU/Linux userland (127/8 loopback aliases, GNU timeout); run it on the rig"
+command -v timeout >/dev/null 2>&1 || ob_skip_suite "needs GNU timeout (coreutils)"
 
 PASS=0
 FAIL=0
@@ -992,10 +1003,13 @@ chmod +x "$_IN/scripts/serve-sleep.sh" "$_IN/scripts/serve-dies.sh"
 # A foreground start.sh, parked in its model wait, then signalled. Background
 # jobs of a script inherit SIGINT ignored, and bash cannot trap a signal it
 # was born ignoring — `env --default-signal` hands start.sh a normal one.
+# Where env(1) lacks the flag (GNU coreutils < 8.31) only the INT case is
+# skipped: TERM is not ignored in background jobs, so it needs no flag.
+_DEFSIG=(); env --default-signal=INT true 2>/dev/null && _DEFSIG=(--default-signal=INT)
 _signal_case() { # _signal_case <INT|TERM> -> sets _SRC, leaves $_IN/.run to inspect
   local sig="$1" p i
   rm -rf "$_IN/.run"; mkdir -p "$_IN/.run"
-  env -i --default-signal=INT HOME="$_IN/home" PATH="$_IN/bin:/usr/bin:/bin" OPENBEAST_SEARXNG_SECRET=x \
+  env -i ${_DEFSIG[@]+"${_DEFSIG[@]}"} HOME="$_IN/home" PATH="$_IN/bin:/usr/bin:/bin" OPENBEAST_SEARXNG_SECRET=x \
     OPENBEAST_BIND=$_LO OPENBEAST_LOGROTATE_AUTOINSTALL=false OPENBEAST_SERVE_SCRIPT=serve-sleep.sh \
     "OPENBEAST_INFERENCE_URL=http://$_LO:$(_free_port)" \
     bash "$_IN/start.sh" > "$_IN/out" 2>&1 & p=$!; _PIDS="$_PIDS $p"
@@ -1005,7 +1019,7 @@ _signal_case() { # _signal_case <INT|TERM> -> sets _SRC, leaves $_IN/.run to ins
   kill "-$sig" "$p" 2>/dev/null || true
   _SRC=0; wait "$p" 2>/dev/null || _SRC=$?
 }
-if env --default-signal=INT true 2>/dev/null; then
+if [[ ${#_DEFSIG[@]} -gt 0 ]]; then
   _signal_case INT
   if [[ $_SRC -eq 143 ]] && grep -q "Ctrl+C on a foreground" "$_IN/.run/stopped" 2>/dev/null; then
     pass "SIGINT writes .run/stopped (reason: Ctrl+C) — the watchdog will not resurrect the stack"
@@ -1182,19 +1196,19 @@ printf '#!/bin/bash\nexit 1\n' > "$_SE/bin/systemctl"
 
 echo ""
 echo "start.sh's missing-deps hint (UX-14):"
-_DP="$_T/deps"; _sandbox "$_DP"; mkdir -p "$_DP/nodeps" "$_DP/deps"
+_DEPS_DIR="$_T/deps"; _sandbox "$_DEPS_DIR"; mkdir -p "$_DEPS_DIR/nodeps" "$_DEPS_DIR/deps"
 # Whatever this box has installed, PYTHONPATH decides: one shim makes the
 # import fail, the other makes it succeed.
-echo 'raise ImportError("not installed (test shim)")' > "$_DP/nodeps/fastapi.py"
-: > "$_DP/deps/fastapi.py"; : > "$_DP/deps/uvicorn.py"
+echo 'raise ImportError("not installed (test shim)")' > "$_DEPS_DIR/nodeps/fastapi.py"
+: > "$_DEPS_DIR/deps/fastapi.py"; : > "$_DEPS_DIR/deps/uvicorn.py"
 _dp_env() { RUN_ENV=(OPENBEAST_INFERENCE_BACKEND=vllm "OPENBEAST_INFERENCE_URL=http://$_LO:9" OPENBEAST_LLAMA_LOAD_GRACE=1 "$@"); }
-_dp_env "PYTHONPATH=$_DP/nodeps"; _start_rc "$_DP" 40
+_dp_env "PYTHONPATH=$_DEPS_DIR/nodeps"; _start_rc "$_DEPS_DIR" 40
 if [[ $_SRC -eq 1 && "$_SO" == *"./scripts/pydeps.sh install"* && "$_SO" != *"pip install --user"* ]]; then
   pass "missing fastapi/uvicorn points at ./scripts/pydeps.sh install (not a bare pip --user)"
 else
   fail "missing-deps hint (rc=$_SRC): $(tail -n 3 <<< "$_SO" | tr '\n' ' ')"
 fi
-_dp_env "PYTHONPATH=$_DP/deps"; _start_rc "$_DP" 40
+_dp_env "PYTHONPATH=$_DEPS_DIR/deps"; _start_rc "$_DEPS_DIR" 40
 RUN_ENV=()
 if [[ "$_SO" != *"pydeps.sh install"* && "$_SO" == *"tool server exited during startup"* ]]; then
   pass "…and only when they are missing (control: with them, the start reaches the tool server)"
@@ -1227,7 +1241,7 @@ _banner_case() { # _banner_case <compose-rc> -> prints start.sh's output up to t
   rm -rf "$_BN/.run"; mkdir -p "$_BN/.run"
   printf '#!/bin/bash\n[[ "$1" == compose ]] && exit %s\n[[ "$1" == info ]] && exit 0\nexit 1\n' "$1" > "$_BN/bin/docker"
   env -i HOME="$_BN/home" PATH="$_BN/bin:/usr/bin:/bin" OPENBEAST_SEARXNG_SECRET=x \
-    OPENBEAST_BIND="$_LO" STUB_HOST="$_LO" OPENBEAST_LOGROTATE_AUTOINSTALL=false "PYTHONPATH=$_DP/deps" \
+    OPENBEAST_BIND="$_LO" STUB_HOST="$_LO" OPENBEAST_LOGROTATE_AUTOINSTALL=false "PYTHONPATH=$_DEPS_DIR/deps" \
     OPENBEAST_INFERENCE_BACKEND=vllm "OPENBEAST_INFERENCE_URL=http://$_LO:9" OPENBEAST_LLAMA_LOAD_GRACE=1 \
     bash "$_BN/start.sh" > "$_BN/out" 2>&1 & p=$!; _PIDS="$_PIDS $p"
   for i in $(seq 1 300); do
@@ -1391,7 +1405,7 @@ for _v in "" "OB_CONF_READONLY=0" "OB_CONF_READONLY=true"; do
   _ro_fresh
   # shellcheck disable=SC2086  # an empty $_v must vanish, not become an argument
   _S="$(_ro_src $_v)"
-  if [[ ${#_S} -eq 64 && "$(stat -c '%a' "$_RO/openbeast.conf" 2>/dev/null)" == "600" ]] \
+  if [[ ${#_S} -eq 64 && "$(_mode "$_RO/openbeast.conf" 2>/dev/null)" == "600" ]] \
      && grep -q "^SEARXNG_SECRET=$_S\$" "$_RO/openbeast.conf"; then
     pass "'${_v:-flag unset}': the secret is minted and saved 0600 (control)"
   else
@@ -1731,11 +1745,11 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "doctor.sh surfaces openbeast.conf typos and bad values:"
-_L="$_T/lint"; _sandbox "$_L"
-cp "$REPO_DIR/openbeast.conf.example" "$_L/"
-printf 'SEARXNG_SECRET=s\nEDGE_GTAE=true\nREASONING_BUDGET=lots\nSERVE_SCRIPT=serve-nope.sh\n' > "$_L/openbeast.conf"
-chmod 600 "$_L/openbeast.conf"
-_O="$(_run "$_L" "$_L/scripts/doctor.sh")"
+_LINT_DIR="$_T/lint"; _sandbox "$_LINT_DIR"
+cp "$REPO_DIR/openbeast.conf.example" "$_LINT_DIR/"
+printf 'SEARXNG_SECRET=s\nEDGE_GTAE=true\nREASONING_BUDGET=lots\nSERVE_SCRIPT=serve-nope.sh\n' > "$_LINT_DIR/openbeast.conf"
+chmod 600 "$_LINT_DIR/openbeast.conf"
+_O="$(_run "$_LINT_DIR" "$_LINT_DIR/scripts/doctor.sh")"
 if grep -qF "! openbeast.conf: unknown key 'EDGE_GTAE' — did you mean EDGE_GATE?" <<< "$_O" \
    && grep -qF "! REASONING_BUDGET='lots' is not an integer" <<< "$_O" \
    && grep -qF "! openbeast.conf: SERVE_SCRIPT='serve-nope.sh' names no file in scripts/" <<< "$_O"; then
@@ -1750,8 +1764,8 @@ else
 fi
 _verdict() { sed -n 's/^doctor: [0-9]* ok, \([0-9]*\) warning(s), \([0-9]*\) failure(s).*/\1 \2/p' <<< "$1"; }
 read -r _LW _LF <<< "$(_verdict "$_O")"
-printf 'SEARXNG_SECRET=s\nEDGE_GATE=false\n' > "$_L/openbeast.conf"
-_O="$(_run "$_L" "$_L/scripts/doctor.sh")"
+printf 'SEARXNG_SECRET=s\nEDGE_GATE=false\n' > "$_LINT_DIR/openbeast.conf"
+_O="$(_run "$_LINT_DIR" "$_LINT_DIR/scripts/doctor.sh")"
 read -r _CW _CF <<< "$(_verdict "$_O")"
 if grep -qF "✓ openbeast.conf: no unknown keys" <<< "$_O" && ! grep -q "unknown key '" <<< "$_O"; then
   pass "a clean conf gets one green row and no warning (control)"
@@ -2030,17 +2044,17 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "DASHBOARD_PORT reaches every caller of the dashboard:"
-_DP="$_T/dport"; _sandbox "$_DP"
-printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" == http* ]] && echo "$a" >> "$CURL_LOG"; done\nexit 7\n' > "$_DP/bin/curl"
-chmod +x "$_DP/bin/curl"
+_DPORT_DIR="$_T/dport"; _sandbox "$_DPORT_DIR"
+printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" == http* ]] && echo "$a" >> "$CURL_LOG"; done\nexit 7\n' > "$_DPORT_DIR/bin/curl"
+chmod +x "$_DPORT_DIR/bin/curl"
 _dport_urls() { # _dport_urls <conf-text> [VAR=value ...] -> the slot URLs healthcheck asked for
   local text="$1"; shift
-  printf 'SEARXNG_SECRET=s\nEXTENSIONS="dashboard"\n%s\n' "$text" > "$_DP/openbeast.conf"
-  : > "$_DP/curl.log"
-  RUN_ENV=(CURL_LOG="$_DP/curl.log" "$@")
-  _run "$_DP" "$_DP/scripts/healthcheck.sh" >/dev/null
+  printf 'SEARXNG_SECRET=s\nEXTENSIONS="dashboard"\n%s\n' "$text" > "$_DPORT_DIR/openbeast.conf"
+  : > "$_DPORT_DIR/curl.log"
+  RUN_ENV=(CURL_LOG="$_DPORT_DIR/curl.log" "$@")
+  _run "$_DPORT_DIR" "$_DPORT_DIR/scripts/healthcheck.sh" >/dev/null
   RUN_ENV=()
-  grep '/api/slot' "$_DP/curl.log" || true
+  grep '/api/slot' "$_DPORT_DIR/curl.log" || true
 }
 _U="$(_dport_urls "DASHBOARD_PORT=3999")"
 if [[ "$_U" == *":3999/api/slot"* && "$_U" != *":3002/"* ]]; then
@@ -2172,8 +2186,10 @@ else
 fi
 _O="$(_rx restart fake)"
 _P2="$(cat "$_R/.run/ext-fake.pid" 2>/dev/null || true)"; [[ "$_P2" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_P2"
-_FL="$(grep -n "^flushed $_P1\$" "$_R/events" | cut -d: -f1)"
-_ST="$(grep -n "^start $_P2\$" "$_R/events" | cut -d: -f1)"
+# `|| true`: under set -euo pipefail a missing line (or events file) must be a
+# FAIL below, not the end of the whole suite.
+_FL="$(grep -n "^flushed $_P1\$" "$_R/events" 2>/dev/null | cut -d: -f1 || true)"
+_ST="$(grep -n "^start $_P2\$" "$_R/events" 2>/dev/null | cut -d: -f1 || true)"
 if [[ "$_O" == *"Restarted 'fake' (pid $_P2), answering /api/slot"* && "$_P2" != "$_P1" \
       && -n "$_FL" && -n "$_ST" && "$_FL" -lt "$_ST" ]] && ! kill -0 "$_P1" 2>/dev/null; then
   pass "…a second restart waits for the old process to flush and exit before the new one starts"

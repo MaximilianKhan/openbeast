@@ -20,7 +20,12 @@
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO_DIR/tests/lib/skip.sh"       # ob_skip_suite (a failure under CI=true / --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # sedi (GNU and BSD sed)
 SCRIPT="${TIER3_SCRIPT:-$REPO_DIR/scratch/tier3_zig_ab.sh}"
+# The harness takes its one-run-per-manifest lock with flock(1), which stock
+# macOS lacks (util-linux): every case would fail at that line, so say so.
+command -v flock >/dev/null 2>&1 || ob_skip_suite "flock(1) not installed (util-linux)"
 PASS=0; FAIL=0
 pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
@@ -215,7 +220,7 @@ fi
 # An older manifest (three header lines, no runtime line) still resumes.
 T="$ROOT/oldhdr"; make_repo "$T"; M="$T/m.txt"
 run_h "$T" MANIFEST="$M" FRESH=1 FAKE_TOUCH_STOP_AT=1 >/dev/null
-sed -i '/^# runtime /d' "$M"
+sedi '/^# runtime /d' "$M"
 c0="$(ncalls "$T")"
 out="$(run_h "$T" MANIFEST="$M" FRESH=1)"; rc=$?
 if [ $rc -eq 0 ] && [ "$(( $(ncalls "$T") - c0 ))" -eq 5 ]; then
