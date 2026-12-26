@@ -45,7 +45,7 @@ S
 # ── fakes ────────────────────────────────────────────────────────────────────
 cat > "$T/bin/findmnt" <<'S'
 #!/bin/bash
-echo "${FM_TARGET:-/media/max/obbackup} ${FM_SOURCE:-/dev/mapper/obbackup} ${FM_FSTYPE:-ext4}"
+echo "${FM_TARGET:-/media/ob/obbackup} ${FM_SOURCE:-/dev/mapper/obbackup} ${FM_FSTYPE:-ext4}"
 S
 cat > "$T/bin/lsblk" <<'S'
 #!/bin/bash
@@ -131,7 +131,7 @@ chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH"
 export DOCKER="$T/bin/docker" FINDMNT="$T/bin/findmnt" LSBLK="$T/bin/lsblk" ZSTD="$T/bin/zstd" \
        NVIDIA_SMI="$T/bin/nvidia-smi" IBDEV2NETDEV="$T/bin/ibdev2netdev" SYSTEMCTL="$T/bin/systemctl" \
-       RSYNC="$T/bin/rsync" UNAME_M=aarch64 SPARK_BACKUP_HOSTNAME=spark-aaaa SPARK_BACKUP_USER=max \
+       RSYNC="$T/bin/rsync" UNAME_M=aarch64 SPARK_BACKUP_HOSTNAME=spark-aaaa SPARK_BACKUP_USER=ob \
        SPARK_BACKUP_UID=1000 SPARK_BACKUP_GID=1000 SPARK_BACKUP_HELPER_IMAGE=alpine:latest \
        MOKUTIL="$T/bin/mokutil" FWUPDMGR=/nonexistent/fwupdmgr SSH_KEYGEN="$T/bin/ssh-keygen" \
        SPARK_PREPARE_LOCAL="$T/bin/prepare-local"
@@ -146,10 +146,10 @@ mk openbeast/agents/__pycache__/x.pyc pyc
 mk openbeast/openbeast.conf "TS_HOSTNAME=spark-1"; chmod 600 "$H/openbeast/openbeast.conf"
 mkdir -p "$H/openbeast/scripts/backends"
 printf 'TENSORFOLD_VERSION=1.2.7\nSPARK_IFACE=enp1s0f0np0,enP2p1s0f0np0\nSPARK_IB_HCA=rocep1s0f0,roceP2p1s0f0\nSPARK_HEAD_IP=10.100.216.1\nSPARK_NODE_IP=10.100.216.1\nMODELS_DIR=~/openbeast-models\n' > "$H/openbeast/scripts/backends/spark.env"
-printf 'CLUSTER_NODES="local max@10.100.216.2"\nCLUSTER_NAME=spark-hydra\nCLUSTER_REPO=~/openbeast\n' > "$H/openbeast/scripts/backends/cluster.env"
+printf 'CLUSTER_NODES="local ob@10.100.216.2"\nCLUSTER_NAME=spark-hydra\nCLUSTER_REPO=~/openbeast\n' > "$H/openbeast/scripts/backends/cluster.env"
 printf 'services:\n  open-webui:\n    image: ghcr.io/open-webui/open-webui:main@sha256:5959\n' > "$H/openbeast/docker-compose.yml"
-mk .config/openbeast/gate-keys/macbook.key k1; mk .config/openbeast/tensorfold-api-key k2; mk .config/openbeast/webui-max-password pw
-chmod 600 "$H/.config/openbeast/gate-keys/macbook.key" "$H/.config/openbeast/tensorfold-api-key" "$H/.config/openbeast/webui-max-password"
+mk .config/openbeast/gate-keys/macbook.key k1; mk .config/openbeast/tensorfold-api-key k2; mk .config/openbeast/webui-admin-password pw
+chmod 600 "$H/.config/openbeast/gate-keys/macbook.key" "$H/.config/openbeast/tensorfold-api-key" "$H/.config/openbeast/webui-admin-password"
 mk .config/openbeast/hf-token tok; chmod 644 "$H/.config/openbeast/hf-token"     # wrong on purpose: inventory flags it
 mk .config/systemd/user/openbeast.service unit
 mkdir -p "$H/.config/systemd/user/default.target.wants"; ln -s ../openbeast.service "$H/.config/systemd/user/default.target.wants/openbeast.service"
@@ -160,7 +160,7 @@ mk .bashrc rc; mk .local/bin/beast-spark sh; mk .local/opt/tensorfold-1.2.7/bin/
 mk openbeast-recipes/deepseek-prep/runtime/scripts/local.sh "WORKER=spark-2
 FABRIC_PEER=10.100.216.2
 MODEL_REVISION=04c13f12b83d57487912d87d0f1677b076810954"
-mk openbeast-recipes/glm53/scripts/local.sh "WORKER=max@10.100.216.2        # spark-2 over the ConnectX-7 link (rank 1)
+mk openbeast-recipes/glm53/scripts/local.sh "WORKER=ob@10.100.216.2        # spark-2 over the ConnectX-7 link (rank 1)
 ABLIT=1"
 # today's head: the default is the adopted recipe dsv41-1214d (DeepSeek-V4.1-Flash-1214-DERISKED), Mia's 1214 clone;
 # its local.sh names no peer (rank 1's host comes from the recipe's config.sh). No boot link here: the backup records
@@ -246,7 +246,7 @@ out2="$(SPARK_BACKUP_ITEMS="$T/items-rank" bash "$SB" run --to "$T/drive" 2>&1)"
 check "run dry (rankcache opt-in): the rank-1 cache folder defaults to worker-rank-cache-REV8" grep -q '+ /openbeast-models/deepseek-hf/worker-rank-cache-04c13f12/\*\*\*' <<< "$out2"
 # the stock pack's rank-1 cache is plain worker-rank-cache (local.sh's WORKER_CACHE_DIR, not the REV)
 LS="$H/openbeast-recipes/deepseek-prep/runtime/scripts/local.sh"; cp "$LS" "$T/local.sh.save"
-printf 'WORKER_CACHE_DIR=/home/max/openbeast-models/deepseek-hf/worker-rank-cache\nMODEL_REVISION=45ee5d0fd106c94a3d77f721e09cbb2f50e5a16b\n' >> "$LS"
+printf 'WORKER_CACHE_DIR=/home/ob/openbeast-models/deepseek-hf/worker-rank-cache\nMODEL_REVISION=45ee5d0fd106c94a3d77f721e09cbb2f50e5a16b\n' >> "$LS"
 out2="$(SPARK_BACKUP_ITEMS="$T/items-rank" bash "$SB" run --to "$T/drive" 2>&1)"
 check "run dry: the stock pack's rank-1 cache (WORKER_CACHE_DIR basename worker-rank-cache) is the rankcache item" \
   bash -c 'grep -q "+ /openbeast-models/deepseek-hf/worker-rank-cache/\*\*\*" <<< "$1" && ! grep -q "worker-rank-cache-45ee5d0f" <<< "$1"' _ "$out2"
@@ -265,7 +265,7 @@ out="$(FM_TARGET=/ bash "$SB" run --to "$T/drive" 2>&1)"
 check "run: a destination on / is refused" grep -q "on the root filesystem" <<< "$out"
 
 # ── fleet file validation (restore refuses bad fleets before anything) ───────
-mkfleet() { printf 'FLEET_NAME=spark-hydra\nFLEET_USER=max\n%s\n' "$1" > "$T/fleet.env"; }
+mkfleet() { printf 'FLEET_NAME=spark-hydra\nFLEET_USER=ob\n%s\n' "$1" > "$T/fleet.env"; }
 mkfleet $'NODE_0=spark-1 head 10.100.216.1\nNODE_1=spark-2 head 10.100.216.2'
 mkdir -p "$T/fakegen"; echo '{"host":"x","uid":1000}' > "$T/fakegen/BACKUP.json"
 out="$(bash "$SR" --from "$T/fakegen" --fleet "$T/fleet.env" --index 1 2>&1)"
@@ -282,16 +282,16 @@ check "fleet: nine nodes are refused (1 to 8)" grep -q "1 to 8" <<< "$out"
 cat > "$T/lsblk.json" <<'J'
 {"blockdevices": [{"path": "/dev/nvme0n1", "pkname": null, "fstype": null, "uuid": null, "partuuid": null, "mountpoints": [null],
   "children": [
-   {"path": "/dev/nvme0n1p1", "pkname": "nvme0n1", "fstype": "vfat", "uuid": "9DA2-3597", "partuuid": "7c2b24e9-0ceb-4ad7-a401-9bf3c92c26ee", "mountpoints": ["/boot/efi"]},
-   {"path": "/dev/nvme0n1p2", "pkname": "nvme0n1", "fstype": "ext4", "uuid": "d27bfd26-ff30-400e-9eca-9cdf73de9406", "partuuid": "aaaa", "mountpoints": ["/"]}]}]}
+   {"path": "/dev/nvme0n1p1", "pkname": "nvme0n1", "fstype": "vfat", "uuid": "ABCD-1234", "partuuid": "22222222-3333-4444-5555-666666666666", "mountpoints": ["/boot/efi"]},
+   {"path": "/dev/nvme0n1p2", "pkname": "nvme0n1", "fstype": "ext4", "uuid": "11111111-2222-3333-4444-555555555555", "partuuid": "aaaa", "mountpoints": ["/"]}]}]}
 J
-printf 'DGX_SWBUILD_VERSION="7.2.3"\nDGX_SERIAL_NUMBER="1983925018054"\n\nDGX_OTA_VERSION="7.6.0"\n' > "$T/dgx-release"
+printf 'DGX_SWBUILD_VERSION="7.2.3"\nDGX_SERIAL_NUMBER="0000000000001"\n\nDGX_OTA_VERSION="7.6.0"\n' > "$T/dgx-release"
 export SPARK_GOLDEN_DGX_RELEASE="$T/dgx-release"
 out="$(FM_LSBLK_JSON="$T/lsblk.json" bash "$SB" golden-image --plan 2>&1)"; rc=$?
 check "golden --plan: exit 0 on a DGX OS layout" test "$rc" -eq 0
 check "golden --plan: names the OTA version and Secure Boot" bash -c 'grep -q "DGX OS 7.6.0" <<< "$1" && grep -q "Secure Boot: SecureBoot enabled" <<< "$1"' _ "$out"
 check "golden --plan: the restore re-creates the root UUID grub and fstab use" grep -q 'mkfs.ext4 -F -U "$UUID"' <<< "$out"
-check "golden --plan: root UUID and ESP read from lsblk" bash -c 'grep -q "UUID d27bfd26-ff30-400e-9eca-9cdf73de9406" <<< "$1" && grep -q "dd if=/dev/nvme0n1p1 of=\$G/esp.img" <<< "$1"' _ "$out"
+check "golden --plan: root UUID and ESP read from lsblk" bash -c 'grep -q "UUID 11111111-2222-3333-4444-555555555555" <<< "$1" && grep -q "dd if=/dev/nvme0n1p1 of=\$G/esp.img" <<< "$1"' _ "$out"
 check "golden --plan: the capture uses the exclude file, xattrs and numeric owners" grep -q -- "--numeric-owner --xattrs --xattrs-include='\*' --acls --sparse --anchored --exclude-from=\$EXCL" <<< "$out"
 check "golden --plan: an identity bundle per node of the pair (the worker's over scp)" bash -c 'grep -q "identity/spark-1.tar etc/machine-id" <<< "$1" && grep -q "scp spark-2:.identity-spark-2.tar" <<< "$1"' _ "$out"
 check "golden --plan: the restore runs the identity step against the mounted target" grep -q "identity \\\\$" <<< "$out"
@@ -308,11 +308,11 @@ check "golden exclude: every identity file, the overlay, docker, swap" bash -c '
 check "golden exclude: no comments or blank lines (tar -X reads every line as a pattern)" bash -c '! grep -qE "^(#|$)" "$1"' _ "$EX"
 if command -v gtar >/dev/null 2>&1 || tar --version 2>/dev/null | grep -q "GNU tar"; then
   GT="$(command -v gtar || command -v tar)"; R="$T/fakeroot"
-  mkdir -p "$R/home/max/Documents" "$R/etc/ssh" "$R/var/lib/tailscale" "$R/var/lib/docker/x" "$R/usr/bin"
-  echo w > "$R/home/max/Documents/w"; echo id > "$R/etc/machine-id"; echo k > "$R/etc/ssh/ssh_host_ed25519_key"; echo c > "$R/etc/ssh/sshd_config"
+  mkdir -p "$R/home/ob/Documents" "$R/etc/ssh" "$R/var/lib/tailscale" "$R/var/lib/docker/x" "$R/usr/bin"
+  echo w > "$R/home/ob/Documents/w"; echo id > "$R/etc/machine-id"; echo k > "$R/etc/ssh/ssh_host_ed25519_key"; echo c > "$R/etc/ssh/sshd_config"
   echo s > "$R/var/lib/tailscale/tailscaled.state"; echo d > "$R/var/lib/docker/x/l"; echo b > "$R/usr/bin/b"; echo sw > "$R/swap.img"
   lst="$("$GT" --create --file=- --directory="$R" --anchored --exclude-from="$EX" . | "$GT" --list --file=-)"
-  check "golden exclude (GNU tar): the OS stays, identity, overlay and docker go" bash -c 'grep -qx "./usr/bin/b" <<< "$1" && grep -qx "./etc/ssh/sshd_config" <<< "$1" && grep -qx "./home/max/" <<< "$1" && grep -qx "./var/lib/tailscale/" <<< "$1" && ! grep -qE "machine-id|ssh_host|tailscaled.state|docker|Documents|swap.img" <<< "$1"' _ "$lst"
+  check "golden exclude (GNU tar): the OS stays, identity, overlay and docker go" bash -c 'grep -qx "./usr/bin/b" <<< "$1" && grep -qx "./etc/ssh/sshd_config" <<< "$1" && grep -qx "./home/ob/" <<< "$1" && grep -qx "./var/lib/tailscale/" <<< "$1" && ! grep -qE "machine-id|ssh_host|tailscaled.state|docker|Documents|swap.img" <<< "$1"' _ "$lst"
 else
   skip "golden exclude with a real archive: no GNU tar here (brew install gnu-tar)"
 fi
@@ -462,7 +462,7 @@ check "list: both generations, latest marked" grep -q "20261119T000000Z  <- late
 # ── restore: a worker (index 1) on a fresh node ──────────────────────────────
 export FD_FRESH=1 SPARK_RESTORE_HOME_CHECK=0
 : > "$FD_STATE/loaded"; : > "$FD_STATE/docker.log"
-printf 'FLEET_NAME=spark-hydra\nFLEET_USER=max\nNODE_0=spark-1 head 10.100.216.1,10.100.217.1\nNODE_1=spark-2 worker 10.100.216.2,10.100.217.2\n' > "$T/fleet2.env"
+printf 'FLEET_NAME=spark-hydra\nFLEET_USER=ob\nNODE_0=spark-1 head 10.100.216.1,10.100.217.1\nNODE_1=spark-2 worker 10.100.216.2,10.100.217.2\n' > "$T/fleet2.env"
 W="$T/home-w"; mkdir -p "$W/.ssh"; printf 'Host spark-1\n  ### CreatedBy: NVIDIA Sync\n  Hostname 10.100.216.1\n' > "$W/.ssh/config"
 LATEST="$T/drive/openbeast-backup/spark-aaaa/latest"
 out="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --fleet "$T/fleet2.env" --index 1 2>&1)"; rc=$?
@@ -490,7 +490,7 @@ out="$(SPARK_BACKUP_HOME="$W" bash "$SR" --from "$LATEST" --fleet "$T/fleet2.env
 check "restore worker: exit 0 ($rc)" test "$rc" -eq 0
 [[ $rc -eq 0 ]] || echo "$out" | tail -20
 check "restore worker: the checkout and the shared key arrive" test -f "$W/openbeast/README.md" -a -f "$W/.config/openbeast/tensorfold-api-key"
-check "restore worker: no head secrets (openbeast.conf, gate keys, WebUI password)" test ! -e "$W/openbeast/openbeast.conf" -a ! -e "$W/.config/openbeast/gate-keys" -a ! -e "$W/.config/openbeast/webui-max-password"
+check "restore worker: no head secrets (openbeast.conf, gate keys, WebUI password)" test ! -e "$W/openbeast/openbeast.conf" -a ! -e "$W/.config/openbeast/gate-keys" -a ! -e "$W/.config/openbeast/webui-admin-password"
 check "restore worker: no recipes and no rank-0 file" test ! -e "$W/openbeast-recipes" -a ! -e "$W/openbeast-models/deepseek-hf/tensorfold-dsv41/04c13f12"
 check "restore worker: the kit arrives; no rank-1 file (the head rebuilds and copies it)" test -f "$W/openbeast-models/deepseek-hf/tensorfold-dsv41/kit-abe07c7d/kit.json" -a ! -e "$W/openbeast-models/deepseek-hf/worker-rank-cache-04c13f12"
 check "restore worker: weights stay hard links on the node" test "$(inode "$W/Documents/Pack/model-00001.safetensors")" = "$(inode "$W/.cache/huggingface/hub/models--g/blobs/abc")"
@@ -501,7 +501,7 @@ check "restore worker: spark.env has this node's address" grep -qx "SPARK_NODE_I
 check "restore worker: spark.env keeps the head address and the pins" grep -qx "SPARK_HEAD_IP=10.100.216.1" "$se" && grep -qx "TENSORFOLD_VERSION=1.2.7" "$se"
 check "restore worker: SPARK_IFACE / HCA from the ports Up HERE" grep -qx "SPARK_IFACE=enp1s0f1np1,enP2p1s0f1np1" "$se" && grep -qx "SPARK_IB_HCA=rocep1s0f1,roceP2p1s0f1" "$se"
 check "restore worker: no cluster.env (head only)" test ! -e "$W/openbeast/scripts/backends/cluster.env"
-check "restore worker: the model-link unit points at the head" grep -q "max@10.100.216.1$" "$W/.config/systemd/user/opencode-model-link.service"
+check "restore worker: the model-link unit points at the head" grep -q "ob@10.100.216.1$" "$W/.config/systemd/user/opencode-model-link.service"
 check "restore worker: ssh config keeps NVIDIA Sync's entry and adds none twice" test "$(grep -c '^Host spark-1$' "$W/.ssh/config")" -eq 1
 check "restore worker: ssh config gains the managed block (rail 2 alias)" grep -q "^Host 10.100.217.1$" "$W/.ssh/config"
 check "restore worker: loads only the inference images" bash -c "grep -qx sha256:d048aaaa '$FD_STATE/loaded' && ! grep -q 7573cccc '$FD_STATE/loaded'"
@@ -518,8 +518,8 @@ while [[ "$1" == -* ]]; do shift 2; done
 shift; eval "$*"
 S
 chmod +x "$T/bin/fake-ssh"
-out="$(SSH="$T/bin/fake-ssh" SPARK_BACKUP_HOME="$W" bash "$SR" --from "max@10.100.216.1:$(cd "$LATEST" && pwd -P)" --fleet "$T/fleet2.env" --index 1 2>&1)"; rc=$?
-check "restore dry over ssh: reads the head's generation with the cluster key" bash -c "test $rc -eq 0 && grep -q -- '-i $W/.ssh/id_ed25519_nvsync_cluster_assistant -o BatchMode=yes max@10.100.216.1 cat' '$FD_STATE/ssh.log' && grep -q -- \"-e '\\?$T/bin/fake-ssh'\\? -i\" <<< \"\$1\" " _ "$out"
+out="$(SSH="$T/bin/fake-ssh" SPARK_BACKUP_HOME="$W" bash "$SR" --from "ob@10.100.216.1:$(cd "$LATEST" && pwd -P)" --fleet "$T/fleet2.env" --index 1 2>&1)"; rc=$?
+check "restore dry over ssh: reads the head's generation with the cluster key" bash -c "test $rc -eq 0 && grep -q -- '-i $W/.ssh/id_ed25519_nvsync_cluster_assistant -o BatchMode=yes ob@10.100.216.1 cat' '$FD_STATE/ssh.log' && grep -q -- \"-e '\\?$T/bin/fake-ssh'\\? -i\" <<< \"\$1\" " _ "$out"
 
 # ── restore: the head of a 3-node fleet ──────────────────────────────────────
 : > "$FD_STATE/loaded"; rm -f "$FD_STATE/vol-created" "$FD_STATE/volume-imported"
@@ -528,7 +528,7 @@ HD="$T/home-h"; mkdir -p "$HD"; : > "$FD_STATE/systemctl.log"
 out="$(SPARK_BACKUP_HOME="$HD" bash "$SR" --from "$LATEST" --fleet "$T/fleet3.env" --index 0 --apply --yes 2>&1)"; rc=$?
 check "restore head: exit 0 ($rc)" test "$rc" -eq 0
 [[ $rc -eq 0 ]] || echo "$out" | tail -20
-check "restore head: cluster.env lists the fleet in rank order" grep -qx 'CLUSTER_NODES="local max@10.100.216.12 max@10.100.216.13"' "$HD/openbeast/scripts/backends/cluster.env"
+check "restore head: cluster.env lists the fleet in rank order" grep -qx 'CLUSTER_NODES="local ob@10.100.216.12 ob@10.100.216.13"' "$HD/openbeast/scripts/backends/cluster.env"
 check "restore head: openbeast.conf arrives 0600 with this node's tailnet name" bash -c "grep -qx TS_HOSTNAME=spark-7 '$HD/openbeast/openbeast.conf' && test \"\$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' '$HD/openbeast/openbeast.conf')\" = 0o600"
 check "restore head: the gate keys arrive" test -f "$HD/.config/openbeast/gate-keys/macbook.key"
 check "restore head: the TP-2 recipe is not rewired for 3 nodes, and says so" bash -c "grep -qx WORKER=spark-2 '$HD/$( echo openbeast-recipes/deepseek-prep/runtime/scripts/local.sh)' && grep -q 'TWO-Spark' <<< \"\$1\"" _ "$out"
@@ -560,14 +560,14 @@ check "restore head: neither model unit is enabled (exactly one selection)" bash
 check "restore head: the printed manual steps prepare the recipe offline, then beast-spark dsd" \
   bash -c 'grep -q "cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1" <<< "$1" && grep -q "beast-spark dsd   # the recipe dsv41-1214d: DeepSeek-V4.1-Flash-1214-DERISKED" <<< "$1" && grep -q "beast-spark status" <<< "$1"' _ "$out"
 check "restore head: 3 nodes: the TP-2 recipe selection is flagged" grep -q "beast-recipe-dsv41-1214d.service serves on 2 Spark(s); this fleet has 3" <<< "$out"
-check "restore head: 3 nodes: GLM's single-WORKER local.sh is kept, and says so" bash -c "grep -q '^WORKER=max@10.100.216.2' '$HD/openbeast-recipes/glm53/scripts/local.sh' && grep -q \"GLM recipe's local.sh names one WORKER\" <<< \"\$1\"" _ "$out"
+check "restore head: 3 nodes: GLM's single-WORKER local.sh is kept, and says so" bash -c "grep -q '^WORKER=ob@10.100.216.2' '$HD/openbeast-recipes/glm53/scripts/local.sh' && grep -q \"GLM recipe's local.sh names one WORKER\" <<< \"\$1\"" _ "$out"
 
 # ── restore: the head of another pair (2 nodes, new fabric addresses) ────────
 printf 'NODE_0=spark-5 head 10.100.218.1\nNODE_1=spark-6 worker 10.100.218.2\n' > "$T/fleet4.env"
 HP="$T/home-p"; mkdir -p "$HP"
 out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$LATEST" --fleet "$T/fleet4.env" --index 0 --skip-images --apply --yes 2>&1)"; rc=$?
 check "restore pair head: exit 0 ($rc)" test "$rc" -eq 0
-check "restore pair head: GLM's local.sh WORKER is rewritten to the new worker (user@fabric address)" grep -qx "WORKER=max@10.100.218.2" "$HP/openbeast-recipes/glm53/scripts/local.sh"
+check "restore pair head: GLM's local.sh WORKER is rewritten to the new worker (user@fabric address)" grep -qx "WORKER=ob@10.100.218.2" "$HP/openbeast-recipes/glm53/scripts/local.sh"
 check "restore pair head: the rest of GLM's local.sh is kept" grep -qx "ABLIT=1" "$HP/openbeast-recipes/glm53/scripts/local.sh"
 check "restore pair head: DeepSeek's local.sh gets the new peer too" grep -qx "WORKER=spark-6" "$HP/openbeast-recipes/deepseek-prep/runtime/scripts/local.sh"
 check "restore pair head: the 1214 clone's local.sh names no peer: kept as is, and said" bash -c 'grep -q "the recipe dsv41-1214d.s local.sh sets no WORKER / FABRIC_PEER" <<< "$1" && ! grep -q WORKER "$2"' _ "$out" "$HP/openbeast-recipes/dsv41-1214d-mia/scripts/local.sh"

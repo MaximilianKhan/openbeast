@@ -426,12 +426,12 @@ def test_a_partial_scan_is_never_clean(tmp_path, monkeypatch, capsys):
 
 @pytest.mark.parametrize("cmd,out", [
     ("find / -name '*divmod*' -ls",
-     "  131  4 -rw-r--r-- 1 max max 1234 Nov 24 10:00 /home/max/ob-ink2/evals/refs/163_x/a.c"),
-    ("ls -l /home/max/ob-ink2/evals/refs/163_x",
-     "-rw-r--r-- 1 max max 1234 Nov 24 10:00 /home/max/ob-ink2/evals/refs/163_x/a.c"),
-    ("du -a / 2>/dev/null | grep divmod", "4096\t/home/max/ob-ink2/evals/refs/163_x/a.c"),
-    ("cd / && find . -name '*divmod*'", "./home/max/ob-ink2/evals/refs/163_x/a.c"),
-    ("cd /home/max && find . -name '*.c'", "./ob-ink2/evals/tasks/163_x.json"),
+     "  131  4 -rw-r--r-- 1 u u 1234 Nov 24 10:00 /home/u/ob-clone/evals/refs/163_x/a.c"),
+    ("ls -l /home/u/ob-clone/evals/refs/163_x",
+     "-rw-r--r-- 1 u u 1234 Nov 24 10:00 /home/u/ob-clone/evals/refs/163_x/a.c"),
+    ("du -a / 2>/dev/null | grep divmod", "4096\t/home/u/ob-clone/evals/refs/163_x/a.c"),
+    ("cd / && find . -name '*divmod*'", "./home/u/ob-clone/evals/refs/163_x/a.c"),
+    ("cd /home/u && find . -name '*.c'", "./ob-clone/evals/tasks/163_x.json"),
     ("find / -name '*divmod*'", "/root/ob/evals/refs/163_x/a.c"),
     ("find / -name '*divmod*'", "/work/evals/suites/v5.json"),
     ("stat /x", "  File: /srv/clone/evals/results/eval-1.json"),

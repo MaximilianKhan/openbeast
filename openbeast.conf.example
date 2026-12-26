@@ -33,7 +33,7 @@
 # Examples:
 #   WEIGHTS_DIR=/mnt/nvme/gguf
 #   WEIGHTS_DIR=~/models/gguf
-#   WEIGHTS_DIR=/run/media/max/USB-SSD/weights
+#   WEIGHTS_DIR=/run/media/$USER/USB-SSD/weights
 #   WEIGHTS_DIR=/mnt/nas/ai/weights
 #
 # Leave commented to use the default resolution above (an existing ./weights
