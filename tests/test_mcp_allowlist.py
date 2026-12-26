@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""RBAC Phase 2 — OPENBEAST_MCP_TOOLS registration allowlist.
+"""OPENBEAST_MCP_TOOLS: the registration filter of a stdio mcp_server.
 
-The guest MCPO instance runs mcp_server.py with
-OPENBEAST_MCP_TOOLS="web_search,fetch"; these tests prove the allowlist is
-enforced at REGISTRATION time (denied tools don't exist on the server at
-all), not merely hidden. Each case imports mcp_server in a subprocess so the
-env var is read fresh.
+OPENBEAST_MCP_TOOLS narrows which tools a stdio agents/mcp_server.py
+registers (e.g. for a client's OpenCode). It is a client-side registration
+lever, NOT the guest boundary: guests are limited by openapi_tools.GUEST_TOOLS
+on the :3001 identity server (tests/test_identity_server.py). These tests
+prove the filter applies at REGISTRATION time (a filtered-out tool does not
+exist on the server at all), not merely hidden. Each case imports mcp_server
+in a subprocess so the env var is read fresh.
 
 Run: pytest tests/test_mcp_allowlist.py
 """
@@ -14,6 +16,10 @@ import json
 import os
 import subprocess
 import sys
+
+import pytest
+
+pytest.importorskip("mcp")
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -44,7 +50,7 @@ def test_default_registers_all_tools():
     assert "bash" in tools and "web_search" in tools
 
 
-def test_guest_allowlist_registers_only_web_tools():
+def test_allowlist_registers_only_named_tools():
     tools = registered_tools("web_search,fetch")
     assert tools == ["fetch", "web_search"], tools
 
