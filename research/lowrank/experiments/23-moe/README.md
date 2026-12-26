@@ -96,8 +96,9 @@ than equalizing bytes.
 
 Adapter files measured: PE 2673.9 MB, SH 1608.5 MB (match the closed-form
 byte accounting exactly). All 480 factor tensors NaN/inf-scanned clean after
-Q8 dequant (the one RuntimeWarning during packing is denormal-scale all-tiny
-blocks that dequantize to 0).
+Q8 dequant. Packing logged four Q8_0 packing warnings (overflow/invalid in
+gguf quants.py, each repeated once per worker: 16 lines in extract.log) from
+all-zero/denormal blocks that dequantize to 0; the NaN/inf scan is clean.
 
 ## Whitened-energy captured (r=32, offline capture metric)
 
@@ -140,7 +141,7 @@ stacks. Neither point touches the paired verdicts.
 
 | config | total GB | C | PPL | KLD | top-1 |
 |---|---|---|---|---|---|
-| reference UD-Q4_K_M | 22.135 | 1.00 | 6.627 +/- 0.228 | 0 | 100% |
+| reference UD-Q4_K_M | 22.135 | 1.00 | 6.627 +/- 0.228 (6.627 = the KLD run's PPL(base) over the same 20 chunks; the logit-save run read 6.6309) | 0 | 100% |
 | base Q2_K (exps pinned) | 11.849 | 1.87 | 7.677 +/- 0.277 | 0.2104 +/- 0.0059 | 80.53 +/- 0.56% |
 | base + SH r32 (patched serve) | 13.458 | 1.64 | 7.630 +/- 0.275 | 0.2045 +/- 0.0056 | 80.96 +/- 0.55% |
 | control Q2_K + down_exps=q4_K | 14.366 | 1.54 | 7.469 +/- 0.270 | 0.1666 +/- 0.0046 | 82.86 +/- 0.53% |
@@ -168,8 +169,10 @@ stacks. Neither point touches the paired verdicts.
    rival with paired stats? **NO.** At its own byte point (14.5 GB) the PE
    adapter loses to the trivial interpolation control (promote down_exps to
    q4_K) by +0.0257 KLD at 6.9 sigma, 0/20 chunk wins; Q3_K_S at +0.7 GB is
-   ~2x better again. Per byte spent, quant-type promotion buys ~4x more KLD
-   reduction than rank-32 Q8 factors at this scale.
+   ~2x better again. Per byte added, the promotion control removes 2.6x as much KLD
+   as the rank-32 Q8 factors (0.0174/GB against 0.0068/GB), and Q3_K_S
+   4.2x (E35 RESULTS.md A-section; this line said "~4x" for promotion
+   before 2026-12-26, which is the Q3_K_S figure).
 3. **Why (mechanism, from the capture numbers):** whitened-residual capture
    at r=32 is only 0.36 (up/gate) / 0.19 (down) per expert — versus 0.7+ in
    the dense 0.6B/0.8B experiments. Each expert is a small 512x2048 matrix

@@ -1,4 +1,7 @@
-# E28 — GlowQ shared-A: input-sharing groups share whitened residual subspaces — GO
+# E28 — GlowQ shared-A: input-sharing groups share whitened residual subspaces — GO on capture, NULL on KLD
+
+(Title extended 2026-12-26: the capture analysis below is a GO; the
+measured outcome, E28b, is a KLD tie. The bytes variant, E28c, is below.)
 
 **Recon lever L2** (GlowQ 2603.25385 transplant; recon-2026-08-11.md).
 Pre-registered JOURNAL 2026-08-11 15:10; run same day, CPU-only,
@@ -72,6 +75,28 @@ the flagship at −17% adapter bytes (−56 MB, dedup/patched-loader
 accounting; same local-patch class as the fused kernel). Built and
 evaluated as E28c — see JOURNAL 2026-08-11 16:22 registration and the
 result entry that follows it.
+
+## E28c — shared A at rank 128: KLD tie at fewer distinct bytes
+
+`e28b_extract.py` in r128 mode (`e28c.log`), evaluated at n=100 against
+the same BF16 reference (`../27-bf16-rederivation/kld100-MIXEDfc-sharedA-r128.log`).
+Paired against the post-hoc corrected flagship (MIXEDfc), from E35
+RESULTS.md A2 ("shared basis, rank 128"):
+
+| pair | ΔKLD mean ± sem | t | 90% CI (t) | Δtop-1 pt (t) | ΔNLL (t) |
+|---|---|---|---|---|---|
+| sharedA-r128 vs MIXEDfc | −0.00083 ± 0.00056 | −1.48 | [−0.00176, +0.00010] | −0.101 (−1.15) | −0.00017 (−0.15) |
+| sharedA-r128 vs CONTROL | +0.00543 ± 0.00227 | +2.39 | | | |
+
+A tie with the flagship on all three metrics (the registered |t|<2
+outcome); the same-byte control still beats it. The evaluated file
+stores the duplicates and is 336.5 MB; under a loader alias patch (not
+written) the adapter would hold 280.8 MB of distinct factor bytes
+(−16.6%). Storage detail: each member's A is a row-rescaled copy
+(identical int8 quants, different fp16 block scales), so the alias patch
+also keeps a per-tensor scale vector of r_s fp16 values per member, about
+0.04 MB in all; this changes neither the evaluated KLD nor the 280.8 MB
+figure at its printed precision.
 
 ## Caveats
 

@@ -3,9 +3,9 @@
 # E22 — Qwen3.5-0.8B: BF16-pure replication on a second architecture
 
 Max provided Qwen3.5-0.8B in BF16 + vendor UD-Q4_K_XL (2026-08-04).
-Arch `qwen35`: a hybrid MINI-SIBLING of our production 27B — 25 layers
-(7 classic attention + 18 linear-attention qkv/gate/ssm), MTP nextn at
-blk.24. Everything here is scored against the TRUE BF16 reference
+Arch `qwen35`: a hybrid MINI-SIBLING of our production 27B — 25 blocks: 24 trunk
+layers (6 classic attention + 18 linear-attention qkv/gate/ssm) + the
+MTP/nextn block blk.24. Everything here is scored against the TRUE BF16 reference
 (PPL 16.61; 40-chunk logits) — no reference asterisk anywhere.
 
 ## Pipeline (all single-quantization from BF16; captures on BF16)

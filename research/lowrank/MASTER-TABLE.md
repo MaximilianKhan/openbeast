@@ -144,8 +144,10 @@ weights" question stays open with this as the ready negative control.
 
 ## E31 — seeded-basis capture duel vs AWSRC (2026-09-08, CPU, cached
 ## top-192 whitened-residual SVDs; PREREG same-day; experiments/31-*/)
-Learned r=128 captures **0.983** of dominant whitened energy; seeded
-±1/Hadamard bases capture EXACTLY their random-subspace expectation
+Learned r=128 captures **0.983** of the cached dominant whitened energy
+(r=128 of the cached top-K; K=128 on 16/18 tensors); i.i.d. seeded
+±1 sign bases (no Hadamard structure; P2 for structured bases untested;
+rescoped 2026-12-26) capture EXACTLY their random-subspace expectation
 (excess 1.00× — S1 byte-parity 0.0349 vs k/m 0.0349; S2 2×-vectors
 0.0698 vs 0.0699; 18 tensors × 3 seeds). Seeded repair is NOT a member
 of the equal-byte equivalence class — it sits strictly below low-rank

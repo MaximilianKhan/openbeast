@@ -1,3 +1,5 @@
+> reworded 2026-08-04 per adversarial-round2-experiments F7/F8: see README verdicts; mechanism and non-existence sentences below are superseded
+> (banner added 2026-12-26; the numbers below are untouched)
 # E26 Lloyd + gauge, Qwen3.5-0.8B, 2026-08-04/05. All vs BF16 truth
 # (data/bf16ref08b-40.logits, 40 chunks); PPL = full wikitext-2-test,
 # 580 chunks x 512, -c 512 -ngl 99. All model files exactly 436408832

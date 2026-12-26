@@ -4,7 +4,7 @@
 # T1.16 40-chunk extension (2026-08-04 evening). Truth logits: data/bf16ref27b-40.logits
 # (BF16, 40 chunks wiki.test n_ctx 512, -ngl 20; gen log gen-bf16ref27b-40.log).
 # BF16 PPL40 = 6.0270 ± 0.1455. Q2K*-legacy rows are the E13-27B pair: Q6-DERIVED
-# LEGACY provenance (old imatrix), cross-provenance vs the BF16-1step rows above them.
+# LEGACY provenance (old imatrix), cross-provenance vs the BF16-1step rows listed before them.
 # Paired stats: results-40ch-paired.txt. Pre-registered JOURNAL 2026-08-04 18:08.
 MIXEDfc bytes=12162412928 Mean PPL(Q) : 6.220769 ± 0.151033 Mean KLD: 0.083105 ± 0.003524 Same top p: 88.618 ± 0.314 %
 CONTROL bytes=12496933248 Mean PPL(Q) : 6.212703 ± 0.151155 Mean KLD: 0.073879 ± 0.002508 Same top p: 88.990 ± 0.310 %

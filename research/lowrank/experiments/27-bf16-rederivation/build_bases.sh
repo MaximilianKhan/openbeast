@@ -34,12 +34,12 @@ build h27bf16-Q4_K_M.gguf  Q4_K_M
 build h27bf16-MIXED.gguf   Q2_K \
   --tensor-type 'ffn_gate=q3_k' --tensor-type 'ffn_up=q3_k' \
   --tensor-type 'ffn_down=q3_k'
-# CONTROL (the ladder's own interpolation at the flagship byte point,
-# PROTOCOL §0/§6): Q3_K_S + promotions in Q3_K_M's OWN direction
+# CONTROL (designed same-byte mixed-quant control (F3 rename; was "the
+# ladder's own interpolation") at the flagship byte point, PROTOCOL §0/§6): Q3_K_S + promotions in Q3_K_M's OWN direction
 # (attn_v/attn_output -> q4_k, partial attn_qkv promotion mirroring
 # M's per-layer subsets) + attn_k (the campaign's most sensitive kind).
-# Predicted 12,496,933,280 tensor-bytes vs flagship 12,498,903,520
-# (-0.016%). No correction, pure quantization.
+# Predicted ~12.497e9 bytes (measured 12,496,933,248 file bytes,
+# build_bases.log) vs flagship 12,498,903,520 (-0.016%). No correction, pure quantization.
 build h27bf16-CONTROL.gguf Q3_K_S \
   --tensor-type 'attn_k=q4_k' --tensor-type 'attn_v=q4_k' \
   --tensor-type 'attn_output=q4_k' \

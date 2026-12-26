@@ -81,8 +81,42 @@ e. v5-fast capability rows for the GSQ artifacts via temp serve scripts
       attribution for their K/IQ artifacts is unknown; we compare
       artifacts, not mechanisms (JOURNAL 2026-09-11 11:10).
 - [x] Their model card's named baselines → UD-IQ2_S, UD-Q2_K_XL, UD-IQ3_S staged + measured (09-10).
-- [ ] bf16ref38 disk check (~data/ has 440G free — fine).
+- [x] bf16ref38 disk check (~data/ has 440G free — fine). Ticked 2026-12-26: the
+      logits were written (`gen-bf16ref38-40.log`) and every KLD run below used them.
 
 ## Status 2026-09-11
 KLD half FINAL (paired-wikitext-40ch.txt = canonical stats; 09-10 journal t values superseded).
-Running: capability rows (np1, v2/v3 chains), FineWeb control, PPL@2048 check, IQ stability repro — orchestrated by scratch/post_e32.sh (+ _b).
+Running: capability rows (np1, v2/v3 chains), FineWeb control, PPL@2048 check, IQ stability repro — orchestrated by [`scratch/archive/post_e32.sh`](../../../../scratch/archive/post_e32.sh) (+ `_b`; moved from `scratch/` into `scratch/archive/`, see research/README.md). All of these finished except the IQ2 capability pair (started 09-17, never completed); see "Final" below.
+
+## Final (2026-09-15)
+
+Added 2026-12-26 from the committed outputs; the 2026-10-09 JOURNAL entry
+("WRITE-UP: paper/final/ built; three E32 results journaled late") is the
+narrative record, and the paper reports these in §4.3 and the ledger.
+
+- **KLD, wikitext-2, 40 chunks** (`paired-wikitext-40ch.txt`, canonical):
+  ours vs GSQ-RCO at IQ2: −0.0837 (t=−11.49, 40/40); at IQ3: −0.0173
+  (t=−9.48, 38/40). GSQ-RCO vs its untrained UD baseline: IQ2 +0.0715
+  (t=+11.68), IQ3 +0.0152 (t=+8.56). Ladder: bare UD-Q2_K_XL beats
+  ours-IQ2S+adapter, +0.0337 (t=+11.59, 0/40).
+- **KLD, FineWeb-Edu control, 40 chunks** (`paired-fineweb-40ch.txt`):
+  GSQ-RCO's deficit vs UD shrinks to IQ2 +0.0073 (t=+1.66) and IQ3 +0.0033
+  (t=+2.07); our increments hold (IQ2_S −0.0103, t=−9.40; Q2_K_XL −0.0052,
+  t=−9.20; IQ3_S −0.0022, t=−8.65); ours vs GSQ-RCO −0.0175 (t=−3.94) and
+  −0.0055 (t=−3.39); bare UD-Q2_K_XL still beats ours-IQ2S+adapter, +0.0471
+  (t=+10.72).
+- **PPL at c=2048** (`results-ppl2048.txt`): the sign flips with context.
+  GSQ-RCO IQ2_XS 6.834 ± 0.043 vs UD-IQ2_S 7.119 ± 0.047; GSQ-RCO IQ3_S
+  6.306 ± 0.039 vs UD-IQ3_S 6.417 ± 0.041.
+- **Capability, IQ3 pair** (`capability-verdict-iq3-final.txt`, v4-fast,
+  112 units; re-audited 2026-09-29): GSQ-RCO IQ3_S 88/112 vs UD-IQ3_S
+  76/112, paired 16/4, net +12, p=0.012, inside the Q5-class band (82-91).
+  The file's own header notes that its serve-log CUDA gate was not
+  checked. The IQ2 capability pair started 09-17 and was never completed;
+  our own arm was never run on the suite.
+- **IQ stability repro** (`iq-stability-repro.md`, 2026-09-15): UD-IQ3_S at
+  -np 6 ran 100 minutes with and without CUDA graphs, errors=0, no crash.
+
+Reading: KLD at 512 ranks GSQ-RCO below its own baseline; PPL at 2048 and
+the coding suite rank it above. The comparison is of artifacts, not
+mechanisms (see the GSQ code note above).

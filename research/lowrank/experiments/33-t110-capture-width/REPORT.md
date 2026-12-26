@@ -15,8 +15,14 @@ agree with the recomputed spectra per tensor to ≤0.01 (`log_crosscheck.txt`
 — this also proves the E32 logs are full-Gram whitened). Pipeline
 validation: reproduces §4.2's 0.37 (0.3706, E04 imatrix), E10's 0.60
 (0.596), and — on the BF16-provenance E27 pair — §4.2's 0.07 (0.074).
-Randomized-SVD numerators at 27B are ≤2 % low at r≤128, ≤5 % at r=256 vs
-exact SVDs (`verify-rsvd-h27b-Q2K.txt`); small models use exact SVDs.
+Randomized-SVD numerators at 27B run systematically low against exact
+SVDs, by at most 1.2 % (r=32), 2.0 % (r=64), 3.4 % (r=128) and 5.8 %
+(r=256), worst on ffn_up (`verify-rsvd-h27b-Q2K.txt`; corrected
+2026-12-26 from "≤2 % at r≤128, ≤5 % at r=256"). The bias applies only
+where min(m,n) > 4096, i.e. the 27B lanes; small models use exact SVDs,
+so it pulls the fitted width exponent b_d slightly negative (an estimate
+of order 0.02, not measured; a rerun with more power iterations would
+settle it).
 
 **Width leverage is honest but thin:** the two small models share
 d_model=1024 and the two 27B models share d_model=5120, so at a fixed
@@ -104,11 +110,13 @@ constant-cardinality-head story needs a direct test, not this regression.
 - Capture→KLD: E28b/E29 showed KLD is insensitive to marginal capture;
   this regression says nothing about functional recovery vs width.
 
-Files: `collect_points.py`, `fit.py`, `points.csv`, `points_log.csv`,
-`aggregate_points.csv`, `log_crosscheck.txt`, `fit_summary.txt`,
-`fit_results.json`, `verify-rsvd-h27b-Q2K.txt`, `fig_capture_vs_rd.png`,
-`fig_capture_vs_r.png`, `fig_c_by_lane.png`, `spectra/<config>/*.npz`
-(recomputed spectra incl. exact totals — the cache this campaign lacked).
+Files: `collect_points.py`, `fit.py`, `points.csv` (outside git, see
+DATA-LOCATION.md), `points_log.csv`, `aggregate_points.csv`,
+`log_crosscheck.txt`, `fit_summary.txt`, `fit_results.json`,
+`verify-rsvd-h27b-Q2K.txt`, `fig_capture_vs_rd.png`, `fig_capture_vs_r.png`,
+`fig_c_by_lane.png`, `spectra/<config>/*.npz` (outside git, see
+DATA-LOCATION.md; recomputed spectra incl. exact totals — the cache this
+campaign lacked).
 
 ## Addendum — Model-vs-base separation (2026-09-11, coordinator follow-up)
 
@@ -135,7 +143,8 @@ tensors each; c_model = capture·5120/r):**
 | fc | 128 | 0.368 | 0.374 | 14.7 / 15.0 | 0.216 (c 8.7) |
 
 Per kind (10 kinds × {diag, fc} × {r64, r128} = 40 contrasts, 1000-resample
-bootstrap): **0/40 differences exclude zero**; the largest |Δ| is 0.010
+bootstrap, lanes resampled independently): **0/40 differences exclude
+zero**; the largest |Δ| is 0.010
 (fc ffn_gate/ffn_up r128, CI [−0.004, +0.024]) against UD-lane deltas of
 −0.17…−0.29 (fc) and +0.06…+0.12 (diag) at the same kinds. Within-model
 rank exponents are identical: diag b_r 0.75 ± 0.11 vs 0.75 ± 0.10, fc
@@ -152,7 +161,7 @@ ffn_up −1.14, ffn_gate −1.31, ssm_out −0.94; fc −0.36…−0.58 (ffn_dow
 **Verdict.** The Qwen3.8-vs-heretic curve difference does NOT survive
 when the base recipe is held fixed: under the same one-step Q2_K recipe
 the two qwen35 27B models are indistinguishable at every kind, rank and
-whitener (Δ within ±0.01, all CIs spanning zero, identical rank
+whitener (point Δ within ±0.01, all CIs spanning zero, identical rank
 exponents, identical prefactors c_model 5.9/5.9 diag-r64 and 22.7/23.2
 fc-r64). The entire same-d gap reported in finding 4 was the Unsloth UD
 recipe (dynamic bit allocation + a different calibration imatrix), which
@@ -164,3 +173,19 @@ the main findings stand and tighten (diag ≈ d^{−1} at the d_model-input
 kinds, fc ≈ d^{−0.4…−0.6}). This also retracts main-finding 4's "third
 model off the curve" and any §4.2 sentence built on it (commit 49c2b48
 should be checked for that wording).
+
+*Statistical caveat (2026-12-26).* The CIs above came from an unpaired
+bootstrap (the two lanes resampled independently), although the tensors
+match one-to-one by name, and "CI spans zero" was read as equality. That
+is not an equivalence test, and some unpaired CIs are too wide to support
+one (diag attn_o r64 [−0.065, +0.065] around a mean near 0.15).
+`addendum.py` now pairs by tensor name (d_t = cap_q38[t] − cap_heretic[t],
+bootstrap of mean d_t) and judges each kind against an equivalence margin
+of ±0.01 absolute capture, stated before that rerun: a kind is equivalent
+when its paired 95% CI lies inside the margin, and the summary reports
+the largest paired CI bound over all 40 contrasts. The paired rerun
+needs `points.csv`, which lives outside git on the host named in
+DATA-LOCATION.md; until it runs, `addendum_summary.txt` is the unpaired
+output, and "indistinguishable" above means point differences within
+±0.01 with no paired equivalence bound yet. The point differences do not
+change under pairing; only the intervals do.

@@ -132,6 +132,11 @@ ffn_down 0.22, attn_output 0.22. Note the INVERSION vs the input side
 attention K/V, the input-side headroom in attn_output/ffn_down. Two-sided
 whitening is the only lane that collects both.
 
+Measured on 0.6B (results.txt): two-sided fc r64 reads PPL 27.27 against
+27.58 one-sided (diag r64: 31.29) at equal bytes. The first two-sided run
+recorded no PPL (unbalanced factors overflowed F16 and served NaN); the
+27.27 row is the balanced rerun.
+
 ## Usage
 
 ```
