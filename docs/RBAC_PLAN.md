@@ -6,6 +6,15 @@
 > open: item 2 below, the Sandlock wrap of guest tool execution (Sandlock
 > exists for the agent `bash` tool only, opt-in: [SANDBOXING.md](SANDBOXING.md)),
 > and the "Agent router residual" in [TODO.md](TODO.md#-review-2026-10-09).
+>
+> **Phase 3 (re-checked 2026-12-25): partly done.** The per-call audit shipped,
+> in the identity tool server rather than `mcp_server.py`:
+> `agents/openapi_tools.py` appends every tool call to `.run/tool-audit.jsonl`
+> (0600, the arguments as a keyed digest). Still open: guest tool-call rate
+> limits (there is no MCPO wrapper any more; they would go in the identity
+> tool server) and the config-drift check (neither `healthcheck.sh` nor
+> `doctor.sh` compares the WebUI connection grants and filters with what
+> `configure-webui.sh` declares), so verification item 5 is open too.
 
 **Status: Phase 0 + Phase 1 LIVE (2026-07-07); Phase 2 router-identity +
 guest-fetch LIVE (2026-07-08) — verified with the real Open WebUI
@@ -182,7 +191,9 @@ this" gate. One config PUT via `configure-webui.sh`-style API call; make
 the guest tier 2026-07-08 once SSRF-guarded — see the wiring section above.
 1. Add a second tool-server connection to the same MCPO URL:
    `arsenal-guest`, `function_name_filter_list: web_search,fetch`,
-   `access_grants: []` (everyone).
+   `access_grants: [{principal_type: user, principal_id: "*", permission: read}]`
+   (everyone; an empty list means admin-only, as the building blocks above
+   say and `configure-webui.sh` writes).
 2. WebUI groups: create `family`; new signups stay `pending` until Max
    assigns them.
 3. Model surface for guests: a curated model entry (e.g. "Qwen Chat") whose
@@ -272,11 +283,16 @@ Defense in depth:
    [BEAST_SLOT.md](BEAST_SLOT.md).
 
 ### Phase 3 — audit + guardrails (~half day, after real guest usage)
-- Per-tool-call audit log in `mcp_server.py` (caller profile, tool, args
-  digest, timestamp) → `agents/logs/toolcalls-*.jsonl`.
-- Guest rate limits (tool calls/hour) in the guest MCPO wrapper.
-- Healthcheck row: assert grants/profiles still match the declared policy
-  (config drift detection).
+Rewritten 2026-12-25 against the identity tool server (MCPO is gone):
+- ✅ **DONE — per-tool-call audit** in `agents/openapi_tools.py` (user, role,
+  profile, tool, a keyed digest of the arguments, timestamp) →
+  `.run/tool-audit.jsonl`, 0600 ([REFERENCE.md](REFERENCE.md)).
+- **Open — guest rate limits** (tool calls per hour per user) in the
+  identity tool server, the one place every guest tool call passes.
+- **Open — config-drift check:** a `doctor.sh` row that reads the WebUI
+  tool-server connections and asserts their `access_grants` and
+  `function_name_filter_list` still match what `configure-webui.sh`
+  declares.
 
 ## Verification checklist
 1. Family test account in `family` group: chat works, web search works,
@@ -288,7 +304,8 @@ Defense in depth:
    ("Error: fetch blocked: scheme 'file' not allowed"); same for
    `http://127.0.0.1:...` and private/link-local targets. Sandlock adds a
    second layer later in Phase 2.
-5. Config-drift check green in `./scripts/healthcheck.sh` (Phase 3).
+5. Config-drift check green in `./scripts/doctor.sh` (Phase 3; **open**, not
+   built yet).
 
 ## Out of scope (deliberately)
 - Per-user Unix accounts / containers per user — overkill for a family
