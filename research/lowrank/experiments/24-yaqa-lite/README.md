@@ -163,6 +163,15 @@ does not.
 
 - `e13b_yaqa.py` — the tool (also adds a `--codes-dir` provenance
   fingerprint, the B8 repair: mismatched base/flags now fail loudly).
+  Since 2026-12-26 the fingerprint is the shared `../_fp.py` one: quant,
+  ref and Gram manifests by content hash (it used to store absolute Gram
+  paths and no ref), plus t_damp, s_damp and an algo tag.
+- `codes-input/meta.json`, `codes-kron/meta.json` (E24, 0.8B) and
+  `codes-kron-clean/meta.json` (the T1.12 0.6B clean-gram kron run,
+  JOURNAL 2026-08-04; it sat under 04-served-v0 by mistake): the
+  format-1 fingerprints of those runs, kept as records (paths shown as
+  `<home>/...`; the codes themselves were not committed). The tool
+  refuses to resume from them.
 - `paired_stats.py` — recovers exact per-chunk series from
   llama-perplexity's cumulative streams (plain-PPL `[k]ppl` and
   KLD-mode running rows) and reports paired dmean +- sem + t.

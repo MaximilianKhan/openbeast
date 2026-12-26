@@ -15,6 +15,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import _fp  # noqa: E402
+
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 from extract_adapter import REPO  # noqa: E402
 
@@ -44,6 +47,16 @@ def main():
     ap.add_argument("--min-rank", type=int, default=8)
     args = ap.parse_args()
     cache = Path(args.cache_dir)
+    # say which inputs the spectra came from (pass1_cache's fingerprint),
+    # so an emitted adapter's log names its ref/quant/imatrix
+    fp = _fp.read(cache, "fingerprint.json")
+    if fp is None:
+        print(f"[emit] WARNING: {cache} has no fingerprint.json (a cache "
+              "from before the fingerprint); its inputs are unknown",
+              flush=True)
+    else:
+        print(f"[emit] cache fingerprint: {json.dumps(fp, sort_keys=True)}",
+              flush=True)
     meta = json.loads((cache / "meta.json").read_text())
     tens = meta["tensors"]
     names = list(tens)

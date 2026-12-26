@@ -33,7 +33,6 @@ Tensors with no T Gram (or blocked T) fall back to the input-only sweep
 and are counted/reported. Output stays a byte-compatible Q2_K file.
 """
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -43,6 +42,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import _fp  # noqa: E402
+
 sys.path.insert(0, str(HERE.parent / "04-served-v0"))
 from extract_adapter import REPO, deq, index_2d  # noqa: E402
 
@@ -51,12 +53,22 @@ import gguf  # noqa: E402
 from gguf import GGUFReader, GGUFWriter  # noqa: E402
 
 QK_K = 256
+S_DAMP = 0.01      # relative damping on S (gptq_hinv default); fingerprinted
+HINV_KEEP = 8      # Hinv memo size: one block's Gram sources, oldest dropped
 
 _GRAM_SOURCE = [(r"attn_q\.|attn_v\.", lambda n: re.sub(
                     r"attn_[qv]\.", "attn_k.", n)),
                 (r"ffn_gate\.", lambda n: n.replace("ffn_gate.", "ffn_up.")),
                 (r"attn_gate\.", lambda n: n.replace("attn_gate.",
                                                      "attn_qkv."))]
+
+
+def gram_src(name):
+    """the captured Gram a tensor's input S comes from (q/v share k's)."""
+    for pat, fn in _GRAM_SOURCE:
+        if re.search(pat, name):
+            return fn(name)
+    return name
 
 
 def q2k_decode(raw, n_out, n_in):
@@ -224,11 +236,7 @@ def main():
     s_cache = {}
 
     def s_blocks(name, n_in):
-        src = name
-        for pat, fn in _GRAM_SOURCE:
-            if re.search(pat, name):
-                src = fn(name)
-                break
+        src = gram_src(name)
         if src not in man or man[src]["n"] != n_in:
             return None
         if src not in s_cache:
@@ -243,13 +251,22 @@ def main():
                              / man[src]["count"]) for b in range(nb)]
         return s_cache[src]
 
+    hinv_cache = {}
+
     def hinv_for(name, n_in):
-        """-> list of (col_offset, Hu) from the input Grams, or None."""
+        """-> list of (col_offset, Hu) from the input Grams, or None.
+        Memoized per source Gram: attn_q/k/v (and ffn_gate/up) share one S,
+        so the inverse + Cholesky runs once per Gram, not per tensor."""
         blocks = s_blocks(name, n_in)
         if blocks is None:
             return None
-        return [(off, gptq_hinv(S).astype(np.float32))
-                for off, S in blocks]
+        key = gram_src(name)
+        if key not in hinv_cache:
+            if len(hinv_cache) >= HINV_KEEP:
+                hinv_cache.pop(next(iter(hinv_cache)))
+            hinv_cache[key] = [(off, gptq_hinv(S, damp=S_DAMP)
+                                .astype(np.float32)) for off, S in blocks]
+        return hinv_cache[key]
 
     def ut_for(name, n_out):
         """upper U_T with inv(T) = U_T^T U_T, or None (fallback)."""
@@ -277,24 +294,18 @@ def main():
     codes = Path(args.codes_dir) if args.codes_dir else None
     if codes:
         codes.mkdir(parents=True, exist_ok=True)
-        # B8 repair: fingerprint the cache so a resumed run against a
-        # different base/flag set fails loudly instead of silently
-        # repacking stale codes onto a mismatched grid.
-        fp = {"quant": hashlib.sha256(
-                  Path(args.quant_gguf).read_bytes()).hexdigest()[:16],
-              "gram_dir": str(Path(args.gram_dir).resolve()),
-              "t_gram_dir": (str(Path(args.t_gram_dir).resolve())
-                             if args.t_gram_dir else None),
-              "t_damp": args.t_damp}
-        mfile = codes / "meta.json"
-        if mfile.exists():
-            old = json.loads(mfile.read_text())
-            if old != fp:
-                sys.exit(f"[codes-dir] fingerprint mismatch vs {mfile}:\n"
-                         f"  cached: {old}\n  now:    {fp}\n"
-                         "refusing to mix code caches across bases/flags")
-        else:
-            mfile.write_text(json.dumps(fp, indent=1))
+        # B8 repair: fingerprint the cache by input CONTENT (quant, ref,
+        # Gram manifests) plus every knob that sets a code, so a resumed
+        # run against a different base/flag set fails loudly instead of
+        # silently repacking stale codes onto a mismatched grid.
+        fp = _fp.make("e13b-v1",
+                      quant=_fp.file_sha(args.quant_gguf),
+                      ref=_fp.file_sha(args.ref_gguf),
+                      gram=_fp.manifest_sha(args.gram_dir),
+                      t_gram=_fp.manifest_sha(args.t_gram_dir,
+                                              "gradgrams.json"),
+                      t_damp=args.t_damp, s_damp=S_DAMP)
+        _fp.check_or_write(codes, fp, "--codes-dir", legacy_glob="*.npy")
 
     n_re = 0
     n_new = 0
@@ -306,8 +317,7 @@ def main():
         shape = [int(d) for d in t.shape if int(d) > 1]
         if is_q2k and len(shape) == 2 and t.name in ref:
             n_out, n_in = shape[1], shape[0]
-            Hu = hinv_for(t.name, n_in)
-            if Hu is None:
+            if s_blocks(t.name, n_in) is None:     # no usable input Gram
                 w.add_tensor(t.name, t.data, raw_dtype=t.tensor_type)
                 continue
             Ut = ut_for(t.name, n_out)
@@ -325,6 +335,7 @@ def main():
                 dl, ml, _ = q2k_decode(np.asarray(t.data).reshape(-1),
                                        n_out, n_in)
                 q = np.zeros((n_out, n_in), dtype=np.uint8)
+                Hu = hinv_for(t.name, n_in)       # only when not cached
                 tt = time.time()
                 for off, U in Hu:
                     bsz = U.shape[0]

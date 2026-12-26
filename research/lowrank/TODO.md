@@ -273,10 +273,15 @@ Also feeds paper figure F5 (tok/s vs rank) with real curvature.
   cells anywhere else they hide.
 - [x] Cache provenance fingerprint, codes-dir half: e13b `--codes-dir`
   meta.json fails loudly (E24 B8 repair); E26 state dirs fingerprinted.
-  Still [ ]: pass1_cache/spectra caches — AND `e27_extract.py`
-  REGRESSED the rule (--cache-dir keyed by tensor name only, round-2
-  experiments F4): add e13b's 12-line fingerprint block before any
-  resumed 27B extraction. [split 2026-08-04 per coherence-audit P2.7]
+  [split 2026-08-04 per coherence-audit P2.7]
+- [x] Cache provenance fingerprint, the rest — DONE 2026-12-26: one shared
+  fingerprint (`experiments/_fp.py`: sha256 of the quant, ref, imatrix and
+  Gram manifest by content, never by path; every code-setting knob; an
+  algo tag) in pass1_cache (`fingerprint.json`, printed by emit_alloc),
+  e13_reround `--codes-dir`, e13b, e26 and `e27_extract.py` (round-2
+  experiments F4). Every tool refuses a mismatched, older-format or
+  unfingerprinted cache. The committed format-1 meta.json files are
+  records only: a resume from them is refused (delete the dir).
 - [ ] emit_alloc: 27B kind-probe (replace 0.6B transferred priors);
   guard --columns with --gram-dir (wrong-column selection latent bug).
 - [ ] gradmatrix: MUL_MAT_ID branch for MoE grams (prereq for 35B rung);

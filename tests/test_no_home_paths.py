@@ -28,16 +28,10 @@ HOME_PATH = re.compile(r"/(?:home|Users)/[A-Za-z][A-Za-z0-9._-]*/")
 ALLOWED_NAMES = {"user", "username", "you", "yourname", "me", "runner",
                  "ubuntu", "example", "someone", "Shared"}
 
-# Cache fingerprints that the content-hash fingerprint change rewrites; a resume
-# compares the stored path, so they are not hand-edited here. Remove an entry
-# once its file carries no home path.
-PENDING = {
-    "research/lowrank/experiments/04-served-v0/codes-kron-clean/meta.json",
-    "research/lowrank/experiments/24-yaqa-lite/codes-input/meta.json",
-    "research/lowrank/experiments/24-yaqa-lite/codes-kron/meta.json",
-    "research/lowrank/experiments/26-lloyd-gauge/codes-repro/meta.json",
-    "research/lowrank/experiments/26-lloyd-gauge/state-lloyd/meta.json",
-}
+# Files allowed to keep a home path until their own fix lands. Empty since
+# the research cache fingerprints moved to content hashes (_fp.py). Remove
+# an entry once its file carries no home path.
+PENDING = set()
 
 
 def _tracked():
