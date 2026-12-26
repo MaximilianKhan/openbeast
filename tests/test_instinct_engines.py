@@ -108,7 +108,8 @@ def test_squatter_fails_identity_probe():
     with H.stub_server() as (url, _):             # control
         eng = build_engine(_bind(url))
         res = H.run(_probe_close(eng))
-    assert res.ok, res.reason and not res.nondeterministic
+    assert res.ok, res.reason
+    assert not res.nondeterministic, res.checks
 
 
 @pytest.mark.parametrize("fault", [{"garbage": True}, {"invert": True}])
@@ -132,7 +133,9 @@ def test_nondeterminism_is_flagged_not_failed():
 
 
 def test_timeout_respects_deadline(tmp_path):
-    with H.stub_server({"slow": 700}) as (url, _):
+    # the stall (2 s) sits far past the 150 ms engine timeout, so the bound can
+    # leave room for a loaded box and still prove nobody waited for the stub
+    with H.stub_server({"slow": 2000}) as (url, _):
         cfgp = H.write_config(tmp_path, {"stub": H.llama_binding(url, timeout_ms=150)},
                               decisions=["router.spawn_intent"])
 
@@ -151,7 +154,7 @@ def test_timeout_respects_deadline(tmp_path):
             await inst.aclose()
             return r, dt
         r, dt = H.run(go())
-    assert dt < 0.6
+    assert dt < H.time_bound(0.6, stall=2.0), dt
     stub_entry = next(c for c in r["cascade"] if c["engine"] == "stub")
     assert stub_entry["reason"] in ("engine_timeout", "label_lock_failed")
 

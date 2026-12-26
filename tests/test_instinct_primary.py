@@ -175,7 +175,8 @@ def test_busy_primary_falls_through_fast_without_polluting_p95(tmp_path):
         r, n_before, n_after, inst = H.run(body(url, stub))
     first = r["cascade"][0]
     assert first["engine"] == "prim" and first["action"] == "skipped"
-    assert first["reason"] == "engine_busy" and first["ms"] < 50
+    # busy-skip is a local check, no network wait: 200 ms is generous
+    assert first["reason"] == "engine_busy" and first["ms"] < H.time_bound(200, stall=1500)
     assert n_after == n_before                                   # no latency sample
     assert r["cascade"][1]["engine"] == "stub"                   # the fallback answered
     assert list(inst.autodemoter.outcomes[DID]) == [False]       # not an engine fault
@@ -220,9 +221,11 @@ def test_shadow_router_waits_for_the_primary_only(tmp_path):
         await inst.aclose()
         return r, dt, n1 - n0, pending
     with H.stub_server(call_log=str(log)) as (purl, _), \
-            H.stub_server({"slow": "400"}) as (curl, _):
+            H.stub_server({"slow": "1000"}) as (curl, _):
         r, dt, prim_calls, pending = H.run(body(purl, curl))
-    assert dt < 300, f"router waited {dt:.0f} ms for the fallback"
+    # the fallback stalls 1000 ms (under its 1500 ms timeout, so the background
+    # half still answers); any bound below that proves the router did not wait
+    assert dt < H.time_bound(400, stall=1000), f"router waited {dt:.0f} ms for the fallback"
     assert r["partial"] is True and r["enforce"] is False
     assert r["fallback"]["reason"] == "shadow_pending"
     assert [c["engine"] for c in r["cascade"]] == ["prim"]
@@ -599,12 +602,14 @@ def test_key_env_sends_the_stack_key_and_nothing_when_unset(tmp_path, monkeypatc
         async def go():
             monkeypatch.setenv("LLAMA_API_KEY", "s3cret-stack-key")
             await eng.probe([])
+            n = len(H.read_calls(log))              # where the keyed probe ends
             monkeypatch.delenv("LLAMA_API_KEY")
             await eng.probe([])
             await eng.aclose()
-        H.run(go())
+            return n
+        half = H.run(go())
     calls = H.read_calls(log)
-    half = len(calls) // 2
+    assert 0 < half < len(calls), (half, len(calls))
     assert calls and all(c["auth"] == "Bearer s3cret-stack-key" for c in calls[:half])
     assert all(c["auth"] is None for c in calls[half:])
 

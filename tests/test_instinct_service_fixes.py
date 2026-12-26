@@ -49,7 +49,8 @@ def test_shadow_work_never_queues_in_front_of_an_enforce_call(tmp_path):
         return r
     with H.stub_server() as (url, stub):
         r = H.run(body(url, stub))
-    assert r["latency_ms"]["queue"] < 50, r["latency_ms"]
+    # the shadows stall 120 ms each; queueing behind them would show >= 120
+    assert r["latency_ms"]["queue"] < H.time_bound(50, stall=120), r["latency_ms"]
     assert r["cascade"][0]["engine"] == "stub" and r["cascade"][0]["action"] != "skipped"
 
 

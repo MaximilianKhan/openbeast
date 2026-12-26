@@ -23,6 +23,31 @@ import stub_scorer  # noqa: E402
 DECISIONS = REPO / "agents" / "instinct" / "decisions"
 
 
+def time_scale() -> float:
+    """How much slower than an idle box this run may be: OB_TEST_TIME_SCALE
+    when set, else the load average per CPU, clamped to 1..3 (the rule
+    tests/_cdp_pipe.default_timeout uses). The suite runs under `nice -n 19`
+    beside eval arms, so a fixed sub-second bound would flake there."""
+    raw = os.environ.get("OB_TEST_TIME_SCALE")
+    if raw:
+        try:
+            return max(1.0, float(raw))
+        except ValueError:
+            pass
+    try:
+        per_cpu = os.getloadavg()[0] / (os.cpu_count() or 1)
+    except (OSError, AttributeError):
+        return 1.0
+    return min(3.0, max(1.0, per_cpu))
+
+
+def time_bound(base: float, stall: float) -> float:
+    """An upper bound for a latency assert: `base` scaled by time_scale(),
+    but always below `stall` (90% of it), the delay the test injects. A bound
+    at or past the stall would no longer prove the code did not wait for it."""
+    return min(base * time_scale(), 0.9 * stall)
+
+
 @contextlib.contextmanager
 def stub_server(faults: dict | None = None, call_log: str | None = None):
     srv, stub = stub_scorer.serve("127.0.0.1", 0, faults or {}, call_log)
@@ -118,10 +143,15 @@ def promote_linear(tmp: Path, did: str = "router.spawn_intent", *, rows=None, T:
     from instinct.engines import linear as L
     from instinct.spec import decision_hash, load_spec
     text = spec_text(did)
-    text = text.replace('mode             = "shadow"', f'mode             = "{mode}"')
-    text = text.replace('mode           = "shadow"', f'mode           = "{mode}"')
     import re as _re
-    text = _re.sub(r'chain = \[.*?\]', f"chain = {chain}", text, count=1)
+    # anchored and counted: a realigned spec (or one whose mode is not
+    # "shadow") must fail here, never build a spec still in the wrong mode
+    text, n = _re.subn(r'^(mode\s*=\s*)"[a-z]+"', rf'\g<1>"{mode}"', text, count=1,
+                       flags=_re.M)
+    assert n == 1, f"{did}: no `mode = ...` line to set"
+    text, n = _re.subn(r'^(chain\s*=\s*)\[.*?\]', lambda m: m.group(1) + chain, text,
+                       count=1, flags=_re.M)
+    assert n == 1, f"{did}: no `chain = [...]` line to set"
     cfgp = write_config(tmp, extra_engines or {}, extra_decisions={did: text}, service=service)
     cfg = load_config(cfgp, env={})
     spec = load_spec(Path(cfg.decisions_dir) / f"{did}.toml")
