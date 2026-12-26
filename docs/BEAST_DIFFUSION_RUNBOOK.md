@@ -364,7 +364,11 @@ Then run the checks of step 5. To roll back: `kill` the service the same way,
 
 Restart the engine too (`scripts/video.sh down`, then `up`) only when a new
 weights folder was added or the engine's pinned commit moved. A move of
-`COMFY_REF` also needs `scripts/video.sh install` again, with internet.
+`COMFY_REF` also needs the engine's lock regenerated (`scripts/video/lock.sh`,
+see `scripts/video/requirements.txt`; `install` refuses a ComfyUI whose
+requirements do not match it), then `scripts/video.sh install` again: with
+internet, or with `--wheelhouse DIR` from a folder `scripts/video.sh stage
+DIR` filled on a connected box.
 
 `~/beast-video/stage/` also holds `swap3.sh`, a script that did the second
 procedure by itself (wait for the queue, swap, restart, check, roll back on

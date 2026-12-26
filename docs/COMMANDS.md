@@ -727,7 +727,9 @@ On our rig it runs from the copy in `~/beast-video/app` (`cd` there first), not 
 main checkout: [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md) is the start-to-finish runbook.
 
 ```bash
-scripts/video.sh install                                  # once: engine, PyTorch, the service venv (needs internet)
+scripts/video.sh install                                  # once: engine, PyTorch, the service venv, hash-checked (needs internet)
+scripts/video.sh stage DIR                                # connected box: fill DIR for an offline install
+scripts/video.sh install --wheelhouse DIR                 # the rig, no network: install from that folder
 BEAST_VIDEO_BIND=tailnet scripts/video.sh up              # start the engine and the page; prints the address
 scripts/video.sh status                                   # what runs, where, how many clips are stored
 scripts/video.sh logs                                     # the engine and service logs
