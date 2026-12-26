@@ -1,3 +1,4 @@
+// WRONG: A=1 skips the 32-bit clamp after the b1*x1 step; caught by hand case 7
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

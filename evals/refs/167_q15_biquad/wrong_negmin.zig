@@ -1,3 +1,4 @@
+// WRONG: clamps the A=1 accumulator low side to -2^31+1 (-INT32_MAX), not -2^31; caught by hand case 8
 // Q15 biquad cascade reference (zig 0.16.0). Exact i64 accumulator,
 // optional per-step 32-bit saturation, floor rounding shift, then 16-bit
 // saturate (O=0) or wrap (O=1).
