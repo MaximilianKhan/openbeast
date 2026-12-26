@@ -429,6 +429,10 @@ fi
 _READ_KEYS="$( { grep -rhoE '(_ob_conf_value|_conf_value|_conf_get|_conf_set) [A-Z][A-Z0-9_]+' \
                    "$REPO_DIR/scripts" "$REPO_DIR/start.sh" "$REPO_DIR/stop.sh" "$REPO_DIR/bootstrap.sh" 2>/dev/null \
                    | awk '{print $2}'
+                 # conf.sh's _ob_src ENV_KEY [CONF_KEY] (review X11-2): the conf
+                 # key is the second word when there is one, else the first.
+                 grep -hoE '_ob_src [A-Z][A-Z0-9_]+( [A-Z][A-Z0-9_]+)?' "$REPO_DIR/scripts/lib/conf.sh" 2>/dev/null \
+                   | awk '{print $NF}'
                  grep -rhoE 'conf_value\("[A-Z][A-Z0-9_]+"' "$REPO_DIR/agents" "$REPO_DIR/scripts" 2>/dev/null \
                    | sed -E 's/.*"([A-Z0-9_]+)"/\1/'
                  # the reader of the dashboard extension (its _setting helper); the

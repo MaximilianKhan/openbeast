@@ -207,6 +207,19 @@ _ob_underive() { # _ob_underive KEY — drop OPENBEAST_KEY if it is only our rec
   [[ "${!ev:-}" == "${!mv}" ]] && unset "$ev"
   unset "$mv"
 }
+# _ob_src <KEY> [<CONF_KEY>] — the real env override OPENBEAST_<KEY>, else
+# CONF_KEY's (default KEY's) openbeast.conf value; fails when neither is set.
+# The reader for every key this file also re-exports under OPENBEAST_KEY:
+# `${OPENBEAST_KEY:-conf}` read this file's own earlier export back as an
+# operator override, so a re-source in the same shell (an interactive shell
+# that sourced conf.sh, then ./start.sh -d; a spawn from inside the stack
+# that does not scrub OPENBEAST_*) ignored an edit of openbeast.conf. Pair it
+# with _ob_derive for the export and _ob_underive when nothing is exported
+# (review X11-2: EDGE_ALLOW_ANON, WEBUI_AUTH, BIND, ALLOW_OPEN_* and the rest).
+# Secrets (API_KEY, MCPO_*_KEY, IDENTITY_JWT_SECRET, SEARXNG_SECRET) keep
+# their plain reads: a derive record would be a second copy of the secret in
+# every child's environment.
+_ob_src() { _ob_override "$1" || _ob_conf_value "${2:-$1}"; }
 
 # _ob_bool <raw value> <default> [KEY] — the ONE parser for every true/false
 # key. Prints exactly "true" or "false", which is all any consumer compares
@@ -293,14 +306,13 @@ _ob_num() {
 # own default. Unset or comment-only: nothing exported, as before.
 _ob_edge_num() {
   local ev="OPENBEAST_$1" raw v
-  raw="${!ev:-}"
-  [[ -n "$raw" ]] || raw="$(_ob_conf_value "$1" || true)"
+  raw="$(_ob_src "$1" || true)"
   v="${raw%%[[:space:]#]*}"
-  if [[ -z "${v//[\"\']/}" ]]; then unset "$ev"; return 0; fi
+  if [[ -z "${v//[\"\']/}" ]]; then unset "$ev" "OPENBEAST_DERIVED_$1"; return 0; fi
   if v="$(_ob_num "$raw" "$2")"; then
-    export "$ev=$v"
+    _ob_derive "$1" "$v"
   else
-    unset "$ev"
+    unset "$ev" "OPENBEAST_DERIVED_$1"
     _OB_CONF_PROBLEMS+=("$1='$raw' is not $3 — ignoring it (beast-gate uses its default, $4)")
   fi
 }
@@ -341,7 +353,7 @@ ob_bind_is_loopback() {
   esac
 }
 
-BIND_HOST="${OPENBEAST_BIND:-$(_ob_conf_value BIND_HOST || echo 127.0.0.1)}"
+BIND_HOST="$(_ob_src BIND BIND_HOST || echo 127.0.0.1)"
 # An address has no spaces and no '#': `BIND_HOST=127.0.0.1   # loopback only`
 # went verbatim into llama-server --host and every probe URL, and still read
 # as loopback (127.*), so nothing warned (stack-lifecycle review).
@@ -417,9 +429,17 @@ EXTENSIONS="${OPENBEAST_EXTENSIONS:-$(_ob_conf_value EXTENSIONS || true)}"
 # DASHBOARD_PORT extensions/dashboard/run.sh has always read. Resolved here
 # so healthcheck and setup-tailscale.sh --publish-slot dial the same port
 # the dashboard binds (they hard-coded :3002).
-DASHBOARD_PORT="${OPENBEAST_DASHBOARD_PORT:-${DASHBOARD_PORT:-$(_ob_conf_value DASHBOARD_PORT || echo 3002)}}"
+# The bare DASHBOARD_PORT is this file's own export too: equal to the derive
+# record it is not an override either.
+if ! _ob_dp="$(_ob_override DASHBOARD_PORT)"; then
+  _ob_dp="${DASHBOARD_PORT:-}"
+  [[ -n "${OPENBEAST_DERIVED_DASHBOARD_PORT+x}" && "$_ob_dp" == "$OPENBEAST_DERIVED_DASHBOARD_PORT" ]] && _ob_dp=""
+  [[ -n "$_ob_dp" ]] || _ob_dp="$(_ob_conf_value DASHBOARD_PORT || echo 3002)"
+fi
+DASHBOARD_PORT="$_ob_dp"
+unset _ob_dp
 export DASHBOARD_PORT
-export OPENBEAST_DASHBOARD_PORT="$DASHBOARD_PORT"
+_ob_derive DASHBOARD_PORT "$DASHBOARD_PORT"
 # Reasoning/thinking control (serve.sh applies these to llama-server). OpenBeast
 # keeps reasoning ON by default (per-request toggle preserved); these are the
 # GLOBAL escape hatches, and they OVERRIDE any per-serve-script default:
@@ -555,14 +575,16 @@ ROUTER_PORT="${OPENBEAST_ROUTER_PORT:-$(_ob_conf_value ROUTER_PORT || echo 8088)
 # here forces fail-closed on every other rig too. The `false` default only
 # matters on a single-user, auth-off rig, which sends no identity at all.
 # Exported so start.sh's router process inherits it.
-ROUTER_REQUIRE_IDENTITY="$(_ob_bool "${OPENBEAST_ROUTER_REQUIRE_IDENTITY:-$(_ob_conf_value ROUTER_REQUIRE_IDENTITY || true)}" false ROUTER_REQUIRE_IDENTITY)"
-export OPENBEAST_ROUTER_REQUIRE_IDENTITY="$ROUTER_REQUIRE_IDENTITY"
+ROUTER_REQUIRE_IDENTITY="$(_ob_bool "$(_ob_src ROUTER_REQUIRE_IDENTITY || true)" false ROUTER_REQUIRE_IDENTITY)"
+_ob_derive ROUTER_REQUIRE_IDENTITY "$ROUTER_REQUIRE_IDENTITY"
 # Kernel-level sandbox wrapper for the model's bash tool (docs/SANDBOXING.md).
 # agents/tools.py reads OPENBEAST_BASH_WRAPPER per-call; forward the conf key
 # only when non-empty (an exported empty string would still count as "set").
-_BASH_WRAPPER="${OPENBEAST_BASH_WRAPPER:-$(_ob_conf_value BASH_WRAPPER || true)}"
+_BASH_WRAPPER="$(_ob_src BASH_WRAPPER || true)"
 if [[ -n "$_BASH_WRAPPER" ]]; then
-  export OPENBEAST_BASH_WRAPPER="$_BASH_WRAPPER"
+  _ob_derive BASH_WRAPPER "$_BASH_WRAPPER"
+else
+  _ob_underive BASH_WRAPPER
 fi
 # ── AGENT_PROFILE: a named set of daily-agent switches ─────────────────────
 #   AGENT_PROFILE  (env OPENBEAST_AGENT_PROFILE)  default empty (none)
@@ -773,10 +795,6 @@ else
   _ob_underive LANG_PACK_VARIANT
 fi
 unset _ob_pv _ob_from_env
-# fetch() blocks Tailscale CGNAT (100.64.0.0/10) targets by default — pinned
-# explicitly in agents/tools.py because CPython's is_private classification of
-# that range changed across versions. Opt in (true) when the model should fetch
-# from tailnet hosts. Forwarded only when non-empty, same as BASH_WRAPPER.
 # Model supply chain: check the weight about to be served against
 # scripts/weights.registry. warn (default) | strict (refuse) | off.
 _ob_word WEIGHT_ENFORCE "${OPENBEAST_WEIGHT_ENFORCE:-$(_ob_conf_value WEIGHT_ENFORCE || true)}" warn WEIGHT_ENFORCE
@@ -792,17 +810,24 @@ case "$WEIGHT_ENFORCE" in
     _OB_CONF_PROBLEMS+=("WEIGHT_ENFORCE='$WEIGHT_ENFORCE' is not warn, strict or off — serve.sh will use warn") ;;
 esac
 export WEIGHT_ENFORCE
-_FETCH_ALLOW_TAILNET="${OPENBEAST_FETCH_ALLOW_TAILNET:-$(_ob_conf_value FETCH_ALLOW_TAILNET || true)}"
+# fetch() blocks Tailscale CGNAT (100.64.0.0/10) targets by default — pinned
+# explicitly in agents/tools.py because CPython's is_private classification of
+# that range changed across versions. Opt in (true) when the model should fetch
+# from tailnet hosts. Forwarded only when non-empty, same as BASH_WRAPPER.
+_FETCH_ALLOW_TAILNET="$(_ob_src FETCH_ALLOW_TAILNET || true)"
 if [[ -n "$_FETCH_ALLOW_TAILNET" ]]; then
-  export OPENBEAST_FETCH_ALLOW_TAILNET="$(_ob_bool "$_FETCH_ALLOW_TAILNET" false FETCH_ALLOW_TAILNET)"
+  _ob_derive FETCH_ALLOW_TAILNET "$(_ob_bool "$_FETCH_ALLOW_TAILNET" false FETCH_ALLOW_TAILNET)"
+else
+  _ob_underive FETCH_ALLOW_TAILNET
 fi
+unset _FETCH_ALLOW_TAILNET
 # beast-gate: the identity-aware inference edge (agents/edge.py, docs/BEAST_SLOT.md).
 # Opt-in. When true, start.sh runs it on EDGE_PORT and setup-tailscale.sh
 # publishes :8443 at IT instead of raw llama-server — remote clients then get
 # per-device keys, a path allowlist, rate limits, and an inference audit. The
 # local command center is untouched either way.
 EDGE_GATE="$(_ob_bool "${OPENBEAST_EDGE_GATE:-$(_ob_conf_value EDGE_GATE || true)}" false EDGE_GATE)"
-_ob_ep="${OPENBEAST_EDGE_PORT:-$(_ob_conf_value EDGE_PORT || true)}"
+_ob_ep="$(_ob_src EDGE_PORT || true)"
 if [[ -z "${_ob_ep%%[[:space:]#]*}" ]]; then
   EDGE_PORT=8090
 elif ! EDGE_PORT="$(_ob_num "$_ob_ep" port)"; then
@@ -811,7 +836,7 @@ elif ! EDGE_PORT="$(_ob_num "$_ob_ep" port)"; then
 fi
 unset _ob_ep
 export EDGE_GATE EDGE_PORT
-export OPENBEAST_EDGE_PORT="$EDGE_PORT"
+_ob_derive EDGE_PORT "$EDGE_PORT"
 # beast-diffusion's page (docs/BEAST_DIFFUSION.md): start.sh makes sure it is
 # running, engine or no engine, so what was made stays viewable while the card
 # serves an LLM. auto (default) = on a host where beast-diffusion was set up
@@ -835,25 +860,29 @@ export BEAST_DIFFUSION_PAGE
 # it over loopback, with a proof-of-locality token on write verbs (the same
 # idiom beast-gate uses).
 BEAST_ARTIFACT="$(_ob_bool "${OPENBEAST_BEAST_ARTIFACT:-$(_ob_conf_value BEAST_ARTIFACT || true)}" false BEAST_ARTIFACT)"
-ARTIFACT_PORT="${OPENBEAST_ARTIFACT_PORT:-$(_ob_conf_value ARTIFACT_PORT || echo 3004)}"
+ARTIFACT_PORT="$(_ob_src ARTIFACT_PORT || echo 3004)"
 export BEAST_ARTIFACT ARTIFACT_PORT
-export OPENBEAST_ARTIFACT_PORT="$ARTIFACT_PORT"
+_ob_derive ARTIFACT_PORT "$ARTIFACT_PORT"
 # The public base of every artifact URL. Normally UNSET: agents/artifact.py
 # then asks `tailscale serve` for the name it publishes :8446 under, and falls
 # back to http://localhost:<ARTIFACT_PORT>. Set it only behind a proxy of your
 # own. Exported only when non-empty, so "unset" still means "detect".
-_ARTIFACT_BASE_URL="${OPENBEAST_ARTIFACT_BASE_URL:-$(_ob_conf_value ARTIFACT_BASE_URL || true)}"
+_ARTIFACT_BASE_URL="$(_ob_src ARTIFACT_BASE_URL || true)"
 if [[ -n "$_ARTIFACT_BASE_URL" ]]; then
-  export OPENBEAST_ARTIFACT_BASE_URL="$_ARTIFACT_BASE_URL"
+  _ob_derive ARTIFACT_BASE_URL "$_ARTIFACT_BASE_URL"
+else
+  _ob_underive ARTIFACT_BASE_URL
 fi
 unset _ARTIFACT_BASE_URL
 # Tailnet logins allowed to READ the gallery. Empty = fall back to
 # CHAT_OPERATORS (beast-chat's list). Only exported when non-empty, same
 # discipline as the keys above: an exported empty string reads as "configured
 # but nobody allowed" to the server instead of "not configured".
-_ARTIFACT_OPERATORS="${OPENBEAST_ARTIFACT_OPERATORS:-$(_ob_conf_value ARTIFACT_OPERATORS || true)}"
+_ARTIFACT_OPERATORS="$(_ob_src ARTIFACT_OPERATORS || true)"
 if [[ -n "$_ARTIFACT_OPERATORS" ]]; then
-  export OPENBEAST_ARTIFACT_OPERATORS="$_ARTIFACT_OPERATORS"
+  _ob_derive ARTIFACT_OPERATORS "$_ARTIFACT_OPERATORS"
+else
+  _ob_underive ARTIFACT_OPERATORS
 fi
 # Where beast-artifact honours the Tailscale-User-Login header — the same
 # switch as CHAT_LOGIN_FROM below, for the gallery (docs/BEAST_ARTIFACT.md).
@@ -884,8 +913,13 @@ _ob_edge_num EDGE_MAX_INFLIGHT int "a whole number of streams (>= 1)" "INFERENCE
 # covers ONLY a rig that has never had a registry: once .run/clients.json
 # exists — emptied by `clients.sh remove`, or unreadable — the gate ignores
 # it and answers 401.
-_EDGE_ANON="${OPENBEAST_EDGE_ALLOW_ANON:-$(_ob_conf_value EDGE_ALLOW_ANON || true)}"
-[[ -n "$_EDGE_ANON" ]] && export OPENBEAST_EDGE_ALLOW_ANON="$(_ob_bool "$_EDGE_ANON" false EDGE_ALLOW_ANON)"
+_EDGE_ANON="$(_ob_src EDGE_ALLOW_ANON || true)"
+if [[ -n "$_EDGE_ANON" ]]; then
+  _ob_derive EDGE_ALLOW_ANON "$(_ob_bool "$_EDGE_ANON" false EDGE_ALLOW_ANON)"
+else
+  _ob_underive EDGE_ALLOW_ANON
+fi
+unset _EDGE_ANON
 # Largest request body the gate accepts, in bytes (the gate's own default is
 # 8 MiB). Exported only when set, like the limits above.
 _ob_edge_num EDGE_MAX_BODY int "a whole number of bytes (>= 1)" "8 MiB"
@@ -898,8 +932,13 @@ _ob_edge_num EDGE_CONNECT_TIMEOUT dec "a number of seconds (> 0, e.g. 10)" "10 s
 # Inline media only by default: the gate answers 400 for an image/audio/video
 # part that names a URL, because llama-server would fetch it from inside the
 # rig (SSRF for a remote device). true forwards such parts again.
-_EDGE_MEDIA="${OPENBEAST_EDGE_ALLOW_MEDIA_URLS:-$(_ob_conf_value EDGE_ALLOW_MEDIA_URLS || true)}"
-[[ -n "$_EDGE_MEDIA" ]] && export OPENBEAST_EDGE_ALLOW_MEDIA_URLS="$(_ob_bool "$_EDGE_MEDIA" false EDGE_ALLOW_MEDIA_URLS)"
+_EDGE_MEDIA="$(_ob_src EDGE_ALLOW_MEDIA_URLS || true)"
+if [[ -n "$_EDGE_MEDIA" ]]; then
+  _ob_derive EDGE_ALLOW_MEDIA_URLS "$(_ob_bool "$_EDGE_MEDIA" false EDGE_ALLOW_MEDIA_URLS)"
+else
+  _ob_underive EDGE_ALLOW_MEDIA_URLS
+fi
+unset _EDGE_MEDIA
 # beast-chat — the operator console for this rig's own sessions
 # (agents/chat_server.py, docs/BEAST_CHAT.md). Opt-in. When true, start.sh
 # runs it on CHAT_PORT bound to loopback, and setup-tailscale.sh --publish-chat
@@ -912,15 +951,17 @@ _EDGE_MEDIA="${OPENBEAST_EDGE_ALLOW_MEDIA_URLS:-$(_ob_conf_value EDGE_ALLOW_MEDI
 # tailnet you own outright — set it the moment a device you don't own joins.
 # WRITING (send a message, stop a session, start an agent) additionally needs
 # a chat-scoped device key: ./scripts/clients.sh enroll phone --scope chat.
-BEAST_CHAT="$(_ob_bool "${OPENBEAST_BEAST_CHAT:-$(_ob_conf_value BEAST_CHAT || true)}" false BEAST_CHAT)"
-CHAT_PORT="${OPENBEAST_CHAT_PORT:-$(_ob_conf_value CHAT_PORT || echo 3003)}"
-CHAT_OPERATORS="${OPENBEAST_CHAT_OPERATORS:-$(_ob_conf_value CHAT_OPERATORS || true)}"
-export OPENBEAST_BEAST_CHAT="$BEAST_CHAT"
-export OPENBEAST_CHAT_PORT="$CHAT_PORT"
+BEAST_CHAT="$(_ob_bool "$(_ob_src BEAST_CHAT || true)" false BEAST_CHAT)"
+CHAT_PORT="$(_ob_src CHAT_PORT || echo 3003)"
+CHAT_OPERATORS="$(_ob_src CHAT_OPERATORS || true)"
+_ob_derive BEAST_CHAT "$BEAST_CHAT"
+_ob_derive CHAT_PORT "$CHAT_PORT"
 # Same export discipline as the keys above: only when non-empty, so the chat
 # server can tell "no allowlist configured" from "an allowlist of nobody".
 if [[ -n "$CHAT_OPERATORS" ]]; then
-  export OPENBEAST_CHAT_OPERATORS="$CHAT_OPERATORS"
+  _ob_derive CHAT_OPERATORS "$CHAT_OPERATORS"
+else
+  _ob_underive CHAT_OPERATORS
 fi
 # Where beast-chat honours the Tailscale-User-Login header (docs/BEAST_CHAT.md).
 # `loopback` (default) trusts any 127.0.0.1 peer — including code inside a
@@ -964,20 +1005,24 @@ fi
 unset OPENBEAST_CHAT_NOTIFY_URL
 export -n CHAT_NOTIFY_URL 2>/dev/null || true
 CHAT_NOTIFY_URL="${_OB_NOTIFY_URL_ENV:-$(_ob_conf_value CHAT_NOTIFY_URL || true)}"
-CHAT_NOTIFY_ON="${OPENBEAST_CHAT_NOTIFY_ON:-$(_ob_conf_value CHAT_NOTIFY_ON || echo failed,lost,done)}"
-CHAT_NOTIFY_TOKEN_FILE="${OPENBEAST_CHAT_NOTIFY_TOKEN_FILE:-$(_ob_conf_value CHAT_NOTIFY_TOKEN_FILE || true)}"
+CHAT_NOTIFY_ON="$(_ob_src CHAT_NOTIFY_ON || echo failed,lost,done)"
+CHAT_NOTIFY_TOKEN_FILE="$(_ob_src CHAT_NOTIFY_TOKEN_FILE || true)"
 [[ "$CHAT_NOTIFY_TOKEN_FILE" == "~/"* ]] && CHAT_NOTIFY_TOKEN_FILE="$HOME/${CHAT_NOTIFY_TOKEN_FILE#\~/}"
-export OPENBEAST_CHAT_NOTIFY_ON="$CHAT_NOTIFY_ON"
+_ob_derive CHAT_NOTIFY_ON "$CHAT_NOTIFY_ON"
 if [[ -n "$CHAT_NOTIFY_TOKEN_FILE" ]]; then
-  export OPENBEAST_CHAT_NOTIFY_TOKEN_FILE="$CHAT_NOTIFY_TOKEN_FILE"
+  _ob_derive CHAT_NOTIFY_TOKEN_FILE "$CHAT_NOTIFY_TOKEN_FILE"
+else
+  _ob_underive CHAT_NOTIFY_TOKEN_FILE
 fi
 
 # The console URL a notification's deep link opens (chat_server reads
 # OPENBEAST_CHAT_PUBLIC_URL). Unset = detect the :8445 name from `tailscale
 # serve status`. Not a secret; exported only when set, so unset stays "detect".
-CHAT_PUBLIC_URL="${OPENBEAST_CHAT_PUBLIC_URL:-$(_ob_conf_value CHAT_PUBLIC_URL || true)}"
+CHAT_PUBLIC_URL="$(_ob_src CHAT_PUBLIC_URL || true)"
 if [[ -n "$CHAT_PUBLIC_URL" ]]; then
-  export OPENBEAST_CHAT_PUBLIC_URL="$CHAT_PUBLIC_URL"
+  _ob_derive CHAT_PUBLIC_URL "$CHAT_PUBLIC_URL"
+else
+  _ob_underive CHAT_PUBLIC_URL
 fi
 
 # beast-den — persistent live terminals (agents/den.py held by tmux, reached
@@ -1016,7 +1061,7 @@ fi
 #   DEN_CONTINUE_TARGET / _GATE_URL / _GATE_KEY_FILE / _MODEL / _PROFILE
 #                        where Continue follow-ups run (D9; chat_continue.py)
 # den.py reads the plain names (DEN_WORK_ROOTS, …) and conf.sh exports those.
-BEAST_DEN="$(_ob_bool "${OPENBEAST_BEAST_DEN:-$(_ob_conf_value BEAST_DEN || true)}" false BEAST_DEN)"
+BEAST_DEN="$(_ob_bool "$(_ob_src BEAST_DEN || true)" false BEAST_DEN)"
 if [[ -n "${OPENBEAST_DEN_NOTIFY_TOPIC:-}" ]]; then
   _OB_DEN_TOPIC_ENV="$OPENBEAST_DEN_NOTIFY_TOPIC"
 fi
@@ -1024,7 +1069,8 @@ unset OPENBEAST_DEN_NOTIFY_TOPIC
 export -n DEN_NOTIFY_TOPIC 2>/dev/null || true
 DEN_NOTIFY_TOPIC=""
 if [[ "$BEAST_DEN" == "true" ]]; then
-  export OPENBEAST_BEAST_DEN=true BEAST_DEN=true
+  _ob_derive BEAST_DEN true
+  export BEAST_DEN=true
   for _ob_dk in DEN_WORK_ROOTS DEN_MAX_TERMINALS DEN_MEM_MAX DEN_SPAWN_FLOOR_GIB DEN_HOST_ROLE \
                 DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR \
                 DEN_OPENCODE DEN_OPENCODE_PORT DEN_OPENCODE_MODE DEN_PUSH_IOS DEN_PUSH_UPSTREAM; do
@@ -1040,6 +1086,8 @@ if [[ "$BEAST_DEN" == "true" ]]; then
   unset _ob_dk _ob_dv
   DEN_NOTIFY_TOPIC="${_OB_DEN_TOPIC_ENV:-$(_ob_conf_value DEN_NOTIFY_TOPIC || true)}"
   DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC%%[[:space:]#]*}"; DEN_NOTIFY_TOPIC="${DEN_NOTIFY_TOPIC//[\"\']/}"
+else
+  _ob_underive BEAST_DEN
 fi
 unset _OB_DEN_TOPIC_ENV
 
@@ -1062,20 +1110,20 @@ ob_exec_chat_server() {
 # settings only iOS instant delivery needs. Exported for compose
 # interpolation; the fragment defaults every one of them, so an unset value
 # never fails `docker compose` (stop.sh passes every fragment on disk).
-NTFY_PORT="${OPENBEAST_NTFY_PORT:-$(_ob_conf_value NTFY_PORT || echo 3005)}"
-export OPENBEAST_NTFY_PORT="$NTFY_PORT"
+NTFY_PORT="$(_ob_src NTFY_PORT || echo 3005)"
+_ob_derive NTFY_PORT "$NTFY_PORT"
 # The TAILNET port setup-tailscale.sh --publish-ntfy mounts it on (default
 # 8447; spark-1 and the rig keep the status dashboard there, so ntfy needs
 # another one on those hosts). Read by setup-tailscale.sh and doctor.sh.
-NTFY_TS_PORT="${OPENBEAST_NTFY_TS_PORT:-$(_ob_conf_value NTFY_TS_PORT || echo 8447)}"
-export OPENBEAST_NTFY_TS_PORT="$NTFY_TS_PORT"
-_NTFY_BASE="${OPENBEAST_NTFY_BASE_URL:-$(_ob_conf_value NTFY_BASE_URL || true)}"
-[[ -n "$_NTFY_BASE" ]] && export OPENBEAST_NTFY_BASE_URL="$_NTFY_BASE"
-_NTFY_UP="${OPENBEAST_NTFY_UPSTREAM_BASE_URL:-$(_ob_conf_value NTFY_UPSTREAM_BASE_URL || true)}"
-[[ -n "$_NTFY_UP" ]] && export OPENBEAST_NTFY_UPSTREAM_BASE_URL="$_NTFY_UP"
-_NTFY_ACCESS="${OPENBEAST_NTFY_DEFAULT_ACCESS:-$(_ob_conf_value NTFY_DEFAULT_ACCESS || true)}"
-[[ -n "$_NTFY_ACCESS" ]] && export OPENBEAST_NTFY_DEFAULT_ACCESS="$_NTFY_ACCESS"
-unset _NTFY_BASE _NTFY_UP _NTFY_ACCESS
+NTFY_TS_PORT="$(_ob_src NTFY_TS_PORT || echo 8447)"
+_ob_derive NTFY_TS_PORT "$NTFY_TS_PORT"
+# Exported only when set (an unset key keeps the fragment's default).
+_ob_derive_set() { # _ob_derive_set KEY VALUE — _ob_derive when VALUE is set, else _ob_underive
+  if [[ -n "$2" ]]; then _ob_derive "$1" "$2"; else _ob_underive "$1"; fi
+}
+_ob_derive_set NTFY_BASE_URL "$(_ob_src NTFY_BASE_URL || true)"
+_ob_derive_set NTFY_UPSTREAM_BASE_URL "$(_ob_src NTFY_UPSTREAM_BASE_URL || true)"
+_ob_derive_set NTFY_DEFAULT_ACCESS "$(_ob_src NTFY_DEFAULT_ACCESS || true)"
 # Where a process ON THIS BOX dials the stack's BIND_HOST services
 # (lib/net.sh: wildcard/empty -> 127.0.0.1, :: -> [::1], a specific LAN or
 # tailnet address -> itself, since a socket bound there refuses loopback).
@@ -1581,28 +1629,29 @@ WATCHDOG_AUTOINSTALL="$(_ob_bool "${OPENBEAST_WATCHDOG_AUTOINSTALL:-$(_ob_conf_v
 # world-readable, reboot-wiped /tmp. Anchor those ops to a persistent, private
 # (0700) workspace instead. Spawned agents keep using their own AGENT_WORKDIR.
 # start.sh creates the dir with the right mode; mcp_server inherits this env.
-OPENBEAST_FILES_DIR="${OPENBEAST_FILES_DIR:-$(_ob_conf_value FILES_DIR || echo "$HOME/openbeast-files")}"
+_ob_fd="$(_ob_src FILES_DIR || echo "$HOME/openbeast-files")"
 # Expand a leading ~ and anchor a relative path to the checkout — the same
 # resolution uninstall.sh applies. The example conf's own form is
 # `FILES_DIR=~/openbeast-files`, and _ob_conf_value returns it verbatim, so
 # start.sh ran `mkdir -p "~/openbeast-files"` — a literal `~` directory under
 # its cwd — while the Python side expanduser()'d the same string to $HOME.
 # shellcheck disable=SC2088  # matching a literal ~, not expanding one
-case "$OPENBEAST_FILES_DIR" in
-  "~")   OPENBEAST_FILES_DIR="$HOME" ;;
-  "~/"*) OPENBEAST_FILES_DIR="$HOME/${OPENBEAST_FILES_DIR#\~/}" ;;
+case "$_ob_fd" in
+  "~")   _ob_fd="$HOME" ;;
+  "~/"*) _ob_fd="$HOME/${_ob_fd#\~/}" ;;
 esac
-case "$OPENBEAST_FILES_DIR" in
+case "$_ob_fd" in
   /*) ;;
-  *)  OPENBEAST_FILES_DIR="$REPO_DIR/$OPENBEAST_FILES_DIR" ;;
+  *)  _ob_fd="$REPO_DIR/$_ob_fd" ;;
 esac
-export OPENBEAST_FILES_DIR
+_ob_derive FILES_DIR "$_ob_fd"
+unset _ob_fd
 # WEBUI_AUTH default is FALSE (local-only single user — no login wall, and
 # configure-webui.sh can auto-configure via the default admin account). It
 # is flipped to true by scripts/setup-tailscale.sh when the WebUI becomes
 # reachable from the whole tailnet (that's when a login boundary matters).
 # docker-compose reads this via OPENBEAST_WEBUI_AUTH.
-WEBUI_AUTH="$(_ob_bool "${OPENBEAST_WEBUI_AUTH:-$(_ob_conf_value WEBUI_AUTH || true)}" false WEBUI_AUTH)"
+WEBUI_AUTH="$(_ob_bool "$(_ob_src WEBUI_AUTH || true)" false WEBUI_AUTH)"
 # Open WebUI's per-chat background generations. After every answer WebUI asks
 # the model for a title, a set of tags and follow-up suggestions; on a
 # single-slot rig the last two cost more GPU than the chats they decorate and
@@ -1629,13 +1678,13 @@ WEBUI_RANDOM_SEED="$(_ob_bool "${OPENBEAST_WEBUI_RANDOM_SEED:-$(_ob_conf_value W
 # environment of every child start.sh launches — including the tool
 # server that runs model-authored shell commands.
 export BIND_HOST WEBUI_ADMIN_EMAIL
-export OPENBEAST_WEBUI_AUTH="$WEBUI_AUTH"
+_ob_derive WEBUI_AUTH "$WEBUI_AUTH"
 # docker-compose interpolates OPENBEAST_BIND / OPENBEAST_API_KEY directly.
 # Export them HERE so every caller that later runs `docker compose up`
 # (start.sh, healthcheck.sh --restart, update.sh --images) recreates
 # containers with the user's real settings — an update must never silently
 # revert WEBUI auth or the bind address to defaults.
-export OPENBEAST_BIND="$BIND_HOST"
+_ob_derive BIND "$BIND_HOST"
 # Export the key only when real: llama-server reads the LLAMA_API_KEY env
 # var natively, and an exported empty string still counts as "set" to it.
 # Same logic for OPENBEAST_API_KEY: exporting the WebUI's "not-needed"
@@ -1652,7 +1701,7 @@ fi
 # export when non-empty — an exported empty string still counts as "set" to
 # downstream resolvers (mcp_server.py, agent.sh) and would look like a
 # configured-but-blank endpoint instead of "use the local default".
-AGENT_INFERENCE_URL="${OPENBEAST_AGENT_INFERENCE_URL:-$(_ob_conf_value AGENT_INFERENCE_URL || true)}"
+AGENT_INFERENCE_URL="$(_ob_src AGENT_INFERENCE_URL || true)"
 # A configured INFERENCE_URL is where the model lives: spawned agents must go
 # there too, or every start_agent dials a local :8080 nothing serves. An
 # explicit AGENT_INFERENCE_URL (a separate worker box) still wins. Setting it
@@ -1666,15 +1715,19 @@ elif [[ -z "$AGENT_INFERENCE_URL" && "$INFERENCE_URL_SET" == "true" ]]; then
   AGENT_INFERENCE_URL="${INFERENCE_URL}/v1"
 fi
 if [[ -n "$AGENT_INFERENCE_URL" ]]; then
-  export OPENBEAST_AGENT_INFERENCE_URL="$AGENT_INFERENCE_URL"
+  _ob_derive AGENT_INFERENCE_URL "$AGENT_INFERENCE_URL"
+else
+  _ob_underive AGENT_INFERENCE_URL
 fi
 # The only endpoints an explicit start_agent(base_url=...) may name besides the
 # configured ones above (agents/mcp_server.py _agent_base_url_refusal): a
 # comma-separated list of worker origins. base_url is model-controlled, so an
 # unlisted URL is refused. Exported only when set, like the URL above.
-AGENT_BASE_URLS="${OPENBEAST_AGENT_BASE_URLS:-$(_ob_conf_value AGENT_BASE_URLS || true)}"
+AGENT_BASE_URLS="$(_ob_src AGENT_BASE_URLS || true)"
 if [[ -n "$AGENT_BASE_URLS" ]]; then
-  export OPENBEAST_AGENT_BASE_URLS="$AGENT_BASE_URLS"
+  _ob_derive AGENT_BASE_URLS "$AGENT_BASE_URLS"
+else
+  _ob_underive AGENT_BASE_URLS
 fi
 # RBAC Phase 2 — per-profile tool-server API keys (docs/RBAC_PLAN.md).
 # EITHER key set = keyed enforcement on the identity tool server (:3001):
@@ -1686,8 +1739,8 @@ fi
 MCPO_ADMIN_KEY="${OPENBEAST_MCPO_ADMIN_KEY:-$(_ob_conf_value MCPO_ADMIN_KEY || true)}"
 MCPO_GUEST_KEY="${OPENBEAST_MCPO_GUEST_KEY:-$(_ob_conf_value MCPO_GUEST_KEY || true)}"
 # Workspace sharding mode for the identity tool server (off|user|chat).
-_ob_word FILES_SHARDING "${OPENBEAST_FILES_SHARDING:-$(_ob_conf_value FILES_SHARDING || true)}" user FILES_SHARDING
-export OPENBEAST_FILES_SHARDING="$FILES_SHARDING"
+_ob_word FILES_SHARDING "$(_ob_src FILES_SHARDING || true)" user FILES_SHARDING
+_ob_derive FILES_SHARDING "$FILES_SHARDING"
 # Signed identity (enterprise): one shared secret. Open WebUI mints an HS256
 # JWT per tool call (FORWARD_USER_INFO_HEADER_JWT_SECRET, wired in
 # docker-compose.yml) and the identity tool server verifies it — header
@@ -1716,14 +1769,14 @@ fi
 # explicit, auditable "yes, serve the keyless tool server on this network"
 # acknowledgement. Exported canonical: agents/openapi_tools.py main() refuses
 # to start keyless on a non-loopback bind without it (so start.sh stops there).
-ALLOW_OPEN_TOOLS="$(_ob_bool "${OPENBEAST_ALLOW_OPEN_TOOLS:-$(_ob_conf_value ALLOW_OPEN_TOOLS || true)}" false ALLOW_OPEN_TOOLS)"
-export OPENBEAST_ALLOW_OPEN_TOOLS="$ALLOW_OPEN_TOOLS"
+ALLOW_OPEN_TOOLS="$(_ob_bool "$(_ob_src ALLOW_OPEN_TOOLS || true)" false ALLOW_OPEN_TOOLS)"
+_ob_derive ALLOW_OPEN_TOOLS "$ALLOW_OPEN_TOOLS"
 # ALLOW_OPEN_WEBUI (env OPENBEAST_ALLOW_OPEN_WEBUI) default false: the
 # persisted form of setup-tailscale.sh --i-accept-open-webui — "yes, publish
 # the WebUI on :443 with WEBUI_AUTH off". setup-tailscale writes it when that
 # flag publishes; doctor.sh then WARNs about the open :443 instead of FAILing.
-ALLOW_OPEN_WEBUI="$(_ob_bool "${OPENBEAST_ALLOW_OPEN_WEBUI:-$(_ob_conf_value ALLOW_OPEN_WEBUI || true)}" false ALLOW_OPEN_WEBUI)"
-export OPENBEAST_ALLOW_OPEN_WEBUI="$ALLOW_OPEN_WEBUI"
+ALLOW_OPEN_WEBUI="$(_ob_bool "$(_ob_src ALLOW_OPEN_WEBUI || true)" false ALLOW_OPEN_WEBUI)"
+_ob_derive ALLOW_OPEN_WEBUI "$ALLOW_OPEN_WEBUI"
 # `tailscale …` with a bound, or nothing at all when it is not installed.
 _ob_ts() {
   command -v tailscale >/dev/null 2>&1 || return 1
@@ -1801,7 +1854,8 @@ if [[ "$WEBUI_AUTH" != "true" && "$ALLOW_OPEN_WEBUI" != "true" ]]; then
   fi
   if [[ -n "$_ob_open_why" ]]; then
     WEBUI_AUTH=true
-    export OPENBEAST_WEBUI_AUTH=true
+    # Derived (recorded): the conf, not this shell, decides on a re-source.
+    _ob_derive WEBUI_AUTH true 0
     if [[ "${OB_CONF_WEBUI_AUTH_WARNED:-}" != "1" ]]; then
       echo "WARNING: WEBUI_AUTH=false ignored — $_ob_open_why, and with login" >&2
       echo "         off every visitor is the WebUI admin (with bash). Login stays ON;" >&2

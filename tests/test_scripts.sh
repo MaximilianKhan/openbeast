@@ -1518,6 +1518,38 @@ _got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/we
   || fail "lib/weights.sh comment-only WEIGHTS_DIR: '$_got' (want '$_WQ/repo/../weights')"
 rm -rf "$_WQ"
 
+# Review X11-2: a key conf.sh reads as ${OPENBEAST_KEY:-conf} AND re-exports
+# as OPENBEAST_KEY read its own export back as an operator override when the
+# same shell sourced it again, so an edit of openbeast.conf did nothing there
+# (the HYDRA sticky-override bug, fixed then for 18 keys only). Source with
+# conf A, rewrite the conf to B, source again: every export follows B, a key
+# B drops is no longer exported, and an override exported in between wins.
+_RS="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$_RS/scripts" "$_RS/home"; cp -R "$REPO_DIR/scripts/lib" "$_RS/scripts/lib"
+cp "$REPO_DIR/openbeast.conf.example" "$_RS/"
+_RS_A=$'EDGE_ALLOW_ANON=true\nEDGE_ALLOW_MEDIA_URLS=yes\nALLOW_OPEN_TOOLS=true\nALLOW_OPEN_WEBUI=true\nWEBUI_AUTH=true\nROUTER_REQUIRE_IDENTITY=true\nFETCH_ALLOW_TAILNET=true\nBIND_HOST=127.0.0.2\nBEAST_CHAT=true\nCHAT_PORT=4001\nCHAT_OPERATORS=a@example.com\nEDGE_RATE_LIMIT=10\nFILES_SHARDING=chat\nNTFY_BASE_URL=https://n.example'
+_RS_B=$'EDGE_ALLOW_ANON=false\nALLOW_OPEN_TOOLS=false\nALLOW_OPEN_WEBUI=false\nWEBUI_AUTH=false\nROUTER_REQUIRE_IDENTITY=false\nBIND_HOST=127.0.0.1\nBEAST_CHAT=false\nCHAT_PORT=4002\nEDGE_RATE_LIMIT=20\nFILES_SHARDING=user'
+_RS_KEYS="EDGE_ALLOW_ANON EDGE_ALLOW_MEDIA_URLS ALLOW_OPEN_TOOLS ALLOW_OPEN_WEBUI WEBUI_AUTH ROUTER_REQUIRE_IDENTITY FETCH_ALLOW_TAILNET BIND BEAST_CHAT CHAT_PORT CHAT_OPERATORS EDGE_RATE_LIMIT FILES_SHARDING NTFY_BASE_URL"
+_rs() { # _rs <conf-1> <conf-2> [shell run between the two sources]
+  env -i HOME="$_RS/home" PATH=/usr/bin:/bin bash -c 'set -euo pipefail; REPO_DIR="$1"
+    printf "SEARXNG_SECRET=stub\n%s\n" "$2" > "$1/openbeast.conf"; chmod 600 "$1/openbeast.conf"
+    source "$1/scripts/lib/conf.sh" >/dev/null 2>&1
+    printf "SEARXNG_SECRET=stub\n%s\n" "$3" > "$1/openbeast.conf"
+    eval "$4"
+    source "$1/scripts/lib/conf.sh" >/dev/null 2>&1
+    for k in $5; do v="OPENBEAST_$k"; printf "%s=%s " "$k" "${!v-unset}"; done' _ "$_RS" "$1" "$2" "${3:-}" "$_RS_KEYS"
+}
+_r="$(_rs "$_RS_A" "$_RS_B")"
+_want="EDGE_ALLOW_ANON=false EDGE_ALLOW_MEDIA_URLS=unset ALLOW_OPEN_TOOLS=false ALLOW_OPEN_WEBUI=false WEBUI_AUTH=false ROUTER_REQUIRE_IDENTITY=false FETCH_ALLOW_TAILNET=unset BIND=127.0.0.1 BEAST_CHAT=false CHAT_PORT=4002 CHAT_OPERATORS=unset EDGE_RATE_LIMIT=20 FILES_SHARDING=user NTFY_BASE_URL=unset "
+[[ "$_r" == "$_want" ]] && pass "conf.sh re-sourced in one shell: every re-exported key follows the edited conf" \
+  || fail "re-source kept stale exports: got '$_r', want '$_want'"
+# (An override equal to the record conf.sh left, `true` here, cannot be told
+# from it: the HYDRA scheme's one blind spot. `yes` reads as true and is not.)
+_r="$(_rs "$_RS_A" "$_RS_B" 'export OPENBEAST_EDGE_ALLOW_ANON=yes OPENBEAST_CHAT_PORT=4999')"
+[[ "$_r" == "EDGE_ALLOW_ANON=true "*"CHAT_PORT=4999 "* ]] && pass "…an override exported between the two sources still wins" \
+  || fail "override lost across a re-source: $_r"
+rm -rf "$_RS"
+
 # opencode.json is project-local (relative MCP path) and fixed at :8080, so no
 # banner may send the operator to "any project directory".
 if grep -q "opencode' in any project directory" "$REPO_DIR/start.sh" "$REPO_DIR/bootstrap.sh"; then
