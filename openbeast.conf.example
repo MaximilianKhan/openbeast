@@ -308,10 +308,16 @@
 # A named set of daily-agent switches. One line sets the measured best setup
 # for a model; a key set on its own line (or in the env) always wins over it.
 #
-#   deepseek-best   v5-thinking-first arm T2, the best DeepSeek-V4.1-Flash
-#                   (Mia EXL3) row on the board: 65/71 (board row DS-T2,
-#                   2026-11-19, eval era 036638ddd68698ce), against 61/71 for
-#                   arm T (same switches, a 16384 cap and no act nudge).
+#   deepseek-best   v5-thinking-first arm T2, the shipped setup of the Spark
+#                   pair's default since 2026-12-20, DeepSeek-V4.1-Flash-1214-
+#                   DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated): 65/71, SCORE
+#                   94.9 (board row DS1214D-T2-H11-CACHE-V141, #1; on recipe
+#                   v1.6.1 it read DS1214D-T2-H11-CACHE-V161, docs/RESULTS.md).
+#                   Measured first on the 1017 rollback, DeepSeek-V4.1-Flash-
+#                   1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 65/71, SCORE 94.9
+#                   (board row DS-T2, 2026-11-19, eval era 036638ddd68698ce),
+#                   against 61/71 for arm T (same switches, a 16384 cap and no
+#                   act nudge).
 #                   docs/SPARK_HYDRA.md, "DeepSeek best configuration (v5 T2)".
 #   qwen4-best      the same switches (one shared table in scripts/lib/conf.sh)
 #                   for the RTX 5090 default since 2026-12-14 (Max),
@@ -323,19 +329,23 @@
 #                   scripts/serve-qwen4-35b-a3b-abl-mix33g.sh.
 #                   docs/reports/DECISIONS-2026-12-14.md.
 #   inkling-best    the same switches again, for the RTX 5090's rollback and
-#                   speed profile (its default 2026-11-24 to 2026-12-14), Inkling 2
-#                   Mini (stock, Basalt NVFP4-MX8) on Basalt: campaign arm
-#                   I_T2_stock, T2 at one stream, scored 53/71, SCORE 78.2, #4
-#                   on the v5 board (board row INK-T2-STOCK, 2026-11-24, single
-#                   seed); level with Q38U-T2 below on the 65 units both
-#                   measured cleanly (-2, p 0.69), the arm about 3x faster.
+#                   speed profile (the default 2026-11-25 to 2026-12-14), SC117's
+#                   abliterated Inkling 2 Mini on Basalt
+#                   (`scripts/engine.sh use basalt --profile inkling2-mini-sc117`):
+#                   campaign arm I_T2_sc117, T2 at one stream, 51/71, SCORE
+#                   74.1 (board row INK-T2-SC117-H11, harness11, single seed).
+#                   The stock pack (the rollback before it) ranks as
+#                   INK-T2-STOCK-H11, 52/71, SCORE 76.4; its first reading,
+#                   INK-T2-STOCK (2026-11-24), is 53/71, SCORE 75.3 (78.2
+#                   before the LANG fix of 2026-12-21). docs/RESULTS.md;
 #                   docs/reports/DECISIONS-2026-11-24.md §10.
 #   qwen38-best     the same switches again, for an earlier RTX 5090
 #                   default and its fallback, Qwen3.8 27B Uncensored MTP Q5_K_M
 #                   on llama.cpp: campaign arm Q_T2, T2 at one stream, scored
-#                   51/71, SCORE 75.0 (52/71, 75.6 before the 2026-11-25
-#                   integrity rescan; board row Q38U-T2, 2026-11-23, single
-#                   seed), against 39/71 (SCORE 63.3) for
+#                   51/71, SCORE 72.2 (75.0 before the LANG fix of 2026-12-21;
+#                   52/71, 75.6 before the 2026-11-25 integrity rescan; board
+#                   row Q38U-T2, 2026-11-23, single seed), against 39/71
+#                   (SCORE 58.4) for
 #                   its bare L0 baseline (row Q38U-L0, harness10 where Q_T2
 #                   is harness9; the rig's eval-host container, calibrated
 #                   against the Mac by inference). The 5090's default agent
@@ -388,15 +398,16 @@
 # Q_T2's wall x2 (a wall is eval-only). opencode
 # is untouched: it has no capped-think recovery, so its limit.output stays
 # 32768. The serving recipe does not change either
-# (recipes/deepseek-v41-flash-exl3-2.9-tp2/recipe.env and docs/SPARK_HYDRA.md
-# E2b, "DeepSeek best configuration": pack,
-# CONTEXT 524288, PARALLEL 4, THINKING=1; on the 5090 the serve script and
-# its flags stay as they are).
+# (recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env, the
+# default, PARALLEL 4; recipes/deepseek-v41-flash-exl3-2.9-tp2/recipe.env, the
+# 1017 rollback, PARALLEL 8 since 2026-11-23; both CONTEXT 524288 and
+# THINKING=1; docs/SPARK_HYDRA.md E2b, "DeepSeek best configuration"; on the
+# 5090 the serve script and its flags stay as they are).
 # Restart the stack after a change (./start.sh -d): the tool server and
 # beast-chat read these at start. Env override: $OPENBEAST_AGENT_PROFILE.
-#AGENT_PROFILE=deepseek-best      # the Spark pair (DeepSeek-V4.1-Flash)
+#AGENT_PROFILE=deepseek-best      # the Spark pair (DeepSeek-V4.1-Flash-1214-DERISKED; 1017 rollback)
 #AGENT_PROFILE=qwen4-best         # the RTX 5090 rig, its default (Qwen4-35B-A3B abliterated Mix-33G on llama.cpp)
-#AGENT_PROFILE=inkling-best       # the RTX 5090 rig on its rollback / speed profile (Inkling 2 Mini on Basalt)
+#AGENT_PROFILE=inkling-best       # the RTX 5090 rig on its rollback / speed profile (Inkling 2 Mini SC117 on Basalt)
 #AGENT_PROFILE=qwen38-best        # the RTX 5090 rig on its fallback (Qwen3.8 27B Uncensored MTP)
 
 # The daily-agent switches one by one (1/0, true/false, on/off). Unset = off
@@ -407,8 +418,9 @@
 #AGENT_ENV_BLOCK=1
 #AGENT_WALL_WARN=1
 #DIAG_EDIT_HINT=1
-# harness10 (2026-11-19, unmeasured until v5 arms U/UP report; no profile
-# sets them): AGENT_FORCE_ACT=1 sends one reply with thinking OFF after 2
+# harness10 (2026-11-19; no profile sets them). Measured only as listed,
+# never-ranked arms (DeepSeek U / UP / UPA, DS-T2-FA-H11, Q4-T2-J4-FA-H11,
+# Q4-T2-J4-AL-H11: docs/RESULTS.md, "Every v5 configuration measured"): AGENT_FORCE_ACT=1 sends one reply with thinking OFF after 2
 # turns in a row cut off mid-thought (it states its decisions, then acts);
 # AGENT_DONE_VERIFIED=1 adds "once your checks pass, call task_done";
 # AGENT_ALGO_LINES=1 adds three planning lines (bound first, test a doubtful
@@ -895,7 +907,8 @@
 # Which zig pack LANG_PACK_CONTEXT serves: v1 (default, the Tier-3 measured
 # agents/packs/zig-0.16.md) or v3 (agents/packs/zig-0.16-v3.md, the pack
 # DeepSeek-V4.1-Flash (Mia EXL3)'s best arm T2 ran with, and Qwen3.8's Q_T2;
-# AGENT_PROFILE=deepseek-best and qwen38-best set it). Only the exact measured
+# every AGENT_PROFILE (deepseek-best, qwen4-best, inkling-best, qwen38-best)
+# sets it to v3). Only the exact measured
 # bytes of either are served; any other value serves no pack. Env override:
 # $OPENBEAST_LANG_PACK_VARIANT.
 #LANG_PACK_VARIANT=v1
