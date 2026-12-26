@@ -1264,3 +1264,54 @@ def test_watcher_stream_end_forgets_the_listener_owner(ocenv, monkeypatch):
     finally:
         fake.close()
         oc._OWNER_OK.clear()
+
+
+# C02-3: credentials, the device file and the live checkout stay out of
+# reach even when DEN_WORK_ROOTS is the whole home.
+def test_confine_fs_denies_credentials_and_the_live_checkout(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    for d in (".ssh", ".config/openbeast", ".aws", "work/proj"):
+        (home / d).mkdir(parents=True)
+    (home / ".ssh" / "id_x").write_text("k")
+    (home / ".netrc").write_text("machine x")
+    (home / ".config" / "openbeast" / "DEVICES.md").write_text("d")
+    live = home / "openbeast"
+    live.mkdir()
+    (live / "openbeast.conf").write_text("X=1")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setattr(den, "REPO_DIR", str(live))
+    deny = oc.fs_denied_dirs()
+    assert os.path.realpath(live) in deny
+    assert os.path.realpath(home / ".config" / "opencode") in deny
+    roots = [os.path.realpath(home)]
+    loc = str(home / "work" / "proj")
+    oc.confine_fs("fs", "api/fs/list", [("path", ".")], loc, roots, deny)  # work is fine
+    # a service running in ~/.config reaches the device file by a plain name
+    for name, path, pairs in (("fs-read", "api/fs/read/openbeast/DEVICES.md", []),
+                              ("fs", "api/fs/list", [("path", "openbeast")])):
+        with pytest.raises(oc.ProxyRefusal) as e:
+            oc.confine_fs(name, path, pairs, str(home / ".config"), roots, deny)
+        assert e.value.status == 403
+    # a service started in a subdirectory of ~ that holds the keys: a symlink
+    os.symlink(home / ".ssh", home / "work" / "proj" / "keys")
+    os.symlink(home / ".netrc", home / "work" / "proj" / "netrc")
+    os.symlink(live, home / "work" / "proj" / "live")
+    for rel in ("keys/id_x", "netrc", "live/openbeast.conf"):
+        with pytest.raises(oc.ProxyRefusal) as e:
+            oc.confine_fs("fs-read", f"api/fs/read/{rel}", [], loc, roots, deny)
+        assert e.value.status == 403, rel
+    # the service in ~ itself: every fs route is refused, and says why
+    for name, path, pairs in (("fs-read", "api/fs/read/.ssh/id_x", []),
+                              ("fs", "api/fs/list", [("path", "work")])):
+        with pytest.raises(oc.ProxyRefusal, match="home directory") as e:
+            oc.confine_fs(name, path, pairs, str(home), roots, deny)
+        assert e.value.status == 403
+
+
+def test_doctor_warns_when_work_roots_is_home(ocenv, monkeypatch):
+    monkeypatch.setenv("DEN_WORK_ROOTS", "~")
+    rows = oc.doctor_rows()
+    assert any(lv == "warn" and "whole home directory" in t for lv, t, _ in rows), rows
+    monkeypatch.setenv("DEN_WORK_ROOTS", str(ocenv["work"]))
+    assert not any("whole home directory" in t for _, t, _ in oc.doctor_rows())

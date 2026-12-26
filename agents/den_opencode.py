@@ -827,28 +827,46 @@ def check_body(body: bytes) -> None:
                                     f"in the service's own directory")
 
 
+#: Credential and device-config locations under the home directory that no
+#: fs route may reach, even when DEN_WORK_ROOTS is the whole home (its
+#: default in mode O). Review C02-3.
+FS_DENIED_HOME = (".ssh", ".gnupg", ".config/openbeast", ".openbeast-client",
+                  ".config/gh", ".netrc", ".aws", ".docker")
+
+
 def fs_denied_dirs() -> list:
-    """Directories no fs route may reach even inside DEN_WORK_ROOTS: the
-    den's own state (its password file) and the run dir."""
+    """Paths no fs route may reach even inside DEN_WORK_ROOTS: the den's own
+    state (its password file), the run dir, the live checkout (its conf),
+    OpenCode's own config, and the credential locations of FS_DENIED_HOME."""
+    home = os.path.expanduser("~")
     out = []
-    for d in (den.den_dir(), den.run_dir()):
+    for d in (den.den_dir(), den.run_dir(), den.REPO_DIR, opencode_config_dir(),
+              *(os.path.join(home, h) for h in FS_DENIED_HOME)):
         with contextlib.suppress(OSError, ValueError):
             out.append(os.path.realpath(d))
     return out
 
 
 def confine_fs(name: str, path: str, pairs: list, location_dir: str | None,
-               roots: list | None = None, deny: list | None = None) -> None:
+               roots: list | None = None, deny: list | None = None,
+               home: str | None = None) -> None:
     """Refuse (ProxyRefusal 403) an fs route whose file or directory,
-    symlinks resolved, is outside DEN_WORK_ROOTS or inside the den's state.
+    symlinks resolved, is outside DEN_WORK_ROOTS or inside a denied path
+    (fs_denied_dirs), and every fs route while the service runs in the home
+    directory itself.
 
     `location_dir` is the directory OpenCode resolves relative paths in (its
     /api/location answer, the service's own directory: a caller can never
     set it, clean_query refuses `location`)."""
     roots = den.work_roots() if roots is None else roots
     deny = fs_denied_dirs() if deny is None else deny
+    home = os.path.realpath(home or os.path.expanduser("~"))
     if not location_dir or not os.path.isabs(location_dir):
         raise ProxyRefusal(503, "cannot tell the OpenCode service's directory")
+    if os.path.realpath(location_dir) == home:
+        raise ProxyRefusal(403, "the OpenCode service runs in the home directory itself: "
+                                "file routes are off; start it in a work directory "
+                                "(set DEN_WORK_ROOTS to one, or pass --cwd)")
 
     def ok(p: str) -> bool:
         real = os.path.realpath(p)
@@ -1355,6 +1373,14 @@ def doctor_rows() -> list:
                          "directly, past the den's tiers, eval lock and audit",
                  "keep OpenCode's bash and external_directory permissions on `ask`; "
                  "DEN_OPENCODE=false when you do not need it (docs/BEAST_DEN_OPENCODE.md §1)"))
+    home = os.path.realpath(os.path.expanduser("~"))
+    with contextlib.suppress(OSError, ValueError, den.DenError):
+        if home in den.work_roots():
+            rows.append(("warn", "DEN_WORK_ROOTS includes the whole home directory: OpenCode's "
+                                 "file routes reach everything there but the denied credential "
+                                 "paths, and refuse outright while the service runs in ~ itself",
+                         "set DEN_WORK_ROOTS to a work directory, e.g. ~/work "
+                         "(docs/BEAST_DEN_OPENCODE.md)"))
     pr = probe()
     m = mode()
     if not pr["listening"]:

@@ -237,8 +237,18 @@ The allowlist (`agents/den_opencode.py`, `READ_ROUTES` and `WRITE_ROUTES`):
   never `den-read`): `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`.
   They are GETs, count against the read budget and pass during an eval arm,
   but every file and directory they name, symlinks resolved, must lie under
-  `DEN_WORK_ROOTS` and outside the den's own state (`.run/den`, the run dir;
-  403 otherwise). Relative paths resolve in the service's own directory,
+  `DEN_WORK_ROOTS` and outside the denied paths (403 otherwise): the den's
+  own state (`.run/den`) and the run dir, the live checkout (its
+  `openbeast.conf`), OpenCode's own config dir, and `~/.ssh`, `~/.gnupg`,
+  `~/.config/openbeast`, `~/.openbeast-client`, `~/.config/gh`, `~/.netrc`,
+  `~/.aws`, `~/.docker`. While the service runs in the home directory
+  itself (the default in mode O, where `DEN_WORK_ROOTS` defaults to `~`)
+  every file route is 403: start it in a work directory and set
+  `DEN_WORK_ROOTS` to one; doctor warns while the roots include `~`. Until
+  2026-12-25 only the den's state and run dir were denied, so with the
+  default roots a `den` key could read the account's keys (review C02-3; a
+  `den` key can open a shell anyway, so this narrows the proxy, not the
+  key). Relative paths resolve in the service's own directory,
   read from its `GET /api/location`; a caller cannot choose another one.
   Before 2026-12-15 they were in the read tier, so the internet-facing
   headless client's `den-read` key could read any file of the account;
