@@ -9,6 +9,15 @@
 > of this plan is the CPU sidecar as the home of the `{task, workdir}`
 > extraction (instinct stage 3). That and the validation gate (§6) are
 > unbuilt.
+>
+> **Premises are dated (2026-12-25).** §1's latency argument, the RAM and
+> VRAM headroom and the break-even reasoning were measured on the 2026-08
+> RTX 5090 default, a 27B MTP model on one slot. Today's 5090 default is
+> Qwen4-35B-A3B abliterated Mix-33G on llama.cpp (`-np 1`, card peak
+> 29,616 MiB, nothing else on the card), and the Spark pair serves
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) on TensorFold with
+> several slots. A CPU sidecar still uses no VRAM, but re-measure the
+> contention and break-even on each platform before §6.
 
 **Status: PROPOSED (2026-08-21). Experiment-gated — nothing here is built.**
 Staged in `docs/TODO.md`; run the validation gate (§6) before wiring anything
@@ -55,22 +64,26 @@ user-visible content.
   (docs/RESEARCH_FINDINGS §8–11). That record does NOT transfer to a smaller
   model — re-validation is the gate (§6).
 
-⚠️ REVIEW (security): the spawn authorization chain is **one link, not
-three**. The original draft claimed identity gate + MCPO key + MCPO RBAC as
-independent layers. In fact `_spawn` always presents the single
-`OPENBEAST_MCPO_ADMIN_KEY` and never forwards the caller's identity headers
-to MCPO — every spawn reaches MCPO *as admin* regardless of who triggered
-it. The only per-caller gate is `_spawn_allowed`, which reads a
-**client-settable header** with no origin verification: any loopback peer on
-:8088 can send `X-OpenWebUI-User-Role: admin`, and
-`REQUIRE_IDENTITY=true` only rejects an *absent* header, not a forged one.
-This gate is a WebUI-trust boundary, valid solely because :8088 is loopback
-on a single-user box; on any multi-tenant host, a trusted front proxy must
-strip-and-reinject the role header. The sidecar neither strengthens nor
-weakens this — but the design must not pretend the chain is deeper than it
-is. Also: the router announces a spawn *after* `_spawn` has executed —
-that is post-hoc notice, **not** a mitigation against a captured or
-substituted classifier.
+⚠️ REVIEW (security), **superseded 2026-12-25.** The 2026-08-21 review
+described a spawn chain that no longer exists (`_spawn` forwarding no caller
+identity, a client-settable role header as the only gate, and
+`REQUIRE_IDENTITY` rejecting only an absent header). The current chain is
+documented in `agents/router.py`'s module docstring and in
+[RBAC_PLAN.md](RBAC_PLAN.md) Phase 2: a pinned Host, cross-site and
+content-type refusals, the inference Bearer key on the spawn path when the
+server is keyed, a verified HS256 JWT in signed-identity mode (where a plain
+role header is ignored), fail-closed identity on multi-user rigs, and the
+caller's identity forwarded with every spawn so the tool server audits and
+shards it under the real account. Read those, not this paragraph.
+
+What still holds, and matters for this plan: the spawn itself still runs on
+the router's admin tool key, driven by the classifier's output. A process
+that squats `:8081` first *becomes* the classifier and can turn any admin
+turn that passes the prefilter into a spawn of its choosing. That is a
+classifier substitution, stronger than prompt injection, and it is what the
+key and the pre-bind check (§3, §7) exist to close. The router also announces a
+spawn *after* `_spawn` has executed: post-hoc notice, **not** a mitigation
+against a captured or substituted classifier.
 
 ## 3. Proposal
 
@@ -106,17 +119,23 @@ CUDA_VISIBLE_DEVICES= exec "$SCRIPT_DIR/serve.sh" \
 ```
 
 Notes on the numbers (post-review):
-- **`-c 8192 -np 2` = 4096 tokens PER SLOT** — llama-server splits total
-  context across slots. The draft's `-c 4096` gave 2048/slot, which a
-  120-token system prompt + long user turn + 400-token decode budget can
-  overflow → mid-generation truncation → `json.loads` failure → silent
-  no-spawn. 8192 total is still trivial RAM for a hybrid-state 0.8B.
+- **`-c 8192 -np 2`, one shared pool** (corrected 2026-12-25). `serve.sh`
+  passes `--kv-unified` unconditionally, so each slot can use up to the full
+  8192 tokens, drawn from ONE pool both slots share; context is never
+  divided by slot count (AGENTS.md, "Unified KV, one shared pool"). The
+  2026-08 note here said "4096 PER SLOT", which was wrong for this stack.
+  What to size for is two classifies at once: 2 × (120-token system prompt
+  + the truncated user turn + the 400-token decode budget), far below 8192.
+  An overflow would mean mid-generation truncation → `json.loads` failure →
+  silent no-spawn, so keep the margin. 8192 total is still trivial RAM for a
+  hybrid-state 0.8B.
 - `-np 2`: one slot live, one spare. More is waste.
 - `--threads 8` is a starting point only — §6.4 measures the real knee,
   including CCD placement (see §8 for why the draft's pinning advice was
   premature).
-- RAM: ~0.6 GB weights + state ≈ well under 1.5 GB, against 122 GB on the
-  host. VRAM: **zero** — the default keeps its 4.76 GB headroom.
+- RAM: ~0.6 GB weights + state ≈ well under 1.5 GB of host RAM. VRAM:
+  **zero**, which matters more now than when this was written: the RTX 5090
+  default peaks at 29,616 MiB and nothing else may hold the card.
 - No `--metrics`: an unauthenticated /metrics on :8081 is a classify-volume
   oracle for any loopback peer. Add it back only if the port is keyed and a
   dashboard actually consumes it.

@@ -1,17 +1,16 @@
 # OpenBeast client mode — thin client on the laptop, big rig does the thinking
 
-> **Status (2026-11-19 review): SUPERSEDED** by
-> [BEAST_SLOT.md](BEAST_SLOT.md). The client today is
-> `scripts/setup-client.sh` / `scripts/client.sh`, multi-rig since #204,
-> with autosync since #215 and #218. Kept for history.
-
-> **SUPERSEDED 2026-07-30 by [BEAST_SLOT.md](BEAST_SLOT.md)** — client mode
-> grew into the first-class client/server architecture: generalized
-> macOS+Linux installer (`scripts/setup-client.sh`; `setup-mac-client.sh` is
-> now a wrapper), client CLI (`scripts/client.sh`), `--local-search`,
-> keyed-mode support, and the `/api/slot` discovery contract. The
-> "remaining live two-machine run" below is now the three-localities
-> checklist in BEAST_SLOT.md. Preserved for history.
+> **SUPERSEDED (2026-07-30; re-checked 2026-11-19 and 2026-12-25) by
+> [BEAST_SLOT.md](BEAST_SLOT.md). History only: do not cite as current.**
+> Client mode grew into the first-class client/server architecture: the
+> macOS+Linux installer `scripts/setup-client.sh` (`setup-mac-client.sh` is
+> now a wrapper), the client CLI `scripts/client.sh` (multi-rig since #204,
+> autosync since #215 and #218), `--local-search`, keyed mode and the
+> `/api/slot` discovery contract. The "remaining live two-machine run" below
+> is now the three-localities checklist in BEAST_SLOT.md. Numbers and
+> details below are of 2026-07: the arsenal has 19 tools today, not 18, and
+> `mcp_server.py --transport http` uses the configured bind, not a hardcoded
+> `0.0.0.0`.
 
 **Status: SHIPPED (2026-07-17). Both deliverables landed:
 `scripts/setup-mac-client.sh` (client, macOS/Linux — preflight, slim sparse

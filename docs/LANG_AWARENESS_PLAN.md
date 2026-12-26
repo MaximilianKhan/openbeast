@@ -4,7 +4,9 @@
 > diagnostics, shipped as BEAST-ASSIST (#37, #50, #51) and is opt-in. Tier 3,
 > the zig awareness pack, is in production for zig tasks (#58, #117). Pack v2
 > is eval-only (#188, #190), and v3 is measured by the thinking-first campaign
-> (#194, #197). Still open: the held-out check, and every tier the notes below
+> (#194, #197). Since then (2026-12-25): v3 is what production serves
+> under the T2 agent profiles (§5.2's update), and OpenCode 2.x has no
+> client-side LSP (§0's note). Still open: the held-out check, and every tier the notes below
 > mark as design.
 
 > **NAMING (locked by Max 2026-09-09): the shipped feature is BEAST-ASSIST** (`BEAST_ASSIST=1`, alias of `OPENBEAST_DIAGNOSTICS=1`); "push-diagnostics" remains the mechanism term in this doc. A/B rounds 1–2 + B-replicate verdict (2026-09-10): direction unanimous, magnitude within churn at n=2, harm excluded → ships default-OFF documented opt-in; Tier 3 is the next zig arm. Full record: research langaware journal.
@@ -37,6 +39,13 @@ This is not "LSP for models" — it is batch compiler feedback plus
 knowledge injection; fluency comes from the model, currency from the
 packs, and editor-grade LSP from opencode. Tier 1's effect is
 **hypothesized**, not measured — measuring it is what §7 is for.
+
+> **Since OpenCode 2.x (noted 2026-12-25):** OpenCode no longer runs
+> language servers and ignores an `lsp` block in `opencode.json`, so the
+> client-side LSP this plan calls the largest user-visible win does not
+> exist any more. The interactive path is now `openbeast-lsp` (Serena, as MCP
+> tools): [LSP_BRIDGE.md](LSP_BRIDGE.md). The LSP binaries of §8 step 0 serve
+> that bridge.
 
 ## 1. Evidence — why this feature, why now
 
@@ -249,7 +258,8 @@ re-invented:
   file-tool-class endpoints).
 
 The LSP *binaries* still install in §8 step 0 — their honest customer is
-opencode's client-side LSP, not the harness.
+opencode's client-side LSP, not the harness. (2026-12-25: OpenCode 2.x has
+none; their customer is now `openbeast-lsp`, [LSP_BRIDGE.md](LSP_BRIDGE.md).)
 
 ## 5. Tier 3 — awareness packs (proactive staleness fix)
 
@@ -502,6 +512,14 @@ and production serves only measured treatments, the same rule as the pin.
 
 ### 5.2 Pack v3 + a probed sed fact (2026-11-17) — BUILT, unmeasured
 
+> **Update (2026-12-25):** v3 is no longer eval-only or unmeasured. The
+> thinking-first campaign names it (`evals/campaigns/v5-thinking-first.json`
+> sets `OPENBEAST_PACK_VARIANT=v3` on its pack arms), every T2 row ran
+> "packs v3 + host pack" (HARNESS_NOTES.md), and production serves it:
+> the T2 agent profiles set `LANG_PACK_VARIANT=v3` (`scripts/lib/conf.sh`).
+> It was measured bundled inside T/T2, never alone against v2. The text
+> below is the 2026-11-17 record and is kept as written.
+
 Evidence: the 2026-11-17 audit of the thinking arms (C: thinking, no packs,
 54/71; E: thinking + pack v2 + host pack, partial). With thinking on, the
 only recurring language-knowledge failure left was zig, and it had moved.
@@ -662,7 +680,9 @@ zig-only mini-A/B is the next scheduled arm — not "iterate or stop."
    release, NOT pacman** (0.15.1 there, version-locked to zig minor).
    This step alone lights up opencode's client-side LSP for every
    language — the largest user-visible win in this doc, independent of
-   everything else. Who benefits, by surface: opencode (client LSP —
+   everything else. *(2026-12-25: no longer true. OpenCode 2.x runs no
+   language servers; the binaries now serve `openbeast-lsp`,
+   [LSP_BRIDGE.md](LSP_BRIDGE.md).)* Who benefits, by surface: opencode (client LSP —
    step 0), eval agents + `agent.sh` + MCP write_file callers (Tier 1;
    note the rig's shellcheck push on a 99-shell-file repo is a real
    agent.sh win), WebUI chat (nothing — no file tools in that path),
