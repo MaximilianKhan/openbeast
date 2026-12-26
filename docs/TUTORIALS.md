@@ -8,7 +8,10 @@ against the scripts as they shipped in v1.5.0 (2026-09-17); beast-artifact
 and beast-chat were re-checked against the scripts' argument parsers on
 `main` (2026-09-30); beast-island postdates v1.5.0 and its commands were
 checked against the argument parsers of `start.sh` and `agents/island.py` on
-`main` (2026-11-15), not run through a real outage.
+`main` (2026-11-15), not run through a real outage. The rows after
+beast-campaign in the table below are pointers only: features shipped after
+v1.5.0 that have no walkthrough on this page yet. Start at their own
+document; nothing on this page was checked against them.
 
 | Feature | Walkthrough | The full document |
 |---|---|---|
@@ -21,6 +24,14 @@ checked against the argument parsers of `start.sh` and `agents/island.py` on
 | Air-gap 🔌 | [install a rig that has no internet](#air-gap--install-a-rig-that-has-no-internet) | [INSTALL.md § Offline](INSTALL.md) |
 | beast-island 🏝️ | [keep working through a power outage](#beast-island--keep-working-through-a-power-outage) | [BEAST_ISLAND.md](BEAST_ISLAND.md) |
 | beast-campaign 🧪 | [measure something without lying to yourself](#beast-campaign--measure-something-without-lying-to-yourself) | [BEAST_CAMPAIGN_PLAN.md](BEAST_CAMPAIGN_PLAN.md) |
+| Engine switching (`scripts/engine.sh`) | no walkthrough yet | [ENGINES.md](ENGINES.md) |
+| beast-recipe | no walkthrough yet | [BEAST_RECIPE.md](BEAST_RECIPE.md) |
+| beast-hydra (the Spark pair) | no walkthrough yet | [SPARK_HYDRA.md](SPARK_HYDRA.md), [BEAST_HYDRA.md](BEAST_HYDRA.md) |
+| beast-docs | no walkthrough yet | [BEAST_DOCS.md](BEAST_DOCS.md) |
+| beast-ark | no walkthrough yet | [BEAST_ARK.md](BEAST_ARK.md) |
+| beast-noca | no walkthrough yet | [BEAST_NOCA.md](BEAST_NOCA.md) |
+| beast-diffusion (experimental) | no walkthrough yet | [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) |
+| beast-den (off by default, deployed nowhere yet) | no walkthrough yet | [BEAST_DEN.md](BEAST_DEN.md) |
 
 A convention used throughout: `openbeast.conf` keys are shown with `>>`, and
 every change to it needs `./stop.sh && ./start.sh -d` to take effect unless
@@ -425,8 +436,8 @@ On the rig:
 
 ```bash
 # copy the checkout over (the bundle's source/ holds the llama.cpp tarball, not the repo)
-./scripts/bundle.sh verify  /media/usb/openbeast --key allowed_signers --identity you@example.com
-./scripts/bundle.sh install /media/usb/openbeast --key allowed_signers --identity you@example.com
+./scripts/bundle.sh verify  /media/usb/openbeast --key ~/.config/openbeast/allowed-signers --identity you@example.com
+./scripts/bundle.sh install /media/usb/openbeast --key ~/.config/openbeast/allowed-signers --identity you@example.com
 echo 'OFFLINE=true' >> openbeast.conf
 ./bootstrap.sh
 ```
