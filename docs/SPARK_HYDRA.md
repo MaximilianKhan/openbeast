@@ -843,9 +843,11 @@ itself listens on spark-1's loopback only.
    for longer single replies, or continue with a follow-up request.
 
 **(c) First build from bare boxes (the GLM recipe first, then DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, on top; the default's recipe last).** Follow
-[Install everything, fresh](#install-everything-fresh): 22 ordered steps,
+[Install everything, fresh](#install-everything-fresh): 23 ordered steps,
 each with its host, the online command, the offline variant and a link to the
-detail. In outline:
+detail. Step 23, the default, has not been run on a bare box yet (VERIFY ON
+HARDWARE: the first of the four Sparks arriving 2026-12-26 is its first
+rehearsal). In outline:
 
 1. [B1](#b1-first-boot) first boot.
 2. [B2](#b2-spark-root-setupsh-the-only-root-step-once-per-spark) root setup, on each Spark.
@@ -855,10 +857,11 @@ detail. In outline:
 6. [E1](#e1-bootstrap)–[E7](#e7-device-keys-for-beast-gate) the command center, boot units, WebUI admin, tailnet publishing and device keys.
 7. [F](#f-the-mac-client) the Mac client, then the optional toolchains, docs mirror, ark drive and eval harness host.
 8. Step 22: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, from the backup overlay, then `beastds`.
-9. The default, DeepSeek-V4.1-Flash-1214-DERISKED: its recipe clone with `local.sh`, the unit
-   `beast-recipe-dsv41-1214d`, its `SERVE_EXTRA` file and the registry entry `recipes.d/dsv41-1214d.env`
-   (host-local pieces; [The default](#the-default-deepseek-v41-flash-1214-derisked) lists each one), the
-   prepared folders, then `beastdsd`.
+9. Step 23: the default, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated): its
+   pack, Mia's 1214 recipe clone at `1035d44` (v1.6.1) with `local.sh`, the image
+   `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`, the unit `beast-recipe-dsv41-1214d`, its `SERVE_EXTRA`
+   file and the registry entry `recipes.d/dsv41-1214d.env` (from the backup overlay, or built online),
+   the recipe's `prepare.sh`, then `beastdsd`.
 
 The short form is [Rebuild from scratch](#rebuild-from-scratch-short-form).
 With no internet at all, follow [H9](#h9-the-order-for-a-pair-built-entirely-offline)
@@ -890,7 +893,14 @@ zig, the docs mirror). G6 also lists what is still pending on the live pair.
 
 ## Install everything, fresh
 
-This checklist builds the GLM deployment, now the staged alternative. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's default since 2026-11-18, is staged on top of it (the [DeepSeek deployment record](#deepseek-deployment)), and `beastds` then makes it the boot selection.
+This checklist builds the GLM deployment first (steps 1-21; GLM-5.3-Flash is now the staged alternative).
+Step 22 stages DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback (the default
+2026-11-18 to 2026-12-20), on top of it. Step 23 builds the default, DeepSeek-V4.1-Flash-1214-DERISKED
+(Mia EXL3 v3, 2.9 bpw, abliterated) on Mia's 1214 recipe v1.6.1, and `beastdsd` makes it the boot
+selection ([DeepSeek deployment](#deepseek-deployment)). **Step 23 is unrehearsed on a bare box:** its
+pieces were built one by one on the live pair (2026-12-15 to 2026-12-24) and its restore is documented,
+but nobody has run it from bare DGX OS. Treat it as VERIFY ON HARDWARE until the first of the four Sparks
+arriving 2026-12-26 is built with it, and record what differed here.
 
 One ordered pass from bare DGX OS to the full working pair, including every
 optional piece. Each step names the host, the online command, the offline
@@ -1157,7 +1167,7 @@ nc -z -w 3 100.64.10.1 29551 && echo STILL OPEN || echo closed                  
 curl -s -o /dev/null -w '%{http_code}\n' https://spark-1.example.ts.net:8443/v1/models    # from the Mac, no key: 401
 ```
 
-**22. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, on top, then the default** (spark-1, rank files to spark-2;
+**22. The rollback: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on top** (spark-1, rank files to spark-2;
 [DeepSeek deployment](#deepseek-deployment)). DeepSeek's runtime is not in
 this repo: the checkout of Mia's recipe at `c7f2b85` with its `local.sh`
 (`~/openbeast-recipes/deepseek-prep/runtime`), the helpers beast-spark calls
@@ -1181,11 +1191,121 @@ each client, `openbeast-client use spark-hydra` (or wait 30 s for autosync).
 Building DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) from the Hub instead (no backup) follows Mia's recipe README
 online; it has not been done on this pair since the 2026-11-17 cutover.
 
-Last, the default, DeepSeek-V4.1-Flash-1214-DERISKED ([Current state](#current-state-2026-12-25)): its
-recipe clone with `local.sh`, the unit `beast-recipe-dsv41-1214d`, its `SERVE_EXTRA` file and the registry
-entry `~/.config/openbeast/recipes.d/dsv41-1214d.env` are host-local too (the backup overlay; each piece is
-listed in [The default](#the-default-deepseek-v41-flash-1214-derisked)). With them and the image in place,
-`beastdsd` serves it and makes it the boot selection; `beaststatus` then says `selected: dsv41-1214d`.
+<a id="step-23-the-default"></a>**23. The default: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), last**
+(spark-1, the image and the worker's share on spark-2; [The default](#the-default-deepseek-v41-flash-1214-derisked),
+[the 1214 recipe](#deepseek-v41-flash-1214-mias-1214-recipe)). **UNREHEARSED on a bare box (VERIFY ON
+HARDWARE):** every piece below is what the live pair runs, but the sequence has not been run from bare DGX
+OS; the first of the four Sparks arriving 2026-12-26 is its rehearsal.
+
+What it needs, all host-local (none of it is generated by this repo): the pack
+`Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw` @ `74ebd4e1` at the same path on both Sparks;
+Mia's [1214 recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks) cloned to
+`~/openbeast-recipes/dsv41-1214d-mia` at tag v1.6.1 (`1035d44`) with our untracked `scripts/local.sh`; the
+image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562` on both Sparks; the Engram tables
+(`deepseek-ai/DeepSeek-V4.1-Flash-1214` @ `1589ebaa`, shards 47 and 48: the recipe file's `AUX`, a second Hub
+repo); the hf venv `~/.local/share/ds1214-hf-venv`; the unit `beast-recipe-dsv41-1214d.service`, its
+`SERVE_EXTRA` file `~/.config/openbeast/dsv41-1214d-serve.env` and the registry entry
+`~/.config/openbeast/recipes.d/dsv41-1214d.env`. The pins are in the header and the `IMAGE` / `REVISION` /
+`AUX` lines of
+[`recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`](../recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env);
+read them there, not from this step, when they differ.
+
+**`beast-recipe adopt` does not write this recipe's unit or registry entry.** Its `LAUNCHER` is
+`mia-unit:beast-recipe-dsv41-1214d` (Mia's own `start.sh`), which beast-recipe does not render:
+`scripts/beast-recipe.sh adopt deepseek-v41-flash-1214-derisked-exl3-2.9-tp2` prints `deferred: a new
+Mia-recipe unit is not wired (gap: launcher)` and writes nothing, with or without `--run` (its plan says
+SERVABLE-WITH-WORK for the same reason). On the live pair both files were written by hand; they come back
+from the backup, or are written as below.
+
+*Offline, from the backup overlay* (the usual route). The overlay restored in step 22
+([SPARK_BACKUP_RESTORE.md §3.4](SPARK_BACKUP_RESTORE.md#34-bare-metal-to-serving-the-order), steps 4 to 8)
+already brought back the clone with `local.sh`, the unit, the serve file, the registry entry, the venv, the
+pack and the Engram tables (weights) and every `tensorfold-dsv41:*` image. What is left is the prepare,
+which `spark-restore.sh rebuild` prints but does not run:
+
+```bash
+docker image inspect -f '{{.Id}}' tensorfold-dsv41:dsv41-mul1-tp2-84df67098562   # on each Spark: present (H4)
+beastdown                                         # nothing may serve: the prepare needs the memory
+cd ~/openbeast-recipes/dsv41-1214d-mia && git describe --tags   # v1.6.1 (1035d44)
+HF_HUB_OFFLINE=1 PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh   # about 1 h; finds the image, builds nothing
+beastdsd                                          # serves it, then makes it the boot selection
+beaststatus                                       # selected: dsv41-1214d (recipe: DeepSeek-V4.1-Flash-1214-DERISKED, started at boot)
+~/openbeast/scripts/limits.sh schema              # "schema_compat": false for beast-recipe-dsv41-1214d (the registry's GATE_SCHEMA_COMPAT=0)
+```
+
+Not verified yet: that this `prepare.sh` makes no network call with the image present (drill R2 in
+[SPARK_BACKUP_RESTORE.md §5.1](SPARK_BACKUP_RESTORE.md#51-the-drills) settles it). Without a backup, offline,
+the image and the Engram tables must be carried in ([H4](#h4-container-images), [H9](#h9-the-order-for-a-pair-built-entirely-offline)).
+
+*Online, without a backup* (needs GitHub for the image build and the Hub for the pack and the Engram tables):
+
+```bash
+# on spark-1
+W=~/Documents/weights/Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw
+~/openbeast/scripts/weights-download.sh \
+  https://huggingface.co/Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw/tree/74ebd4e12d3ab35b9ff3e4c9eb0f81baab623049 "$W"
+rsync -aH "$W/" spark-2:"$W/"                     # the same path on spark-2 (or let prepare.sh's rsync do it; C3)
+python3 -m venv ~/.local/share/ds1214-hf-venv && ~/.local/share/ds1214-hf-venv/bin/pip install huggingface_hub   # the hf CLI prepare.sh runs
+git clone https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks ~/openbeast-recipes/dsv41-1214d-mia
+cd ~/openbeast-recipes/dsv41-1214d-mia && git checkout -B main 1035d44   # tag v1.6.1; read the diff first: upstream is untrusted
+# scripts/local.sh: write it from the recipe file's header (the override list) and the table in "the 1214 recipe";
+# MODEL_DIR and WORKER_MODEL_DIR = $W; own STATE_DIR / CACHE_ROOT / CONTAINER_NAME / MASTER_PORT (a port spark-guard guards, B3)
+bash -c 'source scripts/config.sh; echo "$IMAGE $SERVED_NAME $POOL_TOKENS"'   # IMAGE must be ...-84df67098562: else local.sh or the commit differs
+DRY_RUN=1 ./start.sh                              # prints the docker commands, starts nothing
+beastdown                                         # nothing may serve while the image builds and the prepare runs
+PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh   # online: builds the missing image (GitHub) and loads it on spark-2; about 1 h or more
+ssh spark-2 docker image inspect -f '{{.Id}}' tensorfold-dsv41:dsv41-mul1-tp2-84df67098562   # the same ID as on spark-1 (else: H4)
+```
+
+Where the Engram tables land and whether this `prepare.sh` fetches them itself (`config.sh`'s `ENGRAM_ID` /
+`ENGRAM_REVISION`) or expects them in the HF cache is VERIFY: on the live pair they were already there from
+the stock 1214 bring-up. If the prepare stops on them, fetch shards 47 and 48 at that revision with
+`scripts/weights-download.sh` (`.../tree/1589ebaa...` and `--include` for the two shards; never `hf download`,
+[WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md)) and hard-link them into the HF-cache layout the prepare reads
+([C2](#c2-hard-link-into-the-hf-cache-layout-the-recipe-reads)).
+
+Then write the three host-local files. The unit is a reconstruction from the settings recorded in
+[The default](#the-default-deepseek-v41-flash-1214-derisked) and in [What runs where](#what-runs-where)
+(the "Inference" rows: the 1214d unit, and 1017's `Type=simple` / `FOREGROUND=1` / `RestartSec=60s` / three
+starts in 30 min, which it copies); compare it with a backup's copy whenever you have one:
+
+```ini
+# ~/.config/systemd/user/beast-recipe-dsv41-1214d.service: no [Install] section (beastdsd links it for boot)
+[Unit]
+Description=DeepSeek-V4.1-Flash-1214-DERISKED (Mia 1214 recipe v1.6.1, TP2)
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=%h/openbeast-recipes/dsv41-1214d-mia
+Environment=FOREGROUND=1 PREPARE=0
+EnvironmentFile=%h/.config/openbeast/dsv41-1214d-serve.env
+ExecStart=/bin/bash -lc './start.sh $SERVE_EXTRA'
+Restart=on-failure
+RestartSec=60s
+```
+
+```bash
+# ~/.config/openbeast/dsv41-1214d-serve.env (prepare.sh checks that serve --help has these flags)
+SERVE_EXTRA="--temperature 1.0 --top-p 0.95 --top-k 20"
+```
+
+```bash
+# ~/.config/openbeast/recipes.d/dsv41-1214d.env (parsed by beast-spark, never sourced; mode 0600)
+UNIT=beast-recipe-dsv41-1214d.service
+SERVED=DeepSeek-V4.1-Flash-1214-DERISKED
+BACKEND=tensorfold
+SLOTS=4
+WAIT_S=3600
+# off on v1.6.1 (2026-12-24): the comment goes on its own line, never after the value
+GATE_SCHEMA_COMPAT=0
+```
+
+and finish as offline: `systemctl --user daemon-reload`, `beastdsd`, `beaststatus`, `limits.sh schema`, then
+`beast-recipe check deepseek-v41-flash-1214-derisked-exl3-2.9-tp2 --run` (conformance). The first start's
+rank-0 log must show `slots: 4 live, ...` not ending in `sessions off`. Write the clone's `MASTER_PORT` into
+the recipe file's `MASTER_PORT=` line ([the override table](#deepseek-v41-flash-1214-mias-1214-recipe)).
 
 ---
 
@@ -1472,8 +1592,12 @@ has the commands.
 | pytest (to run the test suites) | small | `.github/ci-requirements/test.txt` | `--require-hashes` | [H7](#h7-test-and-language-toolchains) |
 | beast-docs mirror | MBs | `scripts/docs.sh sync` + `pack` | `unpack` re-hashes against `BUNDLE.json` | [H8](#h8-beast-docs-mirror) |
 | zig 0.16 aarch64 (optional) | ~50 MB | ziglang.org | sha256 `ea4b09bf…` | [H7](#h7-test-and-language-toolchains) |
-| DeepSeek-V4.1-Flash-1017, the rollback (the default's recipe clone, `local.sh`, unit and registry entry are host-local too: [The default](#the-default-deepseek-v41-flash-1214-derisked)): pack folders (`~/Documents/…-2.9-bpw-v2`, the stock `…-2.9-bpw`), the Engram base shards 47 and 48, the kernel kit **with** its `.git`, `~/openbeast-recipes/deepseek-prep` (runtime at `c7f2b85`, helpers), the unit file | about 210 GB per pack (197 GiB, measured for -v2; packs share identical shards by hard link), 203 GB Engram | the backup overlay (host-local; not in this repo) | the backup's manifest (`verify --deep`); the runtime commit and the kit's `.git` by `spark-restore.sh rebuild` | [SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md), step 22 |
+| DeepSeek-V4.1-Flash-1017, the rollback (the default's own rows follow): pack folders (`~/Documents/…-2.9-bpw-v2`, the stock `…-2.9-bpw`), the Engram base shards 47 and 48, the kernel kit **with** its `.git`, `~/openbeast-recipes/deepseek-prep` (runtime at `c7f2b85`, helpers), the unit file | about 210 GB per pack (197 GiB, measured for -v2; packs share identical shards by hard link), 203 GB Engram | the backup overlay (host-local; not in this repo) | the backup's manifest (`verify --deep`); the runtime commit and the kit's `.git` by `spark-restore.sh rebuild` | [SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md), step 22 |
 | DeepSeek image `tensorfold-dsv41:exl3-tp2-8a98ae503d85` | 24.9 GB | built locally from Mia's recipe; carried with `docker save` | `rebuild` checks the image is present; the pack scripts check its patch label | [SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md) §1 |
+| The default's pack `Mia-AiLab/DeepSeek-V4.1-Flash-1214-DERISKED-EXL3-v3-2.9bpw` (DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)) | about 213 GB (the recipe file's `WEIGHT_BYTES`, an estimate) | the Hub at `74ebd4e1…` (`weights-download.sh`), or the backup overlay | `weights-download.sh --verify` (the Hub's hashes); the same path on both Sparks | [Step 23](#step-23-the-default) |
+| The default's Engram tables `deepseek-ai/DeepSeek-V4.1-Flash-1214` shards 47 and 48 | not measured here (1017's base pair: 203 GB) | the Hub at `1589ebaa…` (a second repo: the recipe file's `AUX`), or the backup overlay | the Hub's hashes; where the prepare reads them: VERIFY | [Step 23](#step-23-the-default) |
+| The default's image `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562` | tens of GB (not measured) | built by Mia's 1214 recipe at `1035d44` on a connected box (GitHub); carried with `docker save`, or in the backup (`tensorfold-dsv41:*`) | its tag is the content hash of the patches, the Dockerfile and the TensorFold ref, which `config.sh` recomputes: `prepare.sh` then builds nothing | [H4](#h4-container-images) |
+| The default's recipe clone `~/openbeast-recipes/dsv41-1214d-mia` with `scripts/local.sh`, the unit `beast-recipe-dsv41-1214d`, `dsv41-1214d-serve.env`, `recipes.d/dsv41-1214d.env`, the venv `~/.local/share/ds1214-hf-venv` | small | the backup overlay; or a clone of MiaAI-Lab's 1214 repo (a `git bundle` offline) and the files of step 23 | tag v1.6.1 = `1035d44`; `config.sh`'s `IMAGE` resolves to the image above | [Step 23](#step-23-the-default) |
 
 ---
 
@@ -4564,6 +4688,28 @@ docker image inspect -f '{{.Id}}' tensorfold-glm53:v0.6.0                     # 
 The ID compares across the Sparks because both use the same classic overlay2
 store. `scripts/bundle.sh` explains why it would not compare across store kinds.
 
+<a id="h4-the-defaults-image"></a>**The default's image** (DeepSeek-V4.1-Flash-1214-DERISKED on Mia's 1214
+recipe v1.6.1) is `tensorfold-dsv41:dsv41-mul1-tp2-84df67098562`. Building it needs GitHub (xgrammar,
+libjpeg-turbo and libwebp: [the 1214 recipe](#deepseek-v41-flash-1214-mias-1214-recipe)), so offline it is
+carried in, the same way as the GLM image. The recipe also checks it by **tag**, and
+the tag is a content hash (`config.sh`'s `image_hash()` over `zig/patches-upstream/*.patch`, `zig/Dockerfile`
+and the TensorFold ref), so a loaded image with that tag is the one `prepare.sh` would have built, and it
+builds nothing:
+
+```bash
+I=tensorfold-dsv41:dsv41-mul1-tp2-84df67098562
+docker save "$I" | ssh spark-2 docker load                                        # spark-1 -> spark-2
+docker save -o dsv41-1214d-84df67098562.tar "$I" && sha256sum dsv41-1214d-84df67098562.tar   # on a connected box, to a stick
+docker load -i dsv41-1214d-84df67098562.tar                                       # on each closed Spark
+docker image inspect -f '{{.Id}}' "$I"                                            # the same ID on both Sparks and the source
+cd ~/openbeast-recipes/dsv41-1214d-mia && bash -c 'source scripts/config.sh; echo "$IMAGE"'   # must print $I
+```
+
+The backup overlay carries it too (its `tensorfold-dsv41:*` image line, [SPARK_BACKUP_RESTORE.md
+§1](SPARK_BACKUP_RESTORE.md#1-what-one-spark-holds)). Keep the recipe rollback's image beside it
+(`...-d8a2bd6625aa`, `f8a3630`, v1.5.2). Its ID is not recorded in the repo: record the `sha256sum` of
+the tar with the drive. The offline load and prepare are VERIFY ON HARDWARE.
+
 **OpenBeast's container engines** (`spark-node.sh` with vLLM or container
 TensorFold): `docker save | docker load` keeps an image's ID but drops its
 RepoDigest. A digest pin (`*_IMAGE_DIGEST`) would therefore make an offline
@@ -4788,9 +4934,19 @@ the sequence is VERIFY ON HARDWARE.
 8. Optional: everything else from a beast-ark drive (H8a). `ark verify`
    first, then `ark restore <name>` per tool, or `ark serve --tailnet` for
    the whole fleet.
-9. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback: its host-local files from the backup overlay, the
-   offline rank-file rebuild, then `beastds`; then the default's host-local files and `beastdsd` (step 22 of
+9. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback: its host-local files from the
+   backup overlay, the offline rank-file rebuild, then `beastds` (step 22 of
    [Install everything, fresh](#install-everything-fresh)).
+10. DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), **the default**
+    ([step 23](#step-23-the-default)). From the backup overlay: the 1214 clone at `1035d44` with its
+    `local.sh`, the unit `beast-recipe-dsv41-1214d`, `dsv41-1214d-serve.env`, the registry entry
+    `recipes.d/dsv41-1214d.env`, the hf venv, the pack and the Engram tables. Without a backup, carry them
+    in. That means the pack (`weights-download.sh --verify` after the copy), the Engram shards 47 and 48 of
+    the second Hub repo the recipe file's `AUX` names, the clone as a `git bundle`, the step-23 files and
+    the image (`docker load`, [H4](#h4-the-defaults-image)). Then the prepare with `HF_HUB_OFFLINE=1`
+    (about 1 h), `beastdsd`, `beaststatus` (`selected: dsv41-1214d`). Nothing in this step can be built
+    offline: the image needs GitHub, and the pack and the Engram tables need the Hub. Either the backup or
+    the carried copies must hold them.
 
 The same order with every command, per host, online and offline side by side:
 [Install everything, fresh](#install-everything-fresh).
@@ -4874,7 +5030,12 @@ uses. They are now:
    device keys (E7). Offline: H6.
 7. The Mac client (F), then optional zig / docs mirror / ark / harness host.
 8. DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback: restore its host-local files from the backup,
-   `beastdown`, `spark-restore.sh rebuild --apply`, `beastds`; then the default's files and `beastdsd` (step 22).
+   `beastdown`, `spark-restore.sh rebuild --apply`, `beastds` (step 22).
+9. DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), the default: the 1214 clone at
+   `1035d44` with `local.sh`, the image `...-84df67098562` on both Sparks, the unit, serve file and registry
+   entry (from the backup, or written as in step 23), `beastdown`, the recipe's `prepare.sh` (offline with
+   `HF_HUB_OFFLINE=1`), `beastdsd`, `beaststatus` (`selected: dsv41-1214d`). [Step 23](#step-23-the-default),
+   unrehearsed on a bare box.
 
 The long form: [Install everything, fresh](#install-everything-fresh).
 
