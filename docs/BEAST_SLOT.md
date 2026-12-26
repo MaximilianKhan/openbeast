@@ -171,7 +171,8 @@ API as informational, so a client will look healthy while silently flying
 blind about what the rig is serving. Its `!` line does say which failure
 it saw: a 502 means the dashboard is not running, a 404 means the path is
 not published, a 503 (retried once) means the dashboard is busy, and no
-answer within 5 s is reported as such. On a rig whose `backend` is not
+answer within the probe timeout (5 s, or 2 s once `/health` was silent) is
+reported as such, with the timeout it used. On a rig whose `backend` is not
 llama, it also flags an opencode default that is not the id the rig
 serves. `refresh-config` pins the id `/api/slot` reports whenever
 `/v1/models` cannot be read.
