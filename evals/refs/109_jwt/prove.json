@@ -6,5 +6,5 @@
     "wrong_no_exp.py": "AssertionError: expired token accepted"
   },
   "timed": false,
-  "note": "v4 validator kept as is. Ref copied from evals/refs/jwt.py. PASS this validator (gaps): exp checked with now > exp (the now == exp boundary is untested), exp skipped when now is None, signatures compared with == instead of hmac.compare_digest."
+  "note": "v4 validator kept as is. Ref is the v4 ref, unchanged (its duplicate at the evals/refs/ root was removed on 2026-12-25). PASS this validator (gaps): exp checked with now > exp (the now == exp boundary is untested), exp skipped when now is None, signatures compared with == instead of hmac.compare_digest."
 }

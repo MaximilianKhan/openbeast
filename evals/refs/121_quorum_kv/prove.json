@@ -5,5 +5,5 @@
     "wrong_tie_smaller_node.py": "AssertionError: timestamp-tie must break toward lexicographically larger node"
   },
   "timed": false,
-  "note": "v4 validator kept as is. Ref copied from evals/refs/qkv.py."
+  "note": "v4 validator kept as is. Ref is the v4 ref, unchanged (its duplicate at the evals/refs/ root was removed on 2026-12-25)."
 }

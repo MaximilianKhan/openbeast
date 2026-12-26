@@ -6,5 +6,5 @@
     "wrong_d_mod_n.py": "\"<validator>\", line 1, in <module>\\nAssertionError\\s*$"
   },
   "timed": false,
-  "note": "v4 validator kept as is: one line of message-less asserts (bit length, sign/verify, tamper), so every wrong's failure class is a bare AssertionError on validator line 1. Ref copied from evals/refs/rsa.py. PASS this validator (gaps): seed ignored (non-deterministic keys), fallback exponent 65539, global random state, lambda(n) for phi."
+  "note": "v4 validator kept as is: one line of message-less asserts (bit length, sign/verify, tamper), so every wrong's failure class is a bare AssertionError on validator line 1. Ref is the v4 ref, unchanged (its duplicate at the evals/refs/ root was removed on 2026-12-25). PASS this validator (gaps): seed ignored (non-deterministic keys), fallback exponent 65539, global random state, lambda(n) for phi."
 }
