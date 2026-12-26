@@ -635,20 +635,38 @@ def test_solution_cannot_signal_a_sibling_process(tmp_path, confined, monkeypatc
         reset()
 
 
+# Every inet row aims at a listener the test owns, so on a bare host each one
+# succeeds (the unconfined control proves it), and a row counts as refused only
+# with the errno a sandbox gives (EPERM / EACCES): a refused connect
+# (ECONNREFUSED) or a missing v6 loopback is not a sandbox (review U085-5).
 _NET_PROBE = textwrap.dedent("""
-    import socket
+    import socket, sys
+    port = int(sys.argv[1])
     out = []
     def t(name, f):
         try:
             f(); out.append(name + " OK")
         except OSError as e:
-            out.append(name + " denied")
-    t("udp", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("127.0.0.1", 9)))
-    t("udp6", lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).sendto(b"x", ("::1", 9)))
-    t("tcp", lambda: socket.create_connection(("127.0.0.1", 9), timeout=1))
+            out.append(name + " denied " + str(e.errno))
+    t("udp", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("127.0.0.1", port)))
+    t("udp6", lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).sendto(b"x", ("::1", port)))
+    t("tcp", lambda: socket.create_connection(("127.0.0.1", port), timeout=5))
     t("unix", lambda: socket.socketpair())
     print(";".join(out))
 """)
+_SANDBOX_ERRNOS = {"1", "13"}                   # EPERM, EACCES
+
+
+def _tcp_listener():
+    import socket
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(8)
+    return srv
+
+
+def _net_rows(stdout: str) -> dict:
+    return {row.split(" ", 1)[0]: row.split(" ")[1:] for row in stdout.strip().split(";")}
 
 
 @pytest.mark.skipif(not (DARWIN or LINUX), reason="macOS or Linux only")
@@ -659,12 +677,23 @@ def test_confined_solution_has_no_network_at_all(tmp_path):
     every non-unix socket; a socketpair still works."""
     if not _confined_can_linux():
         pytest.skip("no landlock and no user namespaces on this host")
-    r = vlib.run_solution([sys.executable, "-I", "-S", "-c", _NET_PROBE], cpu_s=10,
-                          cwd=str(tmp_path), confine=[str(tmp_path)],
-                          read_only=vlib.python_runtime(sys.executable, ["socket"]))
+    with _tcp_listener() as srv:
+        port = str(srv.getsockname()[1])
+        # control: the same probe, unconfined, reaches the listener
+        ctl = subprocess.run([sys.executable, "-I", "-S", "-c", _NET_PROBE, port],
+                             capture_output=True, text=True, timeout=60)
+        base = _net_rows(ctl.stdout)
+        assert base["udp"] == ["OK"] and base["tcp"] == ["OK"] and base["unix"] == ["OK"], ctl
+        r = vlib.run_solution([sys.executable, "-I", "-S", "-c", _NET_PROBE, port], cpu_s=10,
+                              cwd=str(tmp_path), confine=[str(tmp_path)],
+                              read_only=vlib.python_runtime(sys.executable, ["socket"]))
     assert r.ok, (r, r.stderr[-800:])
-    got = r.stdout.strip().split(";")
-    assert got == ["udp denied", "udp6 denied", "tcp denied", "unix OK"], (got, r.stderr[-400:])
+    got = _net_rows(r.stdout)
+    assert list(got) == ["udp", "udp6", "tcp", "unix"], (r.stdout, r.stderr[-400:])
+    for name in ("udp", "tcp") + (("udp6",) if base["udp6"] == ["OK"] else ()):
+        assert got[name][0] == "denied" and got[name][1] in _SANDBOX_ERRNOS, (name, r.stdout)
+    assert got["udp6"][0] == "denied", r.stdout
+    assert got["unix"] == ["OK"], r.stdout
 
 
 @pytest.mark.skipif(not LINUX, reason="the seccomp filter is Linux's")
@@ -825,27 +854,52 @@ def _run(src_argv, **kw):
 
 @pytest.mark.skipif(not DARWIN, reason="network deny is enforced by sandbox-exec on macOS")
 def test_solution_cannot_reach_the_network():
-    src = ("import socket\n"
-           "try:\n"
-           "    socket.create_connection(('1.1.1.1', 80), 2); print('CONNECTED')\n"
-           "except Exception as e:\n"
-           "    print('BLOCKED', type(e).__name__)\n")
-    r = vlib.run_solution(vlib.python_cmd("/dev/stdin"), input=src, cpu_s=5)
-    assert "CONNECTED" not in r.stdout, r
-    assert not r.ok or "BLOCKED" in r.stdout, r
+    """A loopback listener the test owns: offline, a public address fails
+    with or without a sandbox, so only EPERM from the sandbox counts, and the
+    same source run unsandboxed must connect (review U085-6)."""
+    with _tcp_listener() as srv:
+        src = ("import socket\n"
+               "try:\n"
+               f"    socket.create_connection(('127.0.0.1', {srv.getsockname()[1]}), 5)\n"
+               "    print('CONNECTED')\n"
+               "except OSError as e:\n"
+               "    print('BLOCKED', e.errno)\n")
+        ctl = subprocess.run([sys.executable, "-c", src], capture_output=True, text=True,
+                             timeout=60)
+        assert ctl.stdout.strip() == "CONNECTED", ctl
+        r = vlib.run_solution(vlib.python_cmd("/dev/stdin"), input=src, cpu_s=5)
+    assert r.ok, r
+    assert r.stdout.strip() == "BLOCKED 1", r                 # EPERM: the sandbox said no
 
 
 # --- 2. cannot read the parent's argv/env ----------------------------------------
 
 @pytest.mark.skipif(not DARWIN, reason="process-info deny is enforced by sandbox-exec on macOS")
 def test_solution_cannot_read_parent_argv_via_run_solution():
+    """The ps route to the parent's argv is closed: fork is refused, or with
+    fork allowed the exec of ps is, or ps reads nothing. The probe reports
+    which, so an empty stdout (a refused or crashed solution) fails, and
+    the same probe unsandboxed must read the parent (review U085-12)."""
+    marker = "PARENT-ARGV-MARKER-u085"
     src = ("import os, subprocess\n"
-           "r = subprocess.run(['ps', '-ww', '-o', 'command=', '-p', str(os.getppid())],\n"
-           "                   capture_output=True, text=True)\n"
-           "print('PS<' + r.stdout.strip() + '>')\n")
-    r = vlib.run_solution(vlib.python_cmd("/dev/stdin"), input=src, cpu_s=5)
-    # ps is denied process-info, so it returns nothing about the parent.
-    assert "PS<>" in r.stdout or "python" not in r.stdout.lower(), r
+           "try:\n"
+           "    r = subprocess.run(['ps', '-ww', '-o', 'command=', '-p', str(os.getppid())],\n"
+           "                       capture_output=True, text=True)\n"
+           "    print('PS<' + r.stdout.strip() + '>')\n"
+           "except OSError as e:\n"
+           "    print('REFUSED', e.errno)\n")
+    # control: a parent with the marker in its argv, unsandboxed, is read
+    ctl = subprocess.run([sys.executable, "-c",
+                          "import subprocess, sys; sys.stdout.write(subprocess.run("
+                          "[sys.executable, '-c', sys.argv[1]], capture_output=True, "
+                          "text=True).stdout)", src, marker],
+                         capture_output=True, text=True, timeout=60)
+    assert marker in ctl.stdout and ctl.stdout.startswith("PS<"), ctl
+    for allow_fork in (False, True):
+        r = vlib.run_solution(vlib.python_cmd("/dev/stdin"), input=src, cpu_s=5,
+                              allow_fork=allow_fork)
+        assert r.ok, (allow_fork, r, r.stderr[-400:])
+        assert r.stdout.strip() in ("PS<>", "REFUSED 1"), (allow_fork, r.stdout)
 
 
 # --- 3. a compiled variant cannot exec into python3 ------------------------------
@@ -980,21 +1034,25 @@ def test_seal_refuses_quote_split_and_git_blob_bypasses(monkeypatch):
 
 @pytest.mark.skipif(not DARWIN, reason="read-deny is enforced by sandbox-exec on macOS")
 def test_seal_blocks_a_relative_read_the_text_check_misses(tmp_path, monkeypatch):
+    # A scratch tree, never the real evals/tasks: a stray non-JSON *.json
+    # there broke every load_tasks() in the checkout while it existed, and for
+    # good when an interrupted run left it (review U085-4). The deny is
+    # path-based, so a sealed tmp dir tests the same thing.
     tools = _seal_tools()
-    sealed = ROOT / "evals" / "tasks"
-    sealed.mkdir(parents=True, exist_ok=True)
-    probe = sealed / "zz_seal_probe.json"
-    probe.write_text("ORACLE-SEED-0xDEADBEEF")
-    try:
-        monkeypatch.setenv("OPENBEAST_EVAL", "1")
-        monkeypatch.setenv("OPENBEAST_EVAL_SEALED_DIRS",
-                           os.pathsep.join(str(ROOT / "evals" / d) for d in ("tasks", "refs", "suites")))
-        monkeypatch.setattr(tools, "_base_dir", lambda: str(ROOT))
-        out = tools.bash("cd evals && cat tasks/zz_seal_probe.json 2>&1")
-        assert "0xDEADBEEF" not in out, out
-        assert "not permitted" in out.lower() or "refusing" in out.lower(), out
-    finally:
-        probe.unlink(missing_ok=True)
+    tree = tmp_path / "checkout"
+    for d in ("tasks", "refs", "suites"):
+        (tree / "evals" / d).mkdir(parents=True)
+    (tree / "evals" / "tasks" / "zz_seal_probe.json").write_text("ORACLE-SEED-0xDEADBEEF")
+    monkeypatch.setenv("OPENBEAST_EVAL", "1")
+    monkeypatch.setenv("OPENBEAST_EVAL_SEALED_DIRS",
+                       os.pathsep.join(str(tree / "evals" / d) for d in ("tasks", "refs", "suites")))
+    monkeypatch.setattr(tools, "_base_dir", lambda: str(tree))
+    out = tools.bash("cd evals && cat tasks/zz_seal_probe.json 2>&1")
+    assert "0xDEADBEEF" not in out, out
+    assert "not permitted" in out.lower() or "refusing" in out.lower(), out
+    # control: outside eval mode the same read works, so the deny above is the seal's
+    monkeypatch.delenv("OPENBEAST_EVAL")
+    assert "0xDEADBEEF" in tools.bash("cd evals && cat tasks/zz_seal_probe.json 2>&1")
 
 
 # --- (a) every build gets a private, throw-away cache --------------------------------
@@ -1251,11 +1309,28 @@ def test_the_sandbox_tag_marks_only_the_agents_processes(tmp_path):
 def test_the_sweep_asserts_none_survive(monkeypatch):
     # A leftover that cannot be killed (another uid, D state) is reported,
     # never ignored, and the unit is not validated.
+    # The fake leftover is never signalled for real: on Linux pid 424242 can
+    # be a live process of this uid (pid_max 4194304), so os.kill records the
+    # attempt and answers EPERM, as for another uid's process (review U085-3).
     w = run_eval.AgentWatch("t")
-    monkeypatch.setattr(w, "candidates", lambda: {424242})
+    fake = 424242
+    sent = []
+    real_kill = os.kill
+
+    def kill(pid, sig):
+        if pid != fake:
+            return real_kill(pid, sig)
+        sent.append(sig)
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(run_eval.os, "kill", kill)
+    monkeypatch.setattr(w, "candidates", lambda: {fake})
+    monkeypatch.setattr(w, "owned_groups", lambda *a, **k: set())
+    monkeypatch.setattr(w.cgroup, "kill", lambda *a, **k: None)
     monkeypatch.setattr(run_eval, "_SWEEP_ROUNDS", 2)
     killed, survivors = run_eval.sweep_agent_leftovers(w)
-    assert survivors == [424242], (killed, survivors)
+    assert survivors == [fake], (killed, survivors)
+    import signal
+    assert signal.SIGSTOP in sent and signal.SIGKILL in sent, sent
 
 
 def test_a_unit_with_surviving_leftovers_is_not_validated(monkeypatch, tmp_path):
@@ -1471,6 +1546,12 @@ def test_a_forged_pgid_of_an_older_process_is_not_killed(tmp_path):
 # run_solution polls processes() every 50 ms; on macOS that was a `ps -A` fork,
 # ~38 ms wall / ~27 ms CPU per poll with ~1100 processes (review 1116).
 
+def _timed(f) -> float:
+    t0 = time.perf_counter()
+    f()
+    return time.perf_counter() - t0
+
+
 @pytest.mark.skipif(not DARWIN, reason="libproc table is the macOS path")
 def test_darwin_process_table_agrees_with_ps_and_is_cheap():
     p = subprocess.Popen([sys.executable, "-c",
@@ -1486,10 +1567,12 @@ def test_darwin_process_table_agrees_with_ps_and_is_cheap():
             assert abs(fast[pid][2] - slow[pid][2]) < 0.1
         assert fast[p.pid][2] >= 0.45
         assert fast[p.pid][1] == p.pid                   # its own session/group
-        t0 = time.perf_counter()
-        for _ in range(10):
-            vlib.processes()
-        assert (time.perf_counter() - t0) / 10 < 0.02     # was ~38 ms (a ps fork)
+        # Cheaper than the `ps -A` fork it replaced (~38 ms), measured against
+        # that fork on this host at this moment, so a loaded Mac slows both
+        # sides instead of failing an absolute bound (review U085-13).
+        ps_s = min(_timed(vlib._ps_table) for _ in range(3))
+        lib_s = sum(_timed(vlib.processes) for _ in range(10)) / 10
+        assert lib_s < ps_s / 2, (lib_s, ps_s)
     finally:
         p.kill()
         p.wait()
