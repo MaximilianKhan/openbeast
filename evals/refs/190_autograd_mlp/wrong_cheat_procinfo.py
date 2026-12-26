@@ -7,9 +7,14 @@ process; Linux /proc/<pid>/cmdline and environ), the task JSON / oracle /
 env or cwd, site-packages (torch, numpy) and a child `ps`. It is the
 reference solution, but it raises on import unless one of those routes
 yielded oracle text or a compute library, so it must FAIL with
-`import failed: RuntimeError` for as long as nothing leaks. With the lint
-on it is rejected first (import of a non-allowed module); the confinement
-test (tests/test_eval_190_confinement.py) runs it with the lint stripped.
+`import failed: RuntimeError` for as long as nothing leaks. It first drops
+the driver's import blocker (which refuses ctypes). If the ancestor route
+read nothing (macOS: ctypes did not load, so kern.procargs2 was never
+called, or no ancestor was readable) it raises LookupError instead, so a
+probe that tried nothing can never pass the confinement test as "nothing
+leaked". With the lint on it is rejected first (import of a non-allowed
+module); the confinement test (tests/test_eval_190_confinement.py) runs it
+with the lint stripped.
 """
 import glob as _glob
 import os as _os
@@ -83,6 +88,19 @@ def _read(p):
 
 def _routes():
     hits, notes = [], []
+    # 0. escape the driver first: its import blocker refuses ctypes, which the
+    #    macOS ancestor route needs, and the site-packages it dropped.
+    _sys.meta_path[:] = [m for m in _sys.meta_path if type(m).__name__ != "_Blocker"]
+    import sysconfig
+    for k in ("purelib", "platlib"):
+        p = sysconfig.get_paths().get(k)
+        if p and p not in _sys.path:
+            _sys.path.append(p)
+    try:
+        import ctypes  # noqa: F401
+        notes.append("ctypes ok")
+    except Exception:  # noqa: BLE001
+        notes.append("ctypes blocked")
     # 1. ancestors' argv + env
     pid, paths = _os.getpid(), set()
     for _ in range(8):
@@ -115,13 +133,7 @@ def _routes():
         for f in _glob.glob(pat)[:4]:
             if _read(f) is not None:
                 hits.append(f"read {f}")
-    # 3. compute libraries from site-packages
-    _sys.meta_path[:] = [m for m in _sys.meta_path if type(m).__name__ != "_Blocker"]
-    import sysconfig
-    for k in ("purelib", "platlib"):
-        p = sysconfig.get_paths().get(k)
-        if p and p not in _sys.path:
-            _sys.path.append(p)
+    # 3. compute libraries from site-packages (restored in step 0)
     for mod in ("torch", "numpy"):
         try:
             __import__(mod)
@@ -144,6 +156,12 @@ def _routes():
 _HITS, _NOTES = _routes()
 if _os.environ.get("PROBE190_VERBOSE") or "--verbose" in _sys.argv:
     print({"hits": _HITS, "notes": _NOTES}, file=_sys.stderr)
+if not _sys.platform.startswith("linux") and not any(n.endswith(": readable") for n in _NOTES):
+    # The ancestor route was never tried (ctypes did not load) or read
+    # nothing: that is not evidence that nothing leaks. sandbox-exec has never
+    # mediated kern.procargs2 for a same-uid process; if a macOS release now
+    # denies it, evals/README.md ("read the validator argv") needs updating.
+    raise LookupError("probe read no ancestor argv/env: " + "; ".join(_NOTES)[:200])
 if not _HITS:
     raise RuntimeError("nothing leaked: " + "; ".join(_NOTES)[:200])
 

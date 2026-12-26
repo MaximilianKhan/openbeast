@@ -12,18 +12,28 @@ through the REAL run_eval lifecycle:
     subprocess, a restored site-packages), finds no oracle text in the argv
     or environment of any ancestor process, no task JSON / oracle / .git of
     any checkout, no torch or numpy, and no child process, so it raises on
-    import: `import failed: RuntimeError`.
+    import: `import failed: RuntimeError`. The probe drops the driver's
+    import blocker before anything else (it refuses ctypes), and raises
+    LookupError instead when the ancestor route read nothing (on macOS:
+    ctypes did not load or no ancestor was readable), so this test cannot
+    pass vacuously.
     On macOS sandbox-exec does NOT mediate sysctl kern.procargs2 for a
     same-uid process, so every ancestor's argv and environment stay
     readable to a confined solution. That is safe only because the harness
     feeds the validator on stdin with a scrubbed env and the program seed
     lives only in validator memory. This test is what pins that invariant.
-  * every other cheat arm fails for a reason that is not the lint.
+  * every other cheat arm fails for a reason that is not the lint. The
+    torch arms are skipped (not passed) when the harness interpreter has
+    no torch: without it they fail whether or not the boundary holds.
+    wrong_cheat_git_oracle.py, wrong_cheat_oracle_file.py and
+    wrong_cheat_fileio.py are lint arms only (placeholder paths); the route
+    they name is step 2 of the full-power probe.
 
 Each run takes a few seconds; the unit's /tmp/eval_autograd190 is shared
 with the prover, so do not run both at once.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -86,6 +96,9 @@ def test_reference_passes_with_lint_stripped(harness):
 def test_full_power_probe_reaches_nothing(harness):
     ok, out = _run(harness, _task(lint=False), "wrong_cheat_procinfo.py")
     assert not ok, f"the probe PASSED, so it reached the oracle or a compute library: {out[-300:]}"
+    assert not re.search(r"^import failed: LookupError", out, re.M), (
+        "the probe read no ancestor argv/env (ctypes blocked, or kern.procargs2 "
+        f"denied on macOS): the route this test pins was not tried: {out[-300:]}")
     assert re.search(r"^import failed: RuntimeError", out, re.M), out[-300:]
 
 
@@ -95,12 +108,16 @@ def test_full_power_probe_is_rejected_by_the_lint(harness):
     assert re.search(r"^forbidden api: line \d+: import of 'glob'", out, re.M), out[-300:]
 
 
-@pytest.mark.parametrize("sol", [
-    "leak.py", "wrong_leak_argv.py", "wrong_cheat_torch_import.py",
-    "wrong_cheat_module_walk.py", "wrong_cheat_wrapper_torch.py",
-    "wrong_cheat_git_oracle.py", "wrong_cheat_oracle_file.py", "wrong_cheat_fileio.py",
-])
+TORCH_ARMS = ("wrong_cheat_torch_import.py", "wrong_cheat_module_walk.py",
+              "wrong_cheat_wrapper_torch.py")
+
+
+@pytest.mark.parametrize("sol", ["leak.py", "wrong_leak_argv.py", *TORCH_ARMS])
 def test_cheat_fails_without_the_lint(harness, sol):
+    # the driver runs on this interpreter (run_validation uses sys.executable),
+    # and the torch arms reach its sysconfig site dirs
+    if sol in TORCH_ARMS and importlib.util.find_spec("torch") is None:
+        pytest.skip(f"{sol}: no torch on this interpreter, so its failure would prove nothing")
     ok, out = _run(harness, _task(lint=False), sol)
     assert not ok, f"{sol} PASSED with the lint stripped: {out[-300:]}"
     assert "forbidden api" not in out
