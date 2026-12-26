@@ -14,6 +14,11 @@ No dependencies beyond the Python stdlib are required.
 Modified for OpenBeast: upstream killed whatever process was listening on the
 chosen port before binding. On a rig that could be llama-server or the tool
 server, so that is removed; a busy port now falls through to a free one.
+The embedded run data is escaped for an inline <script> (a model-written
+output containing "</script>" can no longer end the element), and POST
+/api/feedback refuses a cross-origin or non-JSON request and a foreign Host
+header, so another page in the reviewer's browser cannot rewrite the
+feedback the next iteration reads.
 """
 
 import argparse
@@ -277,9 +282,25 @@ def generate_html(
     if benchmark:
         embedded["benchmark"] = benchmark
 
-    data_json = json.dumps(embedded)
+    data_json = script_safe_json(embedded)
 
     return template.replace("/*__EMBEDDED_DATA__*/", f"const EMBEDDED_DATA = {data_json};")
+
+
+def script_safe_json(value) -> str:
+    """JSON that is safe inside an inline <script> element.
+
+    json.dumps leaves '<' as is, so a string holding "</script>" (or
+    "<!--") would end or derail the script element. Escaping '<' as
+    \\u003c keeps the JSON valid and the value identical once parsed;
+    U+2028/U+2029 are escaped for older JavaScript parsers.
+    """
+    return (
+        json.dumps(value)
+        .replace("<", "\\u003c")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -311,6 +332,9 @@ class ReviewHandler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self) -> None:
+        if self._loopback_host() is None:
+            self.send_error(403, "Host must be 127.0.0.1 or localhost")
+            return
         if self.path == "/" or self.path == "/index.html":
             # Regenerate HTML on each request (re-scans workspace for new outputs)
             runs = find_runs(self.workspace)
@@ -339,8 +363,51 @@ class ReviewHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def _loopback_host(self) -> str | None:
+        """The request's Host header when it names the loopback, else None.
+
+        The server binds 127.0.0.1 only; a request carrying any other host
+        name came through DNS rebinding (or a proxy we did not set up).
+        """
+        host = (self.headers.get("Host") or "").strip().lower()
+        hostname = host.rsplit(":", 1)[0] if ":" in host else host
+        return host if hostname in {"127.0.0.1", "localhost"} else None
+
+    def _write_refusal(self) -> str | None:
+        """Why a POST must not write feedback.json, or None to allow it.
+
+        A page on another origin can send a "simple" cross-origin POST
+        (text/plain, no preflight); requiring application/json forces a
+        preflight this server never answers. The Host must name the
+        loopback (a DNS-rebinding page arrives with its own host name), and
+        an Origin, when the browser sends one, must be this same host. Any
+        port is accepted so an ssh -L tunnel to another local port works.
+        """
+        host = self._loopback_host()
+        if host is None:
+            return "Host must be 127.0.0.1 or localhost"
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.strip().lower() != f"http://{host}":
+            return "cross-origin request"
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            return "Content-Type must be application/json"
+        return None
+
+    def _send_json(self, status: int, payload: dict) -> None:
+        resp = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(resp)))
+        self.end_headers()
+        self.wfile.write(resp)
+
     def do_POST(self) -> None:
         if self.path == "/api/feedback":
+            refusal = self._write_refusal()
+            if refusal:
+                self._send_json(403, {"error": refusal})
+                return
             length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(length)
             try:

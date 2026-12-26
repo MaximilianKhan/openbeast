@@ -146,7 +146,7 @@ Every file kept was read end to end by the importing agent before `promote`.
 | `frontend-design` | Nothing in the body. Added the beast-artifact page rules and the offline-font caveat |
 | `webapp-testing` | Added the Playwright install note and a caution on `with_server.py` (`shell=True`); example paths moved to `/tmp` |
 | `mcp-builder` | Dropped `scripts/`: the evaluation harness calls Anthropic's hosted API. Added where its advice and our tool-count findings disagree. Refreshed 2026-12-26: the Python guide ported from SDK 1.x `FastMCP` to the pinned mcp 2.x `MCPServer`, HTTP examples bound to loopback with a Host/Origin check, the example that elicited an API key replaced, the MCP spec read from the offline beast-docs mirror first |
-| `skill-creator` | Dropped the description-optimization scripts (they drive the `claude` CLI), `quick_validate.py` and `package_skill.py` (they reject our frontmatter). The viewer no longer loads Google Fonts or the SheetJS CDN, and no longer kills the process that owns its port |
+| `skill-creator` | Dropped the description-optimization scripts (they drive the `claude` CLI), `quick_validate.py` and `package_skill.py` (they reject our frontmatter). The viewer no longer loads Google Fonts or the SheetJS CDN, and no longer kills the process that owns its port. Refreshed 2026-12-26: the benchmark script reads the layout SKILL.md prescribes and no longer flips the delta for an `old_skill` baseline or counts characters as tokens, the viewer's embedded data is escaped for its `<script>`, feedback writes are loopback same-origin JSON only and a failed save shows the JSON to copy, and `scripts/jsonl_to_run.py` takes timing and transcripts from an agent's JSONL log (OpenBeast agents send no task notification). Tests: `tests/test_skill_creator_tools.py` |
 
 **Refused: `web-artifacts-builder`.** Three reasons, any one sufficient:
 
@@ -319,8 +319,9 @@ Three conclusions shaped the policy:
   human runs `attest`, treat those rows as scanned and rewritten, not as
   independently reviewed.
 - **The imported viewer renders model output.** `skill-creator`'s review page
-  puts a few benchmark fields into the page unescaped and embeds run outputs
-  in an inline script. It is served on loopback or opened as a file, and the
+  embeds run outputs in an inline script (escaped since 2026-12-26, so a
+  `</script>` in an output no longer ends it) and builds the Benchmark tab
+  from escaped strings. It is served on loopback or opened as a file, and the
   data comes from our own runs, but do not point it at output from a source
   you would not open in a browser.
 - **A reviewer can accept everything.** `--accept` with every id is one
