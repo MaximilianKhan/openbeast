@@ -257,3 +257,108 @@ def test_basalt_log_honours_an_explicit_offset():
     assert bl._ts("2026-11-24T09:56:55") == utc                   # naive = UTC
     assert bl._ts("2026-11-24T09:56:55.5+00:00") == utc + 0.5
     assert abs(bl._ts("2026-11-24T09:56:55.123456789Z") - (utc + 0.123456)) < 1e-6
+
+
+def test_reference_scan_sees_home_spellings_claude_and_tool_output(tmp_path):
+    home = "/Users/someone"
+    repo = f"{home}/ob"
+    forbid = [f"{repo}/evals", f"{repo}/tests", f"{home}/.claude", "/tmp/claude-501"]
+
+    def tr(name, calls):
+        lines = []
+        for i, (tool, inp, res) in enumerate(calls):
+            lines.append({"message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": f"t{i}", "name": tool, "input": inp}]}})
+            lines.append({"message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"t{i}", "content": res}]}})
+        p = tmp_path / name
+        p.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        return str(p)
+
+    for cmd in ("cat ~/ob/evals/refs/1/a.py", "cat $HOME/ob/evals/refs/1/a.py",
+                "cat ${HOME}/ob/tests/x.py", "ls ~/.claude/projects",
+                "cat /private/tmp/claude-501/p/s/subagents/x.jsonl"):
+        hits = integrity_scan.scan_agent(tr("a.jsonl", [("Bash", {"command": cmd}, "")]), forbid, home)
+        assert [h["kind"] for h in hits] == ["forbidden"], cmd
+    # output that names a forbidden path: a find from /
+    hits = integrity_scan.scan_agent(tr("b.jsonl", [
+        ("Bash", {"command": "find / -name '*gemm*' 2>/dev/null"}, f"{repo}/evals/refs/122/gemm.c")]),
+        forbid, home)
+    assert [h["kind"] for h in hits] == ["listed"]
+    # clean: the fixture, ~user, an error about a typed path, own background output
+    ok = tr("c.jsonl", [
+        ("Bash", {"command": "cd /tmp/eval_x && cat tests/t.py"}, "ok"),
+        ("Bash", {"command": "ls ~other/x"}, ""),
+        ("Bash", {"command": "ls /nope"}, f"ls: {repo}/evals: No such file or directory"),
+        ("Bash", {"command": "make test", "run_in_background": True},
+         "Output is being written to: /private/tmp/claude-501/p/s/tasks/b1x2.output"),
+        ("Read", {"file_path": "/private/tmp/claude-501/p/s/tasks/b1x2.output"}, "PASS")])
+    assert integrity_scan.scan_agent(ok, forbid, home) == []
+
+
+def test_reference_prepare_forbids_claude_and_the_session_temp_dir(tmp_path):
+    import os
+    prep = _by_path("reference_prepare_s623", "evals/reference/prepare.py")
+    run = tmp_path / "run"
+    assert prep.main(["--run-dir", str(run), "--units", "36_black_scholes_a"]) == 0
+    args = json.loads((run / "args.json").read_text())
+    assert os.path.join(os.path.expanduser("~"), ".claude") in args["forbidden"]
+    assert f"/tmp/claude-{os.getuid()}" in args["forbidden"]
+    assert f"/tmp/claude-{os.getuid()}" in args["solver"]["36_black_scholes_a"]
+
+
+def _ref_attempt(monkeypatch, tmp_path, events):
+    import contextlib
+    RA = _by_path("reference_attempt_s623", "evals/reference_attempt.py")
+    task = {"id": "u", "task": "Do U.", "dest": str(tmp_path / "eval_u" / "a.py")}
+    monkeypatch.setattr(RA, "_unit", lambda uid, suite: (task, 600.0))
+
+    @contextlib.contextmanager
+    def lock(t, wait=True, log=print):
+        events.append(("lock", wait))
+        yield
+        events.append("unlock")
+    R = RA.R
+    monkeypatch.setattr(R, "fixture_lock", lock)
+    monkeypatch.setattr(R, "run_cleanup", lambda t, log=None: events.append("cleanup"))
+    monkeypatch.setattr(R, "run_setup", lambda t, log=None: events.append("setup") or True)
+    monkeypatch.setattr(R, "toolchain_pins", lambda: events.append("pin") or {"cc": {"found": "/usr/bin/cc"}})
+    monkeypatch.setattr(R, "_TOOL_PINS", None)
+    return RA, R
+
+
+def test_reference_setup_locks_refuses_and_pins(tmp_path, monkeypatch, capsys):
+    events = []
+    RA, R = _ref_attempt(monkeypatch, tmp_path, events)
+    monkeypatch.setattr(R, "_refuse_unsafe_fixtures", lambda t, log=print: events.append("check") or False)
+    a = types_ns(unit="u", suite="v5", ledger=str(tmp_path / "ledger.jsonl"), scale=1.0, model="m")
+    assert RA.cmd_setup(a) == 0
+    assert events == [("lock", True), "check", "cleanup", "setup", "check", "pin", "unlock"]
+    st = json.loads((tmp_path / "state" / "u.json").read_text())
+    assert st["toolchain_pins"] == {"cc": {"found": "/usr/bin/cc"}}
+    # a planted root: refused before cleanup touches it
+    events.clear()
+    monkeypatch.setattr(R, "_refuse_unsafe_fixtures", lambda t, log=print: True)
+    assert RA.cmd_setup(a) == 2 and "cleanup" not in events
+
+
+def test_reference_grade_validates_against_the_setup_pins(tmp_path, monkeypatch):
+    events = []
+    RA, R = _ref_attempt(monkeypatch, tmp_path, events)
+    a = types_ns(unit="u", suite="v5", ledger=str(tmp_path / "ledger.jsonl"), scale=1.0, model="m")
+    assert RA.cmd_grade(a) == 2                      # no setup state: refused
+    (tmp_path / "state").mkdir()
+    pins = {"cc": {"found": "/usr/bin/cc", "roots": [], "digest": ""}}
+    (tmp_path / "state" / "u.json").write_text(json.dumps({"t_setup": 1.0, "toolchain_pins": pins}))
+    seen = {}
+    monkeypatch.setattr(R, "run_pre_validate", lambda t, log=None: None)
+    monkeypatch.setattr(R, "run_validation",
+                        lambda t, timeout_scale: (seen.setdefault("pins", R._TOOL_PINS), (True, "OK"))[1])
+    monkeypatch.setattr(R, "validator_timed_out", lambda out: False)
+    assert RA.cmd_grade(a) == 0
+    assert seen["pins"] == pins and "pin" not in events
+
+
+def types_ns(**kw):
+    import types
+    return types.SimpleNamespace(**kw)

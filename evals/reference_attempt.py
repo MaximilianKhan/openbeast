@@ -17,7 +17,15 @@ cannot be launched by run_eval, so this splits the same lifecycle in two:
                                       ledger row, clean up.
 
 The solver runs `setup` and works; a SEPARATE step runs `grade`, so the solver
-never sees a validator's output (a measured model never does either). Rows go
+never sees a validator's output (a measured model never does either).
+
+Fixtures and toolchain, as run_eval: setup holds the unit's fixture lock for
+cleanup + setup and refuses roots another uid could have planted; grade holds
+it for validation. The lock cannot span the solver's work (separate
+processes), so no sweep or prover may run the same base task on this host
+between a unit's setup and its grade. Setup pins the validator toolchain
+before the solver runs and saves the pins in the unit's state; grade
+validates against those pins (a changed toolchain fails the unit). Rows go
 to --ledger as JSONL: unit, passed, validation_output, the setup->grade wall
 time and the unit's wall budget (over_budget marks a pass that took longer
 than a measured model would have been allowed).
@@ -59,15 +67,30 @@ def _state_path(ledger: str, uid: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(ledger)), "state", uid + ".json")
 
 
+def _err(msg: str) -> None:
+    print(msg, file=sys.stderr)
+
+
 def cmd_setup(a) -> int:
+    """cleanup + setup under the unit's fixture lock (waiting for a sweep or
+    prover that holds it), refusing fixture roots another uid could have
+    planted before and after setup, as run_eval.process does. The toolchain
+    is pinned HERE, before the solver has a shell, and saved in the state:
+    grade checks the validator's toolchain against these pins."""
     task, wall = _unit(a.unit, a.suite)
-    R.run_cleanup(task, log=lambda *_: None)
-    if not R.run_setup(task, log=lambda *_: None):
-        print("SETUP FAILED")
-        return 2
+    with R.fixture_lock(task, wait=True, log=_err):
+        if R._refuse_unsafe_fixtures(task, _err):
+            print("SETUP FAILED")
+            return 2
+        R.run_cleanup(task, log=lambda *_: None)
+        if not R.run_setup(task, log=lambda *_: None) or R._refuse_unsafe_fixtures(task, _err):
+            print("SETUP FAILED")
+            return 2
+        pins = R.toolchain_pins()
     os.makedirs(os.path.dirname(_state_path(a.ledger, a.unit)), exist_ok=True)
     with open(_state_path(a.ledger, a.unit), "w") as f:
-        json.dump({"unit": a.unit, "t_setup": time.time(), "wall_budget_s": wall}, f)
+        json.dump({"unit": a.unit, "t_setup": time.time(), "wall_budget_s": wall,
+                   "toolchain_pins": pins}, f)
     print(f"UNIT: {a.unit}")
     print(f"WALL BUDGET: {wall:.0f} s (a measured model is stopped at this)")
     print("TASK:")
@@ -78,10 +101,19 @@ def cmd_setup(a) -> int:
 def cmd_grade(a) -> int:
     task, wall = _unit(a.unit, a.suite)
     st_path = _state_path(a.ledger, a.unit)
-    st = json.load(open(st_path)) if os.path.isfile(st_path) else {}
+    if not os.path.isfile(st_path):
+        _err(f"no setup state for {a.unit} at {st_path}: run `setup` first")
+        return 2
+    with open(st_path) as f:
+        st = json.load(f)
+    if not st.get("toolchain_pins"):
+        _err(f"the setup state of {a.unit} has no toolchain pins (an older setup): run `setup` again")
+        return 2
+    # The pins taken at setup, before the solver had a shell: a compiler the
+    # solver planted on PATH since then fails validation (TOOLCHAIN_CHANGED).
+    R._TOOL_PINS = st["toolchain_pins"]
     t_end = time.time()
     with R.fixture_lock(task, log=print):
-        R.toolchain_pins()
         R.run_pre_validate(task, log=lambda *_: None)
         passed, out = R.run_validation(task, timeout_scale=a.scale)
         dest = task.get("dest")
