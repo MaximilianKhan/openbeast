@@ -145,7 +145,7 @@ Every file kept was read end to end by the importing agent before `promote`.
 | `writing-skills` | Dropped `anthropic-best-practices.md` (Anthropic's text, which upstream's MIT licence does not cover) and a Node helper; added an "In OpenBeast" section |
 | `frontend-design` | Nothing in the body. Added the beast-artifact page rules and the offline-font caveat |
 | `webapp-testing` | Added the Playwright install note and a caution on `with_server.py` (`shell=True`); example paths moved to `/tmp` |
-| `mcp-builder` | Dropped `scripts/`: the evaluation harness calls Anthropic's hosted API. Added where its advice and our tool-count findings disagree |
+| `mcp-builder` | Dropped `scripts/`: the evaluation harness calls Anthropic's hosted API. Added where its advice and our tool-count findings disagree. Refreshed 2026-12-26: the Python guide ported from SDK 1.x `FastMCP` to the pinned mcp 2.x `MCPServer`, HTTP examples bound to loopback with a Host/Origin check, the example that elicited an API key replaced, the MCP spec read from the offline beast-docs mirror first |
 | `skill-creator` | Dropped the description-optimization scripts (they drive the `claude` CLI), `quick_validate.py` and `package_skill.py` (they reject our frontmatter). The viewer no longer loads Google Fonts or the SheetJS CDN, and no longer kills the process that owns its port |
 
 **Refused: `web-artifacts-builder`.** Three reasons, any one sufficient:

@@ -381,9 +381,10 @@ Remember to parallelize solving tasks to avoid running out of context, then accu
 > instructions were removed from this copy, because the harness sends every
 > question to Anthropic's hosted API.
 
-Run the question file against the model that will actually use the server:
-attach the server to OpenCode (or to `agents/runner.py`), ask each question in
-a fresh session, and compare the answer with `<answer>` by string. Record, per
+Run the question file against the model that will actually use the server
+through OpenCode: add the server under `mcp` in a project-local `opencode.json`
+(`agents/runner.py` cannot attach an external MCP server), ask each question in
+a fresh OpenCode session, and compare the answer with `<answer>` by string. Record, per
 question, whether it was right, how many tool calls it took, and what the model
 said about the tools. Low accuracy usually means unclear tool descriptions,
 undocumented parameters, or tools that return too much.

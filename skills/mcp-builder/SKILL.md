@@ -1,6 +1,6 @@
 ---
 name: mcp-builder
-description: Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (FastMCP) or Node/TypeScript (MCP SDK).
+description: Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (MCP SDK, MCPServer) or Node/TypeScript (MCP SDK).
 license: Complete terms in LICENSE.txt
 prompt_index: false
 ---
@@ -13,10 +13,12 @@ Create MCP (Model Context Protocol) servers that enable LLMs to interact with ex
 
 ## In OpenBeast
 
-- **Our own server is the worked example.** `agents/mcp_server.py` (FastMCP, Python) delegates to `agents/tools.py`; `docs/TOOLS.md` describes every tool.
-- **Tool count: this guide and our measurements disagree.** Below it says to prioritise comprehensive API coverage. Our arsenal research found large tool surfaces hostile to Qwen-class local models, which is why the stack ships 18 tools and prefers a CLI behind `bash` to another MCP server. For a server a local model will drive, prefer a few workflow tools; for one a frontier model will drive, the guide's advice stands.
+- **Our own server is the worked example.** `agents/mcp_server.py` is `MCPServer` from the mcp 2.x Python SDK (the version is pinned in `agents/requirements.txt`) and delegates to `agents/tools.py`; `docs/TOOLS.md` describes every tool. SDK 1.x's `mcp.server.fastmcp.FastMCP` is gone in 2.x (importing it raises an error that names the rename); `reference/python_mcp_server.md` is ported to `MCPServer`. When in doubt, read the installed SDK: `python3 -c 'import mcp,os;print(os.path.dirname(mcp.__file__))'`.
+- **Bind to loopback, never elicit secrets.** An MCP server has no authentication of its own: an HTTP one binds `OPENBEAST_BIND` (default `127.0.0.1`), never `0.0.0.0`, and rejects requests whose `Host` or `Origin` is not local (DNS rebinding). Remote access to the stack goes through Tailscale Serve, not an open port (`docs/REFERENCE.md`, `BIND_HOST`). A server reads its API keys from the environment; it never asks the user for one through elicitation, which the MCP specification forbids for sensitive data.
+- **Tool count: this guide and our measurements disagree.** Below it says to prioritise comprehensive API coverage. Our arsenal research found large tool surfaces hostile to Qwen-class local models, which is why the stack ships about twenty tools (`docs/TOOLS.md` has the current list) and prefers a CLI behind `bash` to another MCP server. For a server a local model will drive, prefer a few workflow tools; for one a frontier model will drive, the guide's advice stands.
 - **Tool names.** The guide prefixes every tool with its service (`github_create_issue`). Ours are unprefixed (`read_file`, `bash`) because they are the model's base tools. A new server for an external service should use the prefix.
-- **Fetching docs.** Where the guide says WebFetch, use `fetch`; where it says web search, `web_search`. Neither works with `OFFLINE=true`.
+- **The specification, offline first.** Ask `platform_docs(query="...", source="mcp")` (or `scripts/docs.sh search "..." --source mcp` from bash) before anything online: beast-docs mirrors the released MCP specification (revision 2026-07-28 when this was written) and works with `OFFLINE=true`. The mirror leaves out the moving draft on purpose; read `specification/draft` only online, and say that it is a draft. For the SDKs, the installed package source is the offline reference.
+- **Fetching docs online.** Where the guide says WebFetch, use `fetch`; where it says web search, `web_search`. Neither works with `OFFLINE=true`.
 - **Reference files.** `skill("mcp-builder")` returns this file only; its header names this skill's directory. Read the others by that absolute path: `read_file("<skill dir>/reference/<file>")`. A relative `skills/...` path resolves against your working directory, so it works only when that is the OpenBeast checkout — not from Open WebUI, an OpenCode client in another project, or a sub-agent with its own workdir.
 - **Evaluation harness not imported.** Upstream's `scripts/evaluation.py` sends the questions to Anthropic's hosted API. Write the question file as described in Phase 4, then run it against the rig's own model through OpenCode, with the new server added under `mcp` in a project-local `opencode.json` (`agents/runner.py` cannot attach an external MCP server), and compare answers by string.
 
@@ -48,9 +50,7 @@ Error messages should guide agents toward solutions with specific suggestions an
 
 **Navigate the MCP specification:**
 
-Start with the sitemap to find relevant pages: `https://modelcontextprotocol.io/sitemap.xml`
-
-Then fetch specific pages with `.md` suffix for markdown format (e.g., `https://modelcontextprotocol.io/specification/draft.md`).
+Search the offline mirror first: `platform_docs(query="transports", source="mcp")`. Online only, the sitemap lists every page: `https://modelcontextprotocol.io/sitemap.xml`; fetch a page with the `.md` suffix for markdown (e.g., `https://modelcontextprotocol.io/specification/2026-07-28/index.md`; `specification/draft.md` is the unreleased draft).
 
 Key pages to review:
 - Specification overview and architecture
@@ -210,7 +210,7 @@ Create an XML file with this structure:
 Load these resources as needed during development:
 
 ### Core MCP Documentation (Load First)
-- **MCP Protocol**: Start with sitemap at `https://modelcontextprotocol.io/sitemap.xml`, then fetch specific pages with `.md` suffix
+- **MCP Protocol**: `platform_docs(query=..., source="mcp")` (offline); online, the sitemap at `https://modelcontextprotocol.io/sitemap.xml`, then specific pages with the `.md` suffix
 - [📋 MCP Best Practices](./reference/mcp_best_practices.md) - Universal MCP guidelines including:
   - Server and tool naming conventions
   - Response format guidelines (JSON vs Markdown)
@@ -219,11 +219,11 @@ Load these resources as needed during development:
   - Security and error handling standards
 
 ### SDK Documentation (Load During Phase 1/2)
-- **Python SDK**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md`
+- **Python SDK**: the installed package source (offline); online, fetch `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md` (`main` may be ahead of the pinned version)
 - **TypeScript SDK**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/README.md`
 
 ### Language-Specific Implementation Guides (Load During Phase 2)
-- [🐍 Python Implementation Guide](./reference/python_mcp_server.md) - Complete Python/FastMCP guide with:
+- [🐍 Python Implementation Guide](./reference/python_mcp_server.md) - Complete Python guide (mcp 2.x `MCPServer`) with:
   - Server initialization patterns
   - Pydantic model examples
   - Tool registration with `@mcp.tool`
@@ -248,5 +248,5 @@ Load these resources as needed during development:
 
 Imported from [anthropics/skills](https://github.com/anthropics/skills/tree/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/mcp-builder)
 (Apache-2.0, © Anthropic, PBC; the licence is `LICENSE.txt` beside this file)
-and modified for OpenBeast. Removed `scripts/` (the evaluation harness calls Anthropic's hosted API) and the matching "Running Evaluations" half of `reference/evaluation.md`; added the "In OpenBeast" section; tool names mapped to ours. The hashes this copy is pinned to:
+and modified for OpenBeast. Removed `scripts/` (the evaluation harness calls Anthropic's hosted API) and the matching "Running Evaluations" half of `reference/evaluation.md`; added the "In OpenBeast" section; tool names mapped to ours; the Python guide ported to mcp 2.x `MCPServer`; HTTP examples bound to loopback with a Host/Origin check; the secret-eliciting example replaced; offline docs first. The hashes this copy is pinned to:
 `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

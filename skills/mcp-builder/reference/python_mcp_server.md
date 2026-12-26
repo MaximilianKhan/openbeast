@@ -4,13 +4,22 @@
 
 This document provides Python-specific best practices and examples for implementing MCP servers using the MCP Python SDK. It covers server setup, tool registration patterns, input validation with Pydantic, error handling, and complete working examples.
 
+> **Ported for OpenBeast to mcp 2.x.** Upstream wrote this guide for SDK 1.x
+> `FastMCP` (`mcp.server.fastmcp`). The stack pins mcp 2.x
+> (`agents/requirements.txt`), where that class is `MCPServer` in
+> `mcp.server.mcpserver`, `ctx.fastmcp` is `ctx.mcp_server`, a lifespan receives
+> the server, and the transport, host and port go to `run()`, not the
+> constructor. Every snippet below uses the 2.x names; `agents/mcp_server.py` is
+> a working server. The SDK's own source (`python3 -c 'import
+> mcp,os;print(os.path.dirname(mcp.__file__))'`) is the offline reference.
+
 ---
 
 ## Quick Reference
 
 ### Key Imports
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 from typing import Optional, List, Dict, Any
 from enum import Enum
@@ -19,7 +28,7 @@ import httpx
 
 ### Server Initialization
 ```python
-mcp = FastMCP("service_mcp")
+mcp = MCPServer("service_mcp")
 ```
 
 ### Tool Registration Pattern
@@ -32,15 +41,15 @@ async def tool_function(params: InputModel) -> str:
 
 ---
 
-## MCP Python SDK and FastMCP
+## MCP Python SDK and MCPServer
 
-The official MCP Python SDK provides FastMCP, a high-level framework for building MCP servers. It provides:
+The official MCP Python SDK provides `MCPServer` (called `FastMCP` in SDK 1.x), a high-level framework for building MCP servers. It provides:
 - Automatic description and inputSchema generation from function signatures and docstrings
 - Pydantic model integration for input validation
 - Decorator-based tool registration with `@mcp.tool`
 
-**For complete SDK documentation, use `fetch` to load:**
-`https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md`
+**For complete SDK documentation:** read the installed package source (offline), or online `fetch`
+`https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md` (`main` may be ahead of the pinned version).
 
 ## Server Naming Convention
 
@@ -65,16 +74,16 @@ Use snake_case for tool names (e.g., "search_users", "create_project", "get_chan
 - Use "github_create_issue" instead of just "create_issue"
 - Use "asana_list_tasks" instead of just "list_tasks"
 
-### Tool Structure with FastMCP
+### Tool Structure with MCPServer
 
 Tools are defined using the `@mcp.tool` decorator with Pydantic models for input validation:
 
 ```python
 from pydantic import BaseModel, Field, ConfigDict
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 # Initialize the MCP server
-mcp = FastMCP("example_mcp")
+mcp = MCPServer("example_mcp")
 
 # Define Pydantic model for input validation
 class ServiceToolInput(BaseModel):
@@ -87,7 +96,7 @@ class ServiceToolInput(BaseModel):
 
     param1: str = Field(..., description="First parameter description (e.g., 'user123', 'project-abc')", min_length=1, max_length=100)
     param2: Optional[int] = Field(default=None, description="Optional integer parameter with constraints", ge=0, le=1000)
-    tags: Optional[List[str]] = Field(default_factory=list, description="List of tags to apply", max_items=10)
+    tags: Optional[List[str]] = Field(default_factory=list, description="List of tags to apply", max_length=10)
 
 @mcp.tool(
     name="service_tool_name",
@@ -344,10 +353,10 @@ from typing import Optional, List, Dict, Any
 from enum import Enum
 import httpx
 from pydantic import BaseModel, Field, field_validator, ConfigDict
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 # Initialize the MCP server
-mcp = FastMCP("example_mcp")
+mcp = MCPServer("example_mcp")
 
 # Constants
 API_BASE_URL = "https://api.example.com/v1"
@@ -473,55 +482,66 @@ if __name__ == "__main__":
 
 ---
 
-## Advanced FastMCP Features
+## Advanced MCPServer Features
 
 ### Context Parameter Injection
 
-FastMCP can automatically inject a `Context` parameter into tools for advanced capabilities like logging, progress reporting, resource reading, and user interaction:
+MCPServer can automatically inject a `Context` parameter into tools for advanced capabilities like logging, progress reporting, resource reading, and user interaction:
 
 ```python
-from mcp.server.fastmcp import FastMCP, Context
+from datetime import datetime, timezone
+from pydantic import BaseModel, Field
+from mcp.server.mcpserver import MCPServer, Context
 
-mcp = FastMCP("example_mcp")
+mcp = MCPServer("example_mcp")
 
 @mcp.tool()
 async def advanced_search(query: str, ctx: Context) -> str:
     '''Advanced tool with context access for logging and progress.'''
 
-    # Report progress for long operations
-    await ctx.report_progress(0.25, "Starting search...")
+    # Report progress for long operations: progress, total, optional message
+    await ctx.report_progress(progress=0.25, total=1.0, message="Starting search...")
 
-    # Log information for debugging
-    await ctx.log_info("Processing query", {"query": query, "timestamp": datetime.now()})
+    # Log to the client (debug / info / warning / error; deprecated by the 2026-07-28 spec)
+    await ctx.info({"msg": "Processing query", "query": query,
+                    "timestamp": datetime.now(timezone.utc).isoformat()})
 
     # Perform search
     results = await search_api(query)
-    await ctx.report_progress(0.75, "Formatting results...")
+    await ctx.report_progress(progress=0.75, total=1.0, message="Formatting results...")
 
-    # Access server configuration
-    server_name = ctx.fastmcp.name
+    # Access the server itself
+    server_name = ctx.mcp_server.name
 
     return format_results(results)
 
+class ConfirmDelete(BaseModel):
+    '''What the user is asked before a destructive action.'''
+    confirm: bool = Field(description="Delete this record permanently?")
+
 @mcp.tool()
-async def interactive_tool(resource_id: str, ctx: Context) -> str:
-    '''Tool that can request additional input from users.'''
+async def delete_record(record_id: str, ctx: Context) -> str:
+    '''Tool that asks the user to confirm a destructive action first.'''
 
-    # Request sensitive information when needed
-    api_key = await ctx.elicit(
-        prompt="Please provide your API key:",
-        input_type="password"
+    # Elicitation is for non-sensitive input only: a confirmation, a choice,
+    # a missing parameter. NEVER elicit secrets (API keys, passwords, tokens):
+    # the specification forbids it. Read secrets from the environment.
+    answer = await ctx.elicit(
+        message=f"Delete record {record_id}? This cannot be undone.",
+        schema=ConfirmDelete,
     )
+    if answer.action != "accept" or not answer.data.confirm:
+        return f"Not deleted: record {record_id} was kept."
 
-    # Use the provided key
-    return await api_call(resource_id, api_key)
+    await api_delete(record_id)  # authenticates with a key read from os.environ
+    return f"Deleted record {record_id}."
 ```
 
 **Context capabilities:**
-- `ctx.report_progress(progress, message)` - Report progress for long operations
-- `ctx.log_info(message, data)` / `ctx.log_error()` / `ctx.log_debug()` - Logging
-- `ctx.elicit(prompt, input_type)` - Request input from users
-- `ctx.fastmcp.name` - Access server configuration
+- `ctx.report_progress(progress, total=None, message=None)` - Report progress for long operations
+- `ctx.info(data)` / `ctx.debug()` / `ctx.warning()` / `ctx.error()` - Log to the client. The specification deprecates the logging capability as of revision 2026-07-28 and mcp 2.x warns (`MCPDeprecationWarning`); for diagnostics a server may also log to stderr (never to stdout under stdio)
+- `ctx.elicit(message, schema)` - Ask the user for non-sensitive input described by a Pydantic model; the result's `action` is `"accept"` (then `data` holds the model), `"decline"` or `"cancel"`. Never use it for credentials. It needs a connection that carries server-to-client requests (a stateful session); a stateless one raises `NoBackChannelError`
+- `ctx.mcp_server.name` - Access the server (`ctx.fastmcp` in SDK 1.x)
 - `ctx.read_resource(uri)` - Read MCP resources
 
 ### Resource Registration
@@ -553,7 +573,7 @@ async def get_setting(key: str, ctx: Context) -> str:
 
 ### Structured Output Types
 
-FastMCP supports multiple return types beyond strings:
+MCPServer supports multiple return types beyond strings:
 
 ```python
 from typing import TypedDict
@@ -568,7 +588,7 @@ class UserData(TypedDict):
 
 @mcp.tool()
 async def get_user_typed(user_id: str) -> UserData:
-    '''Returns structured data - FastMCP handles serialization.'''
+    '''Returns structured data - MCPServer handles serialization.'''
     return {"id": user_id, "name": "John Doe", "email": "john@example.com"}
 
 # Pydantic models for complex validation
@@ -594,8 +614,8 @@ Initialize resources that persist across requests:
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
-async def app_lifespan():
-    '''Manage resources that live for the server's lifetime.'''
+async def app_lifespan(server: MCPServer):
+    '''Manage resources that live for the server's lifetime (2.x passes the server).'''
     # Initialize connections, load config, etc.
     db = await connect_to_database()
     config = load_configuration()
@@ -606,29 +626,39 @@ async def app_lifespan():
     # Cleanup on shutdown
     await db.close()
 
-mcp = FastMCP("example_mcp", lifespan=app_lifespan)
+mcp = MCPServer("example_mcp", lifespan=app_lifespan)
 
 @mcp.tool()
 async def query_data(query: str, ctx: Context) -> str:
     '''Access lifespan resources through context.'''
-    db = ctx.request_context.lifespan_state["db"]
+    db = ctx.request_context.lifespan_context["db"]
     results = await db.query(query)
     return format_results(results)
 ```
 
 ### Transport Options
 
-FastMCP supports two main transport mechanisms:
+MCPServer supports two main transport mechanisms:
 
 ```python
+import os
+
 # stdio transport (for local tools) - default
 if __name__ == "__main__":
     mcp.run()
 
-# Streamable HTTP transport (for remote servers)
+# Streamable HTTP transport. An MCP server has no authentication of its own,
+# so it stays on loopback: bind OPENBEAST_BIND (default 127.0.0.1), never
+# 0.0.0.0. On a loopback host the SDK also turns on DNS rebinding protection
+# (it rejects a non-local Host or Origin header).
 if __name__ == "__main__":
-    mcp.run(transport="streamable_http", port=8000)
+    mcp.run(transport="streamable-http",
+            host=os.environ.get("OPENBEAST_BIND", "127.0.0.1"), port=8000)
 ```
+
+The transport literal is `"streamable-http"` (hyphen); `run()` rejects
+`"streamable_http"`. In 2.x, `host` and `port` are arguments of `run()`, not of
+`MCPServer(...)`.
 
 **Transport selection:**
 - **stdio**: Command-line tools, local integrations, subprocess execution
@@ -697,11 +727,11 @@ Before finalizing your Python MCP server implementation, ensure:
 - [ ] Pydantic models handle input validation (no manual validation needed)
 
 ### Advanced Features (where applicable)
-- [ ] Context injection used for logging, progress, or elicitation
+- [ ] Context injection used for logging, progress, or elicitation (never to ask for a secret)
 - [ ] Resources registered for appropriate data endpoints
 - [ ] Lifespan management implemented for persistent connections
 - [ ] Structured output types used (TypedDict, Pydantic models)
-- [ ] Appropriate transport configured (stdio or streamable HTTP)
+- [ ] Appropriate transport configured (stdio, or streamable HTTP bound to loopback)
 
 ### Code Quality
 - [ ] File includes proper imports including Pydantic imports
