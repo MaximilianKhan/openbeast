@@ -19,13 +19,27 @@ write-side locality token, not by this list.)
 import ipaddress
 import socket
 
+# Header-name prefixes that carry a caller's IDENTITY: Open WebUI's forwarded
+# user headers (role, id, name, email, the identity JWT, the chat id) and
+# `tailscale serve`'s Tailscale-User-*. Only the hop that authenticated the
+# caller may set them; a proxy strips every header with one of these
+# prefixes from what a client sent before it forwards upstream. Prefixes,
+# not a list of names: a list misses the next header someone adds. One
+# definition, imported by beast-gate (agents/edge.py) and beast-hydra
+# (agents/hydra.py), so the two cannot drift (review finding X03-5).
+IDENTITY_HEADER_PREFIXES = ("x-openwebui-", "tailscale-")
+
 
 def trusted_hosts(extra: str = "") -> list[str]:
     """Host values a server answers to (the rebinding allowlist).
 
-    Loopback, whatever this machine calls itself, and the tailnet. `*.ts.net`
-    is safe to wildcard: those names exist only inside MagicDNS, an attacker
-    cannot mint one, and the published deployment is reached by exactly that
+    Loopback, whatever this machine calls itself, and the tailnet. The
+    `*.ts.net` wildcard admits the names of ANY tailnet, not only this one:
+    anyone can create a tailnet and own names under its own
+    `<tailnet>.ts.net`. It is still safe for rebinding, because a name under
+    `ts.net` resolves only through the MagicDNS of the tailnet that owns it,
+    so an outsider cannot make one resolve to this machine's loopback in a
+    victim's browser. The published deployment is reached by exactly such a
     name. Anything else — including a hostile DNS name pointed at 127.0.0.1 —
     is refused before a route ever runs.
     """

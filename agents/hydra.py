@@ -61,7 +61,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import hydra_core as core  # noqa: E402
-from hostpolicy import PinnedHostMiddleware, host_allowed, trusted_hosts  # noqa: E402
+from hostpolicy import IDENTITY_HEADER_PREFIXES, PinnedHostMiddleware, host_allowed, trusted_hosts  # noqa: E402
 from hydra_caller import CallerToken  # noqa: E402
 
 REPO = HERE.parent
@@ -76,7 +76,7 @@ _HOP = {"host", "content-length", "transfer-encoding", "connection", "keep-alive
 # has no use for it, and a remote node would be handed the user's email and a
 # live identity JWT (X-OpenWebUI-User-Jwt) in plain HTTP on every turn.
 _IDENTITY = ("x-openbeast-device",)
-_IDENTITY_PREFIXES = ("x-openwebui-", "tailscale-")
+_IDENTITY_PREFIXES = IDENTITY_HEADER_PREFIXES      # shared with beast-gate (hostpolicy.py)
 # A browser's own headers are the same class: cookies are not port-scoped, so
 # a call to hydra on localhost carries the cookies of WebUI and every other
 # localhost service, and a node would get them in plain HTTP. No engine reads

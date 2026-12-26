@@ -230,6 +230,24 @@ class TestBrowserPagesCannotDriveAnon:
                              "Sec-Fetch-Site": "cross-site"})
         assert r.status_code == 403
 
+    def test_same_origin_keyless_get_is_refused(self, tmp_path, monkeypatch):
+        # Review U005-5: a DNS-rebinding page on the gate's own port is
+        # same-origin, and its GET carries no Origin header.
+        e = _anon_edge(tmp_path, monkeypatch)
+        _stub(e)
+        with TestClient(e.app) as c:
+            for path in ("/v1/models", "/health"):
+                r = c.get(path, headers={"Sec-Fetch-Site": "same-origin"})
+                assert r.status_code == 403, (path, r.status_code)
+
+    def test_typed_navigation_is_not_a_page(self, tmp_path, monkeypatch):
+        # Negative control: Sec-Fetch-Site: none is the user typing the URL.
+        e = _anon_edge(tmp_path, monkeypatch)
+        _stub(e)
+        with TestClient(e.app) as c:
+            r = c.get("/v1/models", headers={"Sec-Fetch-Site": "none"})
+        assert r.status_code != 403, r.text
+
     def test_non_browser_anon_caller_still_served(self, tmp_path,
                                                   monkeypatch):
         # Negative control: curl / an SDK sends neither header.

@@ -50,7 +50,8 @@ import tempfile
 FILENAME = "gate-limits.json"
 SERVE_FILENAME = "gate-serve.json"
 THINKING = ("on", "off", "none")
-# A cap above this is a typo, not a wish: the pair's whole KV pool is 524,288.
+# A cap above 1,048,576 tokens is treated as a typo, not a wish: it is larger
+# than the context of any serve behind the gate.
 MAX_CAP = 1 << 20
 
 

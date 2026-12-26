@@ -810,6 +810,92 @@ class TestAuditAndMetrics:
         audit = tmp_path / ".run" / "inference-audit.jsonl"
         assert not audit.exists() or audit.read_text().strip() == ""
 
+    def test_authenticated_refusals_have_a_bounded_audit(self, edge, tmp_path,
+                                                         monkeypatch):
+        # Review U005-4: an ENROLLED device in a retry loop appended one audit
+        # row per 429, unbounded. Now: the first rows of a window, then one
+        # summary row with the suppressed count; metrics stay exact.
+        _registry(tmp_path, rate=1)
+        _stub_upstream(edge, {})
+        clock = [1000.0]
+        monkeypatch.setattr(edge, "_clock", lambda: clock[0])
+        hdr = {"Authorization": f"Bearer {DEVICE_KEY}"}
+        audit = tmp_path / ".run" / "inference-audit.jsonl"
+        with TestClient(edge.app) as c:
+            for _ in range(1000):
+                c.post("/v1/chat/completions", json={"messages": []},
+                       headers=hdr)
+            rows = [json.loads(x) for x in audit.read_text().splitlines()]
+            refused = [r for r in rows if r["outcome"] == "rate_limited"]
+            # 1 admitted + 999 refused: only the burst is written.
+            assert len(refused) == edge._REFUSAL_AUDIT_BURST
+            assert len(rows) <= edge._REFUSAL_AUDIT_BURST + 1
+            clock[0] += edge._REFUSAL_AUDIT_WINDOW_S + 1
+            c.post("/v1/chat/completions", json={"messages": []}, headers=hdr)
+            body = c.get("/gate/metrics", headers=_local_headers(edge)).text
+        rows = [json.loads(x) for x in audit.read_text().splitlines()]
+        summary = [r for r in rows if r["outcome"] == "rate_limited_suppressed"]
+        assert len(summary) == 1
+        assert summary[0]["suppressed"] == 999 - edge._REFUSAL_AUDIT_BURST
+        assert summary[0]["device"] == "laptop" and summary[0]["status"] == 429
+        # The new window audits again (diagnosability), right after the summary.
+        assert rows[-1]["outcome"] == "rate_limited"
+        assert rows[-2]["outcome"] == "rate_limited_suppressed"
+        assert 'openbeast_edge_denied_total{reason="rate_limited"} 1000' in body
+
+
+class TestClientIdentityHeadersNeverReachUpstream:
+    """Review X03-5: the gate stripped identity headers from a fixed list,
+    so X-OpenWebUI-User-Jwt, X-OpenWebUI-Chat-Id and Tailscale-User-* a
+    device typed went upstream. Now the whole family goes, by prefix."""
+
+    def _sent(self, edge, tmp_path, headers):
+        _registry(tmp_path)
+        captured = {}
+        _stub_upstream(edge, captured)
+        with TestClient(edge.app) as c:
+            r = c.post("/v1/chat/completions", json={"messages": []},
+                       headers={"Authorization": f"Bearer {DEVICE_KEY}",
+                                **headers})
+        assert r.status_code == 200, r.text
+        return {k.lower(): v for k, v in captured["headers"].items()}
+
+    def test_identity_family_is_stripped(self, edge, tmp_path):
+        hdrs = self._sent(edge, tmp_path, {
+            "X-OpenWebUI-User-Jwt": "forged.jwt.token",
+            "X-OpenWebUI-Chat-Id": "someone-elses-chat",
+            "X-OpenWebUI-User-Role": "admin",
+            "Tailscale-User-Login": "admin@example.com",
+            "Tailscale-User-Name": "Admin",
+            "X-OpenBeast-Device": "not-me",
+            "X-OpenBeast-Device-Key": "k" * 32,
+            "X-OpenBeast-Local": "guessed-token",
+            "X-OpenBeast-Future-Thing": "x",
+        })
+        leaked = [k for k in hdrs if k.startswith(
+            ("x-openwebui-", "tailscale-"))]
+        assert leaked == [], leaked
+        # The gate's own namespace: only the device id it re-asserts.
+        assert [k for k in hdrs if k.startswith("x-openbeast-")] == \
+            ["x-openbeast-device"]
+        assert hdrs["x-openbeast-device"] == "laptop"
+
+    def test_engine_headers_still_pass(self, edge, tmp_path):
+        # Negative control: ordinary headers an engine may read survive, and
+        # the request id still passes untouched with HYDRA off.
+        hdrs = self._sent(edge, tmp_path, {
+            "Accept": "text/event-stream", "User-Agent": "openai-python",
+            "X-OpenBeast-Request-Id": "client-chosen",
+            "X-Conversation-Id": "conv-1"})
+        assert hdrs["accept"] == "text/event-stream"
+        assert hdrs["user-agent"] == "openai-python"
+        assert hdrs["x-openbeast-request-id"] == "client-chosen"
+        assert hdrs["x-conversation-id"] != "conv-1"     # namespaced, kept
+
+    def test_prefixes_are_hydras(self, edge):
+        import hydra
+        assert hydra._IDENTITY_PREFIXES == edge.IDENTITY_HEADER_PREFIXES
+
 
 class _ChunkedResponse(_FakeResponse):
     """Upstream that yields its body in 16 KB pieces, as aiter_raw() does."""
