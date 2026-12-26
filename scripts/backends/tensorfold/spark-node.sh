@@ -89,10 +89,10 @@ source "$HERE/../lib.sh"
 RANK="" MASTER="" PROFILE="" ENV_FILE="" PRINT=0 STOP=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --rank)    RANK="${2:-}"; shift 2 ;;
-    --master)  MASTER="${2:-}"; shift 2 ;;
-    --profile) PROFILE="${2:-}"; shift 2 ;;
-    --env)     ENV_FILE="${2:-}"; shift 2 ;;
+    --rank)    sp_need_arg "$@"; RANK="$2"; shift 2 ;;
+    --master)  sp_need_arg "$@"; MASTER="$2"; shift 2 ;;
+    --profile) sp_need_arg "$@"; PROFILE="$2"; shift 2 ;;
+    --env)     sp_need_arg "$@"; ENV_FILE="$2"; shift 2 ;;
     --print)   PRINT=1; shift ;;
     --stop)    STOP=1; shift ;;
     --ckpt)    echo "Error: --ckpt is gone — the checkpoint comes from a profile: --profile NAME (scripts/backends/models/)" >&2; exit 2 ;;

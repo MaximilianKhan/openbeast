@@ -61,6 +61,11 @@ sp_need() {   # sp_need <VAR> <why> — record a missing required setting
   fi
 }
 sp_err() { echo "Error: $*" >&2; SP_ERRORS=$((SP_ERRORS + 1)); }
+# sp_need_arg "$@" — before `shift 2` on a value flag: a flag given last is a
+# usage error with a message, not a silent exit 1 from `shift 2` failing under
+# set -e. An empty value is left to the flag's own check (--rank "" names the
+# rank rule).
+sp_need_arg() { [[ $# -ge 2 ]] || { echo "Error: $1 needs a value (see --help)" >&2; exit 2; }; }
 
 sp_is_true() { case "$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')" in true|yes|1|on) return 0 ;; esac; return 1; }
 

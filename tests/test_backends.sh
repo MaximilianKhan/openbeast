@@ -1352,6 +1352,15 @@ _sp "$_TN" TENSORFOLD_VERSION=1.3.4 TF_STUB_VERSION=1.3.4 -- --profile "$_P/n2ne
 _sp "$_TN" -- --help
 [[ $SPRC -eq 0 ]] && _has "$_O" "SECURITY. The CONTAINER engine has no API key" && _has "$_O" "29583 for native" \
   && _has "$_O" "phoning GitHub" && pass "tensorfold spark-node --help prints the whole header, SECURITY included" || fail "tf --help (rc=$SPRC): $_O"
+# A value flag given last used to make `shift 2` fail under set -e: exit 1, no message.
+for _flag in "$_VN --head-addr" "$_TN --master"; do
+  _sp "${_flag% *}" -- --profile "$_P/vtest.env" --rank 0 "${_flag#* }"
+  [[ $SPRC -eq 2 ]] && _has "$_O" "${_flag#* } needs a value" \
+    && pass "$(basename "$(dirname "${_flag% *}")") spark-node: ${_flag#* } given last is a usage error with a message" \
+    || fail "${_flag#* } last (rc=$SPRC): $_O"
+done
+_sp "$_VN" -- --rank
+[[ $SPRC -eq 2 ]] && _has "$_O" "--rank needs a value" && pass "vllm spark-node: --rank alone says it needs a value" || fail "--rank alone (rc=$SPRC): $_O"
 _sp "$_TN" -- --profile "$_P/c3q.env" --rank 1 --master 192.168.100.10 --env "$_K/spark.env" --print
 [[ $SPRC -eq 1 ]] && _has "$_O" "runs family qwen3_5 on 1 or 2 rank(s)" \
   && pass "container refuses TP 3 for a family its pinned engine runs on 1 or 2 ranks" || fail "container qwen3_5 tp3 (rc=$SPRC): $_O"
