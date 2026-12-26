@@ -1164,11 +1164,14 @@ PR `https://github.com/jesdga95/basalt/pull/632`; the pack repo
 
 ### 15.8 Before Basalt becomes the 5090's default
 
-> **2026-11-24:** Basalt is the 5090's default (DECISIONS-2026-11-24 §10).
+> **2026-11-24:** Basalt is the 5090's default (DECISIONS-2026-11-24 §10; the default
+> 2026-11-24 to 2026-12-14, since then the RTX 5090's rollback and speed profile, with
+> Qwen4-35B-A3B abliterated on llama.cpp the default: [DECISIONS-2026-12-14 §1](DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default);
+> the current pin is v0.7.3, §16.7).
 > Items 1, 3 and 4 are closed in `scripts/engines/basalt.sh`, and item 2 is a
 > hook that applies the PR #632 patch file once it is on `main`; what is
 > verified and what waits for the rig's switch:
-> [ENGINES.md](../ENGINES.md#basalt-the-rtx-5090-default).
+> [ENGINES.md](../ENGINES.md#basalt-the-rtx-5090-rollback-and-speed-profile).
 
 1. **Close the DNS channel** (§15.4 gap 1) and prove it with the probe;
    drop `exec` from `/tmp` if Basalt starts without it; add
@@ -1373,3 +1376,11 @@ Derisked pack; non-streamed, temperature 0.6, as the runner sends):
 When `gh api repos/jesdga95/basalt/pulls/632 --jq .merged` is `true` (or
 #588 is fixed another way) and we re-pin to a reviewed release past it.
 TODO in [TODO.md](../TODO.md).
+
+> **2026-12-15:** upstream merged #632, but as released it does not act on a
+> one-stream Inkling serve (4 empty replies of 12 on the #588 probe). The pin
+> moved to Basalt v0.7.3 (`fc721dec`) with the fix ported as
+> `scripts/engines/patches/basalt-pr632-v073-fc721dec.patch`; the v0.5.7
+> patch of this section (`basalt-pr632-55f9be17.patch`) stays for the
+> rollback build. The port's review, the probe and the serve validation:
+> [BASALT_V073_UPGRADE-2026-12-15.md](BASALT_V073_UPGRADE-2026-12-15.md) §2 to §4.

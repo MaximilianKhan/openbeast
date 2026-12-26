@@ -465,7 +465,8 @@ The tables below are the output of the command at the top, run on
 
 How to read the tables:
 
-- **Every arm is complete.** Each of the ten DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arms has a verdict
+- **Every arm is complete.** Each DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm in the
+  tables (the ten of the 2026-11 series and the later harness11 rows) has a verdict
   for all 71 units, so every gained/lost row compares all 71.
 - **UP ran in two files.** The run was paused and resumed: the main file
   holds 55 units and the resume file the other 16. The board merges them
@@ -479,9 +480,13 @@ How to read the tables:
   flight it runs about 4× the arm's wall-clock.
 - **T's turn counts** are missing because harness8 rows killed at the wall
   carried no counters. Partial stats on a wall kill arrived with harness9.
-- **The three units no DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) arm has passed** are
+- **The three units none of the ten arms of the 2026-11 series passed** are
   168_linearizability_kv_b, 168_linearizability_kv_f and 192_pike_regex.
-  The union of the ten arms is 68/71.
+  The union of the ten arms is 68/71. The later harness11 rows in the
+  tables passed all three (168_linearizability_kv_b in T2_w8,
+  168_linearizability_kv_f in T2_x2, 192_pike_regex in T2_x2, T2_w8 and
+  T2_fa), so across all its rows the model has passed every unit at least
+  once.
 
 ## 5. Per-arm deltas
 
@@ -663,9 +668,11 @@ that move between arms are mostly single-language Python units
 variant of 168.
 The compiled languages move by one or two units at most, and those moves
 are 168 variants (C, C++, Rust) and 163_bigint_divmod_d (C++) and _f
-(Zig, failed only in U_8k). Go's one miss (7/8 in every arm but UPA_8k's 6/8,
-whose extra miss is 163_bigint_divmod_b) and Zig's other miss (5/6 in
-every arm but U_8k's 4/6) are the 168 variants no arm has passed. The language packs (zig v3, host pack) are not
+(Zig, failed only in U_8k). Go's one miss (7/8 in every arm of the 2026-11
+series but UPA_8k's 6/8, whose extra miss is 163_bigint_divmod_b) and Zig's
+other miss (5/6 in every arm of the series but U_8k's 4/6) are the 168
+variants none of the ten arms passed. (The later harness11 rows differ:
+T2_w8 reads Go 8/8 and Zig 4/6, T2_h9r Zig 4/6, T2_x2 Zig 6/6; §4.) The language packs (zig v3, host pack) are not
 the bottleneck for this model. Its residual is algorithmic and temporal.
 
 ### 6.6 Against GLM-5.3-Flash and the reference

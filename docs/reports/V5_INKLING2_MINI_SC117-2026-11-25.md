@@ -673,7 +673,16 @@ B=evals/boards/v5
 S=$B/eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-20261125-184538.json
 python3 evals/ablation.py --force $B/eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t2-stock-20261124-140740.json $S
 python3 evals/ablation.py --force $B/eval-inkling-2-mini-derisked-basalt-nvfp4-mx8-v5-thinking-first-i-t2-20261124-045843.json $S
-# against Q38U-T2: Q_T2's two files merged as the board merges them (V5_INKLING2_MINI_RTX5090-2026-11-24.md, "$M")
+# against Q38U-T2: Q_T2's two files merged as the board merges them (as in V5_INKLING2_MINI_RTX5090-2026-11-24.md;
+# the merge is written under the main file's name, so exclusions.json still applies)
+M=$(mktemp -d)
+python3 - "$M" <<'PY'
+import json, sys; sys.path.insert(0, "evals"); import v5_board
+B = "evals/boards/v5/"; f = "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-"
+_, rows = v5_board.merge_runs([B + f + "20261123-115749.json", B + f + "20261123-231112.json"])
+d = json.load(open(B + f + "20261123-115749.json")); d["tasks"] = list(rows.values())
+json.dump(d, open(f"{sys.argv[1]}/{f}20261123-115749.json", "w"))
+PY
 python3 evals/ablation.py --force "$M"/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-20261123-115749.json $S
 # §2: the pack, offline (inputs as named in the script's header)
 scripts/engines/inkling-sc117-pack.sh OFFICIAL_DIR OFFICIAL_SQ20 SC117_SQ20 BASALT_TREE WORK_DIR OUT_DIR STOCK_PACK

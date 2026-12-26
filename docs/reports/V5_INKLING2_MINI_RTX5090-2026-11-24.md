@@ -634,7 +634,7 @@ logs to `json-file`, so the log went with the container at 01:29:33 PST.
 It would have given the wrap count, the "no answer" lines (the #588
 count's cross-check) and the decode rate per reply. The ablation queue
 logs each arm's "no answer" count before its stop, but not the log itself
-(TODO).
+(done for every later arm: `basalt-logsaver.sh`, §10.6).
 
 ### 6.4 Basalt is not a default yet
 
@@ -1689,7 +1689,7 @@ draw inside about ±7 of 53 is within noise (§12.4). Time: ~8-10 h
 the 1,800 s wall), against Q_T2's ~13.5 h; passing units keep their
 seconds.
 
-**Launch.** `~/openbeast-runs/ink-I_T3-run.sh` on the rig (TODO). It
+**Launch.** `~/openbeast-runs/ink-I_T3-run.sh` on the rig (written and run; status below). It
 refuses to start unless the queue is done, no eval runs, the trees, era,
 image and the patched tree's hashes check out; then it owns the GPU
 (restore on exit), serves the patched tree with `--answer-room 8192`,

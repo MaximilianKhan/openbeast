@@ -25,7 +25,7 @@ same harness host; a different harness era and a different day.
 | Engine | `tensorfold-dsv41:exl3-tp2-8a98ae503d85` | the same image (spark-1 journal, start of 2026-12-04 10:54 PST, stopped 2026-12-06 20:27) |
 | Pair | before the 2026-12-04 OS window | after it (driver 580.196.07) |
 | Harness host | Mac, Python 3.12.16, openai 3.51.0 | Mac, Python 3.12.16, openai 3.57.0 (the eval venv was rebuilt from the lock) |
-| Wall time | 14:23 to 20:25 PST, 6.0 h | |
+| Wall time | 6.19 h (campaign log, V5_DEEPSEEK_CAMPAIGN §4) | 14:23 to 20:25 PST, 6.0 h |
 
 ## Result
 
@@ -64,9 +64,10 @@ is, not a same-setup repeat.)
   rule never fired and each got the generic capped-reply message. The
   sentence below stands only as "the rule did not act"
   (docs/HARNESS_NOTES.md, failure audits of 2026-12-09).
-- **harness11 did not act.** No tool call was cut by the cap in this run, so
-  the one thing harness11 changes never happened. The difference between the
-  two rows is not attributed to the harness.
+- **harness11 did not act.** Its rule never fired: the 9 cut calls arrived
+  as text, which the rule does not recognise on TensorFold (the correction
+  above; this line first read "no tool call was cut"). The difference
+  between the two rows is not attributed to the harness.
 - **The four units are wall-bound or marginal.** Three hit the 3,600 s wall
   in both runs; a wall stop validates whatever is on disk at that second.
   Two of the four have no other pass on the board.
