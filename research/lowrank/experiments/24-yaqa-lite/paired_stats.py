@@ -14,6 +14,13 @@ Modes:
                        chunk mean-NLL deltas (A - B), plus PPL summary.
   kld  <logA> <logB>   --kl-divergence logs: paired per-chunk deltas of
                        KLD, mean-NLL, and same-top fraction.
+
+The two logs must have the same number of chunks: a mismatch usually
+means a different -c or a different eval file, where pairing chunk k
+with chunk k is meaningless, so it is fatal. Pass --truncate (after the
+two logs) to pair only the first n chunks on purpose, e.g. an aborted
+run against a full one over the same tokens. At least 2 chunks are
+needed for a standard error.
 """
 import math
 import re
@@ -66,11 +73,16 @@ def parse_kld_rows(path):
             "final": rows[-1]}
 
 
-def paired(a, b, label, unit="", higher_better=False):
+def paired(a, b, label, unit="", higher_better=False, truncate=False):
     n = min(len(a), len(b))
     if len(a) != len(b):
+        if not truncate:
+            sys.exit(f"{label}: chunk counts differ ({len(a)} vs {len(b)}); "
+                     f"pass --truncate to pair the first {n}")
         print(f"  WARNING: chunk counts differ ({len(a)} vs {len(b)}), "
-              f"pairing first {n}")
+              f"pairing first {n} (--truncate)")
+    if n < 2:
+        sys.exit(f"{label}: need at least 2 paired chunks, got {n}")
     d = [x - y for x, y in zip(a[:n], b[:n])]
     mean = sum(d) / n
     var = sum((x - mean) ** 2 for x in d) / (n - 1)
@@ -83,24 +95,30 @@ def paired(a, b, label, unit="", higher_better=False):
 
 
 def main():
-    mode, fa, fb = sys.argv[1], sys.argv[2], sys.argv[3]
+    args = sys.argv[1:]
+    truncate = "--truncate" in args
+    args = [a for a in args if a != "--truncate"]
+    if len(args) != 3:
+        sys.exit("usage: paired_stats.py ppl|kld <logA> <logB> [--truncate]")
+    mode, fa, fb = args
     print(f"paired per-chunk stats: A = {fa}\n" + " " * 24 + f"B = {fb}")
     if mode == "ppl":
         ca, cb = parse_ppl_stream(fa), parse_ppl_stream(fb)
         na, nb = per_chunk_from_cum([math.log(v) for v in ca]), \
             per_chunk_from_cum([math.log(v) for v in cb])
         print(f"  final PPL: A = {ca[-1]:.4f}  B = {cb[-1]:.4f}")
-        paired(na, nb, "mean NLL (nats/tok)")
+        paired(na, nb, "mean NLL (nats/tok)", truncate=truncate)
     elif mode == "kld":
         ra, rb = parse_kld_rows(fa), parse_kld_rows(fb)
         print(f"  final: A KLD {ra['final']['kld']:.5f} "
               f"top {100*ra['final']['top']:.3f}%  |  "
               f"B KLD {rb['final']['kld']:.5f} "
               f"top {100*rb['final']['top']:.3f}%")
-        paired(ra["kld"], rb["kld"], "KLD (nats/tok)")
-        paired(ra["nll"], rb["nll"], "mean NLL (nats/tok)")
+        paired(ra["kld"], rb["kld"], "KLD (nats/tok)", truncate=truncate)
+        paired(ra["nll"], rb["nll"], "mean NLL (nats/tok)",
+               truncate=truncate)
         paired(ra["top"], rb["top"], "same-top fraction",
-               higher_better=True)
+               higher_better=True, truncate=truncate)
     else:
         sys.exit("mode must be ppl|kld")
 
