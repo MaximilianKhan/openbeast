@@ -157,7 +157,7 @@ def test_example_config_is_uncensored_preferred(tmp_path, monkeypatch):
     cases = [decide(cfg, st),
              decide(cfg, st, {"model": "beast", "messages": [{"role": "user", "content": "x " * 200_000}]}),
              decide(cfg, st, caller=core.Caller(trusted=True, role="user")),
-             decide(cfg, st, caller=core.Caller(trusted=True, device="max-phone"))]
+             decide(cfg, st, caller=core.Caller(trusted=True, device="my-phone"))]
     for d in cases:
         fams = {c.d.family for c in d.attempts}
         assert d.ok and fams == {"qwen3.8-27b-uncensored"}, (d.route, ids(d), d.trace.excluded)
@@ -193,7 +193,7 @@ def test_example_config_is_uncensored_preferred(tmp_path, monkeypatch):
     assert q4.id not in {t.d for t in cfg.routes["beast"].targets}
     # beast:max is quality-first and no longer rewritten by the phone rule
     assert decide(cfg, st, {"model": "beast:max", "messages": []},
-                  caller=core.Caller(trusted=True, device="max-phone")).route == "beast:max"
+                  caller=core.Caller(trusted=True, device="my-phone")).route == "beast:max"
     # classify (router decisions) lands on a full 27B, never a small/MoE model
     assert {c.d.id for c in decide(cfg, st, {"model": "classify", "messages": []}).attempts} <= \
         {"qwen38-unc-q5@ti", "qwen38-unc-q5@rig"}
@@ -249,6 +249,57 @@ def test_example_upstreams_are_the_ids_llama_server_actually_lists():
     assert deps["qwen38-unc-q5@ti"]["upstream"] == _served_alias("serve-qwen38-27b-uncensored-q5.sh")
     assert deps["qwen4-abl-mix33g@rig"]["upstream"] == _served_alias("serve-qwen4-35b-a3b-abl-mix33g.sh")
     assert all(d.get("verify_upstream", True) for d in deps.values())
+
+
+def _more_sparks_block(text: str, option: str) -> str:
+    """The commented "More Sparks" option of hydra.toml.example, uncommented."""
+    import re
+    m = re.search(rf"^# --- option {option}:[^\n]*\n(.*?)^# --- end option {option} ---$", text, re.M | re.S)
+    assert m, option
+    lines = m.group(1).splitlines()
+    assert all(ln == "#" or ln.startswith("# ") for ln in lines), option   # every line uncomments
+    return "\n".join(ln[2:] for ln in lines)
+
+
+def _spark_keys(home: Path, *names: str) -> None:
+    kd = home / ".config" / "openbeast" / "hydra"
+    kd.mkdir(parents=True, exist_ok=True)
+    for k in names:
+        (kd / f"{k}.key").write_text("secret\n")
+        (kd / f"{k}.key").chmod(0o600)
+
+
+def test_example_more_sparks_options_load_clean(tmp_path, monkeypatch):
+    # U001-21: more Sparks arrive 2026-12-26 and 2xTP2 vs 1xTP4 is undecided,
+    # so the example carries both as commented blocks. Uncommented, each must
+    # validate with no warning, or the first multi-pair config gets improvised.
+    _spark_keys(tmp_path, "ti", "sparks", "sparks_b")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    text = (REPO / "hydra.toml.example").read_text()
+    # Option A uncomments in place: appended as it stands, the file still parses.
+    a = tmp_path / "a.toml"
+    a.write_text(text + "\n" + _more_sparks_block(text, "A") + "\n")
+    cfg = core.load_config(a, {})
+    assert cfg.warnings == [], cfg.warnings
+    b = cfg.nodes["sparks_b"]
+    assert b.exclusive_group != cfg.nodes["sparks"].exclusive_group and b.members == ("spark-3", "spark-4")
+    pairs = cfg.routes["beast:spark-pairs"]
+    assert {t.d for t in pairs.targets} == {"deepseek-v41-flash-1214-derisked@sparks",
+                                           "deepseek-v41-flash-1214-derisked@sparks_b"}
+    dsd_b = cfg.deployments["deepseek-v41-flash-1214-derisked@sparks_b"]
+    assert dsd_b.family in cfg.settings.uncensored_families
+    st = ready_state(cfg)
+    for d in cfg.deployments.values():
+        st.conformance[d.id] = ("pass", False)
+    got = decide(cfg, st, {"model": "beast:spark-pairs", "messages": []})
+    assert got.ok and set(ids(got)) == {t.d for t in pairs.targets}, ids(got)
+    # Option B replaces [nodes.sparks]: one node of four ranks, every Spark
+    # deployment and route unchanged.
+    raw = tomllib.loads(text)
+    raw["nodes"]["sparks"] = tomllib.loads(_more_sparks_block(text, "B"))["nodes"]["sparks"]
+    cfg = core.validate(raw, {})
+    assert cfg.warnings == [], cfg.warnings
+    assert len(cfg.nodes["sparks"].members) == 4 and "tp4" in cfg.nodes["sparks"].labels
 
 
 def test_implicit_config_from_env():
