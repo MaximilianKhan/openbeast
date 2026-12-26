@@ -32,7 +32,7 @@ def state(pid: int) -> str:
         pass
     try:
         out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
-                             capture_output=True, text=True, timeout=10,
+                             capture_output=True, text=True, timeout=10, check=False,
                              stdin=subprocess.DEVNULL).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         out = ""
