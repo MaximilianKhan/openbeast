@@ -25,7 +25,8 @@ HOME_RE = re.compile(r"/(?:home|media|Users)/([A-Za-z0-9_][A-Za-z0-9_.-]*)")
 # Private IPv4 literals that are generic examples, not this install's: a docs-style LAN host,
 # the default docker bridge.
 ADDR_OK = {"10.0.0.5", "192.168.1.20", "192.168.1.50", "192.168.100.10", "172.17.0.1"}
-IPV4_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
+# A pinned package version (`nvidia-curand-cu12==10.3.9.90` in a hash lock) is not an address.
+IPV4_RE = re.compile(r"(?<![\d.])(?<!==)(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
 
 
 def tracked() -> list[Path]:
@@ -81,3 +82,5 @@ def test_the_guard_sees_what_it_is_for():
     assert _homes("WEIGHTS_DIR=~/openbeast-models/x /home/openbeast/y /media/usb /media/$USER /home/<user>") == []
     assert _private_addrs('CLUSTER_NODES="local u@10.1.2.3"') == ["10.1.2.3"]
     assert _private_addrs("NODE_1=spark-2 worker 192.0.2.2,198.51.100.2 v1.2.10.4") == []
+    assert _private_addrs("nvidia-curand-cu12==10.3.9.90 \\") == []
+    assert _private_addrs("HOST=10.1.2.3") == ["10.1.2.3"]
