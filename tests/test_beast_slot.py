@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -50,6 +51,23 @@ _METRICS = ("# HELP llamacpp:requests_processing Number of requests processing.\
 _V1_KEYS = {"beast_slot", "healthy", "model", "slots", "services", "auth"}
 
 
+def _pin_engine(test, engine="llama"):
+    """Pin dashboard._ENGINE for one test and restore it after. It is frozen
+    from the ambient OPENBEAST_INFERENCE_BACKEND at import, BEFORE the fold
+    to llama, so a Basalt / Maya / Spark-backed shell otherwise turned the
+    llama answers' "mtp-single-slot" into "single-slot" plus a `backend` key."""
+    saved = dashboard._ENGINE
+    test.addCleanup(setattr, dashboard, "_ENGINE", saved)
+    dashboard._ENGINE = engine
+
+
+def _tmpdir(test):
+    """tempfile.mkdtemp() that the test removes again."""
+    d = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def _fake_get(responses):
     """responses: dict of url-suffix -> (status, body-dict-or-str)."""
     def get(url, timeout=2, auth=False):
@@ -75,6 +93,7 @@ class TestSlotContract(unittest.TestCase):
         # rig exports OPENBEAST_INFERENCE_BACKEND/URL. These are llama tests.
         self._real_backend = (dashboard._BACKEND, dashboard._INFER)
         dashboard._BACKEND, dashboard._INFER = "llama", "http://127.0.0.1:8080"
+        _pin_engine(self)
 
     def tearDown(self):
         dashboard._get = self._real_get
@@ -318,6 +337,7 @@ class TestRemoteBackends(unittest.TestCase):
         dashboard._INFER = "http://10.0.0.5:8000"
         # A llama-only probe must never be consulted on these branches.
         dashboard._kv_unified = lambda: self.fail("_kv_unified read on a remote backend")
+        _pin_engine(self)
 
     def tearDown(self):
         (dashboard._get, dashboard._API_KEY, dashboard._kv_unified,
@@ -328,7 +348,7 @@ class TestRemoteBackends(unittest.TestCase):
             os.environ["OPENBEAST_INFERENCE_SLOTS"] = slots
 
     def _status(self, backend, responses, slots=None):
-        dashboard._BACKEND = backend
+        dashboard._BACKEND = dashboard._ENGINE = backend   # as configured: no fold
         if slots is None:
             os.environ.pop("OPENBEAST_INFERENCE_SLOTS", None)
         else:
@@ -525,7 +545,7 @@ class TestKvUnifiedDerivation(unittest.TestCase):
 
     def _repo(self, serve_script, model_src, serve_src="exec llama-server \\\n"
                                                        "  --kv-unified \\\n"):
-        d = tempfile.mkdtemp()
+        d = _tmpdir(self)
         os.makedirs(os.path.join(d, ".run"))
         os.makedirs(os.path.join(d, "scripts"))
         if serve_script is not None:
@@ -570,7 +590,7 @@ class TestKvUnifiedDerivation(unittest.TestCase):
         self.assertIsNone(self._kv(serve_script=None, model_src=None))
 
     def test_missing_scripts_are_null(self):
-        d = tempfile.mkdtemp()
+        d = _tmpdir(self)
         os.makedirs(os.path.join(d, ".run"))
         with open(os.path.join(d, ".run", "serve-script"), "w") as fh:
             fh.write("serve-ghost.sh\n")
@@ -578,7 +598,7 @@ class TestKvUnifiedDerivation(unittest.TestCase):
         self.assertIsNone(dashboard._kv_unified())
 
     def test_path_in_serve_script_record_is_rejected(self):
-        d = tempfile.mkdtemp()
+        d = _tmpdir(self)
         os.makedirs(os.path.join(d, ".run"))
         with open(os.path.join(d, ".run", "serve-script"), "w") as fh:
             fh.write("../../etc/passwd\n")
@@ -601,11 +621,12 @@ class TestEdgeAuthMode(unittest.TestCase):
                        dashboard._EDGE_ANON, dashboard._API_KEY,
                        dashboard._get, dashboard._kv_unified, dashboard._BACKEND)
         dashboard._BACKEND = "llama"
+        _pin_engine(self)
         dashboard._EDGE_GATE = True
         dashboard._API_KEY = ""
         dashboard._get = _fake_get({"/health": (200, "ok")})
         dashboard._kv_unified = lambda: None
-        self.repo = tempfile.mkdtemp()
+        self.repo = _tmpdir(self)
         os.makedirs(os.path.join(self.repo, ".run"))
         dashboard.REPO_DIR = self.repo
 
@@ -755,6 +776,7 @@ class TestServicesInstinct(unittest.TestCase):
                        dashboard._INSTINCT, dashboard._INSTINCT_PORT)
         dashboard._API_KEY = ""
         dashboard._BACKEND, dashboard._INFER = "llama", "http://127.0.0.1:8080"
+        _pin_engine(self)
 
     def tearDown(self):
         (dashboard._get, dashboard._API_KEY, dashboard._kv_unified,
@@ -818,6 +840,7 @@ class TestServicesDen(unittest.TestCase):
         dashboard._API_KEY = ""
         dashboard._INSTINCT = False
         dashboard._BACKEND, dashboard._INFER = "llama", "http://127.0.0.1:8080"
+        _pin_engine(self)
         for k in self._env:
             os.environ.pop(k, None)
 
@@ -869,8 +892,7 @@ class TestServicesDen(unittest.TestCase):
         self.assertIs(out["services"]["den"], False)
 
     def test_local_auth_sends_the_chat_locality_token_not_the_api_key(self):
-        import tempfile
-        d = tempfile.mkdtemp()
+        d = _tmpdir(self)
         with open(os.path.join(d, "chat-local.token"), "w") as fh:
             fh.write("LOCALTOK\n")
         old_run, old_opener = os.environ.get("OPENBEAST_RUN_DIR"), dashboard._OPENER

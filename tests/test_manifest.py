@@ -11,7 +11,6 @@ Covers:
 Run: pytest tests/test_manifest.py
 """
 
-import importlib
 import json
 import os
 import sys
@@ -26,7 +25,8 @@ import tools  # noqa: E402
 def _setup(tmp, monkeypatch):
     monkeypatch.setenv("OPENBEAST_FILES_DIR", tmp)
     monkeypatch.delenv("AGENT_WORKDIR", raising=False)
-    importlib.reload(tools)
+    # No reload: tools reads both per call, and a reload of the era-locked
+    # module was never undone for later tests (U087-14).
 
 
 def _manifest(tmp):
@@ -78,7 +78,6 @@ def test_no_workspace_env_is_failsoft(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         monkeypatch.delenv("OPENBEAST_FILES_DIR", raising=False)
         monkeypatch.delenv("AGENT_WORKDIR", raising=False)
-        importlib.reload(tools)
         target = os.path.join(tmp, "free.txt")
         assert "Wrote" in tools.write_file(target, "x")
         assert not os.path.exists(os.path.join(tmp, ".manifest.jsonl"))

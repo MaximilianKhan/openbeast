@@ -490,8 +490,16 @@ def test_pause_blocks_at_the_boundary_until_resume(tmp_path):
 def test_pause_can_be_released_by_stop(tmp_path):
     sid = "20260914-120031-77777777"
     _plant(sid, [{"op": "pause"}])
-    threading.Timer(0.15, lambda: sessions.append_op(sid, {"op": "stop"})).start()
-    result, client, _ = _run(tmp_path, [_done("x")], session_id=sid)
+    # Kept and cancelled: if run_agent returns before it fires (the regression
+    # this test catches), a late fire after the fixture restored SESSIONS_DIR
+    # would append to the REAL .run/sessions ledger (U090-10).
+    t = threading.Timer(0.15, lambda: sessions.append_op(sid, {"op": "stop"}))
+    t.start()
+    try:
+        result, client, _ = _run(tmp_path, [_done("x")], session_id=sid)
+    finally:
+        t.cancel()
+        t.join()
     assert result == "stopped by operator"
     assert client.requests == []
 

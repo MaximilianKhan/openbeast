@@ -281,6 +281,10 @@ def test_profile_holds_the_lock_around_the_measured_run(lockenv, monkeypatch):
     import run_eval
     monkeypatch.setattr(run_eval, "detect_model", lambda url: "unknown")
     monkeypatch.setattr(run_eval, "_install_signal_reaper", lambda: None)
+    # profile.main exports OPENBEAST_EVAL_ENV_ERA; register it with monkeypatch
+    # first so teardown removes it even when an assertion below fails (U084-15).
+    monkeypatch.setenv("OPENBEAST_EVAL_ENV_ERA", "")
+    monkeypatch.delenv("OPENBEAST_EVAL_ENV_ERA")
     before = signal.getsignal(signal.SIGTERM)
     rc = prof.main(["--model-name", "m", "--skip-preflight", "--base-url",
                     "http://127.0.0.1:9/v1", "--no-provision", "--budget-h", "1"])
@@ -290,7 +294,6 @@ def test_profile_holds_the_lock_around_the_measured_run(lockenv, monkeypatch):
     assert st["holders"][0]["pid"] == os.getpid()
     assert not lockenv[0].exists()
     assert signal.getsignal(signal.SIGTERM) == before
-    os.environ.pop("OPENBEAST_EVAL_ENV_ERA", None)
 
 
 def test_campaign_holds_it_for_run_and_rerun_never_for_a_dry_run(lockenv, monkeypatch):

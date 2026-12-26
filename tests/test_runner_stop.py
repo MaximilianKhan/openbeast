@@ -23,9 +23,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _proc  # noqa: E402  (portable liveness: /proc, else ps)
 
-pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"),
-                                reason="procfs process checks are Linux-only")
+# No platform skip: the runner and the bash tool also run on macOS clients,
+# and _proc.alive works there too (review U089-7).
 
 _PROBE = r'''
 import sys
@@ -46,12 +48,7 @@ _QUIET = "echo $$ > PIDFILE; exec sleep 97.31"
 _STUBBORN = "trap '' TERM; echo $$ > PIDFILE; while :; do sleep 0.2; done"
 
 
-def _alive(pid: int) -> bool:
-    try:
-        with open(f"/proc/{pid}/stat") as f:
-            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
-    except FileNotFoundError:
-        return False
+_alive = _proc.alive
 
 
 def _launch(tmp_path, mode, cmd, ignore=()):
@@ -86,17 +83,13 @@ def _cleanup(tool_pid):
     if _alive(tool_pid):
         try:
             os.killpg(tool_pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
+            # Darwin answers EPERM for a group whose only member is a zombie.
             pass
 
 
 def _gone_within(pid, seconds):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if not _alive(pid):
-            return True
-        time.sleep(0.05)
-    return False
+    return _proc.gone(pid, seconds)
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGHUP])

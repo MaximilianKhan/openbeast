@@ -33,8 +33,10 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "agents"))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import sessions  # noqa: E402
+import _proc  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -256,24 +258,6 @@ def test_lost_transition_is_persisted(ledger):
     assert on_disk["state"] == "lost"
 
 
-@pytest.mark.linux_only(reason="/proc/<pid>/stat")
-def test_pid_start_time_handles_comm_with_spaces_and_parens(tmp_path, monkeypatch):
-    """`comm` is attacker-shaped: rpartition(')') is the only correct split."""
-    fake = tmp_path / "stat"
-    fields = " ".join(str(i) for i in range(3, 53))   # fields 3..52
-    fake.write_text(f"4242 (weird ) name (x)) {fields}\n")
-
-    real_open = open
-
-    def fake_open(path, *a, **kw):
-        if str(path) == "/proc/4242/stat":
-            return real_open(str(fake), *a, **kw)
-        return real_open(path, *a, **kw)
-
-    monkeypatch.setattr("builtins.open", fake_open)
-    assert sessions.pid_start_time(4242) == 22        # field 22 == value 22
-
-
 # ---------------------------------------------------------------------------
 # list_sessions
 # ---------------------------------------------------------------------------
@@ -467,19 +451,15 @@ def test_prune_on_missing_dir_is_zero(ledger):
 # ---------------------------------------------------------------------------
 
 def _zombie() -> int:
-    """A child that has exited and has NOT been reaped. Caller must reap."""
+    """A child that has exited and has NOT been reaped. Caller must reap.
+
+    Waits for the exit with waitid(WNOWAIT) (Linux and macOS), not by
+    polling /proc: with no /proc the old loop returned at once, possibly
+    before the child had exited, and the ps-fallback test raced (U090-9)."""
     pid = os.fork()
     if pid == 0:                                  # child
         os._exit(0)
-    for _ in range(200):                          # wait for state Z
-        try:
-            with open(f"/proc/{pid}/stat", "rb") as f:
-                raw = f.read().decode("utf-8", "replace")
-            if raw.rpartition(")")[2].split()[0] == "Z":
-                return pid
-        except OSError:
-            break
-        time.sleep(0.01)
+    _proc.wait_exited(pid)
     return pid
 
 

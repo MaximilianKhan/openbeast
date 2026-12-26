@@ -10,6 +10,7 @@ any host that is neither loopback nor OPENBEAST_AGENT_INFERENCE_URL
 import importlib
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -150,8 +151,28 @@ def test_a_non_gate_endpoint_never_gets_the_probe_post(probe, monkeypatch):
 
 
 
+@pytest.fixture
+def edge_reloaded_after():
+    """Reload agents/edge.py against the environment from before the test. edge
+    reads OPENBEAST_REPO_DIR and EDGE_MAX_INFLIGHT at import, so the module the
+    test reloaded otherwise kept a deleted tmp REPO_DIR and a test cap for the
+    rest of the session (review U084-7). Teardown order cannot be relied on:
+    conftest's autouse fixtures instantiate monkeypatch before this fixture,
+    so its undo runs AFTER this teardown. The environment is snapshotted at
+    setup instead and the reload runs under that snapshot."""
+    from unittest import mock
+    before = dict(os.environ)
+    yield
+    mod = sys.modules.get("edge")
+    if mod is not None:
+        import importlib as _il
+        with mock.patch.dict(os.environ, before, clear=True):
+            _il.reload(mod)
+
+
 @pytest.mark.parametrize("cap", [2, 5])
-def test_gate_cap_probe_against_the_real_gate(probe, monkeypatch, tmp_path, cap):
+def test_gate_cap_probe_against_the_real_gate(edge_reloaded_after, probe, monkeypatch,
+                                               tmp_path, cap):
     """The same probe against agents/edge.py itself (stub upstream, real
     admission code): it reads EDGE_MAX_INFLIGHT and nothing is forwarded."""
     pytest.importorskip("starlette")

@@ -54,8 +54,8 @@ os.environ["OPENBEAST_EVAL_NO_PROVISION"] = "1"
 # A test run must never write either (a live den on this machine would read
 # it), so for the whole session the marker goes to a temp file. Tests of the
 # marker itself point OPENBEAST_EVAL_LOCK at their own paths.
-os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(
-    tempfile.mkdtemp(prefix="ob-test-evallock-"), "eval-arm.lock")
+_EVAL_LOCK_DIR = tempfile.mkdtemp(prefix="ob-test-evallock-")   # removed at unconfigure
+os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(_EVAL_LOCK_DIR, "eval-arm.lock")
 
 # --- the open tool server check ----------------------------------------------------
 # evals/profile.py, campaign.py and benchmark_all.py refuse to start a measured
@@ -183,6 +183,7 @@ def pytest_collection_modifyitems(config, items):
 def pytest_unconfigure(config):
     import shutil
     shutil.rmtree(_PROBE_DIR, ignore_errors=True)
+    shutil.rmtree(_EVAL_LOCK_DIR, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
@@ -222,6 +223,35 @@ def _isolated_tool_audit(tmp_path, monkeypatch):
                        str(tmp_path / "tool-audit" / "tool-audit.jsonl"))
 
 
+# --- the runner's ambient configuration ------------------------------------------
+# agents/runner.py reads the checkout's openbeast.conf (_CONF_PATH: AGENT_MAX_TOKENS,
+# REASONING_BUDGET, INFERENCE_THINKING) and a handful of env switches. On a
+# configured rig, or from a shell that sourced conf.sh, those leaked into tests
+# that assert exact request kwargs (test_runner_v2's seed tests gained an
+# extra_body). Every test starts from "nothing configured": the conf points at
+# an absent tmp file and the switches are unset. A test that needs one sets it
+# with monkeypatch.setenv / setattr in its body (this fixture runs first).
+_RUNNER_ENV = (
+    "OPENBEAST_INFERENCE_THINKING", "OPENBEAST_REASONING_BUDGET", "REASONING_BUDGET",
+    "OPENBEAST_AGENT_THINKING", "OPENBEAST_AGENT_SEED", "OPENBEAST_AGENT_MAX_TOKENS",
+    "OPENBEAST_AGENT_FORCE_ACT", "OPENBEAST_AGENT_FORCE_ACT_AFTER",
+    "OPENBEAST_AGENT_ACT_NUDGE", "OPENBEAST_AGENT_WALL_S", "OPENBEAST_AGENT_WALL_WARN",
+    "OPENBEAST_AGENT_DONE_VERIFIED", "OPENBEAST_AGENT_ALGO_LINES",
+    "OPENBEAST_AGENT_ENV_BLOCK",
+)
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_runner_conf(tmp_path, monkeypatch):
+    import sys
+    for k in _RUNNER_ENV:
+        monkeypatch.delenv(k, raising=False)
+    for name in ("runner", "agents.runner"):
+        mod = sys.modules.get(name)
+        if mod is not None and hasattr(mod, "_CONF_PATH"):
+            monkeypatch.setattr(mod, "_CONF_PATH", tmp_path / "runner-conf" / "openbeast.conf")
+
+
 # --- child subreaper ---------------------------------------------------------
 # vlib.run_solution makes ITS CALLER a child subreaper on Linux, so a
 # validator keeps its solution's orphans in view. Called in-process by the
@@ -253,10 +283,12 @@ def _no_lingering_subreaper():
 # without undoing it. A later test that imports run_eval lazily then got that
 # module and saw an empty task library (test_fast_suite failed in a full
 # ordered run, never alone). Put the module objects back after every test.
-_HARNESS_MODULES = ("run_eval", "cache", "suite_manifest", "scoring", "make_fast_suite")
+_HARNESS_MODULES = ("run_eval", "cache", "suite_manifest", "scoring", "make_fast_suite",
+                    "benchmark_all")
 
 
-_HARNESS_PATHS = ("TASKS_DIR", "RESULTS_DIR", "SUITES_DIR", "CACHE_DIR", "STRIKES_DIR")
+_HARNESS_PATHS = ("TASKS_DIR", "RESULTS_DIR", "SUITES_DIR", "CACHE_DIR", "STRIKES_DIR",
+                  "REPO_DIR")
 
 
 @pytest.fixture(autouse=True)
