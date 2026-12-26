@@ -287,7 +287,13 @@ code (`evals/host/probe.py`):
   attack);
 - the prefix is read-only to the harness user;
 - a confined solution cannot read outside its allowlist, write outside its
-  dir, or open a TCP, UDP or IPv6 socket.
+  dir (HOME, the shared `/tmp` and `/dev/shm` included: the channels between
+  concurrent units), open a TCP, UDP or IPv6 socket, or connect to an
+  abstract Unix socket outside its sandbox;
+- no container-daemon socket (docker, podman, containerd, CRI-O) exists in
+  the container. A pathname Unix socket stays reachable by design (the
+  harness allows `AF_UNIX`, and landlock does not govern `connect()` on one),
+  so the probe prints that line as `info`, not as a check.
 
 Compared with a native Linux host, the agent can also write less: the
 checkout, its HOME and the container's private `/tmp`, and nothing else on

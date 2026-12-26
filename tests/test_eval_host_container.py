@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -299,3 +300,64 @@ def test_run_without_secrets_adds_no_overlay(tmp_path, fake_docker):
                        env={**os.environ, "DOCKER": str(docker), "OPENBEAST_EVAL_IMAGE": "x:y"})
     assert r.returncode == 0, r.stderr
     assert "/dev/null" not in log.read_text()
+
+
+PROBE = ROOT / "evals" / "host" / "probe.py"
+
+
+def test_probe_missing_prefix_is_a_fail_line_not_a_traceback(tmp_path):
+    """U037-17: outside the image (or with a wrong OPENBEAST_EVAL_PREFIX) the
+    probe reports the prefix and exits 1."""
+    missing = tmp_path / "no-such-prefix"
+    r = subprocess.run([sys.executable, str(PROBE)], capture_output=True, text=True, timeout=60,
+                       env={**os.environ, "OPENBEAST_EVAL_PREFIX": str(missing)},
+                       stdin=subprocess.DEVNULL, check=False)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr
+    assert f"FAIL  prefix exists: {missing}" in r.stdout
+    assert "probe: 1 FAILED: prefix exists" in r.stdout
+
+
+def test_probe_confine_covers_shared_tmp_shm_and_unix_sockets():
+    """U037-16: the confine probe asserts no write to /tmp or /dev/shm outside
+    the solution's dir and no abstract AF_UNIX connect; a pathname AF_UNIX
+    connect is reported as the by-design 'allowed', with no daemon socket to reach."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eval_host_probe", PROBE)
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    assert {"write_tmp": "denied", "write_shm": "denied", "unix_abstract": "denied"}.items() \
+        <= probe.WANT.items()
+    assert probe.INFO == {"unix_path": "allowed"}
+    for k in (*probe.WANT, *probe.INFO):
+        assert f't("{k}"' in probe.SOL
+    assert "/var/run/docker.sock" in probe.DAEMON_SOCKETS
+
+
+def _landlock_abi() -> int:
+    import importlib
+    import sys as _s
+    _s.path.insert(0, str(ROOT / "evals"))
+    try:
+        return importlib.import_module("vlib")._landlock_abi()
+    except Exception:       # noqa: BLE001 - not Linux, or no landlock
+        return 0
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux") or _landlock_abi() < 6,
+                    reason="needs Linux landlock ABI >= 6 (the eval host's kernel)")
+def test_probe_confine_runs_green_on_a_landlock_host(capsys):
+    """The confine lines themselves, on a host that has the harness's sandbox:
+    every WANT line ok, and the probe cleans up after itself."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eval_host_probe_run", PROBE)
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    probe.BAD.clear()
+    probe.confine()
+    out = capsys.readouterr().out
+    assert probe.BAD == [], out
+    assert "info  confine unix_path:" in out
+    tag = str(os.getpid())
+    assert not os.path.exists(f"/tmp/probe-confine-{tag}")
+    assert not os.path.exists(f"/dev/shm/probe-confine-{tag}")
