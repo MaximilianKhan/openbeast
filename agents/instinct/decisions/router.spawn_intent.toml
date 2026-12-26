@@ -6,9 +6,12 @@
 # single MTP slot. Everything else runs today's path.
 #
 # Engines (plan revision 2026-09-30): the decision runs on a FULL model. The
-# rig's own 27B (rig-27b) scores it at the answer boundary, SUBSTITUTING the
+# rig's own primary scores it at the answer boundary, SUBSTITUTING the
 # classify it would otherwise generate on that same model — so only hinted
-# turns (baseline "hint") may reach it. The 0.6B CPU scorer is the fallback
+# turns (baseline "hint") may reach it. Two bindings name that primary:
+# rig-qwen4 (the 5090 default since 2026-12-14; shadow-only, not yet
+# validated) and rig-27b (the Qwen3.8 27B fallback; validated). Only the one
+# matching the served model attaches. The 0.6B CPU scorer is the fallback
 # when the primary is busy or skipped; linear is the McNemar baseline; rules
 # is today's behaviour. Open-Jev-27B goes first once its host exists.
 id          = "router.spawn_intent"
@@ -40,7 +43,7 @@ max_tokens = 1400
 truncate   = "head_tail:200:1200"   # delegation phrasing often sits at the END (sidecar plan review)
 
 [engines]
-chain = ["rig-27b", "rig-cpu", "linear", "rules"]
+chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]
 
 [rules]
 set = "router_hints"                # a copy of router._HINTS, drift-tested
@@ -53,7 +56,7 @@ min_label_mass   = 0.50
 cost             = { "spawn>inline" = 20.0, "inline>spawn" = 1.0 }  # skipping a true spawn is the costly error
 hard_constraints = ["act_errors[inline]@test+ood+adversarial == 0"]
 deadline_ms      = 600
-primary_use      = "substitute"      # rig-27b replaces this call, never adds one:
+primary_use      = "substitute"      # the primary binding replaces this call, never adds one:
 substitutes      = "agents/router.py:_classify"
 
 [privacy]

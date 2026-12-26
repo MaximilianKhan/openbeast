@@ -2,7 +2,7 @@
 
     python3 -m instinct.cli cfg                      # shell-safe KEY=VALUE lines
     python3 -m instinct.cli stats [--decision D] [--since 7d]
-    python3 -m instinct.cli label D [--n 20]         # interactive labelling TUI
+    python3 -m instinct.cli label D [--n 20] [--labeller ROLE]   # interactive labelling TUI
     python3 -m instinct.cli promote D --engine E     # CHECKS only, never edits
     python3 -m instinct.cli demote D [--reason R]    # runtime override (+ SIGHUP by caller)
     python3 -m instinct.cli undemote D
@@ -136,7 +136,12 @@ def cmd_label(a) -> int:
     if len(keys) != len(labels) or keys.keys() & {"s", "q"}:   # [s]kip / [q]uit win
         keys = {str(i + 1): lb for i, lb in enumerate(labels)}
     n = 0
-    user = getpass.getuser()
+    # A ROLE, never the login name: these rows are meant to be moved into a
+    # committed dataset split, and a username there is personal data in a
+    # public repo (evals/decisions/run.py refuses one).
+    labeller = a.labeller or "operator"
+    if labeller == getpass.getuser():
+        raise SystemExit("--labeller: use a role (e.g. operator), not your login name")
     for r in texty:
         if n >= a.n:
             break
@@ -154,7 +159,7 @@ def cmd_label(a) -> int:
             continue
         row = {"trace_id": r["trace_id"], "id": f"shadow-{r['trace_id']}", "input": inp,
                "label": keys[choice], "source": "shadow", "group": f"shadow-{date.today()}",
-               "labeller": user, "added_at": str(date.today()),
+               "labeller": labeller, "added_at": str(date.today()),
                "note": "from ledger excerpt" if r.get("input_excerpt") else ""}
         out.parent.mkdir(parents=True, exist_ok=True)
         # User text: 0600, and gitignored (.gitignore) — a human moves chosen
@@ -312,6 +317,8 @@ def main(argv=None) -> int:
     s.add_argument("decision")
     s.add_argument("--n", type=int, default=20)
     s.add_argument("--since")
+    s.add_argument("--labeller", default="operator",
+                   help="the role recorded on each row (default: operator)")
     s = sub.add_parser("promote")
     s.add_argument("decision")
     s.add_argument("--engine", required=True)

@@ -20,7 +20,8 @@ def test_shipped_specs_load():
     s = specs["router.spawn_intent"]
     assert s.policy.act == {"inline": 0.90}          # skip-only (I4)
     assert s.policy.mode == "shadow"
-    assert s.chain == ["rig-27b", "rig-cpu", "linear", "rules"]   # a FULL model first
+    # a FULL model first: the rig's primary under either default it may serve
+    assert s.chain == ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]
     assert s.policy.primary_use == "substitute"
     assert s.policy.substitutes == "agents/router.py:_classify"
     t = specs["hydra.task_class"]
@@ -240,10 +241,56 @@ def test_shipped_config_refuses_unpinned_sglang():
     cfg = load_config(env={})
     assert "rig-sglang" in cfg.engine_errors       # placeholders until R2
     assert cfg.engines["rig-cpu"].model_sha256.startswith("9465e63a")
-    p = cfg.engines["rig-27b"]                     # the primary 27B, substitute-only
-    assert p.allow_primary and p.busy_skip and p.key_env == "LLAMA_API_KEY"
-    assert p.model_sha256.startswith("24780644")   # Qwen3.8-27B-Uncensored-Q5_K_M
+    for name in ("rig-qwen4", "rig-27b"):          # the primary, substitute-only
+        p = cfg.engines[name]
+        assert p.allow_primary and p.busy_skip and p.key_env == "LLAMA_API_KEY"
     assert cfg.port == 8094 and cfg.host == "127.0.0.1"
+
+
+def _registry() -> dict[str, str]:
+    from instinct.engines.llamacpp import registry_shas
+    return registry_shas(H.REPO / "scripts" / "weights.registry")
+
+
+def _serve_args(script: str) -> tuple[str, str]:
+    """(-m file basename, -a alias) of a shipped serve script."""
+    import re
+    text = (H.REPO / "scripts" / script).read_text()
+    m = re.search(r'-m "\$WEIGHTS_DIR/([^"]+)"', text)
+    a = re.search(r'-a "([^"]+)"', text)
+    assert m and a, script
+    return m.group(1), a.group(1)
+
+
+@pytest.mark.parametrize("binding,script", [
+    ("rig-qwen4", "serve-qwen4-35b-a3b-abl-mix33g.sh"),     # the 5090 default
+    ("rig-27b", "serve-qwen38-27b-uncensored-mtp-q5.sh"),   # the Qwen3.8 fallback
+])
+def test_primary_bindings_match_their_serve_script_and_registry(binding, script):
+    """Each primary binding names the alias its serve script passes (-a) and
+    the sha256 scripts/weights.registry pins for the file it serves (-m) —
+    not a bare prefix, so a re-pin or a renamed alias fails here."""
+    cfg = load_config(env={})
+    b = cfg.engines[binding]
+    gguf, alias = _serve_args(script)
+    assert b.model == alias
+    assert b.model_sha256 == _registry()[gguf]
+
+
+def test_a_primary_binding_follows_the_5090_default():
+    """The serve script `engine.sh use default` writes on a 5090 has a
+    primary binding in router.spawn_intent's chain: a default swap without
+    one leaves the full-model tier silently inactive (U013-1)."""
+    import re
+    text = (H.REPO / "scripts" / "lib" / "engine.sh").read_text()
+    m = re.search(r'^OB_ENGINE_5090_SERVE_SCRIPT="([^"]+)"', text, re.MULTILINE)
+    assert m
+    gguf, alias = _serve_args(m.group(1))
+    cfg = load_config(env={})
+    spec = load_spec(H.DECISIONS / "router.spawn_intent.toml")
+    hits = [n for n in spec.chain if n in cfg.engines and cfg.engines[n].model == alias
+            and cfg.engines[n].model_sha256 == _registry()[gguf]]
+    assert hits == ["rig-qwen4"]
 
 
 def test_engine_override(tmp_path):
@@ -256,7 +303,7 @@ def test_engine_override(tmp_path):
 
 def test_allow_primary_binding_only_for_primary_use_decisions(tmp_path):
     env = {"INFERENCE_URL": "http://127.0.0.1:59999"}
-    none = (GOOD.replace('"rig-27b"', '"prim"')
+    none = (GOOD.replace('"rig-qwen4", "rig-27b"', '"prim"')
             .replace('primary_use      = "substitute"', '')
             .replace('substitutes      = "agents/router.py:_classify"', ''))
     p = H.write_config(tmp_path, {"prim": H.llama_binding("http://127.0.0.1:59999",
@@ -271,3 +318,108 @@ def test_allow_primary_binding_only_for_primary_use_decisions(tmp_path):
 def test_load_spec_roundtrip():
     s = load_spec(H.DECISIONS / "hydra.task_class.toml")
     assert s.rule_set == "hydra_static" and s.rule_params["long_context_tokens"] == 32000
+
+
+# ─── 2026-12-25 review (U013-*) ───────────────────────────────────────────────
+
+def _probe_spec(known: str) -> str:
+    import re
+    return re.sub(r"\[probe\]\nknown = \[.*?\n\]\n", f"[probe]\nknown = [\n{known}\n]\n",
+                  GOOD, count=1, flags=re.DOTALL)
+
+
+@pytest.mark.parametrize("pair,needle", [
+    ('{ inputs = { user_trun = "hi" }, label = "inline" }', "unknown input"),
+    ('{ inputs = { }, label = "inline" }', "missing input"),
+    ('{ inputs = { user_turn = 3 }, label = "inline" }', "must be a string"),
+])
+def test_probe_known_inputs_are_checked_at_load(tmp_path, pair, needle):
+    """U013-2: a bad known pair used to load fine and fail the engine's
+    probe for EVERY decision at runtime."""
+    _write(tmp_path, "router.spawn_intent", _probe_spec(pair))
+    specs, errors = load_registry(tmp_path)
+    assert "router.spawn_intent" not in specs
+    assert needle in errors["router.spawn_intent"] and "probe.known[0]" in errors[
+        "router.spawn_intent"]
+
+
+def test_probe_is_refused_on_rank_decisions(tmp_path):
+    text = H.spec_text("hydra.pool_fit") + "\n[probe]\nknown = []\n"
+    _write(tmp_path, "hydra.pool_fit", text)
+    _, errors = load_registry(tmp_path)
+    assert "rank" in errors["hydra.pool_fit"]
+
+
+def test_forbidden_contexts_must_be_known(tmp_path):
+    """U013-8: a typo ('evals') silently forbade nothing."""
+    _write(tmp_path, "router.spawn_intent",
+           GOOD.replace('forbidden_contexts = ["eval"]', 'forbidden_contexts = ["evals"]'))
+    _, errors = load_registry(tmp_path)
+    assert "unknown context 'evals'" in errors["router.spawn_intent"]
+
+
+def test_int_input_min_is_enforced_at_the_boundary(tmp_path):
+    """U013-5: est_prompt_tokens < 0 reached linear's log2 and surfaced as an
+    engine failure (auto-demotion food); now it is the caller's 422."""
+    from instinct.render import InputError, validate_inputs
+    t = load_spec(H.DECISIONS / "hydra.task_class.toml")
+    assert t.inputs["est_prompt_tokens"].min == 0
+    ok = {"prompt_head": "x", "est_prompt_tokens": 0, "has_images": False,
+          "has_tools": False, "stream": False, "client_class": "agent"}
+    assert validate_inputs(t, ok)["est_prompt_tokens"] == 0
+    with pytest.raises(InputError, match=">= 0"):
+        validate_inputs(t, {**ok, "est_prompt_tokens": -5})
+    bad = H.spec_text("hydra.task_class").replace(
+        'truncate   = "head_tail:128:384"', 'truncate   = "head_tail:128:384"\nmin = 1', 1)
+    _write(tmp_path, "hydra.task_class", bad)
+    _, errors = load_registry(tmp_path)
+    assert "only int inputs take min" in errors["hydra.task_class"]
+
+
+@pytest.mark.parametrize("service,env,needle", [
+    ({"port": 0}, {}, "1..65535"),
+    ({"port": 70000}, {}, "1..65535"),
+    ({}, {"INSTINCT_PORT": "0"}, "1..65535"),
+    ({}, {"INSTINCT_PORT": "99999"}, "1..65535"),
+    ({"host": "127.1"}, {}, "not loopback"),
+    ({"host": "0.0.0.0"}, {}, "not loopback"),
+])
+def test_service_port_and_host_are_validated(tmp_path, service, env, needle):
+    """U013-14."""
+    with pytest.raises(ConfigError, match=needle):
+        _cfg(tmp_path, {}, env, service=service)
+
+
+def test_service_accepts_any_literal_127_slash_8(tmp_path):
+    assert _cfg(tmp_path, {}, service={"host": "127.0.0.2"}).host == "127.0.0.2"
+
+
+@pytest.mark.parametrize("kw", [{"n_probs": "100"}, {"n_probs": True}, {"n_probs": 0},
+                                {"timeout_ms": -1}, {"timeout_ms": 1.5}])
+def test_binding_ints_are_positive_non_bool(tmp_path, kw):
+    cfg = _cfg(tmp_path, {"x": H.llama_binding("http://127.0.0.1:1", **kw)})
+    assert "x" not in cfg.engines and "positive integer" in cfg.engine_errors["x"]
+
+
+@pytest.mark.parametrize("key", ["HYDRA_URL", "OPENBEAST_HYDRA_URL"])
+def test_hydra_url_from_either_env_spelling(tmp_path, key):
+    """U013-6: conf.sh exports OPENBEAST_HYDRA_URL; only HYDRA_URL was read."""
+    cfg = _cfg(tmp_path, {"x": H.llama_binding("http://127.0.0.1:9123")},
+               {key: "http://127.0.0.1:9123"})
+    assert "hydra endpoint" in cfg.engine_errors["x"]
+
+
+def test_instinct_sh_exports_the_hydra_url():
+    """instinct.sh never sources conf.sh, so it exports HYDRA_URL itself."""
+    import subprocess
+    sh = H.REPO / "scripts" / "instinct.sh"
+    body = sh.read_text().split("\nmain() {")[0]
+    for env, want in (({"OPENBEAST_HYDRA_PORT": "9300"}, "http://127.0.0.1:9300 9300"),
+                      ({"OPENBEAST_HYDRA_URL": "http://127.0.0.1:9400"},
+                       "http://127.0.0.1:9400 8095")):
+        r = subprocess.run(["bash", "-c", body + '\necho "$HYDRA_URL $HYDRA_PORT"'],
+                           capture_output=True, text=True,
+                           env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", **env},
+                           cwd=str(H.REPO / "scripts"))
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.strip().splitlines()[-1] == want, r.stdout

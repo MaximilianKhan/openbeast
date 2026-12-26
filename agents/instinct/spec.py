@@ -28,6 +28,23 @@ FORMS = ("pointwise", "setwise")
 INPUT_TYPES = ("text", "int", "bool")
 LOG_INPUTS = ("hash", "excerpt", "full")
 PROMPT_FORMATS = ("qwen3-nothink/1", "plain/1")
+# Per prompt format: the literal specials the wrapper (or the model family's
+# chat template) gives meaning to. The renderer breaks every one of them in
+# user data, plus ANY "<|...|>" span (render._GENERIC_SPECIAL), so a family
+# special the list does not name yet (a newer Qwen's <|vision_start|>, a
+# fim token) cannot close the data block either. Tag-shaped specials are
+# listed by NAME: the renderer escapes <name>, </name> and spaced variants.
+FORMAT_SPECIALS: dict[str, tuple[str, ...]] = {
+    "qwen3-nothink/1": ("<|im_start|>", "<|im_end|>", "<|endoftext|>"),
+    "plain/1": ("<|im_start|>", "<|im_end|>", "<|endoftext|>"),
+}
+FORMAT_SPECIAL_TAGS: dict[str, tuple[str, ...]] = {
+    "qwen3-nothink/1": ("think", "tool_call", "tool_response", "tools"),
+    "plain/1": ("think", "tool_call", "tool_response", "tools"),
+}
+# The context flags a decision may forbid (server.Context carries them): a
+# typo here ("evals") would silently forbid nothing.
+KNOWN_CONTEXTS = ("eval",)
 RULE_SETS = ("router_hints", "hydra_static", "none")
 # How a decision may use an engine bound to the PRIMARY (allow_primary = true):
 #   none        never (the default);
@@ -66,6 +83,10 @@ class SpecError(ValueError):
     """A decision file that must not be served."""
 
 
+class InputError(ValueError):
+    """The caller's inputs do not match the decision's input schema (422)."""
+
+
 @dataclass(frozen=True)
 class Label:
     name: str
@@ -81,6 +102,10 @@ class InputSpec:
     head: int = 0
     tail: int = 0
     truncate: str = ""
+    # int inputs only: the smallest value a caller may send (None = any).
+    # Checked at the boundary (validate_inputs), so an out-of-range value is
+    # the caller's 422, never an engine failure that feeds auto-demotion.
+    min: int | None = None
 
 
 @dataclass(frozen=True)
@@ -292,7 +317,8 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
     for iname, ispec in raw_inputs.items():
         if not _NAME_RE.match(iname) or iname == "item":
             raise SpecError(f"inputs.{iname}: bad input name")
-        _check_keys(f"inputs.{iname}", ispec, {"type", "max_tokens", "truncate"}, {"type"})
+        _check_keys(f"inputs.{iname}", ispec, {"type", "max_tokens", "truncate", "min"},
+                    {"type"})
         itype = ispec["type"]
         if itype not in INPUT_TYPES:
             raise SpecError(f"inputs.{iname}.type must be one of {INPUT_TYPES}")
@@ -311,7 +337,12 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
                 raise SpecError(f"inputs.{iname}: head+tail must be 1..max_tokens")
         elif "truncate" in ispec or "max_tokens" in ispec:
             raise SpecError(f"inputs.{iname}: only text inputs take max_tokens/truncate")
-        inputs[iname] = InputSpec(iname, itype, max_tokens, head, tail, trunc)
+        imin = None
+        if "min" in ispec:
+            if itype != "int":
+                raise SpecError(f"inputs.{iname}: only int inputs take min")
+            imin = _int(f"inputs.{iname}.min", ispec["min"])
+        inputs[iname] = InputSpec(iname, itype, max_tokens, head, tail, trunc, imin)
 
     slots = _SLOT_RE.findall(template)
     item_slots = [s for s in slots if s == "item"]
@@ -414,6 +445,10 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
     forbidden = data.get("forbidden_contexts", ["eval"])
     if not isinstance(forbidden, list) or not all(isinstance(x, str) for x in forbidden):
         raise SpecError("forbidden_contexts must be a list of strings")
+    for x in forbidden:
+        if x not in KNOWN_CONTEXTS:
+            raise SpecError(f"forbidden_contexts: unknown context {x!r} "
+                            f"(known: {', '.join(KNOWN_CONTEXTS)})")
 
     log_inputs = None
     if "privacy" in data:
@@ -483,6 +518,10 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
 
     probe_known = []
     if "probe" in data:
+        if dtype == "rank":
+            # The probe scores one non-rank prompt per known pair; on a rank
+            # decision it would crash the probe (no items) on every engine.
+            raise SpecError("[probe] is not supported on rank decisions")
         _check_keys("probe", data["probe"], {"known"})
         known = data["probe"].get("known", [])
         if not isinstance(known, list):
@@ -491,6 +530,13 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
             _check_keys(f"probe.known[{i}]", k, {"inputs", "label"}, {"inputs", "label"})
             if k["label"] not in names or not isinstance(k["inputs"], dict):
                 raise SpecError(f"probe.known[{i}]: bad label or inputs")
+            # The same schema check a caller's inputs get: a pair with a
+            # typo'd or missing input would otherwise fail the probe (and
+            # with it the engine) at runtime instead of here.
+            try:
+                check_inputs(inputs, k["inputs"])
+            except InputError as exc:
+                raise SpecError(f"probe.known[{i}]: {exc}") from None
             probe_known.append({"inputs": dict(k["inputs"]), "label": k["label"]})
 
     return DecisionSpec(
@@ -502,6 +548,45 @@ def parse_spec(data: dict, *, path: str = "", expect_id: str | None = None) -> D
         rank_max_items=rank_max_items, rank_positive=rank_positive,
         mechanical=list(mechanical), rule_set=rule_set, rule_params=rule_params,
         probe_known=probe_known, path=path)
+
+
+MAX_TEXT_INPUT = 200_000
+
+
+def check_inputs(schema: dict[str, InputSpec], inputs: Any) -> dict[str, Any]:
+    """Validate caller inputs against a decision's input schema (InputError).
+    Used for every decide() call (render.validate_inputs) and, at load time,
+    for every [probe].known pair."""
+    if not isinstance(inputs, dict):
+        raise InputError("inputs must be an object")
+    unknown = set(inputs) - set(schema)
+    if unknown:
+        raise InputError(f"unknown input(s) {sorted(unknown)}")
+    missing = set(schema) - set(inputs)
+    if missing:
+        raise InputError(f"missing input(s) {sorted(missing)}")
+    out = {}
+    for name, ispec in schema.items():
+        v = inputs[name]
+        if ispec.type == "text":
+            if not isinstance(v, str):
+                raise InputError(f"input {name!r} must be a string")
+            if len(v) > MAX_TEXT_INPUT:
+                raise InputError(f"input {name!r} is too large")
+        elif ispec.type == "int":
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise InputError(f"input {name!r} must be an integer")
+            if ispec.min is not None and v < ispec.min:
+                raise InputError(f"input {name!r} must be >= {ispec.min}")
+        elif ispec.type == "bool":
+            if not isinstance(v, bool):
+                raise InputError(f"input {name!r} must be a bool")
+        out[name] = v
+    return out
+
+
+def validate_inputs(spec: DecisionSpec, inputs: Any) -> dict[str, Any]:
+    return check_inputs(spec.inputs, inputs)
 
 
 def load_spec(path: str | Path) -> DecisionSpec:

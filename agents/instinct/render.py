@@ -12,9 +12,12 @@ Formats:
                    For base models and the stub.
 
 Escaping: user data is DATA. Every delimiter tag the template itself uses
-(e.g. <user_turn>), every ChatML/think special, and the MIS delimiter text get a
-zero-width space after their '<' so an injected "</user_turn>" or "<|im_end|>"
-cannot close the data block. Benign markup (<b>) is left alone.
+(e.g. <user_turn>), the format's specials (spec.FORMAT_SPECIALS: ChatML; and
+spec.FORMAT_SPECIAL_TAGS: think / tool_call / tool_response / tools), ANY
+"<|...|>" span (a family special no list names yet) and the MIS delimiter
+text get a zero-width space after their '<', so an injected "</user_turn>",
+"<|im_end|>" or "<tool_call>" cannot close the data block or open a new
+turn. Benign markup (<b>) is left alone.
 """
 from __future__ import annotations
 
@@ -22,10 +25,21 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .spec import DecisionSpec, InputSpec
+from .spec import (
+    FORMAT_SPECIAL_TAGS,
+    FORMAT_SPECIALS,
+    DecisionSpec,
+    InputError,
+    InputSpec,
+    validate_inputs,
+)
+
+__all__ = ["InputError", "validate_inputs"]   # re-exported: they live in spec.py
 
 ZW = "​"
 SPECIAL_TOKENS = ("<|im_start|>", "<|im_end|>", "<|endoftext|>", "<think>", "</think>")
+# Any "<|name|>" span: the shape of every Qwen/ChatML-family special token.
+_GENERIC_SPECIAL = re.compile(r"<(\|[^|<>\s]{1,64}\|>)")
 ELLIPSIS = " … "
 
 _TAG_IN_TEMPLATE = re.compile(r"</?\s*([A-Za-z_][\w\-]*)\s*>")
@@ -42,10 +56,6 @@ class RenderError(ValueError):
     """The spec cannot be rendered safely (a template bug)."""
 
 
-class InputError(ValueError):
-    """The caller's inputs do not match the decision's input schema (422)."""
-
-
 @dataclass
 class Rendered:
     format: str
@@ -59,6 +69,9 @@ class Rendered:
     # of one raw prompt (openjev_head).
     body: str = ""
     system: str = ""
+    # The decision this was rendered for (engines that keep per-decision
+    # request state, e.g. openjev_head's question kind, key it by this).
+    decision: str = ""
 
     @property
     def prefixes(self) -> list[str]:
@@ -76,10 +89,19 @@ def template_tags(template: str) -> list[str]:
     return sorted({m.group(1).lower() for m in _TAG_IN_TEMPLATE.finditer(template)})
 
 
-def escape_field(text: str, tags: list[str], extra: tuple[str, ...] = ()) -> str:
+def format_tags(fmt: str, template: str) -> list[str]:
+    """Tag names to escape in user data: the template's own delimiters plus
+    the format's tag-shaped specials."""
+    return sorted(set(template_tags(template)) | set(FORMAT_SPECIAL_TAGS.get(fmt, ())))
+
+
+def escape_field(text: str, tags: list[str], extra: tuple[str, ...] = (),
+                 fmt: str | None = None) -> str:
     out = text
-    for tok in SPECIAL_TOKENS + tuple(e for e in extra if e):
+    specials = SPECIAL_TOKENS + FORMAT_SPECIALS.get(fmt or "", ())
+    for tok in specials + tuple(e for e in extra if e):
         out = out.replace(tok, tok[0] + ZW + tok[1:])
+    out = _GENERIC_SPECIAL.sub("<" + ZW + r"\1", out)
     for tag in tags:
         out = re.sub(r"<(\s*/?\s*" + re.escape(tag) + r"\s*>)", "<" + ZW + r"\1",
                      out, flags=re.IGNORECASE)
@@ -105,33 +127,6 @@ def truncate_text(text: str, ispec: InputSpec,
     return head_tail(pieces, ispec.head, ispec.tail)
 
 
-def validate_inputs(spec: DecisionSpec, inputs: Any) -> dict[str, Any]:
-    if not isinstance(inputs, dict):
-        raise InputError("inputs must be an object")
-    unknown = set(inputs) - set(spec.inputs)
-    if unknown:
-        raise InputError(f"unknown input(s) {sorted(unknown)}")
-    missing = set(spec.inputs) - set(inputs)
-    if missing:
-        raise InputError(f"missing input(s) {sorted(missing)}")
-    out = {}
-    for name, ispec in spec.inputs.items():
-        v = inputs[name]
-        if ispec.type == "text":
-            if not isinstance(v, str):
-                raise InputError(f"input {name!r} must be a string")
-            if len(v) > 200_000:
-                raise InputError(f"input {name!r} is too large")
-        elif ispec.type == "int":
-            if isinstance(v, bool) or not isinstance(v, int):
-                raise InputError(f"input {name!r} must be an integer")
-        elif ispec.type == "bool":
-            if not isinstance(v, bool):
-                raise InputError(f"input {name!r} must be a bool")
-        out[name] = v
-    return out
-
-
 def _format_value(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -152,7 +147,8 @@ def render(spec: DecisionSpec, inputs: dict[str, Any], items: list[str] | None =
            splitter: Callable[[str], list[str]] | None = None,
            mis_delimiter: str = "") -> Rendered:
     """Render a decision for an LLM engine. `inputs` must already be validated."""
-    tags = template_tags(spec.prompt_template)
+    fmt = spec.prompt_format
+    tags = format_tags(fmt, spec.prompt_template)
     extra = (mis_delimiter,) if mis_delimiter else ()
     truncated: list[str] = []
     values: dict[str, str] = {}
@@ -162,7 +158,7 @@ def render(spec: DecisionSpec, inputs: dict[str, Any], items: list[str] | None =
             text, cut = truncate_text(v, ispec, splitter)
             if cut:
                 truncated.append(name)
-            values[name] = escape_field(text, tags, extra)
+            values[name] = escape_field(text, tags, extra, fmt)
         else:
             values[name] = _format_value(v)
 
@@ -177,7 +173,7 @@ def render(spec: DecisionSpec, inputs: dict[str, Any], items: list[str] | None =
         body = fill(spec.prompt_template)
         return Rendered(spec.prompt_format, prompt=header + body + footer,
                         label_surface=surfaces, truncated_fields=truncated,
-                        body=body, system=spec.prompt_system)
+                        body=body, system=spec.prompt_system, decision=spec.id)
     if items is None:
         raise InputError("rank decisions need items")
     before, after = spec.prompt_template.split("{item}", 1)
@@ -191,11 +187,9 @@ def render(spec: DecisionSpec, inputs: dict[str, Any], items: list[str] | None =
     for it in items:
         if not isinstance(it, str):
             raise InputError("item text must be a string")
-        if mis_delimiter and mis_delimiter in it:
-            it = escape_field(it, [], (mis_delimiter,))
-        out_items.append(escape_field(it, tags, extra) + tail)
+        out_items.append(escape_field(it, tags, extra, fmt) + tail)
     return Rendered(spec.prompt_format, query=query, items=out_items,
-                    label_surface=surfaces, truncated_fields=truncated)
+                    label_surface=surfaces, truncated_fields=truncated, decision=spec.id)
 
 
 def placeholder_inputs(spec: DecisionSpec) -> dict[str, Any]:

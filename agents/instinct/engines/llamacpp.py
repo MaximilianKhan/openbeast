@@ -19,7 +19,14 @@ that were present (a lower bound when one is missing).
 Rank sends N concurrent requests sharing a prefix (cache_prompt reuses the
 prefix KV); exec_used = "sis".
 
-On the PRIMARY (allow_primary + busy_skip — the rig-27b binding) every call
+Identity (the conformance probe): /props' model_alias or model_path basename
+must equal the binding's `model`, AND the basename's row in
+scripts/weights.registry (read-only, offline) must carry the binding's
+model_sha256 — the hash that goes into decision_hash. The GGUF is never
+hashed at runtime (33 GB); a basename the registry does not list is a
+warning in checks, not a failure.
+
+On the PRIMARY (allow_primary + busy_skip — the rig-qwen4 / rig-27b bindings) every call
 first asks GET /slots: a slot with is_processing means a user's turn or an
 agent owns the only (-np 1) slot, and the call raises EngineBusy at once
 rather than queueing behind it. /slots is on by default in llama-server
@@ -35,9 +42,41 @@ import asyncio
 import math
 import os
 
+from ..config import REPO_ROOT
 from ..render import Rendered
 from . import Caps, EngineBusy, EngineError, ScoreRow
 from ._llm import LLMEngine, token_ids
+
+WEIGHTS_REGISTRY = REPO_ROOT / "scripts" / "weights.registry"
+_registry_cache: dict[str, tuple[int, dict[str, str]]] = {}
+
+
+def registry_shas(path=None) -> dict[str, str]:
+    """{local filename: sha256} from scripts/weights.registry (tab-separated:
+    sha256, bytes, local filename, HF repo, remote filename). Cached by
+    mtime; a missing or unreadable file is an empty map (the check then
+    only warns)."""
+    p = str(path or WEIGHTS_REGISTRY)
+    try:
+        mtime = os.stat(p).st_mtime_ns
+    except OSError:
+        return {}
+    hit = _registry_cache.get(p)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    out: dict[str, str] = {}
+    try:
+        with open(p, encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                f = line.rstrip("\n").split("\t")
+                if len(f) >= 3 and f[2]:
+                    out[f[2]] = f[0].strip()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    _registry_cache[p] = (mtime, out)
+    return out
 
 
 def parse_top_logprobs(resp: dict) -> dict[int, float]:
@@ -162,6 +201,25 @@ class LlamaCppEngine(LLMEngine):
             if sl.get("is_processing") is True or sl.get("state") not in (None, 0):
                 raise EngineBusy(f"{self.id}: slot {sl.get('id')} is processing")
 
+    def _weights_check(self, checks: dict) -> str | None:
+        want = self.binding.model_sha256
+        base = getattr(self, "_served_file", "")
+        if not want:
+            return None
+        if not base:
+            checks["weights"] = "warning: /props gave no model_path (sha256 unchecked)"
+            return None
+        reg = registry_shas(self.ctx.get("weights_registry")).get(base)
+        if not reg or reg == "PENDING":
+            checks["weights"] = (f"warning: {base} has no sha256 in scripts/weights.registry "
+                                 "(sha256 unchecked)")
+            return None
+        if reg != want:
+            return (f"identity: {base} is sha256 {reg[:12]}… in scripts/weights.registry, "
+                    f"the binding pins {want[:12]}…")
+        checks["weights"] = f"{base}: registry sha256 matches the binding"
+        return None
+
     async def _identity(self) -> str | None:
         props = await self._get("/props")
         if not isinstance(props, dict):
@@ -169,6 +227,7 @@ class LlamaCppEngine(LLMEngine):
         alias = props.get("model_alias")
         path = props.get("model_path") or ""
         base = os.path.basename(path) if isinstance(path, str) else ""
+        self._served_file = base
         if self.binding.model and self.binding.model in (alias, base):
             return self.binding.model
         return alias or base or None

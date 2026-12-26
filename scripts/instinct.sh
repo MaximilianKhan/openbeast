@@ -89,25 +89,45 @@ mint_key() {
   echo "instinct: minted $kf (0600)"
 }
 
-# The PRIMARY's bearer key, for the rig-27b binding (key_env = LLAMA_API_KEY).
-# Resolved the way scripts/lib/conf.sh resolves it — env OPENBEAST_API_KEY,
-# else openbeast.conf's LLAMA_API_KEY (last assignment wins, trimmed, quotes
-# dropped) — plus an already-exported LLAMA_API_KEY (start.sh's case). conf.sh
-# itself is NOT sourced: it may write openbeast.conf (SEARXNG_SECRET). The key
-# reaches the service through its ENVIRONMENT only, never argv or a log line.
+# One openbeast.conf value, read the way scripts/lib/conf.sh reads it (last
+# assignment wins, trimmed, quotes dropped). conf.sh itself is NOT sourced:
+# it may write openbeast.conf (SEARXNG_SECRET).
+conf_value() {  # <KEY>
+  local conf="$REPO_DIR/openbeast.conf" line
+  [[ -f "$conf" ]] || return 0
+  line="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$conf" | tail -n1 || true)"
+  line="${line#*=}"
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  line="${line#\"}"; line="${line%\"}"
+  line="${line#\'}"; line="${line%\'}"
+  printf '%s' "$line"
+}
+
+# The PRIMARY's bearer key, for the rig-qwen4 / rig-27b bindings (key_env =
+# LLAMA_API_KEY). Resolved the way conf.sh resolves it — env OPENBEAST_API_KEY,
+# else openbeast.conf's LLAMA_API_KEY — plus an already-exported LLAMA_API_KEY
+# (start.sh's case). The key reaches the service through its ENVIRONMENT only,
+# never argv or a log line.
 primary_key() {
-  local v="${OPENBEAST_API_KEY:-${LLAMA_API_KEY:-}}" conf="$REPO_DIR/openbeast.conf" line
-  if [[ -z "$v" && -f "$conf" ]]; then
-    line="$(grep -E '^[[:space:]]*LLAMA_API_KEY[[:space:]]*=' "$conf" | tail -n1 || true)"
-    line="${line#*=}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    line="${line#\"}"; line="${line%\"}"
-    line="${line#\'}"; line="${line%\'}"
-    v="$line"
-  fi
+  local v="${OPENBEAST_API_KEY:-${LLAMA_API_KEY:-}}"
+  [[ -n "$v" ]] || v="$(conf_value LLAMA_API_KEY)"
   printf '%s' "$v"
 }
+
+# The hydra endpoint, for the config loader's I7 check (an engine url equal to
+# hydra's is refused): conf.sh exports OPENBEAST_HYDRA_URL, but nothing here
+# sources conf.sh, so the check had no value to compare with. Resolved from
+# the env, else HYDRA_PORT (env, then openbeast.conf; default 8095, and hydra
+# always binds loopback). Exported with HYDRA_PORT, which the port list reads.
+export_hydra() {
+  local port="${OPENBEAST_HYDRA_PORT:-${HYDRA_PORT:-}}"
+  [[ -n "$port" ]] || port="$(conf_value HYDRA_PORT)"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( port >= 1 && port <= 65535 )) || port=8095
+  export HYDRA_PORT="$port"
+  export HYDRA_URL="${OPENBEAST_HYDRA_URL:-${HYDRA_URL:-http://127.0.0.1:${port}}}"
+}
+export_hydra
 
 api() {  # <method> <path> [curl args…]
   local method="$1" path="$2" key

@@ -40,13 +40,6 @@ SERVICE_VERSION = "0.1.0"
 CONTRACTS = ["instinct/1", "instinct-route/1"]
 TASK_CLASS = "hydra.task_class"
 
-FALLBACK_REASONS = (
-    "lifecycle_shadow", "lifecycle_off", "caller_ceiling", "canary_out", "uncalibrated",
-    "no_gate", "engine_unavailable", "engine_timeout", "deadline", "overload",
-    "label_lock_failed", "labels_truncated", "low_label_mass", "below_threshold",
-    "not_act_label", "registry_invalid", "conformance_failed", "demoted", "eval_context",
-    "ood_input", "engine_busy", "primary_async_only", "primary_not_substitute")
-
 # The caller-side ceiling at or above which a verdict may be acted on (awaited).
 _ACTABLE = MODE_ORDER["canary"]
 # Abstain reasons that mean the engine could not judge THIS row (its label
@@ -209,7 +202,10 @@ class Instinct:
             if not eng.caps.needs_render:
                 self.states[name].healthy = True
         before = dict(self.hashes)
-        self.refresh_records()
+        # Off the event loop: a passed gate record costs two `git` calls
+        # (git_committed), and a SIGHUP reload must not stall every decide()
+        # in flight behind them.
+        await asyncio.to_thread(self.refresh_records)
         self._expire_auto_demotions(before)
 
     def _expire_auto_demotions(self, before: dict) -> None:
@@ -377,10 +373,22 @@ class Instinct:
                 st.locks = {**st.locks, **fresh}
                 self._write_locks(name, fresh)
                 changed = True
+            # A decision whose own [probe].known pairs failed loses THIS
+            # engine (its lock fails, so it has no hash and is skipped);
+            # the engine stays healthy for every other decision. The next
+            # passing probe repairs it through `need` above.
+            ids = {s.id for s in relevant}
+            bad = {did: LockResult(False, reason=why)
+                   for did, why in (res.decision_failures if res.ok else {}).items()
+                   if did in ids}
+            if bad:
+                st.locks = {**st.locks, **bad}
+                self._write_locks(name, bad)
+                changed = True
         self._deferred = deferred
         self.probe_deferred = bool(deferred)
         if changed:
-            self.refresh_records()
+            await asyncio.to_thread(self.refresh_records)
 
     # ---------------------------------------------------------------- helpers
     def _sem_get(self, shadow: bool = False) -> asyncio.Semaphore:
@@ -565,8 +573,10 @@ class Instinct:
                     else max(remaining_ms, 1000.0)
             lk = st.locks.get(spec.id)
             if eng.adapter != "rules" and (lk is None or not lk.ok):
-                why = ("label_lock_failed" if lk is not None and lk.reason
-                       and lk.reason.startswith("label_lock_failed") else "engine_unavailable")
+                lr = (lk.reason or "") if lk is not None else ""
+                why = ("label_lock_failed" if lr.startswith("label_lock_failed")
+                       else "conformance_failed" if lr.startswith("known_answer")
+                       else "engine_unavailable")
                 cascade.append({"engine": name, "action": "skipped", "reason": why, "ms": 0.0})
                 last_err = last_err or why
                 continue
@@ -616,7 +626,16 @@ class Instinct:
                                 "reason": why, "ms": round(ms, 3)})
                 last_err = why
                 continue
-            except (EngineError, InputError, OSError) as exc:
+            except InputError as exc:
+                # The CALLER's input (validated at the boundary; this is the
+                # belt): not an engine fault, so it never feeds auto-demotion
+                # (_observe counts only "fallback" entries).
+                cascade.append({"engine": name, "action": "skipped", "reason": "input_error",
+                                "ms": round((self.clock() - t0) * 1000, 3),
+                                "error": str(exc)[:200]})
+                last_err = last_err or "engine_unavailable"
+                continue
+            except (EngineError, OSError) as exc:
                 cascade.append({"engine": name, "action": "fallback",
                                 "reason": "engine_unavailable", "ms": round(
                                     (self.clock() - t0) * 1000, 3),
@@ -949,12 +968,18 @@ class Instinct:
             row["input_excerpt"] = excerpt(req["inputs"])
         elif mode == "full":
             row["input_full"] = {"inputs": req.get("inputs"), "items": req.get("items")}
-        try:
-            self.ledger.write(row)
-        except OSError:
-            pass  # a full disk must not turn into a caller-visible error
+        self._safe_write(row)
         if spec is not None:
             self._observe(spec, resp, v)
+
+    def _safe_write(self, row: dict, *, feedback: bool = False) -> None:
+        """Every ledger write goes through here: a full disk or a vanished
+        ledger dir must never turn into a caller-visible error (decide,
+        route, debug score and feedback alike)."""
+        try:
+            (self.ledger.feedback if feedback else self.ledger.write)(row)
+        except OSError:
+            pass
 
     def _observe(self, spec: DecisionSpec, resp: dict, view: View | None = None) -> None:
         """Feed auto-demotion (plan §5.7). A call counts as failed when ANY
@@ -986,10 +1011,10 @@ class Instinct:
                 "pool_fit": None}
         if spec is None:
             trace = new_trace_id()
-            self.ledger.write({"ts": self.wall(), "kind": "route", "trace_id": trace,
-                               "request_id": req.get("request_id"), "decision": TASK_CLASS,
-                               "action": "fallback", "fallback_reason": "registry_invalid",
-                               "mode": "off", "enforce": False})
+            self._safe_write({"ts": self.wall(), "kind": "route", "trace_id": trace,
+                              "request_id": req.get("request_id"), "decision": TASK_CLASS,
+                              "action": "fallback", "fallback_reason": "registry_invalid",
+                              "mode": "off", "enforce": False})
             return {**base, "trace_id": trace, "action": "fallback", "enforce": False,
                     "mode": "off", "task_class": None, "reason": "registry_invalid",
                     "latency_ms": round((self.clock() - t0) * 1000, 3)}
@@ -1030,15 +1055,41 @@ class Instinct:
                                 "effective_mode": mode, "reason": reason})
             out.append({"id": did, "version": spec.version, "type": spec.type,
                         "target_mode": spec.policy.mode, "chain": self.chains[did],
-                        "demoted": self.demotions.reason(did), "engines": engines})
+                        "demoted": self.demotions.reason(did), "engines": engines,
+                        "warnings": self.chain_warnings(did)})
         return {"decisions": out, "invalid": dict(sorted(self.spec_errors.items()))}
+
+    def chain_warnings(self, did: str) -> list[str]:
+        """An endpoint the chain scores on whose bindings ALL failed the
+        identity probe: the model served there matches no binding (a default
+        swap the config was not updated for), so that tier is silently
+        skipped and a lower one decides. Fail safe, but worth saying."""
+        by_url: dict[str, list[str]] = {}
+        for name in self.chains.get(did, []):
+            e = self.engines[name]
+            if e.caps.needs_render and e.binding.url:
+                by_url.setdefault(e.binding.url.rstrip("/"), []).append(name)
+        out = []
+        for url, names in sorted(by_url.items()):
+            probes = [self.states[n].probe for n in names]
+            if not all(p is not None and not p.ok and (p.reason or "").startswith("identity")
+                       for p in probes):
+                continue
+            served = probes[0].checks.get("identity")
+            out.append(f"no binding in the chain matches the model served at {url} "
+                       f"(serving {served!r}; tried {', '.join(names)})")
+        return out
 
     def engines_view(self) -> dict:
         out = []
+        used = {n for chain in self.chains.values() for n in chain}
         for name, e in sorted(self.engines.items()):
             st, b = self.states[name], e.binding
             out.append({
                 "id": name, "adapter": e.adapter, "caps": e.caps.__dict__,
+                # in no decision's chain: never attached or probed (the stub
+                # bindings outside the stub smoke), so `healthy` means nothing
+                "unused": name not in used,
                 "healthy": st.healthy,
                 "last_probe_age_s": (round(self.clock() - st.last_probe, 3)
                                      if st.last_probe is not None else None),
@@ -1080,12 +1131,12 @@ class Instinct:
         out = {"engine": engine, "exec": exec_used,
                "rows": [{"q": r.q, "label_mass": r.label_mass, "truncated": r.truncated}
                         for r in rows]}
-        self.ledger.write({"ts": self.wall(), "kind": "raw", "engine": {"id": engine},
-                           "decision": None, "action": None, "mode": None,
-                           "input_sha256": input_sha256(query, items)})
+        self._safe_write({"ts": self.wall(), "kind": "raw", "engine": {"id": engine},
+                          "decision": None, "action": None, "mode": None,
+                          "input_sha256": input_sha256(query, items)})
         return out
 
     def feedback(self, body: dict) -> dict:
         row = {"ts": self.wall(), **body}
-        self.ledger.feedback(row)
+        self._safe_write(row, feedback=True)
         return {"ok": True}

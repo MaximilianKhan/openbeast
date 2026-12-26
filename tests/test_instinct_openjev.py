@@ -393,7 +393,7 @@ def test_openjev_refuses_rank_and_a_foreign_head(tmp_path):
 def test_openjev_decision_is_uncalibrated_until_validated(tmp_path):
     """Through the service: an openjev engine can shadow at once, but with no
     calibration + committed gate for its exact hash it can never enforce."""
-    text = GOOD.replace('chain = ["rig-27b", "rig-cpu", "linear", "rules"]',
+    text = GOOD.replace('chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]',
                         'chain = ["j", "rules"]').replace(
         'mode             = "shadow"', 'mode             = "enforce"')
     with H.stub_server() as (url, _):

@@ -19,8 +19,9 @@ specific so the router edit is a handful of lines (see docs/BEAST_INSTINCT.md
 Properties (tests/test_router_instinct.py):
   * ROUTER_INSTINCT=off (the default) makes zero instinct calls;
   * only HINTED turns are scored by default — the turns the router classifies
-    on the primary anyway. The decision's main engine IS that primary (the
-    27B, `rig-27b`), and its only slot (-np 1) belongs to the user's turn: an
+    on the primary anyway. The decision's main engine IS that primary
+    (`rig-qwen4` on the Qwen4 default, `rig-27b` on the Qwen3.8 27B
+    fallback), and its only slot (-np 1) belongs to the user's turn: an
     unhinted turn could never have its call replaced, so it is
     never scored unless ROUTER_INSTINCT_SHADOW_UNHINTED=true (and even then
     the service skips the primary for it: `primary_not_substitute`);
@@ -31,7 +32,7 @@ Properties (tests/test_router_instinct.py):
     the walk has LEFT the primary (return_after="primary"): the fallbacks
     behind it are measured in the background. Bounded by DEADLINE_MS, fails
     open; shadow is capped at SHADOW_SLOTS in flight and DROPS beyond that;
-  * THE REAL COST (R-instinct-1): the 27B's scoring call is one prompt
+  * THE REAL COST (R-instinct-1): the primary's scoring call is one prompt
     prefill on the primary. It replaces the classify only on an ENFORCED
     confident "inline"; on every other hinted turn (all of shadow, and every
     spawn / abstain / low-confidence verdict under enforce) it is ADDED
@@ -46,7 +47,7 @@ Properties (tests/test_router_instinct.py):
     "classify", start.sh) hydra places the classify OFF the one-slot primary,
     so a hinted turn sends baseline "hint_offload" instead of "hint" and the
     service skips the primary (`primary_not_substitute`) — otherwise every
-    hinted turn added a 27B prefill (and a KV swap) that replaced nothing;
+    hinted turn added a primary prefill (and a KV swap) that replaced nothing;
   * after the classify runs, its verdict goes back as feedback on the same
     trace_id (with a request_id, which also makes canary_pct usable): the
     paired classify-vs-instinct data the plan's P1 exit needs (A-instinct-7).

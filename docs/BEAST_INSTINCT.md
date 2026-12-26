@@ -48,7 +48,7 @@ is byte-identical to one without instinct (`tests/test_hydra_instinct_wiring.sh`
 | I4 | Only labels in `[policy.act]` can act. For `router.spawn_intent` that is `inline` only, so instinct can never cause a spawn. | `test_instinct_boundaries.py`, `test_router_instinct.py` |
 | I5 | Every call writes one ledger row, including shadow, fallback and eval-refused calls. | `test_instinct_server.py` |
 | I6 | An engine without probabilities (`rules`) can never enforce, even with forged records. | `test_instinct_boundaries.py` |
-| I7 | Engine URLs (`url` and `sis_url`) on the hydra (`:8095`), beast-gate (`:8443`) or router (`:8088`) port on any host and under any loopback spelling, or at `HYDRA_URL`, are refused. A URL equal to the primary (`INFERENCE_URL`, default `http://127.0.0.1:8080`) needs `allow_primary = true` (a real TOML bool), and then only a decision whose `policy.primary_use` is `async` or `substitute` may use it — checked when the chain is built AND on every call (below). | `test_instinct_spec.py`, `test_instinct_primary.py` |
+| I7 | Engine URLs (`url` and `sis_url`) on the hydra (`:8095`), beast-gate (`:8443`) or router (`:8088`) port on any host and under any loopback spelling, or at the hydra URL (`HYDRA_URL`, or conf.sh's `OPENBEAST_HYDRA_URL`; `scripts/instinct.sh` exports `HYDRA_URL`, resolved from `HYDRA_PORT`, because it does not source conf.sh), are refused. A URL equal to the primary (`INFERENCE_URL`, default `http://127.0.0.1:8080`) needs `allow_primary = true` (a real TOML bool), and then only a decision whose `policy.primary_use` is `async` or `substitute` may use it — checked when the chain is built AND on every call (below). | `test_instinct_spec.py`, `test_instinct_primary.py` |
 | I8 | Era-locked files are untouched. | `test_instinct_boundaries.py` |
 
 ## Contracts
@@ -93,11 +93,11 @@ the spec's mode and the ceiling). An `act` from an engine that can only shadow
 enforce. If nothing can enforce, the answer is the first `act` (what the
 service *would* have done), else the **first** result from a probabilistic
 engine — chain order is tier order, so a row nobody acted on is credited to
-the 27B, not to its 0.6B fallback or `linear` — else `rules`. On an actable
+the primary (`rig-qwen4` or `rig-27b`), not to its 0.6B fallback or `linear` — else `rules`. On an actable
 target, a full-model engine that SCORED the row is terminal even when it
 declines to act, whatever its own lifecycle — a stale probe or a gate for an
 older hash only stops it *enforcing*, never hands its row to a lower tier (a
-27B `spawn` is never overridden by the 0.6B's `inline`). A later tier answers
+primary's `spawn` is never overridden by the 0.6B's `inline`). A later tier answers
 only when the earlier one was skipped or failed on the row (no label, labels
 truncated, out-of-distribution input, mass below `min_label_mass`). `linear`,
 the tier-0 baseline, is the exception: its non-act ends the walk only when it
@@ -130,6 +130,7 @@ Fallback reasons:
 - `engine_unavailable`, `engine_timeout`, `deadline`, `overload`, `label_lock_failed`, `registry_invalid`
 - `engine_busy` (the primary's slot was serving someone), `primary_async_only`, `primary_not_substitute` (cascade-entry reasons for a primary engine the rules kept out)
 - `labels_truncated`, `low_label_mass`, `below_threshold`, `not_act_label`, `ood_input`
+- `input_error` (cascade-entry only: an engine refused the caller's input; skipped, never counted toward auto-demotion — inputs are checked at the boundary, so this is a belt)
 
 ### `instinct-route/1`: `POST /v1/instinct/route` (hydra)
 
@@ -155,7 +156,8 @@ the loader refuses it (`GET /v1/instinct/decisions` lists both under
 barred by I6, and `linear` has no passing gate. Every answer is shadow until
 a model engine is pinned and gated. Max's decision (2026-09-30) is that these
 decisions go to a full model, not the 0.6B: Open-Jev-27B-v1.1 (run locally,
-on its own GPU once one is free), and until then the rig's own 27B, scored by
+on its own GPU once one is free), and until then the rig's own primary (`rig-qwen4` on
+the Qwen4 default, `rig-27b` on the Qwen3.8 27B fallback), scored by
 logprobs. The 0.6B bindings stay as a fallback only.
 
 ### Hydra's obligations
@@ -203,6 +205,10 @@ Promotion and demotion:
   - `label_mass` is watched per engine, against that engine's own reference, over every row it scored.
   - Auto-demotions persist to `.run/instinct/auto-demoted.json`: a reload AND a restart keep them. One ends only when that decision's chain or a known engine hash changes (a hash that is unknown because the engine is down is not a change), or on `undemote`. `stats` shows them under `_auto_demotions`, and a demoted decision's fallback reason is `demoted`.
 - `probe_interval_s = 0` turns periodic conformance off. An LLM engine then never counts as freshly probed, so it can never enforce.
+- A decision's own `[probe].known` pairs judge THAT decision on an engine, not the engine: a failed pair fails only that decision's lock there (cascade reason `conformance_failed`), and the next passing probe repairs it. The spec loader checks every pair's inputs against the decision's input schema, and refuses `[probe]` on a rank decision.
+- The spec loader also refuses a `forbidden_contexts` entry it does not know (today only `eval`), and an `int` input may declare `min` (`hydra.task_class`'s `est_prompt_tokens` has `min = 0`); `decide()` rejects a value below it with a 422.
+- User data is escaped before rendering: the template's own tags, the prompt format's specials (`spec.FORMAT_SPECIALS` and `FORMAT_SPECIAL_TAGS`: ChatML, `think`, `tool_call`, `tool_response`, `tools`), any `<|…|>` span and the MIS delimiter get a zero-width space after their `<`.
+- `scripts/instinct.sh label` records the labeller as a role (`--labeller`, default `operator`), never the login name; `evals/decisions/run.py` refuses a dataset row whose labeller is the local login name.
 
 ## Operating it
 
@@ -211,7 +217,7 @@ scripts/instinct.sh stub                              # hermetic scorer on :1808
 INSTINCT_ENGINE_OVERRIDE=stub scripts/instinct.sh up  # service on :8094, mints .run/instinct.key
 scripts/instinct.sh status
 python3 evals/decisions/run.py --decision router.spawn_intent --engine linear --fit-linear --calibrate
-python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --calibrate   # the 27B primary
+python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --calibrate   # the 27B primary (rig-qwen4: only after its re-validation, below)
 python3 evals/decisions/loadgen.py --decision router.spawn_intent --engine rig-27b --qps 0.1,0.2,0.5 \
     --with-primary-decode --primary-url http://127.0.0.1:8080 --out load.json
 python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --gate --load-report load.json
@@ -264,18 +270,43 @@ and p < 0.001 on adversarial.
 ## Engine tiers (plan revision 2026-09-30)
 
 Decisions route into a **full model**, not a small one. For
-`router.spawn_intent` the chain is `["rig-27b", "rig-cpu", "linear", "rules"]`:
+`router.spawn_intent` the chain is
+`["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]`:
 
 | Tier | Binding | What | Role |
 |---|---|---|---|
 | target | `openjev` (commented in `instinct.toml`) | Open-Jev-27B-v1.1 — LoRA + scalar decision head on the Qwen3.8-27B backbone — run **locally** by `scripts/serve-openjev.sh` on a GPU of its own | first in the chain once its host exists and it is re-validated (below) |
-| interim default | `rig-27b` | the rig's own primary 27B (Qwen3.8-27B-Uncensored MTP Q5), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine: replaces the router's generative classify on that same model |
-| fallback | `rig-cpu` | Qwen3-0.6B on CPU (`INSTINCT_SCORER=true`) | answers only when the 27B is skipped (busy slot, deadline, failed identity probe) or returns no usable row |
+| primary, 5090 default | `rig-qwen4` | the rig's primary when it serves the 5090 default since 2026-12-14, Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF, `serve-qwen4-35b-a3b-abl-mix33g.sh`), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine, **shadow-only, not yet validated** (below) |
+| interim default | `rig-27b` | the rig's primary when it serves the Qwen3.8 27B fallback (Qwen3.8-27B-Uncensored MTP Q5, `serve-qwen38-27b-uncensored-mtp-q5.sh`), answer-boundary logprobs through `llamacpp_logprobs` | substitute engine: replaces the router's generative classify on that same model. It attaches only when the rig serves that 27B; on a rig serving the Qwen4 default it is inactive |
+| fallback | `rig-cpu` | Qwen3-0.6B on CPU (`INSTINCT_SCORER=true`) | answers only when the primary is skipped (busy slot, deadline, failed identity probe) or returns no usable row |
 | baseline | `linear` | tier-0 bag-of-words | McNemar reference; shadow-only until it clears its gate (it does not: 3 adversarial errors) |
 | incumbent | `rules` | today's behaviour | always last |
 
 Never TypeSafe's hosted Jev API: cloud engines are forbidden. All our served
-models are uncensored, so every 27B binding names the uncensored weights.
+models are uncensored, so every primary binding names the uncensored weights.
+
+**Two bindings for one primary.** `rig-qwen4` and `rig-27b` both point at
+`:8080`. The conformance probe's identity check (the `/props` alias or file
+name equals the binding's `model`, and that file's row in
+`scripts/weights.registry` carries the binding's `model_sha256`) attaches the
+one that matches the model actually served; the other is skipped at once.
+When neither matches (a default swap the config was not updated for),
+`/v1/instinct/decisions` lists a `warnings` entry for the decision and the
+chain answers from `rig-cpu`. Bindings in no decision chain (the stubs,
+outside the stub smoke) are never probed, and `/v1/instinct/engines` marks
+them `"unused": true`.
+
+**Why `rig-qwen4` is shadow-only.** The label lock, the `qwen3-nothink/1`
+prompt format against the model's own chat template, single-token `yes`/`no`
+and the calibration were all checked on the 27B. The 5090 default is a
+different model (a 3B-active MoE, a newer family). Until it is re-validated
+on the rig and calibrated, it has no calibration and no committed gate record
+for its `decision_hash`, so it can only shadow: its rows measure it, and
+nothing acts on them. On a rig serving the Qwen4 default, `router.spawn_intent`
+therefore runs in shadow on `rig-qwen4` with `rig-cpu` behind it (before this
+binding existed, the 27B tier silently never attached there and `rig-cpu`
+answered every row). The re-validation is a hardware step (the VERIFY table
+below).
 
 **Why the primary may score a synchronous decision now.** The old rule let a
 primary binding serve only `async_only` decisions, because a decision call
@@ -388,12 +419,12 @@ if hinted:
   walk has left the primary (`return_after: "primary"`); the fallbacks behind
   it are measured in the background. Shadow is capped at 2 in flight and
   drops beyond that; everything is bounded by 600 ms and fails open.
-- **The real cost.** The 27B's score is one prompt prefill on the primary. It
+- **The real cost.** The primary's score is one prompt prefill on the primary. It
   *replaces* the generative classify only on an **enforced, confident
   `inline`**. On every other hinted turn — all of shadow, and every `spawn`,
   abstain or low-confidence verdict under enforce — it is **added** before
   the classify: one extra primary call and its latency (at most 600 ms) per
-  hinted turn. Shadow buys the 27B's calibration data with exactly that.
+  hinted turn. Shadow buys the primary's calibration data with exactly that.
 - After the classify, its verdict goes back on the decide's `trace_id`
   (`POST /v1/instinct/feedback {trace_id, request_id, outcome: {source:
   "classify", label}}`), and each decide carries a `request_id`, which also
@@ -413,6 +444,7 @@ experiment only (start.sh does not pass it).
 | llama.cpp `/tokenize {content, add_special:false, with_pieces:true}` parses ChatML specials in the text and returns `{id, piece}` | `engines/llamacpp.py` | `tokenize_path` |
 | `/props` exposes `model_path` / `model_alias` for the identity probe | `engines/llamacpp.py` | binding `model` |
 | `qwen3-nothink/1` equals the served checkpoint's own template (the Qwen3-0.6B GGUF's AND the Qwen3.8-27B-Uncensored's), and `yes`/`no` are single tokens after `\n\n` (checked by the label lock at attach, per engine) | `render.py` | spec `prompt.format` |
+| **rig-qwen4:** `qwen3-nothink/1` equals Qwen4-35B-A3B's own chat template (if not, add a `qwen4` format and a new spec version); the label lock holds; known-answer probe and replay std pass; then calibrate and gate it like `rig-27b` before it may leave shadow | `instinct.toml` `rig-qwen4`, `render.py` | spec `prompt.format` |
 | SGLang `/tokenize` takes `{text, add_special_tokens}` and returns `{tokens:[int]}` | `engines/sglang.py` | `tokenize_path` |
 | SGLang `/v1/score` accepts `query: ""` with the full prompt as the one item | `engines/sglang.py` | binding `score_query = "prompt"` (the prompt as the query plus one empty item; it enters `decision_hash`) |
 | Single-item requests on an MIS server are a valid SIS reference for the equivalence probe, unless `sis_url` names a separate SIS server. When the probe forces `sis`, rank requests are sent one item per request on that same reference path. | `engines/sglang.py` | `sis_url` (same scheme and host as `url`, because it receives the key) |

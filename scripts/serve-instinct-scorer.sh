@@ -1,15 +1,18 @@
 #!/bin/bash
 # beast-instinct FALLBACK scorer: Qwen3-0.6B-Q8_0 on llama-server, 127.0.0.1:8082.
 #
-# Decisions run on a FULL model (plan revision 2026-09-30): the rig's own 27B
-# (the `rig-27b` binding) now, Open-Jev-27B on its own GPU host next. This
-# 0.6B only answers when the 27B is skipped (its slot busy, the deadline, a
+# Decisions run on a FULL model (plan revision 2026-09-30): the rig's own
+# primary now — the `rig-qwen4` binding on the 5090 default (Qwen4-35B-A3B
+# abliterated Mix-33G; shadow-only until re-validated), `rig-27b` on the
+# Qwen3.8 27B fallback — and Open-Jev-27B on its own GPU host next. This 0.6B
+# only answers when the primary is skipped (its slot busy, the deadline, a
 # failed identity probe) — it never outranks a full model. start.sh runs it
 # when INSTINCT_SCORER=true. CPU only — CUDA_VISIBLE_DEVICES is emptied and
 # -ngl 0, so it takes no VRAM from the primary. The weight is pinned in
 # scripts/weights.registry (9465e63a…, 639,446,688 bytes); serve.sh checks its
-# SIZE only, and the identity probe checks the served NAME — neither hashes the
-# file, so the model_sha256 in decision_hash is the registry's claim.
+# SIZE only, and the identity probe checks the served NAME and that the served
+# file's registry row carries the binding's sha256 — nothing hashes the file
+# itself, so the model_sha256 in decision_hash is the registry's claim.
 #
 #   -c 8192 -np 2   serve.sh adds --kv-unified, so BOTH slots see the full
 #                   8192 tokens from ONE pool — never divide by -np.

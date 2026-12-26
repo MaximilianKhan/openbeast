@@ -14,10 +14,20 @@
 #
 # Engine tiers (plan revision 2026-09-30 — Max: decisions run on a FULL model):
 #   openjev    Open-Jev-27B-v1.1 head, LOCAL, on its own GPU host   (target; P6)
-#   rig-27b    the rig's own 27B primary, answer-boundary logprobs   (interim default)
+#   rig-qwen4  the rig's primary when it serves the 5090 default
+#              (Qwen4-35B-A3B abliterated Mix-33G)                  (shadow; NOT yet validated)
+#   rig-27b    the rig's primary when it serves the Qwen3.8 27B
+#              fallback, answer-boundary logprobs                   (interim default, validated)
 #   rig-cpu    Qwen3-0.6B on CPU                                     (fallback only)
 #   linear     tier-0 baseline (McNemar reference; shadow)
 #   rules      today's behaviour, always last
+# Both primary bindings point at :8080; the identity probe (/props alias +
+# the served file's sha256 in scripts/weights.registry) attaches the one that
+# matches the model actually served, and the other is skipped in ~0 ms. When
+# NEITHER matches, /v1/instinct/decisions carries a warning and the chain
+# answers from rig-cpu. Bindings that no decision chain names (the stubs
+# below, outside the stub smoke) are never probed: /v1/instinct/engines marks
+# them "unused".
 
 [service]
 host              = "127.0.0.1"          # non-loopback refused unless allow_remote = true
@@ -41,7 +51,8 @@ adapter = "rules"
 [engines.linear]
 adapter = "linear"                        # model per decision: <records_dir>/<decision>/linear/<hash16>.json
 
-# The hermetic stub (scripts/instinct/stub_scorer.py) — plumbing only.
+# The hermetic stub (scripts/instinct/stub_scorer.py) — plumbing only. In no
+# shipped chain: INSTINCT_ENGINE_OVERRIDE=stub puts it in every chain.
 [engines.stub]
 adapter      = "llamacpp_logprobs"
 url          = "http://127.0.0.1:18082"
@@ -58,8 +69,32 @@ model_sha256  = "stub"
 exec          = "mis"
 mis_delimiter = "<|mis|>"
 
-# INTERIM DEFAULT for router.spawn_intent: the primary 27B itself (the served
-# Qwen3.8-27B-Uncensored MTP Q5), scored at the answer boundary. It can
+# The rig's PRIMARY on the 5090 default since 2026-12-14: Qwen4-35B-A3B
+# abliterated, OrcaRouter's Mix-33G GGUF (scripts/serve-qwen4-35b-a3b-abl-mix33g.sh).
+# SHADOW-ONLY until validated: the label lock, the qwen3-nothink/1 prompt
+# format against Qwen4's own chat template, single-token yes/no and the
+# calibration were all checked on the 27B, not on this model (a 3B-active
+# MoE). With no calibration + committed gate record for its decision_hash
+# it can never enforce (by construction); re-validating it on the rig is the
+# step before any calibration (docs/BEAST_INSTINCT.md, "Hardware unknowns").
+# Everything said about rig-27b below (substitute-only, busy_skip, the key,
+# the deadline) holds for this binding too.
+[engines.rig-qwen4]
+adapter       = "llamacpp_logprobs"
+url           = "http://127.0.0.1:8080"
+allow_primary = true
+busy_skip     = true
+key_env       = "LLAMA_API_KEY"
+model         = "qwen4-35b-a3b-abliterated-mix-33g"  # serve-qwen4-35b-a3b-abl-mix33g.sh -a
+model_sha256  = "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811"  # scripts/weights.registry
+n_probs       = 100
+timeout_ms    = 900
+
+# INTERIM DEFAULT for router.spawn_intent on a rig that serves the Qwen3.8
+# 27B fallback (Qwen3.8-27B-Uncensored MTP Q5; the 5090 default until
+# 2026-12-14, and what ./start.sh runs on a conf that names no model), scored
+# at the answer boundary. On a rig serving the Qwen4 default its identity
+# probe fails and the tier is inactive (rig-qwen4 above is tried instead). It can
 # SUBSTITUTE the router's generative json_schema classify on the same model,
 # but only an ENFORCED confident "inline" actually skips the classify: in
 # shadow (the shipped mode) and on every other verdict it is ONE EXTRA primary
@@ -70,7 +105,8 @@ mis_delimiter = "<|mis|>"
 # falls to the 0.6B in ~1 ms instead of queueing. The key is the stack's
 # LLAMA_API_KEY, read from the service's environment (instinct.sh resolves it
 # the way conf.sh does; never argv). A default-model swap changes /props'
-# alias -> the identity probe fails -> the chain falls to rig-cpu (fail safe).
+# alias (and the served file, whose registry sha256 must equal model_sha256)
+# -> the identity probe fails -> the chain falls to rig-cpu (fail safe).
 # [HW] VERIFY: prefill p50/p95 at 128/512/1600 tokens, the slot swap cost
 # (--cache-ram), qwen3-nothink/1 vs the 27B's own template (label lock).
 [engines.rig-27b]
