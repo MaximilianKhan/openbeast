@@ -1,83 +1,152 @@
 # beast-rank kernels — vendored patch
 
+## Status (2026-12)
+
+- **Serving does not use these kernels.** Every rig builds llama.cpp at the
+  pinned commit in [`scripts/llama.cpp.ref`](../../../scripts/llama.cpp.ref)
+  (`bootstrap.sh` checks it out; `scripts/update.sh --llama` moves it). No
+  serving build carries this patch. The 5090 default since 2026-12-14 is
+  Qwen4-35B-A3B abliterated Mix-33G on that pin.
+- **The work is parked.** The GPU runs it would need sit in the "GPU
+  BACKLOG — parked 2026-10-09" section of [`docs/TODO.md`](../../../docs/TODO.md).
+  The same file lists rebasing the `beast-rank-kernels` branch onto the
+  current pin and measuring it against stock as an optional candidate (the
+  item "beast's previous llama-server was built from Max's
+  `beast-rank-kernels` branch").
+- **Which binary carried what.** That TODO item names the replaced binary as
+  commit `d4389a4d`, build 10865. `d4389a4d` is upstream tag `b10865` itself,
+  the base of the patch, with nothing applied. A tree with this patch applied
+  reports build 10866 @ `8e126574f`. The 2026-09-09 rebase note below says
+  serving then used the pristine b10865 build. The two records agree on the
+  commit and differ only in what they call it.
+- **This directory is the durable copy.** The two patches here are all that
+  survives a re-clone of `llama.cpp/`. The recipes below apply each patch on
+  its own base.
+
+## What the patches are
+
 The low-rank VRAM campaign needed changes to llama.cpp itself: correction paths
 in the CUDA MMVQ kernels, quantize-side re-rounding support, graph-level
 hookup, gradient/covariance capture in `imatrix`, and a standalone
 `gradmatrix` extractor. Measured result: **+79% on the 0.6B kernel trilogy**
 (see [`../MASTER-TABLE.md`](../MASTER-TABLE.md) and
-[`../RESULTS_ROLLUP.md`](../RESULTS_ROLLUP.md)).
+[`../RESULTS_ROLLUP.md`](../RESULTS_ROLLUP.md)). The fused-kernel experiment
+reports are in [`../experiments/14-fused-kernel/`](../experiments/14-fused-kernel/).
+They were measured on the original b10254 tree (see "History"), so their
+`file:line` references point to that tree. In the vendored b10865 patch the
+same code sits at shifted lines.
 
-**Why this directory exists.** `llama.cpp/` is gitignored by the OpenBeast repo
-(`.gitignore:2`), so none of that work is captured by an OpenBeast commit — it
-lived only as uncommitted files in one working tree until 2026-08-14. A re-clone
-of `llama.cpp/`, a repo move, or a careless `git checkout .` would have erased
-it with nothing to recover from. The patch here is the durable copy.
+**Why this directory exists.** The OpenBeast repo gitignores `llama.cpp/`
+(`.gitignore:2`), so no OpenBeast commit captures that work. Until 2026-08-14
+it existed only as uncommitted files in one working tree. A re-clone of
+`llama.cpp/`, a repo move or a careless `git checkout .` would have erased it,
+and nothing could have restored it.
 
-## What's saved
+| Patch | Base (upstream tag) | Branch | Commit in the patch |
+|-------|---------------------|--------|---------------------|
+| `0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch` | `b10865` = `d4389a4dd920d24c9592f1dc3badbd69be23bd09` | `beast-rank-kernels` | `8e126574f` |
+| `0001-beast-rank-E23-shared-output-basis-for-MoE-LoRA.patch` | `b10254` = `0ef6e55edb306fcbcf73e6f1f41923cccb9cf7f8` | `beast-rank-moe-shared-basis` | `7c6b835b4` |
 
-`0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch` — 16 files,
-1,367 insertions:
+**The two patches have different bases and both touch `src/llama-graph.cpp`.**
+No single base takes both. Apply each by its full file name on its own branch,
+as below. Never `git am` a glob like `0001-*.patch`: both files match it, the
+E23 patch sorts first, and the series stops part-way with an `am` session open.
 
-| Area | Files |
+## The kernels patch (base b10865)
+
+`0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch` touches
+16 files, with 1,373 insertions and 32 deletions. The counts below come from
+the patch's own diffstat:
+
+| Area | Files (+added / −removed) |
 |------|-------|
-| CUDA kernels | `ggml-cuda/mmvq.cu` (+267), `quantize.cu` (+180), `ggml-cuda.cu` (+138), `common.cuh` (+27) |
-| ggml core | `ggml-alloc.c` (+60), `ggml.c` / `ggml.h` (+41), `ggml-cpu/*` (+3) |
-| llama | `llama-graph.cpp` (+40), `llama-context.cpp` (+7) |
-| tooling | `tools/imatrix/imatrix.cpp` (+205), `tools/gradmatrix/` (NEW, 422 lines) |
+| CUDA kernels | `ggml-cuda/mmvq.cu` (+260/−7), `quantize.cu` (+174/−6), `quantize.cuh` (+8/−1), `ggml-cuda.cu` (+131/−7), `common.cuh` (+27) |
+| ggml core | `ggml-alloc.c` (+58/−2), `ggml.c` (+40), `ggml.h` (+1), `ggml-cpu/*` (+2/−1) |
+| llama | `llama-graph.cpp` (+33/−7), `llama-context.cpp` (+8/−1) |
+| tooling | `tools/imatrix/imatrix.cpp` (+208), `tools/gradmatrix/` (NEW: `gradmatrix.cpp` 418 lines, `CMakeLists.txt` 4), `tools/CMakeLists.txt` (+1) |
 
-## `0001-beast-rank-E23-shared-output-basis-for-MoE-LoRA.patch`
+Runtime knobs it adds include `GGML_CUDA_DISABLE_LORA_FUSION` and
+`GGML_CUDA_LORA_TQ_MIN_ROWS`.
 
-A second, independent rescue — found 2026-08-15 in the `.wt-e23` worktree, one
-day after the rescue above and by the same failure mode.
+### Reapplying after a re-clone
+
+```bash
+cd llama.cpp
+git fetch origin --tags
+git checkout -b beast-rank-kernels d4389a4dd920d24c9592f1dc3badbd69be23bd09   # tag b10865
+git am ../research/lowrank/kernels/0001-beast-rank-low-rank-VRAM-research-kernels-gradmatrix.patch
+git log -1 --format=%h        # a fresh am gives a new hash; the exported commit was 8e126574f
+```
+
+A build of this branch reports build 10866. It goes into its own build
+directory (`build-research/` by convention, see
+[`../../README.md`](../../README.md)) and never into the `build/` that
+`serve.sh` uses.
+
+To port it onto a newer upstream, such as the current pin, apply it at its
+base as above and then `git rebase <target>`. Expect conflicts: upstream
+changes several of these files often, and `mmvq.cu` is where past rebases went
+wrong (see "History"). If `git am` refuses, fall back to `git apply --3way`.
+
+**Stale text inside the patch.** The commit message embedded in the patch
+still describes the first rescue. It says the work was developed "against
+b10066-188-g0ef6e55ed" and committed "as a rescue point before rebasing", and
+its per-file list (for example `llama-context.cpp +7`, `imatrix.cpp +205`)
+predates the rebases. The diff and its diffstat are current. The next
+regeneration of the patch with `git format-patch` fixes the message. Until
+then, this README is the authority on the base.
+
+## The E23 shared-basis patch (base b10254)
+
+`0001-beast-rank-E23-shared-output-basis-for-MoE-LoRA.patch` is a second,
+independent rescue. It was found on 2026-08-15 in the `.wt-e23` worktree, one
+day after the kernels rescue, and was at risk in the same way.
 
 `build_lora_mm_id()` applied `lora_b` per-expert unconditionally via
 `ggml_mul_mat_id`. The patch adds the shared-basis case: when `lora_b` is 2D
 (`ne[2] == 1`) while the base weight is per-expert (`ne[2] > 1`), apply a single
-output basis across every expert with a plain `ggml_mul_mat`. 14 insertions,
-one file.
+output basis across every expert with a plain `ggml_mul_mat`. One file,
+`src/llama-graph.cpp`: 14 insertions, 5 deletions.
 
-This is the adapter *shape* the E28/E29 bytes results depend on — a shared basis
-is what lets rank be spent once instead of once per expert, which is where
-"−16.6% adapter bytes at tied KLD" comes from. Without it the graph builder
+This is the adapter *shape* the E28/E29 bytes results depend on. A shared basis
+lets rank be spent once instead of once per expert, which is where
+"−16.6% adapter bytes at tied KLD" comes from. Without it, the graph builder
 cannot express that adapter at all against an MoE base.
 
 - **Developed against:** `0ef6e55ed` (tag `b10254`), 2026-08-04
 - **Committed:** `7c6b835b4` on llama.cpp branch `beast-rank-moe-shared-basis`
-- **Not** included in the kernels patch above — that branch's `llama-graph.cpp`
+- **Not** included in the kernels patch. That branch's `llama-graph.cpp`
   differs, so the 2026-08-14 rescue did not capture this.
-
-⚠️ **Not rebased.** Unlike the kernels patch, this still sits on `b10254`.
-Porting it to current upstream is untried; it touches `build_lora_mm_id`, which
-upstream may have moved.
-
-## Provenance
-
-- **Developed against:** `0ef6e55edb306fcbcf73e6f1f41923cccb9cf7f8` (tag `b10254`)
-- **Committed:** 2026-08-14 as `3690cab8b` on the local llama.cpp branch
-  `beast-rank-kernels`
-- **Built + measured with:** the 2026-08-04 build of that tree
-
-## Reapplying after a re-clone
 
 ```bash
 cd llama.cpp
-git checkout -b beast-rank-kernels 0ef6e55ed        # the exact base
-git am ../research/lowrank/kernels/0001-*.patch
+git checkout -b beast-rank-moe-shared-basis 0ef6e55edb306fcbcf73e6f1f41923cccb9cf7f8   # tag b10254
+git am ../research/lowrank/kernels/0001-beast-rank-E23-shared-output-basis-for-MoE-LoRA.patch
 ```
 
-To port onto a newer upstream instead, apply at the base as above and then
-`git rebase origin/master` — expect conflicts, since upstream actively changes
-several of these files (9 of the 14 had diverged within 180 commits of the
-base). `git apply --3way` is the fallback if `git am` refuses.
+⚠️ **Not rebased.** Unlike the kernels patch, this still sits on `b10254`.
+No one has tried porting it to b10865 or to the current pin. It touches
+`build_lora_mm_id`, which upstream may have moved. Once it is ported, vendor
+the pair as one `0001`/`0002` series with one base.
 
-## Rebase status — ✅ DONE 2026-08-14, onto b10434
+## History
 
-The patch above is the **pre-rebase** rescue copy (base `b10254`). It has since
-been carried forward 180 commits to upstream `b10434`, living on the local
-llama.cpp branch `beast-rank-kernels` at `7ffa5cb9c`.
+### First rescue, 2026-08-14 (base b10254)
 
-**Conflicts: 3 files, 4 hunks.** All 11 other files — including every CUDA
-kernel (`mmvq.cu`, `quantize.cu`, `ggml-cuda.cu`, `common.cuh`) — auto-merged.
+The work was developed 2026-08-03/04 against
+`0ef6e55edb306fcbcf73e6f1f41923cccb9cf7f8` (tag `b10254`). It was committed
+2026-08-14 as `3690cab8b` on the local branch `beast-rank-kernels`, and was
+built and measured with the 2026-08-04 build of that tree. That first export
+(16 files, 1,367 insertions) is no longer vendored: the 2026-09-09 rebase
+below replaced it.
+
+### Rebase 2026-08-14: onto b10434
+
+Carried forward 180 commits to upstream `b10434` (branch commit `7ffa5cb9c`).
+
+**Conflicts: 3 files, 4 hunks.** All 11 other files merged automatically,
+including every CUDA kernel (`mmvq.cu`, `quantize.cu`, `ggml-cuda.cu`,
+`common.cuh`).
 
 | File | Conflict | Resolution |
 |------|----------|------------|
@@ -86,8 +155,8 @@ kernel (`mmvq.cu`, `quantize.cu`, `ggml-cuda.cu`, `common.cuh`) — auto-merged.
 | `src/llama-context.cpp` (2) | upstream restructured early-returns into one accumulated `res` | **took upstream's structure and did NOT re-apply the scale here** — the final `return gradmatrix_scale*res;` already covers both branches; scaling in both places would compound to 64× |
 | `tools/imatrix/imatrix.cpp` | upstream added a non-finite check where we call `gram_accumulate()` | kept both, finite check **first**, so bad activations abort before polluting the Gram matrix |
 
-Verified beyond compiling — built clean (0 errors, all binaries including
-`llama-gradmatrix`) and measured against the pre-rebase numbers on
+Verified beyond compiling. It built clean (0 errors, all binaries including
+`llama-gradmatrix`) and was measured against the pre-rebase numbers on
 Qwen3.8-27B Q5 + MTP n4 @ 262144:
 
 | | Decode | Draft acceptance | VRAM |
@@ -95,23 +164,20 @@ Qwen3.8-27B Q5 + MTP n4 @ 262144:
 | pre-rebase (b10254) | 123.7 tok/s | 196/407 = 48% | 28,852 MiB |
 | **post-rebase (b10434)** | **121.8 tok/s** | **196/407 = 48%** | 28,843 MiB |
 
-−1.5% is run-to-run noise, and the draft counts are *byte-identical* at
-temperature 0 — the compute path is unchanged. This also served as the
-mandatory post-rebuild tok/s check for the open upstream MTP throughput
-regression (#25489, see [`../../../docs/LLAMACPP_WATCH.md`](../../../docs/LLAMACPP_WATCH.md));
-no sign of it.
+The −1.5% is run-to-run noise, and the draft counts are *byte-identical* at
+temperature 0, so the compute path is unchanged. This run was also the
+mandatory post-rebuild tok/s check for the upstream MTP throughput regression
+(#25489, see [`../../../docs/LLAMACPP_WATCH.md`](../../../docs/LLAMACPP_WATCH.md)),
+and it showed no sign of that regression. At the time this tree was a side
+build, never the serving build.
 
-⚠️ **The rebased tree is NOT the active build.** It lives in
-`llama.cpp/build-rebase/`; `llama.cpp/build/` (2026-08-04) is still what
-`serve.sh` uses. Promoting it needs a tok/s check on the *default* model
-(Heretic v2 27B MTP Q6) first — #25489 targets MTP, and only Qwen3.8 has been
-checked. See `docs/TODO.md`.
+### Rebase 2026-09-09: onto b10865 (the vendored patch)
 
-## Rebase 2026-09-09: base b10865 (was b10434)
 Resolved: glu_limit/lora union (common.cuh ×2), halve_iters template-param
 insertion + lora instantiation shift (mmvq.cu — the trap), SET_ROWS assert
 union (ggml.c), KIMI_K3 branch + gradmatrix_scale union (llama-context.cpp,
-scale applied once at final return). Compiles clean as b10866. Serving uses
-the PRISTINE b10865 build (llama.cpp/build/); this patch lives only in
-build-research/. Old kernel build parked at build-research-legacy (deletable
-after the new-era baseline lands).
+scale applied once at final return). Compiles clean as b10866 @ `8e126574f`,
+and this is the commit the vendored patch exports. At the time, serving used
+the pristine b10865 build and this patch lived only in a side build. The
+older side builds of 2026-08 were marked deletable then. The llama.cpp pin
+has since replaced the b10865 serving build (see "Status").
