@@ -359,6 +359,11 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
             bad.append(f"weights {wid}: a local pack needs repo null, a local_id and its 40-hex local revision")
         if kind == "file-sha256" and not re.match(r"^[0-9a-f]{64}$", str(w.get("file_sha256"))):
             bad.append(f"weights {wid}: a file-pinned entry needs file and file_sha256")
+        if "file" in w and not (re.match(r"^[0-9a-f]{64}$", str(w.get("file_sha256")))
+                                and isinstance(w.get("file_bytes"), int) and not isinstance(w["file_bytes"], bool)
+                                and w["file_bytes"] > 0):
+            # a named file is pinned by its hash AND its size (2026-12-25: one entry had lost its size)
+            bad.append(f"weights {wid}: a named file needs file_sha256 (64 hex) and file_bytes (its size)")
         if kind == "file-sha256" and not w["repo"] and not (w.get("derived_from") or {}).get("repo"):
             bad.append(f"weights {wid}: a locally built file (repo null) needs derived_from: what it was built from")
         if not isinstance(w["abliterated"], bool):
