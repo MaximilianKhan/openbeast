@@ -221,3 +221,60 @@ def test_obconf_env_float(monkeypatch, capsys):
     assert obconf.env_float("T", 10.0, lo=0.001, env={"T": "0"}) == 10.0
     err = capsys.readouterr().err
     assert "T='inf' is not a number" in err and "out of range" in err
+
+
+# --- EDGE_* numeric keys (X11-3): validated where they are exported -----------
+
+def _edge_env(repo, tmp_path, conf: str, env_extra: dict | None = None) -> dict:
+    (repo / "openbeast.conf").write_text(conf)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "REPO_DIR": str(repo),
+           "OB_CONF_READONLY": "1", "OB_CONF_LINTED": "1",
+           "OPENBEAST_RUN_DIR": str(tmp_path / "run"),
+           "OPENBEAST_SEARXNG_SECRET": "stub", **(env_extra or {})}
+    keys = ["EDGE_PORT", "OPENBEAST_EDGE_PORT", "OPENBEAST_EDGE_RATE_LIMIT",
+            "OPENBEAST_EDGE_MAX_INFLIGHT", "OPENBEAST_EDGE_MAX_BODY",
+            "OPENBEAST_EDGE_READ_TIMEOUT", "OPENBEAST_EDGE_CONNECT_TIMEOUT"]
+    script = ('source "$REPO_DIR/scripts/lib/conf.sh" >/dev/null 2>&1; '
+              + "; ".join(f'printf "%s=%s\\n" {k} "${{{k}-ABSENT}}"' for k in keys)
+              + '; for p in "${_OB_CONF_PROBLEMS[@]}"; do printf "P:%s\\n" "$p"; done')
+    r = subprocess.run(["bash", "-c", script], env=env, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = {}
+    for line in r.stdout.splitlines():
+        if line.startswith("P:"):
+            out.setdefault("problems", []).append(line[2:])
+        else:
+            k, _, v = line.partition("=")
+            out[k] = v
+    return out
+
+
+def test_edge_numbers_are_exported_clean(repo, tmp_path):
+    got = _edge_env(repo, tmp_path,
+                    "EDGE_RATE_LIMIT=30  # small box\nEDGE_MAX_INFLIGHT=\"4\"\n"
+                    "EDGE_MAX_BODY=016777216\nEDGE_READ_TIMEOUT=1800\n"
+                    "EDGE_CONNECT_TIMEOUT=2.5\nEDGE_PORT=8091  # moved\n")
+    assert got["OPENBEAST_EDGE_RATE_LIMIT"] == "30"
+    assert got["OPENBEAST_EDGE_MAX_INFLIGHT"] == "4"
+    assert got["OPENBEAST_EDGE_MAX_BODY"] == "16777216"
+    assert got["OPENBEAST_EDGE_READ_TIMEOUT"] == "1800"
+    assert got["OPENBEAST_EDGE_CONNECT_TIMEOUT"] == "2.5"
+    assert got["EDGE_PORT"] == got["OPENBEAST_EDGE_PORT"] == "8091"
+    assert "problems" not in got
+
+
+def test_a_bad_edge_number_is_reported_and_not_exported(repo, tmp_path):
+    got = _edge_env(repo, tmp_path,
+                    "EDGE_RATE_LIMIT=120/min\nEDGE_MAX_INFLIGHT=0\nEDGE_MAX_BODY=8MB\n"
+                    "EDGE_READ_TIMEOUT=10m\nEDGE_CONNECT_TIMEOUT=0\nEDGE_PORT=http\n")
+    for k in ("RATE_LIMIT", "MAX_INFLIGHT", "MAX_BODY", "READ_TIMEOUT", "CONNECT_TIMEOUT"):
+        assert got[f"OPENBEAST_EDGE_{k}"] == "ABSENT", k
+    assert got["EDGE_PORT"] == "8090"
+    probs = "\n".join(got["problems"])
+    for k in ("EDGE_RATE_LIMIT='120/min'", "EDGE_MAX_INFLIGHT='0'", "EDGE_MAX_BODY='8MB'",
+              "EDGE_READ_TIMEOUT='10m'", "EDGE_CONNECT_TIMEOUT='0'", "EDGE_PORT='http'"):
+        assert k in probs, k
+    # A bad value in the ENV is dropped too, so the gate's default applies.
+    got = _edge_env(repo, tmp_path, "# empty\n", {"OPENBEAST_EDGE_READ_TIMEOUT": "10m"})
+    assert got["OPENBEAST_EDGE_READ_TIMEOUT"] == "ABSENT"

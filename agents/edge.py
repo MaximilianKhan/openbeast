@@ -119,6 +119,7 @@ import dsml_heal
 import schema_inline
 import gate_limits
 from mediapolicy import remote_media
+import obconf
 
 REPO_DIR = os.environ.get("OPENBEAST_REPO_DIR") or os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))
@@ -143,7 +144,11 @@ _LOCAL_TOKEN: str | None = None
 # honest body is near it — a full 262K-token context is ~1 MiB of text, and
 # llama-server itself refuses media over 10 MB. Raise it for bigger inline
 # media.
-MAX_BODY_BYTES = int(os.environ.get("OPENBEAST_EDGE_MAX_BODY", str(8 * 1024 * 1024)))
+# Every numeric knob goes through obconf.env_int/env_float: a typo
+# (`EDGE_READ_TIMEOUT=10m`, `600  # bump`) was a ValueError at import and
+# the gate, the only identity edge on the inference path, did not start
+# (review X11-3). Now it is one warning naming the key, and the default.
+MAX_BODY_BYTES = obconf.env_int("OPENBEAST_EDGE_MAX_BODY", 8 * 1024 * 1024, lo=1)
 # Bodies above this are sanitized in a worker thread (see gate()); below it
 # the thread hop costs more than the parse (worst case ~1.5 ms inline).
 _SANITIZE_INLINE_BYTES = 16 * 1024
@@ -160,12 +165,12 @@ def _big_sanitize_gate() -> asyncio.Semaphore:
         _big_sanitize = (loop, asyncio.Semaphore(1))
     return _big_sanitize[1]
 
-PORT = int(os.environ.get("OPENBEAST_EDGE_PORT", "8090"))
+PORT = obconf.env_int("OPENBEAST_EDGE_PORT", 8090, lo=1, hi=65535)
 BIND = os.environ.get("OPENBEAST_BIND", "127.0.0.1").strip() or "127.0.0.1"
 UPSTREAM = os.environ.get(
     "OPENBEAST_LLAMA_UPSTREAM", "http://127.0.0.1:8080").rstrip("/")
 _UPSTREAM_KEY = os.environ.get("OPENBEAST_API_KEY", "").strip()
-RATE_LIMIT = int(os.environ.get("OPENBEAST_EDGE_RATE_LIMIT", "120"))
+RATE_LIMIT = obconf.env_int("OPENBEAST_EDGE_RATE_LIMIT", 120, lo=1)
 
 
 def default_max_inflight(env=os.environ) -> int:
@@ -176,9 +181,9 @@ def default_max_inflight(env=os.environ) -> int:
     gate admitted 2 per device, and a Mac running 3-4 agents got 429s with
     streams idle. extensions/dashboard publishes the same number in
     /api/slot (admission.per_device_inflight)."""
-    raw = env.get("OPENBEAST_EDGE_MAX_INFLIGHT", "").strip()
-    if raw:
-        return int(raw)
+    cap = obconf.env_int("OPENBEAST_EDGE_MAX_INFLIGHT", None, lo=1, env=env)
+    if cap is not None:
+        return cap
     slots = env.get("OPENBEAST_INFERENCE_SLOTS", "").strip()
     if slots.isdigit() and int(slots) > 0:
         return int(slots)
@@ -715,6 +720,33 @@ def device_max_inflight(device: dict, default: int) -> int:
     return max(1, int(default))
 
 
+_RATE_WARNED: set = set()
+
+
+def device_rate_limit(device: dict, default: int) -> int:
+    """The per-minute rate for one device: its registry `rate_limit_per_min`
+    when that is a whole number >= 1 (an int, or a string of digits; never a
+    bool), else `default` (EDGE_RATE_LIMIT), with one warning per device.
+    Parsed like device_max_inflight: a bare int() here raised on a
+    hand-edited `"120/min"` or `"fast"`, outside gate()'s try, and every
+    request from that device became an unaudited 500 (review U005-6).
+    clients.sh only ever writes an int or null."""
+    v = device.get("rate_limit_per_min")
+    if v is None or v == "" or v == 0:
+        return max(1, int(default))     # unset / 0: the gate default, as before
+    if isinstance(v, str) and v.strip().isdigit():
+        v = int(v.strip())
+    if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+        return v
+    uid = device_uid(device)
+    if uid not in _RATE_WARNED:
+        _RATE_WARNED.add(uid)
+        print(f"[beast-gate] device {str(device.get('id', '?'))[:64]!r}: "
+              f"rate_limit_per_min={str(v)[:32]!r} is not a whole number >= 1 "
+              f"— using {default}/min", file=sys.stderr, flush=True)
+    return max(1, int(default))
+
+
 class Limiter:
     def __init__(self):
         self._buckets: dict[str, Bucket] = {}
@@ -724,7 +756,7 @@ class Limiter:
         # re-enrolled device must start with fresh counters rather than
         # inheriting the previous holder's rate/in-flight state.
         did = device_uid(device)
-        per_min = int(device.get("rate_limit_per_min") or RATE_LIMIT)
+        per_min = device_rate_limit(device, RATE_LIMIT)
         cap = device_max_inflight(device, MAX_INFLIGHT)
         b = self._buckets.get(did)
         if b is None:
@@ -1992,8 +2024,8 @@ async def _lifespan(app):
     # hangs with no error. Read timeout is generous and tunable.
     app.state.client = httpx.AsyncClient(timeout=httpx.Timeout(
         None,
-        connect=float(os.environ.get("OPENBEAST_EDGE_CONNECT_TIMEOUT", "10")),
-        read=float(os.environ.get("OPENBEAST_EDGE_READ_TIMEOUT", "600")),
+        connect=obconf.env_float("OPENBEAST_EDGE_CONNECT_TIMEOUT", 10.0, lo=0.001),
+        read=obconf.env_float("OPENBEAST_EDGE_READ_TIMEOUT", 600.0, lo=0.001),
     ))
     app.state.registry = Registry()
     app.state.limiter = Limiter()
