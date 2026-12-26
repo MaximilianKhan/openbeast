@@ -553,9 +553,11 @@ cd ~/Documents/openbeast                 # the MAIN tree, not a worktree: the
 # 1. Look at what WOULD be sent. No model call, no candidate compiled, no lease.
 ./scripts/lang-synthesize.sh draft python --dry-run --match 'whatsnew/3\.1[2-4]'
 
-# 2. The run. The endpoint is this rig's own llama-server (./start.sh, the
-#    default model — today Qwen3.8-27B-Uncensored MTP Q5 on :8080); there is no
-#    default, so it is named explicitly, and the lease is held for the run.
+# 2. The run. The endpoint is this rig's own llama-server on :8080, serving
+#    whatever ./start.sh serves (check /v1/models: on the reference 5090 it is
+#    Qwen4-35B-A3B abliterated Mix-33G since 2026-12-14); record that model id
+#    beside the staged claims. There is no default endpoint, so it is named
+#    explicitly, and the lease is held for the run.
 OPENBEAST_LANG_SYNTH_URL=http://127.0.0.1:8080/v1 \
   ./scripts/gpu-lease.sh run "beast-lang P3 python" -- \
   ./scripts/lang-synthesize.sh draft python --match 'whatsnew/3\.1[2-4]'
