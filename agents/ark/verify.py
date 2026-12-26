@@ -27,6 +27,7 @@ import subprocess
 from typing import Optional, Tuple
 
 HEXLEN = {"sha256": 64, "sha512": 128, "sha3-256": 64, "sha1": 40}
+_TAGS = {"SHA256": "sha256", "SHA512": "sha512", "SHA3-256": "sha3-256"}      # BSD `TAG (name) = hex`
 
 
 class VerifyError(RuntimeError):
@@ -116,6 +117,7 @@ def parse_checksum(text: str, name: str, fmt: str = "sums", url_specific: bool =
         raise VerifyError(f"unknown checksum_format {fmt!r}")
 
     hits = set()
+    tagged: dict = {}
     lines = text.replace("\r", "").split("\n")
     # gpg --print-md: "name: AAAA BBBB\n      CCCC ..." (Apache releases)
     joined = re.sub(r"\n[ \t]+", " ", text.replace("\r", ""))
@@ -130,6 +132,8 @@ def parse_checksum(text: str, name: str, fmt: str = "sums", url_specific: bool =
         m = re.match(r"^(SHA256|SHA512|SHA3-256)\s*\((.+)\)\s*=\s*([0-9a-fA-F]+)$", s)
         if m:
             if os.path.basename(m.group(2)) == name:
+                # the tag names the algorithm: a 64-hex SHA3-256 is not a sha256
+                tagged[m.group(3).lower()] = _TAGS[m.group(1)]
                 hits.add(m.group(3).lower())
             continue
         m = re.match(r"^([0-9a-fA-F]{40,128})\s+\*?(.+)$", s)
@@ -146,8 +150,8 @@ def parse_checksum(text: str, name: str, fmt: str = "sums", url_specific: bool =
     if len(hits) > 1:
         raise VerifyError(f"the checksum file gives {len(hits)} different hashes for {name!r}")
     hx = hits.pop()
-    algo = _algo_for(hx)
-    if not algo:
+    algo = tagged.get(hx) or _algo_for(hx)
+    if not algo or len(hx) != HEXLEN.get(algo, -1):
         raise VerifyError(f"{name}: a {len(hx)}-hex digest is not a known hash")
     return algo, hx
 
@@ -352,8 +356,11 @@ def check_signature(kind: str, key: str, repo_dir: str, data_path: str, sig_path
         ring = os.path.join(repo_dir, "agents", "ark", "keys", f"{entry}.gpg")
         gpgv = shutil.which("gpgv")
         if gpgv and os.path.isfile(ring):
-            r = subprocess.run([gpgv, "--keyring", ring, sig_path, data_path],
-                               capture_output=True, text=True, timeout=60)
+            try:
+                r = subprocess.run([gpgv, "--keyring", ring, sig_path, data_path],
+                                   capture_output=True, text=True, timeout=60)
+            except subprocess.TimeoutExpired:      # one item fails, never the whole run
+                raise VerifyError("gpgv timed out after 60 s") from None
             if r.returncode != 0:
                 raise VerifyError("gpg signature does NOT verify against the pinned keyring")
             return "verified", "gpg (pinned keyring)"

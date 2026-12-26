@@ -2241,3 +2241,132 @@ def test_restore_never_replaces_a_users_own_bin_file_without_force(http, tmp_pat
     assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True).stdout == "toy 1.0\n"
     rc, out = run(argv, capsys)                                     # its own links: replaced freely
     assert rc == 0, out.err
+
+
+# ── review set S4-13: verify / restore / serve / store / tomlsub edges ───
+
+def _resign_lock(drive: Path, item_key: str, sigp: Path, **sig_fields) -> None:
+    """Keep a tampered drive self-consistent: the lock's hashes match the new
+    signature file, and its signature record says what the attacker wants."""
+    lock = json.loads((drive / "ark.lock").read_text())
+    it = lock["items"][item_key]
+    for f in it["files"]:
+        if f["path"].endswith(sigp.name):
+            f["sha256"], f["size"] = sha(sigp.read_bytes()), sigp.stat().st_size
+    it["signature"].update(sig_fields)
+    (drive / "ark.lock").write_text(json.dumps(lock))
+
+
+def test_verify_takes_the_signature_key_from_the_catalog_not_the_lock(http, tmp_path, capsys):
+    pubkey, sign = minisign_pair(tmp_path)
+    data = b"zig-like tarball\n"
+    http.files["/z/zig.tar.xz"] = data
+    http.files["/z/zig.tar.xz.minisig"] = sign(data).encode()
+    body = ENTRY.format(name="zg", cat="languages", version="1") + f'''
+[[artifact]]
+entry = "zg"
+kind = "file"
+platform = "any"
+url = "{http.base}/z/zig.tar.xz"
+sha256 = "{sha(data)}"
+signature_url = "{http.base}/z/zig.tar.xz.minisig"
+signature_kind = "minisign"
+signature_key = "{pubkey}"
+install = "data"
+verified = "pinned"
+'''
+    cat = write_catalog(tmp_path, body)
+    drive = tmp_path / "d"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 0 and "NOTE" not in out.out, out.out
+    # someone rewrites the drive: their own key, their own signature, a lock that names that key
+    seed = bytes(range(100, 132))
+    _s, pub2 = V.ed25519_keypair(seed)
+    kid2 = b"\x09" * 8
+    evil_key = base64.b64encode(b"Ed" + kid2 + pub2).decode()
+    s = V.ed25519_sign(seed, hashlib.blake2b(data, digest_size=64).digest())
+    trusted = "timestamp:1 file:x hashed"
+    g = V.ed25519_sign(seed, s + trusted.encode())
+    sigp = drive / "files/zg/1/any/zig.tar.xz.minisig"
+    sigp.write_text(f"untrusted comment: evil\n{base64.b64encode(b'ED' + kid2 + s).decode()}\n"
+                    f"trusted comment: {trusted}\n{base64.b64encode(g).decode()}\n")
+    _resign_lock(drive, "zg/any/zig.tar.xz", sigp, key=evil_key)
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 1 and "BAD_SIGNATURE" in out.out and "the catalog pins" in out.out, out.out
+    # without --catalog the drive's own catalog.toml is the fallback (not rewritten: still caught)
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 1 and "the catalog pins" in out.out
+    # the attacker rewrites that too: verify passes on the drive's word, and SAYS so
+    (drive / "catalog.toml").write_text(cat.read_text().replace(pubkey, evil_key))
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "not a trust root" in out.out, out.out
+    # ...but never against the reviewed catalog
+    assert run(["--catalog", str(cat), "verify", str(drive)], capsys)[0] == 1
+    # a catalog that no longer holds the item: the lock's key, named as such
+    (drive / "catalog.toml").write_text(HEADER)
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "the key ark.lock names" in out.out
+    with pytest.raises(C.CatalogError):
+        cli.verify_catalogs(S.Drive(str(drive)), str(tmp_path / "missing.toml"))
+
+
+def test_verify_deep_reports_a_truncated_oci_archive_instead_of_crashing(registry, http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(oci_catalog(tmp_path, registry)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    it = json.loads((drive / "ark.lock").read_text())["items"]["app/oci/app"]
+    p = drive / it["primary"]
+    p.write_bytes(p.read_bytes()[:700])
+    rc, out = run(["verify", str(drive), "--deep"], capsys)       # already CORRUPT: not opened again
+    assert rc == 1 and "RESULT: FAILED" in out.out and f"CORRUPT: {it['primary']}" in out.out
+    assert "unreadable" not in out.out
+    lock = json.loads((drive / "ark.lock").read_text())            # a lock rewritten to the truncated bytes
+    lock["items"]["app/oci/app"]["files"][0].update(sha256=sha(p.read_bytes()), size=p.stat().st_size)
+    (drive / "ark.lock").write_text(json.dumps(lock))
+    rc, out = run(["verify", str(drive), "--deep"], capsys)
+    assert rc == 1 and "RESULT: FAILED" in out.out and "unreadable archive" in out.out, out.out + out.err
+    assert "Traceback" not in out.err
+
+
+def test_verify_deep_and_quick_are_exclusive(tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["verify", str(tmp_path), "--deep", "--quick"])
+    assert e.value.code == 2 and "not allowed with" in capsys.readouterr().err
+
+
+def test_parse_checksum_takes_the_algorithm_from_a_bsd_tag():
+    h3 = hashlib.sha3_256(b"x").hexdigest()
+    assert V.parse_checksum(f"SHA3-256 (a.tar.gz) = {h3}\n", "a.tar.gz") == ("sha3-256", h3)
+    h2 = sha(b"x")
+    assert V.parse_checksum(f"SHA256 (a.tar.gz) = {h2}\n", "a.tar.gz") == ("sha256", h2)
+    assert V.parse_checksum(f"{h2}  a.tar.gz\n", "a.tar.gz") == ("sha256", h2)
+
+
+def test_gpgv_timeout_is_a_verify_error(tmp_path, monkeypatch):
+    ring = tmp_path / "agents/ark/keys/e.gpg"
+    ring.parent.mkdir(parents=True)
+    ring.write_bytes(b"ring")
+    monkeypatch.setattr(V.shutil, "which", lambda n: "/usr/bin/gpgv")
+
+    def hang(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 60)
+    monkeypatch.setattr(V.subprocess, "run", hang)
+    with pytest.raises(V.VerifyError, match="timed out after 60 s"):
+        V.check_signature("gpg", "", str(tmp_path), str(tmp_path / "d"), str(tmp_path / "s"), "", "e")
+
+
+def test_lint_names_gpg_signatures_without_a_vendored_keyring(tmp_path, capsys):
+    body = ENTRY.format(name="nokey", cat="cli", version="1") + '''
+[[artifact]]
+entry = "nokey"
+kind = "file"
+platform = "any"
+url = "https://example.org/n.tar.gz"
+sha256 = "''' + "a" * 64 + '''"
+signature_url = "https://example.org/n.tar.gz.asc"
+signature_kind = "gpg"
+install = "data"
+verified = "pinned"
+'''
+    rc, out = run(["--catalog", str(write_catalog(tmp_path, body)), "lint"], capsys)
+    assert rc == 0 and "1 gpg signature(s) in 1 entries have no vendored keyring" in out.out and "nokey" in out.out
