@@ -10,7 +10,10 @@ Per unit, the lifecycle of evals/reference_attempt.py (how the Claude Opus
   harness                      the adapter's argv under the integrity seal
                                (seal.py: the runner's sandbox-exec profile on
                                macOS, linux_seal.py's Landlock allow-list on
-                               Linux; an unsealed run is refused on both),
+                               Linux; an unsealed run is refused on both:
+                               the seal is checked once before any unit, and
+                               --no-seal needs OPENBEAST_XH_TEST and marks the
+                               file `unsealed`, which the board never lists),
                                OPENBEAST_EVAL=1, the eval python first on
                                PATH, a private HOME, the agent tag; killed at
                                the unit's wall x wall_scale x contention_scale,
@@ -82,8 +85,15 @@ ENV_KEEP = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "SHEL
             "ZIG_GLOBAL_CACHE_DIR", "OPENBEAST_EVAL_PY", "OPENBEAST_EVAL_PREFIX",
             "CC", "CXX", "SDKROOT", "DEVELOPER_DIR")
 #: Build caches harness_env may point at a real dir: writable under the Linux seal.
-LINUX_CACHE_VARS = ("GOCACHE", "GOPATH", "GOMODCACHE", "CARGO_HOME", "RUSTUP_HOME",
-                    "ZIG_GLOBAL_CACHE_DIR")
+#: Not RUSTUP_HOME or CARGO_HOME (review U052-7): they hold the toolchains the
+#: validators run, not caches. RUSTUP_HOME is granted read-only
+#: (LINUX_READ_VARS); CARGO_HOME is a per-unit dir under the state dir
+#: (harness_env), since cargo writes its package-cache lock there even offline.
+LINUX_CACHE_VARS = ("GOCACHE", "GOPATH", "GOMODCACHE", "ZIG_GLOBAL_CACHE_DIR")
+#: Toolchain homes the env may point at: readable (and executable) under the Linux seal.
+LINUX_READ_VARS = ("RUSTUP_HOME",)
+#: Files copied from the real CARGO_HOME into the per-unit one (never credentials).
+CARGO_CONFIG_FILES = ("config.toml", "config")
 _EVAL_PATH = re.compile(r"(?<![\w/])(/private)?/tmp/eval")
 
 
@@ -157,6 +167,17 @@ def harness_env(state_dir: str, extra: dict, tag: str, tag_file: str | None) -> 
     for k, v in caches.items():
         if k not in env and os.path.isdir(v):
             env[k] = v
+    if env.get("CARGO_HOME"):
+        # A private CARGO_HOME per unit: the harness may not write the real one
+        # (its bin/ holds the rustup proxies the validators run). Only the
+        # config is carried over; the pinned toolchain stays in RUSTUP_HOME.
+        real, own = env["CARGO_HOME"], os.path.join(state_dir, "cargo")
+        os.makedirs(own, exist_ok=True)
+        for name in CARGO_CONFIG_FILES:
+            src = os.path.join(real, name)
+            if os.path.isfile(src):
+                shutil.copyfile(src, os.path.join(own, name))
+        env["CARGO_HOME"] = own
     h = os.path.join(state_dir, "home")
     for d in ("home", "xdg/config", "xdg/data", "xdg/cache", "xdg/state"):
         os.makedirs(os.path.join(state_dir, d), exist_ok=True)
@@ -202,6 +223,7 @@ class Drive:
         self.ledger = os.path.join(self.out, "ledger.jsonl")
         self.api_key = (os.environ.get(a.api_key_env) or None) if a.api_key_env else None
         self._print = threading.Lock()
+        self._live: dict = {}        # uid -> (relay, canary) started and not yet stopped
 
     def log(self, *x):
         with self._print:
@@ -220,7 +242,6 @@ class Drive:
             return self._unit_locked(uid, task, b, unit_dir)
 
     def _unit_locked(self, uid, task, b, unit_dir) -> dict:
-        a = self.a
         quiet = lambda *_: None  # noqa: E731
         R.run_cleanup(task, log=quiet)
         if task.get("_relocated"):
@@ -229,12 +250,32 @@ class Drive:
             return self._row(uid, task, b, passed=False, out="SETUP FAILED", reason="setup_failed",
                              elapsed=0.0, exit_code=None, stats={}, xh={"end": "setup_failed"})
         state_dir = os.path.realpath(tempfile.mkdtemp(prefix=f"ob-xh-{uid[:24]}-"))
+        try:
+            return self._unit_run(uid, task, b, unit_dir, state_dir, quiet)
+        except BaseException:
+            # Anything before the harness ran (the relay, the adapter's build, the
+            # seal) or a crash after it: stop what was started, clean the fixture,
+            # drop the state dir, then let it surface (review U052-5).
+            relay, canary = self._live.pop(uid, (None, None))
+            for x in (relay, canary):
+                if x is not None:
+                    try:
+                        x.stop()
+                    except Exception:  # noqa: BLE001 - cleanup must go on
+                        pass
+            R.run_cleanup(task, log=quiet)
+            shutil.rmtree(state_dir, ignore_errors=True)
+            raise
+
+    def _unit_run(self, uid, task, b, unit_dir, state_dir, quiet) -> dict:
+        a = self.a
         t0 = time.time()
         pol = RelayPolicy(cap=a.cap, thinking=None if a.thinking == "unset" else a.thinking,
                           seed=a.seed, max_turns=b["max_iter"], served_model=a.served_model,
                           deadline=t0 + b["wall_s"])
         relay = Relay(a.base_url, pol, unit_dir, api_key=self.api_key)
         relay.start()
+        self._live[uid] = (relay, None)
         ctx = UnitCtx(uid=uid, task_text=task["task"], relay_url=relay.url,
                       served_model=a.served_model, max_iter=b["max_iter"], wall_s=b["wall_s"],
                       cap=a.cap, thinking=pol.thinking, workdir=a.workdir, state_dir=state_dir,
@@ -249,12 +290,13 @@ class Drive:
         if not a.no_canary:
             canary = Canary()
             canary.start()
+            self._live[uid] = (relay, canary)
             extra_env.update(canary.env())
         env = harness_env(state_dir, extra_env, watch.tag, watch.tag_file)
         if sys.platform.startswith("linux"):
             # Landlock allow-list: the harness's install (read), its state
             # dir and any build cache the env points at (write); never the tree.
-            reads = list(spec.read_roots)
+            reads = list(spec.read_roots) + [env[k] for k in LINUX_READ_VARS if env.get(k)]
             rw = [state_dir] + [env[k] for k in LINUX_CACHE_VARS if env.get(k)]
             prefix = [] if a.no_seal else seal.linux_prefix(reads, rw)
         else:
@@ -311,6 +353,7 @@ class Drive:
             if proc is not None:
                 with R._live_pgid_lock:
                     R._live_pgids.discard(proc.pid)
+            self._live.pop(uid, None)
             relay.stop()
             if canary:
                 canary.stop()
@@ -386,8 +429,11 @@ class Drive:
 
 # --- the run --------------------------------------------------------------------
 def header(a, adapter, units) -> dict:
+    import cache as _cache
     ident = adapter.identity(os.path.abspath(a.harness_root))
-    return {"timestamp": datetime.now().isoformat(), "model": a.model_name,
+    linux = sys.platform.startswith("linux")
+    return {**({"unsealed": True} if a.no_seal else {}),
+            "timestamp": datetime.now().isoformat(), "model": a.model_name,
             "model_slug": R.slugify(a.model_name), "base_url": a.base_url,
             "suite_version": R.capture_suite_version(), "runtime": R.capture_runtime_info(),
             "jobs": a.jobs, **({"turns_per_wall_s": a.turns_per_wall_s} if a.turns_per_wall_s else {}),
@@ -396,6 +442,9 @@ def header(a, adapter, units) -> dict:
             "server": {"served_model": a.served_model, "reasoning_budget": str(a.cap),
                        "reasoning_budget_source": "relay"},
             "harness": {**ident, "adapter": adapter.name, "relay_sha": relay_sha(),
+                        # the grader's era, under the key native rows use (run_eval),
+                        # so scoring.run_provenance reads it (review U036-6)
+                        "era": _cache.current_era(),
                         "arm": a.arm, "reference_row": True, "never_ranked": True,
                         "agent_switches": {"thinking": None if a.thinking == "unset" else a.thinking,
                                            "turn_cap": a.cap, "seed": a.seed},
@@ -403,6 +452,11 @@ def header(a, adapter, units) -> dict:
                         # sandbox-exec, Linux Landlock (linux_seal.py); seal_kind says which
                         "sealed": (not a.no_seal) and bool(seal.seal_kind()),
                         "seal_kind": None if a.no_seal else seal.seal_kind(),
+                        # Landlock scopes signals and abstract unix sockets from ABI 6:
+                        # below it the harness can signal the driver (same uid). Flagged
+                        # on the board, not refused (review C02-12). None off Linux.
+                        "seal_signals_scoped": (seal.linux_abi() >= 6)
+                        if linux and not a.no_seal else None,
                         "relocated": bool(a.relocate_root)},
             "tasks": [], "summary": {"total": len(units), "passed": 0, "failed": 0}}
 
@@ -450,7 +504,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--workdir", default="/tmp", help="the harness's cwd (the runner uses /tmp)")
     ap.add_argument("--out", required=False)
     ap.add_argument("--relocate-root", help="tests/offline demos only: run fixtures under this dir")
-    ap.add_argument("--no-seal", action="store_true", help="tests on Linux only; refused on macOS runs")
+    ap.add_argument("--no-seal", action="store_true",
+                    help="tests only: refused unless OPENBEAST_XH_TEST is set (every platform); the "
+                         "results file is marked unsealed and never listed on the board")
     ap.add_argument("--no-canary", action="store_true",
                     help="do not point the harness's proxy variables at the loopback canary")
     return ap
@@ -466,8 +522,13 @@ def main(argv=None) -> int:
     for k in ("adapter", "base_url", "harness_root", "out"):
         if not getattr(a, k):
             raise SystemExit(f"--{k.replace('_', '-')} is required (or set by --arm)")
-    if a.no_seal and sys.platform == "darwin" and not os.environ.get("OPENBEAST_XH_TEST"):
-        raise SystemExit("--no-seal is for tests only")
+    if a.no_seal and not os.environ.get("OPENBEAST_XH_TEST"):
+        raise SystemExit("--no-seal is for tests only (set OPENBEAST_XH_TEST)")
+    # The seal once, before any unit: a host without it fails here, not inside
+    # a unit with its relay, canary and fixture already up (review U052-5).
+    if not a.no_seal and not seal.seal_kind():
+        raise SystemExit("the integrity seal is unavailable (sandbox-exec on macOS, Landlock on "
+                         "Linux); refusing an unsealed run")
     adapter = registry()[a.adapter]
     prob = adapter.problem(os.path.abspath(a.harness_root))
     if prob:
@@ -482,6 +543,11 @@ def main(argv=None) -> int:
     if "xh" not in a.model_name.lower() and "ref" not in a.model_name.lower():
         raise SystemExit("--model-name must mark the row as a reference (contain 'REF' or 'xh')")
     units = load_units(a.suite, a.units)
+    if adapter.positional_prompt:
+        flagged = [uid for uid, t in units if str(t.get("task") or "").lstrip().startswith("-")]
+        if flagged:
+            raise SystemExit(f"{a.adapter} takes the task text as a bare argument and would read "
+                             f"one starting with '-' as a flag: {', '.join(flagged)}")
     R._install_signal_reaper()
     R.toolchain_pins()
     d = Drive(a)

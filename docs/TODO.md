@@ -635,6 +635,17 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   retried, not delivered. The issue names no model, host, project or task.
   Upstream at filing: 19.8.14 is the latest release, main does not touch the
   path, and there is no duplicate.
+- [ ] **XH Linux seal: the driver's `/proc/<pid>` and signals** (review
+  C02-12, 2026-12-26). Under `linux_seal.py` the harness can read the
+  driver's `/proc/<pid>/cmdline`, `stat` and `status` (Landlock hides only
+  the ptrace-gated files), and below Landlock ABI 6 it can signal the
+  driver. `hidepid` does not help (one uid). Fix: run the harness in its own
+  PID namespace with a fresh `/proc` (`unshare --pid --fork --mount-proc`
+  in `scripts/eval-host-container.sh xh`, or a user+PID namespace in
+  `linux_seal.py`), then check that `find /proc` under the seal lists no
+  driver pid. Until then the header records `harness.seal_signals_scoped`
+  and `v5_board.py` warns on a row without it. Needs the rig's container to
+  test.
 - [ ] **`XH_OMP198_Q4` / `XH_OMP198_Q4_C32`: omp 19.8.14 on Qwen4 Mix-33G,
   flaky-set protocol** (Max 2026-12-24: "rerun omp on 19.8.14 after the
   solve-rate"). Ten repeats, 8K and 32K interleaved, seeds 1001..1005, on the

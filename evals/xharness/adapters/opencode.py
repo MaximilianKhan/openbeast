@@ -34,13 +34,14 @@ import json
 import os
 import shutil
 
-from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pins, sha256_file
+from . import DUMMY_KEY, Adapter, LaunchSpec, UnitCtx, pin_problem, pins, sha256_file
 
 
 class OpenCodeAdapter(Adapter):
     harness = "opencode"
     name = "opencode"
     mode = "run-json"
+    positional_prompt = True
 
     def binary(self, root: str) -> str:
         return os.path.join(self.install_dir(root), "bin", "opencode")
@@ -49,11 +50,7 @@ class OpenCodeAdapter(Adapter):
         b = self.binary(root)
         if not os.path.isfile(b):
             return f"no binary at {b} (evals/xharness/README.md, Install)"
-        want = set(self.pin()["sha256"].values())
-        got = sha256_file(b)
-        if got not in want:
-            return f"{b} sha256 {got[:12]} is not a pinned build"
-        return None
+        return pin_problem(b, self.pin(), "the pinned build")
 
     def identity(self, root: str) -> dict:
         d = super().identity(root)
@@ -84,7 +81,7 @@ class OpenCodeAdapter(Adapter):
         """The pinned rg under the harness root, or None (absent or not the pin)."""
         pin = pins().get("ripgrep") or {}
         p = os.path.join(root, f"ripgrep-{pin.get('version')}", "rg")
-        if pin and os.path.isfile(p) and sha256_file(p) in set(pin.get("sha256", {}).values()):
+        if pin and os.path.isfile(p) and pin_problem(p, pin) is None:
             return p
         return None
 
@@ -107,7 +104,7 @@ class OpenCodeAdapter(Adapter):
             json.dump(self.config(ctx), f, indent=1)
         argv = [self.binary(ctx.harness_root), "run", "--standalone", "--format", "json", "--auto",
                 "--archived", "--title", f"xh {ctx.uid}", "--model", f"relay/{ctx.served_model}",
-                ctx.task_text]
+                ctx.task_text]       # no "--" before it: see adapters/omp.py build() (U053-12)
         env = {"OPENCODE_CONFIG": cfg, "OPENCODE_DISABLE_AUTOUPDATE": "1",
                "OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
                "OPENCODE_DISABLE_SHARE": "1", "DO_NOT_TRACK": "1"}

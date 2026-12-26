@@ -61,6 +61,28 @@ def test_policy_thinking_unset_and_stream_usage():
     assert out["stream_options"] == {"include_usage": True}
 
 
+def test_policy_drops_cap_spellings_and_harness_thinking():
+    """Review U052-4: n_predict (llama-server prefers it over max_tokens) and the other cap spellings never
+    reach the engine; with the switch unset, the harness's own ctk thinking knobs are dropped too."""
+    out, changed = RelayPolicy(cap=100, thinking="on").apply(
+        {"max_tokens": 50, "n_predict": 90000, "max_new_tokens": 7, "max_output_tokens": 8,
+         "chat_template_kwargs": {"enable_thinking": False, "thinking_budget": 9, "x": 1}})
+    assert out["max_tokens"] == 100
+    assert not {"n_predict", "max_new_tokens", "max_output_tokens"} & set(out)
+    assert changed["dropped_caps"] == {"n_predict": 90000, "max_new_tokens": 7, "max_output_tokens": 8}
+    assert out["chat_template_kwargs"] == {"enable_thinking": True, "x": 1}
+    assert changed["dropped_ctk"] == {"thinking_budget": 9} and changed["harness_enable_thinking"] is False
+    out, changed = RelayPolicy(cap=100, thinking=None).apply(
+        {"chat_template_kwargs": {"enable_thinking": True, "reasoning_budget": 4}})
+    assert "chat_template_kwargs" not in out                  # empty after the drop: not sent at all
+    assert changed["dropped_ctk"] == {"enable_thinking": True, "reasoning_budget": 4}
+    out, _ = RelayPolicy(thinking=None).apply({"chat_template_kwargs": {"enable_thinking": True, "x": 1}})
+    assert out["chat_template_kwargs"] == {"x": 1}
+    for bad in ({"chat_template_kwargs": "x"}, {"stream": True, "stream_options": True}):
+        with pytest.raises((TypeError, ValueError)):
+            RelayPolicy().apply(bad)
+
+
 def test_policy_rejects_bad_thinking():
     with pytest.raises(ValueError):
         RelayPolicy(thinking="maybe")
@@ -102,6 +124,81 @@ def test_relay_turn_budget_and_key(engine, tmp_path):
     assert [t["kind"] for t in turns].count("turn") == 2
     assert json.load(open(tmp_path / "stats.json"))["iterations"] == 2
     assert "TOKENS: prompt=" in open(tmp_path / "relay.log").read()
+
+
+def test_relay_bad_body_is_400_without_a_reservation(engine, tmp_path):
+    """Review U052-3: a body the policy cannot apply is the harness's 400, before any turn is reserved."""
+    relay = Relay(engine.url, RelayPolicy(max_turns=1), str(tmp_path))
+    relay.start()
+    try:
+        for bad in ({"chat_template_kwargs": "x"}, {"stream": True, "stream_options": True},
+                    {"tools": [{"function": "bash"}]}, {"tools": "bash"}):
+            st, body = _post(relay.url, {"messages": [{"role": "user", "content": "go"}], **bad})
+            assert st == 400 and "bad request" in body["error"]["message"], bad
+            assert relay.inflight == 0, bad
+        st, body = _post(relay.url, {"messages": [{"role": "user", "content": "go"}]})
+        assert st == 200                                   # the one turn of the budget is still there
+    finally:
+        relay.stop()
+    assert relay.snapshot()["iterations"] == 1 and len(engine.requests) == 1
+
+
+class _ErrEngine:
+    """An engine that answers every chat request with HTTP 500."""
+
+    def __init__(self):
+        import http.server
+        import threading
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                data = b'{"error": {"message": "boom"}}'
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/v1"
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+@pytest.mark.parametrize("upstream", ["ok", "error"])
+def test_relay_settles_once_when_the_harness_hangs_up(upstream, engine, tmp_path, monkeypatch):
+    """Review U052-2: a harness that hung up before a whole reply (non-stream, or an engine error) is written is
+    logged harness_disconnected. The reservation is settled exactly once (inflight back to 0, not -1), and a reply
+    the engine produced is still a turn, never an upstream error."""
+    from xharness import relay as relay_mod
+    err = _ErrEngine() if upstream == "error" else None
+    relay = Relay(err.url if err else engine.url, RelayPolicy(max_turns=1), str(tmp_path))
+
+    def hung_up(self, *a, **k):
+        raise BrokenPipeError(32, "Broken pipe")
+    monkeypatch.setattr(relay_mod._Handler, "end_headers", hung_up, raising=False)
+    relay.start()
+    try:
+        with pytest.raises(Exception):  # noqa: B017 - the connection just closes
+            _post(relay.url, {"messages": [{"role": "user", "content": "go"}]})
+    finally:
+        relay.stop()
+        if err:
+            err.stop()
+    s = relay.snapshot()
+    assert relay.inflight == 0
+    rows = [json.loads(x) for x in open(tmp_path / "relay.jsonl")]
+    assert [r["kind"] for r in rows if r["kind"] == "harness_disconnected"] == ["harness_disconnected"]
+    if upstream == "ok":
+        assert s["iterations"] == 1 and s["upstream_errors"] == 0
+    else:
+        assert s["iterations"] == 0 and s["upstream_errors"] == 1
 
 
 def test_relay_wall_refusal(engine, tmp_path):
@@ -225,6 +322,115 @@ def test_harness_env_is_an_allowlist(tmp_path, monkeypatch):
     assert env["OPENBEAST_EVAL"] == "1" and env["X_EXTRA"] == "1"
 
 
+def test_harness_env_gives_cargo_a_private_home(tmp_path, monkeypatch):
+    """Review U052-7: CARGO_HOME is a per-unit dir (config copied, never credentials), and neither toolchain
+    home is a writable cache under the Linux seal; RUSTUP_HOME is read-only."""
+    real = tmp_path / "cargo"
+    real.mkdir()
+    (real / "config.toml").write_text("[net]\noffline = true\n")
+    (real / "credentials.toml").write_text("token = 'x'\n")
+    monkeypatch.setenv("CARGO_HOME", str(real))
+    state = tmp_path / "state"
+    env = drive.harness_env(str(state), {}, "tag", None)
+    assert env["CARGO_HOME"] == os.path.join(str(state), "cargo")
+    assert (state / "cargo" / "config.toml").read_text().startswith("[net]")
+    assert not (state / "cargo" / "credentials.toml").exists()
+    assert "CARGO_HOME" not in drive.LINUX_CACHE_VARS and "RUSTUP_HOME" not in drive.LINUX_CACHE_VARS
+    assert drive.LINUX_READ_VARS == ("RUSTUP_HOME",)
+
+
+def test_linux_grants_refuse_a_write_grant_in_the_eval_prefix(tmp_path, monkeypatch):
+    prefix = tmp_path / "openbeast-eval"
+    (prefix / "cargo").mkdir(parents=True)
+    monkeypatch.setenv("OPENBEAST_EVAL_PREFIX", str(prefix))
+    monkeypatch.setattr(seal, "sealed_roots", lambda: [])
+    with pytest.raises(seal.SealError, match="eval toolchain prefix"):
+        seal.linux_grants([], [str(prefix / "cargo")])
+    ro, _ = seal.linux_grants([str(prefix)], [str(tmp_path / "state")])    # reading it is fine
+    assert os.path.realpath(str(prefix)) in ro
+
+
+def test_no_seal_needs_the_test_env_on_every_platform(tmp_path, monkeypatch):
+    """Review U052-6: --no-seal is refused without OPENBEAST_XH_TEST, Linux included."""
+    monkeypatch.delenv("OPENBEAST_XH_TEST", raising=False)
+    for plat in ("linux", "darwin"):
+        monkeypatch.setattr(drive.sys, "platform", plat)
+        with pytest.raises(SystemExit, match="tests only"):
+            drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                        "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o"),
+                        "--no-seal"])
+
+
+def test_seal_is_checked_once_before_any_unit(tmp_path, monkeypatch):
+    """Review U052-5: a host without the seal is refused in main(), before the adapter or any unit runs."""
+    monkeypatch.setattr(seal, "seal_kind", lambda: None)
+    monkeypatch.setattr(drive, "registry", lambda: pytest.fail("reached the adapter"))
+    with pytest.raises(SystemExit, match="integrity seal is unavailable"):
+        drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                    "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+
+
+def test_a_unit_that_fails_before_the_harness_leaks_nothing(tmp_path, monkeypatch):
+    """Review U052-5: an exception between the relay's start and the harness's launch (here the adapter's
+    build) stops the relay, cleans the fixture and removes the unit's state dir."""
+    a = drive.build_parser().parse_args(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",
+                                         "--served-model", "m", "--model-name", "m xh",
+                                         "--harness-root", str(tmp_path / "root"), "--out", str(tmp_path / "o"),
+                                         "--relocate-root", str(tmp_path / "reloc"), "--no-canary"])
+    for k, v in (("cap", 8192), ("thinking", "on"), ("turns_per_wall_s", 0), ("wall_scale", 1.0), ("jobs", 1)):
+        setattr(a, k, v)
+    monkeypatch.setattr(drive.tempfile, "tempdir", str(tmp_path))
+    d = drive.Drive(a)
+    cleaned = []
+    monkeypatch.setattr(drive.R, "run_cleanup", lambda task, log=None: cleaned.append(task["id"]))
+    monkeypatch.setattr(drive.R, "run_setup", lambda task, log=None: True)
+
+    def boom(ctx):
+        raise RuntimeError("build failed")
+    monkeypatch.setattr(d.adapter, "build", boom)
+    task = {"id": "u1", "task": "Create /tmp/eval_u1/a.py", "difficulty": "easy", "max_iter": 3,
+            "_max_wall_s": 60.0}
+    with pytest.raises(RuntimeError, match="build failed"):
+        d.run_unit("u1", task)
+    assert d._live == {}
+    assert glob.glob(str(tmp_path / "ob-xh-u1-*")) == []             # the state dir is gone
+    assert cleaned == ["u1", "u1"]                                    # before setup, and after the failure
+    assert "TOKENS: prompt=0" in open(tmp_path / "o" / "units" / "u1" / "relay.log").read()   # relay stopped
+
+
+def test_header_stamps_era_and_marks_unsealed(tmp_path, monkeypatch):
+    """Review U036-6 / U052-6 / C02-12: the grader's era under harness.era (the key native rows use), a
+    top-level unsealed flag on a --no-seal run, and seal_signals_scoped (None off Linux)."""
+    import cache
+    a = drive.build_parser().parse_args(["--adapter", "omp", "--base-url", "http://127.0.0.1:9/v1",
+                                         "--served-model", "m", "--model-name", "m xh",
+                                         "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+    a.cap, a.thinking, a.jobs, a.wall_scale, a.turns_per_wall_s = 8192, "on", 1, 1.0, 15.0
+    ad = registry()["omp"]
+    h = drive.header(a, ad, [])
+    assert h["harness"]["era"] == cache.current_era() and "unsealed" not in h
+    if not sys.platform.startswith("linux"):
+        assert h["harness"]["seal_signals_scoped"] is None
+    a.no_seal = True
+    h = drive.header(a, ad, [])
+    assert h["unsealed"] is True and h["harness"]["sealed"] is False
+
+
+def test_positional_prompt_adapters_refuse_a_dash_task(tmp_path, monkeypatch):
+    """Review U053-12: omp and opencode take the task text as a bare argument after their options; a text
+    that starts with '-' is refused before the run instead of being read as a flag."""
+    assert registry()["omp"].positional_prompt and registry()["opencode"].positional_prompt
+    assert not registry()["mini_tool"].positional_prompt          # mini passes it as -t's value
+    monkeypatch.setattr(seal, "seal_kind", lambda: "test")
+    ad = registry()["omp"]
+    monkeypatch.setattr(ad, "problem", lambda root: None)
+    monkeypatch.setattr(drive, "registry", lambda: {"omp": ad})
+    monkeypatch.setattr(drive, "load_units", lambda suite, ids: [("u1", {"task": "- list the files"})])
+    with pytest.raises(SystemExit, match="flag: u1"):
+        drive.main(["--adapter", "omp", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                    "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+
+
 def test_model_name_must_mark_reference(tmp_path):
     with pytest.raises(SystemExit):
         drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",
@@ -313,6 +519,55 @@ def test_registry_and_missing_install(tmp_path):
         assert ad.problem(str(tmp_path)), name           # nothing installed there
         ident = ad.identity(str(tmp_path))
         assert ident["version"] == ad.pin()["version"]
+
+
+def test_platform_keyed_pins(tmp_path, monkeypatch):
+    """Review U053-10: a binary is checked against THIS platform's pin only; another platform's pinned
+    binary, or a platform with no pin, is refused before any unit."""
+    from xharness import adapters as A
+    assert A.platform_key("darwin", "arm64") == "darwin-arm64"
+    assert A.platform_key("linux", "x86_64") == "linux-x64" and A.platform_key("linux", "aarch64") == "linux-arm64"
+    b = tmp_path / "bin"
+    b.write_bytes(b"x")
+    h = A.sha256_file(str(b))
+    here = A.platform_key()
+    other = "linux-x64" if here != "linux-x64" else "darwin-arm64"
+    assert A.pin_problem(str(b), {"sha256": {here: h}}) is None
+    assert "is not" in A.pin_problem(str(b), {"sha256": {here: "0" * 64, other: h}})
+    assert A.pin_problem(str(b), {"sha256": {other: h}}) == f"no pinned build for {here} (pins.json)"
+
+
+def _fake_mini_venv(root, lock: dict, **override):
+    ad = registry()["mini_tool"]
+    venv = os.path.join(ad.install_dir(str(root)), "venv")
+    os.makedirs(os.path.join(venv, "bin"))
+    open(os.path.join(venv, "bin", "python"), "w").close()
+    site = os.path.join(venv, "lib", "python3.12", "site-packages")
+    os.makedirs(os.path.join(site, "minisweagent"))
+    with open(os.path.join(site, "minisweagent", "__init__.py"), "w") as f:
+        f.write(f'__version__ = "{ad.pin()["version"]}"\n')
+    for name, ver in {**lock, "pip": "26.0", **override}.items():
+        if ver is not None:
+            os.makedirs(os.path.join(site, f"{name.replace('-', '_')}-{ver}.dist-info"))
+    return ad
+
+
+def test_mini_checks_and_records_the_dependency_set(tmp_path):
+    """Review U053-11: the mini venv must hold exactly mini-requirements.lock (installer tools aside), and its
+    identity records litellm and a hash of the resolved set."""
+    from xharness.adapters import mini
+    lock = mini.lock_pins(registry()["mini_tool"].lock_path())
+    assert lock["mini-swe-agent"] == registry()["mini_tool"].pin()["version"] and "litellm" in lock
+    ad = _fake_mini_venv(tmp_path / "ok", lock)
+    assert ad.problem(str(tmp_path / "ok")) is None
+    ident = ad.identity(str(tmp_path / "ok"))
+    assert ident["litellm"] == lock["litellm"] and len(ident["deps_sha256"]) == 64
+    ad = _fake_mini_venv(tmp_path / "drift", lock, litellm="0.0.1", requests=None)
+    prob = ad.problem(str(tmp_path / "drift"))
+    assert "litellm 0.0.1 (lock" in prob and "requests missing" in prob
+    assert ad.identity(str(tmp_path / "drift"))["deps_sha256"] != ident["deps_sha256"]
+    ad = _fake_mini_venv(tmp_path / "extra", lock, evil="1.0")
+    assert "evil 1.0 (not in the lock)" in ad.problem(str(tmp_path / "extra"))
 
 
 def test_omp_versions_are_separate_pins_and_dirs(tmp_path):
@@ -482,7 +737,8 @@ def test_opencode_gets_the_pinned_ripgrep_in_its_own_bin_dir(tmp_path, monkeypat
     ad = registry()["opencode"]
     assert ad.ripgrep(str(root)) is None                 # not the pinned bytes: not used
     pin = dict(oc.pins())
-    pin["ripgrep"] = dict(pin["ripgrep"], sha256={"linux-x64": oc.sha256_file(str(root / "ripgrep-15.1.0" / "rg"))})
+    from xharness.adapters import platform_key
+    pin["ripgrep"] = dict(pin["ripgrep"], sha256={platform_key(): oc.sha256_file(str(root / "ripgrep-15.1.0" / "rg"))})
     monkeypatch.setattr(oc, "pins", lambda: pin)
     spec = ad.build(_ctx(tmp_path))
     placed = tmp_path / "state" / "xdg" / "cache" / "opencode" / "bin" / "rg"

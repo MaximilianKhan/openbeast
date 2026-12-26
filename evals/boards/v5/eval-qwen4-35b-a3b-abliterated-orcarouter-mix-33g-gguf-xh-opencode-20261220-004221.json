@@ -30,6 +30,8 @@
   "sha256": "e6543f6e5c39c40971ba38afd1819ac852c29ac735b5a89065d3d148d47f27ad",
   "adapter": "opencode",
   "relay_sha": "0a22aa456bec",
+  "era": "f6f53e9a3829b1fd",
+  "era_source": "backfilled 2026-12-26: cache.current_era() over the tree at runtime.openbeast_commit 7a1d8b9d",
   "arm": "XH_OPENCODE_Q4",
   "reference_row": true,
   "never_ranked": true,
