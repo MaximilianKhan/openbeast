@@ -160,7 +160,7 @@ def test_shipped_profiles_and_template():
 
 
 def test_glm53_flash_profile_is_the_uncensored_tr3_on_two_sparks():
-    # Max 2026-09-30: the Sparks serve GLM-5.3-Flash, and every OpenBeast model is uncensored. The staged
+    # Max 2026-09-30: the Sparks serve GLM-5.3-Flash, uncensored (policy: uncensored preferred, stock allowed). The staged
     # weights/GLM-5.3-Flash-EXL3-TR3-4bpw (Mia / brandonmusic) is the STOCK model: never the profile's source.
     p = obprofile.load(str(PYLIB.parent / "models" / "glm53-flash-unc-exl3-tensorfold.env"), "tensorfold")
     assert p.source == "neko-legends/GLM-5.3-Flash-Uncensored-EXL3" and "Uncensored" in p.source

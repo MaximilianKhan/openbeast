@@ -26,8 +26,9 @@
 #     the rig's instinct 0.6B fallback scorer (INSTINCT_SCORER=true), which
 #     runs with CUDA_VISIBLE_DEVICES="" — does not count; a process whose
 #     environment cannot be read does (fail safe);
-#   * --base stock without --validation-only (all our models are uncensored;
-#     the stock base exists only to A/B the adapter), and stock off loopback.
+#   * --base stock without --validation-only (the decision model is the
+#     uncensored base; the stock base exists only to A/B the adapter), and
+#     stock off loopback.
 # The base: the UNCENSORED Qwen3.8-27B safetensors (JonathanColetti/
 # Qwen3.8-27B-Uncensored @5bb7aa90…) by default. The package pins the STOCK
 # base in model.json; a derived checkpoint under $RUN_DIR/openjev/ rewrites
@@ -121,7 +122,7 @@ cmd_up() {
   case "$base" in
     uncensored) base_repo="$UNC_REPO"; base_rev="$UNC_REVISION" ;;
     stock)
-      [[ $validation -eq 1 ]] || die "--base stock is for the A/B validation only: add --validation-only (all our served models are uncensored)"
+      [[ $validation -eq 1 ]] || die "--base stock is for the A/B validation only: add --validation-only (the decision model is the uncensored base; stock exists only to A/B the adapter)"
       case "$bind" in 127.*|localhost|::1) ;; *) die "--base stock stays on loopback" ;; esac
       base_repo="$STOCK_REPO"; base_rev="$STOCK_REVISION" ;;
     *) die "--base uncensored|stock" ;;

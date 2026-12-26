@@ -134,7 +134,7 @@ n_probs      = 100
 timeout_ms   = 1500
 
 # P3: SGLang MIS scorer on the 5090 once the Sparks carry the primary — a 27B,
-# the uncensored safetensors (all our models are uncensored). The pins below
+# the uncensored safetensors (uncensored preferred, stock allowed). The pins below
 # are placeholders ON PURPOSE: the loader refuses this binding until a real
 # HF revision, image digest, commit and the server's MIS delimiter text
 # (mis_delimiter) are filled in (R2 in the plan). [HW] MIS on the hybrid
