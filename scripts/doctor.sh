@@ -1167,7 +1167,7 @@ except Exception as e:
   case "$_den_reg" in
     absent)  ;;
     ok)      info "den registry: $(ob_den_fact "$_den_f" live) live, $(ob_den_fact "$_den_f" exited) exited, $(ob_den_fact "$_den_f" lost) lost (as last reconciled)" ;;
-    corrupt) warn "den registry terms.json is unreadable — the den moves it aside on its next write" ;;
+    corrupt) warn "den registry terms.json is unreadable — the den moves it aside on its next write and re-adopts the terminals tmux still holds (read-only)" ;;
     *)       warn "den registry terms.json is $_den_reg, not 600" "chmod 600 $(ob_den_fact "$_den_f" dir)/terms.json" ;;
   esac
   _den_aud="$(ob_den_fact "$_den_f" audit)"
@@ -1194,6 +1194,16 @@ except Exception as e:
   elif [[ "$(ob_den_fact "$_den_f" eval_lock_stale)" == "1" ]]; then
     info "a stale eval-arm.lock is left from an eval that is gone — the den ignores it; the next eval prunes it (python3 agents/eval_lock.py)"
   fi
+  # beast-den M4 (DEN_SPARK / DEN_SHED on): MemAvailable under the spawn
+  # gate, or on the shedder's stop or kill line, means this host's serve
+  # leaves the den no headroom (docs/BEAST_DEN.md §15). Report only.
+  while IFS= read -r _den_w; do
+    [[ -n "$_den_w" ]] && warn "den: $_den_w" "./scripts/den-spark.sh status (docs/BEAST_DEN.md §15)"
+  done < <(PYTHONPATH="$REPO_DIR/agents" OPENBEAST_REPO_DIR="$REPO_DIR" python3 -c '
+import den_spark
+if den_spark.spark_mode() or den_spark.shed_enabled():
+    for w in den_spark.headroom_warnings(den_spark.available_gib()):
+        print(w)' 2>/dev/null || true)
   # Mode S (DEN_MODE=S, docs/BEAST_DEN_MODE_S.md): the isolated install.
   if [[ "$(ob_den_fact "$_den_f" mode)" == "S" ]]; then
     _den_s="$(PYTHONPATH="$REPO_DIR/agents" python3 -c '

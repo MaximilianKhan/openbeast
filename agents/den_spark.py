@@ -59,8 +59,14 @@ The pieces, each with its key:
 
 The memory budget: `den-spark.sh budget --low GIB [--drift GIB]` prints
 DEN_MEM_MAX = lowest measured MemAvailable - floor - 1 GiB safety - drift,
-the plan's formula (spark-1's measured low of about 5.1 GiB gives 1.6 before
-the WebUI's drift, about 0.5 after it).
+the plan's formula. On the 1017 era spark-1's low of about 5.1 GiB gave 1.6
+(about 0.5 after the WebUI's drift). The Spark default,
+DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), reads 4.66 GiB at
+its worst measured point (about 1.2) and the owner accepts about 3.5 GiB free
+per Spark for the 1214 family, which leaves the den NOTHING and sits on the
+kill line (docs/BEAST_DEN.md §15). `budget` and `status` warn when a low (or
+the reading now) is under the spawn gate: there the den would refuse every
+terminal, and under the stop or kill line it would shed at idle.
 
 Offline: nothing here uses the network. DEN_BOOT_READY_URL is meant for a
 loopback URL (the dashboard's /api/slot); unset, the boot gate is uptime and
@@ -78,7 +84,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import datetime
 import fcntl
 import json
 import os
@@ -101,10 +106,13 @@ if _HERE not in sys.path:
 import den  # noqa: E402
 import obconf  # noqa: E402
 
-#: Used when recipe-engines.json cannot be read.
-MEMGUARD_FLOOR_DEFAULT_GIB = 2.5
+#: Used when recipe-engines.json cannot be read (one value: agents/den.py).
+MEMGUARD_FLOOR_DEFAULT_GIB = den.MEMGUARD_FLOOR_DEFAULT_GIB
 SPAWN_MARGIN_GIB = 2.0
 STOP_MARGIN_GIB = 1.5
+#: Fixed, never a setting: the kill line must stay at least 1 GiB above
+#: memguard's floor, so the den gives memory back before memguard kills a
+#: model rank (tests/test_den_spark.py pins it).
 KILL_MARGIN_GIB = 1.0
 SAFETY_GIB = 1.0
 #: The shedder samples this often (seconds), like memguard.
@@ -112,6 +120,10 @@ SAMPLE_S = 0.25
 #: At most one stop or resume per this many seconds: each one frees (or
 #: takes) memory, so the next decision waits to see its effect.
 STEP_S = 1.0
+#: A SIGSTOP that reached nothing is tried again after this long. Longer
+#: than a step: a mode S terminal can never be stopped, and each attempt is
+#: an audit row and a push, so a once-a-step retry would flood both.
+STOP_RETRY_S = 30.0
 #: MemAvailable must stay at or above the spawn gate this long before a
 #: stopped terminal is resumed.
 RESUME_HOLD_S = 5.0
@@ -123,8 +135,7 @@ SERVER_UNIT = "beast-den-tmux"
 SLICE = "beast-den.slice"
 BOOT_GRACE_DEFAULT_S = 300
 
-RECIPE_ENGINES = os.path.join(den.REPO_DIR, "scripts", "backends", "data",
-                              "recipe-engines.json")
+RECIPE_ENGINES = den.RECIPE_ENGINES
 UNIT_TEMPLATES = os.path.join(den.REPO_DIR, "scripts", "den", "systemd")
 
 
@@ -202,20 +213,9 @@ def max_agent_terminals() -> int | None:
 # ---------------------------------------------------------------------------
 
 
-def memguard_floor_gib(path: str | None = None) -> float:
-    """memguard's floor from recipe-engines.json (hardware.spark), else 2.5.
-
-    A value outside 0.5..64 GiB is treated as unreadable: a typo there must
-    never move every den threshold to nonsense."""
-    try:
-        with open(path or RECIPE_ENGINES, "r", encoding="utf-8") as fh:
-            doc = json.load(fh)
-        v = float(doc["hardware"]["spark"]["memguard_floor_gib"])
-        if 0.5 <= v <= 64:
-            return v
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return MEMGUARD_FLOOR_DEFAULT_GIB
+#: memguard's floor from recipe-engines.json, else 2.5 (agents/den.py: the
+#: one reader, shared with den_api's spawn gate).
+memguard_floor_gib = den.memguard_floor_gib
 
 
 @dataclass(frozen=True)
@@ -601,7 +601,8 @@ class Shedder:
                  pins=lambda: set(), on_action=None, th: Thresholds | None = None,
                  step_s: float = STEP_S, resume_hold_s: float = RESUME_HOLD_S,
                  dry_run: bool = False, hard_kill=None,
-                 state_path: str | None = None) -> None:
+                 state_path: str | None = None,
+                 stop_retry_s: float = STOP_RETRY_S) -> None:
         self.read_mem = read_mem
         self.terms = terms
         self.pid_of = pid_of
@@ -611,6 +612,7 @@ class Shedder:
         self.on_action = on_action
         self.th = th or thresholds()
         self.step_s = step_s
+        self.stop_retry_s = stop_retry_s
         self.resume_hold_s = resume_hold_s
         self.dry_run = dry_run
         #: tid -> bool, the kill level's fallback when no signal reached the
@@ -618,9 +620,13 @@ class Shedder:
         self.hard_kill = hard_kill
         self.stopped: list = []          # tids, in the order they were stopped
         self.killed: set = set()
-        #: tids a SIGSTOP could not reach: the stop level moves on to the
-        #: next one rather than retrying, the kill level still ends them.
-        self.unstoppable: set = set()
+        #: tid -> clock of a SIGSTOP that reached nothing (a pid briefly
+        #: unreadable from tmux, a mode S terminal). The stop level moves on
+        #: to the next terminal in the same step (a failed signal freed
+        #: nothing, so there is no effect to wait for) and tries this one
+        #: again after stop_retry_s; memory back at the resume line forgets
+        #: them all. The kill level still ends them.
+        self.unstoppable: dict = {}
         #: tid -> clock of a kill that reached nothing: retried once a step.
         self._kill_failed: dict = {}
         #: The stopped tids on disk (<den>/shed-stopped.json): a shedder that
@@ -687,7 +693,7 @@ class Shedder:
         # Forget terminals that ended (killed, exited, drained).
         self.stopped = [t for t in self.stopped if t in live]
         self.killed &= live
-        self.unstoppable &= live
+        self.unstoppable = {k: v for k, v in self.unstoppable.items() if k in live}
         self._kill_failed = {k: v for k, v in self._kill_failed.items() if k in live}
         pinned = self.pins() or set()
         order = [t for t in shed_order(terms, pinned) if t["tid"] not in self.killed]
@@ -717,16 +723,22 @@ class Shedder:
             self._recovered_since = None
             if now - self._last_step >= self.step_s:
                 for t in order:
-                    if t["tid"] not in self.stopped and t["tid"] not in self.unstoppable:
-                        a = self._act("stop", t["tid"], avail, "stop", signal.SIGSTOP)
-                        out.append(a)
-                        if a.how == "none":
-                            self.unstoppable.add(t["tid"])
-                        else:
-                            self.stopped.append(t["tid"])
-                        self._last_step = now
-                        break
+                    tid = t["tid"]
+                    if tid in self.stopped or \
+                            now - self.unstoppable.get(tid, float("-inf")) < self.stop_retry_s:
+                        continue
+                    a = self._act("stop", tid, avail, "stop", signal.SIGSTOP)
+                    out.append(a)
+                    self._last_step = now
+                    if a.how == "none":
+                        self.unstoppable[tid] = now   # retried later; try the next one now
+                        continue
+                    self.unstoppable.pop(tid, None)
+                    self.stopped.append(tid)
+                    break
             return out
+        if avail >= self.th.resume:
+            self.unstoppable.clear()          # recovered: a later stop tries them all
         if avail >= self.th.resume and self.stopped:
             if self._recovered_since is None:
                 self._recovered_since = now
@@ -816,16 +828,19 @@ def save_stopped(path: str, tids: list) -> None:
         den._atomic_write(path, json.dumps({"version": 1, "stopped": list(tids)}).encode())
 
 
-def _audit_row(run_dir: str, row: dict) -> None:
-    """One line in <run>/den-audit.jsonl (0600), beside den_api's rows."""
-    path = os.path.join(run_dir, "den-audit.jsonl")
-    row = dict(row, ts=datetime.datetime.now().isoformat(timespec="seconds"))
-    with contextlib.suppress(OSError):
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        try:
-            os.write(fd, (json.dumps(row, sort_keys=True) + "\n").encode())
-        finally:
-            os.close(fd)
+def _audit_row(run_dir: str, who: str, term: str | None, outcome: str,
+               extra: dict | None = None) -> None:
+    """One line in <run>/den-audit.jsonl, in den_api's schema (ts, login,
+    device, verified, peer, route, term, outcome, ms, then the extras), and
+    through the den's one writer (den.write_audit: 0600, rotated at
+    AUDIT_MAX_BYTES). `who` is the actor, 'den-shed' or 'den-drain': it is
+    the login, the device and the route, so a reader filtering on any of
+    them finds the rows an operator needs after a memory event."""
+    row = {"login": who, "device": who, "verified": True, "peer": None,
+           "route": who, "term": term, "outcome": outcome, "ms": 0}
+    for k, v in (extra or {}).items():
+        row.setdefault(k, v)
+    den.write_audit(row, path=den.audit_path(run_dir))
 
 
 class ShedThread:
@@ -914,9 +929,8 @@ def make_shedder(ddir: str | None = None, *, on_action=None, dry_run: bool = Fal
 
     def _record(a: Action) -> None:
         # "none": no signal reached the terminal; a failure, never "done".
-        _audit_row(run_dir, {"route": "den-shed", "principal": {"device": "den-shed"},
-                             "term": a.tid, "status": 500 if a.how == "none" else 200,
-                             "extra": a.as_dict()})
+        _audit_row(run_dir, "den-shed", a.tid,
+                   "failed" if a.how == "none" else "ok", a.as_dict())
         if a.action == "kill" and a.how != "none":
             with contextlib.suppress(OSError, den.DenError):
                 with den.Registry(ddir).edit() as terms:
@@ -1043,11 +1057,9 @@ def drain(reason: str, *, include_pinned: bool = False, mode: str | None = None,
     if oc:
         out["drained"].append(oc)
     if not dry_run and (out["drained"] or out["kept"]):
-        _audit_row(den.run_dir(), {"route": "den-drain", "principal": {"device": "den-drain"},
-                                   "status": 200, "extra": {
-                                       "reason": reason, "mode": mode,
-                                       "drained": len(out["drained"]),
-                                       "kept": len(out["kept"])}})
+        _audit_row(den.run_dir(), "den-drain", None, "ok", {
+            "reason": reason, "mode": mode, "drained": len(out["drained"]),
+            "kept": len(out["kept"])})
     return out
 
 
@@ -1098,10 +1110,35 @@ def install_units(target: str, **kw) -> list:
 # ---------------------------------------------------------------------------
 
 
+def headroom_warnings(avail: float | None, th: Thresholds | None = None,
+                      *, what: str = "MemAvailable now") -> list:
+    """What a MemAvailable reading means for the den, as warnings: [] when
+    it is at or above the spawn gate (or unknown). Under the gate no new
+    terminal starts; at or under the stop or kill line the shedder would
+    freeze or kill terminals with no load at all, i.e. this host's serve
+    leaves the den no headroom (the 1214 family's accepted 3.5 GiB floor
+    is exactly the kill line)."""
+    if avail is None:
+        return []
+    th = th or thresholds()
+    a = round(float(avail), 2)
+    if a <= th.kill:
+        return [f"{what} {a} GiB is at or under the shedder's kill line ({th.kill}): "
+                "with the shedder on, every non-pinned den terminal is SIGKILLed; "
+                "keep the den off on this host, or shells only with DEN_SHED off"]
+    if a <= th.stop:
+        return [f"{what} {a} GiB is at or under the shedder's stop line ({th.stop}): "
+                "the shedder would freeze den terminals at idle"]
+    if a < th.spawn:
+        return [f"{what} {a} GiB is under the spawn gate ({th.spawn}): "
+                "no new den terminal can start"]
+    return []
+
+
 def status() -> dict:
     th = thresholds()
     avail = available_gib()
-    return {"enabled": den.enabled(), "spark": spark_mode(), "shed": shed_enabled(),
+    return {"warnings": headroom_warnings(avail, th), "enabled": den.enabled(), "spark": spark_mode(), "shed": shed_enabled(),
             "scopes": scopes_enabled(), "server_unit": server_unit_enabled(),
             "boot_gate": boot_gate_enabled(), "drain": drain_mode(),
             "mem_max_gib": mem_max_gib(), "max_agent_terminals": max_agent_terminals(),
@@ -1168,6 +1205,8 @@ def main(argv=None) -> int:
         print(f"DEN_MEM_MAX={v}")
         print(f"# = {args.low} (lowest MemAvailable) - {th.floor} (memguard floor) "
               f"- {SAFETY_GIB} (safety) - {args.drift} (drift)", file=sys.stderr)
+        for w in headroom_warnings(args.low, th, what="the measured low"):
+            print(f"WARNING: {w}", file=sys.stderr)
         return 0
     if not den.enabled():
         print("beast-den is off (BEAST_DEN=false). Set BEAST_DEN=true in "
@@ -1184,7 +1223,10 @@ def main(argv=None) -> int:
                 print(json.dumps(st, indent=1))
             else:
                 for k, v in st.items():
-                    print(f"{k:<20} {v}")
+                    if k != "warnings":
+                        print(f"{k:<20} {v}")
+                for w in st["warnings"]:
+                    print(f"WARNING: {w}")
             return 0
         if args.cmd == "gate":
             live = [t for t in den.Registry().all() if t.get("state") == "live"]

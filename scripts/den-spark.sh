@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # beast-den M4 — Spark enablement for the den on this host.
 #
-#   ./scripts/den-spark.sh status [--json]          settings, thresholds, MemAvailable
+#   ./scripts/den-spark.sh status [--json]          settings, thresholds, MemAvailable, warnings
 #   ./scripts/den-spark.sh budget --low GIB [--drift GIB]   DEN_MEM_MAX from a measured low
 #   ./scripts/den-spark.sh gate [RECIPE]            would a new terminal start now?
 #   ./scripts/den-spark.sh boot-gate                may the den's tmux server start now?
@@ -18,7 +18,10 @@
 #
 # The thresholds come from memguard's floor (2.5 GiB, recipe-engines.json):
 # spawn gate floor+2, stop terminals at floor+1.5 (agent-type and newest
-# first), kill every non-pinned terminal at floor+1.
+# first), kill every non-pinned terminal at floor+1. The kill margin is not
+# a setting. `status` (and doctor) warn when MemAvailable now is under the
+# spawn gate, and `budget` when the measured low is: on the 1214 family's
+# accepted 3.5 GiB floor the den has no headroom (docs/BEAST_DEN.md §15).
 #
 # `drain --hook` is what beast-spark, engine.sh and spark-os-update.sh call
 # before they stop a model or reboot: it never fails its caller and says
