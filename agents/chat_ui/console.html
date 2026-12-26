@@ -1772,6 +1772,7 @@ $("#dnReview").addEventListener("click", function(){
 function denOpen(tid){
   S.view = "denterm"; D.tid = tid; D.ended = false;
   denChrome(true);
+  $("#conn").hidden = true;
   $("#denNewBtn").hidden = true;
   $("#back").hidden = false; $("#newBtn").hidden = true; $("#sessActs").hidden = true;
   $("#themeBtn").hidden = true; $("#rig").hidden = true; $("#foot").hidden = true;
@@ -1816,14 +1817,15 @@ function denSetPill(state){
   b.textContent = ""; b.appendChild(denPill(state));
 }
 function denTerm(rec){
-  var dark = getComputedStyle(document.documentElement).colorScheme !== "light";
   var T = window.Terminal, F = window.FitAddon && window.FitAddon.FitAddon;
   var term = new T({
     cols: (rec.size && rec.size[0]) || 120, rows: (rec.size && rec.size[1]) || 36,
     scrollback: 5000, cursorBlink: false, convertEol: false,
     fontFamily: "Geist Mono, ui-monospace, Menlo, monospace", fontSize: 13,
     allowProposedApi: false, disableStdin: false,
-    theme: dark ? { background: "#000000" } : { background: "#000000" },
+    // Always dark, in either page theme: a terminal program picks its own
+    // colours for a dark background, and xterm's defaults are light-on-black.
+    theme: { background: "#000000" },
     // OSC 8 and plain URLs: shown as links, opened only after a confirm,
     // and only http(s).
     linkHandler: { allowNonHttpProtocols: false, activate: function(ev, uri){
@@ -2002,6 +2004,9 @@ function denFlush(){
   // 48 KB goes in pieces.
   var bytes = new TextEncoder().encode(D.queue);
   var take = bytes.length > 49152 ? 49152 : bytes.length;
+  // Never cut inside a UTF-8 character: back off over continuation bytes
+  // (10xxxxxx), so both halves decode whole and a 429 re-queue is lossless.
+  while(take > 0 && take < bytes.length && (bytes[take] & 0xC0) === 0x80) take--;
   var chunk = bytes.subarray(0, take);
   D.queue = new TextDecoder().decode(bytes.subarray(take));
   D.inflight++; denQueued();
@@ -2011,6 +2016,9 @@ function denFlush(){
     .catch(function(e){
       if(e.status === 429){ D.queue = new TextDecoder().decode(chunk) + D.queue; return new Promise(function(r){ setTimeout(r, 500); }); }
       if(e.status === 409){ denDropWriter(e.message); return; }
+      // Any other failure drops the rest of the paste: sending it after a
+      // lost piece would reach the program out of order.
+      D.queue = "";
       toast(writeError(e), 3000);
     })
     .then(function(){ D.inflight--; denQueued(); if(D.queue) denFlush(); });
@@ -2124,7 +2132,14 @@ window.addEventListener("hashchange", route);
 // on hide (so we are not the reason the radio stays up) and resume from the
 // stored offset on show — which is the entire point of byte offsets.
 document.addEventListener("visibilitychange", function(){
-  if(document.hidden){ saveOffset(true); closeStream(); setConn("paused", ""); return; }
+  // Only a LIVE session stream is paused: on the list, a den view or a
+  // finished session the pill used to read "paused" until the next route.
+  if(document.hidden){
+    var live = S.view === "session" && !!S.id && !S.terminal;
+    saveOffset(true); closeStream();
+    if(live) setConn("paused", "");
+    return;
+  }
   if(S.view === "session" && S.id && !S.terminal){
     openStream(S.offset || 0);
   } else if(S.view === "list"){ loadList(); loadRig(); }
