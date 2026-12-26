@@ -137,6 +137,28 @@ def test_wrapper_offline_and_usage(tmp_path):
 
 
 
+def test_wrapper_reads_openbeast_python(tmp_path):
+    """The repo-wide OPENBEAST_PYTHON picks the interpreter (review S5-24,
+    U067-25); the older OPENBEAST_PY still wins when both are set."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("HF_", "OFFLINE", "OPENBEAST_OFFLINE", "OPENBEAST_PY"))}
+    stub = tmp_path / "bin"                         # a bare python3 that fails
+    stub.mkdir()
+    (stub / "python3").write_text("#!/bin/sh\nexit 97\n")
+    (stub / "python3").chmod(0o755)
+    env.update(OFFLINE="true", WEIGHTS_DOWNLOAD_ROOT=str(tmp_path / "w"), HOME=str(tmp_path),
+               PATH="%s:/usr/bin:/bin" % stub, SPARK_ENV=str(tmp_path / "no-spark.env"),
+               OPENBEAST_PYTHON=sys.executable)
+    sh = REPO / "scripts" / "weights-download.sh"
+    p = subprocess.run(["bash", str(sh), "--verify", str(tmp_path / "none")], env=env,
+                       capture_output=True, text=True, check=False)
+    assert p.returncode == wd.EXIT_MISMATCH and "has no" in p.stderr, p.stderr
+    env["OPENBEAST_PY"] = str(tmp_path / "no-such-python")
+    p = subprocess.run(["bash", str(sh), "--verify", str(tmp_path / "none")], env=env,
+                       capture_output=True, text=True, check=False)
+    assert p.returncode == 1 and "set OPENBEAST_PYTHON" in p.stderr, p.stderr
+
+
 def _wrapper_env(tmp_path, hub_url, **extra):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HF_", "OFFLINE", "OPENBEAST_OFFLINE"))}
     env.update(HOME=str(tmp_path), WEIGHTS_DOWNLOAD_ROOT=str(tmp_path / "w"), HF_ENDPOINT=hub_url,

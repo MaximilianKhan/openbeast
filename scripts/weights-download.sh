@@ -20,9 +20,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=backends/lib.sh
 source "$HERE/backends/lib.sh"
 sp_backends_hub_env "$HERE/backends"
-PY="${OPENBEAST_PY:-python3}"
+# OPENBEAST_PYTHON is the name every other entry point reads; OPENBEAST_PY
+# (this script's old name) still wins when set, for compatibility.
+PY="${OPENBEAST_PY:-${OPENBEAST_PYTHON:-python3}}"
 "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null ||
-  { echo "Error: $PY is missing or older than 3.9 (set OPENBEAST_PY)" >&2; exit 1; }
+  { echo "Error: $PY is missing or older than 3.9 (set OPENBEAST_PYTHON)" >&2; exit 1; }
 # The implicit fallback: the token `hf auth login` writes. huggingface_hub
 # creates it with the process umask (often 0644), and the python helpers refuse
 # any HF_TOKEN_FILE that group or others can read. A file we picked ourselves
