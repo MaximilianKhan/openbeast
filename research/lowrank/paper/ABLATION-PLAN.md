@@ -1,4 +1,4 @@
-> **Superseded (noted 2026-11-19):** the plan as of 2026-08-04. What ran is in the paper; what is still open is the paper's §7 and the parked list in [`../TODO.md`](../TODO.md).
+> **Superseded (noted 2026-11-19):** the plan as of 2026-08-04. What ran is in the paper; what is still open is the paper's §7 and the parked list in [`../TODO.md`](../TODO.md). *Status (noted 2026-12):* of the seventeen T1 runs, eleven ran (paper §7.2). Among those run after this plan was written, and not marked DONE in the rows below, are T1.11, T1.12, T1.14 and T1.17, the last on Qwen3.8-27B rather than the 8B artifact its row names (paper §5). Open: T1.1, T1.6, T1.7, T1.9, T1.13, T1.15 (paper §7.2). The T1 count in the grand-totals table now reads 17, matching the "T1 totals: 17 runs" line (it read 16).
 
 # ABLATION PLAN — the definitive missing-runs matrix (beast-rank paper)
 # Ablation audit 2026-08-04. Sources: paper/draft/*.md, MASTER-TABLE.md,
@@ -297,7 +297,7 @@ rerun (OBD-LLM's 10% diagonal dampening; BaKron's solver) —
 
 | tier | runs | GPU-h | CPU/eng | verdict gate |
 |---|---|---|---|---|
-| T1 | 16 | ~38 | ~4 CPU-h | paper submittable: free-lever generalization bounded (incl. third-corpus + sampling bound), walls provenance-clean, mechanism claims discriminated (T1.12/T1.13), first task eval, F7 replaced. (Updated 2026-08-04: +6 round-2 rows.) |
+| T1 | 17 | ~38 | ~4 CPU-h | paper submittable: free-lever generalization bounded (incl. third-corpus + sampling bound), walls provenance-clean, mechanism claims discriminated (T1.12/T1.13), first task eval, F7 replaced. (Updated 2026-08-04: +6 round-2 rows.) |
 | T2 | 13 | ~33 | ~2 eng-days | every lever isolated at both scales; speed table locked-clock; composition table complete |
 | T3 | 8 | ~26 | ~1–2 eng-days | open lanes promoted or closed |
 

@@ -173,7 +173,7 @@ taxonomized compile-visible ones.
 
 ## LEARNINGS SYNTHESIS — 2026-09-09 evening (Max: "jot down now,
 ## revisit when conclusive"). Written mid-experiment, A1' running;
-## every claim carries its measurement. These are the paper'ssix load-
+## every claim carries its measurement. These are the paper's six load-
 ## bearing findings pending the champion guard + any replicates.
 
 ### L1. Undertrained-language failure is STALENESS, not missing
@@ -247,6 +247,8 @@ default-OFF + documented +assist; B-replicate for power; Tier-3
 awareness-pack arm. Whatever ships, L1–L6 stand on today's data.
 
 ## 2026-09-09 22:20 — A1' (champion + diagnostics): THE HEADLINE CELL
+[OVERTURNED 2026-09-10 10:04 and 12:23: the 98.92 "record" is inside the
+churn floor (untreated A0'' scored 98.89) and L7 is dead, see those entries.]
 
 The guard cell outperformed the experiment it was guarding.
 **Champion diag-ON: 100/112, imputed 98.92 — the highest capability
@@ -484,6 +486,8 @@ lands: merge R3 → merge R2 → run tier3_zig_ab.sh (~1h GPU) → verdict →
 apply the stopping rule (Clause 1 ship gate; Clause 2 says stop after).
 
 ## 2026-09-17 20:37 — Tier-3 zig-0.16 awareness pack: VERDICT SHIP (net +13, p=0.019)
+[RE-AUDITED 2026-09-29: this SHIP did not survive clean rows (UNRESOLVED);
+settled by the 2026-09-30 fresh rerun (SHIP) and its correction entry.]
 
 Pre-registered zig-only mini-A/B (scratch/tier3_zig_ab.sh; manifest
 scratch/tier3_cells-20260917.txt; verdict scratch/tier3-verdict.txt), greedy,

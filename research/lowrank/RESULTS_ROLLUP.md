@@ -1,4 +1,14 @@
 # beast-rank — consolidated results rollup
+> *Naming (noted 2026-11-19):* "v5-fast" here is the 112-unit fast subset of the **v4** suite, renamed `v4-fast` on 2026-11-15. It is not the 71-unit v5 suite ([reading notes](../README.md#reading-notes)).
+>
+> *Noted 2026-12:* kept as written. The paper's statement of every block
+> below is [paper/final](paper/final/) (see §4.3, §5, §6) and
+> [FINDINGS.md](../FINDINGS.md); the verdict prose here predates the final
+> reanalysis ([experiments/35-final-reanalysis](experiments/35-final-reanalysis/)).
+> In particular "code public" below is literally true of the GSQ repo,
+> but it has no GGUF path: the released 27B artifacts come from an
+> unreleased pipeline whose corpus is undocumented (final §5.1, §5.3).
+>
 > ⚠ round-2 corrections 2026-08-04 (review/adversarial-round2-*.md,
 > review/coherence-audit.md applied)
 > ⚠ RECON 2026-08-11 (prior-art/recon-2026-08-11.md): no measured
@@ -21,6 +31,8 @@
    the legacy KLD margin FLIPPED SIGN under clean provenance; the 27B
    interpolation CONTROL matches-or-beats the flagship at equal bytes.
    [corrected 2026-08-04 per review/coherence-audit.md P2.4]
+   [Noted 2026-12: the n=100 finals of 2026-08-11 and the paper's
+   reading are in the bracketed note after the 27B verdicts below.]
 2. **0.6B/0.8B "crown wins" → wins-from-below only.** The interpolation
    control (mixed-quant at matched bytes) was never built at small
    scale; ladder interpolation at 382 MB ≈ 0.118 vs crown 0.209. The
@@ -138,6 +150,14 @@ keeps the KLD point-crown at 100ch; every lever real but
 scale-shrunk; corrected-Q2_K ≈ IQ-codebook efficiency at equal
 tensors.
 
+[Noted 2026-12, final §4.3: the corrected config is ahead of Q3_K_S by
+0.0048 KLD (t = −2.85) on a third look at accumulating data, with no win
+rule registered (p = 0.016 after a factor of three); the margin is zero
+on chunks 1-40 and carried by chunks 41-100; small, on-distribution and
+unreplicated. It is behind the same-byte control by 0.0063 (t = +2.62).
+The paper uses neither "victory" nor "law"; §4.4 says the allocation
+ordering rests on one designed control.]
+
 ## Block 4 additions (2026-08-04 morning, BF16 truth-scored)
 
 > ⚠ Rows E27 rebuilt (Q4_K_M, and every ladder rung) are SUPERSEDED by
@@ -241,7 +261,10 @@ t values were inflated and are superseded by the 09-11 correction entry):
 | UD-IQ3_S bare | 12.04 | 6.006 | 0.0373 ± 0.0011 | 91.66 % |
 | **ours** UD-IQ3_S + fc-r128q8 | 12.04 + 0.90 | 6.004 | **0.0353 ± 0.0011** | 91.75 % |
 
-- **One exact whitened CPU pass beats 20 GPU-epochs of Gumbel-Softmax
+- [superseded: final §5.1-5.2 — our arm is not byte-matched (+0.85-1.17
+  GB), 85-88% of the gap is the untrained baseline's own lead, and the
+  released checkpoints' training cost was not measured]
+  **One exact whitened CPU pass beats 20 GPU-epochs of Gumbel-Softmax
   refinement on wikitext-KLD at both rungs:** IQ2 ΔKLD −0.0837 (t=−11.5,
   40/40 chunks), IQ3 −0.0173 (t=−9.5, 38/40). GSQ-RCO sits BELOW its own
   untrained Unsloth baseline on this instrument (IQ2 +0.0715, t=+11.7,
@@ -257,6 +280,10 @@ t values were inflated and are superseded by the 09-11 correction entry):
   task-win home turf) — RUNNING 09-11 under single-slot serving after the
   09-10 multi-slot CUDA-timeout retraction; ±2-3 % byte skew between UD
   and GSQ files; adapter decode tax (§5) applies to every "ours" row.
+  [Noted 2026-12: the FineWeb-Edu control landed, final §5.3. The
+  capability rows partly landed, final §5.5: only the IQ3 pair completed;
+  the IQ2 pair was not completed and our corrected arm was never run on
+  the suite.]
 - **E33 / T1.10 capture-vs-width regression (CPU, 2026-09-11) — form
   killed, direction upgraded.** 1,146 tensors × 10 ranks × 3 whiteners on
   four models (d_model 1024 ×2, 5120 ×2), spectra recomputed with exact
@@ -286,12 +313,16 @@ t values were inflated and are superseded by the 09-11 correction entry):
   bytes) — the "best-correcting base" label above (Block 4, 27B) is a
   capture statement, not a quality one, and the 0.8B rung refutes even
   that: Q3_K_M's increment is larger (−0.1169 / 70 % vs −0.1035 / 50 %)
-  despite lower capture (0.721 vs 0.736) — surrogate-vs-outcome #7.
+  despite lower capture (0.721 vs 0.736) — surrogate-vs-outcome #7
+  [final §4.7 row 6].
   Rung 2 (27B) closed unrun. [experiments/34-e16-nvfp4-08b/]
 - Byproduct finding: IQ3-class artifacts of BOTH families crash stock
   b10865 under -np 6 on the 5090 (CUDA launch timeout inside
   ggml_backend_cuda_synchronize, coredump 2404908) where Q5 K-quants ran
   14 h clean — minimal repro queued for an upstream report.
+  [2026-09-15 repro (experiments/32-t117-gsq-head-to-head/iq-stability-repro.md):
+  no crash in 100 min at -np 6 with or without CUDA graphs; not
+  reproduced; the 09-10 crashes remain unexplained. No upstream report.]
 
 ## The laws and observations the campaign measured
 ## (retitled 2026-08-04 — item 1 was retracted to an observation by
@@ -303,7 +334,8 @@ t values were inflated and are superseded by the 09-11 correction entry):
    and bases in our own data; a regression across the E21 sweep + 0.8B
    + cached 27B spectra is queued (ABLATION-PLAN T1.10) before any
    functional form is claimed. ["Governs every result above" struck —
-   it was retracted by correction 5 above.]
+   it was retracted by correction 5 above.] [DONE 2026-09-11 as E33,
+   see Block 6, final §4.2 and experiments/33-t110-capture-width/REPORT.md]
 2. **Bandwidth inversion** — smaller weights decode FASTER at batch 1
    (99.7 vs 61 tok/s); compute is the free resource, accuracy the only
    price (Max's compute-rich/memory-poor thesis, measured).
@@ -324,9 +356,12 @@ t values were inflated and are superseded by the 09-11 correction entry):
   `issue-draft-lora-decode-overhead.md` (+ fusion sketch),
   `issue-draft-training-kv-backprop.md`. [relisted 2026-08-04 —
   the old list named a file that doesn't exist and missed one;
-  coherence-audit P3.3]
+  coherence-audit P3.3] [Relisted 2026-12: `upstream/` now holds four
+  files — the three above plus `comment-23575-READY.md`, posted
+  2026-09-08 as a confirmation comment on llama.cpp PR #23575.]
 - E13 re-rounder RFC case: 0.6B −27% KLD free; needs Q3_K/Q4_K codecs +
-  act-order for the full story.
+  act-order for the full story. [Noted 2026-12, final §3.1: at 0.8B the
+  stock IQ3_XXS file, 24 MB smaller, beats re-rounded Q2_K by 0.066 KLD.]
 - Fused-kernel design with sparse-A lever: `prior-art/arxiv-kernels.md`
   + localization audit (factors on 2–5% of channels).
 - Paper outline rev 4: `paper/OUTLINE.md`; chronicle: `JOURNAL.md`.

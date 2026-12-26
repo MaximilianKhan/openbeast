@@ -1,5 +1,13 @@
 # Adversarial code review — load-bearing research code (2026-08-04)
 
+> RESOLUTIONS (noted 2026-12, after the adversarial-stats.md note of
+> 2026-08-04; historical text below untouched): this review predates
+> E24/E26/E27, which reran the numbers it audits from BF16 with paired
+> per-chunk stats (experiments/{24,26,27}-*/README.md); round 2
+> (adversarial-round2-{paper,experiments}.md) and coherence-audit.md
+> carry its items forward. Check those before citing a finding as open.
+> The paper's statement of each result is ../paper/final/.
+
 Lens: correctness of the code the published numbers stand on. Method: line-level
 reading of the five Python tools + the imatrix.cpp Gram patch + llama.cpp's LoRA
 runtime, cross-checked against experiment READMEs/RESULTS_ROLLUP.md, plus

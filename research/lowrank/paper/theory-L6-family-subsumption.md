@@ -7,6 +7,14 @@
 # recon on two load-bearing points (SchurQuant's metric IS a full Gram;
 # GSQ's objective is reconstruction, not task loss). Remaining [EYEBALL]
 # items are explicitly listed at the end.
+#
+# Noted 2026-12: kept as written. Section numbers below are the August
+# draft's. In the paper (final/sections/): draft §2.1-§2.3 are final
+# §2.1-§2.3; draft §4.3b (equivalence class) is final §4.4; the GSQ
+# head-to-head (T1.17 / E32) is final §5. "First" at Claim 2(a) holds
+# only with its qualifiers (one-shot, whitened, on the shipped grids):
+# GSQ's README describes in-format K-quant code refinement too (see the
+# 09-09 GSQ item at the end and final §8).
 
 Setting and notation (matches §2 of the draft). Reference weights
 W in R^{m x n}, shipped quantized base Q with dequantization deq(.),
@@ -72,8 +80,9 @@ it EXACTLY (no Taylor truncation) by
 
 With g := 2 [G (w - w_hat)]_j (the negative loss gradient at the
 current iterate) and H := 2G this is dl = -dq.g + (1/2) dq^2 H_jj —
-ReQuant's score up to the H-vs-2G factor convention [EYEBALL: their
-paper's 1/2]. Two consequences:
+ReQuant's score up to the H-vs-2G factor convention (resolved: with
+H~ = G their score is exactly -dq.g_j + dq^2.G_jj, as verified above).
+Two consequences:
 
 (a) IDENTITY [VERIFIED]. For single-coordinate moves the diagonal
     entry H~_jj is not an approximation: cross-terms dq_i H~_ij dq_j
@@ -232,7 +241,8 @@ Consequences:
 OBD-LLM (arXiv:2604.00821) applies the two-sided whitened objective
 Q(Delta; L_g, L_x, rank-r) to post-GPTQ residual correction (adapters
 from SVD of L_g^T (W - W_hat) L_x, rank-128, ties EoRA on PPL, beats
-on accuracy — surrogate-vs-outcome datapoint #7). Our §2.2 objective
+on accuracy — an external surrogate-vs-outcome datapoint, not in the
+final §4.7 ledger). Our §2.2 objective
 is exactly their L_g = I case. The defense of one-sidedness, in
 descending order of strength:
 
@@ -307,6 +317,8 @@ the related-work anchor.
 2. DONE 2026-09-09 — intro claim (1) re-narrowed, class named (B1).
 3. OPEN — GSQ search-vs-granularity framing wired to the T1.17 table
    when it lands (Claim 2c's anchor numbers are in this note).
+   CLOSED 2026-10-09: final §5 scopes the comparison to released
+   artifacts, no mechanism claim.
 4. DONE 2026-09-09 — §2.2 OBD-LLM L_g = I scoping (Claim 4).
 5. DONE 2026-09-09 — references.md +SchurQuant/AWSRC/RCO.
 6. DONE 2026-09-09 — §4.3b equivalence-class section with AWSRC scope
@@ -339,3 +351,9 @@ the related-work anchor.
 
 ## Addendum 2026-09-11 — GSQ mechanism scoping (code check)
 The public GSQ repository (IST-DASLab/GSQ @ 03fc164) contains no GGUF reader, writer, or scale-code projection; its quantizers train the per-group scales as free fp32 parameters (src/trainer.py:69-75) and emit them verbatim to compressed-tensors/Humming. The K-quant "codes refined, format projection" description exists only in their README. Claim 2's placement of GSQ (block-reconstruction objective on shipped grids) therefore rests on the paper + README, and the codes-only vs codes+scales question for the released Qwen3.8-27B GGUF artifacts is UNKNOWN — the E32 head-to-head is scoped as an artifact-level comparison ("GSQ-RCO as released"), not a mechanism ablation. See JOURNAL 2026-09-11 11:10.
+
+[Noted 2026-12, corpus: Claim 2's "trains block-wise for 20 epochs on
+FineWeb-Edu" is the GSQ paper's general recipe. The released 27B GGUFs'
+calibration corpus is undocumented; the card lists FineWeb-Edu as an
+evaluation corpus and the repo's qwen35 configs use OpenThoughts-114k
+(JOURNAL 2026-09-11 11:10; final §5.1, §5.3).]
