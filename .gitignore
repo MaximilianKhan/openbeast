@@ -35,6 +35,9 @@ __pycache__/
 evals/results/
 # evals/campaign.py rerun-lost sub-manifests (temporary, per campaign)
 evals/suites/_lost-*.json
+# scoring.update_leaderboard's lock and in-flight temp files
+evals/leaderboard.json.lock
+evals/leaderboard.json.*.tmp
 
 # Caches
 .cache/

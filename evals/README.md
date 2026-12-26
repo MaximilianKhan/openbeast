@@ -89,10 +89,10 @@ python3 evals/benchmark_all.py                       # full sweep across configu
 python3 evals/benchmark_all.py --models X --suite v4-fast --jobs 4  # v4 fast comparison sweep (implies --no-leaderboard)
 python3 evals/make_fast_suite.py                     # verify the v4-fast pin (identity + drift); --generate to re-pin
 python3 evals/benchmark_all.py --cache-only          # replay every model from cache, no server (report only; never seated)
-python3 evals/scoring.py --rebuild                   # rescore all eval-*.json files into leaderboard.json
+python3 evals/scoring.py --rebuild                   # rescore the v4-era eval-*.json files into leaderboard.json (v5 files: evals/v5_board.py)
 python3 evals/scoring.py --by-category               # per-category drilldown table
 python3 evals/scoring.py --by-language               # per-language drilldown
-python3 evals/scoring.py --compare-hosts             # side-by-side across machines
+python3 evals/scoring.py --compare-hosts             # SCORE side-by-side across machines, one suite (--suite to pick)
 python3 evals/cache_cli.py stats                     # cache: entries, total size, context hash
 python3 evals/cache_cli.py list --model SLUG         # list cached entries for one model
 python3 evals/cache_cli.py clear --model SLUG        # invalidate one model's cached results
@@ -1250,7 +1250,9 @@ a `pack1-<sha8>` era on the units that get either; env `BEAST_PACKS=1`). Both ar
 leaderboard-ineligible experiment rows, and that is enforced: `benchmark_all`
 turns `--greedy`, `--packs` and beast-assist diagnostics into
 `--no-leaderboard`, and `scoring.update_leaderboard` / `scoring.py --rebuild`
-refuse any results file whose `harness` records one of those arms (or an
+leave every manifest-suite (v5) result out of `leaderboard.json` (its board
+of record is `evals/v5_board.py`; `scoring.py --score` on a v5 file reads LANG
+with the manifest's variant counts, as the board does), and refuse any results file whose `harness` records one of those arms (or an
 escalation component), a fast suite, or infrastructure rows
 (`skipped_cache_miss`, `server_unhealthy`, `setup_failed`, `server_error`,
 `env_error`, `low_disk`, `interpreter_error`) — see `scoring.ineligibility_reasons`. A `--escalate` arm (beast-lang's

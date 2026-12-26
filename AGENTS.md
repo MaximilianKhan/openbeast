@@ -218,7 +218,9 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
   entries (`deepseek-v4.1-flash-1214-derisked`, `deepseek-v4.1-flash-1017`,
   `glm-5.3-flash`; URL from `$OPENBEAST_SPARK_URL`) run only when named.
   Pass `--models <slug>` unless you mean it
-- Score: `python3 evals/scoring.py --show` (ranked by SCORE = capability)
+- Score: the v5 board is `python3 evals/v5_board.py` (`--write` regenerates
+  `docs/RESULTS.md`, `--check` verifies it); `python3 evals/scoring.py --show`
+  prints the frozen v4 / v3.5 leaderboard (ranked by SCORE = capability)
 - **Efficiency** sits beside every v5 score: per solved question, the tokens
   the model generated (completion, reasoning included) / the seconds it took
   to finish that question, in tok/s, quoted as the **median (p25–p75)** over

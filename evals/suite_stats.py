@@ -16,7 +16,7 @@ Usage:
   python3 evals/suite_stats.py               # human-readable summary
   python3 evals/suite_stats.py --markdown    # docs-ready markdown block
   python3 evals/suite_stats.py --json        # machine-readable
-  python3 evals/suite_stats.py --check       # verify README/evals docs cite
+  python3 evals/suite_stats.py --check       # verify README/evals/AGENTS docs cite
                                              # the current headline numbers
                                              # (exit 1 on drift) — used by tests
 """
@@ -33,8 +33,13 @@ EVALS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(EVALS_DIR)
 TASKS_GLOB = os.path.join(EVALS_DIR, "tasks", "*.json")
 
+sys.path.insert(0, EVALS_DIR)
+import suite_manifest  # noqa: E402  (stdlib only: norm_lang, unit_task)
+
 # Docs that must cite the current headline numbers (checked by --check).
-CHECKED_DOCS = ["README.md", os.path.join("evals", "README.md")]
+# Not docs/RESULTS.md: it keeps historical counts (137 / 159 / 33 base tasks)
+# on purpose.
+CHECKED_DOCS = ["README.md", os.path.join("evals", "README.md"), "AGENTS.md"]
 
 
 def collect() -> dict:
@@ -65,7 +70,8 @@ def collect() -> dict:
         else:
             effective_units += 1
             diff_units[diff] += 1
-            lang_units["python"] += 1
+            # A variant-less task still declares its language: 179 is shell.
+            lang_units[suite_manifest.norm_lang(spec.get("language"))] += 1
 
     suite_version = "unknown"
     ver_path = os.path.join(EVALS_DIR, "SUITE_VERSION")
@@ -85,7 +91,7 @@ def collect() -> dict:
                 "suite": man.get("suite"),
                 "scored_units": len(scored),
                 "probe_units": len(units) - len(scored),
-                "base_tasks": len({u.get("task") for u in scored}),
+                "base_tasks": len({suite_manifest.unit_task(u) for u in scored}),
                 "language_units": dict(Counter(u.get("lang") for u in scored)),
                 "categories": dict(Counter(u.get("category") for u in scored).most_common()),
                 "arms": {a: sum(1 for u in units if a in u.get("arms", []))
@@ -172,8 +178,10 @@ def render_markdown(s: dict) -> str:
 
 def check_docs(s: dict) -> int:
     """Verify the headline numbers appear in the checked docs. Fails (1) if a
-    doc cites a stale base-task or effective-unit count in its headline claim
-    ("<N> base tasks" / "<N> effective units" / "<N> units")."""
+    doc cites a stale count in one of these phrasings: "<N> base tasks"
+    (library or manifest bases), "<N> effective units" (library units or
+    manifest units), "<N> scored units" (the manifest's scored units) and
+    "<N>-task / <M>-unit" (the library's base tasks / effective units)."""
     base, units = s["base_tasks"], s["effective_units"]
     m = s.get("manifest") or {}
     ok_base = {base} | ({m["base_tasks"]} if m else set())
@@ -194,6 +202,14 @@ def check_docs(s: dict) -> int:
         for hit in re.finditer(r"(\d+)\s+effective\s+units", text):
             if int(hit.group(1)) not in ok_units:
                 stale.add(f"{hit.group(1)} effective units (now {sorted(ok_units)})")
+        if m:
+            for hit in re.finditer(r"(\d+)\s+scored\s+units", text):
+                if int(hit.group(1)) != m["scored_units"]:
+                    stale.add(f"{hit.group(1)} scored units (now {m['scored_units']})")
+        for hit in re.finditer(r"(\d+)-task\s*/\s*(\d+)-unit", text):
+            if (int(hit.group(1)), int(hit.group(2))) != (base, units):
+                stale.add(f"{hit.group(1)}-task / {hit.group(2)}-unit library "
+                          f"(now {base}-task / {units}-unit)")
         if stale:
             ok = False
             print(f"  DRIFT in {rel}:")

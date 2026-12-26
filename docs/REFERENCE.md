@@ -1324,16 +1324,18 @@ Rust / Zig — 185 total variant entries; one task, `122_gemm_blocked`, has 5
 variants without a Python entry since it's perf-flavored). Use this view to
 surface cross-language failure modes the Python-only suite cannot.
 
-`scoring.py --compare-hosts` produces a side-by-side comparison across hosts.
-The leaderboard is keyed by `(host_id, model_slug, suite_version)`, so the same model
-evaluated on a 5090 vs. a 2×3090 Ti host coexists in the same
-`evals/leaderboard.json`, and so do one model's rows on different suites (a
-v5 row does not replace its frozen v4 row). The `host_id` is auto-derived from `nvidia-smi` (e.g.
+`scoring.py --compare-hosts` produces a side-by-side comparison of SCORE
+across hosts, one suite at a time (the newest on the leaderboard, or
+`--suite`). The leaderboard is keyed by `(host_id, model_slug, suite_version)`,
+so the same model evaluated on a 5090 vs. a 2×3090 Ti host coexists in the same
+`evals/leaderboard.json`, and so do one model's v4 and v3.5 rows. It holds the
+v4-era suites only: a v5 result is never written to it, since the v5 board of
+record is `evals/v5_board.py` (`evals/boards/v5/board.json`). The `host_id` is auto-derived from `nvidia-smi` (e.g.
 `NVIDIA GeForce RTX 5090 ×1` or `NVIDIA GeForce RTX 3090 Ti ×2`).
 
 ```bash
-python3 evals/scoring.py --show                      # current leaderboard (with tokens column)
-python3 evals/scoring.py --rebuild                   # rescore from results/
+python3 evals/scoring.py --show                      # the frozen v4 / v3.5 leaderboard (with tokens column)
+python3 evals/scoring.py --rebuild                   # rescore the v4-era files in results/
 python3 evals/scoring.py --score evals/results/eval-foo.json
 python3 evals/scoring.py --by-language               # per-language drilldown
 ```

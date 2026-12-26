@@ -109,17 +109,42 @@ class TestDedupKey(unittest.TestCase):
         from scoring import update_leaderboard
         v4 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v4",
               "capability": 98.7, "tasks_total": SUITE_EXPECTED_UNITS["v4"]}
-        v5 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v5",
-              "capability": 47.7, "tasks_total": SUITE_EXPECTED_UNITS["v5"]}
+        v35 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v3.5",
+               "capability": 95.1, "tasks_total": SUITE_EXPECTED_UNITS["v3.5"]}
         with tempfile.TemporaryDirectory() as d:
             lb = os.path.join(d, "leaderboard.json")
             update_leaderboard(v4, path=lb)
-            entries = update_leaderboard(v5, path=lb)
-            self.assertEqual(sorted(e["suite_version"] for e in entries), ["v4", "v5"])
+            entries = update_leaderboard(v35, path=lb)
+            self.assertEqual(sorted(e["suite_version"] for e in entries), ["v3.5", "v4"])
             # the same suite still replaces
-            entries = update_leaderboard(dict(v5, capability=50.0), path=lb)
+            entries = update_leaderboard(dict(v35, capability=96.0), path=lb)
             self.assertEqual(sorted((e["suite_version"], e["capability"]) for e in entries),
-                             [("v4", 98.7), ("v5", 50.0)])
+                             [("v3.5", 96.0), ("v4", 98.7)])
+
+    def test_a_manifest_suite_row_never_enters_the_leaderboard(self):
+        """v5's board of record is evals/v5_board.py: a full v5 entry is not
+        written to leaderboard.json, even with force (U029-13), and the
+        message says where it goes."""
+        import contextlib
+        import io
+        import tempfile
+        from scoring import update_leaderboard, load_leaderboard
+        v4 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v4",
+              "capability": 98.7, "tasks_total": SUITE_EXPECTED_UNITS["v4"]}
+        v5 = {"gpu": {"host_id": "h1"}, "model_slug": "m", "suite_version": "v5",
+              "capability": 47.7, "tasks_total": SUITE_EXPECTED_UNITS["v5"],
+              "ineligible_reasons": []}
+        with tempfile.TemporaryDirectory() as d:
+            lb = os.path.join(d, "leaderboard.json")
+            update_leaderboard(v4, path=lb)
+            for force in (False, True):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    entries = update_leaderboard(v5, path=lb, force=force)
+                self.assertEqual([e["suite_version"] for e in entries], ["v4"])
+                self.assertEqual([e["suite_version"] for e in load_leaderboard(lb)], ["v4"])
+                self.assertIn("evals/v5_board.py", buf.getvalue())
+            self.assertEqual(sorted(os.listdir(d)), ["leaderboard.json", "leaderboard.json.lock"])
 
 
 class TestSolveBreadth(unittest.TestCase):
@@ -372,10 +397,10 @@ _DS_T = os.path.join(_BOARD, "eval-deepseek-v4-1-flash-v5-thinking-first-t-20261
 
 def test_score_on_a_v5_file_names_the_board_as_scorer_of_record(monkeypatch, tmp_path, capsys):
     """A v5 row carries the TASK's variant count (6 for bases 158 and 159) and
-    the v5 manifest holds 5 of those variants, so score_run reads LANG at 5/6
-    where evals/v5_board.py reads 5/5: 84.02 against the board's 85.13 for
-    DS-T (87.18 against 88.46 before the v5 LANG fix of 2026-12-21). The
-    formulas stay as they are; --score now says so."""
+    the v5 manifest holds 5 of those variants. score_run used to read LANG at
+    5/6 where evals/v5_board.py reads 5/5 (84.02 against the board's 85.13
+    for DS-T); since review U030-1 it rescores with the manifest's counts,
+    and --score still names the board as the scorer of record."""
     import json
     import scoring
     with open(_DS_T) as f:
@@ -383,14 +408,27 @@ def test_score_on_a_v5_file_names_the_board_as_scorer_of_record(monkeypatch, tmp
     want = json.dumps(score_run(res), indent=2) + "\n"
     _cli(monkeypatch, tmp_path, "--score", _DS_T)
     out = capsys.readouterr()
-    assert out.out == want                                   # stdout: the entry, unchanged
-    assert json.loads(out.out)["capability"] == 84.02
+    assert out.out == want                                   # stdout: the entry
+    assert json.loads(out.out)["capability"] == 85.13
     assert "evals/v5_board.py" in out.err and "scorer of record" in out.err
-    assert "10 of its 71 scored rows" in out.err and "85.13" in out.err
+    assert "10 of its 71 scored rows" in out.err and "manifest's counts" in out.err
     note = scoring.v5_score_note(res)
     assert note["differ"] == sorted(f"{b}_{v}" for b in ("158_karatsuba_bytes", "159_ntt_convolution")
                                     for v in "abcde")
-    assert note["capability_manifest_counts"] == 85.13 and note["capability"] == 84.02
+
+
+def test_score_run_of_a_v5_file_agrees_with_the_board():
+    """score_run and evals/v5_board.py read the same SOLVE / LANG / SCORE for
+    a single-file v5 run whose rows carry a 6-variant base (U030-1)."""
+    import json
+    import v5_board
+    with open(_DS_T) as f:
+        res = json.load(f)
+    run = next(r for r in v5_board.load_board()["runs"] if r["id"] == "DS-T")
+    board = v5_board.score_run(run, v5_board.load_manifest())
+    mine = score_run(res)
+    assert (mine["problem_solving"], mine["language_breadth"], mine["capability"]) == (
+        board["solve"], board["lang"], board["score"])
 
 
 def test_score_on_a_v4_file_is_byte_identical_and_silent(monkeypatch, tmp_path, capsys):
@@ -463,8 +501,72 @@ def test_committed_v4_pooled_efficiency():
                    "Qwen 35B-A3B MoE Q4_K_M": "861"}
 
 
+# --- review S6-29: v5 off leaderboard.json, legends, --compare-hosts ----------
+
+def test_rebuild_leaves_v5_files_to_the_board(monkeypatch, tmp_path, capsys):
+    """--rebuild never seats a manifest-suite file (U029-13), and a results
+    dir holding only v5 files does not wipe the frozen rows."""
+    import json
+    (tmp_path / "results").mkdir()
+    n = SUITE_EXPECTED_UNITS["v5"]
+    (tmp_path / "results" / "eval-v5-20261201-000000.json").write_text(json.dumps({
+        "timestamp": "2026-12-01T00:00:00", "model": "V5-ROW", "model_slug": "v5m",
+        "suite_version": "v5", "gpu": {"host_id": "rig"}, "harness": {"arm": "L0"},
+        "tasks": [{"id": f"u{i}", "difficulty": "easy", "passed": True} for i in range(n)]}))
+    board = json.dumps({"entries": [
+        {"model": "SEATED-ROW", "suite_version": "v4", "tasks_total": V4_UNITS}]})
+    (tmp_path / "leaderboard.json").write_text(board)
+    import pytest
+    with pytest.raises(SystemExit) as ex:
+        _cli(monkeypatch, tmp_path, "--rebuild")
+    assert "evals/v5_board.py" in str(ex.value) and "unchanged" in str(ex.value)
+    assert (tmp_path / "leaderboard.json").read_text() == board
+    (tmp_path / "x").mkdir()
+    _one_run(tmp_path / "x")
+    os.replace(tmp_path / "x" / "results" / "eval-fresh-20261001-000000.json",
+               tmp_path / "results" / "eval-fresh-20261001-000000.json")
+    _cli(monkeypatch, tmp_path, "--rebuild")
+    out = capsys.readouterr().out
+    assert "1 manifest-suite file(s) not seated" in out
+    entries = json.loads((tmp_path / "leaderboard.json").read_text())["entries"]
+    assert [e["model"] for e in entries] == ["FRESH-ROW"]
+
+
+def test_legends_carry_both_lang_definitions():
+    """U030-2: the v4 LANG (among solved problems) and the v5 LANG (every
+    multi-language base, unsolved = 0), and a pointer to the v5 board."""
+    import scoring
+    rows = [{"model": "M", "suite_version": "v4", "capability": 90.0, "tasks_total": V4_UNITS}]
+    text = scoring.format_leaderboard(rows)
+    html = scoring.format_leaderboard_html(rows)
+    for page in (text, html):
+        assert "among solved problems" in page.replace("\n", " ")
+        assert "every multi-language base" in page.replace("\n", " ")
+    if not scoring.is_v4_era(scoring.current_suite_version()):
+        assert "evals/v5_board.py" in text and "evals/v5_board.py" in html
+
+
+def test_compare_hosts_shows_score_and_keeps_suites_apart():
+    """U030-16: cells show SCORE (capability), not the legacy accuracy, and a
+    model's v4 and v3.5 rows on one host no longer overwrite each other."""
+    import scoring
+
+    def e(host, sv, cap, acc):
+        return {"gpu": {"host_id": host}, "model": "M", "model_slug": "m", "suite_version": sv,
+                "capability": cap, "accuracy": acc, "tasks_passed": 1, "tasks_total": 2,
+                "elapsed_total_seconds": 60.0}
+    entries = [e("h1", "v4", 91.0, 11.0), e("h2", "v4", 92.0, 12.0),
+               e("h1", "v3.5", 81.0, 21.0), e("h2", "v3.5", 82.0, 22.0)]
+    out = scoring.format_host_comparison(entries)          # newest suite present: v4
+    assert out.startswith("Suite v4") and "91.0" in out and "92.0" in out
+    assert "81.0" not in out and "11.0" not in out
+    out = scoring.format_host_comparison(entries, suite="v3.5")
+    assert "81.0" in out and "82.0" in out and "91.0" not in out
+    assert "no v9 entries" in scoring.format_host_comparison(entries, suite="v9")
+
+
 if __name__ == "__main__":
     # Through pytest: unittest.main() here ran only the TestCase classes and
-    # exited before the function tests below it were even defined.
+    # exited before the function tests were even defined.
     import pytest
     raise SystemExit(pytest.main([__file__, "-q"]))
