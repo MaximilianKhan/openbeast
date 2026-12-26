@@ -146,6 +146,11 @@ failed in every 1214 row so far (DS1214-T2-H11, DS1214-T2-H11-CACHE, the
 partial DS1214-T2-H11-W8 where it was unmeasured), so the count would most
 likely stay at 63; that is a prior, not a verdict.
 
+Erratum 2026-12-26: the rerun was dropped on 2026-12-18 (the board note of
+DS1214-T2-H11-CACHE-W8, HARNESS_NOTES), so the unit stays lost, counted as a
+fail out of 71. The prior above should read: it failed in DS1214-T2-H11 and
+DS1214-T2-H11-CACHE, and was unmeasured in the partial DS1214-T2-H11-W8.
+
 ## Disturbances checked
 
 - **Harness host sleep:** `pmset -g log` has no Sleep, Wake or DarkWake

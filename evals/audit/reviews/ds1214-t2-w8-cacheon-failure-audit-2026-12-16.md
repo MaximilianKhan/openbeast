@@ -9,6 +9,10 @@ cap unchanged), harness11 (era `f6f53e9a3829b1fd`, tree `0ad85af9`, clean).
 Results file 2026-12-16 06:55:18 to 15:06:22 PST. 71 units: 63 passed, 7
 failed, 1 lost to infrastructure (`168_linearizability_kv_f`).
 
+Erratum 2026-12-26: the results file is
+`eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-w8-20261216-065520.json`
+(as the integrity twin names it); the line above gave only its times.
+
 Kept under `evals/audit/` on purpose: it names what the hidden cases test.
 
 ## Method and its limits

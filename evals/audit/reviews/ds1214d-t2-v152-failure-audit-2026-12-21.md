@@ -124,6 +124,14 @@ automated scan (1 flagged, 0 contaminated); details in
   break it. The forced-act turn targets this pattern and is a one-model
   setting (it depends on the engine honouring thinking off), so it is not in
   the ranked setup.
+
+  Erratum 2026-12-26: not the second time. Earlier audits record four
+  DeepSeek 168 units with no tool call in a whole wall before this one:
+  `168_linearizability_kv_e` in DS1214-T2-H11 (`ds1214-t2-failure-audit-2026-12-15.md`),
+  `168_linearizability_kv_a` and `_f` in DS1214-T2C32-H11-CACHE-V145
+  (`ds1214-t2c32-v145-failure-audit-2026-12-19.md`), and `168_linearizability_kv_e`
+  in DS1214-T2NN-H11-CACHE-V145. `168_linearizability_kv_b` here is at least
+  the fifth. No verdict changes.
 - **Four of the six fails had the fault on screen:** 173 (turn 24), 190
   (turn 32) and 192 (turn 15) printed their own bug in a test and did not
   act on it; 183 measured its wrong prefactor at turn 30. 168_c's random

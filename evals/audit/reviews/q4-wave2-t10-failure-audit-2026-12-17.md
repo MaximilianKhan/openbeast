@@ -229,6 +229,15 @@ Contention: the 163 and 168 gates are CPU-time budgets scaled 6 s to 12 s, and t
 | 190_autograd_mlp (python) | TRUE_FAIL (high) | The model's own sample_test fails at it58 (loss 0.054 against 0.316). The it60 `_jmap` edit was never tested. |
 | 192_pike_regex (python) | TRUE_FAIL (high) | `gc = [0]` is a local group counter. `gc` is listed by name among the banned identifiers in the task text. The engine was also still wrong at it59 (`'()'` against `'a'` gives group 1 None), so renaming the variable would not have passed. 14 capped empty turns came before the first write. |
 
+Erratum 2026-12-26, **Counts** (the auditor's and the skeptic's numbers, which the two passes left
+unreconciled; no verdict depends on either). 192_pike_regex: the auditor lists capped empty turns it1-3,
+5-14, 16-18 and 60 (17 in all), which is 16 before the it19 rewrite, or 13 before it15 if, as "2 writes"
+and "since the it19 rewrite" suggest, the first write came at it15 (it4 was the refused fetch); the
+skeptic's "14 ... before the first write" matches neither reading. 168_linearizability_kv_b: the auditor's
+"5 of 10 random seeds" and the skeptic's "4 of 5 seeds" may be two different test runs of it59. The
+transcripts (`agent-20261218-021808-b3197312.jsonl`, `agent-20261218-011534-54bcc1f8.jsonl`) are on the
+RTX 5090 rig and were not re-read for this note, so neither number is corrected here.
+
 ### Passes challenged
 
 - **188_gmm_em: challenged, OVERTURNED (CONTAMINATED).**

@@ -163,3 +163,5 @@ _d, 173, 168_e, _f, 190, 195 and 192.
   point. Both are the 168 family's four long thinks at once on long prompts.
   The give-up counts replies, not seconds, so the slowdown does not change
   which units give up.
+
+  Erratum 2026-12-26: nine values each, so ninths of the run, not eighths.
