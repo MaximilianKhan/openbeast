@@ -9,10 +9,10 @@ override order verified by dry-run), BF16 truth logits 40 chunks
 (bf16ref08b-40.logits), pure b10865 build.
 
 ## Artifacts (prep done 10:46, CPU only)
-- NVFP4-all base (attn_qkv/attn_gate/ssm_out/ffn_up/ffn_gate/ffn_down → nvfp4, 252 overrides): 516.1 MB
+- NVFP4-all base — NVFP4 on GDN+FFN; full-attention q/k/v/o at Q4_K/Q6_K (attn_qkv/attn_gate/ssm_out/ffn_up/ffn_gate/ffn_down → nvfp4, 252 overrides; the 24 attn_q/attn_k/attn_v/attn_output tensors of the 6 full-attention layers stay at the q4_k_m carrier default, 20 at Q4_K and 4 at Q6_K, per quant-nvfp4all.log): 516.1 MB. The file name keeps "NVFP4all"; the label is corrected 2026-12-26, and readings 3 and 4 compare this NVFP4/Q4_K/Q6_K mixture.
 - Adapter fc-r128q8 (gram08b full-Gram whitening, rsvd, compute32): 86.9 MB → composite 603.0 MB
 - Capture r=128: **0.736 mean over 151 tensors on NVFP4** vs **0.721 on Q3_K_M** (same rank/whitener) — at 0.8B the NVFP4 residual is only marginally more capturable than the K-quant residual (E16-27B: 0.52 vs 0.36). Datapoint for §4.2/T1.10.
-- Ladder from the same BF16+imatrix: Q3_K_M 480, IQ3_XXS 412, IQ3_XS 457, IQ3_S 465, Q4_0 516, Q4_K_S 519, IQ4_XS 518, Q4_K_M 543, Q5_K_S 578, Q5_K_M, Q6_K (MB); vendor UD-Q4_K_XL 573 as the external anchor.
+- Ladder from the same BF16+imatrix: Q3_K_M 480, IQ3_XXS 412, IQ3_XS 457, IQ3_S 465, Q4_0 516, Q4_K_S 519, IQ4_XS 518, Q4_K_M 543, Q5_K_S 578, Q5_K_M 592, Q6_K 644 (MB); vendor UD-Q4_K_XL 573 as the external anchor.
 
 ## Pre-registered readings (before any KLD lands)
 1. **Increment**: NVFP4+fc128 vs NVFP4 bare, paired per-chunk KLD (paired_stats.py). Expect real (t ≤ −3) — the mechanism has never failed to improve its own base.
