@@ -395,7 +395,7 @@ for p in ("mcp", "openai"):
           503)
             echo "  ! rig is up but still loading the model (503) — retry shortly" ;;
           502|504)
-            echo "  ✗ rig's gate is up but llama-server is not answering behind it"
+            echo "  ✗ rig's gate is up but the inference server is not answering behind it"
             echo "    (502/504) — the model may be restarting; check the rig" ;;
           404)
             echo "  ✗ endpoint reachable but /health is not there (404) — is"

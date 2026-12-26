@@ -203,7 +203,8 @@ ob_backend_na() {
   local why
   if [[ "${INFERENCE_BACKEND:-llama}" != "llama" ]]; then
     why="INFERENCE_BACKEND=${INFERENCE_BACKEND}"
-    if [[ "${INFERENCE_MANAGED:-false}" == "true" ]]; then
+    # ob_inference_managed: the one default (unset = managed) everywhere.
+    if ob_inference_managed; then
       # An adapter-only engine names itself only once lib/engine.sh is
       # loaded; before that ob_backend_label falls back to llama's label.
       local label; label="$(ob_backend_label "$INFERENCE_BACKEND")"
