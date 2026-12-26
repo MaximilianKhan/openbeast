@@ -84,7 +84,11 @@ head strengthens with width, so scale may flip this one.
 
 ## v2 architecture (post-mortem of the killed monolith)
 
-Pass-1 spectra now cached to disk (`pass1_cache.py`, resume-safe);
+Pass-1 spectra now cached to disk (`pass1_cache.py`, resume-safe; since
+2026-12-26 the cache carries `fingerprint.json` from `../_fp.py`, ref /
+quant / imatrix by content hash plus kmax and rsvd settings, and a
+mismatched or unfingerprinted cache is refused; `emit_alloc.py` prints the
+fingerprint it consumed);
 `emit_alloc.py` emits any {policy × budget × factor-dtype} adapter in
 seconds. Measured-sensitivity policy: per-kind energy scales calibrated
 so each kind's total energy/byte equals its MEASURED ΔKLD/byte. Lesson

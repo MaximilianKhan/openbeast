@@ -94,3 +94,17 @@ consistent with the whole campaign: **every lever's magnitude shrinks
 with scale** — 27B imatrix quants already sit near their local optimum.
 Follow-ups queued: Q3_K/Q4_K codecs, deeper calibration, ProjQ-deflated
 metric, act-order permutation.
+
+## Tool notes (2026-12-26)
+
+- `--codes-dir` now carries a provenance fingerprint (`meta.json`, from
+  the shared `../_fp.py`: quant, ref and Gram manifest by content hash,
+  the deflate adapter's hash, s_damp, an algo tag). A resume against a
+  different input, or from a codes dir written before the fingerprint,
+  exits instead of repacking stale codes (the B8 defect,
+  review/adversarial-code.md).
+- The undeflated Hinv (inverse + Cholesky of S) is memoized per source
+  Gram, so attn_q/k/v and ffn_gate/up share one computation per layer
+  instead of one per tensor (review B11), and it is skipped for tensors
+  whose codes are already cached. Codes are unchanged: the same S gives
+  the same Hinv.

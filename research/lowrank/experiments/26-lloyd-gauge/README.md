@@ -189,7 +189,11 @@ round-1 F7 forbids the latter, not the former.
   deleted after the 335/335 byte-identity result; recipe in
   results.txt).
 - State: `state-lloyd/` (per-tensor codes/d/dmin + J traces in
-  stats*.json, fingerprinted), `codes-repro/`.
+  stats*.json, fingerprinted), `codes-repro/`. Their committed meta.json
+  files are format-1 records (`<home>/...` paths); since 2026-12-26
+  `e26_lloyd.py` fingerprints with the shared `../_fp.py` (quant, ref and
+  Gram manifest by content hash, plus s_damp) and refuses to resume from
+  them.
 - Logs: `build-repro.log`, `build-lloyd.log` + `worker-[0-4].log` (the
   sweep ran as 5 fingerprint-checked compute-only workers on disjoint
   tensor sets — driver-level parallelism only, algorithm identical),

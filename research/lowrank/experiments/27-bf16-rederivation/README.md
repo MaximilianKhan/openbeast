@@ -180,14 +180,14 @@ VRAM columns absent (PROTOCOL §0 wants file AND VRAM; the adapter
 path inflates VRAM ~0.7 GB, so at equal VRAM the control/rungs beat
 the flagship by MORE — direction-safe for the negatives).
 
-⚠ TOOL HAZARD (latent — adversarial-round2-experiments F4, recorded
-2026-08-04): `e27_extract.py` caches per-tensor factors in
-`--cache-dir` keyed by tensor name ONLY — no provenance fingerprint
-(the exact B8 defect e13b/e26 already fixed). No published number is
-affected (the cache was created fresh for this run), but a RESUMED
-extraction against a different base/ref/gram silently reuses stale
-factors. Do not resume without adding e13b's 12-line fingerprint
-block; repair queued in TODO.md.
+TOOL HAZARD (latent — adversarial-round2-experiments F4, recorded
+2026-08-04; REPAIRED 2026-12-26): `e27_extract.py` cached per-tensor
+factors in `--cache-dir` keyed by tensor name ONLY — no provenance
+fingerprint (the B8 defect). No published number was affected (the
+cache was created fresh for this run). The tool now writes
+`<cache>/meta.json` (`../_fp.py`: content hashes of ref, quant, imatrix
+and Gram manifest, plus rank, rank map, Q8 flag and rsvd settings) and
+exits on a mismatched or unfingerprinted cache before any tensor is read.
 
 ## T1.16 — the 40-chunk extension (2026-08-04 evening; pre-registered
 ## JOURNAL 18:08; raw: results-40ch.txt, results-40ch-paired.txt,
