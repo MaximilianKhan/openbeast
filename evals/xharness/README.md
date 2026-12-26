@@ -23,27 +23,33 @@ Nothing here is era code. It imports `run_eval`, `suite_manifest` and
 
 | File | Role |
 |---|---|
-| `relay.py` | Loopback OpenAI-compatible relay: forces the arm's `max_tokens` cap, `enable_thinking`, seed and model; counts replies as turns and refuses turn `max_iter+1` (HTTP 400); refuses past the wall; holds the real key; logs every turn (`relay.jsonl`, `stats.json`, `relay.log` in the runner's stdout protocol) |
-| `drive.py` | Per unit: cleanup, setup, relay, the harness under the seal with an allowlisted env and private HOME, wall kill, leftover sweep, validation, results JSON + `ledger.jsonl` |
+| `relay.py` | Loopback OpenAI-compatible relay: forces the arm's `max_tokens` cap (other cap spellings such as `n_predict` dropped), `enable_thinking` (a harness's own thinking knobs dropped, also with the switch unset), seed and model; counts replies as turns and refuses turn `max_iter+1` (HTTP 400); refuses past the wall; a body it cannot apply is a 400 before any turn is reserved; settles each reservation exactly once and books a reply the engine produced even when the harness hung up (`harness_disconnected`); holds the real key; logs every turn (`relay.jsonl`, `stats.json`, `relay.log` in the runner's stdout protocol) |
+| `drive.py` | Per unit: cleanup, setup, relay, the harness under the seal with an allowlisted env and private HOME (and a private `CARGO_HOME`), wall kill, leftover sweep, validation, results JSON + `ledger.jsonl`. The seal is checked once before any unit; a unit that fails before its harness runs stops its relay and canary and cleans its fixture. The header carries the grader's era (`harness.era`). `--no-seal` is for tests only (it needs `OPENBEAST_XH_TEST` on every platform) and marks the file `unsealed`, which the board never lists |
 | `seal.py` | macOS: the runner's sandbox-exec profile (`tools._eval_read_deny_prefix`) around the whole harness, plus install-dir write denies; network loopback only. Linux: `linux_prefix()` |
 | `linux_seal.py` | The Linux seal: a Landlock allow-list around the harness that leaves the run tree out; oom_score_adj 1000; fails closed |
 | `canary.py` | Loopback proxy recorder: the harness's proxy vars point at it, so an outbound attempt is recorded (`xharness.canary_hits`) and refused |
-| `adapters/` | One launch spec per harness (`mini_tool`, `mini_text`, `opencode`, `omp`) |
-| `pins.json`, `mini-requirements.lock` | Pinned versions and binary hashes |
+| `adapters/` | One launch spec per harness (`mini_tool`, `mini_text`, `opencode`, `omp`, `omp198`). A binary is checked against this platform's pin only (`darwin-arm64`, `linux-x64`); the mini venv must hold exactly the lock, and its identity records `litellm` and `deps_sha256` |
+| `pins.json`, `mini-requirements.lock` | Pinned versions: sha256 of every binary (per platform) and of every Python distribution in the lock (`--hash`, installed with `--require-hashes`) |
 | `arms.json` | The planned reference arms (`--arm XH_...`) |
+| `bestofk.py` | Best-of-k around the unchanged runner: k attempts per unit, one selected by the attempts' own checks (never the grader), the selection written to a sealed ledger before the winner is graded. `arm --arm <id> --base-url <url> [--dry-run]` (an arm of `bestofk-arms.json`), `run --k 3 -- <run_eval argv>`, `oracle --ledger <dir>` (pass@k, every attempt graded; a ceiling, never the score), `report --ledger <dir>`. Its rows are compute-scaled (`budget_of`), never ranked as a peer of a single-attempt row (docs/reports/BESTOFK_SPIKE-2026-12-16.md) |
+| `bestofk_replay.py` | Best-of-k bounds from committed board rows that are repeat draws of one setup: oracle pass@k and grader-free selector estimates; `--group A,B,C --json` |
+| `_sealed_check.py` | Replays one of an attempt's own checks through `agents/tools.bash` under `OPENBEAST_EVAL=1` (the agent's own confinement); used by `bestofk.py` |
+| `bestofk-arms.json` | The best-of-k arms (`bestofk.py arm --arm <id>`), each naming its base campaign arm |
 
 ## Install
 
 By hand, into a harness root outside the repo (no install script yet):
 
 ```
-<root>/mini-swe-agent-2.4.6/venv/    uv venv -p 3.12 venv && uv pip install -p venv -r evals/xharness/mini-requirements.lock
+<root>/mini-swe-agent-2.4.6/venv/    uv venv -p 3.12 venv && uv pip install -p venv --require-hashes -r evals/xharness/mini-requirements.lock
 <root>/opencode-2.3.2/bin/opencode   the deployed binary; its sha256 must match pins.json
 <root>/omp-19.7.1/bin/omp            the signed release binary; its sha256 must match pins.json
 <root>/omp-19.8.14/bin/omp           adapter omp198 (XH_OMP198_* arms): the same, pins.json "omp198"
 ```
 
-Offline: add `--find-links <wheel dir> --offline` to the uv install.
+Offline: add `--find-links <wheel dir> --offline` to the uv install; the
+hashes check the local wheels too. The adapter refuses a venv whose
+distributions differ from the lock (pip, setuptools and wheel aside).
 
 omp on macOS: `gh release download v19.7.1 -R can1357/oh-my-pi -p
 omp-darwin-arm64 -p SHA256SUMS.txt` into an empty directory, check the binary
@@ -60,7 +66,7 @@ from the image's own cpython (a venv records its base's path):
 `docker run --rm --network host -v <root>:<root> -w <root> <image> bash -c
 '$(readlink -f /opt/openbeast-eval/venv/bin/python) -m venv
 mini-swe-agent-2.4.6/venv && mini-swe-agent-2.4.6/venv/bin/python -m pip
-install -r <lock>'`. The Linux binaries are `opencode-linux-x64.tar.gz` of the
+install --require-hashes -r <lock>'`. The Linux binaries are `opencode-linux-x64.tar.gz` of the
 v2.3.2 release (check the tarball against the release digest, then the binary
 against `pins.json`) and `omp-linux-x64` from the 19.7.1 build, whose sha256
 the signed manifest lists. Mount `<root>` read-only into the run's container:
@@ -77,6 +83,17 @@ refused when its source, symlinks resolved, is the checkout, inside it, a
 dir above it such as `$HOME`, or the git common dir: it would hand the
 harness a writable view of the tree. Add `:ro` to mount such a path
 read-only.
+
+Relay policy additions (2026-12-26): `n_predict`, `max_new_tokens` and
+`max_output_tokens` are dropped (`policy.dropped_caps`), and
+`chat_template_kwargs` loses `thinking_budget`/`reasoning_budget`, and
+`enable_thinking` when the arm's switch is unset (`policy.dropped_ctk`).
+The pinned harnesses send none of these, so no committed row's requests
+change. The omp and OpenCode argv keep the task text as a bare last
+argument with no `--` before it (whether each pinned CLI takes `--` as the
+end of options could not be confirmed offline, and an argv change would
+change every row's launch); `drive.py` refuses a unit whose task text
+starts with `-` for those two adapters instead (no v5 task does).
 
 ## Run offline (scripted engine)
 
@@ -186,6 +203,19 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   Landlock does not cover stat(2), so a path already known can be probed for
   existence; and the network is the container's rule, not the seal's
   (`--network none` for omp, the eval network lock for the others).
+  `/proc` is readable: Landlock hides only the ptrace-gated files of the
+  driver's `/proc/<pid>` (environ, mem, fd, maps), so its `cmdline`,
+  `stat` and `status` (the unit id, task paths and flags; never the key)
+  are visible to the harness; hiding them needs a PID namespace for the
+  harness (docs/TODO.md). Below Landlock ABI 6 signals and abstract unix
+  sockets are not scoped, so the harness (same uid) could signal the
+  driver: the header records `harness.seal_signals_scoped` and
+  `v5_board.py` prints a WARN for such a row (not refused: an older host
+  kernel would otherwise block every XH arm). The toolchain homes are not
+  writable: `RUSTUP_HOME` is granted read-only, `CARGO_HOME` is a per-unit
+  dir under the state dir (its config copied, never credentials), and
+  `seal.linux_grants` refuses a write grant inside the eval toolchain
+  prefix (since 2026-12-26).
 - **Memory (since 2026-12-21):** `scripts/eval-host-container.sh xh` caps the
   container at 48 GiB, swap included, and 8192 pids; the seal makes the
   harness tree the OOM killer's first choice. Before it there was no cap:
