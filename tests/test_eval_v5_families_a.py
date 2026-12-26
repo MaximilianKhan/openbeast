@@ -59,8 +59,6 @@ def _validate(script: str, fixed: str, private: Path) -> tuple[bool, str]:
 # --- 163 / 167 / 168: the compiler is graded code's first reader ------------------
 
 @pytest.mark.parametrize("script", [
-    "163_bigint_divmod/sync_validator.py",
-    "167_q15_biquad/sync_validator.py",
     "168/build_task.py",               # the task JSON from gen.py + cases.json
     "168/mk_wrongs.py",                # wrong/slow arms from linz.<ext>
     "173_taskgroup_cancel/build.py",   # the task JSON from harness + ref + validator_main
@@ -89,6 +87,26 @@ def test_mk_wrongs_check_flags_an_arm_left_behind_its_reference(tmp_path, unit, 
                        capture_output=True, text=True, check=False)
     assert r.returncode == 1 and arm in r.stdout, r.stdout + r.stderr
     assert (work / arm).read_text() == before
+
+
+def test_task_jsons_match_their_shared_validator_templates():
+    """Every evals/refs/<unit>/validator.py.in is synced into its task JSON,
+    and the one shared sync script keeps each JSON's own indent (163: 2,
+    167: 1), so --check never flags a layout change (review U041-11)."""
+    units = sorted(p.parent.name for p in REFS.glob("*/validator.py.in"))
+    assert {"163_bigint_divmod", "167_q15_biquad"} <= set(units)
+    r = subprocess.run([sys.executable, "-B", str(ROOT / "evals" / "sync_validator.py"), "--all", "--check"],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert all(f"{u}: up to date" in r.stdout for u in units), r.stdout
+
+
+def test_validator_sync_detects_each_task_jsons_indent():
+    import sync_validator
+    for unit, indent in (("163_bigint_divmod", 2), ("167_q15_biquad", 1)):
+        out, current, want = sync_validator.build(unit)
+        assert sync_validator.detect_indent(current) == indent
+        assert current == want, unit
 
 
 @pytest.mark.parametrize("lang,src", [

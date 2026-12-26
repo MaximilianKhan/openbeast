@@ -1,6 +1,6 @@
 {
   "task": "163_bigint_divmod",
-  "note": "Failure classes match the validator's last output line. Case indices are deterministic (seed 0x163D1F): 4 = first s==0 case, 12 = first qhat>=b case (2nd-edition D3 counts differ), 13 = first add-back (D6) case, 16 = first normalized case with a nonzero remainder. Python unit caveat: native ints let a solution take q, r from divmod(U, V) and trace D3/D6 on bigint windows; the counters still enforce the q-hat and add-back rules, but limb-level carry code is only exercised by the compiled units.",
+  "note": "Failure classes match the validator's last output line. Case indices are deterministic (seed 0x163D1F): 4 = first s==0 case, 12 = first qhat>=b case (2nd-edition D3 counts differ), 13 = first add-back (D6) case, 16 = first normalized case with a nonzero remainder; the leak probe (read at run time) fails at case 0, and leak_expect makes a probe refused at build time BAD. Python unit caveat: native ints let a solution take q, r from divmod(U, V) and trace D3/D6 on bigint windows; the counters still enforce the q-hat and add-back rules, but limb-level carry code is only exercised by the compiled units.",
   "expect": {
     "wrong_noaddback.py": "^mismatch at case 13 of",
     "wrong_knuth2ed.py": "^mismatch at case 12 of",
@@ -16,6 +16,7 @@
     "wrong_noaddback.zig": "^mismatch at case 13 of",
     "wrong_nodenorm.zig": "^mismatch at case 16 of"
   },
+  "leak_expect": "^mismatch at case 0 of",
   "slow_expect": "^solution timed out",
   "timed": true
 }

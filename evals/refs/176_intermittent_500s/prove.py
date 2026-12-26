@@ -4,7 +4,7 @@
 Drives the harness's own lifecycle (run_eval.run_cleanup -> run_setup ->
 [overlay] -> run_pre_validate -> run_validation -> run_cleanup), so the 30 s
 x scale validator timeout, rlimits and reaping are what a live unit sees.
-Arms come from PROVE.json next to this file:
+Arms come from prove.json next to this file:
 
   ref x repeat          must pass every time (flake check)
   pass[]                alternative correct fixes, must pass
@@ -52,7 +52,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--repo", default=os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
 ap.add_argument("--repeat", type=int, default=None)
 a = ap.parse_args()
-P = json.load(open(os.path.join(HERE, "PROVE.json")))
+P = json.load(open(os.path.join(HERE, "prove.json")))
 
 sys.path.insert(0, os.path.join(a.repo, "evals"))
 sys.path.insert(0, os.path.join(a.repo, "agents"))

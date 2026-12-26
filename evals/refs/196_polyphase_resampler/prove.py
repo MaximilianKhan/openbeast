@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free proof of 196_polyphase_resampler, driven by PROVE.json.
+"""Model-free proof of 196_polyphase_resampler, driven by prove.json.
 
 Runs the harness's own lifecycle (run_eval.run_cleanup -> run_setup ->
 solution drop -> run_pre_validate -> run_validation -> run_cleanup) for every

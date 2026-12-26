@@ -1,3 +1,4 @@
+// WRONG: A=1 skips the 32-bit clamp after the b1*x1 step; caught by hand case 7
 // Q15 biquad cascade reference (zig 0.16.0). Exact i64 accumulator,
 // optional per-step 32-bit saturation, floor rounding shift, then 16-bit
 // saturate (O=0) or wrap (O=1).

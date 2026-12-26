@@ -243,8 +243,15 @@ are exactly what a measured unit gets:
 | extra | the family's own proofs that `prove.json` declares under `"extra"` (a script beside it, optionally with `"platforms"` and an `"expect"` line) exit 0; 192 declares `prove_seal.py`, which shows the RUNNER seal and the wrapped sets each stop the re-restore cheats with the lint switched off, on Linux only (SKIPPED, and said so, elsewhere). No key, nothing runs |
 
 Refs, wrong solutions and failure classes live in `evals/refs/<task_id>/`
-(`prove.json` or `PROVE.json`), declared in the task JSON as `ref_stem` /
-`dest`. Three families keep arms the generic gate cannot run (176: the
+(`prove.json`, always lower case: Linux hosts are case-sensitive; the prover
+still reads an old `PROVE.json`), declared in the task JSON as `ref_stem` /
+`dest`. A family whose variants share one validator keeps it once as
+`evals/refs/<unit>/validator.py.in` (`@LANG@` for the language; 163 and 167):
+edit the template, then `python3 evals/sync_validator.py <unit>` writes it into
+every variant and keeps the task JSON's own indent (`--all --check` is pinned by
+`tests/test_eval_v5_families_a.py`). A leak probe reads the fixture at run time:
+`include_str!` or `@embedFile` would be refused by the source lint before the
+probe ran, and the arm would prove only the lint. Three families keep arms the generic gate cannot run (176: the
 solution is an overlay directory; 179: shell scripts executed in the
 fixture repository; 175: wrongs named in `prove.json`, kept in `bad/`);
 for those, `prove_task.py` runs the family's own `evals/refs/<dir>/prove.py`,

@@ -12,6 +12,7 @@ class, too few wrong solutions, and a timed unit with no slow solution.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -281,7 +282,7 @@ def test_178_is_proven_by_its_own_prover():
     assert prove_task.family_prover(t, refs, prove_task.discover(t, M, refs)) \
         == str(ROOT / "evals" / "refs" / "178_codebase_qa" / "prove.py")
     # the failure classes live once, in the task JSON (review U046-10)
-    pj = json.loads((ROOT / "evals" / "refs" / "178_codebase_qa" / "PROVE.json").read_text())
+    pj = json.loads((ROOT / "evals" / "refs" / "178_codebase_qa" / "prove.json").read_text())
     assert "wrong" not in pj
     arms = {p.name for p in (ROOT / "evals" / "refs" / "178_codebase_qa" / "arms").glob("wrong_*.json")}
     assert arms == set(t["prove"]["expect"])
@@ -345,6 +346,49 @@ def test_upper_case_prove_json_is_read(tmp_path):
     spec = prove_task.discover({"id": "903_w", "ref_stem": "903_w/ref", "dest": "/tmp/x.py",
                                 "language": "python"}, M, str(refs))
     assert spec["wrong"] == [(str(refs / "903_w" / "wrong_a.py"), "^boom")]
+
+
+def test_every_shipped_declaration_is_lower_case_prove_json():
+    """Linux is case-sensitive: an upper-case PROVE.json once hid 163's
+    classes on the rig (review U041-8). The probe above stays for old
+    checkouts; the tree itself ships only prove.json."""
+    upper = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "evals" / "refs").rglob("*")
+                   if p.is_file() and p.name.lower() == "prove.json" and p.name != "prove.json")
+    assert not upper, upper
+
+
+_EMBED = re.compile(r"\binclude(?:_str|_bytes)?!|@embedFile\b|^\s*#\s*include\s*\"/", re.M)
+
+
+def _code_only(src: str, ext: str) -> str:
+    if ext == "py":
+        return "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+    return "\n".join(l.split("//")[0] for l in src.splitlines())
+
+
+def test_no_leak_probe_embeds_the_fixture_at_compile_time():
+    """include_str!/@embedFile are refused by the source lint before the
+    probe runs, so such an arm proves the lint, not that a replayed fixture
+    fails (review U041-5). Every leak probe reads at run time."""
+    bad = []
+    for p in sorted((ROOT / "evals" / "refs").rglob("*")):
+        if p.is_file() and re.match(r"(leak|.*\.leak|leak_probe)\.", p.name):
+            ext = p.suffix[1:]
+            if _EMBED.search(_code_only(p.read_text(errors="replace"), ext)):
+                bad.append(str(p.relative_to(ROOT)))
+    assert not bad, bad
+
+
+def test_163_and_167_leak_probes_must_fail_on_the_replayed_sample():
+    """A declared leak class keeps a probe that was refused at build time,
+    or read nothing, from passing as a leak arm (review U041-5)."""
+    for unit, rx in (("163_bigint_divmod", "^mismatch at case 0 of"),
+                     ("167_q15_biquad", "wrong number of output lines: 3 vs 77")):
+        decl = json.loads((ROOT / "evals" / "refs" / unit / "prove.json").read_text())
+        assert decl["leak_expect"] == rx
+        assert not re.search(rx, "include! (a single-file solution includes nothing)")
+        assert not any(r"\d+" in v or "|" in v for v in decl["expect"].values()), unit
 
 
 def test_a_suite_with_an_unresolved_unit_exits_nonzero(tmp_path, monkeypatch):

@@ -1,3 +1,4 @@
+// WRONG: A=1 skips the 32-bit clamp after the b1*x1 step; caught by hand case 7
 use std::io::{self, Read, Write};
 
 fn c32(v: i64) -> i64 {

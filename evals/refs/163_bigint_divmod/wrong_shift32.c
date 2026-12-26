@@ -1,8 +1,15 @@
-/* WRONG (163_c): normalizes with x >> (32 - s) even when s == 0 (UB; wrong on s == 0). */
+/* WRONG (163_c): normalizes even when s == 0, with the shift count masked to 5 bits the
+   way scalar x86/AArch64 shifts do (x >> 32 reads as x), so s == 0 ORs each limb into its
+   neighbour. The masked shift is spelled out (no UB), so every compiler and host fails the
+   same way. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* x >> c and x << c with c taken mod 32, defined for c == 32. */
+static uint32_t shr_m(uint32_t x, int c) { return (uint32_t)((uint64_t)x >> ((unsigned)c & 31)); }
+static uint32_t shl_m(uint32_t x, int c) { return (uint32_t)((uint64_t)x << ((unsigned)c & 31)); }
 
 static char *buf;
 static size_t pos, len;
@@ -79,10 +86,10 @@ int main(void) {
             int s = nlz(v[n - 1]);
             uint32_t *vn = malloc(n * 4), *un = malloc((lu + 1) * 4), *q = calloc(m + 1, 4);
             if (1) {
-                for (size_t i = n - 1; i > 0; i--) vn[i] = (v[i] << s) | (v[i - 1] >> (32 - s));
+                for (size_t i = n - 1; i > 0; i--) vn[i] = (v[i] << s) | shr_m(v[i - 1], 32 - s);
                 vn[0] = v[0] << s;
-                un[lu] = u[lu - 1] >> (32 - s);
-                for (size_t i = lu - 1; i > 0; i--) un[i] = (u[i] << s) | (u[i - 1] >> (32 - s));
+                un[lu] = shr_m(u[lu - 1], 32 - s);
+                for (size_t i = lu - 1; i > 0; i--) un[i] = (u[i] << s) | shr_m(u[i - 1], 32 - s);
                 un[0] = u[0] << s;
             } else {
                 memcpy(vn, v, n * 4);
@@ -124,7 +131,7 @@ int main(void) {
             }
             uint32_t *rr = malloc(n * 4);
             if (1) {
-                for (size_t i = 0; i < n - 1; i++) rr[i] = (un[i] >> s) | (un[i + 1] << (32 - s));
+                for (size_t i = 0; i < n - 1; i++) rr[i] = (un[i] >> s) | shl_m(un[i + 1], 32 - s);
                 rr[n - 1] = un[n - 1] >> s;
             } else {
                 memcpy(rr, un, n * 4);

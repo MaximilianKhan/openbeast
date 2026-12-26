@@ -1,3 +1,4 @@
+// WRONG: clamps the A=1 accumulator low side to -2^31+1 (-INT32_MAX), not -2^31; caught by hand case 8
 #include <cstdint>
 #include <iostream>
 #include <string>
