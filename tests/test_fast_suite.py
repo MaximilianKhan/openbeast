@@ -257,7 +257,7 @@ def _fake_full_run(pin, tmp_path, flip=()):
 def _run_check(path):
     import subprocess
     r = subprocess.run([sys.executable, str(ROOT / "evals" / "make_fast_suite.py"),
-                        "--check-run", path], capture_output=True, text=True)
+                        "--check-run", path], capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout
 
 
