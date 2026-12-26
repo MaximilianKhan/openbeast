@@ -53,7 +53,8 @@ basis, whitened capture at r64:
 | ffn_down | 0.27 | 0.14 | 0.21 |
 
 (Review 2026-12-26: own@64 here is not comparable to E05's r64 captures
-(0.61–0.72 for these kinds). This probe runs on the imatrix-quantized
+(0.33–0.72 across these kinds: attn_q 0.68, attn_k 0.72, ffn_up 0.61,
+ffn_down 0.33). This probe runs on the imatrix-quantized
 base (`qwen3-0.6b-Q2_K-imat.gguf`, whose residual is already
 activation-shaped), E05 on the plain Q2_K base. The table was also
 produced by a `rsvd_basis` that sliced the first r columns of an
