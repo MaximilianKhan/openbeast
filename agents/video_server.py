@@ -59,6 +59,7 @@ import brand
 from video import chain as ch
 from video import enhance as en
 from video import image as im
+from video import params as vp
 from video import workflow as wf  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -791,7 +792,7 @@ def public(job: dict) -> dict:
                                     "error", "progress", "phase", "seconds_taken", "has_first",
                                     "has_last", "bytes", "preset", "preset_version", "enhances",
                                     "archived", "source", "part_of", "part", "preset_name",
-                                    "continues", "favorite")}
+                                    "continues", "favorite", "tail_note")}
     out["kind"] = job_kind(job)
     if is_sequence(job):
         out["sequence"] = len(job["sequence"]["parts"])
@@ -1656,8 +1657,15 @@ class Worker(threading.Thread):
                     tail = item
             if tail is not None:
                 self.engine.fetch(tail, d / "tail.png")
+                if job.get("tail_note"):                 # an earlier run's fallback
+                    self.store.update(jid, tail_note=None)
             else:
+                # Not silent: the frame out of the mp4 carries the codec's
+                # damage into the seam, which the decoder's own avoids.
                 ch.last_frame(clip, d / "tail.png", self.cfg.ffmpeg)
+                note = "taken from the finished clip: the engine returned no decoder frame"
+                print(f"beast-diffusion: job {jid}: last frame {note}", file=sys.stderr, flush=True)
+                self.store.update(jid, tail_note=note)
         done = time.time()
         self.store.update(jid, status="done", finished=done, phase=None, progress=1.0,
                           seconds_taken=round(done - started, 1), bytes=clip.stat().st_size)
@@ -1871,7 +1879,14 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                 "limits": {"min_seconds": wf.MIN_SECONDS, "max_seconds": wf.MAX_SECONDS,
                            "fps": wf.FPS, "size_step": wf.SIZE_STEP, "min_side": wf.MIN_SIDE,
                            "max_side": wf.MAX_SIDE, "max_pixels": wf.MAX_PIXELS,
+                           "frame_step": wf.FRAME_STEP, "frame_base": wf.FRAME_BASE,
+                           "min_parts": ch.MIN_PARTS, "max_parts": ch.MAX_PARTS,
+                           "max_seed": vp.MAX_SEED,
                            "max_image_mb": MAX_IMAGE_BYTES // (1024 * 1024)},
+                "enhance_options": {"video_sides": list(en.VIDEO_SIDES),
+                                    "image_sides": list(en.IMAGE_SIDES),
+                                    "samplers": list(en.SAMPLERS),
+                                    "min_steps": en.MIN_STEPS, "max_steps": en.MAX_STEPS},
                 "image": {
                     "models": imodels,
                     "default_model": cfg.image_model if cfg.image_model in imodels
@@ -2329,7 +2344,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                     part["params"]["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
                 part.update(status="queued", created=now + (i + 1) / 1000.0, started=None,
                             finished=None, error=None, progress=0.0, phase=None,
-                            seconds_taken=None, bytes=None, prompt_id=None)
+                            seconds_taken=None, bytes=None, prompt_id=None, tail_note=None)
                 store.sizes.pop(part["id"], None)
                 store.save(part)
             (store.dir(job_id) / "clip.mp4").unlink(missing_ok=True)

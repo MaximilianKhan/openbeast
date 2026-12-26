@@ -198,6 +198,8 @@ details .inner { display: flex; flex-direction: column; gap: 14px; margin-top: 1
 .facts { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .6s linear; }
+/* read by a screen reader, not shown */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
 /* A card's buttons: one quiet row of pills under a rule, Download filled, Delete apart at the end. */
 .job .actions { gap: 6px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -694,10 +696,10 @@ html { -webkit-text-size-adjust: 100%; }
     <div class="newhead">
       <h2 id="new-title">New clip</h2>
       <span class="tabs wide" role="tablist" aria-label="What to make">
-        <button type="button" role="tab" data-mode="video" aria-selected="true">Video</button>
-        <button type="button" role="tab" data-mode="image" aria-selected="false">Image</button>
-        <button type="button" role="tab" data-seq aria-selected="false" title="Several clips in a row, joined into one: past 15 seconds">Sequence</button>
-        <button type="button" role="tab" data-enh aria-selected="false" title="A picture of your own, redrawn sharper and larger">Enhance</button>
+        <button type="button" role="tab" aria-controls="create-panel" data-mode="video" aria-selected="true">Video</button>
+        <button type="button" role="tab" aria-controls="create-panel" data-mode="image" aria-selected="false">Image</button>
+        <button type="button" role="tab" aria-controls="create-panel" data-seq aria-selected="false" title="Several clips in a row, joined into one: past 15 seconds">Sequence</button>
+        <button type="button" role="tab" aria-controls="create-panel" data-enh aria-selected="false" title="A picture of your own, redrawn sharper and larger">Enhance</button>
       </span>
     </div>
     <form id="form" novalidate>
@@ -820,15 +822,15 @@ html { -webkit-text-size-adjust: 100%; }
     </div>
     <div class="feedhead"><h2 id="feed-title">Made on the rig</h2><a class="archlink" id="archlink" href="#/archive" hidden></a>
       <span class="tabs" id="lib-tabs" role="tablist" aria-label="What is on show, the favorites, or the archive" hidden>
-        <button type="button" role="tab" data-lib="content" aria-selected="true">On show</button>
-        <button type="button" role="tab" data-lib="favorites" aria-selected="false">Favorites<i id="n-fav"></i></button>
-        <button type="button" role="tab" data-lib="archive" aria-selected="false">Archive<i id="n-arch"></i></button>
+        <button type="button" role="tab" aria-controls="jobs" data-lib="content" aria-selected="true">On show</button>
+        <button type="button" role="tab" aria-controls="jobs" data-lib="favorites" aria-selected="false">Favorites<i id="n-fav"></i></button>
+        <button type="button" role="tab" aria-controls="jobs" data-lib="archive" aria-selected="false">Archive<i id="n-arch"></i></button>
       </span></div>
     <div class="feedbar">
       <span class="tabs" id="feed-tabs" role="tablist" aria-label="Which results to show">
-        <button type="button" role="tab" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
-        <button type="button" role="tab" data-feed="video" aria-selected="false">Videos<i id="n-video"></i></button>
-        <button type="button" role="tab" data-feed="image" aria-selected="false">Images<i id="n-image"></i></button>
+        <button type="button" role="tab" aria-controls="jobs" data-feed="" aria-selected="true">All<i id="n-all"></i></button>
+        <button type="button" role="tab" aria-controls="jobs" data-feed="video" aria-selected="false">Videos<i id="n-video"></i></button>
+        <button type="button" role="tab" aria-controls="jobs" data-feed="image" aria-selected="false">Images<i id="n-image"></i></button>
       </span>
       <input type="search" id="q" placeholder="Search prompts and negative prompts" aria-label="Search prompts and negative prompts">
     </div>
@@ -851,8 +853,8 @@ html { -webkit-text-size-adjust: 100%; }
     <div class="newhead">
       <h2 id="np-title">New video preset</h2>
       <span class="tabs wide" role="tablist" aria-label="What the preset makes">
-        <button type="button" role="tab" data-new="video" aria-selected="true">Video</button>
-        <button type="button" role="tab" data-new="image" aria-selected="false">Image</button>
+        <button type="button" role="tab" aria-controls="composer" data-new="video" aria-selected="true">Video</button>
+        <button type="button" role="tab" aria-controls="composer" data-new="image" aria-selected="false">Image</button>
       </span>
     </div>
     <label><span>Name <small>optional; taken from the prompt when empty</small></span>
@@ -881,9 +883,9 @@ html { -webkit-text-size-adjust: 100%; }
     <div class="cathead"><h2>Prompt catalog</h2><span class="when" id="cat-count"></span></div>
     <div class="feedbar">
       <span class="tabs" role="tablist" aria-label="Which presets to show">
-        <button type="button" role="tab" data-cat="" aria-selected="true">All<i id="c-all"></i></button>
-        <button type="button" role="tab" data-cat="video" aria-selected="false">Video<i id="c-video"></i></button>
-        <button type="button" role="tab" data-cat="image" aria-selected="false">Image<i id="c-image"></i></button>
+        <button type="button" role="tab" aria-controls="cat-grid" data-cat="" aria-selected="true">All<i id="c-all"></i></button>
+        <button type="button" role="tab" aria-controls="cat-grid" data-cat="video" aria-selected="false">Video<i id="c-video"></i></button>
+        <button type="button" role="tab" aria-controls="cat-grid" data-cat="image" aria-selected="false">Image<i id="c-image"></i></button>
       </span>
       <input type="search" id="cq" placeholder="Search names, descriptions and prompts" aria-label="Search the catalog">
     </div>
@@ -1084,7 +1086,17 @@ function brand() {
 $("turbo").onchange = () => { const v = $("turbo").checked ? cfg.image.turbo_settings : cfg.image.standard; $("steps").value = v.steps; $("cfg").value = v.cfg; };
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function framesFor(sec) { const want = Math.max(5, Math.round(sec * 24)); return 5 + 17 * Math.max(0, Math.ceil((want - 5) / 17)); }
+// The engine's limits come from api/config; these are only the fallback when it has not answered yet
+// (tests/test_video.py checks them against the Python they copy).
+const LIMITS = { fps: 24, frame_step: 17, frame_base: 5, max_parts: 8, max_seed: 9007199254740991 };
+const ENH_OPTS = { video_sides: [544, 720, 1080], image_sides: [1280, 1920, 2560], samplers: ["euler_ancestral", "euler"], min_steps: 4, max_steps: 16 };
+function L(k) { return cfg && cfg.limits && cfg.limits[k] != null ? cfg.limits[k] : LIMITS[k]; }
+function EO(k) { return cfg && cfg.enhance_options && cfg.enhance_options[k] != null ? cfg.enhance_options[k] : ENH_OPTS[k]; }
+// A seed the page can send unchanged: past 2^53 a JavaScript number is no longer exact.
+function seedOk(s) { return !s || (/^\d+$/.test(s) && +s <= L("max_seed")); }
+function seedWords() { return "The seed must be a whole number up to " + L("max_seed") + ", or empty for a random one."; }
+function stepWords() { return "Give steps a whole number from " + EO("min_steps") + " to " + EO("max_steps") + "."; }
+function framesFor(sec) { const b = L("frame_base"), st = L("frame_step"), want = Math.max(b, Math.round(sec * L("fps"))); return b + st * Math.max(0, Math.ceil((want - b) / st)); }
 function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); if (s < 90) return "just now"; if (s < 5400) return Math.round(s / 60) + " min ago";
   if (s < 129600) return Math.round(s / 3600) + " h ago"; return new Date(t * 1000).toLocaleDateString(); }
 // Time still to go, said the way a person would, and the time on the clock that makes.
@@ -1294,7 +1306,7 @@ window.addEventListener("resize", () => { if (!$("rig").hidden) placeRig(); });
 // The form as a job's (or a preset's) settings, or null with the reason shown.
 function formParams() {
   const seed = $("seed").value.trim();
-  if (seed && !/^\d+$/.test(seed)) { showError("The seed must be a whole number, or empty for a random one."); return null; }
+  if (!seedOk(seed)) { showError(seedWords()); return null; }
   let width, height;
   if ($("width").value || $("height").value) { width = +$("width").value; height = +$("height").value;
     if (!width || !height) { showError("Give both a custom width and a custom height, or neither."); return null; } }
@@ -1336,7 +1348,7 @@ function showPresets() {
   const mine = presets.filter((x) => x.kind === mode);
   if (!mine.some((x) => x.id === chosen[mode])) chosen[mode] = "";
   $("preset").innerHTML = '<option value="">' + (mine.length ? "None" : "None saved yet") + "</option>" +
-    mine.map((x) => '<option value="' + x.id + '"' + (x.id === chosen[mode] ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
+    mine.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === chosen[mode] ? " selected" : "") + ">" + esc(x.name) + "</option>").join("");
   const one = mine.find((x) => x.id === chosen[mode]);
   $("preset-name").value = one ? one.name : "";
   $("preset-save").disabled = !one; $("preset-del").disabled = !one;
@@ -1399,7 +1411,7 @@ $("preset-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(
 // -- a sequence: clips chained past 15 seconds. Each part starts on the last frame of the part
 // before it (the rig hands the frame over), and the parts are joined into one clip.
 let seqOn = false, seqParts = [], seqPic = null, seqFit = null, seqSize = "";
-const SEQ_MAX = 8, SEQ_LENGTHS = [3, 5, 8, 10, 15];
+const SEQ_LENGTHS = [3, 5, 8, 10, 15];
 function seqBlank() { return { preset: "", prompt: "", negative: prefs.video_negative || "", seconds: 15 }; }
 function seqErr(text) { $("seq-error").textContent = text || ""; $("seq-error").hidden = !text; }
 function showSeq(on) {
@@ -1426,11 +1438,12 @@ function drawSeq() {
     '<button type="button" class="small" data-s="down" title="Move this part later" aria-label="Move part ' + (i + 1) + ' later"' + (i < n - 1 ? "" : " disabled") + ">&darr;</button>" +
     '<button type="button" class="small danger" data-s="drop" title="Remove this part" aria-label="Remove part ' + (i + 1) + '"' + (n > 2 ? "" : " disabled") + ">&times;</button></span></div>" +
     '<div class="row"><label>Preset <select data-f="preset" id="seq-preset-' + i + '"><option value="">' + (mine.length ? "None: typed here" : "None saved yet") + "</option>" +
-    mine.map((x) => '<option value="' + x.id + '"' + (x.id === p.preset ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select></label>" +
+    mine.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === p.preset ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select></label>" +
     '<label>Length <select data-f="seconds" id="seq-seconds-' + i + '">' + [...new Set([...SEQ_LENGTHS, p.seconds])].sort((a, b) => a - b).map((v) => '<option value="' + v + '"' + (v === p.seconds ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
     '<label>Prompt <textarea data-f="prompt" id="seq-prompt-' + i + '" placeholder="' + (i ? "What happens next." : "How it begins: what happens, what the camera does, what it sounds like.") + '">' + esc(p.prompt) + "</textarea></label></div>").join("");
-  $("seq-add").disabled = n >= SEQ_MAX;
-  $("seq-add").textContent = n >= SEQ_MAX ? "A sequence has " + SEQ_MAX + " parts at most" : "Add a part";
+  const most = L("max_parts");
+  $("seq-add").disabled = n >= most;
+  $("seq-add").textContent = n >= most ? "A sequence has " + most + " parts at most" : "Add a part";
   seqTotal();
 }
 // The joined length, and what the rig's own history says it will take.
@@ -1465,7 +1478,7 @@ $("seq-parts").addEventListener("click", (e) => {
   else if (to >= 0 && to < seqParts.length) [seqParts[i], seqParts[to]] = [seqParts[to], seqParts[i]];
   drawSeq();
 });
-$("seq-add").onclick = () => { if (seqParts.length >= SEQ_MAX) return; seqParts.push(seqBlank()); drawSeq(); const t = $("seq-prompt-" + (seqParts.length - 1)); if (t) t.focus(); };
+$("seq-add").onclick = () => { if (seqParts.length >= L("max_parts")) return; seqParts.push(seqBlank()); drawSeq(); const t = $("seq-prompt-" + (seqParts.length - 1)); if (t) t.focus(); };
 $("seq-steps").oninput = seqTotal;
 $("seq-size").onchange = () => { seqSize = $("seq-size").value; };
 function setSeqPic(file) {
@@ -1542,21 +1555,21 @@ $("form").onsubmit = async (e) => {
     const r = await fetch("api/jobs", { method: "POST", body });
     if (!r.ok) { let d = "The rig refused the job (" + r.status + ")."; try { d = (await r.json()).detail || d; } catch (_) {} showError(d); }
     else { offset = 0; query = ""; $("q").value = ""; if (feed && feed !== mode) setFeed(mode); known = ""; await refresh(); }
-  } catch (err) { showError("Could not reach the rig. Is this Mac on the tailnet?"); }
+  } catch (err) { showError("Could not reach the rig. Is this device on the tailnet?"); }
   $("go").disabled = false; $("go").textContent = TEXT[mode].go;
 };
 
 function presetLink(j) {
   if (view === "preset") return j.preset_version ? '<span class="plink" title="Made with version ' + (+j.preset_version) + ' of this preset">v' + (+j.preset_version) + "</span>" : "";
   const one = j.preset && presets.find((x) => x.id === j.preset);
-  return one ? '<a class="plink" href="#/catalog/' + one.id + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
+  return one ? '<a class="plink" href="#/catalog/' + esc(one.id) + '" title="Made with this preset">' + esc(one.name) + "</a>" : "";
 }
 // The list that files a result under another preset (or none). Presets of the job's own kind only.
 function moveHtml(j) {
   const kind = j.kind === "image" ? "image" : "video", others = presets.filter((x) => x.kind === kind && x.id !== j.preset);
   if (j.status === "running" || (!others.length && !j.preset)) return "";
   return '<select class="move" data-move title="File this result under a preset of the catalog" aria-label="Move to a preset"><option value="">' + (j.preset ? "Move to…" : "Add to preset…") + "</option>" +
-    others.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") +
+    others.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("") +
     (j.preset ? '<option value="-">No preset</option>' : "") + "</select>";
 }
 const ICON = {
@@ -1652,7 +1665,7 @@ function versName(e, k) { return "Enhanced" + (e.all.length > 1 ? " " + (e.all.i
 function versHtml(j, e) {
   const k = e.done, many = e.all.length > 1;
   return '<span class="tabs" role="tablist" aria-label="Which version to show"><button type="button" role="tab" data-act="ver" data-v="" aria-selected="' + !e.on + '">Original</button>' +
-    '<button type="button" role="tab" data-act="ver" data-v="' + k.id + '" aria-selected="' + e.on + '" title="Enhanced with ' + esc(modelName(k.params.model)) + (tuned(k) ? " (" + esc(tuned(k)) + ")" : "") + ", " + ago(k.created) + '">' + versName(e, k) + "</button></span>" +
+    '<button type="button" role="tab" data-act="ver" data-v="' + esc(k.id) + '" aria-selected="' + e.on + '" title="Enhanced with ' + esc(modelName(k.params.model)) + (tuned(k) ? " (" + esc(tuned(k)) + ")" : "") + ", " + ago(k.created) + '">' + versName(e, k) + "</button></span>" +
     (many ? '<button type="button" class="small vpick" data-act="vmenu" aria-haspopup="menu" title="Choose which enhanced version to show, or remove one">' + e.all.length + " versions " + ICON.down + "</button>" : "") +
     '<span class="vinfo">' + versInfo(j, e) + '</span><button class="tool danger" data-act="edel" title="Delete this enhanced version. The original stays" aria-label="Remove this enhanced version"' + (e.on ? "" : " hidden") + ">" + ICON.trash + "</button>";
 }
@@ -1703,17 +1716,17 @@ function enhWords(k) { const e = etaWords(k); return k.status === "queued" ? "En
 function jobHtml(j) {
   const p = j.params, live = j.status === "running" || j.status === "queued", image = j.kind === "image", e = enh(j), out = j.status === "done" ? shownFile(j) : "";
   let left;
-  if (j.status === "done" && image) left = (view === "item" ? '<a href="' + esc(out) + '" target="_blank" rel="noopener" data-full="1" title="Open the file itself">' : '<a href="#/item/' + j.id + '" title="Open this picture\'s page">') + '<img class="out" alt="the picture" src="' + esc(out) + '"></a>';
+  if (j.status === "done" && image) left = (view === "item" ? '<a href="' + esc(out) + '" target="_blank" rel="noopener" data-full="1" title="Open the file itself">' : '<a href="#/item/' + esc(j.id) + '" title="Open this picture\'s page">') + '<img class="out" alt="the picture" src="' + esc(out) + '"></a>';
   else if (j.status === "done") left = '<video controls ' + (prefs.loop_clips ? "loop " : "") + 'preload="metadata" playsinline src="' + esc(out) + '#t=0.1"></video>';
-  else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first">'
+  else left = '<div class="ph">' + (j.has_first ? '<img alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + esc(j.id) + '/first">'
     : (j.status === "failed" ? (image ? "No picture" : "No clip") : (image ? "Text to image" : "Text to video"))) + "</div>";
   const label = { queued: "Waiting", running: "Rendering", done: "Done", failed: "Failed", cancelled: "Stopped" }[j.status] || esc(j.status);
   if (e.done) left += '<div class="vers">' + versHtml(j, e) + "</div>";
   // The card. Left: the picture or clip, and the switch between its versions. Right: what it is
   // (kind, model, enhanced or not) with its tools at the corner; when and how big; the words; the
   // settings; then what to do with it, the main things as buttons and the rest as quiet links.
-  let h = '<div class="job" data-id="' + j.id + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
-    (j.status !== "done" ? '<span class="pill ' + j.status + '">' + label + "</span>" : "") +
+  let h = '<div class="job" data-id="' + esc(j.id) + '"><div class="media">' + left + '</div><div class="meta"><div class="line1">' +
+    (j.status !== "done" ? '<span class="pill ' + esc(j.status) + '">' + label + "</span>" : "") +
     '<span class="kind ' + (image ? "image" : "video") + '">' + (image ? "Image" : "Video") + "</span>" + (j.source === "upload" ? '<span class="mtag" title="A picture of your own, brought in to be enhanced">Uploaded</span>' : modelTag(p.model, p.turbo ? " · Turbo" : "")) +
     (j.sequence ? '<span class="mtag" title="' + (j.clips || j.sequence) + ' clips in a row, each starting on the last frame of the one before, joined into one">Sequence · ' + (j.clips || j.sequence) + (j.clips ? " clips" : " parts") + "</span>" : "") +
     (e.all.length ? '<span class="ebadge" title="' + (e.all.length === 1 ? "An enhanced version exists" : e.all.length + " enhanced versions exist") + ': switch under the picture">&#10022; Enhanced' + (e.all.length > 1 ? " &times;" + e.all.length : "") + "</span>" : "") +
@@ -1726,11 +1739,11 @@ function jobHtml(j) {
     (!live || j.status === "queued" ? '<button class="tool danger" data-act="delete" title="Delete this result and its files, for good" aria-label="Delete">' + ICON.trash + "</button>" : "") + "</div>" +
     '<div class="sub"><span class="when"><span class="age" data-t="' + (+j.created || 0) + '">' + ago(j.created) + "</span>" + (j.seconds_taken ? " · took " + dur(j.seconds_taken) : "") + (j.bytes ? " · " + mb(j.bytes) : "") + (view === "favorites" && j.favorite ? " · starred " + ago(j.favorite) : "") + "</span>" + presetLink(j) +
     (j.continues ? '<a class="plink" href="#/item/' + esc(j.continues) + '" title="This plays an earlier video and its follow-up as one. Open the earlier video">Follows an earlier video</a>' : "") + "</div>";
-  if (j.status === "running") h += '<div class="bar"><i style="width:' + Math.round((j.progress || 0) * 100) + '%"></i></div><div class="when">' + esc(runWords(j)) + "</div>";
+  if (j.status === "running") h += barHtml("", j.progress, "Rendering") + '<div class="when">' + esc(runWords(j)) + '</div><span class="sr" aria-live="polite" data-phase>' + esc(j.phase || "working") + "</span>";
   if (j.status === "queued") h += '<div class="when qeta">' + esc(waitWords(j)) + "</div>";
   if (j.error) h += '<div class="msg bad">' + esc(j.error) + "</div>";
   if (e.live) h += '<div class="ebox"><div class="eline"><span class="when ewords">' + enhWords(e.live) + '</span><button class="small" data-act="estop">Stop</button></div>' +
-    (e.live.status === "running" ? '<div class="bar ebar"><i style="width:' + Math.round((e.live.progress || 0) * 100) + '%"></i></div>' : "") + "</div>";
+    (e.live.status === "running" ? barHtml("ebar", e.live.progress, "Enhancing") : "") + "</div>";
   else if (e.bad) h += '<div class="msg bad eline"><span>' + (e.bad.status === "cancelled" ? "The enhancement was stopped." : "The enhancement failed: " + esc(e.bad.error || "no reason given")) + '</span><button class="small" data-act="edismiss">Dismiss</button></div>';
   const neg = (p.negative || "").trim();
   const up = j.source === "upload";
@@ -1750,7 +1763,7 @@ function jobHtml(j) {
   if (j.sequence && (j.status === "failed" || j.status === "cancelled")) h += '<button class="small" data-act="resume" title="Carry on from the part that did not finish. The parts already made are kept">Resume</button>';
   if (j.status === "done" && !e.live && canEnhance(j)) h += '<span class="duo"><button class="small" data-act="enhance" title="Queue an enhanced version (sharper, larger), made the way Settings says. The original stays, and you can switch between the versions">' + (e.done ? "Enhance again" : "Enhance") +
     '</button><button class="small" data-act="enhance-with" aria-haspopup="dialog" aria-label="Enhance with other settings" title="Enhance with other settings, for this one only">' + ICON.down + "</button></span>";
-  h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + j.id + '" title="Everything about this result, on a page of its own">Details</a>');
+  h += '</div><div class="act-more">' + (view === "item" ? "" : '<a class="more-link" href="#/item/' + esc(j.id) + '" title="Everything about this result, on a page of its own">Details</a>');
   if (j.status === "done" && image) h += '<button class="small" data-act="edit" title="Edit this: use it as the reference of a new picture">Edit</button><button class="small" data-act="animate" title="Animate this: use it as the first frame of a clip">Animate</button>';
   if (j.status === "done" && !image && !up) h += '<button class="small" data-act="continue" title="Make a follow-up: a new part that starts on this video’s last frame. The result is a new video that plays both as one">Continue</button>';
   if (j.sequence && j.continues) h += "";                      // a follow-up is made again from the video it follows
@@ -1815,20 +1828,24 @@ function showPager(total, shown) {
 
 // Draw a job's card, or bring the one that is there up to date. A card whose state is the same
 // is left alone (a clip may be playing in it); one that is only further along has its bar moved.
+// A progress bar a screen reader can read, and moving one along.
+function barHtml(cls, p, label) { const n = Math.round((p || 0) * 100); return '<div class="bar' + (cls ? " " + cls : "") + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + n + '" aria-label="' + label + '"><i style="width:' + n + '%"></i></div>'; }
+function setBar(bar, p) { if (!bar) return; const n = Math.round((p || 0) * 100); bar.setAttribute("aria-valuenow", String(n)); if (bar.firstElementChild) bar.firstElementChild.style.width = n + "%"; }
 function drawCard(old, j, psig) {
   const state = cardState(j, psig), el = enh(j).live;
   if (old && old.dataset.state === state && el) {
     // An enhancement further along: its bar and words, nothing else.
-    const bar = old.querySelector(".ebar i"), words = old.querySelector(".ewords");
-    if (bar) bar.style.width = Math.round((el.progress || 0) * 100) + "%";
+    const words = old.querySelector(".ewords");
+    setBar(old.querySelector(".ebar"), el.progress);
     if (words) words.innerHTML = enhWords(el);
     old._job = j; return old;
   }
   if (old && old.dataset.state === state && j.status === "running") {
     // Same card, further along: move the bar and the words, leave an opened prompt, a selection and focus alone.
-    const bar = old.querySelector(".bar i"), words = old.querySelector(".bar + .when");
-    if (bar) bar.style.width = Math.round((j.progress || 0) * 100) + "%";
+    const words = old.querySelector(".bar + .when"), phase = old.querySelector("[data-phase]");
+    setBar(old.querySelector(".bar"), j.progress);
     if (words) words.textContent = runWords(j);
+    if (phase && phase.textContent !== (j.phase || "working")) phase.textContent = j.phase || "working";   // announced once per phase, not every poll
     old._job = j; return old;
   }
   if (old && old.dataset.state === state) { const q = old.querySelector(".qeta"); if (q) q.textContent = waitWords(j); old._job = j; return old; }
@@ -1864,16 +1881,16 @@ function detailHtml(j) {
     row("Sampler", esc(p.sampler || "")) + row("Scheduler", esc(p.scheduler || "")) +
     (image ? "" : row("Shift", p.shift_video != null ? "video " + p.shift_video + " · audio " + p.shift_audio : ""))) +
     row("Preset", presetLink(j) || (j.preset ? "one that is no longer in the catalog" : "")) +
-    row(image ? "Reference pictures" : "Starting pictures", (j.has_first ? '<a href="files/' + j.id + '/first" target="_blank" rel="noopener"><img class="thumb" alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + j.id + '/first"></a>' : "") +
-      (j.has_last ? '<a href="files/' + j.id + '/last" target="_blank" rel="noopener"><img class="thumb" alt="' + (image ? "second reference picture" : "last frame") + '" src="files/' + j.id + '/last"></a>' : "") || "none") +
+    row(image ? "Reference pictures" : "Starting pictures", (j.has_first ? '<a href="files/' + esc(j.id) + '/first" target="_blank" rel="noopener"><img class="thumb" alt="' + (image ? "reference picture" : "first frame") + '" src="files/' + esc(j.id) + '/first"></a>' : "") +
+      (j.has_last ? '<a href="files/' + esc(j.id) + '/last" target="_blank" rel="noopener"><img class="thumb" alt="' + (image ? "second reference picture" : "last frame") + '" src="files/' + esc(j.id) + '/last"></a>' : "") || "none") +
     "</tbody></table></section>";
   h += '<section class="panel"><h2>When</h2><table class="kv"><tbody>' + row("Made", stamp(j.created)) + row("Waited in the queue", waited == null ? "" : dur(waited)) +
     row("Started", j.started ? stamp(j.started) : "") + row("Finished", j.finished ? stamp(j.finished) : "") + row("Took", j.seconds_taken ? dur(j.seconds_taken) : "") + row("Expected", j.eta_seconds != null ? esc(etaWords(j)) : "") + row("Starred", j.favorite ? stamp(j.favorite) : "") +
-    row("Size on disk", j.bytes ? mb(j.bytes) : "") + row("Archived", j.archived ? stamp(j.archived) : "") + row("Id", '<span class="facts">' + j.id + "</span>") + "</tbody></table></section>";
+    row("Size on disk", j.bytes ? mb(j.bytes) : "") + row("Archived", j.archived ? stamp(j.archived) : "") + row("Id", '<span class="facts">' + esc(j.id) + "</span>") + "</tbody></table></section>";
   if (j.sequence) h += partsHtml(j);
   if (e.all.length || e.live || e.bad) h += '<section class="panel wide"><h2>Enhanced versions</h2>' + (e.all.length ? '<div class="tablewrap"><table class="mx"><thead><tr><th>Version</th><th>Model</th><th style="text-align:left">Changed from the defaults</th><th>Size</th><th>Took</th><th>On disk</th><th>Made</th><th></th></tr></thead><tbody>' +
     e.all.map((k, i) => "<tr><td>Enhanced" + (e.all.length > 1 ? " " + (i + 1) : "") + "</td><td>" + esc(modelName(k.params.model)) + '</td><td style="text-align:left;white-space:normal">' + (esc(tuned(k)) || '<span class="when">nothing</span>') + "</td><td>" + k.params.width + "×" + k.params.height +
-      "</td><td>" + (k.seconds_taken ? dur(k.seconds_taken) : "–") + "</td><td>" + (k.bytes ? mb(k.bytes) : "–") + "</td><td>" + ago(k.created) + '</td><td><button class="small" data-show="' + k.id + '">Show</button></td></tr>').join("") + "</tbody></table></div>" : '<div class="hint">None finished yet.</div>') + "</section>";
+      "</td><td>" + (k.seconds_taken ? dur(k.seconds_taken) : "–") + "</td><td>" + (k.bytes ? mb(k.bytes) : "–") + "</td><td>" + ago(k.created) + '</td><td><button class="small" data-show="' + esc(k.id) + '">Show</button></td></tr>').join("") + "</tbody></table></div>" : '<div class="hint">None finished yet.</div>') + "</section>";
   return h;
 }
 // The follow-up box: what happens next, from a preset or typed, and for how long. Size, steps and
@@ -1883,10 +1900,10 @@ function openCont(card) {
   if (box) { box.querySelector("textarea").focus(); return; }
   const mine = presets.filter((x) => x.kind === "video"), secs = [...new Set([3, 5, 8, 10, 15, +prefs.video_seconds || 5])].sort((a, b) => a - b), id = card.dataset.id;
   box = document.createElement("div"); box.className = "cont";
-  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + id + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
-    mine.map((x) => '<option value="' + x.id + '">' + esc(x.name) + "</option>").join("") + "</select></label>" +
-    '<label>Length <select data-cont-seconds id="cont-seconds-' + id + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
-    '<label>What happens next <textarea id="cont-words-' + id + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
+  box.innerHTML = '<div class="row"><label>Preset <select data-cont-preset id="cont-preset-' + esc(id) + '"><option value="">' + (mine.length ? "None: typed here" : "None yet") + "</option>" +
+    mine.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("") + "</select></label>" +
+    '<label>Length <select data-cont-seconds id="cont-seconds-' + esc(id) + '">' + secs.map((v) => '<option value="' + v + '"' + (v === (+prefs.video_seconds || 5) ? " selected" : "") + ">" + v + " s</option>").join("") + "</select></label></div>" +
+    '<label>What happens next <textarea id="cont-words-' + esc(id) + '" placeholder="The next few seconds: what happens, what the camera does, what it sounds like."></textarea></label>' +
     '<div class="actions"><button class="small primary" data-act="cont-go">Generate follow-up</button><button class="small" data-act="cont-x">Cancel</button></div>' +
     '<div class="msg bad" hidden></div>' +
     '<div class="hint">It starts on this video’s last frame, at the same size and steps. The result is a new video, above this one, that plays this one and the follow-up as one. This one stays as it is.</div>';
@@ -1912,6 +1929,7 @@ function partsHtml(j) {
         '<div class="line1"><b>Part ' + k + "</b>" + (earlier ? '<a class="plink" href="#/item/' + esc(p.id) + '" title="Open the video this follows">The video this follows</a>' : "") + (p.status !== "done" ? '<span class="pill ' + esc(p.status) + '">' + (label[p.status] || esc(p.status)) + "</span>" : "") +
         (p.preset_name ? '<span class="mtag" title="Filled from this preset">' + esc(p.preset_name) + "</span>" : "") + "</div>" +
         '<div class="when">' + (p.params.frames / 24).toFixed(1) + " s · seed " + p.params.seed + (p.seconds_taken ? " · took " + dur(p.seconds_taken) : "") + "</div>" +
+        (p.tail_note ? '<div class="hint">Last frame ' + esc(p.tail_note) + "</div>" : "") +
         '<div class="prompt" id="sp-prompt-' + k + '">' + (p.params.prompt ? esc(p.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
         (p.error ? '<div class="msg bad">' + esc(p.error) + "</div>" : "") +
         (ready ? '<div class="actions"><button class="small" data-redo="' + k + '">Redo from here</button></div>' +
@@ -1919,9 +1937,14 @@ function partsHtml(j) {
           '<div class="actions"><button class="small primary" data-redo-go="' + k + '">' + (k === n ? "Redo part " + k : "Redo parts " + k + " to " + n) + '</button><button class="small" data-redo-x="' + k + '">Cancel</button></div><div class="hint" data-redo-msg></div></div>' : "") + "</div>";
     }).join("") + "</div></section>";
 }
+// In a background tab the polls wait: nothing is fetched or drawn until the page is shown again.
+let pollWaiting = false;
+function pollLater(fn) { clearTimeout(timer); pollWaiting = true; timer = setTimeout(fn, 30000); }
 async function loadItem() {
   const id = openItem;
   if (view !== "item" || !id) return;                          // a poll that outlived its page
+  if (document.hidden) return pollLater(loadItem);
+  pollWaiting = false;
   clearTimeout(timer);
   let r;
   try { r = await fetch("api/jobs/" + id); } catch (_) { if (id === openItem && view === "item") timer = setTimeout(loadItem, 8000); return; }
@@ -1942,6 +1965,8 @@ async function loadItem() {
 
 async function refresh() {
   if (view === "item") return loadItem();
+  if (document.hidden) return pollLater(refresh);
+  pollWaiting = false;
   const mine = ++asked, page = here;
   let data;
   try { data = await (await fetch("api/jobs?limit=" + PAGE + "&offset=" + offset + "&kind=" + (view === "preset" ? "" : feed) + "&preset=" + (view === "preset" ? openPreset : "") + (view === "preset" && pdVer ? "&version=" + pdVer : "") + "&q=" + encodeURIComponent(query) + (view === "archive" ? "&archived=1" : view === "favorites" ? "&favorites=1" : ""))).json(); }
@@ -2163,6 +2188,15 @@ function warm(e) { const b = e.target.closest && e.target.closest('[data-act="ve
 function verKeys(e) { const b = e.target.closest && e.target.closest('[data-act="ver"]'); if (!b || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
   const all = [...b.parentElement.querySelectorAll('[data-act="ver"]')], to = all[(all.indexOf(b) + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length]; e.preventDefault(); to.focus(); to.click(); }
 for (const id of ["jobs", "item-card"]) { $(id).addEventListener("pointerover", warm); $(id).addEventListener("focusin", warm); $(id).addEventListener("keydown", verKeys); }
+// Every other row of tabs: Left and Right (Home and End) move to the next tab and choose it.
+document.addEventListener("keydown", (e) => {
+  const b = e.target.closest && e.target.closest('[role="tablist"] > [role="tab"]');
+  if (!b || b.dataset.act === "ver" || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const all = [...b.parentElement.querySelectorAll(':scope > [role="tab"]')].filter((x) => !x.hidden && !x.disabled), at = all.indexOf(b);
+  const to = all[e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (at + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+  if (!to || to === b) return;
+  e.preventDefault(); to.focus(); to.click();
+});
 $("item-card").onclick = cardClick; $("item-card").onchange = cardChange;
 $("item-more").onclick = async (e) => {
   const show = e.target.closest("[data-show]"), copy = e.target.closest("[data-copy]");
@@ -2293,8 +2327,8 @@ function showCatalog() {
   $("cat-grid").innerHTML = shown.map((x) => {
     const n = x.newest, neg = (x.params.negative || "").trim(), image = x.kind === "image";
     const thumb = !n ? "Nothing made yet" : n.image ? '<img alt="" loading="lazy" src="' + esc(n.image) + '">' : '<video muted playsinline preload="metadata" src="' + esc(n.video) + '#t=0.1"></video>';
-    return '<div class="pcard" data-id="' + x.id + '"><div class="thumb">' + thumb + '<span class="kind ' + x.kind + '">' + (image ? "Image" : "Video") + '</span></div><div class="body">' +
-      '<a class="name" href="#/catalog/' + x.id + '" title="' + esc(x.name) + '">' + esc(x.name) + "</a>" +
+    return '<div class="pcard" data-id="' + esc(x.id) + '"><div class="thumb">' + thumb + '<span class="kind ' + esc(x.kind) + '">' + (image ? "Image" : "Video") + '</span></div><div class="body">' +
+      '<a class="name" href="#/catalog/' + esc(x.id) + '" title="' + esc(x.name) + '">' + esc(x.name) + "</a>" +
       '<div class="desc">' + esc(x.description || "") + "</div>" +
       '<div class="clamp">' + (x.params.prompt ? esc(x.params.prompt) : '<span class="when">no prompt</span>') + "</div>" +
       '<div class="neg">' + (neg ? "<b>Negative</b>" + esc(neg) : "") + "</div>" +
@@ -2334,7 +2368,7 @@ $("np-add").onclick = async () => {
   if (!prompt) { say("The prompt is the one thing it needs."); $("np-prompt").focus(); return; }
   const name = $("np-name").value.trim() || prompt.replace(/\s+/g, " ").slice(0, 48);
   const steps = $("np-steps").value.trim(), seed = $("np-seed").value.trim();
-  if (seed && !/^\d+$/.test(seed)) { say("The seed must be a whole number, or empty for a random one."); $("np-seed").focus(); return; }
+  if (!seedOk(seed)) { say(seedWords()); $("np-seed").focus(); return; }
   const params = { prompt, negative: $("np-negative").value || prefs[newKind + "_negative"], steps: steps ? +steps : prefs[newKind + "_steps"], seed: seed ? +seed : -1 };
   const enhance = { use: $("np-enh-use").value, prompt: $("np-enh-prompt").value };
   if (enhance.use === "own" && !enhance.prompt.trim()) { say("Write the enhancement prompt, or choose another option for it."); $("np-enh-prompt").focus(); return; }
@@ -2429,7 +2463,7 @@ $("pd-use").onclick = () => { const one = presets.find((x) => x.id === openPrese
 $("pd-save").onclick = () => {
   const one = presets.find((x) => x.id === openPreset); if (!one || pdVer) return;
   const name = $("pd-name").value.trim(); if (!name) return pdMsg("The preset needs a name.");
-  const seed = $("pd-seed").value.trim(); if (seed && !/^\d+$/.test(seed)) return pdMsg("The seed must be a whole number, or empty for a random one.");
+  const seed = $("pd-seed").value.trim(); if (!seedOk(seed)) return pdMsg(seedWords());
   const steps = +$("pd-steps").value || one.params.steps;
   const enhance = { use: $("pd-enh-use").value, prompt: $("pd-enh-prompt").value };
   if (enhance.use === "own" && !enhance.prompt.trim()) return pdMsg("Write the enhancement prompt, or choose another option for it.");
@@ -2451,16 +2485,17 @@ const PREF_NAMES = ["page_size", "confirm_delete", "loop_clips", "image_steps", 
 // The controls that tune an enhancement, drawn twice: in Settings (ids set-…) and in the
 // card's "Enhance with other settings" panel (ids pop-…). kind leaves out the size that does not apply.
 function enhControls(pre, kind, noPrompt) {
-  const sel = (k, label, hint, opts) => '<label><span>' + label + (hint ? " <small>" + hint + "</small>" : "") + '</span><select id="' + pre + k + '" data-num="' + (typeof opts[0][0] === "number" ? 1 : "") + '">' + opts.map((o) => '<option value="' + o[0] + '">' + o[1] + "</option>").join("") + "</select></label>";
+  const opts = (values, words) => values.map((v) => [v, esc(words[v] || String(v))]);       // the server's choices, in words where the page has them
+  const sel = (k, label, hint, opts) => '<label><span>' + label + (hint ? " <small>" + hint + "</small>" : "") + '</span><select id="' + pre + k + '" data-num="' + (typeof opts[0][0] === "number" ? 1 : "") + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '">' + o[1] + "</option>").join("") + "</select></label>";
   const range = (k, label, hint, min, max, lo, hi) => '<label><span>' + label + ' <output id="' + pre + k + '-out"></output> <small>' + hint + '</small></span><input type="range" id="' + pre + k + '" min="' + min + '" max="' + max + '" step="0.05" data-num="1"><span class="ends"><small>' + lo + "</small><small>" + hi + "</small></span></label>";
   return sel("enhance_base", "Model", "both are LTX-2.5 with the same enhancer", [["official", "Official LTX-2.5 (the default): stays closest to the original"], ["uncensored", "Uncensored v1.1: redraws more, sharpens everything"]]) +
     range("enhance_strength", "Enhancer strength", "how hard the enhancer works", 0.2, 1.5, "gentle", "heavy") +
     range("enhance_fidelity", "Faithfulness", "how firmly each frame is held to the original", 0.3, 1, "free to reinvent", "held to the original") +
-    '<div class="row"><label><span>Steps <small>4 to 16; the default is 8</small></span><input type="number" id="' + pre + 'enhance_steps" min="4" max="16" step="1" inputmode="numeric" data-num="1"></label>' +
-    sel("enhance_sampler", "Sampler", "", [["euler_ancestral", "Lively (the default): adds a little chance each step"], ["euler", "Steady: drifts less from the original"]]) + "</div>" +
+    '<div class="row"><label><span>Steps <small>' + EO("min_steps") + " to " + EO("max_steps") + '; the default is 8</small></span><input type="number" id="' + pre + 'enhance_steps" min="' + EO("min_steps") + '" max="' + EO("max_steps") + '" step="1" inputmode="numeric" data-num="1"></label>' +
+    sel("enhance_sampler", "Sampler", "", opts(EO("samplers"), { euler_ancestral: "Lively (the default): adds a little chance each step", euler: "Steady: drifts less from the original" })) + "</div>" +
     '<div class="row">' + sel("enhance_decoder", "Decoder", "", [["soft", "Soft (the default; the author's choice)"], ["crisp", "Crisp: sharper, can look over-sharpened"]]) +
-    (kind !== "image" ? sel("enhance_video_side", "Clip size", "shorter side", [[544, "544: quicker, lighter"], [720, "720 (the default)"], [1080, "1080: slow; short clips only"]]) : "") +
-    (kind !== "video" ? sel("enhance_image_side", "Picture size", "longer side", [[1280, "1280: quicker"], [1920, "1920 (the default)"], [2560, "2560: slow, heavy"]]) : "") + "</div>" +
+    (kind !== "image" ? sel("enhance_video_side", "Clip size", "shorter side", opts(EO("video_sides"), { 544: "544: quicker, lighter", 720: "720 (the default)", 1080: "1080: slow; short clips only" })) : "") +
+    (kind !== "video" ? sel("enhance_image_side", "Picture size", "longer side", opts(EO("image_sides"), { 1280: "1280: quicker", 1920: "1920 (the default)", 2560: "2560: slow, heavy" })) : "") + "</div>" +
     (kind !== "image" ? '<label class="check"><input type="checkbox" id="' + pre + 'enhance_anchor"><span>Carry detail across a sequence\'s seams <small>each part is enhanced starting on the enhanced last frame of the part before it, so boats, faces and colours stay the same across a seam; single clips are not affected</small></span></label>' : "") +
     (noPrompt ? "" : '<label class="check"><input type="checkbox" id="' + pre + 'enhance_prompt"><span>Give it the original\'s prompt <small>the enhancer needs no words; with them it may invent detail closer to what you asked for</small></span></label>');
 }
@@ -2581,10 +2616,10 @@ function showStats() {
   $("mx-note").textContent = "A job's time runs from the moment the rig takes it to the finished file, so the first job after switching between images and videos includes loading the model. That is why a group's slowest run can sit far from its median. Variance and standard deviation need two jobs.";
   const top = Math.max(1, ...x.days.map((d) => d.video + d.image));
   $("mx-days").innerHTML = x.days.length ? '<div class="days' + (x.days.length > 7 ? " many" : "") + '">' + x.days.map((d) => { const t = d.video + d.image, h = Math.max(3, 108 * t / top);
-      return '<div class="d" title="' + d.day + ": " + d.image + " images, " + d.video + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span class="lab">' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
+      return '<div class="d" title="' + esc(d.day) + ": " + esc(d.image) + " images, " + esc(d.video) + " videos, " + secs(d.seconds) + ' rendering"><span class="n">' + t + '</span><span class="col" style="height:' + h + 'px"><i class="v" style="flex:' + d.video + '"></i><i class="i" style="flex:' + d.image + '"></i></span><span class="lab">' + d.day.slice(5).replace("-", "/") + "</span></div>"; }).join("") +
     '</div><div class="legend" style="margin-top:12px"><span><i class="sw v"></i>Videos</span><span><i class="sw i"></i>Images</span></div>' : '<div class="hint">Nothing finished yet.</div>';
-  $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere;min-width:170px"><span class="kind ' + r.kind + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
-  $("mx-presets").innerHTML = x.presets.length ? '<table class="mx"><thead><tr><th>Preset</th><th>Results</th></tr></thead><tbody>' + x.presets.map((r) => '<tr><td style="white-space:normal"><a href="#/catalog/' + r.id + '" style="color:inherit">' + esc(r.name) + "</a></td><td>" + r.n + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">No result is filed under a preset yet.</div>';
+  $("mx-models").innerHTML = x.models.length ? '<table class="mx"><thead><tr><th>Model</th><th>Jobs</th><th>Mean</th><th>Median</th></tr></thead><tbody>' + x.models.map((r) => '<tr><td style="white-space:normal;overflow-wrap:anywhere;min-width:170px"><span class="kind ' + esc(r.kind) + '">' + (r.kind === "image" ? "Image" : "Video") + "</span> " + esc(r.model) + "</td><td>" + r.n + "</td><td>" + secs(r.mean) + "</td><td>" + secs(r.median) + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">Nothing finished yet.</div>';
+  $("mx-presets").innerHTML = x.presets.length ? '<table class="mx"><thead><tr><th>Preset</th><th>Results</th></tr></thead><tbody>' + x.presets.map((r) => '<tr><td style="white-space:normal"><a href="#/catalog/' + esc(r.id) + '" style="color:inherit">' + esc(r.name) + "</a></td><td>" + r.n + "</td></tr>").join("") + "</tbody></table>" : '<div class="hint">No result is filed under a preset yet.</div>';
 }
 setInterval(() => { if (view === "metrics" && !document.hidden) loadStats(); }, 4000);
 
@@ -2642,7 +2677,7 @@ $("enh-go").onclick = async () => {
   enhErr("");
   if (!enhPick) return enhErr("Choose the picture to enhance first.");
   const opts = readEnh("new-");
-  if (!Number.isInteger(opts.enhance_steps)) return enhErr("Give steps a whole number from 4 to 16.");
+  if (!Number.isInteger(opts.enhance_steps)) return enhErr(stepWords());
   const btn = $("enh-go"); btn.disabled = true; btn.textContent = "Sending…";
   try {
     const body = new FormData();
@@ -2661,8 +2696,8 @@ function drawVerMenu() {
   const card = vmFor && vmFor.isConnected ? vmFor : null; if (!card) return closeVerMenu();
   const j = card._job, e = enh(j);
   if (e.all.length < 2 && !$("ver-menu").dataset.keep) return closeVerMenu();
-  $("ver-list").innerHTML = e.all.slice().reverse().map((k) => '<div class="vrow' + (e.on && e.done.id === k.id ? " on" : "") + '"><button type="button" class="vgo" role="menuitemradio" aria-checked="' + (e.on && e.done.id === k.id) + '" data-pick="' + k.id + '"><b>' + versName(e, k) + "</b><span>" +
-    esc(modelName(k.params.model)) + " · " + (esc(tuned(k)) || "your defaults") + " · " + k.params.width + "×" + k.params.height + " · " + ago(k.created) + '</span></button><button type="button" class="tool danger" data-del="' + k.id + '" title="Delete this enhanced version" aria-label="Delete ' + versName(e, k) + '">' + ICON.trash + "</button></div>").join("") || '<div class="hint" style="padding:6px 4px">No enhanced versions left.</div>';
+  $("ver-list").innerHTML = e.all.slice().reverse().map((k) => '<div class="vrow' + (e.on && e.done.id === k.id ? " on" : "") + '"><button type="button" class="vgo" role="menuitemradio" aria-checked="' + (e.on && e.done.id === k.id) + '" data-pick="' + esc(k.id) + '"><b>' + versName(e, k) + "</b><span>" +
+    esc(modelName(k.params.model)) + " · " + (esc(tuned(k)) || "your defaults") + " · " + k.params.width + "×" + k.params.height + " · " + ago(k.created) + '</span></button><button type="button" class="tool danger" data-del="' + esc(k.id) + '" title="Delete this enhanced version" aria-label="Delete ' + versName(e, k) + '">' + ICON.trash + "</button></div>").join("") || '<div class="hint" style="padding:6px 4px">No enhanced versions left.</div>';
 }
 function openVerMenu(card, btn) {
   const m = $("ver-menu");
@@ -2704,6 +2739,14 @@ $("ver-menu").onclick = async (e) => {
 };
 document.addEventListener("click", (e) => { if (!$("ver-menu").hidden && e.target.isConnected && !e.target.closest("#ver-menu") && !e.target.closest('[data-act="vmenu"]')) closeVerMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ver-menu").hidden) closeVerMenu(); });
+// Up and Down (Home and End) move between the menu's versions, as a menu's should.
+$("ver-menu").addEventListener("keydown", (e) => {
+  if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+  const all = [...$("ver-menu").querySelectorAll(".vgo")]; if (!all.length) return;
+  const at = all.indexOf(document.activeElement);
+  const to = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : at < 0 ? 0 : (at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length;
+  e.preventDefault(); all[to].focus();
+});
 window.addEventListener("hashchange", closeVerMenu);
 window.addEventListener("scroll", () => { if (!$("ver-menu").hidden && !matchMedia("(max-width: 860px)").matches) closeVerMenu(); }, { passive: true });
 
@@ -2729,10 +2772,20 @@ function openEnhPop(card, btn) {
 $("pop-close").onclick = () => closeEnhPop(true);
 $("pop-veil").onclick = () => closeEnhPop(false);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("enh-pop").hidden) closeEnhPop(true); });
+// A modal keeps the focus: Tab and Shift+Tab go round its own controls, never to the page under the veil.
+document.addEventListener("focusin", (e) => { if (!$("enh-pop").hidden && !$("enh-pop").contains(e.target)) $("pop-close").focus({ preventScroll: true }); });
+$("enh-pop").addEventListener("keydown", (e) => {
+  if (e.key !== "Tab") return;
+  const all = [...$("enh-pop").querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+  if (!all.length) return;
+  const first = all[0], last = all[all.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 window.addEventListener("hashchange", () => closeEnhPop(false));
 $("pop-go").onclick = async () => {
   const id = popFor, body = readEnh("pop-"); if (!id) return;
-  if (!Number.isInteger(body.enhance_steps)) { $("pop-msg").textContent = "Give steps a whole number from 4 to 16."; $("pop-msg").hidden = false; return; }
+  if (!Number.isInteger(body.enhance_steps)) { $("pop-msg").textContent = stepWords(); $("pop-msg").hidden = false; return; }
   $("pop-go").disabled = true;
   const why = await ask("api/jobs/" + id + "/enhance", "POST", body);
   if (why) { $("pop-go").disabled = false; $("pop-msg").textContent = why.replace(/enhance_/g, "").replace(/_/g, " "); $("pop-msg").hidden = false; return; }
@@ -2758,9 +2811,15 @@ $("np-fold").onclick = () => { const open = $("composer").classList.toggle("open
 
 setFeed(feed);
 loadSettings().then(loadConfig).then(() => loadPresets()).then(route);
-setInterval(() => { if (view !== "settings") loadSettings(); }, 60000);   // a change made on another device arrives within a minute
-loadStats(); setInterval(loadStats, 30000);
-setInterval(loadConfig, 15000); loadRig();
+setInterval(() => { if (view !== "settings" && !document.hidden) loadSettings(); }, 60000);   // a change made on another device arrives within a minute
+loadStats(); setInterval(() => { if (!document.hidden) loadStats(); }, 30000);
+setInterval(() => { if (!document.hidden) loadConfig(); }, 15000); loadRig();
+// Shown again: catch up at once on what the background tab skipped.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (pollWaiting) { pollWaiting = false; clearTimeout(timer); refresh(); }
+  loadConfig(); loadStats(); if (view !== "settings") loadSettings();
+});
 </script>
 </body>
 </html>

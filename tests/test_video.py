@@ -3,6 +3,7 @@
 The engine is a stand-in: nothing here needs a GPU, ComfyUI or the network.
 """
 import json
+import re
 import sys
 import threading
 import time
@@ -1386,6 +1387,19 @@ def test_an_enhancement_left_without_its_original_is_swept_at_start(tmp_path):
     assert store.delete_with_enhancements("20261101-000001-aaaaaa") == "deleted" and store.all() == []
 
 
+@pytest.mark.parametrize("kind", ["image", "video"])
+def test_an_enhancement_of_an_odd_sized_source_never_shrinks_a_side(kind):
+    # 263 x 1920 once gave 256 x 1920: the side that is not the anchor was
+    # rounded to the nearest 32, below the source.
+    w, h = en.target_size(kind, 263, 1920)
+    assert w >= 263 and h >= 1920 and w % 32 == 0 and h % 32 == 0
+    for side in (None,) + (en.IMAGE_SIDES if kind == "image" else en.VIDEO_SIDES):
+        for sw in range(200, 2100, 37):
+            for sh in range(200, 2100, 53):
+                W, H = en.target_size(kind, sw, sh, side)
+                assert W >= sw and H >= sh and W % 32 == 0 and H % 32 == 0, (kind, sw, sh, side, W, H)
+
+
 def test_enhancement_sizes_hold_for_every_size_a_job_can_have():
     for kind, sizes, cap in (("video", [(w, h) for w in range(256, 1537, 32) for h in range(256, 1537, 32) if w * h <= 1344 * 768], en.VIDEO_MAX_PIXELS),
                              ("image", [(w, h) for w in range(512, 2049, 64) for h in range(512, 2049, 64)], en.IMAGE_MAX_PIXELS)):
@@ -1784,7 +1798,9 @@ def test_the_graph_of_a_part_also_saves_its_last_frame():
     kw = dict(text_encoder="t", video_vae="v", audio_vae="a")
     assert "tail" not in wf.build(p, **kw)
     g = wf.build(p, tail_prefix="beast-video/j-tail", **kw)
-    assert g["tailpick"]["inputs"] == {"image": ["frames", 0], "batch_index": -1, "length": 1}
+    # a concrete index: ComfyUI's batch_index has a minimum of 0, so -1 would drop "tail"
+    assert g["tailpick"]["inputs"] == {"image": ["frames", 0], "batch_index": p["frames"] - 1, "length": 1}
+    assert p["frames"] - 1 > 0
     assert g["tail"]["class_type"] == "SaveImage" and g["tail"]["inputs"]["images"] == ["tailpick", 0]
 
 
@@ -1898,8 +1914,13 @@ def test_a_last_frame_is_cut_from_the_clip_when_the_engine_hands_none_over(svc, 
     cut = []
     monkeypatch.setattr(ch, "last_frame", lambda clip, dest, ffmpeg="ffmpeg": (cut.append(clip), Path(dest).write_bytes(PNG)))
     seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
-    assert _wait(client, seq["id"], {"done", "failed"})["status"] == "done"
+    done = _wait(client, seq["id"], {"done", "failed"})
+    assert done["status"] == "done"
     assert len(cut) == 2
+    # the fallback is not silent: each part says where its last frame came from
+    assert all("finished clip" in (p.get("tail_note") or "") for p in done["parts"])
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    assert "p.tail_note" in page
 
 
 def test_a_part_that_fails_stops_the_sequence_and_a_redo_picks_it_up(svc, tmp_path):
@@ -2672,7 +2693,10 @@ def test_an_anchored_enhancement_starts_on_the_frame_it_is_given_and_saves_its_l
         plain["guide"]["inputs"]["positive"], plain["guide"]["inputs"]["negative"], plain["guide"]["inputs"]["latent"])
     assert [g["guide"]["inputs"][k] for k in ("positive", "negative", "latent")] == [["anchor", 0], ["anchor", 1], ["anchor", 2]]
     # the last frame that is shown (after the padding is cut), not the last one the model drew
-    assert g["tailpick"]["inputs"] == {"image": ["cut", 0], "batch_index": -1, "length": 1}
+    assert g["tailpick"]["inputs"] == {"image": ["cut", 0], "batch_index": 123, "length": 1}
+    # unpadded (8n+1 frames already): the decoder's own output, its last frame
+    g = en.build("video", "src.mp4", dict(p, frames=129), **names, tail_prefix="beast-video/x-tail")
+    assert "cut" not in g and g["tailpick"]["inputs"] == {"image": ["frames", 0], "batch_index": 128, "length": 1}
     assert g["tail"]["inputs"]["filename_prefix"] == "beast-video/x-tail"
     pic = en.build("image", "src.png", {"width": 1920, "height": 1920, "seed": 7}, **names, anchor="first.png")
     assert "anchor" not in pic                                  # a picture has no part before it
@@ -3003,3 +3027,93 @@ def test_start_sh_keeps_the_page_up_and_stop_sh_leaves_it_alone():
                               + '\nprintf "%s" "$BEAST_DIFFUSION_PAGE"'], capture_output=True, text=True,
                              env={"V": given, "PATH": "/usr/bin:/bin"}).stdout
         assert out == want, (given, out)
+
+
+# ── the shared parameter checks, and the page's copies of the engine's limits ──
+
+def test_clips_and_pictures_share_one_seed_bound_the_page_can_send_exactly():
+    from video import params as vp
+    assert vp.MAX_SEED == 2 ** 53 - 1 == 9007199254740991
+    for clean in (lambda p: wf.clean_params(dict(p, prompt="x")), lambda p: im.clean_params(dict(p, prompt="x"))):
+        assert clean({"seed": vp.MAX_SEED})["seed"] == vp.MAX_SEED
+        assert clean({"seed": ""})["seed"] == -1
+        for bad in (2 ** 53, 2 ** 63 - 1, -2, "x"):
+            with pytest.raises(wf.ParamError, match="seed"):
+                clean({"seed": bad})
+    # one ParamError, one set of checks: image.py no longer reaches into workflow's privates
+    assert wf.ParamError is vp.ParamError is im.ParamError
+    src = (REPO / "agents" / "video" / "image.py").read_text()
+    assert "_LONE" not in src and "from .workflow" not in src
+    with pytest.raises(wf.ParamError, match="no image model"):
+        im.clean_params({"prompt": "x"}, models=[])
+    with pytest.raises(wf.ParamError, match="no denoiser model"):
+        wf.clean_params({"prompt": "x"}, models=[])
+    assert wf.clean_params({"prompt": "a\ud800b "})["prompt"] == "ab"
+
+
+def test_a_seed_past_2_53_is_refused_over_http(svc):
+    client, _ = svc()
+    r = _post(client, {"prompt": "x", "seed": 2 ** 53})
+    assert r.status_code == 400 and "seed" in r.json()["detail"]
+
+
+def test_the_page_fallbacks_match_the_engine_they_copy(svc):
+    from video import chain as ch_
+    from video import params as vp
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    lim = re.search(r"const LIMITS = \{ fps: (\d+), frame_step: (\d+), frame_base: (\d+), max_parts: (\d+), max_seed: (\d+) \}", page)
+    assert lim, "the page's LIMITS fallback moved"
+    assert tuple(map(int, lim.groups())) == (wf.FPS, wf.FRAME_STEP, wf.FRAME_BASE, ch_.MAX_PARTS, vp.MAX_SEED)
+    eo = re.search(r'const ENH_OPTS = \{ video_sides: \[([\d, ]+)\], image_sides: \[([\d, ]+)\], samplers: \[([^\]]+)\], min_steps: (\d+), max_steps: (\d+) \}', page)
+    assert eo, "the page's ENH_OPTS fallback moved"
+    nums = lambda t: tuple(int(x) for x in t.split(","))
+    assert nums(eo.group(1)) == en.VIDEO_SIDES and nums(eo.group(2)) == en.IMAGE_SIDES
+    assert tuple(x.strip().strip('"') for x in eo.group(3).split(",")) == en.SAMPLERS
+    assert (int(eo.group(4)), int(eo.group(5))) == (en.MIN_STEPS, en.MAX_STEPS)
+    for fallback in re.findall(r"max_pixels: (\d+) \}", page):
+        assert int(fallback) == wf.MAX_PIXELS
+    # and the server publishes the same, so the fallbacks only matter before it answers
+    client, _ = svc()
+    cfg = client.get("/api/config").json()
+    assert {k: cfg["limits"][k] for k in ("fps", "frame_step", "frame_base", "max_parts", "max_seed")} == dict(
+        fps=wf.FPS, frame_step=wf.FRAME_STEP, frame_base=wf.FRAME_BASE, max_parts=ch_.MAX_PARTS, max_seed=vp.MAX_SEED)
+    assert cfg["enhance_options"] == {"video_sides": list(en.VIDEO_SIDES), "image_sides": list(en.IMAGE_SIDES),
+                                      "samplers": list(en.SAMPLERS), "min_steps": en.MIN_STEPS, "max_steps": en.MAX_STEPS}
+    # nothing on the page hard-codes them any more
+    assert "SEQ_MAX" not in page and "from 4 to 16" not in page
+    assert "Math.round(sec * 24)" not in page
+
+
+def test_the_page_rests_in_a_background_tab_and_catches_up_when_shown():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    assert "if (document.hidden) return pollLater(loadItem);" in page
+    assert "if (document.hidden) return pollLater(refresh);" in page
+    assert "setInterval(() => { if (!document.hidden) loadStats(); }, 30000);" in page
+    assert "setInterval(() => { if (!document.hidden) loadConfig(); }, 15000);" in page
+    assert "if (pollWaiting) { pollWaiting = false; clearTimeout(timer); refresh(); }" in page
+
+
+def test_the_page_keeps_its_aria_contracts():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    # the modal keeps the focus, the menu moves with Up and Down, every tab row with Left and Right
+    assert '$("enh-pop").addEventListener("keydown"' in page and 'e.key !== "Tab"' in page
+    assert '$("ver-menu").addEventListener("keydown"' in page and '"ArrowUp", "ArrowDown"' in page
+    assert "closest('[role=\"tablist\"] > [role=\"tab\"]')" in page
+    static = [t for t in re.findall(r'<button type="button" role="tab"[^>]*>', page) if 'data-act="ver"' not in t]
+    assert len(static) >= 15
+    for tab in static:                          # the version tabs swap the picture in place: no panel to name
+        assert "aria-controls=" in tab, tab
+    # progress is a progressbar with a value, and a phase change is announced once
+    assert 'role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' in page
+    assert 'aria-live="polite" data-phase' in page
+    assert "Is this Mac on the tailnet" not in page and page.count("Is this device on the tailnet?") >= 2
+
+
+def test_ids_from_the_server_are_escaped_in_markup():
+    page = (REPO / "agents" / "video" / "page.html").read_text()
+    for raw in ("""'<option value="' + x.id + '"'""", """data-id="' + j.id + '\"""", """data-pick="' + k.id + '\"""",
+                """'#/catalog/' + r.id + '\"""", """title="' + d.day + ": \"""", """'<span class="pill ' + j.status + '">'"""):
+        assert raw not in page, raw
+    assert """data-id="' + esc(j.id) + '\"""" in page
+    for raw in ("""href="#/catalog/' + one.id""", """id="cont-preset-' + id + '""", """id="cont-words-' + id + '"""):
+        assert raw not in page, raw
