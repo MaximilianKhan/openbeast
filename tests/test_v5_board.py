@@ -2303,3 +2303,80 @@ def test_solve_rate_problems_refuse_bad_entries(tmp_path):
     bd["solve_rate"] = [good, {**good, "run": "M-strong"}]
     with pytest.raises(ValueError):
         v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+
+
+# --- review 2026-12-26 (S3-03) ------------------------------------------------------------
+
+
+
+
+
+def test_a_suite_language_outside_langs_is_refused_by_name(tmp_path):
+    man = {"units": [{"id": "1_a_ts", "task": "1_a", "lang": "typescript", "tier": "hard"}]}
+    p = tmp_path / "v5.json"
+    p.write_text(json.dumps(man))
+    with pytest.raises(ValueError, match="'typescript' is not in v5_board.LANGS"):
+        v5_board.load_manifest(str(p))
+
+
+def test_solve_rate_problems_survive_a_run_without_weights(tmp_path):
+    """Review U031-12: a run with no weights_id raised KeyError in
+    solve_rate_problems before build() could report it."""
+    bd = board(tmp_path)
+    bd["solve_rate"] = [_sr_entry()]
+    del next(r for r in bd["runs"] if r["id"] == _sr_entry()["run"])["weights_id"]
+    bd["solve_rate_pending"] = [{"run": "N", "state": "queued", "since": "2026-12-24"}]
+    del next(r for r in bd["runs"] if r["id"] == "N")["weights_id"]
+    assert isinstance(v5_board.solve_rate_problems(bd, MANIFEST), list)
+    with pytest.raises(ValueError, match="weights"):
+        v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+
+
+def test_add_refuses_a_basename_of_another_run(tmp_path):
+    """Review U031-8: --add laid a file over another run's committed result of
+    the same basename, and that run was rescored on the new bytes in silence."""
+    bdir = tmp_path / "board"
+    bdir.mkdir()
+    b = board(bdir)
+    src = tmp_path / "src"
+    src.mkdir()
+    write(str(src), "n.json", results([row("1_a_py", False), row("1_a_go", False), row("2_b", False)]))
+    before = {f: (bdir / f).read_bytes() for f in os.listdir(bdir)}
+    kw = {"board_dir": str(bdir), "weights_id": "m-29", "build_kw": {"manifest": MANIFEST, "weights": WEIGHTS}}
+    with pytest.raises(ValueError, match="n.json is already a result file of run N"):
+        v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "n.json")], **kw)
+    assert {f: (bdir / f).read_bytes() for f in os.listdir(bdir)} == before
+    # the same bytes are not a collision, and a run may replace its own file
+    (src / "n.json").write_bytes((bdir / "n.json").read_bytes())
+    v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "n.json")], **kw)
+    write(str(src), "m2.json", results([row("1_a_py", True), row("1_a_go", True), row("2_b", False)],
+                                       ts="2026-11-17T10:00:00"))
+    v5_board.add_run_checked(b, "M-strong", "Model M", "thinking on", [str(src / "m2.json")], **kw)
+    assert (bdir / "m2.json").read_bytes() == (src / "m2.json").read_bytes()
+
+
+def _main(monkeypatch, capsys, *argv):
+    monkeypatch.setattr(sys, "argv", ["v5_board.py", *argv])
+    rc = v5_board.main()
+    out = capsys.readouterr()
+    return rc, out.out, out.err
+
+
+def test_check_reports_a_build_refusal_and_keeps_voided_apart(monkeypatch, capsys):
+    """Review U031-11: a build() refusal was a traceback under --check, and a
+    voided.json problem printed as OVERFLOW and hid the overflow OK line."""
+    def refuse():
+        raise ValueError("weights: run X names no weights_id\nexclusions: second line")
+    monkeypatch.setattr(v5_board, "build", refuse)
+    rc, out, err = _main(monkeypatch, capsys, "--check")
+    assert rc == 1
+    assert "  PROBLEM weights: run X names no weights_id" in err and "  PROBLEM exclusions: second line" in err
+    monkeypatch.undo()
+    monkeypatch.setattr(v5_board, "voided_problems", lambda *a, **k: ["voided.json names x.json, a file of no board run"])
+    monkeypatch.setattr(v5_board, "overflow_problems", lambda *a, **k: [])
+    monkeypatch.setattr(v5_board, "update_docs", lambda *a, **k: [])
+    rc, out, err = _main(monkeypatch, capsys, "--check")
+    assert rc == 1
+    assert "  VOIDED voided.json names x.json" in err and "OVERFLOW" not in err
+    assert "every server_error row has a context-overflow verdict" in out
+    assert "every voided.json entry" not in out

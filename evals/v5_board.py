@@ -234,6 +234,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
+import filecmp
 import json
 import math
 import os
@@ -311,6 +312,11 @@ def load_manifest(path: str = MANIFEST) -> dict:
         man = json.load(f)
     units = [u for u in man["units"] if u.get("role", "scored") == "scored"]
     k = Counter(u["task"] for u in units)
+    known = {lang for lang, _ in LANGS}
+    for u in units:
+        if u["lang"] not in known:
+            raise ValueError(f"unit {u['id']}: language {u['lang']!r} is not in v5_board.LANGS "
+                             f"({', '.join(sorted(known))}): add its column label there")
     # run_eval records the one xl unit as "hard"; the scorer's weights have no xl.
     return {u["id"]: {"base": f"task-{u['task']}", "lang": u["lang"],
                       "difficulty": "hard" if u["tier"] == "xl" else u["tier"],
@@ -599,9 +605,11 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
                  if r.get(x)]
         if kinds:
             bad.append(f"{where}: the run is {', '.join(kinds)}; name a ranked-kind run")
-        if r["weights_id"] in seen:
-            bad.append(f"{where}: two solve-rate entries for weights {r['weights_id']}")
-        seen.add(r["weights_id"])
+        wid = r.get("weights_id")     # a run without one is refused by weights_problems
+        if wid is not None:
+            if wid in seen:
+                bad.append(f"{where}: two solve-rate entries for weights {wid}")
+            seen.add(wid)
         if "platform" in e and e["platform"] != platform_of(r):
             bad.append(f"{where}: platform {e['platform']!r}, but the run's host is {platform_of(r)!r}")
         if e.get("model") is not None and e["model"] != r["model"]:
@@ -656,9 +664,11 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
             bad.append(f"{where}: state {p.get('state')!r} is not one of {', '.join(SOLVE_RATE_STATES)}")
         if not _DATE.match(str(p.get("since"))):
             bad.append(f"{where}: since {p.get('since')!r} is not YYYY-MM-DD")
-        if r["weights_id"] in seen:
-            bad.append(f"{where}: {p['run']} already has a solve-rate entry (or a second pending line)")
-        seen.add(r["weights_id"])
+        wid = r.get("weights_id")
+        if wid is not None:
+            if wid in seen:
+                bad.append(f"{where}: {p['run']} already has a solve-rate entry (or a second pending line)")
+            seen.add(wid)
     return bad
 
 
@@ -2092,6 +2102,17 @@ def add_run_checked(board: dict, run_id: str, model: str, config: str, files: li
     missing = [f for f in files if not os.path.isfile(f)]
     if missing:
         raise ValueError(f"not a file: {', '.join(missing)}")
+    # A result file is laid into board_dir by basename: one that already belongs
+    # to another run would rescore that run on the new bytes without a word
+    # (review U031-8). The same bytes are fine (a shared file); run_id's own
+    # files may be replaced (re-adding a run with a repaired file).
+    owners = {f: r["id"] for r in board["runs"] if r["id"] != run_id for f in r.get("files", [])}
+    for src in files:
+        name = os.path.basename(src)
+        dst = os.path.join(board_dir, name)
+        if name in owners and not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):
+            raise ValueError(f"{name} is already a result file of run {owners[name]}: "
+                             "rename the new file (result names carry their run's timestamp)")
     trial = add_run(copy.deepcopy(board), run_id, model, config, files,
                     board_dir=board_dir, copy_files=False, **kw)
     with staged_board_dir(files, board_dir) as tmp:
@@ -2146,21 +2167,36 @@ def main() -> int:
             f.write("\n")
         a.write = True
 
-    b = build()
-    unaudited = overflow_problems(load_board(), load_overflow()) + voided_problems(load_board(), load_voided())
-    for p in unaudited:
+    try:
+        b = build()
+    except ValueError as e:
+        if not a.check:
+            raise
+        # a refusal of build() (weights, exclusions, solve rate, ...) is a
+        # finding of --check, not a traceback (review U031-11)
+        for line in str(e).splitlines():
+            print(f"  PROBLEM {line}", file=sys.stderr)
+        return 1
+    board_now = load_board()
+    overflow = overflow_problems(board_now, load_overflow())
+    voided = voided_problems(board_now, load_voided())
+    for p in overflow:
         print(f"  OVERFLOW {p}", file=sys.stderr)
+    for p in voided:
+        print(f"  VOIDED {p}", file=sys.stderr)
     if a.check:
         stale = update_docs(b, write=False)
         for s in stale:
             print(f"  DRIFT {s}: run `python3 evals/v5_board.py --write`")
         if not stale:
             print("  OK   v5 board blocks in " + ", ".join(DOCS))
-        if not unaudited:
+        if not overflow:
             print("  OK   every server_error row has a context-overflow verdict (overflow.json)")
+        if not voided:
+            print("  OK   every voided.json entry names a board file and units a later file of its run reran")
         # build() above refused an entry that names no run, file or unit of the board
         print("  OK   every exclusions.json entry names a run, file and unit of the board")
-        return 1 if stale or unaudited else 0
+        return 1 if stale or overflow or voided else 0
     if a.write:
         bad = 0
         for s in update_docs(b, write=True):
