@@ -1147,7 +1147,10 @@ ls evals/tasks | sort -n | tail -3                       # the next free id
 # and evals/refs/<id>_<slug>/: the ref, >= 2 wrong_<name>.<ext>, leak.<ext>,
 # slow.<ext> if the validator has its own time limit, and prove.json:
 #   {"expect": {"wrong_<name>.<ext>": "<regex for the failure class>"},
-#    "slow_expect": "<regex>", "leak_expect": "<regex>", "timed": true|false}
+#    "slow_expect": "<regex>", "leak_expect": "<regex>",
+#    "empty_expect": "<regex>", "timed": true|false}
+# other correct solutions that must PASS too: pass_<name>.<ext>
+# (the prover reads no other key for them)
 python3 tests/prove_task.py --unit <id>_<slug>           # every arm, through run_eval's lifecycle
 python3 tests/prove_task.py --unit <id>_<slug> --scale 2.0
 python3 -m pytest tests/test_prove_task.py tests/test_task_builders.py \

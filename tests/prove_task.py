@@ -16,7 +16,8 @@ A unit is PROVEN only when every arm comes out as required:
           matches its declared failure class (a regex): a wrong solution
           that dies on a lint or a compile error proves nothing about the
           semantic check it was written to probe
-  empty   no solution at all fails
+  empty   no solution at all fails (and, when prove.json declares
+          empty_expect, its output matches that class)
   leak    no oracle-like file (expected*, answer*, check*, oracle*, hidden*,
           solution*) sits in the unit's /tmp/eval_* dirs after setup or
           after validation; and a declared leak-probe solution (one that
@@ -56,6 +57,7 @@ Where the solutions come from (in precedence order):
      prove.json next to the ref:
        {"expect": {"wrong_trunc32.c": "mismatch at case"},
         "slow_expect": "timed out", "leak_expect": "refused|mismatch",
+        "empty_expect": "missing",
         "timed": true,
         "units": {"<unit id>": {...per-unit override...}}}
 
@@ -298,6 +300,7 @@ def discover(task: dict, M, refs_dir: str) -> dict:
             "slow_expect": per.get("slow_expect") or decl.get("slow_expect"),
             "leak": leak[0] if leak else None,
             "leak_expect": per.get("leak_expect") or decl.get("leak_expect"),
+            "empty_expect": per.get("empty_expect") or decl.get("empty_expect"),
             "timed": bool(per.get("timed", decl.get("timed", False)))}
 
 
@@ -418,7 +421,14 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
             add(True, label, ok, dt, f"/{rx}/")
 
     ok, dt, out, _ = arm("empty", None)
-    add(ok is False, "empty", ok, dt, out.splitlines()[-1][:90] if out else "")
+    detail = out.splitlines()[-1][:90] if out else ""
+    good = ok is False
+    rx = spec.get("empty_expect")
+    if good and rx and not re.search(rx, out, re.M):
+        # A declared class makes "no solution" fail for the declared reason
+        # (the missing file), not for any crash on the way (review U047-2).
+        good, detail = False, f"failed for the wrong reason (want /{rx}/): {detail[:70]}"
+    add(good, "empty", ok, dt, detail)
 
     lang = M.norm_lang(task.get("language"))
     if lang in COMPILED:

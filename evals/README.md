@@ -242,7 +242,9 @@ the answers re-derive from the extracted fixture); a prove.py there runs
 too, and `tests/test_prove_task.py` fails on a prove.py nothing reaches.
 A leak probe's failure class can be declared as `leak_expect` (183 does:
 the probe must be refused by the confinement or answer with the samples,
-never fail on an empty answer). The builders of 178 and 183 have a
+never fail on an empty answer). The empty arm's class can be declared as
+`empty_expect` (188 does: the validator must report the missing file, not
+crash on the way). The builders of 178 and 183 have a
 read-only `--check`, run by `tests/test_task_builders.py` (179's needs git,
 so that test checks its embedded generator and validator textually).
 

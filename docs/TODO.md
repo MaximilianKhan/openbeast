@@ -214,6 +214,11 @@ first, then re-run its tests):
   only (HARNESS_NOTES "Next-era: the 122_gemm_blocked dlsym rule on Linux");
   192_pike_regex's out-of-grammar case; 124_rkf45's weak validator (each its
   own "Next era" item in the DeepSeek-V4.1-Flash-1214 section).
+- [ ] 188_gmm_em's `gen.py` docstring (embedded verbatim in the task's
+  validator, so a task-hash change): its "Robustness" paragraph says one
+  independent solution, <=2e-12 and >=30x, where `build_task.py --check`
+  asserts two (`pass_gmm_alt.py`, `pass_gmm_alt2.py`), <1e-11 and >20x.
+  Reword it to the asserted bounds and rebuild the task JSON (review U047-5).
 
 **The roll itself, in this order** (the order from review X04-10):
 

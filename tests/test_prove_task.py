@@ -304,6 +304,36 @@ def test_a_leak_probe_failing_for_another_reason_is_not_proven(tmp_path, capsys)
     assert "BAD leak-probe" in out and "failed for the wrong reason" in out
 
 
+def test_a_declared_empty_class_is_enforced(tmp_path, capsys):
+    """empty_expect: no solution must fail for the declared reason, not for
+    any crash on the way (review U047-2)."""
+    argv = _world(tmp_path, timed=False)
+    pj = tmp_path / "refs" / "990_prove_demo" / "prove.json"
+    decl = json.loads(pj.read_text())
+    decl["empty_expect"] = r"^no solution$"
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 0
+    assert "OK  empty" in capsys.readouterr().out
+    decl["empty_expect"] = r"missing .*sol\.py"
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 1
+    out = capsys.readouterr().out
+    assert "BAD empty" in out and "failed for the wrong reason" in out
+
+
+def test_188_runs_its_independent_solutions_through_the_validator(capsys):
+    """188's two independent correct solutions are pass_* siblings, so the
+    prover runs them through the real validator (confinement, lint, CPU
+    budget); they used to sit under an "alt" key nothing read (review U047-1)."""
+    refs = ROOT / "evals" / "refs" / "188_gmm_em"
+    assert "alt" not in json.loads((refs / "prove.json").read_text())
+    assert prove_task.main(["--unit", "188_gmm_em"]) == 0
+    out = capsys.readouterr().out
+    assert "188_gmm_em: PROVEN" in out
+    for arm in ("pass:pass_gmm_alt.py", "pass:pass_gmm_alt2.py", "empty", "leak-probe"):
+        assert f"OK  {arm}" in out, arm
+
+
 def test_upper_case_prove_json_is_read(tmp_path):
     sys.path.insert(0, str(ROOT / "evals"))
     import suite_manifest as M
