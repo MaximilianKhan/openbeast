@@ -282,6 +282,23 @@ _o="$(_lib OB_ENGINE_CONF="$T/inj.conf" OPENBEAST_ENGINE_STATE_DIR="$T/st0" bash
   ob_engine_conf_set "BAD KEY" x; echo "rc3=$?"' 2>&1)"
 check "file_set: a literal \\n stays one line, a real line break or a bad key is refused" \
   '[[ "$_o" == *rc1=0*rc2=2*rc3=2* && "$(grep -c . "$T/inj.conf")" == 2 && "$(grep ^BIND_HOST= "$T/inj.conf")" == BIND_HOST=127.0.0.1 ]] && grep -qxF "ENGINE_PIN_MAYA=v9\nBIND_HOST=0.0.0.0@x" "$T/inj.conf"' "$_o / $(cat "$T/inj.conf")"
+# Review U072-3: an awk that fails partway (disk full) left a truncated file
+# that mv put in place of the conf. A stub awk writes half a line and fails:
+# set and unset both return 2, the conf is byte-identical, no temp file stays.
+# And unset refuses a key that is not a name (it went into grep -E / awk).
+mkdir -p "$T/badawk"; printf '#!/bin/sh\nprintf "FOO"\nexit 1\n' > "$T/badawk/awk"; chmod +x "$T/badawk/awk"
+printf '# keep\nFOO=1\nLLAMA_API_KEY=k\n' > "$T/trunc.conf"; chmod 600 "$T/trunc.conf"; cp "$T/trunc.conf" "$T/trunc.orig"
+_o="$(_lib OB_ENGINE_CONF="$T/trunc.conf" OPENBEAST_ENGINE_STATE_DIR="$T/st1" bash -c '
+  source "$REPO_DIR/scripts/lib/engine.sh"; PATH="$1:$PATH"
+  ob_engine_conf_set FOO 2; echo "rc1=$?"
+  ob_engine_conf_unset FOO; echo "rc2=$?"
+  PATH="${PATH#*:}"; ob_engine_conf_unset "FOO|.*"; echo "rc3=$?"' _ "$T/badawk" 2>&1)"
+check "file_set / conf_unset: a failed awk leaves the conf as it was (rc 2), a bad unset key is refused" \
+  '[[ "$_o" == *rc1=2*rc2=2*rc3=2* ]] && cmp -s "$T/trunc.conf" "$T/trunc.orig" && ! ls "$T"/trunc.conf.eng* >/dev/null 2>&1' "$_o / $(cat "$T/trunc.conf")"
+# ...while unsetting the ONLY line of a conf (an empty result) still works.
+printf 'ONLY=1\n' > "$T/only.conf"; chmod 600 "$T/only.conf"
+_lib OB_ENGINE_CONF="$T/only.conf" OPENBEAST_ENGINE_STATE_DIR="$T/st1" bash -c 'source "$REPO_DIR/scripts/lib/engine.sh"; ob_engine_conf_unset ONLY'
+check "conf_unset of a conf's only line leaves an empty conf" '[[ -f "$T/only.conf" && ! -s "$T/only.conf" ]]'
 _o="$(_lib OB_ENGINE_CONF="$T/inj.conf" OPENBEAST_ENGINE_STATE_DIR="$T/st0" bash -c '
   source "$REPO_DIR/scripts/lib/engine.sh"
   ob_engine_pin_set vllm "v1/../x" sha256:0000000000000000000000000000000000000000000000000000000000000000 install; echo "rc1=$?"
