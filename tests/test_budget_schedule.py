@@ -511,18 +511,22 @@ def test_streaming_passes_through(tmp_path):
         _, _, direct = post(eng.url, b)
         host, port = px.url.split("//")[1].split(":")
         c = http.client.HTTPConnection(host, int(port), timeout=30)
-        t0 = time.monotonic()
         c.request("POST", "/v1/chat/completions", body=json.dumps(b).encode(),
                   headers={"Content-Type": "application/json"})
         r = c.getresponse()
         assert r.status == 200 and r.getheader("Content-Type") == "text/event-stream"
-        first = r.read1(65536)
-        t_first = time.monotonic() - t0
-        rest = r.read()
-        total = time.monotonic() - t0
+        reads = []
+        while True:
+            data = r.read1(65536)
+            if not data:
+                break
+            reads.append(data)
         c.close()
-        assert t_first < total / 3, (t_first, total)      # chunks arrive as they are made
-        assert _sse_lines(first + rest) == _sse_lines(direct)
+        # chunks arrive as they are made: a proxy that buffered the whole reply
+        # would hand it over in one piece. Counted, not timed, so a loaded host
+        # cannot fail it (review U079-8).
+        assert len(reads) > 1, reads
+        assert _sse_lines(b"".join(reads)) == _sse_lines(direct)
         rec = json.loads(log_lines(log)[-1])
         assert rec["stream"] and rec["finish_reason"] == "stop" and rec["usage"]["completion_tokens"] == 12
         assert rec["content_chars"] == sum(len(f"tok{i} ") for i in range(12))
@@ -625,7 +629,8 @@ def test_added_latency_is_negligible(tmp_path):
     """Direct vs through the proxy, 120 sequential requests on loopback with an
     agent-sized body (62 messages, ~100K characters). The proxy's own decision time
     (added_ms in the log) and the end-to-end difference are both small next to
-    a turn (seconds)."""
+    a turn (seconds). The end-to-end bound needs an idle host, so it runs
+    only with OPENBEAST_PERF_TESTS=1 (tests/conftest.py)."""
     eng = FakeEngine("llama")
     log = tmp_path / "l.jsonl"
     px = start_proxy(eng.url, log_path=str(log))
@@ -645,8 +650,9 @@ def test_added_latency_is_negligible(tmp_path):
         decide = statistics.median(r["added_ms"] for r in recs)
         print(f"\nmedian direct {statistics.median(d)*1000:.2f} ms, via proxy {statistics.median(p)*1000:.2f} ms, "
               f"added {added:.2f} ms; decision {decide:.3f} ms")
-        assert decide < 10.0
-        assert added < 25.0
+        assert decide < 10.0                 # the proxy's own code, from its log
+        if os.environ.get("OPENBEAST_PERF_TESTS") == "1":   # end-to-end wall bound: opt-in (U079-8)
+            assert added < 25.0
     finally:
         px.stop()
         eng.stop()

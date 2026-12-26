@@ -193,9 +193,11 @@ def test_a_pasted_file_is_capped_before_it_is_sent(tmp_path):
 
 def test_shadow_hinted_turn_latency_is_bounded_by_the_primary(tmp_path):
     """R-instinct-1, end to end: router hook -> real client -> real service
-    app -> [prim, cpu(slow 400 ms), rules]. The hinted turn waits for the
+    app -> [prim, cpu(slow 3 s), rules]. The hinted turn waits for the
     primary engine only; the slow fallback no longer sits in front of the
-    classify (it was ~600 ms per hinted turn)."""
+    classify (it was ~600 ms per hinted turn). The slow engine is far slower
+    than the bound (and its timeout longer still), so a loaded host has
+    1.5 s of slack and an awaited fallback still fails it (review U089-15)."""
     import time
 
     from instinct.config import load_config
@@ -205,11 +207,11 @@ def test_shadow_hinted_turn_latency_is_bounded_by_the_primary(tmp_path):
     text = _instinct_helpers.spec_text(did).replace(
         'chain = ["rig-qwen4", "rig-27b", "rig-cpu", "linear", "rules"]', 'chain = ["prim", "cpu", "rules"]')
     with _instinct_helpers.stub_server() as (purl, _), \
-            _instinct_helpers.stub_server({"slow": "400"}) as (curl, _):
+            _instinct_helpers.stub_server({"slow": "3000"}) as (curl, _):
         cfgp = _instinct_helpers.write_config(
             tmp_path, {"prim": _instinct_helpers.llama_binding(purl, allow_primary=True,
                                                                busy_skip=True),
-                       "cpu": _instinct_helpers.llama_binding(curl)},
+                       "cpu": _instinct_helpers.llama_binding(curl, timeout_ms=5000)},
             extra_decisions={did: text})
         inst = Instinct(load_config(cfgp, env={"INFERENCE_URL": purl}), repo_root=tmp_path)
         app = create_app(inst, "k" * 40, allowed_hosts=["instinct.test"], probe_loop=False)
@@ -227,7 +229,7 @@ def test_shadow_hinted_turn_latency_is_bounded_by_the_primary(tmp_path):
             return turn, dt
         turn, dt = asyncio.run(go())
     assert turn.skip is False and turn.trace_id
-    assert dt < 300, f"hinted turn waited {dt:.0f} ms"
+    assert dt < 1500, f"hinted turn waited {dt:.0f} ms"
 
 
 def test_unhinted_turns_fire_no_decide_by_default(tmp_path, monkeypatch):
