@@ -8,6 +8,7 @@ import re
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -170,16 +171,18 @@ class FakeEngine:
 @pytest.fixture()
 def svc(tmp_path, monkeypatch):
     monkeypatch.setenv("BEAST_VIDEO_DIR", str(tmp_path))
-    made = {}
+    apps = []
 
     def make(**kw):
-        made["engine"] = FakeEngine(**kw)
-        app = vs.create_app(vs.Settings(), engine=made["engine"])
-        made["app"] = app
-        return TestClient(app), made["engine"]
+        engine = FakeEngine(**kw)
+        app = vs.create_app(vs.Settings(), engine=engine)
+        apps.append(app)
+        return TestClient(app), engine
     yield make
-    if "app" in made:
-        made["app"].state.worker.stopping = True
+    # End every worker, a hung render included: a thread left polling would
+    # outlive the test and write into its tmp dir for the rest of the session.
+    for app in apps:
+        assert app.state.worker.stop(), "the worker thread did not end"
 
 
 def _wait(client, jid, want, seconds=15):
@@ -1125,16 +1128,32 @@ def test_made_counts_what_finished(svc):
 def test_an_engine_that_forgot_the_job_fails_it(svc, monkeypatch):
     client, engine = svc(hang=True)
     engine.knows = lambda prompt_id: False
-    monkeypatch.setattr(vs.time, "sleep", lambda s: None)
-    real = vs.time.time
-    clock = {"t": real()}
+    clock = {"t": time.time()}
     def fast():
         clock["t"] += 0.7
         return clock["t"]
-    monkeypatch.setattr(vs.time, "time", fast)
+    # A stand-in for the service's own time module only: patching time.sleep
+    # itself would reach every thread in the process, this test's poll included.
+    fake = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
+    fake.sleep, fake.time = (lambda s: None), fast
+    monkeypatch.setattr(vs, "time", fake)
     job = _post(client, {"prompt": "p", "seconds": 1}).json()
     out = _wait(client, job["id"], {"failed", "done"})
     assert out["status"] == "failed" and "lost this job" in out["error"]
+
+
+def test_stopping_the_worker_ends_a_hung_render_and_leaves_it_for_recovery(svc):
+    client, engine = svc(hang=True)
+    job = _post(client, {"prompt": "p", "seconds": 1}).json()
+    _wait(client, job["id"], {"running"})
+    worker = client.app.state.worker
+    start = time.time()
+    assert worker.stop(timeout=10)
+    assert time.time() - start < 5 and engine.interrupted >= 1
+    # not failed or cancelled by a stop: the next start's recover() decides
+    assert client.app.state.store.load(job["id"])["status"] == "running"
+    worker.recover()
+    assert client.app.state.store.load(job["id"])["status"] == "failed"
 
 
 def test_the_feed_is_ordered_by_when_a_job_was_made(tmp_path):
@@ -1968,8 +1987,7 @@ def test_a_join_that_fails_is_tried_again_without_rendering(svc):
     failed = _wait(client, seq["id"], {"done", "failed"})
     assert failed["status"] == "failed" and "ffmpeg is not installed" in failed["error"]
     joined = _joiner(client)
-    client.app.state.worker.stopping = True             # hold the queue: the join is still to come
-    time.sleep(2.5)
+    assert client.app.state.worker.stop()               # hold the queue: the join is still to come
     assert client.post(f"/api/jobs/{seq['id']}/redo").status_code == 200
     assert client.get("/api/jobs").json()["active"] == 1    # so nothing restarts the service under a join
     client.app.state.worker.stopping = False
@@ -2115,8 +2133,7 @@ def test_a_stop_as_a_part_is_being_saved_still_ends_the_sequence(svc):
     client, engine = svc()
     _joiner(client)
     worker = client.app.state.worker
-    worker.stopping = True
-    time.sleep(2.5)                                     # the queue is held: drive it by hand
+    assert worker.stop()                                # the queue is held: drive it by hand
     seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}, {"prompt": "c", "seconds": 3}]).json()
     ids = [p["id"] for p in seq["parts"]]
     fetch = engine.fetch
@@ -2145,8 +2162,7 @@ def test_a_stop_as_a_part_is_being_saved_still_ends_the_sequence(svc):
 def test_a_stop_or_a_redo_during_the_join_wins_over_the_join(svc, tmp_path):
     client, engine = svc()
     worker = client.app.state.worker
-    worker.stopping = True
-    time.sleep(2.5)
+    assert worker.stop()                                # hold the queue
     seq = _sequence(client, [{"prompt": "a", "seconds": 3}, {"prompt": "b", "seconds": 3}]).json()
     worker._turn(), worker._turn()
 
@@ -2383,8 +2399,7 @@ def test_a_hand_edited_enhanced_sequence_cannot_delete_what_is_not_its_own(svc):
 def test_enhancing_a_sequence_respects_the_queue_and_a_waiting_enhancement_blocks_a_redo(svc):
     client, engine, seq, store = _enhanced_sequence(svc)
     worker = client.app.state.worker
-    worker.stopping = True
-    time.sleep(2.5)
+    assert worker.stop()                                # hold the queue
     kid = client.post(f"/api/jobs/{seq['id']}/enhance").json()            # waiting, not running
     assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 3}).status_code == 409
     assert client.post(f"/api/jobs/{kid['id']}/cancel").status_code == 200
@@ -2568,8 +2583,7 @@ def test_a_follow_up_is_never_rendered_for_a_join_that_cannot_be_made(svc, monke
     _wait(client, seq["id"], {"done"})
     first = _follow(client, seq["id"]).json()
     _wait(client, first["id"], {"done"})
-    worker.stopping = True
-    time.sleep(2.5)                                     # hold the queue
+    assert worker.stop()                                # hold the queue
     second = _follow(client, first["id"]).json()
     # nothing a waiting follow-up is built on can be deleted or made again under it, however far back
     assert client.delete(f"/api/jobs/{seq['id']}").status_code == 409
@@ -2634,8 +2648,7 @@ def test_what_can_be_followed_and_how_is_checked_before_anything_is_queued(svc, 
     _wait(client, new["id"], {"done"})
     assert _follow(client, src["id"], seconds=None).json()["parts"][1]["params"]["seconds"] == 5.0
     # the queue's ceiling
-    client.app.state.worker.stopping = True
-    time.sleep(2.5)
+    assert client.app.state.worker.stop()
     while sum(1 for j in store.all() if j["status"] == "queued" and not vs.is_sequence(j)) < vs.MAX_QUEUED:
         assert _follow(client, src["id"]).status_code == 201
     assert _follow(client, src["id"]).status_code == 429
